@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: 一日の映像がくり返す (スケッチ)</title>
+<link rel="preload" as="image" href="https://images.pexels.com/videos/5463646/4k-video-glass-products-marmelade-oriental-food-5463646.jpeg?auto=compress&cs=tinysrgb&w=720">
+<link rel="preload" as="image" href="https://images.pexels.com/videos/5950767/pexels-photo-5950767.jpeg?auto=compress&cs=tinysrgb&w=1080">
+<style>
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-theme="dark"] { background: #0C0B09; color: #E9E2D6; }
+  .stage { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 26px 16px 40px; }
+  .head { width: 393px; max-width: 100%; }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .head p { font-size: 12.5px; line-height: 1.6; margin: 0; opacity: .72; line-break: strict; text-wrap-style: pretty; }
+  .controls { width: 393px; max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
+  .controls button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls input[type="range"] { flex: 1; min-width: 160px; accent-color: #8F7832; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; opacity: .7; }
+  .controls .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+  body.bare .head, body.bare .controls { display: none; }
+  body.bare .stage { padding: 0; align-items: flex-start; }
+  body.bare .phone { box-shadow: none; }
+
+  /*
+   * ---- device: iPhone (393 x 852) by default, iPhone SE (375 x 667) with ?device=se ----
+   * The welcome stands on moving pictures, so it is set dark on either paper: kinari type, the dark paper's gold, and the light
+   * forms of both sign-in buttons. The paper of the theme is the first moment only (the launch screen): on the light paper it is
+   * drawn away from the top down with a soft edge, so nothing ever sits on a half-dissolved grey, and each word turns from the
+   * paper's ink to kinari only as the edge passes it (the script sets .ink while the paper is still behind a word).
+   */
+  .phone { --W: 393px; --H: 852px; --sumi: #16130F; --base: #0E0B08; --fg: #F2EDE4; --fg2: rgba(242, 237, 228, .8); --gold: #B8995F; --rule: rgba(242, 237, 228, .2); --sb: #F2EDE4;
+    position: relative; width: var(--W); height: var(--H); border-radius: 55px; overflow: hidden; background: var(--base); color: var(--fg);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  .ink { --fg: #16130F; --fg2: #16130F; --gold: #8F7832; }
+  body.se .phone { --W: 375px; --H: 667px; border-radius: 0; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20; font-variant-numeric: tabular-nums; box-sizing: border-box; color: var(--sb); }
+  body.se .status { height: 20px; padding: 0 8px; font-size: 12px; justify-content: center; }
+  body.se .status .island, body.se .homebar { display: none; }
+  body.se .status .bars { position: absolute; right: 8px; top: 4px; transform: scale(.8); transform-origin: right top; }
+  body.ax .status { background: var(--sumi); }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid currentColor; border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: currentColor; border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, currentColor 0 3px, transparent 3px 4.5px, currentColor 4.5px 7.5px, transparent 7.5px 9px, currentColor 9px 12px, transparent 12px 13.5px, currentColor 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--sb); z-index: 20; }
+
+  /* ---- the page above the pinned foot (it scrolls only with the larger text sizes) ---- */
+  .scroller { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; z-index: 1; }
+  body.ax .scroller { overflow-y: auto; scrollbar-width: none; background: var(--sumi); }
+  .canvas { position: relative; width: var(--W); height: var(--H); }
+
+  /*
+   * ---- the pictures: three moments of one day and the table before the last dish, each a film that fills the screen ----
+   * One gives way to the next where it is (a dissolve), and after the table, the day begins again with the first moment.
+   * One grading over all (a little warmth, a little less colour, a little grain), so they read as one shoot.
+   */
+  .media { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; z-index: 1; background: var(--base); }
+  .card { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; visibility: hidden; }
+  .card video, .still { position: absolute; display: block; max-width: none; object-fit: fill; }
+  .graded { filter: saturate(.86) sepia(.1) contrast(1.04) brightness(.96); }
+  .still { overflow: hidden; }
+  .still img { position: absolute; left: 0; top: 0; display: block; max-width: none; }
+  .grain { position: absolute; inset: 0; z-index: 70; opacity: .11; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 1.6 -.3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  /*
+   * Reading is helped at the two ends only, each with a gradient that has no visible edge (drawn per device): at the top for the
+   * clock and the logo, at the foot for the record's line, the buttons and the consent. Nothing lies over the dish in the middle.
+   */
+  .shade { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); z-index: 20; }
+  /* The launch screen's paper, drawn away in the first moments. */
+  .veil { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); z-index: 3; pointer-events: none; background: #F3EEE6; }
+  body[data-theme="dark"] .veil { background: var(--sumi); }
+  body.ax .media { background: transparent; }
+  body.ax .shade, body.ax .grain, body.ax .veil, body.ax .cap, body.ax .launch, body.ax .askShade, body.ax .ask { display: none; }
+  .axFade { position: absolute; left: 0; width: var(--W); z-index: 30; display: none; background: linear-gradient(to bottom, rgba(22, 19, 15, 0), rgba(22, 19, 15, .55) 55%, rgba(22, 19, 15, 1)); }
+  body.ax .axFade { display: block; }
+
+  /*
+   * ---- the title, at the top under the clock: at first the launch screen's horizontal lockup in the middle. Its wordmark never
+   * fades: it moves up into the welcome's vertical set while the launch screen's mark goes and the vertical set's mark comes over
+   * it, and 味の記録帳 comes under it ----
+   */
+  .title { position: absolute; left: 0; top: 0; margin: 0; width: 0; height: 0; font: inherit; z-index: 4; }
+  .title img { position: absolute; display: block; transform-origin: 0 0; }
+  /*
+   * On the films the gold is the dark paper's, as it is, with no shadow (the logo's rules). What holds it is what is behind it: the
+   * ink above a film set lower, or a film's own dark ground, and the gradient from the top edge.
+   */
+  .tag { position: absolute; white-space: nowrap; font-size: 12px; line-height: 18px; letter-spacing: 3px; padding-left: 3px; color: var(--fg2); text-align: center; }
+  body.ax .tag { font-size: 24px; line-height: 32px; letter-spacing: 5px; padding-left: 5px; }
+
+  /*
+   * ---- the record of the moment on screen, on one line over the film: when and where (13, kinari at 90%), then what (Mincho W3, 22).
+   * It comes as the film slows at the moment and goes before the moment gives way, so a name is never over another dish ----
+   */
+  .cap { position: absolute; left: 0; width: var(--W); z-index: 4; display: flex; justify-content: center; align-items: baseline; white-space: nowrap; opacity: 0; pointer-events: none; color: var(--fg); text-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+  .cap span { display: inline-block; line-height: 1; }
+  .cap .t, .cap .p { font-size: 13px; color: rgba(242, 237, 228, .9); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .cap .p { margin-left: .9em; }
+  .cap .n { margin-left: 14px; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 22px; letter-spacing: .04em; }
+  body.se .cap .n { font-size: 19px; margin-left: 12px; }
+
+  /*
+   * ---- the question, written on the empty table where the last dish stood: two columns, set vertically. Behind the letters only,
+   * a faint shade (and each stroke its own soft dark edge), so the light Mincho holds on the cloth ----
+   */
+  .ask { position: absolute; z-index: 5; margin: 0; writing-mode: vertical-rl; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 22px; line-height: 36px; letter-spacing: .06em; height: 7.6em; color: #F2EDE4; pointer-events: none; visibility: hidden; text-shadow: 0 0 9px rgba(14, 11, 8, .55), 0 1px 2px rgba(14, 11, 8, .4); line-break: strict; }
+  body.se .ask { font-size: 18px; line-height: 30px; }
+  .askShade { position: absolute; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(closest-side, rgba(14, 11, 8, .34), rgba(14, 11, 8, .22) 45%, rgba(14, 11, 8, .08) 75%, rgba(14, 11, 8, 0)); }
+
+  /* ---- larger accessibility sizes: the one moment, still, with its time, place and name in large type under it ---- */
+  .axCap { position: absolute; left: 20px; width: calc(var(--W) - 40px); display: none; z-index: 4; line-break: strict; text-wrap-style: pretty; }
+  body.ax .axCap { display: flex; flex-direction: column; }
+  .axCap .m { font-size: 19px; line-height: 26px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+  .axCap .m span + span { margin-left: .6em; }
+  .axCap .n { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 30px; line-height: 40px; }
+
+  /* ---- the pause control for the moving pictures (WCAG 2.2.2): small, at the right end of the wordmark's line, always there while they move ---- */
+  .pause { position: absolute; width: 44px; height: 44px; z-index: 12; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pause .ring { width: 30px; height: 30px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(242, 237, 228, .5); background: rgba(14, 11, 8, .35); display: flex; align-items: center; justify-content: center; }
+  .pause svg { width: 10px; height: 10px; display: block; }
+  .pause .play { display: none; }
+  .pause.paused .play { display: block; }
+  .pause.paused .bars2 { display: none; }
+  .pause:focus-visible .ring { outline: 2px solid var(--fg); outline-offset: 2px; }
+  body.ax .pause { display: none !important; }
+
+  /* ---- sign in: pinned to the bottom, there and readable from the first frame. Over the buttons, only a notice, when there is one ---- */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; z-index: 10; }
+  .near { position: absolute; left: 20px; right: 20px; bottom: 218px; margin: 0; font-size: 13px; line-height: 19px; color: var(--fg); text-align: left; line-break: strict; text-wrap-style: pretty; }
+  .btns { position: absolute; left: 20px; right: 20px; top: 30px; }
+  .btn { width: 100%; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; user-select: none; }
+  .btn + .btn { margin-top: 10px; }
+  /* In both themes: Google's light button and Apple's white one, opaque, the same size and shape. On the light paper Apple's has its outline. */
+  .btn.g { background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; }
+  .btn.a { background: #FFFFFF; color: #000000; border: 1px solid rgba(0, 0, 0, 0); }
+  .btn .gmark { width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+  .btn .gmark svg { width: 16px; height: 16px; }
+  .consent { position: absolute; left: 20px; right: 20px; bottom: 34px; margin: 0; font-size: 12px; line-height: 18px; color: var(--fg2); line-break: strict; text-wrap-style: pretty; }
+  .consent a { color: var(--gold); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .signing { position: absolute; left: 20px; right: 20px; top: 58px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .signing .line1 { display: flex; align-items: center; gap: 10px; font-size: 17px; line-height: 24px; }
+  .signing .addr { font-size: 13px; line-height: 19px; color: var(--fg2); overflow-wrap: anywhere; text-align: center; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--fg); animation: spin .9s linear infinite; box-sizing: border-box; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+  .near:focus, .signing:focus { outline: none; }
+
+  body.se .foot { height: 218px; }
+  body.se .near { bottom: 200px; }
+  body.se .consent { bottom: 16px; }
+
+  /* Larger accessibility sizes: only what is pressed stays pinned; what is read goes to the end of the page. */
+  body.ax .foot { height: auto; padding: 14px 20px 34px; border-top: 1px solid var(--rule); background: var(--sumi); box-sizing: border-box; }
+  body.ax .btns { position: static; }
+  body.ax .btn { height: 64px; border-radius: 32px; font-size: 25px; gap: 12px; }
+  body.ax .btn + .btn { margin-top: 12px; }
+  body.ax .btn .gmark { width: 28px; height: 28px; }
+  body.ax .btn .gmark svg { width: 22px; height: 22px; }
+  body.ax .btn.a svg { width: 24px; height: 28px; }
+  .readEnd { position: absolute; left: 20px; width: calc(var(--W) - 40px); padding-bottom: 28px; z-index: 4; }
+  .readEnd .near { position: static; font-size: 21px; line-height: 32px; margin: 18px 0 0; text-align: left; }
+  .readEnd .consent { position: static; font-size: 19px; line-height: 30px; margin: 0; }
+  body.ax .signing { position: static; align-items: flex-start; margin: 18px 0 0; }
+  body.ax .signing .line1 { font-size: 25px; line-height: 34px; }
+  body.ax .signing .addr { font-size: 20px; line-height: 30px; text-align: left; }
+  body.ax.is-signing .foot { display: none; }
+
+  .signing .line1, .signing .addr { line-break: strict; text-wrap-style: pretty; }
+  .bar { position: absolute; right: 3px; width: 3px; border-radius: 2px; background: var(--fg); opacity: 0; z-index: 12; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="head">
+    <h1>ようこそ: 一日の映像がくり返す</h1>
+    <p>ある日の 3 品の映像が順に流れ、くり返す案です。開くと、起動の画面の HONOME が消えずに画面の上へ移り、縦組みのロゴと「味の記録帳」に組み替わってから、紙が上から引かれて、朝のトーストにはちみつが注がれる映像が現れます。ロゴは墨の上にあり、映像はロゴの下から現れます。はちみつがバターに触れる所で映像が少し緩み、「8:20　家　ハニートースト」のような 1 行が出て、また流れて、次の品へ替わる前に消えます。トースト、昼の喫茶店のレモンティー、夜に家で作ったきのこのスープのあと、スープの器が消えて置く前の卓に戻り、器のあった所に「最初の一品は、何にしますか？」が書かれます。そのあと、またトーストから止まらずにくり返します (1 巡は 12 秒ほど)。ロゴの行の右に、いつでも止めるボタンがあります。止めると、映像はすぐ止まり、途中の溶かしと文字の出入りは終えてから止まります。もう一度押すと、続きから流れます。映像に触れても何も起きません。Google を押したときも同じように止まり、2.4 秒後に、ログインできなかったときの知らせを出します。</p>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="phone" id="phone" role="region" aria-label="ようこそ">
+      <div class="status" id="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+      <div class="scroller" id="scroller">
+        <div class="canvas" id="canvas">
+          <div class="media" id="media" aria-hidden="true"></div>
+          <div class="veil" id="veil" aria-hidden="true"></div>
+
+          <!-- Read first, once: the title. -->
+          <h1 class="title" id="title" aria-label="ほのめ、味の記録帳">
+            <img class="launch" id="lsymGold" src="../../../logo/symbol-gold.svg" alt="" aria-hidden="true">
+            <img class="launch" id="lsymDark" src="../../../logo/symbol-gold-dark.svg" alt="" aria-hidden="true">
+            <img id="symGold" alt="" aria-hidden="true">
+            <img id="symDark" alt="" aria-hidden="true">
+            <img id="wmGold" src="../../../logo/wordmark-gold.svg" alt="" aria-hidden="true">
+            <img id="wmDark" src="../../../logo/wordmark-gold-dark.svg" alt="" aria-hidden="true">
+            <span class="tag" id="tag" aria-hidden="true">味の記録帳</span>
+          </h1>
+          <!-- Then the sample, as one short element, so one swipe passes it. -->
+          <div class="sr" id="sample" role="img"></div>
+          <div id="caps" aria-hidden="true"></div>
+          <div class="axCap" id="axCap" aria-hidden="true"></div>
+          <div class="askShade" id="askShade" aria-hidden="true"></div>
+          <p class="ask" id="ask" aria-hidden="true">最初の一品は、何にしますか？</p>
+          <div class="readEnd" id="readEnd"></div>
+        </div>
+      </div>
+
+      <button type="button" class="pause" id="pause" aria-label="見本の映像を止める">
+        <span class="ring" aria-hidden="true">
+          <svg class="bars2" viewBox="0 0 10 10"><rect x="1.6" y="1" width="2" height="8" fill="currentColor"/><rect x="6.4" y="1" width="2" height="8" fill="currentColor"/></svg>
+          <svg class="play" viewBox="0 0 10 10"><path d="M2.6 1.2 L8.6 5 L2.6 8.8 Z" fill="currentColor"/></svg>
+        </span>
+      </button>
+
+      <footer class="foot" id="foot">
+        <div id="say" aria-live="polite">
+          <p class="near" id="near" tabindex="-1" hidden></p>
+          <div class="signing" id="signing" tabindex="-1" hidden>
+            <div class="line1"><span class="spin" aria-hidden="true"></span><span>ログインしています…</span></div>
+            <div class="addr">misaki@example.com</div>
+          </div>
+        </div>
+        <div class="btns" id="btns">
+          <div class="btn g" id="btnG" role="button" tabindex="0">
+            <span class="gmark" aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
+            <span>Google で続ける</span>
+          </div>
+          <div class="btn a" id="btnA" role="button" tabindex="0"><svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true" style="margin-top:-3px"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span>Appleで続ける</span></div>
+        </div>
+        <p class="consent" id="consent">続けると、<a href="#" id="terms">利用規約</a>と<a href="#" id="privacy">プライバシーポリシー</a>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+      </footer>
+      <div class="bar" id="bar" aria-hidden="true"></div>
+      <div class="homebar" id="homebar" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="line">
+      <button type="button" id="replay">もう一度</button>
+      <button type="button" id="themeBtn">暗い紙面</button>
+      <button type="button" id="motionBtn">動きを減らす</button>
+      <button type="button" id="axBtn">さらに大きな文字</button>
+      <button type="button" id="stateBtn">ログインの状態: ふだん</button>
+    </div>
+    <div class="line">
+      <input type="range" id="scrub" min="0" max="27100" step="10" value="0" aria-label="時間">
+      <output id="clock">0.0s</output>
+    </div>
+  </div>
+</main>
+
+<script>
+  /*
+   * Three moments of one day, morning to night, each a short film, and then the same table before the last dish was set on it, with
+   * the question written where the dish stood. Each gives way to the next where it is (a short dissolve between two dishes, a longer
+   * one where only the bowl goes), and after the table the day begins again with the first moment, without end. In each moment the
+   * film slows a little as its record comes, and runs on again while it is read. The launch screen's paper is drawn away once, at the
+   * very start, after the logo has gone up to its place.
+   * Times are in seconds. frameAt(t, tp) depends only on t, the time the sample was stopped (tp: the pause control or sign-in), the
+   * device, the text size and the motion setting, so ?t=<ms> always draws the same frame. The films are set to the times frameAt gives
+   * (and wait for `seeked`).
+   */
+
+  /* ---------- the day (fictional names; films from Pexels, license-free) ---------- */
+
+  /** Every film is 720 x 1280. */
+  const A = 720 / 1280
+
+  /**
+   * video / poster: the film and its still (the still stands in until the film can play).
+   * key: where in the film the moment is (the honey meets the butter, the tea spreads through the ice, the bowl is set down): the film
+   *   is there as its record comes, at its slowest. len: how long the moment is on screen before it begins to give way.
+   * drop: on each device, how far below the top of the screen the film's top edge is. The footage has no room above its dish (the
+   *   honey's glass, the croutons), so the film is set lower, as small as still fills the width, and comes out of the ink under
+   *   味の記録帳: the title is on the ink. at: without a drop, the point of the film brought as near the middle as the film, filling the
+   *   screen, allows.
+   * grade: a little more grading for a film lit brighter than the others, so they stay one shoot.
+   * time, place, name: the record of the moment. heard: the moment, as the sample is read out.
+   */
+  const DISHES = [
+    {
+      video: 'https://videos.pexels.com/video-files/5463646/5463646-hd_720_1280_25fps.mp4',
+      poster: 'https://images.pexels.com/videos/5463646/4k-video-glass-products-marmelade-oriental-food-5463646.jpeg?auto=compress&cs=tinysrgb&w=720',
+      key: 7.0, len: 3.1, drop: { normal: 140, se: 71 }, at: { u: 0.45, v: 0.3 },
+      time: '8:20', place: '家', name: 'ハニートースト', heard: '朝は家でハニートースト',
+    },
+    {
+      video: 'https://videos.pexels.com/video-files/14461052/14461052-hd_720_1280_25fps.mp4',
+      poster: 'https://images.pexels.com/videos/14461052/4k-video-black-tea-glass-gourmet-14461052.jpeg?auto=compress&cs=tinysrgb&w=720',
+      key: 2.93, len: 2.5, drop: { normal: 140, se: 85 }, at: { u: 0.55, v: 0.45 }, grade: 'brightness(.86) contrast(1.06)',
+      time: '13:10', place: '喫茶 こはく', name: 'レモンティー', heard: '昼は喫茶店でレモンティー',
+    },
+    {
+      video: 'https://videos.pexels.com/video-files/5950767/5950767-hd_720_1280_30fps.mp4',
+      poster: 'https://images.pexels.com/videos/5950767/pexels-photo-5950767.jpeg?auto=compress&cs=tinysrgb&w=1080',
+      key: 2.0, len: 3.1, drop: { normal: 120, se: 55 }, at: { u: 0.594, v: 0.4 }, grade: 'brightness(.9) contrast(1.05)',
+      time: '19:30', place: '家', name: 'きのこのスープ', heard: '夜は家で作ったきのこのスープ',
+    },
+  ]
+  const N = DISHES.length
+  const LAST = N - 1
+  /**
+   * The same table before the last dish was set on it: a frame from the start of the last film, held still (the camera does not
+   * move, so it lies exactly where the last moment was, set as the last film is). len: how long it stays. bowl: where the bowl stood
+   * (the question is written there). still: for when the film cannot be read, the last film's own still shows the empty cloth on its
+   * left; it is set wide enough that the bowl coming in from the right stays out of the picture.
+   */
+  const QUIET = { at: 0.3, len: 3.6, bowl: { u: 0.594, v: 0.4 }, still: { part: 0.58 } }
+  const TABLE = N   // the quiet table's index among the cards
+
+  /* ---------- timeline ---------- */
+
+  /*
+   * The logo goes up to its place on the launch screen's paper first; then the paper is drawn away from the top down (the toast shows
+   * first). The paper's edge reaches the logo only once it is in its place, so the edge never crosses a moving word.
+   */
+  const RESET = { at: 0.04, len: 0.6 }
+  const REVEAL = { at: 0.55, len: 0.68 }
+  const EDGE = 140                                // the paper's soft edge (px)
+  /** How long card i takes to come in over the one before: short between two dishes, longer into the table, where only the bowl goes. */
+  function dissolveInto(i) { return i === TABLE ? 0.45 : 0.25 }
+  const FIRST = 3.5                               // the first toast gives way (it starts under the paper)
+  /* The day's order after the first toast: the tea, the soup, the table, the toast, and again. */
+  const ORDER = [1, 2, TABLE, 0]
+  const LEN = [...DISHES.map((d) => d.len), QUIET.len]
+  const PERIOD = ORDER.reduce((s, i) => s + LEN[i], 0)   // 12.3
+  const AFTER_TABLE = ORDER[(ORDER.indexOf(TABLE) + 1) % ORDER.length]
+  /* A record's line: comes in (rising a little) this long before its moment gives way, stays whole for 1.6 s, goes before it gives way. */
+  const CAP_LEAD = 2.05
+  const CAP_IN = 0.25
+  const CAP_OUT = 0.2
+  /*
+   * The film's speed in a moment, in seconds before it begins to give way: from `from` it slows to `to` of its own speed by `low` (the
+   * record has begun to come; the film is at its key there), stays so until `rise`, and is back to its own speed by `back`.
+   */
+  const SLOW = { to: 0.45, from: 2.4, low: 1.95, rise: 1.45, back: 0.95 }
+  /* The question: written from the top of its columns once the table is there; goes before the table gives way. */
+  const Q_AFTER = 0.55
+  const Q_LEN = 0.9
+  const Q_OUT = 0.35
+  /* With less motion, a second visit, or VoiceOver: the first moment, still, at its key, its record read. */
+  const STILL_T = FIRST - 1.7
+  const SCRUB_MAX = FIRST + 2 * PERIOD            // two rounds after the first toast
+
+  /* ---------- geometry (CSS px) ---------- */
+
+  /*
+   * The logo's parts, in the lockups' units (the wordmark is 100 high): the horizontal lockup's box, and its mark's box from the
+   * wordmark's top left corner. The launch screen sets the wordmark 19 high.
+   */
+  const LOGO = { k: 0.19, wm: { w: 791.51, h: 100 }, hBox: { w: 1040.91, h: 154.44, wmX: 249.4, wmY: 27.22 }, hMark: { x: -280.2, y: -60.0, s: 220 } }
+
+  /*
+   * title: the welcome's vertical set at the top, under the clock: the symbol, the wordmark under it, 味の記録帳 half the wordmark's
+   *   height under that. simple: the symbol is drawn 28 high, where the logo's rules use its simple form (16 to 32 px).
+   * capTop: the record's line, over the place a notice takes over the buttons (two lines), so a notice never meets it.
+   * shadeTop / shadeFoot: where the two gradients end (from the top) and begin (from the foot), with their strengths.
+   * feather: how long a dropped film's top edge comes out of the ink (and, at its foot, goes into it).
+   */
+  const LAYOUTS = {
+    normal: { W: 393, H: 852, footH: 236, titleTop: 66, sym: 40, symGap: 8, wm: 22, tagGap: 11, simple: false, capTop: 554, feather: [110, 40],
+      shadeTop: [[0, 0.5], [54, 0.36], [110, 0.26], [170, 0.13], [215, 0.04], [250, 0]],
+      shadeFoot: [[430, 0], [520, 0.3], [575, 0.5], [646, 0.66], [764, 0.8], [852, 0.88]] },
+    se: { W: 375, H: 667, footH: 218, titleTop: 28, sym: 28, symGap: 5, wm: 17, tagGap: 8, simple: true, capTop: 398, feather: [70, 30],
+      shadeTop: [[0, 0.45], [20, 0.38], [60, 0.28], [108, 0.12], [140, 0.03], [165, 0]],
+      shadeFoot: [[320, 0], [380, 0.3], [418, 0.5], [479, 0.66], [580, 0.8], [667, 0.88]] },
+    ax: { topGap: 22, sym: 46, symGap: 9, wm: 25, tagGap: 12, simple: false, bannerGap: 30, bannerH: 300, capGap: 18, readGap: 24 },
+  }
+  LAYOUTS.axSE = { ...LAYOUTS.ax, topGap: 16, bannerH: 200 }
+
+  const q = new URLSearchParams(location.search)
+  const el = (id) => document.getElementById(id)
+  const SE = q.get('device') === 'se'
+  const NOFILM = q.get('nofilm') === '1'   // the sketch's check of what shows when no film can be read
+  const REDUCE = q.get('motion') === 'reduce' || (!q.has('motion') && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  let R = REDUCE || q.get('again') === '1' || q.get('vo') === '1'
+  let AX = q.get('text') === 'ax'
+  const L = SE ? LAYOUTS.se : LAYOUTS.normal
+  const AXL = SE ? LAYOUTS.axSE : LAYOUTS.ax
+
+  /* ---------- small math ---------- */
+
+  /** Clamps to 0..1. @param {number} x @returns {number} */
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x }
+  /** Clamps x to [a, b]. @param {number} x @param {number} a @param {number} b @returns {number} */
+  function clamp(x, a, b) { return Math.min(b, Math.max(a, x)) }
+  /** Linear blend. @param {number} a @param {number} b @param {number} p @returns {number} */
+  function mix(a, b, p) { return a + (b - a) * p }
+  /** Ease in and out (sine). @param {number} p @returns {number} */
+  function sine(p) { return (1 - Math.cos(Math.PI * p)) / 2 }
+  /** The area under sine() from 0 to p. @param {number} p @returns {number} */
+  function sineArea(p) { return p / 2 - Math.sin(Math.PI * p) / (2 * Math.PI) }
+  /** Ease out (cubic). @param {number} p @returns {number} */
+  function out(p) { return 1 - Math.pow(1 - p, 3) }
+  /** Smoothstep. @param {number} p @returns {number} */
+  function smooth(p) { return p * p * (3 - 2 * p) }
+  /** Progress of t through [a, a + d], eased. @returns {number} */
+  function span(t, a, d, ease = sine) { return ease(c01((t - a) / d)) }
+
+  /* ---------- the day's order in time ---------- */
+
+  /**
+   * The stretch of the day on screen at time t: which card, from when (it comes in, over the one before), until when (it begins to
+   * give way), and which card was before it (null for the very first).
+   * @param {number} t @returns {{item:number,start:number,end:number,prev:(number|null)}}
+   */
+  function stretchAt(t) {
+    if (t < FIRST) return { item: 0, start: 0, end: FIRST, prev: null }
+    const k = Math.floor((t - FIRST) / PERIOD)
+    let s = FIRST + k * PERIOD
+    for (let j = 0; j < ORDER.length; j++) {
+      const item = ORDER[j]
+      const e = s + LEN[item]
+      if (t < e) return { item, start: s, end: e, prev: j === 0 ? 0 : ORDER[j - 1] }
+      s = e
+    }
+    return { item: 0, start: s - LEN[0], end: s, prev: TABLE }
+  }
+
+  /** A moment's film speed, w seconds before the moment begins to give way (1: its own). @param {number} w @returns {number} */
+  function rateAt(w) {
+    const k = 1 - SLOW.to
+    if (w >= SLOW.from || w <= SLOW.back) return 1
+    if (w > SLOW.low) return 1 - k * sine((SLOW.from - w) / (SLOW.from - SLOW.low))
+    if (w >= SLOW.rise) return SLOW.to
+    return SLOW.to + k * sine((SLOW.rise - w) / (SLOW.rise - SLOW.back))
+  }
+
+  /** How much film a moment has not played, by w seconds before it gives way, for having slowed. @param {number} w @returns {number} */
+  function lagAt(w) {
+    const k = 1 - SLOW.to
+    const a = SLOW.from - SLOW.low
+    const b = SLOW.low - SLOW.rise
+    const c = SLOW.rise - SLOW.back
+    if (w >= SLOW.from) return 0
+    if (w >= SLOW.low) return k * a * sineArea((SLOW.from - w) / a)
+    if (w >= SLOW.rise) return k * (a / 2 + (SLOW.low - w))
+    if (w >= SLOW.back) {
+      const p = (SLOW.rise - w) / c
+      return k * (a / 2 + b + c * (p - sineArea(p)))
+    }
+    return k * (a / 2 + b + c / 2)
+  }
+
+  /**
+   * Where in its film a card is at time x, while it is on screen in a stretch ending at `end` (it plays on through its giving way),
+   * and how fast it runs there. The quiet table is one frame, held.
+   * @param {number} item @param {number} end @param {number} x @returns {{film:number, rate:number}}
+   */
+  function filmIn(item, end, x) {
+    if (item === TABLE) return { film: QUIET.at, rate: 0 }
+    const w = end - x
+    return { film: DISHES[item].key + (SLOW.low - w) - (lagAt(w) - lagAt(SLOW.low)), rate: rateAt(w) }
+  }
+
+  /**
+   * How much of moment i's record shows at time x, in a stretch ending at `end`.
+   * @param {number} i @param {number} end @param {number} x @returns {number}
+   */
+  function capIn(i, end, x) {
+    return Math.min(span(x, end - CAP_LEAD, CAP_IN, out), 1 - span(x, end - CAP_OUT, CAP_OUT, sine))
+  }
+
+  /* ---------- frames: everything on screen at one time, as numbers ---------- */
+
+  /**
+   * What is on screen at time t while the sample runs by itself.
+   * m: how far the launch paper has been drawn away (0..1). g: how far the logo has gone to its place (0..1).
+   * cards[0..N]: each card's opacity (0: not on screen), its layer (the one giving way lies over the one coming), its film's time and
+   *   speed, and whether its film plays. caps[i]: how much of moment i's record shows. ask: how much of the question is written (0..1),
+   *   askA: its opacity.
+   * @param {number} t @returns {object}
+   */
+  function liveFrame(t) {
+    const st = stretchAt(t)
+    const d = st.prev === null ? 1 : span(t, st.start, dissolveInto(st.item), sine)
+    const cards = []
+    for (let i = 0; i <= N; i++) {
+      // A card off screen holds the frame it will start from, so it never has to be put right while it shows.
+      cards.push({ a: 0, z: 10, film: filmIn(i, LEN[i], 0).film, rate: 0, plays: false })
+    }
+    const cur = filmIn(st.item, st.end, t)
+    cards[st.item] = { a: 1, z: 11, film: cur.film, rate: cur.rate, plays: st.item !== TABLE }
+    if (st.prev !== null && d < 1) {
+      const p = filmIn(st.prev, st.start, t)
+      cards[st.prev] = { a: 1 - d, z: 12, film: p.film, rate: p.rate, plays: st.prev !== TABLE }
+    }
+    const caps = DISHES.map((_, i) => (i === st.item ? capIn(i, st.end, t) : 0))
+    let ask = 0
+    let askA = 0
+    if (st.item === TABLE) {
+      ask = span(t, st.start + Q_AFTER, Q_LEN, sine)
+      askA = 1 - span(t, st.end - Q_OUT, Q_OUT, sine)
+    }
+    return { m: span(t, REVEAL.at, REVEAL.len, sine), g: span(t, RESET.at, RESET.len, sine), cards, caps, ask, askA }
+  }
+
+  /**
+   * After the pause control has started the sample again: what had come to rest while it was stopped (f, the frame at `until`) is held
+   * until the sample's time catches up with it, while the films go on from where they stopped. So nothing that had finished comes back
+   * half done, and nothing jumps.
+   */
+  let pin = null
+
+  /**
+   * The time, in the sample's time, by which what is under way at tp has come to rest, the sample stopped at tp (the pause control or
+   * sign-in; both the same):
+   * - the opening (the paper, the logo) finishes: it is the page itself, not the sample;
+   * - a dissolve finishes; a record that has begun to come comes whole, and one that has begun to go goes;
+   * - on the table (from when its bowl begins to go) the question is written whole; once the question has begun to go, the next moment
+   *   comes in instead, so the table never stays without it.
+   * @param {number} tp @returns {number}
+   */
+  function restEnd(tp) {
+    if (pin && tp < pin.until) return pin.until
+    const st = stretchAt(tp)
+    const ends = [tp]
+    if (tp < REVEAL.at + REVEAL.len) ends.push(REVEAL.at + REVEAL.len)
+    if (st.prev !== null && tp < st.start + dissolveInto(st.item)) ends.push(st.start + dissolveInto(st.item))
+    if (st.item === TABLE) {
+      const written = st.start + Q_AFTER + Q_LEN
+      if (tp >= st.end - Q_OUT) ends.push(st.end + dissolveInto(AFTER_TABLE))
+      else if (tp < written) ends.push(written)
+    } else {
+      const from = st.end - CAP_LEAD
+      if (tp >= from && tp < from + CAP_IN) ends.push(from + CAP_IN)
+      if (tp >= st.end - CAP_OUT) ends.push(st.end - 1e-4)
+    }
+    return Math.max(...ends)
+  }
+
+  /**
+   * What is on screen at time t (after tp), the sample stopped at tp: every film holds the frame it had at tp (one that comes in only
+   * now holds its first), and the rest goes on to restEnd(tp), and stays there. Nothing that had not begun begins.
+   * @param {number} t @param {number} tp @returns {object}
+   */
+  function restFrame(t, tp) {
+    const tr = restEnd(tp)
+    const held = liveFrame(tp)
+    const f = liveFrame(pin && tp < pin.until ? tr : Math.min(t, tr))
+    f.cards = f.cards.map((c, i) => ({ ...c, film: held.cards[i].film, rate: 0, plays: false }))
+    return f
+  }
+
+  /**
+   * What is on screen at time t, the sample stopped at tp (Infinity if it runs).
+   * @param {number} t @param {number} [tp] @returns {object}
+   */
+  function frameAt(t, tp = Infinity) {
+    if (R || AX) return liveFrame(STILL_T)
+    if (tp < t) return restFrame(t, tp)
+    const f = liveFrame(t)
+    if (pin && t < pin.until) {
+      const p = pin.f
+      Object.assign(f, { m: p.m, g: p.g, caps: p.caps, ask: p.ask, askA: p.askA })
+      f.cards = f.cards.map((c, i) => ({ ...c, a: p.cards[i].a, z: p.cards[i].z }))
+    }
+    return f
+  }
+
+  /** The frame the sample comes to rest at, stopped at tp. @param {number} tp @returns {object} */
+  function settled(tp) { return frameAt(restEnd(tp) + 0.05, tp) }
+
+  /* ---------- build ---------- */
+
+  let cards = []    // the three moments' frames (each a film), and then the quiet table's
+  let films = []
+  let caps = []
+  let posters = []  // the films' stills, loaded before the page counts as drawn without films
+  let fits = []
+
+  /**
+   * Makes one film.
+   * @param {object} d - The dish. @param {boolean} withPoster - The quiet table has its own still (under it), not the film's.
+   * @returns {HTMLVideoElement}
+   */
+  function makeFilm(d, withPoster) {
+    const v = document.createElement('video')
+    v.muted = true
+    v.defaultMuted = true
+    v.playsInline = true
+    v.setAttribute('playsinline', '')
+    v.setAttribute('muted', '')
+    v.preload = 'auto'
+    v.crossOrigin = 'anonymous'
+    v.disableRemotePlayback = true
+    v.className = 'graded'
+    if (withPoster) v.poster = d.poster
+    if (d.grade) v.style.filter = `saturate(.86) sepia(.1) contrast(1.04) brightness(.96) ${d.grade}`
+    if (!NOFILM) v.src = d.video
+    v.addEventListener('loadedmetadata', syncFilms)
+    v.addEventListener('loadeddata', markReady)
+    v.addEventListener('seeked', markReady)
+    v.addEventListener('error', markReady)
+    return v
+  }
+
+  /** Builds the cards, the gradients, the records, and the spoken sample. */
+  function build() {
+    const media = el('media')
+    media.innerHTML = ''
+    cards = []; films = []; caps = []
+    posters = [...DISHES.map((d) => d.poster)].map((src) => {
+      const img = new Image()
+      img.addEventListener('load', markReady)
+      img.addEventListener('error', markReady)
+      img.src = src
+      return img
+    })
+    for (let i = 0; i <= N; i++) {
+      const card = document.createElement('div')
+      card.className = 'card'
+      if (i === TABLE) {
+        // The quiet table's still, under its film: the last film's own still, set so only the empty cloth shows.
+        const s = document.createElement('div')
+        s.className = 'still graded'
+        s.id = 'still'
+        const img = document.createElement('img')
+        img.alt = ''
+        img.src = DISHES[LAST].poster
+        s.appendChild(img)
+        if (DISHES[LAST].grade) s.style.filter = `saturate(.86) sepia(.1) contrast(1.04) brightness(.96) ${DISHES[LAST].grade}`
+        card.appendChild(s)
+      }
+      const v = makeFilm(DISHES[Math.min(i, LAST)], i < N)
+      card.appendChild(v)
+      media.appendChild(card)
+      cards.push(card)
+      films.push(v)
+    }
+    const shade = document.createElement('div')
+    shade.className = 'shade'
+    shade.id = 'shade'
+    media.appendChild(shade)
+    const fade = document.createElement('div')
+    fade.className = 'axFade'
+    fade.id = 'axFade'
+    media.appendChild(fade)
+    const grain = document.createElement('div')
+    grain.className = 'grain'
+    media.appendChild(grain)
+
+    const capBox = el('caps')
+    capBox.innerHTML = ''
+    DISHES.forEach((d) => {
+      const c = document.createElement('div')
+      c.className = 'cap'
+      c.innerHTML = `<span class="t">${d.time}</span><span class="p">${d.place}</span><span class="n">${d.name}</span>`
+      capBox.appendChild(c)
+      caps.push(c)
+    })
+    const first = DISHES[0]
+    el('axCap').innerHTML = `<span class="m"><span>${first.time}</span><span>${first.place}</span></span><span class="n">${first.name}</span>`
+    el('sample').setAttribute('aria-label', `ある日の記録の見本です。${DISHES.map((d) => d.heard).join('、')}を記録しました。`)
+  }
+
+  /* ---------- drawing a frame ---------- */
+
+  let current = null
+  let axBanner = null   // with the larger text sizes: the box the first moment is shown in
+
+  /** Puts a box's place on an element. @param {HTMLElement} e @param {{x:number,y:number,w:number,h:number}} r */
+  function place(e, r) {
+    e.style.left = `${r.x.toFixed(2)}px`
+    e.style.top = `${r.y.toFixed(2)}px`
+    e.style.width = `${r.w.toFixed(2)}px`
+    e.style.height = `${r.h.toFixed(2)}px`
+  }
+
+  /** Draws the cards. @param {object} f */
+  function drawMedia(f) {
+    if (AX) {
+      if (!axBanner) return
+      cards.forEach((c, i) => {
+        c.style.visibility = i === 0 ? 'visible' : 'hidden'
+        c.style.opacity = '1'
+      })
+      return
+    }
+    f.cards.forEach((s, i) => {
+      const c = cards[i]
+      c.style.visibility = s.a > 0 ? 'visible' : 'hidden'
+      c.style.opacity = String(s.a)
+      c.style.zIndex = String(s.z)
+    })
+  }
+
+  /**
+   * How far the film has come in behind a height y on the screen (0: the launch paper, 1: the film).
+   * On the light paper the paper's soft edge comes down; on the dark paper the paper (ink, the film's own ground) simply dissolves.
+   * @param {number} m @param {boolean} light @param {number} y @returns {number}
+   */
+  function filmAt(m, light, y) {
+    if (m >= 1) return 1
+    if (!light) return m
+    const e = -EDGE / 2 + m * (L.H + EDGE)
+    return 1 - smooth(c01((y - e) / EDGE + 0.5))
+  }
+
+  /** The box of the welcome's wordmark (the end of its way), set by layout(). */
+  let wmEnd = null
+  /** The box of the launch screen's wordmark (the start of its way), set by layout(). */
+  let wmStart = null
+  /** The welcome's symbol at the end of its way, and its gap to the wordmark, set by layout(). */
+  let symEnd = null
+  /** The middle heights of the title's symbol and 味の記録帳, and of the foot's words, set by layout(). */
+  let ys = null
+
+  /**
+   * Draws the opening: the paper, the logo on its way from the launch screen's lockup to the welcome's set at the top, and the
+   * colours of the words while the paper is still behind them. @param {object} f
+   */
+  function drawOpening(f) {
+    const light = document.body.dataset.theme !== 'dark' && !AX
+    const m = AX ? 1 : f.m
+    const at = (y) => filmAt(m, light, y)
+    const veil = el('veil')
+    if (light && m < 1) {
+      const y0 = -EDGE / 2 + m * (L.H + EDGE) - EDGE / 2
+      const mask = `linear-gradient(to bottom, ${[0, 0.25, 0.5, 0.75, 1].map((p) => `rgba(0, 0, 0, ${smooth(p).toFixed(3)}) ${(y0 + EDGE * p).toFixed(1)}px`).join(', ')})`
+      veil.style.maskImage = veil.style.webkitMaskImage = mask
+      veil.style.opacity = '1'
+    } else {
+      veil.style.maskImage = veil.style.webkitMaskImage = 'none'
+      veil.style.opacity = String(AX ? 0 : 1 - m)
+    }
+
+    // The wordmark: on its way, never fading. Its gold is the paper's until the paper's edge has passed it.
+    // The two marks travel with it: the launch screen's beside it, going; the welcome's above it, coming. 味の記録帳 comes under it.
+    const g = AX ? 1 : f.g
+    if (wmEnd && wmStart && symEnd) {
+      const x = mix(wmStart.x, wmEnd.x, g)
+      const y = mix(wmStart.y, wmEnd.y, g)
+      const h = mix(wmStart.h, wmEnd.h, g)
+      const k = h / wmEnd.h
+      const tf = g >= 1 ? 'none' : `translate(${(x - wmEnd.x).toFixed(2)}px, ${(y - wmEnd.y).toFixed(2)}px) scale(${k.toFixed(5)})`
+      const lm = light ? at(y + h / 2) : 1
+      for (const id of ['wmGold', 'wmDark']) el(id).style.transform = tf
+      el('wmDark').style.opacity = String(lm)
+      el('wmGold').style.opacity = lm < 1 ? '1' : '0'
+
+      const hs = AX ? 0 : 1 - c01(g / 0.4)
+      const u = h / LOGO.wm.h
+      const ls = LOGO.hMark.s * u
+      for (const id of ['lsymGold', 'lsymDark']) box(id, x + LOGO.hMark.x * u, y + LOGO.hMark.y * u, ls, ls)
+      el('lsymGold').style.opacity = String(light ? hs * (1 - at(y + LOGO.hMark.y * u + ls / 2)) : 0)
+      el('lsymDark').style.opacity = String(light ? hs * at(y + LOGO.hMark.y * u + ls / 2) : hs)
+
+      const vs = AX ? 1 : c01((g - 0.45) / 0.55)
+      const sx = x + (wmEnd.w * k) / 2 - symEnd.s / 2
+      const sy = y - symEnd.gap - symEnd.s + 4 * (1 - vs)
+      const sm = light ? at(sy + symEnd.s / 2) : 1
+      const st = vs >= 1 && g >= 1 ? 'none' : `translate(${(sx - symEnd.x).toFixed(2)}px, ${(sy - symEnd.y).toFixed(2)}px)`
+      el('symDark').style.opacity = String(vs * sm)
+      el('symGold').style.opacity = String(sm < 1 ? vs : 0)
+      el('symDark').style.transform = el('symGold').style.transform = st
+
+      // 味の記録帳 comes under the wordmark where the wordmark is, on its way or not.
+      const dx = x + (wmEnd.w * k) / 2 - (wmEnd.x + wmEnd.w / 2)
+      const dy = y + h - (wmEnd.y + wmEnd.h)
+      el('tag').style.transform = g >= 1 ? 'none' : `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px)`
+    }
+    el('tag').style.opacity = String(AX ? 1 : c01((g - 0.55) / 0.45))
+
+    // Each word is the paper's ink until the paper's edge has passed it, then kinari.
+    if (ys) {
+      el('tag').classList.toggle('ink', light && at(ys.tag) < 0.5)
+      el('say').classList.toggle('ink', light && at(ys.near) < 0.5)
+      el('consent').classList.toggle('ink', light && at(ys.consent) < 0.5)
+      el('btnA').style.borderColor = `rgba(0, 0, 0, ${light ? (1 - at(ys.apple)).toFixed(3) : 0})`
+      // The pause control belongs to the films, so it comes as the film comes in behind it.
+      el('pause').style.opacity = String(AX ? 1 : light ? at(ys.pause) : m)
+      // The system's status bar and home bar: ink on the light paper, kinari on the pictures.
+      const sb = (y) => {
+        const k = light ? at(y) : 1
+        const ch = (a, b) => Math.round(mix(a, b, k))
+        return `rgb(${ch(22, 242)}, ${ch(19, 237)}, ${ch(15, 228)})`
+      }
+      el('status').style.setProperty('--sb', sb(SE ? 10 : 27))
+      el('homebar').style.setProperty('--sb', sb(L.H - 10))
+    }
+  }
+
+  /** Draws the records and the question. @param {object} f */
+  function drawWords(f) {
+    caps.forEach((c, i) => {
+      const a = f.caps[i]
+      c.style.opacity = String(a)
+      c.style.visibility = a > 0 ? 'visible' : 'hidden'
+      c.style.transform = a >= 1 ? 'none' : `translate(0, ${(4 * (1 - a)).toFixed(2)}px)`
+    })
+    const ask = el('ask')
+    const shade = el('askShade')
+    shade.style.opacity = String(c01(f.ask * 1.6) * f.askA)
+    if (f.ask <= 0 || f.askA <= 0) { ask.style.visibility = 'hidden'; return }
+    ask.style.visibility = 'visible'
+    ask.style.opacity = String(f.askA)
+    if (f.ask >= 1) { ask.style.maskImage = ask.style.webkitMaskImage = 'none'; return }
+    // Written from the top of its columns: a soft edge, a fifth of a column long, travels down them.
+    const e = -20 + 120 * f.ask
+    const m = `linear-gradient(to bottom, #000 ${e.toFixed(2)}%, transparent ${(e + 20).toFixed(2)}%)`
+    ask.style.maskImage = m
+    ask.style.webkitMaskImage = m
+  }
+
+  /** Draws a frame. @param {object} f */
+  function draw(f) {
+    current = f
+    drawOpening(f)
+    drawMedia(f)
+    drawWords(f)
+  }
+
+  /* ---------- the films ---------- */
+
+  let pendingSeeks = 0
+
+  /**
+   * Sets each film to its time in the current frame. A film that plays plays at its speed (and is only put right if it is far off);
+   * every other film holds its frame. A film that has just been stopped stays where it stopped, so stopping never jumps.
+   */
+  function syncFilms() {
+    if (!current || NOFILM) { markReady(); return }
+    const live = playing && !paused && !locked && !R && !AX
+    films.forEach((v, i) => {
+      const c = current.cards[i]
+      const target = c.film
+      if (live && c.plays) {
+        const r = Math.max(0.0625, c.rate)
+        if (Math.abs(v.playbackRate - r) > 0.005) v.playbackRate = r
+        if (v.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - target) > 0.25) v.currentTime = target
+        if (v.paused) v.play().catch(() => {})
+        v.ran = true
+        return
+      }
+      if (!v.paused) v.pause()
+      const off = Math.abs(v.currentTime - target)
+      if (v.ran && off < 0.3) return
+      v.ran = false
+      if (v.readyState >= 1 && !v.seeking && off > 0.03) {
+        pendingSeeks += 1
+        v.addEventListener('seeked', () => { pendingSeeks -= 1; markReady() }, { once: true })
+        v.currentTime = target
+      }
+    })
+    markReady()
+  }
+
+  /** Marks the page as drawn (for taking pictures) once every film holds its frame (or, without films, every still is in). */
+  function markReady() {
+    const loaded = NOFILM
+      ? posters.every((s) => s.complete) && el('still').querySelector('img').complete
+      : films.every((v) => v.readyState >= 2 || v.error)
+    const still = el('still')
+    if (still) still.style.visibility = !NOFILM && films[TABLE] && films[TABLE].readyState >= 2 ? 'hidden' : 'visible'
+    document.body.dataset.ready = loaded && pendingSeeks <= 0 ? '1' : '0'
+  }
+
+  /* ---------- layout ---------- */
+
+  let axReadTop = null
+
+  /**
+   * Places one image box.
+   * @param {string} id @param {number} x @param {number} y @param {number} w @param {number} h
+   */
+  function box(id, x, y, w, h) {
+    Object.assign(el(id).style, { left: `${x.toFixed(2)}px`, top: `${y.toFixed(2)}px`, width: `${w.toFixed(2)}px`, height: `${h.toFixed(2)}px` })
+  }
+
+  /**
+   * Places the welcome's vertical title, centred on cx from top (where the wordmark ends its way).
+   * @param {number} cx @param {number} top @param {{sym:number,symGap:number,wm:number,tagGap:number,simple:boolean}} g
+   * @returns {number} Its bottom.
+   */
+  function placeTitle(cx, top, g) {
+    const form = g.simple ? 'symbol-simple' : 'symbol'
+    if (el('symGold').dataset.form !== form) {
+      el('symGold').src = `../../../logo/${form}-gold.svg`
+      el('symDark').src = `../../../logo/${form}-gold-dark.svg`
+      el('symGold').dataset.form = form
+    }
+    for (const id of ['symGold', 'symDark']) box(id, cx - g.sym / 2, top, g.sym, g.sym)
+    symEnd = { x: cx - g.sym / 2, y: top, s: g.sym, gap: g.symGap }
+    const wmw = (LOGO.wm.w / LOGO.wm.h) * g.wm
+    const wmTop = top + g.sym + g.symGap
+    wmEnd = { x: cx - wmw / 2, y: wmTop, w: wmw, h: g.wm }
+    for (const id of ['wmGold', 'wmDark']) box(id, wmEnd.x, wmEnd.y, wmEnd.w, wmEnd.h)
+    const tag = el('tag')
+    const tagTop = wmTop + g.wm + g.tagGap
+    tag.style.top = `${tagTop}px`
+    tag.style.left = `${(cx - tag.offsetWidth / 2).toFixed(2)}px`
+    ys = { ...(ys || {}), sym: top + g.sym / 2, tag: tagTop + tag.offsetHeight / 2, wmMid: wmTop + g.wm / 2 }
+    return tagTop + tag.offsetHeight
+  }
+
+  /**
+   * Places the launch screen's horizontal lockup in the middle of the screen (the wordmark's start).
+   * @param {number} W @param {number} H
+   */
+  function placeLaunch(W, H) {
+    const k = LOGO.k
+    const lx = W / 2 - (LOGO.hBox.w * k) / 2
+    const ly = H / 2 - (LOGO.hBox.h * k) / 2
+    wmStart = { x: lx + LOGO.hBox.wmX * k, y: ly + LOGO.hBox.wmY * k, h: LOGO.wm.h * k }
+  }
+
+  /**
+   * Where a film sits in a box so that it fills the box and the point given is as near the middle as that allows.
+   * @param {{u:number,v:number}} p @param {number} W @param {number} H @returns {{x:number,y:number,w:number,h:number}}
+   */
+  function fillFit(p, W, H) {
+    const s = Math.max(W / 720, H / 1280)
+    const w = 720 * s
+    const h = 1280 * s
+    return { x: clamp(W / 2 - p.u * w, W - w, 0), y: clamp(H / 2 - p.v * h, H - h, 0), w, h }
+  }
+
+  /**
+   * Where a dish's film sits on the screen: below its drop, as small as still fills the width; without a drop, filling the screen.
+   * @param {object} d @param {number} W @param {number} H @returns {{x:number,y:number,w:number,h:number}}
+   */
+  function filmFit(d, W, H) {
+    const drop = d.drop[SE ? 'se' : 'normal']
+    if (!drop) return fillFit(d.at, W, H)
+    return { x: 0, y: drop, w: W, h: W / A }
+  }
+
+  /**
+   * Lets a film that starts below the top of the screen come out of the ink at its top edge (and go into it at its foot, if it ends
+   * above the screen's foot), with no visible edge.
+   * @param {HTMLElement} e @param {{x:number,y:number,w:number,h:number}} fit @param {number} H - The height of the box it is in.
+   */
+  function feather(e, fit, H) {
+    const top = fit.y > 0.5 ? L.feather[0] : 0
+    const foot = fit.y + fit.h < H - 0.5 ? L.feather[1] : 0
+    if (!top && !foot) { e.style.maskImage = e.style.webkitMaskImage = 'none'; return }
+    const ps = [0, 0.25, 0.5, 0.75, 1]
+    const stops = [
+      ...ps.map((p) => `rgba(0, 0, 0, ${smooth(p).toFixed(3)}) ${(top * p).toFixed(1)}px`),
+      ...ps.map((p) => `rgba(0, 0, 0, ${smooth(1 - p).toFixed(3)}) calc(100% - ${(foot * (1 - p)).toFixed(1)}px)`),
+    ]
+    e.style.maskImage = e.style.webkitMaskImage = `linear-gradient(to bottom, ${stops.join(', ')})`
+  }
+
+  /**
+   * Places the quiet table's still under its film: the last film's own still, wide enough that only the cloth on its left shows.
+   * @param {{x:number,y:number,w:number,h:number}} fit - Where the film sits.
+   */
+  function placeStill(fit) {
+    const s = el('still')
+    place(s, fit)
+    const img = s.querySelector('img')
+    const w = fit.w / QUIET.still.part
+    Object.assign(img.style, { width: `${w.toFixed(2)}px`, height: `${(w / A).toFixed(2)}px` })
+  }
+
+  /**
+   * A gradient from a list of [y, strength] points, eased between them and sampled every 12 px, with no visible edge.
+   * @param {Array<[number, number]>} pts @returns {Array<[number, number]>} Stops.
+   */
+  function shadeStops(pts) {
+    const at = (y) => {
+      if (y <= pts[0][0]) return pts[0][1]
+      for (let i = 1; i < pts.length; i++) {
+        if (y <= pts[i][0]) {
+          const [y0, a0] = pts[i - 1]
+          const [y1, a1] = pts[i]
+          return a0 + (a1 - a0) * smooth((y - y0) / (y1 - y0))
+        }
+      }
+      return pts[pts.length - 1][1]
+    }
+    const stops = []
+    for (let y = pts[0][0]; y < pts[pts.length - 1][0]; y += 12) stops.push([y, at(y)])
+    stops.push([pts[pts.length - 1][0], pts[pts.length - 1][1]])
+    return stops
+  }
+
+  /** The two gradients, at the top and at the foot, as one CSS background. @returns {string} */
+  function shadeCss() {
+    const css = (stops) => `linear-gradient(to bottom, ${stops.map(([y, a]) => `rgba(14, 11, 8, ${a.toFixed(3)}) ${y}px`).join(', ')})`
+    const top = shadeStops(L.shadeTop)
+    const foot = shadeStops(L.shadeFoot)
+    return `${css(top)} 0 0 / 100% ${L.shadeTop[L.shadeTop.length - 1][0]}px no-repeat, ${css([[0, 0], ...foot])} 0 0 / 100% 100% no-repeat`
+  }
+
+  /** Lays out the title, the films, the records, the question, the gradients, and where what is read goes. */
+  function layout() {
+    document.body.classList.toggle('ax', AX)
+    const W = L.W
+    const foot = el('foot')
+    const read = el('readEnd')
+    const canvas = el('canvas')
+    const ask = el('ask')
+    if (AX) {
+      read.appendChild(el('consent'))
+      read.appendChild(el('say'))
+      cards.forEach((c) => place(c, { x: 0, y: 0, w: L.W, h: L.H }))
+      requestAnimationFrame(() => {
+        // The title, then the first moment, still, with its record in large type under it; then what is read.
+        const titleBottom = placeTitle(W / 2, (SE ? 20 : 54) + AXL.topGap, AXL)
+        const bannerTop = titleBottom + AXL.bannerGap
+        axBanner = { x: 0, y: bannerTop, w: W, h: AXL.bannerH }
+        place(cards[0], axBanner)
+        const fit = fillFit(DISHES[0].at, W, AXL.bannerH)
+        place(films[0], fit)
+        feather(films[0], fit, AXL.bannerH)
+        const capTop = bannerTop + AXL.bannerH + AXL.capGap
+        el('axCap').style.top = `${capTop}px`
+        axReadTop = capTop + el('axCap').offsetHeight + AXL.readGap
+        read.style.top = `${axReadTop}px`
+        Object.assign(el('axFade').style, { top: `${bannerTop + AXL.bannerH - 90}px`, height: '91px' })
+        fitAxPage()
+        fitScroller()
+        el('scroller').scrollTop = q.get('scroll') === 'end' ? el('scroller').scrollHeight : 0
+        if (state === 'failed') reveal(el('near'), false)
+        if (state === 'signing') reveal(el('signing'), false)
+        draw(frameAt(STILL_T))
+        syncFilms()
+        flashBar()
+      })
+      return
+    }
+    axReadTop = null
+    axBanner = null
+    canvas.style.height = `${L.H}px`
+    el('scroller').style.bottom = '0px'
+    el('scroller').scrollTop = 0
+    foot.prepend(el('say'))
+    foot.appendChild(el('consent'))
+    for (let i = 0; i <= N; i++) {
+      place(cards[i], { x: 0, y: 0, w: L.W, h: L.H })
+      fits[i] = filmFit(DISHES[Math.min(i, LAST)], W, L.H)
+      place(films[i], fits[i])
+      feather(films[i], fits[i], L.H)
+    }
+    placeStill(fits[TABLE])
+    feather(el('still'), fits[TABLE], L.H)
+    placeLaunch(W, L.H)
+    placeTitle(W / 2, L.titleTop, L)
+    caps.forEach((c) => { c.style.top = `${L.capTop}px` })
+    // The question: its two columns centred on where the bowl stood.
+    Object.assign(ask.style, { top: '0px', left: '0px' })
+    const placeAsk = () => {
+      const f = fits[TABLE]
+      const cx = f.x + QUIET.bowl.u * f.w
+      const cy = f.y + QUIET.bowl.v * f.h
+      const w = ask.offsetWidth
+      const h = ask.offsetHeight
+      const top = clamp(cy - h / 2, ys.tag + 30, L.capTop - 24 - h)
+      ask.style.left = `${(cx - w / 2).toFixed(2)}px`
+      ask.style.top = `${top.toFixed(2)}px`
+      place(el('askShade'), { x: cx - w * 0.95, y: top + h / 2 - h * 0.68, w: w * 1.9, h: h * 1.36 })
+    }
+    placeAsk()
+    requestAnimationFrame(placeAsk)
+    // The pause control: its ring's right edge on the buttons' right edge, on the wordmark's middle.
+    Object.assign(el('pause').style, { left: `${W - 20 - 15 - 22}px`, top: `${(ys.wmMid - 22).toFixed(2)}px` })
+    // The middle heights of the foot's words: a notice over the buttons, Apple's button, the consent (three lines).
+    const footTop = L.H - L.footH
+    ys = { ...ys, pause: ys.wmMid, near: footTop - 10, apple: footTop + 30 + 58 + 24, consent: L.H - (SE ? 16 : 34) - 27 }
+    el('shade').style.background = shadeCss()
+  }
+
+  /** With the larger text sizes, ends the page just below what is read, measured again whenever it changes. */
+  function fitAxPage() {
+    if (!AX || axReadTop === null) return
+    el('canvas').style.height = `${axReadTop + el('readEnd').offsetHeight}px`
+  }
+
+  let barTimer = 0
+  /** With the larger text sizes, shows the scroll bar for a moment when the page appears. */
+  function flashBar() {
+    const sc = el('scroller')
+    const bar = el('bar')
+    clearTimeout(barTimer)
+    bar.style.opacity = '0'
+    if (!AX || sc.scrollHeight <= sc.clientHeight + 1) return
+    const top = 58
+    const room = sc.clientHeight - top - 6
+    const h = Math.max(28, (room * sc.clientHeight) / sc.scrollHeight)
+    const at = sc.scrollTop / (sc.scrollHeight - sc.clientHeight)
+    bar.style.top = `${top + at * (room - h)}px`
+    bar.style.height = `${h}px`
+    bar.style.opacity = '.32'
+    const fade = (k) => {
+      bar.style.opacity = String(0.32 * (1 - k / 10))
+      if (k < 10) barTimer = setTimeout(() => fade(k + 1), 35)
+    }
+    barTimer = setTimeout(() => fade(1), 1500)
+  }
+
+  /* ---------- playback ---------- */
+
+  let t0 = 0
+  let tNow = 0
+  let playing = false
+  let paused = false   // the pause control
+  let locked = false   // sign-in has started: the sample never moves on again (until the page's replay control)
+  let stopAt = Infinity   // when the sample was stopped (the pause control or sign-in); Infinity while it runs
+  let resting = null
+
+  /** Moves the page's time control. @param {number} t */
+  function showTime(t) {
+    el('scrub').value = String(Math.round(Math.min(t, SCRUB_MAX) * 1000))
+    el('clock').value = `${t.toFixed(1)}s`
+  }
+
+  /** Draws the frame at a time and moves the page's time control. @param {number} t */
+  function render(t) {
+    draw(frameAt(t, stopAt))
+    showTime(t)
+  }
+
+  /** Advances one frame. The day goes round without end. @param {number} now */
+  function tick(now) {
+    if (!playing || paused) return
+    tNow = (now - t0) / 1000
+    render(tNow)
+    syncFilms()
+    requestAnimationFrame(tick)
+  }
+
+  /** Plays from a time. @param {number} from */
+  function play(from) {
+    resting = null
+    paused = false
+    stopAt = Infinity
+    pin = null
+    tNow = from
+    t0 = performance.now() - from * 1000
+    playing = true
+    showPause()
+    render(from)
+    syncFilms()
+    requestAnimationFrame(tick)
+  }
+
+  /** Stops and draws a time. @param {number} t */
+  function hold(t) {
+    playing = false
+    paused = false
+    resting = null
+    stopAt = Infinity
+    pin = null
+    tNow = t
+    render(t)
+    syncFilms()
+    showPause()
+  }
+
+  /**
+   * Stops the sample where it is: every film stops at once, and what is under way comes to rest (see restEnd), drawn as it goes.
+   * Its time stays where it was stopped.
+   */
+  function comeToRest() {
+    const tp = tNow
+    stopAt = tp
+    films.forEach((v) => v.pause())
+    const tr = restEnd(tp)
+    const r = { start: performance.now() }
+    resting = r
+    requestAnimationFrame(function step(now) {
+      if (resting !== r) return
+      const s = (now - r.start) / 1000
+      draw(frameAt(Math.min(tp + s, tr), tp))
+      if (tp + s < tr) requestAnimationFrame(step)
+      else resting = null
+    })
+  }
+
+  /** The pause control: there whenever the sample moves by itself (it never ends), gone once it is stopped for sign-in. */
+  function showPause() {
+    const p = el('pause')
+    p.hidden = locked || R || AX
+    p.classList.toggle('paused', paused || !playing)
+    p.setAttribute('aria-label', paused || !playing ? '見本の映像を再生する' : '見本の映像を止める')
+  }
+
+  /**
+   * Pauses or resumes the sample. Paused, it comes to rest as for sign-in. Resumed, it goes on from where it stopped: the films from
+   * their frames, and what had come to rest is held until the sample's time catches up with it (see pin).
+   */
+  function togglePause() {
+    if (locked) return
+    if (!playing) { play(tNow); return }
+    if (!paused) {
+      paused = true
+      comeToRest()
+    } else {
+      const tp = stopAt
+      const tr = restEnd(tp)
+      if (tr > tp) pin = { until: tr, f: liveFrame(tr) }
+      resting = null
+      stopAt = Infinity
+      paused = false
+      tNow = tp
+      t0 = performance.now() - tp * 1000
+      requestAnimationFrame(tick)
+      syncFilms()
+    }
+    showPause()
+  }
+
+  /** Sign-in has started: the sample comes to rest where it is (if the pause control has not already stopped it) and stays. */
+  function stopForSignIn() {
+    if (locked) return
+    locked = true
+    playing = false
+    paused = false
+    showPause()
+    if (current && stopAt === Infinity) comeToRest()
+  }
+
+  /* ---------- states and controls ---------- */
+
+  const FAILED = 'ログインできませんでした。少し時間をおいて、もう一度お試しください。'
+  let state = 'idle'
+  let failTimer = 0
+
+  /** With the larger text sizes, keeps the page above whatever is pinned. */
+  function fitScroller() {
+    if (!AX) return
+    el('scroller').style.bottom = `${el('foot').offsetHeight}px`
+  }
+
+  /**
+   * With the larger text sizes, scrolls to the end, where what is read sits just above the buttons.
+   * @param {HTMLElement} what @param {boolean} animate
+   */
+  function reveal(what, animate) {
+    if (!AX) return
+    const sc = el('scroller')
+    const top = el('readEnd').offsetTop + what.offsetTop
+    const end = sc.scrollHeight - sc.clientHeight
+    sc.scrollTo({ top: Math.max(0, Math.min(end, top - 16)), behavior: animate && !REDUCE ? 'smooth' : 'auto' })
+  }
+
+  /**
+   * Shows the sign-in states. Over the buttons there is only ever a notice: the failure, or "signing in". (Reading and focus as in r4-edit.)
+   * @param {'idle'|'signing'|'failed'} s @param {boolean} [speak]
+   */
+  function setState(s, speak = true) {
+    state = s
+    const near = el('near')
+    const signing = s === 'signing'
+    const active = document.activeElement
+    const lost = signing ? el('btns').contains(active) || el('consent').contains(active) : el('signing').contains(active)
+    const moveTo = lost ? (signing ? el('signing') : s === 'failed' ? near : el('btnG')) : null
+    el('say').setAttribute('aria-live', speak && !moveTo ? 'polite' : 'off')
+    near.hidden = s !== 'failed'
+    near.textContent = s === 'failed' ? FAILED : ''
+    el('btns').hidden = signing
+    el('consent').hidden = signing
+    el('signing').hidden = !signing
+    document.body.classList.toggle('is-signing', signing)
+    fitScroller()
+    fitAxPage()
+    el('stateBtn').textContent = `ログインの状態: ${signing ? 'ログインしている間' : s === 'failed' ? '止まったとき' : 'ふだん'}`
+    if (moveTo) moveTo.focus({ preventScroll: true })
+  }
+
+  /** Applies the paper. @param {'light'|'dark'} theme */
+  function setTheme(theme) {
+    document.body.dataset.theme = theme
+    el('themeBtn').classList.toggle('on', theme === 'dark')
+    if (current) draw(current)
+  }
+
+  /** Fits the phone in the window (not in bare mode). */
+  function fit() {
+    if (document.body.classList.contains('bare')) return
+    const ph = el('phone')
+    const s = Math.min(1, (innerHeight - 220) / (ph.offsetHeight + 20), (innerWidth - 32) / (ph.offsetWidth + 20))
+    el('wrap').style.zoom = String(Math.max(0.45, s))
+  }
+
+  /** Plays again from the first frame (the page's control; the app itself never replays the opening). */
+  function replay() {
+    clearTimeout(failTimer)
+    locked = false
+    setState('idle', false)
+    if (R || AX) { hold(STILL_T); return }
+    play(0)
+  }
+
+  /** Starts signing in with Google: the sample comes to rest, and after a while the sketch shows the notice of a failure. */
+  function signIn() {
+    if (state === 'signing') return
+    stopForSignIn()
+    setState('signing')
+    reveal(el('signing'), true)
+    clearTimeout(failTimer)
+    failTimer = setTimeout(() => {
+      setState('failed')
+      reveal(el('near'), true)
+    }, 2400)
+  }
+
+  el('btnG').addEventListener('click', signIn)
+  el('btnG').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); signIn() } })
+  el('btnA').addEventListener('click', () => {})
+  el('pause').addEventListener('click', togglePause)
+  for (const id of ['terms', 'privacy']) el(id).addEventListener('click', (e) => e.preventDefault())
+  // A finger on the pictures does nothing: nothing pauses, skips, replays, comes forward or is chosen. The pause control is the one way to stop them.
+
+  el('replay').addEventListener('click', replay)
+  el('themeBtn').addEventListener('click', () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'))
+  el('motionBtn').addEventListener('click', () => {
+    R = !R
+    el('motionBtn').classList.toggle('on', R)
+    if (R) hold(STILL_T)
+    else play(0)
+  })
+  el('axBtn').addEventListener('click', () => {
+    AX = !AX
+    el('axBtn').classList.toggle('on', AX)
+    layout()
+    if (AX || R) hold(STILL_T)
+    else play(0)
+  })
+  el('stateBtn').addEventListener('click', () => {
+    clearTimeout(failTimer)
+    const next = state === 'idle' ? 'signing' : state === 'signing' ? 'failed' : 'idle'
+    if (next === 'signing') stopForSignIn()
+    setState(next)
+    if (next === 'signing') reveal(el('signing'), true)
+    if (next === 'failed') reveal(el('near'), true)
+  })
+  el('scrub').addEventListener('input', (e) => { hold(Number(e.target.value) / 1000) })
+  addEventListener('resize', fit)
+
+  /* ---------- start ---------- */
+
+  if (q.get('bare') === '1') document.body.classList.add('bare')
+  if (SE) document.body.classList.add('se')
+  document.body.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light'
+  el('themeBtn').classList.toggle('on', q.get('theme') === 'dark')
+  el('motionBtn').classList.toggle('on', REDUCE)
+  el('axBtn').classList.toggle('on', AX)
+  el('scrub').max = String(Math.round(SCRUB_MAX * 1000))
+  build()
+  const st = q.get('state') === 'error' ? 'failed' : q.get('state')
+  if (st === 'signing' || st === 'failed') { state = st; locked = true }
+  layout()
+  fit()
+  const still = R || AX
+  const ms = (k) => Number(q.get(k)) / 1000
+  if ((q.has('press') || q.has('pause')) && !still) {
+    // ?press=<ms>: sign-in pressed at that time; ?pause=<ms>: the pause control pressed then. The sample at rest, or ?after=<ms>
+    // into its way there. With ?pause, ?resume=<ms> draws the sample that long after the pause control started it again.
+    const pressed = q.has('press')
+    const tp = ms(pressed ? 'press' : 'pause')
+    tNow = tp
+    stopAt = tp
+    playing = true
+    paused = !pressed
+    locked = pressed
+    if (!pressed && q.has('resume')) {
+      const tr = restEnd(tp)
+      if (tr > tp) pin = { until: tr, f: liveFrame(tr) }
+      stopAt = Infinity
+      paused = false
+      playing = false
+      tNow = tp + ms('resume')
+      draw(frameAt(tNow))
+    } else {
+      draw(q.has('after') ? frameAt(tp + ms('after'), tp) : settled(tp))
+    }
+    syncFilms()
+    showTime(tNow)
+    showPause()
+    if (pressed) setState(st === 'failed' ? 'failed' : 'signing', false)
+  } else if (st === 'signing' || st === 'failed') {
+    setState(st, false)
+    const t = q.has('t') && !still ? ms('t') : STILL_T
+    tNow = t
+    stopAt = t
+    draw(still ? frameAt(t) : settled(t))
+    syncFilms()
+    showTime(t)
+    showPause()
+  } else if (q.has('t') && !still) {
+    hold(ms('t'))
+  } else if (still) {
+    hold(STILL_T)
+  } else {
+    // The buttons work from the first frame, and the sample starts at once. It never waits for the films.
+    play(0)
+  }
+</script>
+</body>
+</html>
