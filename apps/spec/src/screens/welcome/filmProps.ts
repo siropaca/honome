@@ -31,6 +31,8 @@ export interface WelcomeFilmProps {
   readonly start: SampleStart
   /** Signing in has started: the sample comes to rest where it is, and stays. */
   readonly locked: boolean
+  /** A notice stands over the buttons, where the records stand: they give way to it. */
+  readonly notice: boolean
   readonly geometry: FilmGeometry
   /** The paper is the light one (the launch screen's paper, drawn away at the start). */
   readonly light: boolean

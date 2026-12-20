@@ -115,12 +115,12 @@
           {
             "id": "welcome-drink",
             "path": "/welcome?t=4600",
-            "caption": "昼の喫茶店のレモンティーと添え書き"
+            "caption": "昼の喫茶店のアイスティーと添え書き"
           },
           {
             "id": "welcome-question",
             "path": "/welcome?t=11200",
-            "caption": "器のない卓と「最初の一品は、何にしますか？」"
+            "caption": "器のない卓と「次の一口から、始めましょう。」"
           },
           {
             "id": "welcome-terms",
@@ -221,7 +221,7 @@
           {
             "id": "welcome-nofilm",
             "path": "/welcome?nofilm=1&t=11200",
-            "caption": "映像が読めないときの、器のない卓と問い",
+            "caption": "映像が読めないときの、器のない卓と一行",
             "tags": ["エラー"]
           },
           {
@@ -265,14 +265,14 @@
           {
             "id": "welcome-dark",
             "path": "/welcome?theme=dark&t=7800",
-            "caption": "暗い紙面のようこそ (夜のスープと添え書き)",
+            "caption": "暗い紙面のようこそ (夜のポタージュと添え書き)",
             "tags": ["暗い"],
             "theme": "dark"
           },
           {
             "id": "welcome-se",
             "path": "/welcome?device=se&t=7800",
-            "caption": "SE のようこそ (夜のスープと添え書き)",
+            "caption": "SE のようこそ (夜のポタージュと添え書き)",
             "tags": ["SE"],
             "device": "se"
           },

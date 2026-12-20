@@ -15,6 +15,7 @@ import { Text } from '../../components/Text'
 import {
   clockTime,
   filmAspect,
+  noteDay,
   quietTable,
   sampleDay,
 } from '../../mock/welcome'
@@ -23,6 +24,7 @@ import { smooth, tableCard } from './film'
 import {
   filmGrade,
   filmGround,
+  inviteTracking,
   launchSymbol,
   type Rect,
   wordmarkAspect,
@@ -49,8 +51,8 @@ const filmGrain = `url("data:image/svg+xml;utf8,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 1.6 -.3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>",
 )}")`
 
-/** Behind the question's letters only, a faint shade, so the light Mincho holds on the cloth. */
-const askShadeCss =
+/** Behind the invitation's letters only, a faint shade, so the light Mincho holds on the cloth. */
+const inviteShadeCss =
   'radial-gradient(closest-side, rgba(14, 11, 8, .34), rgba(14, 11, 8, .22) 45%, rgba(14, 11, 8, .08) 75%, rgba(14, 11, 8, 0))'
 
 /** The pause control's touch area, and its ring. */
@@ -130,7 +132,7 @@ function Layer({
  * ようこそ's moving sample (r6-loop.md), on the web: the three moments of one day and the quiet
  * table, each a film that fills the page (a book's left page), one dissolving into the next
  * without end; the title, which comes up from the launch screen's lockup on the launch screen's
- * paper before the paper is drawn away; the record set over each film as it slows; the question
+ * paper before the paper is drawn away; the record set over each film as it slows; the invitation
  * on the empty table; and the pause control. Read out: the title once, then the sample as one
  * short element, then the pause control. A finger on the films does nothing. Drawn frame by
  * frame by the sample player; laid out here.
@@ -138,6 +140,7 @@ function Layer({
 export function WelcomeFilm({
   start,
   locked,
+  notice,
   geometry,
   light,
   noFilm,
@@ -149,8 +152,8 @@ export function WelcomeFilm({
   const layers = useRef<Record<string, HTMLDivElement | null>>({})
   const tableStill = useRef<HTMLDivElement>(null)
   const veil = useRef<HTMLDivElement>(null)
-  const ask = useRef<HTMLDivElement>(null)
-  const askShade = useRef<HTMLDivElement>(null)
+  const invite = useRef<HTMLDivElement>(null)
+  const inviteShade = useRef<HTMLDivElement>(null)
   const pause = useRef<HTMLDivElement>(null)
   const player = useRef<SamplePlayer | null>(null)
   const tellPaper = useRef(onPaper)
@@ -192,8 +195,8 @@ export function WelcomeFilm({
       wordmark: twoInks('wordmark'),
       tagline: twoInks('tagline'),
       records: records.current.map(must),
-      ask: must(ask.current),
-      askShade: must(askShade.current),
+      invite: must(invite.current),
+      inviteShade: must(inviteShade.current),
       pause: must(pause.current),
     }
     player.current = createSamplePlayer(nodes, {
@@ -221,10 +224,9 @@ export function WelcomeFilm({
   const wordmarkTop = t.top + t.symbol + t.symbolGap
   const taglineTop = wordmarkTop + t.wordmark + t.taglineGap
   const launchSide = launchSymbol.side * g.launch.h
-  const askSize = g.ask.size
-  const askW = g.ask.width
-  const askH = g.ask.height
-  const askTop = g.ask.top
+  const inviteW = g.invite.width
+  const inviteH = g.invite.height
+  const inviteTop = g.invite.top
   const showPause = !locked && start.kind !== 'still'
 
   return (
@@ -423,8 +425,15 @@ export function WelcomeFilm({
           }}
         />
 
-        {/* Each moment's record, on one line over its film: when and where, then what. */}
-        <div aria-hidden>
+        {/* Each moment's record over its film: when and where on one line, what under it. A notice
+            over the buttons comes where the records stand, and they give way to it. */}
+        <div
+          aria-hidden
+          style={{
+            opacity: notice ? 0 : 1,
+            transition: `opacity ${notice ? 0.2 : 0.3}s ease-out`,
+          }}
+        >
           {sampleDay.map((moment, i) => {
             const words = copy.welcome.sample[moment.words]
             const meta = {
@@ -445,29 +454,48 @@ export function WelcomeFilm({
                   top: g.record.top,
                   zIndex: 4,
                   display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'baseline',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: g.record.gap,
                   whiteSpace: 'nowrap',
                   opacity: 0,
                   visibility: 'hidden',
                 }}
               >
-                <Text variant="footnote" maxScale={1} style={meta as object}>
-                  {clockTime(moment.hour, moment.minute)}
-                </Text>
-                <Text
-                  variant="footnote"
-                  maxScale={1}
-                  style={{ ...meta, marginLeft: 12 } as object}
-                >
-                  {words.place}
-                </Text>
+                <div style={{ display: 'flex', alignItems: 'baseline' }}>
+                  <Text
+                    variant="footnote"
+                    maxScale={1}
+                    style={{ ...meta, fontVariant: ['tabular-nums'] } as object}
+                  >
+                    {noteDay(moment.month, moment.day)}
+                  </Text>
+                  <Text
+                    variant="footnote"
+                    maxScale={1}
+                    style={
+                      {
+                        ...meta,
+                        marginLeft: 8,
+                        fontVariant: ['tabular-nums'],
+                      } as object
+                    }
+                  >
+                    {clockTime(moment.hour, moment.minute)}
+                  </Text>
+                  <Text
+                    variant="footnote"
+                    maxScale={1}
+                    style={{ ...meta, marginLeft: 12 } as object}
+                  >
+                    {words.place}
+                  </Text>
+                </div>
                 <Text
                   variant="title"
                   maxScale={1}
                   style={
                     {
-                      marginLeft: g.record.short ? 12 : 14,
                       color: kinari,
                       letterSpacing: 0.9,
                       textShadow: '0 1px 3px rgba(0, 0, 0, .3)',
@@ -484,31 +512,33 @@ export function WelcomeFilm({
           })}
         </div>
 
-        {/* The question, written on the empty table where the last dish stood. */}
+        {/* The invitation, across the middle of the screen on the empty table. */}
         <div
-          ref={askShade}
+          ref={inviteShade}
           aria-hidden
           style={{
             position: 'absolute',
-            left: g.ask.cx - askW * 0.95,
-            top: askTop + askH / 2 - askH * 0.68,
-            width: askW * 1.9,
-            height: askH * 1.36,
+            left: g.invite.cx - inviteW * 0.7,
+            top: inviteTop - g.invite.lineHeight,
+            width: inviteW * 1.4,
+            height: inviteH + 2 * g.invite.lineHeight,
             zIndex: 4,
             opacity: 0,
-            background: askShadeCss,
+            background: inviteShadeCss,
           }}
         />
         <div
-          ref={ask}
+          ref={invite}
           aria-hidden
           style={{
             position: 'absolute',
-            left: g.ask.cx - askW / 2,
-            top: askTop,
-            width: askW,
-            height: askH,
+            left: g.invite.cx - inviteW / 2 - 8,
+            top: inviteTop,
+            width: inviteW + 16,
+            height: inviteH,
             zIndex: 5,
+            display: 'flex',
+            justifyContent: 'center',
             visibility: 'hidden',
           }}
         >
@@ -517,18 +547,18 @@ export function WelcomeFilm({
             maxScale={1}
             style={
               {
-                writingMode: 'vertical-rl',
-                fontSize: askSize,
-                lineHeight: g.ask.lineHeight,
-                height: askH,
-                letterSpacing: askSize * 0.06,
+                textAlign: 'center',
+                whiteSpace: 'pre',
+                fontSize: g.invite.size,
+                lineHeight: g.invite.lineHeight,
+                letterSpacing: g.invite.size * inviteTracking,
                 color: kinari,
                 textShadow:
                   '0 0 9px rgba(14, 11, 8, .55), 0 1px 2px rgba(14, 11, 8, .4)',
               } as object
             }
           >
-            {copy.welcome.question}
+            {g.invite.lines.join('\n')}
           </Text>
         </div>
 

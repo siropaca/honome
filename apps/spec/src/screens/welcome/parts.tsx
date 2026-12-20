@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import { breakableEmail } from '../../components/email'
 import { SymbolMark, Tagline, Wordmark } from '../../components/Logo'
 import { Text } from '../../components/Text'
-import { clockTime, sampleDay } from '../../mock/welcome'
+import { clockTime, noteDay, sampleDay } from '../../mock/welcome'
 import { useSpace } from '../../theme/theme'
 
 /** The gaps in the still title: under the symbol, and under the wordmark (r6-loop.md). */
@@ -51,8 +51,8 @@ export function WelcomeTitle({
 }
 
 /**
- * One moment's record in large type, under its still (the larger text sizes): when and where,
- * then what, never broken inside the time. Not read by itself: the day is read as one
+ * One moment's record in large type, under its still (the larger text sizes): the day, the time
+ * and where, then what, never broken inside the day or the time. Not read by itself: the day is read as one
  * (SampleDayLarge).
  */
 export function SampleRecordLarge({
@@ -67,6 +67,14 @@ export function SampleRecordLarge({
   return (
     <View style={{ gap: s('space1') }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 }}>
+        <Text
+          variant="subhead"
+          color="inkSecondary"
+          maxScale={2}
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {noteDay(moment.month, moment.day)}
+        </Text>
         <Text
           variant="subhead"
           color="inkSecondary"

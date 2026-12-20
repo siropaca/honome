@@ -3,8 +3,9 @@ import { quietTable, sampleDay } from '../../mock/welcome'
 /**
  * The moving sample of ようこそ in time, as numbers (r6-loop.md "動きの流れ", in the sketch
  * 2026-12-18-welcome-luxury): three moments of one day, morning to night, each a
- * short film, and then the same table before the last dish was set on it, with the question
- * written where the dish stood. Each gives way to the next where it is (a short dissolve between
+ * short film, and then the same table before the last dish was set on it, with the invitation
+ * set where the dish stood (it fades in, all of it at once: 作り手の指摘、2026-12-21、
+ * 「最初の一品の上から下に表示されるアニメーションはいらない」). Each gives way to the next where it is (a short dissolve between
  * two dishes, a longer one where only the bowl goes), and after the table the day begins again
  * with the first moment, without end. In each moment the film slows a little as its record
  * comes, and runs on again while it is read. The launch screen's paper is drawn away once, at the
@@ -65,8 +66,8 @@ const record = { lead: 2.05, comeIn: 0.25, goOut: 0.2 } as const
  */
 const slow = { to: 0.45, from: 2.4, low: 1.95, rise: 1.45, back: 0.95 } as const
 
-/** The question: written from the top of its columns once the table is there; goes before it gives way. */
-const question = { after: 0.55, length: 0.9, goOut: 0.35 } as const
+/** The invitation: fades in once the table is there; goes before it gives way. */
+const invite = { after: 0.55, length: 0.6, goOut: 0.35 } as const
 
 /**
  * The still sample (motion reduced, VoiceOver, a second visit, the larger text sizes): the
@@ -108,9 +109,9 @@ export interface Frame {
   readonly cards: readonly CardFrame[]
   /** How much of each moment's record shows (0 to 1). */
   readonly records: readonly number[]
-  /** How much of the question is written (0 to 1), and its opacity. */
-  readonly ask: number
-  readonly askA: number
+  /** How far the invitation has come in (0 to 1), and how much of it is left as it goes. */
+  readonly invite: number
+  readonly inviteA: number
 }
 
 /**
@@ -338,8 +339,8 @@ export function liveFrame(t: number): Frame {
     g: span(t, logoMove.at, logoMove.length),
     cards,
     records,
-    ask: onTable ? span(t, st.start + question.after, question.length) : 0,
-    askA: onTable ? 1 - span(t, st.end - question.goOut, question.goOut) : 0,
+    invite: onTable ? span(t, st.start + invite.after, invite.length) : 0,
+    inviteA: onTable ? 1 - span(t, st.end - invite.goOut, invite.goOut) : 0,
   }
 }
 
@@ -349,8 +350,8 @@ export function liveFrame(t: number): Frame {
  * - the opening (the paper, the logo) finishes: it is the page itself, not the sample;
  * - a dissolve finishes; a record that has begun to come comes whole, and one that has begun to
  *   go goes;
- * - on the table (from when its bowl begins to go) the question is written whole; once the
- *   question has begun to go, the next moment comes in instead, so the table never stays
+ * - on the table (from when its bowl begins to go) the invitation comes in whole; once the
+ *   invitation has begun to go, the next moment comes in instead, so the table never stays
  *   without it.
  * @param tp - When it was stopped.
  * @param pin - What is held from an earlier stop.
@@ -365,8 +366,8 @@ export function restEnd(tp: number, pin?: Pin): number {
   if (st.prev !== null && tp < st.start + dissolveInto(st.item))
     ends.push(st.start + dissolveInto(st.item))
   if (st.item === tableCard) {
-    const written = st.start + question.after + question.length
-    if (tp >= st.end - question.goOut)
+    const written = st.start + invite.after + invite.length
+    if (tp >= st.end - invite.goOut)
       ends.push(st.end + dissolveInto(afterTable))
     else if (tp < written) ends.push(written)
   } else {
@@ -414,8 +415,8 @@ export function frameAt(
     m: p.m,
     g: p.g,
     records: p.records,
-    ask: p.ask,
-    askA: p.askA,
+    invite: p.invite,
+    inviteA: p.inviteA,
     cards: f.cards.map((c, i) => ({
       ...c,
       a: p.cards[i]?.a ?? c.a,

@@ -103,6 +103,14 @@ export const iconLabelRatio = 1.2
 /** Between full-width buttons stacked one above the other (完了 / 続けて QR コードを表示). */
 export const buttonStackGap: SpaceName = 'space3'
 
+/**
+ * Between the buttons held at the foot of a page and the words read under them (the consent
+ * under ようこそ's two sign-in buttons, the line under ログアウト): wider than between the
+ * buttons themselves, so the words read as a note on all of them and not as part of the last
+ * button (作り手の指摘、2026-12-21、「ボタンとリンクが近すぎる」).
+ */
+export const footNoteGap: SpaceName = 'space5'
+
 /** Screen side margin (space5). */
 export const screenMargin = space.space5
 

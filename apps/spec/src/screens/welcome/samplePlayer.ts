@@ -42,8 +42,8 @@ export interface PlayerNodes {
   readonly tagline: TwoInks<HTMLElement>
   /** Each moment's record. */
   readonly records: readonly HTMLElement[]
-  readonly ask: HTMLElement
-  readonly askShade: HTMLElement
+  readonly invite: HTMLElement
+  readonly inviteShade: HTMLElement
   readonly pause: HTMLElement
 }
 
@@ -265,7 +265,7 @@ export function createSamplePlayer(
   }
 
   /**
-   * Draws the records and the question.
+   * Draws the records and the invitation.
    * @param f - The frame.
    */
   function drawWords(f: Frame): void {
@@ -276,24 +276,11 @@ export function createSamplePlayer(
       r.style.transform =
         a >= 1 ? 'none' : `translate(0, ${(4 * (1 - a)).toFixed(2)}px)`
     })
-    nodes.askShade.style.opacity = String(clamp01(f.ask * 1.6) * f.askA)
-    const ask = nodes.ask
-    if (f.ask <= 0 || f.askA <= 0) {
-      ask.style.visibility = 'hidden'
-      return
-    }
-    ask.style.visibility = 'visible'
-    ask.style.opacity = String(f.askA)
-    if (f.ask >= 1) {
-      setMask(ask, 'none')
-      return
-    }
-    // Written from the top of its columns: a soft edge, a fifth of a column long, runs down them.
-    const e = -20 + 120 * f.ask
-    setMask(
-      ask,
-      `linear-gradient(to bottom, #000 ${e.toFixed(2)}%, transparent ${(e + 20).toFixed(2)}%)`,
-    )
+    // The invitation fades in, all of it at once, with the shade behind its letters.
+    const a = f.invite * f.inviteA
+    nodes.inviteShade.style.opacity = String(a)
+    nodes.invite.style.opacity = String(a)
+    nodes.invite.style.visibility = a > 0 ? 'visible' : 'hidden'
   }
 
   /**

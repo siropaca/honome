@@ -67,25 +67,30 @@ export const copy = {
     /** The title (the logo and the tagline), read out as one heading. */
     title: 'ほのめ、味の記録帳',
     /**
-     * The sample day's three records, morning to night, each set on one line over its film when
-     * it comes to rest: where and what (the time is a number, apps/spec/src/mock/welcome.ts).
-     * Home and a café, a dish and a drink on its own; the café's name is made up, and the dishes
-     * are ones any place has.
+     * The three sample records, over two days, each set over its film when it comes to rest:
+     * when and where on one line, what under it (the day and the time are numbers,
+     * apps/spec/src/mock/welcome.ts). Home, a café and a bistro, a dish and a drink on its own;
+     * the places' names are made up, and the dishes are named as a menu might name them
+     * (作り手の判断、2026-12-21).
      */
     sample: {
       morning: { place: '家', name: 'ハニートースト' },
-      noon: { place: '喫茶 こはく', name: 'レモンティー' },
-      night: { place: '家', name: 'きのこのスープ' },
+      noon: { place: '喫茶 こはく', name: '瀬戸内レモンのアイスティー' },
+      night: { place: 'ビストロ ゆずりは', name: '森のきのこのポタージュ' },
     },
     /**
-     * The moving sample as read out: one element, short, so one swipe passes it. The question
-     * written on the empty table is not read: it is part of the moving sample, and the still
-     * sample does not show it.
+     * The moving sample as read out: one element, short, so one swipe passes it. The invitation
+     * on the empty table is not read: it is part of the moving sample, and the still sample does
+     * not show it.
      */
     sampleSpoken:
-      'ある日の記録の見本です。朝は家でハニートースト、昼は喫茶店でレモンティー、夜は家で作ったきのこのスープを記録しました。',
-    /** Written on the empty table after the last dish, before the day begins again. */
-    question: '最初の一品は、何にしますか？',
+      '記録の見本です。12月21日の朝は家でハニートースト、昼は喫茶店でレモンのアイスティー、22日の夜はビストロできのこのポタージュを記録しました。',
+    /**
+     * Set across the middle of the screen on the empty table after the last dish, before the day
+     * begins again. 「一口」 is said of a dish and of a drink alike, and 「次の」 lets one begin
+     * with whatever comes next, not a dish chosen for it (作り手の判断、2026-12-21).
+     */
+    invitation: '次の一口から、始めましょう。',
     /** The control that stops the moving sample, and starts it again, as read out. */
     pauseSample: '見本の映像を止める',
     playSample: '見本の映像を再生する',

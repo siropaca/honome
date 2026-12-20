@@ -50,6 +50,7 @@ public enum Tokens {
     public static let iconLabelGap: CGFloat = 6
     public static let iconLabelRatio: CGFloat = 1.2
     public static let buttonStackGap: CGFloat = 12
+    public static let footNoteGap: CGFloat = 20
     public static let screenMargin: CGFloat = 20
     public static let bottomEdgeMin: CGFloat = 12
     /// `capsuleInset`

@@ -12,7 +12,9 @@ export interface SampleMoment {
   readonly video: string
   /** The film's still on Pexels, shown until the film can play, or when it cannot be read. */
   readonly poster: string
-  /** The clock time of the record. */
+  /** The day of the record (a fixed day, the same whenever the page is opened), and its time. */
+  readonly month: number
+  readonly day: number
   readonly hour: number
   readonly minute: number
   /**
@@ -47,8 +49,10 @@ export interface SampleMoment {
 }
 
 /**
- * The sample day, morning to night: honey on toast at home, a lemon tea at a café, and a mushroom
- * soup made at home. Home and a café, a dish and a drink on its own.
+ * The sample records, over two days: honey on toast at home and an iced lemon tea at a café one
+ * day, a mushroom potage at a bistro the next evening. Home, a café and a bistro, a dish and a
+ * drink on its own; the days are fixed, so the sample reads as a sample whenever it is opened
+ * (作り手の判断、2026-12-21).
  */
 export const sampleDay: readonly SampleMoment[] = [
   {
@@ -57,6 +61,8 @@ export const sampleDay: readonly SampleMoment[] = [
       'https://videos.pexels.com/video-files/5463646/5463646-hd_720_1280_25fps.mp4',
     poster:
       'https://images.pexels.com/videos/5463646/4k-video-glass-products-marmelade-oriental-food-5463646.jpeg?auto=compress&cs=tinysrgb&w=720',
+    month: 12,
+    day: 21,
     hour: 8,
     minute: 20,
     moment: 7.0,
@@ -71,6 +77,8 @@ export const sampleDay: readonly SampleMoment[] = [
       'https://videos.pexels.com/video-files/14461052/14461052-hd_720_1280_25fps.mp4',
     poster:
       'https://images.pexels.com/videos/14461052/4k-video-black-tea-glass-gourmet-14461052.jpeg?auto=compress&cs=tinysrgb&w=720',
+    month: 12,
+    day: 21,
     hour: 13,
     minute: 10,
     moment: 2.93,
@@ -85,6 +93,8 @@ export const sampleDay: readonly SampleMoment[] = [
       'https://videos.pexels.com/video-files/5950767/5950767-hd_720_1280_30fps.mp4',
     poster:
       'https://images.pexels.com/videos/5950767/pexels-photo-5950767.jpeg?auto=compress&cs=tinysrgb&w=1080',
+    month: 12,
+    day: 22,
     hour: 19,
     minute: 30,
     moment: 2.0,
@@ -97,7 +107,7 @@ export const sampleDay: readonly SampleMoment[] = [
 ]
 
 /**
- * The same table before the last dish was set on it, where the question is written: a frame
+ * The same table before the last dish was set on it, where the invitation is set: a frame
  * from the start of the last film, held still (the camera does not move, so only the bowl goes).
  */
 export const quietTable = {
@@ -105,8 +115,6 @@ export const quietTable = {
   at: 0.3,
   /** How long it stays, in seconds. */
   length: 3.6,
-  /** Where the bowl stood, as a point of the film: the question is written there. */
-  bowl: { u: 0.594, v: 0.4 },
   /**
    * When the film cannot be read: the last film's still shows the empty cloth on its left, set
    * so wide that only this part of it shows and the bowl coming in from the right stays out.
@@ -116,6 +124,16 @@ export const quietTable = {
 
 /** Width over height of every film. */
 export const filmAspect = 720 / 1280
+
+/**
+ * A day in a narrow note (12/21), as direction.md "組版" writes it there.
+ * @param month - Month, 1 to 12.
+ * @param day - Day of the month.
+ * @returns The day.
+ */
+export function noteDay(month: number, day: number): string {
+  return `${month}/${day}`
+}
 
 /**
  * A clock time as the OS writes it in Japanese (8:20, 19:30).

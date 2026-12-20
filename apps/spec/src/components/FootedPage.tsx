@@ -1,4 +1,4 @@
-import { bottomEdgeMin, textStyles } from '@honome/design'
+import { bottomEdgeMin, footNoteGap, textStyles } from '@honome/design'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   Animated,
@@ -260,7 +260,9 @@ export function FootedPage({
 /**
  * The foot held at the bottom of a page (FootedPage, and ようこそ over its film): what the buttons
  * are for and what just happened over them, the buttons, and what is read under them, in one
- * column no wider than a button grows, above the home indicator.
+ * column no wider than a button grows, above the home indicator. What is read under the buttons
+ * stands a little further from them than they stand from each other (footNoteGap), so it reads
+ * as a note on all of them.
  */
 export function HeldFoot({
   column,
@@ -284,6 +286,7 @@ export function HeldFoot({
   const screen = useScreen()
   const s = useSpace()
   const top = s('space3')
+  const gap = s('space3')
   return (
     <View
       style={{
@@ -296,14 +299,17 @@ export function HeldFoot({
         style={{
           width: column,
           maxWidth: controlMaxWidth,
-          gap: s('space3'),
+          gap,
         }}
       >
         {lead}
         {near}
         {buttons ? (
           <View
-            style={{ alignSelf: 'stretch' }}
+            style={{
+              alignSelf: 'stretch',
+              marginBottom: after ? s(footNoteGap) - gap : 0,
+            }}
             onLayout={(e) =>
               onButtonsLayout?.({
                 y: top + e.nativeEvent.layout.y,

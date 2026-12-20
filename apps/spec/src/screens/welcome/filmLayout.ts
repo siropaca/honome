@@ -1,12 +1,14 @@
+import { copy } from '@honome/copy'
 import {
   logoLockupHorizontal,
   logoWordmark,
+  screenMargin,
   textStyles,
   wordmarkHeight,
 } from '@honome/design'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type ScreenLayout } from '../../frame/screen'
-import { filmAspect, quietTable, sampleDay } from '../../mock/welcome'
+import { filmAspect, sampleDay } from '../../mock/welcome'
 import { tableCard } from './film'
 
 /**
@@ -67,22 +69,28 @@ export interface FilmGeometry {
     readonly y: number
     readonly h: number
   }
-  /** The record's line: its top, its middle across, and the short screen's smaller name. */
+  /**
+   * The record: its top, its middle across, the gap between its two lines (when and where, then
+   * the name), and the short screen's smaller name.
+   */
   readonly record: {
     readonly top: number
     readonly cx: number
+    readonly gap: number
     readonly short: boolean
   }
   /**
-   * The question's two columns, on the cloth where the bowl stood: their box, their type, and
-   * whether they fit between the title and the foot at all (when they do not, the page takes the
-   * still layout of the larger text sizes instead).
+   * The invitation on the empty table, in the middle of the screen: its middle across, its box,
+   * its lines (broken after each 「、」), its type, and whether it fits between
+   * the title and the foot at all (when it does not, the page takes the still layout of the
+   * larger text sizes instead).
    */
-  readonly ask: {
+  readonly invite: {
     readonly cx: number
     readonly top: number
     readonly width: number
     readonly height: number
+    readonly lines: readonly string[]
     readonly size: number
     readonly lineHeight: number
     readonly fits: boolean
@@ -106,12 +114,6 @@ export interface FilmGeometry {
 export interface FootPlace {
   /** The top of the buttons (as when they are the two sign-in buttons). */
   readonly buttonsTop: number
-  /**
-   * The highest the foot's words come: the top of the tallest notice the page can show over its
-   * buttons (the buttons when it shows none). The record is set over it, so it does not move
-   * when a notice comes.
-   */
-  readonly wordsTop: number
   /** The right edge of the buttons. */
   readonly right: number
   /** The middle of Sign in with Apple, and of the consent. */
@@ -128,43 +130,80 @@ const titles = {
   short: { symbol: 28, symbolGap: 5, wordmark: 17, taglineGap: 8 },
 } as const
 
+/** How long the films take to come out of the ink under the title, from the wordmark's top. */
+const titleInkFade = { tall: 230, short: 160 } as const
+
 /** How long a film set lower than the top comes out of the ink, and goes into it at its foot. */
 const featherLength = { tall: [110, 40], short: [70, 30] } as const
 
-/** The question's columns: larger leading than running text, as set vertically. */
-const askType = {
-  tall: { size: 22, lineHeight: 36 },
-  short: { size: 18, lineHeight: 30 },
+/**
+ * The invitation's type: the Mincho of the dishes' names, open between its letters
+ * (作り手の指摘、2026-12-21、「少しカーニングは広げて」).
+ */
+const inviteType = {
+  tall: { size: 22, lineHeight: 34 },
+  short: { size: 18, lineHeight: 28 },
 } as const
 
-/** The question's columns are this many letters long, so it breaks after 「、」 into two. */
-const askColumn = 7.6
-
-/** The question keeps this far under the title and over the two sign-in buttons. */
-const askGap = { title: 30, foot: 24 } as const
-
-/** The record's line: its height (the name's). */
-const recordLine = { tall: 22, short: 19 } as const
-
-/** Between the record's line and a notice under it. */
-const recordOverNotice = 12
+/** Between the invitation's letters, as a share of their size. */
+export const inviteTracking = 0.14
 
 /**
- * Over the buttons, at the least, the room a notice of two lines takes with its gap, and the gap
- * over that (before the tallest notice is measured, wordsTop).
+ * How far right of the middle the invitation is set, as a share of its size: its lines end in
+ * 「、」 and 「。」, whose ink sits at the left of their box, and the space after its last letter
+ * is open too, so set in the true middle it reads as leaning left (作り手の指摘、2026-12-21、
+ * 「、と。が右側にあって、文章が左に寄ってるように見えるので、気持ち右に寄せて」).
  */
-const noticeRoom = 2 * textStyles.subhead.lineHeight + 12 + recordOverNotice
+const inviteHang = 0.3
+
+/** The invitation keeps this far under the title and over the two sign-in buttons. */
+const inviteGap = { title: 30, foot: 24 } as const
+
+/**
+ * The invitation's lines, set across: it breaks after each 「、」 (作り手の指摘、2026-12-21、
+ * 「なんで改行なくしたの。改行させて」).
+ */
+const inviteLines = copy.welcome.invitation.replace(/、/g, '、\n').split('\n')
+
+/**
+ * How wide the invitation's longest line is: its letters are all full width in the Mincho.
+ * @param size - The type's size.
+ * @returns Its width.
+ */
+function inviteWidth(size: number): number {
+  const longest = Math.max(...inviteLines.map((line) => [...line].length))
+  return longest * size * (1 + inviteTracking)
+}
+
+/** Between the record's line of when and where and its name under it. */
+const recordGap = { tall: 2, short: 1 } as const
+
+/**
+ * The record's height: the line of when and where, the gap, and the name (its letters' height,
+ * to the foot of which the record is set).
+ */
+const recordLine = {
+  tall: textStyles.footnote.lineHeight + recordGap.tall + 22,
+  short: textStyles.footnote.lineHeight + recordGap.short + 19,
+} as const
+
+/**
+ * Between the foot of the record's name and the top of the buttons: the record stands just over
+ * them, low on the film (作り手の指摘、2026-12-21、「位置はもう少し下でいいかも」). A notice over
+ * the buttons comes where the record stands, so the record gives way to it (WelcomeFilm).
+ */
+const recordOverButtons = { tall: 32, short: 26 } as const
 
 /** Between the lowest edge of a dish (or the hand holding it) and the top of the record's line. */
 const reachGap = 14
 
 /**
  * On the iPhone Duo held upright, each moment's point keeps this far from the fold, and this far
- * over the record's line; the question keeps askFoldGap from the fold.
+ * over the record's line; the invitation keeps inviteFoldGap from the fold.
  */
 const foldGuard = 40
 const overRecord = 40
-const askFoldGap = 16
+const inviteFoldGap = 16
 
 /** On the iPhone Duo held upright, the films' top, as far over the title's foot as a phone's. */
 const foldLift = 25
@@ -290,13 +329,12 @@ export function filmGeometry(
     h: wordmarkHeight,
   }
 
-  // The record's line: over the tallest notice the page can show over the buttons (and at least
-  // over the room of a notice of two lines), so a notice never meets it and it does not move
-  // when one comes; on a book's film page, near its foot.
+  // The record: just over the buttons (a notice comes in its place, and it gives way to one); on
+  // a book's film page, near its foot.
   const lineH = recordLine[size]
   const recordBottom = pages
     ? H - Math.max(screen.bottom, 12) - bookRecordFoot
-    : Math.min(foot.buttonsTop - noticeRoom, foot.wordsTop - recordOverNotice)
+    : foot.buttonsTop - recordOverButtons[size]
   const recordTop = recordBottom - lineH
 
   // The films: under the title on a page, set lower as each needs; filling a book's left page.
@@ -350,67 +388,72 @@ export function filmGeometry(
       const clearTop = recordTop - reachGap - moment.reach * filmH
       if (clearTop < y && clearTop >= title.top) y = clearTop
     }
-    return { x: 0, y, w: filmW, h: filmH }
+    // Every film reaches up behind the ink under the title, so it is the ink's gradient alone
+    // that lets each come out, the same for every dish.
+    return { x: 0, y: Math.min(y, wordmarkTop), w: filmW, h: filmH }
   }
   const fits = Array.from({ length: tableCard + 1 }, (_, i) => fitOf(i))
   /**
-   * How long a film comes out of the ink at its top, and goes into it at its foot.
+   * How long a film comes out of the ink at its top (when it starts under the ink of the title,
+   * which otherwise lets it come out), and goes into it at its foot.
    * @param r - Its box.
    * @returns The two lengths (0: it reaches the edge).
    */
   function featherOf(r: Rect): readonly [number, number] {
     return [
-      r.y > 0.5 ? featherLength[size][0] : 0,
+      r.y > (pages ? 0 : wordmarkTop) + 0.5 ? featherLength[size][0] : 0,
       r.y + r.h < media.h - 0.5 ? featherLength[size][1] : 0,
     ]
   }
 
-  // The question, on the cloth where the bowl stood: two columns between the title and the two
-  // sign-in buttons (it only comes while the day goes round, so with no record and no notice on
-  // screen), off the fold. Whether it fits does not change when a notice comes.
-  const table = fits[tableCard] ?? media
-  const a = askType[size]
-  const askHeight = askColumn * a.size
-  const askCx = media.x + table.x + quietTable.bowl.u * table.w
-  const askCy = table.y + quietTable.bowl.v * table.h
-  const askMin = pages ? screen.top + 24 : titleBottom + askGap.title
-  const askMax = (pages ? recordBottom : foot.buttonsTop) - askGap.foot
-  let askTop = Math.min(
-    Math.max(askCy - askHeight / 2, askMin),
-    askMax - askHeight,
+  // The invitation, on the empty table: set across, broken after its 「、」, in the middle of the
+  // screen (of a book's film page); between the title
+  // and the two sign-in buttons (it only comes while the day goes round, so with no record and no
+  // notice on screen), off the fold. Whether it fits does not change when a notice comes.
+  const v = inviteType[size]
+  const inviteHeight = inviteLines.length * v.lineHeight
+  const inviteMin = pages ? screen.top + 24 : titleBottom + inviteGap.title
+  const inviteMax =
+    (pages ? recordTop : foot.buttonsTop) - inviteGap.foot - inviteHeight
+  let inviteTop = Math.min(
+    Math.max(media.y + media.h / 2 - inviteHeight / 2, inviteMin),
+    inviteMax,
   )
-  let askFits = askMax - askMin >= askHeight
-  if (fold && askFits) {
-    const above = fold.start - askFoldGap - askHeight
-    const below = fold.start + fold.width + askFoldGap
-    if (askTop > above && askTop < below) {
-      const upOk = above >= askMin
-      const downOk = below + askHeight <= askMax
+  let inviteFits = inviteMax >= inviteMin
+  if (fold && inviteFits) {
+    const above = fold.start - inviteFoldGap - inviteHeight
+    const below = fold.start + fold.width + inviteFoldGap
+    if (inviteTop > above && inviteTop < below) {
+      const upOk = above >= inviteMin
+      const downOk = below <= inviteMax
       if (upOk && downOk)
-        askTop = askTop - above <= below - askTop ? above : below
-      else if (upOk) askTop = above
-      else if (downOk) askTop = below
-      else askFits = false
+        inviteTop = inviteTop - above <= below - inviteTop ? above : below
+      else if (upOk) inviteTop = above
+      else if (downOk) inviteTop = below
+      else inviteFits = false
     }
   }
-  const ask = {
-    cx: askCx,
-    top: askTop,
-    width: 2 * a.lineHeight,
-    height: askHeight,
-    ...a,
-    fits: askFits,
+  const invite = {
+    cx: media.x + media.w / 2 + v.size * inviteHang,
+    top: inviteTop,
+    width: Math.min(media.w - 2 * screenMargin, inviteWidth(v.size)),
+    height: inviteHeight,
+    lines: inviteLines,
+    ...v,
+    fits: inviteFits,
   }
 
   // The two gradients: at the top for the clock and the title (not on a book's film page), at
-  // the foot for the record, the buttons and the consent. Nothing lies over the dish.
+  // the foot for the record, the buttons and the consent. Nothing lies over the dish. The top
+  // one is the ink itself down to the top of the wordmark, whatever film is under it, and the
+  // films come out of it slowly from there, so 味の記録帳 stands on the gradient: the ground
+  // behind the logo is the same for every dish (作り手の指摘、2026-12-21、「ロゴの後ろの黒の
+  // グラデーションが動画ごとに少しずつ違うのが気になる」「味の記録帳はグラデーションの上に乗って
+  // くるくらい」「グラデーションはもっと切り替えを緩やかに」).
   const top: readonly (readonly [number, number])[] = [
-    [0, 0.5],
-    [screen.top, 0.37],
-    [screen.top + (titleBottom - screen.top) / 2, 0.27],
-    [titleBottom + 4, 0.125],
-    [titleBottom + titleBottom * 0.3, 0.035],
-    [titleBottom + titleBottom * 0.5, 0],
+    [0, 1],
+    [wordmarkTop, 1],
+    [wordmarkTop + titleInkFade[size], 0],
   ]
   const footStops: readonly (readonly [number, number])[] = pages
     ? [
@@ -442,8 +485,13 @@ export function filmGeometry(
     shade,
     title,
     launch,
-    record: { top: recordTop, cx: media.x + media.w / 2, short },
-    ask,
+    record: {
+      top: recordTop,
+      cx: media.x + media.w / 2,
+      gap: recordGap[size],
+      short,
+    },
+    invite,
     // At the right end of the wordmark's line, its ring's edge on the buttons' edge.
     pause: { x: foot.right - 15, y: wordmarkTop + t.wordmark / 2 },
     paper: {
@@ -465,10 +513,9 @@ export function estimatedFoot(screen: ScreenLayout): FootPlace {
   const pages = bookPages(screen)
   const page = pages ? pages.right : { left: 0, width: contentWidth(screen) }
   const short = !pages && screen.height <= shortMax
-  const buttonsTop = screen.height - (short ? 198 : 220)
+  const buttonsTop = screen.height - (short ? 206 : 228)
   return {
     buttonsTop,
-    wordsTop: buttonsTop,
     right: page.left + page.width - 20,
     appleMid: buttonsTop + 90,
     consentMid: screen.height - (short ? 43 : 65),

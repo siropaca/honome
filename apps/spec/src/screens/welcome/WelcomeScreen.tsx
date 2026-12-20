@@ -113,11 +113,6 @@ const coveredLooks: readonly WelcomeState[] = [
   'privacy',
 ]
 
-/** The looks with a notice over the buttons: the record is set over the tallest of them. */
-const noticeLooks = Object.keys(
-  signInNotes,
-) as readonly (keyof typeof signInNotes)[]
-
 /** The ink of the dark paper: the page under the title and the way in, over no film. */
 const ink = paletteFor('dark').paper
 
@@ -129,7 +124,7 @@ const consentLeading = 18 / 13
 
 /**
  * The page at the larger text sizes (r6-loop.md "縦の並び", さらに大きな文字), and where the
- * question would not fit over the films: the title, still, from a little under the status bar;
+ * invitation would not fit over the films: the title, still, from a little under the status bar;
  * then the day's three moments, each its still film the page's width across and its record in
  * large type under it. The first still is shorter on a short screen, and shorter still when it
  * must be, so the title, the first film, its time and place and the dish's name all show
@@ -221,7 +216,7 @@ function HiddenFoot({
  * ようこそ (onboarding.md "ようこそ", r6-loop.md): the one page shown before signing in, just
  * after the launch screen. A day's films fill the page and go round without end (WelcomeFilm):
  * the launch screen's logo goes up to the top as its paper is drawn away, and each dish slows as
- * its record comes on one line over it; after the last, the question on the empty table. The
+ * its record comes over it, low on the film; after the last, the invitation on the empty table. The
  * title is at the top, the pause control at the right of the wordmark's line, and the foot holds
  * 「Google で続ける」 over Sign in with Apple, both white on either paper, and one consent under
  * both. Over the buttons there is only ever a notice; signing in stands in the middle of where
@@ -230,7 +225,7 @@ function HiddenFoot({
  * signing in, then to the tabs; Apple's does nothing until stage 22. Still from the start (no
  * opening, no pause control) with Reduce Motion, with VoiceOver (?vo=1 here, as the browser
  * cannot tell), and when seen again (after ログアウト). At the larger text sizes, and where the
- * question would not fit between the title and the foot, nothing moves: the title and the day's
+ * invitation would not fit between the title and the foot, nothing moves: the title and the day's
  * three moments, each a still film with its record in large type, scroll, and only the buttons
  * stay. On the iPhone Duo opened like a book, the left page is the films' and the right page is
  * ink, with the title over the way in. While the OS's alert, Google's page or a document is
@@ -283,10 +278,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const [buttonsLaid, setButtonsLaid] = useState<Laid>()
   const [consentLaid, setConsentLaid] = useState<Laid>()
   const [probeY, setProbeY] = useState<number>()
-  // Where each look with a notice would have its foot start.
-  const [noticeFeet, setNoticeFeet] = useState<
-    Partial<Record<keyof typeof signInNotes, number>>
-  >({})
   const [probeButtons, setProbeButtons] = useState<Laid>()
   const [largeFootTop, setLargeFootTop] = useState<number>()
   const [largeTitleHeight, setLargeTitleHeight] = useState<number>()
@@ -368,12 +359,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       : undefined
   const buttonsTop =
     (buttonsShown ? shownButtonsTop : probeButtonsTop) ?? estimate.buttonsTop
-  // The record stands over the tallest notice the page can show, so it never moves when one
-  // comes (nor while signing in).
-  const wordsTop = noticeLooks.reduce((top, look) => {
-    const y = noticeFeet[look]
-    return y === undefined ? top : Math.min(top, y + s('space3'))
-  }, buttonsTop)
   const appleMid =
     buttonsShown && shownButtonsTop !== undefined && buttonsLaid !== undefined
       ? shownButtonsTop + buttonsLaid.height - buttonMinHeight / 2
@@ -388,16 +373,15 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
     () =>
       filmGeometry(screen, {
         buttonsTop,
-        wordsTop,
         right: footRight,
         appleMid,
         consentMid,
       } satisfies FootPlace),
-    [screen, buttonsTop, wordsTop, footRight, appleMid, consentMid],
+    [screen, buttonsTop, footRight, appleMid, consentMid],
   )
-  // Over the films, unless the text is large, or the question would not fit between the title
+  // Over the films, unless the text is large, or the invitation would not fit between the title
   // and the foot (it is never set over the title): then the still page.
-  const onFilm = !large && geometry.ask.fits
+  const onFilm = !large && geometry.invite.fits
 
   useStatusBarStyle(onFilm && paper.status ? 'auto' : 'lightContent')
   useHomeIndicatorStyle(onFilm && paper.home ? 'auto' : 'lightContent')
@@ -481,8 +465,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       ) : null}
     </>
   )
-  // Measured, hidden: where the two sign-in buttons would stand when they are not shown, and
-  // where the foot would start in each look with a notice.
+  // Measured, hidden: where the two sign-in buttons would stand when they are not shown.
   const footProbes = large ? null : (
     <>
       {buttonsShown ? null : (
@@ -494,22 +477,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
           />
         </HiddenFoot>
       )}
-      {noticeLooks.map((look) => (
-        <HiddenFoot
-          key={look}
-          page={page}
-          onTop={(y) =>
-            setNoticeFeet((feet) =>
-              feet[look] === y ? feet : { ...feet, [look]: y },
-            )
-          }
-        >
-          <HeldFoot
-            column={column}
-            {...signInFoot(dockOf(look, account), footOptions)}
-          />
-        </HiddenFoot>
-      ))}
     </>
   )
 
@@ -621,6 +588,9 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
         <WelcomeFilm
           start={start}
           locked={locked}
+          notice={
+            !pages && dock.kind !== 'signingIn' && dock.note !== undefined
+          }
           geometry={geometry}
           light={theme.appearance === 'light'}
           noFilm={noFilm}
