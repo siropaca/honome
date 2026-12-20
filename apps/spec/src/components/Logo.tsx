@@ -144,11 +144,19 @@ export function SymbolMark({
  * letter-spaced like a subtitle. The spacing also follows the last letter, so the same space is
  * put before the first one to keep the line centred under the wordmark.
  */
-export function Tagline({ spacing = 3 }: { readonly spacing?: number }) {
+export function Tagline({
+  spacing = 3,
+  maxScale,
+}: {
+  readonly spacing?: number
+  /** How far it grows with the text size, at most. */
+  readonly maxScale?: number
+}) {
   return (
     <Text
       variant="caption"
       color="inkSecondary"
+      maxScale={maxScale}
       style={{ letterSpacing: spacing, paddingLeft: spacing }}
     >
       {copy.tagline}

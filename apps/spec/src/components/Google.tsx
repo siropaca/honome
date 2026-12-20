@@ -88,20 +88,24 @@ const googlePadding = { lead: 16, gap: 12, trail: 16 } as const
  * the dark theme, as the G must sit on white, and the words are the localized "Continue with
  * Google" or "Sign in with Google". A pill, like HONOME's other full-width buttons; the G and
  * the words stay together in the middle. The words grow with the text size, as the guidelines
- * allow the button to be scaled.
+ * allow the button to be scaled. Over a film (ようこそ) it is the light theme on either paper, as
+ * Apple's button beside it is white.
  */
 export function GoogleButton({
   label = copy.welcome.google,
   onPress,
+  theme: asked,
 }: {
   /** The words, as the guidelines allow them: 「Google で続ける」 or 「Google でログイン」. */
   readonly label?: string
   readonly onPress?: () => void
+  /** Google's theme, when the button stands on something other than the paper. */
+  readonly theme?: 'light' | 'dark'
 }) {
   const { appearance } = useTheme()
   // The dark theme on the light paper and the light one on the dark paper, so it weighs the
   // same as the Sign in with Apple button beside it (black on light, white on dark).
-  const theme = appearance === 'light' ? 'dark' : 'light'
+  const theme = asked ?? (appearance === 'light' ? 'dark' : 'light')
   const g = googleTheme[theme]
   const dark = theme === 'dark'
   return (

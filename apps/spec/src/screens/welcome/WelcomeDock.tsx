@@ -1,5 +1,6 @@
 import { copy } from '@honome/copy'
-import { View } from 'react-native'
+import type { Ref } from 'react'
+import { type TextInstance, View } from 'react-native'
 import {
   ButtonStack,
   PrimaryButton,
@@ -11,7 +12,10 @@ import type { FootedPageProps } from '../../components/FootedPage'
 import { GoogleButton } from '../../components/Google'
 import { Spinner } from '../../components/Spinner'
 import { Text } from '../../components/Text'
-import { AppleSignInButton } from '../../frame/AppleButton'
+import {
+  type AppleButtonLook,
+  AppleSignInButton,
+} from '../../frame/AppleButton'
 import { useSpace } from '../../theme/theme'
 import { SignInNote } from './parts'
 
@@ -75,7 +79,19 @@ export function signInFoot(
      * again offers only the way signed in with before).
      */
     readonly apple: boolean
+    /**
+     * The buttons' own styles when they stand on something other than the paper (ようこそ's
+     * films): Google's theme, and Apple's look.
+     */
+    readonly googleTheme?: 'light' | 'dark'
+    readonly appleLook?: AppleButtonLook
+    /** How strongly Apple's outline shows, 0 to 1 (its whiteOutline look). */
+    readonly appleEdge?: number
     readonly consent: boolean
+    /** The consent's line height as a ratio of its size (set tighter over a film). */
+    readonly consentLeading?: number
+    /** Gets each link of the consent (to give focus back to it). */
+    readonly linkRef?: (doc: LegalDoc) => Ref<TextInstance>
     readonly onGoogle?: () => void
     readonly onRetry?: () => void
     readonly onChooseAgain?: () => void
@@ -98,20 +114,29 @@ export function signInFoot(
       ),
     }
   const google = (
-    <GoogleButton label={options.label} onPress={options.onGoogle} />
+    <GoogleButton
+      label={options.label}
+      onPress={options.onGoogle}
+      theme={options.googleTheme}
+    />
   )
   return {
     near: state.note ? <SignInNote text={state.note} /> : undefined,
     buttons: options.apple ? (
       <ButtonStack>
         {google}
-        <AppleSignInButton />
+        <AppleSignInButton look={options.appleLook} edge={options.appleEdge} />
       </ButtonStack>
     ) : (
       google
     ),
     after: options.consent ? (
-      <Consent onOpen={options.onOpen} align="left" />
+      <Consent
+        onOpen={options.onOpen}
+        align="left"
+        leading={options.consentLeading}
+        linkRef={options.linkRef}
+      />
     ) : undefined,
   }
 }

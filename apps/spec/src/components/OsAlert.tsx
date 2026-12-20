@@ -1,6 +1,7 @@
-import { Pressable, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { useTheme } from '../theme/theme'
+import { useFocusOnOpen } from './Behind'
 import { Glass } from './Glass'
 import { Overlay } from './Overlay'
 import { Text } from './Text'
@@ -25,7 +26,9 @@ const actionHeight = 48
  * the words are the app's, but for alerts the OS raises on its own (the sign-in alert). It is
  * drawn over everything, the bars too (Overlay). Two
  * buttons stand side by side, the preferred one at the right; with more, or with large text,
- * they stack, the preferred one on top.
+ * they stack, the preferred one on top. When the words do not fit on the screen with the
+ * buttons (the largest text on the SE), they scroll and the buttons stay, so both can always
+ * be reached. It is a modal dialog: focus goes into it as it opens.
  */
 export function OsAlert({
   title,
@@ -36,6 +39,7 @@ export function OsAlert({
   readonly message?: string
   readonly actions: readonly AlertAction[]
 }) {
+  const alert = useFocusOnOpen()
   const screen = useScreen()
   const { colors, textSize } = useTheme()
   const large = !['xs', 's', 'm', 'l', 'xl'].includes(textSize)
@@ -60,18 +64,27 @@ export function OsAlert({
         }}
       >
         <Glass
-          accessibilityRole="alert"
+          ref={alert}
+          role="alertdialog"
+          aria-modal
+          aria-label={title}
+          tabIndex={-1}
           style={{
             width: alertWidth,
             maxWidth: '100%',
+            maxHeight: screen.height - screen.top - screen.bottom - 24,
             borderRadius: 32,
             paddingTop: 22,
             paddingHorizontal: 18,
             paddingBottom: 16,
             gap: 18,
+            outlineWidth: 0,
           }}
         >
-          <View style={{ gap: 6, paddingHorizontal: 4 }}>
+          <ScrollView
+            style={{ flexGrow: 0, flexShrink: 1 }}
+            contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}
+          >
             <Text
               variant="body"
               align="center"
@@ -85,7 +98,7 @@ export function OsAlert({
                 {message}
               </Text>
             ) : null}
-          </View>
+          </ScrollView>
           <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 8 }}>
             {ordered.map((a) => (
               <Pressable

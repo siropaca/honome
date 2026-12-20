@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: 皿がひらく (スケッチ)</title>
+<style>
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-theme="dark"] { background: #0C0B09; color: #E9E2D6; }
+  .stage { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 26px 16px 40px; }
+  .head { width: 393px; max-width: 100%; }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .head p { font-size: 12.5px; line-height: 1.6; margin: 0; opacity: .72; }
+  .controls { width: 393px; max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
+  .controls button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls .label { opacity: .7; margin-right: 2px; }
+  .controls input[type="range"] { flex: 1; min-width: 160px; accent-color: #8F7832; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; opacity: .7; }
+  .controls .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+  body.bare .head, body.bare .controls { display: none; }
+  body.bare .stage { padding: 0; align-items: flex-start; }
+  body.bare .phone { box-shadow: none; }
+
+  /* ---- device ---- */
+  .phone { --paper: #F3EEE6; --ink: #16130F; --ink2: #6B645B; --gold: #8F7832;
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  body[data-theme="dark"] .phone { --paper: #16130F; --ink: #F2EDE4; --ink2: #A39B8F; --gold: #B8995F; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 9; font-variant-numeric: tabular-nums; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--ink) 0 3px, transparent 3px 4.5px, var(--ink) 4.5px 7.5px, transparent 7.5px 9px, var(--ink) 9px 12px, transparent 12px 13.5px, var(--ink) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 9; }
+
+  /* ---- the plate's well: one dish at a time, seen from above ---- */
+  .well { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 50%; overflow: hidden; z-index: 2; pointer-events: none; }
+  .dish { position: absolute; inset: 0; opacity: 0; }
+  .dish .shot { position: absolute; inset: 0; will-change: transform; }
+  .dish img { position: absolute; display: block; max-width: none; }
+
+  /* ---- the symbol (rings and chopsticks) drawn over the well ---- */
+  .mark { position: absolute; inset: 0; width: 393px; height: 852px; z-index: 4; pointer-events: none; color: var(--gold); overflow: visible; }
+  .wordmark { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; transform-origin: 0 0; }
+  .wordmark.dark { display: none; }
+  body[data-theme="dark"] .wordmark.light { display: none; }
+  body[data-theme="dark"] .wordmark.dark { display: block; }
+  .tag { position: absolute; left: 0; width: 393px; text-align: center; font-size: 12px; line-height: 17px; letter-spacing: .42em; padding-left: .42em; box-sizing: border-box; color: var(--ink2); opacity: 0; z-index: 4; pointer-events: none; }
+
+  /* ---- the line under the plate ---- */
+  .cap { position: absolute; left: 20px; width: 353px; height: 46px; z-index: 4; pointer-events: none; }
+  .cap .row { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+  .cap .name { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 16px; line-height: 22px; letter-spacing: .02em; white-space: nowrap; }
+  .cap .meta { font-size: 12px; line-height: 17px; color: var(--ink2); margin-top: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cap .meta span + span { margin-left: .9em; }
+  .cap .invite { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 18px; line-height: 26px; letter-spacing: .04em; }
+
+  .skip { position: absolute; left: 0; right: 0; top: 54px; height: 420px; z-index: 6; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+  /* ---- sign in ---- */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 30px 40px; z-index: 7; text-align: center; opacity: 0; transform-origin: 50% 0; }
+  .notice { font-size: 12.5px; line-height: 18px; color: var(--ink2); margin: 0 0 12px; min-height: 18px; }
+  .notice.error { color: var(--ink); }
+  .btn { width: 313px; height: 48px; margin: 0 auto; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; user-select: none; }
+  .btn + .btn { margin-top: 10px; }
+  .btn.g { background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; }
+  .btn.a { background: #FFFFFF; color: #000000; border: 1px solid #000000; }
+  body[data-theme="dark"] .btn.g { background: #131314; color: #E3E3E3; border-color: #8E918F; }
+  body[data-theme="dark"] .btn.a { background: #000000; color: #FFFFFF; border-color: #8E918F; }
+  .btn.busy { cursor: default; }
+  .btn.dim { opacity: .45; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #C9C9C9; border-top-color: #1F1F1F; animation: spin .9s linear infinite; box-sizing: border-box; }
+  body[data-theme="dark"] .spin { border-color: #5A5C5B; border-top-color: #E3E3E3; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .consent { font-size: 12px; line-height: 19px; color: var(--ink2); margin: 14px auto 0; width: 313px; line-break: strict; text-wrap-style: pretty; }
+  .consent u { color: var(--gold); text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="head">
+    <h1>ようこそ: 皿がひらく</h1>
+    <p>開いたときのロゴから始まります。箸が置き直され、ロゴの皿がひらいて、一日の一皿が順に盛られ、開いた時刻の一皿で止まります。皿を押すと最後まで飛び、止まったあとに押すと、もう一度流れます。</p>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="phone" id="phone" role="region" aria-label="ようこそ">
+      <div class="status"><span id="clockFace">9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+      <p class="sr" id="sample"></p>
+      <div class="well" id="well" aria-hidden="true"></div>
+
+      <svg class="mark" id="mark" viewBox="0 0 393 852" aria-hidden="true">
+        <defs>
+          <mask id="gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="393" height="852">
+            <rect x="0" y="0" width="393" height="852" fill="white"/>
+            <path id="gapA" fill="black" stroke="black" stroke-linejoin="round"/>
+            <path id="gapB" fill="black" stroke="black" stroke-linejoin="round"/>
+          </mask>
+        </defs>
+        <g mask="url(#gaps)" fill="none" stroke="currentColor">
+          <circle id="ringO"/>
+          <circle id="ringI"/>
+        </g>
+        <rect id="rest" mask="url(#gaps)" fill="none" stroke="currentColor"/>
+        <path id="chopA" fill="currentColor"/>
+        <path id="chopB" fill="currentColor"/>
+      </svg>
+      <img class="wordmark light" id="wmLight" src="../../../../design/logo/wordmark-gold.svg" alt="ほのめ">
+      <img class="wordmark dark" id="wmDark" src="../../../../design/logo/wordmark-gold-dark.svg" alt="ほのめ">
+      <div class="tag" id="tag">味の記録帳</div>
+
+      <div class="cap" id="cap" aria-hidden="true"></div>
+      <div class="skip" id="skip" aria-hidden="true"></div>
+
+      <footer class="foot" id="foot">
+        <p class="notice" id="notice" role="status">機種を変えても、同じアカウントなら記録が戻ります。</p>
+        <div class="btn g" id="btnG" role="button" tabindex="0">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          <span id="btnGLabel">Google で続ける</span>
+        </div>
+        <div class="btn a" id="btnA" role="button" tabindex="0"><svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true" style="margin-top:-3px"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span>Appleで続ける</span></div>
+        <p class="consent">続けると、<u>利用規約</u>と<u>プライバシーポリシー</u>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+      </footer>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="line">
+      <button type="button" id="replay">もう一度</button>
+      <button type="button" id="themeBtn">暗い紙面</button>
+      <button type="button" id="motionBtn">動きを減らす</button>
+    </div>
+    <div class="line" id="hours"><span class="label">開いた時刻</span></div>
+    <div class="line">
+      <input type="range" id="scrub" min="0" max="7000" step="10" value="0" aria-label="時間">
+      <output id="clock">0.0s</output>
+    </div>
+  </div>
+</main>
+
+<script>
+  /* Times are in seconds. render(t) is a pure function of t, so ?t=<ms> always draws the same frame. */
+
+  /* ---------- the day (fictional names; photos are placeholders from Unsplash) ---------- */
+
+  /* a = photo width / height. The circle shows the photo around (u, v); s = circle diameter in photo widths. */
+  const DISHES = {
+    toast: { photo: '1623837543969-a980ab06b71e', a: 1.5, u: 0.358, v: 0.465, s: 0.62, time: '8:10', name: '卵のトースト', place: '家' },
+    croissant: { photo: '1623334044303-241021148842', a: 1.5, u: 0.5, v: 0.5, s: 0.6, time: '10:20', name: '焼きたてのクロワッサン', place: 'ベーカリー こむぎ' },
+    tantan: { photo: '1591814468924-caf88d1232e1', a: 1.5, u: 0.51, v: 0.49, s: 0.64, time: '12:40', name: '担々麺', place: '麺屋 ひかり' },
+    coffee: { photo: '1514432324607-a09d9b4aefdd', a: 3087 / 4631, u: 0.49, v: 0.493, s: 0.86, time: '15:30', name: '本日のブレンド', place: '喫茶 ゆげ' },
+    curry: { photo: '1694953593181-6ce423500712', a: 1, u: 0.5, v: 0.505, s: 0.985, time: '19:20', name: 'コロッケカレー', place: '家' },
+  }
+  const DAY = ['toast', 'croissant', 'tantan', 'coffee', 'curry']
+  /* Which dish is "now": the band an opening time falls in (minutes from midnight). Before 5:00 is still the night. */
+  const BANDS = [[5 * 60, 'toast'], [10 * 60, 'croissant'], [11 * 60 + 30, 'tantan'], [15 * 60, 'coffee'], [17 * 60 + 30, 'curry']]
+
+  /* ---------- geometry (CSS px on a 393 x 852 screen) ---------- */
+
+  /* The launch screen: the vertical lockup without the tagline, centered. Lockup box is 791.51 x 428.68. */
+  const L0 = 200
+  const K0 = L0 / 791.51
+  const U0 = 3.4 * K0
+  const LOCK_TOP = 426 - (428.68 * K0) / 2
+  const START = {
+    cx: 196.5, cy: LOCK_TOP + 119.34 * K0,
+    rO: 33 * U0, rI: 25 * U0, swO: 4.2 * U0, swI: 2.0 * U0,
+    wmTop: LOCK_TOP + 328.68 * K0, wmW: L0,
+  }
+  /* The set table: a large plate with a fine double gold line, chopsticks laid in front, the name below. */
+  const END_LAYOUT = {
+    cx: 196.5, cy: 247, rO: 172, rI: 172 * 0.848, swO: 2.4, swI: 1.1, mat: 3.2,
+    capTop: 430, chopY: 496, chopL: 252, wmTop: 520, wmW: 160,
+  }
+  /* The logo's chopsticks, in symbol units (100-unit box, plate center at 50, 50). */
+  const CHOP = { x: 52.03, y: 54.57, len: 80, tip: 1.8, handle: 4.0, gap: 3.0, angle: 24 }
+  const CHOP_END = { tip: 0.95, handle: 3.1, gap: 2.0 }
+
+  /* ---------- timeline ---------- */
+
+  const T = {
+    lift: [0.25, 0.4], carry: [0.55, 0.85], turn: [0.55, 0.55], stretch: [0.8, 0.6],
+    open: [0.45, 1.05], bloom: [0.8, 0.75], rest: [1.0, 0.4], tag: [0.75, 0.6], foot: [1.0, 0.6],
+    firstCap: 1.3, serve: [2.45, 3.65, 4.85, 6.05], invite: 6.3,
+  }
+  const END = 7.0
+
+  const q = new URLSearchParams(location.search)
+  const el = (id) => document.getElementById(id)
+  let R = q.get('motion') === 'reduce' || (!q.has('motion') && matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+  /* ---------- small math ---------- */
+
+  /** Clamps to 0..1. @param {number} x @returns {number} */
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x }
+  /** Linear blend. @param {number} a @param {number} b @param {number} p @returns {number} */
+  function mix(a, b, p) { return a + (b - a) * p }
+  /** Ease in and out (cubic). @param {number} p @returns {number} */
+  function inOut(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2 }
+  /** Ease out (cubic). @param {number} p @returns {number} */
+  function out(p) { return 1 - Math.pow(1 - p, 3) }
+  /** Progress of t through [a, a + d], eased. @returns {number} */
+  function span(t, a, d, ease = inOut) { return ease(c01((t - a) / d)) }
+
+  /** Unsplash URL of a photo. @param {string} id @returns {string} */
+  function photoUrl(id) { return `https://images.unsplash.com/photo-${id}?w=1100&q=72&auto=format` }
+
+  /* ---------- which hour we open at ---------- */
+
+  /**
+   * Minutes from midnight to open at: ?hour=19 or ?hour=19:20, else the real clock.
+   * @returns {number}
+   */
+  function openingMinutes() {
+    const h = q.get('hour')
+    if (h) {
+      const [hh, mm] = h.split(':').map(Number)
+      return ((hh || 0) % 24) * 60 + (mm || 0)
+    }
+    const d = new Date()
+    return d.getHours() * 60 + d.getMinutes()
+  }
+
+  /**
+   * The day in serving order: it starts after the dish of now and comes round to it last.
+   * @param {number} minutes - Opening time.
+   * @returns {string[]} Dish keys.
+   */
+  function servingOrder(minutes) {
+    let now = 'curry'
+    for (const [from, key] of BANDS) if (minutes >= from) now = key
+    const i = DAY.indexOf(now)
+    return DAY.map((_, k) => DAY[(i + 1 + k) % DAY.length])
+  }
+
+  /* ---------- build ---------- */
+
+  let order = []
+  let layers = []
+
+  /** Builds the dish layers and their lines for an opening time. @param {number} minutes */
+  function build(minutes) {
+    order = servingOrder(minutes)
+    const well = el('well')
+    const cap = el('cap')
+    well.innerHTML = ''
+    cap.innerHTML = ''
+    layers = order.map((key, i) => {
+      const d = DISHES[key]
+      const layer = document.createElement('div')
+      layer.className = 'dish'
+      layer.style.zIndex = String(i + 1)
+      const shot = document.createElement('div')
+      shot.className = 'shot'
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = photoUrl(d.photo)
+      // Place the photo in the (square) well in percent, so it scales with the plate.
+      const w = 100 / d.s
+      const h = w / d.a
+      img.style.width = `${w}%`
+      img.style.height = `${h}%`
+      img.style.left = `${50 - d.u * w}%`
+      img.style.top = `${50 - d.v * h}%`
+      shot.appendChild(img)
+      layer.appendChild(shot)
+      well.appendChild(layer)
+      const row = document.createElement('div')
+      row.className = 'row'
+      row.innerHTML = `<div class="name">${d.name}</div><div class="meta"><span>${d.time}</span><span>${d.place}</span></div>`
+      cap.appendChild(row)
+      return { key, layer, shot, row }
+    })
+    const invite = document.createElement('div')
+    invite.className = 'row'
+    invite.id = 'invite'
+    invite.innerHTML = '<div class="invite">次の一皿から、始めましょう。</div>'
+    cap.appendChild(invite)
+    const hh = Math.floor(minutes / 60)
+    const mm = String(minutes % 60).padStart(2, '0')
+    el('clockFace').textContent = `${hh}:${mm}`
+    const samples = order.slice(0, -1).map((k) => DISHES[k]).concat([DISHES[order[order.length - 1]]])
+    el('sample').textContent = 'ある一日の見本。' + samples.map((d) => `${d.time}、${d.name}、${d.place}。`).join('') + '次の一皿から、始めましょう。'
+    for (const b of document.querySelectorAll('#hours button')) b.classList.toggle('on', Number(b.dataset.min) === minutes)
+  }
+
+  /* ---------- drawing helpers ---------- */
+
+  /**
+   * One chopstick as a tapered bar with a rounded tip.
+   * @param {object} c - Pair: center (x, y), angle (deg, up to the right), len, tip, handle, gap.
+   * @param {number} side - +1 for the upper stick, -1 for the lower.
+   * @returns {string} SVG path data.
+   */
+  function stickPath(c, side) {
+    const th = (c.angle * Math.PI) / 180
+    const d = { x: Math.cos(th), y: -Math.sin(th) }
+    const n = { x: -Math.sin(th) * side, y: -Math.cos(th) * side }
+    const at = (s, o) => ({ x: c.x + d.x * s + n.x * o, y: c.y + d.y * s + n.y * o })
+    const half = c.len / 2
+    const p1 = at(-half, c.gap / 2)
+    const p2 = at(half, c.gap / 2)
+    const p3 = at(half, c.gap / 2 + c.handle)
+    const p4 = at(-half, c.gap / 2 + c.tip)
+    const k = at(-half - c.tip * 0.75, c.gap / 2 + c.tip / 2)
+    const f = (p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`
+    return `M${f(p1)} L${f(p2)} L${f(p3)} L${f(p4)} Q${f(k)} ${f(p1)} Z`
+  }
+
+  /**
+   * The chopsticks at a time: lifted off the logo's plate, carried, turned and laid in front of the plate.
+   * @param {number} t
+   * @returns {object} Pair geometry in CSS px.
+   */
+  function chopsticksAt(t) {
+    const u = U0
+    const base = {
+      x: START.cx + (CHOP.x - 50) * u, y: START.cy + (CHOP.y - 50) * u,
+      len: CHOP.len * u, tip: CHOP.tip * u, handle: CHOP.handle * u, gap: CHOP.gap * u, angle: CHOP.angle,
+    }
+    const end = { x: END_LAYOUT.cx, y: END_LAYOUT.chopY, len: END_LAYOUT.chopL, angle: 0, ...CHOP_END }
+    if (R) return end
+    // Lift: slide toward the right hand along the sticks, and come a little closer.
+    const lift = span(t, T.lift[0], T.lift[1], out)
+    const th = (CHOP.angle * Math.PI) / 180
+    const lifted = {
+      ...base,
+      x: base.x + Math.cos(th) * 6 * u * lift, y: base.y - Math.sin(th) * 6 * u * lift,
+      len: base.len * (1 + 0.06 * lift), tip: base.tip * (1 + 0.06 * lift), handle: base.handle * (1 + 0.06 * lift), gap: base.gap * (1 + 0.06 * lift),
+    }
+    const carry = span(t, T.carry[0], T.carry[1])
+    const turn = span(t, T.turn[0], T.turn[1])
+    const stretch = span(t, T.stretch[0], T.stretch[1])
+    return {
+      x: mix(lifted.x, end.x, carry), y: mix(lifted.y, end.y, carry),
+      angle: mix(lifted.angle, 0, turn),
+      len: mix(lifted.len, end.len, stretch), tip: mix(lifted.tip, end.tip, stretch),
+      handle: mix(lifted.handle, end.handle, stretch), gap: mix(lifted.gap, end.gap, stretch),
+    }
+  }
+
+  /**
+   * The plate at a time: from the logo's plate to the large plate at the top of the screen.
+   * @param {number} t
+   * @returns {{cx:number, cy:number, rO:number, rI:number, swO:number, swI:number, mat:number}}
+   */
+  function plateAt(t) {
+    const p = R ? 1 : span(t, T.open[0], T.open[1])
+    // Grow on a log scale, like a camera moving in at a steady pace.
+    const rO = START.rO * Math.pow(END_LAYOUT.rO / START.rO, p)
+    const ratio = mix(25 / 33, END_LAYOUT.rI / END_LAYOUT.rO, p)
+    return {
+      cx: mix(START.cx, END_LAYOUT.cx, p), cy: mix(START.cy, END_LAYOUT.cy, p),
+      rO, rI: rO * ratio, swO: mix(START.swO, END_LAYOUT.swO, p), swI: mix(START.swI, END_LAYOUT.swI, p), mat: END_LAYOUT.mat * p,
+    }
+  }
+
+  /* ---------- render ---------- */
+
+  /** Draws the rings and the chopsticks, with the logo's gaps where the sticks cross the rings. */
+  function renderMark(t, pl) {
+    const ro = el('ringO')
+    const ri = el('ringI')
+    for (const [c, r, sw] of [[ro, pl.rO, pl.swO], [ri, pl.rI, pl.swI]]) {
+      c.setAttribute('cx', pl.cx.toFixed(2))
+      c.setAttribute('cy', pl.cy.toFixed(2))
+      c.setAttribute('r', r.toFixed(2))
+      c.setAttribute('stroke-width', sw.toFixed(2))
+    }
+    const ch = chopsticksAt(t)
+    const a = stickPath(ch, 1)
+    const b = stickPath(ch, -1)
+    el('chopA').setAttribute('d', a)
+    el('chopB').setAttribute('d', b)
+    // The gap is 2 units on each side of a stick, in the logo; it shrinks with the sticks.
+    const gapW = (4 * ch.handle) / 4.0
+    for (const [id, d] of [['gapA', a], ['gapB', b]]) {
+      el(id).setAttribute('d', d)
+      el(id).setAttribute('stroke-width', gapW.toFixed(2))
+    }
+    // The chopstick rest, set near the tips before the sticks are laid on it.
+    const rest = el('rest')
+    const rx = END_LAYOUT.cx - END_LAYOUT.chopL / 2 + END_LAYOUT.chopL * 0.16
+    rest.setAttribute('x', (rx - 4).toFixed(2))
+    rest.setAttribute('y', (END_LAYOUT.chopY - 9.5).toFixed(2))
+    rest.setAttribute('width', '8')
+    rest.setAttribute('height', '19')
+    rest.setAttribute('rx', '4')
+    rest.setAttribute('stroke-width', '1.2')
+    rest.style.opacity = String(R ? 1 : span(t, T.rest[0], T.rest[1], out))
+  }
+
+  /** Draws the well and the dishes served into it. */
+  function renderDishes(t, pl) {
+    const well = el('well')
+    const full = pl.rI - pl.swI / 2 - pl.mat
+    const bloom = R ? 1 : span(t, T.bloom[0], T.bloom[1], out)
+    const r = Math.max(0, full)
+    well.style.opacity = String(R ? 1 : span(t, T.bloom[0] - 0.02, 0.22, out))
+    well.style.width = `${2 * r}px`
+    well.style.height = `${2 * r}px`
+    well.style.transform = `translate(${pl.cx - r}px, ${pl.cy - r}px)`
+    // The first dish appears in the middle of the well and widens to fill it; the rest are set down over it.
+    well.style.clipPath = bloom >= 1 ? 'none' : `circle(${(50 * mix(0.52, 1, bloom)).toFixed(2)}% at 50% 50%)`
+    const serve = T.serve
+    layers.forEach((L, i) => {
+      let op
+      let z
+      if (R) {
+        op = i === layers.length - 1 ? 1 : 0
+        z = 1
+      } else if (i === 0) {
+        op = t < serve[0] + 0.3 ? 1 : 0
+        z = 1 + 0.06 * (1 - bloom)
+      } else {
+        // A quick cut, not a long dissolve: the next dish is set down over the last and settles.
+        const last = i === layers.length - 1
+        op = span(t, serve[i - 1], last ? 0.2 : 0.14, out)
+        const next = serve[i]
+        if (next !== undefined && t >= next + 0.3) op = 0
+        z = 1 + 0.035 * (1 - span(t, serve[i - 1], last ? 0.7 : 0.55, out))
+      }
+      L.layer.style.opacity = String(op)
+      L.shot.style.transform = `scale(${z.toFixed(4)})`
+    })
+  }
+
+  /** Draws the line under the plate: each sample's name, then the invitation. */
+  function renderCaption(t) {
+    el('cap').style.top = `${END_LAYOUT.capTop}px`
+    const rows = [...el('cap').children]
+    const last = layers.length - 1
+    rows.forEach((row, i) => {
+      let op = 0
+      if (R) {
+        op = i === rows.length - 1 ? 1 : 0
+      } else if (i < last) {
+        const from = i === 0 ? T.firstCap : T.serve[i - 1] + 0.1
+        const to = T.serve[i] - 0.1
+        op = span(t, from, 0.3, out) * (1 - span(t, to, 0.15))
+      } else if (i === rows.length - 1) {
+        op = span(t, T.invite, 0.6, out)
+      }
+      row.style.opacity = String(op)
+      row.style.transform = R || op >= 1 ? 'none' : `scale(${(1 + 0.02 * (1 - op)).toFixed(4)})`
+    })
+  }
+
+  /** Draws the name, the tagline and the sign-in block. */
+  function renderTitle(t) {
+    const p = R ? 1 : span(t, T.open[0], T.open[1])
+    const w = mix(START.wmW, END_LAYOUT.wmW, p)
+    const top = mix(START.wmTop, END_LAYOUT.wmTop, p)
+    const h = (w * 100) / 791.51
+    for (const img of [el('wmLight'), el('wmDark')]) {
+      img.style.width = `${w}px`
+      img.style.transform = `translate(${196.5 - w / 2}px, ${top}px)`
+    }
+    const tag = el('tag')
+    tag.style.top = `${top + h + mix(h / 2, 10, p)}px`
+    tag.style.opacity = String(R ? 1 : span(t, T.tag[0], T.tag[1], out))
+    const f = R ? 1 : span(t, T.foot[0], T.foot[1], out)
+    el('foot').style.opacity = String(f)
+    el('foot').style.transform = f >= 1 ? 'none' : `scale(${(1 + 0.015 * (1 - f)).toFixed(4)})`
+    el('foot').style.pointerEvents = f > 0.05 ? 'auto' : 'none'
+  }
+
+  /** Draws the whole screen at time t (seconds). */
+  function render(t) {
+    const pl = plateAt(t)
+    renderMark(t, pl)
+    renderDishes(t, pl)
+    renderCaption(t)
+    renderTitle(t)
+    el('scrub').value = String(Math.round(t * 1000))
+    el('clock').value = `${t.toFixed(1)}s`
+  }
+
+  /* ---------- playback ---------- */
+
+  let t0 = 0
+  let tNow = 0
+  let playing = false
+
+  /** Advances one frame. */
+  function tick(now) {
+    if (!playing) return
+    tNow = Math.min(END, (now - t0) / 1000)
+    render(tNow)
+    if (tNow >= END) { playing = false; return }
+    requestAnimationFrame(tick)
+  }
+
+  /** Plays from a time. @param {number} from */
+  function play(from) {
+    t0 = performance.now() - from * 1000
+    playing = true
+    requestAnimationFrame(tick)
+  }
+
+  /** Stops and draws a time. @param {number} t */
+  function hold(t) {
+    playing = false
+    tNow = t
+    render(t)
+  }
+
+  /** Waits for the photos (up to 5 s), so the plate never opens on an empty well. */
+  function photosReady() {
+    const all = [...el('well').querySelectorAll('img')].map((img) => img.decode().catch(() => {}))
+    return Promise.race([Promise.all(all), new Promise((ok) => setTimeout(ok, 5000))])
+  }
+
+  /* ---------- states and controls ---------- */
+
+  const REASON = '機種を変えても、同じアカウントなら記録が戻ります。'
+  const FAILED = 'ログインできませんでした。もう一度お試しください。'
+
+  /** Shows the sign-in states. @param {'idle'|'signing'|'failed'} state */
+  function setState(state) {
+    const g = el('btnG')
+    const label = el('btnGLabel')
+    const notice = el('notice')
+    g.classList.toggle('busy', state === 'signing')
+    el('btnA').classList.toggle('dim', state === 'signing')
+    g.querySelector('svg').style.display = state === 'signing' ? 'none' : ''
+    g.querySelector('.spin')?.remove()
+    if (state === 'signing') g.insertAdjacentHTML('afterbegin', '<span class="spin" aria-hidden="true"></span>')
+    label.textContent = state === 'signing' ? 'ログインしています…' : 'Google で続ける'
+    notice.textContent = state === 'failed' ? FAILED : REASON
+    notice.classList.toggle('error', state === 'failed')
+  }
+
+  /** Applies the paper. @param {'light'|'dark'} theme */
+  function setTheme(theme) {
+    document.body.dataset.theme = theme
+    el('themeBtn').classList.toggle('on', theme === 'dark')
+  }
+
+  /** Fits the phone in the window (not in bare mode). */
+  function fit() {
+    if (document.body.classList.contains('bare')) return
+    const s = Math.min(1, (innerHeight - 190) / 872, (innerWidth - 32) / 413)
+    el('wrap').style.zoom = String(Math.max(0.45, s))
+  }
+
+  /** Replays from the launch screen. */
+  function replay() {
+    setState('idle')
+    if (R) { hold(END); return }
+    play(0)
+  }
+
+  // While it runs, a tap on the plate skips to the set table; on the still, a tap plays it again.
+  el('skip').addEventListener('click', () => {
+    if (el('btnG').classList.contains('busy')) return
+    if (playing) { hold(END); return }
+    if (tNow >= END) replay()
+  })
+  el('btnG').addEventListener('click', () => {
+    if (el('btnG').classList.contains('busy')) return
+    hold(END)
+    setState('signing')
+    setTimeout(() => setState('failed'), 2400)
+  })
+  el('replay').addEventListener('click', replay)
+  el('themeBtn').addEventListener('click', () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'))
+  el('motionBtn').addEventListener('click', () => {
+    R = !R
+    el('motionBtn').classList.toggle('on', R)
+    hold(END)
+  })
+  el('scrub').addEventListener('input', (e) => hold(Number(e.target.value) / 1000))
+  for (const [label, min] of [['8時', 8 * 60 + 5], ['10時', 10 * 60 + 25], ['12時', 12 * 60 + 30], ['15時', 15 * 60 + 20], ['19時', 19 * 60 + 10], ['0時', 0 * 60 + 30]]) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = label
+    b.dataset.min = String(min)
+    b.addEventListener('click', () => { build(min); photosReady().then(replay) })
+    el('hours').appendChild(b)
+  }
+  addEventListener('resize', fit)
+
+  if (q.get('bare') === '1') document.body.classList.add('bare')
+  setTheme(q.get('theme') === 'dark' ? 'dark' : 'light')
+  el('motionBtn').classList.toggle('on', R)
+  build(openingMinutes())
+  fit()
+  const state = q.get('state') === 'error' ? 'failed' : q.get('state')
+  if (state === 'signing' || state === 'failed') {
+    setState(state)
+    hold(END)
+  } else if (q.has('t')) {
+    hold(Math.min(END, Number(q.get('t')) / 1000))
+  } else if (R) {
+    hold(END)
+  } else {
+    render(0)
+    photosReady().then(() => play(0))
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: 末広がり (スケッチ)</title>
+<style>
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-theme="dark"] { background: #0C0B09; color: #E9E2D6; }
+  .stage { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 16px 40px; }
+  .head { width: 393px; max-width: 100%; }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .head p { font-size: 12.5px; line-height: 1.6; margin: 0; opacity: .72; }
+  .controls { width: 393px; max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
+  .controls button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls input[type="range"] { flex: 1; min-width: 160px; accent-color: #8F7832; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; opacity: .7; }
+  body.bare .head, body.bare .controls { display: none; }
+  body.bare .stage { padding: 0; align-items: flex-start; }
+  body.bare .phone { box-shadow: none; }
+
+  /* ---- device ---- */
+  .phone { --paper: #F3EEE6; --ink: #16130F; --ink2: #6B645B; --rule: #D6CEC0; --gold: #8F7832;
+    --lift: 0 0.5px 0 rgba(22, 19, 15, .10), 0 1px 2px rgba(22, 19, 15, .16), 0 10px 22px -12px rgba(22, 19, 15, .34);
+    --edge: rgba(22, 19, 15, .08);
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  body[data-theme="dark"] .phone { --paper: #16130F; --ink: #F2EDE4; --ink2: #A39B8F; --rule: #3A342C; --gold: #B8995F;
+    --lift: 0 1px 2px rgba(0, 0, 0, .55), 0 12px 26px -12px rgba(0, 0, 0, .8);
+    --edge: rgba(242, 237, 228, .07); }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 30; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--ink) 0 3px, transparent 3px 4.5px, var(--ink) 4.5px 7.5px, transparent 7.5px 9px, var(--ink) 9px 12px, transparent 12px 13.5px, var(--ink) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 30; }
+
+  /* ---- the fan of prints ---- */
+  .fan:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+  .fan { position: absolute; left: 0; top: 236px; width: 393px; z-index: 2; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: pan-y; }
+  .card { position: absolute; left: 0; top: 0; border-radius: 2px; background-color: var(--rule); background-size: cover; background-position: center;
+    box-shadow: var(--lift), inset 0 0 0 0.5px var(--edge); transform-origin: 0 0; opacity: 0; will-change: transform, opacity; }
+
+  /* The front print's caption: time, name, place. Quiet, under the print. */
+  .cap { position: absolute; left: 0; width: 393px; text-align: center; z-index: 3; pointer-events: none; }
+  .cap .line { position: absolute; left: 0; right: 0; top: 0; opacity: 0; }
+  .cap-name { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 15px; line-height: 1.4; letter-spacing: .02em; white-space: nowrap; }
+  .cap-meta { font-size: 12px; line-height: 1.5; color: var(--ink2); margin-top: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ---- the logo, at the fan's pivot ---- */
+  .lockup { position: absolute; left: 50%; z-index: 4; pointer-events: none; }
+  .lockup img { display: block; width: 100%; }
+  .lockup .dark { display: none; }
+  body[data-theme="dark"] .lockup .light { display: none; }
+  body[data-theme="dark"] .lockup .dark { display: block; }
+  .tag { position: absolute; left: 0; width: 393px; text-align: center; font-size: 12px; line-height: 17px; letter-spacing: .42em; padding-left: .42em; box-sizing: border-box; color: var(--ink2); z-index: 4; }
+
+  /* ---- the question, and sign in ---- */
+  .ask { position: absolute; left: 0; width: 393px; text-align: center; margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 400; font-size: 19px; line-height: 1.5; letter-spacing: .04em; z-index: 4; opacity: 0; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px 26px; z-index: 5; }
+  .notice { font-size: 13px; line-height: 1.55; margin: 0 0 12px; text-align: center; }
+  .notice[hidden] { display: none; }
+  .btn { height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; user-select: none; }
+  .btn + .btn { margin-top: 10px; }
+  .btn.g { background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; }
+  .btn.a { background: #FFFFFF; color: #000000; border: 1px solid #000000; }
+  body[data-theme="dark"] .btn.a, body[data-theme="dark"] .btn.g { border-color: #FFFFFF; }
+  .btn.busy { cursor: default; }
+  .btn.dim { opacity: .45; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #C9C9C9; border-top-color: #1F1F1F; animation: spin .9s linear infinite; box-sizing: border-box; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .consent { font-size: 12.5px; line-height: 1.6; color: var(--ink2); margin: 12px 0 0; }
+  .consent u { color: var(--gold); text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="head">
+    <h1>ようこそ: 末広がり</h1>
+    <p>開くと、ロゴの下で休日の写真が 1 枚ずつ手前に置かれ、置かれるたびに扇が広がって、5 秒で止まります。止まったあと写真に触れると、別の日の 1 枚が手前に置かれます (流れている間に触れると、止まった姿まで飛びます)。Google を押すと扇が 1 つの束に畳まれ、2.6 秒後に止まったときの知らせを出します。</p>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="phone" id="phone" role="region" aria-label="ようこそ">
+      <div class="status"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+      <div class="fan" id="fan" role="img" tabindex="0" aria-label="見本の写真"></div>
+      <div class="cap" id="cap" aria-hidden="true"></div>
+
+      <h1 class="sr">ほのめ、味の記録帳</h1>
+      <div class="lockup" id="lockup" aria-hidden="true">
+        <img class="light" src="../../../../design/logo/lockup-vertical-gold.svg" alt="">
+        <img class="dark" src="../../../../design/logo/lockup-vertical-gold-dark.svg" alt="">
+      </div>
+      <div class="tag" id="tag" aria-hidden="true">味の記録帳</div>
+
+      <p class="ask" id="ask">最初の一品は、何にしますか？</p>
+
+      <footer class="foot" id="foot">
+        <p class="notice" id="notice" role="status" hidden></p>
+        <div class="btn g" id="btnG" role="button" tabindex="0">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          <span id="btnGLabel">Google で続ける</span>
+        </div>
+        <div class="btn a" id="btnA" role="button" tabindex="0"><svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true" style="margin-top:-3px"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span>Appleで続ける</span></div>
+        <p class="consent"><span id="why">機種を変えても、同じアカウントなら記録が戻ります。</span>続けると、<u>利用規約</u>と<u>プライバシーポリシー</u>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+      </footer>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button type="button" id="replay">もう一度</button>
+    <button type="button" id="themeBtn">暗い紙面</button>
+    <button type="button" id="motionBtn">動きを減らす</button>
+    <button type="button" id="signBtn">ログインしている間</button>
+    <button type="button" id="failBtn">止まったとき</button>
+    <input type="range" id="scrub" min="0" max="5000" step="10" value="0" aria-label="時間">
+    <output id="clock">0.0s</output>
+  </div>
+</main>
+
+<script>
+  /*
+   * One fan of square prints. Each new print is laid on top, in front; the one it covers steps aside,
+   * left and right in turn, so the fan opens wider with every record (末広がり). The fan arches over the
+   * question and the buttons: its 要 (kaname, the pivot) is under the Google button.
+   * render(t) is a pure function of t (seconds), so ?t=<ms> always draws the same frame.
+   */
+
+  /* ---- geometry (CSS px in the 393 x 852 screen) ---- */
+  const PIVOT = { x: 196.5, y: 704 }  // the fan's 要, hidden under the Google button
+  const S = 190                       // side of a print
+  const RC = 352                      // pivot to a print's center
+  const STEP = 9                      // degrees between neighbours
+  const MAX_SIDE = 4                  // prints on each side at most (9 in all)
+  const LOCK_W = 164                  // the vertical lockup's width
+  const K = LOCK_W / 791.51
+  const SYMBOL_Y = 106                // the symbol's center, under the Dynamic Island
+  const LOCK_TOP = SYMBOL_Y - 119.34 * K
+  const LOCK_H = 428.68 * K
+  const TAG_TOP = LOCK_TOP + LOCK_H + 11
+  const CAP_TOP = PIVOT.y - RC + S / 2 + 12
+  const ASK_TOP = CAP_TOP + 44 + 30
+  const FAN_TOP = 236                 // the touch area of the fan starts under the logo
+
+  /* ---- timing (seconds) ---- */
+  const MOVE = 0.46                   // a print stepping aside
+  const LAY = 0.34                    // a print being laid (from a little above, fading in)
+  const ASK_AT = 4.35
+  const END = 5.0
+
+  /** Unsplash URL of a square crop. @param {string} id @returns {string} */
+  function photoUrl(id) { return `https://images.unsplash.com/photo-${id}?w=480&h=480&fit=crop&q=72&auto=format` }
+
+  /* The holiday, dealt by itself. The last one, after a beat, is the one left in front: a bowl at home. */
+  const AUTO = [
+    { at: 0.30, photo: '1533089860892-a7c6f0a88666', time: '8:10', name: '目玉焼きのトースト', place: '家' },
+    { at: 1.00, photo: '1623334044303-241021148842', time: '10:20', name: 'クロワッサン', place: 'ベーカリー こむぎ' },
+    { at: 1.55, photo: '1760175445000-0e01e193d1cd', time: '10:50', name: 'カフェラテ', place: '喫茶 ゆげ' },
+    { at: 2.05, photo: '1557872943-16a5ac26437e', time: '12:40', name: '醤油らーめん', place: '麺屋 ひかり' },
+    { at: 2.50, photo: '1620980776848-84ac10194945', time: '15:10', name: '苺のタルト', place: 'カフェ ひなた' },
+    { at: 2.95, photo: '1610458034932-dc165f29499e', time: '17:30', name: 'グラスの赤ワイン', place: 'ビストロ ヴァン' },
+    { at: 3.75, photo: '1680137248903-7af5d51a3350', time: '19:30', name: '豆腐とわかめの味噌汁', place: '家' },
+  ]
+  /* Other days, laid one at a time when the fan is touched after it stops. Kinds evened out; home as often as shops. */
+  const MORE = [
+    { photo: '1767065888377-e5ffb4e39645', time: '7:40', name: '焼きたてのカンパーニュ', place: '家' },
+    { photo: '1666599207746-0868c6a556d2', time: '12:10', name: '天丼', place: '天ぷら まる' },
+    { photo: '1606377695906-236fdfcef767', time: '15:00', name: '煎茶', place: '茶房 しずく' },
+    { photo: '1645112411341-6c4fd023714a', time: '19:10', name: 'きのこのクリームパスタ', place: '家' },
+    { photo: '1775379995350-43098b52d8ed', time: '18:30', name: '焼き鳥の盛り合わせ', place: '焼鳥 こだま' },
+    { photo: '1610554675919-858d84c76d40', time: '13:00', name: '冷やしそば', place: 'そば処 はやし' },
+    { photo: '1653491887846-781545ef38da', time: '16:20', name: 'ブルーベリーのタルト', place: '家' },
+    { photo: '1664477407933-dd42ed0c6c62', time: '19:20', name: '利き酒の三種', place: '酒房 いずみ' },
+    { photo: '1461023058943-07fcbe16d735', time: '14:30', name: 'アイスカフェラテ', place: '喫茶 ゆげ' },
+    { photo: '1783192485699-618ba677e671', time: '20:10', name: '季節の和菓子', place: '家' },
+    { photo: '1603570416072-84068a0f1358', time: '12:30', name: 'きのこのタリアテッレ', place: 'トラットリア ソーレ' },
+  ]
+
+  const q = new URLSearchParams(location.search)
+  const el = (id) => document.getElementById(id)
+  let R = q.get('motion') === 'reduce' || (!q.has('motion') && matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+  /* ---------- small math ---------- */
+
+  /** Clamps to 0..1. @param {number} x @returns {number} */
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x }
+  /** Linear blend. @param {number} a @param {number} b @param {number} p @returns {number} */
+  function mix(a, b, p) { return a + (b - a) * p }
+  /** Ease in and out (cubic). @param {number} p @returns {number} */
+  function inOut(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2 }
+  /** Ease out (cubic). @param {number} p @returns {number} */
+  function out(p) { return 1 - Math.pow(1 - p, 3) }
+  /** Progress of t through [a, a + d], eased. @returns {number} */
+  function span(t, a, d, ease = inOut) { return ease(c01((t - a) / d)) }
+
+  /* ---------- the deal: which slot each print holds after each lay ---------- */
+
+  /**
+   * Plays a list of lays and records, after each one, the slot of every print (0 = front, -n left, +n right).
+   * The print that was in front steps aside, left and right in turn, pushing that side outward.
+   * A print pushed past the last slot leaves the fan.
+   * @param {object[]} lays - Prints in the order they are laid, each with `at`.
+   * @returns {Map<object, number|null>[]} Slots after each lay (null = left the fan).
+   */
+  function dealSlots(lays) {
+    const after = []
+    const slot = new Map()
+    lays.forEach((card, i) => {
+      const next = new Map()
+      const side = i % 2 === 1 ? -1 : 1
+      for (const [c, s] of slot) {
+        if (s === null) continue
+        if (s === 0) next.set(c, side)
+        else if (Math.sign(s) === side) next.set(c, Math.abs(s) + 1 > MAX_SIDE ? null : s + side)
+        else next.set(c, s)
+      }
+      next.set(card, 0)
+      after.push(next)
+      slot.clear()
+      for (const [c, s] of next) slot.set(c, s)
+    })
+    return after
+  }
+
+  /* ---------- build ---------- */
+
+  const fan = el('fan')
+  const capBox = el('cap')
+  /** Makes a print and its caption line. @param {object} c */
+  function makeCard(c) {
+    const d = document.createElement('div')
+    d.className = 'card'
+    d.style.width = `${S}px`
+    d.style.height = `${S}px`
+    d.style.backgroundImage = `url("${photoUrl(c.photo)}")`
+    fan.appendChild(d)
+    c.el = d
+    const line = document.createElement('div')
+    line.className = 'line'
+    line.innerHTML = `<div class="cap-name"></div><div class="cap-meta"></div>`
+    line.querySelector('.cap-name').textContent = c.name
+    line.querySelector('.cap-meta').textContent = `${c.time}　${c.place}`
+    capBox.appendChild(line)
+    c.line = line
+  }
+  AUTO.forEach(makeCard)
+  MORE.forEach(makeCard)
+  const POOL = MORE.slice()
+
+  fan.style.height = `${CAP_TOP + 50 - FAN_TOP}px`
+  el('lockup').style.width = `${LOCK_W}px`
+  el('lockup').style.marginLeft = `${-LOCK_W / 2}px`
+  el('lockup').style.top = `${LOCK_TOP}px`
+  el('tag').style.top = `${TAG_TOP}px`
+  el('ask').style.top = `${ASK_TOP}px`
+  capBox.style.top = `${CAP_TOP}px`
+
+  /* Read as one picture: a sample, and the print in front. On iPhone it is an adjustable element: swiping up lays the next print. */
+  let spoken = null
+  /** Keeps the fan's spoken label on the print in front. @param {object|null} front */
+  function speak(front) {
+    if (!front || front === spoken) return
+    spoken = front
+    fan.setAttribute('aria-label', `見本の写真。休日の${AUTO.length}品の写真が、扇のように重なっています。いちばん手前は、${front.time}、${front.name}、${front.place}。`)
+  }
+
+  /* Lays made by touching the fan after it stops: each is { card, at } on the same clock. */
+  let extra = []
+  let gather = { from: -1, to: 0, at: 0 }   // the fan folding into one stack while signing in
+
+  /* ---------- render ---------- */
+
+  /**
+   * Where a print sits for a slot.
+   * @param {number} s - Slot.
+   * @returns {number} Angle in degrees.
+   */
+  function angleOf(s) { return s * STEP }
+
+  /**
+   * Draws the fan at time t.
+   * @param {number} t - Seconds since the screen opened.
+   * @returns {object|null} The print in front.
+   */
+  function renderFan(t) {
+    const lays = [...AUTO, ...extra.map((x) => Object.assign(x.card, { at: x.at }))]
+    const slots = dealSlots(lays)
+    let front = null
+    const g = gatherAt(t)
+    const all = [...AUTO, ...MORE]
+    for (const c of all) {
+      const i = lays.indexOf(c)
+      // Find the last lay at or before t, and the slots before and after it.
+      let k = -1
+      for (let j = 0; j < lays.length; j++) if (lays[j].at <= t) k = j
+      if (i < 0 || k < i) { c.el.style.opacity = '0'; c.line.style.opacity = '0'; continue }
+      const now = slots[k].has(c) ? slots[k].get(c) : null
+      const before = k > i ? (slots[k - 1].has(c) ? slots[k - 1].get(c) : null) : 0
+      const p = R ? 1 : span(t, lays[k].at, MOVE)
+      let a
+      let op = 1
+      let sc = 1
+      let drop = 0
+      if (before === null) { c.el.style.opacity = '0'; c.line.style.opacity = '0'; continue }
+      if (now === null) {
+        // Pushed past the last slot: carry on outward and fade.
+        a = angleOf(before + Math.sign(before) * p)
+        op = 1 - p
+      } else {
+        a = mix(angleOf(before), angleOf(now), p)
+      }
+      if (k === i) {
+        // Being laid: from a little above and a little larger, fading in.
+        const l = R ? span(t, c.at, 0.3, out) : span(t, c.at, LAY, out)
+        op = l
+        sc = R ? 1 : 1.05 - 0.05 * l
+        drop = R ? 0 : -7 * (1 - l)
+      }
+      if (now === 0) front = c
+      // Folding into one stack (signing in): every print turns back behind the front one, a hair lower,
+      // so the stack shows its thickness at the bottom edge.
+      let lift = 0
+      if (g > 0) {
+        const behind = now === null ? 0 : lays.length - 1 - lays.indexOf(c)
+        a = mix(a, 0, g)
+        lift = g * Math.min(behind, 8) * 1.1
+        if (now === null) op *= 1 - g
+      }
+      const depth = now === null ? Math.abs(before) + 1 : Math.abs(now)
+      c.el.style.zIndex = String(50 - depth * 2 - ((now ?? before) < 0 ? 1 : 0))
+      c.el.style.opacity = String(op)
+      c.el.style.transform = `translate(${PIVOT.x}px, ${PIVOT.y - FAN_TOP}px) rotate(${a}deg) translate(0, ${-RC + drop + lift}px) scale(${sc}) translate(${-S / 2}px, ${-S / 2}px)`
+    }
+    // The caption follows the print in front.
+    for (const c of all) {
+      if (c !== front) { c.line.style.opacity = '0'; continue }
+      const p = R ? span(t, c.at, 0.3, out) : span(t, c.at + 0.12, 0.3, out)
+      c.line.style.opacity = String(p * (1 - g))
+      c.line.style.transform = R ? 'none' : `translateY(${3 * (1 - p)}px)`
+    }
+    return front
+  }
+
+  /** How folded the fan is at time t (0 open, 1 one stack). @param {number} t @returns {number} */
+  function gatherAt(t) {
+    if (gather.from < 0) return gather.to
+    const p = R ? 1 : span(t, gather.at, 0.55)
+    return mix(gather.from, gather.to, p)
+  }
+
+  /** Draws the whole screen at time t (seconds). */
+  function render(t) {
+    speak(renderFan(t))
+    const ask = R ? span(t, 0, 0.01) : span(t, ASK_AT, 0.6, out)
+    el('ask').style.opacity = String(ask)
+    el('ask').style.transform = R ? 'none' : `translateY(${4 * (1 - ask)}px)`
+    el('scrub').value = String(Math.round(Math.min(t, END) * 1000))
+    el('clock').value = `${t.toFixed(1)}s`
+  }
+
+  /* ---------- playback ---------- */
+
+  let t0 = performance.now()
+  let tNow = 0
+  let running = false
+
+  /** Keeps drawing while something moves. */
+  function tick() {
+    if (!running) return
+    tNow = (performance.now() - t0) / 1000
+    render(tNow)
+    const lastLay = extra.length ? extra[extra.length - 1].at : 0
+    if (tNow > Math.max(END, lastLay + 0.8, gather.at + 0.8)) { running = false; return }
+    requestAnimationFrame(tick)
+  }
+
+  /** Runs the clock from a time. @param {number} from */
+  function play(from) {
+    t0 = performance.now() - from * 1000
+    running = true
+    requestAnimationFrame(tick)
+  }
+
+  /** Stops and draws a time. @param {number} t */
+  function hold(t) {
+    running = false
+    tNow = t
+    t0 = performance.now() - t * 1000
+    render(t)
+  }
+
+  /** Clock time now (seconds since the screen opened). @returns {number} */
+  function clockNow() { return running ? (performance.now() - t0) / 1000 : tNow }
+
+  /** Waits for the photos (up to 4 s), so the deal never lays empty prints. */
+  function photosReady() {
+    const all = AUTO.map((c) => new Promise((ok) => { const i = new Image(); i.onload = ok; i.onerror = ok; i.src = photoUrl(c.photo) }))
+    return Promise.race([Promise.all(all), new Promise((ok) => setTimeout(ok, 4000))])
+  }
+
+  /* ---------- touch: lay another day's print ---------- */
+
+  let moreIndex = 0
+  /** Lays the next print from other days in front, now. */
+  function layNext() {
+    const now = clockNow()
+    // Reuse prints that have left the fan, so the pool never runs out.
+    const card = POOL[moreIndex % POOL.length]
+    moreIndex++
+    const lays = [...AUTO, ...extra.map((x) => x.card)]
+    if (lays.includes(card)) {
+      // The print is still (or was) in the fan: give it a fresh copy of itself.
+      const copy = { ...card, el: null, line: null }
+      makeCard(copy)
+      MORE.push(copy)
+      extra.push({ card: copy, at: now })
+    } else {
+      extra.push({ card, at: now })
+    }
+    play(now)
+  }
+
+  fan.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fan.click() } })
+  fan.addEventListener('click', () => {
+    if (el('btnG').classList.contains('busy')) return
+    const now = clockNow()
+    if (now < AUTO[AUTO.length - 1].at + 0.2 && !R) { hold(END); return }
+    // One print at a time: a touch while a print is still being laid is ignored.
+    if (extra.length && now - extra[extra.length - 1].at < 0.3) return
+    layNext()
+  })
+
+  /* ---------- states ---------- */
+
+  /** Shows the sign-in states. @param {'idle'|'signing'|'failed'} state */
+  function setState(state) {
+    const g = el('btnG')
+    const label = el('btnGLabel')
+    const notice = el('notice')
+    g.classList.toggle('busy', state === 'signing')
+    el('btnA').classList.toggle('dim', state === 'signing')
+    g.querySelector('svg').style.display = state === 'signing' ? 'none' : ''
+    g.querySelector('.spin')?.remove()
+    if (state === 'signing') {
+      g.insertAdjacentHTML('afterbegin', '<span class="spin" aria-hidden="true"></span>')
+      label.textContent = 'ログインしています…'
+    } else {
+      label.textContent = 'Google で続ける'
+    }
+    notice.hidden = state === 'idle'
+    notice.textContent = state === 'failed' ? 'ログインできませんでした。少し時間をおいて、もう一度お試しください。'
+      : state === 'signing' ? 'aoi.example@gmail.com' : ''
+    notice.style.color = state === 'signing' ? 'var(--ink2)' : ''
+    el('signBtn').classList.toggle('on', state === 'signing')
+    el('failBtn').classList.toggle('on', state === 'failed')
+  }
+
+  /** Folds or opens the fan from now. @param {number} to - 1 folded, 0 open. @param {boolean} still - Jump, no motion. */
+  function foldTo(to, still) {
+    const now = clockNow()
+    gather = { from: still ? to : gatherAt(now), to, at: now }
+    if (still) { gather.from = -1; render(now); return }
+    play(now)
+  }
+
+  /** Applies the paper. @param {'light'|'dark'} theme */
+  function setTheme(theme) {
+    document.body.dataset.theme = theme
+    el('themeBtn').classList.toggle('on', theme === 'dark')
+  }
+
+  /** Fits the phone in the window (not in bare mode). */
+  function fit() {
+    if (document.body.classList.contains('bare')) return
+    const s = Math.min(1, (innerHeight - 190) / 872, (innerWidth - 32) / 413)
+    el('wrap').style.zoom = String(Math.max(0.45, s))
+  }
+
+  let failTimer = 0
+  el('btnG').addEventListener('click', () => {
+    if (el('btnG').classList.contains('busy')) return
+    // Pressed mid-deal: go to the finished fan first, then fold it away for the sign-in.
+    if (clockNow() < END) hold(END)
+    setState('signing')
+    foldTo(1, false)
+    clearTimeout(failTimer)
+    failTimer = setTimeout(() => { setState('failed'); foldTo(0, false) }, 2600)
+  })
+  // Apple does nothing until stage 22.
+  el('btnA').addEventListener('click', () => {})
+
+  el('replay').addEventListener('click', () => {
+    clearTimeout(failTimer)
+    extra = []
+    moreIndex = 0
+    gather = { from: -1, to: 0, at: 0 }
+    setState('idle')
+    if (R) hold(END); else play(0)
+  })
+  el('themeBtn').addEventListener('click', () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'))
+  el('motionBtn').addEventListener('click', () => {
+    R = !R
+    el('motionBtn').classList.toggle('on', R)
+    hold(END)
+  })
+  el('signBtn').addEventListener('click', () => { clearTimeout(failTimer); hold(END); setState('signing'); foldTo(1, true) })
+  el('failBtn').addEventListener('click', () => { clearTimeout(failTimer); hold(END); setState('failed'); foldTo(0, true) })
+  el('scrub').addEventListener('input', (e) => { extra = []; gather = { from: -1, to: 0, at: 0 }; setState('idle'); hold(Number(e.target.value) / 1000) })
+  addEventListener('resize', fit)
+
+  if (q.get('bare') === '1') document.body.classList.add('bare')
+  setTheme(q.get('theme') === 'dark' ? 'dark' : 'light')
+  el('motionBtn').classList.toggle('on', R)
+  fit()
+  const state = q.get('state') === 'error' ? 'failed' : q.get('state')
+  if (state === 'signing') {
+    setState('signing')
+    gather = { from: -1, to: 1, at: 0 }
+    hold(END)
+  } else if (state === 'failed') {
+    setState('failed')
+    hold(END)
+  } else if (q.has('t')) {
+    hold(Math.max(0, Number(q.get('t')) / 1000))
+  } else if (R) {
+    hold(END)
+  } else {
+    render(0)
+    photosReady().then(() => play(0))
+  }
+</script>
+</body>
+</html>

@@ -1,20 +1,20 @@
 import { copy } from '@honome/copy'
-import { printGap } from '@honome/design'
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { View } from 'react-native'
-import { DrawnSymbol } from '../../components/DrawnSymbol'
 import { breakableEmail } from '../../components/email'
-import { FadeIn } from '../../components/FadeIn'
-import { Tagline, Wordmark } from '../../components/Logo'
-import { SquarePrint } from '../../components/Photo'
+import { SymbolMark, Tagline, Wordmark } from '../../components/Logo'
 import { Text } from '../../components/Text'
 import { clockTime, sampleDay } from '../../mock/welcome'
 import { useSpace } from '../../theme/theme'
 
+/** The gaps in the still title: under the symbol, and under the wordmark (r6-loop.md). */
+const titleGaps = { symbol: 9, tagline: 12 } as const
+
 /**
- * The title of ようこそ: the symbol 皿と箸 drawing itself, the wordmark and the tagline (half
- * the wordmark's height under it, docs/design/logo "添える言葉"), read out once as the page's
- * heading.
+ * The title of ようこそ, still (at the larger text sizes, where the sample does not move): the
+ * symbol 皿と箸, the wordmark under it and the tagline about half the wordmark's height under that
+ * (docs/design/logo "添える言葉"), read out once as the page's heading. Moving, WelcomeFilm draws
+ * it, up from the launch screen's lockup.
  */
 export function WelcomeTitle({
   symbol,
@@ -25,133 +25,111 @@ export function WelcomeTitle({
   /** Height of the wordmark. */
   readonly wordmark: number
 }) {
-  const s = useSpace()
   return (
     <View
       accessible
       accessibilityRole="header"
       accessibilityLabel={copy.welcome.title}
-      style={{ alignItems: 'center' }}
     >
-      <DrawnSymbol size={symbol} />
-      <View style={{ marginTop: s('space2') }}>
-        <Wordmark height={wordmark} />
-      </View>
-      <View style={{ marginTop: Math.round(wordmark / 2) }}>
-        <Tagline />
+      {/* Read once, as the heading: what it is drawn with is not read again. */}
+      <View
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ alignItems: 'center' }}
+      >
+        <SymbolMark size={symbol} />
+        <View style={{ marginTop: titleGaps.symbol }}>
+          <Wordmark height={wordmark} />
+        </View>
+        <View style={{ marginTop: titleGaps.tagline }}>
+          <Tagline spacing={5} maxScale={2} />
+        </View>
       </View>
     </View>
   )
 }
-
-/** The smallest a print of the sample day is made to keep it above a fold. */
-const minPrint = 72
-
-/** Side of a print when the sample day is set one under another (large text). */
-const listPrintMax = 112
 
 /**
- * The sample day: three square prints, morning to night, with the time, the dish and the place
- * set lightly with each (onboarding.md "ようこそ"). The coffee, the ramen and the wine on one
- * page say themselves that what is eaten and what is drunk go together, so no line says it. Side by side under the prints; one under
- * another with the words at the right of each print when the text is large, so a time is never
- * broken. Given a height, the prints shrink so the whole block keeps within it (above the fold
- * of the iPhone Duo held upright). Each print is read out as one line.
+ * One moment's record in large type, under its still (the larger text sizes): when and where,
+ * then what, never broken inside the time. Not read by itself: the day is read as one
+ * (SampleDayLarge).
  */
-export function SampleDay({
-  width,
-  list = false,
-  height,
+export function SampleRecordLarge({
+  moment: index,
 }: {
-  readonly width: number
-  /** One under another (large text). */
-  readonly list?: boolean
-  /** The most the block may take, from its top. */
-  readonly height?: number
+  readonly moment: number
 }) {
   const s = useSpace()
-  const gap = s(printGap)
-  const full = list
-    ? Math.min(listPrintMax, Math.floor(width * 0.3))
-    : Math.floor((width - gap * 2) / 3)
-  // What the block takes besides the prints, measured once it is laid out.
-  const [rest, setRest] = useState<number>()
-  const side =
-    height !== undefined && rest !== undefined && !list
-      ? Math.max(minPrint, Math.min(full, Math.floor(height - rest)))
-      : full
+  const moment = sampleDay[index]
+  if (!moment) return null
+  const words = copy.welcome.sample[moment.words]
   return (
-    <View
-      style={{ gap: s('space3') }}
-      onLayout={(e) => {
-        if (!list) setRest(Math.round(e.nativeEvent.layout.height - side))
-      }}
-    >
-      <Text variant="name">{copy.welcome.pageHeading}</Text>
-      <View
-        style={{
-          flexDirection: list ? 'column' : 'row',
-          justifyContent: 'center',
-          gap,
-        }}
-      >
-        {sampleDay.map((print, i) => {
-          const words = copy.welcome.sample[print.key]
-          const time = clockTime(print.hour, print.minute)
-          return (
-            <FadeIn key={print.key} index={i} delay={500}>
-              <View
-                accessible
-                accessibilityLabel={`${words.part} ${time}、${words.name}、${words.place}`}
-                style={
-                  list
-                    ? { flexDirection: 'row', gap: s('space3') }
-                    : { width: side, gap: s('space1') }
-                }
-              >
-                <SquarePrint unsplash={print.unsplash} size={side} />
-                <View style={{ gap: 1, flex: list ? 1 : undefined }}>
-                  <Text
-                    variant="caption2"
-                    color="inkSecondary"
-                    style={{ fontVariant: ['tabular-nums'] }}
-                  >
-                    {time}
-                  </Text>
-                  <Text
-                    variant="nameSmall"
-                    style={{ wordBreak: 'keep-all' } as object}
-                  >
-                    {words.name}
-                  </Text>
-                  <Text variant="caption" color="inkSecondary">
-                    {words.place}
-                  </Text>
-                </View>
-              </View>
-            </FadeIn>
-          )
-        })}
+    <View style={{ gap: s('space1') }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 }}>
+        <Text
+          variant="subhead"
+          color="inkSecondary"
+          maxScale={2}
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {clockTime(moment.hour, moment.minute)}
+        </Text>
+        <Text variant="subhead" color="inkSecondary" maxScale={2}>
+          {words.place}
+        </Text>
       </View>
+      <Text variant="title" maxScale={2}>
+        {words.name}
+      </Text>
     </View>
   )
 }
 
-/** What HONOME does, in three lines. */
-export function WhatItDoes() {
-  const s = useSpace()
-  const lines = [
-    copy.welcome.lines.record,
-    copy.welcome.lines.taste,
-    copy.welcome.lines.book,
-  ]
+/**
+ * The sample day, still, at the larger text sizes: the three moments one under another, each
+ * its still and its record in large type, so the drink and the café reach this page too. Read
+ * out as one element, the sample's short sentence, so one swipe passes it.
+ */
+export function SampleDayLarge({
+  still,
+  recordGap,
+  dishGap,
+  onFirstRecordLayout,
+}: {
+  /** Moment i's still, or null where it is not on this page (a book's left page has the first). */
+  readonly still: (i: number) => ReactNode
+  /** Between a still and its record, and between one moment and the next. */
+  readonly recordGap: number
+  readonly dishGap: number
+  /** Told the first record's height, once laid out. */
+  readonly onFirstRecordLayout?: (height: number) => void
+}) {
   return (
-    <View style={{ gap: s('space2') }}>
-      {lines.map((line) => (
-        <Text key={line} variant="body">
-          {line}
-        </Text>
-      ))}
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={copy.welcome.sampleSpoken}
+      style={{ gap: dishGap }}
+    >
+      {sampleDay.map((moment, i) => {
+        const picture = still(i)
+        return (
+          <View key={moment.words}>
+            {picture}
+            <View
+              style={{ marginTop: picture ? recordGap : 0 }}
+              onLayout={
+                i === 0
+                  ? (e) => onFirstRecordLayout?.(e.nativeEvent.layout.height)
+                  : undefined
+              }
+            >
+              <SampleRecordLarge moment={i} />
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }

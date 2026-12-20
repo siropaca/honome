@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { contentWidth, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
+import { useFocusOnOpen } from './Behind'
 import { useReadableWidth } from './measure'
 import { BandButtons, navInset, navRowHeight } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
@@ -19,17 +20,23 @@ const sheetRadius = 34
  * A card that rises from the bottom over the page (下から上がるカード), with × at its top right
  * (patterns.md "戻る・閉じる"). It is paper, with the page dimmed behind it. On the iPhone Duo
  * opened like a book it is not floated: it is laid as the right page, and × stands at the top
- * of the side band (layouts.md "本の形"); closed, × also moves to the band.
+ * of the side band (layouts.md "本の形"); closed, × also moves to the band. It is a modal
+ * dialog: focus goes into it as it opens, and the page under it is kept out of reach by the
+ * screen that opens it (Behind).
  */
 export function CardSheet({
+  label,
   closeLabel = copy.nav.close,
   onClose,
   children,
 }: {
+  /** What the card is, as read out (its title). */
+  readonly label?: string
   readonly closeLabel?: string
   readonly onClose?: () => void
   readonly children: ReactNode
 }) {
+  const sheet = useFocusOnOpen()
   const screen = useScreen()
   const { colors } = useTheme()
   const s = useSpace()
@@ -71,9 +78,15 @@ export function CardSheet({
         />
       )}
       <View
+        ref={sheet}
         accessibilityViewIsModal
+        role="dialog"
+        aria-modal
+        aria-label={label}
+        tabIndex={-1}
         style={{
           position: 'absolute',
+          outlineWidth: 0,
           ...frame,
           borderBottomLeftRadius: 0,
           borderBottomRightRadius: 0,

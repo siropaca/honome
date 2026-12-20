@@ -1,0 +1,1108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: 一日の壁 (5 回目で見送り)</title>
+<style>
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-theme="dark"] { background: #0C0B09; color: #E9E2D6; }
+  .stage { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 26px 16px 40px; }
+  .head { width: 393px; max-width: 100%; }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .head p { font-size: 12.5px; line-height: 1.6; margin: 0; opacity: .72; line-break: strict; text-wrap-style: pretty; }
+  .controls { width: 393px; max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
+  .controls button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls input[type="range"] { flex: 1; min-width: 160px; accent-color: #8F7832; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; opacity: .7; }
+  .controls .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+  body.bare .head, body.bare .controls { display: none; }
+  body.bare .stage { padding: 0; align-items: flex-start; }
+  body.bare .phone { box-shadow: none; }
+
+  /* ---- device: iPhone (393 x 852) by default, iPhone SE (375 x 667) with ?device=se ---- */
+  .phone { --W: 393px; --H: 852px; --paper: #F3EEE6; --ink: #16130F; --ink2: #6B645B; --gold: #8F7832; --rule: #D6CEC0;
+    position: relative; width: var(--W); height: var(--H); border-radius: 55px; overflow: hidden; background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  body.se .phone { --W: 375px; --H: 667px; border-radius: 0; }
+  body[data-theme="dark"] .phone { --paper: #16130F; --ink: #F2EDE4; --ink2: #A39B8F; --gold: #B8995F; --rule: #3A342C; }
+  /* The status bar sits on the wall, so its colour follows what is under it (set from the script while the wall comes in). */
+  .status { --sb: var(--ink); position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20; font-variant-numeric: tabular-nums; box-sizing: border-box; color: var(--sb); }
+  body.se .status { height: 20px; padding: 0 8px; font-size: 12px; justify-content: center; }
+  body.se .status .island, body.se .homebar { display: none; }
+  body.se .status .bars { position: absolute; right: 8px; top: 4px; transform: scale(.8); transform-origin: right top; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--sb); border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--sb); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--sb) 0 3px, transparent 3px 4.5px, var(--sb) 4.5px 7.5px, transparent 7.5px 9px, var(--sb) 9px 12px, transparent 12px 13.5px, var(--sb) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 20; }
+
+  /* ---- the page above the pinned foot (it scrolls only with the larger text sizes) ---- */
+  .scroller { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; z-index: 1; }
+  body.ax .scroller { overflow-y: auto; scrollbar-width: none; }
+  .canvas { position: relative; width: var(--W); height: var(--H); }
+
+  /*
+   * ---- the wall ----
+   * Three columns of photographs, edge to edge, three points apart, square corners, on the dark of a photo album's page in both papers.
+   * It stops at one straight edge, the top of the paper, and nothing of the paper is laid over it: no scrim, no blur, no fade.
+   * Every new record comes up out of that edge, and the column above it makes room.
+   * All photographs and films are graded alike (a little less colour, a little warmth, a fine grain), so they read as one shoot.
+   */
+  .wall { position: absolute; left: 0; top: 0; width: var(--W); overflow: hidden; background: #16130F; z-index: 2; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .tile { position: absolute; top: 0; overflow: hidden; background: var(--c, #2A231C); will-change: transform; }
+  .tile img, .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.84) sepia(.13) contrast(1.05) brightness(.92); }
+  .tile video { opacity: 0; transition: opacity .3s; }
+  .tile video.ready { opacity: 1; }
+  .tile.still video { transition: none; }
+  /* The film's own first frame, small, until the film can show it. Softened so its size does not show. */
+  .tile img.poster { filter: blur(1.2px) saturate(.84) sepia(.13) contrast(1.05) brightness(.92); transform: scale(1.03); }
+  .grain { position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: .13; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>"); }
+
+  /*
+   * ---- the captions: under the bottom row, each under its own photograph ----
+   * When and where (caption, 12 / 18, the OS face, figures of one width), then what it was (nameSmall, 13 / 19, Mincho W6).
+   */
+  .cap { position: absolute; opacity: 0; white-space: nowrap; z-index: 4; pointer-events: none; }
+  .cap .m { display: block; font-size: 12px; line-height: 18px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .cap .m span + span { margin-left: .5em; }
+  .cap .n { display: block; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 13px; line-height: 19px; }
+  body.ax .cap { display: none; }
+
+  /* ---- the question, in the row of the captions once they have gone: written from its start ---- */
+  .ask { position: absolute; margin: 0 auto; left: 0; right: 0; width: max-content; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 22px; line-height: 32px; letter-spacing: .02em; color: var(--ink); white-space: nowrap; z-index: 4; pointer-events: none; }
+  body.ax .ask { left: 20px; right: auto; margin: 0; white-space: normal; font-size: 29px; line-height: 42px; width: calc(var(--W) - 40px); line-break: strict; text-wrap-style: pretty; }
+
+  /*
+   * ---- the title: the vertical lockup and 「味の記録帳」 under it (as the logo's rules say for the welcome) ----
+   * Drawn as its two parts, the symbol and the wordmark, so that it can open as the launch screen's horizontal lockup and fold into the vertical one.
+   */
+  .title { position: absolute; left: 0; top: 0; margin: 0; width: var(--W); height: 0; font: inherit; z-index: 5; }
+  .sym, .wm { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; will-change: transform; }
+  .sym.dark, .wm.dark { display: none; }
+  body[data-theme="dark"] .sym.light, body[data-theme="dark"] .wm.light { display: none; }
+  body[data-theme="dark"] .sym.dark, body[data-theme="dark"] .wm.dark { display: block; }
+  .tag { position: absolute; left: 0; width: var(--W); text-align: center; font-size: 12px; line-height: 17px; letter-spacing: .42em; padding-left: .42em; box-sizing: border-box; color: var(--ink2); white-space: nowrap; }
+  body.ax .tag { font-size: 24px; line-height: 32px; letter-spacing: .2em; padding-left: .2em; }
+
+  /* ---- larger accessibility sizes: the five records down the page, each with its time, name and place ---- */
+  .axList { position: absolute; left: 20px; width: calc(var(--W) - 40px); display: none; }
+  body.ax .axList { display: block; }
+  .axRow { display: flex; align-items: center; gap: 18px; }
+  .axRow + .axRow { margin-top: 24px; }
+  .axPrint { position: relative; flex: 0 0 92px; width: 92px; height: 92px; overflow: hidden; background: #2A231C; }
+  .axPrint img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: saturate(.84) sepia(.13) contrast(1.05) brightness(.92); }
+  .axTxt { display: flex; flex-direction: column; min-width: 0; line-break: strict; text-wrap-style: pretty; }
+  .axTxt .t, .axTxt .p { font-size: 19px; line-height: 26px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .axTxt .n { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 23px; line-height: 31px; }
+
+  /* ---- sign in: pinned to the bottom (as the stage 1 spec, and as r4-edit) ---- */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; z-index: 10; }
+  .near { position: absolute; left: 20px; right: 20px; bottom: 218px; margin: 0; font-size: 13px; line-height: 19px; color: var(--ink2); line-break: strict; text-wrap-style: pretty; }
+  .near.error { color: var(--ink); }
+  .btns { position: absolute; left: 20px; right: 20px; top: 30px; }
+  .btn { width: 100%; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; user-select: none; }
+  .btn + .btn { margin-top: 10px; }
+  /* Light paper: Google's dark button and Apple's black one. Dark paper: Google's light one and Apple's white one. (The buttons are on the paper, not on the wall.) */
+  .btn.g { background: #131314; color: #E3E3E3; border: 1px solid #8E918F; }
+  .btn.a { background: #000000; color: #FFFFFF; }
+  body[data-theme="dark"] .btn.g { background: #FFFFFF; color: #1F1F1F; border-color: #747775; }
+  body[data-theme="dark"] .btn.a { background: #FFFFFF; color: #000000; }
+  .btn .gmark { width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+  .btn .gmark svg { width: 16px; height: 16px; }
+  .consent { position: absolute; left: 20px; right: 20px; bottom: 34px; margin: 0; font-size: 12px; line-height: 18px; color: var(--ink2); line-break: strict; text-wrap-style: pretty; }
+  .consent a { color: var(--gold); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .signing { position: absolute; left: 20px; right: 20px; top: 58px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .signing .line1 { display: flex; align-items: center; gap: 10px; font-size: 17px; line-height: 24px; }
+  .signing .addr { font-size: 13px; line-height: 19px; color: var(--ink2); overflow-wrap: anywhere; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--ink); animation: spin .9s linear infinite; box-sizing: border-box; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+  .near:focus, .signing:focus { outline: none; }
+
+  body.se .foot { height: 218px; }
+  body.se .near { bottom: 200px; }
+  body.se .consent { bottom: 16px; }
+
+  /* Larger accessibility sizes: only what is pressed stays pinned; what is read goes to the end of the page. */
+  body.ax .status { background: var(--paper); --sb: var(--ink) !important; }
+  body.ax .foot { height: auto; padding: 14px 20px 34px; border-top: 1px solid var(--rule); background: var(--paper); box-sizing: border-box; }
+  body.ax .btns { position: static; }
+  body.ax .btn { height: 64px; border-radius: 32px; font-size: 25px; gap: 12px; }
+  body.ax .btn + .btn { margin-top: 12px; }
+  body.ax .btn .gmark { width: 28px; height: 28px; }
+  body.ax .btn .gmark svg { width: 22px; height: 22px; }
+  body.ax .btn.a svg { width: 24px; height: 28px; }
+  .readEnd { position: absolute; left: 20px; width: calc(var(--W) - 40px); padding-bottom: 28px; }
+  .readEnd .near { position: static; font-size: 21px; line-height: 32px; margin: 0; }
+  .readEnd .consent { position: static; font-size: 19px; line-height: 30px; margin: 0 0 18px; }
+  body.ax .signing { position: static; margin: 0; }
+  body.ax .signing .line1 { font-size: 25px; line-height: 34px; }
+  body.ax .signing .addr { font-size: 20px; line-height: 30px; }
+  body.ax.is-signing .foot { display: none; }
+
+  .signing .line1, .signing .addr { line-break: strict; text-wrap-style: pretty; }
+  .bar { position: absolute; right: 3px; width: 3px; border-radius: 2px; background: var(--ink); opacity: 0; z-index: 12; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="head">
+    <h1>ようこそ: 一日の壁</h1>
+    <p>記録の写真の壁が、画面の上の半分ほどまで端から端に敷かれ、紙の縁で切れる案です。開くと、起動の画面の横組みのロゴが縦組みに組み替わりながら下へ降り、その上に壁が現れます。休日の品が 1 品ずつ縁から壁へ上がり、一度だけ動いて止まり、名前がその真下の紙に添えられます。5 品のあと「最初の一品は、何にしますか？」が書かれて、すべて止まります (9.4 秒)。壁に触れている間は止まります。Google を押すと、その場で静かに止まり、2.4 秒後にログインできなかったときの知らせを出します。</p>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="phone" id="phone" role="region" aria-label="ようこそ">
+      <div class="status" id="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+      <div class="scroller" id="scroller">
+        <div class="canvas" id="canvas">
+          <!-- Read first, once: the title. -->
+          <h1 class="title" id="title" aria-label="ほのめ、味の記録帳">
+            <img class="sym light" src="../../../../design/logo/symbol-gold.svg" alt="" aria-hidden="true">
+            <img class="sym dark" src="../../../../design/logo/symbol-gold-dark.svg" alt="" aria-hidden="true">
+            <img class="wm light" src="../../../../design/logo/wordmark-gold.svg" alt="" aria-hidden="true">
+            <img class="wm dark" src="../../../../design/logo/wordmark-gold-dark.svg" alt="" aria-hidden="true">
+            <span class="tag" id="tag" aria-hidden="true">味の記録帳</span>
+          </h1>
+          <!-- Then the sample, as one short element, so one swipe passes it. -->
+          <div class="sr" id="sample" role="img"></div>
+
+          <div class="wall" id="wall" aria-hidden="true"><div class="grain"></div></div>
+          <div id="caps" aria-hidden="true"></div>
+          <p class="ask" id="ask">最初の一品は、何にしますか？</p>
+          <div class="axList" id="axList" aria-hidden="true"></div>
+          <div class="readEnd" id="readEnd"></div>
+        </div>
+      </div>
+
+      <footer class="foot" id="foot">
+        <div id="say" aria-live="polite">
+          <p class="near" id="near" tabindex="-1">機種を変えても、同じアカウントなら記録が戻ります。</p>
+          <div class="signing" id="signing" tabindex="-1" hidden>
+            <div class="line1"><span class="spin" aria-hidden="true"></span><span>ログインしています…</span></div>
+            <div class="addr">misaki@example.com</div>
+          </div>
+        </div>
+        <div class="btns" id="btns">
+          <div class="btn g" id="btnG" role="button" tabindex="0">
+            <span class="gmark" aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
+            <span>Google で続ける</span>
+          </div>
+          <div class="btn a" id="btnA" role="button" tabindex="0"><svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true" style="margin-top:-3px"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span>Appleで続ける</span></div>
+        </div>
+        <p class="consent" id="consent">続けると、<a href="#" id="terms">利用規約</a>と<a href="#" id="privacy">プライバシーポリシー</a>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+      </footer>
+      <div class="bar" id="bar" aria-hidden="true"></div>
+      <div class="homebar" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="line">
+      <button type="button" id="replay">もう一度</button>
+      <button type="button" id="themeBtn">暗い紙面</button>
+      <button type="button" id="motionBtn">動きを減らす</button>
+      <button type="button" id="axBtn">さらに大きな文字</button>
+      <button type="button" id="stateBtn">ログインの状態: ふだん</button>
+    </div>
+    <div class="line">
+      <input type="range" id="scrub" min="0" max="9600" step="10" value="0" aria-label="時間">
+      <output id="clock">0.0s</output>
+    </div>
+  </div>
+</main>
+
+<script>
+  /*
+   * A wall of records, as a photo app would show a library: three columns, edge to edge, ending at the top edge of the paper.
+   * The wall opens on earlier days, with the holiday's morning coffee already at its foot. Then the holiday is added to it, one record
+   * at a time: each comes up out of the paper's edge at the foot of its column while the column above makes room, moves once
+   * (a film that plays one short moment and stops), and is named on the paper just below it. The five records of the day end at
+   * the foot of the wall, in the order of the day (left to right, upper first). The question is then written in the
+   * row of the names, where the next record would be named.
+   * Times are in seconds. frameAt(t) depends only on t (and the device, the text size and the motion setting), so ?t=<ms> always draws the same frame.
+   */
+
+  /* ---------- the holiday and the earlier days (fictional names; photos and films from Pexels and Unsplash) ---------- */
+
+  /**
+   * A photograph from Pexels. @param {number} id @param {string} [path] - The file name, when it is not the plain one.
+   * @returns {string}
+   */
+  function pexels(id, path) {
+    return `https://images.pexels.com/photos/${id}/${path || `pexels-photo-${id}.jpeg`}?auto=compress&cs=tinysrgb&w=420`
+  }
+
+  /** A photograph from Unsplash. @param {string} id @returns {string} */
+  function unsplash(id) { return `https://images.unsplash.com/photo-${id}?w=420&q=72&auto=format` }
+
+  /** A film from Pexels, 720 wide. @param {number} id @param {number} fps @returns {string} */
+  function pexelsFilm(id, fps) { return `https://videos.pexels.com/video-files/${id}/${id}-hd_720_1280_${fps}fps.mp4` }
+
+  /** One of the fifteen small frames Pexels keeps of a film (n / 15 of the way through it). @param {number} id @param {number} n @returns {string} */
+  function pexelsFrame(id, n) { return `https://images.pexels.com/videos/${id}/pictures/preview-${n}.jpeg` }
+
+  /**
+   * The holiday, morning to night. r = the tile's height / width. at = which part of the picture shows (object-position).
+   * A film plays `len` seconds from `from`, once, and stays on its last frame. `first` / `held` = the small frames nearest its first and last.
+   * Each film ends as the next one begins, so only one thing in the wall ever moves on its own at a time (the last one, the tea, plays on alone).
+   */
+  const DAY = [
+    { film: { id: 10571186, fps: 30, from: 4.7, len: 1.45, first: 3, held: 4 }, r: 1.5, at: '50% 74%', c: '#3A2516',
+      time: '8:10', place: '家', name: 'コーヒー', spoken: '朝に家で淹れたコーヒー' },
+    { film: { id: 5463646, fps: 25, from: 6.2, len: 1.4, first: 6, held: 8 }, r: 1.2, at: '50% 62%', c: '#2E2620',
+      time: '10:30', place: '喫茶 こはく', name: 'はちみつトースト', spoken: '喫茶店のはちみつトースト' },
+    { film: { id: 10200313, fps: 25, from: 0.5, len: 1.4, first: 1, held: 4 }, r: 1.33, at: '50% 40%', c: '#3B3027',
+      time: '12:40', place: '食堂 こまち', name: 'すき焼き丼', spoken: '昼に食堂で食べたすき焼き丼' },
+    { film: { id: 8094305, fps: 25, from: 0.4, len: 1.4, first: 0, held: 1 }, r: 1.25, at: '50% 74%', c: '#241B12',
+      time: '19:10', place: '家', name: 'せいろ蒸し', spoken: '夜に家で作ったせいろ蒸し' },
+    { film: { id: 8507952, fps: 25, from: 2.0, len: 2.4, first: 2, held: 5 }, r: 1.33, at: '50% 80%', c: '#2C2018',
+      time: '21:40', place: '家', name: 'ほうじ茶', spoken: '寝る前に家で飲んだほうじ茶' },
+  ]
+  /** The column each record of the day goes to: left, middle, right, then left and middle again. */
+  const COL_OF = [0, 1, 2, 0, 1]
+
+  /** Earlier days, above the holiday in each column (from the foot up). Stills only. */
+  const EARLIER = [
+    [
+      { photo: unsplash('1612927601601-6638404737ce'), r: 1.0, at: '50% 50%', c: '#2A2724' },
+      { photo: pexels(6833704), r: 1.25, at: '50% 50%', c: '#1A1D12' },
+    ],
+    [
+      { photo: pexels(4223916), r: 1.5, at: '46% 40%', c: '#2A1E14' },
+      { photo: pexels(24245839, 'pexels-photo-24245839/free-photo-of-food-on-plate.jpeg'), r: 1.25, at: '50% 46%', c: '#1F1A14' },
+      { photo: pexels(5702857), r: 1.0, at: '50% 50%', c: '#22252A' },
+    ],
+    [
+      { photo: pexels(10506640), r: 1.33, at: '50% 60%', c: '#26231E' },
+      { photo: pexels(13085212), r: 1.0, at: '50% 50%', c: '#2C2A2A' },
+      { photo: pexels(5623945), r: 1.5, at: '50% 40%', c: '#2A262A' },
+    ],
+  ]
+
+  /* ---------- timeline ---------- */
+
+  /* The launch screen's logo goes down to its row while the wall comes in from the top, behind it. */
+  const GLIDE = [0, 1.0]
+  const REVEAL = [0.06, 0.86]
+  const TAG = [0.8, 0.4]
+  /* The records of the day come up out of the edge, one every LIFT_EVERY seconds; the morning coffee is there from the start. */
+  const LIFT_EVERY = 1.45
+  const S = DAY.map((_, j) => (j === 0 ? 0 : 1.55 + (j - 1) * LIFT_EVERY))
+  const LIFT = 2.2
+  /* A record moves once, beginning when it is about a third up. The coffee pours as soon as the wall has come in. */
+  const PLAY_AT = 0.7
+  const PLAY0 = 0.75
+  /*
+   * One name at a time, under its own photograph. A name comes in when its photograph is about two thirds up, and goes just before the next
+   * record's name comes in, so two names (or a name and the wrong photograph) are never paired. The last stays a little longer, for the question.
+   */
+  const CAP_AT = 1.25
+  const CAP_IN = 0.25
+  const CAP_OUT = 0.2
+  const CAP_START = DAY.map((_, j) => (j === 0 ? 0.9 : S[j] + CAP_AT))
+  const LAST_HOLD = 0.95
+  const CAPS_GO = CAP_START[DAY.length - 1] + CAP_IN + LAST_HOLD
+  const CAP_END = DAY.map((_, j) => (j + 1 < DAY.length ? CAP_START[j + 1] - CAP_OUT - 0.03 : CAPS_GO))
+  /* The question, written from its start once the last name has gone. */
+  const ASK = [CAPS_GO + CAP_OUT + 0.06, 0.8]
+  const END = ASK[0] + ASK[1]
+  /*
+   * Pressing sign-in. A record more than KNOWN of the way up finishes coming up; one less goes back under the paper.
+   * A name that has begun to show stays if its record stays at the foot of its column. The question finishes if more than half of it is written.
+   * The logo and the wall coming in always finish: they are the page appearing, not the sample.
+   */
+  const KNOWN = 0.45
+  const HALF = 0.5
+
+  /* ---------- geometry (CSS px) ---------- */
+
+  /*
+   * L = the wall's foot: the top edge of the paper. capTop = the row of the names (and of the question). lockTop = the top of the logo (its symbol).
+   * hs scales every tile's height (r), so the holiday's two rows fit with a strip of earlier days above them.
+   */
+  const LAYOUTS = {
+    normal: { W: 393, H: 852, L: 386, capTop: 402, lockTop: 467, tagGap: 9, hs: 0.9 },
+    se: { W: 375, H: 667, L: 232, capTop: 246, lockTop: 305, tagGap: 8, hs: 0.6 },
+    ax: { W: 393, H: 852, L: 384, hs: 0.86, lockGap: 28, tagGap: 10, askGap: 26, listGap: 40, readGap: 34 },
+    axSE: { W: 375, H: 667, L: 282, hs: 0.62, lockGap: 24, tagGap: 8, askGap: 22, listGap: 34, readGap: 30 },
+  }
+  const GAP = 3
+  /*
+   * The logo, in the units of its SVGs, at the size the launch screen and the tabs use (the wordmark 19 tall: U px a unit).
+   * Horizontal lockup 1040.91 x 154.44; vertical 791.51 x 428.68. The symbol's file is 100 x 100 (drawn at 2.2 in the horizontal lockup, 3.4 in the
+   * vertical one); the wordmark's file is 791.51 x 100 (the same size in both).
+   */
+  const U = 19 / 100
+  const H_LOCK = { w: 1040.91, h: 154.44, sym: { x: -30.8, y: -32.78, s: 2.2 }, wm: { x: 249.4, y: 27.22 } }
+  const V_LOCK = { w: 791.51, h: 428.68, sym: { x: 225.75, y: -50.66, s: 3.4 }, wm: { x: 0, y: 328.68 } }
+
+  const q = new URLSearchParams(location.search)
+  const el = (id) => document.getElementById(id)
+  const SE = q.get('device') === 'se'
+  const REDUCE = q.get('motion') === 'reduce' || (!q.has('motion') && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  let R = REDUCE || q.get('again') === '1' || q.get('vo') === '1'
+  let AX = q.get('text') === 'ax'
+  /** The layout for the device and the text size. @returns {object} */
+  function layoutOf() { return AX ? (SE ? LAYOUTS.axSE : LAYOUTS.ax) : SE ? LAYOUTS.se : LAYOUTS.normal }
+  let G = layoutOf()
+
+  /* ---------- small math ---------- */
+
+  /** Clamps to 0..1. @param {number} x @returns {number} */
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x }
+  /** Linear blend. @param {number} a @param {number} b @param {number} p @returns {number} */
+  function mix(a, b, p) { return a + (b - a) * p }
+  /** Ease in and out (sine). @param {number} p @returns {number} */
+  function sine(p) { return (1 - Math.cos(Math.PI * p)) / 2 }
+  /** Ease out (cubic). @param {number} p @returns {number} */
+  function out(p) { return 1 - Math.pow(1 - p, 3) }
+  /**
+   * A record coming up: starts softly, as if pushed from below, and settles slowly into its place.
+   * @param {number} p @returns {number}
+   */
+  function rise(p) { return sine(p) }
+  /** Progress of t through [a, a + d], eased. @returns {number} */
+  function span(t, a, d, ease = sine) { return ease(c01((t - a) / d)) }
+
+  /* ---------- the wall's columns ---------- */
+
+  /** Column geometry for the device. @returns {{w: number, x: number[]}} */
+  function columns() {
+    const w = (G.W - 2 * GAP) / 3
+    return { w, x: [0, w + GAP, 2 * (w + GAP)] }
+  }
+
+  /**
+   * The stacks at the end, from the foot up: in each column the later record of the day, the earlier one, then the earlier days.
+   * Each entry: { item, day (index in DAY, or -1), h }.
+   * @returns {object[][]}
+   */
+  function stacks() {
+    const { w } = columns()
+    return [0, 1, 2].map((k) => {
+      const day = DAY.map((d, j) => j).filter((j) => COL_OF[j] === k).reverse()
+      return [
+        ...day.map((j) => ({ item: DAY[j], day: j, h: Math.round(w * DAY[j].r * G.hs) })),
+        ...EARLIER[k].map((e) => ({ item: e, day: -1, h: Math.round(w * e.r * G.hs) })),
+      ]
+    })
+  }
+
+  /* ---------- frames: everything on screen at one time, as numbers ---------- */
+
+  /**
+   * What is on screen at time t. g = how far the logo has folded from the launch screen's horizontal lockup into the vertical one; r = how far the wall has come in; tag = the tagline;
+   * w = how far each record of the day has come up (the coffee is always up); c = each name; a = the question.
+   * @param {number} t - Seconds.
+   * @returns {object} The frame.
+   */
+  function frameAt(t) {
+    if (R || AX) t = END
+    return {
+      g: span(t, GLIDE[0], GLIDE[1]),
+      r: span(t, REVEAL[0], REVEAL[1]),
+      tag: span(t, TAG[0], TAG[1]),
+      w: DAY.map((_, j) => (j === 0 ? 1 : span(t, S[j], LIFT, rise))),
+      c: DAY.map((_, j) => span(t, CAP_START[j], CAP_IN, out) * (1 - span(t, CAP_END[j], CAP_OUT))),
+      a: span(t, ASK[0], ASK[1], sine),
+    }
+  }
+
+  /**
+   * Where a record's film is at time t: its first frame until it begins, its last after it ends.
+   * @param {number} j @param {number} t @returns {number} Seconds into the film.
+   */
+  function filmTime(j, t) {
+    const f = DAY[j].film
+    if (R || AX) return f.from + f.len
+    const start = j === 0 ? PLAY0 : S[j] + PLAY_AT
+    return f.from + Math.min(f.len, Math.max(0, t - start))
+  }
+
+  /**
+   * Where the screen comes to rest when sign-in is pressed at tp, decided by what is in sight at that moment (see the constants above).
+   * Nothing that is not yet in sight appears.
+   * @param {number} tp - Seconds.
+   * @returns {{to: object, vel: object}}
+   */
+  function restTarget(tp) {
+    const f = frameAt(tp)
+    const h = 0.004
+    const vel = diffFrame(frameAt(tp + h), frameAt(Math.max(0, tp - h)), 1 / (tp + h - Math.max(0, tp - h)))
+    if (R || AX) return { to: frameAt(END), vel }
+    const w = f.w.map((x) => (x <= 0 ? 0 : x >= 1 ? 1 : x >= KNOWN ? 1 : 0))
+    const a = f.a >= HALF ? 1 : 0
+    // A name that has begun to show (and is not yet going) stays, under its own photograph; nothing new is named.
+    const c = f.c.map((x, j) => (a === 0 && x > 0 && tp < CAP_END[j] && w[j] === 1 ? 1 : 0))
+    return { to: { g: 1, r: 1, tag: 1, w, c, a }, vel }
+  }
+
+  /** Where the screen comes to rest when sign-in is pressed at tp. @param {number} tp @returns {object} The frame. */
+  function settleTarget(tp) { return restTarget(tp).to }
+
+  /** (a - b) * k, number by number. @param {*} a @param {*} b @param {number} k @returns {*} */
+  function diffFrame(a, b, k) {
+    if (typeof a === 'number') return (a - b) * k
+    if (Array.isArray(a)) return a.map((x, i) => diffFrame(x, b[i], k))
+    const o = {}
+    for (const key of Object.keys(a)) o[key] = diffFrame(a[key], b[key], k)
+    return o
+  }
+
+  /**
+   * How long a number takes to come to rest: a short way is short, and nothing is abrupt.
+   * @param {number} way - How far it goes (a whole way is 1). @returns {number} Seconds.
+   */
+  function restTime(way) { return 0.3 + 0.75 * Math.min(1, Math.abs(way)) }
+
+  /**
+   * Plans each number's way from where it is to where it comes to rest. A number that keeps its direction keeps its speed and slows into
+   * place; a number that turns back starts from rest. (As r4-edit.)
+   * @param {*} from @param {*} vel @param {*} to
+   * @returns {*} The plan, shaped like the frame, with {x0, v0, x1, D} for each number.
+   */
+  function planRest(from, vel, to) {
+    if (typeof from === 'number') {
+      const d = to - from
+      const D = restTime(d)
+      const same = d !== 0 && Math.sign(vel) === Math.sign(d)
+      const v0 = same ? Math.sign(d) * Math.min(Math.abs(vel), (2.5 * Math.abs(d)) / D) : 0
+      return { x0: from, v0, x1: to, D }
+    }
+    if (Array.isArray(from)) return from.map((x, i) => planRest(x, vel[i], to[i]))
+    const o = {}
+    for (const k of Object.keys(from)) o[k] = planRest(from[k], vel[k], to[k])
+    return o
+  }
+
+  /** The frame a plan reaches after s seconds (a cubic for each number, ending at rest). @param {*} plan @param {number} s @returns {*} */
+  function atPlan(plan, s) {
+    if (Array.isArray(plan)) return plan.map((x) => atPlan(x, s))
+    if ('x0' in plan) {
+      const p = c01(s / plan.D)
+      const h00 = 2 * p ** 3 - 3 * p ** 2 + 1
+      const h10 = p ** 3 - 2 * p ** 2 + p
+      const h01 = -2 * p ** 3 + 3 * p ** 2
+      return h00 * plan.x0 + h10 * plan.D * plan.v0 + h01 * plan.x1
+    }
+    const o = {}
+    for (const k of Object.keys(plan)) o[k] = atPlan(plan[k], s)
+    return o
+  }
+
+  /** The longest time in a plan. @param {*} plan @returns {number} */
+  function planLength(plan) {
+    if (Array.isArray(plan)) return Math.max(0, ...plan.map(planLength))
+    if ('x0' in plan) return plan.D
+    return Math.max(0, ...Object.values(plan).map(planLength))
+  }
+
+  /** The plan for sign-in pressed at tp. @param {number} tp @returns {*} */
+  function restPlan(tp) {
+    const { to, vel } = restTarget(tp)
+    return planRest(frameAt(tp), vel, to)
+  }
+
+  /* ---------- build ---------- */
+
+  let tiles = []      // { el, k, m, h, day, video }
+  let capEls = []
+  let stackList = []
+
+  /**
+   * Makes one tile's picture: a photograph, or a film over its own small first frame.
+   * @param {object} item @param {HTMLElement} tile @returns {HTMLVideoElement|null}
+   */
+  function fillTile(item, tile) {
+    tile.style.setProperty('--c', item.c || '#2A231C')
+    const hideOnError = (img) => img.addEventListener('error', () => { img.style.visibility = 'hidden' })
+    if (item.photo) {
+      const img = document.createElement('img')
+      img.alt = ''
+      img.decoding = 'async'
+      img.src = item.photo
+      img.style.objectPosition = item.at
+      hideOnError(img)
+      tile.appendChild(img)
+      return null
+    }
+    const f = item.film
+    const poster = document.createElement('img')
+    poster.className = 'poster'
+    poster.alt = ''
+    poster.src = pexelsFrame(f.id, R || AX ? f.held : f.first)
+    poster.style.objectPosition = item.at
+    hideOnError(poster)
+    tile.appendChild(poster)
+    const v = document.createElement('video')
+    v.muted = true
+    v.defaultMuted = true
+    v.playsInline = true
+    v.setAttribute('playsinline', '')
+    v.setAttribute('muted', '')
+    v.preload = 'auto'
+    v.disablePictureInPicture = true
+    v.style.objectPosition = item.at
+    v.src = pexelsFilm(f.id, f.fps)
+    tile.appendChild(v)
+    return v
+  }
+
+  /** Builds the wall, the names, and the five rows for the larger text sizes. */
+  function build() {
+    const wall = el('wall')
+    wall.querySelectorAll('.tile').forEach((n) => n.remove())
+    el('caps').innerHTML = ''
+    el('axList').innerHTML = ''
+    tiles = []
+    capEls = []
+    stackList = stacks()
+    const col = columns()
+    stackList.forEach((stack, k) => {
+      stack.forEach((s, m) => {
+        const t = document.createElement('div')
+        t.className = 'tile'
+        Object.assign(t.style, { left: `${col.x[k]}px`, width: `${col.w}px`, height: `${s.h}px` })
+        const video = fillTile(s.item, t)
+        wall.insertBefore(t, wall.querySelector('.grain'))
+        tiles.push({ el: t, k, m, h: s.h, day: s.day, video })
+      })
+    })
+    DAY.forEach((d, j) => {
+      const cap = document.createElement('div')
+      cap.className = 'cap'
+      cap.innerHTML = `<span class="m"><span>${d.time}</span><span>${d.place}</span></span><span class="n">${d.name}</span>`
+      el('caps').appendChild(cap)
+      capEls.push(cap)
+
+      const row = document.createElement('div')
+      row.className = 'axRow'
+      row.innerHTML = `<div class="axPrint"><img alt=""></div><div class="axTxt"><span class="t">${d.time}</span><span class="n">${d.name}</span><span class="p">${d.place}</span></div>`
+      const img = row.querySelector('img')
+      img.addEventListener('error', () => { img.style.visibility = 'hidden' })
+      img.src = d.photo || pexelsFrame(d.film.id, d.film.held)
+      img.style.objectPosition = d.at
+      el('axList').appendChild(row)
+    })
+    const names = DAY.map((d) => d.spoken)
+    el('sample').setAttribute('aria-label', `記録の見本です。これまでの記録の写真の壁に、ある休日の5品が、朝から順に加わります。${names.slice(0, -1).join('、')}、${names[names.length - 1]}です。`)
+    for (const t of tiles) if (t.video) watchFilm(t)
+  }
+
+  /* ---------- the films ---------- */
+
+  let wantStill = false // drawing one frame for ?t= / ?press= / a still: films are sought, never played
+
+  /**
+   * Shows a film once it has a frame, and lets the page say when every film shows the frame it should (for taking pictures).
+   * @param {object} t - The tile.
+   */
+  function watchFilm(t) {
+    const v = t.video
+    v.addEventListener('loadeddata', () => { placeFilm(t, true) })
+    v.addEventListener('seeked', () => { v.classList.add('ready'); checkReady() })
+    v.addEventListener('playing', () => { v.classList.add('ready') })
+    v.addEventListener('error', () => { t.failed = true; v.remove(); checkReady() })
+  }
+
+  /**
+   * Moves a film to where it should be at the current time (sought, when it is not playing).
+   * @param {object} t - The tile. @param {boolean} [force]
+   */
+  function placeFilm(t, force = false) {
+    const v = t.video
+    if (!v || v.readyState < 1) return
+    const want = filmTime(t.day, filmClock())
+    if (force || Math.abs(v.currentTime - want) > 0.04) {
+      try { v.currentTime = want } catch (e) { /* not seekable yet */ }
+    }
+  }
+
+  /** The time the films follow: the timeline's, or the moment sign-in was pressed. @returns {number} */
+  function filmClock() { return frozenAt !== null ? frozenAt : tNow }
+  let frozenAt = null
+
+  /**
+   * Keeps the films in step with the timeline while it plays: a film plays only in its own short moment and otherwise rests on its frame.
+   * @param {number} t
+   */
+  function syncFilms(t) {
+    for (const tile of tiles) {
+      const v = tile.video
+      if (!v || v.readyState < 2) continue
+      const f = DAY[tile.day].film
+      const start = tile.day === 0 ? PLAY0 : S[tile.day] + PLAY_AT
+      const on = !wantStill && !locked && !held && t >= start && t < start + f.len
+      const want = filmTime(tile.day, t)
+      if (on) {
+        if (v.paused) { v.currentTime = want; v.play().catch(() => {}) }
+        else if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want
+      } else {
+        if (!v.paused) v.pause()
+        if (!locked && Math.abs(v.currentTime - want) > 0.04) v.currentTime = want
+      }
+    }
+  }
+
+  /** Stops every film where it is: a short slowing, then still (sign-in, or a finger on the wall). @param {boolean} [slow] */
+  function stillFilms(slow = true) {
+    for (const tile of tiles) {
+      const v = tile.video
+      if (!v || v.paused) continue
+      if (!slow) { v.pause(); continue }
+      let k = 0
+      const step = () => {
+        k += 1
+        v.playbackRate = Math.max(0.25, 1 - k * 0.25)
+        if (k < 3) setTimeout(step, 90)
+        else { v.pause(); v.playbackRate = 1 }
+      }
+      step()
+    }
+  }
+
+  /** Says, on the page, when the pictures and films show what they should (for headless pictures). */
+  function checkReady() {
+    const films = tiles.filter((t) => t.video)
+    const ok = films.every((t) => t.failed || (t.video.classList.contains('ready') && !t.video.seeking))
+    document.documentElement.dataset.films = ok ? 'ready' : 'waiting'
+  }
+
+  /* ---------- drawing a frame ---------- */
+
+  let current = null
+
+  /** Draws the wall: each tile where its column has risen to. @param {object} f */
+  function drawWall(f) {
+    const col = columns()
+    const L = G.L
+    // Each column, from the foot up: a tile's foot is the edge, raised by everything below it that has come up so far.
+    // A record of the day that is still coming up sits that much below the edge (hidden by the paper).
+    const weight = (s) => (s.day < 0 ? 1 : f.w[s.day])
+    let ti = 0
+    stackList.forEach((stack, k) => {
+      let below = 0
+      stack.forEach((s) => {
+        const w = weight(s)
+        const foot = L - below + (s.h + GAP) * (1 - w)
+        below += (s.h + GAP) * w
+        const top = foot - s.h
+        const tile = tiles[ti++]
+        const shown = top < L && foot > 0
+        tile.el.style.display = shown ? 'block' : 'none'
+        if (shown) tile.el.style.transform = `translate3d(0, ${top.toFixed(2)}px, 0)`
+      })
+    })
+    // The wall comes in from the top, behind the logo going down: a soft edge travels down to the paper.
+    const wall = el('wall')
+    if (f.r >= 0.9995) wall.style.maskImage = wall.style.webkitMaskImage = 'none'
+    else {
+      const soft = 140
+      const e = mix(-soft, L, f.r)
+      const m = `linear-gradient(to bottom, #000 ${e.toFixed(1)}px, transparent ${(e + soft).toFixed(1)}px)`
+      wall.style.maskImage = m
+      wall.style.webkitMaskImage = m
+    }
+    // The status bar's colour follows what is under it: the paper's ink, then the paper colour on the wall.
+    const onWall = c01((mix(-140, L, f.r) + 140 - 20) / 50)
+    el('status').style.setProperty('--sb', onWall >= 0.5 ? '#F2EDE4' : 'var(--ink)')
+    if (AX) el('status').style.removeProperty('--sb')
+  }
+
+  /** Draws the names under the foot of the wall. @param {object} f */
+  function drawCaps(f) {
+    if (AX) return
+    const col = columns()
+    capEls.forEach((cap, j) => {
+      const c = c01(f.c[j])
+      cap.style.opacity = String(c)
+      cap.style.transform = c >= 1 ? 'none' : `translate(0, ${(3 * (1 - c)).toFixed(2)}px)`
+    })
+  }
+
+  /** Draws the question, written from its start: a soft edge travels along the line. @param {object} f */
+  function drawAsk(f) {
+    const ask = el('ask')
+    if (AX || f.a >= 1) { ask.style.maskImage = ask.style.webkitMaskImage = 'none'; ask.style.visibility = 'visible'; return }
+    if (f.a <= 0) { ask.style.visibility = 'hidden'; return }
+    ask.style.visibility = 'visible'
+    const e = -18 + 118 * f.a
+    const m = `linear-gradient(to right, #000 ${e.toFixed(2)}%, transparent ${(e + 18).toFixed(2)}%)`
+    ask.style.maskImage = m
+    ask.style.webkitMaskImage = m
+  }
+
+  /**
+   * Draws the logo folding from the launch screen's horizontal lockup (in the middle of the screen) into the vertical one above the buttons.
+   * The wordmark goes down first and the symbol then comes over it, growing, so the two never cross. Then the tagline.
+   * @param {object} f
+   */
+  function drawTitle(f) {
+    const p = AX ? 1 : c01(f.g)
+    const hx = (G.W - H_LOCK.w * U) / 2
+    const hy = (G.H - H_LOCK.h * U) / 2
+    const vx = (G.W - V_LOCK.w * U) / 2
+    const vy = lockTop
+    const down = out(p)
+    const over = sine(p)
+    const settle = p * p * (3 - 2 * p)
+    const wmX = mix(hx + H_LOCK.wm.x * U, vx + V_LOCK.wm.x * U, over)
+    const wmY = mix(hy + H_LOCK.wm.y * U, vy + V_LOCK.wm.y * U, down)
+    const symS = mix(H_LOCK.sym.s, V_LOCK.sym.s, over) * U
+    const symX = mix(hx + H_LOCK.sym.x * U, vx + V_LOCK.sym.x * U, over)
+    const symY = mix(hy + H_LOCK.sym.y * U, vy + V_LOCK.sym.y * U, settle)
+    for (const img of document.querySelectorAll('.sym')) {
+      img.style.width = img.style.height = `${(100 * symS).toFixed(2)}px`
+      img.style.transform = `translate3d(${symX.toFixed(2)}px, ${symY.toFixed(2)}px, 0)`
+    }
+    for (const img of document.querySelectorAll('.wm')) {
+      img.style.transform = `translate3d(${wmX.toFixed(2)}px, ${wmY.toFixed(2)}px, 0)`
+    }
+    el('tag').style.opacity = AX ? '1' : String(c01(f.tag))
+  }
+
+  /** Draws a frame. @param {object} f */
+  function draw(f) {
+    current = f
+    drawWall(f)
+    drawCaps(f)
+    drawAsk(f)
+    drawTitle(f)
+  }
+
+  /** Draws the frame at a time and moves the page's time control. @param {number} t */
+  function render(t) {
+    draw(frameAt(t))
+    showTime(t)
+  }
+
+  let lockTop = 0
+
+  /** Lays out the wall, the names, the logo, the question, and where what is read goes, for the device and the text size. */
+  function layout() {
+    G = layoutOf()
+    document.body.classList.toggle('ax', AX)
+    el('wall').style.height = `${G.L}px`
+    for (const img of document.querySelectorAll('.wm')) { img.style.width = `${V_LOCK.w * U}px`; img.style.height = `${100 * U}px` }
+    const foot = el('foot')
+    const read = el('readEnd')
+    const canvas = el('canvas')
+    const ask = el('ask')
+    const tag = el('tag')
+    if (AX) {
+      lockTop = G.L + G.lockGap
+      tag.style.top = `${lockTop + V_LOCK.h * U + G.tagGap}px`
+      read.appendChild(el('consent'))
+      read.appendChild(el('say'))
+      requestAnimationFrame(() => {
+        const askTop = tag.offsetTop + tag.offsetHeight + G.askGap
+        ask.style.top = `${askTop}px`
+        const listTop = askTop + ask.offsetHeight + G.listGap
+        el('axList').style.top = `${listTop}px`
+        axReadTop = listTop + el('axList').offsetHeight + G.readGap
+        read.style.top = `${axReadTop}px`
+        fitAxPage()
+        fitScroller()
+        el('scroller').scrollTop = q.get('scroll') === 'end' ? el('scroller').scrollHeight : 0
+        if (state === 'failed') reveal(el('near'), false)
+        if (state === 'signing') reveal(el('signing'), false)
+        flashBar()
+      })
+    } else {
+      axReadTop = null
+      lockTop = G.lockTop
+      canvas.style.height = `${G.H}px`
+      tag.style.top = `${lockTop + V_LOCK.h * U + G.tagGap}px`
+      ask.style.top = `${G.capTop + 2}px`
+      // Each name under its own column, flush with the photograph's left edge (the left column with the page's margin), never past the margin.
+      const col = columns()
+      capEls.forEach((cap, j) => {
+        const k = COL_OF[j]
+        cap.style.top = `${G.capTop}px`
+        const left = k === 0 ? 20 : col.x[k] + 10
+        cap.style.left = `${left}px`
+        const over = left + cap.offsetWidth - (G.W - 20)
+        if (over > 0) cap.style.left = `${left - over}px`
+      })
+      foot.prepend(el('say'))
+      foot.appendChild(el('consent'))
+      el('scroller').style.bottom = '0px'
+      el('scroller').scrollTop = 0
+    }
+  }
+
+  let axReadTop = null
+
+  /** With the larger text sizes, ends the page just below what is read, measured again whenever it changes. */
+  function fitAxPage() {
+    if (!AX || axReadTop === null) return
+    el('canvas').style.height = `${axReadTop + el('readEnd').offsetHeight}px`
+  }
+
+  let barTimer = 0
+  /** With the larger text sizes, shows the scroll bar for a moment when the page appears. */
+  function flashBar() {
+    const sc = el('scroller')
+    const bar = el('bar')
+    clearTimeout(barTimer)
+    bar.style.opacity = '0'
+    if (!AX || sc.scrollHeight <= sc.clientHeight + 1) return
+    const top = 58
+    const room = sc.clientHeight - top - 6
+    const h = Math.max(28, (room * sc.clientHeight) / sc.scrollHeight)
+    const at = sc.scrollTop / (sc.scrollHeight - sc.clientHeight)
+    bar.style.top = `${top + at * (room - h)}px`
+    bar.style.height = `${h}px`
+    bar.style.opacity = '.32'
+    const fade = (k) => {
+      bar.style.opacity = String(0.32 * (1 - k / 10))
+      if (k < 10) barTimer = setTimeout(() => fade(k + 1), 35)
+    }
+    barTimer = setTimeout(() => fade(1), 1500)
+  }
+
+  /* ---------- playback ---------- */
+
+  let t0 = 0
+  let tNow = 0
+  let playing = false
+  let held = false     // a finger is on the wall: everything waits where it is
+  let locked = false   // sign-in has started: the sample never moves again (until the page's replay control)
+  let resting = null
+
+  /** Moves the page's time control. @param {number} t */
+  function showTime(t) {
+    el('scrub').value = String(Math.round(t * 1000))
+    el('clock').value = `${t.toFixed(1)}s`
+  }
+
+  /** Advances one frame. @param {number} now */
+  function tick(now) {
+    if (!playing) return
+    if (held) { t0 = now - tNow * 1000; requestAnimationFrame(tick); return }
+    tNow = Math.min(END, (now - t0) / 1000)
+    render(tNow)
+    syncFilms(tNow)
+    if (tNow >= END) { playing = false; syncFilms(END); return }
+    requestAnimationFrame(tick)
+  }
+
+  /** Plays from a time. @param {number} from */
+  function play(from) {
+    resting = null
+    wantStill = false
+    frozenAt = null
+    tNow = from
+    t0 = performance.now() - from * 1000
+    playing = true
+    render(from)
+    for (const tile of tiles) placeFilm(tile)
+    requestAnimationFrame(tick)
+  }
+
+  /** Stops and draws a time (the films are sought to it). @param {number} t */
+  function hold(t) {
+    playing = false
+    resting = null
+    wantStill = true
+    tNow = t
+    render(t)
+    for (const tile of tiles) { if (tile.video && !tile.video.paused) tile.video.pause(); placeFilm(tile) }
+    checkReady()
+  }
+
+  /** Lets everything that is moving come to rest as planned (see restPlan). @param {*} plan */
+  function comeToRest(plan) {
+    const r = { plan, start: performance.now(), length: planLength(plan) }
+    resting = r
+    requestAnimationFrame(function step(now) {
+      if (resting !== r) return
+      const s = (now - r.start) / 1000
+      draw(atPlan(r.plan, s))
+      if (s < r.length) requestAnimationFrame(step)
+      else resting = null
+    })
+  }
+
+  /** Sign-in has started: the sample comes to rest by what is in sight now, and nothing new comes up, plays or is named. */
+  function stopForSignIn() {
+    if (locked) return
+    locked = true
+    frozenAt = tNow
+    const wasMoving = playing
+    playing = false
+    stillFilms(true)
+    if (!wasMoving || !current) return
+    comeToRest(restPlan(tNow))
+  }
+
+  /* A finger on the wall holds everything where it is, for as long as it stays; nothing is changed, chosen, skipped or replayed. */
+  el('wall').addEventListener('pointerdown', () => { if (playing && !locked) { held = true; stillFilms(false) } })
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    el('wall').addEventListener(ev, () => { if (held) { held = false; syncFilms(tNow) } })
+  }
+
+  /* ---------- states and controls ---------- */
+
+  const REASON = '機種を変えても、同じアカウントなら記録が戻ります。'
+  const FAILED = 'ログインできませんでした。少し時間をおいて、もう一度お試しください。'
+  let state = 'idle'
+  let failTimer = 0
+
+  /** With the larger text sizes, keeps the page above whatever is pinned. */
+  function fitScroller() {
+    if (!AX) return
+    el('scroller').style.bottom = `${el('foot').offsetHeight}px`
+  }
+
+  /**
+   * With the larger text sizes, scrolls to the end, where what is read sits just above the buttons.
+   * @param {HTMLElement} what @param {boolean} smooth
+   */
+  function reveal(what, smooth) {
+    if (!AX) return
+    const sc = el('scroller')
+    const top = el('readEnd').offsetTop + what.offsetTop
+    const end = sc.scrollHeight - sc.clientHeight
+    sc.scrollTo({ top: Math.max(0, Math.min(end, top - 16)), behavior: smooth && !REDUCE ? 'smooth' : 'auto' })
+  }
+
+  /**
+   * Shows the sign-in states. Only one line ever sits over the buttons. (Reading and focus as in r4-edit.)
+   * @param {'idle'|'signing'|'failed'} s @param {boolean} [speak]
+   */
+  function setState(s, speak = true) {
+    state = s
+    const near = el('near')
+    const signing = s === 'signing'
+    const active = document.activeElement
+    const lost = signing ? el('btns').contains(active) || el('consent').contains(active) : el('signing').contains(active)
+    const moveTo = lost ? (signing ? el('signing') : s === 'failed' ? near : el('btnG')) : null
+    el('say').setAttribute('aria-live', speak && !moveTo ? 'polite' : 'off')
+    near.hidden = signing
+    el('btns').hidden = signing
+    el('consent').hidden = signing
+    el('signing').hidden = !signing
+    document.body.classList.toggle('is-signing', signing)
+    near.textContent = s === 'failed' ? FAILED : REASON
+    near.classList.toggle('error', s === 'failed')
+    fitScroller()
+    fitAxPage()
+    el('stateBtn').textContent = `ログインの状態: ${signing ? 'ログインしている間' : s === 'failed' ? '止まったとき' : 'ふだん'}`
+    if (moveTo) moveTo.focus({ preventScroll: true })
+  }
+
+  /** Applies the paper. @param {'light'|'dark'} theme */
+  function setTheme(theme) {
+    document.body.dataset.theme = theme
+    el('themeBtn').classList.toggle('on', theme === 'dark')
+    if (current) draw(current)
+  }
+
+  /** Fits the phone in the window (not in bare mode). */
+  function fit() {
+    if (document.body.classList.contains('bare')) return
+    const ph = el('phone')
+    const s = Math.min(1, (innerHeight - 220) / (ph.offsetHeight + 20), (innerWidth - 32) / (ph.offsetWidth + 20))
+    el('wrap').style.zoom = String(Math.max(0.45, s))
+  }
+
+  /** Plays again from the first frame (the page's control; the app itself never replays). */
+  function replay() {
+    clearTimeout(failTimer)
+    locked = false
+    held = false
+    setState('idle', false)
+    if (R || AX) { hold(END); return }
+    play(0)
+  }
+
+  /** Starts signing in with Google: the sample settles, and after a while the sketch shows the notice of a failure. */
+  function signIn() {
+    if (state === 'signing') return
+    stopForSignIn()
+    setState('signing')
+    reveal(el('signing'), true)
+    clearTimeout(failTimer)
+    failTimer = setTimeout(() => {
+      setState('failed')
+      reveal(el('near'), true)
+    }, 2400)
+  }
+
+  el('btnG').addEventListener('click', signIn)
+  el('btnG').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); signIn() } })
+  el('btnA').addEventListener('click', () => {})
+  for (const id of ['terms', 'privacy']) el(id).addEventListener('click', (e) => e.preventDefault())
+
+  el('replay').addEventListener('click', replay)
+  el('themeBtn').addEventListener('click', () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'))
+  el('motionBtn').addEventListener('click', () => {
+    R = !R
+    el('motionBtn').classList.toggle('on', R)
+    hold(END)
+  })
+  el('axBtn').addEventListener('click', () => {
+    AX = !AX
+    el('axBtn').classList.toggle('on', AX)
+    build()
+    layout()
+    hold(END)
+  })
+  el('stateBtn').addEventListener('click', () => {
+    clearTimeout(failTimer)
+    const next = state === 'idle' ? 'signing' : state === 'signing' ? 'failed' : 'idle'
+    if (next === 'signing') stopForSignIn()
+    setState(next)
+    if (next === 'signing') reveal(el('signing'), true)
+    if (next === 'failed') reveal(el('near'), true)
+  })
+  el('scrub').addEventListener('input', (e) => { locked = false; frozenAt = null; hold(Number(e.target.value) / 1000) })
+  addEventListener('resize', fit)
+
+  /* ---------- start ---------- */
+
+  if (q.get('bare') === '1') document.body.classList.add('bare')
+  if (SE) document.body.classList.add('se')
+  document.body.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light'
+  el('themeBtn').classList.toggle('on', q.get('theme') === 'dark')
+  el('motionBtn').classList.toggle('on', REDUCE)
+  el('axBtn').classList.toggle('on', AX)
+  el('scrub').max = String(Math.round(END * 1000))
+  build()
+  const st = q.get('state') === 'error' ? 'failed' : q.get('state')
+  if (st === 'signing' || st === 'failed') { state = st; locked = true }
+  layout()
+  fit()
+  const still = R || AX
+  if (q.has('press') && !still) {
+    // ?press=<ms>: sign-in pressed at that time; the sample at rest, or ?after=<ms> into its way there. The films stay where they were.
+    tNow = Math.min(END, Number(q.get('press')) / 1000)
+    frozenAt = tNow
+    locked = true
+    wantStill = true
+    draw(q.has('after') ? atPlan(restPlan(tNow), Number(q.get('after')) / 1000) : settleTarget(tNow))
+    showTime(tNow)
+    setState(st === 'failed' ? 'failed' : 'signing', false)
+    for (const tile of tiles) placeFilm(tile)
+  } else if (st === 'signing' || st === 'failed') {
+    setState(st, false)
+    hold(q.has('t') && !still ? Math.min(END, Number(q.get('t')) / 1000) : END)
+  } else if (q.has('t') && !still) {
+    hold(Math.min(END, Number(q.get('t')) / 1000))
+  } else if (still) {
+    hold(END)
+  } else {
+    // The buttons work from the first frame, and the sample starts at once. It never waits for the photographs or the films.
+    play(0)
+  }
+</script>
+</body>
+</html>

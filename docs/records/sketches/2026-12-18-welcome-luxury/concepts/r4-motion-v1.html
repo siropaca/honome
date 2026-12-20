@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: 一日の窓 (1 回目のレビューの前の版・スケッチ)</title>
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1504382262782-5b4ece78642b?w=1000&q=72&auto=format">
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=1000&q=72&auto=format">
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1591814468924-caf88d1232e1?w=1000&q=72&auto=format">
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1519676867240-f03562e64548?w=1000&q=72&auto=format">
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1691201090878-1b9eab935bdd?w=1000&q=72&auto=format">
+<style>
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-theme="dark"] { background: #0C0B09; color: #E9E2D6; }
+  .stage { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 26px 16px 40px; }
+  .head { width: 393px; max-width: 100%; }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .head p { font-size: 12.5px; line-height: 1.6; margin: 0; opacity: .72; line-break: strict; text-wrap-style: pretty; }
+  .controls { width: 393px; max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
+  .controls button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls input[type="range"] { flex: 1; min-width: 160px; accent-color: #8F7832; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; opacity: .7; }
+  .controls .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+  body.bare .head, body.bare .controls { display: none; }
+  body.bare .stage { padding: 0; align-items: flex-start; }
+  body.bare .phone { box-shadow: none; }
+
+  /* ---- device: iPhone (393 x 852) by default, iPhone SE (375 x 667) with ?device=se ---- */
+  .phone { --W: 393px; --H: 852px; --paper: #F3EEE6; --ink: #16130F; --ink2: #6B645B; --gold: #8F7832; --rule: #D9D1C4;
+    position: relative; width: var(--W); height: var(--H); border-radius: 55px; overflow: hidden; background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  body.se .phone { --W: 375px; --H: 667px; border-radius: 0; }
+  body[data-theme="dark"] .phone { --paper: #16130F; --ink: #F2EDE4; --ink2: #A39B8F; --gold: #B8995F; --rule: #3A352E; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20; font-variant-numeric: tabular-nums; box-sizing: border-box; }
+  /* The SE: a 20 pt status bar with the time in the middle, no island, no home indicator. */
+  body.se .status { height: 20px; padding: 0 8px; font-size: 12px; justify-content: center; }
+  body.se .status .island, body.se .homebar { display: none; }
+  body.se .status .bars { position: absolute; right: 8px; top: 4px; transform: scale(.8); transform-origin: right top; }
+  body.ax .status { background: var(--paper); }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--ink) 0 3px, transparent 3px 4.5px, var(--ink) 4.5px 7.5px, transparent 7.5px 9px, var(--ink) 9px 12px, transparent 12px 13.5px, var(--ink) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 20; }
+
+  /* ---- the page above the pinned foot (it scrolls only when it does not fit) ---- */
+  .scroller { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; z-index: 1; }
+  body.ax .scroller { overflow-y: auto; scrollbar-width: none; }
+  .canvas { position: relative; width: var(--W); height: var(--H); }
+
+  /* ---- the title: the vertical lockup and the tagline, there from the first frame ---- */
+  .title { position: absolute; left: 0; top: 0; margin: 0; width: var(--W); height: 0; font: inherit; }
+  .lockup { position: absolute; left: 50%; display: block; }
+  .lockup.dark { display: none; }
+  body[data-theme="dark"] .lockup.light { display: none; }
+  body[data-theme="dark"] .lockup.dark { display: block; }
+  .tag { position: absolute; left: 0; width: var(--W); text-align: center; font-size: 12px; line-height: 17px; letter-spacing: .42em; padding-left: .42em; box-sizing: border-box; color: var(--ink2); }
+  body.ax .tag { font-size: 24px; line-height: 32px; letter-spacing: .2em; padding-left: .2em; }
+
+  /*
+   * ---- the window of the day: one frame that never moves. Each dish rises into it from its lower edge; the dish that was in front
+   * folds up into a slim band at the top of what is left. Each window is opaque and crops its photo; nothing is ever seen through anything. ----
+   */
+  .frame { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); pointer-events: none; z-index: 2; }
+  body.ax .frame { display: none; }
+  .win { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: 1px; background: #D8D0C3; display: none; contain: strict; }
+  .win.on { display: block; }
+  .win img { position: absolute; left: 0; top: 0; display: block; max-width: none; transform-origin: 0 0; will-change: transform; }
+  body[data-theme="dark"] .win { background: #2A2621; }
+  /* One grade for the five photos, so the day reads as one set; a little lower on the dark paper. In the window, set frame by frame (see GRADE). */
+  .axPrint img { filter: saturate(.9) contrast(1.03); }
+  body[data-theme="dark"] .axPrint img { filter: saturate(.88) contrast(1.03) brightness(.9); }
+
+  /* ---- the question: answered in the head, not on the screen ---- */
+  .ask { position: absolute; left: 20px; width: calc(var(--W) - 40px); margin: 0; text-align: center; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 19px; line-height: 27px; letter-spacing: .05em; opacity: 0; z-index: 4; pointer-events: none; line-break: strict; text-wrap-style: pretty; }
+  body.ax .ask { font-size: 29px; line-height: 42px; letter-spacing: .02em; font-weight: 300; text-align: left; }
+
+  /* ---- larger accessibility sizes: the five dishes down the page, each with its time, name and place ---- */
+  .axList { position: absolute; left: 20px; width: calc(var(--W) - 40px); display: none; }
+  body.ax .axList { display: block; }
+  .axRow { display: flex; align-items: center; gap: 18px; }
+  .axRow + .axRow { margin-top: 24px; }
+  .axPrint { position: relative; flex: 0 0 92px; width: 92px; height: 92px; overflow: hidden; border-radius: 1px; background: #CFC6B8; }
+  .axPrint img { position: absolute; display: block; max-width: none; }
+  body[data-theme="dark"] .axPrint { background: #2A2621; }
+  .axTxt { display: flex; flex-direction: column; min-width: 0; line-break: strict; text-wrap-style: pretty; }
+  .axTxt .t, .axTxt .p { font-size: 19px; line-height: 26px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .axTxt .n { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 300; font-size: 23px; line-height: 31px; }
+
+  /* While a finger is on the window, the sample waits on the dish in front. Only while the sample is playing; otherwise it is not there at all. */
+  .hold { position: absolute; z-index: 6; -webkit-tap-highlight-color: transparent; touch-action: none; display: none; }
+  body.playing .hold { display: block; }
+
+  /* ---- sign in: pinned to the bottom ---- */
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; z-index: 10; }
+  .near { position: absolute; left: 20px; right: 20px; bottom: 218px; margin: 0; font-size: 13px; line-height: 19px; color: var(--ink2); text-align: center; line-break: strict; text-wrap-style: pretty; }
+  .near.error { color: var(--ink); }
+  .btns { position: absolute; left: 20px; right: 20px; top: 30px; }
+  .btn { width: 100%; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; user-select: none; }
+  .btn + .btn { margin-top: 10px; }
+  /* Light paper: Google's dark button and Apple's black one. Dark paper: Google's light one and Apple's white one. */
+  .btn.g { background: #131314; color: #E3E3E3; border: 1px solid #8E918F; }
+  .btn.a { background: #000000; color: #FFFFFF; }
+  body[data-theme="dark"] .btn.g { background: #FFFFFF; color: #1F1F1F; border-color: #747775; }
+  body[data-theme="dark"] .btn.a { background: #FFFFFF; color: #000000; }
+  .btn .gmark { width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+  .btn .gmark svg { width: 16px; height: 16px; }
+  .consent { position: absolute; left: 20px; right: 20px; bottom: 34px; margin: 0; font-size: 12px; line-height: 18px; color: var(--ink2); line-break: strict; text-wrap-style: pretty; }
+  .consent a { color: var(--gold); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .signing { position: absolute; left: 20px; right: 20px; top: 58px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .signing .line1 { display: flex; align-items: center; gap: 10px; font-size: 17px; line-height: 24px; }
+  .signing .addr { font-size: 13px; line-height: 19px; color: var(--ink2); overflow-wrap: anywhere; text-align: center; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--ink); animation: spin .9s linear infinite; box-sizing: border-box; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+  /* Only reading lands here (it is not pressed), so no focus ring. */
+  .near:focus, .signing:focus { outline: none; }
+
+  /* The SE: no home indicator, so the foot sits lower; the same gaps between the line, the buttons and the consent. */
+  body.se .foot { height: 218px; }
+  body.se .near { bottom: 200px; }
+  body.se .consent { bottom: 16px; }
+
+  /* Larger accessibility sizes: only what is pressed stays pinned; what is read goes to the end of the page (the consent, then the line over the buttons). */
+  body.ax .foot { height: auto; padding: 14px 20px 34px; border-top: 1px solid var(--rule); background: var(--paper); box-sizing: border-box; }
+  body.ax .btns { position: static; }
+  body.ax .btn { height: 64px; border-radius: 32px; font-size: 25px; gap: 12px; }
+  body.ax .btn + .btn { margin-top: 12px; }
+  body.ax .btn .gmark { width: 28px; height: 28px; }
+  body.ax .btn .gmark svg { width: 22px; height: 22px; }
+  body.ax .btn.a svg { width: 24px; height: 28px; }
+  .readEnd { position: absolute; left: 20px; width: calc(var(--W) - 40px); padding-bottom: 28px; }
+  .readEnd .near { position: static; font-size: 21px; line-height: 32px; margin: 0; text-align: left; }
+  .readEnd .consent { position: static; font-size: 19px; line-height: 30px; margin: 0 0 18px; }
+  /* While signing in with the larger sizes, nothing is pressed, so nothing is pinned: the progress and the address are read at the end of the page. */
+  body.ax .signing { position: static; align-items: flex-start; margin: 0; }
+  body.ax .signing .line1 { font-size: 25px; line-height: 34px; }
+  body.ax .signing .addr { font-size: 20px; line-height: 30px; text-align: left; }
+  body.ax.is-signing .foot { display: none; }
+
+  /* Running text fills each line to its end and breaks anywhere between characters, following only the kinsoku rules. */
+  .signing .line1, .signing .addr { line-break: strict; text-wrap-style: pretty; }
+  /* The scroll bar, shown for a moment when the page with the larger text sizes appears. */
+  .bar { position: absolute; right: 3px; width: 3px; border-radius: 2px; background: var(--ink); opacity: 0; z-index: 12; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="head">
+    <h1>ようこそ: 一日の窓</h1>
+    <p>ロゴの下に、ボタンと同じ幅の窓が 1 つあります。開くと、休日の 5 品が朝から順に、窓の下の縁から 1 品ずつせり上がります。前の 1 品は、窓の上で細い帯に畳まれ、帯が 1 本ずつ積もっていきます。窓の縁は最初から最後まで動かず、中の仕切りだけがゆっくり動きます。最後に家の夕食が帯の下に残り、少し間をおいて「最初の一品は、何にしますか？」が出て止まります (7.8 秒)。流れている間に窓を押さえると、いちばん近い区切りで待ちます (次の品がせり上がり始めたばかりなら、前の品へ戻ります)。離すと続きから流れます。Google を押すと、見本はいちばん近い区切りで静かに止まり、2.4 秒後に、ログインできなかったときの知らせを出します。</p>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="phone" id="phone" role="region" aria-label="ようこそ">
+      <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+      <div class="scroller" id="scroller">
+        <div class="canvas" id="canvas">
+          <!-- Read first, once: the title. -->
+          <h1 class="title" id="title" aria-label="ほのめ、味の記録帳">
+            <img class="lockup light" id="lockLight" src="../../../../design/logo/lockup-vertical-gold.svg" alt="" aria-hidden="true">
+            <img class="lockup dark" id="lockDark" src="../../../../design/logo/lockup-vertical-gold-dark.svg" alt="" aria-hidden="true">
+            <span class="tag" id="tag" aria-hidden="true">味の記録帳</span>
+          </h1>
+          <!-- Then the sample, as one short element, so one swipe passes it. -->
+          <div class="sr" id="sample" role="img"></div>
+
+          <div class="frame" id="frame" aria-hidden="true"></div>
+          <div class="axList" id="axList" aria-hidden="true"></div>
+          <p class="ask" id="ask">最初の一品は、何にしますか？</p>
+          <div class="hold" id="hold" aria-hidden="true"></div>
+          <div class="readEnd" id="readEnd"></div>
+        </div>
+      </div>
+
+      <footer class="foot" id="foot">
+        <!-- What sits over the buttons (the reason or the notice) and the sign-in progress. Spoken once when it changes, from the text on screen itself. -->
+        <div id="say" aria-live="polite">
+          <p class="near" id="near" tabindex="-1">機種を変えても、同じアカウントなら記録が戻ります。</p>
+          <div class="signing" id="signing" tabindex="-1" hidden>
+            <div class="line1"><span class="spin" aria-hidden="true"></span><span>ログインしています…</span></div>
+            <div class="addr">misaki@example.com</div>
+          </div>
+        </div>
+        <div class="btns" id="btns">
+          <div class="btn g" id="btnG" role="button" tabindex="0">
+            <span class="gmark" aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
+            <span>Google で続ける</span>
+          </div>
+          <div class="btn a" id="btnA" role="button" tabindex="0"><svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true" style="margin-top:-3px"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span>Appleで続ける</span></div>
+        </div>
+        <p class="consent" id="consent">続けると、<a href="#" id="terms">利用規約</a>と<a href="#" id="privacy">プライバシーポリシー</a>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+      </footer>
+      <div class="bar" id="bar" aria-hidden="true"></div>
+      <div class="homebar" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="line">
+      <button type="button" id="replay">もう一度</button>
+      <button type="button" id="themeBtn">暗い紙面</button>
+      <button type="button" id="motionBtn">動きを減らす</button>
+      <button type="button" id="axBtn">さらに大きな文字</button>
+      <button type="button" id="stateBtn">ログインの状態: ふだん</button>
+    </div>
+    <div class="line">
+      <input type="range" id="scrub" min="0" max="8000" step="10" value="0" aria-label="時間">
+      <output id="clock">0.0s</output>
+    </div>
+  </div>
+</main>
+
+<script>
+  /*
+   * The window of a holiday. Under the title there is one frame, as wide as the buttons, that never moves.
+   * The dishes of the day come into it one by one, morning to night: each rises from the frame's lower edge, and as it rises,
+   * the dish that was in front folds up into a slim band at the top of what is left. The bands pile up under the title, one per record;
+   * the frame's outline stays still all along and only the dividers inside it move. Inside each window the photo moves less than
+   * the window's edge (it is seen through the window, a little further away), and the dish in front settles slowly (a slow pull back).
+   * At the end the dinner at home is in front under four bands, and after a pause the question comes: from the sample to oneself.
+   * Times are in seconds. frameAt(t) depends only on t (and the device, the text size and the motion setting), so ?t=<ms> always draws the same frame.
+   */
+
+  /* ---------- the holiday (fictional names; photos are placeholders from Unsplash, seen from straight above) ---------- */
+
+  /**
+   * a = photo width / height. m = the photo's width in frame widths (how close the window is to the dish).
+   * (u, vh): the point of the photo kept in the middle of the window while the dish is in front.
+   * vb: the line of the photo kept in the middle of its band once it has folded up: the line through what tells the dish (the yolk, the cup and its handle, ...).
+   * ax: the crop of the square print in the list for the larger text sizes. spoken: how the dish is named in the short spoken sample.
+   */
+  const DISHES = [
+    { photo: '1504382262782-5b4ece78642b', a: 2848 / 4272, m: 1.18, u: 0.53, vh: 0.53, vb: 0.468, ax: { u: 0.5, v: 0.53, s: 1.0 }, time: '7:50', name: '目玉焼きのトースト', place: '家', spoken: '朝のトースト' },
+    { photo: '1514432324607-a09d9b4aefdd', a: 3087 / 4631, m: 1.12, u: 0.5, vh: 0.45, vb: 0.31, ax: { u: 0.5, v: 0.455, s: 1.0 }, time: '10:30', name: '本日のブレンド', place: '喫茶 ゆげ', spoken: '喫茶店のコーヒー' },
+    { photo: '1591814468924-caf88d1232e1', a: 6000 / 4000, m: 1.42, u: 0.505, vh: 0.5, vb: 0.55, ax: { u: 0.508, v: 0.49, s: 0.64 }, time: '12:40', name: '担々麺', place: '麺屋 ひかり', spoken: '昼の担々麺' },
+    { photo: '1519676867240-f03562e64548', a: 4000 / 6000, m: 1.7, u: 0.47, vh: 0.6, vb: 0.6, ax: { u: 0.42, v: 0.63, s: 0.66 }, time: '15:20', name: 'オレンジのクレープ', place: 'カフェ ひなた', spoken: '午後のクレープ' },
+    { photo: '1691201090878-1b9eab935bdd', a: 1937 / 2583, m: 1.5, u: 0.66, vh: 0.272, vb: 0.272, ax: { u: 0.668, v: 0.278, s: 0.645 }, time: '19:30', name: '鮭の照り焼き', place: '家', spoken: '夜に家で作った鮭の照り焼き' },
+  ]
+
+  /* ---------- timeline ---------- */
+
+  const OPEN = 0.95     // the first window rises from the frame's lower edge to fill it
+  const STEP = 0.85     // a dish folds up into its band while the next one rises
+  /* How long each dish stays in front before the next one rises. The cup, the one drink on its own, stays longest; a little longer before the dinner. */
+  const REST = [0.4, 0.85, 0.45, 0.6]
+  const FIRST = 0.2
+
+  /** The transitions: the first window opening, then each fold. @returns {{at:number,dur:number}[]} */
+  function transitions() {
+    const tr = [{ at: FIRST, dur: OPEN }]
+    REST.forEach((r, i) => tr.push({ at: tr[i].at + tr[i].dur + r, dur: STEP }))
+    return tr
+  }
+  const TR = transitions()
+  const LAST = TR[TR.length - 1]
+  const ASK = [LAST.at + LAST.dur + 0.45, 0.5]     // a pause after the dinner has come to rest, then the question
+  const END = ASK[0] + ASK[1]
+  /* The slow pull back of the dish in front: this much larger when it starts to rise, and 1 when it has folded into its band (or at the end). */
+  const KB = 0.045
+  /*
+   * Pressing sign-in during a fold: if the rising window is still under BACK_Q of the way up, it goes back down (and the dish that was folding opens
+   * again); otherwise both go on to the rest they were going to. Either way it never turns on the spot: from its own speed it slows to a stop in
+   * TURN_STOP, then goes back in PULL_BACK. Whatever else is moving glides to a stop in about SETTLE.
+   */
+  const BACK_Q = 0.3
+  const TURN_STOP = 0.1
+  const PULL_BACK = 0.42
+  const SETTLE = 0.25
+  /* A finger at the very start of a fold (the next dish only a sliver at the frame's lower edge) keeps the dish in front: back to it in this time after the stop. */
+  const BACK_GLIDE = 0.25
+
+  /* ---------- geometry (CSS px) ---------- */
+
+  const LAYOUTS = {
+    normal: {
+      W: 393, canvasH: 852,
+      lockW: 150, symbolY: 88, tagGap: 10,
+      // The frame: as wide as the buttons, from a little under the tagline to a little over the question.
+      X: 20, FW: 353, F0: 198, F1: 512,
+      // A folded dish: a band this tall, this far from the next.
+      BH: 38, G: 3,
+      // How much less than its window's edge a rising photo moves (it starts this far below its place).
+      drift: 30,
+      askTop: 540,
+    },
+    // iPhone SE (375 x 667): the same frame, shorter, with thinner bands; the question and the foot as on the other phones.
+    se: {
+      W: 375, canvasH: 667,
+      lockW: 150, symbolY: 52, tagGap: 8,
+      X: 20, FW: 335, F0: 152, F1: 354,
+      BH: 24, G: 2,
+      drift: 20,
+      askTop: 380,
+    },
+    // Larger accessibility sizes: the question first (on the first screen), then the five dishes down the page, then what is read.
+    ax: {
+      lockW: 170, symbolY: 96, tagGap: 12,
+      askGap: 30, listGap: 46, readGap: 34,
+    },
+  }
+  /* Larger sizes on the SE: the same, the title higher by what the shorter status bar gives back. */
+  LAYOUTS.axSE = { ...LAYOUTS.ax, symbolY: LAYOUTS.ax.symbolY - 34 }
+
+  const q = new URLSearchParams(location.search)
+  const el = (id) => document.getElementById(id)
+  const SE = q.get('device') === 'se'
+  /* Reduce Motion: still only. The second time (after signing out, or back from the terms) and with VoiceOver running: start from the still, too. */
+  const REDUCE = q.get('motion') === 'reduce' || (!q.has('motion') && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  let R = REDUCE || q.get('again') === '1' || q.get('vo') === '1'
+  let AX = q.get('text') === 'ax'
+  /* The window is only drawn with the usual text sizes; its geometry comes from the phone even while the larger sizes are on. */
+  const FR = SE ? LAYOUTS.se : LAYOUTS.normal
+  const AXL = SE ? LAYOUTS.axSE : LAYOUTS.ax
+  let L = AX ? AXL : FR
+
+  /* ---------- small math ---------- */
+
+  /** Clamps to 0..1. @param {number} x @returns {number} */
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x }
+  /** Linear blend. @param {number} a @param {number} b @param {number} p @returns {number} */
+  function mix(a, b, p) { return a + (b - a) * p }
+  /** Ease in and out (sine). @param {number} p @returns {number} */
+  function sine(p) { return (1 - Math.cos(Math.PI * p)) / 2 }
+  /** Ease out (cubic): from moving, slows into place. @param {number} p @returns {number} */
+  function out(p) { return 1 - Math.pow(1 - p, 3) }
+  /**
+   * The dividers' pace: starts without a jolt, is fastest a little before half way, and slows long and gently into place,
+   * as a well damped spring that never overshoots. @param {number} p @returns {number}
+   */
+  function fold(p) { return 1 - Math.pow(1 - sine(p), 1.7) }
+  /** The speed of fold at p (per unit of p). @param {number} p @returns {number} */
+  function dfold(p) {
+    const d = 0.0005
+    return (fold(c01(p + d)) - fold(c01(p - d))) / (c01(p + d) - c01(p - d))
+  }
+  /** Progress of t through [a, a + d], eased. @returns {number} */
+  function span(t, a, d, ease = sine) { return ease(c01((t - a) / d)) }
+  /** Rounds a fade to on or off. @param {number} x @returns {number} */
+  function whole(x) { return x >= 0.5 ? 1 : 0 }
+
+  /** Unsplash URL of a dish's photo. @param {object} d @returns {string} */
+  function photoUrl(d) { return `https://images.unsplash.com/photo-${d.photo}?w=1000&q=72&auto=format` }
+
+  /* ---------- the stage of the window: s = how many dishes have come in (fractions while a window rises) ---------- */
+
+  /** The transition under way at t, or -1. @param {number} t @returns {number} */
+  function activeTr(t) { return TR.findIndex((tr) => t >= tr.at && t < tr.at + tr.dur) }
+
+  /** The stage at time t: 0 (empty) .. 5 (all in), moving only during the transitions. @param {number} t @returns {number} */
+  function stageAt(t) {
+    let s = 0
+    TR.forEach((tr, i) => { if (t >= tr.at) s = i + fold(c01((t - tr.at) / tr.dur)) })
+    return s
+  }
+
+  /** How much larger the photo of dish i is drawn at t (the slow pull back while it is in front, until it has folded). @param {number} i @param {number} t */
+  function pullAt(i, t) {
+    const from = TR[i].at
+    const to = i + 1 < TR.length ? TR[i + 1].at + TR[i + 1].dur : END
+    return 1 + KB * Math.pow(1 - c01((t - from) / (to - from)), 2)
+  }
+
+  /** Top of the band dish i folds into. @param {number} i @returns {number} */
+  function bandTop(i) { return FR.F0 + i * (FR.BH + FR.G) }
+
+  /**
+   * The window of dish i at stage s, and where its photo sits: the photo's point (u, v) is drawn at y (canvas px).
+   * Rising: the window's top goes from the frame's lower edge up to its place; the photo comes up from `drift` below and moves far less than the edge.
+   * Folding: the window's lower edge goes up until it is a band; the photo slides so that the band's line (vb) ends in the middle of the band.
+   * @param {number} i @param {number} s
+   * @returns {{top:number,h:number,y:number,v:number}|null} Null before it starts to rise.
+   */
+  function windowOf(i, s) {
+    const a = c01(s - i)
+    if (a <= 0) return null
+    const c = c01(s - i - 1)
+    const d = DISHES[i]
+    const top = mix(FR.F1, bandTop(i), a)
+    const bottom = mix(FR.F1, bandTop(i) + FR.BH, c)
+    const yHero = (bandTop(i) + FR.F1) / 2 + FR.drift * (1 - a)
+    const yBand = bandTop(i) + FR.BH / 2
+    return { top, h: bottom - top, y: mix(yHero, yBand, c), v: mix(d.vh, d.vb, c) }
+  }
+
+  /* ---------- frames: everything on screen at one time, as numbers ---------- */
+
+  /**
+   * What is on screen at time t.
+   * @param {number} t - Seconds.
+   * @returns {{s:number,k:number[],ask:number}} The frame.
+   */
+  function frameAt(t) {
+    if (R || AX) t = END
+    return {
+      s: stageAt(t),
+      k: DISHES.map((d, i) => pullAt(i, t)),
+      ask: span(t, ASK[0], ASK[1], out),
+    }
+  }
+
+  /**
+   * The way a stage turns back: from q0 (within a transition), moving on at vq (per second), it goes on a little, slowing to a stop in TURN_STOP
+   * (its speed carries on unbroken, so it never bounces back), then goes back to 0 in `back` seconds, starting and ending slowly.
+   * @returns {{dur:number, at:(s:number)=>number}}
+   */
+  function turnBack(q0, vq, back) {
+    const turn = q0 + (Math.max(0, vq) * TURN_STOP) / 3
+    return {
+      dur: TURN_STOP + back,
+      at(s) {
+        if (s <= TURN_STOP) return mix(q0, turn, out(s / TURN_STOP))
+        return mix(turn, 0, sine(c01((s - TURN_STOP) / back)))
+      },
+    }
+  }
+
+  /**
+   * Where the screen comes to rest when sign-in is pressed at tp, the clock running: at the nearest rest, and nothing new starts.
+   * A fold under way goes on to its rest, or, if the rising window is still low (under BACK_Q of the way), goes back (see turnBack),
+   * each from its own speed. The slow pull back glides to a stop. The question is either finished or taken back, whichever is nearer.
+   * @param {number} tp - Seconds.
+   * @returns {object} The frame, with `path`: how the stage moves to its rest (or null).
+   */
+  function settleTarget(tp) {
+    if (R || AX) return frameAt(END)
+    const f = frameAt(tp)
+    let path = null
+    const i = activeTr(tp)
+    if (i >= 0) {
+      const tr = TR[i]
+      const p = (tp - tr.at) / tr.dur
+      const q0 = fold(p)
+      const vq = dfold(p) / tr.dur
+      if (q0 < BACK_Q) {
+        const way = turnBack(q0, vq, PULL_BACK)
+        path = { dur: way.dur, at: (x) => i + way.at(x) }
+      } else {
+        // Slowing (ease out) from speed vq over a distance D takes 3 D / vq.
+        const dur = Math.min(0.7, Math.max(0.2, vq > 1e-6 ? (3 * (1 - q0)) / vq : 0.3))
+        path = { dur, at: (x) => i + mix(q0, 1, out(c01(x / dur))) }
+      }
+    }
+    // The pull back slows to a stop from its own speed.
+    const k = DISHES.map((d, j) => {
+      const dt = 0.001
+      const vk = (pullAt(j, tp + dt) - pullAt(j, tp - dt)) / (2 * dt)
+      return f.k[j] + (vk * SETTLE) / 3
+    })
+    return { s: path ? path.at(path.dur) : f.s, k, ask: whole(f.ask), path }
+  }
+
+  /* ---------- build ---------- */
+
+  let winEls = []
+
+  /** Builds the five windows and the five rows for the larger text sizes. */
+  function build() {
+    const frame = el('frame')
+    const list = el('axList')
+    frame.innerHTML = ''
+    list.innerHTML = ''
+    winEls = DISHES.map((d) => {
+      const w = document.createElement('div')
+      w.className = 'win'
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = photoUrl(d)
+      const iw = FR.FW * d.m
+      img.style.width = `${iw}px`
+      img.style.height = `${iw / d.a}px`
+      w.appendChild(img)
+      frame.appendChild(w)
+      const row = document.createElement('div')
+      row.className = 'axRow'
+      row.innerHTML = `<div class="axPrint"><img alt=""></div><div class="axTxt"><span class="t">${d.time}</span><span class="n">${d.name}</span><span class="p">${d.place}</span></div>`
+      const mimg = row.querySelector('img')
+      mimg.src = photoUrl(d)
+      placeSquare(mimg, d.ax, d.a)
+      list.appendChild(row)
+      return w
+    })
+    const names = DISHES.map((d) => d.spoken)
+    el('sample').setAttribute('aria-label', `ある休日の記録の見本です。${names.slice(0, -1).join('、')}、${names[names.length - 1]}です。`)
+  }
+
+  /**
+   * Places a photo in a square box so that (u, v) of the photo sits in the middle and the box shows `s` photo widths.
+   * @param {HTMLImageElement} img @param {{u:number,v:number,s:number}} c @param {number} a - Photo width / height.
+   */
+  function placeSquare(img, c, a) {
+    const w = 100 / c.s
+    const h = w / a
+    Object.assign(img.style, { width: `${w}%`, height: `${h}%`, left: `${50 - c.u * w}%`, top: `${50 - c.v * h}%` })
+  }
+
+  /* ---------- drawing a frame ---------- */
+
+  let current = null
+
+  /*
+   * The grade of a photo: the dish in front keeps its colour; a band, once folded, is calmer (less colour, a little closer to the paper),
+   * so the five photos of the day settle into one tone under the title and only the dish in front stands out. Never see-through.
+   */
+  const GRADE = {
+    light: { front: { sat: 0.9, bri: 1 }, band: { sat: 0.62, bri: 1.03 } },
+    dark: { front: { sat: 0.88, bri: 0.9 }, band: { sat: 0.62, bri: 0.85 } },
+  }
+
+  /** Draws the windows. @param {object} f */
+  function drawWindows(f) {
+    if (AX) return
+    const grade = GRADE[document.body.dataset.theme === 'dark' ? 'dark' : 'light']
+    winEls.forEach((w, i) => {
+      const g = windowOf(i, f.s)
+      const on = !!g && g.h > 0.25
+      w.classList.toggle('on', on)
+      if (!on) return
+      const d = DISHES[i]
+      const k = f.k[i]
+      const iw = FR.FW * d.m
+      const ih = iw / d.a
+      Object.assign(w.style, { left: `${FR.X}px`, width: `${FR.FW}px`, top: `${g.top.toFixed(2)}px`, height: `${g.h.toFixed(2)}px` })
+      // The photo, k times its size, with (u, v) at the window's middle across and at g.y down the canvas.
+      const x = FR.FW / 2 - d.u * iw * k
+      const y = g.y - g.top - g.v * ih * k
+      w.firstChild.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${k.toFixed(4)})`
+      const c = c01(f.s - i - 1)
+      const sat = mix(grade.front.sat, grade.band.sat, c)
+      const bri = mix(grade.front.bri, grade.band.bri, c)
+      w.firstChild.style.filter = `saturate(${sat.toFixed(3)}) contrast(1.03) brightness(${bri.toFixed(3)})`
+    })
+  }
+
+  /** Draws the question. */
+  function drawWords(f) {
+    const ask = el('ask')
+    ask.style.opacity = AX ? '1' : String(f.ask)
+    ask.style.transform = AX || f.ask >= 1 ? 'none' : `translate(0, ${(4 * (1 - f.ask)).toFixed(2)}px)`
+  }
+
+  /** Draws a frame. @param {object} f */
+  function draw(f) {
+    current = f
+    drawWindows(f)
+    drawWords(f)
+  }
+
+  /** Draws the frame at a time and moves the page's time control. @param {number} t */
+  function render(t) {
+    draw(frameAt(t))
+    showTime(t)
+  }
+
+  /** Lays out the title, the words, and where what is read goes, for the device and the text size. */
+  function layout() {
+    L = AX ? AXL : FR
+    document.body.classList.toggle('ax', AX)
+    // The vertical lockup: the wordmark as tall as the tabs' top-left wordmark (19) in the usual sizes.
+    const K = L.lockW / 791.51
+    const lockTop = L.symbolY - 119.34 * K
+    for (const img of [el('lockLight'), el('lockDark')]) {
+      img.style.width = `${L.lockW}px`
+      img.style.marginLeft = `${-L.lockW / 2}px`
+      img.style.top = `${lockTop}px`
+    }
+    const tagTop = lockTop + 428.68 * K + L.tagGap
+    el('tag').style.top = `${tagTop}px`
+    const foot = el('foot')
+    const read = el('readEnd')
+    const canvas = el('canvas')
+    if (AX) {
+      // The question first, under the title, so it is on the first screen; then the sample; what is read goes to the end of the page,
+      // the line over the buttons last, just above them, so the next swipe from it is the button.
+      canvas.insertBefore(el('ask'), el('sample'))
+      read.appendChild(el('consent'))
+      read.appendChild(el('say'))
+      requestAnimationFrame(() => {
+        const askTop = tagTop + el('tag').offsetHeight + L.askGap
+        el('ask').style.top = `${askTop}px`
+        const listTop = askTop + el('ask').offsetHeight + L.listGap
+        el('axList').style.top = `${listTop}px`
+        axReadTop = listTop + el('axList').offsetHeight + L.readGap
+        read.style.top = `${axReadTop}px`
+        fitAxPage()
+        fitScroller()
+        el('scroller').scrollTop = q.get('scroll') === 'end' ? el('scroller').scrollHeight : 0
+        if (state === 'failed') reveal(el('near'), false)
+        if (state === 'signing') reveal(el('signing'), false)
+        flashBar()
+      })
+    } else {
+      axReadTop = null
+      canvas.insertBefore(el('ask'), el('hold'))
+      canvas.style.height = `${L.canvasH}px`
+      el('ask').style.top = `${L.askTop}px`
+      Object.assign(el('hold').style, { left: `${FR.X}px`, width: `${FR.FW}px`, top: `${FR.F0}px`, height: `${FR.F1 - FR.F0}px` })
+      foot.prepend(el('say'))
+      foot.appendChild(el('consent'))
+      el('scroller').style.bottom = '0px'
+      el('scroller').scrollTop = 0
+    }
+  }
+
+  let axReadTop = null    // with the larger text sizes: where what is read starts, once laid out
+
+  /**
+   * With the larger text sizes, ends the page just below what is read, measured again whenever it changes
+   * (the consent and the line over the buttons go while signing in, and the notice may be longer than the reason).
+   */
+  function fitAxPage() {
+    if (!AX || axReadTop === null) return
+    el('canvas').style.height = `${axReadTop + el('readEnd').offsetHeight}px`
+  }
+
+  let barTimer = 0
+  /**
+   * With the larger text sizes, shows the scroll bar for a moment when the page appears, so the page is seen to go on below the buttons
+   * (as UIScrollView.flashScrollIndicators, or scrollIndicatorsFlash(onAppear:) in SwiftUI).
+   */
+  function flashBar() {
+    const sc = el('scroller')
+    const bar = el('bar')
+    clearTimeout(barTimer)
+    bar.style.opacity = '0'
+    if (!AX || sc.scrollHeight <= sc.clientHeight + 1) return
+    const top = 58
+    const room = sc.clientHeight - top - 6
+    const h = Math.max(28, (room * sc.clientHeight) / sc.scrollHeight)
+    const at = sc.scrollTop / (sc.scrollHeight - sc.clientHeight)
+    bar.style.top = `${top + at * (room - h)}px`
+    bar.style.height = `${h}px`
+    bar.style.opacity = '.32'
+    // After a moment, fades out in 0.35 s (in timer steps, so a still taken later never catches it half way).
+    const fade = (k) => {
+      bar.style.opacity = String(0.32 * (1 - k / 10))
+      if (k < 10) barTimer = setTimeout(() => fade(k + 1), 35)
+    }
+    barTimer = setTimeout(() => fade(1), 1500)
+  }
+
+  /* ---------- playback ---------- */
+
+  let t0 = 0
+  let tNow = 0
+  let playing = false
+  let locked = false            // sign-in has started: the sample never moves again (until the page's replay control)
+  const fingers = new Set()     // fingers on the window
+  let heldT = null              // the time the sample waits at while a finger stays
+  let waitUntil = null          // a finger came down during a fold: the sample goes on to this time, then waits there
+  let glide = null              // a short move: a fold turning back for a finger, or settling for sign-in
+  let drawnAt = 0               // when the frame on screen was drawn (ms), while the sample plays
+
+  /** Marks whether the sample is playing (the touch area exists only then). @param {boolean} on */
+  function setPlaying(on) {
+    playing = on
+    document.body.classList.toggle('playing', on)
+  }
+
+  /**
+   * Where a finger put down at t stops the sample, judged from the frame on the screen and kept while the finger stays.
+   * While a dish rests in front: there and then. At the very start of a fold, while the next dish is only a sliver at the frame's lower edge
+   * (under BACK_Q of the way up, as for sign-in): back to the dish in front, which opens again. Further on in a fold, or while the question
+   * is coming in: when that is done. So the sample always waits on a dish at rest, and on the one that was being looked at.
+   * @param {number} t - Seconds.
+   * @returns {{at: number, now: boolean, back: number}} back: the fold to turn back, or -1.
+   */
+  function holdPoint(t) {
+    const i = activeTr(t)
+    if (i >= 0) {
+      if (fold((t - TR[i].at) / TR[i].dur) < BACK_Q) return { at: TR[i].at, now: false, back: i }
+      return { at: TR[i].at + TR[i].dur, now: false, back: -1 }
+    }
+    if (t >= ASK[0] && t < END) return { at: END, now: false, back: -1 }
+    return { at: t, now: true, back: -1 }
+  }
+
+  /** Moves the page's time control. @param {number} t */
+  function showTime(t) {
+    el('scrub').value = String(Math.round(t * 1000))
+    el('clock').value = `${t.toFixed(1)}s`
+  }
+
+  /** Advances one frame. If a finger is waiting for a fold to finish, stops there. */
+  function tick(now) {
+    if (!playing || heldT !== null) return
+    tNow = Math.min(END, (now - t0) / 1000)
+    drawnAt = now
+    if (waitUntil !== null && tNow >= waitUntil) {
+      tNow = waitUntil
+      waitUntil = null
+      heldT = tNow
+      render(tNow)
+      return
+    }
+    render(tNow)
+    if (tNow >= END) { setPlaying(false); return }
+    requestAnimationFrame(tick)
+  }
+
+  /** A finger has come down on the window: stops the sample where holdPoint says, judged from the frame on the screen (drawn at tNow). */
+  function stopFor() {
+    const h = holdPoint(tNow)
+    if (h.back >= 0) {
+      // Back to the dish in front: the fold turns back from its own speed (see turnBack), and the sample waits where the fold began.
+      const tr = TR[h.back]
+      const p = (tNow - tr.at) / tr.dur
+      const way = turnBack(fold(p), dfold(p) / tr.dur, BACK_GLIDE)
+      const from = current
+      const to = frameAt(tr.at)
+      heldT = tr.at
+      tNow = tr.at
+      showTime(tNow)
+      glideBy((x) => ({
+        s: h.back + way.at(Math.min(x, way.dur)),
+        k: from.k.map((k, j) => mix(k, to.k[j], sine(c01(x / way.dur)))),
+        ask: to.ask,
+      }), way.dur, drawnAt)
+      return
+    }
+    if (h.now) { heldT = tNow; return }
+    waitUntil = h.at
+  }
+
+  /** Plays from a time. @param {number} from */
+  function play(from) {
+    heldT = null
+    waitUntil = null
+    glide = null
+    fingers.clear()
+    tNow = from
+    t0 = performance.now() - from * 1000
+    drawnAt = performance.now()
+    setPlaying(true)
+    render(from)
+    requestAnimationFrame(tick)
+  }
+
+  /** Goes on from where a finger stopped the sample, once every finger has left (and the way back, if any, is done). */
+  function resume() {
+    if (heldT === null || locked || !playing || fingers.size > 0) return
+    if (glide) { glide.done = resume; return }
+    t0 = performance.now() - heldT * 1000
+    heldT = null
+    requestAnimationFrame(tick)
+  }
+
+  /** Stops and draws a time. @param {number} t */
+  function hold(t) {
+    setPlaying(false)
+    heldT = null
+    waitUntil = null
+    glide = null
+    tNow = t
+    render(t)
+  }
+
+  /**
+   * The frame `sec` seconds into settling from `from` to `to` (see settleTarget): the stage along its own path, the rest slowing into place.
+   * @returns {object} The frame.
+   */
+  function settleFrame(from, to, sec) {
+    const e = out(c01(sec / SETTLE))
+    return {
+      s: to.path ? to.path.at(Math.min(sec, to.path.dur)) : to.s,
+      k: from.k.map((k, i) => mix(k, to.k[i], e)),
+      ask: mix(from.ask, to.ask, e),
+    }
+  }
+
+  /**
+   * Draws a short move, frame by frame, from a function of the seconds since it started (a fold turning back, settling for sign-in).
+   * @param {(sec: number) => object} at - The frame at sec.
+   * @param {number} dur - Seconds.
+   * @param {number} [start] - When it starts (ms, performance.now). Leaving a moving sample, the time the frame on screen was drawn,
+   *   so the first frame after the press or the touch moves on by a whole frame's time, as the sample did (its speed carries on unbroken).
+   */
+  function glideBy(at, dur, start = performance.now()) {
+    const g = { done: null }
+    const from = Math.max(start, performance.now() - 34)
+    glide = g
+    requestAnimationFrame(function step(now) {
+      if (glide !== g) return
+      const sec = Math.max(0, (now - from) / 1000)
+      draw(at(Math.min(sec, dur)))
+      if (sec < dur) { requestAnimationFrame(step); return }
+      glide = null
+      if (g.done) g.done()
+    })
+  }
+
+  /**
+   * Sign-in has started: the sample comes to rest at the nearest rest (see settleTarget) and never moves again. A finger no longer matters.
+   */
+  function stopForSignIn() {
+    if (locked) return
+    locked = true
+    fingers.clear()
+    const wasMoving = playing
+    const held = heldT
+    setPlaying(false)
+    heldT = null
+    waitUntil = null
+    // Held by a finger, the window is at rest already (or on its short way back to the dish in front, which it finishes).
+    if (glide) glide.done = null
+    if (!wasMoving || !current || held !== null) return
+    const from = current
+    const to = settleTarget(tNow)
+    glideBy((x) => settleFrame(from, to, x), Math.max(SETTLE, to.path ? to.path.dur : 0), drawnAt)
+  }
+
+  /* ---------- states and controls ---------- */
+
+  const REASON = '機種を変えても、同じアカウントなら記録が戻ります。'
+  const FAILED = 'ログインできませんでした。少し時間をおいて、もう一度お試しください。'
+  let state = 'idle'
+  let failTimer = 0
+
+  /** With the larger text sizes, keeps the page above whatever is pinned (nothing is pinned while signing in). */
+  function fitScroller() {
+    if (!AX) return
+    el('scroller').style.bottom = `${el('foot').offsetHeight}px`
+  }
+
+  /**
+   * With the larger text sizes, scrolls to the end, where what is read sits just above the buttons (never past the first line of `what`).
+   * @param {HTMLElement} what - The notice, or the sign-in progress.
+   * @param {boolean} smooth
+   */
+  function reveal(what, smooth) {
+    if (!AX) return
+    const sc = el('scroller')
+    const top = el('readEnd').offsetTop + what.offsetTop
+    const end = sc.scrollHeight - sc.clientHeight
+    sc.scrollTo({ top: Math.max(0, Math.min(end, top - 16)), behavior: smooth && !REDUCE ? 'smooth' : 'auto' })
+  }
+
+  /**
+   * Shows the sign-in states. Only one line ever sits over the buttons.
+   * Reading: what replaces the line is said once, from the text on screen. When the control that had the focus disappears
+   * (the buttons or the consent links while signing in, the progress line when it stops), the focus moves to what replaces it, which says it once;
+   * then the region keeps quiet for that change, so it is not said twice. Otherwise the focus stays where it is.
+   * The next swipe from the notice is the Google button, with every text size.
+   * @param {'idle'|'signing'|'failed'} s
+   * @param {boolean} [speak] - false for the page's own controls and for a state given in the address.
+   */
+  function setState(s, speak = true) {
+    state = s
+    const near = el('near')
+    const signing = s === 'signing'
+    const active = document.activeElement
+    const lost = signing ? el('btns').contains(active) || el('consent').contains(active) : el('signing').contains(active)
+    const moveTo = lost ? (signing ? el('signing') : s === 'failed' ? near : el('btnG')) : null
+    el('say').setAttribute('aria-live', speak && !moveTo ? 'polite' : 'off')
+    near.hidden = signing
+    el('btns').hidden = signing
+    el('consent').hidden = signing
+    el('signing').hidden = !signing
+    document.body.classList.toggle('is-signing', signing)
+    near.textContent = s === 'failed' ? FAILED : REASON
+    near.classList.toggle('error', s === 'failed')
+    fitScroller()
+    fitAxPage()
+    el('stateBtn').textContent = `ログインの状態: ${signing ? 'ログインしている間' : s === 'failed' ? '止まったとき' : 'ふだん'}`
+    if (moveTo) moveTo.focus({ preventScroll: true })
+  }
+
+  /** Applies the paper. @param {'light'|'dark'} theme */
+  function setTheme(theme) {
+    document.body.dataset.theme = theme
+    el('themeBtn').classList.toggle('on', theme === 'dark')
+    if (current) draw(current)
+  }
+
+  /** Fits the phone in the window (not in bare mode). */
+  function fit() {
+    if (document.body.classList.contains('bare')) return
+    const ph = el('phone')
+    const s = Math.min(1, (innerHeight - 220) / (ph.offsetHeight + 20), (innerWidth - 32) / (ph.offsetWidth + 20))
+    el('wrap').style.zoom = String(Math.max(0.45, s))
+  }
+
+  /** Plays again from the first frame (the page's control; the app itself never replays). */
+  function replay() {
+    clearTimeout(failTimer)
+    locked = false
+    setState('idle', false)
+    if (R || AX) { hold(END); return }
+    play(0)
+  }
+
+  /** Starts signing in with Google: the sample settles, and after a while the sketch shows the notice of a failure. */
+  function signIn() {
+    if (state === 'signing') return
+    stopForSignIn()
+    setState('signing')
+    reveal(el('signing'), true)
+    clearTimeout(failTimer)
+    failTimer = setTimeout(() => {
+      setState('failed')
+      reveal(el('near'), true)
+    }, 2400)
+  }
+
+  el('btnG').addEventListener('click', signIn)
+  el('btnG').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); signIn() } })
+  // Apple: nothing happens until stage 22.
+  el('btnA').addEventListener('click', () => {})
+  for (const id of ['terms', 'privacy']) el(id).addEventListener('click', (e) => e.preventDefault())
+
+  // A finger on the window: the sample waits on the dish in front while it stays, and goes on when every finger has left.
+  // No photo changes, comes forward or is chosen; nothing skips or replays. After the sample has stopped, a touch does nothing.
+  const hz = el('hold')
+  hz.addEventListener('pointerdown', (e) => {
+    if (!playing || locked) return
+    fingers.add(e.pointerId)
+    try { hz.setPointerCapture(e.pointerId) } catch (err) { /* a synthetic pointer has nothing to capture */ }
+    // The first finger decides where the sample stops; more fingers change nothing.
+    if (heldT === null && waitUntil === null) stopFor()
+  })
+  for (const type of ['pointerup', 'pointercancel']) {
+    hz.addEventListener(type, (e) => {
+      if (!fingers.delete(e.pointerId) || fingers.size > 0) return
+      // Lifted before the fold it waited for was done: the sample simply goes on.
+      waitUntil = null
+      resume()
+    })
+  }
+
+  el('replay').addEventListener('click', replay)
+  el('themeBtn').addEventListener('click', () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'))
+  el('motionBtn').addEventListener('click', () => {
+    R = !R
+    el('motionBtn').classList.toggle('on', R)
+    hold(END)
+  })
+  el('axBtn').addEventListener('click', () => {
+    AX = !AX
+    el('axBtn').classList.toggle('on', AX)
+    layout()
+    hold(END)
+  })
+  el('stateBtn').addEventListener('click', () => {
+    clearTimeout(failTimer)
+    const next = state === 'idle' ? 'signing' : state === 'signing' ? 'failed' : 'idle'
+    if (next === 'signing') stopForSignIn()
+    setState(next)
+    if (next === 'signing') reveal(el('signing'), true)
+    if (next === 'failed') reveal(el('near'), true)
+  })
+  el('scrub').addEventListener('input', (e) => hold(Number(e.target.value) / 1000))
+  addEventListener('resize', fit)
+
+  /* ---------- start ---------- */
+
+  if (q.get('bare') === '1') document.body.classList.add('bare')
+  if (SE) document.body.classList.add('se')
+  document.body.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light'
+  el('themeBtn').classList.toggle('on', q.get('theme') === 'dark')
+  el('motionBtn').classList.toggle('on', REDUCE)
+  el('axBtn').classList.toggle('on', AX)
+  el('scrub').max = String(Math.round(END * 1000))
+  build()
+  const st = q.get('state') === 'error' ? 'failed' : q.get('state')
+  if (st === 'signing' || st === 'failed') { state = st; locked = true }
+  layout()
+  fit()
+  const still = R || AX
+  if (q.has('press') && !still) {
+    // The screen after Google was pressed at this time and the sample has settled (signing in, or the notice with &state=failed).
+    tNow = Math.min(END, Number(q.get('press')) / 1000)
+    locked = true
+    draw(settleTarget(tNow))
+    showTime(tNow)
+    setState(st === 'failed' ? 'failed' : 'signing', false)
+  } else if (st === 'signing' || st === 'failed') {
+    setState(st, false)
+    hold(q.has('t') && !still ? Math.min(END, Number(q.get('t')) / 1000) : END)
+  } else if (q.has('t') && !still) {
+    hold(Math.min(END, Number(q.get('t')) / 1000))
+  } else if (still) {
+    hold(END)
+  } else {
+    // The buttons work from the first frame, and the sample starts at once. It never waits for the photos.
+    play(0)
+  }
+
+  /* ---------- a check for the sketch (?check=1): every window is covered by its photo at every moment ---------- */
+  if (q.get('check') === '1') {
+    const gaps = []
+    for (let ms = 0; ms <= END * 1000; ms += 5) {
+      const f = frameAt(ms / 1000)
+      DISHES.forEach((d, i) => {
+        const g = windowOf(i, f.s)
+        if (!g || g.h <= 0.25) return
+        const k = f.k[i]
+        const iw = FR.FW * d.m * k
+        const ih = (FR.FW * d.m / d.a) * k
+        const x = FR.FW / 2 - d.u * iw
+        const y = g.y - g.top - g.v * ih
+        if (x > 0.01 || x + iw < FR.FW - 0.01 || y > 0.01 || y + ih < g.h - 0.01) gaps.push(`${ms}ms dish ${i}: x ${x.toFixed(1)} y ${y.toFixed(1)} w ${iw.toFixed(1)} h ${ih.toFixed(1)} win ${g.h.toFixed(1)}`)
+      })
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'checkOut'
+    pre.textContent = gaps.length ? gaps.slice(0, 40).join('\n') : 'covered'
+    document.body.appendChild(pre)
+  }
+</script>
+</body>
+</html>

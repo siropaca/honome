@@ -1,5 +1,6 @@
 import { copy } from '@honome/copy'
-import { Text as RNText } from 'react-native'
+import type { Ref } from 'react'
+import { Text as RNText, type TextInstance } from 'react-native'
 import { useTheme } from '../theme/theme'
 import { Text } from './Text'
 
@@ -15,14 +16,21 @@ export type LegalDoc = 'terms' | 'privacy'
 export function Consent({
   onOpen,
   align = 'center',
+  leading,
+  linkRef,
 }: {
   readonly onOpen?: (doc: LegalDoc) => void
   readonly align?: 'center' | 'left'
+  /** Line height as a ratio of the size, in place of the footnote's (set tighter over a film). */
+  readonly leading?: number
+  /** Gets each link, so focus can go back to the one that opened its document. */
+  readonly linkRef?: (doc: LegalDoc) => Ref<TextInstance>
 }) {
   const { colors } = useTheme()
   const c = copy.welcome.consent
   const link = (doc: LegalDoc) => (
     <RNText
+      ref={linkRef?.(doc)}
       accessibilityRole="link"
       onPress={() => onOpen?.(doc)}
       style={
@@ -39,7 +47,12 @@ export function Consent({
     </RNText>
   )
   return (
-    <Text variant="footnote" color="inkSecondary" align={align}>
+    <Text
+      variant="footnote"
+      color="inkSecondary"
+      align={align}
+      leading={leading}
+    >
       {c.before}
       {link('terms')}
       {c.and}

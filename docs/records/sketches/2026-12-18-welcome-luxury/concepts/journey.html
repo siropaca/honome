@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ (動きの案): 道のり</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap">
+<style>
+  /* Cormorant from the repo first (works on file:// and the docs servers), Google Fonts last. */
+  @font-face { font-family: 'HCormorant'; font-weight: 500; src: url('../../../../../apps/ios/Packages/HONOMEKit/Sources/HONOMEDesign/Generated/Fonts/CormorantGaramond_500Medium.ttf'), url('../../../../records/research/2026-12-10/spike/render/Generated/Resources/CormorantGaramond_500Medium.ttf'); }
+  @font-face { font-family: 'HCormorant'; font-weight: 600; src: url('../../../../../apps/ios/Packages/HONOMEKit/Sources/HONOMEDesign/Generated/Fonts/CormorantGaramond_600SemiBold.ttf'); }
+
+  :root {
+    --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --sans: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+    --latin: "HCormorant", "Cormorant Garamond", serif;
+  }
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: var(--sans); }
+  body[data-theme="dark"] { background: #0B0A08; color: #F2EDE4; }
+  body.bare { background: transparent; }
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 36px 16px 40px; }
+  body.bare .stage { padding: 0; display: block; }
+
+  /* ---- the phone ---- */
+  .phone {
+    --paper: #F3EEE6; --surface: #EAE4D9; --ink: #16130F; --ink2: #6B645B; --inkph: #8E887F; --rule: #D6CEC0; --gold: #8F7832; --shu: #A23F2E;
+    --edge: rgba(22, 19, 15, .25);
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden;
+    background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631;
+    -webkit-font-smoothing: antialiased;
+  }
+  body[data-theme="dark"] .phone {
+    --paper: #16130F; --surface: #221E19; --ink: #F2EDE4; --ink2: #A39B8F; --inkph: #686259; --rule: #3A342C; --gold: #B8995F; --shu: #D6694F;
+    --edge: rgba(242, 237, 228, .22);
+  }
+  body.bare .phone { border-radius: 0; box-shadow: none; }
+
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; box-sizing: border-box; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--ink) 0 3px, transparent 3px 4.5px, var(--ink) 4.5px 7.5px, transparent 7.5px 9px, var(--ink) 9px 12px, transparent 12px 13.5px, var(--ink) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 20; }
+
+  /* ---- title (the running head of the book) ---- */
+  .title { position: absolute; top: 70px; left: 0; right: 0; text-align: center; z-index: 5; will-change: transform; }
+  .title h1 { margin: 0; font-size: 0; }
+  .title img { display: block; margin: 0 auto; width: 150px; height: auto; }
+  .title img.dark { display: none; }
+  body[data-theme="dark"] .title img.light { display: none; }
+  body[data-theme="dark"] .title img.dark { display: block; }
+  .tag { margin-top: 9px; font-size: 12px; line-height: 16px; letter-spacing: .42em; padding-left: .42em; color: var(--ink2); }
+
+  /* ---- the book: day pages stacked ---- */
+  .book { position: absolute; left: 16px; top: 132px; width: 361px; height: 300px; }
+  .sheet { position: absolute; left: 0; top: 0; width: 361px; height: 280px; box-sizing: border-box; background: var(--paper); box-shadow: inset 0 0 0 .75px var(--edge); border-radius: 1.5px; transform-origin: 50% 40%; will-change: transform, opacity; }
+  .head { position: absolute; left: 12px; right: 10px; top: 10px; height: 26px; display: flex; align-items: center; }
+  .head .date { font-family: var(--mincho); font-size: 16px; letter-spacing: .02em; white-space: nowrap; }
+  .head .dow { font-size: 11px; color: var(--ink2); margin-left: 6px; white-space: nowrap; }
+  .head .ruler { position: absolute; right: 0; top: 0; width: 222px; height: 26px; overflow: visible; }
+  .map { position: absolute; left: 10px; top: 42px; width: 341px; height: 220px; overflow: hidden; }
+  .map > svg { position: absolute; inset: 0; width: 341px; height: 220px; display: block; }
+  .folio { position: absolute; right: 12px; bottom: 3px; font-family: var(--latin); font-weight: 500; font-size: 13px; line-height: 15px; color: var(--ink2); font-variant-numeric: lining-nums; }
+
+  /* map tones (as the app's paper map, MapStandIn) */
+  .t-park { fill: var(--rule); fill-opacity: .42; }
+  .t-mesh { fill: none; stroke: var(--rule); stroke-width: .9; stroke-opacity: .55; stroke-linecap: round; }
+  .t-roadc { fill: none; stroke: var(--rule); stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+  .t-roadf { fill: none; stroke: var(--paper); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+  .t-river { fill: none; stroke: var(--surface); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+  .t-rivere { fill: none; stroke: var(--rule); stroke-width: 13.6; stroke-linecap: round; stroke-linejoin: round; }
+  .t-rail { fill: none; stroke: var(--ink2); stroke-width: 3; stroke-linejoin: round; }
+  .t-raild { fill: none; stroke: var(--paper); stroke-width: 1.6; stroke-dasharray: 7 7; stroke-linejoin: round; }
+  .t-station { fill: var(--paper); stroke: var(--ink2); stroke-width: 1.2; }
+  .t-label { font-family: var(--mincho); font-size: 9.5px; letter-spacing: .18em; fill: var(--ink2); fill-opacity: .85; }
+  .t-small { font-family: var(--sans); font-size: 8.5px; fill: var(--ink2); }
+  .t-n { font-family: var(--latin); font-weight: 600; font-size: 11px; fill: var(--ink2); }
+  .t-line { stroke: var(--ink2); stroke-width: .8; fill: none; }
+  .route { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 0 5.2; }
+  .rdot { fill: var(--ink); }
+  .spot { fill: var(--ink); stroke: var(--paper); stroke-width: 1.4; }
+  .home-g { fill: var(--paper); stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+  .walker { fill: var(--ink); stroke: var(--paper); stroke-width: 1.6; }
+
+  /* ruler (the hours of the day) */
+  .r-base { stroke: var(--rule); stroke-width: 1; }
+  .r-tick { stroke: var(--ink2); stroke-width: .8; }
+  .r-lab { font-family: var(--sans); font-size: 9.5px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
+  .r-rec { stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; }
+  .r-cur { fill: var(--ink); }
+
+  /* pins: a print in a paper mount (as the app's map), the time written on the lower margin */
+  .pin { position: absolute; width: 50px; height: 62px; will-change: transform, opacity; }
+  .mount { position: absolute; inset: 0; box-sizing: border-box; padding: 3px 3px 0; background: var(--paper); box-shadow: inset 0 0 0 .75px var(--edge); border-radius: 1.5px; }
+  .ph { position: relative; width: 44px; height: 44px; background: var(--surface); overflow: hidden; border-radius: 1px; }
+  .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tally { height: 15px; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 10.5px; line-height: 15px; color: var(--ink2); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .tally svg { width: 9px; height: 9px; }
+
+  /* ---- the strip (a paper copy of いまの食事の帯) ---- */
+  .strip { position: absolute; left: 20px; right: 20px; top: 450px; height: 46px; display: flex; align-items: center; gap: 12px; }
+  .stamp { flex: none; width: 34px; height: 34px; will-change: transform, opacity; }
+  .stamp svg { display: block; width: 34px; height: 34px; overflow: visible; }
+  .stamp .ink { color: var(--ink); }
+  .stamp .shu { color: var(--shu); }
+  .stxt { flex: 1; min-width: 0; }
+  .stxt .l1 { font-family: var(--mincho); font-weight: 600; font-size: 15px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stxt .l2 { font-size: 12px; line-height: 17px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .sprints { flex: none; display: flex; gap: 4px; }
+  .sprints .ph { width: 30px; height: 30px; }
+
+  /* ---- copy, and the dock with the buttons ---- */
+  .copy { position: absolute; left: 20px; right: 20px; top: 514px; }
+  .copy h2 { margin: 0; font-family: var(--mincho); font-weight: 400; font-size: 18px; line-height: 28px; letter-spacing: .02em; line-break: strict; text-wrap: pretty; }
+  .copy p { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--ink2); line-break: strict; text-wrap: pretty; min-height: 40px; }
+  .copy p.notice { color: var(--ink); }
+  .dock { position: absolute; left: 20px; right: 20px; bottom: 30px; }
+  .btn { width: 100%; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 500 16px/1 -apple-system, "Hiragino Sans", sans-serif; letter-spacing: .01em; box-sizing: border-box; cursor: pointer; padding: 0 16px; }
+  .btn + .btn { margin-top: 10px; }
+  .btn.g { background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; }
+  .btn.a { background: #FFFFFF; color: #000; border: 1px solid #000; }
+  body[data-theme="dark"] .btn.a { border-color: #FFFFFF; }
+  .btn .alogo { margin-top: -3px; flex: none; }
+  .btn[aria-busy="true"] { color: #5F6368; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .consent { font-size: 13px; line-height: 1.62; color: var(--ink2); margin: 12px 0 0; line-break: strict; }
+  .consent a { color: var(--gold); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+
+  .fade { will-change: opacity; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---- controls outside the phone (not part of the design) ---- */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; max-width: 560px; font-size: 13px; }
+  .controls button { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .controls button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .controls input[type="range"] { width: 260px; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  body.bare .controls { display: none; }
+  .note { max-width: 560px; font-size: 12.5px; line-height: 1.7; color: #5C554C; text-align: center; margin: -8px 0 0; }
+  body[data-theme="dark"] .note { color: #A39B8F; }
+  body.bare .note { display: none; }
+</style>
+</head>
+<body data-theme="light">
+<main class="stage">
+  <div class="phone" id="phone">
+    <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+
+    <header class="title" id="title">
+      <h1 aria-label="ほのめ、味の記録帳">
+        <img class="light" src="../../../../design/logo/lockup-horizontal-gold.svg" alt="">
+        <img class="dark" src="../../../../design/logo/lockup-horizontal-gold-dark.svg" alt="">
+      </h1>
+      <div class="tag fade" id="tag" aria-hidden="true">味の記録帳</div>
+    </header>
+
+    <section class="book" id="book" role="img" aria-label=""></section>
+
+    <div class="strip fade" id="strip" aria-hidden="true">
+      <div class="stamp" id="stamp"></div>
+      <div class="stxt"><div class="l1" id="sl1"></div><div class="l2" id="sl2"></div></div>
+      <div class="sprints" id="sprints"></div>
+    </div>
+
+    <div class="copy fade" id="copy">
+      <h2>一品ずつ記録すると、日ごとのページが重なって、一冊になっていきます。</h2>
+      <p id="line" aria-live="polite">店と時刻は、写真から自動入力されます。好みを付けると、種類ごとに順位ができていきます。</p>
+    </div>
+
+    <div class="dock fade" id="dock">
+      <button type="button" class="btn g" id="google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="glabel">Google で続ける</span></button>
+      <button type="button" class="btn a" id="apple"><svg class="alogo" width="16" height="19" viewBox="0 0 170 200" aria-hidden="true"><path fill="currentColor" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.2-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.93.21-9.84-1.96-14.75-6.52-3.13-2.73-7.05-7.41-11.74-14.04-5.03-7.08-9.17-15.29-12.41-24.65-3.47-10.11-5.21-19.9-5.21-29.38 0-10.86 2.35-20.22 7.05-28.07 3.69-6.3 8.61-11.28 14.76-14.93s12.79-5.51 19.95-5.63c3.92 0 9.05 1.21 15.43 3.59 6.36 2.39 10.45 3.6 12.24 3.6 1.34 0 5.88-1.42 13.57-4.24 7.28-2.62 13.42-3.7 18.45-3.28 13.63 1.1 23.87 6.47 30.68 16.15-12.19 7.39-18.22 17.73-18.1 31 .11 10.34 3.86 18.94 11.23 25.77 3.34 3.17 7.07 5.62 11.22 7.36-.9 2.61-1.85 5.11-2.86 7.51zM119.11 7.24c0 8.1-2.96 15.67-8.86 22.67-7.12 8.32-15.73 13.13-25.07 12.38-.12-.97-.19-2-.19-3.07 0-7.78 3.39-16.1 9.4-22.91 3-3.45 6.82-6.31 11.45-8.6 4.62-2.25 8.99-3.5 13.1-3.71.12 1.08.17 2.17.17 3.24z"/></svg><span>Appleで続ける</span></button>
+      <p class="consent">続けると、<a href="#" onclick="return false">利用規約</a>と<a href="#" onclick="return false">プライバシーポリシー</a>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+    </div>
+
+    <div class="homebar" aria-hidden="true"></div>
+  </div>
+
+  <div class="controls" aria-label="見るための操作 (デザインの外)">
+    <button type="button" id="replay">もう一度</button>
+    <button type="button" data-theme-btn="light" class="on">明るい紙面</button>
+    <button type="button" data-theme-btn="dark">暗い紙面</button>
+    <button type="button" id="reduceBtn">動きを減らす</button>
+    <button type="button" id="failBtn">止まったときの知らせ</button>
+    <input type="range" id="scrub" min="0" max="13200" step="20" value="0" aria-label="時刻">
+    <output id="clock">0.00 s</output>
+  </div>
+  <p class="note">開くと 1 度だけ動き、最後の姿で止まります。画面の絵に触れると、最後の姿まで飛びます。URL に ?t=ミリ秒 で、その時点で止まります (?theme=dark、?motion=reduce、?state=signing | failed)。</p>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><path id="measure" d=""/></svg>
+
+<script>
+'use strict'
+
+/* ===================== data ===================== */
+
+/** Unsplash photos (stand-ins; production ships its own). */
+const PH = {
+  bread: '1530610476181-d83430b64dcd',
+  coffee: '1442512595331-e89e73853f31',
+  ramen: '1614563637806-1d0e645e0940',
+  tart: '1620980776848-84ac10194945',
+  tsukune: '1783788357923-649e29b7b006',
+  wine: '1610458034932-dc165f29499e',
+  croissant2: '1623334044303-241021148842',
+  croissant3: '1555507036-ab1f4038808a',
+  udon: '1558985212-324add95595a',
+  soba: '1610554675919-858d84c76d40',
+  katsuCurry: '1784955725783-76d170a05619',
+  katsu: '1569050467447-ce54b3bbc37d',
+  curry: '1553016009-1c2618ae22e1',
+  latteArt: '1760175445000-0e01e193d1cd',
+  icedLatte: '1461023058943-07fcbe16d735',
+  cup: '1514432324607-a09d9b4aefdd',
+  yakitori2: '1775379995350-43098b52d8ed',
+  tart2: '1653491887846-781545ef38da',
+}
+
+/**
+ * Builds an Unsplash URL for a square crop.
+ * @param {string} key - Key in PH.
+ * @param {number} size - Edge in CSS pixels (fetched at 3x).
+ * @returns {string} The URL.
+ */
+function photo(key, size) {
+  const s = Math.round(size * 3)
+  return `https://images.unsplash.com/photo-${PH[key]}?w=${s}&h=${s}&fit=crop&q=72&auto=format`
+}
+
+/** Places in the made-up town, in map coordinates (341 x 220). Names are made up and common. */
+const PL = {
+  home: { x: 30, y: 200, name: '家', home: true },
+  kom: { x: 70, y: 150, name: 'ベーカリー こむぎ' },
+  yuge: { x: 128, y: 134, name: '喫茶 ゆげ' },
+  hik: { x: 208, y: 74, name: '麺屋 ひかり' },
+  suz: { x: 302, y: 132, name: '洋菓子 すずらん' },
+  aka: { x: 176, y: 194, name: 'やきとり あかり' },
+  udon: { x: 100, y: 78, name: 'うどん そよぎ' },
+  stand: { x: 300, y: 186, name: 'コーヒースタンド なのか' },
+  shokudo: { x: 34, y: 104, name: '食堂 たちばな' },
+}
+
+/** Earlier days, shown fast as the pages pile up. [time, place, photo]. */
+const EARLIER = [
+  { date: '10月3日', dow: '土曜日', recs: [['9:30', 'kom', 'croissant2'], ['13:10', 'udon', 'udon']] },
+  { date: '10月7日', dow: '水曜日', recs: [['20:10', 'home', 'katsuCurry']] },
+  { date: '10月12日', dow: '月曜日', recs: [['10:40', 'yuge', 'latteArt']] },
+  { date: '10月17日', dow: '土曜日', recs: [['12:20', 'hik', 'ramen'], ['15:00', 'stand', 'icedLatte']] },
+  { date: '10月24日', dow: '土曜日', recs: [['8:40', 'home', 'croissant3'], ['18:30', 'shokudo', 'katsu']] },
+  { date: '10月31日', dow: '土曜日', recs: [['11:00', 'yuge', 'cup']] },
+  { date: '11月1日', dow: '日曜日', recs: [['19:00', 'aka', 'yakitori2']] },
+  { date: '11月3日', dow: '火曜日', recs: [['13:00', 'udon', 'soba']] },
+  { date: '11月7日', dow: '土曜日', recs: [['16:00', 'suz', 'tart2']] },
+  { date: '11月8日', dow: '日曜日', recs: [['12:30', 'shokudo', 'curry']] },
+  { date: '11月13日', dow: '金曜日', recs: [['20:30', 'home', 'katsu']] },
+]
+
+/** The holiday: a walk from home through five shops, morning to night. */
+const HOLIDAY = {
+  date: '11月14日', dow: '土曜日', stampDate: '26.11.14', start: '8:50',
+  stops: [
+    { place: 'kom', items: [{ time: '9:10', name: '焼きたてのクロワッサン', photo: 'bread' }] },
+    { place: 'yuge', items: [{ time: '10:20', name: '浅煎りのハンドドリップ', photo: 'coffee' }], mark: { name: '三度ある', cond: '「喫茶 ゆげ」で3回記録しました', band: '同じ店', count: '3回' } },
+    { place: 'hik', items: [{ time: '12:40', name: '味玉醤油らーめん', photo: 'ramen' }] },
+    { place: 'suz', items: [{ time: '15:30', name: '季節のフルーツタルト', photo: 'tart' }] },
+    { place: 'aka', items: [{ time: '18:40', name: 'グラスの赤ワイン', photo: 'wine' }, { time: '18:55', name: '月見つくね', photo: 'tsukune' }] },
+  ],
+}
+
+/** The walk, segment by segment (smooth curves loosely along the streets). */
+const SEGMENTS = [
+  'M30 200 C38 186 50 168 70 150',
+  'M70 150 C88 146 108 142 128 134',
+  'M128 134 C146 122 160 108 176 98 S198 82 208 74',
+  'M208 74 C226 80 240 88 254 96 S288 118 302 132',
+  'M302 132 C290 142 266 146 244 150 S200 182 176 194',
+]
+
+/* ===================== timeline (ms) ===================== */
+
+const LOGO_MS = 750
+const STEP = 1.7 // px each sheet below shows
+const placeEarlier = (() => {
+  const gaps = [420, 330, 250, 190, 150, 120, 100, 90, 85, 80]
+  const out = [720]
+  for (const g of gaps) out.push(out[out.length - 1] + g)
+  return out
+})()
+const HOLIDAY_AT = placeEarlier[placeEarlier.length - 1] + 520
+const SHEET_MS = 260
+const WALK0 = HOLIDAY_AT + 420
+const SEG_MS = [700, 850, 750, 1000, 1000]
+const DWELL = 550
+const MARK_BEAT = 900 // しるし: the beat after the save (achievementBeatMs)
+const MARK_HOLD = 800
+const SECOND_ITEM = 650
+
+/** Times of arrivals, records and the しるし, built once. */
+const plan = (() => {
+  const arrivals = []
+  const events = [] // strip events: { t, kind: 'rec'|'mark', stop, item }
+  let t = WALK0
+  HOLIDAY.stops.forEach((s, i) => {
+    const depart = t
+    t += SEG_MS[i]
+    arrivals.push({ depart, arrive: t })
+    let last = t + 120
+    s.items.forEach((it, k) => {
+      const at = t + 120 + k * SECOND_ITEM
+      events.push({ t: at, kind: 'rec', stop: i, item: k })
+      last = at
+    })
+    if (s.mark) events.push({ t: last + MARK_BEAT, kind: 'mark', stop: i })
+    t = last + DWELL + (s.mark ? MARK_BEAT + MARK_HOLD : 0) - 120
+  })
+  const end = events[events.length - 1].t + 500
+  return { arrivals, events, end, total: end + 500 }
+})()
+const T_END = plan.total
+
+/* ===================== helpers ===================== */
+
+const clamp01 = (x) => Math.max(0, Math.min(1, x))
+const prog = (t, a, d) => clamp01((t - a) / d)
+const easeOut = (x) => 1 - Math.pow(1 - x, 3)
+const easeIn = (x) => x * x * x
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
+
+/**
+ * Minutes since midnight of "9:10".
+ * @param {string} hm - Time.
+ * @returns {number} Minutes.
+ */
+function minutes(hm) {
+  const [h, m] = hm.split(':').map(Number)
+  return h * 60 + m
+}
+
+/**
+ * Stable pseudo-random number in -0.5..0.5 (the app's map uses the same).
+ * @param {number} a - First index.
+ * @param {number} b - Second index.
+ * @returns {number} Noise.
+ */
+function noise(a, b) {
+  const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+  return v - Math.floor(v) - 0.5
+}
+
+/**
+ * Smooth closed outline through midpoints (as the app draws parks).
+ * @param {number[][]} pts - Corner points.
+ * @returns {string} Path data.
+ */
+function blob(pts) {
+  const mid = (a, b) => `${((a[0] + b[0]) / 2).toFixed(1)} ${((a[1] + b[1]) / 2).toFixed(1)}`
+  let d = `M${mid(pts[pts.length - 1], pts[0])}`
+  pts.forEach((p, i) => { d += ` Q${p[0]} ${p[1]} ${mid(p, pts[(i + 1) % pts.length])}` })
+  return d + ' Z'
+}
+
+/* ===================== the made-up town ===================== */
+
+const W = 341
+const H = 220
+const RIVER = 'M266 -12 C258 36 262 70 252 104 S228 160 222 188 S214 214 210 234'
+const RAIL = 'M-10 122 C90 112 196 96 351 62'
+const ROADS = [
+  'M-10 184 C70 172 150 160 232 148 S318 132 351 128',
+  'M104 -10 C110 60 96 120 112 170 S120 214 118 232',
+  'M106 32 C150 42 214 72 252 92 S312 112 351 110',
+]
+
+/** The street mesh: a jittered lattice with gaps, so blocks join and bend like town streets. */
+const MESH = (() => {
+  const sp = 21
+  const j = sp * 0.42
+  const at = (i, k) => [k * sp + noise(k + 7, i) * j, i * sp + noise(i, k) * j]
+  const seg = (a, b) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`
+  const out = []
+  for (let i = -1; i <= Math.ceil(H / sp) + 1; i++) {
+    for (let k = -1; k <= Math.ceil(W / sp) + 1; k++) {
+      const a = at(i, k)
+      if (noise(i + 31, k) + 0.5 < 0.62) out.push(seg(a, at(i, k + 1)))
+      if (noise(i, k + 57) + 0.5 < 0.62) out.push(seg(a, at(i + 1, k)))
+      if (noise(i + 13, k + 91) > 0.42) out.push(seg(a, at(i + 1, k + 1)))
+    }
+  }
+  return out.join('')
+})()
+
+const PARK = blob([[18, 14], [62, 6], [92, 22], [86, 50], [48, 58], [16, 44]])
+
+/**
+ * The base map, in the app's paper tones: park, streets, river, main roads, railway, a few
+ * made-up names, the north sign and the scale.
+ * @returns {string} SVG markup.
+ */
+function townSVG() {
+  return `
+    <path class="t-park" d="${PARK}"/>
+    <path class="t-mesh" d="${MESH}"/>
+    <path class="t-rivere" d="${RIVER}"/><path class="t-river" d="${RIVER}"/>
+    ${ROADS.map((d) => `<path class="t-roadc" d="${d}"/>`).join('')}
+    ${ROADS.map((d) => `<path class="t-roadf" d="${d}"/>`).join('')}
+    <path class="t-rail" d="${RAIL}"/><path class="t-raild" d="${RAIL}"/>
+    <rect class="t-station" x="-9" y="-3.2" width="18" height="6.4" rx="1.5" transform="translate(166 100) rotate(-10)"/>
+    <text class="t-label" x="38" y="36">坂の上</text>
+    <text class="t-label" x="160" y="122">駅前</text>
+    <text class="t-label" x="272" y="34">川向こう</text>
+    <g transform="translate(330 14)"><text class="t-n" x="0" y="0" text-anchor="middle">N</text><path class="t-line" d="M0 3 V14 M-2.4 6.2 L0 3 L2.4 6.2"/></g>
+    <g transform="translate(296 210)"><path class="t-line" d="M0 0 H34 M0 -2.5 V0 M34 -2.5 V0"/><text class="t-small" x="17" y="-4.5" text-anchor="middle">200m</text></g>`
+}
+
+const HOUSE = '<path d="M1.6 6.2 L6 2 L10.4 6.2 V10.4 H1.6 Z"/>'
+
+/* ===================== stamps ===================== */
+
+/**
+ * The ink date stamp (stamps.ts: circle, band, date / HONOME / ほのめ).
+ * @param {string} date - "26.11.14".
+ * @returns {string} SVG markup.
+ */
+function dateStamp(date) {
+  return `<svg viewBox="-50 -50 100 100" class="ink" aria-hidden="true"><g fill="none" stroke="currentColor">
+    <circle r="46" stroke-width="2.6"/><circle r="41" stroke-width="0.9"/>
+    <path d="M-39.5 -11 H39.5 M-39.5 11 H39.5" stroke-width="0.9"/></g>
+    <g fill="currentColor" text-anchor="middle">
+    <text y="-19" font-family="HCormorant, 'Cormorant Garamond', serif" font-weight="600" font-size="13" letter-spacing="0.5">${date}</text>
+    <text y="4.7" font-family="HCormorant, 'Cormorant Garamond', serif" font-weight="600" font-size="15" letter-spacing="1.6">HONOME</text>
+    <text y="29" font-family="-apple-system, 'Hiragino Sans', sans-serif" font-weight="500" font-size="9" letter-spacing="1">ほのめ</text></g></svg>`
+}
+
+/**
+ * The red shop stamp of a しるし (square: shops).
+ * @param {string} date - "26.11.14".
+ * @param {string} band - What was counted.
+ * @param {string} count - Bottom field.
+ * @returns {string} SVG markup.
+ */
+function shopStamp(date, band, count) {
+  return `<svg viewBox="-50 -50 100 100" class="shu" aria-hidden="true"><g fill="none" stroke="currentColor">
+    <rect x="-44" y="-44" width="88" height="88" rx="9" stroke-width="2.6"/><rect x="-39.5" y="-39.5" width="79" height="79" rx="6" stroke-width="0.9"/>
+    <path d="M-39.5 -11 H39.5 M-39.5 11 H39.5" stroke-width="0.9"/></g>
+    <g fill="currentColor" text-anchor="middle">
+    <text y="-20" font-family="HCormorant, 'Cormorant Garamond', serif" font-weight="600" font-size="13" letter-spacing="0.5">${date}</text>
+    <text y="5.7" font-family="'Hiragino Mincho ProN', serif" font-weight="600" font-size="15">${band}</text>
+    <text y="30" font-family="-apple-system, 'Hiragino Sans', sans-serif" font-weight="500" font-size="9.5">${count}</text></g></svg>`
+}
+
+/* ===================== building the pages ===================== */
+
+const RULER_W = 222
+const RULER_FROM = 8 * 60
+const RULER_TO = 22 * 60
+
+/**
+ * x on the ruler for a time.
+ * @param {number} m - Minutes since midnight.
+ * @returns {number} x in the ruler's box.
+ */
+function rulerX(m) {
+  return 2 + ((m - RULER_FROM) / (RULER_TO - RULER_FROM)) * (RULER_W - 4)
+}
+
+/**
+ * The hours of the day: a hairline, hour ticks, and 9時 to 21時 every three hours.
+ * @returns {string} SVG markup without the record ticks.
+ */
+function rulerBase() {
+  let s = `<line class="r-base" x1="2" y1="12" x2="${RULER_W - 2}" y2="12"/>`
+  for (let h = 8; h <= 22; h++) {
+    const x = rulerX(h * 60).toFixed(1)
+    const major = h % 3 === 0
+    s += `<line class="r-tick" x1="${x}" y1="12" x2="${x}" y2="${major ? 15.5 : 14}"/>`
+    if (major) s += `<text class="r-lab" x="${x}" y="25" text-anchor="middle">${h}時</text>`
+  }
+  return s
+}
+
+/**
+ * A pin: the print in its mount, with the time on the mount's lower margin. (The app's map writes
+ * the number of meals there; on a day page the time says more, and a number could be read as the
+ * order of the stops.)
+ * @param {object} place - From PL.
+ * @param {string} photoKey - Key in PH.
+ * @param {string} time - "9:10".
+ * @returns {HTMLElement} The pin.
+ */
+function makePin(place, photoKey, time) {
+  const el = document.createElement('div')
+  el.className = 'pin'
+  el.style.left = `${place.x - 25}px`
+  el.style.top = `${place.y - 66}px`
+  el.innerHTML = `<div class="mount"><div class="ph"><img alt="" src="${photo(photoKey, 44)}"></div><div class="tally">${place.home ? `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">${HOUSE}</svg>` : ''}<span>${time}</span></div></div>`
+  return el
+}
+
+/**
+ * One day page: running head with date and the hours, the town, the pins, the folio.
+ * @param {object} day - Date, weekday, records.
+ * @param {number} folio - Page number.
+ * @returns {HTMLElement} The sheet.
+ */
+function makeEarlierSheet(day, folio) {
+  const el = document.createElement('div')
+  el.className = 'sheet'
+  const ticks = day.recs.map(([tm]) => { const x = rulerX(minutes(tm)).toFixed(1); return `<line class="r-rec" x1="${x}" y1="5" x2="${x}" y2="11"/>` }).join('')
+  let route = ''
+  if (day.recs.length > 1) {
+    const [a, b] = day.recs.map(([, p]) => PL[p])
+    const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.18
+    const my = (a.y + b.y) / 2 - (b.x - a.x) * 0.18
+    route = `<path class="route" d="M${a.x} ${a.y} Q${mx.toFixed(1)} ${my.toFixed(1)} ${b.x} ${b.y}"/>`
+  }
+  const spots = day.recs.map(([, p]) => `<circle class="spot" cx="${PL[p].x}" cy="${PL[p].y}" r="2.4"/>`).join('')
+  el.innerHTML = `
+    <div class="head"><span class="date">${day.date}</span><span class="dow">${day.dow}</span><svg class="ruler" viewBox="0 0 ${RULER_W} 26">${rulerBase()}${ticks}</svg></div>
+    <div class="map"><svg viewBox="0 0 ${W} ${H}">${townSVG()}${route}${spots}</svg></div>
+    <div class="folio">${folio}</div>`
+  const map = el.querySelector('.map')
+  for (const [tm, p, ph] of day.recs) map.appendChild(makePin(PL[p], ph, tm))
+  return el
+}
+
+const book = document.getElementById('book')
+const sheets = [] // { el, at }
+EARLIER.forEach((d, i) => {
+  const el = makeEarlierSheet(d, i + 1)
+  book.appendChild(el)
+  sheets.push({ el, at: placeEarlier[i], dur: SHEET_MS, jx: noise(i, 3) * 1.2 })
+})
+
+/* The holiday page: built with live parts (route dots, walker, cursor, pins). */
+const hol = (() => {
+  const el = document.createElement('div')
+  el.className = 'sheet'
+  const homeP = PL.home
+  el.innerHTML = `
+    <div class="head"><span class="date">${HOLIDAY.date}</span><span class="dow">${HOLIDAY.dow}</span>
+      <svg class="ruler" viewBox="0 0 ${RULER_W} 26">${rulerBase()}<g class="recs"></g><circle class="r-cur" r="2.6" cx="0" cy="12"/></svg></div>
+    <div class="map"><svg viewBox="0 0 ${W} ${H}">${townSVG()}
+      <g class="dots"></g>
+      <g transform="translate(${homeP.x - 6} ${homeP.y - 6})" class="home-g">${HOUSE}</g>
+      <g class="spots"></g>
+      <circle class="walker" r="3.4" cx="${homeP.x}" cy="${homeP.y}"/></svg></div>
+    <div class="folio">${EARLIER.length + 1}</div>`
+  book.appendChild(el)
+  sheets.push({ el, at: HOLIDAY_AT, dur: 320, jx: 0 })
+
+  const svgNS = 'http://www.w3.org/2000/svg'
+  const measure = document.getElementById('measure')
+  const dotsG = el.querySelector('.dots')
+  const spotsG = el.querySelector('.spots')
+  const recsG = el.querySelector('.recs')
+  const map = el.querySelector('.map')
+
+  // Route dots along each segment, revealed as the walker passes.
+  const segs = SEGMENTS.map((d) => {
+    measure.setAttribute('d', d)
+    const len = measure.getTotalLength()
+    const dots = []
+    for (let s = 0; s <= len; s += 5.2) {
+      const p = measure.getPointAtLength(s)
+      const c = document.createElementNS(svgNS, 'circle')
+      c.setAttribute('class', 'rdot')
+      c.setAttribute('cx', p.x.toFixed(1))
+      c.setAttribute('cy', p.y.toFixed(1))
+      c.setAttribute('r', '1.1')
+      c.style.display = 'none'
+      dotsG.appendChild(c)
+      dots.push({ c, s })
+    }
+    const samples = []
+    for (let s = 0; s <= len; s += 1) { const p = measure.getPointAtLength(s); samples.push([p.x, p.y]) }
+    const e = measure.getPointAtLength(len)
+    samples.push([e.x, e.y])
+    return { len, dots, samples }
+  })
+
+  const stopTimes = HOLIDAY.stops.map((s) => minutes(s.items[0].time))
+  const pins = HOLIDAY.stops.map((s) => {
+    const place = PL[s.place]
+    const pin = makePin(place, s.items[0].photo, s.items[0].time)
+    pin.style.opacity = '0'
+    map.appendChild(pin)
+    const spot = document.createElementNS(svgNS, 'circle')
+    spot.setAttribute('class', 'spot')
+    spot.setAttribute('cx', place.x); spot.setAttribute('cy', place.y); spot.setAttribute('r', '2.4')
+    spot.style.opacity = '0'
+    spotsG.appendChild(spot)
+    // A second print, placed on the same mount when a second item is saved at this place.
+    let second = null
+    if (s.items[1]) {
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = photo(s.items[1].photo, 44)
+      img.style.opacity = '0'
+      pin.querySelector('.ph').appendChild(img)
+      second = img
+    }
+    return { pin, spot, second }
+  })
+  const recTicks = []
+  HOLIDAY.stops.forEach((s) => s.items.forEach((it) => {
+    const x = rulerX(minutes(it.time)).toFixed(1)
+    const l = document.createElementNS(svgNS, 'line')
+    l.setAttribute('class', 'r-rec'); l.setAttribute('x1', x); l.setAttribute('x2', x); l.setAttribute('y1', '5'); l.setAttribute('y2', '11')
+    l.style.opacity = '0'
+    recsG.appendChild(l)
+    recTicks.push(l)
+  }))
+  return { el, segs, pins, recTicks, stopTimes, walker: el.querySelector('.walker'), cursor: el.querySelector('.r-cur') }
+})()
+
+/* Accessible summary of the picture (one label; the picture itself is not read piece by piece). */
+book.setAttribute('aria-label', '見本。' + HOLIDAY.date + ' ' + HOLIDAY.dow + 'のページ。' +
+  HOLIDAY.stops.map((s) => s.items.map((it) => `${it.time}、${it.name}、${PL[s.place].name}`).join('。')).join('。') +
+  '。これまでの日のページの上に重なっている。')
+
+/* ===================== render(t) ===================== */
+
+const $ = (id) => document.getElementById(id)
+const title = $('title'); const tag = $('tag'); const copy = $('copy'); const dock = $('dock')
+const strip = $('strip'); const stampEl = $('stamp'); const sl1 = $('sl1'); const sl2 = $('sl2'); const sprints = $('sprints')
+let shownEvent = -2
+
+/**
+ * Point on a segment at a share of its length.
+ * @param {object} seg - From hol.segs.
+ * @param {number} f - 0..1.
+ * @returns {number[]} [x, y].
+ */
+function pointOn(seg, f) {
+  const i = Math.min(seg.samples.length - 1, Math.round(f * (seg.samples.length - 2)))
+  return seg.samples[i]
+}
+
+/**
+ * Puts the strip's content for an event (or clears it before the first save).
+ * @param {number} idx - Index in plan.events, or -1.
+ */
+function setStrip(idx) {
+  if (idx === shownEvent) return
+  shownEvent = idx
+  if (idx < 0) { stampEl.innerHTML = ''; sl1.textContent = ''; sl2.textContent = ''; sprints.innerHTML = ''; return }
+  const ev = plan.events[idx]
+  const stop = HOLIDAY.stops[ev.stop]
+  if (ev.kind === 'mark') {
+    stampEl.innerHTML = shopStamp(HOLIDAY.stampDate, stop.mark.band, stop.mark.count)
+    sl1.textContent = stop.mark.name
+    sl2.textContent = stop.mark.cond
+    sprints.innerHTML = ''
+    return
+  }
+  const it = stop.items[ev.item]
+  stampEl.innerHTML = dateStamp(HOLIDAY.stampDate)
+  sl1.textContent = it.name
+  sl2.textContent = `${it.time}　${PL[stop.place].name}`
+  sprints.innerHTML = stop.items.slice(0, ev.item + 1).slice(-2).reverse()
+    .map((x, k) => `<div class="ph" data-new="${k === 0 ? 1 : 0}"><img alt="" src="${photo(x.photo, 30)}"></div>`).join('')
+}
+
+/**
+ * Draws the whole screen at a time.
+ * @param {number} t - Milliseconds since the welcome opened.
+ */
+function render(t) {
+  // Title: from the launch screen's place (the middle) up to the running head.
+  const lp = easeInOut(prog(t, 0, LOGO_MS))
+  title.style.transform = `translateY(${((1 - lp) * 344).toFixed(1)}px)`
+  tag.style.opacity = prog(t, LOGO_MS - 200, 400).toFixed(3)
+  dock.style.opacity = prog(t, 350, 400).toFixed(3)
+  copy.style.opacity = prog(t, 600, 450).toFixed(3)
+
+  // Pages: each is laid like paper on a desk; the ones below show their edges.
+  const q = sheets.map((s) => easeOut(prog(t, s.at, s.dur)))
+  for (let i = 0; i < sheets.length; i++) {
+    const s = sheets[i]
+    if (t < s.at) { s.el.style.visibility = 'hidden'; continue }
+    s.el.style.visibility = 'visible'
+    let below = 0
+    for (let j = i + 1; j < sheets.length; j++) below += q[j]
+    const lift = (1 - q[i])
+    // Paper is opaque: it shows almost at once, then settles (so pages do not dissolve into each other).
+    s.el.style.opacity = clamp01((t - s.at) / 70).toFixed(3)
+    s.el.style.transform = `translate(${s.jx.toFixed(2)}px, ${(below * STEP - 4 * lift).toFixed(2)}px) scale(${(1 + 0.015 * lift).toFixed(4)})`
+    s.el.style.zIndex = String(i + 1)
+    // Pages two or more below the top are hidden under it: skip drawing their insides.
+    const inner = below < 1.5
+    for (const c of s.el.children) c.style.visibility = inner ? '' : 'hidden'
+  }
+
+  // The walk.
+  const { arrivals } = plan
+  let clock = minutes(HOLIDAY.start)
+  let wx = PL.home.x; let wy = PL.home.y
+  hol.segs.forEach((seg, i) => {
+    const a = arrivals[i]
+    const f = easeInOut(prog(t, a.depart, a.arrive - a.depart))
+    const reach = f * seg.len
+    for (const d of seg.dots) d.c.style.display = f > 0 && d.s <= reach ? '' : 'none'
+    if (t >= a.depart) {
+      const p = pointOn(seg, f); wx = p[0]; wy = p[1]
+      const from = i === 0 ? minutes(HOLIDAY.start) : hol.stopTimes[i - 1]
+      clock = from + (hol.stopTimes[i] - from) * f
+    }
+    // Pin: dropped from just above, like the app's map pins.
+    const pf = easeOut(prog(t, a.arrive, 260))
+    const pin = hol.pins[i]
+    pin.pin.style.opacity = pf.toFixed(3)
+    pin.pin.style.transform = `translateY(${(-14 * (1 - pf)).toFixed(1)}px)`
+    pin.spot.style.opacity = prog(t, a.arrive, 120).toFixed(3)
+    if (pin.second) {
+      const ev = plan.events.find((e) => e.kind === 'rec' && e.stop === i && e.item === 1)
+      const sf = easeOut(prog(t, ev.t, 260))
+      pin.second.style.opacity = sf.toFixed(3)
+      pin.second.style.transform = `scale(${(1.06 - 0.06 * sf).toFixed(3)})`
+    }
+  })
+  const walkOn = prog(t, WALK0 - 250, 250) * (1 - prog(t, plan.end, 400))
+  hol.walker.setAttribute('cx', wx.toFixed(1))
+  hol.walker.setAttribute('cy', wy.toFixed(1))
+  hol.walker.style.opacity = walkOn.toFixed(3)
+  hol.cursor.setAttribute('cx', rulerX(clock).toFixed(1))
+  hol.cursor.style.opacity = walkOn.toFixed(3)
+
+  // Strip: each save presses the ink date stamp; the しるし presses the red stamp on the next beat.
+  let idx = -1
+  plan.events.forEach((e, i) => { if (t >= e.t) idx = i })
+  let r = 0
+  plan.events.forEach((e) => { if (e.kind === 'rec') { hol.recTicks[r].style.opacity = prog(t, e.t, 150).toFixed(3); r++ } })
+  setStrip(idx)
+  if (idx < 0) {
+    strip.style.opacity = '0'
+  } else {
+    const ev = plan.events[idx]
+    const u = t - ev.t
+    strip.style.opacity = '1'
+    const txt = clamp01(u / 160)
+    sl1.style.opacity = txt.toFixed(3)
+    sl2.style.opacity = txt.toFixed(3)
+    const from = ev.kind === 'mark' ? 1.22 : 1.12
+    let sc = 1
+    if (u < 110) sc = from + (0.985 - from) * easeIn(u / 110)
+    else if (u < 250) sc = 0.985 + 0.015 * easeOut((u - 110) / 140)
+    const tilt = ev.kind === 'mark' ? 4 : -6
+    stampEl.style.opacity = clamp01(u / 70).toFixed(3)
+    stampEl.style.transform = `rotate(${tilt}deg) scale(${sc.toFixed(4)})`
+    const np = sprints.querySelector('[data-new="1"]')
+    if (np) {
+      const f = easeOut(clamp01(u / 260))
+      np.style.opacity = f.toFixed(3)
+      np.style.transform = `scale(${(1.04 - 0.04 * f).toFixed(3)})`
+    }
+  }
+}
+
+/* ===================== running ===================== */
+
+const Q = new URLSearchParams(location.search)
+if (Q.get('theme') === 'dark') document.body.dataset.theme = 'dark'
+if (Q.has('bare')) document.body.classList.add('bare')
+let reduce = Q.get('motion') === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches
+const scrub = $('scrub'); const clockOut = $('clock')
+scrub.max = String(T_END)
+let raf = 0
+let t0 = 0
+let paused = false
+
+/**
+ * Shows the final page; with reduced motion, it only fades in (no laying, no walk, no pressing).
+ * @param {number} f - Fade 0..1.
+ */
+function renderStill(f) {
+  render(T_END)
+  title.style.transform = 'none'
+  for (const el of [book, strip, copy, dock, tag]) el.style.opacity = f.toFixed(3)
+}
+
+/**
+ * One frame of the opening.
+ * @param {number} now - rAF time.
+ */
+function frame(now) {
+  if (!t0) t0 = now
+  const t = now - t0
+  if (reduce) {
+    renderStill(clamp01(t / 400))
+    if (t < 400) raf = requestAnimationFrame(frame)
+    return
+  }
+  render(Math.min(t, T_END))
+  scrub.value = String(Math.min(t, T_END))
+  clockOut.textContent = `${(Math.min(t, T_END) / 1000).toFixed(2)} s`
+  if (t < T_END && !paused) raf = requestAnimationFrame(frame)
+}
+
+/** Plays the opening from the start. */
+function play() {
+  cancelAnimationFrame(raf)
+  paused = false
+  t0 = 0
+  for (const el of [book, strip, copy, dock, tag]) el.style.opacity = ''
+  raf = requestAnimationFrame(frame)
+}
+
+/** Jumps to the final state (a touch on the picture skips the opening). */
+function skip() {
+  cancelAnimationFrame(raf)
+  render(T_END)
+  scrub.value = String(T_END)
+  clockOut.textContent = `${(T_END / 1000).toFixed(2)} s`
+}
+
+$('replay').addEventListener('click', play)
+book.addEventListener('click', skip)
+scrub.addEventListener('input', () => { cancelAnimationFrame(raf); const t = Number(scrub.value); render(t); clockOut.textContent = `${(t / 1000).toFixed(2)} s` })
+for (const b of document.querySelectorAll('[data-theme-btn]')) {
+  b.addEventListener('click', () => {
+    document.body.dataset.theme = b.dataset.themeBtn
+    document.querySelectorAll('[data-theme-btn]').forEach((x) => x.classList.toggle('on', x === b))
+  })
+}
+if (document.body.dataset.theme === 'dark') document.querySelectorAll('[data-theme-btn]').forEach((x) => x.classList.toggle('on', x.dataset.themeBtn === 'dark'))
+$('reduceBtn').addEventListener('click', () => { reduce = !reduce; $('reduceBtn').classList.toggle('on', reduce); play() })
+$('reduceBtn').classList.toggle('on', reduce)
+
+/* Signing in, and a stop: the line over the buttons turns into the notice (one line, as now). */
+const line = $('line')
+const lineText = line.textContent
+const glabel = $('glabel')
+
+/**
+ * Shows the state while signing in: the opening stops where it is, the buttons hold still.
+ */
+function signing() {
+  paused = true
+  cancelAnimationFrame(raf)
+  $('google').setAttribute('aria-busy', 'true')
+  glabel.textContent = 'ログインしています…'
+  $('apple').disabled = true
+  line.textContent = ''
+  line.classList.remove('notice')
+}
+
+/** Shows that signing in stopped. */
+function failed() {
+  $('google').removeAttribute('aria-busy')
+  glabel.textContent = 'Google で続ける'
+  $('apple').disabled = false
+  line.textContent = 'ログインできませんでした。少し時間をおいて、もう一度お試しください。'
+  line.classList.add('notice')
+}
+$('google').addEventListener('click', () => { signing(); setTimeout(failed, 1800) })
+$('failBtn').addEventListener('click', () => { if (line.classList.contains('notice')) { line.textContent = lineText; line.classList.remove('notice') } else failed() })
+
+const fixedT = Q.has('t') ? Number(Q.get('t')) : null
+if (fixedT !== null) {
+  if (reduce) renderStill(1)
+  else render(Math.min(fixedT, T_END))
+  scrub.value = String(fixedT)
+  clockOut.textContent = `${(fixedT / 1000).toFixed(2)} s`
+} else {
+  play()
+}
+if (Q.get('state') === 'signing') signing()
+if (Q.get('state') === 'failed') { if (fixedT === null) skip(); failed() }
+</script>
+</body>
+</html>

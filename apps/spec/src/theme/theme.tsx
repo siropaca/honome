@@ -163,6 +163,29 @@ export function ThemeProvider(props: ThemeProviderProps) {
 }
 
 /**
+ * Draws its children as on the given paper, whatever the page's: words and buttons set over a
+ * film stand on its dark ground on either paper (ようこそ). The text size, the motion and the grain
+ * stay the page's.
+ */
+export function OnPaper({
+  appearance,
+  children,
+}: {
+  readonly appearance: Appearance
+  readonly children: ReactNode
+}) {
+  const theme = useTheme()
+  const value = useMemo<Theme>(
+    () =>
+      appearance === theme.appearance
+        ? theme
+        : { ...theme, appearance, colors: paletteFor(appearance) },
+    [theme, appearance],
+  )
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+}
+
+/**
  * Reads the current theme.
  * @returns The theme from the nearest ThemeProvider.
  */

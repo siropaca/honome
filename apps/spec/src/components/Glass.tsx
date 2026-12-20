@@ -1,4 +1,5 @@
-import { View, type ViewProps } from 'react-native'
+import type { Ref } from 'react'
+import { View, type ViewInstance, type ViewProps } from 'react-native'
 import { useTheme } from '../theme/theme'
 
 /**
@@ -6,11 +7,16 @@ import { useTheme } from '../theme/theme'
  * translucent layer over the paper. The real glass is drawn by iOS and has no tokens
  * (patterns.md "操作の層と紙面の層"); these values only bring the web close to it.
  */
-export function Glass({ style, ...rest }: ViewProps) {
+export function Glass({
+  style,
+  ref,
+  ...rest
+}: ViewProps & { readonly ref?: Ref<ViewInstance> }) {
   const { appearance } = useTheme()
   const light = appearance === 'light'
   return (
     <View
+      ref={ref}
       style={[
         {
           backgroundColor: light

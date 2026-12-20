@@ -11,6 +11,7 @@ import { useMockSettings, useSettingsInUrl } from './settings'
 import {
   StatusBarStyleProvider,
   statusInk,
+  useHomeIndicatorStyleValue,
   useStatusBarStyleValue,
 } from './statusBar'
 
@@ -127,6 +128,7 @@ function DeviceScreen({
 }) {
   const { colors } = useTheme()
   const ink = statusInk(useStatusBarStyleValue(), colors.ink)
+  const homeInk = statusInk(useHomeIndicatorStyleValue(), colors.ink)
   return (
     <ScreenContext.Provider value={layout}>
       <View
@@ -152,7 +154,7 @@ function DeviceScreen({
             <StatusBarStandIn model={model} ink={ink} />
           )
         ) : null}
-        {model && !model.homeButton ? <HomeIndicator ink={ink} /> : null}
+        {model && !model.homeButton ? <HomeIndicator ink={homeInk} /> : null}
       </View>
     </ScreenContext.Provider>
   )

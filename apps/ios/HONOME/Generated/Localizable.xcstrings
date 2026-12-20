@@ -183,7 +183,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ログインした Apple か Google のアカウントを見分けるための番号と、メールアドレスを預かります。ログインと、お問い合わせへのお返事に使います。名前とプロフィールの写真は、保存しません。"
+            "value" : "ログインした Google のアカウントを見分けるための番号と、メールアドレスを預かります。ログインと、お問い合わせへのお返事に使います。名前とプロフィールの写真は、保存しません。"
           }
         }
       }
@@ -469,7 +469,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple か Google のアカウントでログインして使います。ログインしたアカウントごとに、HONOME のアカウントが1つできます。ほかの人のアカウントでは、ログインしないでください。"
+            "value" : "Google のアカウントでログインして使います。ログインしたアカウントごとに、HONOME のアカウントが1つできます。ほかの人のアカウントでは、ログインしないでください。"
           }
         }
       }
@@ -1101,46 +1101,35 @@
         }
       }
     },
-    "welcome.lines.book" : {
+    "welcome.pauseSample" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使うほど、好みに詳しい一冊になります。"
+            "value" : "見本の映像を止める"
           }
         }
       }
     },
-    "welcome.lines.record" : {
+    "welcome.playSample" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "写真を撮って、一品ずつ記録できます。"
+            "value" : "見本の映像を再生する"
           }
         }
       }
     },
-    "welcome.lines.taste" : {
+    "welcome.question" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "好みの順に、種類ごとに並んでいきます。"
-          }
-        }
-      }
-    },
-    "welcome.pageHeading" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ある日のページ"
+            "value" : "最初の一品は、何にしますか？"
           }
         }
       }
@@ -1151,18 +1140,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "深煎りブレンド"
-          }
-        }
-      }
-    },
-    "welcome.sample.morning.part" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "朝"
+            "value" : "ハニートースト"
           }
         }
       }
@@ -1173,7 +1151,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "喫茶 ゆげ"
+            "value" : "家"
           }
         }
       }
@@ -1184,18 +1162,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ピノ・ノワール 2021"
-          }
-        }
-      }
-    },
-    "welcome.sample.night.part" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "夜"
+            "value" : "きのこのスープ"
           }
         }
       }
@@ -1206,7 +1173,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ビストロ ヴァン"
+            "value" : "家"
           }
         }
       }
@@ -1217,18 +1184,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "味玉醤油らーめん"
-          }
-        }
-      }
-    },
-    "welcome.sample.noon.part" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "昼"
+            "value" : "レモンティー"
           }
         }
       }
@@ -1239,7 +1195,18 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "麺屋 ひかり"
+            "value" : "喫茶 こはく"
+          }
+        }
+      }
+    },
+    "welcome.sampleSpoken" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ある日の記録の見本です。朝は家でハニートースト、昼は喫茶店でレモンティー、夜は家で作ったきのこのスープを記録しました。"
           }
         }
       }
@@ -1251,17 +1218,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ほのめ、味の記録帳"
-          }
-        }
-      }
-    },
-    "welcome.why" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "機種を変えても、同じアカウントなら記録が戻ります。"
           }
         }
       }

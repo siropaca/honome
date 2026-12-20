@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
+import { useFocusOnOpen } from '../components/Behind'
 import { GoogleMark } from '../components/Google'
 import { OsAlert } from '../components/OsAlert'
 import { Text } from '../components/Text'
@@ -98,7 +99,7 @@ function Lock({ color }: { readonly color: string }) {
  * Google's account chooser, in the browser sheet iOS opens for signing in: キャンセル and the
  * address at the top, then Google's page listing the accounts on the phone. It is Google's page,
  * drawn here only to show the flow; its words are Google's (osWords), and the mock does not
- * follow its look closely.
+ * follow its look closely. The OS's sheet is modal: focus goes into it as it opens.
  */
 export function GooglePageStandIn({
   accounts,
@@ -109,6 +110,7 @@ export function GooglePageStandIn({
   readonly onChoose?: (account: MockAccount) => void
   readonly onCancel?: () => void
 }) {
+  const sheet = useFocusOnOpen()
   const screen = useScreen()
   const { appearance } = useTheme()
   const g = googlePage[appearance]
@@ -131,8 +133,14 @@ export function GooglePageStandIn({
         }}
       />
       <View
+        ref={sheet}
+        role="dialog"
+        aria-modal
+        aria-label={w.title}
+        tabIndex={-1}
         style={{
           position: 'absolute',
+          outlineWidth: 0,
           top,
           left: (content - width) / 2,
           width,

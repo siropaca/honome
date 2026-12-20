@@ -11,7 +11,7 @@
     "do": [
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: はじめて開くと、ようこそが出る。ある日の見本 (朝・昼・夜の写真に、時刻と品と店の名前を軽く添える) と、何ができるかの 3 行と、「Google で続ける」を置く。Apple のボタンも並べて置き、段 22 までは押しても何も起きない (作り手の判断、2026-12-18)。ボタンは画面の下に留め、文字を大きくしても画面の外に出ない"
+        "text": "iPhone で: はじめて開くと、ようこそが出る。ある日の 3 品の映像を止めずにくり返し、品ごとに時刻と場所と名前を添える。ロゴは上に置き、「Google で続ける」を置く (作り手の判断、2026-12-20)。Apple のボタンも並べて置き、段 22 までは押しても何も起きない (作り手の判断、2026-12-18)。ボタンは画面の下に留め、文字を大きくしても画面の外に出ない"
       },
       {
         "kinds": ["spec", "biz"],
@@ -109,8 +109,18 @@
         "shots": [
           {
             "id": "welcome-default",
-            "path": "/welcome",
-            "caption": "はじめて開いたときのようこそ"
+            "path": "/welcome?t=1800",
+            "caption": "はじめて開いたときのようこそ (朝のトーストと添え書き)"
+          },
+          {
+            "id": "welcome-drink",
+            "path": "/welcome?t=4600",
+            "caption": "昼の喫茶店のレモンティーと添え書き"
+          },
+          {
+            "id": "welcome-question",
+            "path": "/welcome?t=11200",
+            "caption": "器のない卓と「最初の一品は、何にしますか？」"
           },
           {
             "id": "welcome-terms",
@@ -209,6 +219,12 @@
             "tags": ["エラー"]
           },
           {
+            "id": "welcome-nofilm",
+            "path": "/welcome?nofilm=1&t=11200",
+            "caption": "映像が読めないときの、器のない卓と問い",
+            "tags": ["エラー"]
+          },
+          {
             "id": "expired-default",
             "path": "/expired",
             "caption": "ログインが切れた",
@@ -248,10 +264,17 @@
         "shots": [
           {
             "id": "welcome-dark",
-            "path": "/welcome?theme=dark",
-            "caption": "暗い紙面のようこそ",
+            "path": "/welcome?theme=dark&t=7800",
+            "caption": "暗い紙面のようこそ (夜のスープと添え書き)",
             "tags": ["暗い"],
             "theme": "dark"
+          },
+          {
+            "id": "welcome-se",
+            "path": "/welcome?device=se&t=7800",
+            "caption": "SE のようこそ (夜のスープと添え書き)",
+            "tags": ["SE"],
+            "device": "se"
           },
           {
             "id": "welcome-se-ax5",
@@ -282,14 +305,14 @@
           },
           {
             "id": "welcome-duo-open",
-            "path": "/welcome?device=duo-open",
+            "path": "/welcome?device=duo-open&t=1800",
             "caption": "開いた Duo (縦) のようこそ",
             "tags": ["Duo"],
             "device": "duo-open"
           },
           {
             "id": "welcome-duo-book",
-            "path": "/welcome?device=duo-book",
+            "path": "/welcome?device=duo-book&t=1800",
             "caption": "開いた Duo (横) のようこそ",
             "tags": ["Duo"],
             "device": "duo-book"

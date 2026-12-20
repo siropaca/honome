@@ -45,7 +45,7 @@ export function LegalSheet({
   const words = copy.legal[doc]
   const sections = Object.values(words.sections)
   return (
-    <CardSheet closeLabel={words.close} onClose={onClose}>
+    <CardSheet label={words.title} closeLabel={words.close} onClose={onClose}>
       <View style={{ gap: s('space6') }}>
         <View style={{ gap: s('space3') }}>
           <DraftMark />

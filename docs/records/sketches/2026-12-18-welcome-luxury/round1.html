@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこその高級感: スケッチ</title>
+<style>
+  :root { --s: 0.7; }
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: -apple-system, "Hiragino Sans", sans-serif; }
+  .page { padding: 28px 32px 60px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #5C554C; margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 22px; align-items: center; flex-wrap: wrap; }
+  .toolbar button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid #B9B0A2; background: #F3EEE6; color: #16130F; cursor: pointer; }
+  .toolbar button.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 36px; }
+  .col { width: calc(393px * var(--s)); }
+  .col h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+  .col ul { margin: 12px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #3A342C; }
+  .both { font-size: 13px; color: #3A342C; margin: -18px 0 30px; }
+  .frame { width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  .frame > * { transform: scale(var(--s)); transform-origin: top left; }
+  .wide { width: calc(951px * var(--s)); }
+
+  /* ---- device ---- */
+  .phone, .duo { --paper: #F3EEE6; --ink: #16130F; --ink2: #6B645B; --ink3: #A8A196; --rule: #D6CEC0; --gold: #8F7832;
+    position: relative; background: var(--paper); color: var(--ink); overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  body[data-theme="dark"] .phone, body[data-theme="dark"] .duo { --paper: #16130F; --ink: #F2EDE4; --ink2: #A39B8F; --ink3: #5E584F; --rule: #3A342C; --gold: #B8995F; }
+  .phone { width: 393px; height: 852px; border-radius: 55px; }
+  .duo { width: 951px; height: 669px; border-radius: 28px; flex-direction: row; }
+  .shot { width: 393px; height: 852px; border-radius: 55px; overflow: hidden; box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631; }
+  .shot img { width: 100%; display: block; }
+  .shot img[hidden] { display: none; }
+  .status { height: 54px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; position: relative; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars b { display: block; width: 17px; height: 11px; background: linear-gradient(to right, var(--ink) 0 3px, transparent 3px 4.5px, var(--ink) 4.5px 7.5px, transparent 7.5px 9px, var(--ink) 9px 12px, transparent 12px 13.5px, var(--ink) 13.5px); clip-path: polygon(0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%, 0 100%); }
+  .home { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); }
+
+  /* ---- shared parts ---- */
+  .lockup { display: block; margin: 0 auto; }
+  .lockup.dark { display: none; }
+  body[data-theme="dark"] .lockup.light { display: none; }
+  body[data-theme="dark"] .lockup.dark { display: block; }
+  .tag { text-align: center; font-size: 12px; letter-spacing: 0.42em; padding-left: 0.42em; color: var(--ink2); margin-top: 10px; }
+  .lines p { margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 16.5px; line-height: 1.9; letter-spacing: 0.02em; }
+  .foot { flex: none; padding: 0 20px 34px; }
+  .reason { font-size: 13px; color: var(--ink2); margin: 0 0 12px; }
+  .btn { height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 500; letter-spacing: 0.01em; box-sizing: border-box; }
+  .btn + .btn { margin-top: 10px; }
+  .btn.g { background: #FFFFFF; color: #1F1F1F; border: 1px solid #747775; }
+  .btn.a { background: #FFFFFF; color: #000; border: 1px solid #000; }
+  body[data-theme="dark"] .btn.a { border-color: #FFFFFF; }
+  .btn.a .logo { font-size: 20px; margin-top: -3px; }
+  .consent { font-size: 13px; line-height: 1.62; color: var(--ink2); margin: 14px 0 0; }
+  .consent u { color: var(--gold); text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .print { position: relative; overflow: hidden; background: var(--rule); }
+  .print img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .print img.enter { animation: place .7s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes place { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  .t, .p { font-size: 12px; color: var(--ink2); }
+  .n { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 15px; line-height: 1.45; color: var(--ink); }
+
+  /* ---- a. 口絵と目録 ---- */
+  .A .body { flex: 1; display: flex; flex-direction: column; padding: 22px 20px 0; }
+  .A .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 26px; padding: 22px 0 18px; }
+  .A .plate { display: flex; gap: 18px; align-items: stretch; }
+  .A .plate .print { width: 186px; height: 248px; flex: none; }
+  .catalog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+  .catalog li { cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 2px 0; transition: opacity .4s; }
+  .catalog li:not(.on) { opacity: .42; }
+  .A .lines { padding: 0 2px; }
+
+  /* ---- b. 三枚をひとつの作品に ---- */
+  .B .body { flex: 1; display: flex; flex-direction: column; padding: 30px 20px 0; }
+  .B .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 30px; padding-bottom: 18px; }
+  .B .three { display: flex; gap: 10px; }
+  .B .three .print { width: 111px; height: 111px; }
+  .B .table { display: grid; grid-template-columns: 40px max-content 1fr; column-gap: 16px; row-gap: 9px; align-items: baseline; margin-top: 16px; }
+  
+
+  /* ---- a on the open Duo ---- */
+  .duo .pg { width: 50%; position: relative; display: flex; flex-direction: column; }
+  .duo .pg + .pg { box-shadow: inset 1px 0 0 var(--rule); }
+  .duo .status { padding: 0 28px; height: 44px; font-size: 15px; }
+  .duo .left .art { flex: 1; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 0 28px 44px; }
+  .duo .left .print { width: 270px; height: 360px; flex: none; }
+  .duo .left .catalog { height: 360px; }
+  .duo .right .body { flex: 1; display: flex; flex-direction: column; padding: 34px 44px 0; }
+  .duo .right .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .duo .right .foot { padding: 0 44px 30px; }
+</style>
+</head>
+<body data-theme="light">
+<div class="page">
+  <h1>ようこその高級感 (使い捨てのスケッチ)</h1>
+  <p class="lead">今と、2 つの方向。a の写真の横の品は押せます。</p>
+  <div class="toolbar">
+    <button type="button" data-theme-btn="light" class="on">明るい紙面</button>
+    <button type="button" data-theme-btn="dark">暗い紙面</button>
+    <button type="button" id="replay">動きをもう一度</button>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <h2>今</h2>
+      <div class="frame" style="--w:393px; --h:852px"><div class="shot"><img class="now light" src="now-default.jpg" alt="今のようこそ (明るい紙面)"><img class="now dark" src="now-dark.jpg" alt="今のようこそ (暗い紙面)" hidden></div></div>
+    </div>
+
+    <div class="col">
+      <h2>a. 口絵と目録</h2>
+      <div class="frame" style="--w:393px; --h:852px">
+        <div class="phone A">
+          <div class="status"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+          <div class="body">
+            <div class="title">
+              <img class="lockup light" src="../../../design/logo/lockup-vertical-gold.svg" width="128" alt="HONOME">
+              <img class="lockup dark" src="../../../design/logo/lockup-vertical-gold-dark.svg" width="128" alt="HONOME">
+              <div class="tag">味の記録帳</div>
+            </div>
+            <div class="mid">
+              <div class="plate" data-shape="portrait">
+                <div class="print"></div>
+                <ol class="catalog"></ol>
+              </div>
+              <div class="lines"></div>
+            </div>
+          </div>
+          <div class="foot"></div>
+          <div class="home"></div>
+        </div>
+      </div>
+      <ul>
+        <li>写真は 1 枚を大きく</li>
+        <li>3 品は、写真の横の目録で見せる</li>
+      </ul>
+    </div>
+
+    <div class="col">
+      <h2>b. 三枚をひとつの作品に</h2>
+      <div class="frame" style="--w:393px; --h:852px">
+        <div class="phone B">
+          <div class="status"><span>9:41</span><span class="island"></span><span class="bars"><b></b><i></i></span></div>
+          <div class="body">
+            <div class="title">
+              <img class="lockup light" src="../../../design/logo/lockup-vertical-gold.svg" width="128" alt="HONOME">
+              <img class="lockup dark" src="../../../design/logo/lockup-vertical-gold-dark.svg" width="128" alt="HONOME">
+              <div class="tag">味の記録帳</div>
+            </div>
+            <div class="mid">
+              <div>
+                <div class="three"></div>
+                <div class="table"></div>
+              </div>
+              <div class="lines"></div>
+            </div>
+          </div>
+          <div class="foot"></div>
+          <div class="home"></div>
+        </div>
+      </div>
+      <ul>
+        <li>3 枚のまま、見出しと写真ごとの字をやめる</li>
+        <li>写真は撮り方をそろえたものに選び直す (この絵は今の写真のまま)</li>
+      </ul>
+    </div>
+  </div>
+  <p class="both">a と b の両方: ボタンを白に、「ある日のページ」と罫を外す、朝を家の記録に、文は明朝で 3 行</p>
+
+  <div class="row">
+    <div class="wide">
+      <h2 style="font-size:16px; font-weight:600; margin:0 0 10px">a を開いた Duo の横で (左に写真、右にロゴとボタン)</h2>
+      <div class="frame" style="--w:951px; --h:669px">
+        <div class="duo A">
+          <div class="pg left">
+            <div class="status"><span>9:41</span></div>
+            <div class="art">
+              <div class="print"></div>
+              <ol class="catalog"></ol>
+            </div>
+          </div>
+          <div class="pg right">
+            <div class="status"><span></span><span class="bars"><b></b><i></i></span></div>
+            <div class="body">
+              <div class="title">
+                <img class="lockup light" src="../../../design/logo/lockup-vertical-gold.svg" width="150" alt="HONOME">
+                <img class="lockup dark" src="../../../design/logo/lockup-vertical-gold-dark.svg" width="150" alt="HONOME">
+                <div class="tag">味の記録帳</div>
+              </div>
+              <div class="mid"><div class="lines"></div></div>
+            </div>
+            <div class="foot"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const day = [
+    { time: '9:10', name: '深煎りブレンド', place: '家', photo: '1442512595331-e89e73853f31' },
+    { time: '12:40', name: '味玉醤油らーめん', place: '麺屋 ひかり', photo: '1614563637806-1d0e645e0940' },
+    { time: '19:30', name: 'ピノ・ノワール 2021', place: 'ビストロ ヴァン', photo: '1610458034932-dc165f29499e' },
+  ]
+  const lines = ['写真を撮って、一品ずつ記録できます。', '好みの順に、種類ごとに並んでいきます。', '使うほど、好みに詳しい一冊になります。']
+  const unsplash = (id, w, h) => `https://images.unsplash.com/photo-${id}?w=${w * 2}&h=${h * 2}&fit=crop&crop=entropy&q=72&auto=format`
+  const google = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.570-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.090-10.36 7.090-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>'
+  const foot = `
+    <p class="reason">機種を変えても、同じアカウントなら記録が戻ります。</p>
+    <div class="btn g">${google}<span>Google で続ける</span></div>
+    <div class="btn a"><span class="logo"></span><span>Appleで続ける</span></div>
+    <p class="consent">続けると、<u>利用規約</u>と<u>プライバシーポリシー</u>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>`
+
+  for (const el of document.querySelectorAll('.foot')) el.innerHTML = foot
+  for (const el of document.querySelectorAll('.lines')) el.innerHTML = lines.map((l) => `<p>${l}</p>`).join('')
+
+  // a: one print and the catalog of the day beside it.
+  for (const root of document.querySelectorAll('.A')) {
+    const print = root.querySelector('.print')
+    const list = root.querySelector('.catalog')
+    const w = print.offsetWidth
+    const h = print.offsetHeight
+    list.innerHTML = day.map((d, i) => `<li data-i="${i}"><span class="t">${d.time}</span><span class="n">${d.name}</span><span class="p">${d.place}</span></li>`).join('')
+    const show = (i) => {
+      list.querySelectorAll('li').forEach((li) => li.classList.toggle('on', Number(li.dataset.i) === i))
+      const img = new Image()
+      img.src = unsplash(day[i].photo, w, h)
+      img.alt = day[i].name
+      img.className = 'enter'
+      print.appendChild(img)
+      img.addEventListener('animationend', () => {
+        for (const old of [...print.querySelectorAll('img')]) if (old !== img) old.remove()
+      })
+    }
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('li')
+      if (li) show(Number(li.dataset.i))
+    })
+    root.replay = () => show(0)
+    show(0)
+  }
+
+  // b: three prints, then the day as three lines.
+  for (const root of document.querySelectorAll('.B')) {
+    root.querySelector('.three').innerHTML = day.map((d) => `<div class="print"><img src="${unsplash(d.photo, 111, 111)}" alt="${d.name}"></div>`).join('')
+    root.querySelector('.table').innerHTML = day.map((d) => `<span class="t">${d.time}</span><span class="n">${d.name}</span><span class="p">${d.place}</span>`).join('')
+  }
+
+  for (const b of document.querySelectorAll('[data-theme-btn]')) {
+    b.addEventListener('click', () => {
+      const t = b.dataset.themeBtn
+      document.body.dataset.theme = t
+      document.querySelectorAll('[data-theme-btn]').forEach((x) => x.classList.toggle('on', x === b))
+      document.querySelector('img.now.light').hidden = t !== 'light'
+      document.querySelector('img.now.dark').hidden = t !== 'dark'
+    })
+  }
+  document.getElementById('replay').addEventListener('click', () => {
+    for (const root of document.querySelectorAll('.A')) root.replay()
+  })
+
+  if (new URLSearchParams(location.search).get('theme') === 'dark') document.querySelector('[data-theme-btn="dark"]').click()
+
+  // Fit three phones in a row on narrow panes.
+  const fit = () => {
+    const room = document.querySelector('.page').clientWidth
+    const s = Math.max(0.42, Math.min(0.8, (room - 56 - 70) / (393 * 3)))
+    document.documentElement.style.setProperty('--s', s.toFixed(3))
+  }
+  addEventListener('resize', fit)
+  fit()
+</script>
+</body>
+</html>

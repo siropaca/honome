@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ようこそ: アプリが語る休日 (demo)</title>
+<!-- Cormorant Garamond: the repo's copy first (file:// and serve-url); Google Fonts when served from docs/ only -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap">
+<style>
+  @font-face { font-family: "HN Cormorant"; font-weight: 500; src: url("../../../../../apps/ios/Packages/HONOMEKit/Sources/HONOMEDesign/Generated/Fonts/CormorantGaramond_500Medium.ttf"); }
+  @font-face { font-family: "HN Cormorant"; font-weight: 600; src: url("../../../../../apps/ios/Packages/HONOMEKit/Sources/HONOMEDesign/Generated/Fonts/CormorantGaramond_600SemiBold.ttf"); }
+
+  :root { --mincho: "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", serif; --sans: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; --latin: "HN Cormorant", "Cormorant Garamond", Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E4DED3; color: #16130F; font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body.dark { background: #0D0C0A; color: #F2EDE4; }
+  .wrap { display: flex; gap: 36px; padding: 28px 32px 48px; align-items: flex-start; flex-wrap: wrap; }
+  body.bare .wrap { padding: 0; }
+  body.bare .panel { display: none; }
+
+  /* ---------- reviewer panel (outside the phone) ---------- */
+  .panel { width: 300px; font-size: 13px; line-height: 1.6; }
+  .panel h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .panel p { margin: 0 0 12px; color: #5C554C; }
+  body.dark .panel p { color: #A39B8F; }
+  .panel .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .panel a, .panel button { font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid #B9B0A2; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+  .panel a.on { background: #16130F; color: #F3EEE6; border-color: #16130F; }
+  body.dark .panel a.on { background: #F2EDE4; color: #16130F; border-color: #F2EDE4; }
+  .panel input[type=range] { width: 100%; }
+  .panel .tc { font-variant-numeric: tabular-nums; color: #8A8276; }
+
+  /* ---------- device ---------- */
+  .phone { --paper: #F3EEE6; --surface: #EAE4D9; --ink: #16130F; --ink2: #6B645B; --ink3: #A8A196; --rule: #D6CEC0; --gold: #8F7832; --shu: #A23F2E;
+    --veil: rgba(243, 238, 230, .82); --glass: rgba(251, 249, 245, .86); --glassLine: rgba(22, 19, 15, .08); --cardBg: #0E0C0A;
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: var(--paper); color: var(--ink);
+    box-shadow: 0 0 0 10px #1B1916, 0 0 0 11px #3A3631, 0 30px 60px rgba(0,0,0,.18); flex: none; }
+  body.bare .phone { box-shadow: none; border-radius: 0; }
+  body.dark .phone { --paper: #16130F; --surface: #221E19; --ink: #F2EDE4; --ink2: #A39B8F; --ink3: #5E584F; --rule: #3A342C; --gold: #B8995F; --shu: #D6694F;
+    --veil: rgba(22, 19, 15, .84); --glass: rgba(44, 39, 33, .88); --glassLine: rgba(242, 237, 228, .07); --cardBg: #0A0908; }
+  .grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply; z-index: 30;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .40  0 0 0 0 .33  0 0 0 .10 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"); }
+  body.dark .grain { mix-blend-mode: screen; opacity: .35; }
+
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20; }
+  .island { position: absolute; left: 50%; top: 11px; width: 125px; height: 37px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .bars { display: flex; gap: 6px; align-items: center; }
+  .bars i { display: block; width: 25px; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; position: relative; opacity: .9; }
+  .bars i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: var(--ink); border-radius: 1.5px; }
+  .bars svg { color: var(--ink); display: block; }
+  .home { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 20; }
+
+  /* ---------- title ---------- */
+  .lockup { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 12; will-change: transform; }
+  .lockup img { display: block; width: 198px; height: auto; }
+  .lockup .dk { display: none; }
+  body.dark .lockup .lt { display: none; }
+  body.dark .lockup .dk { display: block; }
+  .tagline { position: absolute; top: 99px; left: 0; right: 0; text-align: center; font-size: 11.5px; letter-spacing: .42em; padding-left: .42em; color: var(--ink2); z-index: 12; }
+  .pause { position: absolute; top: 67px; right: 18px; width: 30px; height: 30px; border-radius: 15px; border: 1px solid var(--rule); background: transparent; color: var(--ink2); display: grid; place-items: center; cursor: pointer; z-index: 12; padding: 0; }
+  .pause svg { width: 12px; height: 12px; }
+
+  /* ---------- stage ---------- */
+  .stage { position: absolute; left: 0; top: 128px; width: 393px; height: 454px; overflow: hidden; z-index: 5; }
+  .day { position: absolute; inset: 0; z-index: 1; }
+  .dhead { position: absolute; left: 20px; top: 2px; display: flex; align-items: baseline; gap: 9px; }
+  .dhead .d { font-family: var(--mincho); font-size: 22px; font-weight: 300; letter-spacing: .02em; }
+  .dhead .w { font-size: 12.5px; color: var(--ink2); }
+  .drule { position: absolute; left: 20px; right: 20px; top: 46px; height: 1px; background: var(--rule); }
+  .clock { position: absolute; right: 20px; top: -2px; height: 40px; width: 110px; overflow: hidden; z-index: 6; }
+  .clock span { position: absolute; right: 0; top: 0; font-family: var(--latin); font-weight: 500; font-size: 30px; line-height: 40px; font-variant-numeric: lining-nums; color: var(--ink); white-space: nowrap; }
+  .meal { position: absolute; left: 0; right: 0; height: 62px; }
+  .meal .tm { position: absolute; left: 20px; top: 0; font-family: var(--latin); font-weight: 500; font-size: 21px; line-height: 24px; font-variant-numeric: lining-nums; }
+  .meal .shop { position: absolute; left: 72px; top: 3px; font-family: var(--mincho); font-weight: 600; font-size: 15px; line-height: 20px; white-space: nowrap; }
+  .meal .names { position: absolute; left: 72px; top: 27px; font-size: 11.5px; line-height: 16px; color: var(--ink2); white-space: nowrap; }
+  .veil { position: absolute; left: 0; right: 0; top: 0; height: 380px; background: var(--veil); z-index: 3; opacity: 0; }
+
+  .card { position: absolute; left: 80.5px; top: 50px; width: 232px; height: 328px; border-radius: 16px; background: var(--cardBg); z-index: 4; opacity: 0; box-shadow: 0 18px 40px rgba(0,0,0,.18), 0 0 0 1px rgba(255,255,255,.04); }
+  .cap { position: absolute; top: 62px; left: 196.5px; transform: translateX(-50%); opacity: 0; padding: 5px 12px; border-radius: 999px; background: rgba(20,18,15,.42); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; z-index: 7; }
+  .card .place { position: absolute; left: 14px; right: 14px; bottom: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; }
+  .card .place .n { font-family: var(--mincho); font-weight: 600; font-size: 14px; color: #F2EDE4; }
+  .card .place .c { font-size: 11.5px; color: #B8995F; }
+  .corners { position: absolute; z-index: 6; pointer-events: none; opacity: 0; }
+  .corners i { position: absolute; width: 16px; height: 16px; border: 0 solid rgba(255,255,255,.92); }
+  .pr { position: absolute; overflow: hidden; z-index: 2; opacity: 0; background: var(--surface); will-change: left, top, width, height; }
+  .pr img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: 50% 50%; }
+
+  /* band (いまの食事の帯, without the ＋: the demo cannot be pressed) */
+  .band { position: absolute; left: 16px; right: 16px; top: 384px; height: 52px; border-radius: 26px; background: var(--glass); box-shadow: 0 0 0 1px var(--glassLine), 0 8px 22px rgba(0,0,0,.07); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 7; opacity: 0; }
+  .band .lay { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 8px; }
+  .band .bp { width: 36px; height: 36px; border-radius: 3px; overflow: hidden; flex: none; background: var(--surface); }
+  .band .bp img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .band .st { width: 38px; height: 38px; flex: none; position: relative; margin-left: -2px; }
+  .band .st svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .band .tx { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin-left: 2px; }
+  .band .t1 { font-family: var(--mincho); font-weight: 600; font-size: 15px; line-height: 20px; white-space: nowrap; }
+  .band .t1 small { font-family: var(--sans); font-weight: 400; font-size: 12px; color: var(--ink2); margin-left: 6px; }
+  .band .t0 { font-size: 10.5px; line-height: 14px; color: var(--shu); font-weight: 600; letter-spacing: .02em; }
+
+  /* kind page (ラーメン、自分の順位) */
+  .kind { position: absolute; left: 0; top: 0; width: 393px; height: 380px; z-index: 6; opacity: 0; pointer-events: none; background: var(--paper); }
+  .kind .kt { position: absolute; left: 20px; top: 2px; font-family: var(--mincho); font-size: 22px; font-weight: 300; }
+  .qcard { position: absolute; left: 20px; right: 20px; top: 46px; height: 100px; border-radius: 10px; background: var(--surface); padding: 12px; }
+  .qcard .q { display: flex; gap: 10px; align-items: center; }
+  .qcard .q .th { width: 34px; height: 34px; border-radius: 2px; overflow: hidden; flex: none; }
+  .qcard .q .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .qcard .q p { margin: 0; font-family: var(--mincho); font-weight: 600; font-size: 14px; line-height: 1.4; }
+  .qcard .fs { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: space-between; }
+  .fsb { position: relative; padding: 5px 9px 4px; border: 1.5px solid var(--ink); font-family: var(--mincho); font-weight: 600; font-size: 12.5px; line-height: 16px; color: var(--ink); background: transparent; }
+  .fsb::after { content: ""; position: absolute; inset: 1.5px; border: .6px solid var(--ink); }
+  .fsb .ink { position: absolute; inset: 0; background: var(--ink); opacity: 0; }
+  .fsb span { position: relative; z-index: 1; }
+  .fsb.done::after { border-color: var(--paper); }
+  .ksec { position: absolute; left: 20px; right: 20px; top: 160px; }
+  .ksec .lb { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 7px; border-bottom: 1px solid var(--ink); font-size: 12.5px; }
+  .ksec .lb b { font-weight: 600; }
+  .ksec .lb span { color: var(--gold); font-weight: 600; }
+  .ksec .tier { margin-top: 12px; font-family: var(--mincho); font-size: 15px; }
+  .ksec .tier small { font-family: var(--sans); font-size: 11px; color: var(--ink2); margin-left: 6px; }
+  .rk { position: absolute; left: 0; right: 0; height: 52px; }
+  .rk .num { position: absolute; left: 0; top: 4px; width: 38px; height: 34px; }
+  .rk .num .v { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 1px; }
+  .rk .num .v b { font-family: var(--latin); font-weight: 600; font-size: 28px; line-height: 34px; font-variant-numeric: lining-nums; }
+  .rk .num .v i { font-style: normal; font-family: var(--mincho); font-size: 9.5px; }
+  .rk .num .v.gold { color: var(--gold); }
+  .rk .num .v.dash { color: var(--ink2); opacity: .5; }
+  .rk .num .v.dash b { display: inline-block; width: 9px; height: 1.3px; background: currentColor; margin: 0 3px 0 2px; position: relative; top: -9px; }
+  .rk .th { position: absolute; left: 44px; top: 4px; width: 40px; height: 40px; overflow: hidden; border-radius: 2px; }
+  .rk .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rk .slip { position: absolute; left: 44px; top: 4px; width: 40px; height: 40px; border: 1px solid var(--ink); display: grid; place-items: center; }
+  .rk .slip svg { width: 24px; height: 24px; }
+  .rk .nm { position: absolute; left: 96px; top: 5px; font-family: var(--mincho); font-weight: 600; font-size: 14.5px; line-height: 20px; white-space: nowrap; }
+  .rk .sb { position: absolute; left: 96px; top: 26px; font-size: 11px; color: var(--ink2); white-space: nowrap; }
+
+  .sheet { position: absolute; left: 0; right: 0; top: 0; height: 290px; background: var(--paper); border-radius: 18px 18px 0 0; z-index: 9; box-shadow: 0 -10px 30px rgba(0,0,0,.10), 0 0 0 1px var(--glassLine); opacity: 0; }
+  .sheet .qq { position: absolute; top: 26px; left: 0; right: 0; text-align: center; font-family: var(--mincho); font-weight: 600; font-size: 16px; }
+  .sheet .two { position: absolute; top: 68px; left: 0; right: 0; display: flex; justify-content: center; gap: 16px; }
+  .sheet .opt { width: 128px; text-align: center; position: relative; }
+  .sheet .opt .ph { width: 128px; height: 128px; overflow: hidden; border-radius: 2px; position: relative; }
+  .sheet .opt .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sheet .opt .ring { position: absolute; left: -4px; top: -4px; width: 136px; height: 136px; border: 2px solid var(--ink); border-radius: 4px; opacity: 0; }
+  .sheet .opt p { margin: 8px 0 0; font-family: var(--mincho); font-weight: 600; font-size: 13px; }
+  .sheet .opt small { display: block; font-size: 10.5px; color: var(--ink2); margin-top: 2px; }
+  .sheet .skip { position: absolute; top: 250px; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--ink2); }
+
+  /* ---------- caption and foot ---------- */
+  .caption { position: absolute; left: 0; right: 0; top: 586px; height: 24px; z-index: 6; }
+  .caption p { position: absolute; left: 0; right: 0; top: 0; margin: 0; text-align: center; font-family: var(--mincho); font-weight: 400; font-size: 15px; line-height: 24px; letter-spacing: .03em; opacity: 0; }
+  .foot { position: absolute; left: 0; right: 0; top: 620px; bottom: 0; padding: 0 20px; z-index: 8; }
+  .note { font-size: 12.5px; line-height: 18px; color: var(--ink2); height: 18px; white-space: nowrap; }
+  .note.alert { color: var(--ink); }
+  .btn { height: 46px; border-radius: 23px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 16px; font-weight: 500; letter-spacing: .01em; cursor: pointer; user-select: none; }
+  .btn.g { margin-top: 12px; background: #FFFFFF; color: #1F1F1F; box-shadow: inset 0 0 0 1px #747775; font-family: "Roboto", var(--sans); }
+  .btn.a { margin-top: 10px; background: #FFFFFF; color: #000; box-shadow: inset 0 0 0 1px #000; }
+  body.dark .btn.g { background: #131314; color: #E3E3E3; box-shadow: inset 0 0 0 1px #8E918F; }
+  body.dark .btn.a { background: #FFFFFF; color: #000; box-shadow: none; }
+  .btn svg { flex: none; }
+  .btn.busy { opacity: .55; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(0,0,0,.15); border-top-color: currentColor; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .consent { font-size: 12px; line-height: 1.6; color: var(--ink2); margin: 12px 0 0; }
+  .consent u { color: var(--gold); text-decoration-color: var(--gold); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone" id="phone">
+    <div class="status"><span>9:41</span><span class="island"></span><span class="bars"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg><svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor" aria-hidden="true"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.2-1.3C13.3 1.5 10.8.4 8 .4S2.7 1.5.8 3.3L2 4.6c1.6-1.5 3.7-2.4 6-2.4Z"/><path d="M8 5.6c1.4 0 2.6.5 3.6 1.4l1.2-1.3C11.5 4.5 9.8 3.8 8 3.8s-3.5.7-4.8 1.9L4.4 7c1-.9 2.2-1.4 3.6-1.4Z"/><path d="M8 9c.6 0 1.1.2 1.5.6L8 11.2 6.5 9.6C6.9 9.2 7.4 9 8 9Z"/></svg><i></i></span></div>
+
+    <div class="lockup" id="lockup" aria-label="ほのめ、味の記録帳" role="heading" aria-level="1">
+      <img class="lt" src="../../../../design/logo/lockup-horizontal-gold.svg" alt="">
+      <img class="dk" src="../../../../design/logo/lockup-horizontal-gold-dark.svg" alt="">
+    </div>
+    <div class="tagline" id="tagline" aria-hidden="true">味の記録帳</div>
+    <button class="pause" id="pause" type="button" aria-label="動きを止める"></button>
+
+    <p class="sr" id="stageText">見本として、ある休日の一日が動きます。朝9時10分の「ベーカリー こむぎ」から夜8時10分の「焼き鳥 とり吉」まで、5軒で7品を記録し、しるし「のれんをくぐる癖」を獲得します。ラーメンの順位では、味玉醤油らーめんが1位になります。</p>
+    <div class="stage" id="stage" aria-hidden="true">
+      <div class="day" id="day">
+        <div class="dhead" id="dhead"><span class="d" id="dd"></span><span class="w" id="dw"></span></div>
+        <div class="drule" id="drule"></div>
+      </div>
+      <div class="clock" id="clock"><span id="ck0"></span><span id="ck1"></span></div>
+      <div class="veil" id="veil"></div>
+      <div class="card" id="card"><div class="place"><span class="n" id="cardShop"></span><span class="c">場所を変更</span></div></div>
+      <div class="cap" id="cap"></div>
+      <div class="corners" id="corners"><i style="left:0;top:0;border-left-width:1.5px;border-top-width:1.5px"></i><i style="right:0;top:0;border-right-width:1.5px;border-top-width:1.5px"></i><i style="left:0;bottom:0;border-left-width:1.5px;border-bottom-width:1.5px"></i><i style="right:0;bottom:0;border-right-width:1.5px;border-bottom-width:1.5px"></i></div>
+      <div class="kind" id="kind">
+        <div class="kt">ラーメン</div>
+        <div class="qcard" id="qcard">
+          <div class="q"><div class="th"><img id="qimg" alt=""></div><p>味玉醤油らーめんは、いかがでしたか？</p></div>
+          <div class="fs"><div class="fsb" id="fsLove"><i class="ink"></i><span>大好き</span></div><div class="fsb"><span>好き</span></div><div class="fsb"><span>ふつう</span></div><div class="fsb"><span>合わなかった</span></div></div>
+        </div>
+        <div class="ksec" id="ksec">
+          <div class="lb"><b>自分の順位</b><span>比べる</span></div>
+          <div class="tier">大好き<small id="tierN">2品</small></div>
+          <div id="rks"></div>
+        </div>
+      </div>
+      <div class="band" id="band"><div class="lay" id="bandA"></div><div class="lay" id="bandB"></div></div>
+      <div class="sheet" id="sheet">
+        <div class="qq">どちらのほうが好きですか？</div>
+        <div class="two">
+          <div class="opt" id="optA"><div class="ring" id="ringA"></div><div class="ph"><img id="cmpA" alt=""></div><p>味玉醤油らーめん</p><small>麺屋 ひかり</small></div>
+          <div class="opt"><div class="ph"><img id="cmpB" alt=""></div><p>中華そば</p><small>中華そば みなと</small></div>
+        </div>
+        <div class="skip">比べられない</div>
+      </div>
+    </div>
+
+    <div class="caption" id="caption">
+      <p id="c1">写真を撮って、一品ずつ記録できます。</p>
+      <p id="c2">好みの順に、種類ごとに並んでいきます。</p>
+      <p id="c3">使うほど、好みに詳しい一冊になります。</p>
+    </div>
+
+    <div class="foot" id="foot">
+      <div class="note" id="note">機種を変えても、同じアカウントなら記録が戻ります。</div>
+      <div class="btn g" id="btnG" role="button" tabindex="0">
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" id="gIcon"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>Google で続ける</span>
+      </div>
+      <div class="btn a" id="btnA" role="button" tabindex="0">
+        <svg width="17" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
+        <span>Appleで続ける</span>
+      </div>
+      <p class="consent">続けると、<u>利用規約</u>と<u>プライバシーポリシー</u>に同意したことになります。写真は AI に送って、種類を判定します。設定で止められます。</p>
+    </div>
+
+    <div class="home"></div>
+    <div class="grain"></div>
+  </div>
+
+  <div class="panel" id="panel">
+    <h1>ようこそ: アプリが語る休日</h1>
+    <p>開くと、ある休日の 5 軒 7 品が、HONOME の画面の作法で記録されていき、30 秒ほどで止まります。Google のボタンを押すと、ログインしている間の姿になります。</p>
+    <div class="row" id="themeRow"></div>
+    <div class="row" id="motionRow"></div>
+    <div class="row" id="stateRow"></div>
+    <div class="row"><button type="button" id="replay">最初から</button></div>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="時間">
+    <div class="tc" id="tc"></div>
+    <p style="margin-top:12px">URL に <code>?t=12000</code> を付けると、その時点で止まります。<code>?theme=dark</code>、<code>?motion=reduce</code>、<code>?state=signing-in</code> (cancelled, failed, offline, signed-out)、<code>?bare=1</code> (電話だけ)。</p>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================================================================
+   ようこそ「アプリが語る休日」: every frame is a pure function of t
+   (milliseconds), so ?t= freezes any moment and reduced motion is
+   the same timeline with movement taken out.
+   ================================================================ */
+const Q = new URLSearchParams(location.search);
+const DARK = Q.get('theme') === 'dark';
+const RM = Q.get('motion') === 'reduce' || (Q.get('motion') !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const STATE = Q.get('state') || 'default';
+if (DARK) document.body.classList.add('dark');
+if (Q.get('bare')) document.body.classList.add('bare');
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------- easing and helpers ---------- */
+/**
+ * Clamps a number between two bounds.
+ * @param {number} v - Value.
+ * @param {number} a - Lower bound.
+ * @param {number} b - Upper bound.
+ * @returns {number} The clamped value.
+ */
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+/**
+ * Progress of t between a and b, 0..1.
+ * @param {number} t - Time.
+ * @param {number} a - Start.
+ * @param {number} b - End.
+ * @returns {number} 0 before a, 1 after b.
+ */
+function prog(t, a, b) { return b <= a ? (t >= b ? 1 : 0) : clamp((t - a) / (b - a), 0, 1); }
+/**
+ * Linear interpolation.
+ * @param {number} a - From.
+ * @param {number} b - To.
+ * @param {number} p - Progress.
+ * @returns {number} The value at p.
+ */
+function lerp(a, b, p) { return a + (b - a) * p; }
+/** @param {number} p @returns {number} ease-out cubic */
+function eOut(p) { return 1 - Math.pow(1 - p, 3); }
+/** @param {number} p @returns {number} ease-in-out cubic */
+function eInOut(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+/** @param {number} p @returns {number} ease-in quad (a stamp falling) */
+function eIn(p) { return p * p; }
+/**
+ * Movement under reduced motion: jumps at the midpoint and dips the opacity instead of sliding.
+ * @param {number} a - From.
+ * @param {number} b - To.
+ * @param {number} p - Eased progress.
+ * @returns {{v:number,o:number}} Position and an opacity factor.
+ */
+function mv(a, b, p) {
+  if (!RM) return { v: lerp(a, b, p), o: 1 };
+  if (p <= 0) return { v: a, o: 1 };
+  if (p >= 1) return { v: b, o: 1 };
+  return { v: p < .5 ? a : b, o: Math.abs(1 - 2 * p) };
+}
+
+/* ---------- the sample holiday ---------- */
+const now = new Date();
+const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 1) % 7));
+const daysAgo = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 864e5);
+const md = `${day.getMonth() + 1}月${day.getDate()}日`;
+const stampDate = `${String(day.getFullYear()).slice(2)}.${day.getMonth() + 1}.${day.getDate()}`;
+const shortDate = `${day.getMonth() + 1}/${day.getDate()}`;
+$('dd').textContent = daysAgo === 0 ? '今日' : daysAgo === 1 ? '昨日' : md;
+$('dw').textContent = daysAgo <= 1 ? `${md} 土曜日` : '土曜日';
+
+/**
+ * An Unsplash photo URL (placeholder photos, as in the mock).
+ * @param {string} id - Unsplash photo id.
+ * @param {string} [extra] - Extra crop parameters.
+ * @returns {string} URL.
+ */
+function U(id, extra = '') { return `https://images.unsplash.com/photo-${id}?w=480&h=612&fit=crop${extra}&q=72&auto=format`; }
+const PH = {
+  bread: U('1767065888377-e5ffb4e39645'),
+  latte: U('1760163178873-7644a924519e'),
+  ramen: U('1614563637806-1d0e645e0940'),
+  wagashi: U('1783192485699-618ba677e671', '&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=2.2'),
+  tea: U('1606377695906-236fdfcef767'),
+  wine: U('1610458034932-dc165f29499e'),
+  yakitori: U('1775379995350-43098b52d8ed'),
+  ramen2: 'https://images.unsplash.com/photo-1557872943-16a5ac26437e?w=300&h=300&fit=crop&q=72&auto=format',
+};
+
+const meals = [
+  { time: '9:10', shop: 'ベーカリー こむぎ' },
+  { time: '12:40', shop: '麺屋 ひかり' },
+  { time: '15:30', shop: '茶房 こはる' },
+  { time: '18:00', shop: 'ビストロ ヴァン' },
+  { time: '20:10', shop: '焼き鳥 とり吉' },
+];
+const shots = [
+  { meal: 0, ph: 'bread', name: 'カンパーニュ', dur: 3400 },
+  { meal: 0, ph: 'latte', name: 'カフェラテ', add: true, dur: 2300 },
+  { meal: 1, ph: 'ramen', name: '味玉醤油らーめん', dur: 3200 },
+  { meal: 2, ph: 'wagashi', name: '季節の上生菓子', dur: 3200 },
+  { meal: 2, ph: 'tea', name: '煎茶', add: true, dur: 2300 },
+  { meal: 3, ph: 'wine', name: 'ピノ・ノワール', dur: 3100 },
+  { meal: 4, ph: 'yakitori', name: 'ねぎま', dur: 6000, seal: true },
+];
+
+/* ---------- timeline ---------- */
+const PRO = 1800;            // the launch screen's lockup rises to the title
+let cursor = PRO;
+shots.forEach((s, i) => {
+  s.i = i;
+  s.t0 = cursor;
+  s.r0 = s.add ? 80 : 160; s.r1 = s.add ? 460 : 640;    // the preview rises
+  s.sh = s.add ? 620 : 880;                              // shutter: the corners close in
+  s.S = s.add ? 1250 : 1950;                             // 保存: the photo becomes a print
+  s.L = s.S + 560;                                       // the print lands on the page
+  s.stamp = s.L + 60;                                    // the ink date stamp is pressed
+  s.j = shots.filter((o) => o.meal === s.meal && o.i < i).length;
+  cursor += s.dur;
+});
+const SEAL = shots[6].t0 + shots[6].stamp + 900;        // the red stamp, one beat later
+const R0 = cursor;                                       // ranking chapter
+const END = R0 + 7300;
+
+/* ---------- geometry (stage coordinates) ---------- */
+const CARD = { x: 80.5, y: 50, w: 232, h: 288 };        // the photo inside the preview
+const ROW0 = 60, PITCH = 62, P = 52, RIGHT = 373;
+
+/* ---------- build the day page ---------- */
+const mealEls = meals.map((m, k) => {
+  const el = document.createElement('div');
+  el.className = 'meal';
+  el.style.top = `${ROW0 + k * PITCH}px`;
+  el.innerHTML = `<div class="tm">${m.time}</div><div class="shop">${m.shop}</div><div class="names"></div>`;
+  $('day').appendChild(el);
+  return el;
+});
+shots.forEach((s) => {
+  const span = document.createElement('span');
+  span.textContent = (s.j ? ' · ' : '') + s.name;
+  mealEls[s.meal].querySelector('.names').appendChild(span);
+  s.nameEl = span;
+  const pr = document.createElement('div');
+  pr.className = 'pr';
+  pr.innerHTML = `<img src="${PH[s.ph]}" alt="">`;
+  $('stage').appendChild(pr);
+  s.el = pr;
+  s.img = pr.querySelector('img');
+});
+
+/* ---------- stamps (packages/design/src/stamps.ts, drawn in DOM SVG) ---------- */
+/**
+ * The ink date stamp: date on top, HONOME in the band, ほのめ below.
+ * @returns {string} SVG markup.
+ */
+function dateStampSvg() {
+  return `<svg viewBox="-50 -50 100 100"><g transform="rotate(-4)" fill="none" stroke="var(--ink)" stroke-linecap="round">
+    <circle r="46" stroke-width="2.6"/><circle r="41" stroke-width=".9"/><path d="M-39.5 -11H39.5M-39.5 11H39.5" stroke-width=".9"/>
+    <g fill="var(--ink)" stroke="none" text-anchor="middle">
+      <text y="-19" font-family="HN Cormorant, Cormorant Garamond, Georgia, serif" font-weight="600" font-size="13" letter-spacing=".5">${stampDate}</text>
+      <text y="4.7" font-family="HN Cormorant, Cormorant Garamond, Georgia, serif" font-weight="600" font-size="15" letter-spacing="1.6">HONOME</text>
+      <text y="28" font-family="-apple-system, Hiragino Sans, sans-serif" font-weight="500" font-size="9" letter-spacing="1">ほのめ</text>
+    </g></g></svg>`;
+}
+/**
+ * The red stamp of a shop しるし (square): date, 店 in the band, the count below.
+ * @returns {string} SVG markup.
+ */
+function shopSealSvg() {
+  return `<svg viewBox="-50 -50 100 100"><g transform="rotate(-7)" fill="none" stroke="var(--shu)" stroke-linecap="round">
+    <rect x="-44" y="-44" width="88" height="88" rx="9" stroke-width="2.6"/><rect x="-39.5" y="-39.5" width="79" height="79" rx="6" stroke-width=".9"/>
+    <path d="M-39.5 -11H39.5M-39.5 11H39.5" stroke-width=".9"/>
+    <g fill="var(--shu)" stroke="none" text-anchor="middle">
+      <text y="-20" font-family="HN Cormorant, Cormorant Garamond, Georgia, serif" font-weight="600" font-size="13" letter-spacing=".5">${stampDate}</text>
+      <text y="6.2" font-family="Hiragino Mincho ProN, serif" font-weight="600" font-size="15">店</text>
+      <text y="30" font-family="HN Cormorant, Cormorant Garamond, Georgia, serif" font-weight="600" font-size="13">5</text>
+    </g></g></svg>`;
+}
+
+/* ---------- the band's beats ---------- */
+const bandEvents = [];
+shots.forEach((s) => {
+  const landed = shots.filter((o) => o.meal === s.meal && o.i <= s.i).slice(-2);
+  bandEvents.push({ t: s.t0 + s.stamp, kind: 'ink', prints: landed.map((o) => o.ph), text: '保存しました', sub: s.j ? '' : meals[s.meal].shop });
+});
+bandEvents.push({ t: SEAL, kind: 'shu', top: 'しるしを獲得しました', text: 'のれんをくぐる癖' });
+/**
+ * Markup of one beat of the band.
+ * @param {object} e - The beat.
+ * @returns {string} HTML.
+ */
+function bandHtml(e) {
+  if (e.kind === 'shu') return `<div class="st">${shopSealSvg()}</div><div class="tx"><div class="t0">${e.top}</div><div class="t1">${e.text}</div></div>`;
+  const prints = e.prints.map((k) => `<div class="bp"><img src="${PH[k]}" alt=""></div>`).join('');
+  return `${prints}<div class="st">${dateStampSvg()}</div><div class="tx"><div class="t1">${e.text}${e.sub ? `<small>${e.sub}</small>` : ''}</div></div>`;
+}
+let bandShown = { a: -1, b: -1 };
+
+/* ---------- the kind page ---------- */
+const NOODLE = `<svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.75H20.5L17 20.75H7Z"/><path d="M8 5.75 20.5 3.25"/><path d="M8 8.75 20.5 6.25"/><path d="M8 8.75C7.2 10.25 8.8 11.25 8 12.75"/><path d="M11.5 8.05C10.7 9.85 12.3 11.05 11.5 12.75"/></svg>`;
+const ranks = [
+  { key: 'chuka', nm: '中華そば', sb: '中華そば みなと · 11/24', th: `<div class="th"><img src="${PH.ramen2}" alt=""></div>` },
+  { key: 'shio', nm: '塩らーめん', sb: '麺処 あさひ · 10/30', th: `<div class="slip">${NOODLE}</div>` },
+  { key: 'ajitama', nm: '味玉醤油らーめん', sb: `麺屋 ひかり · ${shortDate}`, th: `<div class="th"><img src="${PH.ramen}" alt=""></div>` },
+];
+ranks.forEach((r) => {
+  const el = document.createElement('div');
+  el.className = 'rk';
+  el.innerHTML = `<div class="num"><div class="v gold a"><b></b><i>位</i></div><div class="v gold b"><b></b><i>位</i></div></div>${r.th}<div class="nm">${r.nm}</div><div class="sb">${r.sb}</div>`;
+  $('rks').appendChild(el);
+  r.el = el;
+  r.va = el.querySelector('.v.a');
+  r.vb = el.querySelector('.v.b');
+});
+$('qimg').src = PH.ramen;
+$('cmpA').src = PH.ramen;
+$('cmpB').src = PH.ramen2;
+
+/* ================================================================
+   render(t)
+   ================================================================ */
+/**
+ * Sets every element of the phone to its look at time t.
+ * @param {number} t - Milliseconds since ようこそ opened.
+ */
+function render(t) {
+  /* --- title: the launch screen's lockup rises to the top --- */
+  const lp = RM ? 1 : eInOut(prog(t, 450, 1400));
+  const w = lerp(198, 132, lp), cy = lerp(426, 82, lp);
+  $('lockup').style.transform = `translate(${196.5 - w / 2}px, ${cy - (w * 154.44 / 1040.91) / 2}px) scale(${w / 198})`;
+  $('tagline').style.opacity = RM ? 1 : prog(t, 1150, 1700);
+  $('pause').style.opacity = RM ? 1 : prog(t, 1300, 1800);
+  $('foot').style.opacity = RM ? 1 : eOut(prog(t, 80, 480));
+
+  /* --- ranking chapter: the kind page pushes in, then back --- */
+  const kin = eInOut(prog(t, R0, R0 + 520));
+  const kout = eInOut(prog(t, R0 + 6500, R0 + 7020));
+  const kp = kin - kout;                                   // 0 day … 1 kind page
+  const dayX = RM ? 0 : -70 * kp;
+  const dayO = RM ? 1 - kp : 1 - kp;
+  $('day').style.transform = `translateX(${dayX}px)`;
+  $('day').style.opacity = dayO * (RM ? 1 : prog(t, 1250, 1800));
+  $('kind').style.opacity = RM ? kp : (kp > 0 ? 1 : 0);
+  $('kind').style.transform = `translateX(${RM ? 0 : 393 * (1 - kp)}px)`;
+
+  /* --- clock: rolls to each meal's time --- */
+  const newMeals = shots.filter((s) => !s.add);
+  let ci = -1;
+  newMeals.forEach((s, k) => { if (t >= s.t0) ci = k; });
+  const ck0 = $('ck0'), ck1 = $('ck1');
+  if (ci < 0) { ck0.textContent = ''; ck1.textContent = ''; }
+  else {
+    const s = newMeals[ci];
+    const rp = eOut(prog(t, s.t0, s.t0 + 520));
+    ck1.textContent = meals[s.meal].time;
+    ck0.textContent = ci > 0 ? meals[newMeals[ci - 1].meal].time : '';
+    ck1.style.transform = `translateY(${RM ? 0 : 22 * (1 - rp)}px)`;
+    ck1.style.opacity = rp;
+    ck0.style.transform = `translateY(${RM ? 0 : -22 * rp}px)`;
+    ck0.style.opacity = 1 - rp;
+  }
+  $('clock').style.opacity = 1 - prog(t, R0, R0 + 300);
+
+  /* --- shots --- */
+  let active = null;
+  shots.forEach((s) => { if (t >= s.t0 && t < s.t0 + s.L + 40) active = s; });
+  shots.forEach((s) => {
+    const lt = t - s.t0;
+    const el = s.el;
+    s.nameEl.style.opacity = prog(lt, s.L - 80, s.L + 260);
+    if (lt < s.r0) { el.style.opacity = 0; return; }
+    // where its slot is: right-aligned in its meal's row, pushed left by later prints of the meal
+    let x = RIGHT - P;
+    let shiftO = 1;
+    shots.filter((o) => o.meal === s.meal && o.i > s.i).forEach((o) => {
+      const m = mv(0, 1, eInOut(prog(t, o.t0 + o.S, o.t0 + o.L)));
+      x -= (P + 4) * m.v; shiftO *= m.o;
+    });
+    const slot = { x, y: ROW0 + s.meal * PITCH, w: P, h: P };
+    const rise = eOut(prog(lt, s.r0, s.r1));
+    const fly = eInOut(prog(lt, s.S, s.L));
+    let r, op, z;
+    if (RM) {
+      // the card's photo fades, the print fades in at its slot
+      if (lt < s.S + 220) { r = CARD; op = prog(lt, s.r0, s.r1) * (1 - prog(lt, s.S, s.S + 220)); z = 5; }
+      else { r = slot; op = prog(lt, s.S + 220, s.S + 480) * shiftO; z = 2; }
+    } else {
+      r = fly <= 0 ? { x: CARD.x, y: CARD.y + 18 * (1 - rise), w: CARD.w, h: CARD.h }
+        : { x: lerp(CARD.x, slot.x, fly), y: lerp(CARD.y, slot.y, fly), w: lerp(CARD.w, slot.w, fly), h: lerp(CARD.h, slot.h, fly) };
+      op = fly <= 0 ? rise : 1;
+      z = lt < s.L ? 5 : 2;
+    }
+    el.style.left = `${r.x}px`; el.style.top = `${r.y}px`; el.style.width = `${r.w}px`; el.style.height = `${r.h}px`;
+    const top = RM ? (z === 5 ? 16 : 2) : lerp(16, 2, fly), bot = RM ? (z === 5 ? 0 : 2) : lerp(0, 2, fly);
+    el.style.borderRadius = `${top}px ${top}px ${bot}px ${bot}px`;
+    el.style.zIndex = z;
+    // landed prints belong to the page: they follow it to the kind page and back
+    const onPage = lt >= s.L;
+    el.style.transform = onPage ? `translateX(${dayX}px)` : '';
+    el.style.opacity = op * (onPage ? dayO : 1);
+    // Ken Burns while it is the preview: settles from a little close
+    s.img.style.transform = RM ? '' : `scale(${lerp(1.07, 1, eOut(prog(lt, s.r0, s.L)))})`;
+  });
+  meals.forEach((m, k) => {
+    const first = shots.find((s) => s.meal === k);
+    const p = prog(t - first.t0, first.L - 80, first.L + 260);
+    const el = mealEls[k];
+    el.querySelector('.tm').style.opacity = p;
+    el.querySelector('.shop').style.opacity = p;
+  });
+
+  /* --- the preview card and the veil around it --- */
+  const card = $('card'), corners = $('corners');
+  if (active) {
+    const lt = t - active.t0;
+    const rise = eOut(prog(lt, active.r0, active.r1));
+    const out = prog(lt, active.S - 40, active.S + (RM ? 220 : 110));
+    card.style.opacity = (RM ? prog(lt, active.r0, active.r1) : rise) * (1 - out);
+    card.style.transform = RM ? '' : `translateY(${18 * (1 - rise)}px)`;
+    $('cap').textContent = active.add ? 'いまの食事に足す' : '新しい食事';
+    $('cap').style.opacity = card.style.opacity;
+    $('cap').style.transform = `translate(-50%, ${RM ? 0 : 18 * (1 - rise)}px)`;
+    $('cardShop').textContent = meals[active.meal].shop;
+    $('cardShop').style.opacity = active.add ? 1 : prog(lt, active.sh + 80, active.sh + 420);
+    const inset = RM ? 10 : lerp(20, 10, eOut(prog(lt, active.sh, active.sh + 200)));
+    corners.style.left = `${CARD.x + inset}px`; corners.style.top = `${CARD.y + inset + (RM ? 0 : 18 * (1 - rise))}px`;
+    corners.style.width = `${CARD.w - inset * 2}px`; corners.style.height = `${CARD.h - inset * 2}px`;
+    corners.style.opacity = card.style.opacity;
+    const vin = prog(lt, active.r0, active.r1);
+    const vout = prog(lt, active.S + 140, active.L);
+    $('veil').style.opacity = active.add ? Math.min(vin, 1 - vout) : Math.min(vin, 1 - vout);
+  } else {
+    card.style.opacity = 0; corners.style.opacity = 0; $('cap').style.opacity = 0; $('veil').style.opacity = 0;
+  }
+
+  /* --- the band --- */
+  const firstStamp = bandEvents[0].t;
+  const bIn = RM ? prog(t, firstStamp - 220, firstStamp) : eOut(prog(t, firstStamp - 220, firstStamp));
+  $('band').style.opacity = bIn;
+  $('band').style.transform = `translateY(${RM ? 0 : 8 * (1 - bIn)}px)`;
+  let ei = -1;
+  bandEvents.forEach((e, k) => { if (t >= e.t - 200) ei = k; });
+  const layA = $('bandA'), layB = $('bandB');
+  if (ei >= 0) {
+    const e = bandEvents[ei];
+    // two layers: the current beat in A, the one before fading out in B
+    if (bandShown.a !== ei) { layA.innerHTML = bandHtml(e); bandShown.a = ei; }
+    if (bandShown.b !== ei - 1) { layB.innerHTML = ei > 0 ? bandHtml(bandEvents[ei - 1]) : ''; bandShown.b = ei - 1; }
+    const x = prog(t, e.t - 200, e.t - 20);
+    layA.style.opacity = x;
+    layB.style.opacity = 1 - x;
+    // the stamp: falls with growing speed, touches, the ink spreads without overshoot
+    const st = layA.querySelector('.st svg');
+    if (st) {
+      const heavy = e.kind === 'shu';
+      const dur = heavy ? 260 : 220;
+      const dp = prog(t, e.t, e.t + dur);
+      const from = heavy ? 1.55 : 1.32;
+      st.style.transform = RM ? '' : `scale(${lerp(from, 1, eIn(dp))})`;
+      st.style.opacity = RM ? prog(t, e.t, e.t + 200) : Math.min(1, dp * 3);
+      const sp = prog(t, e.t + dur, e.t + dur + 420);
+      st.style.filter = RM || sp <= 0 || sp >= 1 ? '' : `drop-shadow(0 0 ${(1 - sp) * 1.4}px ${heavy ? 'var(--shu)' : 'var(--ink)'})`;
+    }
+  } else { layA.innerHTML = ''; layB.innerHTML = ''; bandShown = { a: -1, b: -1 }; }
+
+  /* --- ranking: 好み, then one comparison, then the gold 1位 --- */
+  const rt = t - R0;
+  const love = $('fsLove');
+  const sink = prog(rt, 1300, 1420) - prog(rt, 1420, 1600);
+  love.style.transform = RM ? '' : `scale(${1 - .08 * sink})`;
+  const fill = prog(rt, 1420, 1600);
+  love.querySelector('.ink').style.opacity = fill;
+  love.querySelector('span').style.color = fill > .5 ? 'var(--paper)' : 'var(--ink)';
+  love.style.setProperty('--x', fill);
+  love.classList.toggle('done', fill > .5);
+  const fold = eInOut(prog(rt, 1900, 2320));
+  $('qcard').style.opacity = 1 - prog(rt, 1900, 2150);
+  $('qcard').style.transform = RM ? '' : `translateY(${-10 * fold}px) scale(${1 - .03 * fold})`;
+  const up = mv(0, -114, fold);
+  $('ksec').style.transform = `translateY(${up.v}px)`;
+  $('ksec').style.opacity = up.o;
+  $('tierN').textContent = rt >= 2100 ? '3品' : '2品';
+  // order: 中華そば, 塩, then the new one at the bottom; after comparing, the new one rises to 1位
+  const re = eInOut(prog(rt, 4500, 5100));
+  const pos = { chuka: mv(0, 1, re), shio: mv(1, 2, re), ajitama: mv(2, 0, re) };
+  ranks.forEach((r) => {
+    const m = pos[r.key];
+    r.el.style.top = `${62 + m.v * 52}px`;
+    let o = m.o;
+    if (r.key === 'ajitama') o *= prog(rt, 2100, 2450);
+    r.el.style.opacity = o;
+  });
+  /**
+   * Sets one rank's figure.
+   * @param {object} r - The row.
+   * @param {string} a - Figure before.
+   * @param {string} b - Figure after.
+   * @param {number} at - When it changes.
+   * @param {boolean} [press] - Pressed in gold (the rank settles).
+   */
+  function rankFig(r, a, b, at, press) {
+    r.va.querySelector('b').textContent = a === '-' ? '' : a;
+    r.vb.querySelector('b').textContent = b;
+    r.va.classList.toggle('dash', a === '-'); r.va.classList.toggle('gold', a !== '-');
+    const p = prog(rt, at, at + (press ? 260 : 220));
+    r.va.style.opacity = 1 - p;
+    r.vb.style.opacity = p;
+    r.vb.style.transform = press && !RM ? `scale(${lerp(1.3, 1, eIn(p))})` : '';
+    r.vb.style.transformOrigin = '20% 60%';
+  }
+  rankFig(ranks[0], '1', '2', 4820);
+  rankFig(ranks[1], '2', '3', 4820);
+  rankFig(ranks[2], '-', '1', 4950, true);
+  // the comparison sheet rises over the band
+  const shIn = eOut(prog(rt, 2600, 3020)), shOut = eInOut(prog(rt, 4100, 4480));
+  const sh = shIn - shOut;
+  $('sheet').style.opacity = RM ? sh : (sh > 0 ? 1 : 0);
+  $('sheet').style.transform = `translateY(${RM ? 164 : lerp(454, 164, sh)}px)`;
+  const pick = prog(rt, 3600, 3720) - prog(rt, 3720, 3900);
+  $('optA').style.transform = RM ? '' : `scale(${1 - .04 * pick})`;
+  $('ringA').style.opacity = prog(rt, 3700, 3900);
+
+  /* --- captions: one line per chapter --- */
+  const c1 = prog(t, 1600, 2000) * (1 - prog(t, R0, R0 + 300));
+  const c2 = prog(t, R0 + 300, R0 + 700) * (1 - prog(t, R0 + 6500, R0 + 6800));
+  const c3 = prog(t, R0 + 6800, R0 + 7200);
+  $('c1').style.opacity = c1; $('c2').style.opacity = c2; $('c3').style.opacity = c3;
+}
+
+/* ================================================================
+   playback
+   ================================================================ */
+let t = 0, playing = true, last = null, frozen = Q.has('t');
+if (frozen) { t = clamp(+Q.get('t') || 0, 0, END); playing = false; }
+if (RM && !frozen) t = 0;
+const PAUSE_ICON = '<svg viewBox="0 0 12 12"><path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 12 12"><path d="M3.5 2.2 10 6l-6.5 3.8Z" fill="currentColor"/></svg>';
+const REPLAY_ICON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.6 6.6A3.6 3.6 0 1 0 3.9 3"/><path d="M3.7 1.2 3.9 3.2 5.9 3"/></svg>';
+/** Updates the pause button to what pressing it will do. */
+function syncPause() {
+  const b = $('pause');
+  if (t >= END) { b.innerHTML = REPLAY_ICON; b.setAttribute('aria-label', 'もう一度見る'); }
+  else if (playing) { b.innerHTML = PAUSE_ICON; b.setAttribute('aria-label', '動きを止める'); }
+  else { b.innerHTML = PLAY_ICON; b.setAttribute('aria-label', '動きを再生する'); }
+}
+/**
+ * One animation frame.
+ * @param {number} ts - Frame time.
+ */
+function frame(ts) {
+  if (playing) {
+    if (last !== null) t = Math.min(END, t + (ts - last));
+    last = ts;
+    if (t >= END) { playing = false; last = null; }
+  } else last = null;
+  render(t);
+  syncPause();
+  $('scrub').value = String(Math.round((t / END) * 1000));
+  $('tc').textContent = `${(t / 1000).toFixed(1)} 秒 / ${(END / 1000).toFixed(1)} 秒`;
+  requestAnimationFrame(frame);
+}
+$('pause').addEventListener('click', () => {
+  if (t >= END) { t = 0; playing = true; } else playing = !playing;
+});
+$('stage').parentElement.addEventListener('click', (ev) => {
+  if (ev.target.closest('#stage')) { if (t >= END) { t = 0; playing = true; } else playing = !playing; }
+});
+$('replay').addEventListener('click', () => { t = 0; playing = true; });
+$('scrub').addEventListener('input', (ev) => { playing = false; t = (+ev.target.value / 1000) * END; });
+
+/* ---------- foot states (sign-in) ---------- */
+const NOTES = {
+  default: { text: '機種を変えても、同じアカウントなら記録が戻ります。', alert: false },
+  'signing-in': { text: 'ログインしています…', alert: false },
+  cancelled: { text: 'ログインをキャンセルしました。', alert: true },
+  failed: { text: 'ログインできませんでした。少し時間をおいて、もう一度お試しください。', alert: true },
+  offline: { text: 'インターネットにつながっていません。つながってから、もう一度お試しください。', alert: true },
+  'signed-out': { text: 'ログアウトしました。別のアカウントでもログインできます。', alert: true },
+};
+/**
+ * Shows a sign-in state in the foot. While signing in the film holds still.
+ * @param {string} s - State name.
+ */
+function setState(s) {
+  const n = NOTES[s] || NOTES.default;
+  const note = $('note');
+  note.textContent = n.text;
+  note.classList.toggle('alert', n.alert);
+  note.style.whiteSpace = n.text.length > 30 ? 'normal' : 'nowrap';
+  note.style.height = n.text.length > 30 ? '36px' : '18px';
+  // a note of two lines takes the caption's place: what just happened comes before the film's line
+  $('foot').style.top = n.text.length > 30 ? '602px' : '620px';
+  $('caption').style.visibility = n.text.length > 30 ? 'hidden' : '';
+  const busy = s === 'signing-in';
+  $('btnG').classList.toggle('busy', busy);
+  $('btnA').classList.toggle('busy', busy);
+  $('gIcon').style.display = busy ? 'none' : '';
+  let sp = $('btnG').querySelector('.spin');
+  if (busy && !sp) { sp = document.createElement('i'); sp.className = 'spin'; $('btnG').prepend(sp); }
+  if (!busy && sp) sp.remove();
+  // while signing in nothing moves: a scene caught halfway gives way to the finished day
+  if (busy) { playing = false; t = END; }
+  curState = s;
+}
+let curState = 'default';
+$('btnG').addEventListener('click', () => setState(curState === 'signing-in' ? 'default' : 'signing-in'));
+/* Apple: does nothing until stage 22 (作り手の判断). */
+setState(STATE);
+
+/* ---------- reviewer panel links ---------- */
+/**
+ * A link to this page with one parameter changed.
+ * @param {string} k - Key.
+ * @param {string|null} v - Value (null removes it).
+ * @returns {string} URL.
+ */
+function withParam(k, v) { const q = new URLSearchParams(location.search); if (v === null) q.delete(k); else q.set(k, v); q.delete('t'); return `?${q.toString()}`; }
+/**
+ * Fills a row of the panel with links.
+ * @param {string} id - Row element id.
+ * @param {Array<[string,string,string|null,boolean]>} items - Label, key, value, on.
+ */
+function links(id, items) { $(id).innerHTML = items.map(([label, k, v, on]) => `<a href="${withParam(k, v)}" class="${on ? 'on' : ''}">${label}</a>`).join(''); }
+links('themeRow', [['明るい紙面', 'theme', null, !DARK], ['暗い紙面', 'theme', 'dark', DARK]]);
+links('motionRow', [['動き', 'motion', 'full', !RM], ['動きを減らす', 'motion', 'reduce', RM]]);
+links('stateRow', [['ふだん', 'state', null, STATE === 'default'], ['ログイン中', 'state', 'signing-in', STATE === 'signing-in'], ['キャンセル', 'state', 'cancelled', STATE === 'cancelled'], ['失敗', 'state', 'failed', STATE === 'failed'], ['オフライン', 'state', 'offline', STATE === 'offline'], ['ログアウト後', 'state', 'signed-out', STATE === 'signed-out']]);
+
+render(t);
+syncPause();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

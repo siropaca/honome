@@ -66,28 +66,29 @@ export const copy = {
   welcome: {
     /** The title (the logo and the tagline), read out as one heading. */
     title: 'ほのめ、味の記録帳',
-    pageHeading: 'ある日のページ',
     /**
-     * The three prints of the sample day, morning to night: when, what and where. Named as
-     * finely as a record can be, the coffee and the ramen as much as the wine.
+     * The sample day's three records, morning to night, each set on one line over its film when
+     * it comes to rest: where and what (the time is a number, apps/spec/src/mock/welcome.ts).
+     * Home and a café, a dish and a drink on its own; the café's name is made up, and the dishes
+     * are ones any place has.
      */
     sample: {
-      morning: { part: '朝', name: '深煎りブレンド', place: '喫茶 ゆげ' },
-      noon: { part: '昼', name: '味玉醤油らーめん', place: '麺屋 ひかり' },
-      night: {
-        part: '夜',
-        name: 'ピノ・ノワール 2021',
-        place: 'ビストロ ヴァン',
-      },
+      morning: { place: '家', name: 'ハニートースト' },
+      noon: { place: '喫茶 こはく', name: 'レモンティー' },
+      night: { place: '家', name: 'きのこのスープ' },
     },
-    /** What HONOME does, in three lines, each short enough for one line on an iPhone. */
-    lines: {
-      record: '写真を撮って、一品ずつ記録できます。',
-      taste: '好みの順に、種類ごとに並んでいきます。',
-      book: '使うほど、好みに詳しい一冊になります。',
-    },
-    /** Why signing in with an account, just over the buttons (Apple's and Google's alike). */
-    why: '機種を変えても、同じアカウントなら記録が戻ります。',
+    /**
+     * The moving sample as read out: one element, short, so one swipe passes it. The question
+     * written on the empty table is not read: it is part of the moving sample, and the still
+     * sample does not show it.
+     */
+    sampleSpoken:
+      'ある日の記録の見本です。朝は家でハニートースト、昼は喫茶店でレモンティー、夜は家で作ったきのこのスープを記録しました。',
+    /** Written on the empty table after the last dish, before the day begins again. */
+    question: '最初の一品は、何にしますか？',
+    /** The control that stops the moving sample, and starts it again, as read out. */
+    pauseSample: '見本の映像を止める',
+    playSample: '見本の映像を再生する',
     /**
      * Google's sign-in button, in the words Google's branding guidelines allow ("Continue with
      * Google", localized). The Sign in with Apple button over it has the OS's own words.
@@ -129,10 +130,7 @@ export const copy = {
     /** HONOME's server did not answer. */
     serverDown:
       'HONOME のサーバーにつながりません。少し時間をおいて、もう一度お試しください。',
-    /**
-     * Back on ようこそ after ログアウト, under the line over the buttons that says the same
-     * account brings the records back.
-     */
+    /** Back on ようこそ after ログアウト, over the buttons. */
     signedOut: 'ログアウトしました。別のアカウントでもログインできます。',
     /**
      * いまの食事の帯, for a beat after signing in, after the address signed in with
@@ -232,7 +230,7 @@ export const copy = {
         },
         account: {
           heading: 'アカウント',
-          body: 'Apple か Google のアカウントでログインして使います。ログインしたアカウントごとに、HONOME のアカウントが1つできます。ほかの人のアカウントでは、ログインしないでください。',
+          body: 'Google のアカウントでログインして使います。ログインしたアカウントごとに、HONOME のアカウントが1つできます。ほかの人のアカウントでは、ログインしないでください。',
         },
         records: {
           heading: '記録',
@@ -257,7 +255,7 @@ export const copy = {
         now: { part: 'いま預かるもの' },
         account: {
           heading: 'アカウント',
-          body: 'ログインした Apple か Google のアカウントを見分けるための番号と、メールアドレスを預かります。ログインと、お問い合わせへのお返事に使います。名前とプロフィールの写真は、保存しません。',
+          body: 'ログインした Google のアカウントを見分けるための番号と、メールアドレスを預かります。ログインと、お問い合わせへのお返事に使います。名前とプロフィールの写真は、保存しません。',
         },
         consent: {
           heading: '同意の記録',
