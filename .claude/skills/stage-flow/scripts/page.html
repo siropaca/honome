@@ -85,6 +85,8 @@ button.img:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
 .frame img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
 .frame.missing{display:grid;place-items:center;color:var(--ink2);font-size:13px}
 .frame.missing img{display:none}.frame.missing::after{content:"まだ撮っていません"}
+.frame.skip{display:grid;place-items:center;color:var(--ink2);font-size:13px}.frame.skip::after{content:"撮りません"}
+#lb .skip{display:grid;place-items:center;color:var(--ink2);font-size:13px;min-height:8em}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pair small{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
 figcaption{font-size:14px;line-height:1.5;margin-top:8px}
@@ -450,6 +452,7 @@ function gallery(kind) {
   const groups = ph('mock').groups ?? []
   if (!groups.length || (ph(kind).status ?? 'todo') === 'todo') return '<p class="empty">まだありません。</p>'
   const notes = ph('impl').notes ?? {}
+  const skip = ph('impl').skip ?? {}
   const chips = groups.length > 1
     ? `<nav class="chips">${groups.map((g, i) => `<a class="chip" href="#${kind}-g${i}">${esc(g.title)} ${(g.shots ?? []).length}</a>`).join('')}</nav>`
     : ''
@@ -459,8 +462,11 @@ function gallery(kind) {
       if (kind === 'mock') {
         return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}">${mock}</button><figcaption>${esc(s.caption)}${tags(s)}</figcaption></figure>`
       }
-      const impl = `<div class="frame"><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
-      const diff = notes[s.id] ? `<span class="diff">${esc(notes[s.id])}</span>` : ''
+      const impl = skip[s.id]
+        ? '<div class="frame skip"></div>'
+        : `<div class="frame"><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
+      const why = skip[s.id] ? `<span class="diff">撮らない理由: ${esc(skip[s.id])}</span>` : ''
+      const diff = (notes[s.id] ? `<span class="diff">${esc(notes[s.id])}</span>` : '') + why
       return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}"><div class="pair"><div><small>デザイン</small>${mock}</div><div><small>実装</small>${impl}</div></div></button><figcaption>${esc(s.caption)}${tags(s)}${diff}</figcaption></figure>`
     }).join('')
     return `<h3 id="${kind}-g${i}">${esc(g.title)}</h3><div class="grid${kind === 'impl' ? ' pairs' : ''}">${cards}</div>`
@@ -574,7 +580,7 @@ let kind = 'mock'
 /** Draws the shot at the current position in the viewer. */
 function draw() {
   const s = list[at]
-  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}<img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}"></div>`
+  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}${dir === 'impl' && (ph('impl').skip ?? {})[s.id] ? '<div class="skip">撮りません</div>' : `<img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}">`}</div>`
   lb.querySelector('.pics').innerHTML = kind === 'impl' ? one('mock', 'デザイン') + one('impl', '実装') : one('mock', '')
   lb.querySelector('.cap').textContent = `${at + 1}/${list.length}　${s.caption}`
 }

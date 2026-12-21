@@ -277,15 +277,20 @@ function check(stage, dir) {
       )
     for (const kind of ['mock', 'impl']) {
       const status = stage[kind]?.status ?? 'todo'
+      const skipped = kind === 'impl' && Boolean(stage.impl?.skip?.[shot.id])
       if (
         status !== 'todo' &&
         status !== 'doing' &&
+        !skipped &&
         !existsSync(path.join(dir, 'shots', kind, `${shot.id}.jpg`))
       ) {
         warn.push(`missing shots/${kind}/${shot.id}.jpg`)
       }
     }
   }
+  const ids = new Set(allShots(stage).map((s) => s.id))
+  for (const id of Object.keys(stage.impl?.skip ?? {}))
+    if (!ids.has(id)) warn.push(`impl.skip has an unknown shot id "${id}"`)
   for (const key of PHASES) {
     for (const a of stage[key]?.asks ?? []) {
       if (!a.q?.endsWith('？'))

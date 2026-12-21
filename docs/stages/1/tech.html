@@ -1,0 +1,347 @@
+<!--
+  カルテの「技術」のタブの中身。エンジニアが tech.md の要点を、平易に書く。
+  - 頭の「要点」に、決めたこと (要件) を、1 つ 1 行で並べる。<b> に見出しの言い切り、<p> に 1〜2 文の説明。
+    作り手が要点だけ読めば、何を決めたかと、作り手に何が起きるかが分かるようにする。決めてほしいことに関わる要点は、問いの番号を添える
+  - 「詳しく」に、要点と同じ順と同じ見出しで <section class="detail"> を 1 つずつ置く (番号は自動で振られる)。図と、2〜4 文の説明
+  - 寸法や長さの数は書かない。見た目や使い心地がどう変わるかを言葉で書く
+  - 図は inline SVG を <figure> に入れ、<figcaption> に図が言っていることを 1 文で書く
+  - 決めてほしいことは stage.json の tech.asks に書き、ここには書かない
+  - このコメントは書き出すときに消える
+-->
+<section class="points">
+  <h2>要点</h2>
+  <ol>
+    <li>
+      <b>同じ Google のアカウントなら、いつでも同じ記録帳に戻る</b>
+      <p>アカウントの番号はサーバーで 1 度だけ作り、のちの購入にも使う (決めてほしいことの 2)。新しく作るのはようこそから入ったときだけで、もう一度ログインする画面からは作らない。</p>
+    </li>
+    <li>
+      <b>2 回目からは、電波がなくてもすぐ日々が開く</b>
+      <p>ログインしているかは、iPhone の中だけで決める。入れ直したときはようこそから、新しい iPhone に戻したときは前のアカウントで一度ログインしてから始まる。</p>
+    </li>
+    <li>
+      <b>ログインの途中で落ちても、次に開いたときに続きを済ませる</b>
+      <p>ログインとログアウトの手順を iPhone に書いておく。前のアカウントの通信の答えが遅れて届いても、いまのアカウントには使わない。</p>
+    </li>
+    <li>
+      <b>同意は、使い道ごとに、どの文にいつ同意したかを記録する</b>
+      <p>ようこそで見せた文と、利用規約とプライバシーポリシーのバージョンを組にして記録する。設定で止めた使い道は、もう一度ログインしても再開しない。</p>
+    </li>
+    <li>
+      <b>記録の元のデータは、撮ったままの形で持つ</b>
+      <p>あとから作れない写真のファイル、撮った時刻とその所の時差、位置とその出どころを、書き換えずに持つと決めた。表の形は段 2 で決める。</p>
+    </li>
+    <li>
+      <b>有料の機能の入口を 1 か所に用意し、いまは全部使える</b>
+      <p>機能を使えるかを答える場所を、アプリとサーバーに 1 つずつ置く。料金を決める段では、そこだけを替えればよい。</p>
+    </li>
+    <li>
+      <b>サーバーは Cloudflare、データベースは東京の PlanetScale に置く</b>
+      <p>本番と開発を合わせて、月 約 4,700 円から始める (決めてほしいことの 3)。写真の費用は、保存の量と、送る・読む回数と、別の会社への写しで増える。</p>
+    </li>
+    <li>
+      <b>本番を変えるのは、作り手が承認したときだけ</b>
+      <p>エージェントは、試すための環境の鍵しか持たない。毎日使うアプリがつながる環境 (本番) へ出すときは、作り手が GitHub で承認する。</p>
+    </li>
+    <li>
+      <b>データベースを過去に戻しても、アカウントと同意は巻き戻らない</b>
+      <p>毎日のバックアップがたまった 30 日のうちの時点に戻せ、別の会社にも毎日の写しを置く。写しは誰にも消せない形で持つので、消した情報も最長 約 5 週間は写しの中にある (決めてほしいことの 4)。</p>
+    </li>
+    <li>
+      <b>サーバーが止まったら、作り手のスマホとメールに知らせが届く</b>
+      <p>サーバーとは別の会社から見張る。毎日の写しが届かないときも知らせる。</p>
+    </li>
+    <li>
+      <b>古いバージョンは、サーバーの設定 1 つで止められる</b>
+      <p>アプリを出さずに切り替えられる。一度「古い」と受け取ったら、電波がなくても更新の画面を出す。</p>
+    </li>
+    <li>
+      <b>落ちたときの記録は、そのときログインしていたアカウントにだけ結び付ける</b>
+      <p>機種、バージョン、落ちた場所だけを送り、1 年で消す。サーバーの記録 (ログ) にはメールアドレスを書かず、7 日で消す。</p>
+    </li>
+    <li>
+      <b>法人へ移すときのために、2 つの道を用意する</b>
+      <p>各社の承諾を得て契約ごと移す道と、法人で新しく契約してデータと設定を移す道。どちらにするかは、移す先が決まったときに各社に聞いて決める。</p>
+    </li>
+    <li>
+      <b>同期と写真の置き場は、開発用のアプリの隠れた画面で試す</b>
+      <p>記録と写真が、欠けずに、正しい人のところへ戻るかを確かめる。答えは段 2 のデザインの OK までに出す。</p>
+    </li>
+    <li>
+      <b>ようこその映像は、品ごとの区間を 1 つのファイルにまとめる</b>
+      <p>2 つの再生を、品が溶けて替わる間だけ重ねて流す。モックと同じ時刻の姿になることを試してから採る。</p>
+    </li>
+  </ol>
+</section>
+
+<p class="part">詳しく</p>
+
+<section class="detail">
+  <h2>同じ Google のアカウントなら、いつでも同じ記録帳に戻る</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="選んだ Google のアカウントの番号で探し、あれば前の記録帳に入る。なければ、ようこそからなら新しく作り、もう一度ログインする画面からなら作らない">
+      <defs>
+        <marker id="arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">アカウントを選ぶ</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">番号で探す</text>
+      <line x1="130" y1="150" x2="64" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <line x1="180" y1="150" x2="180" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <line x1="230" y1="150" x2="296" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <rect x="6" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="62" y="224" text-anchor="middle" font-size="13" fill="currentColor">ある</text>
+      <text x="62" y="246" text-anchor="middle" font-size="14" fill="currentColor">前の記録帳</text>
+      <rect x="124" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="224" text-anchor="middle" font-size="13" fill="currentColor">ない・ようこそ</text>
+      <text x="180" y="246" text-anchor="middle" font-size="14" fill="currentColor">新しく作る</text>
+      <rect x="242" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="298" y="224" text-anchor="middle" font-size="13" fill="currentColor">ない・入り直し</text>
+      <text x="298" y="246" text-anchor="middle" font-size="14" fill="currentColor">作らない</text>
+    </svg>
+    <figcaption>アカウントを見分けるのは Google のアカウントの番号だけで、新しく作るのはようこそから入ったときだけ。</figcaption>
+  </figure>
+  <p>メールアドレスは変わることがあるので見分けには使わず、画面に出すのと、お問い合わせに返事をするのに使う。アカウントの番号は電波があるときにサーバーが作り、品と写真の番号は電波がなくても iPhone で作る。2 台から同時に初めてログインしても、途中で電波が切れてもう一度試しても、アカウントと同意は二重にならない。もう一度ログインする画面で前と違うアカウントを選んだときは、新しく作らずに、前と違うことを知らせる。</p>
+</section>
+
+<section class="detail">
+  <h2>2 回目からは、電波がなくてもすぐ日々が開く</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="アプリを開くと iPhone の中で判断し、ふだんは日々を、入れ直したときはようこそを、新しい iPhone に戻したときはもう一度ログインする画面を出す">
+      <defs>
+        <marker id="arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">アプリを開く</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">iPhone の中で判断</text>
+      <line x1="130" y1="150" x2="64" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <line x1="180" y1="150" x2="180" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <line x1="230" y1="150" x2="296" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <rect x="6" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="62" y="224" text-anchor="middle" font-size="13" fill="currentColor">ふだん</text>
+      <text x="62" y="246" text-anchor="middle" font-size="14" fill="currentColor">日々</text>
+      <rect x="124" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="224" text-anchor="middle" font-size="13" fill="currentColor">入れ直した</text>
+      <text x="180" y="246" text-anchor="middle" font-size="14" fill="currentColor">ようこそ</text>
+      <rect x="242" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="298" y="224" text-anchor="middle" font-size="13" fill="currentColor">新しい iPhone</text>
+      <text x="298" y="246" text-anchor="middle" font-size="13" fill="currentColor">もう一度ログイン</text>
+    </svg>
+    <figcaption>サーバーを待たずに、iPhone の中の記録とログインの鍵がそろっているかで、開く画面を決める。</figcaption>
+  </figure>
+  <p>2 回目からは、ようこそを出さずにすぐ日々を出し、サーバーへの確かめは裏で行う。ログインの鍵はこの iPhone の中だけに置き、iCloud やバックアップでほかの iPhone に移らないので、バックアップから戻した新しい iPhone では、前のアカウントで一度ログインする。アプリを消して入れ直したときは、古い鍵が iPhone に見つかっても使わず、ようこそから始まる。ログインが切れるのは、1 年開かなかったときと、サーバーが取り消したときだけ。</p>
+</section>
+
+<section class="detail">
+  <h2>ログインの途中で落ちても、次に開いたときに続きを済ませる</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="届いた通信の答えが、いまのログインのものなら使い、前のログインのものなら捨てる">
+      <defs>
+        <marker id="arrow-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">届いた答え</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <rect class="accent" x="40" y="100" width="280" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">いまのログインのもの？</text>
+      <line x1="140" y1="150" x2="100" y2="208" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <text x="106" y="186" text-anchor="end" font-size="14" fill="currentColor">同じ</text>
+      <line x1="220" y1="150" x2="260" y2="208" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <text x="254" y="186" font-size="14" fill="currentColor">違う</text>
+      <rect x="20" y="210" width="150" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="241" text-anchor="middle" font-size="15" fill="currentColor">使う</text>
+      <rect x="190" y="210" width="150" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="265" y="241" text-anchor="middle" font-size="15" fill="currentColor">捨てる</text>
+    </svg>
+    <figcaption>ログインのたびに番号を進め、届いた答えの番号がいまと違えば使わない。</figcaption>
+  </figure>
+  <p>ログインとログアウトは、iPhone の中のいくつかの所に順に書くので、どこで落ちても、次に開いたときに書いておいた手順の続きを済ませる。サーバーがログインを済ませていたら、同じ答えをもう一度受け取って、そのまま日々に入る。前のアカウントの通信の答えが、ログアウトして別のアカウントで入ったあとに届いても、いまのアカウントの鍵や表示には使わない。ログアウトのあとに iPhone に置くのは、ログインを取り消すことしかできない鍵だけ。</p>
+</section>
+
+<section class="detail">
+  <h2>同意は、使い道ごとに、どの文にいつ同意したかを記録する</h2>
+  <p>ようこそで見せた同意の文と、そのとき開けた利用規約とプライバシーポリシーのバージョンを 1 つの組にし、サーバーがその組から、使い道ごとの 4 件を 1 度に記録する。押したときの iPhone の時刻と、サーバーが受けた時刻の両方を持ち、通信をやり直しても同意は増えない。設定で止めた使い道 (写真の AI など) は、もう一度ようこそから入っても再開しない。止める画面は、のちの段で作る。</p>
+</section>
+
+<section class="detail">
+  <h2>記録の元のデータは、撮ったままの形で持つ</h2>
+  <p>段 2 で記録を始めるときに、あとから作れない元のデータを、受け取ったまま持つと決めた。撮ったままの写真、撮った瞬間の時刻とその所の時差、位置と精度とどこから得たか、記録したアプリのバージョンなどで、分からない値は推し量って埋めずに、分からないまま持つ。利用者が編集したことは、上書きせずに足していく。表と列の形は、段 2 の技術で、同期の試しの答えと一緒に決める。</p>
+</section>
+
+<section class="detail">
+  <h2>有料の機能の入口を 1 か所に用意し、いまは全部使える</h2>
+  <p>機能を使えるかを答える場所を、アプリとサーバーに 1 つずつ置き、いまはどちらもいつも「使える」と答える。画面には、有料かどうかを書き込まない。購入とアカウントを結ぶのには、アカウントの番号をそのまま使えることを、この段で確かめる。料金と、何を有料にするかは、のちの段で決める。</p>
+</section>
+
+<section class="detail">
+  <h2>サーバーは Cloudflare、データベースは東京の PlanetScale に置く</h2>
+  <figure>
+    <svg viewBox="0 0 360 350" role="img" aria-label="iPhone は Cloudflare のサーバーにつながり、サーバーは東京の PlanetScale のデータベースと Cloudflare の写真の置き場を使う。データベースの写しは毎日 Google Cloud に置く">
+      <defs>
+        <marker id="arrow-7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="110" y="10" width="140" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="38" text-anchor="middle" font-size="15" fill="currentColor">iPhone</text>
+      <line x1="180" y1="54" x2="180" y2="82" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <rect class="accent" x="80" y="84" width="200" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="110" text-anchor="middle" font-size="15" fill="currentColor">サーバー</text>
+      <text class="accent" x="180" y="132" text-anchor="middle" font-size="14" fill="currentColor">Cloudflare</text>
+      <line x1="140" y1="144" x2="100" y2="180" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <line x1="220" y1="144" x2="260" y2="180" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <rect x="20" y="182" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="208" text-anchor="middle" font-size="15" fill="currentColor">データベース</text>
+      <text x="95" y="230" text-anchor="middle" font-size="14" fill="currentColor">PlanetScale</text>
+      <rect x="190" y="182" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="265" y="208" text-anchor="middle" font-size="15" fill="currentColor">写真と台帳</text>
+      <text x="265" y="230" text-anchor="middle" font-size="14" fill="currentColor">Cloudflare</text>
+      <line x1="95" y1="242" x2="140" y2="282" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <text x="86" y="272" text-anchor="end" font-size="14" fill="currentColor">毎日の写し</text>
+      <rect x="80" y="284" width="200" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="310" text-anchor="middle" font-size="15" fill="currentColor">見張りと写し</text>
+      <text x="180" y="332" text-anchor="middle" font-size="14" fill="currentColor">Google Cloud</text>
+    </svg>
+    <figcaption>サーバーと写真は Cloudflare、データベースは東京の PlanetScale、見張りと写しは Google Cloud に置く。</figcaption>
+  </figure>
+  <p>月の費用は、本番と開発を合わせて約 31 ドル (1 ドル 150 円で約 4,700 円) からで、本番のデータベースは、故障に備えて東京の 3 か所に同じデータを持つ。写真は、見るたびに外へ出す転送の費用がかからない置き場にする。かかるのは、保存の量、送る・読む回数 (無料の枠を超えた分)、別の会社への写しの分で、1,000 人が 1 年撮ると、写真の保存だけで月 約 6,000〜7,500 円になる見込み。サーバーとアプリで使う外の部品 (ライブラリ) は、技術仕様に挙げたものだけにし、技術の OK で入れる。</p>
+</section>
+
+<section class="detail">
+  <h2>本番を変えるのは、作り手が承認したときだけ</h2>
+  <figure>
+    <svg viewBox="0 0 360 330" role="img" aria-label="コードの変更はすぐ試すための環境に入り、本番へは作り手が承認したときだけ出る">
+      <defs>
+        <marker id="arrow-8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">コードの変更</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <text x="192" y="84" font-size="14" fill="currentColor">すぐ</text>
+      <rect x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">試すための環境</text>
+      <line x1="180" y1="150" x2="180" y2="188" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <text x="192" y="174" font-size="14" fill="currentColor">本番へ出すとき</text>
+      <rect class="accent" x="80" y="190" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="221" text-anchor="middle" font-size="15" fill="currentColor">作り手の承認</text>
+      <line x1="180" y1="240" x2="180" y2="278" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <rect x="80" y="280" width="200" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="308" text-anchor="middle" font-size="15" fill="currentColor">本番</text>
+    </svg>
+    <figcaption>変更はまず試すための環境に入り、本番には作り手が承認したときだけ出る。</figcaption>
+  </figure>
+  <p>本番 (毎日使うアプリがつながる環境) と開発 (試すための環境) は、サーバー、データベース、Google の設定のすべてで、別々のアカウントやプロジェクトに分ける。エージェントと自動のテストは開発の鍵しか持たない。本番へ出すとき、古いバージョンを止める設定を変えるとき、データベースを戻すときは、作り手が GitHub (コードを置いているサービス) で承認し、このリポジトリの決まった手順からしか本番に入れない。本番の鍵は役ごとに分け、1 つの鍵でできることを狭くする。</p>
+</section>
+
+<section class="detail">
+  <h2>データベースを過去に戻しても、アカウントと同意は巻き戻らない</h2>
+  <figure>
+    <svg viewBox="0 0 360 330" role="img" aria-label="壊れる前の時点に戻し、台帳からアカウントと同意を当て、みなにもう一度ログインしてもらい、確かめてから切り替える">
+      <defs>
+        <marker id="arrow-9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">前の時点に戻す</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">台帳から当てる</text>
+      <line x1="180" y1="150" x2="180" y2="188" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect x="80" y="190" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="221" text-anchor="middle" font-size="15" fill="currentColor">もう一度ログイン</text>
+      <line x1="180" y1="240" x2="180" y2="278" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect x="80" y="280" width="200" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="308" text-anchor="middle" font-size="15" fill="currentColor">確かめて切り替える</text>
+    </svg>
+    <figcaption>戻したあとに、消せない台帳からアカウントと同意を当て、前と同じ番号のまま使えるようにする。</figcaption>
+  </figure>
+  <p>毎日のバックアップが 30 日分たまったあとは、その間の時点を指定して戻せる (戻す直前の数分の変更は含まれないことがある)。戻すとその時点よりあとのことが消えるので、アカウントの番号、同意、設定の変更を、誰にも消せない別の置き場 (台帳) にも書いておき、戻したあとに当て、みなにもう一度ログインしてもらって、前と同じ記録帳に戻す。データベースの会社ごと失ったときは、別の会社の毎日の写しから戻すので、最後に写しが取れたときよりあとのサーバーの記録を失う (写しが毎日取れていれば 1 日以内)。写しは誰にも消せない形で 30 日 (台帳は 35 日) 持つので、利用者が消した情報も、最長 約 5 週間は写しの中にあってから消える。</p>
+</section>
+
+<section class="detail">
+  <h2>サーバーが止まったら、作り手のスマホとメールに知らせが届く</h2>
+  <p>見張りは Google Cloud に置き、5 分ごとにサーバーに問い合わせ、2 回続けて答えがないときや遅いときに知らせる。Cloudflare ごと止まっても届くよう、サーバーとは別の会社に置く。ログインの失敗が増えた、毎日の写しが届かない、新しい種類のエラーが出た、ときも知らせる。本番へ出す前に、わざと見張りを失敗させて、メールとスマホの両方に届くことを確かめる。</p>
+</section>
+
+<section class="detail">
+  <h2>古いバージョンは、サーバーの設定 1 つで止められる</h2>
+  <p>比べるのはビルドの番号 (アプリを作るたびに増える番号) で、Mac から入れたか App Store から入れたかでは分けない。アプリを開いたときと、ほかのアプリから戻ったときに確かめ、一度「古い」と受け取ったら iPhone が覚えて、電波がなくても更新の画面を出す。設定を戻せば、次に確かめたときに更新の画面が消え、元の画面に戻る。止める設定を変えるのも、作り手の承認のあとにする。</p>
+</section>
+
+<section class="detail">
+  <h2>落ちたときの記録は、そのときログインしていたアカウントにだけ結び付ける</h2>
+  <p>いつどのアカウントでログインしていたかを iPhone に覚えておき、落ちた時刻のアカウントでログインしているときだけ送る。どのアカウントのものか分からない記録は送らない。送るのは、機種、iOS とアプリのバージョン、落ちた場所だけで、受けてから 1 年で消す。サーバーの記録 (ログ) には、時刻、アカウントの番号、アプリのバージョンと、ログインのときだけ通信元を調べるための情報 (IP アドレス) を書き、メールアドレスは書かずに 7 日で消す。</p>
+</section>
+
+<section class="detail">
+  <h2>法人へ移すときのために、2 つの道を用意する</h2>
+  <p>いまは作り手の個人の名義で契約する。Cloudflare、PlanetScale、Google Cloud は、どれも契約を人に移すのに、前もって会社の書面の承諾が要る。1 つ目の道は、承諾を得て契約ごと移すもので、Google のログインの設定もそのまま使える。2 つ目の道は、法人で新しく契約し、データ、写真、写し、Google のログインの設定、サーバーの宛先、見張りを移すもので、同じ Google のアカウントなら同じ記録帳に戻る。</p>
+</section>
+
+<section class="detail">
+  <h2>同期と写真の置き場は、開発用のアプリの隠れた画面で試す</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="送れていない記録は、同じアカウントで入ったときだけ送り、別のアカウントで入ったときは送らずに置く">
+      <defs>
+        <marker id="arrow-14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="60" y="10" width="240" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">送れていない記録</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <rect x="60" y="100" width="240" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">次にログインしたのは</text>
+      <line x1="140" y1="150" x2="100" y2="198" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <line x1="220" y1="150" x2="260" y2="198" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <rect x="20" y="200" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="224" text-anchor="middle" font-size="13" fill="currentColor">同じアカウント</text>
+      <text x="95" y="246" text-anchor="middle" font-size="15" fill="currentColor">送る</text>
+      <rect class="accent" x="190" y="200" width="150" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="265" y="224" text-anchor="middle" font-size="13" fill="currentColor">別のアカウント</text>
+      <text class="accent" x="265" y="246" text-anchor="middle" font-size="15" fill="currentColor">送らずに置く</text>
+    </svg>
+    <figcaption>送れていない記録は、持ち主のアカウントで入ったときだけ送り、ほかの人のところへは渡さない。</figcaption>
+  </figure>
+  <p>電波がない、送る途中で落ちた、写真を送りかけた、2 台で同じ品を編集した、入れ直した、などの場面を、それぞれくり返して試す。数を数えるだけでなく、記録の番号、持ち主、写真の中身、編集の履歴が、2 台とサーバーで一致するかまで照らし合わせる。送る前にアプリごと消した記録のように、戻せない場面も分けて書き出す。試すのは開発の環境だけで、答えは段 2 のデザインの OK までに出す。</p>
+</section>
+
+<section class="detail">
+  <h2>ようこその映像は、品ごとの区間を 1 つのファイルにまとめる</h2>
+  <figure>
+    <svg viewBox="0 0 360 200" role="img" aria-label="2 つの再生が、トースト、飲み物、スープを交互に受け持ち、重なるのは溶けて替わる間だけ">
+      <defs>
+        <marker id="arrow-15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <text x="8" y="62" font-size="13" fill="currentColor">再生 1</text>
+      <text x="8" y="112" font-size="13" fill="currentColor">再生 2</text>
+      <rect x="64" y="44" width="116" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="122" y="62" text-anchor="middle" font-size="13" fill="currentColor">トースト</text>
+      <rect x="160" y="94" width="92" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="206" y="112" text-anchor="middle" font-size="13" fill="currentColor">飲み物</text>
+      <rect x="232" y="44" width="116" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="290" y="62" text-anchor="middle" font-size="13" fill="currentColor">スープ</text>
+      <rect class="accent" x="156" y="36" width="28" height="92" rx="4" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" />
+      <line x1="64" y1="148" x2="348" y2="148" stroke="currentColor" marker-end="url(#arrow-15)" />
+      <text x="348" y="168" text-anchor="end" font-size="13" fill="currentColor">時間</text>
+      <text class="accent" x="170" y="190" text-anchor="middle" font-size="14" fill="currentColor">溶けて替わる間だけ重なる</text>
+    </svg>
+    <figcaption>2 つの再生が品を交互に受け持ち、同時に動くのは品が溶けて替わる短い間だけ。</figcaption>
+  </figure>
+  <p>3 品の映像を、品ごとの区間に分けて 1 つのファイルにまとめ、ゆっくりになる所までは仕上げておき、溶けて替わる所はアプリの中で重ねる。品の映像の位置はモックと同じ計算で決めるので、止めるボタンを押したときも、モックと同じ所で止まる見込み。手で止めたら勝手に再開せず、低電力モード、本体が熱いとき、ビデオの自動再生がオフのときは、はじめから止まった 1 枚にする。モックと同じ時刻の姿になる、継ぎ目でちらつかない、電池を食いすぎない、の 3 つを試してから採り、だめなら品ごとに別のファイルにする。</p>
+</section>
