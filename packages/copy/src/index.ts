@@ -135,8 +135,10 @@ export const copy = {
     /** HONOME's server did not answer. */
     serverDown:
       'HONOME のサーバーにつながりません。少し時間をおいて、もう一度お試しください。',
-    /** Back on ようこそ after ログアウト, over the buttons. */
+    /** Back on ようこそ after ログアウト, in the toast at the top. */
     signedOut: 'ログアウトしました。別のアカウントでもログインできます。',
+    /** × on the toast at the top of a page that signs in, as read out. */
+    closeNotice: '知らせを閉じる',
     /**
      * いまの食事の帯, for a beat after signing in, after the address signed in with
      * (「misaki@example.com でログインしました。」).

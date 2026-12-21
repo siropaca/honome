@@ -66,6 +66,13 @@ export function Wordmark({ height = wordmarkHeight }: WordmarkProps) {
   )
 }
 
+/** How much the horizontal lockup is scaled, so its wordmark is `wordmarkHeight` tall. */
+const lockupScale =
+  wordmarkHeight / (wordmarkBoxHeight * logoLockupHorizontal.wordmark.scale)
+
+/** Height of the horizontal lockup (Lockup), in points. */
+export const lockupHeight = logoLockupHorizontal.height * lockupScale
+
 /**
  * The horizontal lockup (docs/design/logo "セット"): the symbol 皿と箸 at the left and the
  * wordmark at the right, the plate's centre on the middle of the letters, in the gold of the
@@ -77,7 +84,7 @@ export function Wordmark({ height = wordmarkHeight }: WordmarkProps) {
 export function Lockup() {
   const { colors } = useTheme()
   const lockup = logoLockupHorizontal
-  const scale = wordmarkHeight / (wordmarkBoxHeight * lockup.wordmark.scale)
+  const scale = lockupScale
   return (
     <Svg
       width={lockup.width * scale}

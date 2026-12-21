@@ -189,8 +189,8 @@ const recordLine = {
 
 /**
  * Between the foot of the record's name and the top of the buttons: the record stands just over
- * them, low on the film (作り手の指摘、2026-12-21、「位置はもう少し下でいいかも」). A notice over
- * the buttons comes where the record stands, so the record gives way to it (WelcomeFilm).
+ * them, low on the film (作り手の指摘、2026-12-21、「位置はもう少し下でいいかも」). Nothing else
+ * comes over the buttons: what happens to signing in is said in the toast at the top.
  */
 const recordOverButtons = { tall: 32, short: 26 } as const
 
@@ -329,8 +329,7 @@ export function filmGeometry(
     h: wordmarkHeight,
   }
 
-  // The record: just over the buttons (a notice comes in its place, and it gives way to one); on
-  // a book's film page, near its foot.
+  // The record: just over the buttons; on a book's film page, near its foot.
   const lineH = recordLine[size]
   const recordBottom = pages
     ? H - Math.max(screen.bottom, 12) - bookRecordFoot
@@ -408,8 +407,8 @@ export function filmGeometry(
 
   // The invitation, on the empty table: set across, broken after its 「、」, in the middle of the
   // screen (of a book's film page); between the title
-  // and the two sign-in buttons (it only comes while the day goes round, so with no record and no
-  // notice on screen), off the fold. Whether it fits does not change when a notice comes.
+  // and the two sign-in buttons (it only comes while the day goes round, so with no record on
+  // screen), off the fold.
   const v = inviteType[size]
   const inviteHeight = inviteLines.length * v.lineHeight
   const inviteMin = pages ? screen.top + 24 : titleBottom + inviteGap.title

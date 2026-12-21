@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import { paletteFor } from '@honome/design'
+import { paletteFor, quietMotion } from '@honome/design'
 import {
   type CSSProperties,
   type ReactNode,
@@ -140,7 +140,7 @@ function Layer({
 export function WelcomeFilm({
   start,
   locked,
-  notice,
+  toast,
   geometry,
   light,
   noFilm,
@@ -252,7 +252,14 @@ export function WelcomeFilm({
           accessibilityLabel={copy.welcome.title}
           style={{ position: 'absolute', left: 0, top: 0, zIndex: 4 }}
         >
-          <div aria-hidden>
+          {/* It gives way to a toast at the top, and comes back when the toast is closed. */}
+          <div
+            aria-hidden
+            style={{
+              opacity: toast ? 0 : 1,
+              transition: `opacity ${toast ? quietMotion.exitMs : quietMotion.enterMs}ms ease-out`,
+            }}
+          >
             {(['light', 'dark'] as const).map((ink) => (
               <Layer
                 key={`launch-${ink}`}
@@ -425,15 +432,8 @@ export function WelcomeFilm({
           }}
         />
 
-        {/* Each moment's record over its film: when and where on one line, what under it. A notice
-            over the buttons comes where the records stand, and they give way to it. */}
-        <div
-          aria-hidden
-          style={{
-            opacity: notice ? 0 : 1,
-            transition: `opacity ${notice ? 0.2 : 0.3}s ease-out`,
-          }}
-        >
+        {/* Each moment's record over its film: when and where on one line, what under it. */}
+        <div aria-hidden>
           {sampleDay.map((moment, i) => {
             const words = copy.welcome.sample[moment.words]
             const meta = {

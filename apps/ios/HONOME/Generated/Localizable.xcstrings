@@ -771,6 +771,17 @@
         }
       }
     },
+    "signIn.closeNotice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "知らせを閉じる"
+          }
+        }
+      }
+    },
     "signIn.created" : {
       "extractionState" : "manual",
       "localizations" : {

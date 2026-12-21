@@ -1,7 +1,6 @@
 import { copy } from '@honome/copy'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
-import { breakableEmail } from '../../components/email'
 import { SymbolMark, Tagline, Wordmark } from '../../components/Logo'
 import { Text } from '../../components/Text'
 import { clockTime, noteDay, sampleDay } from '../../mock/welcome'
@@ -138,36 +137,6 @@ export function SampleDayLarge({
           </View>
         )
       })}
-    </View>
-  )
-}
-
-/**
- * What just happened to signing in, set over the buttons that go on from it; with the address
- * being signed in, when the step that stopped was HONOME's own (so a wrong one is seen before
- * trying again).
- */
-export function SignInNote({
-  text,
-  email,
-}: {
-  readonly text: string
-  readonly email?: string
-}) {
-  const s = useSpace()
-  return (
-    <View accessibilityLiveRegion="polite" style={{ gap: s('space1') }}>
-      <Text variant="subhead">{text}</Text>
-      {email ? (
-        <Text
-          variant="footnote"
-          color="inkSecondary"
-          accessibilityLabel={email}
-          style={{ overflowWrap: 'anywhere' } as object}
-        >
-          {breakableEmail(email)}
-        </Text>
-      ) : null}
     </View>
   )
 }

@@ -31,8 +31,11 @@ export interface WelcomeFilmProps {
   readonly start: SampleStart
   /** Signing in has started: the sample comes to rest where it is, and stays. */
   readonly locked: boolean
-  /** A notice stands over the buttons, where the records stand: they give way to it. */
-  readonly notice: boolean
+  /**
+   * A toast stands at the top of the page, where the title is: the title gives way to it, as the
+   * films cannot move down to make room (作り手の指摘、2026-12-21).
+   */
+  readonly toast: boolean
   readonly geometry: FilmGeometry
   /** The paper is the light one (the launch screen's paper, drawn away at the start). */
   readonly light: boolean

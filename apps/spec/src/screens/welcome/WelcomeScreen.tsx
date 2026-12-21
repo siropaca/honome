@@ -2,12 +2,13 @@ import { copy } from '@honome/copy'
 import { paletteFor, screenMargin } from '@honome/design'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { type TextInstance, View } from 'react-native'
+import { Animated, type TextInstance, View } from 'react-native'
 import { Behind, inertProps } from '../../components/Behind'
 import { buttonMinHeight, controlMaxWidth } from '../../components/Buttons'
 import type { LegalDoc } from '../../components/Consent'
 import { FootedPage, HeldFoot, useLargeText } from '../../components/FootedPage'
 import { useReadableWidth } from '../../components/measure'
+import { Toast, useRoomUnderToast, useToast } from '../../components/Toast'
 import {
   GooglePageStandIn,
   SignInAlertStandIn,
@@ -62,7 +63,7 @@ export function isWelcomeState(value: string): value is WelcomeState {
   return (welcomeStates as readonly string[]).includes(value)
 }
 
-/** The note set over the button in each look that has one. */
+/** What the toast at the top says in each look that has one. */
 export const signInNotes = {
   cancelled: copy.signIn.cancelled,
   failed: copy.signIn.failed,
@@ -75,17 +76,12 @@ export const signInNotes = {
 /**
  * What the foot shows in a look of a page that signs in.
  * @param state - The look.
- * @param account - The account being signed in.
  * @returns The foot's state.
  */
-export function dockOf(state: string, account: MockAccount): DockState {
-  if (state === 'signing-in') return { kind: 'signingIn', email: account.email }
+export function dockOf(state: string): DockState {
+  if (state === 'signing-in') return { kind: 'signingIn' }
   if (state === 'lost-connection' || state === 'server-down')
-    return {
-      kind: 'retry',
-      note: signInNotes[state],
-      email: account.email,
-    }
+    return { kind: 'retry', note: signInNotes[state] }
   const note =
     state in signInNotes
       ? signInNotes[state as keyof typeof signInNotes]
@@ -219,8 +215,9 @@ function HiddenFoot({
  * its record comes over it, low on the film; after the last, the invitation on the empty table. The
  * title is at the top, the pause control at the right of the wordmark's line, and the foot holds
  * 「Google で続ける」 over Sign in with Apple, both white on either paper, and one consent under
- * both. Over the buttons there is only ever a notice; signing in stands in the middle of where
- * the buttons were. It covers the whole screen and cannot be closed. Pressing Google's button
+ * both. Nothing is set over the buttons but the record: what just happened to signing in comes
+ * in a toast at the top, over the title, until it is closed (作り手の指摘、2026-12-21); signing in
+ * stands in the middle of where the buttons were. It covers the whole screen and cannot be closed. Pressing Google's button
  * brings the sample to rest where it is and goes through the OS's alert and Google's page to
  * signing in, then to the tabs; Apple's does nothing until stage 22. Still from the start (no
  * opening, no pause control) with Reduce Motion, with VoiceOver (?vo=1 here, as the browser
@@ -315,7 +312,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
 
   /**
    * Signing in was cancelled (the OS's alert or Google's page): the look it was started from
-   * when it was 「アカウントを選び直す」, with its notice, its address and 「もう一度試す」;
+   * when it was 「アカウントを選び直す」, with its toast and 「もう一度試す」;
    * otherwise the button again, with what happened.
    */
   function cancel() {
@@ -342,11 +339,29 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       : state === 'ask' || state === 'google'
         ? (retryFrom ?? 'default')
         : state
-  const dock = dockOf(footLook, account)
+  const dock = dockOf(footLook)
+  const [toastShown, closeToast] = useToast(
+    dock.kind === 'signingIn' ? undefined : dock.note,
+  )
+  const [toastBottom, setToastBottom] = useState<number>()
+  // At the top, while nothing covers the page: the still page's words move down under it, and
+  // over the films the title gives way to it.
+  const toastText =
+    toastShown && !covered && dock.kind !== 'signingIn' ? dock.note : undefined
+  const toast = toastText ? (
+    <OnPaper appearance="dark">
+      <Toast
+        text={toastText}
+        page={page}
+        onClose={closeToast}
+        onBottom={setToastBottom}
+      />
+    </OnPaper>
+  ) : null
 
   // Where the foot is: measured on the foot itself (over the films, or held under the still
-  // page), and on a hidden copy of the two sign-in buttons when they give way (to a notice with
-  // other buttons, or to signing in), so the record and signing in keep to where they stood.
+  // page), and on a hidden copy of the two sign-in buttons when they give way (to other buttons,
+  // or to signing in), so the record and signing in keep to where they stood.
   const estimate = estimatedFoot(screen)
   const buttonsShown = dock.kind === 'button'
   const shownButtonsTop =
@@ -427,6 +442,10 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
 
   const short = !pages && screen.height <= shortScreen
   const largeTop = screen.top + largePage.top[short ? 'short' : 'tall']
+  const largeRoomUnderToast = useRoomUnderToast(
+    onFilm || toastText === undefined ? undefined : toastBottom,
+    largeTop,
+  )
   const largeRoom =
     largeFootTop !== undefined &&
     largeTitleHeight !== undefined &&
@@ -486,7 +505,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
     const still =
       large && dock.kind === 'signingIn'
         ? { near: foot.buttons, buttons: undefined, after: undefined }
-        : { near: foot.near, buttons: foot.buttons, after }
+        : { buttons: foot.buttons, after }
     return (
       <View style={{ flex: 1, backgroundColor: ink }}>
         <Behind covered={covered}>
@@ -529,6 +548,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
                 {...still}
               >
                 <View>
+                  <Animated.View style={{ height: largeRoomUnderToast }} />
                   <View
                     onLayout={(e) =>
                       setLargeTitleHeight(e.nativeEvent.layout.height)
@@ -569,6 +589,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
               </FootedPage>
             </OnPaper>
           </View>
+          {toast}
         </Behind>
         {overlays}
       </View>
@@ -588,9 +609,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
         <WelcomeFilm
           start={start}
           locked={locked}
-          notice={
-            !pages && dock.kind !== 'signingIn' && dock.note !== undefined
-          }
+          toast={toastText !== undefined}
           geometry={geometry}
           light={theme.appearance === 'light'}
           noFilm={noFilm}
@@ -628,7 +647,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
             <OnPaper appearance="dark">
               <HeldFoot
                 column={column}
-                near={foot.near}
                 buttons={foot.buttons}
                 after={after}
                 onButtonsLayout={setButtonsLaid}
@@ -636,6 +654,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
             </OnPaper>
           </View>
         )}
+        {toast}
       </Behind>
       {overlays}
     </View>

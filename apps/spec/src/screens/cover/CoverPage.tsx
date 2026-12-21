@@ -1,16 +1,29 @@
 import { bottomEdgeMin, screenMargin } from '@honome/design'
 import type { ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Animated, ScrollView, View } from 'react-native'
 import { buttonMinHeight } from '../../components/Buttons'
 import { FootedPage } from '../../components/FootedPage'
-import { SymbolMark } from '../../components/Logo'
+import { Lockup, lockupHeight } from '../../components/Logo'
 import { useReadableWidth } from '../../components/measure'
+import { navRowHeight } from '../../components/NavButtons'
 import { Text } from '../../components/Text'
+import { useRoomUnderToast } from '../../components/Toast'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { useSpace } from '../../theme/theme'
 
-/** The heading and the words of a cover. */
+/**
+ * Over and under the logo of a cover: it stands in the middle of a row as tall as the row at the
+ * top of a tab's first page, as the wordmark does there, so the title starts where a tab's large
+ * title does (patterns.md "上の段").
+ */
+const logoInset = (navRowHeight - lockupHeight) / 2
+
+/**
+ * The heading and the words of a cover, under the logo: the symbol and the wordmark HONOME, set
+ * across (the horizontal lockup, at the size of the tabs' wordmark), so a page that stops
+ * everything still says whose it is (作り手の指摘、2026-12-21).
+ */
 export function CoverMessage({
   title,
   body,
@@ -24,7 +37,9 @@ export function CoverMessage({
   const s = useSpace()
   return (
     <View style={{ gap: s('space4') }}>
-      <SymbolMark size={36} />
+      <View style={{ marginBottom: logoInset }}>
+        <Lockup />
+      </View>
       <Text variant="title" accessibilityRole="header">
         {title}
       </Text>
@@ -49,6 +64,7 @@ export function CoverPage({
   near,
   buttons,
   after,
+  toastBottom,
 }: {
   readonly message: ReactNode
   /** What goes with the answer but is read before it, at the top of the answer's page. */
@@ -56,11 +72,19 @@ export function CoverPage({
   readonly near?: ReactNode
   readonly buttons?: ReactNode
   readonly after?: ReactNode
+  /**
+   * Where a toast at the top ends, while one is up: the words of the page it stands over (the
+   * answer's page, on a book) move down under it.
+   */
+  readonly toastBottom?: number
 }) {
   const screen = useScreen()
   const s = useSpace()
   const readable = useReadableWidth()
   const pages = bookPages(screen)
+  const top = screen.top + logoInset
+  const roomHeight = useRoomUnderToast(toastBottom, top)
+  const room = <Animated.View style={{ height: roomHeight }} />
   if (pages) {
     // The message ends where the answer's words do, just over the buttons, so the two pages
     // read across at one height while the buttons stay under the right thumb.
@@ -105,12 +129,15 @@ export function CoverPage({
         >
           <FootedPage
             column={pages.right.width - screenMargin * 2}
-            top={screen.top + s('space8')}
+            top={top}
             near={near}
             buttons={buttons}
             after={after}
           >
-            {details}
+            <View>
+              {room}
+              {details}
+            </View>
           </FootedPage>
         </View>
       </View>
@@ -130,12 +157,15 @@ export function CoverPage({
     >
       <FootedPage
         column={Math.min(width - screenMargin * 2, readable ?? Infinity)}
-        top={screen.top + s('space8')}
+        top={top}
         near={near}
         buttons={buttons}
         after={after}
       >
-        {message}
+        <View>
+          {room}
+          {message}
+        </View>
         {details}
       </FootedPage>
     </View>

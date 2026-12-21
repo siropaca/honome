@@ -1,12 +1,6 @@
 import { bottomEdgeMin, footNoteGap, textStyles } from '@honome/design'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import {
-  Animated,
-  ScrollView,
-  type ScrollViewInstance,
-  View,
-  type ViewStyle,
-} from 'react-native'
+import { Animated, ScrollView, View, type ViewStyle } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { tokenScale } from '../theme/textSize'
 import { useSpace, useTheme } from '../theme/theme'
@@ -33,9 +27,6 @@ const flash = { hold: 1500, fade: 350 } as const
 /** The scroll bar shown then: its width, its inset from the edge, its least length, its ink. */
 const bar = { width: 3, inset: 3, least: 28, opacity: 0.32 } as const
 
-/** A notice brought into sight is set this far under the status bar. */
-const noticeInset = 16
-
 /**
  * Whether the text is at the accessibility sizes, where a page keeps only its buttons at the
  * foot and lets everything read scroll.
@@ -52,7 +43,10 @@ export interface FootedPageProps {
   readonly children: ReactNode
   /** Read first over the buttons: what they are for (why signing in). */
   readonly lead?: ReactNode
-  /** Read just over the buttons: what just happened, the account the buttons are for. */
+  /**
+   * Read just over the buttons: the account they are for, the version asked about. What just
+   * happened is not set here: it comes in a toast at the top of the page (Toast).
+   */
   readonly near?: ReactNode
   /** What is pressed, held at the bottom of the page. */
   readonly buttons?: ReactNode
@@ -76,12 +70,11 @@ export interface FootedPageProps {
 /**
  * A page whose buttons are held at its bottom while what it says scrolls over them (ようこそ,
  * ログインが切れました, the update screen). At the usual text sizes the words that go with the
- * buttons stay with them at the foot (what they are for and what just happened over them, the
- * consent under them). At the accessibility sizes only the buttons stay, and those words go to
- * the end of the scrolling part, just over the buttons (what they are for first, what happened
- * last, nearest them), so the foot never takes the page. When something just happened, the
- * page is scrolled until the start of what is said about it is in sight (not to the end, which
- * would hide the head of a long notice). As the page opens, the scroll bar shows for a moment, so
+ * buttons stay with them at the foot (what they are for and the account over them, the consent
+ * under them). At the accessibility sizes only the buttons stay, and those words go to the end of
+ * the scrolling part, just over the buttons (what they are for first, the account last, nearest
+ * them), so the foot never takes the page. What just happened is not among them: it comes in a
+ * toast at the top, so the page opens at its top. As the page opens, the scroll bar shows for a moment, so
  * it is seen that the page goes on (what is seen first may look whole, as ようこそ's first dish
  * and its record do). When even the buttons alone would take too much of the page, they go to
  * the end too, and the whole page scrolls. When the page runs under the foot, a hairline marks
@@ -103,13 +96,10 @@ export function FootedPage({
   const s = useSpace()
   const { colors, reduceMotion } = useTheme()
   const large = useLargeText()
-  const scroll = useRef<ScrollViewInstance>(null)
   const [page, setPage] = useState(0)
   const [viewport, setViewport] = useState(0)
   const [content, setContent] = useState(0)
   const [buttonsHeight, setButtonsHeight] = useState(0)
-  const [wordsY, setWordsY] = useState<number>()
-  const [nearY, setNearY] = useState<number>()
   const runsOn = content > viewport + 1
   const wordsInScroll = large
   const buttonsInScroll =
@@ -125,26 +115,6 @@ export function FootedPage({
   const footHeld = buttonsInScroll
     ? false
     : Boolean(buttons || (!wordsInScroll && (lead || near || after)))
-
-  // What just happened, set at the end: the page is scrolled to the start of it, once for each
-  // place it comes to (the user's own scrolling is left alone after that).
-  const nearTop =
-    wordsInScroll && near && wordsY !== undefined && nearY !== undefined
-      ? top + wordsY + nearY
-      : undefined
-  const shownAt = useRef<number | undefined>(undefined)
-  useEffect(() => {
-    if (nearTop === undefined) {
-      shownAt.current = undefined
-      return
-    }
-    if (shownAt.current === nearTop) return
-    shownAt.current = nearTop
-    scroll.current?.scrollTo({
-      y: Math.max(0, nearTop - screen.top - noticeInset),
-      animated: false,
-    })
-  }, [nearTop, screen.top])
 
   // The scroll bar, shown for a moment as the page opens at the accessibility sizes.
   const scrolled = useRef(new Animated.Value(0)).current
@@ -183,7 +153,6 @@ export function FootedPage({
       onLayout={(e) => setPage(e.nativeEvent.layout.height)}
     >
       <ScrollView
-        ref={scroll}
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingTop: top,
@@ -204,17 +173,10 @@ export function FootedPage({
         <View style={{ width: column, gap: s('space4') }}>
           {children}
           {wordsInScroll && (lead || near || after || buttonsInScroll) ? (
-            <View
-              style={{ gap: s('space3'), marginTop: s('space2') }}
-              onLayout={(e) => setWordsY(e.nativeEvent.layout.y)}
-            >
+            <View style={{ gap: s('space3'), marginTop: s('space2') }}>
               {lead}
               {after}
-              {near ? (
-                <View onLayout={(e) => setNearY(e.nativeEvent.layout.y)}>
-                  {near}
-                </View>
-              ) : null}
+              {near}
               {buttonsInScroll ? measured : null}
             </View>
           ) : null}
@@ -259,7 +221,7 @@ export function FootedPage({
 
 /**
  * The foot held at the bottom of a page (FootedPage, and ようこそ over its film): what the buttons
- * are for and what just happened over them, the buttons, and what is read under them, in one
+ * are for and the account over them, the buttons, and what is read under them, in one
  * column no wider than a button grows, above the home indicator. What is read under the buttons
  * stands a little further from them than they stand from each other (footNoteGap), so it reads
  * as a note on all of them.

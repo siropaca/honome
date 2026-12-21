@@ -7,7 +7,6 @@ import {
   QuietButton,
 } from '../../components/Buttons'
 import { Consent, type LegalDoc } from '../../components/Consent'
-import { breakableEmail } from '../../components/email'
 import type { FootedPageProps } from '../../components/FootedPage'
 import { GoogleButton } from '../../components/Google'
 import { Spinner } from '../../components/Spinner'
@@ -17,54 +16,51 @@ import {
   AppleSignInButton,
 } from '../../frame/AppleButton'
 import { useSpace } from '../../theme/theme'
-import { SignInNote } from './parts'
 
 /**
- * What the foot of a page that signs in shows: the button (with what happened just before, when
- * something did), signing in, or the way to go on when signing in stopped half way.
+ * What the foot of a page that signs in shows: the button, signing in, or the way to go on when
+ * signing in stopped half way. What happened just before (note) is not set at the foot: it comes
+ * in the toast at the top of the page (Toast), without the address being signed in (作り手の指摘、
+ * 2026-12-21).
  */
 export type DockState =
   | { readonly kind: 'button'; readonly note?: string }
-  | { readonly kind: 'signingIn'; readonly email: string }
-  | { readonly kind: 'retry'; readonly note: string; readonly email: string }
+  | { readonly kind: 'signingIn' }
+  | { readonly kind: 'retry'; readonly note: string }
 
-/** The wheel and the address being signed in, in place of the button. */
-export function SigningIn({ email }: { readonly email: string }) {
+/**
+ * The wheel and 「ログインしています…」, in place of the button, without the address being signed
+ * in (作り手の指摘、2026-12-21).
+ */
+export function SigningIn() {
   const s = useSpace()
   return (
     <View
       accessible
       accessibilityLiveRegion="polite"
-      accessibilityLabel={`${copy.signIn.signingIn} ${email}`}
+      accessibilityLabel={copy.signIn.signingIn}
       style={{
         alignSelf: 'stretch',
+        flexDirection: 'row',
         alignItems: 'center',
-        gap: s('space2'),
+        justifyContent: 'center',
+        gap: 10,
         paddingVertical: s('space2'),
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Spinner />
-        <Text variant="body">{copy.signIn.signingIn}</Text>
-      </View>
-      <Text
-        variant="footnote"
-        color="inkSecondary"
-        align="center"
-        style={{ overflowWrap: 'anywhere' } as object}
-      >
-        {breakableEmail(email)}
-      </Text>
+      <Spinner />
+      <Text variant="body">{copy.signIn.signingIn}</Text>
     </View>
   )
 }
 
 /**
- * The parts of the foot of a page that signs in (FootedPage), for its state: over the buttons,
- * what just happened; the buttons (Google's over Sign in with Apple, the same size; Google first
- * is the maker's call, 作り手の判断 2026-12-18), the wheel, or 「もう一度試す」 with
- * 「アカウントを選び直す」; under the buttons, one consent for both when they may make an
- * account. Sign in with Apple does nothing until stage 22, so it has no failures of its own.
+ * The parts of the foot of a page that signs in (FootedPage), for its state: the buttons
+ * (Google's over Sign in with Apple, the same size; Google first is the maker's call, 作り手の判断
+ * 2026-12-18), the wheel, or 「もう一度試す」 with 「アカウントを選び直す」; under the buttons,
+ * one consent for both when they may make an account. Nothing is set over the buttons: what just
+ * happened is said in the toast at the top. Sign in with Apple does nothing until stage 22, so it
+ * has no failures of its own.
  * @param state - What the foot shows.
  * @param options - Google's button's words, whether Apple's is with it, whether the consent goes
  * under them, and what pressing does.
@@ -97,12 +93,10 @@ export function signInFoot(
     readonly onChooseAgain?: () => void
     readonly onOpen?: (doc: LegalDoc) => void
   },
-): Pick<FootedPageProps, 'near' | 'buttons' | 'after'> {
-  if (state.kind === 'signingIn')
-    return { buttons: <SigningIn email={state.email} /> }
+): Pick<FootedPageProps, 'buttons' | 'after'> {
+  if (state.kind === 'signingIn') return { buttons: <SigningIn /> }
   if (state.kind === 'retry')
     return {
-      near: <SignInNote text={state.note} email={state.email} />,
       buttons: (
         <ButtonStack>
           <PrimaryButton label={copy.signIn.retry} onPress={options.onRetry} />
@@ -121,7 +115,6 @@ export function signInFoot(
     />
   )
   return {
-    near: state.note ? <SignInNote text={state.note} /> : undefined,
     buttons: options.apple ? (
       <ButtonStack>
         {google}

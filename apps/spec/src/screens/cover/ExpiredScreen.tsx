@@ -11,12 +11,13 @@ import {
 import { EmailText } from '../../components/EmailText'
 import { GoogleBadge } from '../../components/Google'
 import { Text } from '../../components/Text'
+import { Toast, useToast } from '../../components/Toast'
 import {
   GooglePageStandIn,
   SignInAlertStandIn,
 } from '../../frame/GoogleStandIns'
 import { bookPages } from '../../frame/pages'
-import { useScreen } from '../../frame/screen'
+import { contentWidth, useScreen } from '../../frame/screen'
 import {
   accountsOnPhone,
   type MockAccount,
@@ -26,7 +27,6 @@ import {
 import { signIn, useSession } from '../../mock/session'
 import { useSpace, useTheme } from '../../theme/theme'
 import { AccountLine, useStackedRows } from '../settings/parts'
-import { SignInNote } from '../welcome/parts'
 import { signInFoot } from '../welcome/WelcomeDock'
 import { dockOf } from '../welcome/WelcomeScreen'
 import { CoverMessage, CoverPage } from './CoverPage'
@@ -115,10 +115,10 @@ function ChosenAccount({ email }: { readonly email: string }) {
 /**
  * ログインが切れました: shown in place of the tabs when HONOME's server no longer takes the
  * sign-in. It says the records are still there and asks to sign in with the same Google account,
- * whose address is set by the button. Signing in again can fail as on ようこそ, and says so over
- * the button in the same words. When another account is chosen on Google's page, it says so: the
- * earlier account, where the records are, comes first and the button chooses it again; the one
- * chosen is set small. Someone who cannot use the earlier account any more logs out, back to
+ * whose address is set by the button. Signing in again can fail as on ようこそ, and says so in
+ * the same words, in the toast at the top. When another account is chosen on Google's page, it
+ * says so: the earlier account, where the records are, comes first and the button chooses it
+ * again; the one chosen is set small. Someone who cannot use the earlier account any more logs out, back to
  * ようこそ, where any account can be chosen (and the consent asked when it is a new one).
  */
 export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
@@ -126,7 +126,9 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
   const s = useSpace()
   const session = useSession()
   const previous = session.account
-  const book = bookPages(useScreen()) !== undefined
+  const screen = useScreen()
+  const pages = bookPages(screen)
+  const book = pages !== undefined
   const [step, setStep] = useState<Step>(initial)
   const [back, setBack] = useState<ExpiredState>(
     initial === 'signing-in' ? 'default' : initial,
@@ -153,6 +155,14 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
   }
 
   const look: ExpiredState = step === 'ask' || step === 'google' ? back : step
+  const dock = dockOf(look)
+  // Gone while signing in goes on (the OS's alert, Google's page, signing in).
+  const notice =
+    step === 'ask' || step === 'google' || dock.kind === 'signingIn'
+      ? undefined
+      : dock.note
+  const [toastShown, closeToast] = useToast(notice)
+  const [toastBottom, setToastBottom] = useState<number>()
 
   const overlays = (
     <>
@@ -228,7 +238,6 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
       </View>
     )
 
-  const dock = dockOf(look, previous)
   const foot = signInFoot(dock, {
     label: copy.expired.google,
     apple: false,
@@ -240,13 +249,6 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
     },
     onChooseAgain: () => ask(look),
   })
-  // The address is by the button already: what happened is said without it.
-  const note =
-    dock.kind === 'retry' ? (
-      <SignInNote text={dock.note} />
-    ) : dock.kind === 'button' && dock.note ? (
-      <SignInNote text={dock.note} />
-    ) : null
   return (
     <View style={{ flex: 1 }}>
       <CoverPage
@@ -255,17 +257,23 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
         }
         near={
           dock.kind === 'signingIn' ? undefined : (
-            <View style={{ gap: s('space4') }}>
-              <AccountLine
-                email={previous.email}
-                caption={copy.expired.account}
-              />
-              {note}
-            </View>
+            <AccountLine
+              email={previous.email}
+              caption={copy.expired.account}
+            />
           )
         }
         buttons={foot.buttons}
+        toastBottom={toastShown && notice ? toastBottom : undefined}
       />
+      {toastShown && notice ? (
+        <Toast
+          text={notice}
+          page={pages ? pages.right : { left: 0, width: contentWidth(screen) }}
+          onClose={closeToast}
+          onBottom={setToastBottom}
+        />
+      ) : null}
       {overlays}
     </View>
   )
