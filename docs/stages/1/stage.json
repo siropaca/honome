@@ -98,11 +98,11 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-21",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "53fe25e",
+    "commit": "98dbd13",
     "groups": [
       {
         "title": "ようこそと同意",
@@ -352,7 +352,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       }
     ],
     "requests": []
