@@ -10,6 +10,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { scaledSpace } from './layout.ts'
+import { noticeEmail } from './noticeEmail.ts'
+import { restEnd, settledFrame, welcomeFrame } from './welcomeFilm.ts'
 
 /** One case: what goes in and what must come out. */
 interface SharedCase {
@@ -39,8 +41,32 @@ function numberOf(input: unknown, key: string): number {
   return value
 }
 
+/** Reads the time inputs in milliseconds and evaluates the frame in seconds. */
+function filmFrame(input: unknown): ReturnType<typeof welcomeFrame> {
+  const { tMs, pauseMs, resumeFromMs } = input as {
+    tMs: number
+    pauseMs?: number
+    resumeFromMs?: number
+  }
+  const resumedAt = resumeFromMs === undefined ? undefined : resumeFromMs / 1000
+  const pin =
+    resumedAt === undefined
+      ? undefined
+      : { until: restEnd(resumedAt), frame: settledFrame(resumedAt) }
+  return welcomeFrame(
+    tMs / 1000,
+    pauseMs === undefined ? undefined : pauseMs / 1000,
+    pin,
+  )
+}
+
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  noticeEmail: (input) => {
+    assert.equal(typeof input, 'string')
+    return noticeEmail(input as string)
+  },
+  welcomeFrame: filmFrame,
   scaledSpace: (input) =>
     scaledSpace(
       numberOf(input, 'space'),

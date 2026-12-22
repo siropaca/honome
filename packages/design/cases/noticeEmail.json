@@ -1,0 +1,45 @@
+{
+  "function": "noticeEmail",
+  "cases": [
+    {
+      "name": "address below the limit",
+      "input": "someone@example.com",
+      "expected": "someone@example.com"
+    },
+    {
+      "name": "28 characters",
+      "input": "abcdefghijklmnop@example.com",
+      "expected": "abcdefghijklmnop@example.com"
+    },
+    {
+      "name": "29 characters",
+      "input": "abcdefghijklmnopq@example.com",
+      "expected": "abcdefghijklmno…@example.com"
+    },
+    {
+      "name": "long name",
+      "input": "sample.account.notes.for.the.year@example.com",
+      "expected": "sample.account.…@example.com"
+    },
+    {
+      "name": "long domain is kept whole",
+      "input": "abcdefgh@long-domain.example.invalid",
+      "expected": "abcd…@long-domain.example.invalid"
+    },
+    {
+      "name": "one character before a long domain",
+      "input": "a@very-long-domain-name.example.invalid",
+      "expected": "…@very-long-domain-name.example.invalid"
+    },
+    {
+      "name": "short name before a long domain",
+      "input": "ab@very-long-domain-name.example.invalid",
+      "expected": "a…@very-long-domain-name.example.invalid"
+    },
+    {
+      "name": "Unicode code point at the cut",
+      "input": "abcdefghijklmn𠮷pq@example.com",
+      "expected": "abcdefghijklmn𠮷…@example.com"
+    }
+  ]
+}

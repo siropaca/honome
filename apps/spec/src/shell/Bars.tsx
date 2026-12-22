@@ -1,7 +1,8 @@
 import type { TabKey } from '@honome/copy'
 import { copy } from '@honome/copy'
+import { noticeEmail } from '@honome/design'
 import { View } from 'react-native'
-import { breakableEmail, shortEmail } from '../components/email'
+import { breakableEmail } from '../components/email'
 import { useScreen } from '../frame/screen'
 import { useSession } from '../mock/session'
 import { type BarFrame, stripFrame, tabBarFrame } from './barLayout'
@@ -42,7 +43,7 @@ export function Bars({ active, onSelect }: BarsProps) {
   const said = created ? copy.signIn.created : copy.signIn.signedIn
   const notice: StripNotice | undefined = signedInAs
     ? {
-        text: `${breakableEmail(shortEmail(signedInAs))} ${said}`,
+        text: `${breakableEmail(noticeEmail(signedInAs))} ${said}`,
         label: `${signedInAs} ${said}`,
       }
     : undefined

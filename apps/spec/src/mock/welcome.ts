@@ -1,4 +1,5 @@
 import type { copy } from '@honome/copy'
+import { welcomeFilm } from '@honome/design'
 
 /**
  * One moment of the sample day on ようこそ (onboarding.md "ようこそ"): a short film that fills the
@@ -17,14 +18,6 @@ export interface SampleMoment {
   readonly day: number
   readonly hour: number
   readonly minute: number
-  /**
-   * Where in the film the moment is, in seconds (the honey meets the butter, the tea spreads
-   * through the ice, the bowl is set down): the film is there, at its slowest, as its record
-   * comes.
-   */
-  readonly moment: number
-  /** How long the moment is on screen before it begins to give way, in seconds. */
-  readonly length: number
   /**
    * How far above the foot of the title the film's top edge is, on a tall screen and on a short
    * one (the iPhone SE). The footage has no room above its dish (the honey's glass, the
@@ -54,9 +47,8 @@ export interface SampleMoment {
  * drink on its own; the days are fixed, so the sample reads as a sample whenever it is opened
  * (作り手の判断、2026-12-21).
  */
-export const sampleDay: readonly SampleMoment[] = [
-  {
-    words: 'morning',
+const footage: Record<SampleMoment['words'], Omit<SampleMoment, 'words'>> = {
+  morning: {
     video:
       'https://videos.pexels.com/video-files/5463646/5463646-hd_720_1280_25fps.mp4',
     poster:
@@ -65,14 +57,11 @@ export const sampleDay: readonly SampleMoment[] = [
     day: 21,
     hour: 8,
     minute: 20,
-    moment: 7.0,
-    length: 3.1,
     lift: { tall: 25, short: 33 },
     focus: { u: 0.52, v: 0.4 },
     reach: 0.552,
   },
-  {
-    words: 'noon',
+  noon: {
     video:
       'https://videos.pexels.com/video-files/14461052/14461052-hd_720_1280_25fps.mp4',
     poster:
@@ -81,14 +70,11 @@ export const sampleDay: readonly SampleMoment[] = [
     day: 21,
     hour: 13,
     minute: 10,
-    moment: 2.93,
-    length: 2.5,
     lift: { tall: 25, short: 19 },
     focus: { u: 0.55, v: 0.37 },
     grade: 'brightness(.86) contrast(1.06)',
   },
-  {
-    words: 'night',
+  night: {
     video:
       'https://videos.pexels.com/video-files/5950767/5950767-hd_720_1280_30fps.mp4',
     poster:
@@ -97,24 +83,25 @@ export const sampleDay: readonly SampleMoment[] = [
     day: 22,
     hour: 19,
     minute: 30,
-    moment: 2.0,
-    length: 3.1,
     lift: { tall: 45, short: 49 },
     focus: { u: 0.62, v: 0.4 },
     reach: 0.607,
     grade: 'brightness(.9) contrast(1.05)',
   },
-]
+}
+
+/** The sample cards in playback order, backed by the shared timeline. */
+export const sampleDay = welcomeFilm.moments.map((moment) => ({
+  ...footage[moment.words],
+  ...moment,
+}))
 
 /**
  * The same table before the last dish was set on it, where the invitation is set: a frame
  * from the start of the last film, held still (the camera does not move, so only the bowl goes).
  */
 export const quietTable = {
-  /** The frame of the last film, in seconds. */
-  at: 0.3,
-  /** How long it stays, in seconds. */
-  length: 3.6,
+  ...welcomeFilm.quietTable,
   /**
    * When the film cannot be read: the last film's still shows the empty cloth on its left, set
    * so wide that only this part of it shows and the bowl coming in from the right stays out.

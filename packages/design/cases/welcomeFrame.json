@@ -1,0 +1,959 @@
+{
+  "function": "welcomeFrame",
+  "cases": [
+    {
+      "name": "launch connection",
+      "input": {
+        "tMs": 800
+      },
+      "expected": {
+        "m": 0.29803949756405246,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 6.37375,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "welcome-default",
+      "input": {
+        "tMs": 1800
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 7.1125,
+            "rate": 0.45,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [1, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "welcome-drink",
+      "input": {
+        "tMs": 4600
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 3.177725064907602,
+            "rate": 0.4634594580188326,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 1, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "welcome-dark and welcome-se",
+      "input": {
+        "tMs": 7800
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.298341260232467,
+            "rate": 0.5633590556195701,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 1],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "welcome-question",
+      "input": {
+        "tMs": 11200
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 1,
+        "inviteA": 1
+      }
+    },
+    {
+      "name": "before the first dissolve",
+      "input": {
+        "tMs": 3499
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 8.5365,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0.00006168375916959512, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "after the first change starts",
+      "input": {
+        "tMs": 3501
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0.9999605221019081,
+            "z": 12,
+            "film": 8.5385,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.50475,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "before the soup",
+      "input": {
+        "tMs": 5999
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 4.4665,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0.00006168375916970614, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "after the soup starts",
+      "input": {
+        "tMs": 6001
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0.9999605221019081,
+            "z": 12,
+            "film": 4.468500000000001,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 0.9747500000000007,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "before the bowl dissolves",
+      "input": {
+        "tMs": 9099
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 3.5365000000000006,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0.00006168375916970614],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "after the bowl starts to dissolve",
+      "input": {
+        "tMs": 9101
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0.9999878153526973,
+            "z": 12,
+            "film": 3.5385000000000013,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 1
+      }
+    },
+    {
+      "name": "before the loop seam",
+      "input": {
+        "tMs": 12699
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 1,
+        "inviteA": 0.000020141914564453245
+      }
+    },
+    {
+      "name": "after the loop seam",
+      "input": {
+        "tMs": 12701
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 5.974750000000002,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0.9999605221019079,
+            "z": 12,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "the first repeat finishes",
+      "input": {
+        "tMs": 15800
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 12,
+            "film": 8.537500000000001,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.5037500000000033,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "stop while the launch paper is moving",
+      "input": {
+        "tMs": 1400,
+        "pauseMs": 750
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 6.32375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "stop during a dissolve",
+      "input": {
+        "tMs": 3900,
+        "pauseMs": 3600
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 8.637500000000001,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.6037500000000002,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "stop while a record comes in",
+      "input": {
+        "tMs": 1900,
+        "pauseMs": 1500
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 6.977222463620702,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [1, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "stop while a record goes out",
+      "input": {
+        "tMs": 3800,
+        "pauseMs": 3350
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 8.387500000000001,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [6.168501482939348e-7, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "stop while the invitation comes in",
+      "input": {
+        "tMs": 11500,
+        "pauseMs": 9900
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 1,
+        "inviteA": 1
+      }
+    },
+    {
+      "name": "stop after the invitation begins to go",
+      "input": {
+        "tMs": 13500,
+        "pauseMs": 12500
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 1,
+            "z": 11,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 2.5037499999999997,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "right after resuming",
+      "input": {
+        "tMs": 3610,
+        "resumeFromMs": 3600
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 8.647499999999999,
+            "rate": 1,
+            "plays": true
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.613747766683237,
+            "rate": 0.9993301138214516,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    },
+    {
+      "name": "time catches up",
+      "input": {
+        "tMs": 3750,
+        "resumeFromMs": 3600
+      },
+      "expected": {
+        "m": 1,
+        "g": 1,
+        "cards": [
+          {
+            "a": 0,
+            "z": 10,
+            "film": 5.97375,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 1,
+            "z": 11,
+            "film": 2.7466134754042235,
+            "rate": 0.8625,
+            "plays": true
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.9737499999999999,
+            "rate": 0,
+            "plays": false
+          },
+          {
+            "a": 0,
+            "z": 10,
+            "film": 0.3,
+            "rate": 0,
+            "plays": false
+          }
+        ],
+        "records": [0, 0, 0],
+        "invite": 0,
+        "inviteA": 0
+      }
+    }
+  ]
+}
