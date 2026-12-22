@@ -67,6 +67,9 @@ struct AccountRootView: View {
   /// The OS scene storage exists from the first launch frame. Its place keys are scoped to
   /// the signed-in generation, so a later account never takes back an earlier one's window.
   private func windowBinding(_ kind: String, generation: Int) -> Binding<Data?> {
+    #if targetEnvironment(simulator)
+      if UITestAccount.freshWindow { return .constant(nil) }
+    #endif
     let suffix = ".\(generation)"
     let key = kind + suffix
     return Binding {

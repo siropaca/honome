@@ -4,7 +4,8 @@ import XCTest
 final class AccountTests: XCTestCase {
   private func open(_ state: String, route: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = route.map { ["-route", $0] } ?? ["-uiTestState", state]
+    app.launchArguments =
+      route.map { ["-route", $0] } ?? ["-uiTestState", state, "-uiTestFreshWindow"]
     app.launch()
     return app
   }

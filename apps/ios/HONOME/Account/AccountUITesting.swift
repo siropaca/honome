@@ -13,6 +13,10 @@
       Bundle.main.object(forInfoDictionaryKey: "HONOMEUITesting") as? String == "YES"
     }
 
+    static var freshWindow: Bool {
+      active && ProcessInfo.processInfo.arguments.contains("-uiTestFreshWindow")
+    }
+
     static var initial: Self {
       let args = ProcessInfo.processInfo.arguments
       guard let index = args.firstIndex(of: "-uiTestState"), args.indices.contains(index + 1) else {
