@@ -52,6 +52,7 @@ tasks:
       - pnpm --filter @honome/copy test
       - pnpm --filter @honome/design test
       - pnpm --filter @honome/domain test
+      - pnpm --filter @honome/fixtures test
       - pnpm --filter @honome/ios test
       - node --test .claude/skills/stage-flow/scripts/*.test.mjs
 

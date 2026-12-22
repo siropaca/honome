@@ -1,5 +1,5 @@
+import { type MockAccount, mainAccount } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
-import { type MockAccount, mainAccount } from './accounts'
 
 /**
  * What the mock remembers while it is clicked through, in memory only (a reload starts over):
@@ -95,3 +95,6 @@ export function clearSignedInNotice(): void {
   clearTimeout(noticeTimer)
   if (session.signedInAs !== null) setSession({ ...session, signedInAs: null })
 }
+
+/** How long HONOME's server takes to sign in, in the mock (a little over a second). */
+export const signInMs = 1600

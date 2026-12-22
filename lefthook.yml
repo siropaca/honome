@@ -27,6 +27,7 @@ pre-commit:
         - "packages/api/**"
         - "packages/copy/**"
         - "packages/design/**"
+        - "packages/fixtures/**"
         - "pnpm-lock.yaml"
         - "apps/ios/Scripts/gen-ios.ts"
         - "apps/ios/Scripts/gen/**"

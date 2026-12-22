@@ -1,5 +1,10 @@
 import { copy } from '@honome/copy'
 import { line, radius } from '@honome/design'
+import {
+  accountsOnPhone,
+  type MockAccount,
+  otherAccount,
+} from '@honome/fixtures'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
@@ -18,13 +23,7 @@ import {
 } from '../../frame/GoogleStandIns'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
-import {
-  accountsOnPhone,
-  type MockAccount,
-  otherAccount,
-  signInMs,
-} from '../../mock/accounts'
-import { signIn, useSession } from '../../mock/session'
+import { signIn, signInMs, useSession } from '../../mock/session'
 import { useSpace, useTheme } from '../../theme/theme'
 import { AccountLine, useStackedRows } from '../settings/parts'
 import { signInFoot } from '../welcome/WelcomeDock'

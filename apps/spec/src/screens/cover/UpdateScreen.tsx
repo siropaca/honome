@@ -1,8 +1,8 @@
 import { copy } from '@honome/copy'
+import { mockVersion } from '@honome/fixtures'
 import { View } from 'react-native'
 import { PrimaryButton } from '../../components/Buttons'
 import { Text } from '../../components/Text'
-import { mockVersion } from '../../mock/accounts'
 import { CoverMessage, CoverPage } from './CoverPage'
 
 /** Each look of the update screen, named as its path (/update/<state>). */

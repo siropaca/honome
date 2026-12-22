@@ -42,6 +42,3 @@ export const accountsOnPhone: readonly MockAccount[] = [
 
 /** The version of the build the mock stands in for (shown on the update screen). */
 export const mockVersion = '0.1（478）'
-
-/** How long HONOME's server takes to sign in, in the mock (a little over a second). */
-export const signInMs = 1600

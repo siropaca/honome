@@ -1,5 +1,6 @@
 import { copy } from '@honome/copy'
 import { paletteFor, screenMargin } from '@honome/design'
+import { accountsOnPhone, type MockAccount } from '@honome/fixtures'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, type TextInstance, View } from 'react-native'
@@ -16,12 +17,7 @@ import {
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
 import { useHomeIndicatorStyle, useStatusBarStyle } from '../../frame/statusBar'
-import {
-  accountsOnPhone,
-  type MockAccount,
-  signInMs,
-} from '../../mock/accounts'
-import { signIn, useSession } from '../../mock/session'
+import { signIn, signInMs, useSession } from '../../mock/session'
 import { OnPaper, useSpace, useTheme } from '../../theme/theme'
 import { LegalSheet } from '../legal/LegalSheet'
 import { FilmStill } from './FilmStill'

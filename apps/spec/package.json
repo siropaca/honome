@@ -11,6 +11,7 @@
   "dependencies": {
     "@honome/copy": "workspace:*",
     "@honome/design": "workspace:*",
+    "@honome/fixtures": "workspace:*",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
