@@ -38,6 +38,7 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 | `Development` | `<頭>.dev`  | HONOME 開発 (ほのめ 開発) | `AppIconDevelopment.icon` (下に朱の帯) | あり       |
 
 - 2 つの行き先は、同じ iPhone に並べて入れられる。`<頭>` は `HONOME_BUNDLE_ID_PREFIX` (既定は署名なし用の `dev.honome.unsigned`。実機は `Local.xcconfig` で決める)
+- `Config/Local.xcconfig` に API の宛先、Google のクライアント ID、戻り先のスキームを、末尾が `_DEVELOPMENT` と `_PRODUCTION` の 2 組で書く。キーの書き方は `Config/Local.example.xcconfig` を参照する。各行き先の xcconfig とインストールの道具は、その版の 1 組を選ぶ。
 - 開発用の仕組み (`-route`、開発用の画面、わざと落とす) は、`#if DEBUG` ではなく `INTERNAL` の旗の中に書く。開発用の言葉 (`HONOME/Generated/Development.xcstrings`) は、毎日使う版のビルドから外す (`Production.xcconfig` の `HONOME_DEVELOPMENT_ONLY_FILES`)。決まりと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「構成 × 行き先」
 - ホーム画面の名前と読みは `packages/copy` から `Config/Generated/AppNames.xcconfig` に書き出し、`Config/Info.plist` の `CFBundleDisplayName`、`CFBundleSpokenName` で使う
 

@@ -74,11 +74,13 @@ export const kinds = {
     scheme: 'HONOME',
     configuration: 'Release-Production',
     bundleIdSuffix: '',
+    accountDestination: 'PRODUCTION',
   },
   dev: {
     scheme: 'HONOME Dev',
     configuration: 'Release-Development',
     bundleIdSuffix: '.dev',
+    accountDestination: 'DEVELOPMENT',
   },
 } as const
 
@@ -114,15 +116,24 @@ export interface AccountBuildSettings {
   readonly distribution: string
 }
 
-/** Reads the account settings supported in Local.xcconfig. */
+/**
+ * Reads the account settings of the selected destination in Local.xcconfig.
+ * @param text - The local settings and any overrides.
+ * @param kind - The build being installed.
+ * @returns The settings used to decide whether to reuse the archive.
+ */
 export function accountSettingsOf(
   text: string | undefined,
+  kind: Kind,
 ): AccountBuildSettings {
+  const destination = kinds[kind].accountDestination
   const settings = xcconfigSettings(text ?? '')
   return {
-    apiBaseURL: settings.get('HONOME_API_BASE_URL') ?? '',
-    googleClientId: settings.get('HONOME_GOOGLE_CLIENT_ID') ?? '',
-    googleRedirectScheme: settings.get('HONOME_GOOGLE_REDIRECT_SCHEME') ?? '',
+    apiBaseURL: settings.get(`HONOME_API_BASE_URL_${destination}`) ?? '',
+    googleClientId:
+      settings.get(`HONOME_GOOGLE_CLIENT_ID_${destination}`) ?? '',
+    googleRedirectScheme:
+      settings.get(`HONOME_GOOGLE_REDIRECT_SCHEME_${destination}`) ?? '',
     distribution: settings.get('HONOME_DISTRIBUTION') || 'direct',
   }
 }
@@ -1046,6 +1057,7 @@ async function main(args: readonly string[]): Promise<number> {
     signing: signingOf(localText),
     accountSettings: accountSettingsOf(
       [localText, overrideText].filter(Boolean).join('\n'),
+      request.kind,
     ),
   }
   const problem = keptProblem(keptRecords(), wanted)

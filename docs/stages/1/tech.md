@@ -822,7 +822,7 @@ iOS 27.3 SDK の `DiagnosticReport` では、記録の発生日時に `timeRange
 
 - 本番と開発を Cloudflare のアカウントで分けるのは、Cloudflare の API の鍵は Worker ごとに絞れず、アカウントの中のすべての Worker に効くため。開発の鍵で本番に触れられないようにする
 - ドメインは、法人の名義で取るまで持たない (作り手の判断、2026-12-13)。それまでは `workers.dev` の宛先を使う。`workers.dev` は Cloudflare も大事な本番には独自のドメインを勧めている ([workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/))。ドメインを取ったら `api.<ドメイン>` を足し、新しいビルドから向け、古いビルドを `min_build` で止めるまで `workers.dev` も開けておく
-- API の宛先と Google のクライアント ID は、行き先の xcconfig と `Local.xcconfig` (git に入らない) に置く (`HONOME_API_BASE_URL`、`HONOME_GOOGLE_CLIENT_ID`、`HONOME_GOOGLE_REDIRECT_SCHEME`)。`task ios:install` がアーカイブを使い直すかの判断に、この 3 つと `HONOME_DISTRIBUTION` を加える。設定を変えたのに、前の設定のアプリを入れないため
+- API の宛先と Google のクライアント ID、戻り先のスキームは、`Local.xcconfig` (git に入らない) に行き先ごとに書く。`HONOME_API_BASE_URL`、`HONOME_GOOGLE_CLIENT_ID`、`HONOME_GOOGLE_REDIRECT_SCHEME` のそれぞれに `_DEVELOPMENT` と `_PRODUCTION` を付ける。行き先の xcconfig がその版の 1 組を選ぶ。`task ios:install` は、選んだ 3 つと `HONOME_DISTRIBUTION` がアーカイブを作ったときと同じかを確かめる。
 - 開発の鍵は、GitHub の `development` の環境と、この Mac の `apps/server/.dev.vars` (git に入らない。下の「実装の順」の 0) に置く
 - エージェントは、本番のダッシュボードをブラウザで操作しない。本番の鍵を求めない
 

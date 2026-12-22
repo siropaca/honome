@@ -770,14 +770,46 @@ for (const [label, overrides] of excludedProfiles) {
   })
 }
 
+test('account settings select the build destination', () => {
+  const settings = [
+    'HONOME_API_BASE_URL = https:/$()/legacy.example.com',
+    'HONOME_API_BASE_URL_DEVELOPMENT = https:/$()/dev.example.com',
+    'HONOME_GOOGLE_CLIENT_ID_DEVELOPMENT = dev.apps.googleusercontent.com',
+    'HONOME_GOOGLE_REDIRECT_SCHEME_DEVELOPMENT = com.googleusercontent.apps.dev',
+    'HONOME_API_BASE_URL_PRODUCTION = https:/$()/api.example.com',
+    'HONOME_GOOGLE_CLIENT_ID_PRODUCTION = prod.apps.googleusercontent.com',
+    'HONOME_GOOGLE_REDIRECT_SCHEME_PRODUCTION = com.googleusercontent.apps.prod',
+  ].join('\n')
+  assert.deepEqual(accountSettingsOf(settings, 'dev'), {
+    apiBaseURL: 'https:/$()/dev.example.com',
+    googleClientId: 'dev.apps.googleusercontent.com',
+    googleRedirectScheme: 'com.googleusercontent.apps.dev',
+    distribution: 'direct',
+  })
+  assert.deepEqual(accountSettingsOf(settings, 'daily'), {
+    apiBaseURL: 'https:/$()/api.example.com',
+    googleClientId: 'prod.apps.googleusercontent.com',
+    googleRedirectScheme: 'com.googleusercontent.apps.prod',
+    distribution: 'direct',
+  })
+  assert.equal(
+    accountSettingsOf(
+      'HONOME_API_BASE_URL_DEVELOPMENT = https:/$()/dev.example.com',
+      'daily',
+    ).apiBaseURL,
+    '',
+  )
+})
+
 test('an archive is reused only with matching account configuration', () => {
   const settings = accountSettingsOf(
     [
-      'HONOME_API_BASE_URL = https:/$()/api.example.com',
-      'HONOME_GOOGLE_CLIENT_ID = example.apps.googleusercontent.com',
-      'HONOME_GOOGLE_REDIRECT_SCHEME = com.googleusercontent.apps.example',
+      'HONOME_API_BASE_URL_PRODUCTION = https:/$()/api.example.com',
+      'HONOME_GOOGLE_CLIENT_ID_PRODUCTION = example.apps.googleusercontent.com',
+      'HONOME_GOOGLE_REDIRECT_SCHEME_PRODUCTION = com.googleusercontent.apps.example',
       'HONOME_DISTRIBUTION = direct',
     ].join('\n'),
+    'daily',
   )
   const kept = { ...record, accountSettings: settings }
   const now = new Date('2026-12-22T00:00:00Z')
