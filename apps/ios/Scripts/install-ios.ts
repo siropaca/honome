@@ -35,7 +35,7 @@
  *   the app has written this build as the last of its build history: a check of the tool
  *   without an iPhone.
  */
-import { X509Certificate } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
@@ -64,6 +64,15 @@ import { binaryUuids, infoValue, isAlive, simctl } from './lib/xcrun.ts'
 
 /** The root of this checkout. */
 const repoRoot = resolve(import.meta.dirname, '../../..')
+
+const filmPath = 'apps/ios/Film'
+const filmFiles = [
+  'welcome-cards.mp4',
+  'welcome-morning.heic',
+  'welcome-noon.heic',
+  'welcome-night.heic',
+  'welcome-table.heic',
+]
 
 /** Where the builds are kept, one folder for each build number. */
 export const buildsFolder = join(homedir(), 'Library/Developer/HONOME/builds')
@@ -173,6 +182,7 @@ export interface BuildRecord {
   /** The settings of Local.xcconfig it was made with. Kept on this Mac only, never in git. */
   readonly signing?: Signing
   readonly accountSettings?: AccountBuildSettings
+  readonly filmDigest?: string
 }
 
 /** A build that is asked for. */
@@ -183,6 +193,7 @@ export interface Wanted {
   readonly platform: Platform
   readonly signing: Signing
   readonly accountSettings?: AccountBuildSettings
+  readonly filmDigest?: string
 }
 
 /**
@@ -360,6 +371,8 @@ export function whyNotReuse(
       ))
   )
     return 'the account build settings have changed since it was made'
+  if (record.filmDigest !== wanted.filmDigest)
+    return 'the welcome film has changed since it was made'
   if (wanted.platform === 'iphoneos') {
     const until = Date.parse(record.signedUntil ?? '')
     if (Number.isNaN(until)) return 'when its signing ends is not known'
@@ -556,6 +569,46 @@ export function lockOwner(name: string): string | undefined {
   return /_(honome-install-\d+-[A-Za-z0-9]+)_DerivedData_.*\.lock$/.exec(
     name,
   )?.[1]
+}
+
+/**
+ * Checks the five welcome resources and fingerprints them for archive reuse.
+ * @param folder - Where the baked film and stills are kept.
+ * @returns A digest of the resource bytes.
+ * @throws {Error} When any resource is missing or empty.
+ */
+function filmDigest(folder: string): string {
+  const hash = createHash('sha256')
+  for (const name of filmFiles) {
+    const path = join(folder, name)
+    if (
+      !existsSync(path) ||
+      !statSync(path).isFile() ||
+      statSync(path).size === 0
+    )
+      throw new Error(
+        `Missing welcome film resource Film/${name}. Run task film:ios in the source checkout.`,
+      )
+    hash.update(createHash('sha256').update(readFileSync(path)).digest())
+  }
+  return hash.digest('hex')
+}
+
+/**
+ * Copies only the baked assets into the worktree being built.
+ * @param checkout - The detached build worktree.
+ * @param digest - The digest of the resources requested for this build.
+ * @throws {Error} When the source assets changed during copying.
+ */
+function copyFilm(checkout: string, digest: string | undefined): void {
+  const target = join(checkout, filmPath)
+  mkdirSync(target, { recursive: true })
+  for (const name of filmFiles)
+    copyFileSync(join(repoRoot, filmPath, name), join(target, name))
+  if (filmDigest(target) !== digest)
+    throw new Error(
+      'Welcome film changed while being copied. Run the install again.',
+    )
 }
 
 /**
@@ -799,6 +852,7 @@ async function makeBuild(
         localConfig,
         join(checkout, 'apps/ios/Config/Local.xcconfig'),
       )
+    copyFilm(checkout, wanted.filmDigest)
     const archive = join(work, 'HONOME.xcarchive')
     // xcodebuild's own temporary files go into the work folder, which is removed afterwards.
     const temporary = join(work, 'tmp')
@@ -919,6 +973,7 @@ async function makeBuild(
       uuids,
       ...(signedUntil ? { signedUntil } : {}),
       signing: wanted.signing,
+      ...(wanted.filmDigest ? { filmDigest: wanted.filmDigest } : {}),
       ...(wanted.accountSettings
         ? { accountSettings: wanted.accountSettings }
         : {}),
@@ -1008,6 +1063,7 @@ async function installOnSimulator(
 async function main(args: readonly string[]): Promise<number> {
   const request = parseArgs(args)
   const onDevice = request.platform === 'iphoneos'
+  const digest = filmDigest(join(repoRoot, filmPath))
   await removeLeftovers()
   const git = async (...gitArgs: string[]) =>
     (await run('git', gitArgs, { cwd: repoRoot })).trim()
@@ -1055,6 +1111,7 @@ async function main(args: readonly string[]): Promise<number> {
     kind: request.kind,
     platform: request.platform,
     signing: signingOf(localText),
+    filmDigest: digest,
     accountSettings: accountSettingsOf(
       [localText, overrideText].filter(Boolean).join('\n'),
       request.kind,

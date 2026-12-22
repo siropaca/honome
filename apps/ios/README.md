@@ -53,6 +53,24 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 
 例: `xcodebuild build -project HONOME.xcodeproj -scheme "HONOME Dev" -configuration Release-Development CURRENT_PROJECT_VERSION=$(git rev-list --count main) HONOME_COMMIT=$(git rev-parse HEAD)`
 
+## ようこその映像を焼く
+
+トースト、紅茶、スープの順に動画を渡し、最後に器を置く前の卓の画像を渡す。素材の動画は、共有の [`welcomeFilm`](../../packages/design/src/welcomeFilm.ts) にある記録の瞬間と、その前後の区間を含むようにする。スープと卓は同じ構図で撮る。
+
+```sh
+mise exec -- task film:ios -- toast.mov tea.mov soup.mov table.heic
+```
+
+パスはこのチェックアウトのルートからの相対パスか絶対パスで渡す。道具は向きを適用した素材を縦長の 720 × 1280 に切り、緩みを 60 fps で焼き込む。区間の頭はキーフレームになる。記録の瞬間の 3 枚と卓を HEIC にし、音声のない `welcome-cards.mp4` とともに `apps/ios/Film/` に置く。新しいファイルをすべて読み直し、音声、時刻、キーフレーム、メタデータを検査してからフォルダを入れ替える。素材と出力は git に入れない。
+
+コマ番号を埋め込んだ試験素材で確かめるときは、新しい一時フォルダを渡す。映像のコマと静止画を作って読み直し、共有の `welcomeFrame` の事例と照合する。
+
+```sh
+mise exec -- task film:ios -- --self-test "$(mktemp -d)"
+```
+
+通常のビルドは、`Film/` にある映像と静止画をアプリに入れる。映像が読めないときは静止画を、静止画もなければ墨の地を表示する。画面は `WelcomeFilmTiming` の `frame` と `filmAvailable` を渡す。`layout` にはロゴと下に留めた部分の実測値を渡し、本の形では左のページに映像を置く。止まった写真から始めるときは `stillOnly` を指定する。開発用のパターンでは、求める時刻の `frame` の各 `plays` を `false` にし、`onReady` を受けてからスクショの目印を書く。
+
 ## 作り手の iPhone に入れる
 
 `task ios:install -- <版の種類> <端末> [<端末> ...]` で、コミットした状態から版を作り、iPhone に入れる (道具は `Scripts/install-ios.ts`。決まりと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「版を作って入れる道具」、申し込みの前と後でできることは同じ文書の「作り手の iPhone に入れる道」)。
@@ -66,12 +84,13 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 
 例: `task ios:install -- daily "iPhone 16 Pro"`、`task ios:install -- dev "iPhone Duo" --commit 1a2b3c4`、`task ios:install -- daily --simulator "HONOME iPhone 16"`。iPhone の名前が重なるときは、Xcode の Device Hub でそれぞれの UDID を確認し、名前の代わりに渡す。
 
+- `ios:install` は、実行元のチェックアウトの `apps/ios/Film/` から焼き込み済みの 5 ファイルを取り、新しいビルド用の worktree に写す。足りなければ端末に触る前に止まる。焼き直したときは、同じコミットでも版を作り直す。
 - Mac では、Xcode の「Settings → Apple Accounts」で Apple Account にサインインする。`Config/Local.example.xcconfig` を `Config/Local.xcconfig` に写し、チームの ID とバンドル ID の頭を書く。ないときと、見本のままのときは、書き方を出して止まる。worktree から動かしたときは、元のチェックアウトの `Local.xcconfig` を使う
 - iPhone ごとに、Mac につないでロックを解除し、「このコンピュータを信頼」を許可する。Xcode の Device Hub でペアリングを確認し、iPhone の「設定 → プライバシーとセキュリティ」でデベロッパモードをオンにする。再起動後に求められたらオンにする操作を確定する。初めて入れたあとに求められたら、「設定 → 一般 → VPN とデバイス管理」で開発元を信頼する
 - 道具は、実機向けに版を作る前に Apple の中間証明書（WWDR G3）が「ログイン」か「システム」のキーチェーンにあることを確認する。なければ止まるので、[AppleWWDRCAG3.cer](https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer) を入手し、キーチェーンアクセスの「ログイン」キーチェーンに追加してからやり直す。開発用の証明書の作成・更新と、必要な端末の登録は Xcode の自動署名で行う
-- 作業ツリーのコミットしていない変更は、版に入らない。版の番号はコミットの数で、`--commit` で古いコミットを選んで番号が戻るときは、ビルドの前に止まる。同じコミットの版が残っていて署名が 1 日以上残っていれば、作り直さずに入れる (道具の動きと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「版を作って入れる道具」)
+- 作業ツリーのコミットしていない変更は、版に入らない。版の番号はコミットの数で、`--commit` で古いコミットを選んで番号が戻るときは、ビルドの前に止まる。同じコミットと映像の版が残っていて署名が 1 日以上残っていれば、作り直さずに入れる (道具の動きと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「版を作って入れる道具」)
 - 道具が止まって、足りない端末と Xcode での確認手順を出したときは、端末をつないで Xcode でプロジェクトを開き、その端末を行き先にして自動署名を確認する
-- 版は `~/Library/Developer/HONOME/builds/<版の番号>/<版の種類>/<UUID>/` に、アーカイブ (`HONOME.xcarchive`。.app と dSYM) と `build.json` (番号、コミット、版の種類、構成、バンドル ID、作った日時、UUID、署名の切れる日時) で残る。UUID はアプリのバイナリの UUID で、MetricKit の記録の `binaryUUID` と同じもの。`<版の種類>/build.json` は、最後に入れたアーカイブのもの。シミュレータの版は `<版の種類>-simulator/` に分ける
+- 版は `~/Library/Developer/HONOME/builds/<版の番号>/<版の種類>/<UUID>/` に、アーカイブ (`HONOME.xcarchive`。.app と dSYM) と `build.json` (番号、コミット、版の種類、構成、バンドル ID、作った日時、UUID、署名の切れる日時、映像のハッシュ) で残る。UUID はアプリのバイナリの UUID で、MetricKit の記録の `binaryUUID` と同じもの。`<版の種類>/build.json` は、最後に入れたアーカイブのもの。シミュレータの版は `<版の種類>-simulator/` に分ける
 - 落ちたときの記録は、MetricKit の記録の `binaryUUID` の名前のフォルダの dSYM を使い、`xcrun crashlog` か `atos` で読む
 - 上書きで入れたあとは、開発用の画面の版の履歴に、前の版の行が残っていることを見る
 

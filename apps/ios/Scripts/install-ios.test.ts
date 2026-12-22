@@ -416,6 +416,7 @@ function installFixture(
     readonly localProfiles?: readonly LocalProfileFixture[]
     readonly archiveDevices?: readonly (readonly string[])[]
     readonly archiveExpiresIn?: number
+    readonly omitFilm?: boolean
   } = {},
 ) {
   const root = realpathSync(scratch(t))
@@ -443,6 +444,18 @@ function installFixture(
     join(config, 'Local.xcconfig'),
     'DEVELOPMENT_TEAM = T\nHONOME_BUNDLE_ID_PREFIX = example.app\n',
   )
+  const film = join(ios, 'Film')
+  if (!options.omitFilm) {
+    mkdirSync(film)
+    for (const name of [
+      'welcome-cards.mp4',
+      'welcome-morning.heic',
+      'welcome-noon.heic',
+      'welcome-night.heic',
+      'welcome-table.heic',
+    ])
+      writeFileSync(join(film, name), name)
+  }
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root }).toString().trim()
   git('init', '-q', '-b', 'main')
@@ -493,7 +506,7 @@ function installFixture(
     )
   }
   const fakeCommand = `#!${process.execPath}
-    const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs')
+    const { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs')
     const { basename, join } = require('node:path')
     const command = basename(process.argv[1])
     const args = process.argv.slice(2)
@@ -530,6 +543,7 @@ function installFixture(
         .filter((line) => line.startsWith('["xcodebuild","archive",')).length - 1
       const app = join(after('-archivePath'), 'Products/Applications/HONOME.app')
       mkdirSync(app, { recursive: true })
+      cpSync('Film', join(app, 'Film'), { recursive: true })
       writeFileSync(join(app, 'Info.plist'), JSON.stringify({
         CFBundleVersion: '1', HONOMECommit: ${JSON.stringify(git('rev-parse', 'HEAD'))},
         CFBundleExecutable: 'HONOME', CFBundleIdentifier: ${JSON.stringify(bundleId)},
@@ -578,7 +592,7 @@ function installFixture(
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as string[])
-    return { ...result, calls }
+    return { ...result, calls, film }
   }
 }
 
@@ -843,4 +857,38 @@ test('recognizes UI testing flags including SDK conditions', () => {
   assert.equal(hasUITestingSetting('HONOME_UI_TESTING = NO'), false)
   assert.equal(hasUITestingSetting('// HONOME_UI_TESTING = YES'), false)
   assert.equal(isUITesting(undefined), false)
+})
+
+test('install stops before Xcode when the source checkout has no baked film', (t) => {
+  const result = installFixture(t, { omitFilm: true })('First iPhone')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /welcome-cards.mp4.*task film:ios/)
+  assert.deepEqual(result.calls, [])
+})
+
+test('install copies the film into the archive and rebuilds when it changes', (t) => {
+  const install = installFixture(t, { registered: [firstUdid] })
+  const first = install('First iPhone')
+  assert.equal(first.status, 0, first.stderr)
+  const app = first.calls.find((call) => call[3] === 'install')?.at(-1)
+  assert.ok(app)
+  assert.equal(
+    readFileSync(join(app, 'Film/welcome-cards.mp4'), 'utf8'),
+    'welcome-cards.mp4',
+  )
+  const repeated = install('First iPhone')
+  assert.equal(repeated.status, 0, repeated.stderr)
+  assert.ok(!repeated.calls.some(([command]) => command === 'xcodebuild'))
+  writeFileSync(join(first.film, 'welcome-cards.mp4'), 'replacement')
+  const rebuilt = install('First iPhone')
+  assert.equal(rebuilt.status, 0, rebuilt.stderr)
+  assert.ok(
+    rebuilt.calls.some(
+      ([command, action]) => command === 'xcodebuild' && action === 'archive',
+    ),
+  )
+  assert.equal(
+    readFileSync(join(app, 'Film/welcome-cards.mp4'), 'utf8'),
+    'replacement',
+  )
 })
