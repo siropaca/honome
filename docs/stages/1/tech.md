@@ -8,8 +8,8 @@
 - ログインしているかは、端末の中 (端末のデータベースとキーチェーン) だけで決める。ログイン、鍵の更新、ログアウトは端末の 1 つの管理役が受け持ち、ログインごとに世代を持つ。前のアカウントの通信の答えは、世代が違えば捨てる。ログインの途中で閉じたら、次に開いたときは閉じる前の画面を出し、続きを引き継がない。書く順と起動のときの判断だけで、ログアウトしたのにログイン済みに戻ることをなくし、操作の記録 (ジャーナル) は持たない
 - 鍵は、アクセストークン (1 時間) と、リフレッシュトークン (使うたびに替わる) の 2 つ。リフレッシュトークンの使い回しを見つけたら、そのセッションを取り消す。答えが届かずに前の鍵で送り直したときは、次の鍵がまだ使われていなければ通す (猶予)。ログアウトでは、リフレッシュトークンを送って取り消し、電波がなければ送れるときに送る
 - 同意は、ようこそで見せた文と、使い道ごとの文書のバージョンの組を 1 つのまとまり (同意のまとまり) にし、サーバーがまとまりから 4 件を 1 度に作る。止めた使い道は、入り直しても戻らない
-- サーバーは Cloudflare Workers (TypeScript)、データベースは PlanetScale の Postgres (東京、3 台の構成)、写真の置き場は R2。Google Cloud には、ログインの設定、外からの見張り、別の会社への毎日の写しを置く。本番と開発で月 約 $31 から (決めてほしいことの 2)
-- データベースは時点を指定して戻せる。戻した時点よりあとの変更 (アカウントの作成、同意を含む) は失い、自動では書き戻さない (作り手の判断、2026-12-22)。誰がいつ何をしたか (アカウントの作成、同意、設定の変更) は、データベースと別の会社の監査ログ (作り手の判断、2026-12-22) に、アプリからは消せない形で 1 年持ち、障害のときに手で調べる材料にする。毎日の写しは誰にも消せない形で 30 日持つ (決めてほしいことの 3)
+- サーバーは Cloudflare Workers (TypeScript)、データベースは PlanetScale の Postgres (東京。本番も開発も 1 台。作り手の判断、2026-12-22)、写真の置き場は R2。Google Cloud には、ログインの設定、外からの見張り、別の会社への毎日の写しを置く。本番と開発で月 約 $21 から (決めてほしいことの 2)。データベースが故障すると、復旧するまでログインと同期が止まり、アプリはタブのまま動く
+- データベースは時点を指定して戻せる。戻した時点よりあとの変更 (アカウントの作成、同意を含む) は失い、自動では書き戻さない (作り手の判断、2026-12-22)。監査ログ (データベースと別の会社に、誰がいつ何をしたかを持つ仕組み) は作らない (作り手の判断、2026-12-22)。毎日の写しは誰にも消せない形で 30 日持つ (決めてほしいことの 3)
 - 本番を変える鍵は役ごとに分け、GitHub からは、このリポジトリの main の、承認したワークフローだけが入れる。エージェントと自動のテストは開発の鍵しか持たない。実装の最初の作業で、開発の鍵の置き場を `.gitignore` に入れる
 - API は `/v1` で、足すだけにする。古いアプリは最低のビルド番号で止める。落ちたときの記録は、落ちたときにログインしていたアカウントにだけ結び付けて送る。有料の入口は 1 か所に置き、いまは全部「使える」と答える。同期と写真の置き場は、開発用のビルドの隠れた画面で試し、段 2 のデザインの OK までに答えを出す。使い方の記録は、記録を始める段 2 で作る
 - 小さな個人向けのアプリで一般的なところより作り込むものは、下の「一般的でない作り込み」に、要る理由と並べて書く。技術の OK は、その一覧を含めた OK にする ([`README.md`](../../tech/README.md) の「進め方の前提」)
@@ -157,7 +157,7 @@ enum AppPhase {
 | アカウント                                             | サーバー       | UUID v4 (乱数)         | アカウントは、`sub` が重ならないことを確かめるサーバーでしか作れない。端末で作ると、ほかの端末が先に作ったときに捨てる ID になる。作った時刻を ID から読めないよう、時刻を含まない v4 にする。1 度作ったら変えず、購入 (StoreKit 2 の `appAccountToken`) にも使う (決めてほしいことの 1) |
 | ログインの試み (段 2 からは記録、写真、使い方の記録も) | 端末           | UUID v7                | 電波がなくても作れ、送り直しても重ならない ([`README.md`](../../tech/README.md) の「段 0 と段 1 で固めるもの」)                                                                                                                                                                          |
 | 設定からの同意の変更などの操作 (段 9 から)             | 端末           | UUID v7                | 同じ操作の送り直しと、別の操作を見分けるため                                                                                                                                                                                                                                             |
-| セッション、同意、監査ログの行など                     | サーバー       | UUID v7 (時刻の順)     | 索引が時刻の順に並び、書き込みが散らない                                                                                                                                                                                                                                                 |
+| セッション、同意の行など                               | サーバー       | UUID v7 (時刻の順)     | 索引が時刻の順に並び、書き込みが散らない                                                                                                                                                                                                                                                 |
 | 落ちたときの記録                                       | 端末とサーバー | 中身の SHA-256 (16 進) | 同じ記録を 2 度送っても 1 つにするため。サーバーは、受けた中身から計算し直す                                                                                                                                                                                                             |
 
 UUID v7 は [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) の形で、TypeScript と Swift に自前で持つ (依存を足さない)。時刻と乱数を渡すと決まった文字列を返す共有の事例 `uuidV7` で、両方の答えをそろえる。
@@ -298,14 +298,6 @@ create table remote_config_history (
   changed_by text not null
 );
 
-create table audit_outbox (                  -- events copied to the audit log (R2) after commit
-  id uuid primary key,                       -- v7
-  kind text not null check (kind in ('account_created', 'email_changed', 'consent', 'config_changed')),  -- 'account_deleted' in stage 20
-  body jsonb not null,
-  created_at timestamptz not null default clock_timestamp(),
-  sent_at timestamptz
-);
-create index on audit_outbox (created_at) where sent_at is null;
 
 create table diagnostic_reports (
   id uuid primary key,                       -- v7
@@ -329,10 +321,10 @@ create table schema_migrations (
 );
 ```
 
-- 外部キーに `on delete cascade` を付けない。アカウントの削除 (段 20) は、決めた手順で、表ごとに消し、監査ログに書く。段 1 では消す操作を作らない ([`data.md`](../../data.md) の「ためたものは利用者のもの」)
+- 外部キーに `on delete cascade` を付けない。アカウントの削除 (段 20) は、決めた手順で、表ごとに消す。段 1 では消す操作を作らない ([`data.md`](../../data.md) の「ためたものは利用者のもの」)
 - 名前とプロフィールの写真の列は作らない
 - `consent_events`、`account_identities`、`accounts` は、アプリのロールから消せない (下の「環境と鍵」のロール)
-- 毎日の片付け (Workers の Cron Trigger、日本時間の 4 時): 期限から 1 日たったアクセストークン、作って 1 日たった試み、次の鍵も使われてから 30 日たったリフレッシュトークンと、取り消して 30 日たったリフレッシュトークン (次の鍵がまだ使われていない鍵は、答えが届かなかったときの送り直しに要るので消さない)、取り消すか切れて 30 日たったセッション (その鍵も一緒に)、送って 1 日たった `audit_outbox` の行、365 日を過ぎた `diagnostic_reports` を消す。鍵が端末に届かなかったセッション (ログインの途中で閉じたなど) は、使われないまま 365 日で切れる
+- 毎日の片付け (Workers の Cron Trigger、日本時間の 4 時): 期限から 1 日たったアクセストークン、作って 1 日たった試み、次の鍵も使われてから 30 日たったリフレッシュトークンと、取り消して 30 日たったリフレッシュトークン (次の鍵がまだ使われていない鍵は、答えが届かなかったときの送り直しに要るので消さない)、取り消すか切れて 30 日たったセッション (その鍵も一緒に)、365 日を過ぎた `diagnostic_reports` を消す。鍵が端末に届かなかったセッション (ログインの途中で閉じたなど) は、使われないまま 365 日で切れる
 
 #### 端末のデータベースとキーチェーン
 
@@ -441,11 +433,10 @@ create table app_status (         -- the last answer about this build
 apps/server/
   src/
     app.ts           # Hono app. Takes Deps; never touches Cloudflare bindings
-    deps.ts          # Db, Clock, Random, GoogleVerifier, AuditLog, Config, Logger, RateLimiter
+    deps.ts          # Db, Clock, Random, GoogleVerifier, Config, Logger, RateLimiter
     routes/          # app.ts, auth.ts, me.ts, diagnostics.ts, health.ts, dev.ts, lab.ts
     auth/            # google.ts, attempts.ts, tokens.ts, sessions.ts
     consent/         # record.ts, bundles.ts
-    audit/           # outbox.ts
     db/              # client.ts (pg), migrate.ts
     errors.ts        # the outermost handler: every throw becomes a decided code
     log.ts           # the only logger; allowlisted fields
@@ -460,7 +451,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 ```
 
 - `workers.ts` だけが Cloudflare に触れる。`app.ts` は Web の標準 (`Request`、`Response`、`fetch`、Web Crypto) と、渡された `Deps` だけを使う。テストは Node の上で `app.fetch(new Request(…))` を呼んで流す。Cloud Run などへ移すときは、Node の入口を 1 つ足すだけで済むようにするため (下の「移しやすくするために守る作り」)
-- `wrangler.jsonc`: `compatibility_date` は実装を始める日の日付、`compatibility_flags: ["nodejs_compat"]` (Postgres の送り手 `pg` が使う)。`observability.logs.enabled = true`、`invocation_logs = false` (Cloudflare が自動で書く呼び出しの記録には、URL と要求のヘッダが入るため)。Cron Trigger は `0 19 * * *` (日本時間の 4 時。片付け) と `* * * * *` (監査ログの送れていない分)
+- `wrangler.jsonc`: `compatibility_date` は実装を始める日の日付、`compatibility_flags: ["nodejs_compat"]` (Postgres の送り手 `pg` が使う)。`observability.logs.enabled = true`、`invocation_logs = false` (Cloudflare が自動で書く呼び出しの記録には、URL と要求のヘッダが入るため)。Cron Trigger は `0 19 * * *` (日本時間の 4 時。片付け) だけ
 - 速さの制限 (Workers の Rate Limiting の結び付け): `/v1/auth/*` と `/v1/app/status` は IP ごとに 1 分 20 回、`/v1/diagnostics/*` はアカウントごとに 1 分 10 回。超えたら 429 (`rate_limited`、`Retry-After` 付き)
 - 要求の本文は 1 MB まで。落ちたときの記録は 1 回 512 KB まで
 - 一番外側の処理 (`errors.ts`) が、すべての例外を受け止め、決めた `code` の答えに変える。例外のメッセージ、SQL のエラーの詳しい中身 (制約に当たった値を含む)、スタックは答えに出さず、ログには `code` と道の型だけを書く。Workers の Issues に生の例外が届かないよう、例外を外へ投げ直さない
@@ -502,7 +493,6 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 | 道                              | 認証           | 何をするか                                                                                                                                                          |
 | ------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /v1/health`                | なし           | データベースに `select 1` を送り、`{ "ok": true }`。外からの見張りが使う                                                                                            |
-| `GET /v1/health/detail`         | 見張りの鍵     | 監査ログの送れていない分と、データベースの容量を見て、`ok` か `degraded` と理由を返す                                                                               |
 | `GET /v1/app/status`            | なし           | このビルドが使えるか。ログインの前でも確かめられる。設定を写し持たずに読む                                                                                          |
 | `POST /v1/auth/attempts`        | なし           | ログインの試みを作り、`nonce` を返す                                                                                                                                |
 | `POST /v1/auth/google`          | 試みの秘密     | Google の ID トークンを受け、アカウントを作るか見つけ、HONOME の鍵を出す                                                                                            |
@@ -652,12 +642,11 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
    - `account_not_found` → 同じ 404 `account_not_found` を返す
    - `completed` → 試みが前に作ったセッションを取り消し (`superseded`)、同じアカウントに新しいセッションを作って鍵を出す。アカウントと同意は足さない。`createdNow` は試みの `created_account`。試みの `session_id` を新しいセッションにして確定する
 4. `intent = reauth`: `expectedAccountId` のアカウントと、そのログインの手段を探す。ない (データベースを戻した時点よりあとに作ったアカウント) → 試みに `account_not_found` と `sub` を書いて確定し、404 `account_not_found`。あって、その `sub` が ID トークンの `sub` と違う → 試みに `other_account` と `sub` を書いて確定し、409 `other_account`。入り直しの判断は、送り直しの扱いより先 (3 で閉じていない試みだけがここに来る)
-5. `intent = welcome`: `(google, sub)` の行を探す。なければ、アカウントとログインの手段を作り、監査ログの送り箱に `account_created` を足す。2 台から同じ `sub` で同時に作ると、あとのほうが `unique (provider, subject)` に当たるので、トランザクションごとやり直し、2 度目は先に作られた行を見つける (やり直しで書いたものはすべて巻き戻るので、使われないアカウントの行はできない)。`createdNow` は、このトランザクションで作ったときだけ `true`
-6. `intent = welcome`: アカウントの行を `for update` で取り、同意のまとまりから 4 件を、`seq` を 1 つずつ上げて足し (`request_id` は試みの ID、`device_time` は試みの押した時刻)、監査ログの送り箱に `consent` を足す
-7. アドレスが変わっていれば、`email` と `updated_at` を新しくし、監査ログの送り箱に `email_changed` を足す (アドレスは監査ログに書かない)
+5. `intent = welcome`: `(google, sub)` の行を探す。なければ、アカウントとログインの手段を作る。2 台から同じ `sub` で同時に作ると、あとのほうが `unique (provider, subject)` に当たるので、トランザクションごとやり直し、2 度目は先に作られた行を見つける (やり直しで書いたものはすべて巻き戻るので、使われないアカウントの行はできない)。`createdNow` は、このトランザクションで作ったときだけ `true`
+6. `intent = welcome`: アカウントの行を `for update` で取り、同意のまとまりから 4 件を、`seq` を 1 つずつ上げて足し (`request_id` は試みの ID、`device_time` は試みの押した時刻)
+7. アドレスが変わっていれば、`email` と `updated_at` を新しくする
 8. セッションを作り (ログインの手段を結ぶ)、鍵を出す
 9. 試みに `created_account` と `session_id` を書き、`completed` にして確定する
-10. 確定のあと、監査ログの送り箱を R2 に送る (下の「監査ログ」)
 
 - 同じ試みの 2 本が同時に届いても、1 の行のロックで順になり、2 本目は 3 で新しいセッションを受け、1 本目のセッションは取り消される。端末は 1 本ずつしか送らないので、ふだんは起きない
 - 2 台から同時に、ようこそから同じ `sub` で入ると、アカウント 1 件、セッション 2 件、同意 8 件になる。同じ試みの送り直しは、アカウント 1 件、同意 4 件のまま、生きているセッションは 1 件
@@ -709,7 +698,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - サーバーは、上の「API」の道で、`X-HONOME-Build` が最低より小さければ 403 `client_too_old` を返す (426 は通信の決まりを替えるための番号で、使わない。[RFC 9110 15.5.22](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.22))。`/v1/app/status` は設定を写し持たずに読むので、最低を下げたら、次に確かめたときに `ok` に戻る。ほかの道の確かめは、設定を isolate の中で 60 秒写し持つ
 - 端末は、開いたときと前に戻ったとき (App Store から戻ったときも) に `/v1/app/status` を送る。`too_old` を、そのときのビルド番号と一緒に `app_status` に覚え、電波がなくても古いバージョンの画面を出す。アップデートしてビルド番号が変わったら、覚えた答えは効かない
 - **長く持つ道**: `/v1/app/status` と、古いビルドに `client_too_old` を返す答えは、`/v1` のほかの道を消したあとも消さずに置く。長く開かなかった古いアプリが、どの道を呼んでも更新の案内を受け取れるようにするため。API を壊す変更が要るときは `/v2` を足し、`/v1` しか話さないビルドを `min_build` で止めてから、`/v1` の中身を消す
-- **切り替え方 (本番)**: `remote_config` の `min_build.ios` を書き換える。GitHub の `prod-config` のワークフローを、作り手が承認したときだけ動かす (下の「環境と鍵」)。書き換えは `remote_config_history` と監査ログに、だれがいつ何にしたかと一緒に足す
+- **切り替え方 (本番)**: `remote_config` の `min_build.ios` を書き換える。GitHub の `prod-config` のワークフローを、作り手が承認したときだけ動かす (下の「環境と鍵」)。書き換えは `remote_config_history` に、だれがいつ何にしたかと一緒に足す
 - **切り替え方 (開発)**: 開発用の画面から `/v1/dev/config/min_build.ios` で書き換える。この道は、ログインの鍵ではなく、開発の環境だけの管理の鍵 (`DEV_ADMIN_TOKEN`。開発用のビルドの `Local.xcconfig` と、Mac の `.dev.vars` に置く) で通し、最低のビルド番号の確かめの外に置く。ようこそ (ログインの前) でも、古いバージョンの画面の上でも戻せるようにするため。開発の書き換えには期限 (15 分) を付け、過ぎたら元の値に戻る。開発用の画面は、段 0 のアイコンの長押しから、古いバージョンの画面の上にも開ける。手元からは `task server:dev-config -- min_build.ios <値>` でも戻せる
 - **App Store の画面の確かめ**: 開発の環境の `updateUrl` には、App Store を開く仮の URL を入れ、ボタンで App Store が開くことまでを開発で確かめる。HONOME のページが開くことは、App Store に出したあとに確かめる
 
@@ -757,14 +746,13 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 障害を知らせる仕組み
 
-| 何を                             | どうやって                                                                                                                                                                                                                                                                                                 | 届く先                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| サーバーが止まった、遅い         | Google Cloud の Cloud Monitoring の外からの見張り (uptime check) が、本番の `/v1/health` を 5 分ごとに、アジアを含む 3 つの地域から見る。2 回続けて失敗、または応答の時間が 2 秒を超え続けたら                                                                                                             | 運用の Google のアカウントのメールと、Google Cloud のアプリ (スマホ) |
-| 中で具合が悪い                   | 同じ見張りが `/v1/health/detail` (見張りの鍵の見出しを付ける) を見て、`degraded` なら。理由は、監査ログの送れていない分が 10 分を超えた、データベースの容量が型の 8 割を超えた。どちらも外からの見張りでは分からないため。5xx が増えたことは、Workers の Issues の知らせ (下の行) と外からの見張りに任せる | 同じ                                                                 |
-| 新しい種類のエラー               | Workers の Issues ([ドキュメント](https://developers.cloudflare.com/workers/observability/issues/))                                                                                                                                                                                                        | 同じメール                                                           |
-| 毎日の写しが届かない             | `db-dump` が成功したときのログが 26 時間ない (ログの基準の、来ないことを知らせる決まり)                                                                                                                                                                                                                    | 同じメールとアプリ                                                   |
-| 写しの確かめが届かない、失敗した | `db-dump-verify` が成功したときのログが 8 日ない、または失敗のログ                                                                                                                                                                                                                                         | 同じメールとアプリ                                                   |
-| 費用                             | Google Cloud の予算の知らせ (月 1,000 円)。Cloudflare と PlanetScale は、支払いの画面で月ごとに見る                                                                                                                                                                                                        | 同じメール                                                           |
+| 何を                             | どうやって                                                                                                                                                                                     | 届く先                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| サーバーが止まった、遅い         | Google Cloud の Cloud Monitoring の外からの見張り (uptime check) が、本番の `/v1/health` を 5 分ごとに、アジアを含む 3 つの地域から見る。2 回続けて失敗、または応答の時間が 2 秒を超え続けたら | 運用の Google のアカウントのメールと、Google Cloud のアプリ (スマホ) |
+| 新しい種類のエラー               | Workers の Issues ([ドキュメント](https://developers.cloudflare.com/workers/observability/issues/))                                                                                            | 同じメール                                                           |
+| 毎日の写しが届かない             | `db-dump` が成功したときのログが 26 時間ない (ログの基準の、来ないことを知らせる決まり)                                                                                                        | 同じメールとアプリ                                                   |
+| 写しの確かめが届かない、失敗した | `db-dump-verify` が成功したときのログが 8 日ない、または失敗のログ                                                                                                                             | 同じメールとアプリ                                                   |
+| 費用                             | Google Cloud の予算の知らせ (月 1,000 円)。Cloudflare と PlanetScale は、支払いの画面で月ごとに見る                                                                                            | 同じメール                                                           |
 
 - 見張りをサーバーと別の会社 (Google Cloud) に置くのは、Cloudflare ごと止まったときにも知らせが届くようにするため。Cloud Monitoring の見張りは月 100 万回まで無料、知らせ (alerting) の課金は 2027-09-01 から ([Cloud Monitoring の値段](https://cloud.google.com/products/observability/pricing))。開発の環境は見張らない
 - 本番へ出す前に、わざと見張りを失敗させて、メールとスマホの両方に届くことを確かめる
@@ -798,16 +786,16 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 環境と鍵
 
-|                       | 本番                                                         | 開発                                                                        |
-| --------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Cloudflare            | アカウント「HONOME」。Worker `honome-api`                    | アカウント「HONOME 開発」。Worker `honome-api`                              |
-| API の宛先            | `https://honome-api.<本番の workers.dev の名前>.workers.dev` | `https://honome-api.<開発の workers.dev の名前>.workers.dev`                |
-| データベース          | PlanetScale `honome-prod` (東京、PS-5 の 3 台の構成)         | PlanetScale `honome-dev` (東京、PS-5 の 1 台)                               |
-| R2                    | 写真 (段 2)、監査ログ `honome-audit`                         | 試作 `honome-dev-lab`、監査ログ `honome-dev-audit`                          |
-| Google Cloud          | プロジェクト (本番)                                          | プロジェクト (開発)                                                         |
-| Google のクライアント | 上の「Google の ID トークンを確かめる」の表                  | 開発用のビルド (`.dev`)                                                     |
-| つなぐアプリ          | 毎日使うアプリ (行き先が Production)                         | 開発用のビルド (行き先が Development)                                       |
-| 出す人                | GitHub の `production` の環境。作り手の承認で動く            | main に入ったら、GitHub の `development` の環境で自動。エージェントも出せる |
+|                       | 本番                                                                     | 開発                                                                        |
+| --------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Cloudflare            | アカウント「HONOME」。Worker `honome-api`                                | アカウント「HONOME 開発」。Worker `honome-api`                              |
+| API の宛先            | `https://honome-api.<本番の workers.dev の名前>.workers.dev`             | `https://honome-api.<開発の workers.dev の名前>.workers.dev`                |
+| データベース          | PlanetScale `honome-prod` (東京、PS-5 の 1 台。作り手の判断、2026-12-22) | PlanetScale `honome-dev` (東京、PS-5 の 1 台)                               |
+| R2                    | 写真 (段 2)                                                              | 試作 `honome-dev-lab`                                                       |
+| Google Cloud          | プロジェクト (本番)                                                      | プロジェクト (開発)                                                         |
+| Google のクライアント | 上の「Google の ID トークンを確かめる」の表                              | 開発用のビルド (`.dev`)                                                     |
+| つなぐアプリ          | 毎日使うアプリ (行き先が Production)                                     | 開発用のビルド (行き先が Development)                                       |
+| 出す人                | GitHub の `production` の環境。作り手の承認で動く                        | main に入ったら、GitHub の `development` の環境で自動。エージェントも出せる |
 
 - 本番と開発を Cloudflare のアカウントで分けるのは、Cloudflare の API の鍵は Worker ごとに絞れず、アカウントの中のすべての Worker に効くため。開発の鍵で本番に触れられないようにする
 - ドメインは、法人の名義で取るまで持たない (作り手の判断、2026-12-13)。それまでは `workers.dev` の宛先を使う。`workers.dev` は Cloudflare も大事な本番には独自のドメインを勧めている ([workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/))。ドメインを取ったら `api.<ドメイン>` を足し、新しいビルドから向け、古いビルドを `min_build` で止めるまで `workers.dev` も開けておく
@@ -821,11 +809,10 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
 | Postgres `app`                                  | 決めた表の読み書き。`accounts`、`account_identities`、`consent_events` は足すだけ (消す・書き換えるができない。アドレスの列だけ書き換えられる)。`legal_documents`、`consent_bundles`、`remote_config` は読むだけ | 本番の Hyperdrive の設定 (Cloudflare の中)    | Worker                                  |
 | Postgres `migrator`                             | 表の形を変える、文書とまとまりを足す                                                                                                                                                                             | Google Cloud の Secret Manager (本番)         | `db-migrate` の仕事                     |
-| Postgres `config_writer`                        | `remote_config` と履歴と監査ログの送り箱だけを書く                                                                                                                                                               | Secret Manager                                | `prod-config` の仕事                    |
+| Postgres `config_writer`                        | `remote_config` と履歴だけを書く                                                                                                                                                                                 | Secret Manager                                | `prod-config` の仕事                    |
 | Postgres `backup_reader`                        | 読むだけ                                                                                                                                                                                                         | Secret Manager                                | `db-dump` の仕事                        |
 | PlanetScale の本番の運用の鍵                    | 本番のデータベースだけの、ブランチを作る・消す、戻す、ロールのパスワードを作り直す                                                                                                                               | Secret Manager                                | `db-restore-drill`、`db-restore` の仕事 |
-| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える。R2 の決まり (Bucket Lock) は変えられない                                                                                                      | GitHub の `production` の環境                 | `server-prod`、`server-rollback`        |
-| 見張りの鍵                                      | `/v1/health/detail` を読むだけ                                                                                                                                                                                   | Worker の秘密と、見張りの設定                 | 外からの見張り                          |
+| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える                                                                                                                                                | GitHub の `production` の環境                 | `server-prod`、`server-rollback`        |
 | GCS の書き手 (サービスアカウント)               | 写しのバケットに作るだけ (消す・上書きするができない)                                                                                                                                                            | Google Cloud の中                             | `db-dump`                               |
 | GCS の読み手 (サービスアカウント)               | 写しのバケットを読むだけ                                                                                                                                                                                         | Google Cloud の中                             | `db-dump-verify`、`db-restore`          |
 | PlanetScale の開発のサービスの鍵                | 開発のデータベースだけ (組織の全体には効かない)                                                                                                                                                                  | Mac の `.dev.vars` と GitHub の `development` | 手元、`server-dev`                      |
@@ -842,21 +829,10 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - **本番** (`server-prod`。`workflow_dispatch`。`production` の環境で作り手が承認):
   1. `db-migrate` の仕事が、本番に移し替えを流し、文書と同意のまとまりを足す。移し替えは、main に入ったときに開発のデータベースで流して確かめてある (上の「開発」)
   2. `wrangler deploy --env production`
-  3. `/v1/health`、`/v1/health/detail`、`/v1/app/status` を確かめる。失敗したら、`wrangler rollback` で 1 つ前の Worker に戻す
+  3. `/v1/health`、`/v1/app/status` を確かめる。失敗したら、`wrangler rollback` で 1 つ前の Worker に戻す
 - **戻す** (`server-rollback`。承認が要る): 指定した Worker のバージョンに戻す。移し替えは「足す」だけにしているので、コードだけ戻しても動く
 - Google Cloud の側 (バケット、サービスアカウント、仕事、見張り、連携) は [OpenTofu](https://opentofu.org) で `infra/gcp/` に書き、`infra-prod` のワークフロー (承認が要る) で当てる。状態のファイルは、各プロジェクトの GCS のバケットに置く。プロジェクトの中を手で作らず、法人の名義で作り直すときに同じものを作れるようにするため
 - はじめに 1 度だけ、作り手が Google Cloud の Cloud Shell (ブラウザの中の端末) で `infra/gcp/bootstrap.sh` を流す。API の有効化、状態のファイルのバケット、Workload Identity 連携、`infra-prod` の使うサービスアカウントを作る
-
-#### 監査ログ
-
-呼び名は「監査ログ」(作り手の判断、2026-12-22)。誰がいつ何をしたかの証拠を、データベースと別の会社に、アプリからは消せない形で持つ。障害や問い合わせのときに、手で調べたり、手で戻したりする材料にする。データベースを過去の時点に戻したあとに、監査ログから自動で書き直す仕組みは作らない (作り手の判断、2026-12-22)。小さな個人向けのアプリでは、戻した時点よりあとを失うのを受け入れるか、手で戻すのがふつうのため。
-
-- 書くもの: アカウントを作った (アカウントの ID、`provider`、`sub`)、アドレスが変わった (アカウントの ID と時刻だけ)、同意 (アカウントの ID、使い道、操作、文書とバージョン、まとまり、押した時刻と受けた時刻)、設定を変えた (鍵、値、誰が)。段 20 からは、アカウントを消した (アカウントの ID と時刻)。メールアドレス、名前、写真の URL、鍵は書かない。`sub` を書くのは、戻した時点よりあとに作ったアカウントを手で戻すとき、Google のアカウントと前の番号を結び直せるようにするため (番号は購入とも結び付くため)
-- 書き方: 上の出来事を、データベースのトランザクションの中で `audit_outbox` に足し、確定のあとに Worker が R2 の監査ログのバケット (`audit/<年>/<月>/<日>/<ID>.json`) に書いて `sent_at` を付ける (`ctx.waitUntil`)。書けなかった分は、1 分ごとの Cron が送る。送れていない分が 10 分を超えたら知らせる。トランザクションの中で足すので、確定した出来事は欠けずに届く
-- 持つ間: 1 年。R2 の Bucket Lock を `audit/` に 365 日で付け、366 日で消す決まり (lifecycle) を付ける。365 日たつまで、アプリの鍵でも配備の鍵でも、消すことも上書きもできない。決まりを外すには、Cloudflare のアカウントで R2 の決まりを変える権限が要り、アプリと配備の鍵には持たせない ([R2 の Bucket Lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/))
-- 1 年にした理由: 同意や設定の変更についての問い合わせと、不正の疑いは、あとから気づくことが多く、いちばん古い戻し先 (30 日) を過ぎてからも調べられるようにするため。使い方の記録と落ちたときの記録の 1 年とそろえ、仮のプライバシーポリシーの期間の種類を増やさないため。データベースの `consent_events` はアカウントがある間ずっと持つので、1 年より前の同意はデータベースで分かる
-- 段 20 の削除との兼ね合い: アカウントを消しても、監査ログの中のアカウントの ID、`sub`、同意の記録は、書いてから 1 年たつまで消せない。アドレスと名前を書かないので、それだけでは人を指さない。このことを仮のプライバシーポリシーに書く (決めてほしいことの 3)。消したことも監査ログに書くので、データベースを戻して消したアカウントが戻ってしまったときに、手でもう一度消す材料になる
-- 置き場: 写真と同じ Cloudflare にあるが、データベース (PlanetScale) とは別の会社にあるので、データベースごと失ったときにも残る
 
 #### バックアップと戻し方
 
@@ -872,14 +848,14 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 - **戻す手順** (`docs/tech/server.md` の「戻す手順」に書き、`db-restore` の仕事にする。作り手の承認で動く)
   1. 書き込みを止める: Worker を「止めている」の設定で出し直し、`/v1/auth/*`、`/v1/me` などを 503 `unavailable` にする。ログイン済みの人のアプリはタブのまま動く
-  2. 障害のあとのデータも取っておく: いまのデータベースが読めれば、そのブランチを消さずに置く
+  2. 障害のあとのデータも取っておく: いまのデータベースが読めれば、そのブランチを消さずに置く。戻したあと、このブランチと手で見比べ、戻した時点よりあとの変更 (アカウントの作成、同意、設定の変更) のうち、当てるものを手で当てる。自動では書き戻さない (作り手の判断、2026-12-22)。元のデータベースが読めなければ、戻した時点よりあとの変更は失う
   3. 別の場所に戻す: PlanetScale の時点の指定なら新しいブランチに、GCS の写しなら新しいデータベースに戻し、`roles.sql` を当て、ロールのパスワードを作り直して Secret Manager に入れる
   4. 戻す前に生きていたセッションを、すべて取り消す (`restore`)。戻したデータベースは、戻した時点よりあとのログアウト、取り消し、鍵の更新を知らないので、ログアウトした人の鍵や、使い終えた前の世代の鍵が、また通ってしまうため。みなにもう一度ログインしてもらい、戻した時点より前からあるアカウントの人は、同じアカウントに戻る。記録は端末にあるので失わない
-  5. 監査ログで調べる: 戻した時点よりあとの出来事を、種類ごとに数える (アカウントの作成、同意、設定の変更)。自動では書き戻さない (作り手の判断、2026-12-22)。止めた同意 (段 9 から) と、消したアカウント (段 20 から) があれば、利用者の意思に関わるので、手で当てる。設定の変更は、手でもう一度当てる。作ったアカウントは、数と事情をみて、手で戻すかを決める (戻さなければ、下の「戻した時点よりあとに作ったアカウント」のとおり)
-  6. 確かめる (`verify-restore.ts`): `schema_migrations` が最後まであり、ログインの手段のないアカウントが 0 件、戻す前のセッションがすべて取り消され、取り消した鍵が通らず、ロールと権限が `roles.sql` のとおり。結果は数だけを出す (アドレスを出さない)
-  7. 切り替える: Hyperdrive の宛先と、`db-dump` の接続先を新しいデータベースに替え、書き込みを開き、作り手の iPhone で入り直して、ログイン、読み出し、書き込みまで通す。見張り、写し、Cron が新しいほうを向いたことを見る
-  8. 切り戻し: 7 で通らなければ、Hyperdrive の宛先を前に戻す。前のデータベースは、新しいほうで 1 週間たつまで消さない
-- **戻す練習 (段 1 の受け入れ)**: 本番で、知っている時刻 (作り手のアカウントで同意したあと) を指定して新しいブランチに戻し、手順の 3〜6 を流し (切り替えはしない。5 は数えるだけ)、ブランチを消す。GCS の写しからも同じく、仕事の中の Postgres に戻して 3〜6 を流す。どちらも `db-restore-drill` の仕事で行い、GitHub には成功か失敗だけを返す
+  5. 確かめる (`verify-restore.ts`): `schema_migrations` が最後まであり、ログインの手段のないアカウントが 0 件、戻す前のセッションがすべて取り消され、取り消した鍵が通らず、ロールと権限が `roles.sql` のとおり。結果は数だけを出す (アドレスを出さない)
+  6. 切り替える: Hyperdrive の宛先と、`db-dump` の接続先を新しいデータベースに替え、書き込みを開き、作り手の iPhone で入り直して、ログイン、読み出し、書き込みまで通す。見張り、写し、Cron が新しいほうを向いたことを見る
+  7. 切り戻し: 6 で通らなければ、Hyperdrive の宛先を前に戻す。前のデータベースは、新しいほうで 1 週間たつまで消さない
+- **戻す練習 (段 1 の受け入れ)**: 本番で、知っている時刻 (作り手のアカウントで同意したあと) を指定して新しいブランチに戻し、手順の 3〜5 を流し (切り替えはしない)、ブランチを消す。GCS の写しからも同じく、仕事の中の Postgres に戻して 3〜5 を流す。どちらも `db-restore-drill` の仕事で行い、GitHub には成功か失敗だけを返す
+- **戻すと戻りうるもの**: 戻した時点よりあとに止めた同意 (段 9 から) と、消したアカウント (段 20 から) は、戻すと元に戻りうる。利用者の意思に関わるので、扱いは段 9 と段 20 の技術で決める
 - **戻した時点よりあとに作ったアカウント**: 手で戻さなければ、そのアカウントはデータベースにない。その人の iPhone は、次に鍵を更新したときに `session_revoked` を受けて「もう一度ログインしてください」(`expired-default`) を出す。「Google でログイン」を押すと、サーバーは覚えたアカウントがないので 404 `account_not_found` を返し、iPhone はログアウトと同じ手順で覚えたアカウントを消して、ようこそ (`welcome-default`) を出す。ようこそから入ると、同意をもう一度もらい、新しい番号のアカウントを作る。仕様書の「新しく作るのは、ようこそから入ったときだけ」に合わせ、同意の記録を失ったアカウントを、同意なしに作らないため。ようこそに知らせを出すかは PM に聞く (下の「前の決めごととのずれ」の 14)。段 2 からは、その iPhone に送れていない記録があれば、どのアカウントに付けるかを、同期の試作で決める
 - **写真**: 下の「写真の置き場の決まり」
 
@@ -932,10 +908,10 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 0. `.gitignore` に、開発の鍵と道具の状態の置き場を足し、外れていないことを確かめるテスト (`git check-ignore` で並べた道を見る) を `task check` に入れる。作り手に開発の鍵を置いてもらう前に済ませる。足す道: `apps/server/.dev.vars`、`apps/server/.dev.vars.*`、`apps/server/.wrangler/`、`infra/**/.terraform/`、`infra/**/*.tfstate`、`infra/**/*.tfstate.*`、`infra/**/*.tfplan`、`infra/**/*.auto.tfvars`
 1. 開発のプロジェクトの iOS のクライアントで、無料の枠の `.dev` のビルドから、SDK を使わず `ASWebAuthenticationSession` と逆さのクライアント ID の戻り先で、`openid email` だけのログイン、アカウントを選ぶページ、`login_hint`、キャンセル、戻り先の確かめが通ることを実機で確かめる。通らなければ、ここで止めて作りを出し直す。ようこその映像の 2 つの `AVPlayer` の形も、ここで試す
 2. `packages`: `api` (契約、見本、配ったビルドの写し)、`copy` (`legalVersions`、同意のまとまり、鍵のファイル)、`domain` (`effectiveConsent`、`signInOutcome`、`uuidV7`、`launchDecision`、`diagnosticOwner` と共有の事例)、`design` (`noticeEmail`、`welcomeFilm` と `welcomeFrame`)、`fixtures`。モックを、移した元を読む形にする
-3. `apps/server`: 移し替え、試み、ログイン、鍵、取り消し、同意、監査ログ、最低のビルド番号、落ちたときの記録、ログ、見張りの道、開発だけの道。1 本のつなぎのテストを PGlite で、競り合いのテストを CI の Postgres で流す
+3. `apps/server`: 移し替え、試み、ログイン、鍵、取り消し、同意、最低のビルド番号、落ちたときの記録、ログ、見張りの道、開発だけの道。1 本のつなぎのテストを PGlite で、競り合いのテストを CI の Postgres で流す
 4. 開発の環境を作る (作り手へのお願いが済んでから)。`server-dev` で出し、開発の Worker で確かめの一式を流す
 5. `apps/ios`: `HONOMEStore`、`HONOMEAPI` と `gen-ios` の書き出し、`HONOMEAccount` (管理役と、キーチェーンとデータベースを書く順)、画面、パターンの道、UI テストの設定、開発用の画面、落ちたときの記録を送る、ようこその映像
-6. 本番の環境、見張り、監査ログ、バックアップ、戻す練習
+6. 本番の環境、見張り、バックアップ、戻す練習
 7. 同期と写真の置き場の試作 (3 から並べて進めてよい)
 
 #### 実装で確かめること
@@ -943,6 +919,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - 上の「実装の順」の 1 (Google のログインの作り、`login_hint` で止まらないか)
 - 同じ Google のアカウントの `sub` が、どのクライアント ID でも同じことは、Google の説明 (`sub` は Google のアカウントごとに 1 つで、使い回されない。[Google の OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)) に拠り、本番と開発をまたいで比べる仕事は作らない。本番にクライアントを足したとき (段 2 の有料の個人のチーム) に、同じ Google のアカウントで入ると、「作成しました」ではなく「ログインしました」が出て、前のアカウントに戻ることで確かめる (下の「前の決めごととのずれ」の 15)
 - `openid email` だけで、ID トークンに名前と写真が入らないこと
+- 開発のデータベース (1 台) で大きさを替え、つなぎが切れる長さと、その間の要求が 503 `unavailable` で返り、端末の送り直しで通ること
 - ブランドの確認の前に、Google のページにアプリの名前として何が出るか (下の「前の決めごととのずれ」の 6)
 - ログインの最中に Duo を開け閉めしたとき、OS のシートが閉じるか、閉じたらキャンセルと見分けられるか
 - Hyperdrive の写しを切った状態で、PlanetScale の Postgres に `pg` でつなぎ、トランザクション、`for update`、一意の制約に当たったときのやり直しが動くこと。置き場所の指定で、東京の近くで動き、ログインの応答の時間とつなぎの待ちが目安 (ログインのサーバーの処理が 300 ミリ秒以内) に収まること
@@ -957,17 +934,17 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 作り手の方針 ([`README.md`](../../tech/README.md) の「進め方の前提」) に沿い、はじめは低い費用で、性能を削らず、大きくなっても使えるものを選ぶ。クラウドは GCP と Cloudflare を先にし、データベースはほかの会社も比べた。
 
-| 役                           | 候補                               | 判断                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| サーバー                     | **Cloudflare Workers**             | 選ぶ。1 つのアカウントで月 $5 に、1,000 万回の要求と 3,000 万ミリ秒の CPU が入り、超えた分は量で払う。使っていない間も止まらず、立ち上がりの待ちがない ([Workers の値段](https://developers.cloudflare.com/workers/platform/pricing/))                                                                                             |
-|                              | Google Cloud Run                   | 選ばない。無料の枠は広いが、0 台まで縮むと立ち上がりの待ちが出て、待ちをなくす 1 台を置くと月 約 $10 かかる ([Cloud Run の値段](https://cloud.google.com/run/pricing))。重い処理が要るようになったら、その処理だけをここへ出す                                                                                                     |
-| データベース                 | **PlanetScale の Postgres (東京)** | 選ぶ。東京 (AWS の `ap-northeast-1`) に置け、3 つの区画に 3 台の構成が月 $15、1 台が $5 (東京の値段)。1 台から 3 台の構成に上げられ、大きさも途中で上げられる。時点を指定して戻せる ([値段](https://planetscale.com/docs/postgres/pricing)、[1 台の構成](https://planetscale.com/docs/postgres/cluster-configuration/single-node)) |
-|                              | Google Cloud SQL                   | 選ばない。月 約 $10 の共有の CPU の型は SLA の外 ([Cloud SQL の値段](https://cloud.google.com/sql/pricing))。本番に足りる専用の CPU の最小 (1 vCPU、3.75 GB) を 2 台の構成にすると、米国の地域の値段で月 約 $99、東京はそれより高い                                                                                                |
-|                              | Supabase                           | 選ばない。東京に置けるが、時点を指定して戻すのに月 約 $100 の追加が要る ([Supabase のドキュメント](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery))                                                                                                                                            |
-|                              | Neon                               | 選ばない。東京がない (いちばん近いのはシンガポール) ([Neon の地域](https://neon.com/docs/introduction/regions))                                                                                                                                                                                                                    |
-| 写真の置き場                 | **Cloudflare R2**                  | 選ぶ。外へ出す費用 (egress) がない。写真を見るたびに転送の費用がかかる置き場は、見返すアプリに合わない。保存と、送る・読む操作には、無料の枠と量の料金がある (下の「写真の費用」)。置き場の指定は `apac` までで、日本とは決められない ([R2 の値段](https://developers.cloudflare.com/r2/pricing/))                                 |
-|                              | Google Cloud Storage               | 写真の本体には選ばない。日本から外へ出す費用が 1 GB で約 $0.12 かかる ([GCS の値段](https://cloud.google.com/storage/pricing))。作るだけの権限と、消せない保持があるので、データベースの写しと、写真の写しの置き場に使う                                                                                                           |
-| ログインの設定、見張り、写し | **Google Cloud**                   | Google のログインのクライアントは Google Cloud のプロジェクトに置くことになるので、同じプロジェクトに、外からの見張りと、別の会社への写しを置く                                                                                                                                                                                    |
+| 役                           | 候補                               | 判断                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| サーバー                     | **Cloudflare Workers**             | 選ぶ。1 つのアカウントで月 $5 に、1,000 万回の要求と 3,000 万ミリ秒の CPU が入り、超えた分は量で払う。使っていない間も止まらず、立ち上がりの待ちがない ([Workers の値段](https://developers.cloudflare.com/workers/platform/pricing/))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|                              | Google Cloud Run                   | 選ばない。無料の枠は広いが、0 台まで縮むと立ち上がりの待ちが出て、待ちをなくす 1 台を置くと月 約 $10 かかる ([Cloud Run の値段](https://cloud.google.com/run/pricing))。重い処理が要るようになったら、その処理だけをここへ出す                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| データベース                 | **PlanetScale の Postgres (東京)** | 選ぶ。本番も開発も 1 台にする (作り手の判断、2026-12-22)。東京 (AWS の `ap-northeast-1`) に置け、1 台が月 $5 (東京の値段)。1 台の構成は、公式の文書で、高い可用性を求めない本番にも向くとされる。1 台でも、12 時間ごとのバックアップと、時点を指定して戻す機能が付き、バックアップと WAL (変更の記録) はクラスタの外の、同じ地域の置き場に入るので、1 台が壊れても戻せる。1 台から 3 つの区画に 3 台の構成 (月 $15) へは、Clusters の画面の切り替えで上げられ、大きさも途中で上げられる ([値段](https://planetscale.com/docs/postgres/pricing)、[1 台の構成](https://planetscale.com/docs/postgres/cluster-configuration/single-node)、[バックアップ](https://planetscale.com/docs/postgres/backups)、[時点を指定して戻す](https://planetscale.com/docs/postgres/backups/point-in-time-recovery)) |
+|                              | Google Cloud SQL                   | 選ばない。月 約 $10 の共有の CPU の型は SLA の外 ([Cloud SQL の値段](https://cloud.google.com/sql/pricing))。本番に足りる専用の CPU の最小 (1 vCPU、3.75 GB) は、1 台でも米国の地域の値段で月 約 $50 (2 台の構成で約 $99)、東京はそれより高い                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|                              | Supabase                           | 選ばない。東京に置けるが、時点を指定して戻すのに月 約 $100 の追加が要る ([Supabase のドキュメント](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+|                              | Neon                               | 選ばない。東京がない (いちばん近いのはシンガポール) ([Neon の地域](https://neon.com/docs/introduction/regions))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 写真の置き場                 | **Cloudflare R2**                  | 選ぶ。外へ出す費用 (egress) がない。写真を見るたびに転送の費用がかかる置き場は、見返すアプリに合わない。保存と、送る・読む操作には、無料の枠と量の料金がある (下の「写真の費用」)。置き場の指定は `apac` までで、日本とは決められない ([R2 の値段](https://developers.cloudflare.com/r2/pricing/))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+|                              | Google Cloud Storage               | 写真の本体には選ばない。日本から外へ出す費用が 1 GB で約 $0.12 かかる ([GCS の値段](https://cloud.google.com/storage/pricing))。作るだけの権限と、消せない保持があるので、データベースの写しと、写真の写しの置き場に使う                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ログインの設定、見張り、写し | **Google Cloud**                   | Google のログインのクライアントは Google Cloud のプロジェクトに置くことになるので、同じプロジェクトに、外からの見張りと、別の会社への写しを置く                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **見送った組み合わせ** (作り手への問いの選択肢と同じ条件で比べられないため、ここに置く)
 
@@ -976,16 +953,16 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 月の費用 (段 1 から。決めてほしいことの 2 の a)
 
-| もの                              | 本番                                                          | 開発              |
-| --------------------------------- | ------------------------------------------------------------- | ----------------- |
-| Cloudflare Workers (有料のプラン) | $5                                                            | $5                |
-| PlanetScale の Postgres (東京)    | $15 (PS-5 の 3 台の構成)                                      | $5 (PS-5 の 1 台) |
-| R2 (監査ログ。段 2 から写真)      | $0 (無料の枠の中。監査ログは 1 件 数 KB で、1 年分でも小さい) | $0                |
-| Google Cloud                      | $0〜1 (見張り、写しの仕事、バケット、秘密)                    | $0                |
-| 合計                              | 約 $20〜21                                                    | 約 $10            |
+| もの                              | 本番                                       | 開発              |
+| --------------------------------- | ------------------------------------------ | ----------------- |
+| Cloudflare Workers (有料のプラン) | $5                                         | $5                |
+| PlanetScale の Postgres (東京)    | $5 (PS-5 の 1 台)                          | $5 (PS-5 の 1 台) |
+| R2 (段 2 から写真)                | $0                                         | $0                |
+| Google Cloud                      | $0〜1 (見張り、写しの仕事、バケット、秘密) | $0                |
+| 合計                              | 約 $10〜11                                 | 約 $10            |
 
-- 合わせて月 約 $30〜31 (1 ドル 150 円で、約 4,500〜4,700 円)
-- PlanetScale のディスクは、3 台の構成のそれぞれに最初の 10 GB が含まれる。バックアップの容量はディスクの 2 倍まで含まれ、超えた分は 1 GB で月 $0.023 ([PlanetScale の値段](https://planetscale.com/docs/postgres/pricing))。東京の型の値段は、PlanetScale の値段のページ (東京) で確かめた。申し込みの画面でも確かめる
+- 合わせて月 約 $20〜21 (1 ドル 150 円で、約 3,000〜3,200 円)
+- PlanetScale のディスクは、最初の 10 GB が含まれる (3 台の構成では、それぞれに)。ディスクは、使う量が 75% に達すると自動で広がる (はじめから入っている。[ディスクの自動の拡張](https://planetscale.com/docs/postgres/cluster-configuration/disk-autoscaling))。バックアップの容量はディスクの 2 倍まで含まれ、超えた分は 1 GB で月 $0.023 ([PlanetScale の値段](https://planetscale.com/docs/postgres/pricing))。東京の型の値段は、PlanetScale の値段のページ (東京) で確かめた。申し込みの画面でも確かめる
 - Workers Logs は、有料のプランに、取り込み 50 GB と保存 10 GB 月が含まれ、超えた分は量で払う (2026-12-01 からの値段)。段 1 の量なら含まれる分に収まる見込み ([観測の値段](https://developers.cloudflare.com/observability/pricing/))。Hyperdrive は、有料のプランでは問い合わせの回数に上限がない
 - Cloud Monitoring の知らせは、2027-09-01 から課金が始まる。この段の数なら月に数十円の見込み
 
@@ -1007,26 +984,32 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 同じ条件 (東京のデータベース、時点を指定して戻せる、別の会社への毎日の写し、Google のログインの設定、外からの見張り) で比べる。
 
-|                       | a (推す)                                                                                                     | b                                                                                                                                                     | c                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 組み合わせ            | Cloudflare (サーバー、写真、監査ログ)、PlanetScale (東京、3 台)、Google Cloud (ログインの設定、見張り、写し) | Google Cloud (サーバーは Cloud Run の待ち 1 台、データベースは Cloud SQL の 2 台、写真は GCS、ログインの設定、見張り)、Cloudflare R2 (写しと監査ログ) | a と同じで、本番のデータベースを 1 台にする                                                    |
-| 月の費用 (本番と開発) | 約 $31 (約 4,700 円)                                                                                         | 約 $120 (約 1 万 8 千円) から。米国の地域の値段で計算し、東京はそれより高い                                                                           | 約 $21 (約 3,200 円)                                                                           |
-| 写真を見るたびの費用  | かからない                                                                                                   | 1 GB で約 $0.12                                                                                                                                       | かからない                                                                                     |
-| データベースの故障    | 別の区画の写しに数秒で替わる                                                                                 | 別の区画の写しに替わる                                                                                                                                | 復旧するまで、ログインと同期が止まる (アプリはタブのまま動く)。あとから 3 台の構成に上げられる |
-| 見張り                | サーバーと別の会社                                                                                           | サーバーと同じ会社 (Google ごと止まると知らせが届かない)                                                                                              | a と同じ                                                                                       |
+|                       | a                                                                                                  | b                                                                                                                                           | c (作り手の答え)                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 組み合わせ            | Cloudflare (サーバー、写真)、PlanetScale (東京、3 台)、Google Cloud (ログインの設定、見張り、写し) | Google Cloud (サーバーは Cloud Run の待ち 1 台、データベースは Cloud SQL の 2 台、写真は GCS、ログインの設定、見張り)、Cloudflare R2 (写し) | a と同じで、本番のデータベースを 1 台にする                                                    |
+| 月の費用 (本番と開発) | 約 $31 (約 4,700 円)                                                                               | 約 $120 (約 1 万 8 千円) から。米国の地域の値段で計算し、東京はそれより高い                                                                 | 約 $21 (約 3,200 円)                                                                           |
+| 写真を見るたびの費用  | かからない                                                                                         | 1 GB で約 $0.12                                                                                                                             | かからない                                                                                     |
+| データベースの故障    | 別の区画の写しに数秒で替わる                                                                       | 別の区画の写しに替わる                                                                                                                      | 復旧するまで、ログインと同期が止まる (アプリはタブのまま動く)。あとから 3 台の構成に上げられる |
+| 見張り                | サーバーと別の会社                                                                                 | サーバーと同じ会社 (Google ごと止まると知らせが届かない)                                                                                    | a と同じ                                                                                       |
 
-推すのは a。本番のデータベースが段 1 から記録の正になり、段 2 から本物の記録が入るので、1 台が壊れても数秒で替わる構成を最初から持つ。b は性能と条件はそろうが、データベースの専用の CPU の費用が大きく、写真を見るたびに転送の費用がかかる。
+c にする (作り手の判断、2026-12-22、「dbのレプリカと監査ログは一旦いらない」)。小さな個人向けのアプリでは、はじめは 1 台がふつうで、1 台が壊れても、クラスタの外にあるバックアップと WAL から戻せる。失うのは、復旧するまでの間のログインと同期で、記録は端末にあるので失わない。
+
+1 台どうしで比べ直しても、PlanetScale を選ぶ。東京に置け、1 台で月 $5 に、時点を指定して戻す機能が付く。Cloud SQL は、月 約 $10 の共有の CPU の型が SLA の外で、本番に足りる専用の CPU の 1 台は米国の地域でも月 約 $50。Supabase は、時点を指定して戻すのに月 約 $100 の追加が要る。b は、性能と条件はそろうが、データベースの専用の CPU の費用が大きく、写真を見るたびに転送の費用がかかる。
+
+- **大きさを替えるときと保守で、つなぎが切れる間**: 大きさを替えるときは、新しい大きさの台を立てて写し、主に替えてから前の台を外す (surge)。替わる瞬間に、つないでいたものがすべて切れる。Postgres の更新などの再起動は、7 日前に知らせ、決めた保守の時間帯に行う (急ぎの安全の修正は知らせなしのことがある)。切れる間は、ふつう数秒、長い問い合わせがあると最長 30 秒 ([つなぎの切れへの備え](https://planetscale.com/docs/postgres/connection-resilience)、[1 台の構成](https://planetscale.com/docs/postgres/cluster-configuration/single-node))。1 台の構成で切れる長さは、公式の文書に書かれていないので、開発のデータベースで大きさを替えて測る
+- **受け方**: Worker は Hyperdrive を通すので、切れたあとの問い合わせは Hyperdrive がつなぎ直す。切れた間の要求は、トランザクションが確定していなければ巻き戻り、Worker は 503 `unavailable` を返す。端末は、ログインなら server-down のトーストを出し、上の「止まった所」の表のとおり送り直す。鍵の更新は、同じリフレッシュトークンのまま次の機会に送り直し、確定していたなら猶予で新しい組を受ける。落ちたときの記録は置いたまま次に送る。どれも、答えが届かなかった送り直しと同じ作りで受けるので、新しく作るものはない
 
 #### いつ、何へ移すか
 
-| きっかけ                                                                              | 移す先                                                                                                           | 移し方                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| データベースの CPU が、1 週間の平均で 50% を超える。またはディスクが型の 8 割を超える | PlanetScale の大きな型 (東京は PS-10 が 3 台の構成で $41 から)                                                   | 同じ所で大きさを上げる。データは移さない。切り替えでつなぎが 1 度切れるので、端末とサーバーは送り直しで受ける                                                                                                                                                                                                                                      |
-| 写真が 10 TB を超え、古い写真がほとんど読まれない                                     | R2 の、あまり読まない写真の置き方 (Infrequent Access。保存は 1 GB で月 $0.01、読むと 1 GB で $0.01 と最低 30 日) | 読む回数と取り出しの料金を、実際の読み出しの数で比べてから、R2 の決まり (lifecycle) で、同じバケットの中で替える                                                                                                                                                                                                                                   |
-| 画像の処理や長い処理が、Workers の CPU と記憶の上限に当たる                           | その処理だけを Google Cloud Run に出す                                                                           | 同じ `app.ts` を Node の入口で動かす                                                                                                                                                                                                                                                                                                               |
-| PlanetScale の値段か条件が大きく変わる                                                | Google Cloud SQL か AlloyDB (東京)                                                                               | 論理レプリケーションで写す。表の定義と連番 (sequence) の進みは写らないので、移し替えのファイルで先に表を作り、切り替えの前に連番を合わせる。件数と各表のハッシュで差分を確かめ、書き込みを止め、宛先を替え、切り戻しの手順を用意する ([論理レプリケーションの制約](https://www.postgresql.org/docs/current/logical-replication-restrictions.html)) |
-| ログを 7 日より長く、検索できるように持ちたい                                         | Workers Logpush で R2 か Google Cloud へ                                                                         | 設定だけ                                                                                                                                                                                                                                                                                                                                           |
-| 法人の名義のドメインを取った                                                          | `api.<ドメイン>`                                                                                                 | 上の「環境と鍵」                                                                                                                                                                                                                                                                                                                                   |
+| きっかけ                                                                                                                      | 移す先                                                                                                           | 移し方                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| データベースの CPU が、1 週間の平均で 50% を超える (ディスクは自動で広がるので、きっかけにしない)                             | PlanetScale の大きな型 (東京は PS-10 から)                                                                       | 同じ所で大きさを上げる。データは移さない。切り替えでつなぎが 1 度切れるので、端末とサーバーは送り直しで受ける (上の「大きさを替えるときと保守で、つなぎが切れる間」)                                                                                                                                                                               |
+| 段 2 から本物の記録が入って、故障の間にログインと同期が止まるのが困るほど使われるようになった。または故障で止まったことがある | PlanetScale の 3 つの区画に 3 台の構成 (PS-5 で月 $15)                                                           | Clusters の画面で切り替える。データは移さない。切り替えでつなぎが 1 度切れるので、送り直しで受ける                                                                                                                                                                                                                                                 |
+| 写真が 10 TB を超え、古い写真がほとんど読まれない                                                                             | R2 の、あまり読まない写真の置き方 (Infrequent Access。保存は 1 GB で月 $0.01、読むと 1 GB で $0.01 と最低 30 日) | 読む回数と取り出しの料金を、実際の読み出しの数で比べてから、R2 の決まり (lifecycle) で、同じバケットの中で替える                                                                                                                                                                                                                                   |
+| 画像の処理や長い処理が、Workers の CPU と記憶の上限に当たる                                                                   | その処理だけを Google Cloud Run に出す                                                                           | 同じ `app.ts` を Node の入口で動かす                                                                                                                                                                                                                                                                                                               |
+| PlanetScale の値段か条件が大きく変わる                                                                                        | Google Cloud SQL か AlloyDB (東京)                                                                               | 論理レプリケーションで写す。表の定義と連番 (sequence) の進みは写らないので、移し替えのファイルで先に表を作り、切り替えの前に連番を合わせる。件数と各表のハッシュで差分を確かめ、書き込みを止め、宛先を替え、切り戻しの手順を用意する ([論理レプリケーションの制約](https://www.postgresql.org/docs/current/logical-replication-restrictions.html)) |
+| ログを 7 日より長く、検索できるように持ちたい                                                                                 | Workers Logpush で R2 か Google Cloud へ                                                                         | 設定だけ                                                                                                                                                                                                                                                                                                                                           |
+| 法人の名義のドメインを取った                                                                                                  | `api.<ドメイン>`                                                                                                 | 上の「環境と鍵」                                                                                                                                                                                                                                                                                                                                   |
 
 #### 移しやすくするために守る作り
 
@@ -1043,44 +1026,45 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - 契約を人に移すには、どの会社も、前もって書面の承諾が要る。Cloudflare は利用規約の 16 節 ([規約](https://www.cloudflare.com/terms/))、PlanetScale は Assignment の節 ([規約](https://planetscale.com/legal/agreement))、Google Cloud は 14.3 ([規約](https://cloud.google.com/terms))。Google の関連会社への例外は、移す先が知人の法人なら当たらない
 - そこで、どちらでも進められるよう、2 つの道を持つ。どちらにするかは、移す先の法人が決まったとき ([`open-questions.md`](../../open-questions.md) の「事業」の 2) に、各社に聞いて決める
   1. **契約ごと移す**: 各社の承諾を得て、法人の人を最上位の管理者に足し、支払いを替え、個人を外す。Google Cloud は、法人の組織ができたらプロジェクトを組織へ移し ([移し方](https://docs.cloud.google.com/resource-manager/docs/project-migration)。戻せない)、支払いのアカウントを替える ([替え方](https://docs.cloud.google.com/billing/docs/how-to/modify-project))。Google のログインのクライアントはプロジェクトと一緒に移るので、クライアント ID は変わらない
-  2. **法人で新しく契約して移す**: 法人の名義で各社のアカウントを作り、次を移す。データベース (上の「いつ、何へ移すか」の DB の移し方)、写真 (同じ名前で写し、SHA-256 で照らす)、監査ログ (前のバケットは、決まりの期限まで消せないので、そのあいだ個人の側で持つ)、毎日の写し (新しいバケット。前のバケットは保持の期限まで消せないので、そのあいだ個人の側で払う)、Google のログインのクライアント (新しいプロジェクトの新しいクライアント ID を、前の ID と並べて受け、ブランドの確認もし直す。`sub` は Google のアカウントで決まるので、同じアカウントに戻る)、API の宛先 (法人のドメイン。前の宛先は古いビルドを止めるまで開けておく)、見張り、GitHub からの入る条件
+  2. **法人で新しく契約して移す**: 法人の名義で各社のアカウントを作り、次を移す。データベース (上の「いつ、何へ移すか」の DB の移し方)、写真 (同じ名前で写し、SHA-256 で照らす)、毎日の写し (新しいバケット。前のバケットは保持の期限まで消せないので、そのあいだ個人の側で払う)、Google のログインのクライアント (新しいプロジェクトの新しいクライアント ID を、前の ID と並べて受け、ブランドの確認もし直す。`sub` は Google のアカウントで決まるので、同じアカウントに戻る)、API の宛先 (法人のドメイン。前の宛先は古いビルドを止めるまで開けておく)、見張り、GitHub からの入る条件
 - GitHub のリポジトリを法人の組織へ移すと、所有者の数の ID が変わる。Google Cloud に入る条件を、移す前に新しい ID で書き足し、移したあとに前の ID を消す
 
 ## 失敗と境目
 
-| 起きること                                                         | 気づき方                                                           | 画面 (パターン)                                             | 戻し方                                                                                                                                                                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 押したときに電波がない                                             | `NWPathMonitor` がつながっていない、試みを作れない                 | `welcome-offline`、`expired-offline`                        | ボタンを押し直す。はじめから                                                                                                                                                    |
-| 試みを作るときにサーバーが答えない                                 | 時間切れ、5xx                                                      | `welcome-server-down` (Google のページは開かない)           | もう一度試す                                                                                                                                                                    |
-| OS の確かめか Google のページでキャンセル、Google の同意を断った   | `canceledLogin`、戻りの `error=access_denied`                      | `welcome-cancelled` (入り直しなら、その画面のトースト)      | ボタンを押し直す                                                                                                                                                                |
-| Google がログインを返さない、HONOME が Google の答えを受け付けない | 戻りの `error`、トークンの交換の 4xx、401、403、404、409、410、422 | `welcome-failed` (入り直しなら、その画面のトースト)         | ボタンを押し直す。新しい試み                                                                                                                                                    |
-| Google とのトークンの交換の途中で電波が切れた                      | `URLError` の切れた種類 (選んだアカウントはまだ分からない)         | `welcome-lost-connection`                                   | もう一度試すと、アカウントを選ぶページを開く                                                                                                                                    |
-| Google のあと、HONOME とのやり取りの途中で電波が切れた             | `URLError` の切れた種類                                            | `welcome-lost-connection`                                   | もう一度試す (同じ試みと ID トークン)。期限が近ければ `login_hint` で開き直す                                                                                                   |
-| サーバーが答えない、エラー、15 秒を超えた                          | 時間切れ、5xx、429                                                 | `welcome-server-down`                                       | もう一度試す                                                                                                                                                                    |
-| アカウントを作り終えてから、答えを返す前に切れた                   | 端末は「切れた」として受ける                                       | `welcome-lost-connection`                                   | もう一度試すと、同じ試みで、同じアカウントの新しいセッションが返り、「作成しました」も同じ。前のセッションは取り消す。同意は重ならない                                          |
-| ログインの途中でアプリが落ちた、閉じた                             | キーチェーンに鍵がないか、`signed_in_account` と合わない           | 閉じる前の画面 (トーストなし)                               | もう一度押せば、新しい試みで同じアカウントに入る。届かなかった鍵は使われずに切れる                                                                                              |
-| 入り直しで、前と違うアカウントを選んだ                             | 端末で `sub` を比べる。サーバーも 409 `other_account`              | `expired-other-account`                                     | 前のアカウントを選び直す (`login_hint`)、またはログアウト                                                                                                                       |
-| 2 台から同時に、はじめてログインした                               | -                                                                  | どちらも `days-signed-in` (作成したのは片方だけ)            | 一意の制約とやり直しで、1 つのアカウントになる                                                                                                                                  |
-| アクセストークンが通らない (期限、時計のずれ、通信の遅れ)          | 401 `access_token_invalid`                                         | 出さない                                                    | 更新して送り直す                                                                                                                                                                |
-| サーバーがログインを取り消した、365 日使わなかった                 | 更新が 401 `session_revoked`、`session_expired`                    | `expired-default`                                           | Google でログイン (入り直し)                                                                                                                                                    |
-| 鍵の更新の答えが届かなかった                                       | 端末が同じリフレッシュトークンで送り直す                           | 出さない                                                    | サーバーが、届かなかった次の鍵を取り消し、新しい組を出す (次の鍵が使われていない間はいつでも)                                                                                   |
-| リフレッシュトークンの使い回し (盗まれた見込み)                    | 取り消した鍵が来た、次の鍵が使われたあとに前の鍵が来た             | `expired-default`                                           | Google でログイン                                                                                                                                                               |
-| ログアウトの途中でアプリが落ちた                                   | `signed_in_account` がなく、キーチェーンに `session` がある        | `welcome`                                                   | 次の起動で、鍵を取り消し待ちに移して消す                                                                                                                                        |
-| A の通信の答えが、B でログインしたあとに届いた                     | 世代が違う                                                         | 出さない                                                    | 捨てる。A の新しい鍵なら取り消し待ちに移す                                                                                                                                      |
-| バックアップから新しい端末に戻した                                 | `signed_in_account` があり、キーチェーンに `session` がない        | `expired-default`                                           | 前のアカウントでログイン                                                                                                                                                        |
-| 入れ直した                                                         | 端末のデータベースのファイルがない (キーチェーンの古い鍵は消す)    | `welcome-default`                                           | 同じ Google のアカウントで入れば、前のアカウントに戻る                                                                                                                          |
-| 端末のデータベースが読めない                                       | 開けない、移し替えられない                                         | キーチェーンのセッションがあれば `tabs`、なければ `welcome` | 読めないファイルは脇へ移す。新しく入れた扱いにしない                                                                                                                            |
-| ロックが解ける前に起動した                                         | `errSecInteractionNotAllowed`、ファイルの保護                      | 起動の画面のまま                                            | ロックが解けたら判断し直す。何も消さない                                                                                                                                        |
-| ログイン済みで、電波がない、サーバーが答えない                     | 裏の確かめが失敗する                                               | タブのまま (何も出さない)                                   | 次に前へ戻ったときに確かめる                                                                                                                                                    |
-| 古いビルド                                                         | 403 `client_too_old`、`/v1/app/status` の `too_old`                | `update-default`、`update-direct`                           | アップデートする。運営が `min_build` を下げれば、次に確かめたときに消え、元の画面に戻る                                                                                         |
-| 落ちたときの記録を送れない、2 度送った、持ち主が決まらない         | 送りの失敗、`report_hash` が重なる、ログインの期間に入らない       | 出さない                                                    | 置いたまま次に送る。重なったものは 1 つにする。持ち主の決まらないものは送らない                                                                                                 |
-| ログインの最中に Duo を開け閉めして、OS のシートが閉じた           | セッションが終わる (未確認)                                        | `welcome-cancelled` (確かめて決める)                        | ボタンを押し直す                                                                                                                                                                |
-| 本番のサーバーが止まった                                           | 外からの見張りが 2 回続けて失敗し、作り手のメールとスマホに届く    | ログイン済みはタブのまま。ログインは `welcome-server-down`  | 直前に出した Worker が原因なら `server-rollback`。データベースなら下の 2 行                                                                                                     |
-| 移し替えの誤りや操作の誤りで、データが壊れた                       | エラーの増加、`db-dump-verify`、作り手の報告                       | 戻す間は、ログインが `welcome-server-down`                  | 上の「戻す手順」。壊れる前の時点に戻し、戻す前のセッションを取り消し、みなにもう一度ログインしてもらう。戻した時点よりあとの変更は失う (監査ログを見て、手で当てるものを決める) |
-| PlanetScale のデータベースごと消えた、アカウントを失った           | 見張りと `/v1/health`                                              | 同上                                                        | GCS の毎日の写しから新しい Postgres に戻す。最後の写しよりあとの変更は失う                                                                                                      |
-| 監査ログを書けない                                                 | 送れていない分が 10 分を超えた                                     | 出さない                                                    | Cron が送り直す。続くなら知らせを見て調べる                                                                                                                                     |
-| 戻した時点よりあとに作ったアカウントの人が、次にログインした       | 鍵の更新が `session_revoked`、入り直しが 404 `account_not_found`   | `expired-default` のあと `welcome-default`                  | ようこそから、もう一度同意して始める (新しい番号のアカウント)                                                                                                                   |
-| Google の公開鍵が取れない                                          | 公開鍵の取得の失敗                                                 | `welcome-server-down`                                       | もう一度試す。Google が戻れば通る                                                                                                                                               |
+| 起きること                                                         | 気づき方                                                           | 画面 (パターン)                                             | 戻し方                                                                                                                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 押したときに電波がない                                             | `NWPathMonitor` がつながっていない、試みを作れない                 | `welcome-offline`、`expired-offline`                        | ボタンを押し直す。はじめから                                                                                                                                                            |
+| 試みを作るときにサーバーが答えない                                 | 時間切れ、5xx                                                      | `welcome-server-down` (Google のページは開かない)           | もう一度試す                                                                                                                                                                            |
+| OS の確かめか Google のページでキャンセル、Google の同意を断った   | `canceledLogin`、戻りの `error=access_denied`                      | `welcome-cancelled` (入り直しなら、その画面のトースト)      | ボタンを押し直す                                                                                                                                                                        |
+| Google がログインを返さない、HONOME が Google の答えを受け付けない | 戻りの `error`、トークンの交換の 4xx、401、403、404、409、410、422 | `welcome-failed` (入り直しなら、その画面のトースト)         | ボタンを押し直す。新しい試み                                                                                                                                                            |
+| Google とのトークンの交換の途中で電波が切れた                      | `URLError` の切れた種類 (選んだアカウントはまだ分からない)         | `welcome-lost-connection`                                   | もう一度試すと、アカウントを選ぶページを開く                                                                                                                                            |
+| Google のあと、HONOME とのやり取りの途中で電波が切れた             | `URLError` の切れた種類                                            | `welcome-lost-connection`                                   | もう一度試す (同じ試みと ID トークン)。期限が近ければ `login_hint` で開き直す                                                                                                           |
+| サーバーが答えない、エラー、15 秒を超えた                          | 時間切れ、5xx、429                                                 | `welcome-server-down`                                       | もう一度試す                                                                                                                                                                            |
+| アカウントを作り終えてから、答えを返す前に切れた                   | 端末は「切れた」として受ける                                       | `welcome-lost-connection`                                   | もう一度試すと、同じ試みで、同じアカウントの新しいセッションが返り、「作成しました」も同じ。前のセッションは取り消す。同意は重ならない                                                  |
+| ログインの途中でアプリが落ちた、閉じた                             | キーチェーンに鍵がないか、`signed_in_account` と合わない           | 閉じる前の画面 (トーストなし)                               | もう一度押せば、新しい試みで同じアカウントに入る。届かなかった鍵は使われずに切れる                                                                                                      |
+| 入り直しで、前と違うアカウントを選んだ                             | 端末で `sub` を比べる。サーバーも 409 `other_account`              | `expired-other-account`                                     | 前のアカウントを選び直す (`login_hint`)、またはログアウト                                                                                                                               |
+| 2 台から同時に、はじめてログインした                               | -                                                                  | どちらも `days-signed-in` (作成したのは片方だけ)            | 一意の制約とやり直しで、1 つのアカウントになる                                                                                                                                          |
+| アクセストークンが通らない (期限、時計のずれ、通信の遅れ)          | 401 `access_token_invalid`                                         | 出さない                                                    | 更新して送り直す                                                                                                                                                                        |
+| サーバーがログインを取り消した、365 日使わなかった                 | 更新が 401 `session_revoked`、`session_expired`                    | `expired-default`                                           | Google でログイン (入り直し)                                                                                                                                                            |
+| 鍵の更新の答えが届かなかった                                       | 端末が同じリフレッシュトークンで送り直す                           | 出さない                                                    | サーバーが、届かなかった次の鍵を取り消し、新しい組を出す (次の鍵が使われていない間はいつでも)                                                                                           |
+| リフレッシュトークンの使い回し (盗まれた見込み)                    | 取り消した鍵が来た、次の鍵が使われたあとに前の鍵が来た             | `expired-default`                                           | Google でログイン                                                                                                                                                                       |
+| ログアウトの途中でアプリが落ちた                                   | `signed_in_account` がなく、キーチェーンに `session` がある        | `welcome`                                                   | 次の起動で、鍵を取り消し待ちに移して消す                                                                                                                                                |
+| A の通信の答えが、B でログインしたあとに届いた                     | 世代が違う                                                         | 出さない                                                    | 捨てる。A の新しい鍵なら取り消し待ちに移す                                                                                                                                              |
+| バックアップから新しい端末に戻した                                 | `signed_in_account` があり、キーチェーンに `session` がない        | `expired-default`                                           | 前のアカウントでログイン                                                                                                                                                                |
+| 入れ直した                                                         | 端末のデータベースのファイルがない (キーチェーンの古い鍵は消す)    | `welcome-default`                                           | 同じ Google のアカウントで入れば、前のアカウントに戻る                                                                                                                                  |
+| 端末のデータベースが読めない                                       | 開けない、移し替えられない                                         | キーチェーンのセッションがあれば `tabs`、なければ `welcome` | 読めないファイルは脇へ移す。新しく入れた扱いにしない                                                                                                                                    |
+| ロックが解ける前に起動した                                         | `errSecInteractionNotAllowed`、ファイルの保護                      | 起動の画面のまま                                            | ロックが解けたら判断し直す。何も消さない                                                                                                                                                |
+| ログイン済みで、電波がない、サーバーが答えない                     | 裏の確かめが失敗する                                               | タブのまま (何も出さない)                                   | 次に前へ戻ったときに確かめる                                                                                                                                                            |
+| 古いビルド                                                         | 403 `client_too_old`、`/v1/app/status` の `too_old`                | `update-default`、`update-direct`                           | アップデートする。運営が `min_build` を下げれば、次に確かめたときに消え、元の画面に戻る                                                                                                 |
+| 落ちたときの記録を送れない、2 度送った、持ち主が決まらない         | 送りの失敗、`report_hash` が重なる、ログインの期間に入らない       | 出さない                                                    | 置いたまま次に送る。重なったものは 1 つにする。持ち主の決まらないものは送らない                                                                                                         |
+| ログインの最中に Duo を開け閉めして、OS のシートが閉じた           | セッションが終わる (未確認)                                        | `welcome-cancelled` (確かめて決める)                        | ボタンを押し直す                                                                                                                                                                        |
+| 本番のサーバーが止まった                                           | 外からの見張りが 2 回続けて失敗し、作り手のメールとスマホに届く    | ログイン済みはタブのまま。ログインは `welcome-server-down`  | 直前に出した Worker が原因なら `server-rollback`。データベースなら下の 3 行                                                                                                             |
+| データベースの 1 台が故障した                                      | 見張りと `/v1/health`                                              | ログイン済みはタブのまま。ログインは `welcome-server-down`  | PlanetScale の復旧を待つ。復旧するまで、ログインと同期が止まる。長引くときは「戻す手順」で、時点を指定して新しいブランチに戻す (直前の数分を失うことがある)                             |
+| データベースの大きさを替えた、保守で再起動した                     | Worker の問い合わせのエラー (数秒から最長 30 秒)                   | 出さない。ログインの最中なら `welcome-server-down`          | 503 `unavailable` を返し、端末が送り直す (上の「受け方」)                                                                                                                               |
+| 移し替えの誤りや操作の誤りで、データが壊れた                       | エラーの増加、`db-dump-verify`、作り手の報告                       | 戻す間は、ログインが `welcome-server-down`                  | 上の「戻す手順」。壊れる前の時点に戻し、戻す前のセッションを取り消し、みなにもう一度ログインしてもらう。戻した時点よりあとの変更は失う (元のデータベースが読めれば、手で見比べて当てる) |
+| PlanetScale のデータベースごと消えた、アカウントを失った           | 見張りと `/v1/health`                                              | 同上                                                        | GCS の毎日の写しから新しい Postgres に戻す。最後の写しよりあとの変更は失う                                                                                                              |
+| 戻した時点よりあとに作ったアカウントの人が、次にログインした       | 鍵の更新が `session_revoked`、入り直しが 404 `account_not_found`   | `expired-default` のあと `welcome-default`                  | ようこそから、もう一度同意して始める (新しい番号のアカウント)                                                                                                                           |
+| Google の公開鍵が取れない                                          | 公開鍵の取得の失敗                                                 | `welcome-server-down`                                       | もう一度試す。Google が戻れば通る                                                                                                                                                       |
 
 ## テスト
 
@@ -1093,7 +1077,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
   - `noticeEmail` (`packages/design`): 28 字までのアドレスはそのまま、超えたら @ の前の名前の途中を「…」にし、@ からあとは縮めない、@ のあとが長いとき、@ の前がとても短くドメインがとても長いとき (@ が 2 つにならない)。SE、Duo の外の画面、大きな文字で帯の 2 行に収まるかは、事例ではなくスクショで見る
   - `welcomeFrame` (`packages/design`): 上の「ようこその映像」の採る条件の時刻と、止めた・流し直した姿
 - **サーバーのテスト** (`node:test`。`task test` で流す):
-  - PGlite (1 本のつなぎ): 同じ試みの送り直しで、アカウントと同意が増えず、`createdNow` が同じで、前のセッションが取り消され、生きているセッションが 1 件。15 分を過ぎた送り直しは 410。入り直しで違う `sub` なら 409 で、試みのほかは何も書かない。入り直しの判断が送り直しの扱いより先。試みの期限、秘密の違い、`nonce` の違い、同じ試みで違う `sub`。アドレスが変わったら、同じアカウントのまま新しくなる。鍵の更新 (ふつう、答えが届かなかった送り直しで次の鍵が取り消されて新しい組が出る、何時間もあとの送り直しでも次の鍵が使われていなければ通る、次の鍵が使われたあとの前の鍵でセッションごと取り消す、取り消した鍵でセッションごと取り消す、365 日で切れる、取り消したセッションのアクセストークンが `access_token_invalid`)。取り消し (いまの鍵、1 つ前の鍵、知らない鍵、もう取り消した鍵がどれも 204)。同意のまとまり (知らないまとまりは 422、4 件がそろう、`seq` の順)。最低のビルド番号 (403、`/v1/app/status` は写し持たない、`/v1/health` と `/v1/dev/*` は止めない、開発の書き換えが 15 分で戻る)。落ちたときの記録 (許す項目の外を断る、`report_hash` をサーバーが計算する、アカウントごとの重なり、512 KB を超える 1 件)。有料の入口。監査ログの送り箱 (確定したものだけが入り、アドレスが入らない)。入り直しで覚えたアカウントがないと 404 `account_not_found`。ログに、メール、名前、写真の URL、鍵、ID トークンの文字列が、ふつうの道と例外の道のどちらでも出ない。`X-Request-Id` の振り直し。`X-HONOME-Fault` とテストの発行元を、本番の設定では読まない。本番のクライアント ID の ID トークンを開発の設定で、開発のものを本番の設定で断る。移し替えの鍵のファイルと、2 度流しても変わらないこと。Google の ID トークンは、テストの中で作った鍵と公開鍵の一覧で署名して確かめる (Google に送らない)
+  - PGlite (1 本のつなぎ): 同じ試みの送り直しで、アカウントと同意が増えず、`createdNow` が同じで、前のセッションが取り消され、生きているセッションが 1 件。15 分を過ぎた送り直しは 410。入り直しで違う `sub` なら 409 で、試みのほかは何も書かない。入り直しの判断が送り直しの扱いより先。試みの期限、秘密の違い、`nonce` の違い、同じ試みで違う `sub`。アドレスが変わったら、同じアカウントのまま新しくなる。鍵の更新 (ふつう、答えが届かなかった送り直しで次の鍵が取り消されて新しい組が出る、何時間もあとの送り直しでも次の鍵が使われていなければ通る、次の鍵が使われたあとの前の鍵でセッションごと取り消す、取り消した鍵でセッションごと取り消す、365 日で切れる、取り消したセッションのアクセストークンが `access_token_invalid`)。取り消し (いまの鍵、1 つ前の鍵、知らない鍵、もう取り消した鍵がどれも 204)。同意のまとまり (知らないまとまりは 422、4 件がそろう、`seq` の順)。最低のビルド番号 (403、`/v1/app/status` は写し持たない、`/v1/health` と `/v1/dev/*` は止めない、開発の書き換えが 15 分で戻る)。落ちたときの記録 (許す項目の外を断る、`report_hash` をサーバーが計算する、アカウントごとの重なり、512 KB を超える 1 件)。有料の入口。入り直しで覚えたアカウントがないと 404 `account_not_found`。ログに、メール、名前、写真の URL、鍵、ID トークンの文字列が、ふつうの道と例外の道のどちらでも出ない。`X-Request-Id` の振り直し。`X-HONOME-Fault` とテストの発行元を、本番の設定では読まない。本番のクライアント ID の ID トークンを開発の設定で、開発のものを本番の設定で断る。移し替えの鍵のファイルと、2 度流しても変わらないこと。Google の ID トークンは、テストの中で作った鍵と公開鍵の一覧で署名して確かめる (Google に送らない)
   - CI の Postgres (独立した 2 本のつなぎ): 2 台から同じ `sub` で同時にようこそから入ると、アカウント 1 件、セッション 2 件、同意 8 件、ログインの手段のないアカウント 0 件 (あとのほうが一意の制約に当たってやり直す)。同じ試みを同時に 2 本送ると、アカウント 1 件、同意 4 件、生きているセッション 1 件。同じリフレッシュトークンで同時に 2 本送ると、生きている鍵が 1 本だけになる。更新と取り消しを同時に送る。答えが逆の順で届く場合
   - 開発の Worker (`server-dev` のあと): 上の「本番へ出す」の確かめの一式
 - **iOS の単体テスト** (`task test:ios`。Mac で流す): 起動のときの判断 (表の各行。ログインとログアウトの「書く順」の各所で閉じたときに、閉じる前の画面か、ログアウトのままになること)、キーチェーンとデータベースの書き込みの失敗、管理役の世代 (A の答えを止めておき、ログアウトして B でログインしたあとに成功と失敗を返す)、ログインの URL の引数 (`prompt` と `login_hint` の付け分け)、PKCE (RFC 7636 の付録の値)、更新を 1 本にまとめる、落ちたときの記録の取り出し (許す項目だけ、`UInt64` を文字列で) と持ち主の判断と分け方、`appAccountToken` を作れる、`packages/api` の見本を読める、配ったビルドの見本を読める
@@ -1118,14 +1102,13 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 仕様書の決まり (仮のプライバシーポリシーの中身は、この段でサーバーと端末が実際に預かるものと合わせる) に沿い、実装で、本番に作り手のアカウントを作る前に、仮のプライバシーポリシー (`packages/copy` の `legal`) に次を書き足し、バージョンを上げる。言葉は PM が書く。
 
-1. 預ける会社と国: Cloudflare (米国。サーバー、ログ、写真、監査ログ。置き場は日本に限らない)、PlanetScale (米国。データベースは AWS の東京)、Google (米国。ログインの設定、見張り、毎日の写しは東京)
+1. 預ける会社と国: Cloudflare (米国。サーバー、ログ、写真。置き場は日本に限らない)、PlanetScale (米国。データベースは AWS の東京)、Google (米国。ログインの設定、見張り、毎日の写しは東京)
 2. サーバーの記録 (ログ): 時刻、アカウントの ID、機種の OS とアプリのビルド番号と配り方、ログインとバージョンの確かめのときだけ通信元の IP アドレス。7 日で消える
 3. ログインの記録 (セッションと試み): 作った日時、最後に使った日時、OS、ビルド番号。試みは 1 日、セッションはログアウトか取り消しから 30 日で消える
 4. 落ちたときの記録: 落ちたときにログインしていたアカウントと結び付けること、中身 (機種、OS、アプリのバージョン、落ちた場所)、受けてから 1 年で消えること
 5. 同意の記録: 使い道ごとに、どのバージョンの文に、いつ同意したか (押した端末の時刻と、受けた時刻)
 6. 写しの期間: データベースのバックアップと毎日の写しは 30 日持ち (毎日の写しは誰にも消せない形)、消した情報も最長 約 1 か月は写しの中にあってから消える (決めてほしいことの 3 の答えで変わる)
-7. 監査ログ: アカウントの番号、Google のアカウントの番号、同意と設定の変更 (段 20 からはアカウントを消したこと) を、誰がいつ何をしたかの証拠として、アプリからは消せない形で 1 年持つ。アカウントを消したあとも、書いてから 1 年は中にある。メールアドレスと名前は書かない (決めてほしいことの 3 の答えで変わる)
-8. 使い方の記録は、段 2 から 1 年 (いまの「記録を始めたら預かるもの」のまま)
+7. 使い方の記録は、段 2 から 1 年 (いまの「記録を始めたら預かるもの」のまま)
 
 ## 一般的でない作り込み
 
@@ -1135,24 +1118,21 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 2. **世代つきの持ち主 (`SessionTicket`) で、古い答えを捨てる**: ふつうは、管理役 (actor) で要求を 1 本ずつにするところまで。ログアウトや別のアカウントでのログインの最中に届いた、前のアカウントの更新やログインの答えで、前のアカウントの鍵や表示が戻るのを防ぐため。手間は小さい
 3. **落ちたときの記録の持ち主を、ログインの期間 (`sign_in_periods`) で決める**: ふつうは、送るときにログインしているアカウントに付ける。MetricKit の記録は次の日などに遅れて届き、送るときのアカウントが、落ちたときのアカウントと違うことがあるので、別の人の記録に付けないため
 4. **同意のまとまり、アカウントごとの順 (`seq`)、文書の登録** (技術のタブ): ふつうは、同意したバージョンと日時を 1 行書くだけ。段 9 と段 20 で使い道ごとに止めたり戻したりするので、いま効いている同意を端末の時計に頼らずに 1 つに決め、どの文を見せたかを、あとから示せるようにするため
-5. **本番のデータベースを、はじめから 3 か所に同じデータを持つ形にする** (技術のタブ): ふつうは、はじめは 1 か所。1 か所だと、故障の間、ログインと同期が止まるため。1 か所にするかは、決めてほしいことの 2 の c で選べる
-6. **別の会社 (Google Cloud) への毎日の写しを、誰にも消せない形で 30 日持ち、毎週戻して確かめる** (技術のタブ): ふつうは、データベースの会社のバックアップだけ。記録は利用者のものなので、データベースの会社のアカウントごと失ったときや、鍵を盗まれてバックアップごと消されたときにも、記録帳を失わないため。写しが本当に戻せるかは、戻してみないと分からないため
-7. **監査ログ** (技術のタブ): ふつうは、データベースの中の履歴の表だけ。データベースが操作の誤りで変わったり失われたりしても、誰がいつ何をしたかを、別の会社に、アプリからは消せない形で持ち、手で調べられるようにするため。自動で書き戻す作りは入れない (上の「監査ログ」。作り手の判断、2026-12-22)
-8. **本番に触れる作業を、Google Cloud の中の決まった仕事 (Cloud Run の job) にし、GitHub から入る条件を、このリポジトリと決めたワークフローまで絞る** (技術のタブ): ふつうは、GitHub Actions から鍵でそのまま触れる。公開のリポジトリの GitHub Actions のログは誰でも読めるので、接続先やエラーの中身をそこに出さないためと、エージェントが本番の鍵を持たない決まりを、鍵の置き場で守るため
-9. **Google Cloud の側を OpenTofu で書く** (技術のタブ): ふつうは、小さなアプリでは画面で作る。法人へ移すときに同じ構成を作り直せるようにするためと、エージェントが変えた所を差分で確かめられるようにするため
-10. **`/v1/health/detail` で中の具合を見張る**: ふつうは、外からの死活の見張りだけ。監査ログが送れていないことと、データベースの容量が上限に近いことは、外からは分からないため。見るのはこの 2 つだけにする
-11. **配ったビルドの API の形を写して持ち、新しいサーバーで読めるかを CI で確かめる**: ふつうは、足すだけにする約束までで、機械では確かめない。直接入れたビルドと TestFlight のビルドは、古いものが長く使われるので、約束を破った変更を、出す前に見つけるため。手間は小さい
-12. **同期の試作の各場面を、UI テストで 100 回くり返す**: ふつうは、場面ごとに 1 度ずつ確かめる。落ちる・切れる場面はたまにしか起きず、1 度では記録を失う不具合を見つけられないため。記録は取り戻せないので、段 2 で本物の記録を預かる前に確かめる
-13. **写真を上書きできない形で受け、消す権限を、利用者の削除の求めを処理する仕事にだけ持たせる** (技術のタブ。段 2 から): ふつうは、アプリのサーバーが写真を読み書きし、消すこともできる。アプリの鍵を盗まれても、写真を消されたり差し替えられたりしないため
-14. **ようこその映像を、2 つの `AVPlayer` で流す**: ふつうは、1 つで 1 本を繰り返す。品と品の間を溶かしてつなぎ、どこで止めても 1 枚の絵で止まる (仕様書の受け入れの確かめ) ようにするため
+5. **別の会社 (Google Cloud) への毎日の写しを、誰にも消せない形で 30 日持ち、毎週戻して確かめる** (技術のタブ): ふつうは、データベースの会社のバックアップだけ。記録は利用者のものなので、データベースの会社のアカウントごと失ったときや、鍵を盗まれてバックアップごと消されたときにも、記録帳を失わないため。写しが本当に戻せるかは、戻してみないと分からないため
+6. **本番に触れる作業を、Google Cloud の中の決まった仕事 (Cloud Run の job) にし、GitHub から入る条件を、このリポジトリと決めたワークフローまで絞る** (技術のタブ): ふつうは、GitHub Actions から鍵でそのまま触れる。公開のリポジトリの GitHub Actions のログは誰でも読めるので、接続先やエラーの中身をそこに出さないためと、エージェントが本番の鍵を持たない決まりを、鍵の置き場で守るため
+7. **Google Cloud の側を OpenTofu で書く** (技術のタブ): ふつうは、小さなアプリでは画面で作る。法人へ移すときに同じ構成を作り直せるようにするためと、エージェントが変えた所を差分で確かめられるようにするため
+8. **配ったビルドの API の形を写して持ち、新しいサーバーで読めるかを CI で確かめる**: ふつうは、足すだけにする約束までで、機械では確かめない。直接入れたビルドと TestFlight のビルドは、古いものが長く使われるので、約束を破った変更を、出す前に見つけるため。手間は小さい
+9. **同期の試作の各場面を、UI テストで 100 回くり返す**: ふつうは、場面ごとに 1 度ずつ確かめる。落ちる・切れる場面はたまにしか起きず、1 度では記録を失う不具合を見つけられないため。記録は取り戻せないので、段 2 で本物の記録を預かる前に確かめる
+10. **写真を上書きできない形で受け、消す権限を、利用者の削除の求めを処理する仕事にだけ持たせる** (技術のタブ。段 2 から): ふつうは、アプリのサーバーが写真を読み書きし、消すこともできる。アプリの鍵を盗まれても、写真を消されたり差し替えられたりしないため
+11. **ようこその映像を、2 つの `AVPlayer` で流す**: ふつうは、1 つで 1 本を繰り返す。品と品の間を溶かしてつなぎ、どこで止めても 1 枚の絵で止まる (仕様書の受け入れの確かめ) ようにするため
 
 ## 作り手に決めてほしいこと
 
 カルテの `tech.asks` に書く。カルテでは、技術の OK の問いが 1 番に来るので、下の 1〜3 は 2〜4 番に出る。
 
 1. **アカウントの番号をサーバーで 1 度だけ作り、のちの購入にも使うか** (戻せない): 推すのは、サーバーで作る。[`README.md`](../../tech/README.md) の「端末で作る UUID」と違う (下の「前の決めごととのずれ」の 1)。品と写真の ID は端末で作る
-2. **契約の組み合わせと月の費用** (お金がかかる): 推すのは a。上の「比べた組み合わせ」
-3. **本番の情報を預ける会社と、消したあとも写しと監査ログに一定の間あることの扱い** (外との約束、戻せない): 推すのは、3 社に預け、毎日の写しを誰にも消せない形で 30 日、監査ログをアプリからは消せない形で 1 年持ち、消した情報も写しの中に最長 約 1 か月、監査ログの中の番号と同意の記録は最長 1 年あることを、仮のプライバシーポリシーに書く。ほかの案は、写しも監査ログも消せなくする設定をしない (b)、監査ログを写しと同じ 30 日にする (c)。GCS の保持の固定は、1 度すると外すことも縮めることもできないため、ここで聞く
+2. **契約の組み合わせと月の費用** (お金がかかる): 作り手の答えは c (本番のデータベースも 1 台。作り手の判断、2026-12-22)。上の「比べた組み合わせ」
+3. **本番の情報を預ける会社と、消したあとも写しに一定の間あることの扱い** (外との約束、戻せない): 推すのは、3 社に預け、データベースのバックアップと毎日の写しを 30 日 (毎日の写しは誰にも消せない形で) 持ち、消した情報も写しの中に最長 約 1 か月あることを、仮のプライバシーポリシーに書く。ほかの案は、写しを消せなくする設定をしない (b)、写しを持つ間を 14 日にする (c)。GCS の保持の固定は、1 度すると外すことも縮めることもできないため、ここで聞く
 
 作り手に頼むこと (アカウント、プロジェクト、鍵) は、カルテの `requests` に、何を、どの名義で、いつまでに、を書く。いま要るもの (日数のかかる Cloudflare の登録) だけを技術の工程に、ほかは要る工程 (実装、実機) に置く。
 
@@ -1168,7 +1148,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 4. (実装の工程のはじめに。鍵の置き場が git に入らないことをエンジニアが確かめたと伝えてから) 開発の鍵 (Cloudflare の開発のアカウントの鍵、PlanetScale の開発のデータベースの鍵とパスワード) を、エンジニアが指定する、この Mac の git に入らないファイルと、GitHub の development の環境 (試すための環境の鍵の置き場) に置く。チャットには貼らない。この Mac の道具 (gcloud、wrangler、PlanetScale の道具) には、本番に触れるアカウントでログインしない
 5. (本番へ出す前。エンジニアが声をかけたら) Cloudflare に本番のアカウント「HONOME」を作り (登録から 7 日たっていること)、Workers の有料のプラン (月 5 ドル) にする
 6. (本番へ出す前。エンジニアが声をかけたら) Google Cloud に本番のプロジェクトを作って月 1,000 円で予算の知らせを付け、Cloud Shell でエンジニアが渡すスクリプトを流し、毎日使うアプリの Google のログインの設定を作る (アプリを見分ける番号 (Bundle ID) はエンジニアが渡す)。段 2 で個人の Apple Developer Program に申し込んだら、そのアプリの設定を同じプロジェクトに足す
-7. (本番へ出す前。エンジニアが声をかけたら) PlanetScale に本番のデータベースを東京に作る。大きさはいちばん小さい型で、決めてほしいことの 3 の答えの構成にする (a なら、故障に備えて同じデータを 3 か所に持つ構成で月 15 ドル)。毎日のバックアップを 30 日持つ設定を足し、エンジニアが渡す手順で、本番のデータベースだけに効く運用の鍵を作って、Google Cloud の秘密の置き場 (Secret Manager) に入れる
+7. (本番へ出す前。エンジニアが声をかけたら) PlanetScale に本番のデータベースを東京に作る。いちばん小さい型の 1 台 (月 5 ドル。決めてほしいことの 3 の答え) にする。毎日のバックアップを 30 日持つ設定を足し、エンジニアが渡す手順で、本番のデータベースだけに効く運用の鍵を作って、Google Cloud の秘密の置き場 (Secret Manager) に入れる
 8. (本番へ出す前。エンジニアが声をかけたら) GitHub のリポジトリに、本番へ出すための環境 (production、production-config、production-ops) を作り、承認する人を作り手に、出せる枝を main だけにし、管理者の承認の省略を許さない設定にする。本番の鍵は、エンジニアが渡す一覧のとおり、そこと Google Cloud の秘密の置き場にだけ入れる
 9. (本番へ出す前。エンジニアが声をかけたら) スマホに Google Cloud のアプリを入れて運用のアカウントでログインし、エンジニアがわざと出す障害の知らせが、メールとスマホの両方に届くことを確かめる。運用のアカウントを失ったときに備え、Google Cloud、Cloudflare、PlanetScale、GitHub に、2 人目の管理者として作り手のふだんのアカウントを足す
 
