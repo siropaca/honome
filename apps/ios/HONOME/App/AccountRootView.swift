@@ -41,9 +41,7 @@ struct AccountRootView: View {
     }
     .overlay(alignment: .bottomTrailing) {
       #if targetEnvironment(simulator)
-        if UITestAccount.active
-          && ProcessInfo.processInfo.arguments.contains("-uiTestBackgroundExit")
-        {
+        if UITestAccount.exitsInBackground {
           Color.clear
             .frame(width: 1, height: 1)
             .accessibilityElement(children: .ignore)

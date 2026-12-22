@@ -17,6 +17,10 @@
       active && ProcessInfo.processInfo.arguments.contains("-uiTestFreshWindow")
     }
 
+    static var exitsInBackground: Bool {
+      active && ProcessInfo.processInfo.arguments.contains("-uiTestBackgroundExit")
+    }
+
     static var initial: Self {
       let args = ProcessInfo.processInfo.arguments
       guard let index = args.firstIndex(of: "-uiTestState"), args.indices.contains(index + 1) else {
