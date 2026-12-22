@@ -11,13 +11,16 @@ struct HONOMEApp: App {
   private let diagnostics: DiagnosticReceiver
 
   init() {
-    let account = LaunchOptions.start.isPattern ? nil : AccountServices()
-    _model = State(initialValue: AppModel(services: account, route: LaunchOptions.route))
+    let start = LaunchOptions.start
+    let pattern = start.isPattern && !start.showsDeveloperScreen
+    let account = pattern ? nil : AccountServices()
+    let route = pattern ? LaunchOptions.route : nil
+    _model = State(initialValue: AppModel(services: account, route: route))
     diagnostics = DiagnosticReceiver(store: AppFiles.diagnostics) { [weak account] in
       await account?.reportSaved()
     }
     BuildRecorder.recordOpening()
-    if LaunchOptions.start.isPattern {
+    if pattern {
       // A pattern opened for a screenshot settles at once (docs/tech/ios.md).
       UIView.setAnimationsEnabled(false)
     }
