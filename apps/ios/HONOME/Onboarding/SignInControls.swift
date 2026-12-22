@@ -31,8 +31,12 @@ struct GoogleButton: View {
   var height = AccountAction.minimumHeight
   @Environment(\.dynamicTypeSize) private var textSize
   private var labelSize: CGFloat {
-    if height > AccountAction.minimumHeight { return 20 * height / AccountAction.minimumHeight }
-    return 20 * Tokens.Typography.body.scale(at: textSize, placeCap: 1.35)
+    // Match the native Apple button's label at the same height.
+    let baseSize: CGFloat = 19
+    if height > AccountAction.minimumHeight {
+      return baseSize * height / AccountAction.minimumHeight
+    }
+    return baseSize * Tokens.Typography.body.scale(at: textSize, placeCap: 1.35)
   }
 
   private var fill: Color { light ? .white : brandColor(19, 19, 20) }
