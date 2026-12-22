@@ -124,6 +124,42 @@ final class DeviceTests: XCTestCase {
     XCTAssertEqual(title.frame.minY, titleTop, accuracy: 1, "the title stayed scrolled")
   }
 
+  func testDuoSettingsGoesBackUprightAndClosesInBookForm() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "an iPhone Duo")
+    try Hinge.setAngle(Hinge.open)
+    XCUIDevice.shared.orientation = .landscapeLeft
+    addTeardownBlock { @MainActor in
+      XCUIDevice.shared.orientation = .portrait
+    }
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTestState", "signedIn", "-uiTestFreshWindow"]
+    app.launch()
+    let window = app.windows.firstMatch
+    XCTAssertTrue(waitFor { window.frame.height > window.frame.width })
+    let gear = app.buttons["settings.open"]
+    XCTAssertTrue(gear.waitForExistence(timeout: 10))
+    gear.tap()
+    let row = app.buttons["settings.account"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    row.tap()
+
+    let signOut = app.buttons["account.signOut"]
+    XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+    let close = app.buttons[String(localized: .settingsClose)]
+    XCTAssertFalse(close.exists)
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertFalse(signOut.exists)
+
+    row.tap()
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(waitFor { window.frame.width > window.frame.height })
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    XCTAssertTrue(signOut.exists)
+    close.tap()
+    XCTAssertTrue(gear.waitForExistence(timeout: 5))
+  }
+
   /// Keeps a screenshot of the screen in the test's result, to look at the shell on each form.
   /// - Parameter name: The name of the screenshot.
   private func attachScreenshot(_ name: String) {
