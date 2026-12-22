@@ -96,7 +96,6 @@ struct AccountSettings: View {
       .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
     }
     .background { PaperBackground() }
-    .tint(.ink)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
     .toolbar {
@@ -144,6 +143,7 @@ struct AccountSettings: View {
         Text(.settingsCancel)
       }
     }
+    .tint(.ink)
   }
 
   private var isAccount: Bool { path.last == .account }

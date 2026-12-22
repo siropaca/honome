@@ -14,6 +14,7 @@ struct WelcomePage: View {
   @State private var wordmarkFrame = CGRect.zero
   @State private var recordFrame = CGRect.zero
   @State private var buttonsFrame = CGRect.zero
+  @State private var consentHeight: CGFloat = 0
   @State private var filmReady = false
   @State private var stillTitleBottom: CGFloat?
   @State private var stillRecordHeight: CGFloat?
@@ -24,6 +25,11 @@ struct WelcomePage: View {
   private var stillOnly: Bool {
     reduceMotion || voiceOver
       || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .returning, .largeText])
+  }
+
+  private var sampleButtonTop: CGFloat {
+    let note = Tokens.Space.scaled(Tokens.Layout.footNoteGap, at: textSize)
+    return buttonsFrame.minY - (model.showsRetry ? consentHeight + note : 0)
   }
 
   private var clock: WelcomeFilmClock { welcome.clock }
@@ -135,7 +141,7 @@ struct WelcomePage: View {
                 titleBottom: titleFrame.maxY - media.minY,
                 recordTop: recordFrame.minY - media.minY,
                 recordBottom: recordFrame.maxY - media.minY,
-                buttonsTop: buttonsFrame.minY - media.minY,
+                buttonsTop: sampleButtonTop - media.minY,
                 fold: uprightFold
                   ? (center - AccountSpread.hingeWidth / 2)...(center + AccountSpread.hingeWidth / 2)
                   : nil,
@@ -184,10 +190,26 @@ struct WelcomePage: View {
           buttonsFrame = $0
         }
     } after: {
-      consent
-        .opacity(model.signingIn || model.showsRetry ? 0 : 1)
-        .allowsHitTesting(!model.signingIn && !model.showsRetry)
-        .accessibilityHidden(model.signingIn || model.showsRetry)
+      if !model.showsRetry {
+        consent
+          .opacity(model.signingIn ? 0 : 1)
+          .allowsHitTesting(!model.signingIn)
+          .accessibilityHidden(model.signingIn)
+      }
+    }
+    .background(alignment: .bottom) {
+      if model.showsRetry {
+        consent
+          .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+          .padding(.horizontal, Tokens.Layout.screenMargin)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            consentHeight = $0
+          }
+          .hidden()
+          .accessibilityHidden(true)
+      }
     }
     .overlay(alignment: .top) {
       welcomeTitle(large: false, short: short)
@@ -341,7 +363,7 @@ struct WelcomePage: View {
     GeometryReader { geometry in
       let page = geometry.frame(in: .global)
       let gap: CGFloat = book || !short ? Tokens.Space.space8 : 26
-      let bottom = book ? gap : max(0, page.maxY - buttonsFrame.minY + gap)
+      let bottom = book ? gap : max(0, page.maxY - sampleButtonTop + gap)
       ZStack {
         ZStack {
           ForEach(Sample.allCases, id: \.self) { item in
@@ -383,7 +405,7 @@ struct WelcomePage: View {
     let height = lineHeight * 2
     let lower = book ? Tokens.Space.space6 : titleFrame.maxY - page.minY + 30
     let upper =
-      (book ? recordFrame.minY : buttonsFrame.minY) - page.minY
+      (book ? recordFrame.minY : sampleButtonTop) - page.minY
       - Tokens.Space.space6 - height
     let center = page.height / 2
     let top = max(lower, min(center - height / 2, upper))
