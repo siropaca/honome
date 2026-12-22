@@ -37,7 +37,12 @@ export function publicError(error: unknown): ApiError {
   const code = systemErrorCode(error)
   const unavailable =
     code.startsWith('08') ||
-    /^(57P0[123]|53300|55P03|57014|ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)$/.test(
+    (code === '' &&
+      error instanceof Error &&
+      /^(?:Connection terminated(?: unexpectedly| due to connection timeout)?|Connection ended unexpectedly|Client has encountered a connection error and is not queryable|Client was closed and is not queryable|Query read timeout|timeout exceeded when trying to connect)$/.test(
+        error.message,
+      )) ||
+    /^(57P0[123]|58000|53300|55P03|57014|ECONNRESET|ECONNREFUSED|ECONNABORTED|ERR_STREAM_DESTROYED|ERR_STREAM_WRITE_AFTER_END|ERR_SOCKET_CLOSED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)$/.test(
       code,
     )
   return new ApiError({ code: unavailable ? 'unavailable' : 'server_error' })

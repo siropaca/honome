@@ -1,4 +1,5 @@
-import { updateUrl } from '@honome/api'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { headers, routes, updateUrl } from '@honome/api'
 import type { JSONWebKeySet } from 'jose'
 import pg from 'pg'
 import { createApp } from './app.ts'
@@ -14,14 +15,15 @@ import {
 } from './deps.ts'
 import { fail, problemResponse, publicError } from './errors.ts'
 import { writeLog } from './log.ts'
+import { faultDelay } from './routes/dev.ts'
 
 interface RateLimitBinding {
   /** Charges the native Cloudflare Rate Limiting binding. */
   limit(options: { key: string }): Promise<{ success: boolean }>
 }
 
-interface Bindings {
-  ENVIRONMENT: 'development' | 'production'
+export interface Bindings {
+  ENVIRONMENT?: string
   DATABASE?: { connectionString: string }
   AUTH_LIMIT: RateLimitBinding
   DIAGNOSTICS_LIMIT: RateLimitBinding
@@ -37,12 +39,13 @@ interface WorkerRequest extends Request {
 }
 
 interface Runtime {
-  deps: Deps
+  development: boolean
   app: ReturnType<typeof createApp>
 }
 
 const logger: Deps['logger'] = (entry) => console.log(JSON.stringify(entry))
 const runtimes = new WeakMap<Bindings, Runtime>()
+const requestDeadline = new AsyncLocalStorage<AbortSignal>()
 
 /** Uses a short-lived postgres client for each query or transaction through Hyperdrive. */
 function workerDatabase(binding: Bindings['DATABASE']): Db {
@@ -50,16 +53,17 @@ function workerDatabase(binding: Bindings['DATABASE']): Db {
   async function use<Result>(
     work: (db: Db) => Promise<Result>,
   ): Promise<Result> {
-    if (!binding?.connectionString) fail('unavailable')
+    const deadline = requestDeadline.getStore()
+    if (deadline?.aborted || !binding?.connectionString) fail('unavailable')
     const pool = new pg.Pool({
       connectionString: binding.connectionString,
       max: 1,
-      connectionTimeoutMillis: 5_000,
-      query_timeout: 10_000,
+      connectionTimeoutMillis: 3_000,
+      query_timeout: deadline ? 5_000 : 10_000,
     })
     pool.on('error', () => undefined)
     try {
-      return await work(pgDb(pool))
+      return await work(pgDb(pool, deadline))
     } finally {
       await pool.end()
     }
@@ -82,9 +86,7 @@ function ids(value: string | undefined): string[] {
 }
 
 /** Assembles the Worker adapters; only completed cache values survive a request. */
-function runtime(env: Bindings): Runtime {
-  const current = runtimes.get(env)
-  if (current) return current
+export function createWorkerDeps(env: Bindings): Deps {
   const url = updateUrl.parse(env.UPDATE_URL ?? null)
   const config: ServerConfig =
     env.ENVIRONMENT === 'development'
@@ -124,7 +126,18 @@ function runtime(env: Bindings): Runtime {
       },
     },
   }
-  const value = { deps, app: createApp(deps) }
+  return deps
+}
+
+/** Reuses per-isolate caches while keeping each database lease in its request. */
+function runtime(env: Bindings): Runtime {
+  const current = runtimes.get(env)
+  if (current) return current
+  const deps = createWorkerDeps(env)
+  const value = {
+    development: deps.config.environment === 'development',
+    app: createApp(deps),
+  }
   runtimes.set(env, value)
   return value
 }
@@ -133,10 +146,26 @@ export default {
   fetch: async (request: WorkerRequest, env: Bindings): Promise<Response> => {
     const start = systemClock.now()
     try {
-      return await runtime(env).app.fetch(request, {
-        ip: request.headers.get('CF-Connecting-IP') ?? undefined,
-        colo: request.cf?.colo,
-      })
+      const { app, development } = runtime(env)
+      const pathname = new URL(request.url).pathname
+      const limit = pathname === routes['app-status'].path ? 8_000 : 12_000
+      // The explicit slow fault must still be able to exercise the client's timeout.
+      const injected = development
+        ? faultDelay(request.headers.get(headers.developmentFault))
+        : 0
+      const abort = new AbortController()
+      const timer = setTimeout(() => abort.abort(), limit + injected)
+      try {
+        return await requestDeadline.run(abort.signal, () =>
+          app.fetch(request, {
+            ip: request.headers.get('CF-Connecting-IP') ?? undefined,
+            colo: request.cf?.colo,
+            deadline: abort.signal,
+          }),
+        )
+      } finally {
+        clearTimeout(timer)
+      }
     } catch (error) {
       const requestId = systemRandom.uuid()
       const { detail } = publicError(error)

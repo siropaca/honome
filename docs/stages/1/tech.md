@@ -246,7 +246,11 @@ create table sessions (
   revoke_reason text check (revoke_reason in ('signout', 'reuse', 'superseded', 'operator', 'restore'))
 );
 create index on sessions (account_id);
+create index on sessions (idle_expires_at);
+create index on sessions (revoked_at) where revoked_at is not null;
 alter table auth_attempts add foreign key (session_id) references sessions;
+create index on auth_attempts (session_id);
+create index on auth_attempts (created_at);
 
 create table refresh_tokens (
   token_hash bytea primary key,              -- SHA-256 of the token
@@ -257,12 +261,19 @@ create table refresh_tokens (
   revoked_at timestamptz
 );
 create index on refresh_tokens (parent_hash);
+create index on refresh_tokens (session_id);
+create index on refresh_tokens (revoked_at) where revoked_at is not null;
+create unique index refresh_tokens_active_child on refresh_tokens (parent_hash)
+  where parent_hash is not null and used_at is null and revoked_at is null;
 
 create table access_tokens (
   token_hash bytea primary key,
   session_id uuid not null references sessions,
   expires_at timestamptz not null
 );
+
+create index on access_tokens (session_id);
+create index on access_tokens (expires_at);
 
 create table consent_events (
   id uuid primary key,                       -- v7
@@ -298,7 +309,6 @@ create table remote_config_history (
   changed_by text not null
 );
 
-
 create table diagnostic_reports (
   id uuid primary key,                       -- v7
   account_id uuid not null references accounts,
@@ -313,6 +323,8 @@ create table diagnostic_reports (
   received_at timestamptz not null default now(),
   unique (account_id, report_hash)
 );
+
+create index on diagnostic_reports (received_at);
 
 create table schema_migrations (
   version text primary key,
@@ -462,7 +474,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 
 - 端末は、すべての要求に `X-HONOME-Platform: ios`、`X-HONOME-Build: <ビルド番号>`、`X-HONOME-Channel: direct | store`、`X-Request-Id: <UUID>` を付ける。サーバーは `X-Request-Id` が UUID の形でなければ振り直し、答えに返し、ログに書く
 - 認証は `Authorization: Bearer <アクセストークン>`
-- 時刻は、時差の付いた ISO 8601 の文字列
+- 時刻は、時差の付いた ISO 8601 の文字列。年は 0001〜9999、時差は UTC から最大で前後 14 時間まで受ける
 - 値がないことを伝えるキーは、省かずに `null` にする (`updateUrl: null`)。あってもなくてもよいキー (省けば既定) は省く。1 つのキーに両方を許さない。書き出す Swift の型でも、`null` を `nil` として書き、省いたキーと区別する
 - エラーは [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) の `application/problem+json` で、`type` は `urn:honome:error:<code>`、`title`、`status` と、拡張の `code` を入れる
 
@@ -486,7 +498,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 | 5xx  | `server_error`、`unavailable` | サーバーの不具合、データベースにつながらない                                                      | ログインなら server-down のトースト。ほかは黙って次の機会に                                                    |
 
 - トーストは、ようこそからならようこそに、ログインが切れた・前と違うアカウントからの入り直しなら、その画面に出す。入り直しの画面のアドレスはそのまま
-- 待つ上限: ログイン (`/v1/auth/attempts`、`/v1/auth/google`) は 15 秒、`/v1/app/status` は 10 秒、ほかは 30 秒。超えたら server-down のトースト (ログインのとき)
+- 待つ上限: ログイン (`/v1/auth/attempts`、`/v1/auth/google`) は 15 秒、`/v1/app/status` は 10 秒、ほかは 30 秒。超えたら server-down のトースト (ログインのとき)。通常の Worker は要求全体を 12 秒、`/v1/app/status` を 8 秒で打ち切り、503 `unavailable` を返す。DB 接続が切れるか応答の期限を超えたら接続を捨てる。コミット中に切れた場合は成否が不明なので、ログインの試みを使った送り直しで処理を確かめる
 - 電波の読み分け: `URLError` の `.notConnectedToInternet`、`.networkConnectionLost`、`.dataNotAllowed`、`.internationalRoamingOff` は「切れた」。`.timedOut`、`.cannotConnectToHost`、`.cannotFindHost`、`.secureConnectionFailed`、`.badServerResponse` は「サーバーにつながらない」。ただし `NWPathMonitor` が「つながっていない」と言うときは、どれも「切れた」にする。この読み分けは共有の事例 `signInOutcome` で決める (下の「テスト」)
 
 #### API
@@ -607,7 +619,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### Google の ID トークンを確かめる (サーバー)
 
-- [jose](https://github.com/panva/jose) で、`https://www.googleapis.com/oauth2/v3/certs` の公開鍵 (取ったものを isolate の中で写し持ち、知らない `kid` が来たら 1 度だけ取り直す。同じ isolate で未知の鍵による取り直しが続くときは 30 秒間隔をあける) で署名を確かめる。作りは [Google のバックエンドの手引き](https://developers.google.com/identity/sign-in/ios/backend-auth) に沿う
+- [jose](https://github.com/panva/jose) で、`https://www.googleapis.com/oauth2/v3/certs` の公開鍵 (取ったものを isolate の中で写し持ち、知らない `kid` が来たら 1 度だけ取り直す。同じ isolate では、未知の鍵による取り直しが成功してから 30 秒間あける) で署名を確かめる。鍵の一覧から RS256 の署名の確かめに使える鍵を選ぶ。作りは [Google のバックエンドの手引き](https://developers.google.com/identity/sign-in/ios/backend-auth) に沿う
 - 確かめること
   - 署名の方式は `RS256` だけ
   - `iss` が `https://accounts.google.com` か `accounts.google.com`
@@ -729,7 +741,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - **いつ**: ログインしていて、電波があるときに、開いたとき、前に戻ったとき、記録を保存し終えたとき、ログインと同意を済ませたときに送る。送りも管理役の `SessionTicket` の比べを通す
 - **中身**: MetricKit の記録 (`DiagnosticReport`) から、次だけを取り出す (許す項目を並べる形。知らない項目は送らない)。機種 (例 `iPhone17,1`)、iOS のバージョン、アプリのバージョンとビルド番号、落ちた時刻、例外の種類と番号、シグナル、終わった理由、呼び出しの積み重ね (各コマの `binaryUUID`、バイナリの名前、バイナリの中の位置 (offset)、アーキテクチャ)。地域の書式、プロセスの番号、低電力モード、Bundle ID、例外の自由な文 (アプリの文字が入りうる) は送らない。SDK の `UInt64` の値 (位置、アドレス) は、JavaScript の数で桁を失わないよう 10 進の文字列で運ぶ。フィールドの名前は iOS 27 の SDK のヘッダで確かめる
 - **重なり**: `reportId` は、取り出した中身をキーの順に並べた JSON の SHA-256。サーバーは、受けた中身を許す項目と大きさで確かめ直し、同じ並べ方で `report_hash` を計算し直す (端末の値は使わない)。ハッシュに入れるのは `reportId` 以外の項目。オブジェクトのキーは入れ子も昇順に並べ、並びの順はそのままにし、空白を挿入せず UTF-8 の JSON にする。同じアカウントで重なれば受けたことにして捨てる (`unique (account_id, report_hash)`)
-- **分け方**: 1 回に 10 件まで、かつ 512 KB まで。1 件で 512 KB を超えるものは、呼び出しの積み重ねを落ちたスレッドだけに縮め、それでも超えれば送らずに置く (開発用の画面に出す)。答えの `accepted`、`duplicate`、`rejected` に入った ID の記録を端末から消す。送れなかったら置いたまま次に送る
+- **分け方**: 1 回に 10 件まで、かつ 512 KB まで。1 件で 512 KB を超えるものは、呼び出しの積み重ねを落ちたスレッドだけに縮め、それでも超えれば送らずに置く (開発用の画面に出す)。外側の形と各 `reportId` が正しければ、各報告を個別に確かめる。形が合わない報告の ID は `rejected` で返す。答えの `accepted`、`duplicate`、`rejected` に入った ID の記録を端末から消す。送れなかったら置いたまま次に送る
 - **読み方**: 段 0 の道具が、ビルドごとに dSYM を含むアーカイブを `binaryUUID` の名前のフォルダに保存している ([`ios.md`](../../tech/ios.md) の「作り手の iPhone に入れる道」)。それを使い、新しい置き場は作らない。受け入れは「届いた」に加え、わざと落としたコードの関数と行まで読めること
 - **消すとき**: 受けてから 365 日で消す。アカウントの削除 (段 20) で一緒に消す
 
@@ -806,20 +818,20 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 **鍵とロールの役割**
 
-| 鍵、ロール                                      | できること                                                                                                                                                                                               | 置き場                                        | 使う所                                  |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
-| Postgres `app`                                  | 決めた表の読み書き。`accounts`、`account_identities`、`consent_events` は追加が基本 (アドレスとその更新時刻、同意の採番だけ更新できる)。`legal_documents`、`consent_bundles`、`remote_config` は読むだけ | 本番の Hyperdrive の設定 (Cloudflare の中)    | Worker                                  |
-| Postgres `migrator`                             | 表の形を変える、文書とまとまりを足す                                                                                                                                                                     | Google Cloud の Secret Manager (本番)         | `db-migrate` の仕事                     |
-| Postgres `config_writer`                        | `remote_config` と履歴だけを書く                                                                                                                                                                         | Secret Manager                                | `prod-config` の仕事                    |
-| Postgres `backup_reader`                        | 読むだけ                                                                                                                                                                                                 | Secret Manager                                | `db-dump` の仕事                        |
-| PlanetScale の本番の運用の鍵                    | 本番のデータベースだけの、ブランチを作る・消す、戻す、ロールのパスワードを作り直す                                                                                                                       | Secret Manager                                | `db-restore-drill`、`db-restore` の仕事 |
-| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える                                                                                                                                        | GitHub の `production` の環境                 | `server-prod`、`server-rollback`        |
-| GCS の書き手 (サービスアカウント)               | 写しのバケットに作るだけ (消す・上書きするができない)                                                                                                                                                    | Google Cloud の中                             | `db-dump`                               |
-| GCS の読み手 (サービスアカウント)               | 写しのバケットを読むだけ                                                                                                                                                                                 | Google Cloud の中                             | `db-dump-verify`、`db-restore`          |
-| PlanetScale の開発のサービスの鍵                | 開発のデータベースだけ (組織の全体には効かない)                                                                                                                                                          | Mac の `.dev.vars` と GitHub の `development` | 手元、`server-dev`                      |
-| Cloudflare の開発の鍵、開発のロールのパスワード | 開発のアカウントとデータベースだけ                                                                                                                                                                       | 同上                                          | 同上                                    |
+| 鍵、ロール                                      | できること                                                                                                                                                                                                        | 置き場                                        | 使う所                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
+| Postgres `app`                                  | 決めた表の読み書き。`accounts`、`account_identities`、`consent_events` は消せない。書き換えられるのは `consent_seq`、`email`、`updated_at` だけ。`legal_documents`、`consent_bundles`、`remote_config` は読むだけ | 本番の Hyperdrive の設定 (Cloudflare の中)    | Worker                                  |
+| Postgres `migrator`                             | 表の形を変える、文書とまとまりを足す                                                                                                                                                                              | Google Cloud の Secret Manager (本番)         | `db-migrate` の仕事                     |
+| Postgres `config_writer`                        | `remote_config` と履歴だけを書く                                                                                                                                                                                  | Secret Manager                                | `prod-config` の仕事                    |
+| Postgres `backup_reader`                        | 読むだけ                                                                                                                                                                                                          | Secret Manager                                | `db-dump` の仕事                        |
+| PlanetScale の本番の運用の鍵                    | 本番のデータベースだけの、ブランチを作る・消す、戻す、ロールのパスワードを作り直す                                                                                                                                | Secret Manager                                | `db-restore-drill`、`db-restore` の仕事 |
+| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える                                                                                                                                                 | GitHub の `production` の環境                 | `server-prod`、`server-rollback`        |
+| GCS の書き手 (サービスアカウント)               | 写しのバケットに作るだけ (消す・上書きするができない)                                                                                                                                                             | Google Cloud の中                             | `db-dump`                               |
+| GCS の読み手 (サービスアカウント)               | 写しのバケットを読むだけ                                                                                                                                                                                          | Google Cloud の中                             | `db-dump-verify`、`db-restore`          |
+| PlanetScale の開発のサービスの鍵                | 開発のデータベースだけ (組織の全体には効かない)                                                                                                                                                                   | Mac の `.dev.vars` と GitHub の `development` | 手元、`server-dev`                      |
+| Cloudflare の開発の鍵、開発のロールのパスワード | 開発のアカウントとデータベースだけ                                                                                                                                                                                | 同上                                          | 同上                                    |
 
-- 開発の Worker は `app` の権限に設定と履歴の書き込みを足した `app_development` を使う。本番の `app` は `remote_config` を読むだけ。同意の採番に必要な `accounts.consent_seq` だけは、どちらのアプリロールも更新できる。
+- 開発の Worker は `app` の権限に設定と履歴の書き込みを足した `app_development` を使う。
 - データベースに触れる本番の仕事 (移し替え、写し、戻す練習、復旧、設定の書き換え) は、Google Cloud の Cloud Run の仕事 (job) として動かし、GitHub からは、承認のあとに仕事を始めて、成功か失敗かだけを受け取る。公開のリポジトリの GitHub Actions のログは誰でも読めるので、SQL のエラー、接続先、アドレスがそこに出ないようにするため ([GitHub Actions のログ](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs))
 - Hyperdrive に入れる `app` のパスワードは、`db-roles` の仕事が作って Secret Manager に入れ、`server-prod` が承認のあとに読み、Hyperdrive の設定に入れる (ログでは伏せる)
 - **GitHub から Google Cloud に入る条件** (Workload Identity 連携): 連携の入口 (provider) の条件に、`assertion.repository_owner_id` と `assertion.repository_id` (HONOME のリポジトリの数の ID) を入れる。GitHub の発行元は、どのリポジトリでも同じなので、環境の名前だけでは、ほかのリポジトリからの実行を断れないため ([Google Cloud の手引き](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines))。そのうえで、ワークフローごとに別のサービスアカウントにし、`job_workflow_ref` (`.github/workflows/<名前>.yml@refs/heads/main`)、`ref == refs/heads/main`、`environment == production` がそろうときだけ使えるようにする。数の ID はコミットせず、当てるときに GitHub の環境の変数から渡す

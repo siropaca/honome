@@ -2,6 +2,7 @@ import { clientHeaders, developmentPaths, headers, routes } from '@honome/api'
 import { Hono } from 'hono'
 import * as z from 'zod'
 import { configReader } from './config.ts'
+import { withinDeadline } from './deadline.ts'
 import type { Deps, LogEntry } from './deps.ts'
 import { ApiError, fail, problemResponse, publicError } from './errors.ts'
 import { clientIp, writeLog } from './log.ts'
@@ -65,42 +66,44 @@ export function createApp(deps: Deps) {
     c.header(headers.requestId, requestId)
     c.header('Cache-Control', 'no-store')
     try {
-      const parsed = clientHeaders.safeParse({
-        [headers.platform]: c.req.header(headers.platform),
-        [headers.build]: c.req.header(headers.build),
-        [headers.channel]: c.req.header(headers.channel),
-        [headers.requestId]: requestId,
-      })
-      if (parsed.success) {
-        log.platform = parsed.data[headers.platform]
-        log.build = Number(parsed.data[headers.build])
-        log.channel = parsed.data[headers.channel]
-      }
+      await withinDeadline(c.env?.deadline, async () => {
+        const parsed = clientHeaders.safeParse({
+          [headers.platform]: c.req.header(headers.platform),
+          [headers.build]: c.req.header(headers.build),
+          [headers.channel]: c.req.header(headers.channel),
+          [headers.requestId]: requestId,
+        })
+        if (parsed.success) {
+          log.platform = parsed.data[headers.platform]
+          log.build = Number(parsed.data[headers.build])
+          log.channel = parsed.data[headers.channel]
+        }
 
-      if (ipLimit && !(await deps.rateLimiter.allow('auth', ip ?? 'unknown')))
-        fail('rate_limited')
-      const needsBuild =
-        route?.minimumBuild ??
-        (c.req.path.startsWith('/v1/') && !c.req.path.startsWith('/v1/dev/'))
-      if (
-        (route && route.path !== routes.health.path) ||
-        needsBuild ||
-        isDevRoute
-      ) {
-        if (log.build === undefined) fail('invalid_request')
-        if (needsBuild) {
-          const { minBuild } = await config.read()
-          if (log.build < minBuild) {
-            throw new ApiError({
-              code: 'client_too_old',
-              minBuild,
-              updateUrl: deps.config.updateUrl,
-            })
+        if (ipLimit && !(await deps.rateLimiter.allow('auth', ip ?? 'unknown')))
+          fail('rate_limited')
+        const needsBuild =
+          route?.minimumBuild ??
+          (c.req.path.startsWith('/v1/') && !c.req.path.startsWith('/v1/dev/'))
+        if (
+          (route && route.path !== routes.health.path) ||
+          needsBuild ||
+          isDevRoute
+        ) {
+          if (log.build === undefined) fail('invalid_request')
+          if (needsBuild) {
+            const { minBuild } = await config.read()
+            if (log.build < minBuild) {
+              throw new ApiError({
+                code: 'client_too_old',
+                minBuild,
+                updateUrl: deps.config.updateUrl,
+              })
+            }
           }
         }
-      }
 
-      await next()
+        await next()
+      })
     } catch (error) {
       const { detail } = publicError(error)
       log.code = detail.code

@@ -141,3 +141,37 @@ test('Google key retrieval errors are reported as unavailable', async () => {
     await rejects(verify(await idToken(clock, signedClaims)), 'unavailable')
   }
 })
+
+test('a mixed key set keeps the keys usable for RS256 verification', async () => {
+  const { clock, verify } = setup(async () =>
+    Response.json({
+      keys: [
+        { kty: 'EC', kid: jwk.kid, crv: 'P-256', x: 'a', y: 'b' },
+        { ...jwk, use: 'enc' },
+        { ...jwk, key_ops: ['encrypt'] },
+        { ...jwk, n: 'broken!' },
+        jwk,
+      ],
+    }),
+  )
+  assert.equal(
+    (await verify(await idToken(clock, signedClaims))).nonce,
+    signedClaims.nonce,
+  )
+})
+
+test('a failed unknown-key refresh does not suppress an immediate retry', async () => {
+  let fetches = 0
+  const { clock, verify } = setup(async () => {
+    fetches++
+    if (fetches === 2) return new Response(null, { status: 503 })
+    return Response.json(
+      fetches === 1 ? jwks : { keys: [{ ...jwk, kid: 'new-key' }] },
+    )
+  })
+  await verify(await idToken(clock, signedClaims))
+  const rotated = await idToken(clock, signedClaims, 'new-key')
+  await rejects(verify(rotated), 'unavailable')
+  await verify(rotated)
+  assert.equal(fetches, 3)
+})

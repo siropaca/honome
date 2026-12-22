@@ -3,6 +3,7 @@ import {
   createLocalJWKSet,
   decodeJwt,
   errors,
+  importJWK,
   type JSONWebKeySet,
   type JWTVerifyGetKey,
   jwtVerify,
@@ -14,6 +15,7 @@ import { ApiError, fail } from '../errors.ts'
 const googleIssuers = ['https://accounts.google.com', 'accounts.google.com']
 export const testIssuer = 'https://test.honome.invalid'
 const googleKeys = 'https://www.googleapis.com/oauth2/v3/certs'
+const keyFetchTimeout = 5_000
 
 const claims = z.object({
   sub: z
@@ -30,20 +32,36 @@ const claims = z.object({
   iat: z.number(),
 })
 
-const keySet = z.object({
-  keys: z
-    .array(
-      z.looseObject({
-        kty: z.literal('RSA'),
-        kid: z.string().min(1),
-        n: z.string().min(1),
-        e: z.string().min(1),
-        alg: z.literal('RS256').optional(),
-        use: z.literal('sig').optional(),
-      }),
-    )
-    .min(1),
+const keySet = z.object({ keys: z.array(z.unknown()) })
+const rsaKey = z.object({
+  kty: z.literal('RSA'),
+  kid: z.string().min(1),
+  n: z.base64url().min(1),
+  e: z.base64url().min(1),
+  alg: z.literal('RS256').optional(),
+  use: z.literal('sig').optional(),
+  key_ops: z.tuple([z.literal('verify')]).optional(),
 })
+
+/** Filters unrelated or unusable keys before constructing the verifier. */
+async function verificationKey(value: unknown) {
+  const parsed = rsaKey.safeParse(value)
+  if (!parsed.success) return undefined
+  try {
+    const key = await importJWK(parsed.data, 'RS256')
+    if (
+      key instanceof CryptoKey &&
+      'modulusLength' in key.algorithm &&
+      typeof key.algorithm.modulusLength === 'number' &&
+      key.algorithm.modulusLength >= 2048
+    ) {
+      return parsed.data
+    }
+  } catch {
+    // One malformed key does not make the other keys unusable.
+  }
+  return undefined
+}
 
 type KeyResolver = ReturnType<typeof createLocalJWKSet>
 type VerifyOptions = {
@@ -58,21 +76,26 @@ export function googleVerifier(options: GoogleOptions): GoogleVerifier {
   const fetchKeys = options.fetchKeys ?? fetch
   let cached: { key: KeyResolver; expiresAt: number } | undefined
   let lastMissRefresh = -Infinity
+  let keyRefreshUntil = -Infinity
 
   /** Loads a fresh JWKS without sharing a pending I/O promise across Worker requests. */
   async function load(): Promise<KeyResolver> {
     try {
       const response = await fetchKeys(googleKeys, {
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.timeout(keyFetchTimeout),
         redirect: 'error',
       })
       if (!response.ok) fail('unavailable')
-      const jwks = keySet.parse(await response.json())
+      const { keys } = keySet.parse(await response.json())
+      const usable = (await Promise.all(keys.map(verificationKey))).filter(
+        (key) => key !== undefined,
+      )
+      if (!usable.length) fail('unavailable')
       const maxAge = /(?:^|,)\s*max-age=(\d+)/i.exec(
         response.headers.get('Cache-Control') ?? '',
       )
       const ttl = maxAge ? Number(maxAge[1]) * 1000 : 300_000
-      const key = createLocalJWKSet(jwks)
+      const key = createLocalJWKSet({ keys: usable })
       cached = { key, expiresAt: options.clock.now() + ttl }
       return key
     } catch {
@@ -90,11 +113,19 @@ export function googleVerifier(options: GoogleOptions): GoogleVerifier {
       if (
         !(error instanceof errors.JWKSNoMatchingKey) ||
         !existing ||
+        now < keyRefreshUntil ||
         now - lastMissRefresh < 30_000
       )
         throw error
-      lastMissRefresh = now
-      return (await load())(header, token)
+      const refreshDeadline = now + keyFetchTimeout
+      keyRefreshUntil = refreshDeadline
+      try {
+        const refreshed = await load()
+        lastMissRefresh = options.clock.now()
+        return refreshed(header, token)
+      } finally {
+        if (keyRefreshUntil === refreshDeadline) keyRefreshUntil = -Infinity
+      }
     }
   })
 }

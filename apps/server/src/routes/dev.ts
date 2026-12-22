@@ -14,6 +14,13 @@ import {
 } from './context.ts'
 import { requireFeature } from './me.ts'
 
+/** Reads the explicit delay for the development client's timeout test. */
+export function faultDelay(fault: string | null | undefined): number {
+  const delay = /^slow=([1-9][0-9]{0,4})$/.exec(fault ?? '')
+  const ms = Number(delay?.[1])
+  return ms <= 20_000 ? ms : 0
+}
+
 /** Applies development fault injection before route logic can commit a write. */
 export function devFault(clock: Clock): MiddlewareHandler<Environment> {
   return async (c, next) => {
@@ -21,8 +28,8 @@ export function devFault(clock: Clock): MiddlewareHandler<Environment> {
     if (fault === 'unavailable') fail('unavailable')
     if (fault === 'google-rejected' && c.req.path === '/v1/auth/google')
       fail('google_token_invalid')
-    const delay = /^slow=([1-9][0-9]{0,4})$/.exec(fault ?? '')
-    if (delay && Number(delay[1]) <= 20_000) await clock.sleep(Number(delay[1]))
+    const delay = faultDelay(fault)
+    if (delay) await clock.sleep(delay)
     await next()
   }
 }

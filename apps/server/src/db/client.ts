@@ -1,71 +1,102 @@
 import type { Pool, PoolClient } from 'pg'
+import { withinDeadline } from '../deadline.ts'
 import type { Db, Sql } from '../deps.ts'
 import { ApiError, publicError } from '../errors.ts'
 
-/** Wraps node-postgres without leaking driver types into handlers. */
-export function pgDb(pool: Pool): Db {
+/** Wraps node-postgres and discards interrupted connections, including uncertain commits. */
+export function pgDb(pool: Pool, deadline?: AbortSignal): Db {
   return {
-    query: async (statement, parameters) => {
-      const client = await connect(pool)
-      try {
-        return await executor(client).query(statement, parameters)
-      } finally {
-        client.release()
-      }
-    },
-    transaction: async (work) => {
-      const client = await connect(pool)
-      let discard = false
-      try {
-        await client.query('BEGIN')
-        const result = await work(executor(client))
-        await client.query('COMMIT')
-        return result
-      } catch (error) {
+    query: (statement, parameters) =>
+      withClient(pool, deadline, (sql) => sql.query(statement, parameters)),
+    transaction: (work) =>
+      withClient(pool, deadline, async (sql, usable, discard) => {
+        await sql.query('BEGIN')
         try {
-          await client.query('ROLLBACK')
-        } catch {
-          discard = true
+          const result = await work(sql)
+          await sql.query('COMMIT')
+          return result
+        } catch (error) {
+          if (usable()) {
+            try {
+              await sql.query('ROLLBACK')
+            } catch {
+              discard()
+            }
+          }
+          throw error
         }
-        throw error
-      } finally {
-        client.release(discard)
-      }
-    },
+      }),
   }
 }
 
-/** Keeps connection errors, including the driver's untyped timeout, out of responses. */
-async function connect(pool: Pool): Promise<PoolClient> {
+/** Attaches the error listener within checkout and releases each client exactly once. */
+async function withClient<T>(
+  pool: Pool,
+  deadline: AbortSignal | undefined,
+  work: (sql: Sql, usable: () => boolean, discard: () => void) => Promise<T>,
+): Promise<T> {
+  let client: PoolClient | undefined
+  let reusable = true
+  const disconnected = new AbortController()
+  const signal = deadline
+    ? AbortSignal.any([deadline, disconnected.signal])
+    : disconnected.signal
+  const onError = () => disconnected.abort()
+  const usable = () => reusable && !signal.aborted
+  const discard = () => {
+    reusable = false
+  }
+
   try {
-    return await pool.connect()
-  } catch {
-    throw new ApiError({ code: 'unavailable' })
-  }
-}
-
-/** Preserves constraint errors for the caller's transaction retry. */
-function executor(connection: PoolClient): Sql {
-  return {
-    query: async <Row extends object>(
-      statement: string,
-      parameters?: readonly unknown[],
-    ) => {
-      try {
-        const result = await connection.query<Row>(
-          statement,
-          parameters && [...parameters],
-        )
-        return result.rows ?? []
-      } catch (error) {
-        const mapped = publicError(error)
-        if (mapped.detail.code === 'unavailable') throw mapped
-        // pg's client-side query timeout has no SQLSTATE.
-        if (error instanceof Error && error.message === 'Query read timeout') {
-          throw new ApiError({ code: 'unavailable' })
-        }
-        throw error
+    return await withinDeadline(signal, async () => {
+      const lease = await new Promise<PoolClient>((resolve, reject) => {
+        pool.connect((error, acquired) => {
+          if (error || !acquired) {
+            reject(new ApiError({ code: 'unavailable' }))
+            return
+          }
+          acquired.on('error', onError)
+          if (signal.aborted) {
+            acquired.release(true)
+            acquired.off('error', onError)
+            reject(new ApiError({ code: 'unavailable' }))
+            return
+          }
+          client = acquired
+          resolve(acquired)
+        })
+      })
+      const sql: Sql = {
+        query: async <Row extends object>(
+          statement: string,
+          parameters?: readonly unknown[],
+        ) => {
+          if (!usable()) throw new ApiError({ code: 'unavailable' })
+          try {
+            const result = await lease.query<Row>(
+              statement,
+              parameters && [...parameters],
+            )
+            return result.rows ?? []
+          } catch (error) {
+            const mapped = publicError(error)
+            if (mapped.detail.code === 'unavailable') {
+              discard()
+              throw mapped
+            }
+            // Preserve constraint errors so sign-in can retry an identity race.
+            throw error
+          }
+        },
       }
-    },
+      return work(sql, usable, discard)
+    })
+  } finally {
+    if (client) {
+      client.release(!usable())
+      client.off('error', onError)
+    }
+    // A callback resuming after the lease was returned cannot issue more SQL.
+    discard()
   }
 }

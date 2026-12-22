@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
-import { sha256 } from '../../src/auth/tokens.ts'
+import { day, sha256 } from '../../src/auth/tokens.ts'
 import { registerDocuments } from '../../src/consent/bundles.ts'
+import { cleanup } from '../../src/db/cleanup.ts'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
@@ -287,7 +288,7 @@ test('a refresh behind revoke cannot issue a pair', async () => {
   assert.equal(await count(dbA, 'select count(*)::int from access_tokens'), 0)
 })
 
-test('a refresh response arriving out of order cannot revive the replaced child', async () => {
+test('trying the replaced child after two refreshes revokes the family', async () => {
   const t = harness(dbA)
   const { session } = await login(t)
   const [first, second] = await orderedRace(
@@ -295,17 +296,9 @@ test('a refresh response arriving out of order cannot revive the replaced child'
     (app) => rotate(app, session.refreshToken),
     (app) => rotate(app, session.refreshToken),
   )
-  const delivered: string[] = []
-  const deliverFirst = Promise.withResolvers<void>()
-  const responseOnWire = deliverFirst.promise.then(() => {
-    delivered.push(first.refreshToken)
-  })
-  delivered.push(second.refreshToken)
-  deliverFirst.resolve()
-  await responseOnWire
-  assert.deepEqual(delivered, [second.refreshToken, first.refreshToken])
+  assert.notEqual(first.refreshToken, second.refreshToken)
   const late = await send(t.app, 'POST', '/v1/auth/refresh', {
-    body: { refreshToken: delivered[1] },
+    body: { refreshToken: first.refreshToken },
   })
   await expectProblem(late, 'session_revoked')
   await expectProblem(
@@ -320,3 +313,98 @@ test('a refresh response arriving out of order cannot revive the replaced child'
     0,
   )
 })
+
+test('resending a sign-in behind refresh revokes the newly refreshed old session', async () => {
+  const seed = harness(dbA)
+  const { request } = await begin(seed)
+  const original = await finish(seed, request)
+  const [rotated, replay] = await orderedRace(
+    'from sessions\n       where id = (select session_id',
+    (t) => rotate(t, original.session.refreshToken),
+    (t) => finish(t, request),
+  )
+  assert.deepEqual(replay.account, original.account)
+  assert.notEqual(replay.session.id, rotated.id)
+  await expectProblem(
+    await send(seed.app, 'GET', '/v1/me', { bearer: rotated.accessToken }),
+    'access_token_invalid',
+  )
+  await expectProblem(
+    await send(seed.app, 'POST', '/v1/auth/refresh', {
+      body: { refreshToken: rotated.refreshToken },
+    }),
+    'session_revoked',
+  )
+  assert.equal(await count(dbA, 'select count(*)::int from consent_events'), 4)
+})
+
+test('refresh waits for cleanup of expired access in the same live session', async () => {
+  const seed = harness(dbA)
+  const { session } = await login(seed)
+  const expiration = seed.clock.now() + 2 * day
+  const [, refreshed] = await orderedRace(
+    'delete from access_tokens',
+    (t) => cleanup(t.deps.db, expiration),
+    (t) => rotate(t, session.refreshToken),
+  )
+  assert.equal(session.id, refreshed.id)
+  await expectProblem(
+    await send(seed.app, 'GET', '/v1/me', { bearer: session.accessToken }),
+    'access_token_invalid',
+  )
+  assert.equal(
+    (await send(seed.app, 'GET', '/v1/me', { bearer: refreshed.accessToken }))
+      .status,
+    200,
+  )
+})
+
+for (const action of ['refresh', 'revoke'] as const) {
+  test(`cleanup defers expired access keys when a ${action} holds the session lock`, async () => {
+    const seed = harness(dbA)
+    const { session } = await login(seed)
+    const timestamp = seed.clock.now() + 2 * day
+    const gate = pauseAfter(
+      dbA,
+      action === 'refresh'
+        ? 'from sessions\n       where id = (select session_id'
+        : 'update sessions set revoked_at',
+    )
+    const t = harness(gate.paused)
+    const mutation =
+      action === 'refresh'
+        ? rotate(t, session.refreshToken)
+        : send(t.app, 'POST', '/v1/auth/revoke', {
+            body: { refreshTokens: [session.refreshToken] },
+          })
+    void mutation.catch(() => undefined)
+    const tokenHash = await sha256(session.accessToken)
+    try {
+      await Promise.race([
+        gate.reached.promise,
+        mutation.then(() => assert.fail('The session lock was not held')),
+      ])
+      await cleanup(dbB, timestamp)
+      assert.equal(
+        (
+          await dbB.query('select 1 from access_tokens where token_hash = $1', [
+            tokenHash,
+          ])
+        ).length,
+        1,
+      )
+    } finally {
+      gate.release.resolve()
+      await mutation
+    }
+    if (action === 'refresh') await cleanup(dbB, timestamp)
+    assert.equal(
+      (
+        await dbB.query('select 1 from access_tokens where token_hash = $1', [
+          tokenHash,
+        ])
+      ).length,
+      0,
+    )
+  })
+}

@@ -247,3 +247,24 @@ test('database roles allow app flows and deny rewriting the consent trail', asyn
     code: '42501',
   })
 })
+
+test('the technical specification lists migration indexes and protected account columns', async () => {
+  const migration = await readFile(
+    new URL('../migrations/0001_init.sql', import.meta.url),
+    'utf8',
+  )
+  const specification = await readFile(
+    new URL('../../../docs/stages/1/tech.md', import.meta.url),
+    'utf8',
+  )
+  for (const index of migration.matchAll(
+    /^create (?:unique )?index .[^;]*;/gm,
+  )) {
+    assert.ok(specification.includes(index[0]), index[0])
+  }
+  assert.ok(
+    specification.includes(
+      '`accounts`、`account_identities`、`consent_events` は消せない。書き換えられるのは `consent_seq`、`email`、`updated_at` だけ',
+    ),
+  )
+})

@@ -1,4 +1,9 @@
-import { diagnosticLimits, routes } from '@honome/api'
+import {
+  diagnosticLimits,
+  diagnosticReport,
+  diagnosticReportsEnvelope,
+  routes,
+} from '@honome/api'
 import type { Hono } from 'hono'
 import { sha256Hex, timeId } from '../auth/tokens.ts'
 import { fail } from '../errors.ts'
@@ -33,11 +38,21 @@ export function addDiagnostics(
       fail('rate_limited')
     const { reports } = await parseBody(
       c,
-      route.request,
+      diagnosticReportsEnvelope,
       diagnosticLimits.bytesPerRequest,
+      false,
     )
+    const rejected: string[] = []
+    const valid = reports.flatMap((item) => {
+      const parsed = diagnosticReport.safeParse(item)
+      if (parsed.success) return [parsed.data]
+      rejected.push(item.reportId)
+      return []
+    })
+    if (!valid.length) return c.json({ accepted: [], duplicate: [], rejected })
+
     const payloads = await Promise.all(
-      reports.map(async ({ reportId, ...report }) => {
+      valid.map(async ({ reportId, ...report }) => {
         const payload = canonicalJson(report)
         return { reportId, report, payload, hash: await sha256Hex(payload) }
       }),
@@ -74,7 +89,7 @@ export function addDiagnostics(
         const destination = inserted ? accepted : duplicate
         destination.push(reportId)
       }
-      return { accepted, duplicate, rejected: [] }
+      return { accepted, duplicate, rejected }
     })
     return c.json(result)
   })

@@ -9,6 +9,7 @@ import { fail } from '../errors.ts'
 export interface Metadata {
   ip?: string
   colo?: string
+  deadline?: AbortSignal
 }
 
 export type Environment = {
@@ -30,6 +31,7 @@ export async function parseBody<Body>(
   c: RequestContext,
   schema: ZodType<Body>,
   limit = 1024 * 1024,
+  checkText = true,
 ): Promise<Body> {
   const request = c.req.raw
   const length = request.headers.get('Content-Length')
@@ -55,6 +57,7 @@ export async function parseBody<Body>(
     const parsed: unknown = JSON.parse(body, (_key, value: unknown) => {
       // PostgreSQL JSON and text cannot represent these strings.
       if (
+        checkText &&
         typeof value === 'string' &&
         (!value.isWellFormed() || value.includes('\0'))
       ) {

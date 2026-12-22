@@ -14,6 +14,7 @@ import { minute } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import {
+  attemptInput,
   begin,
   count,
   crashReport,
@@ -186,28 +187,79 @@ test('revoke current affects the authenticated session alone', async () => {
   )
 })
 
-test('body parsing rejects unknown crash fields, including in frames, and non-crash kinds', async () => {
+test('valid crash reports survive malformed items and the response identifies every rejected report', async () => {
   const t = harness(db)
   const { session } = await login(t)
   const report = await crashReport()
-  for (const item of [
+  const badReports = [
     { ...report, processId: 12 },
     { ...report, kind: 'hang' },
     { ...report, terminationReason: 'invalid\0text' },
     { ...report, frames: [{ ...report.frames[0], address: '103' }] },
+    { ...report, occurredAt: '2026-12-22T09:00:00+23:00' },
+    { ...report, occurredAt: '0000-01-01T00:00:00Z' },
+  ].map((item, index) => ({
+    ...item,
+    reportId: (index + 1).toString(16).repeat(64),
+  }))
+  const submit = (reports: unknown[]) =>
+    send(t.app, 'POST', reportsPath, {
+      bearer: session.accessToken,
+      body: { reports },
+    })
+  const rejected = badReports.map(({ reportId }) => reportId)
+  const response = await submit([...badReports, report])
+  assert.equal(response.status, 200)
+  assert.deepEqual(diagnosticReportsResponse.parse(await response.json()), {
+    accepted: [report.reportId],
+    duplicate: [],
+    rejected,
+  })
+  const retry = await submit([report, badReports[0]])
+  assert.deepEqual(diagnosticReportsResponse.parse(await retry.json()), {
+    accepted: [],
+    duplicate: [report.reportId],
+    rejected: [rejected[0]],
+  })
+  for (const invalid of [{ ...report, reportId: 'invalid' }, null, {}]) {
+    await expectProblem(await submit([report, invalid]), 'invalid_request')
+  }
+  assert.equal(
+    await count(db, 'select count(*)::int from diagnostic_reports'),
+    1,
+  )
+})
+
+test('out-of-range approval dates are rejected as invalid requests before storage', async () => {
+  const t = harness(db)
+  for (const agreedAt of [
+    '0000-01-01T00:00:00Z',
+    '2026-12-22T09:00:00+23:00',
   ]) {
+    const input = await attemptInput(t.clock)
     await expectProblem(
-      await send(t.app, 'POST', reportsPath, {
-        bearer: session.accessToken,
-        body: { reports: [item] },
+      await send(t.app, 'POST', '/v1/auth/attempts', {
+        body: {
+          ...input.body,
+          consent: { bundle: 'welcome-draft-1', agreedAt },
+        },
       }),
       'invalid_request',
     )
   }
-  assert.equal(
-    await count(db, 'select count(*)::int from diagnostic_reports'),
-    0,
-  )
+  assert.equal(await count(db, 'select count(*)::int from auth_attempts'), 0)
+})
+
+test('signed Google identities with punctuation in the email can log in and read their account', async () => {
+  const t = harness(db)
+  for (const email of ['a..b@example.jp', 'ab.@example.jp', 'a/b@example.jp']) {
+    const { account, session } = await login(t, { email })
+    assert.equal(account.email, email)
+    const response = await send(t.app, 'GET', '/v1/me', {
+      bearer: session.accessToken,
+    })
+    assert.equal(meResponse.parse(await response.json()).account.email, email)
+  }
 })
 
 test('the crash hash is canonical, excludes reportId and deduplicates per account', async () => {
