@@ -34,7 +34,8 @@ final class PlaceTests: XCTestCase {
     // and can discard the scene with it, as if the user had closed it from the app switcher.
     XCTAssertEqual(kill(pid, SIGKILL), 0)
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
-    app.launch()
+    // Bring the existing scene back as tapping the app icon would, retaining the test arguments.
+    app.activate()
     // The tab bar can be drawn before SwiftUI delivers the restored scene storage.
     XCTAssertTrue(
       waitFor(timeout: 10) {
