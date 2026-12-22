@@ -4,3 +4,6 @@ apps/ios/HONOME/AppIcon.icon/Assets/** linguist-generated=true
 apps/ios/HONOME/AppIconDevelopment.icon/Assets/** linguist-generated=true
 apps/ios/Config/Generated/** linguist-generated=true
 apps/ios/Packages/HONOMEKit/Sources/HONOMEDesign/Generated/** linguist-generated=true
+apps/ios/Packages/HONOMEKit/Sources/HONOMEAPI/Generated/** linguist-generated=true
+apps/ios/Packages/HONOMEKit/Sources/HONOMEAccount/Generated/** linguist-generated=true
+apps/ios/Packages/HONOMEKit/Sources/HONOMEInternal/Generated/** linguist-generated=true

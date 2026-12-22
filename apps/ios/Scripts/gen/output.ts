@@ -24,6 +24,9 @@ export interface Outputs {
   readonly symbolsCatalog: string
   /** The generated Swift and fonts of the HONOMEDesign module of the local Swift package. */
   readonly packageGenerated: string
+  readonly apiGenerated: string
+  readonly accountGenerated: string
+  readonly internalGenerated: string
   /**
    * The build settings written from packages/ (the names under the icons), outside the app's
    * folder so that Xcode does not copy them into the app.
@@ -56,6 +59,15 @@ export function outputsUnder(root: string): Outputs {
       ios,
       'Packages/HONOMEKit/Sources/HONOMEDesign/Generated',
     ),
+    apiGenerated: join(ios, 'Packages/HONOMEKit/Sources/HONOMEAPI/Generated'),
+    accountGenerated: join(
+      ios,
+      'Packages/HONOMEKit/Sources/HONOMEAccount/Generated',
+    ),
+    internalGenerated: join(
+      ios,
+      'Packages/HONOMEKit/Sources/HONOMEInternal/Generated',
+    ),
     configGenerated: join(ios, 'Config/Generated'),
     iconAssets: {
       production: join(ios, 'HONOME/AppIcon.icon/Assets'),
@@ -75,6 +87,9 @@ export function ownedFolders(outputs: Outputs): string[] {
     outputs.appGenerated,
     outputs.packageGenerated,
     outputs.configGenerated,
+    outputs.apiGenerated,
+    outputs.accountGenerated,
+    outputs.internalGenerated,
     outputs.iconAssets.production,
     outputs.iconAssets.development,
   ]

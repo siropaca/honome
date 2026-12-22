@@ -1,0 +1,201 @@
+import Foundation
+
+public enum APICodec {
+  public static func decoder() -> JSONDecoder {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .custom { decoder in
+      let value = try decoder.singleValueContainer()
+      let text = try value.decode(String.self)
+      for fractional in [true, false] {
+        if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: fractional).parse(
+          text)
+        {
+          return date
+        }
+      }
+      throw DecodingError.dataCorruptedError(
+        in: value, debugDescription: "Expected an ISO 8601 date")
+    }
+    return decoder
+  }
+
+  public static func encoder() -> JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    encoder.dateEncodingStrategy = .custom { date, encoder in
+      var value = encoder.singleValueContainer()
+      try value.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+    }
+    return encoder
+  }
+}
+
+public enum Distribution: String, Sendable { case direct, store }
+
+public struct HTTPFailure: Error, Sendable {
+  public let status: Int
+  public let problem: APIProblem?
+  public let update: ClientTooOldProblem?
+  public let otherAccount: OtherAccountProblem?
+  public let retryAfter: String?
+  public let requestId: UUID?
+
+  public init(
+    status: Int, problem: APIProblem? = nil, update: ClientTooOldProblem? = nil,
+    otherAccount: OtherAccountProblem? = nil, retryAfter: String? = nil, requestId: UUID? = nil
+  ) {
+    self.status = status
+    self.problem = problem
+    self.update = update
+    self.otherAccount = otherAccount
+    self.retryAfter = retryAfter
+    self.requestId = requestId
+  }
+}
+
+public protocol AccountAPI: Sendable {
+  func status() async throws -> AppStatusResponse
+  func startAttempt(_ request: AttemptRequest) async throws -> AuthAttemptsResponse
+  func signIn(_ request: AuthGoogleRequest) async throws -> AuthGoogleResponse
+  func refresh(_ request: AuthRefreshRequest) async throws -> AuthRefreshResponse
+  func revoke(_ request: AuthRevokeRequest) async throws
+  func me(accessToken: String) async throws -> MeResponse
+  func sendDiagnostics(
+    _ request: DiagnosticsReportsRequest, accessToken: String
+  ) async throws -> DiagnosticsReportsResponse
+}
+
+/// A request never carries credentials to a redirect target or into a shared URL cache.
+public final class NoHTTPRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+  public func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
+public struct HTTPClient: AccountAPI {
+  private let base: URL
+  private let build: Int
+  private let channel: Distribution
+  private let session: URLSession
+  private let requestId: @Sendable () -> UUID
+
+  public init?(
+    base: URL, build: Int, channel: Distribution,
+    configuration: URLSessionConfiguration = .ephemeral,
+    requestId: @escaping @Sendable () -> UUID = { UUID() }
+  ) {
+    guard base.scheme == "https", base.host != nil, base.user == nil, base.password == nil,
+      base.query == nil, base.fragment == nil, build > 0
+    else { return nil }
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.urlCredentialStorage = nil
+    self.base = base
+    self.build = build
+    self.channel = channel
+    self.session = URLSession(
+      configuration: configuration, delegate: NoHTTPRedirects(), delegateQueue: nil)
+    self.requestId = requestId
+  }
+
+  public func health() async throws -> HealthResponse { try await json(.health) }
+  public func status() async throws -> AppStatusResponse { try await json(.appStatus) }
+
+  public func startAttempt(_ request: AttemptRequest) async throws -> AuthAttemptsResponse {
+    try await json(.authAttempts, body: request)
+  }
+
+  public func signIn(_ request: AuthGoogleRequest) async throws -> AuthGoogleResponse {
+    try await json(.authGoogle, body: request)
+  }
+
+  public func refresh(_ request: AuthRefreshRequest) async throws -> AuthRefreshResponse {
+    try await json(.authRefresh, body: request)
+  }
+
+  public func revoke(_ request: AuthRevokeRequest) async throws {
+    _ = try await send(.authRevoke, body: request)
+  }
+
+  public func me(accessToken: String) async throws -> MeResponse {
+    try await json(.me, token: accessToken)
+  }
+
+  public func sendDiagnostics(
+    _ request: DiagnosticsReportsRequest, accessToken: String
+  ) async throws -> DiagnosticsReportsResponse {
+    try await json(.diagnosticsReports, body: request, token: accessToken)
+  }
+
+  private func json<Output: Decodable>(
+    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
+  ) async throws -> Output {
+    let data = try await send(route, body: body, token: token)
+    do { return try APICodec.decoder().decode(Output.self, from: data) } catch {
+      throw URLError(.cannotDecodeContentData)
+    }
+  }
+
+  private func send(
+    _ route: APIRoute, body: (any Encodable & Sendable)?, token: String? = nil
+  ) async throws -> Data {
+    let endpoint = route.request
+    var request = URLRequest(
+      url: base.appending(path: endpoint.path), cachePolicy: .reloadIgnoringLocalCacheData,
+      timeoutInterval: endpoint.timeout)
+    request.httpMethod = endpoint.method
+    request.setValue("ios", forHTTPHeaderField: APIHeader.platform)
+    request.setValue(String(build), forHTTPHeaderField: APIHeader.build)
+    request.setValue(channel.rawValue, forHTTPHeaderField: APIHeader.channel)
+    request.setValue(requestId().uuidString.lowercased(), forHTTPHeaderField: APIHeader.requestId)
+    request.setValue("application/json, \(APIMediaType.problem)", forHTTPHeaderField: "Accept")
+    if let token {
+      request.setValue("Bearer \(token)", forHTTPHeaderField: APIHeader.authorization)
+    }
+    if let body {
+      request.httpBody = try APICodec.encoder().encode(body)
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+
+    let outgoing = request
+    let (data, response) = try await withThrowingTaskGroup(of: (Data, URLResponse).self) { tasks in
+      tasks.addTask { try await session.data(for: outgoing) }
+      tasks.addTask {
+        try await Task.sleep(for: .seconds(endpoint.timeout))
+        throw URLError(.timedOut)
+      }
+      defer { tasks.cancelAll() }
+      guard let first = try await tasks.next() else { throw CancellationError() }
+      return first
+    }
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    guard http.statusCode == endpoint.status else { throw failure(http, data: data) }
+    return data
+  }
+
+  private func failure(_ response: HTTPURLResponse, data: Data) -> HTTPFailure {
+    let decoder = APICodec.decoder()
+    let status = response.statusCode
+    let media = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first
+    var problem: APIProblem?
+    if media?.trimmingCharacters(in: .whitespaces).lowercased() == APIMediaType.problem,
+      let decoded = try? decoder.decode(APIProblem.self, from: data),
+      decoded.status == status, decoded.type == "urn:honome:error:\(decoded.code.rawValue)"
+    {
+      problem = decoded
+    }
+    return HTTPFailure(
+      status: status, problem: problem,
+      update: status == 403 && problem?.code == .clientTooOld
+        ? try? decoder.decode(ClientTooOldProblem.self, from: data) : nil,
+      otherAccount: status == 409 && problem?.code == .otherAccount
+        ? try? decoder.decode(OtherAccountProblem.self, from: data) : nil,
+      retryAfter: response.value(forHTTPHeaderField: APIHeader.retryAfter),
+      requestId: response.value(forHTTPHeaderField: APIHeader.requestId).flatMap(
+        UUID.init(uuidString:)))
+  }
+}

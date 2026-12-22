@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// A JSON value of a shared case: what goes in, or what must come out.
-enum JSONValue: Sendable, Equatable, Decodable, CustomStringConvertible {
+enum JSONValue: Sendable, Equatable, Codable, CustomStringConvertible {
   case null
   case bool(Bool)
   case number(Double)
@@ -26,6 +26,18 @@ enum JSONValue: Sendable, Equatable, Decodable, CustomStringConvertible {
       self = .array(value)
     } else {
       self = .object(try container.decode([String: JSONValue].self))
+    }
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    switch self {
+    case .null: try container.encodeNil()
+    case .bool(let value): try container.encode(value)
+    case .number(let value): try container.encode(value)
+    case .string(let value): try container.encode(value)
+    case .array(let value): try container.encode(value)
+    case .object(let value): try container.encode(value)
     }
   }
 

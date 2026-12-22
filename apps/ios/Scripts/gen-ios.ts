@@ -39,6 +39,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { writeAccountData } from './gen/account-data.ts'
+import { writeAPI } from './gen/api.ts'
 import { writeColors } from './gen/colors.ts'
 import { fontProblems, fontsFolder, writeFonts } from './gen/fonts.ts'
 import { writeGrain } from './gen/grain.ts'
@@ -88,6 +90,8 @@ function writePlain(out: Outputs): void {
     symbolsSwift(customSymbols()),
   )
   writeTokens(out.packageGenerated)
+  writeAPI(out.apiGenerated)
+  writeAccountData(out)
   writeIconLayers(out.iconAssets.production, { band: false })
   writeIconLayers(out.iconAssets.development, { band: true })
 }

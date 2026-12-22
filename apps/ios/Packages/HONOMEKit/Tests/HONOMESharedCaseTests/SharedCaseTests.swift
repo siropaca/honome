@@ -1,4 +1,6 @@
 import CoreGraphics
+import Foundation
+import HONOMEAPI
 import Testing
 
 @testable import HONOMEDesign
@@ -15,23 +17,125 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
     return .number(
       Double(Tokens.Space.scaled(CGFloat(try input.number("space")), bodyRatio: CGFloat(ratio))))
   },
-]
+  "noticeEmail": { input in
+    .string(noticeEmail(try input.read(String.self)))
+  },
+  "uuidV7": { input in
+    struct Input: Decodable {
+      let timestampMs: Int64
+      let randomBytes: [UInt8]
+    }
+    let value = try input.read(Input.self)
+    return .string(
+      try uuidV7(timestampMs: value.timestampMs, randomBytes: value.randomBytes).uuidString
+        .lowercased())
+  },
+  "effectiveConsent": { input in
+    struct Input: Decodable {
+      let purpose: ConsentPurpose
+      let events: [ConsentEvent]
+    }
+    let value = try input.read(Input.self)
+    return try .write(effectiveConsent(purpose: value.purpose, events: value.events))
+  },
+  "launchDecision": { input in
+    struct Input: Decodable {
+      struct Database: Decodable {
+        enum State: String, Decodable { case missing, unreadable, ready }
+        let state: State
+        let account: SessionTicket?
+        let status: BuildStatus?
+      }
+      let protectedDataAvailable: Bool
+      let build: Int
+      let database: Database
+      let session: SessionTicket?
+    }
+    let value = try input.read(Input.self)
+    let db: LaunchDatabase =
+      switch value.database.state {
+      case .missing: .missing
+      case .unreadable: .unreadable
+      case .ready: .ready(account: value.database.account, status: value.database.status)
+      }
+    return try .write(
+      launchDecision(
+        protectedDataAvailable: value.protectedDataAvailable, build: value.build,
+        database: db, session: value.session))
+  },
+  "signInOutcome": { input in
+    struct Input: Decodable {
+      let stage: SignInStage
+      let event: Event
+      struct Event: Decodable {
+        enum Kind: String, Decodable { case preflight, google, network, http, retry }
+        let kind: Kind
+        let connected: Bool?
+        let result: GoogleResult?
+        let error: String?
+        let status: Int?
+        let code: String?
+        let idTokenRemainingMs: Double?
+        let attemptRemainingMs: Double?
+        let hasChosenAccount: Bool?
+      }
+    }
+    let value = try input.read(Input.self)
+    let event = value.event
+    let rule: SignInEvent =
+      switch event.kind {
+      case .preflight: .preflight(connected: event.connected)
+      case .google: .google(try #require(event.result))
+      case .network: .network(connected: event.connected, error: try #require(event.error))
+      case .http: .http(status: try #require(event.status), code: event.code)
+      case .retry:
+        .retry(
+          idTokenRemainingMs: event.idTokenRemainingMs,
+          attemptRemainingMs: event.attemptRemainingMs,
+          hasChosenAccount: try #require(event.hasChosenAccount))
+      }
+    return .string(signInOutcome(stage: value.stage, event: rule).rawValue)
+  },
+  "diagnosticOwner": { input in
+    struct Input: Decodable {
+      struct Period: Decodable {
+        let accountId: String
+        let startedAt: Date
+        let endedAt: Date?
+      }
+      struct Occurrence: Decodable {
+        let occurredAt: Date?
+        let startedAt: Date
+        let endedAt: Date
+      }
+      let periods: [Period]
+      let occurrence: Occurrence
+    }
+    let value = try input.read(Input.self)
+    let periods = value.periods.map {
+      SignInPeriod(accountId: $0.accountId, startedAt: $0.startedAt, endedAt: $0.endedAt)
+    }
+    let occurred = value.occurrence
+    return diagnosticOwner(
+      periods: periods,
+      occurrence: .init(
+        occurredAt: occurred.occurredAt, startedAt: occurred.startedAt, endedAt: occurred.endedAt)
+    ).map(JSONValue.string) ?? .null
+  },
+  "welcomeFrame": { input in
+    struct Input: Decodable {
+      let tMs: Double
+      let pauseMs: Double?
+      let resumeFromMs: Double?
+    }
+    let value = try input.read(Input.self)
+    return try .write(
+      welcomeFrame(
+        value.tMs / 1000, pausedAt: value.pauseMs.map { $0 / 1000 } ?? .infinity,
+        pin: value.resumeFromMs.map { WelcomePin(resumingFrom: $0 / 1000) }))
+  },
 
-// Stage 1 lands the shared cases before their Swift implementations. Keep checking the file
-// shape and remove each exception when adding its reader. Any other missing reader still fails.
-private let pendingReaderPaths: Set<String> = [
-  "packages/design/cases/noticeEmail.json",
-  "packages/design/cases/welcomeFrame.json",
-  "packages/domain/cases/diagnosticOwner.json",
-  "packages/domain/cases/effectiveConsent.json",
-  "packages/domain/cases/launchDecision.json",
-  "packages/domain/cases/signInOutcome.json",
-  "packages/domain/cases/uuidV7.json",
 ]
-
-private let runnableCases = SharedCases.files.filter {
-  readers[$0.function] != nil || !pendingReaderPaths.contains($0.path)
-}.flatMap(\.cases)
 
 @Suite("Shared cases")
 struct SharedCaseTests {
@@ -46,7 +150,7 @@ struct SharedCaseTests {
     arguments: SharedCases.files)
   func fileShape(file: CaseFile) {
     #expect(
-      readers[file.function] != nil || pendingReaderPaths.contains(file.path),
+      readers[file.function] != nil,
       "no reader for \(file.function) (\(file.path))")
     #expect(file.path.hasSuffix("/\(file.function).json"), "named after another function")
     #expect(!file.usesIn, "a key is named \"in\"")
@@ -54,9 +158,37 @@ struct SharedCaseTests {
     #expect(Set(names).count == names.count, "two cases share a name")
   }
 
-  @Test("the rule answers as the case expects", arguments: runnableCases)
+  @Test("the rule answers as the case expects", arguments: SharedCases.files.flatMap(\.cases))
   func answers(sharedCase: SharedCase) throws {
     let read = try #require(readers[sharedCase.function])
-    #expect(try read(sharedCase.input) == sharedCase.expected)
+    let actual = try read(sharedCase.input)
+    #expect(
+      actual.matches(
+        sharedCase.expected, tolerance: sharedCase.function == "welcomeFrame" ? 1e-9 : 0))
+  }
+}
+
+extension JSONValue {
+  fileprivate func read<T: Decodable>(_ type: T.Type) throws -> T {
+    try APICodec.decoder().decode(type, from: JSONEncoder().encode(self))
+  }
+
+  fileprivate static func write<T: Encodable>(_ value: T) throws -> Self {
+    try JSONDecoder().decode(Self.self, from: JSONEncoder().encode(value))
+  }
+
+  fileprivate func matches(_ expected: Self, tolerance: Double) -> Bool {
+    switch (self, expected) {
+    case (.number(let left), .number(let right)): abs(left - right) <= tolerance
+    case (.array(let left), .array(let right)):
+      left.count == right.count
+        && zip(left, right).allSatisfy { $0.matches($1, tolerance: tolerance) }
+    case (.object(let left), .object(let right)):
+      left.keys == right.keys
+        && left.allSatisfy { key, value in
+          right[key].map { value.matches($0, tolerance: tolerance) } == true
+        }
+    default: self == expected
+    }
   }
 }

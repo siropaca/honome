@@ -17,12 +17,18 @@ importers:
 
   apps/ios:
     dependencies:
+      '@honome/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@honome/copy':
         specifier: workspace:*
         version: link:../../packages/copy
       '@honome/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@honome/fixtures':
+        specifier: workspace:*
+        version: link:../../packages/fixtures
     devDependencies:
       '@types/node':
         specifier: ~24.19.4

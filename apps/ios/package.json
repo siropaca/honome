@@ -11,8 +11,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@honome/api": "workspace:*",
     "@honome/copy": "workspace:*",
-    "@honome/design": "workspace:*"
+    "@honome/design": "workspace:*",
+    "@honome/fixtures": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "~24.19.4",
