@@ -258,13 +258,13 @@ test('a stopped tool exits as a shell reports a signal', () => {
  * how it ended.
  * @param folder - A folder for the tool and what its cleaning up writes.
  * @param holding - The code that holds (run with `run`, `sleep` and `waitFor` in scope).
- * @param after - How long after it holds to stop it, in milliseconds.
+ * @param explicitReady - Whether the code writes the holding marker after the command starts.
  * @returns Its exit code, what its cleaning up wrote, and how long it took to end.
  */
 async function stopped(
   folder: string,
   holding: string,
-  after = 300,
+  explicitReady = false,
 ): Promise<{ code: number | null; cleaned: string; ms: number }> {
   const tool = join(folder, 'tool.ts')
   const cleaned = join(folder, 'cleaned')
@@ -272,9 +272,10 @@ async function stopped(
     tool,
     [
       `import { run, runTool, runToCleanUp, sleep, waitFor } from ${JSON.stringify(join(import.meta.dirname, 'run.ts'))}`,
+      "import { existsSync } from 'node:fs'",
       'runTool(async () => {',
       '  try {',
-      "    process.stdout.write('holding\\n')",
+      explicitReady ? '' : "    process.stdout.write('holding\\n')",
       `    ${holding}`,
       '    return 0',
       '  } finally {',
@@ -291,8 +292,7 @@ async function stopped(
       if (chunk.toString().includes('holding')) resolve()
     }),
   )
-  // Lets the command start.
-  await new Promise((resolve) => setTimeout(resolve, after))
+  if (!explicitReady) await new Promise((resolve) => setTimeout(resolve, 300))
   const start = Date.now()
   child.kill('SIGTERM')
   const code = await new Promise<number | null>((resolve) =>
@@ -327,7 +327,14 @@ test('a signal kills a command that does not stop on it after its grace, and the
   })
   const result = await stopped(
     folder,
-    `await run('sh', ['-c', ${JSON.stringify(HOLDS_ON_TERM)}, 'sh', ${JSON.stringify(pidFile)}], { grace: 200 })`,
+    `
+    const pid = ${JSON.stringify(pidFile)}
+    const command = run('sh', ['-c', ${JSON.stringify(HOLDS_ON_TERM)}, 'sh', pid], { grace: 200 })
+    void command.catch(() => {})
+    await waitFor('the command to start', () => existsSync(pid) || undefined, { every: 10, limit: 5000 })
+    process.stdout.write('holding\\n')
+    await command`,
+    true,
   )
   assert.equal(result.code, 143)
   assert.equal(result.cleaned, 'cleaned\n')
@@ -344,12 +351,22 @@ test('a stop asked for before the limit ends the tool as stopped, though the lim
     killLeft(pidFile)
     rmSync(folder, { recursive: true, force: true })
   })
-  // Stopped at 150 ms; the limit comes at 300 ms, while the command, which does not stop on
-  // SIGTERM, is given its grace until 550 ms.
+  // Signal the tool once its child is ready, before the timer of the wait expires. The child
+  // ignores SIGTERM for longer than the limit.
   const result = await stopped(
     folder,
-    `await waitFor('an answer', (signal) => run('sh', ['-c', ${JSON.stringify(HOLDS_ON_TERM)}, 'sh', ${JSON.stringify(pidFile)}], { signal, grace: 400 }), { every: 10, limit: 300 })`,
-    150,
+    `
+    const pid = ${JSON.stringify(pidFile)}
+    const stop = new AbortController()
+    const command = run('sh', ['-c', ${JSON.stringify(HOLDS_ON_TERM)}, 'sh', pid], { signal: stop.signal, grace: 2500 })
+    void command.catch(() => {})
+    await waitFor('the command to start', () => existsSync(pid) || undefined, { every: 10, limit: 5000 })
+    await waitFor('an answer', (signal) => {
+      signal.addEventListener('abort', () => stop.abort(signal.reason), { once: true })
+      process.stdout.write('holding\\n')
+      return command
+    }, { every: 10, limit: 2000 })`,
+    true,
   )
   assert.equal(result.code, 143)
   assert.equal(result.cleaned, 'cleaned\n')

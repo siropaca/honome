@@ -307,14 +307,33 @@ test('the lock is let go only once the command a wait stopped at its limit has e
   let runningAtRelease: boolean | undefined
   takeLock(lock)
   try {
+    const stop = new AbortController()
+    const command = run('sh', ['-c', HOLDS_ON_TERM, 'sh', pidFile], {
+      signal: stop.signal,
+      grace: 300,
+    })
+    void command.catch(() => {})
+    await waitFor(
+      'the command to start',
+      () => existsSync(pidFile) || undefined,
+      {
+        every: 10,
+        limit: 5000,
+      },
+    )
     await waitFor(
       'a still screen',
-      (signal) =>
-        run('sh', ['-c', HOLDS_ON_TERM, 'sh', pidFile], { signal, grace: 300 }),
+      (signal) => {
+        signal.addEventListener('abort', () => stop.abort(signal.reason), {
+          once: true,
+        })
+        return command
+      },
       { every: 10, limit: 200 },
     )
   } catch (error) {
     assert.ok(error instanceof TimedOut, String(error))
+    assert.equal(error.what, 'a still screen')
   } finally {
     runningAtRelease = isAlive(readPid(pidFile))
     releaseLock(lock)
