@@ -16,6 +16,7 @@ struct WelcomePage: View {
   @State private var buttonsFrame = CGRect.zero
   @State private var consentHeight: CGFloat = 0
   @State private var filmReady = false
+  @State private var stillPageTop: CGFloat?
   @State private var stillTitleBottom: CGFloat?
   @State private var stillRecordHeight: CGFloat?
   @State private var stillButtonsTop: CGFloat?
@@ -162,6 +163,11 @@ struct WelcomePage: View {
             .accessibilityHidden(true)
         }
         readingPage(height: height, width: right, firstStillOnPage: !book)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+          } action: {
+            stillPageTop = $0
+          }
           .frame(width: right)
           .offset(x: rightStart)
       } else {
@@ -255,8 +261,9 @@ struct WelcomePage: View {
   ) -> some View {
     let short = height <= 700
     let stillHeight: CGFloat = short ? 200 : 300
+    let topInset = short ? Tokens.Space.space4 : 22
     return FootedPage(
-      column: Tokens.Layout.controlMaxWidth, paddedTop: short ? Tokens.Space.space4 : 22
+      column: Tokens.Layout.controlMaxWidth, paddedTop: topInset
     ) {
       VStack(alignment: .leading, spacing: 30) {
         if let notice = model.notice, showsToast {
@@ -265,7 +272,7 @@ struct WelcomePage: View {
         welcomeTitle(large: true)
           .frame(maxWidth: .infinity)
           .onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .global).maxY
+            $0.frame(in: .named(ReadingSpace.content)).maxY
           } action: {
             stillTitleBottom = $0
           }
@@ -277,7 +284,8 @@ struct WelcomePage: View {
               {
                 Color.clear
                   .frame(
-                    height: item == .morning ? firstStillHeight(maximum: stillHeight) : stillHeight
+                    height: item == .morning
+                      ? firstStillHeight(maximum: stillHeight, topInset: topInset) : stillHeight
                   )
                   .overlay {
                     welcomeStill(image, item: item).frame(width: width)
@@ -297,6 +305,7 @@ struct WelcomePage: View {
         .accessibilityLabel(Text(.welcomeSampleSpoken))
         .accessibilityAddTraits(.isImage)
       }
+      .coordinateSpace(.named(ReadingSpace.content))
     } nearby: {
       if usesLargeType && model.signingIn {
         SignInControls(model: model, welcome: true)
@@ -338,10 +347,15 @@ struct WelcomePage: View {
     }
   }
 
-  private func firstStillHeight(maximum: CGFloat) -> CGFloat {
-    guard let stillTitleBottom, let stillRecordHeight, let stillButtonsTop else { return maximum }
+  private nonisolated enum ReadingSpace: Hashable { case content }
+
+  private func firstStillHeight(maximum: CGFloat, topInset: CGFloat) -> CGFloat {
+    guard let stillPageTop, let stillTitleBottom, let stillRecordHeight, let stillButtonsTop else {
+      return maximum
+    }
+    let titleBottom = stillPageTop + topInset + stillTitleBottom
     let room =
-      stillButtonsTop - stillTitleBottom - stillRecordHeight - 30 - 18 - Tokens.Space.space4
+      stillButtonsTop - titleBottom - stillRecordHeight - 30 - 18 - Tokens.Space.space4
     return max(120, min(maximum, room))
   }
 
