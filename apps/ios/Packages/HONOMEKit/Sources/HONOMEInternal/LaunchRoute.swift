@@ -15,6 +15,7 @@ public struct LaunchRoute: Equatable, Sendable {
     /// The development screen over the first page of 日々: `/developer`. Not a pattern of a
     /// stage; it lets an agent open the screen on the simulator without the icon's quick action.
     case developer
+    case account(AccountPattern)
   }
 
   /// What is wrong with a route.
@@ -43,6 +44,8 @@ public struct LaunchRoute: Equatable, Sendable {
   public var screen: Screen
   /// Whether the paper shows its grain (`grain=0` turns it off).
   public var showsGrain: Bool
+  public var seconds: Double?
+  public var noFilm = false
 
   /// Makes a route.
   /// - Parameters:
@@ -74,7 +77,9 @@ public struct LaunchRoute: Equatable, Sendable {
   public static func parse(_ text: String) throws(ParseError) -> LaunchRoute {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
-    guard let screen = screens[path] else { throw .unknownPath(text) }
+    guard let screen = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account) else {
+      throw .unknownPath(text)
+    }
     var route = LaunchRoute(screen: screen)
     let query = parts.count > 1 ? parts[1] : ""
     for pair in query.split(separator: "&") {
@@ -82,11 +87,17 @@ public struct LaunchRoute: Equatable, Sendable {
       let key = String(entry[0])
       let value = entry.count > 1 ? String(entry[1]) : ""
       if keysReadPast.contains(key) { continue }
-      guard key == "grain" else { throw .unknownKey(key) }
-      switch value {
-      case "0": route.showsGrain = false
-      case "1": route.showsGrain = true
-      default: throw .badValue(key: key, value: value)
+      switch (key, value) {
+      case ("grain", "0"): route.showsGrain = false
+      case ("grain", "1"): route.showsGrain = true
+      case ("nofilm", "0"): route.noFilm = false
+      case ("nofilm", "1"): route.noFilm = true
+      case ("t", _):
+        guard let milliseconds = Double(value), milliseconds.isFinite, milliseconds >= 0
+        else { throw .badValue(key: key, value: value) }
+        route.seconds = milliseconds / 1000
+      case ("grain", _), ("nofilm", _): throw .badValue(key: key, value: value)
+      default: throw .unknownKey(key)
       }
     }
     return route
@@ -117,8 +128,33 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
+    case .account: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)
     }
   }
+}
+
+/// The poses of the stage 1 account flow. They never use the live account.
+public enum AccountPattern: String, CaseIterable, Sendable {
+  case welcome = "/welcome"
+  case terms = "/welcome/terms"
+  case privacy = "/welcome/privacy"
+  case signingIn = "/welcome/signing-in"
+  case signedOut = "/welcome/signed-out"
+  case cancelled = "/welcome/cancelled"
+  case failed = "/welcome/failed"
+  case offline = "/welcome/offline"
+  case lostConnection = "/welcome/lost-connection"
+  case serverDown = "/welcome/server-down"
+  case signedIn = "/signed-in"
+  case settings = "/settings"
+  case account = "/settings/account"
+  case signOut = "/settings/account/sign-out"
+  case longEmail = "/settings/account/long-email"
+  case expired = "/expired"
+  case expiredOffline = "/expired/offline"
+  case otherAccount = "/expired/other-account"
+  case update = "/update"
+  case directUpdate = "/update/direct"
 }

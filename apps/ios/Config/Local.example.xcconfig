@@ -20,3 +20,5 @@ HONOME_BUNDLE_ID_PREFIX = dev.honome.personal
 // HONOME_GOOGLE_REDIRECT_SCHEME_PRODUCTION = com.googleusercontent.apps.api
 // HONOME_DISTRIBUTION = direct
 // HONOME_UI_TESTING = NO
+// Development only. Leave blank unless using the development server controls.
+// HONOME_DEV_ADMIN_TOKEN =

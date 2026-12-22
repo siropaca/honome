@@ -7,13 +7,31 @@ import SwiftUI
 /// Duo, gives them their glass, and sizes them. The chosen tab takes the paper's gold.
 struct MainTabs: View {
   @Bindable var model: ShellModel
+  var account: AppModel?
+  @Binding var settingsPath: [SettingsDestination]
+
+  init(
+    model: ShellModel, account: AppModel? = nil,
+    settingsPath: Binding<[SettingsDestination]> = .constant([])
+  ) {
+    self.model = model
+    self.account = account
+    self._settingsPath = settingsPath
+  }
 
   var body: some View {
     TabView(selection: $model.selectedTab) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
           NavigationStack(path: model.path(of: tab)) {
-            TabHomePage(tab: tab)
+            if tab == .days, let account, !settingsPath.isEmpty {
+              AccountSettings(model: account, path: $settingsPath)
+            } else {
+              TabHomePage(
+                tab: tab,
+                openSettings: tab == .days && account != nil
+                  ? { settingsPath = [.settings] } : nil)
+            }
           }
         } label: {
           TabLabel(tab: tab)
@@ -22,7 +40,7 @@ struct MainTabs: View {
     }
     .tint(.gold)
     .tabViewBottomAccessory {
-      NowStrip()
+      NowStrip(email: account?.noticeEmail, created: account?.signInCreated ?? false)
     }
   }
 }

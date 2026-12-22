@@ -13,4 +13,6 @@ HONOME_OTHER_APP_ICON = AppIconDevelopment.icon
 HONOME_DESTINATION_CONDITIONS =
 // The development build's own words (packages/copy developmentCopy) stay out of the app of every
 // day; the code that shows them is behind INTERNAL.
-HONOME_DEVELOPMENT_ONLY_FILES = Development.xcstrings
+HONOME_DEVELOPMENT_ONLY_FILES = Development.xcstrings DeveloperAccount.xcstrings
+
+HONOME_INCLUDED_DEV_ADMIN_TOKEN =

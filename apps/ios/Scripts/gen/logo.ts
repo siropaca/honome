@@ -52,6 +52,28 @@ export function writeWordmark(catalog: string): void {
   )
 }
 
+/** Writes the shared plate and chopsticks for the vertical welcome lockup. */
+export function writeLogoSymbol(catalog: string): void {
+  const folder = join(catalog, 'logoSymbol.imageset')
+  const shapes = [...logoPlatePieces(logoSymbol), ...logoSymbol.sticks]
+    .map((d) => `<path d="${d}"/>`)
+    .join('\n')
+  writeOut(
+    join(folder, 'logoSymbol.svg'),
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">\n${shapes}\n</svg>\n`,
+  )
+  writeOut(
+    join(folder, 'Contents.json'),
+    contentsJson({
+      images: [{ filename: 'logoSymbol.svg', idiom: 'universal' }],
+      properties: {
+        'preserves-vector-representation': true,
+        'template-rendering-intent': 'template',
+      },
+    }),
+  )
+}
+
 /** The asset name of the lockup. Info.plist's UILaunchScreen names it; Swift calls it `.logoLockup`. */
 export const lockupAsset = 'logoLockup'
 

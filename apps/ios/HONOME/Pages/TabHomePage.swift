@@ -13,6 +13,7 @@ import SwiftUI
 /// row (docs/tech/ios.md "大きな題").
 struct TabHomePage: View {
   let tab: TabKey
+  var openSettings: (() -> Void)?
   /// Where the page's left edge is on the screen: 0 on a phone, and on the iPhone Duo wherever
   /// the OS puts the page beside its band.
   @State private var pageLeft: CGFloat = 0
@@ -41,6 +42,15 @@ struct TabHomePage: View {
         LogoMark(pageLeft: pageLeft)
       }
       .sharedBackgroundVisibility(.hidden)
+      if let openSettings {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(action: openSettings) {
+            Image(systemName: "gearshape")
+          }
+          .accessibilityLabel(Text(.settingsOpen))
+          .accessibilityIdentifier("settings.open")
+        }
+      }
     }
   }
 }

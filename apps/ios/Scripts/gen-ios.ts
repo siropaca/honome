@@ -48,6 +48,7 @@ import {
   iconFillProblem,
   writeIconLayers,
   writeLockup,
+  writeLogoSymbol,
   writeWordmark,
 } from './gen/logo.ts'
 import {
@@ -82,6 +83,7 @@ function writePlain(out: Outputs): void {
   writeColors(assets)
   writeWordmark(assets)
   writeLockup(assets)
+  writeLogoSymbol(assets)
   writeGrain(assets)
   writeStrings(out.appGenerated)
   writeAppNames(out.configGenerated)

@@ -21,17 +21,17 @@ extension View {
   /// Writes the mark of the pattern shown after the window's first frame.
   struct PatternMarker: ViewModifier {
     func body(content: Content) -> some View {
-      content.onAppear {
+      content.task {
         guard let path = LaunchOptions.routePath else { return }
-        // The window appears as its first frame is laid out; the next turn of the main queue
-        // comes once that frame has been handed to the system. The tool then waits for the
-        // screen to stop changing.
-        DispatchQueue.main.async {
-          do {
-            try PatternMark.write(path: path, in: AppFiles.folder)
-          } catch {
-            Logger.diagnostics.error("could not write the mark of the pattern shown: \(error)")
-          }
+        // Give the first layout and any native presentation a turn before handing off to the
+        // screenshot tool. It also verifies several stable frames after the mark.
+        do {
+          try await Task.sleep(for: .milliseconds(250))
+          try PatternMark.write(path: path, in: AppFiles.folder)
+        } catch is CancellationError {
+          return
+        } catch {
+          Logger.diagnostics.error("could not write the mark of the pattern shown: \(error)")
         }
       }
     }

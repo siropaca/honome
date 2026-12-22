@@ -8,6 +8,8 @@ import SwiftUI
 /// VoiceOver passes the words over and reads the ＋ with its hint, which says the same: the ＋ of
 /// the words and 記録する of the button would be heard as two things.
 struct NowStrip: View {
+  var email: String?
+  var created = false
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
   private static let leading: CGFloat = 1.3
@@ -20,7 +22,8 @@ struct NowStrip: View {
   var body: some View {
     GeometryReader { strip in
       HStack(spacing: Self.gap) {
-        Text(.stripEmpty)
+        (email.map { Text(verbatim: signInText(email: noticeEmail($0), created: created)) }
+          ?? Text(.stripEmpty))
           .textStyle(
             Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
             leading: Self.leading

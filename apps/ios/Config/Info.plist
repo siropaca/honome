@@ -16,6 +16,8 @@
 	<string>$(HONOME_DISTRIBUTION)</string>
 	<key>HONOMEUITesting</key>
 	<string>$(HONOME_UI_TESTING)</string>
+	<key>HONOMEDevAdminToken</key>
+	<string>$(HONOME_INCLUDED_DEV_ADMIN_TOKEN)</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

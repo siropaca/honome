@@ -9,6 +9,9 @@ import UIKit
 final class AccountServices {
   private static let reachabilityQueueLabel = "honome.account.reachability"
   let manager: SessionManager
+  #if INTERNAL
+    let developer: DeveloperAccount?
+  #endif
   private let monitor = NWPathMonitor()
   private let browser: GoogleWebSignIn?
   private var connected: Bool?
@@ -24,14 +27,31 @@ final class AccountServices {
     }
     let build = setting("CFBundleVersion").flatMap(Int.init) ?? 1
     let channel = setting("HONOMEDistribution").flatMap(Distribution.init(rawValue:)) ?? .direct
-    let testing =
-      setting("HONOMEUITesting").map { !["NO", "0", "FALSE"].contains($0.uppercased()) } ?? false
-    let api =
-      testing
-      ? nil
-      : setting("HONOMEAPIBaseURL").flatMap(URL.init(string:)).flatMap {
-        HTTPClient(base: $0, build: build, channel: channel)
+    #if targetEnvironment(simulator)
+      let testing = UITestAccount.active
+    #else
+      let testing = false
+    #endif
+    let base = setting("HONOMEAPIBaseURL").flatMap(URL.init(string:))
+    var api: (any AccountAPI)? = base.flatMap {
+      HTTPClient(base: $0, build: build, channel: channel)
+    }
+    var files: any AccountDatabaseFiles = SQLiteAccountFiles(folder: AppFiles.folder)
+    var secure: any SecureStore = KeychainSecureStore()
+    var fakeGoogle: (any GoogleSignIn)?
+    #if targetEnvironment(simulator)
+      if testing {
+        let memoryFiles = InMemoryAccountFiles()
+        let memoryKeys = InMemorySecureStore()
+        do {
+          try UITestAccount.initial.seed(files: memoryFiles, secure: memoryKeys, build: build)
+        } catch { preconditionFailure("Cannot seed UI test account") }
+        files = memoryFiles
+        secure = memoryKeys
+        api = UITestAccount.client(build: build, channel: channel)
+        fakeGoogle = UITestGoogle()
       }
+    #endif
     if !testing, let client = setting("HONOMEGoogleClientID"),
       let scheme = setting("HONOMEGoogleRedirectScheme"),
       let authorization = GoogleAuthorization(clientId: client, redirectScheme: scheme)
@@ -40,17 +60,29 @@ final class AccountServices {
     } else {
       browser = nil
     }
+    #if INTERNAL
+      if testing {
+        developer = nil
+      } else {
+        let controls = DeveloperAccount(
+          base: base, build: build, channel: channel, adminToken: setting("HONOMEDevAdminToken"),
+          keys: secure, files: files)
+        developer = controls
+        if let live = api { api = DeveloperAPI(live: live, developer: controls) }
+        secure = DeveloperSecureStore(live: secure, developer: controls)
+      }
+    #endif
     manager = SessionManager(
-      files: testing ? InMemoryAccountFiles() : SQLiteAccountFiles(folder: AppFiles.folder),
-      secure: testing ? InMemorySecureStore() : KeychainSecureStore(),
-      api: api, google: browser, build: build, channel: channel)
+      files: files, secure: secure, api: api, google: fakeGoogle ?? browser, build: build,
+      channel: channel)
+    if testing { return }
     monitor.pathUpdateHandler = { [weak self] path in
       let reachable = path.status == .satisfied
       Task { @MainActor [weak self] in
         guard let self else { return }
         let previouslyConnected = self.connected
         self.connected = reachable
-        await self.manager.updateConnectivity(reachable)
+        await self.manager.updateConnectivity(self.effectiveConnectivity ?? reachable)
         if reachable, previouslyConnected == false { await self.flush() }
       }
     }
@@ -74,6 +106,7 @@ final class AccountServices {
       try await manager.launch(
         protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
     } catch { return }
+    guard effectiveConnectivity != false else { return }
     async let status: Void = manager.checkStatus()
     async let account: Void = manager.checkAccount()
     async let sending: Void = flush()
@@ -85,7 +118,7 @@ final class AccountServices {
     openingSignIn = true
     defer { openingSignIn = false }
     browser?.presentingWindow = window
-    await manager.signIn(connected: connected, selection: selection, retrying: retrying)
+    await manager.signIn(connected: effectiveConnectivity, selection: selection, retrying: retrying)
     await flush()
   }
 
@@ -95,13 +128,31 @@ final class AccountServices {
   }
 
   func reportSaved() async {
-    guard connected != false else { return }
+    #if targetEnvironment(simulator)
+      guard !UITestAccount.active else { return }
+    #endif
+    guard effectiveConnectivity != false else { return }
     await manager.sendCrashReports(from: AppFiles.diagnostics, reader: MetricKitCrashReader())
   }
 
   private func flush() async {
-    async let revocations: Void = manager.flushRevocations(connected: connected)
+    async let revocations: Void = manager.flushRevocations(connected: effectiveConnectivity)
     async let reports: Void = reportSaved()
     _ = await (revocations, reports)
   }
+  private var effectiveConnectivity: Bool? {
+    #if INTERNAL
+      if developer?.offline == true { return false }
+    #endif
+    return connected
+  }
+
+  #if INTERNAL
+    func setDeveloperOffline(_ offline: Bool) async {
+      developer?.setOffline(offline)
+      await manager.updateConnectivity(effectiveConnectivity ?? true)
+      if !offline { await activate() }
+    }
+  #endif
+
 }

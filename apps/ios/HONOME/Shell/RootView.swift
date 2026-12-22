@@ -9,14 +9,20 @@ struct RootView: View {
   /// shows it, leaves the stored place alone, and does not move.
   let start: WindowStart
   @State private var model: ShellModel
-  @SceneStorage("shell") private var stored: Data?
+  @SceneStorage private var stored: Data?
+  @SceneStorage private var storedSettings: Data?
+  @State private var settingsPath: [SettingsDestination]
+  let account: AppModel?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   /// Makes a window.
   /// - Parameter start: How the window starts.
-  init(start: WindowStart) {
+  init(start: WindowStart, account: AppModel? = nil, generation: Int = 0) {
     self.start = start
+    self.account = account
+    _stored = SceneStorage("shell.\(generation)")
+    _storedSettings = SceneStorage("settings.\(generation)")
+    _settingsPath = State(initialValue: account?.settingsPath ?? [])
     _model = State(initialValue: ShellModel(selectedTab: start.tab))
   }
 
@@ -25,7 +31,7 @@ struct RootView: View {
       if start.screen == .launchScreen {
         LaunchScreen()
       } else {
-        MainTabs(model: model)
+        MainTabs(model: model, account: account, settingsPath: $settingsPath)
       }
     }
     .environment(\.showsPaperGrain, start.showsGrain)
@@ -35,23 +41,25 @@ struct RootView: View {
     .onAppear(perform: restore)
     .onChange(of: model.selectedTab) { save() }
     .onChange(of: model.paths) { save() }
-    // Read once the window is first laid out too: a phone held on its side as the app opens has
-    // no size class to change from, and would otherwise open on its side.
+    .onChange(of: settingsPath) {
+      if !start.isPattern { storedSettings = try? JSONEncoder().encode(settingsPath) }
+    }
     .onChange(of: horizontalSizeClass, initial: true) { old, new in
-      Orientation.update()
       if old == .compact && new == .regular {
         DuoUnfoldLayout.refreshTabs()
       }
     }
-    .onChange(of: verticalSizeClass, initial: true) { Orientation.update() }
-    .developerScreen(shownAtLaunch: start.showsDeveloperScreen)
-    .marksPatternShown()
   }
 
   /// Takes back the place the window was in, unless it starts on a pattern.
   private func restore() {
-    guard !start.isPattern, let stored else { return }
-    model.restore(from: stored)
+    guard !start.isPattern else { return }
+    if let stored { model.restore(from: stored) }
+    if let storedSettings,
+      let path = try? JSONDecoder().decode([SettingsDestination].self, from: storedSettings)
+    {
+      settingsPath = path
+    }
   }
 
   /// Writes the place to the scene's storage, unless the window started on a pattern.

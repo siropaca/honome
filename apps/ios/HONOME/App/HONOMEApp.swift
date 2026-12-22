@@ -7,12 +7,12 @@ struct HONOMEApp: App {
   /// Takes MetricKit's reports from the first moment of the app, so that a build that ends
   /// before its first screen still hands over the report on the next opening.
   @Environment(\.scenePhase) private var scenePhase
-  private let account: AccountServices?
+  @State private var model: AppModel
   private let diagnostics: DiagnosticReceiver
 
   init() {
     let account = LaunchOptions.start.isPattern ? nil : AccountServices()
-    self.account = account
+    _model = State(initialValue: AppModel(services: account, route: LaunchOptions.route))
     diagnostics = DiagnosticReceiver(store: AppFiles.diagnostics) { [weak account] in
       await account?.reportSaved()
     }
@@ -25,9 +25,10 @@ struct HONOMEApp: App {
 
   var body: some Scene {
     WindowGroup {
-      RootView(start: LaunchOptions.start)
+      AccountRootView(model: model, start: LaunchOptions.start)
+        .task { await model.observe() }
         .task(id: scenePhase) {
-          if scenePhase == .active { await account?.activate() }
+          if scenePhase == .active { await model.activate() }
         }
     }
   }

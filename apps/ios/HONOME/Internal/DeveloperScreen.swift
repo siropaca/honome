@@ -5,9 +5,9 @@ extension View {
   /// such screen.
   /// - Parameter shownAtLaunch: Whether to show it at once (`-route /developer`).
   /// - Returns: The view.
-  func developerScreen(shownAtLaunch: Bool) -> some View {
+  func developerScreen(shownAtLaunch: Bool, model: AppModel) -> some View {
     #if INTERNAL
-      modifier(DeveloperScreenPresenter(shownAtLaunch: shownAtLaunch))
+      modifier(DeveloperScreenPresenter(shownAtLaunch: shownAtLaunch, model: model))
     #else
       self
     #endif
@@ -21,13 +21,14 @@ extension View {
   /// Shows the development screen when it is asked for.
   struct DeveloperScreenPresenter: ViewModifier {
     let shownAtLaunch: Bool
+    let model: AppModel
     /// The app's one request, owned by the app and only watched here.
     @Bindable private var request = DeveloperScreenRequest.shared
 
     func body(content: Content) -> some View {
       content
         .sheet(isPresented: $request.isShown) {
-          DeveloperScreen()
+          DeveloperScreen(model: model)
         }
         .onAppear {
           if shownAtLaunch { request.isShown = true }
@@ -40,6 +41,7 @@ extension View {
   /// (docs/tech/ios.md "落ちたときの報告").
   struct DeveloperScreen: View {
     @Environment(\.dismiss) private var dismiss
+    var model: AppModel?
     @State private var crashAsked = false
     private let build = BuildRecorder.current
 
@@ -73,6 +75,9 @@ extension View {
             } label: {
               Text(.Development.reports)
             }
+          }
+          if let model, let service = model.developerServices, let developer = service.developer {
+            DeveloperAccountSection(model: model, service: service, developer: developer)
           }
           Section {
             Button(role: .destructive) {

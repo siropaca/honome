@@ -1,0 +1,115 @@
+import HONOMEAPI
+import HONOMEShell
+import SwiftUI
+
+struct AccountRootView: View {
+  let model: AppModel
+  let start: WindowStart
+  @State private var presentationWindow = AccountWindow()
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+  var body: some View {
+    ZStack {
+      content
+        .accessibilityHidden(isUpdating)
+        .allowsHitTesting(!isUpdating)
+      if case .update(let channel, let url) = model.phase {
+        #if INTERNAL
+          UpdatePage(
+            channel: model.testingChannel ?? channel, updateURL: url, version: model.version)
+        #else
+          UpdatePage(channel: channel, updateURL: url, version: model.version)
+        #endif
+      }
+    }
+    .background {
+      AccountWindowReader { presentationWindow.window = $0 }
+    }
+    .environment(\.accountWindow, presentationWindow)
+    .environment(\.showsPaperGrain, start.showsGrain)
+    .transaction { if start.isPattern { $0.disablesAnimations = true } }
+    .onChange(of: horizontalSizeClass, initial: true) { _, _ in Orientation.update() }
+    .onChange(of: verticalSizeClass, initial: true) { _, _ in Orientation.update() }
+    .developerScreen(shownAtLaunch: start.showsDeveloperScreen, model: model)
+    .marksPatternShown()
+    .overlay(alignment: .bottomLeading) {
+      #if targetEnvironment(simulator)
+        if UITestAccount.active { UITestNetworkIndicator() }
+      #endif
+    }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if start.screen == .launchScreen {
+      LaunchScreen()
+    } else {
+      switch model.underlying {
+      case .launching, .update: LaunchScreen()
+      case .welcome:
+        if let welcome = model.welcome {
+          WelcomePage(model: model, welcome: welcome)
+        }
+      case .tabs:
+        RootView(start: start, account: model, generation: model.generation)
+          .id(model.generation)
+      case .expired: ExpiredPage(model: model)
+      }
+    }
+  }
+
+  private var isUpdating: Bool {
+    if case .update = model.phase { true } else { false }
+  }
+}
+
+@MainActor
+final class AccountWindow {
+  weak var window: UIWindow?
+}
+
+extension EnvironmentValues {
+  @Entry var accountWindow: AccountWindow?
+}
+
+/// Supplies the window of the view initiating authentication, even in another scene.
+private struct AccountWindowReader: UIViewRepresentable {
+  let changed: (UIWindow?) -> Void
+
+  final class Reader: UIView {
+    var changed: ((UIWindow?) -> Void)?
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        changed?(window)
+      }
+    }
+  }
+
+  func makeUIView(context: Context) -> Reader {
+    let reader = Reader()
+    reader.isUserInteractionEnabled = false
+    reader.changed = changed
+    return reader
+  }
+
+  func updateUIView(_ view: Reader, context: Context) { view.changed = changed }
+}
+
+#if targetEnvironment(simulator)
+  private struct UITestNetworkIndicator: View {
+    var body: some View {
+      TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+        Color.clear
+          .frame(width: 1, height: 1)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: "\(UITestHTTPProtocol.blocked)"))
+          .accessibilityValue(Text(verbatim: "\(UITestHTTPProtocol.served)"))
+          .accessibilityIdentifier("tests.network")
+          .allowsHitTesting(false)
+      }
+    }
+  }
+#endif

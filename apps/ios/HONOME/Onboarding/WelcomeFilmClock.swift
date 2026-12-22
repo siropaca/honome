@@ -1,0 +1,36 @@
+import HONOMEDesign
+import Observation
+import QuartzCore
+
+@MainActor @Observable
+final class WelcomeFilmClock {
+  typealias StopReason = WelcomePlayback.Reason
+
+  private var playback: WelcomePlayback
+  var filmAvailable = true {
+    didSet { if !filmAvailable { stop(.noFilm) } }
+  }
+
+  init(initiallyStopped: Set<StopReason> = []) {
+    playback = WelcomePlayback(initiallyStopped: initiallyStopped)
+  }
+
+  private init(pinned time: Double) {
+    playback = WelcomePlayback(pinned: time)
+  }
+
+  static func pinned(at time: Double) -> WelcomeFilmClock { .init(pinned: time) }
+  var frame: WelcomeFrame { playback.frame }
+  var time: Double { playback.time }
+  var stopReasons: Set<StopReason> { playback.reasons }
+  var isPlaying: Bool { playback.isPlaying }
+  var isPinned: Bool { playback.fixed }
+  var canPlayByHand: Bool { playback.canPlayByHand }
+
+  func stop(_ reason: StopReason) { playback.stop(reason) }
+  func resume(_ reason: StopReason) { playback.resume(reason) }
+  func playByHand() { playback.playByHand() }
+  func tick(at timestamp: CFTimeInterval) {
+    if playback.needsTicks { playback.tick(at: timestamp) }
+  }
+}
