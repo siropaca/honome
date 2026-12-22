@@ -1,0 +1,172 @@
+import Foundation
+import HONOMEAPI
+import HONOMEAccount
+import HONOMEStore
+import Synchronization
+import Testing
+
+@Suite("Session generations", .timeLimit(.minutes(1)))
+struct SessionConcurrencyTests {
+  @Test(arguments: [false, true])
+  func lateMeAfterSwitch(success: Bool) async throws {
+    let gate = ReplyGate<MeResponse>()
+    var api = StubAPI()
+    api.onMe = { _ in try await gate.request() }
+    api.onSignIn = { _ in signInResponse(account: testAccountB, session: testSessionB) }
+    let (app, secure) = try await liveManager(api: api)
+    let pending = Task { await app.checkAccount() }
+    await gate.waitForRequest()
+    try await app.signOut()
+    await app.signIn(connected: true)
+    let before = await app.state
+    let keys = secure.session()
+    let revoke = secure.revocations()
+    await gate.reply(
+      success
+        ? .success(
+          .init(
+            account: .init(id: testAccountA, email: "late@example.com"),
+            session: .init(id: testSessionA),
+            features: .init(premium: true))) : .failure(apiFailure(401, code: .accessTokenInvalid)))
+    await pending.value
+    #expect(before.account?.ticket.accountId == testAccountB.uuidString.lowercased())
+    #expect(await app.state == before)
+    #expect(secure.session() == keys)
+    #expect(secure.revocations() == revoke)
+  }
+
+  @Test(arguments: [false, true])
+  func lateRefreshAfterSwitch(success: Bool) async throws {
+    let gate = ReplyGate<AuthRefreshResponse>()
+    var api = StubAPI()
+    api.onRefresh = { _ in try await gate.request() }
+    api.onMe = { _ in throw apiFailure(401, code: .accessTokenInvalid) }
+    api.onSignIn = { _ in signInResponse(account: testAccountB, session: testSessionB) }
+    let (app, secure) = try await liveManager(api: api)
+    let pending = Task { await app.checkAccount() }
+    await gate.waitForRequest()
+    try await app.signOut()
+    await app.signIn(connected: true)
+    let before = await app.state
+    let keys = secure.session()
+    let response = AuthRefreshResponse(
+      id: testSessionA, accessToken: "late-access",
+      accessTokenExpiresAt: testNow.addingTimeInterval(600), refreshToken: "late-refresh")
+    await gate.reply(
+      success ? .success(response) : .failure(apiFailure(401, code: .sessionRevoked)))
+    await pending.value
+    #expect(before.account?.ticket.accountId == testAccountB.uuidString.lowercased())
+    #expect(await app.state == before)
+    #expect(secure.session() == keys)
+    #expect(
+      secure.revocations()[testSessionA.uuidString.lowercased()]
+        == (success ? "late-refresh" : "refresh-example"))
+  }
+
+  @Test(arguments: [false, true])
+  func lateSignInAfterSwitch(success: Bool) async throws {
+    let gate = ReplyGate<AuthGoogleResponse>()
+    let sent = Mutex(0)
+    var api = StubAPI()
+    api.onSignIn = { _ in
+      let count = sent.withLock { value in
+        value += 1
+        return value
+      }
+      if count == 1 { return try await gate.request() }
+      return signInResponse(account: testAccountB, session: testSessionB)
+    }
+    let secure = InMemorySecureStore()
+    let app = manager(files: InMemoryAccountFiles(), secure: secure, api: api)
+    try await app.launch()
+    let pending = Task { await app.signIn(connected: true) }
+    await gate.waitForRequest()
+    try await app.signOut()
+    await app.signIn(connected: true)
+    let before = await app.state
+    let keys = secure.session()
+    await gate.reply(
+      success ? .success(signInResponse()) : .failure(apiFailure(503, code: .unavailable)))
+    await pending.value
+    #expect(before.account?.ticket.accountId == testAccountB.uuidString.lowercased())
+    #expect(await app.state == before)
+    #expect(secure.session() == keys)
+    #expect(secure.revocations().count == (success ? 1 : 0))
+  }
+
+  @Test func concurrent401sShareOneRefresh() async throws {
+    let gate = ReplyGate<AuthRefreshResponse>()
+    let count = Mutex(0)
+    var api = StubAPI()
+    api.onRefresh = { _ in
+      let index = count.withLock { value in
+        value += 1
+        return value
+      }
+      guard index == 1 else { throw AccountOperationError.invalidResponse }
+      return try await gate.request()
+    }
+    let (app, secure) = try await liveManager(api: api)
+    let ticket = try #require(await app.sessionTicket)
+    let send: @Sendable (String) async throws -> String = { token in
+      if token == "access-example" { throw apiFailure(401, code: .accessTokenInvalid) }
+      return token
+    }
+    async let first = app.authorized(ticket: ticket, request: send)
+    async let second = app.authorized(ticket: ticket, request: send)
+    await gate.waitForRequest()
+    await gate.reply(
+      .success(
+        .init(
+          id: testSessionA, accessToken: "new-access",
+          accessTokenExpiresAt: testNow.addingTimeInterval(600), refreshToken: "new-refresh")))
+    let results = try await [first, second]
+    #expect(results == ["new-access", "new-access"])
+    #expect(count.withLock { $0 } == 1)
+    #expect(secure.session()?.refreshToken == "new-refresh")
+  }
+
+  @Test func revokedRefreshKeepsRememberedAccount() async throws {
+    var api = StubAPI()
+    api.onMe = { _ in throw apiFailure(401, code: .accessTokenInvalid) }
+    api.onRefresh = { _ in throw apiFailure(401, code: .sessionRevoked) }
+    let (app, secure) = try await liveManager(api: api)
+    await app.checkAccount()
+    #expect(await app.state.account == savedSession().account)
+    #expect(await app.state.phase == .expired(nil, chosenEmail: nil))
+    #expect(secure.session() == nil)
+  }
+
+  @Test func retryAfterLostResponseKeepsAttemptAndAgreement() async throws {
+    let requests = Mutex<[AuthGoogleRequest]>([])
+    let attempts = Mutex(0)
+    var api = StubAPI()
+    api.onAttempt = { request in
+      attempts.withLock { $0 += 1 }
+      guard case .welcome(let welcome) = request else {
+        throw AccountOperationError.invalidResponse
+      }
+      #expect(welcome.consent.agreedAt == testNow)
+      #expect(welcome.consent.bundle == WelcomeConsent.bundle)
+      return .init(nonce: "example-nonce", expiresAt: testNow.addingTimeInterval(900))
+    }
+    api.onSignIn = { request in
+      let count = requests.withLock { values in
+        values.append(request)
+        return values.count
+      }
+      if count == 1 { throw URLError(.networkConnectionLost) }
+      return signInResponse()
+    }
+    let app = manager(files: InMemoryAccountFiles(), secure: InMemorySecureStore(), api: api)
+    try await app.launch()
+    await app.signIn(connected: true)
+    #expect(await app.state.phase == .welcome(.signIn(.lostConnection)))
+    await app.signIn(connected: true, retrying: true)
+    let submitted = requests.withLock { $0 }
+    #expect(submitted.count == 2)
+    #expect(submitted.first == submitted.last)
+    #expect(attempts.withLock { $0 } == 1)
+    #expect(await app.state.account != nil)
+  }
+}

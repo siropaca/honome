@@ -21,16 +21,36 @@ let package = Package(
   name: "HONOMEKit",
   platforms: [.iOS("27.0"), .macOS("15.0")],
   products: [
+    .library(name: "HONOMEStore", targets: ["HONOMEStore"]),
     .library(name: "HONOMEAPI", targets: ["HONOMEAPI"]),
+    .library(name: "HONOMEAccount", targets: ["HONOMEAccount"]),
     .library(name: "HONOMEDesign", targets: ["HONOMEDesign"]),
     .library(name: "HONOMEDomain", targets: ["HONOMEDomain"]),
     .library(name: "HONOMEShell", targets: ["HONOMEShell"]),
     .library(name: "HONOMEDiagnostics", targets: ["HONOMEDiagnostics"]),
     .library(name: "HONOMEInternal", targets: ["HONOMEInternal"]),
   ],
+  dependencies: [
+    .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")
+  ],
   targets: [
     .target(name: "HONOMEAPI"),
+    .target(
+      name: "HONOMEStore",
+      dependencies: ["HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")],
+      resources: [.copy("Migrations")]),
+    .target(
+      name: "HONOMEAccount",
+      dependencies: ["HONOMEAPI", "HONOMEDomain", "HONOMEStore", "HONOMEDiagnostics"]),
     .testTarget(name: "HONOMEAPITests", dependencies: ["HONOMEAPI"]),
+    .testTarget(
+      name: "HONOMEStoreTests",
+      dependencies: ["HONOMEStore", "HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")]),
+    .testTarget(
+      name: "HONOMEAccountTests",
+      dependencies: [
+        "HONOMEAccount", "HONOMEStore", "HONOMEAPI", "HONOMEDomain", "HONOMEDiagnostics",
+      ]),
     .target(name: "HONOMEDesign", resources: [.copy("Generated/Fonts")]),
     .target(name: "HONOMEDomain"),
     .target(name: "HONOMEShell"),
