@@ -155,7 +155,13 @@ struct WelcomePage: View {
       }
 
       if large {
-        readingPage(height: height, width: right)
+        if book, let image = WelcomeFilmAssets.still(Sample.morning.rawValue) {
+          welcomeStill(image, item: .morning)
+            .frame(width: left)
+            .ignoresSafeArea(edges: [.top, .bottom])
+            .accessibilityHidden(true)
+        }
+        readingPage(height: height, width: right, firstStillOnPage: !book)
           .frame(width: right)
           .offset(x: rightStart)
       } else {
@@ -245,66 +251,53 @@ struct WelcomePage: View {
     }
   }
 
-  private func readingPage(height: CGFloat, width: CGFloat) -> some View {
+  private func readingPage(
+    height: CGFloat, width: CGFloat, firstStillOnPage: Bool
+  ) -> some View {
     let short = height <= 700
     let stillHeight: CGFloat = short ? 200 : 300
     return FootedPage(
       column: Tokens.Layout.controlMaxWidth, paddedTop: short ? Tokens.Space.space4 : 22
     ) {
-      if let notice = model.notice, showsToast {
-        AccountToast(notice: notice, close: model.dismissNotice)
-      }
-      welcomeTitle(large: true)
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) {
-          $0.frame(in: .global).maxY
-        } action: {
-          stillTitleBottom = $0
+      VStack(alignment: .leading, spacing: 30) {
+        if let notice = model.notice, showsToast {
+          AccountToast(notice: notice, close: model.dismissNotice)
         }
-        .padding(.bottom, 30 - Tokens.Space.space4)
-      VStack(alignment: .leading, spacing: 36) {
-        ForEach(Sample.allCases, id: \.self) { item in
-          VStack(alignment: .leading, spacing: 18) {
-            if let image = WelcomeFilmAssets.still(item.rawValue) {
-              GeometryReader { geometry in
-                let size = geometry.size
-                let rect = WelcomeFilmLayout.coverRect(for: item.rawValue, in: size)
-                Image(uiImage: image)
-                  .resizable()
-                  .frame(width: rect.width, height: rect.height)
-                  .position(x: rect.midX, y: rect.midY)
-                  .clipped()
-                  .overlay(alignment: .bottom) {
-                    LinearGradient(
-                      stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: Color(.welcomeFilmGround).opacity(0.55), location: 0.55),
-                        .init(color: Color(.welcomeFilmGround), location: 1),
-                      ],
-                      startPoint: .top, endPoint: .bottom
-                    )
-                    .frame(height: size.height * 0.3)
+        welcomeTitle(large: true)
+          .frame(maxWidth: .infinity)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).maxY
+          } action: {
+            stillTitleBottom = $0
+          }
+        VStack(alignment: .leading, spacing: 36) {
+          ForEach(Sample.allCases, id: \.self) { item in
+            VStack(alignment: .leading, spacing: 18) {
+              if item != .morning || firstStillOnPage,
+                let image = WelcomeFilmAssets.still(item.rawValue)
+              {
+                Color.clear
+                  .frame(
+                    height: item == .morning ? firstStillHeight(maximum: stillHeight) : stillHeight
+                  )
+                  .overlay {
+                    welcomeStill(image, item: item).frame(width: width)
                   }
+                  .accessibilityHidden(true)
               }
-              .frame(
-                height: item == .morning ? firstStillHeight(maximum: stillHeight) : stillHeight
-              )
-              .frame(width: width)
-              .frame(maxWidth: .infinity)
-              .accessibilityHidden(true)
+              sample(item, large: true, short: false)
+                .onGeometryChange(for: CGFloat.self) {
+                  $0.size.height
+                } action: {
+                  if item == .morning { stillRecordHeight = $0 }
+                }
             }
-            sample(item, large: true, short: false)
-              .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-              } action: {
-                if item == .morning { stillRecordHeight = $0 }
-              }
           }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.welcomeSampleSpoken))
+        .accessibilityAddTraits(.isImage)
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(.welcomeSampleSpoken))
-      .accessibilityAddTraits(.isImage)
     } nearby: {
       if usesLargeType && model.signingIn {
         SignInControls(model: model, welcome: true)
@@ -320,6 +313,29 @@ struct WelcomePage: View {
       }
     } after: {
       if !model.signingIn && !model.showsRetry { consent }
+    }
+  }
+
+  private func welcomeStill(_ image: UIImage, item: Sample) -> some View {
+    GeometryReader { geometry in
+      let size = geometry.size
+      let rect = WelcomeFilmLayout.coverRect(for: item.rawValue, in: size)
+      Image(uiImage: image)
+        .resizable()
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .clipped()
+        .overlay(alignment: .bottom) {
+          LinearGradient(
+            stops: [
+              .init(color: .clear, location: 0),
+              .init(color: Color(.welcomeFilmGround).opacity(0.55), location: 0.55),
+              .init(color: Color(.welcomeFilmGround), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
+          )
+          .frame(height: size.height * 0.3)
+        }
     }
   }
 
