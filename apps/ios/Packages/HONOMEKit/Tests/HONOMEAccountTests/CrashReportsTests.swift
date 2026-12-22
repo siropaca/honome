@@ -101,12 +101,20 @@ struct CrashReportsTests {
   @Test(arguments: [400, 413])
   func batchRejectionDoesNotBlockLaterReports(status: Int) async throws {
     let batches = Mutex<[[String]]>([])
+    let refusedId = Mutex<String?>(nil)
     var api = StubAPI()
     api.onDiagnostics = { request, _ in
       let names = request.reports.compactMap { $0.threads.first?.frames.first?.binaryName }
       batches.withLock { $0.append(names) }
-      if names.contains("refused") { throw HTTPFailure(status: status, problem: nil) }
-      return .init(accepted: request.reports.map(\.reportId), duplicate: [], rejected: [])
+      if let refused = request.reports.first(where: {
+        $0.threads.first?.frames.first?.binaryName == "refused"
+      }) {
+        refusedId.withLock { $0 = refused.reportId }
+        throw HTTPFailure(status: status, problem: nil)
+      }
+      // An ID outside this request cannot authorize the removal of another report.
+      let rejected = request.reports.count == 1 ? refusedId.withLock { $0 }.map { [$0] } ?? [] : []
+      return .init(accepted: request.reports.map(\.reportId), duplicate: [], rejected: rejected)
     }
     let (app, _) = try await liveManager(api: api)
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

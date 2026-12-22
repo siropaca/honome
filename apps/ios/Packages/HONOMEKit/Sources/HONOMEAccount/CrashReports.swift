@@ -179,8 +179,9 @@ extension SessionManager {
       try await api.sendDiagnostics(request, accessToken: $0)
     }
     guard ticket == sessionTicket else { throw AccountOperationError.stale }
-    for id in Set(reply.accepted + reply.rejected + reply.duplicate) {
-      for file in files[id] ?? [] {
+    let confirmed = Set(reply.accepted + reply.rejected + reply.duplicate)
+    for report in reports where confirmed.contains(report.reportId) {
+      for file in files[report.reportId] ?? [] {
         do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {
           continue
         }
