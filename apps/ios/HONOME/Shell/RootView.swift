@@ -28,8 +28,20 @@ struct RootView: View {
     self.account = account
     _stored = stored
     _storedSettings = storedSettings
-    _settingsPath = State(initialValue: account?.settingsPath ?? [])
-    _model = State(initialValue: ShellModel(selectedTab: start.tab))
+    let shell = ShellModel(selectedTab: start.tab)
+    if !start.isPattern, let data = stored.wrappedValue {
+      shell.restore(from: data)
+      _restoredShell = State(initialValue: true)
+    }
+    _model = State(initialValue: shell)
+    if !start.isPattern, let data = storedSettings.wrappedValue,
+      let path = try? JSONDecoder().decode([SettingsDestination].self, from: data)
+    {
+      _settingsPath = State(initialValue: path)
+      _restoredSettings = State(initialValue: true)
+    } else {
+      _settingsPath = State(initialValue: account?.settingsPath ?? [])
+    }
   }
 
   var body: some View {
@@ -51,7 +63,10 @@ struct RootView: View {
       if phase == .background, restoredShell { save() }
     }
     .onChange(of: model.selectedTab) { save() }
-    .onChange(of: model.paths) { save() }
+    .onChange(of: model.paths) { old, new in
+      // Navigation stacks can write their default empty paths during the first layout.
+      if old.filter({ !$0.value.isEmpty }) != new.filter({ !$0.value.isEmpty }) { save() }
+    }
     .onChange(of: settingsPath) {
       if !start.isPattern {
         restoredSettings = true
