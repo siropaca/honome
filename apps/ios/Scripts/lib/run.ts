@@ -198,7 +198,9 @@ export function run(
         : [stdin, 'pipe', 'pipe'],
     })
     const stop = stopChild(child, options.grace ?? STOP_GRACE)
-    running.set(child, stop)
+    // The first interruption stops normal work, but must leave a cleanup command
+    // (or a simulator creation that returns the UUID needed for cleanup) running.
+    if (!options.cleanup) running.set(child, stop)
     // Stopped when the signal aborts; this fails once it has ended ('close'), as when the tool is
     // stopped, so that it is gone by then.
     const abort = () => stop('SIGTERM')
