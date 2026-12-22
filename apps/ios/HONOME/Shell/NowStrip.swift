@@ -19,6 +19,15 @@ struct NowStrip: View {
   /// the strip (AddButton.inset).
   private static let trailing: CGFloat = AddButton.inset / 2
 
+  private var hidesNoticeFromAccessibility: Bool {
+    #if targetEnvironment(simulator)
+      // The UI test reads the text while the production app announces the notice separately.
+      return email == nil || !UITestAccount.active
+    #else
+      return true
+    #endif
+  }
+
   var body: some View {
     GeometryReader { strip in
       HStack(spacing: Self.gap) {
@@ -31,7 +40,8 @@ struct NowStrip: View {
           .foregroundStyle(.inkSecondary)
           .lineLimit(2)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityHidden(true)
+          .accessibilityIdentifier("account.stripNotice")
+          .accessibilityHidden(hidesNoticeFromAccessibility)
         AddButton(stripHeight: strip.size.height)
       }
       .padding(.leading, Tokens.Layout.CapsuleInset.regular)

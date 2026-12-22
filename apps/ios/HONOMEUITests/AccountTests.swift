@@ -42,6 +42,7 @@ final class AccountTests: XCTestCase {
     google.tap()
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).isSelected)
+    assertSignInStrip(app, ending: .signInCreated)
     assertNoExternalRequests(app)
   }
 
@@ -84,7 +85,7 @@ final class AccountTests: XCTestCase {
   }
 
   func testExpiredUsesRememberedAddressAndCanSignInAgain() {
-    let app = open("expired")
+    let app = open("expired", extra: ["-uiTestServerResults", "existing"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     XCTAssertEqual(google.label, String(localized: .expiredGoogle))
@@ -92,7 +93,14 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)[remembered].exists)
     google.tap()
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
+    assertSignInStrip(app, ending: .signInSignedIn)
     assertNoExternalRequests(app)
+  }
+
+  private func assertSignInStrip(_ app: XCUIApplication, ending: LocalizedStringResource) {
+    let strip = app.staticTexts["account.stripNotice"]
+    XCTAssertTrue(strip.waitForExistence(timeout: 2))
+    XCTAssertEqual(strip.label, "honome-ui@example.com " + String(localized: ending))
   }
 
   func testOtherAccountAndUpdateLabels() {
