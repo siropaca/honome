@@ -61,7 +61,10 @@ struct LegalCard: View {
                 .foregroundStyle(.inkSecondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
-                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.rule, lineWidth: 1) }
+                .overlay {
+                  RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto)
+                    .strokeBorder(.rule, lineWidth: Tokens.Line.hairline)
+                }
               Text(document.title)
                 .textStyle(Tokens.Typography.title)
                 .accessibilityAddTraits(.isHeader)
@@ -84,13 +87,15 @@ struct LegalCard: View {
                     true)
                 }
               }
+              .padding(
+                .top, section.1 == nil ? Tokens.Space.scaled(Tokens.Space.space2, at: textSize) : 0)
             }
           }
           .foregroundStyle(.ink)
           .frame(maxWidth: 580, alignment: .leading)
           .padding(.horizontal, Tokens.Layout.screenMargin)
           .padding(.top, 52 + Tokens.Space.space2)
-          .padding(.bottom, 24)
+          .padding(.bottom, Tokens.Space.space6)
           .frame(maxWidth: .infinity, alignment: .center)
         }
         .scrollIndicators(.hidden)
