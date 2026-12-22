@@ -26,7 +26,6 @@ export interface Outputs {
   readonly packageGenerated: string
   readonly apiGenerated: string
   readonly accountGenerated: string
-  readonly internalGenerated: string
   /**
    * The build settings written from packages/ (the names under the icons), outside the app's
    * folder so that Xcode does not copy them into the app.
@@ -64,10 +63,6 @@ export function outputsUnder(root: string): Outputs {
       ios,
       'Packages/HONOMEKit/Sources/HONOMEAccount/Generated',
     ),
-    internalGenerated: join(
-      ios,
-      'Packages/HONOMEKit/Sources/HONOMEInternal/Generated',
-    ),
     configGenerated: join(ios, 'Config/Generated'),
     iconAssets: {
       production: join(ios, 'HONOME/AppIcon.icon/Assets'),
@@ -89,7 +84,6 @@ export function ownedFolders(outputs: Outputs): string[] {
     outputs.configGenerated,
     outputs.apiGenerated,
     outputs.accountGenerated,
-    outputs.internalGenerated,
     outputs.iconAssets.production,
     outputs.iconAssets.development,
   ]

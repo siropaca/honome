@@ -44,7 +44,7 @@ export function writeAccountData(out: Outputs): void {
     `${swiftHeader}\npublic enum WelcomeConsent {\n  public static let bundle = ${swiftString(welcomeConsentBundle.id)}\n  public static let terms = ${swiftString(legalVersions.terms)}\n  public static let privacy = ${swiftString(legalVersions.privacy)}\n  public static let prompt = ${swiftString(legalVersions.welcome_consent)}\n}\n`,
   )
   writeOut(
-    join(out.internalGenerated, 'PatternFixtures.swift'),
-    `${swiftHeader}\npublic enum PatternFixtures {\n  public static let mainEmail = ${swiftString(mainAccount.email)}\n  public static let otherEmail = ${swiftString(otherAccount.email)}\n  public static let longEmail = ${swiftString(longAccount.email)}\n  public static let version = ${swiftString(mockVersion)}\n}\n`,
+    join(out.appGenerated, 'PatternFixtures.swift'),
+    `${swiftHeader}\n#if INTERNAL\n  enum PatternFixtures {\n    static let mainEmail = ${swiftString(mainAccount.email)}\n    static let otherEmail = ${swiftString(otherAccount.email)}\n    static let longEmail = ${swiftString(longAccount.email)}\n    static let version = ${swiftString(mockVersion)}\n  }\n#endif\n`,
   )
 }
