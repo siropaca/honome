@@ -163,7 +163,4 @@ enum SharedCases {
 
   /// Every file, or none when they cannot be read (`load` then fails its own test).
   static let files: [CaseFile] = (try? load()) ?? []
-
-  /// Every case of every file.
-  static let cases: [SharedCase] = files.flatMap(\.cases)
 }

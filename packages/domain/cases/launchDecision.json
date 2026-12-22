@@ -1,0 +1,329 @@
+{
+  "function": "launchDecision",
+  "cases": [
+    {
+      "name": "protected data takes priority",
+      "input": {
+        "protectedDataAvailable": false,
+        "build": 478,
+        "database": {
+          "state": "missing"
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "launching",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "missing database clears keychain",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "missing"
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "welcome",
+        "database": "create",
+        "keychain": "clearAll"
+      }
+    },
+    {
+      "name": "unreadable database with a session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "unreadable"
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "tabs",
+        "database": "quarantineAndRestoreAccount",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "unreadable database without a session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "unreadable"
+        },
+        "session": null
+      },
+      "expected": {
+        "phase": "welcome",
+        "database": "quarantineAndCreate",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "current build too old even with a matching session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": {
+            "build": 478,
+            "verdict": "too_old"
+          }
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "update",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "current build too old before sign-in",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": null,
+          "status": {
+            "build": 478,
+            "verdict": "too_old"
+          }
+        },
+        "session": null
+      },
+      "expected": {
+        "phase": "update",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "cache from a former build",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": {
+            "build": 477,
+            "verdict": "too_old"
+          }
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "tabs",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "remembered account matches",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": {
+            "build": 478,
+            "verdict": "ok"
+          }
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "tabs",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "account restored without a session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": null
+        },
+        "session": null
+      },
+      "expected": {
+        "phase": "expired",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    },
+    {
+      "name": "different account",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": null
+        },
+        "session": {
+          "accountId": "account-b",
+          "sessionId": "session-b",
+          "generation": 4
+        }
+      },
+      "expected": {
+        "phase": "expired",
+        "database": "keep",
+        "keychain": "queueRevocation"
+      }
+    },
+    {
+      "name": "different session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": null
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-b",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "expired",
+        "database": "keep",
+        "keychain": "queueRevocation"
+      }
+    },
+    {
+      "name": "different generation",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": {
+            "accountId": "account-a",
+            "sessionId": "session-a",
+            "generation": 3
+          },
+          "status": null
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 4
+        }
+      },
+      "expected": {
+        "phase": "expired",
+        "database": "keep",
+        "keychain": "queueRevocation"
+      }
+    },
+    {
+      "name": "interrupted sign-out or welcome sign-in",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": null,
+          "status": null
+        },
+        "session": {
+          "accountId": "account-a",
+          "sessionId": "session-a",
+          "generation": 3
+        }
+      },
+      "expected": {
+        "phase": "welcome",
+        "database": "keep",
+        "keychain": "queueRevocation"
+      }
+    },
+    {
+      "name": "no account or session",
+      "input": {
+        "protectedDataAvailable": true,
+        "build": 478,
+        "database": {
+          "state": "ready",
+          "account": null,
+          "status": null
+        },
+        "session": null
+      },
+      "expected": {
+        "phase": "welcome",
+        "database": "keep",
+        "keychain": "keep"
+      }
+    }
+  ]
+}

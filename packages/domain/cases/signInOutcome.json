@@ -1,0 +1,589 @@
+{
+  "function": "signInOutcome",
+  "cases": [
+    {
+      "name": "offline before creating an attempt",
+      "input": {
+        "stage": "beforeAttempt",
+        "event": {
+          "kind": "preflight",
+          "connected": false
+        }
+      },
+      "expected": "offline"
+    },
+    {
+      "name": "reachability unavailable at launch",
+      "input": {
+        "stage": "beforeAttempt",
+        "event": {
+          "kind": "preflight",
+          "connected": null
+        }
+      },
+      "expected": "continue"
+    },
+    {
+      "name": "connected before creating an attempt",
+      "input": {
+        "stage": "beforeAttempt",
+        "event": {
+          "kind": "preflight",
+          "connected": true
+        }
+      },
+      "expected": "continue"
+    },
+    {
+      "name": "attempt loses connection",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "networkConnectionLost"
+        }
+      },
+      "expected": "offline"
+    },
+    {
+      "name": "attempt times out",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "timedOut"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "reachability takes priority over transport error",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "network",
+          "connected": false,
+          "error": "timedOut"
+        }
+      },
+      "expected": "offline"
+    },
+    {
+      "name": "OS confirmation cancelled",
+      "input": {
+        "stage": "google",
+        "event": {
+          "kind": "google",
+          "result": "cancelledLogin"
+        }
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "Google consent declined",
+      "input": {
+        "stage": "google",
+        "event": {
+          "kind": "google",
+          "result": "accessDenied"
+        }
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "Google callback failed",
+      "input": {
+        "stage": "google",
+        "event": {
+          "kind": "google",
+          "result": "failed"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "local account check finds a different account",
+      "input": {
+        "stage": "googleExchange",
+        "event": {
+          "kind": "google",
+          "result": "otherAccount"
+        }
+      },
+      "expected": "otherAccount"
+    },
+    {
+      "name": "Google token exchange returns a client error",
+      "input": {
+        "stage": "googleExchange",
+        "event": {
+          "kind": "http",
+          "status": 400
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "Google token exchange is disconnected",
+      "input": {
+        "stage": "googleExchange",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "networkConnectionLost"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "reachability changes during the HONOME request",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": false,
+          "error": "cannotFindHost"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "no recognized transport failure",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": null,
+          "error": "unknown"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "rate limited while creating an attempt",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "http",
+          "status": 429,
+          "code": "rate_limited"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "the status determines an unknown server error",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 502
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "only a refresh rejecting the session expires it",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "session_revoked"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "matching code on the wrong HTTP status",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "client_too_old"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "Google-side response is not a HONOME error",
+      "input": {
+        "stage": "googleExchange",
+        "event": {
+          "kind": "http",
+          "status": 403,
+          "code": "client_too_old"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "retry uses the same attempt after a lost answer",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "retry",
+          "idTokenRemainingMs": 120001,
+          "attemptRemainingMs": 1,
+          "hasChosenAccount": true
+        }
+      },
+      "expected": "retryWithSameAttempt"
+    },
+    {
+      "name": "retry with an ID token at the two-minute boundary",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "retry",
+          "idTokenRemainingMs": 120000,
+          "attemptRemainingMs": 1,
+          "hasChosenAccount": true
+        }
+      },
+      "expected": "retryWithLoginHint"
+    },
+    {
+      "name": "retry with an expired attempt",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "retry",
+          "idTokenRemainingMs": 200000,
+          "attemptRemainingMs": 0,
+          "hasChosenAccount": true
+        }
+      },
+      "expected": "retryWithLoginHint"
+    },
+    {
+      "name": "retry after Google exchange failed",
+      "input": {
+        "stage": "googleExchange",
+        "event": {
+          "kind": "retry",
+          "idTokenRemainingMs": null,
+          "attemptRemainingMs": 600000,
+          "hasChosenAccount": false
+        }
+      },
+      "expected": "retryWithAccountPicker"
+    },
+    {
+      "name": "retry when the attempt service failed",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "retry",
+          "idTokenRemainingMs": null,
+          "attemptRemainingMs": null,
+          "hasChosenAccount": false
+        }
+      },
+      "expected": "retryWithAccountPicker"
+    },
+    {
+      "name": "notConnectedToInternet",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": null,
+          "error": "notConnectedToInternet"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "networkConnectionLost",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": null,
+          "error": "networkConnectionLost"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "dataNotAllowed",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": null,
+          "error": "dataNotAllowed"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "internationalRoamingOff",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": null,
+          "error": "internationalRoamingOff"
+        }
+      },
+      "expected": "lostConnection"
+    },
+    {
+      "name": "timedOut",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "timedOut"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "cannotConnectToHost",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "cannotConnectToHost"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "cannotFindHost",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "cannotFindHost"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "secureConnectionFailed",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "secureConnectionFailed"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "badServerResponse",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "network",
+          "connected": true,
+          "error": "badServerResponse"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "invalid_request",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 400,
+          "code": "invalid_request"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "google_token_invalid",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "google_token_invalid"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "email_not_verified",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 403,
+          "code": "email_not_verified"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "entitlement_required",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 403,
+          "code": "entitlement_required"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "client_too_old",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "http",
+          "status": 403,
+          "code": "client_too_old"
+        }
+      },
+      "expected": "update"
+    },
+    {
+      "name": "attempt_unknown",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "http",
+          "status": 404,
+          "code": "attempt_unknown"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "account_not_found",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 404,
+          "code": "account_not_found"
+        }
+      },
+      "expected": "welcome"
+    },
+    {
+      "name": "other_account",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 409,
+          "code": "other_account"
+        }
+      },
+      "expected": "otherAccount"
+    },
+    {
+      "name": "request_mismatch",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 409,
+          "code": "request_mismatch"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "attempt_expired",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 410,
+          "code": "attempt_expired"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "unknown_document",
+      "input": {
+        "stage": "attempt",
+        "event": {
+          "kind": "http",
+          "status": 422,
+          "code": "unknown_document"
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "server_error",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 500,
+          "code": "server_error"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 503,
+          "code": "unavailable"
+        }
+      },
+      "expected": "serverDown"
+    },
+    {
+      "name": "session_revoked",
+      "input": {
+        "stage": "refresh",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "session_revoked"
+        }
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "session_expired",
+      "input": {
+        "stage": "refresh",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "session_expired"
+        }
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "access_token_invalid",
+      "input": {
+        "stage": "honome",
+        "event": {
+          "kind": "http",
+          "status": 401,
+          "code": "access_token_invalid"
+        }
+      },
+      "expected": "refreshAccess"
+    }
+  ]
+}

@@ -1,0 +1,260 @@
+{
+  "function": "diagnosticOwner",
+  "cases": [
+    {
+      "name": "before any sign-in",
+      "input": {
+        "periods": [],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "before first sign-in belongs to first account",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          },
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": "account-a"
+    },
+    {
+      "name": "event time takes precedence over report envelope",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T16:00:00+09:00",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": "account-b"
+    },
+    {
+      "name": "missing event time uses the entire envelope",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          },
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T09:00:00+09:00",
+          "endedAt": "2026-12-21T11:00:00+09:00"
+        }
+      },
+      "expected": "account-a"
+    },
+    {
+      "name": "sign-in moment belongs to the new account",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T09:00:00+09:00",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": "account-a"
+    },
+    {
+      "name": "sign-out moment is outside the period",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T12:00:00+09:00",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "signed-out gap has no owner",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T14:00:00+09:00",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "envelope spanning a sign-in boundary has no owner",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T08:00:00+09:00",
+          "endedAt": "2026-12-21T10:00:00+09:00"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "envelope spanning two accounts has no owner",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T11:00:00+09:00",
+          "endedAt": "2026-12-21T16:00:00+09:00"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "offsets are compared by instant",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T01:00:00Z",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": "account-a"
+    },
+    {
+      "name": "envelope ending at sign-out",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": "2026-12-21T12:00:00+09:00"
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T11:00:00+09:00",
+          "endedAt": "2026-12-21T12:00:00+09:00"
+        }
+      },
+      "expected": "account-a"
+    },
+    {
+      "name": "overlapping periods do not determine an owner",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": null
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": "2026-12-21T16:00:00+09:00",
+          "startedAt": "2026-12-21T07:00:00+09:00",
+          "endedAt": "2026-12-21T08:00:00+09:00"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

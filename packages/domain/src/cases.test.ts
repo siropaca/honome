@@ -9,7 +9,12 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { effectiveConsent } from './consent.ts'
 import { minuteOfDay } from './dates.ts'
+import { diagnosticOwner } from './diagnosticOwner.ts'
+import { launchDecision } from './launchDecision.ts'
+import { signInOutcome } from './signInOutcome.ts'
+import { uuidV7 } from './uuidV7.ts'
 
 /** One case: what goes in and what must come out. */
 interface SharedCase {
@@ -41,6 +46,36 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  effectiveConsent: (input) => {
+    const { purpose, events } = input as {
+      purpose: Parameters<typeof effectiveConsent>[0]
+      events: Parameters<typeof effectiveConsent>[1]
+    }
+    return effectiveConsent(purpose, events)
+  },
+  diagnosticOwner: (input) => {
+    const { periods, occurrence } = input as {
+      periods: Parameters<typeof diagnosticOwner>[0]
+      occurrence: Parameters<typeof diagnosticOwner>[1]
+    }
+    return diagnosticOwner(periods, occurrence)
+  },
+  launchDecision: (input) =>
+    launchDecision(input as Parameters<typeof launchDecision>[0]),
+  signInOutcome: (input) => {
+    const { stage, event } = input as {
+      stage: Parameters<typeof signInOutcome>[0]
+      event: Parameters<typeof signInOutcome>[1]
+    }
+    return signInOutcome(stage, event)
+  },
+  uuidV7: (input) => {
+    const { timestampMs, randomBytes } = input as {
+      timestampMs: number
+      randomBytes: number[]
+    }
+    return uuidV7(timestampMs, randomBytes)
+  },
   minuteOfDay: (input) =>
     minuteOfDay(numberOf(input, 'hour'), numberOf(input, 'minute')),
 }

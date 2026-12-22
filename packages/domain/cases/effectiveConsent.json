@@ -1,0 +1,311 @@
+{
+  "function": "effectiveConsent",
+  "cases": [
+    {
+      "name": "no consent yet",
+      "input": {
+        "purpose": "photo_ai",
+        "events": []
+      },
+      "expected": {
+        "allowed": false,
+        "confirmedOrdinal": null
+      }
+    },
+    {
+      "name": "welcome agreement",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "welcome again",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "withdraw then sign in again",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 3,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "resume then stale withdrawal arrives",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 3,
+            "source": "settings",
+            "action": "resume",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "agree to new document",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 2
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 2
+      }
+    },
+    {
+      "name": "old client signs in again",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 2
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 3,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 2
+      }
+    },
+    {
+      "name": "consent is per purpose",
+      "input": {
+        "purpose": "improve",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 1
+          },
+          {
+            "purpose": "improve",
+            "seq": 3,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "withdrawal does not confirm a document",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 2
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "confirmedOrdinal": 1
+      }
+    },
+    {
+      "name": "resume confirms a document",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 3,
+            "source": "settings",
+            "action": "resume",
+            "ordinal": 2
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "confirmedOrdinal": 2
+      }
+    },
+    {
+      "name": "seq decides latest setting",
+      "input": {
+        "purpose": "photo_ai",
+        "events": [
+          {
+            "purpose": "photo_ai",
+            "seq": 4,
+            "source": "settings",
+            "action": "withdraw",
+            "ordinal": 1
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 2,
+            "source": "settings",
+            "action": "resume",
+            "ordinal": 2
+          },
+          {
+            "purpose": "photo_ai",
+            "seq": 1,
+            "source": "welcome",
+            "action": "agree",
+            "ordinal": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "confirmedOrdinal": 2
+      }
+    }
+  ]
+}

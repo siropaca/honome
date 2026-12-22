@@ -1,0 +1,37 @@
+{
+  "function": "uuidV7",
+  "cases": [
+    {
+      "name": "RFC 9562 A.6",
+      "input": {
+        "timestampMs": 1645557742000,
+        "randomBytes": [204, 195, 216, 196, 220, 12, 12, 7, 57, 143]
+      },
+      "expected": "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
+    },
+    {
+      "name": "zero bytes set version and variant bits",
+      "input": {
+        "timestampMs": 0,
+        "randomBytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      },
+      "expected": "00000000-0000-7000-8000-000000000000"
+    },
+    {
+      "name": "maximum timestamp and random bytes",
+      "input": {
+        "timestampMs": 281474976710655,
+        "randomBytes": [255, 255, 255, 255, 255, 255, 255, 255, 255, 255]
+      },
+      "expected": "ffffffff-ffff-7fff-bfff-ffffffffffff"
+    },
+    {
+      "name": "big-endian timestamp and independent random bytes",
+      "input": {
+        "timestampMs": 4294967296,
+        "randomBytes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+      },
+      "expected": "00010000-0000-7001-8203-040506070809"
+    }
+  ]
+}
