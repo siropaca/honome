@@ -45,14 +45,36 @@ tasks:
     cmds:
       - pnpm exec expo start --ios
 
+  server:
+    desc: 手元でサーバーと一時データベースを起動する
+    cmds:
+      - pnpm --filter @honome/server dev
+
+  server:token:
+    desc: 手元のログイン試みに対するテスト用の ID トークンを発行する
+    silent: true
+    cmds:
+      - pnpm --silent --filter @honome/server exec node scripts/token.ts {{.CLI_ARGS}}
+
+  server:dev-config:
+    desc: 手元のサーバーの開発用設定を変更する
+    cmds:
+      - pnpm --filter @honome/server dev-config {{.CLI_ARGS}}
+
+  test:server:postgres:
+    desc: PostgreSQL 17 でサーバーの競合を確かめる
+    cmds:
+      - pnpm --filter @honome/server test:postgres
+
   test:
-    desc: 共有のライブラリ、iOS の側の Node の道具、段の道具 (stage-flow) のテストを流す
+    desc: 共有のライブラリ、サーバー、iOS の側の Node の道具、段の道具 (stage-flow) のテストを流す
     cmds:
       - pnpm --filter @honome/api test
       - pnpm --filter @honome/copy test
       - pnpm --filter @honome/design test
       - pnpm --filter @honome/domain test
       - pnpm --filter @honome/fixtures test
+      - pnpm --filter @honome/server test
       - pnpm --filter @honome/ios test
       - node --test .claude/skills/stage-flow/scripts/*.test.mjs
 

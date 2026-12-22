@@ -1,5 +1,4 @@
-# The TypeScript side: lint and format, types, and the tests of the shared libraries (with the
-# shared cases) and of the iOS app's Node tools. The iOS app itself is ios.yml
+# Lint, types, shared cases, server tests and the iOS Node tools. The iOS app itself is ios.yml
 # (docs/tech/ios.md "CI").
 name: CI
 
@@ -22,6 +21,20 @@ jobs:
     name: TypeScript
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.7
+        env:
+          POSTGRES_USER: honome_test
+          POSTGRES_PASSWORD: honome_test
+          POSTGRES_DB: honome_test
+        options: >-
+          --health-cmd "pg_isready -U honome_test -d honome_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+        ports:
+          - 5432/tcp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -30,5 +43,9 @@ jobs:
         run: task check
       - name: Types
         run: task typecheck
-      - name: Tests of the shared libraries and the iOS tools
+      - name: Tests of shared libraries, server and iOS tools
         run: task test
+      - name: Server concurrency tests
+        env:
+          HONOME_TEST_DATABASE_URL: postgresql://honome_test:honome_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/honome_test
+        run: task test:server:postgres
