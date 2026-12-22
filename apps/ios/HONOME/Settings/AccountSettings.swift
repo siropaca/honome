@@ -16,7 +16,7 @@ struct AccountIdentity: View {
 
   var body: some View {
     Group {
-      if textSize >= .accessibility3 {
+      if textSize >= .xxxLarge {
         VStack(alignment: .leading, spacing: 7) {
           if let caption {
             HStack(alignment: .top, spacing: 8) {
@@ -76,16 +76,19 @@ struct AccountSettings: View {
 
   var body: some View {
     AccountPages { book, _ in
-      if book {
-        HStack(spacing: 0) {
-          settingsList(selected: isAccount)
-          if isAccount { accountPage } else { Color.clear.accessibilityHidden(true) }
+      Group {
+        if book {
+          HStack(spacing: 0) {
+            settingsList(selected: true)
+            accountPage
+          }
+        } else if isAccount {
+          accountPage
+        } else {
+          settingsList(selected: false)
         }
-      } else if isAccount {
-        accountPage
-      } else {
-        settingsList(selected: false)
       }
+      .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
     }
     .background { PaperBackground() }
     .navigationBarTitleDisplayMode(.inline)
@@ -148,10 +151,12 @@ struct AccountSettings: View {
         } label: {
           HStack(spacing: 10) {
             AccountIdentity(email: model.email ?? "")
-            Image(systemName: "chevron.forward")
-              .font(.system(size: 11))
-              .foregroundStyle(.inkSecondary)
-              .accessibilityHidden(true)
+            if !selected {
+              Image(systemName: "chevron.forward")
+                .font(.system(size: 11))
+                .foregroundStyle(.inkSecondary)
+                .accessibilityHidden(true)
+            }
           }
           .padding(.vertical, 10)
           .contentShape(.rect)
@@ -162,6 +167,9 @@ struct AccountSettings: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("settings.account")
         .background(selected ? Color.surface : .clear, in: .rect(cornerRadius: 12))
+        .overlay(alignment: .trailing) {
+          if selected { Rectangle().fill(.ink).frame(width: 1.5).accessibilityHidden(true) }
+        }
         Rectangle().fill(.ink.opacity(0.22)).frame(height: 0.5)
       }
     }
