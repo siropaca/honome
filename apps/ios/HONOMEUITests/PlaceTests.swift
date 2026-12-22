@@ -35,9 +35,12 @@ final class PlaceTests: XCTestCase {
     XCTAssertEqual(kill(pid, SIGKILL), 0)
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
     app.launch()
-    XCTAssertTrue(app.tabButton(chosen).waitForExistence(timeout: 10))
+    // The tab bar can be drawn before SwiftUI delivers the restored scene storage.
     XCTAssertTrue(
-      app.tabButton(chosen).isSelected,
+      waitFor(timeout: 10) {
+        let button = app.tabButton(chosen)
+        return button.exists && button.isSelected
+      },
       "\(chosen) did not come back; \(app.selectedTabName() ?? "no tab") is chosen")
   }
 }
