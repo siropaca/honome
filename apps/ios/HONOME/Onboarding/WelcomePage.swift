@@ -176,9 +176,13 @@ struct WelcomePage: View {
       .accessibilityLabel(Text(.welcomeSampleSpoken))
       .accessibilityAddTraits(.isImage)
     } nearby: {
-      EmptyView()
+      if textSize.isAccessibilitySize && model.signingIn {
+        SignInControls(model: model, welcome: true)
+      }
     } actions: {
-      SignInControls(model: model, welcome: true)
+      if !textSize.isAccessibilitySize || !model.signingIn {
+        SignInControls(model: model, welcome: true)
+      }
     } after: {
       if !model.signingIn && !model.showsRetry { consent }
     }
