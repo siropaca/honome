@@ -102,7 +102,7 @@
     "ok": "2026-12-21",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "98dbd13",
+    "commit": "3905908",
     "groups": [
       {
         "title": "ようこそと同意",
@@ -425,10 +425,10 @@
     ]
   },
   "impl": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "commit": "",
-    "build": "",
+    "commit": "3905908",
+    "build": "585",
     "notes": {
       "welcome-default": "素材待ちのため、映像は暗い地で代用。",
       "welcome-drink": "素材待ちのため、映像は暗い地で代用。",
@@ -440,7 +440,7 @@
       "settings-default": "戻るボタン、帯とタブのガラスは iOS の描画。",
       "account-default": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
       "account-sign-out": "iOS 標準の確認アラートが、文の組みとボタンの色を描く。",
-      "welcome-signed-out": "素材待ちのため、静止画は暗い地で代用。トーストのガラスは iOS の描画。",
+      "welcome-signed-out": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
       "account-long-email": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
       "welcome-cancelled": "素材待ちのため、静止画は暗い地で代用。トーストのガラスは iOS の描画。",
       "welcome-failed": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
