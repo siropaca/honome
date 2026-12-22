@@ -63,7 +63,6 @@ async function useProxy(
       let buffer = Buffer.alloc(0)
       let stalled = false
       downstream.on('data', (chunk: Buffer) => {
-        if (chunk.includes('ROLLBACK\0')) proxy.rollbacks++
         const hit =
           proxy.stopAt !== undefined && chunk.includes(`${proxy.stopAt}\0`)
         if (hit) {
@@ -109,6 +108,15 @@ async function useProxy(
     query_timeout: 500,
   })
   pool.on('error', () => undefined)
+  pool.on('connect', (client) => {
+    // A stuck socket can keep a queued ROLLBACK from ever reaching the proxy.
+    client.query = new Proxy(client.query, {
+      apply: (query, receiver, args: unknown[]) => {
+        if (args[0] === 'ROLLBACK') proxy.rollbacks++
+        return Reflect.apply(query, receiver, args)
+      },
+    })
+  })
   try {
     await work(pool, proxy)
   } finally {
