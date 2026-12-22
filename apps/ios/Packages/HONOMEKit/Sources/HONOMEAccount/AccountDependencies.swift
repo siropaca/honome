@@ -19,6 +19,36 @@ public struct StoredSession: Codable, Equatable, Sendable {
     self.accessTokenExpiresAt = accessTokenExpiresAt
     self.refreshToken = refreshToken
   }
+
+  private enum CodingKeys: String, CodingKey {
+    case version, account, accessToken, accessTokenExpiresAt, refreshToken
+  }
+
+  private static let storageVersion = 1
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    if values.contains(.version),
+      try values.decode(Int.self, forKey: .version) != Self.storageVersion
+    {
+      throw DecodingError.dataCorruptedError(
+        forKey: .version, in: values, debugDescription: "Unsupported session version")
+    }
+    account = try values.decode(RememberedAccount.self, forKey: .account)
+    accessToken = try values.decode(String.self, forKey: .accessToken)
+    accessTokenExpiresAt = try values.decode(Date.self, forKey: .accessTokenExpiresAt)
+    refreshToken = try values.decode(String.self, forKey: .refreshToken)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: CodingKeys.self)
+    try values.encode(Self.storageVersion, forKey: .version)
+    try values.encode(account, forKey: .account)
+    try values.encode(accessToken, forKey: .accessToken)
+    try values.encode(accessTokenExpiresAt, forKey: .accessTokenExpiresAt)
+    try values.encode(refreshToken, forKey: .refreshToken)
+  }
+
 }
 
 public enum SecureStoreError: Error {

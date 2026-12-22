@@ -51,7 +51,32 @@ public protocol AccountDatabaseFiles: Sendable {
   func quarantine(at: Date) throws
 }
 
-public enum StoreError: Error { case protectedData, unsupportedSchema, invalidGeneration }
+public enum StoreError: Error {
+  case protectedData, unsupportedSchema, invalidGeneration, migrationFailed
+
+  /// Storage can become available again while leaving the existing files intact.
+  public static func shouldRetryOpening(_ error: any Error) -> Bool {
+    if case StoreError.protectedData = error { return true }
+    if let error = error as? DatabaseError {
+      switch error.resultCode {
+      case .SQLITE_CANTOPEN, .SQLITE_IOERR, .SQLITE_AUTH, .SQLITE_PERM, .SQLITE_FULL,
+        .SQLITE_READONLY, .SQLITE_BUSY, .SQLITE_LOCKED:
+        return true
+      default: return false
+      }
+    }
+    let error = error as NSError
+    switch (error.domain, error.code) {
+    case (NSCocoaErrorDomain, CocoaError.fileReadNoPermission.rawValue),
+      (NSCocoaErrorDomain, CocoaError.fileWriteNoPermission.rawValue),
+      (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue),
+      (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)),
+      (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EROFS)):
+      return true
+    default: return false
+    }
+  }
+}
 
 public struct SQLiteAccountDatabase: AccountDatabase {
   let queue: DatabaseQueue
@@ -76,7 +101,19 @@ public struct SQLiteAccountDatabase: AccountDatabase {
     try queue.read { db in
       guard try !migrator.hasBeenSuperseded(db) else { throw StoreError.unsupportedSchema }
     }
-    if let target { try migrator.migrate(queue, upTo: target) } else { try migrator.migrate(queue) }
+    do {
+      if let target {
+        try migrator.migrate(queue, upTo: target)
+      } else {
+        try migrator.migrate(queue)
+      }
+    } catch let error as DatabaseError {
+      switch error.resultCode {
+      case .SQLITE_ERROR, .SQLITE_CONSTRAINT, .SQLITE_MISMATCH:
+        throw StoreError.migrationFailed
+      default: throw error
+      }
+    }
   }
 
   public static func inMemory(
@@ -233,22 +270,12 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
         queue: queue, recovered: try quarantinedDatabase() != nil)
       _ = try database.snapshot()
       return .ready(database)
-    } catch CocoaError.fileReadNoPermission {
-      throw StoreError.protectedData
-    } catch StoreError.unsupportedSchema {
-      // A downgrade must leave the newer database available to the newer build.
-      throw StoreError.unsupportedSchema
-    } catch let error as DatabaseError {
-      let reason =
-        switch error.resultCode {
-        case .SQLITE_FULL: "diskFull"
-        case .SQLITE_CORRUPT, .SQLITE_NOTADB: "corruptDatabase"
-        case .SQLITE_IOERR, .SQLITE_CANTOPEN: "databaseFile"
-        default: "migrationFailed"
-        }
-      return .unreadable(reason)
-    } catch {
-      return .unreadable("databaseOpenOrMigration")
+    } catch StoreError.migrationFailed {
+      return .unreadable("migrationFailed")
+    } catch let error as DatabaseError
+      where error.resultCode == .SQLITE_CORRUPT || error.resultCode == .SQLITE_NOTADB
+    {
+      return .unreadable("corruptDatabase")
     }
   }
 

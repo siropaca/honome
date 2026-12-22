@@ -50,8 +50,7 @@ public actor SessionManager {
   private var status: BuildStatus?
   private var recovery: String?
   private var operation: UUID?
-  private var retry: PendingAttempt?
-  private var retryWithPicker = false
+  private var retry: SignInRetry?
   private var recoveryRequired = false
   private var revoking = false
   private var reachable: Bool?
@@ -62,6 +61,12 @@ public actor SessionManager {
   var diagnosticsRetryAt: Date?
   private var refreshTask: (ticket: SessionTicket, task: Task<StoredSession, any Error>)?
   private var observers: [UUID: AsyncStream<AccountState>.Continuation] = [:]
+
+  private enum SignInRetry: Sendable {
+    case sameAttempt(PendingAttempt)
+    case selectedAccount(subject: String, agreedAt: Date)
+    case accountPicker
+  }
 
   private struct PendingAttempt: Sendable {
     let request: AuthGoogleRequest
@@ -119,52 +124,60 @@ public actor SessionManager {
       try openLocal()
     } catch SecureStoreError.protectedData {
       return
-    } catch StoreError.protectedData {
+    } catch {
+      guard StoreError.shouldRetryOpening(error) else { throw error }
       return
     }
     publish()
   }
 
   private func openLocal() throws {
-    let key = try secure.session()
     let access = try files.openExisting()
-    let local: LaunchDatabase
-    switch access {
-    case .missing: local = .missing
-    case .unreadable(let reason):
-      recovery = reason
-      local = .unreadable
-    case .ready(let db):
-      let saved = try db.snapshot()
-      local = .ready(account: saved.account?.ticket, status: saved.status)
-    }
-
-    let decision = launchDecision(
-      protectedDataAvailable: true, build: build, database: local, session: key?.account.ticket)
-    if decision.keychain == .clearAll { try secure.clearAll() }
+    let key: StoredSession?
     let db: any AccountDatabase
     switch access {
-    case .ready(let existing): db = existing
-    case .unreadable:
-      try files.quarantine(at: clock.now())
-      db = try files.create(build: build, at: clock.now(), restoring: key?.account)
     case .missing:
+      try secure.clearAll()
+      key = nil
       db = try files.create(build: build, at: clock.now(), restoring: nil)
+    case .ready(let existing):
+      key = try readSessionForLaunch()
+      db = existing
+    case .unreadable(let reason):
+      key = try readSessionForLaunch()
+      let now = clock.now()
+      try files.quarantine(at: now)
+      db = try files.create(build: build, at: now, restoring: key?.account)
+      recovery = reason
     }
 
     let saved = try db.snapshot()
-    // Keep the underlying phase usable when the update overlay lifts.
-    if let key, key.account.ticket != saved.account?.ticket, decision.keychain != .clearAll {
-      try retire(key)
-    }
-    session = key.flatMap { $0.account.ticket == saved.account?.ticket ? $0 : nil }
+    // Decide the underlying phase separately so it is usable when the update overlay lifts.
+    let decision = launchDecision(
+      protectedDataAvailable: true, build: build,
+      database: .ready(account: saved.account?.ticket, status: nil), session: key?.account.ticket)
+    if decision.keychain == .queueRevocation, let key { try retire(key) }
+    if decision.phase == .expired { try db.expire(at: clock.now()) }
+
+    session = decision.phase == .tabs ? key : nil
     account = saved.account
-    if saved.account != nil, session == nil { try db.expire(at: clock.now()) }
     status = saved.status
     generation = saved.generation
-    phase =
-      session != nil ? .tabs(nil) : account == nil ? .welcome(nil) : .expired(nil, chosenEmail: nil)
+    switch decision.phase {
+    case .tabs: phase = .tabs(nil)
+    case .expired: phase = .expired(nil, chosenEmail: nil)
+    default: phase = .welcome(nil)
+    }
     database = db
+  }
+
+  private func readSessionForLaunch() throws -> StoredSession? {
+    do {
+      return try secure.session()
+    } catch SecureStoreError.invalidItem {
+      try secure.deleteSession()
+      return nil
+    }
   }
 
   public func dismissNotice(id: UUID) {
@@ -193,11 +206,20 @@ public actor SessionManager {
     let id = UUID()
     let originalGeneration = generation
     let remembered = account
-    let pending = retrying && requestedSelection == nil ? retry : nil
-    let agreedAt = pending?.agreedAt ?? clock.now()
-    let pickAgain = retrying && requestedSelection == nil && retryWithPicker
+    let previousPhase = phase
+    let previousRetry = retry
+    let restoreOnCancel: Bool
+    switch (requestedSelection, previousPhase) {
+    case (.accountPicker?, .welcome(.signIn(.lostConnection))),
+      (.accountPicker?, .welcome(.signIn(.serverDown))),
+      (.accountPicker?, .expired(.lostConnection, _)),
+      (.accountPicker?, .expired(.serverDown, _)),
+      (.loginHint(_)?, .expired(.otherAccount, _)):
+      restoreOnCancel = true
+    default:
+      restoreOnCancel = false
+    }
     retry = nil
-    retryWithPicker = false
     operation = id
     publish()
     defer {
@@ -214,20 +236,33 @@ public actor SessionManager {
       let now = clock.now()
       var selection =
         requestedSelection ?? remembered.map { .loginHint($0.subject) } ?? .accountPicker
-      if retrying, let pending {
-        let outcome = signInOutcome(
-          stage: .honome,
-          event: .retry(
-            idTokenRemainingMs: pending.identity.expiresAt.timeIntervalSince(now) * 1000,
-            attemptRemainingMs: pending.expiresAt.timeIntervalSince(now) * 1000,
-            hasChosenAccount: true))
-        if outcome == .retryWithSameAttempt {
-          completed = pending
-        } else {
-          selection = .loginHint(pending.identity.subject)
+      var agreedAt = now
+      if retrying, requestedSelection == nil {
+        switch previousRetry {
+        case .sameAttempt(let pending):
+          agreedAt = pending.agreedAt
+          let outcome = signInOutcome(
+            stage: .honome,
+            event: .retry(
+              idTokenRemainingMs: pending.identity.expiresAt.timeIntervalSince(now) * 1000,
+              attemptRemainingMs: pending.expiresAt.timeIntervalSince(now) * 1000,
+              hasChosenAccount: true))
+          if outcome == .retryWithSameAttempt {
+            completed = pending
+          } else {
+            selection = .loginHint(pending.identity.subject)
+            retry = .selectedAccount(subject: pending.identity.subject, agreedAt: agreedAt)
+          }
+        case .selectedAccount(let subject, let originalAgreement):
+          agreedAt = originalAgreement
+          selection = .loginHint(subject)
+          retry = previousRetry
+        case .accountPicker:
+          selection = .accountPicker
+          retry = previousRetry
+        case nil:
+          break
         }
-      } else if pickAgain {
-        selection = .accountPicker
       }
       if completed == nil {
         let attemptId = try uuidV7(
@@ -250,6 +285,7 @@ public actor SessionManager {
         stage = .google
         let identity = try await google.identity(nonce: attempt.nonce, selection: selection)
         guard isCurrent(id, originalGeneration) else { return }
+        retry = nil
         if let remembered, identity.subject != remembered.subject {
           show(.otherAccount, email: identity.email)
           return
@@ -292,11 +328,16 @@ public actor SessionManager {
     } catch {
       guard isCurrent(id, originalGeneration) else { return }
       let outcome = Self.outcome(error, stage: stage, connected: reachable ?? connected)
+      if outcome == .cancelled, restoreOnCancel {
+        phase = previousPhase
+        retry = previousRetry
+        return
+      }
       if outcome == .lostConnection || outcome == .serverDown {
-        if stage == .honome { retry = completed }
+        if stage == .honome, let completed { retry = .sameAttempt(completed) }
         if let google = error as? GoogleSignInError {
           switch google {
-          case .exchangeNetwork, .exchangeHTTP: retryWithPicker = true
+          case .exchangeNetwork, .exchangeHTTP: retry = .accountPicker
           case .cancelled, .failed: break
           }
         }
@@ -344,15 +385,17 @@ public actor SessionManager {
     session = nil
     account = nil
     retry = nil
-    retryWithPicker = false
     operation = nil
     refreshTask = nil
     phase = .welcome(showNotice ? .signedOut : nil)
     publish()
     if let key {
       recoveryRequired = true
-      try retire(key)
-      recoveryRequired = false
+      // The database commit is final. A revocation flush will retry the remaining work.
+      do {
+        try retire(key)
+        recoveryRequired = false
+      } catch { return }
     }
   }
 

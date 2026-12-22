@@ -146,8 +146,12 @@ final class FaultSecureStore: SecureStore {
   let saveFails = Mutex(false)
   let queueFails = Mutex(false)
   let protected = Mutex(false)
+  let invalid = Mutex(false)
+  let sessionReads = Mutex(0)
 
   func session() throws -> StoredSession? {
+    sessionReads.withLock { $0 += 1 }
+    if invalid.withLock({ $0 }) { throw SecureStoreError.invalidItem }
     if protected.withLock({ $0 }) { throw SecureStoreError.protectedData }
     return backing.session()
   }
@@ -155,14 +159,21 @@ final class FaultSecureStore: SecureStore {
     if saveFails.withLock({ $0 }) { throw SecureStoreError.systemStatus(-1) }
     backing.saveSession(session)
   }
-  func deleteSession() { backing.deleteSession() }
+  func deleteSession() {
+    invalid.withLock { $0 = false }
+    backing.deleteSession()
+  }
   func revocations() -> [String: String] { backing.revocations() }
   func queueRevocation(sessionId: String, refreshToken: String) throws {
     if queueFails.withLock({ $0 }) { throw SecureStoreError.systemStatus(-1) }
     backing.queueRevocation(sessionId: sessionId, refreshToken: refreshToken)
   }
   func deleteRevocation(sessionId: String) { backing.deleteRevocation(sessionId: sessionId) }
-  func clearAll() { backing.clearAll() }
+  func clearAll() throws {
+    if protected.withLock({ $0 }) { throw SecureStoreError.protectedData }
+    invalid.withLock { $0 = false }
+    backing.clearAll()
+  }
 }
 
 final class FaultDatabase: AccountDatabase {

@@ -7,34 +7,65 @@ import Testing
 
 @Suite("Account persistence")
 struct AccountPersistenceTests {
-  enum SignInBoundary: CaseIterable {
-    case beforeAttempt, afterAttempt, afterGoogle, afterServerReply, afterKeychain, afterDatabase
+  enum NetworkBoundary: CaseIterable, Sendable {
+    case openingAttempt, choosingAccount, sendingIdentity
   }
 
-  @Test(arguments: SignInBoundary.allCases, [false, true])
-  func restartDuringSignIn(boundary: SignInBoundary, reauth: Bool) async throws {
+  @Test(arguments: NetworkBoundary.allCases, [false, true])
+  func restartDuringSignIn(boundary: NetworkBoundary, reauth: Bool) async throws {
+    let secure = InMemorySecureStore()
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    if reauth { try db.saveSignIn(savedSession().account) }
+    let files = FixedFiles(database: db)
+    let expected: AccountPhase = reauth ? .expired(nil, chosenEmail: nil) : .welcome(nil)
+    let pause = ReplyGate<Void>()
+    var api = StubAPI()
+    api.onAttempt = { _ in
+      if boundary == .openingAttempt { try await pause.request() }
+      return .init(nonce: "example-nonce", expiresAt: testNow.addingTimeInterval(900))
+    }
+    let google = StubGoogle { _, _ in
+      if boundary == .choosingAccount { try await pause.request() }
+      return .init(
+        idToken: "example-token", subject: savedSession().account.subject, email: "a@example.com",
+        expiresAt: testNow.addingTimeInterval(300))
+    }
+    api.onSignIn = { _ in
+      if boundary == .sendingIdentity { try await pause.request() }
+      return signInResponse(session: testSessionB)
+    }
+    let app = manager(files: files, secure: secure, api: api, google: google)
+    try await app.launch()
+    let signIn = Task { await app.signIn(connected: true) }
+    await pause.waitForRequest()
+    #expect(await app.state.signingIn)
+    let restarted = manager(files: files, secure: secure)
+    try await restarted.launch()
+    #expect(await restarted.state.phase == expected)
+    #expect(secure.session() == nil)
+    #expect(secure.revocations().isEmpty)
+    await pause.reply(.failure(URLError(.networkConnectionLost)))
+    await signIn.value
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func restartAfterWritingSignInKey(committed: Bool, reauth: Bool) async throws {
     let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
     let secure = InMemorySecureStore()
-    let first = savedSession()
-    if reauth {
-      try db.saveSignIn(first.account)
-      try db.expire(at: testNow)
-    }
-    let candidate =
-      reauth
-      ? savedSession(session: testSessionB, generation: 2) : first
-    if boundary == .afterKeychain || boundary == .afterDatabase { secure.saveSession(candidate) }
-    if boundary == .afterDatabase { try db.saveSignIn(candidate.account) }
+    if reauth { try db.saveSignIn(savedSession().account) }
+    let candidate = reauth ? savedSession(session: testSessionB, generation: 2) : savedSession()
+    secure.saveSession(candidate)
+    if committed { try db.saveSignIn(candidate.account) }
     let app = manager(files: FixedFiles(database: db), secure: secure)
     try await app.launch()
-    let phase = await app.state.phase
-    if boundary == .afterDatabase {
-      #expect(phase == .tabs(nil))
+    if committed {
+      #expect(await app.state.phase == .tabs(nil))
       #expect(secure.session() == candidate)
+      #expect(secure.revocations().isEmpty)
     } else {
-      #expect(phase == (reauth ? .expired(nil, chosenEmail: nil) : .welcome(nil)))
+      #expect(await app.state.phase == (reauth ? .expired(nil, chosenEmail: nil) : .welcome(nil)))
       #expect(secure.session() == nil)
-      #expect(secure.revocations().count == (boundary == .afterKeychain ? 1 : 0))
+      #expect(secure.revocations() == [candidate.account.ticket.sessionId: candidate.refreshToken])
     }
   }
 
@@ -83,6 +114,62 @@ struct AccountPersistenceTests {
     #expect(await app.state.phase == .welcome(nil))
     #expect(secure.backing.session() == nil)
     #expect(secure.revocations().isEmpty)
+  }
+
+  enum SessionFileState: CaseIterable {
+    case missing, signedOut, signedIn
+  }
+
+  @Test(arguments: SessionFileState.allCases)
+  func unreadableSessionDoesNotBlockLaunch(fileState: SessionFileState) async throws {
+    let secure = FaultSecureStore()
+    secure.invalid.withLock { $0 = true }
+    secure.backing.queueRevocation(sessionId: "queued", refreshToken: "pending-example")
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    if fileState == .signedIn { try db.saveSignIn(savedSession().account) }
+    let files: any AccountDatabaseFiles =
+      fileState == .missing ? InMemoryAccountFiles() : FixedFiles(database: db)
+    let app = manager(files: files, secure: secure)
+    try await app.launch()
+    #expect(
+      await app.state.phase
+        == (fileState == .signedIn ? .expired(nil, chosenEmail: nil) : .welcome(nil)))
+    #expect(secure.sessionReads.withLock { $0 } == (fileState == .missing ? 0 : 1))
+    #expect(!secure.invalid.withLock { $0 })
+    #expect(secure.revocations() == (fileState == .missing ? [:] : ["queued": "pending-example"]))
+  }
+
+  @Test func inaccessibleDatabaseCanBeOpenedAtNextLaunch() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "honome.sqlite")
+    let files = SQLiteAccountFiles(folder: folder)
+    let db = try files.create(build: testBuild, at: testNow, restoring: nil)
+    try db.saveSignIn(savedSession().account)
+    let original = try Data(contentsOf: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+    let app = manager(files: files, secure: InMemorySecureStore())
+    try await app.launch()
+    #expect(await app.state.phase == .launching)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["honome.sqlite"])
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    #expect(try Data(contentsOf: file) == original)
+    try await app.launch()
+    #expect(await app.state.phase == .expired(nil, chosenEmail: nil))
+    #expect(await app.state.account == savedSession().account)
+  }
+
+  @Test func savedSessionIncludesVersionAndReadsLegacyData() throws {
+    var json = try #require(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(savedSession())) as? [String: Any])
+    #expect(json.removeValue(forKey: "version") as? Int == 1)
+    let legacy = try JSONSerialization.data(withJSONObject: json)
+    #expect(try JSONDecoder().decode(StoredSession.self, from: legacy) == savedSession())
+    json["version"] = 2
+    let future = try JSONSerialization.data(withJSONObject: json)
+    #expect(throws: (any Error).self) {
+      try JSONDecoder().decode(StoredSession.self, from: future)
+    }
   }
 
   @Test(arguments: [false, true])
@@ -146,6 +233,21 @@ struct AccountPersistenceTests {
     #expect(secure.revocations().count == 1)
   }
 
+  @Test func secureReadFailureBeforeLogoutLeavesTheSessionActive() async throws {
+    let key = savedSession()
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    try db.saveSignIn(key.account)
+    let secure = FaultSecureStore()
+    secure.backing.saveSession(key)
+    let app = manager(files: FixedFiles(database: db), secure: secure)
+    try await app.launch()
+    secure.protected.withLock { $0 = true }
+    await #expect(throws: SecureStoreError.self) { try await app.signOut() }
+    #expect(await app.state.phase == .tabs(nil))
+    #expect(try db.snapshot().account == key.account)
+    #expect(secure.backing.session() == key)
+  }
+
   @Test func revocationQueueFailureDoesNotUndoLogout() async throws {
     let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
     let key = savedSession()
@@ -156,16 +258,14 @@ struct AccountPersistenceTests {
     let app = manager(files: files, secure: secure)
     try await app.launch()
     secure.queueFails.withLock { $0 = true }
-    await #expect(throws: SecureStoreError.self) { try await app.signOut() }
+    try await app.signOut()
     #expect(await app.state.phase == .welcome(.signedOut))
     #expect(try db.snapshot().account == nil)
     secure.queueFails.withLock { $0 = false }
-    let restarted = manager(files: files, secure: secure)
-    try await restarted.launch()
-    #expect(await restarted.state.phase == .welcome(nil))
+    await app.flushRevocations(connected: false)
     #expect(secure.backing.session() == nil)
-    #expect(secure.revocations().count == 1)
-    await restarted.flushRevocations()
+    #expect(secure.revocations() == [key.account.ticket.sessionId: key.refreshToken])
+    await app.flushRevocations(connected: true)
     #expect(secure.revocations().isEmpty)
   }
 }

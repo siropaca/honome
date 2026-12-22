@@ -137,6 +137,117 @@ struct SessionConcurrencyTests {
     #expect(secure.session() == nil)
   }
 
+  @Test(arguments: [false, true])
+  func cancellingRepickRestoresTheNoticeAndOriginalAttempt(reauth: Bool) async throws {
+    let attempts = Mutex(0)
+    let sent = Mutex<[AuthGoogleRequest]>([])
+    let pages = Mutex<[GoogleSelection]>([])
+    var api = StubAPI()
+    api.onAttempt = { _ in
+      attempts.withLock { $0 += 1 }
+      return .init(nonce: "example-nonce", expiresAt: testNow.addingTimeInterval(900))
+    }
+    api.onSignIn = { request in
+      let count = sent.withLock {
+        $0.append(request)
+        return $0.count
+      }
+      if count == 1 { throw URLError(.networkConnectionLost) }
+      return signInResponse()
+    }
+    let google = StubGoogle { _, selection in
+      let count = pages.withLock {
+        $0.append(selection)
+        return $0.count
+      }
+      if count == 2 { throw GoogleSignInError.cancelled }
+      return .init(
+        idToken: "original-token", subject: savedSession().account.subject, email: "a@example.com",
+        expiresAt: testNow.addingTimeInterval(300))
+    }
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    if reauth { try db.saveSignIn(savedSession().account) }
+    let app = manager(
+      files: FixedFiles(database: db), secure: InMemorySecureStore(), api: api, google: google)
+    try await app.launch()
+    await app.signIn(connected: true)
+    let prior = await app.state.phase
+    #expect(
+      prior
+        == (reauth
+          ? .expired(.lostConnection, chosenEmail: nil) : .welcome(.signIn(.lostConnection))))
+    await app.signIn(connected: true, selection: .accountPicker)
+    #expect(await app.state.phase == prior)
+    await app.signIn(connected: true, retrying: true)
+    #expect(attempts.withLock { $0 } == 2)
+    let initialSelection: GoogleSelection =
+      reauth ? .loginHint(savedSession().account.subject) : .accountPicker
+    #expect(pages.withLock { $0 } == [initialSelection, .accountPicker])
+    let requests = sent.withLock { $0 }
+    #expect(requests.count == 2)
+    #expect(requests.first?.attemptId == requests.last?.attemptId)
+    #expect(requests.first?.attemptSecret == requests.last?.attemptSecret)
+    #expect(requests.map(\.idToken) == ["original-token", "original-token"])
+  }
+
+  @Test func refreshingAnAttemptKeepsTheSelectedAccountAcross503() async throws {
+    let attempts = Mutex(0)
+    let pages = Mutex<[GoogleSelection]>([])
+    var api = StubAPI()
+    api.onAttempt = { _ in
+      let count = attempts.withLock {
+        $0 += 1
+        return $0
+      }
+      if count == 2 { throw apiFailure(503, code: .unavailable) }
+      return .init(nonce: "example-nonce", expiresAt: testNow.addingTimeInterval(900))
+    }
+    api.onSignIn = { _ in throw URLError(.networkConnectionLost) }
+    let google = StubGoogle { _, selection in
+      pages.withLock { $0.append(selection) }
+      return .init(
+        idToken: "expiring-token", subject: "chosen", email: "a@example.com",
+        expiresAt: testNow.addingTimeInterval(60))
+    }
+    let app = manager(
+      files: InMemoryAccountFiles(), secure: InMemorySecureStore(), api: api, google: google)
+    try await app.launch()
+    await app.signIn(connected: true)
+    await app.signIn(connected: true, retrying: true)
+    #expect(await app.state.phase == .welcome(.signIn(.serverDown)))
+    await app.signIn(connected: true, retrying: true)
+    #expect(attempts.withLock { $0 } == 3)
+    #expect(pages.withLock { $0 } == [.accountPicker, .loginHint("chosen")])
+  }
+
+  @Test func lostRefreshResponseResendsTheOriginalToken() async throws {
+    let tokens = Mutex<[String]>([])
+    var api = StubAPI()
+    api.onMe = { token in
+      if token == "access-example" { throw apiFailure(401, code: .accessTokenInvalid) }
+      return .init(
+        account: .init(id: testAccountA, email: "a@example.com"),
+        session: .init(id: testSessionA), features: .init(premium: true))
+    }
+    api.onRefresh = { request in
+      let count = tokens.withLock {
+        $0.append(request.refreshToken)
+        return $0.count
+      }
+      if count == 1 { throw URLError(.networkConnectionLost) }
+      return .init(
+        id: testSessionA, accessToken: "replacement-access",
+        accessTokenExpiresAt: testNow.addingTimeInterval(3600), refreshToken: "replacement-refresh")
+    }
+    let (app, secure) = try await liveManager(api: api)
+    await app.checkAccount()
+    #expect(await app.state.phase == .tabs(nil))
+    #expect(secure.session()?.refreshToken == "refresh-example")
+    await app.checkAccount()
+    #expect(tokens.withLock { $0 } == ["refresh-example", "refresh-example"])
+    #expect(secure.session()?.refreshToken == "replacement-refresh")
+  }
+
   @Test func retryAfterLostResponseKeepsAttemptAndAgreement() async throws {
     let requests = Mutex<[AuthGoogleRequest]>([])
     let attempts = Mutex(0)

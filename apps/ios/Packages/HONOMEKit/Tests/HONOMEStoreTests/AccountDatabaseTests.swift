@@ -59,6 +59,44 @@ struct AccountDatabaseTests {
     #expect(try database.signInPeriods().first?.endedAt == now.addingTimeInterval(1))
   }
 
+  @Test(arguments: [
+    ResultCode.SQLITE_CANTOPEN, .SQLITE_IOERR, .SQLITE_AUTH, .SQLITE_PERM, .SQLITE_FULL,
+    .SQLITE_IOERR_READ,
+  ])
+  func transientDatabaseErrorsAreRetried(code: ResultCode) {
+    #expect(StoreError.shouldRetryOpening(DatabaseError(resultCode: code)))
+  }
+
+  @Test func newerSchemaIsPreserved() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = SQLiteAccountFiles(folder: folder)
+    let db = try #require(
+      try files.create(build: 478, at: now, restoring: nil) as? SQLiteAccountDatabase)
+    try db.queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations VALUES ('v2')") }
+    let before = try Data(contentsOf: files.file)
+    do {
+      _ = try files.openExisting()
+      Issue.record("Expected the newer database to be left in place")
+    } catch StoreError.unsupportedSchema {}
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["honome.sqlite"])
+    #expect(try Data(contentsOf: files.file) == before)
+  }
+
+  @Test func conflictingMigrationIsUnreadable() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let files = SQLiteAccountFiles(folder: folder)
+    let queue = try DatabaseQueue(path: files.file.path)
+    try queue.write { try $0.execute(sql: "CREATE TABLE install (id INTEGER)") }
+    try queue.close()
+    guard case .unreadable("migrationFailed") = try files.openExisting() else {
+      Issue.record("Expected the failed migration to be reported")
+      return
+    }
+  }
+
   @Test func quarantineAndReopen() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

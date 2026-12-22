@@ -66,6 +66,20 @@ struct GoogleAuthorizationTests {
     #expect(!form.contains("client_secret"))
     #expect(request.url?.host == "oauth2.googleapis.com")
   }
+  @Test(arguments: ["right", "wrong"])
+  func accessDeniedIsCancellationOnlyForTheCurrentAttempt(state: String) throws {
+    let oauth = try configuration()
+    let url = try #require(URL(string: oauth.redirectURI + "?state=\(state)&error=access_denied"))
+    do {
+      _ = try oauth.authorizationCode(callback: url, state: "right")
+      Issue.record("Expected access to be denied")
+    } catch GoogleSignInError.cancelled {
+      #expect(state == "right")
+    } catch GoogleSignInError.failed {
+      #expect(state == "wrong")
+    }
+  }
+
   @Test(arguments: ["audience", "nonce", "expiry", "valid"])
   func readsOnlyMatchingUnexpiredIdentity(change: String) throws {
     let oauth = try configuration()
