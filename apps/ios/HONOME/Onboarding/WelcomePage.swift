@@ -212,31 +212,33 @@ struct WelcomePage: View {
       }
     }
     .overlay(alignment: .top) {
-      welcomeTitle(large: false, short: short)
-        .onGeometryChange(for: CGRect.self) {
-          $0.frame(in: .global)
-        } action: {
-          titleFrame = $0
-        }
-        .opacity(showsToast ? 0 : 1)
-        .accessibilityHidden(showsToast)
-        .offset(y: (1 - clock.frame.g) * height * 0.42)
-        .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
-      if !model.signingIn
-        && (clock.isPlaying || clock.canPlayByHand
-          || (clock.isPinned && clock.filmAvailable))
-      {
-        GeometryReader { geometry in
-          let page = geometry.frame(in: .global)
-          if !wordmarkFrame.isEmpty && !buttonsFrame.isEmpty {
-            playControl
-              .position(
-                x: buttonsFrame.maxX - page.minX - 15,
-                y: wordmarkFrame.midY - page.minY
-              )
-              .opacity(showsToast ? 0 : 1)
-              .allowsHitTesting(!showsToast)
-              .accessibilityHidden(showsToast)
+      ZStack(alignment: .top) {
+        welcomeTitle(large: false, short: short)
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+          } action: {
+            titleFrame = $0
+          }
+          .opacity(showsToast ? 0 : 1)
+          .accessibilityHidden(showsToast)
+          .offset(y: (1 - clock.frame.g) * height * 0.42)
+          .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
+        if !model.signingIn
+          && (clock.isPlaying || clock.canPlayByHand
+            || (clock.isPinned && clock.filmAvailable))
+        {
+          GeometryReader { geometry in
+            let page = geometry.frame(in: .global)
+            if !wordmarkFrame.isEmpty && !buttonsFrame.isEmpty {
+              playControl
+                .position(
+                  x: buttonsFrame.maxX - page.minX - 15,
+                  y: wordmarkFrame.midY - page.minY
+                )
+                .opacity(showsToast ? 0 : 1)
+                .allowsHitTesting(!showsToast)
+                .accessibilityHidden(showsToast)
+            }
           }
         }
       }
