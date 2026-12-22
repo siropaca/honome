@@ -8,13 +8,13 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   var spacing: CGFloat = Tokens.Space.space4
   var afterSpacing: CGFloat = Tokens.Layout.footNoteGap
   var paddedTop: CGFloat = Tokens.Space.space3
-  var paddedBottom: CGFloat = Tokens.Layout.bottomEdgeMin + Tokens.Space.space1
   @ViewBuilder var page: () -> Page
   @ViewBuilder var nearby: () -> Nearby
   @ViewBuilder var actions: () -> Actions
   @ViewBuilder var after: () -> After
 
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.accountBottomInset) private var safeBottom
   @State private var actionHeight: CGFloat = 0
   @State private var scrollHeight: CGFloat = 0
   @State private var visibleHeight: CGFloat = 0
@@ -23,17 +23,22 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
 
   var body: some View {
     GeometryReader { geometry in
-      let inset = paddedBottom
+      // This stack is already inside the scene's safe area.
+      let inset =
+        max(0, Tokens.Layout.bottomEdgeMin - safeBottom)
+        + Tokens.Space.scaled(Tokens.Space.space1, at: textSize)
+      let gap = Tokens.Space.scaled(spacing, at: textSize)
+      let afterGap = Tokens.Space.scaled(afterSpacing - spacing, at: textSize)
       let readingsScroll = Tokens.Typography.body.scale(at: textSize) >= 1.5
       let loose = readingsScroll && actionHeight > geometry.size.height * 0.3
       VStack(spacing: 0) {
         ScrollView {
-          VStack(alignment: .leading, spacing: spacing) {
+          VStack(alignment: .leading, spacing: gap) {
             page().frame(maxWidth: .infinity, alignment: .leading)
             if readingsScroll || loose { nearby().frame(maxWidth: .infinity, alignment: .leading) }
             if loose {
               measuredActions
-              after().padding(.top, afterSpacing - spacing)
+              after().padding(.top, afterGap)
             } else if readingsScroll {
               after()
             }
@@ -64,14 +69,14 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
         .scrollIndicatorsFlash(trigger: flash)
 
         if !loose {
-          VStack(alignment: .leading, spacing: spacing) {
+          VStack(alignment: .leading, spacing: gap) {
             if !readingsScroll { nearby().frame(maxWidth: .infinity, alignment: .leading) }
             measuredActions
-            if !readingsScroll { after().padding(.top, afterSpacing - spacing) }
+            if !readingsScroll { after().padding(.top, afterGap) }
           }
           .frame(maxWidth: column)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, remainder > 1 ? spacing : 0)
+          .padding(.top, remainder > 1 ? gap : 0)
           .padding(.bottom, inset)
           .frame(maxWidth: .infinity)
           .overlay(alignment: .top) {
@@ -168,8 +173,13 @@ struct AccountPages<Content: View>: View {
   var body: some View {
     GeometryReader { geometry in
       content(widthClass == .regular && geometry.size.width > geometry.size.height, geometry.size)
+        .environment(\.accountBottomInset, geometry.safeAreaInsets.bottom)
     }
   }
+}
+
+extension EnvironmentValues {
+  @Entry var accountBottomInset: CGFloat = 0
 }
 
 /// The mock keeps a forty-point band clear of the physical hinge.
