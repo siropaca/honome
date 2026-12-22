@@ -1,0 +1,25 @@
+{
+  "documents": {
+    "terms": {
+      "draft-1": {
+        "ordinal": 1,
+        "sha256": "3f31f283850b85be6cacd8a4ba8a500b7c2c587558c8703a61aec277ecb7b150"
+      }
+    },
+    "privacy": {
+      "draft-1": {
+        "ordinal": 1,
+        "sha256": "7023c8702a5cdd0b5475b31c3590ef3e6bc39ee259d36f4d6505c2fa02545df8"
+      }
+    },
+    "welcome_consent": {
+      "draft-1": {
+        "ordinal": 1,
+        "sha256": "0067f52cfd3ad5210e94f3e3bef93f1196ef6e7e4a9f08b035fb7c8d67e909b7"
+      }
+    }
+  },
+  "bundles": {
+    "welcome-draft-1": "9507045cceb3c7b5e3f40e4983dccb10cf4afc56eae7fa200f9fb3f1c9812fb8"
+  }
+}

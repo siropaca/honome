@@ -394,3 +394,59 @@ export const copyTable = Object.fromEntries(flatten(copy, '')) as Readonly<
 export const developmentCopyTable = Object.fromEntries(
   flatten(developmentCopy, ''),
 ) as Readonly<Record<DevelopmentCopyId, string>>
+
+/** The versions of the documents and the consent prompt currently shown on welcome. */
+export const legalVersions = {
+  terms: 'draft-1',
+  privacy: 'draft-1',
+  welcome_consent: 'draft-1',
+} as const
+
+/** Collects the legal text in the same order as the card presents it. */
+function legalBody(doc: {
+  title: string
+  lead: string
+  sections: WordTree
+}): string[] {
+  return [
+    copy.legal.draft,
+    doc.title,
+    doc.lead,
+    ...flatten(doc.sections, '').map(([, word]) => word),
+  ]
+}
+
+/** Bodies in display order. Keep this order when registering or hashing the documents. */
+export const legalDocuments = {
+  terms: {
+    version: legalVersions.terms,
+    ordinal: 1,
+    body: legalBody(copy.legal.terms),
+  },
+  privacy: {
+    version: legalVersions.privacy,
+    ordinal: 1,
+    body: legalBody(copy.legal.privacy),
+  },
+  welcome_consent: {
+    version: legalVersions.welcome_consent,
+    ordinal: 1,
+    body: [
+      copy.welcome.consent.before,
+      copy.legal.terms.title,
+      copy.welcome.consent.and,
+      copy.legal.privacy.title,
+      copy.welcome.consent.after,
+    ],
+  },
+} as const
+
+/** The document versions and four purposes registered together for welcome sign-in. */
+export const welcomeConsentBundle = {
+  id: 'welcome-draft-1',
+  promptDoc: 'welcome_consent',
+  promptVersion: legalVersions.welcome_consent,
+  termsVersion: legalVersions.terms,
+  privacyVersion: legalVersions.privacy,
+  purposes: ['terms', 'privacy', 'photo_ai', 'improve'],
+} as const
