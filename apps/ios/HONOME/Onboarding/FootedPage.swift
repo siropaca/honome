@@ -165,9 +165,9 @@ struct AccountAction: View {
     let face = filled ? "HiraginoSans-W6" : "HiraginoSans-W5"
     let font = UIFont(name: face, size: size)
     return Button(action: action) {
-      Text(title)
+      label(size: size)
         .font(font.map { Font($0) } ?? .system(size: size, weight: filled ? .semibold : .medium))
-        .tracking(size * 0.025)
+        .tracking(size * 0.005)
         .lineHeight(.exact(points: token.lineHeight * scale))
         .multilineTextAlignment(.center)
         .padding(.vertical, Tokens.Space.space3)
@@ -181,6 +181,17 @@ struct AccountAction: View {
         .contentShape(.capsule)
     }
     .buttonStyle(.plain)
+  }
+
+  private func label(size: CGFloat) -> Text {
+    let words = String(localized: title)
+    let latin = words.prefix(while: \.isASCII)
+    guard !latin.isEmpty else { return Text(title) }
+    var copy = AttributedString(words)
+    if let range = copy.range(of: String(latin)) {
+      copy[range].font = .system(size: size, weight: filled ? .semibold : .medium)
+    }
+    return Text(copy)
   }
 }
 
