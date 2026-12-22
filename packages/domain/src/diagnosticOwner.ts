@@ -12,7 +12,8 @@ export interface DiagnosticOccurrence {
 
 /**
  * Attributes one crash to a login period, or to the first sign-in for crashes fully before it.
- * Timestamps are ISO 8601 with offsets. A sign-out instant belongs to the time after sign-out.
+ * Timestamps are ISO 8601 with offsets. Intervals are half-open, so the instant of sign-out
+ * belongs to the time after sign-out. Leave the report queued if it crosses a sign-in boundary.
  * With no owner yet, keep the report and try attribution again after sign-in. The sender also
  * checks that the account is signed in and consent has been recorded.
  */
@@ -36,10 +37,13 @@ export function diagnosticOwner(
     if (!Number.isFinite(signIn) || !(signOut >= signIn)) return null
     if (!first || signIn < first.start)
       first = { accountId: period.accountId, start: signIn }
-    if (start >= signIn && start < signOut && end <= signOut) {
-      if (owner !== null) return null
-      owner = period.accountId
-    }
+    const intersects =
+      start === end
+        ? start >= signIn && start < signOut
+        : start < signOut && end > signIn && signIn < signOut
+    if (!intersects) continue
+    if (owner !== null || start < signIn || end > signOut) return null
+    owner = period.accountId
   }
   if (first && end < first.start) return first.accountId
   return owner

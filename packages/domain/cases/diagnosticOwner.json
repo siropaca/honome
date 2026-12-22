@@ -255,6 +255,29 @@
         }
       },
       "expected": null
+    },
+    {
+      "name": "an envelope intersects two periods even if one contains it",
+      "input": {
+        "periods": [
+          {
+            "accountId": "account-a",
+            "startedAt": "2026-12-21T09:00:00+09:00",
+            "endedAt": null
+          },
+          {
+            "accountId": "account-b",
+            "startedAt": "2026-12-21T15:00:00+09:00",
+            "endedAt": null
+          }
+        ],
+        "occurrence": {
+          "occurredAt": null,
+          "startedAt": "2026-12-21T14:00:00+09:00",
+          "endedAt": "2026-12-21T16:00:00+09:00"
+        }
+      },
+      "expected": null
     }
   ]
 }
