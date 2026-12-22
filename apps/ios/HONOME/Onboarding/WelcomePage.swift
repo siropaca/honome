@@ -180,7 +180,6 @@ struct WelcomePage: View {
           .offset(x: rightStart)
       }
     }
-    .clipped()
   }
 
   private func movingPage(height: CGFloat, book: Bool, short: Bool) -> some View {
