@@ -4,14 +4,15 @@
 
 ## 要点
 
-- アカウントは Google の識別子 (`sub`) だけで見分け、同じ `sub` に HONOME のアカウントを 1 つだけ作る。アカウントの ID はサーバーが 1 度だけ作る UUID で、のちの購入にも使う (決めてほしいことの 1)。ログインは OS の `ASWebAuthenticationSession` で OpenID Connect (認可コードと PKCE) を自前で組み、求めるのは `openid email` だけ。ログインの 1 回ごとに、サーバーが短い間だけ有効な「試み」と一度限りの `nonce` を出し、同じ試みの送り直しには同じ答えを返す
-- ログインしているかは、端末の中 (端末のデータベースとキーチェーン) だけで決める。ログイン、鍵の更新、ログアウトは端末の 1 つの管理役が受け持ち、ログインごとに世代を持つ。前のアカウントの通信の答えは、世代が違えば捨てる。途中で落ちたら、端末に書いた操作の記録 (ジャーナル) から、次の起動で済ませる
-- 鍵は、アクセストークン (1 時間)、リフレッシュトークン (使うたびに替わる)、取り消し専用の鍵の 3 つ。更新は操作 ID を持ち、答えが届かなかった送り直しにだけ、同じ答えを返す。ログアウトで端末に置くのは、ログインを延ばせない取り消し専用の鍵だけ
+- アカウントは Google の識別子 (`sub`) だけで見分け、同じ `sub` に HONOME のアカウントを 1 つだけ作る。アカウントの ID はサーバーが 1 度だけ作る UUID で、のちの購入にも使う (決めてほしいことの 1)。ログインは OS の `ASWebAuthenticationSession` で OpenID Connect (認可コードと PKCE) を自前で組み、求めるのは `openid email` だけ。ログインの 1 回ごとに、サーバーが短い間だけ有効な「試み」と一度限りの `nonce` を出す。答えが届かなかった送り直しには、同じアカウントの新しいセッションを返し、アカウントと同意は二重にしない
+- ログインしているかは、端末の中 (端末のデータベースとキーチェーン) だけで決める。ログイン、鍵の更新、ログアウトは端末の 1 つの管理役が受け持ち、ログインごとに世代を持つ。前のアカウントの通信の答えは、世代が違えば捨てる。ログインの途中で閉じたら、次に開いたときは閉じる前の画面を出し、続きを引き継がない。書く順と起動のときの判断だけで、ログアウトしたのにログイン済みに戻ることをなくし、操作の記録 (ジャーナル) は持たない
+- 鍵は、アクセストークン (1 時間) と、リフレッシュトークン (使うたびに替わる) の 2 つ。リフレッシュトークンの使い回しを見つけたら、そのセッションを取り消す。答えが届かずに前の鍵で送り直したときは、次の鍵がまだ使われていなければ通す (猶予)。ログアウトでは、リフレッシュトークンを送って取り消し、電波がなければ送れるときに送る
 - 同意は、ようこそで見せた文と、使い道ごとの文書のバージョンの組を 1 つのまとまり (同意のまとまり) にし、サーバーがまとまりから 4 件を 1 度に作る。止めた使い道は、入り直しても戻らない
 - サーバーは Cloudflare Workers (TypeScript)、データベースは PlanetScale の Postgres (東京、3 台の構成)、写真の置き場は R2。Google Cloud には、ログインの設定、外からの見張り、別の会社への毎日の写しを置く。本番と開発で月 約 $31 から (決めてほしいことの 2)
-- データベースは時点を指定して戻せる。戻しても、アカウントの ID、同意、取り消し、削除が巻き戻らないよう、それらを別の置き場の台帳 (追記だけ) にも書き、戻したあとに当て直す。写しは誰にも消せない形で 30 日持ち、消したあとも最長 約 5 週間残る (決めてほしいことの 3)
+- データベースは時点を指定して戻せる。戻した時点よりあとの変更 (アカウントの作成、同意を含む) は失い、自動では書き戻さない (作り手の判断、2026-12-22)。誰がいつ何をしたか (アカウントの作成、同意、設定の変更) は、データベースと別の会社の監査ログ (作り手の判断、2026-12-22) に、アプリからは消せない形で 1 年持ち、障害のときに手で調べる材料にする。毎日の写しは誰にも消せない形で 30 日持つ (決めてほしいことの 3)
 - 本番を変える鍵は役ごとに分け、GitHub からは、このリポジトリの main の、承認したワークフローだけが入れる。エージェントと自動のテストは開発の鍵しか持たない。実装の最初の作業で、開発の鍵の置き場を `.gitignore` に入れる
-- API は `/v1` で、足すだけにする。古いアプリは最低のビルド番号で止める。落ちたときの記録は、落ちたときにログインしていたアカウントにだけ結び付けて送る。有料の入口は 1 か所に置き、いまは全部「使える」と答える。同期と写真の置き場は、開発用のビルドの隠れた画面で試し、段 2 のデザインの OK までに答えを出す
+- API は `/v1` で、足すだけにする。古いアプリは最低のビルド番号で止める。落ちたときの記録は、落ちたときにログインしていたアカウントにだけ結び付けて送る。有料の入口は 1 か所に置き、いまは全部「使える」と答える。同期と写真の置き場は、開発用のビルドの隠れた画面で試し、段 2 のデザインの OK までに答えを出す。使い方の記録は、記録を始める段 2 で作る
+- 小さな個人向けのアプリで一般的なところより作り込むものは、下の「一般的でない作り込み」に、要る理由と並べて書く。技術の OK は、その一覧を含めた OK にする ([`README.md`](../../tech/README.md) の「進め方の前提」)
 
 ## 作るもの
 
@@ -21,14 +22,14 @@
 
 段 0 の分け方 ([`ios.md`](../../tech/ios.md) の「プロジェクトの形」) に合わせる。パッケージ `HONOMEKit` には、Mac で `swift test` を流せる、OS の画面に寄らない処理だけを置く。画面と、OS に寄る処理 (Google のページを開く、キーチェーン、MetricKit、`UIApplication` の知らせ) はアプリの側 (`apps/ios/HONOME/`) に置く。
 
-| 置き場                         | 中身                                                                                                                                                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HONOMEKit` の `HONOMEStore`   | 端末のデータベース (GRDB)。移し替えと、その検査                                                                                                                                                                         |
-| `HONOMEKit` の `HONOMEAPI`     | `packages/api` から書き出した型 (`Generated/`) と、HTTP の送り手 (共通のヘッダ、待つ上限、エラーの読み分け)。`URLSession` だけを使う                                                                                    |
-| `HONOMEKit` の `HONOMEAccount` | 鍵の管理役 (`SessionManager`)、起動のときの判断、操作の記録 (ジャーナル)、同意のまとまり、機能を使えるかの入口 (`Entitlements`)、落ちたときの記録の持ち主の判断。キーチェーンと Google のページは、プロトコル越しに使う |
-| アプリの `Account/`            | キーチェーンの実装、`ASWebAuthenticationSession` を開く役 (表示元の窓の管理)、ログインの道の組み立て、MetricKit の記録を送る役                                                                                          |
-| アプリの `Onboarding/`         | ようこそ (映像を含む)、規約とプライバシーポリシーのカード、ログインが切れた、前と違うアカウント、古いバージョン。下に留める部分は 1 つの部品 (`FootedPage`) にする                                                      |
-| アプリの `Shell/`、`Pages/`    | 既存のタブに、設定 (アカウントの節)、アカウントのページ、ログアウトの確かめ、帯の知らせを足す                                                                                                                           |
+| 置き場                         | 中身                                                                                                                                                                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HONOMEKit` の `HONOMEStore`   | 端末のデータベース (GRDB)。移し替えと、その検査                                                                                                                                                                                    |
+| `HONOMEKit` の `HONOMEAPI`     | `packages/api` から書き出した型 (`Generated/`) と、HTTP の送り手 (共通のヘッダ、待つ上限、エラーの読み分け)。`URLSession` だけを使う                                                                                               |
+| `HONOMEKit` の `HONOMEAccount` | 鍵の管理役 (`SessionManager`)、起動のときの判断、キーチェーンとデータベースを書く順、同意のまとまり、機能を使えるかの入口 (`Entitlements`)、落ちたときの記録の持ち主の判断。キーチェーンと Google のページは、プロトコル越しに使う |
+| アプリの `Account/`            | キーチェーンの実装、`ASWebAuthenticationSession` を開く役 (表示元の窓の管理)、ログインの道の組み立て、MetricKit の記録を送る役                                                                                                     |
+| アプリの `Onboarding/`         | ようこそ (映像を含む)、規約とプライバシーポリシーのカード、ログインが切れた、前と違うアカウント、古いバージョン。下に留める部分は 1 つの部品 (`FootedPage`) にする                                                                 |
+| アプリの `Shell/`、`Pages/`    | 既存のタブに、設定 (アカウントの節)、アカウントのページ、ログアウトの確かめ、帯の知らせを足す                                                                                                                                      |
 
 - `HONOMEAccount` のテストは、キーチェーンとサーバーの代わり (メモリの中のもの) で、Mac で流す。本物のキーチェーンと Google のページは、シミュレータの UI テストと実機で確かめる
 - 言葉と素材は、段 0 と同じく書き出したもの (`Localizable.xcstrings`、`Symbols.xcassets`) をアプリの側で使う。パッケージは言葉を持たない
@@ -67,14 +68,11 @@ enum AppPhase {
 | 守られたデータをまだ読めない (再起動のあとロックを解く前。キーチェーンの `errSecInteractionNotAllowed`、ファイルの保護で開けない) | `launching` のまま待ち、`UIApplication.protectedDataDidBecomeAvailableNotification` のあとに、はじめから判断し直す。何も消さない                                                                                                                                                                           |
 | データベースのファイルがない (はじめて、または入れ直し)                                                                           | 新しく作り、キーチェーンの HONOME の項目 (`service = "honome.session"`) をすべて消して `welcome`。キーチェーンがアプリの削除で消えるかは OS が約束していないので、消えた前提にも、残った前提にも頼らない                                                                                                   |
 | ファイルはあるが、開けない・移し替えられない (壊れた、空きがない、移し替えの失敗)                                                 | 新しく入れた扱いにしない。キーチェーンを消さない。ファイルを `honome.unreadable-<UTC の時刻>.sqlite` に脇へ移し、新しいファイルを作る。キーチェーンに持ち主の分かるセッションがあれば、そこから `signed_in_account` を作り直して下へ進む。なければ `welcome`。開発用の画面に、読めなかったことと理由を出す |
-| ジャーナルにログアウトの途中がある                                                                                                | ログアウトの残りの手順を済ませて `welcome` (下の「操作の記録」)                                                                                                                                                                                                                                            |
-| ジャーナルにログインの途中があり、キーチェーンにその試みのセッションがある                                                        | データベースへの書き込みを済ませて `tabs` (帯の知らせを出す)                                                                                                                                                                                                                                               |
-| ジャーナルにログインの途中があり、セッションがない                                                                                | 下の行の判断のまま出し、裏で試みの結果をサーバーに聞く。済んでいれば、書き込みを済ませて `tabs` (帯の知らせ) に替える。済んでいなければ、ジャーナルを捨てる                                                                                                                                                |
 | `app_status` に、いまのビルド番号で `too_old` が覚えてある                                                                        | `update`                                                                                                                                                                                                                                                                                                   |
 | `signed_in_account` があり、キーチェーンの `session` の持ち主 (アカウント、セッション、世代) が同じ                               | `tabs`                                                                                                                                                                                                                                                                                                     |
 | `signed_in_account` があり、`session` がない                                                                                      | `expired(.default)`。バックアップから戻した端末と、サーバーの取り消しで鍵を消したあとが、ここに来る                                                                                                                                                                                                        |
-| `signed_in_account` があり、`session` の持ち主が違う                                                                              | その `session` は使わず、取り消し専用の鍵を取り消し待ちに移して消す。端末の記録は消さず、送らない。`expired(.default)`                                                                                                                                                                                     |
-| `signed_in_account` がなく、`session` だけがある                                                                                  | 取り消し専用の鍵を取り消し待ちに移して消し、`welcome`                                                                                                                                                                                                                                                      |
+| `signed_in_account` があり、`session` の持ち主が違う                                                                              | その `session` は使わず、リフレッシュトークンを取り消し待ちに移して消す。端末の記録は消さず、送らない。`expired(.default)`。入り直しの途中で閉じたときもここに来る (下の「キーチェーンとデータベースを書く順」)                                                                                            |
+| `signed_in_account` がなく、`session` だけがある                                                                                  | リフレッシュトークンを取り消し待ちに移して消し、`welcome`。ようこそからのログインの途中か、ログアウトの途中で閉じたときに、ここに来る                                                                                                                                                                      |
 | どれでもない                                                                                                                      | `welcome`                                                                                                                                                                                                                                                                                                  |
 
 判断のあと、裏で `GET /v1/app/status` と `GET /v1/me` を送る。つながらない、答えないときは何も出さず、次に前へ戻ったときに確かめる。前へ戻ったとき (`scenePhase` が `active`) にも、同じ 2 つを送る。
@@ -157,9 +155,9 @@ enum AppPhase {
 | もの                                                   | 作る所         | 形                     | 理由                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------ | -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | アカウント                                             | サーバー       | UUID v4 (乱数)         | アカウントは、`sub` が重ならないことを確かめるサーバーでしか作れない。端末で作ると、ほかの端末が先に作ったときに捨てる ID になる。作った時刻を ID から読めないよう、時刻を含まない v4 にする。1 度作ったら変えず、購入 (StoreKit 2 の `appAccountToken`) にも使う (決めてほしいことの 1) |
-| ログインの試み、使い方の記録 (段 2 からは記録と写真も) | 端末           | UUID v7                | 電波がなくても作れ、送り直しても重ならない ([`README.md`](../../tech/README.md) の「段 0 と段 1 で固めるもの」)                                                                                                                                                                          |
-| 鍵の更新、設定からの同意の変更などの操作               | 端末           | UUID v7                | 同じ操作の送り直しと、別の操作を見分けるため                                                                                                                                                                                                                                             |
-| セッション、同意、台帳の行など                         | サーバー       | UUID v7 (時刻の順)     | 索引が時刻の順に並び、書き込みが散らない                                                                                                                                                                                                                                                 |
+| ログインの試み (段 2 からは記録、写真、使い方の記録も) | 端末           | UUID v7                | 電波がなくても作れ、送り直しても重ならない ([`README.md`](../../tech/README.md) の「段 0 と段 1 で固めるもの」)                                                                                                                                                                          |
+| 設定からの同意の変更などの操作 (段 9 から)             | 端末           | UUID v7                | 同じ操作の送り直しと、別の操作を見分けるため                                                                                                                                                                                                                                             |
+| セッション、同意、監査ログの行など                     | サーバー       | UUID v7 (時刻の順)     | 索引が時刻の順に並び、書き込みが散らない                                                                                                                                                                                                                                                 |
 | 落ちたときの記録                                       | 端末とサーバー | 中身の SHA-256 (16 進) | 同じ記録を 2 度送っても 1 つにするため。サーバーは、受けた中身から計算し直す                                                                                                                                                                                                             |
 
 UUID v7 は [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) の形で、TypeScript と Swift に自前で持つ (依存を足さない)。時刻と乱数を渡すと決まった文字列を返す共有の事例 `uuidV7` で、両方の答えをそろえる。
@@ -223,13 +221,12 @@ create table auth_attempts (
   agreed_at timestamptz,                     -- when the button was pressed, by the phone's clock
   platform text not null check (platform in ('ios')),
   app_build integer not null,
-  state text not null default 'open' check (state in ('open', 'completed', 'other_account')),
+  state text not null default 'open' check (state in ('open', 'completed', 'other_account', 'account_not_found')),
   subject text,                              -- the Google sub, once the token came
-  session_id uuid,                           -- the session it made
-  sealed_result bytea,                       -- the answer, sealed with a key from the secret
-  sealed_until timestamptz,
+  session_id uuid,                           -- the latest session it made (a resend makes a new one)
+  created_account boolean,                   -- this attempt made the account; createdNow for every resend
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null,           -- created_at + 15 minutes, while open
+  expires_at timestamptz not null,           -- created_at + 15 minutes; resends are taken until then
   check ((intent = 'welcome') = (consent_bundle is not null and agreed_at is not null)),
   check ((intent = 'reauth') = (expected_account_id is not null))
 );
@@ -238,18 +235,15 @@ create table sessions (
   id uuid primary key,                       -- v7
   account_id uuid not null references accounts,
   identity_id uuid not null references account_identities,  -- how this session signed in
-  attempt_id uuid not null unique references auth_attempts,
-  created_account boolean not null,          -- this attempt made the account
   intent text not null check (intent in ('welcome', 'reauth')),
   platform text not null check (platform in ('ios')),
   app_build integer not null,
   oauth_client_id text not null,
-  revocation_hash bytea not null unique,     -- SHA-256 of the revocation token
   created_at timestamptz not null default now(),
   last_used_at timestamptz not null default now(),
   idle_expires_at timestamptz not null,      -- last refresh + 365 days
   revoked_at timestamptz,
-  revoke_reason text check (revoke_reason in ('signout', 'reuse', 'lost_response', 'unclaimed', 'operator', 'restore'))
+  revoke_reason text check (revoke_reason in ('signout', 'reuse', 'superseded', 'operator', 'restore'))
 );
 create index on sessions (account_id);
 alter table auth_attempts add foreign key (session_id) references sessions;
@@ -257,15 +251,12 @@ alter table auth_attempts add foreign key (session_id) references sessions;
 create table refresh_tokens (
   token_hash bytea primary key,              -- SHA-256 of the token
   session_id uuid not null references sessions,
-  generation integer not null,
+  parent_hash bytea references refresh_tokens on delete set null,  -- the token it was exchanged from
   issued_at timestamptz not null default now(),
   used_at timestamptz,                       -- set when it is exchanged for the next one
-  used_by_operation uuid,                    -- the phone's operation id of that exchange
-  sealed_result bytea,                       -- the answer of that exchange, sealed with a key from this token
-  sealed_until timestamptz,
-  revoked_at timestamptz,
-  unique (session_id, generation)
+  revoked_at timestamptz
 );
+create index on refresh_tokens (parent_hash);
 
 create table access_tokens (
   token_hash bytea primary key,
@@ -307,14 +298,14 @@ create table remote_config_history (
   changed_by text not null
 );
 
-create table ledger_outbox (                 -- events copied to the ledger (R2) after commit
+create table audit_outbox (                  -- events copied to the audit log (R2) after commit
   id uuid primary key,                       -- v7
-  kind text not null check (kind in ('account_created', 'email_changed', 'consent', 'config_changed')),
+  kind text not null check (kind in ('account_created', 'email_changed', 'consent', 'config_changed')),  -- 'account_deleted' in stage 20
   body jsonb not null,
   created_at timestamptz not null default clock_timestamp(),
   sent_at timestamptz
 );
-create index on ledger_outbox (created_at) where sent_at is null;
+create index on audit_outbox (created_at) where sent_at is null;
 
 create table diagnostic_reports (
   id uuid primary key,                       -- v7
@@ -331,23 +322,6 @@ create table diagnostic_reports (
   unique (account_id, report_hash)
 );
 
-create table usage_events (
-  id uuid primary key,                       -- v7, made on the phone
-  account_id uuid not null references accounts,
-  name text not null,
-  occurred_at timestamptz not null,
-  app_build integer not null,
-  props jsonb not null default '{}',
-  received_at timestamptz not null default now()
-);
-
-create table server_errors (                 -- one row per 5xx, read by /v1/health/detail
-  id uuid primary key,
-  route text not null,
-  code text not null,
-  at timestamptz not null default now()
-);
-
 create table schema_migrations (
   version text primary key,
   sha256 text not null,
@@ -355,10 +329,10 @@ create table schema_migrations (
 );
 ```
 
-- 外部キーに `on delete cascade` を付けない。アカウントの削除 (段 20) は、決めた手順で、表ごとに消し、台帳に書く。段 1 では消す操作を作らない ([`data.md`](../../data.md) の「ためたものは利用者のもの」)
+- 外部キーに `on delete cascade` を付けない。アカウントの削除 (段 20) は、決めた手順で、表ごとに消し、監査ログに書く。段 1 では消す操作を作らない ([`data.md`](../../data.md) の「ためたものは利用者のもの」)
 - 名前とプロフィールの写真の列は作らない
 - `consent_events`、`account_identities`、`accounts` は、アプリのロールから消せない (下の「環境と鍵」のロール)
-- 毎日の片付け (Workers の Cron Trigger、日本時間の 4 時): 期限から 1 日たったアクセストークン、開いたまま 1 日たった試みと、閉じて 7 日たった試み、答えの写しの期限が過ぎた `sealed_result` (中身だけを消す)、使い終えて 30 日たったリフレッシュトークン、取り消すか切れて 30 日たったセッション、送って 1 日たった `ledger_outbox` の行、30 日たった `server_errors`、365 日を過ぎた `usage_events` と `diagnostic_reports` を消す。答えの写しを受け取られずに期限が来た試みのセッションは、取り消す (`unclaimed`)
+- 毎日の片付け (Workers の Cron Trigger、日本時間の 4 時): 期限から 1 日たったアクセストークン、作って 1 日たった試み、次の鍵も使われてから 30 日たったリフレッシュトークンと、取り消して 30 日たったリフレッシュトークン (次の鍵がまだ使われていない鍵は、答えが届かなかったときの送り直しに要るので消さない)、取り消すか切れて 30 日たったセッション (その鍵も一緒に)、送って 1 日たった `audit_outbox` の行、365 日を過ぎた `diagnostic_reports` を消す。鍵が端末に届かなかったセッション (ログインの途中で閉じたなど) は、使われないまま 365 日で切れる
 
 #### 端末のデータベースとキーチェーン
 
@@ -374,9 +348,7 @@ create table install (            -- one row: this install of the app
 );
 create table auth_state (         -- one row
   id integer primary key check (id = 1),
-  generation integer not null,    -- +1 on every sign-in and sign-out
-  pending_op text check (pending_op in ('sign_out')),
-  pending_session_id text
+  generation integer not null     -- +1 on every sign-in and sign-out
 );
 create table signed_in_account (  -- one row while signed in or expired; deleted on sign-out
   id integer primary key check (id = 1),
@@ -393,20 +365,6 @@ create table sign_in_periods (    -- who was signed in when; the owner of a diag
   started_at text not null,
   ended_at text                   -- null while signed in
 );
-create table auth_operation (     -- the sign-in under way (the journal)
-  attempt_id text primary key,    -- UUID v7
-  intent text not null check (intent in ('welcome', 'reauth')),
-  stage text not null check (stage in ('creating', 'created', 'sending')),
-  consent_bundle text,
-  agreed_at text,
-  expected_account_id text,
-  generation integer not null     -- auth_state.generation when it began
-);
-create table pending_revocations (
-  session_id text primary key,
-  account_id text not null,
-  created_at text not null
-);
 create table app_status (         -- the last answer about this build
   id integer primary key check (id = 1),
   build integer not null,
@@ -414,58 +372,42 @@ create table app_status (         -- the last answer about this build
   update_url text,
   checked_at text not null
 );
-create table usage_outbox (       -- usage events not yet sent
-  id text primary key,            -- UUID v7
-  account_id text not null,
-  name text not null,
-  occurred_at text not null,
-  app_build integer not null,
-  props text not null             -- JSON
-);
 ```
 
-- キーチェーンは `kSecClassGenericPassword`、`service = "honome.session"`、`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`、`kSecAttrSynchronizable` を付けない ([Apple のドキュメント](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly))。iCloud のキーチェーンで同期せず、バックアップからほかの端末に戻らない。項目は 3 種類
-  - `session` (1 つ): アカウントの ID、セッションの ID、世代、試みの ID、`sub`、アドレス、アクセストークンとその期限、リフレッシュトークン、取り消し専用の鍵、進行中の更新の操作 ID を 1 つの JSON にし、1 度に書き換える
-  - `attempt:<試みの ID>`: ログインの試みの秘密 (32 バイト)
-  - `revoke:<セッションの ID>`: 取り消し待ちの、取り消し専用の鍵
+- キーチェーンは `kSecClassGenericPassword`、`service = "honome.session"`、`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`、`kSecAttrSynchronizable` を付けない ([Apple のドキュメント](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly))。iCloud のキーチェーンで同期せず、バックアップからほかの端末に戻らない。項目は 2 種類
+  - `session` (1 つ): アカウントの ID、セッションの ID、世代、`sub`、アドレス、アクセストークンとその期限、リフレッシュトークンを 1 つの JSON にし、1 度に書き換える
+  - `revoke:<セッションの ID>`: 取り消し待ちの、そのセッションのリフレッシュトークン
 - サーバーが取り消し (`session_revoked`、`session_expired`) を答えたら、`session` だけを消し、`signed_in_account` は消さない (「ログインしていたアカウント」と入り直しに使う)
 
-#### 操作の記録 (ジャーナル) と途中からの再開
+#### キーチェーンとデータベースを書く順
 
-キーチェーンの項目と SQLite は、1 度に確定できない。そこで、データベースへの 1 つのトランザクションを「確定の時点」にし、その前後の手順を、何度流しても同じになる形にする。どの手順の直後に落ちても、次の起動 (上の「起動のときの判断」) で残りを済ませる。
+キーチェーンの項目と SQLite は、1 度に確定できない。操作の記録 (ジャーナル) は持たず、書く順と、上の「起動のときの判断」だけで、どこで閉じても、閉じる前の画面か、ログアウトしたままの画面になるようにする。ログインの途中で閉じたときは、続きを引き継がず、閉じる前の画面を出す (仕様書の「ログインの途中でアプリを閉じたとき」)。引き継ぐ作りは、小さな個人向けのアプリでは一般的でないため。
 
 **ログイン**
 
-1. 試みの秘密をキーチェーン (`attempt:<ID>`) に書き、`auth_operation` に行を足す (`creating`)
-2. `POST /v1/auth/attempts` を送り、`nonce` を受けたら `created`
-3. Google のページ (下の「Google のログイン」)
-4. `POST /v1/auth/google` の前に `sending`
-5. 答えを受けたら、管理役が世代を比べ (下の「端末の鍵の管理役」)、キーチェーンの `session` を書く (試みの ID を含む)
-6. **確定**: 1 つのトランザクションで、`signed_in_account` を書き、`sign_in_periods` を開き、世代を 1 つ上げ、`auth_operation` の行を消す
-7. `attempt:<ID>` を消す
+1. 試みの秘密 (32 バイトの乱数) をメモリに作り、`POST /v1/auth/attempts` を送る。秘密、Google の ID トークン、`sub`、アドレスは、メモリの中だけに持つ
+2. Google のページ (下の「Google のログイン」)
+3. `POST /v1/auth/google` の答えを受けたら、管理役が世代を比べ (下の「端末の鍵の管理役」)、キーチェーンの `session` を書く
+4. **確定**: 1 つのトランザクションで、`signed_in_account` を書き (入り直しなら新しいセッションの ID にする)、`sign_in_periods` を開き、世代を 1 つ上げる
 
-- 5 のあとに落ちた: 次の起動で、キーチェーンの `session` の試みの ID がジャーナルと同じなので、6 と 7 を済ませる
-- 4 のあとに落ちた: 次の起動で、`POST /v1/auth/attempts/{id}/result` に秘密を送って結果を聞く。済んでいれば、同じ答え (同じ鍵) が返るので 5〜7 を済ませる。済んでいなければ、ジャーナルと秘密を捨てる (サーバーの試みは 15 分で閉じる)
-- 6 で書けない (空きがないなど): 1 度だけ書き直し、だめなら、受けた取り消し専用の鍵を取り消し待ちに移して `session` を消し、`welcome-failed` (入り直しならその画面のトースト)
-- Google の ID トークンとアクセストークンは、保存しない。メモリの中だけに持つ
+- 3 より前に閉じた: 鍵は端末に届いていないので、次に開くと閉じる前の画面を、トーストなしで出す。サーバーがセッションを作っていても、その鍵は使われず、365 日で切れる。もう一度押せば、新しい試みで同じアカウントに入り、アカウントは二重にできない
+- 3 のあと、4 より前に閉じた: キーチェーンの `session` が `signed_in_account` と合わない (またはない) ので、起動のときの判断が、そのリフレッシュトークンを取り消し待ちに移し、閉じる前の画面を出す
+- 4 で書けない (空きがないなど): 1 度だけ書き直し、だめなら、受けたリフレッシュトークンを取り消し待ちに移して `session` を消し、`welcome-failed` (入り直しならその画面のトースト)
 
 **ログアウト** (確かめで「ログアウト」、`expired-other-account` の「ログアウト」)
 
-1. `auth_state.pending_op = 'sign_out'` と、そのセッションの ID を書く (画面はすぐ `welcome-signed-out` にする)
-2. 取り消し専用の鍵を `revoke:<セッションの ID>` に書く
-3. **確定**: 1 つのトランザクションで、`signed_in_account` とそのアカウントの `usage_outbox` を消し、`sign_in_periods` を閉じ、`pending_revocations` に行を足し、世代を 1 つ上げ、`pending_op` を消す
-4. キーチェーンの `session` を消す
-5. 裏で `POST /v1/auth/revoke` を送り、204 で `revoke:<ID>` と `pending_revocations` の行を消す
+1. **確定**: 1 つのトランザクションで、`signed_in_account` を消し、`sign_in_periods` を閉じ、世代を 1 つ上げる。そのあとに画面を `welcome-signed-out` にする
+2. キーチェーンの `session` のリフレッシュトークンを `revoke:<セッションの ID>` に写し、`session` を消す (ログインが切れていて `session` がなければ、何もしない)
+3. 裏で `POST /v1/auth/revoke` を送り、204 で `revoke:<ID>` を消す
 
-- 1〜4 のどこで落ちても、次の起動で `pending_op` を見て、2〜4 を済ませる。ログアウトしたのにログイン済みに戻ること、ログインを延ばせる鍵が残ることはない
-- 取り消し待ちは、別のアカウントでログインしたあとでも、開いたとき、前に戻ったとき、つながったときに送る (取り消しはセッションに付くもので、いまのアカウントの記録を送るのではないため)
+- 1 のあと、2 を終える前に閉じた: 次の起動で、`session` だけが残っているので、起動のときの判断が 2 を済ませて `welcome` にする。ログアウトしたのにログイン済みに戻ること、ログインを延ばせる鍵が `session` に残ることはない
+- 1 より前に閉じた: ログアウトの確かめを押した直後の一瞬で、ログアウトはまだ起きていない。もう一度ログアウトすればよい
+- 電波がなくても、ログアウトは 1 と 2 で済む。取り消しは、別のアカウントでログインしたあとでも、開いたとき、前に戻ったとき、つながったときに送る (取り消しはセッションに付くもので、いまのアカウントの記録を送るのではないため)
 - `install` と落ちたときの記録は消さない。落ちたときの記録の持ち主は、`sign_in_periods` で決める (下の「落ちたときの記録を送る」)
-
-テストでは、各手順の直後でアプリを終わらせる (`exit`) 場合、キーチェーンの書き込みの失敗、データベースの書き込みの失敗、空きがない場合を、それぞれ起こし、次の起動の姿を確かめる (下の「テスト」)。
 
 #### 移し替えの仕組み
 
-- **サーバー**: `apps/server/migrations/NNNN_<名前>.sql` を番号の順に流す。流したものは `schema_migrations` に、ファイルの SHA-256 と一緒に記録する。一度コミットした移し替えのファイルは書き換えない。`migrations.lock.json` (番号とハッシュの並び) と合わないとテストが落ちる。変更は「足す → 新しいコードを出す → 古い列を消す」の 3 回に分け、出ている 1 つ前のコードが、新しい形のデータベースでも動くようにする。本番では、流す前に、最新のバックアップから戻した PlanetScale のブランチで先に流して確かめる (下の「本番へ出す」)
+- **サーバー**: `apps/server/migrations/NNNN_<名前>.sql` を番号の順に流す。流したものは `schema_migrations` に、ファイルの SHA-256 と一緒に記録する。一度コミットした移し替えのファイルは書き換えない。`migrations.lock.json` (番号とハッシュの並び) と合わないとテストが落ちる。変更は「足す → 新しいコードを出す → 古い列を消す」の 3 回に分け、出ている 1 つ前のコードが、新しい形のデータベースでも動くようにする。移し替えは、開発のデータベースで流して確かめてから、本番に流す (下の「本番へ出す」)
 - **端末**: GRDB の `DatabaseMigrator` に、名前を付けた移し替えを足していく。一度配った移し替えは書き換えない。`migrations.lock.json` (名前と SQL のハッシュ) と合わないとテストが落ちる。テストは、移し替えの先頭から n 個までを流し、その時点の見本の行を入れてから、あとの移し替えを流し、読めることを確かめる (n はすべて)
 - **API**: 下の「API のバージョンと契約」
 
@@ -491,7 +433,7 @@ create table usage_outbox (       -- usage events not yet sent
 
 #### 置き場と作り
 
-- 置き場は Cloudflare Workers。データベースは PlanetScale の Postgres (東京)。Workers から Postgres へは、Hyperdrive (データベースへのつなぎを束ねて近くに置く Cloudflare の仕組み) を通す。Hyperdrive の問い合わせの写し (cache) は切る (`caching.disabled = true`)。既定では読み出しを 60 秒写し持つので、ログインの判断が古い答えで動いてしまうため ([Hyperdrive のドキュメント](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/))。Hyperdrive はトランザクションの間だけつなぎを貸す形なので、ロックはトランザクションの中のもの (`pg_advisory_xact_lock`、`for update`) だけを使う
+- 置き場は Cloudflare Workers。データベースは PlanetScale の Postgres (東京)。Workers から Postgres へは、Hyperdrive (データベースへのつなぎを束ねて近くに置く Cloudflare の仕組み) を通す。Hyperdrive の問い合わせの写し (cache) は切る (`caching.disabled = true`)。既定では読み出しを 60 秒写し持つので、ログインの判断が古い答えで動いてしまうため ([Hyperdrive のドキュメント](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/))。Hyperdrive はトランザクションの間だけつなぎを貸す形なので、ロックはトランザクションの中のもの (`for update`) だけを使う
 - Worker は、東京のデータベースの近くで動くよう、置き場所を指定する (Workers の Placement の地域の指定。使えなければ Smart Placement)。ログインの応答の時間と、データベースのつなぎの待ちを、開発の環境で測る (下の「実装で確かめること」)
 - コードは `apps/server` (TypeScript、Node 24 と同じ構文)。形は次のとおり
 
@@ -499,17 +441,17 @@ create table usage_outbox (       -- usage events not yet sent
 apps/server/
   src/
     app.ts           # Hono app. Takes Deps; never touches Cloudflare bindings
-    deps.ts          # Db, Clock, Random, GoogleVerifier, Ledger, Config, Logger, RateLimiter
-    routes/          # app.ts, auth.ts, me.ts, diagnostics.ts, usage.ts, health.ts, dev.ts, lab.ts
-    auth/            # google.ts, attempts.ts, tokens.ts, sessions.ts, seal.ts
+    deps.ts          # Db, Clock, Random, GoogleVerifier, AuditLog, Config, Logger, RateLimiter
+    routes/          # app.ts, auth.ts, me.ts, diagnostics.ts, health.ts, dev.ts, lab.ts
+    auth/            # google.ts, attempts.ts, tokens.ts, sessions.ts
     consent/         # record.ts, bundles.ts
-    ledger/          # outbox.ts, replay.ts
+    audit/           # outbox.ts
     db/              # client.ts (pg), migrate.ts
     errors.ts        # the outermost handler: every throw becomes a decided code
     log.ts           # the only logger; allowlisted fields
     workers.ts       # Cloudflare entry: builds Deps from env (Hyperdrive, R2, rate limit), fetch + scheduled
   migrations/        # 0001_init.sql …, migrations.lock.json
-  scripts/           # verify-restore.ts, replay-ledger.ts, register-documents.ts
+  scripts/           # verify-restore.ts, register-documents.ts
   test/
   wrangler.jsonc     # env.development, env.production. No secrets, no client IDs
 packages/api/        # the contract: zod schemas, routes, error codes, remote config keys
@@ -518,8 +460,8 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 ```
 
 - `workers.ts` だけが Cloudflare に触れる。`app.ts` は Web の標準 (`Request`、`Response`、`fetch`、Web Crypto) と、渡された `Deps` だけを使う。テストは Node の上で `app.fetch(new Request(…))` を呼んで流す。Cloud Run などへ移すときは、Node の入口を 1 つ足すだけで済むようにするため (下の「移しやすくするために守る作り」)
-- `wrangler.jsonc`: `compatibility_date` は実装を始める日の日付、`compatibility_flags: ["nodejs_compat"]` (Postgres の送り手 `pg` が使う)。`observability.logs.enabled = true`、`invocation_logs = false` (Cloudflare が自動で書く呼び出しの記録には、URL と要求のヘッダが入るため)。Cron Trigger は `0 19 * * *` (日本時間の 4 時。片付け) と `* * * * *` (台帳の送れていない分)
-- 速さの制限 (Workers の Rate Limiting の結び付け): `/v1/auth/*` と `/v1/app/status` は IP ごとに 1 分 20 回、`/v1/diagnostics/*` と `/v1/usage/*` はアカウントごとに 1 分 10 回。超えたら 429 (`rate_limited`、`Retry-After` 付き)
+- `wrangler.jsonc`: `compatibility_date` は実装を始める日の日付、`compatibility_flags: ["nodejs_compat"]` (Postgres の送り手 `pg` が使う)。`observability.logs.enabled = true`、`invocation_logs = false` (Cloudflare が自動で書く呼び出しの記録には、URL と要求のヘッダが入るため)。Cron Trigger は `0 19 * * *` (日本時間の 4 時。片付け) と `* * * * *` (監査ログの送れていない分)
+- 速さの制限 (Workers の Rate Limiting の結び付け): `/v1/auth/*` と `/v1/app/status` は IP ごとに 1 分 20 回、`/v1/diagnostics/*` はアカウントごとに 1 分 10 回。超えたら 429 (`rate_limited`、`Retry-After` 付き)
 - 要求の本文は 1 MB まで。落ちたときの記録は 1 回 512 KB まで
 - 一番外側の処理 (`errors.ts`) が、すべての例外を受け止め、決めた `code` の答えに変える。例外のメッセージ、SQL のエラーの詳しい中身 (制約に当たった値を含む)、スタックは答えに出さず、ログには `code` と道の型だけを書く。Workers の Issues に生の例外が届かないよう、例外を外へ投げ直さない
 - App Attest (本物のアプリからの要求かを確かめる仕組み) は、この段では入れない。無料の枠のチームでは使えないため。公開の前に検討する。Google の ID トークンが示すのは、Google に登録したクライアントからのログインであることまでで、アプリが本物かは示さない
@@ -532,25 +474,24 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 - 値がないことを伝えるキーは、省かずに `null` にする (`updateUrl: null`)。あってもなくてもよいキー (省けば既定) は省く。1 つのキーに両方を許さない。書き出す Swift の型でも、`null` を `nil` として書き、省いたキーと区別する
 - エラーは [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) の `application/problem+json` で、`type` は `urn:honome:error:<code>`、`title`、`status` と、拡張の `code` を入れる
 
-| HTTP | `code`                        | いつ                                                                      | 端末がすること                                                                              |
-| ---- | ----------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| 400  | `invalid_request`             | 形が合わない                                                              | ログインなら failed のトースト。ほかは開発用のビルドでだけ見せる                            |
-| 401  | `access_token_invalid`        | アクセストークンが切れた、知らない、取り消したセッションのもの            | 管理役で鍵を更新し、1 度だけ送り直す。更新が `session_*` を返したときだけ、入り直しを求める |
-| 401  | `session_revoked`             | 鍵の更新で: 取り消した、使い回しを見つけた、知らない鍵                    | `expired-default`                                                                           |
-| 401  | `session_expired`             | 鍵の更新で: 365 日使われなかった、答えの写しの期限を過ぎた送り直し        | `expired-default`                                                                           |
-| 401  | `google_token_invalid`        | Google の ID トークンを受け付けない (`nonce` が試みと違うときも)          | failed のトースト                                                                           |
-| 403  | `email_not_verified`          | Google がメールアドレスを確かめていない                                   | failed のトースト                                                                           |
-| 403  | `entitlement_required`        | 有料の入口で断った (段 1 では開発の環境でだけ起きる)                      | 段 23 で決める。段 1 は開発用の画面に出すだけ                                               |
-| 403  | `client_too_old`              | ビルド番号が最低より小さい。拡張に `minBuild` と `updateUrl`              | `update-*`。答えを `app_status` に覚える                                                    |
-| 404  | `attempt_unknown`             | 試みがない、試みの秘密が合わない                                          | failed のトースト。次は新しい試み                                                           |
-| 409  | `other_account`               | 入り直しで、前と違う Google のアカウント。拡張に `chosenEmail`            | `expired-other-account`                                                                     |
-| 409  | `attempt_used`                | 試みの答えを返せない (セッションが終わった、写しの期限を過ぎた)           | failed のトースト。次は新しい試み                                                           |
-| 409  | `request_mismatch`            | 同じ試みや操作の ID で、中身が違う (違う `sub`、違うリフレッシュトークン) | ログインなら failed のトースト。更新なら新しい操作 ID で 1 度だけ送り直す                   |
-| 409  | `attempt_not_completed`       | 結果を聞いた試みが、まだ済んでいない、閉じた                              | ジャーナルを捨てる (何も出さない)                                                           |
-| 410  | `attempt_expired`             | 試みの期限 (15 分) を過ぎた                                               | failed のトースト。次は新しい試み                                                           |
-| 422  | `unknown_document`            | 同意のまとまりを、サーバーが知らない                                      | failed のトースト                                                                           |
-| 429  | `rate_limited`                | 速さの制限                                                                | ログインなら server-down のトースト。ほかは `Retry-After` のあとの機会に                    |
-| 5xx  | `server_error`、`unavailable` | サーバーの不具合、データベースにつながらない、台帳を書けない              | ログインなら server-down のトースト。ほかは黙って次の機会に                                 |
+| HTTP | `code`                        | いつ                                                                                              | 端末がすること                                                                                                 |
+| ---- | ----------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 400  | `invalid_request`             | 形が合わない                                                                                      | ログインなら failed のトースト。ほかは開発用のビルドでだけ見せる                                               |
+| 401  | `access_token_invalid`        | アクセストークンが切れた、知らない、取り消したセッションのもの                                    | 管理役で鍵を更新し、1 度だけ送り直す。更新が `session_*` を返したときだけ、入り直しを求める                    |
+| 401  | `session_revoked`             | 鍵の更新で: 取り消した、使い回しを見つけた、知らない鍵                                            | `expired-default`                                                                                              |
+| 401  | `session_expired`             | 鍵の更新で: 365 日使われなかった                                                                  | `expired-default`                                                                                              |
+| 401  | `google_token_invalid`        | Google の ID トークンを受け付けない (`nonce` が試みと違うときも)                                  | failed のトースト                                                                                              |
+| 403  | `email_not_verified`          | Google がメールアドレスを確かめていない                                                           | failed のトースト                                                                                              |
+| 403  | `entitlement_required`        | 有料の入口で断った (段 1 では開発の環境でだけ起きる)                                              | 段 23 で決める。段 1 は開発用の画面に出すだけ                                                                  |
+| 403  | `client_too_old`              | ビルド番号が最低より小さい。拡張に `minBuild` と `updateUrl`                                      | `update-*`。答えを `app_status` に覚える                                                                       |
+| 404  | `attempt_unknown`             | 試みがない、試みの秘密が合わない                                                                  | failed のトースト。次は新しい試み                                                                              |
+| 404  | `account_not_found`           | 入り直しで、覚えたアカウントがサーバーにない (データベースを戻した時点よりあとに作ったアカウント) | ログアウトと同じ手順で覚えたアカウントを消し、`welcome-default` (下の「戻した時点よりあとに作ったアカウント」) |
+| 409  | `other_account`               | 入り直しで、前と違う Google のアカウント。拡張に `chosenEmail`                                    | `expired-other-account`                                                                                        |
+| 409  | `request_mismatch`            | 同じ試みや操作の ID で、中身が違う (違う `sub` など)                                              | failed のトースト。次は新しい試み                                                                              |
+| 410  | `attempt_expired`             | 試みの期限 (作ってから 15 分) を過ぎた。答えが届かなかった送り直しも、15 分まで                   | failed のトースト。次は新しい試み                                                                              |
+| 422  | `unknown_document`            | 同意のまとまりを、サーバーが知らない                                                              | failed のトースト                                                                                              |
+| 429  | `rate_limited`                | 速さの制限                                                                                        | ログインなら server-down のトースト。ほかは `Retry-After` のあとの機会に                                       |
+| 5xx  | `server_error`、`unavailable` | サーバーの不具合、データベースにつながらない                                                      | ログインなら server-down のトースト。ほかは黙って次の機会に                                                    |
 
 - トーストは、ようこそからならようこそに、ログインが切れた・前と違うアカウントからの入り直しなら、その画面に出す。入り直しの画面のアドレスはそのまま
 - 待つ上限: ログイン (`/v1/auth/attempts`、`/v1/auth/google`) は 15 秒、`/v1/app/status` は 10 秒、ほかは 30 秒。超えたら server-down のトースト (ログインのとき)
@@ -558,21 +499,19 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 
 #### API
 
-| 道                                   | 認証           | 何をするか                                                                                                                                                          |
-| ------------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/health`                     | なし           | データベースに `select 1` を送り、`{ "ok": true }`。外からの見張りが使う                                                                                            |
-| `GET /v1/health/detail`              | 見張りの鍵     | 台帳の送れていない分、データベースの容量、直近の 5xx とログインの失敗の割合を見て、`ok` か `degraded` と理由を返す                                                  |
-| `GET /v1/app/status`                 | なし           | このビルドが使えるか。ログインの前でも確かめられる。設定を写し持たずに読む                                                                                          |
-| `POST /v1/auth/attempts`             | なし           | ログインの試みを作り、`nonce` を返す                                                                                                                                |
-| `POST /v1/auth/google`               | 試みの秘密     | Google の ID トークンを受け、アカウントを作るか見つけ、HONOME の鍵を出す                                                                                            |
-| `POST /v1/auth/attempts/{id}/result` | 試みの秘密     | 落ちたあとの再開で、済んだ試みの答え (同じ鍵) を返す                                                                                                                |
-| `POST /v1/auth/refresh`              | なし           | リフレッシュトークンを、新しい組に替える                                                                                                                            |
-| `POST /v1/auth/revoke`               | なし           | 取り消し専用の鍵のセッションを取り消す。いつも 204                                                                                                                  |
-| `GET /v1/me`                         | アクセス       | アカウントの ID、アドレス、セッションの ID、使える機能                                                                                                              |
-| `POST /v1/diagnostics/reports`       | アクセス       | 落ちたときの記録を受ける                                                                                                                                            |
-| `POST /v1/usage/events`              | アクセス       | 使い方の記録を受ける。受ける名前の並びは環境ごと。段 1 の本番の並びは空で、何も保存しない                                                                           |
-| `/v1/dev/config/*`                   | 開発の管理の鍵 | 開発の環境だけ。設定 (最低のビルド番号、有料の入口) を書き換える。ログインにも最低のビルド番号にも寄らない (下の「最低のビルド番号」)。本番では道そのものを足さない |
-| ほかの `/v1/dev/*`、`/v1/lab/*`      | アクセス       | 開発の環境だけ (下の「開発用のビルドの画面」「同期と写真の置き場の試作」)。本番では道そのものを足さない。最低のビルド番号の確かめの外に置く                         |
+| 道                              | 認証           | 何をするか                                                                                                                                                          |
+| ------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/health`                | なし           | データベースに `select 1` を送り、`{ "ok": true }`。外からの見張りが使う                                                                                            |
+| `GET /v1/health/detail`         | 見張りの鍵     | 監査ログの送れていない分と、データベースの容量を見て、`ok` か `degraded` と理由を返す                                                                               |
+| `GET /v1/app/status`            | なし           | このビルドが使えるか。ログインの前でも確かめられる。設定を写し持たずに読む                                                                                          |
+| `POST /v1/auth/attempts`        | なし           | ログインの試みを作り、`nonce` を返す                                                                                                                                |
+| `POST /v1/auth/google`          | 試みの秘密     | Google の ID トークンを受け、アカウントを作るか見つけ、HONOME の鍵を出す                                                                                            |
+| `POST /v1/auth/refresh`         | なし           | リフレッシュトークンを、新しい組に替える                                                                                                                            |
+| `POST /v1/auth/revoke`          | なし           | リフレッシュトークンで、そのセッションを取り消す。いつも 204                                                                                                        |
+| `GET /v1/me`                    | アクセス       | アカウントの ID、アドレス、セッションの ID、使える機能                                                                                                              |
+| `POST /v1/diagnostics/reports`  | アクセス       | 落ちたときの記録を受ける                                                                                                                                            |
+| `/v1/dev/config/*`              | 開発の管理の鍵 | 開発の環境だけ。設定 (最低のビルド番号、有料の入口) を書き換える。ログインにも最低のビルド番号にも寄らない (下の「最低のビルド番号」)。本番では道そのものを足さない |
+| ほかの `/v1/dev/*`、`/v1/lab/*` | アクセス       | 開発の環境だけ (下の「開発用のビルドの画面」「同期と写真の置き場の試作」)。本番では道そのものを足さない。最低のビルド番号の確かめの外に置く                         |
 
 `/v1/health`、`/v1/app/status`、`/v1/dev/*` のほかは、最低のビルド番号より小さいビルドに 403 `client_too_old` を返す。
 
@@ -598,7 +537,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 }
 ```
 
-- `secretHash` は試みの秘密 (端末が作る 32 バイト) の SHA-256 の base64url。秘密そのものは、`POST /v1/auth/google` と結果を聞くときにだけ送る
+- `secretHash` は試みの秘密 (端末が作る 32 バイト) の SHA-256 の base64url。秘密そのものは、`POST /v1/auth/google` のときにだけ送る。答えが届かなかった送り直しを、同じ端末からのものと確かめるため
 - `intent` が `reauth` のときは、`expectedAccountId` に覚えたアカウントの ID を入れ、`consent` は送らない (ログインが切れたからの入り直しは同意の文を出さないため)
 - 200 の答えは `{ "nonce": "Q2x…", "expiresAt": "…" }`。同じ `attemptId` と同じ `secretHash` の送り直しには、同じ `nonce` を返す。同じ `attemptId` で中身が違えば 409 `request_mismatch`
 
@@ -608,7 +547,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 { "attemptId": "0193f2c4-…", "attemptSecret": "kP3…", "idToken": "eyJ…" }
 ```
 
-200 の答え (結果を聞く道も同じ形)
+200 の答え
 
 ```json
 {
@@ -621,15 +560,15 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
     "id": "0193f2c5-…",
     "accessToken": "hnm_at_…",
     "accessTokenExpiresAt": "2026-12-21T09:20:00+09:00",
-    "refreshToken": "hnm_rt_…",
-    "revocationToken": "hnm_rv_…"
+    "refreshToken": "hnm_rt_…"
   }
 }
 ```
 
 - 409 `other_account` の答えには、拡張の `chosenEmail` を入れる。サーバーは、試みに `other_account` と `sub` を書くほかは、何も書かない
+- 404 `account_not_found` も、試みに `account_not_found` と `sub` を書くほかは、何も書かない (アカウントを作らない。新しく作るのは、ようこそから入ったときだけ)
 
-`POST /v1/auth/refresh` は `{ "refreshToken": "hnm_rt_…", "operationId": "0193f2d0-…" }` を受け、200 で `session` と同じ形を返す。`POST /v1/auth/revoke` は `{ "revocationTokens": ["hnm_rv_…"] }` を受ける (送れていなかった分をまとめて送れるように並びにする)。
+`POST /v1/auth/refresh` は `{ "refreshToken": "hnm_rt_…" }` を受け、200 で `session` と同じ形を返す。`POST /v1/auth/revoke` は `{ "refreshTokens": ["hnm_rt_…"] }` を受ける (送れていなかった分をまとめて送れるように並びにする)。
 
 `GET /v1/me`
 
@@ -648,7 +587,7 @@ infra/db/roles.sql   # Postgres roles and grants (pg_dump does not carry roles)
 GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Connect を自前で組む。SDK は、こちらが求めなくても `email` と `profile` を付けて求めるので ([SDK のコード](https://github.com/google/GoogleSignIn-iOS/blob/main/GoogleSignIn/Sources/GIDScopes.m))、仕様の「求めるのは `openid` と `email` だけ」を守れないため。作りは、ネイティブのアプリの OAuth の決まり ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)) に沿う。Google の手引きはデスクトップとモバイルを一緒に書いているので、iOS の実機で通ることを、実装の最初に確かめてから採る (下の「実装の順」の 1)。
 
 1. ボタンを押したら、`NWPathMonitor` がつながっていないと言えば、Google のページを開かずに offline のトーストを出す
-2. 管理役が試みを始める (上の「操作の記録」の 1 と 2)。`POST /v1/auth/attempts` が切れたら offline、時間切れや 5xx なら server-down のトーストで、Google のページは開かない
+2. 管理役が試みを始める (上の「キーチェーンとデータベースを書く順」の 1)。`POST /v1/auth/attempts` が切れたら offline、時間切れや 5xx なら server-down のトーストで、Google のページは開かない
 3. `state` (32 バイトの乱数)、`code_verifier` (32 バイトを base64url。43 字) を作り、`code_challenge` を S256 で作る ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636))。`nonce` はサーバーの返したもの
 4. `https://accounts.google.com/o/oauth2/v2/auth` を開く。引数は `client_id` (iOS のクライアント ID)、`redirect_uri` (`com.googleusercontent.apps.<クライアント ID の頭>:/oauth2redirect`)、`response_type=code`、`scope=openid email`、`state`、`nonce`、`code_challenge`、`code_challenge_method=S256`。ようこそからと「アカウントを選び直す」は `prompt=select_account`。入り直しと「前のアカウントを選び直す」は `login_hint=<覚えた sub>` で、`prompt` は付けない ([Google の OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect))
 5. `ASWebAuthenticationSession` は、`Callback.customScheme(<逆さのクライアント ID>)` で受ける。`prefersEphemeralWebBrowserSession = false` (Safari の Google のログインを分け合う形。モックのとおり OS の確かめが出る)。分け合わない形にすると、毎回 Google のパスワードを打つことになるので取らない。この形では、戻りの URL を OS がこのセッションに直接渡すので、Info.plist に URL のスキームを登録しない
@@ -658,19 +597,19 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 7. `https://oauth2.googleapis.com/token` に、`code`、`client_id`、`redirect_uri`、`code_verifier`、`grant_type=authorization_code` を送る (iOS のクライアントには秘密の鍵がない)。認可コードは 1 度しか使えないので、ここで切れたら送り直さない ([RFC 6749 4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2))。答えのうち、ID トークンだけを使い、Google のアクセストークンはその場で捨てる。Google のリフレッシュトークンは求めない
 8. ID トークンの中身を読み (署名の確かめはサーバーがする)、`nonce` が試みのもの、`aud` が自分のクライアント ID、`exp` を確かめる。ID トークン、`sub`、`email` は、メモリの中だけに持つ
 9. 入り直しなら、`sub` を覚えた `subject` と比べ、違えば送らずに `expired-other-account` を出し、ID トークンを捨てる。サーバーも試みの `expectedAccountId` で同じことを確かめる
-10. `POST /v1/auth/google` を送る。成功したら、上の「操作の記録」の 5〜7 で書き、`tabs(notice:)` にする (`createdNow` なら「作成しました」)
+10. `POST /v1/auth/google` を送る。成功したら、上の「キーチェーンとデータベースを書く順」の 3 と 4 で書き、`tabs(notice:)` にする (`createdNow` なら「作成しました」)
 
 **うまくいかなかったあとの道**
 
-| 止まった所                                                  | 「もう一度試す」                                                                                                                                                                         | キャンセルしたときの戻り先                                                        |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 10 で切れた、サーバーが答えない (ID トークンがメモリにある) | ID トークンの期限が 2 分より先で、試みが開いていれば、同じ試みで 10 だけを送り直す (済んでいれば同じ答えが返る)。そうでなければ新しい試みで、選んだ `sub` を `login_hint` にして開き直す | -                                                                                 |
-| 7 で切れた (選んだアカウントがまだ分からない)               | 新しい試みで、`prompt=select_account` で開き直す (選んだアカウントを確かめられないため。下の「前の決めごととのずれ」の 8)                                                                | -                                                                                 |
-| アプリを閉じた                                              | 持ち越さない。次の起動で、試みの結果だけを聞く (上の「操作の記録」)                                                                                                                      | -                                                                                 |
-| ようこそ                                                    | -                                                                                                                                                                                        | ようこそ (cancelled のトースト)                                                   |
-| 入り直し (ログインが切れた)                                 | -                                                                                                                                                                                        | ログインが切れた (cancelled のトースト)                                           |
-| `expired-other-account` から「前のアカウントを選び直す」    | -                                                                                                                                                                                        | `expired-other-account` のまま                                                    |
-| トーストから「アカウントを選び直す」                        | -                                                                                                                                                                                        | 選び直す前の画面 (トーストと「もう一度試す」のまま。前の試みと ID トークンも保つ) |
+| 止まった所                                                  | 「もう一度試す」                                                                                                                                                                                                                             | キャンセルしたときの戻り先                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 10 で切れた、サーバーが答えない (ID トークンがメモリにある) | ID トークンの期限が 2 分より先で、試みを作ってから 15 分のうちなら、同じ試みで 10 だけを送り直す (サーバーが済ませていれば、同じアカウントの新しいセッションが返る)。そうでなければ新しい試みで、選んだ `sub` を `login_hint` にして開き直す | -                                                                                 |
+| 7 で切れた (選んだアカウントがまだ分からない)               | 新しい試みで、`prompt=select_account` で開き直す (選んだアカウントを確かめられないため。下の「前の決めごととのずれ」の 8)                                                                                                                    | -                                                                                 |
+| アプリを閉じた                                              | 持ち越さない。次に開くと、閉じる前の画面をトーストなしで出す (上の「キーチェーンとデータベースを書く順」)                                                                                                                                    | -                                                                                 |
+| ようこそ                                                    | -                                                                                                                                                                                                                                            | ようこそ (cancelled のトースト)                                                   |
+| 入り直し (ログインが切れた)                                 | -                                                                                                                                                                                                                                            | ログインが切れた (cancelled のトースト)                                           |
+| `expired-other-account` から「前のアカウントを選び直す」    | -                                                                                                                                                                                                                                            | `expired-other-account` のまま                                                    |
+| トーストから「アカウントを選び直す」                        | -                                                                                                                                                                                                                                            | 選び直す前の画面 (トーストと「もう一度試す」のまま。前の試みと ID トークンも保つ) |
 
 - `login_hint` は、Google の説明では、アカウントを選ぶページを飛ばすことがある。前のアカウントに入れない人が、ほかのアカウントを選べずに止まらないかを、実装の最初に実機で確かめる。止まるなら、入り直しでも `prompt=select_account` を付け、`login_hint` は前のアカウントを上に出すためだけに使う。どちらでも、前と違うアカウントならアカウントを作らず `expired-other-account` を出す
 - ログインの最中に Duo を開け閉めして OS のシートが閉じたら、利用者のキャンセルと見分けられる知らせが OS から来ないかぎり、cancelled として扱う (勝手に開き直さない)。見分けられるかは実機で確かめる
@@ -703,53 +642,50 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 **試みを作る** (`POST /v1/auth/attempts`): 32 バイトの乱数で `nonce` を作り、試みを `open` で書く (期限は 15 分)。試みは、目的 (`intent`)、入り直しの相手 (`expectedAccountId`)、同意のまとまりと押した時刻に結び付く。
 
-**ログインの処理** (`POST /v1/auth/google`): ID トークンの署名と中身を確かめてから、1 つのトランザクションで次を行う。ロックは、試みの行 → Google の識別子のロック → アカウントの行、の順にだけ取り、行き違いの待ち合い (deadlock) を作らない。
+**ログインの処理** (`POST /v1/auth/google`): ID トークンの署名と中身を確かめてから、1 つのトランザクションで次を行う。ロックは、試みの行 → アカウントの行、の順にだけ取り、行き違いの待ち合い (deadlock) を作らない。
 
-1. 試みの行を `select … for update` で取る。ない、秘密の SHA-256 が合わない → 404 `attempt_unknown`。`open` で期限を過ぎた → 410 `attempt_expired`
+1. 試みの行を `select … for update` で取る。ない、秘密の SHA-256 が合わない → 404 `attempt_unknown`。作ってから 15 分を過ぎた → 410 `attempt_expired` (答えが届かなかった送り直しも)
 2. ID トークンの `nonce` が試みの `nonce` と違う → 401 `google_token_invalid`
-3. 試みがもう閉じている (送り直し、または同時に届いた 2 本目)
+3. 試みがもう閉じている (答えが届かなかった送り直し、または同時に届いた 2 本目)
    - `sub` が試みの `sub` と違う → 409 `request_mismatch`
    - `other_account` → 同じ 409 `other_account` を返す
-   - `completed` で、作ったセッションが生きていて、答えの写しがある → 写しを試みの秘密で開いて、同じ答え (同じ鍵) を返す。何も書かない
-   - `completed` で、セッションが取り消された・切れた、写しの期限を過ぎた → 409 `attempt_used`。取り消したセッションの鍵を出し直さない
-4. `intent = reauth`: `(google, sub)` の行を探す。ない、またはそのアカウントが `expectedAccountId` と違えば、試みに `other_account` と `sub` を書いて確定し、409 `other_account`。入り直しの判断は、送り直しの扱いより先 (3 で閉じていない試みだけがここに来る)
-5. `intent = welcome`: Google の識別子ごとのロック (`pg_advisory_xact_lock`。`google:<sub>` の SHA-256 の頭 8 バイト) を取ってから、`(google, sub)` の行を探す。なければ、アカウントとログインの手段を作り、台帳の送り箱に `account_created` を足す。同じ `sub` の作成は、このロックで 1 本ずつになるので、使われないアカウントの行はできない。`unique (provider, subject)` に当たったら (起きない見込み)、トランザクションごとやり直す。`createdNow` は、このトランザクションで作ったときだけ `true`
-6. `intent = welcome`: アカウントの行を `for update` で取り、同意のまとまりから 4 件を、`seq` を 1 つずつ上げて足し (`request_id` は試みの ID、`device_time` は試みの押した時刻)、台帳の送り箱に `consent` を足す
-7. アドレスが変わっていれば、`email` と `updated_at` を新しくし、台帳の送り箱に `email_changed` を足す
-8. セッションを作り (試み、ログインの手段、`created_account` を結ぶ)、鍵を出す
-9. 答えを、試みの秘密から作った鍵 (HKDF-SHA256) で AES-GCM に封じて `sealed_result` に入れ (7 日まで)、試みを `completed` にして確定する
-10. 確定のあと、台帳の送り箱を R2 に送る (下の「台帳」)
+   - `account_not_found` → 同じ 404 `account_not_found` を返す
+   - `completed` → 試みが前に作ったセッションを取り消し (`superseded`)、同じアカウントに新しいセッションを作って鍵を出す。アカウントと同意は足さない。`createdNow` は試みの `created_account`。試みの `session_id` を新しいセッションにして確定する
+4. `intent = reauth`: `expectedAccountId` のアカウントと、そのログインの手段を探す。ない (データベースを戻した時点よりあとに作ったアカウント) → 試みに `account_not_found` と `sub` を書いて確定し、404 `account_not_found`。あって、その `sub` が ID トークンの `sub` と違う → 試みに `other_account` と `sub` を書いて確定し、409 `other_account`。入り直しの判断は、送り直しの扱いより先 (3 で閉じていない試みだけがここに来る)
+5. `intent = welcome`: `(google, sub)` の行を探す。なければ、アカウントとログインの手段を作り、監査ログの送り箱に `account_created` を足す。2 台から同じ `sub` で同時に作ると、あとのほうが `unique (provider, subject)` に当たるので、トランザクションごとやり直し、2 度目は先に作られた行を見つける (やり直しで書いたものはすべて巻き戻るので、使われないアカウントの行はできない)。`createdNow` は、このトランザクションで作ったときだけ `true`
+6. `intent = welcome`: アカウントの行を `for update` で取り、同意のまとまりから 4 件を、`seq` を 1 つずつ上げて足し (`request_id` は試みの ID、`device_time` は試みの押した時刻)、監査ログの送り箱に `consent` を足す
+7. アドレスが変わっていれば、`email` と `updated_at` を新しくし、監査ログの送り箱に `email_changed` を足す (アドレスは監査ログに書かない)
+8. セッションを作り (ログインの手段を結ぶ)、鍵を出す
+9. 試みに `created_account` と `session_id` を書き、`completed` にして確定する
+10. 確定のあと、監査ログの送り箱を R2 に送る (下の「監査ログ」)
 
-- 同じ試みの 2 本が同時に届いても、1 の行のロックで順になり、2 本目は 3 で同じ答えを受ける
-- 2 台から同時に、ようこそから同じ `sub` で入ると、アカウント 1 件、セッション 2 件、同意 8 件になる。同じ試みの送り直しは、アカウント 1 件、セッション 1 件、同意 4 件のまま
-- 答えの写しを試みの秘密で封じるので、データベースの中身だけを見ても、鍵は取り出せない。写しは、そのセッションの鍵が初めて使われたら消す
-- **結果を聞く** (`POST /v1/auth/attempts/{id}/result`): 1 と 3 と同じ確かめで、`completed` なら同じ答えを返す。`open` か期限を過ぎたものは 409 `attempt_not_completed`
+- 同じ試みの 2 本が同時に届いても、1 の行のロックで順になり、2 本目は 3 で新しいセッションを受け、1 本目のセッションは取り消される。端末は 1 本ずつしか送らないので、ふだんは起きない
+- 2 台から同時に、ようこそから同じ `sub` で入ると、アカウント 1 件、セッション 2 件、同意 8 件になる。同じ試みの送り直しは、アカウント 1 件、同意 4 件のまま、生きているセッションは 1 件
 
 #### HONOME の鍵
 
-| 鍵                   | 形                                               | 長さ                                                    | 持つ所                                                             |
-| -------------------- | ------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------ |
-| アクセストークン     | `hnm_at_` に 32 バイトの乱数の base64url (43 字) | 1 時間                                                  | 端末のキーチェーン。サーバーは SHA-256 だけ                        |
-| リフレッシュトークン | `hnm_rt_` に 32 バイトの乱数の base64url         | 使うたびに替わる。セッションは最後に更新してから 365 日 | 同上                                                               |
-| 取り消し専用の鍵     | `hnm_rv_` に 32 バイトの乱数の base64url         | セッションと同じ                                        | 同上。そのセッションを取り消すことしかできず、ログインを延ばせない |
+| 鍵                   | 形                                               | 長さ                                                    | 持つ所                                      |
+| -------------------- | ------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------- |
+| アクセストークン     | `hnm_at_` に 32 バイトの乱数の base64url (43 字) | 1 時間                                                  | 端末のキーチェーン。サーバーは SHA-256 だけ |
+| リフレッシュトークン | `hnm_rt_` に 32 バイトの乱数の base64url         | 使うたびに替わる。セッションは最後に更新してから 365 日 | 同上                                        |
 
 - 署名付きの鍵 (JWT) にしない。取り消しをすぐ効かせたいのと、どの要求でもデータベースを 1 度引くのは軽いため
 - **アクセストークンが通らないとき**: 期限切れ、知らない鍵、取り消したセッションの鍵は、どれも 401 `access_token_invalid` にする。端末の時計がずれた、通信が遅れた、だけでログインを切らないため。端末は更新を 1 度試し、更新が `session_revoked` か `session_expired` を返したときだけ入り直しを求める
-- **更新** (`POST /v1/auth/refresh`): 端末は、アクセストークンの期限の 5 分前から、または 401 `access_token_invalid` で、管理役から送る。操作 ID を、送る前にキーチェーンの `session` に書く。サーバーは 1 つのトランザクションで次を行う
+- **更新** (`POST /v1/auth/refresh`): 端末は、アクセストークンの期限の 5 分前から、または 401 `access_token_invalid` で、管理役から送る。答えが届かなければ、同じリフレッシュトークンのまま、次の機会に送り直す。サーバーは 1 つのトランザクションで次を行う。形は、使うたびに替えて使い回しを見つける、ふつうの形 ([OAuth 2.0 のセキュリティの手引き 4.14](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)) に、前の鍵の猶予を足したもの
   1. 鍵のハッシュで行を探し、そのセッションの行を `for update` で取る。ない → 401 `session_revoked`。セッションが取り消された → 401 `session_revoked`。365 日を過ぎた → 401 `session_expired`
-  2. 鍵がまだ使われていない、いまの世代 → 使った印と操作 ID を付け、次の世代の鍵、アクセストークンを出す。セッションの `last_used_at` と `idle_expires_at` (365 日先) を新しくする。答えを、この鍵と操作 ID から作った鍵で封じて `sealed_result` に入れる (7 日まで)。1 つ前の鍵の写しは消す (この鍵が使われたことで、前の答えが届いたと分かるため)
-  3. 鍵が使われていて、操作 ID が同じで、次の鍵がまだ使われておらず、写しがある → 写しを開いて同じ答えを返す (答えが届かなかった送り直し)
-  4. 鍵が使われていて、操作 ID が違う、または次の鍵がもう使われた → 使い回しとして、セッションを取り消し (`reuse`)、401 `session_revoked`
-  5. 鍵が使われていて、操作 ID は同じだが、写しの期限 (7 日) を過ぎた → セッションを閉じ (`lost_response`)、401 `session_expired`。盗まれた扱いにはしない
-- 更新の答えを受けた端末は、新しい組と、操作 ID を消したものを、キーチェーンの `session` に 1 度に書く。書く前に落ちたら、次に同じ操作 ID で送り直し、3 で同じ答えを受ける
+  2. 鍵がまだ使われていない → 使った印を付け、この鍵を親にした次の鍵と、アクセストークンを出す。セッションの `last_used_at` と `idle_expires_at` (365 日先) を新しくする
+  3. 鍵が使われていて、その次の鍵がまだ使われておらず、取り消されてもいない (答えが届かなかった送り直し) → その次の鍵を取り消し、この鍵を親にした新しい次の鍵と、アクセストークンを出す (猶予)
+  4. ほか (鍵が取り消されている、次の鍵がもう使われた) → 使い回しとして、セッションとその鍵をすべて取り消し (`reuse`)、401 `session_revoked`
+- 猶予を時間で区切らない (Auth0 や Okta の、決めた短い間だけ前の鍵を通す形にしない) のは、答えが届かなかったあとの送り直しが、電波が戻ってから何分、何時間あとになることもあり、時間で区切ると、その間にログアウトされるため。次の鍵が使われていない間だけ前の鍵を通す形は、Supabase の Auth と同じ考え方 ([Supabase のセッション](https://supabase.com/docs/guides/auth/sessions)。Supabase は、いまの鍵の親が来たら、いまの鍵を返す)。こちらは鍵のハッシュしか持たないので、同じ鍵を返さずに、新しい鍵に替える。盗まれた鍵が先に使われても、本物の端末が前の鍵か取り消された鍵を送った時点で、4 に当たってセッションが取り消される
+- 更新の答えを受けた端末は、新しい組を、キーチェーンの `session` に 1 度に書く。書く前に落ちたら、次に前の鍵で送り直し、3 で新しい組を受ける
 - **365 日を延ばす操作**: 鍵の更新だけ。アクセストークンの要求では書き込まない (書き込みを減らすため)。使っている間は 1 時間ごとに更新が走るので、ふだん使っている間は切れない (仕様書の「時間」)。365 日にしたのは、記録帳を何か月も開かずに戻ってくる人がいるのと、鍵がこの端末だけのキーチェーンにあり、盗まれる道が狭いため
-- **取り消し** (`POST /v1/auth/revoke`): 取り消し専用の鍵のハッシュでセッションを探し、取り消し (`signout`)、その鍵の組を使えなくする。知らない鍵も、もう取り消したものも、204 を返す
+- **取り消し** (`POST /v1/auth/revoke`): リフレッシュトークンのハッシュでセッションを探し、取り消し (`signout`)、そのセッションの鍵をすべて使えなくする。そのセッションの、前の鍵や取り消した鍵で来ても、同じく取り消す (更新の答えが届かないままログアウトしたときに、手元の鍵が 1 つ前のものでも取り消せるようにするため)。知らない鍵も、もう取り消したものも、204 を返す ([RFC 7009](https://www.rfc-editor.org/rfc/rfc7009))
 
 #### 端末の鍵の管理役
 
 - `HONOMEAccount` の `SessionManager` (actor) が、ログイン、更新、取り消し、ログアウトを 1 つにまとめて受け持つ。いまの持ち主を `SessionTicket` (アカウントの ID、セッションの ID、世代) で持つ
-- サーバーへの要求は、送る時の `SessionTicket` を持って出る。答えを当てる直前に、いまの `SessionTicket` と比べ、違えば捨てる。`/v1/me`、401 の扱い、帯の知らせ、落ちたときの記録と使い方の記録の送りにも当てる。段 2 で写真と記録を送る道にも、同じ決まりを当てる
-- 捨てた答えが、前のセッションの新しい鍵 (更新の成功、ログインの成功) なら、そのセッションの取り消し専用の鍵を取り消し待ちに移す。取り消しの答え (`session_*`) なら、いまのセッションの鍵には触れない
+- サーバーへの要求は、送る時の `SessionTicket` を持って出る。答えを当てる直前に、いまの `SessionTicket` と比べ、違えば捨てる。`/v1/me`、401 の扱い、帯の知らせ、落ちたときの記録の送りにも当てる。段 2 で写真と記録を送る道にも、同じ決まりを当てる
+- 捨てた答えが、前のセッションの新しい鍵 (更新の成功、ログインの成功) なら、答えの中のリフレッシュトークンを取り消し待ちに移す。取り消しの答え (`session_*`) なら、いまのセッションの鍵には触れない
 - 更新は 1 本にまとめ、同時に 2 本送らない。ログアウトとログインは、進行中の更新を待たずに世代を上げ、更新の答えは上の比べで捨てる
 - テストでは、A の `/v1/me`、更新、ログインの答えを止めておき、ログアウトして B でログインしたあとに、成功と失敗をそれぞれ返し、B の鍵、表示、送り箱が変わらないことを確かめる
 
@@ -773,7 +709,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - サーバーは、上の「API」の道で、`X-HONOME-Build` が最低より小さければ 403 `client_too_old` を返す (426 は通信の決まりを替えるための番号で、使わない。[RFC 9110 15.5.22](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.22))。`/v1/app/status` は設定を写し持たずに読むので、最低を下げたら、次に確かめたときに `ok` に戻る。ほかの道の確かめは、設定を isolate の中で 60 秒写し持つ
 - 端末は、開いたときと前に戻ったとき (App Store から戻ったときも) に `/v1/app/status` を送る。`too_old` を、そのときのビルド番号と一緒に `app_status` に覚え、電波がなくても古いバージョンの画面を出す。アップデートしてビルド番号が変わったら、覚えた答えは効かない
 - **長く持つ道**: `/v1/app/status` と、古いビルドに `client_too_old` を返す答えは、`/v1` のほかの道を消したあとも消さずに置く。長く開かなかった古いアプリが、どの道を呼んでも更新の案内を受け取れるようにするため。API を壊す変更が要るときは `/v2` を足し、`/v1` しか話さないビルドを `min_build` で止めてから、`/v1` の中身を消す
-- **切り替え方 (本番)**: `remote_config` の `min_build.ios` を書き換える。GitHub の `prod-config` のワークフローを、作り手が承認したときだけ動かす (下の「環境と鍵」)。書き換えは `remote_config_history` と台帳に、だれがいつ何にしたかと一緒に足す
+- **切り替え方 (本番)**: `remote_config` の `min_build.ios` を書き換える。GitHub の `prod-config` のワークフローを、作り手が承認したときだけ動かす (下の「環境と鍵」)。書き換えは `remote_config_history` と監査ログに、だれがいつ何にしたかと一緒に足す
 - **切り替え方 (開発)**: 開発用の画面から `/v1/dev/config/min_build.ios` で書き換える。この道は、ログインの鍵ではなく、開発の環境だけの管理の鍵 (`DEV_ADMIN_TOKEN`。開発用のビルドの `Local.xcconfig` と、Mac の `.dev.vars` に置く) で通し、最低のビルド番号の確かめの外に置く。ようこそ (ログインの前) でも、古いバージョンの画面の上でも戻せるようにするため。開発の書き換えには期限 (15 分) を付け、過ぎたら元の値に戻る。開発用の画面は、段 0 のアイコンの長押しから、古いバージョンの画面の上にも開ける。手元からは `task server:dev-config -- min_build.ios <値>` でも戻せる
 - **App Store の画面の確かめ**: 開発の環境の `updateUrl` には、App Store を開く仮の URL を入れ、ボタンで App Store が開くことまでを開発で確かめる。HONOME のページが開くことは、App Store に出したあとに確かめる
 
@@ -809,9 +745,8 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 使い方の記録
 
-- 仕組みは段 1 で作り、記録するのは段 2 から ([`data.md`](../../data.md) の「使い方の記録」)。あとから取り戻せないので、段 2 の初日から欠けずに入るよう、運ぶ道を先に作って確かめておく
-- 端末: `usage_outbox` に足し、ログインしていて電波があるときに、開いたとき、前に戻ったとき、30 件たまったときに、50 件ずつ `POST /v1/usage/events` に送る。答えの `accepted` と `duplicate` は消し、`rejected` (知らない名前など) も消して、消した数を開発用の画面に出す。断られた行を送り続けない
-- サーバー: 記録の名前は `packages/api` の並び (環境ごと) にあるものだけ受け、ほかはその行だけ断る。同じ ID は 1 つにする。段 1 の並びは、開発の環境の `dev.ping` だけで、本番は空。365 日で消す
+- 段 1 では作らない。記録を始める段 2 で、端末の送り箱、受ける道、表を一緒に作る ([`data.md`](../../data.md) の「使い方の記録」、仕様書の「使い方の記録」は段 2 から)。使う前に作っておくのは一般的でなく、段 2 で作っても、段 2 の初日から欠けずに入るため
+- 段 1 で決めておくのは、アカウントと結び付けること、受ける名前を `packages/api` の並びで決めること、365 日で消すこと (仮のプライバシーポリシーの「記録を始めたら預かるもの」のまま)
 
 #### ログ
 
@@ -822,14 +757,14 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 障害を知らせる仕組み
 
-| 何を                             | どうやって                                                                                                                                                                                                                                                                                                                                                    | 届く先                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| サーバーが止まった、遅い         | Google Cloud の Cloud Monitoring の外からの見張り (uptime check) が、本番の `/v1/health` を 5 分ごとに、アジアを含む 3 つの地域から見る。2 回続けて失敗、または応答の時間が 2 秒を超え続けたら                                                                                                                                                                | 運用の Google のアカウントのメールと、Google Cloud のアプリ (スマホ) |
-| 中で具合が悪い                   | 同じ見張りが `/v1/health/detail` (見張りの鍵の見出しを付ける) を見て、`degraded` なら。理由は、台帳の送れていない分が 10 分を超えた、データベースの容量が型の 8 割を超えた、直近 15 分の 5xx が 5 件を超えた、直近 1 時間のログインの試みの半分より多くが済まずに閉じた (試みが 10 件以上のとき)、データベースへのつなぎと `select 1` に 1 秒より長くかかった | 同じ                                                                 |
-| 新しい種類のエラー               | Workers の Issues ([ドキュメント](https://developers.cloudflare.com/workers/observability/issues/))                                                                                                                                                                                                                                                           | 同じメール                                                           |
-| 毎日の写しが届かない             | `db-dump` が成功したときのログが 26 時間ない (ログの基準の、来ないことを知らせる決まり)                                                                                                                                                                                                                                                                       | 同じメールとアプリ                                                   |
-| 写しの確かめが届かない、失敗した | `db-dump-verify` が成功したときのログが 8 日ない、または失敗のログ                                                                                                                                                                                                                                                                                            | 同じメールとアプリ                                                   |
-| 費用                             | Google Cloud の予算の知らせ (月 1,000 円)。Cloudflare と PlanetScale は、支払いの画面で月ごとに見る                                                                                                                                                                                                                                                           | 同じメール                                                           |
+| 何を                             | どうやって                                                                                                                                                                                                                                                                                                 | 届く先                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| サーバーが止まった、遅い         | Google Cloud の Cloud Monitoring の外からの見張り (uptime check) が、本番の `/v1/health` を 5 分ごとに、アジアを含む 3 つの地域から見る。2 回続けて失敗、または応答の時間が 2 秒を超え続けたら                                                                                                             | 運用の Google のアカウントのメールと、Google Cloud のアプリ (スマホ) |
+| 中で具合が悪い                   | 同じ見張りが `/v1/health/detail` (見張りの鍵の見出しを付ける) を見て、`degraded` なら。理由は、監査ログの送れていない分が 10 分を超えた、データベースの容量が型の 8 割を超えた。どちらも外からの見張りでは分からないため。5xx が増えたことは、Workers の Issues の知らせ (下の行) と外からの見張りに任せる | 同じ                                                                 |
+| 新しい種類のエラー               | Workers の Issues ([ドキュメント](https://developers.cloudflare.com/workers/observability/issues/))                                                                                                                                                                                                        | 同じメール                                                           |
+| 毎日の写しが届かない             | `db-dump` が成功したときのログが 26 時間ない (ログの基準の、来ないことを知らせる決まり)                                                                                                                                                                                                                    | 同じメールとアプリ                                                   |
+| 写しの確かめが届かない、失敗した | `db-dump-verify` が成功したときのログが 8 日ない、または失敗のログ                                                                                                                                                                                                                                         | 同じメールとアプリ                                                   |
+| 費用                             | Google Cloud の予算の知らせ (月 1,000 円)。Cloudflare と PlanetScale は、支払いの画面で月ごとに見る                                                                                                                                                                                                        | 同じメール                                                           |
 
 - 見張りをサーバーと別の会社 (Google Cloud) に置くのは、Cloudflare ごと止まったときにも知らせが届くようにするため。Cloud Monitoring の見張りは月 100 万回まで無料、知らせ (alerting) の課金は 2027-09-01 から ([Cloud Monitoring の値段](https://cloud.google.com/products/observability/pricing))。開発の環境は見張らない
 - 本番へ出す前に、わざと見張りを失敗させて、メールとスマホの両方に届くことを確かめる
@@ -839,18 +774,18 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 段 0 の開発用の画面 (`/developer`) に「サーバー」の節を足す。
 
-- 見せるもの: 環境 (開発)、API の宛先のホスト、アカウントの ID の頭 8 字、アドレス (@ の前は頭の 1 字だけ見せて伏せる)、セッションの ID の頭、世代、アクセストークンの期限、配り方、`app_status` に覚えた答え、ジャーナルの中身、取り消し待ちの数、送っていない・持ち主の決まらない落ちたときの記録の数、使い方の記録の数と断られた数、読めなかったデータベースのファイル
+- 見せるもの: 環境 (開発)、API の宛先のホスト、アカウントの ID の頭 8 字、アドレス (@ の前は頭の 1 字だけ見せて伏せる)、セッションの ID の頭、世代、アクセストークンの期限、配り方、`app_status` に覚えた答え、取り消し待ちの数、送っていない・持ち主の決まらない落ちたときの記録の数、読めなかったデータベースのファイル
 - わざと起こす失敗:
 
 | 失敗                        | 起こし方                                                                                                                                       |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 電波がない                  | 端末: `NWPathMonitor` の答えを「つながっていない」に差し替える                                                                                 |
 | 途中で切れた                | 端末: 次の `/v1/auth/google` で、サーバーの答えを受けたあとに捨て、`networkConnectionLost` にする (サーバーは作り終えている)                   |
-| ログインの途中で落ちた      | 端末: 次のログインで、操作の記録の手順を選んで、その直後に `exit` する                                                                         |
+| ログインの途中で閉じた      | 端末: 次のログインで、サーバーの答えを受けたあと、キーチェーンに書く前か、データベースに書く前に `exit` する (次に開くと、閉じる前の画面)      |
 | サーバーにつながらない      | 端末が `X-HONOME-Fault: unavailable` (503) か `X-HONOME-Fault: slow=20000` (時間切れ) を付ける                                                 |
 | ログインできない            | `X-HONOME-Fault: google-rejected` (401 `google_token_invalid`)                                                                                 |
 | ログインが切れた            | `POST /v1/dev/sessions/current/revoke` で、いまのセッションを本当に取り消す                                                                    |
-| 更新の答えが届かない        | 端末: 次の更新の答えを捨てる。次の送り直しで同じ答えが返ることを見る                                                                           |
+| 更新の答えが届かない        | 端末: 次の更新の答えを捨てる。次の送り直しで新しい組を受け、ログインが続くことを見る                                                           |
 | 古いバージョン              | `PUT /v1/dev/config/min_build.ios` を、いまのビルド番号より上にする (15 分で戻る)。戻すボタンも置く。配り方を `store` と `direct` で切り替える |
 | バックアップから戻した端末  | 端末: キーチェーンの `session` だけを消して、アプリを終える                                                                                    |
 | 入れ直し                    | 端末: 端末のデータベースだけを消して、アプリを終える (キーチェーンの鍵があるまま起動する)                                                      |
@@ -868,7 +803,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 | Cloudflare            | アカウント「HONOME」。Worker `honome-api`                    | アカウント「HONOME 開発」。Worker `honome-api`                              |
 | API の宛先            | `https://honome-api.<本番の workers.dev の名前>.workers.dev` | `https://honome-api.<開発の workers.dev の名前>.workers.dev`                |
 | データベース          | PlanetScale `honome-prod` (東京、PS-5 の 3 台の構成)         | PlanetScale `honome-dev` (東京、PS-5 の 1 台)                               |
-| R2                    | 写真 (段 2)、台帳 `honome-ledger`                            | 試作 `honome-dev-lab`、台帳 `honome-dev-ledger`                             |
+| R2                    | 写真 (段 2)、監査ログ `honome-audit`                         | 試作 `honome-dev-lab`、監査ログ `honome-dev-audit`                          |
 | Google Cloud          | プロジェクト (本番)                                          | プロジェクト (開発)                                                         |
 | Google のクライアント | 上の「Google の ID トークンを確かめる」の表                  | 開発用のビルド (`.dev`)                                                     |
 | つなぐアプリ          | 毎日使うアプリ (行き先が Production)                         | 開発用のビルド (行き先が Development)                                       |
@@ -882,19 +817,19 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 **鍵とロールの役割**
 
-| 鍵、ロール                                      | できること                                                                                                                                                                                                       | 置き場                                        | 使う所                                                 |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------ |
-| Postgres `app`                                  | 決めた表の読み書き。`accounts`、`account_identities`、`consent_events` は足すだけ (消す・書き換えるができない。アドレスの列だけ書き換えられる)。`legal_documents`、`consent_bundles`、`remote_config` は読むだけ | 本番の Hyperdrive の設定 (Cloudflare の中)    | Worker                                                 |
-| Postgres `migrator`                             | 表の形を変える、文書とまとまりを足す                                                                                                                                                                             | Google Cloud の Secret Manager (本番)         | `db-migrate` の仕事                                    |
-| Postgres `config_writer`                        | `remote_config` と履歴と台帳の送り箱だけを書く                                                                                                                                                                   | Secret Manager                                | `prod-config` の仕事                                   |
-| Postgres `backup_reader`                        | 読むだけ                                                                                                                                                                                                         | Secret Manager                                | `db-dump` の仕事                                       |
-| PlanetScale の本番の運用の鍵                    | 本番のデータベースだけの、ブランチを作る・消す、戻す、ロールのパスワードを作り直す                                                                                                                               | Secret Manager                                | `db-rehearse`、`db-restore-drill`、`db-restore` の仕事 |
-| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える                                                                                                                                                | GitHub の `production` の環境                 | `server-prod`、`server-rollback`                       |
-| 見張りの鍵                                      | `/v1/health/detail` を読むだけ                                                                                                                                                                                   | Worker の秘密と、見張りの設定                 | 外からの見張り                                         |
-| GCS の書き手 (サービスアカウント)               | 写しのバケットに作るだけ (消す・上書きするができない)                                                                                                                                                            | Google Cloud の中                             | `db-dump`                                              |
-| GCS の読み手 (サービスアカウント)               | 写しのバケットを読むだけ                                                                                                                                                                                         | Google Cloud の中                             | `db-dump-verify`、`db-restore`                         |
-| PlanetScale の開発のサービスの鍵                | 開発のデータベースだけ (組織の全体には効かない)                                                                                                                                                                  | Mac の `.dev.vars` と GitHub の `development` | 手元、`server-dev`                                     |
-| Cloudflare の開発の鍵、開発のロールのパスワード | 開発のアカウントとデータベースだけ                                                                                                                                                                               | 同上                                          | 同上                                                   |
+| 鍵、ロール                                      | できること                                                                                                                                                                                                       | 置き場                                        | 使う所                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
+| Postgres `app`                                  | 決めた表の読み書き。`accounts`、`account_identities`、`consent_events` は足すだけ (消す・書き換えるができない。アドレスの列だけ書き換えられる)。`legal_documents`、`consent_bundles`、`remote_config` は読むだけ | 本番の Hyperdrive の設定 (Cloudflare の中)    | Worker                                  |
+| Postgres `migrator`                             | 表の形を変える、文書とまとまりを足す                                                                                                                                                                             | Google Cloud の Secret Manager (本番)         | `db-migrate` の仕事                     |
+| Postgres `config_writer`                        | `remote_config` と履歴と監査ログの送り箱だけを書く                                                                                                                                                               | Secret Manager                                | `prod-config` の仕事                    |
+| Postgres `backup_reader`                        | 読むだけ                                                                                                                                                                                                         | Secret Manager                                | `db-dump` の仕事                        |
+| PlanetScale の本番の運用の鍵                    | 本番のデータベースだけの、ブランチを作る・消す、戻す、ロールのパスワードを作り直す                                                                                                                               | Secret Manager                                | `db-restore-drill`、`db-restore` の仕事 |
+| Cloudflare の本番の配備の鍵                     | 本番のアカウントの Worker を出す・戻す、Hyperdrive の宛先を替える。R2 の決まり (Bucket Lock) は変えられない                                                                                                      | GitHub の `production` の環境                 | `server-prod`、`server-rollback`        |
+| 見張りの鍵                                      | `/v1/health/detail` を読むだけ                                                                                                                                                                                   | Worker の秘密と、見張りの設定                 | 外からの見張り                          |
+| GCS の書き手 (サービスアカウント)               | 写しのバケットに作るだけ (消す・上書きするができない)                                                                                                                                                            | Google Cloud の中                             | `db-dump`                               |
+| GCS の読み手 (サービスアカウント)               | 写しのバケットを読むだけ                                                                                                                                                                                         | Google Cloud の中                             | `db-dump-verify`、`db-restore`          |
+| PlanetScale の開発のサービスの鍵                | 開発のデータベースだけ (組織の全体には効かない)                                                                                                                                                                  | Mac の `.dev.vars` と GitHub の `development` | 手元、`server-dev`                      |
+| Cloudflare の開発の鍵、開発のロールのパスワード | 開発のアカウントとデータベースだけ                                                                                                                                                                               | 同上                                          | 同上                                    |
 
 - データベースに触れる本番の仕事 (移し替え、写し、戻す練習、復旧、設定の書き換え) は、Google Cloud の Cloud Run の仕事 (job) として動かし、GitHub からは、承認のあとに仕事を始めて、成功か失敗かだけを受け取る。公開のリポジトリの GitHub Actions のログは誰でも読めるので、SQL のエラー、接続先、アドレスがそこに出ないようにするため ([GitHub Actions のログ](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs))
 - Hyperdrive に入れる `app` のパスワードは、`db-roles` の仕事が作って Secret Manager に入れ、`server-prod` が承認のあとに読み、Hyperdrive の設定に入れる (ログでは伏せる)
@@ -905,45 +840,47 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 - **開発**: main に `apps/server`、`packages/api`、`packages/copy`、`packages/domain` の変更が入ったら、`server-dev` のワークフローが、開発のデータベースに移し替えを流し、開発の Worker を出し、開発の Worker に対して確かめの一式 (`apps/server/test/smoke/`。テストの鍵の ID トークンでのログイン、鍵の更新、取り消し、同意、最低のビルド番号) を流す。Workers の上で、`pg`、鍵の確かめ、速さの制限、Cron が動くことを、ここで確かめる
 - **本番** (`server-prod`。`workflow_dispatch`。`production` の環境で作り手が承認):
-  1. 流していない移し替えがあれば、`db-rehearse` の仕事が、最新のバックアップから新しいブランチに戻し、そこで移し替えを流して、確かめの問い合わせを通し、ブランチを消す
-  2. `db-migrate` の仕事が、本番に移し替えを流し、文書と同意のまとまりを足す
-  3. `wrangler deploy --env production`
-  4. `/v1/health`、`/v1/health/detail`、`/v1/app/status` を確かめる。失敗したら、`wrangler rollback` で 1 つ前の Worker に戻す
+  1. `db-migrate` の仕事が、本番に移し替えを流し、文書と同意のまとまりを足す。移し替えは、main に入ったときに開発のデータベースで流して確かめてある (上の「開発」)
+  2. `wrangler deploy --env production`
+  3. `/v1/health`、`/v1/health/detail`、`/v1/app/status` を確かめる。失敗したら、`wrangler rollback` で 1 つ前の Worker に戻す
 - **戻す** (`server-rollback`。承認が要る): 指定した Worker のバージョンに戻す。移し替えは「足す」だけにしているので、コードだけ戻しても動く
 - Google Cloud の側 (バケット、サービスアカウント、仕事、見張り、連携) は [OpenTofu](https://opentofu.org) で `infra/gcp/` に書き、`infra-prod` のワークフロー (承認が要る) で当てる。状態のファイルは、各プロジェクトの GCS のバケットに置く。プロジェクトの中を手で作らず、法人の名義で作り直すときに同じものを作れるようにするため
 - はじめに 1 度だけ、作り手が Google Cloud の Cloud Shell (ブラウザの中の端末) で `infra/gcp/bootstrap.sh` を流す。API の有効化、状態のファイルのバケット、Workload Identity 連携、`infra-prod` の使うサービスアカウントを作る
 
-#### 台帳
+#### 監査ログ
 
-データベースを過去の時点に戻すと、その時点よりあとに作ったアカウント、同意、アドレスの変更、設定の変更 (段 20 からは削除も) が消える。同じ Google のアカウントに別の ID ができたり、止めた同意が戻ったりしないよう、それらを、データベースと別の置き場の台帳にも書く。
+呼び名は「監査ログ」(作り手の判断、2026-12-22)。誰がいつ何をしたかの証拠を、データベースと別の会社に、アプリからは消せない形で持つ。障害や問い合わせのときに、手で調べたり、手で戻したりする材料にする。データベースを過去の時点に戻したあとに、監査ログから自動で書き直す仕組みは作らない (作り手の判断、2026-12-22)。小さな個人向けのアプリでは、戻した時点よりあとを失うのを受け入れるか、手で戻すのがふつうのため。
 
-- 書き方: 上の出来事を、データベースのトランザクションの中で `ledger_outbox` に足し、確定のあとに Worker が R2 の台帳のバケット (`ledger/<年>/<月>/<日>/<ID>.json`) に書いて `sent_at` を付ける (`ctx.waitUntil`)。書けなかった分は、1 分ごとの Cron が送り直す。送れていない分が 10 分を超えたら知らせる
-- 台帳のバケットには、R2 の Bucket Lock を `ledger/` に 35 日で付け、36 日で消す決まり (lifecycle) を付ける。35 日たつまで、アプリの鍵でも誰の鍵でも消せず、上書きもできない ([R2 の Bucket Lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/))。35 日は、いちばん古い戻し先 (30 日) より長くするため
-- 台帳は、写真と同じ Cloudflare にあるが、データベース (PlanetScale) とは別の会社にあるので、データベースごと失ったときにも残る
-- 中身は、アカウントの ID、`sub`、アドレス、同意の行、設定の値。仮のプライバシーポリシーに足す (下の「仮のプライバシーポリシーに足すこと」)
+- 書くもの: アカウントを作った (アカウントの ID、`provider`、`sub`)、アドレスが変わった (アカウントの ID と時刻だけ)、同意 (アカウントの ID、使い道、操作、文書とバージョン、まとまり、押した時刻と受けた時刻)、設定を変えた (鍵、値、誰が)。段 20 からは、アカウントを消した (アカウントの ID と時刻)。メールアドレス、名前、写真の URL、鍵は書かない。`sub` を書くのは、戻した時点よりあとに作ったアカウントを手で戻すとき、Google のアカウントと前の番号を結び直せるようにするため (番号は購入とも結び付くため)
+- 書き方: 上の出来事を、データベースのトランザクションの中で `audit_outbox` に足し、確定のあとに Worker が R2 の監査ログのバケット (`audit/<年>/<月>/<日>/<ID>.json`) に書いて `sent_at` を付ける (`ctx.waitUntil`)。書けなかった分は、1 分ごとの Cron が送る。送れていない分が 10 分を超えたら知らせる。トランザクションの中で足すので、確定した出来事は欠けずに届く
+- 持つ間: 1 年。R2 の Bucket Lock を `audit/` に 365 日で付け、366 日で消す決まり (lifecycle) を付ける。365 日たつまで、アプリの鍵でも配備の鍵でも、消すことも上書きもできない。決まりを外すには、Cloudflare のアカウントで R2 の決まりを変える権限が要り、アプリと配備の鍵には持たせない ([R2 の Bucket Lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/))
+- 1 年にした理由: 同意や設定の変更についての問い合わせと、不正の疑いは、あとから気づくことが多く、いちばん古い戻し先 (30 日) を過ぎてからも調べられるようにするため。使い方の記録と落ちたときの記録の 1 年とそろえ、仮のプライバシーポリシーの期間の種類を増やさないため。データベースの `consent_events` はアカウントがある間ずっと持つので、1 年より前の同意はデータベースで分かる
+- 段 20 の削除との兼ね合い: アカウントを消しても、監査ログの中のアカウントの ID、`sub`、同意の記録は、書いてから 1 年たつまで消せない。アドレスと名前を書かないので、それだけでは人を指さない。このことを仮のプライバシーポリシーに書く (決めてほしいことの 3)。消したことも監査ログに書くので、データベースを戻して消したアカウントが戻ってしまったときに、手でもう一度消す材料になる
+- 置き場: 写真と同じ Cloudflare にあるが、データベース (PlanetScale) とは別の会社にあるので、データベースごと失ったときにも残る
 
 #### バックアップと戻し方
 
 - **PlanetScale のバックアップ**: 既定の 12 時間ごと (2 日持つ) に、毎日のスケジュール (30 日持つ) を足す。時点を指定して戻せるのは、いちばん古いバックアップから、いまの約 5 分前まで ([PlanetScale のバックアップ](https://planetscale.com/docs/postgres/backups))。30 日のうちの時点に戻せるのは、毎日のバックアップが 30 日分たまってから。戻すと、同じ地域に新しいブランチができ、ロールのパスワードは作り直しになり、拡張は戻らない。バックアップの容量は、ディスクの 2 倍までは追加の費用がない
 - **別の会社への写し**: PlanetScale のデータベースごと消える、アカウントを失う、に備え、毎日 1 度 (日本時間の 4 時半)、Cloud Run の仕事 `db-dump` が、`backup_reader` で `pg_dump -Fc` を取り、本番のプロジェクトの GCS のバケット (東京、`asia-northeast1`) に置く。バケットには 30 日の保持 (retention policy。30 日たつまで、だれも消せず上書きできない) と、31 日で消す決まりを付ける。`db-dump` は、写しの大きさをログに書き、前の日の半分より小さければ失敗として書く (中身の欠けた写しを、成功と見ないため)。GCS の既定のソフト削除 (消したものを 7 日持つ) は、このバケットでは切る (保持と重なり、消したあとに写しが長く残るため。[ソフト削除](https://docs.cloud.google.com/storage/docs/soft-delete))。書き込むサービスアカウントは、作る権限 (`storage.objects.create`) だけを持つ ([GCS の権限](https://docs.cloud.google.com/storage/docs/iam-permissions))。保持の決まりの固定 (lock) は、1 度すると外すことも縮めることもできない ([Bucket Lock](https://docs.cloud.google.com/storage/docs/bucket-lock)) ので、作り手の答え (決めてほしいことの 3) と、戻す練習のあとにする。`pg_dump` はロールを持たないので、ロールと権限は `infra/db/roles.sql` に持ち、戻すときに当てる
-- **写しの確かめ**: 毎週、Cloud Run の仕事 `db-dump-verify` が、GCS の読み手の権限で最新の写しを読み、仕事の中の Postgres に戻し、`roles.sql` を当て、`schema_migrations` の最後、アカウントと同意の行、台帳と比べた件数を確かめる。成功と失敗をログに書き、知らせの決まりが見る
+- **写しの確かめ**: 毎週、Cloud Run の仕事 `db-dump-verify` が、GCS の読み手の権限で最新の写しを読み、仕事の中の Postgres に戻し、`roles.sql` を当て、`schema_migrations` の最後と、アカウントと同意の行の数 (前の週の確かめより少なければ失敗) を確かめる。成功と失敗をログに書き、知らせの決まりが見る
 - **失ってよい量と、戻すまでの時間の目安**:
 
-| 起きたこと                                           | 失ってよい量                                                                         | 戻すまで   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------- |
-| 移し替えや操作の誤りでデータが壊れた                 | 壊れる前の時点まで。アカウント、同意、設定は台帳で埋め、失わない                     | 半日のうち |
-| PlanetScale のデータベースごと、アカウントごと失った | 最後に成功した毎日の写しまで (ふだん 1 日以内)。アカウント、同意、設定は台帳で埋める | 1 日のうち |
+| 起きたこと                                           | 失ってよい量                                                                                                               | 戻すまで   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 移し替えや操作の誤りでデータが壊れた                 | 戻した時点よりあとの変更 (アカウントの作成、同意、アドレスと設定の変更を含む) は失う。戻す直前の数分は含まれないことがある | 半日のうち |
+| PlanetScale のデータベースごと、アカウントごと失った | 最後に成功した毎日の写しよりあとの変更は失う (写しが毎日取れていれば 1 日以内)                                             | 1 日のうち |
 
 - **戻す手順** (`docs/tech/server.md` の「戻す手順」に書き、`db-restore` の仕事にする。作り手の承認で動く)
   1. 書き込みを止める: Worker を「止めている」の設定で出し直し、`/v1/auth/*`、`/v1/me` などを 503 `unavailable` にする。ログイン済みの人のアプリはタブのまま動く
-  2. 障害のあとのデータも取っておく: いまのデータベースが読めれば、そのブランチを消さずに置き、台帳の中身も写す
+  2. 障害のあとのデータも取っておく: いまのデータベースが読めれば、そのブランチを消さずに置く
   3. 別の場所に戻す: PlanetScale の時点の指定なら新しいブランチに、GCS の写しなら新しいデータベースに戻し、`roles.sql` を当て、ロールのパスワードを作り直して Secret Manager に入れる
-  4. 台帳を当て直す (`replay-ledger.ts`): 戻した時点よりあとの台帳の出来事を、ID の順に当てる。アカウントとログインの手段は同じ ID で作り直し、同意は同じ `seq` と ID で足し、アドレスと設定は新しいほうにする。何度当てても同じになる形にする
-  5. 戻す前に生きていたセッションを、すべて取り消す (`restore`)。戻した時点よりあとの鍵の更新と取り消しは台帳に書かず、どの鍵が安全か確かめられないため。みな一度入り直し、同じアカウントに戻る (台帳で ID を作り直してあるため)。記録は端末にあるので失わない
-  6. 確かめる (`verify-restore.ts`): 台帳にあるアカウントの ID がすべてあり、ログインの手段のないアカウントが 0 件、同意の件数が台帳と合い、取り消した鍵が通らない。結果は数だけを出す (アドレスを出さない)
+  4. 戻す前に生きていたセッションを、すべて取り消す (`restore`)。戻したデータベースは、戻した時点よりあとのログアウト、取り消し、鍵の更新を知らないので、ログアウトした人の鍵や、使い終えた前の世代の鍵が、また通ってしまうため。みなにもう一度ログインしてもらい、戻した時点より前からあるアカウントの人は、同じアカウントに戻る。記録は端末にあるので失わない
+  5. 監査ログで調べる: 戻した時点よりあとの出来事を、種類ごとに数える (アカウントの作成、同意、設定の変更)。自動では書き戻さない (作り手の判断、2026-12-22)。止めた同意 (段 9 から) と、消したアカウント (段 20 から) があれば、利用者の意思に関わるので、手で当てる。設定の変更は、手でもう一度当てる。作ったアカウントは、数と事情をみて、手で戻すかを決める (戻さなければ、下の「戻した時点よりあとに作ったアカウント」のとおり)
+  6. 確かめる (`verify-restore.ts`): `schema_migrations` が最後まであり、ログインの手段のないアカウントが 0 件、戻す前のセッションがすべて取り消され、取り消した鍵が通らず、ロールと権限が `roles.sql` のとおり。結果は数だけを出す (アドレスを出さない)
   7. 切り替える: Hyperdrive の宛先と、`db-dump` の接続先を新しいデータベースに替え、書き込みを開き、作り手の iPhone で入り直して、ログイン、読み出し、書き込みまで通す。見張り、写し、Cron が新しいほうを向いたことを見る
   8. 切り戻し: 7 で通らなければ、Hyperdrive の宛先を前に戻す。前のデータベースは、新しいほうで 1 週間たつまで消さない
-- **戻す練習 (段 1 の受け入れ)**: 本番で、知っている時刻 (作り手のアカウントで同意したあと) を指定して新しいブランチに戻し、手順の 3〜6 を流し (切り替えはしない)、ブランチを消す。GCS の写しからも同じく、仕事の中の Postgres に戻して 3〜6 を流す。どちらも `db-restore-drill` の仕事で行い、GitHub には成功か失敗だけを返す
+- **戻す練習 (段 1 の受け入れ)**: 本番で、知っている時刻 (作り手のアカウントで同意したあと) を指定して新しいブランチに戻し、手順の 3〜6 を流し (切り替えはしない。5 は数えるだけ)、ブランチを消す。GCS の写しからも同じく、仕事の中の Postgres に戻して 3〜6 を流す。どちらも `db-restore-drill` の仕事で行い、GitHub には成功か失敗だけを返す
+- **戻した時点よりあとに作ったアカウント**: 手で戻さなければ、そのアカウントはデータベースにない。その人の iPhone は、次に鍵を更新したときに `session_revoked` を受けて「もう一度ログインしてください」(`expired-default`) を出す。「Google でログイン」を押すと、サーバーは覚えたアカウントがないので 404 `account_not_found` を返し、iPhone はログアウトと同じ手順で覚えたアカウントを消して、ようこそ (`welcome-default`) を出す。ようこそから入ると、同意をもう一度もらい、新しい番号のアカウントを作る。仕様書の「新しく作るのは、ようこそから入ったときだけ」に合わせ、同意の記録を失ったアカウントを、同意なしに作らないため。ようこそに知らせを出すかは PM に聞く (下の「前の決めごととのずれ」の 14)。段 2 からは、その iPhone に送れていない記録があれば、どのアカウントに付けるかを、同期の試作で決める
 - **写真**: 下の「写真の置き場の決まり」
 
 #### 写真の置き場の決まり
@@ -966,7 +903,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - 確かめ方: それぞれを UI テストで 100 回くり返し、件数だけでなく、記録の ID、持ち主のアカウント、写真の SHA-256、編集の履歴、消した印、2 台の最後の表示がそろうことを照らし合わせる。送れていない記録が、前のアカウントで入り直したら送られ、前と違うアカウントには送られないこと (持ち主の違う送り箱の行は、送らずに置く) を確かめる
 - 失う場面を分けて書く: 送り終えた記録 (入れ直しても戻る)、端末に残った送れていない記録 (同じアカウントで入り直せば送る)、送る前にアプリごと消した唯一の写し (戻せない。iCloud のバックアップから戻せる場合を確かめる)
 - Bundle ID が替わるとき (有料のチーム、法人のチーム): 新しい Bundle ID のアプリは、前のアプリの保存の場所を読めない。替える前に、前のアプリの送れていない記録を送り切り、新しいアプリで同じアカウントに入って戻ることを確かめる手順を書く
-- データベースを戻したあと: 端末が持っている記録を送り直して、戻した時点よりあとの記録を埋められるかを確かめる
+- データベースを戻したあと: 端末が持っている記録を送って、戻した時点よりあとの記録を埋められるかを確かめる。戻した時点よりあとに作ったアカウントがなくなった人の、端末の記録をどのアカウントに付けるかも決める
 - 答えに書くこと: 同期の作り、写真の置き場とアプリの鍵では消せない作り (上の「写真の置き場の決まり」を確かめる)、送れていない記録があるときのログアウトとアカウントの削除の扱い、入れ直しで送れていない記録が失われる場面の扱い、費用。段 2 のデザインの OK までに `docs/stages/1/sync.md` に書き、段 2 の技術で使う
 - 別の会社の同期の仕組み (同期の SaaS) は使わない見込みで試す。記録の型と鍵を自分で持ち、移しやすさを保つため。仮説が崩れたら、そのときに候補を出す
 
@@ -988,27 +925,27 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 | 道具 (mise)              | [OpenTofu](https://opentofu.org)                                             | Google Cloud の側を書いて当てる                                             | MPL-2.0          |
 | GitHub Actions           | `google-github-actions/auth`                                                 | 鍵を持たずに Google Cloud に入る                                            | Apache-2.0       |
 
-足さないもの: Roboto の書体 (ボタンの文字が日本語のため)、GoogleSignIn の SDK (上の理由)、Firebase など外の認証の仕組み (鍵とアカウントを自分で持ち、移しやすさを保つため)、ORM (段 1 の表は少なく、素の SQL と zod で足りる)、解析と落ちたときの記録の SDK ([`data.md`](../../data.md))、暗号の依存 (封じる処理は Web Crypto と CryptoKit で足りる)。
+足さないもの: Roboto の書体 (ボタンの文字が日本語のため)、GoogleSignIn の SDK (上の理由)、Firebase など外の認証の仕組み (鍵とアカウントを自分で持ち、移しやすさを保つため)、ORM (段 1 の表は少なく、素の SQL と zod で足りる)、解析と落ちたときの記録の SDK ([`data.md`](../../data.md))、暗号の依存 (乱数とハッシュは Web Crypto と CryptoKit で足りる)。
 
 #### 実装の順
 
 0. `.gitignore` に、開発の鍵と道具の状態の置き場を足し、外れていないことを確かめるテスト (`git check-ignore` で並べた道を見る) を `task check` に入れる。作り手に開発の鍵を置いてもらう前に済ませる。足す道: `apps/server/.dev.vars`、`apps/server/.dev.vars.*`、`apps/server/.wrangler/`、`infra/**/.terraform/`、`infra/**/*.tfstate`、`infra/**/*.tfstate.*`、`infra/**/*.tfplan`、`infra/**/*.auto.tfvars`
 1. 開発のプロジェクトの iOS のクライアントで、無料の枠の `.dev` のビルドから、SDK を使わず `ASWebAuthenticationSession` と逆さのクライアント ID の戻り先で、`openid email` だけのログイン、アカウントを選ぶページ、`login_hint`、キャンセル、戻り先の確かめが通ることを実機で確かめる。通らなければ、ここで止めて作りを出し直す。ようこその映像の 2 つの `AVPlayer` の形も、ここで試す
 2. `packages`: `api` (契約、見本、配ったビルドの写し)、`copy` (`legalVersions`、同意のまとまり、鍵のファイル)、`domain` (`effectiveConsent`、`signInOutcome`、`uuidV7`、`launchDecision`、`diagnosticOwner` と共有の事例)、`design` (`noticeEmail`、`welcomeFilm` と `welcomeFrame`)、`fixtures`。モックを、移した元を読む形にする
-3. `apps/server`: 移し替え、試み、ログイン、鍵、取り消し、同意、台帳、最低のビルド番号、落ちたときの記録、使い方の記録、ログ、見張りの道、開発だけの道。1 本のつなぎのテストを PGlite で、競り合いのテストを CI の Postgres で流す
+3. `apps/server`: 移し替え、試み、ログイン、鍵、取り消し、同意、監査ログ、最低のビルド番号、落ちたときの記録、ログ、見張りの道、開発だけの道。1 本のつなぎのテストを PGlite で、競り合いのテストを CI の Postgres で流す
 4. 開発の環境を作る (作り手へのお願いが済んでから)。`server-dev` で出し、開発の Worker で確かめの一式を流す
-5. `apps/ios`: `HONOMEStore`、`HONOMEAPI` と `gen-ios` の書き出し、`HONOMEAccount` (管理役とジャーナル)、画面、パターンの道、UI テストの設定、開発用の画面、落ちたときの記録を送る、ようこその映像
-6. 本番の環境、見張り、台帳、バックアップ、戻す練習
+5. `apps/ios`: `HONOMEStore`、`HONOMEAPI` と `gen-ios` の書き出し、`HONOMEAccount` (管理役と、キーチェーンとデータベースを書く順)、画面、パターンの道、UI テストの設定、開発用の画面、落ちたときの記録を送る、ようこその映像
+6. 本番の環境、見張り、監査ログ、バックアップ、戻す練習
 7. 同期と写真の置き場の試作 (3 から並べて進めてよい)
 
 #### 実装で確かめること
 
 - 上の「実装の順」の 1 (Google のログインの作り、`login_hint` で止まらないか)
-- 同じ Google のアカウントの `sub` が、本番と開発のプロジェクトのクライアントで同じこと。本番には開発用の画面がないので、作り手が両方のアプリで同じ Google のアカウントで入ったあと、承認で動く仕事 `identity-match` が、本番と開発の両方にある `sub` の数だけを返す (`sub` そのものとアドレスは出さない。開発のデータベースを読むだけの鍵を本番の側に置く)
+- 同じ Google のアカウントの `sub` が、どのクライアント ID でも同じことは、Google の説明 (`sub` は Google のアカウントごとに 1 つで、使い回されない。[Google の OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)) に拠り、本番と開発をまたいで比べる仕事は作らない。本番にクライアントを足したとき (段 2 の有料の個人のチーム) に、同じ Google のアカウントで入ると、「作成しました」ではなく「ログインしました」が出て、前のアカウントに戻ることで確かめる (下の「前の決めごととのずれ」の 15)
 - `openid email` だけで、ID トークンに名前と写真が入らないこと
 - ブランドの確認の前に、Google のページにアプリの名前として何が出るか (下の「前の決めごととのずれ」の 6)
 - ログインの最中に Duo を開け閉めしたとき、OS のシートが閉じるか、閉じたらキャンセルと見分けられるか
-- Hyperdrive の写しを切った状態で、PlanetScale の Postgres に `pg` でつなぎ、トランザクション、`pg_advisory_xact_lock`、`for update` が動くこと。置き場所の指定で、東京の近くで動き、ログインの応答の時間とつなぎの待ちが目安 (ログインのサーバーの処理が 300 ミリ秒以内) に収まること
+- Hyperdrive の写しを切った状態で、PlanetScale の Postgres に `pg` でつなぎ、トランザクション、`for update`、一意の制約に当たったときのやり直しが動くこと。置き場所の指定で、東京の近くで動き、ログインの応答の時間とつなぎの待ちが目安 (ログインのサーバーの処理が 300 ミリ秒以内) に収まること
 - Cloudflare で、登録から 7 日たち、最上位の管理者のアカウントから 2 つ目のアカウントを作れること ([Cloudflare のドキュメント](https://developers.cloudflare.com/fundamentals/account/create-account/))
 - MetricKit の `DiagnosticReport` で、送る項目のフィールドの名前と、記録が持つ時刻
 - R2 の署名付きの `PUT` で、`If-None-Match: *` を署名に含めて上書きを断れること
@@ -1039,13 +976,13 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 #### 月の費用 (段 1 から。決めてほしいことの 2 の a)
 
-| もの                              | 本番                                       | 開発              |
-| --------------------------------- | ------------------------------------------ | ----------------- |
-| Cloudflare Workers (有料のプラン) | $5                                         | $5                |
-| PlanetScale の Postgres (東京)    | $15 (PS-5 の 3 台の構成)                   | $5 (PS-5 の 1 台) |
-| R2 (台帳。段 2 から写真)          | $0 (無料の枠の中)                          | $0                |
-| Google Cloud                      | $0〜1 (見張り、写しの仕事、バケット、秘密) | $0                |
-| 合計                              | 約 $20〜21                                 | 約 $10            |
+| もの                              | 本番                                                          | 開発              |
+| --------------------------------- | ------------------------------------------------------------- | ----------------- |
+| Cloudflare Workers (有料のプラン) | $5                                                            | $5                |
+| PlanetScale の Postgres (東京)    | $15 (PS-5 の 3 台の構成)                                      | $5 (PS-5 の 1 台) |
+| R2 (監査ログ。段 2 から写真)      | $0 (無料の枠の中。監査ログは 1 件 数 KB で、1 年分でも小さい) | $0                |
+| Google Cloud                      | $0〜1 (見張り、写しの仕事、バケット、秘密)                    | $0                |
+| 合計                              | 約 $20〜21                                                    | 約 $10            |
 
 - 合わせて月 約 $30〜31 (1 ドル 150 円で、約 4,500〜4,700 円)
 - PlanetScale のディスクは、3 台の構成のそれぞれに最初の 10 GB が含まれる。バックアップの容量はディスクの 2 倍まで含まれ、超えた分は 1 GB で月 $0.023 ([PlanetScale の値段](https://planetscale.com/docs/postgres/pricing))。東京の型の値段は、PlanetScale の値段のページ (東京) で確かめた。申し込みの画面でも確かめる
@@ -1070,13 +1007,13 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 同じ条件 (東京のデータベース、時点を指定して戻せる、別の会社への毎日の写し、Google のログインの設定、外からの見張り) で比べる。
 
-|                       | a (推す)                                                                                                 | b                                                                                                                                                 | c                                                                                              |
-| --------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 組み合わせ            | Cloudflare (サーバー、写真、台帳)、PlanetScale (東京、3 台)、Google Cloud (ログインの設定、見張り、写し) | Google Cloud (サーバーは Cloud Run の待ち 1 台、データベースは Cloud SQL の 2 台、写真は GCS、ログインの設定、見張り)、Cloudflare R2 (写しと台帳) | a と同じで、本番のデータベースを 1 台にする                                                    |
-| 月の費用 (本番と開発) | 約 $31 (約 4,700 円)                                                                                     | 約 $120 (約 1 万 8 千円) から。米国の地域の値段で計算し、東京はそれより高い                                                                       | 約 $21 (約 3,200 円)                                                                           |
-| 写真を見るたびの費用  | かからない                                                                                               | 1 GB で約 $0.12                                                                                                                                   | かからない                                                                                     |
-| データベースの故障    | 別の区画の写しに数秒で替わる                                                                             | 別の区画の写しに替わる                                                                                                                            | 復旧するまで、ログインと同期が止まる (アプリはタブのまま動く)。あとから 3 台の構成に上げられる |
-| 見張り                | サーバーと別の会社                                                                                       | サーバーと同じ会社 (Google ごと止まると知らせが届かない)                                                                                          | a と同じ                                                                                       |
+|                       | a (推す)                                                                                                     | b                                                                                                                                                     | c                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 組み合わせ            | Cloudflare (サーバー、写真、監査ログ)、PlanetScale (東京、3 台)、Google Cloud (ログインの設定、見張り、写し) | Google Cloud (サーバーは Cloud Run の待ち 1 台、データベースは Cloud SQL の 2 台、写真は GCS、ログインの設定、見張り)、Cloudflare R2 (写しと監査ログ) | a と同じで、本番のデータベースを 1 台にする                                                    |
+| 月の費用 (本番と開発) | 約 $31 (約 4,700 円)                                                                                         | 約 $120 (約 1 万 8 千円) から。米国の地域の値段で計算し、東京はそれより高い                                                                           | 約 $21 (約 3,200 円)                                                                           |
+| 写真を見るたびの費用  | かからない                                                                                                   | 1 GB で約 $0.12                                                                                                                                       | かからない                                                                                     |
+| データベースの故障    | 別の区画の写しに数秒で替わる                                                                                 | 別の区画の写しに替わる                                                                                                                                | 復旧するまで、ログインと同期が止まる (アプリはタブのまま動く)。あとから 3 台の構成に上げられる |
+| 見張り                | サーバーと別の会社                                                                                           | サーバーと同じ会社 (Google ごと止まると知らせが届かない)                                                                                              | a と同じ                                                                                       |
 
 推すのは a。本番のデータベースが段 1 から記録の正になり、段 2 から本物の記録が入るので、1 台が壊れても数秒で替わる構成を最初から持つ。b は性能と条件はそろうが、データベースの専用の CPU の費用が大きく、写真を見るたびに転送の費用がかかる。
 
@@ -1106,44 +1043,44 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 - 契約を人に移すには、どの会社も、前もって書面の承諾が要る。Cloudflare は利用規約の 16 節 ([規約](https://www.cloudflare.com/terms/))、PlanetScale は Assignment の節 ([規約](https://planetscale.com/legal/agreement))、Google Cloud は 14.3 ([規約](https://cloud.google.com/terms))。Google の関連会社への例外は、移す先が知人の法人なら当たらない
 - そこで、どちらでも進められるよう、2 つの道を持つ。どちらにするかは、移す先の法人が決まったとき ([`open-questions.md`](../../open-questions.md) の「事業」の 2) に、各社に聞いて決める
   1. **契約ごと移す**: 各社の承諾を得て、法人の人を最上位の管理者に足し、支払いを替え、個人を外す。Google Cloud は、法人の組織ができたらプロジェクトを組織へ移し ([移し方](https://docs.cloud.google.com/resource-manager/docs/project-migration)。戻せない)、支払いのアカウントを替える ([替え方](https://docs.cloud.google.com/billing/docs/how-to/modify-project))。Google のログインのクライアントはプロジェクトと一緒に移るので、クライアント ID は変わらない
-  2. **法人で新しく契約して移す**: 法人の名義で各社のアカウントを作り、次を移す。データベース (上の「いつ、何へ移すか」の DB の移し方)、写真 (同じ名前で写し、SHA-256 で照らす)、台帳、毎日の写し (新しいバケット。前のバケットは保持の期限まで消せないので、そのあいだ個人の側で払う)、Google のログインのクライアント (新しいプロジェクトの新しいクライアント ID を、前の ID と並べて受け、ブランドの確認もし直す。`sub` は Google のアカウントで決まるので、同じアカウントに戻る)、API の宛先 (法人のドメイン。前の宛先は古いビルドを止めるまで開けておく)、見張り、GitHub からの入る条件
+  2. **法人で新しく契約して移す**: 法人の名義で各社のアカウントを作り、次を移す。データベース (上の「いつ、何へ移すか」の DB の移し方)、写真 (同じ名前で写し、SHA-256 で照らす)、監査ログ (前のバケットは、決まりの期限まで消せないので、そのあいだ個人の側で持つ)、毎日の写し (新しいバケット。前のバケットは保持の期限まで消せないので、そのあいだ個人の側で払う)、Google のログインのクライアント (新しいプロジェクトの新しいクライアント ID を、前の ID と並べて受け、ブランドの確認もし直す。`sub` は Google のアカウントで決まるので、同じアカウントに戻る)、API の宛先 (法人のドメイン。前の宛先は古いビルドを止めるまで開けておく)、見張り、GitHub からの入る条件
 - GitHub のリポジトリを法人の組織へ移すと、所有者の数の ID が変わる。Google Cloud に入る条件を、移す前に新しい ID で書き足し、移したあとに前の ID を消す
 
 ## 失敗と境目
 
-| 起きること                                                         | 気づき方                                                           | 画面 (パターン)                                             | 戻し方                                                                                                     |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| 押したときに電波がない                                             | `NWPathMonitor` がつながっていない、試みを作れない                 | `welcome-offline`、`expired-offline`                        | ボタンを押し直す。はじめから                                                                               |
-| 試みを作るときにサーバーが答えない                                 | 時間切れ、5xx                                                      | `welcome-server-down` (Google のページは開かない)           | もう一度試す                                                                                               |
-| OS の確かめか Google のページでキャンセル、Google の同意を断った   | `canceledLogin`、戻りの `error=access_denied`                      | `welcome-cancelled` (入り直しなら、その画面のトースト)      | ボタンを押し直す                                                                                           |
-| Google がログインを返さない、HONOME が Google の答えを受け付けない | 戻りの `error`、トークンの交換の 4xx、401、403、404、409、410、422 | `welcome-failed` (入り直しなら、その画面のトースト)         | ボタンを押し直す。新しい試み                                                                               |
-| Google とのトークンの交換の途中で電波が切れた                      | `URLError` の切れた種類 (選んだアカウントはまだ分からない)         | `welcome-lost-connection`                                   | もう一度試すと、アカウントを選ぶページを開く                                                               |
-| Google のあと、HONOME とのやり取りの途中で電波が切れた             | `URLError` の切れた種類                                            | `welcome-lost-connection`                                   | もう一度試す (同じ試みと ID トークン)。期限が近ければ `login_hint` で開き直す                              |
-| サーバーが答えない、エラー、15 秒を超えた                          | 時間切れ、5xx、429                                                 | `welcome-server-down`                                       | もう一度試す                                                                                               |
-| アカウントを作り終えてから、答えを返す前に切れた                   | 端末は「切れた」として受ける                                       | `welcome-lost-connection`                                   | もう一度試すと、同じ試みに同じ答え (同じアカウント、同じ「作成しました」、同じ鍵) が返る。同意は重ならない |
-| ログインの途中でアプリが落ちた、閉じた                             | ジャーナルに途中がある                                             | 済んでいれば `tabs` (帯の知らせ)、済んでいなければ前の画面  | 次の起動で、試みの結果を聞いて済ませる                                                                     |
-| 入り直しで、前と違うアカウントを選んだ                             | 端末で `sub` を比べる。サーバーも 409 `other_account`              | `expired-other-account`                                     | 前のアカウントを選び直す (`login_hint`)、またはログアウト                                                  |
-| 2 台から同時に、はじめてログインした                               | -                                                                  | どちらも `days-signed-in` (作成したのは片方だけ)            | Google の識別子のロックで 1 つのアカウントになる                                                           |
-| アクセストークンが通らない (期限、時計のずれ、通信の遅れ)          | 401 `access_token_invalid`                                         | 出さない                                                    | 更新して送り直す                                                                                           |
-| サーバーがログインを取り消した、365 日使わなかった                 | 更新が 401 `session_revoked`、`session_expired`                    | `expired-default`                                           | Google でログイン (入り直し)                                                                               |
-| 鍵の更新の答えが届かなかった                                       | 端末が同じ操作 ID で送り直す                                       | 出さない                                                    | サーバーが同じ答えを返す (7 日まで)                                                                        |
-| 鍵の更新の答えが届かないまま 7 日たった                            | 401 `session_expired`                                              | `expired-default`                                           | Google でログイン                                                                                          |
-| リフレッシュトークンの使い回し (盗まれた見込み)                    | 使われた鍵が別の操作 ID で来た、次の鍵のあとに前の鍵が来た         | `expired-default`                                           | Google でログイン                                                                                          |
-| ログアウトの途中でアプリが落ちた                                   | `pending_op` がある                                                | `welcome`                                                   | 次の起動で、残りの手順を済ませる                                                                           |
-| A の通信の答えが、B でログインしたあとに届いた                     | 世代が違う                                                         | 出さない                                                    | 捨てる。A の新しい鍵なら取り消す                                                                           |
-| バックアップから新しい端末に戻した                                 | `signed_in_account` があり、キーチェーンに `session` がない        | `expired-default`                                           | 前のアカウントでログイン                                                                                   |
-| 入れ直した                                                         | 端末のデータベースのファイルがない (キーチェーンの古い鍵は消す)    | `welcome-default`                                           | 同じ Google のアカウントで入れば、前のアカウントに戻る                                                     |
-| 端末のデータベースが読めない                                       | 開けない、移し替えられない                                         | キーチェーンのセッションがあれば `tabs`、なければ `welcome` | 読めないファイルは脇へ移す。新しく入れた扱いにしない                                                       |
-| ロックが解ける前に起動した                                         | `errSecInteractionNotAllowed`、ファイルの保護                      | 起動の画面のまま                                            | ロックが解けたら判断し直す。何も消さない                                                                   |
-| ログイン済みで、電波がない、サーバーが答えない                     | 裏の確かめが失敗する                                               | タブのまま (何も出さない)                                   | 次に前へ戻ったときに確かめる                                                                               |
-| 古いビルド                                                         | 403 `client_too_old`、`/v1/app/status` の `too_old`                | `update-default`、`update-direct`                           | アップデートする。運営が `min_build` を下げれば、次に確かめたときに消え、元の画面に戻る                    |
-| 落ちたときの記録を送れない、2 度送った、持ち主が決まらない         | 送りの失敗、`report_hash` が重なる、ログインの期間に入らない       | 出さない                                                    | 置いたまま次に送る。重なったものは 1 つにする。持ち主の決まらないものは送らない                            |
-| ログインの最中に Duo を開け閉めして、OS のシートが閉じた           | セッションが終わる (未確認)                                        | `welcome-cancelled` (確かめて決める)                        | ボタンを押し直す                                                                                           |
-| 本番のサーバーが止まった                                           | 外からの見張りが 2 回続けて失敗し、作り手のメールとスマホに届く    | ログイン済みはタブのまま。ログインは `welcome-server-down`  | 直前に出した Worker が原因なら `server-rollback`。データベースなら下の 2 行                                |
-| 移し替えの誤りや操作の誤りで、データが壊れた                       | エラーの増加、`db-dump-verify`、作り手の報告                       | 戻す間は、ログインが `welcome-server-down`                  | 上の「戻す手順」。壊れる前の時点に戻し、台帳を当て直し、みな一度入り直す                                   |
-| PlanetScale のデータベースごと消えた、アカウントを失った           | 見張りと `/v1/health`                                              | 同上                                                        | GCS の毎日の写しから新しい Postgres に戻し、台帳を当て直す (台帳にないものは、最後の写しから先を失う)      |
-| 台帳を書けない                                                     | 送れていない分が 10 分を超えた                                     | 出さない                                                    | Cron が送り直す。続くなら知らせを見て調べる                                                                |
-| Google の公開鍵が取れない                                          | 公開鍵の取得の失敗                                                 | `welcome-server-down`                                       | もう一度試す。Google が戻れば通る                                                                          |
+| 起きること                                                         | 気づき方                                                           | 画面 (パターン)                                             | 戻し方                                                                                                                                                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 押したときに電波がない                                             | `NWPathMonitor` がつながっていない、試みを作れない                 | `welcome-offline`、`expired-offline`                        | ボタンを押し直す。はじめから                                                                                                                                                    |
+| 試みを作るときにサーバーが答えない                                 | 時間切れ、5xx                                                      | `welcome-server-down` (Google のページは開かない)           | もう一度試す                                                                                                                                                                    |
+| OS の確かめか Google のページでキャンセル、Google の同意を断った   | `canceledLogin`、戻りの `error=access_denied`                      | `welcome-cancelled` (入り直しなら、その画面のトースト)      | ボタンを押し直す                                                                                                                                                                |
+| Google がログインを返さない、HONOME が Google の答えを受け付けない | 戻りの `error`、トークンの交換の 4xx、401、403、404、409、410、422 | `welcome-failed` (入り直しなら、その画面のトースト)         | ボタンを押し直す。新しい試み                                                                                                                                                    |
+| Google とのトークンの交換の途中で電波が切れた                      | `URLError` の切れた種類 (選んだアカウントはまだ分からない)         | `welcome-lost-connection`                                   | もう一度試すと、アカウントを選ぶページを開く                                                                                                                                    |
+| Google のあと、HONOME とのやり取りの途中で電波が切れた             | `URLError` の切れた種類                                            | `welcome-lost-connection`                                   | もう一度試す (同じ試みと ID トークン)。期限が近ければ `login_hint` で開き直す                                                                                                   |
+| サーバーが答えない、エラー、15 秒を超えた                          | 時間切れ、5xx、429                                                 | `welcome-server-down`                                       | もう一度試す                                                                                                                                                                    |
+| アカウントを作り終えてから、答えを返す前に切れた                   | 端末は「切れた」として受ける                                       | `welcome-lost-connection`                                   | もう一度試すと、同じ試みで、同じアカウントの新しいセッションが返り、「作成しました」も同じ。前のセッションは取り消す。同意は重ならない                                          |
+| ログインの途中でアプリが落ちた、閉じた                             | キーチェーンに鍵がないか、`signed_in_account` と合わない           | 閉じる前の画面 (トーストなし)                               | もう一度押せば、新しい試みで同じアカウントに入る。届かなかった鍵は使われずに切れる                                                                                              |
+| 入り直しで、前と違うアカウントを選んだ                             | 端末で `sub` を比べる。サーバーも 409 `other_account`              | `expired-other-account`                                     | 前のアカウントを選び直す (`login_hint`)、またはログアウト                                                                                                                       |
+| 2 台から同時に、はじめてログインした                               | -                                                                  | どちらも `days-signed-in` (作成したのは片方だけ)            | 一意の制約とやり直しで、1 つのアカウントになる                                                                                                                                  |
+| アクセストークンが通らない (期限、時計のずれ、通信の遅れ)          | 401 `access_token_invalid`                                         | 出さない                                                    | 更新して送り直す                                                                                                                                                                |
+| サーバーがログインを取り消した、365 日使わなかった                 | 更新が 401 `session_revoked`、`session_expired`                    | `expired-default`                                           | Google でログイン (入り直し)                                                                                                                                                    |
+| 鍵の更新の答えが届かなかった                                       | 端末が同じリフレッシュトークンで送り直す                           | 出さない                                                    | サーバーが、届かなかった次の鍵を取り消し、新しい組を出す (次の鍵が使われていない間はいつでも)                                                                                   |
+| リフレッシュトークンの使い回し (盗まれた見込み)                    | 取り消した鍵が来た、次の鍵が使われたあとに前の鍵が来た             | `expired-default`                                           | Google でログイン                                                                                                                                                               |
+| ログアウトの途中でアプリが落ちた                                   | `signed_in_account` がなく、キーチェーンに `session` がある        | `welcome`                                                   | 次の起動で、鍵を取り消し待ちに移して消す                                                                                                                                        |
+| A の通信の答えが、B でログインしたあとに届いた                     | 世代が違う                                                         | 出さない                                                    | 捨てる。A の新しい鍵なら取り消し待ちに移す                                                                                                                                      |
+| バックアップから新しい端末に戻した                                 | `signed_in_account` があり、キーチェーンに `session` がない        | `expired-default`                                           | 前のアカウントでログイン                                                                                                                                                        |
+| 入れ直した                                                         | 端末のデータベースのファイルがない (キーチェーンの古い鍵は消す)    | `welcome-default`                                           | 同じ Google のアカウントで入れば、前のアカウントに戻る                                                                                                                          |
+| 端末のデータベースが読めない                                       | 開けない、移し替えられない                                         | キーチェーンのセッションがあれば `tabs`、なければ `welcome` | 読めないファイルは脇へ移す。新しく入れた扱いにしない                                                                                                                            |
+| ロックが解ける前に起動した                                         | `errSecInteractionNotAllowed`、ファイルの保護                      | 起動の画面のまま                                            | ロックが解けたら判断し直す。何も消さない                                                                                                                                        |
+| ログイン済みで、電波がない、サーバーが答えない                     | 裏の確かめが失敗する                                               | タブのまま (何も出さない)                                   | 次に前へ戻ったときに確かめる                                                                                                                                                    |
+| 古いビルド                                                         | 403 `client_too_old`、`/v1/app/status` の `too_old`                | `update-default`、`update-direct`                           | アップデートする。運営が `min_build` を下げれば、次に確かめたときに消え、元の画面に戻る                                                                                         |
+| 落ちたときの記録を送れない、2 度送った、持ち主が決まらない         | 送りの失敗、`report_hash` が重なる、ログインの期間に入らない       | 出さない                                                    | 置いたまま次に送る。重なったものは 1 つにする。持ち主の決まらないものは送らない                                                                                                 |
+| ログインの最中に Duo を開け閉めして、OS のシートが閉じた           | セッションが終わる (未確認)                                        | `welcome-cancelled` (確かめて決める)                        | ボタンを押し直す                                                                                                                                                                |
+| 本番のサーバーが止まった                                           | 外からの見張りが 2 回続けて失敗し、作り手のメールとスマホに届く    | ログイン済みはタブのまま。ログインは `welcome-server-down`  | 直前に出した Worker が原因なら `server-rollback`。データベースなら下の 2 行                                                                                                     |
+| 移し替えの誤りや操作の誤りで、データが壊れた                       | エラーの増加、`db-dump-verify`、作り手の報告                       | 戻す間は、ログインが `welcome-server-down`                  | 上の「戻す手順」。壊れる前の時点に戻し、戻す前のセッションを取り消し、みなにもう一度ログインしてもらう。戻した時点よりあとの変更は失う (監査ログを見て、手で当てるものを決める) |
+| PlanetScale のデータベースごと消えた、アカウントを失った           | 見張りと `/v1/health`                                              | 同上                                                        | GCS の毎日の写しから新しい Postgres に戻す。最後の写しよりあとの変更は失う                                                                                                      |
+| 監査ログを書けない                                                 | 送れていない分が 10 分を超えた                                     | 出さない                                                    | Cron が送り直す。続くなら知らせを見て調べる                                                                                                                                     |
+| 戻した時点よりあとに作ったアカウントの人が、次にログインした       | 鍵の更新が `session_revoked`、入り直しが 404 `account_not_found`   | `expired-default` のあと `welcome-default`                  | ようこそから、もう一度同意して始める (新しい番号のアカウント)                                                                                                                   |
+| Google の公開鍵が取れない                                          | 公開鍵の取得の失敗                                                 | `welcome-server-down`                                       | もう一度試す。Google が戻れば通る                                                                                                                                               |
 
 ## テスト
 
@@ -1156,10 +1093,10 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
   - `noticeEmail` (`packages/design`): 28 字までのアドレスはそのまま、超えたら @ の前の名前の途中を「…」にし、@ からあとは縮めない、@ のあとが長いとき、@ の前がとても短くドメインがとても長いとき (@ が 2 つにならない)。SE、Duo の外の画面、大きな文字で帯の 2 行に収まるかは、事例ではなくスクショで見る
   - `welcomeFrame` (`packages/design`): 上の「ようこその映像」の採る条件の時刻と、止めた・流し直した姿
 - **サーバーのテスト** (`node:test`。`task test` で流す):
-  - PGlite (1 本のつなぎ): 同じ試みの送り直しで、アカウント、セッション、同意が増えず、`createdNow` と鍵が同じ。入り直しで違う `sub` なら 409 で、試みのほかは何も書かない。入り直しの判断が送り直しの扱いより先。ログアウトしたあとの同じ試みの送り直しが 409 `attempt_used` で、鍵を出し直さない。試みの期限、秘密の違い、`nonce` の違い、同じ ID で中身の違う送り直し。アドレスが変わったら、同じアカウントのまま新しくなる。鍵の更新 (ふつう、答えが届かなかった送り直し、別の操作 ID の使い回しで取り消し、写しの期限を過ぎた送り直し、365 日で切れる、取り消したセッションのアクセストークンが `access_token_invalid`)。取り消し。同意のまとまり (知らないまとまりは 422、4 件がそろう、`seq` の順)。最低のビルド番号 (403、`/v1/app/status` は写し持たない、`/v1/health` と `/v1/dev/*` は止めない、開発の書き換えが 15 分で戻る)。落ちたときの記録 (許す項目の外を断る、`report_hash` をサーバーが計算する、アカウントごとの重なり、512 KB を超える 1 件)。使い方の記録 (知らない名前を断る、重なり、`rejected` を返す)。有料の入口。台帳の送り箱 (確定したものだけが入る)。台帳の当て直し (2 度当てても同じ)。ログに、メール、名前、写真の URL、鍵、ID トークンの文字列が、ふつうの道と例外の道のどちらでも出ない。`X-Request-Id` の振り直し。`X-HONOME-Fault` とテストの発行元を、本番の設定では読まない。本番のクライアント ID の ID トークンを開発の設定で、開発のものを本番の設定で断る。移し替えの鍵のファイルと、2 度流しても変わらないこと。Google の ID トークンは、テストの中で作った鍵と公開鍵の一覧で署名して確かめる (Google に送らない)
-  - CI の Postgres (独立した 2 本のつなぎ): 2 台から同じ `sub` で同時にようこそから入ると、アカウント 1 件、セッション 2 件、同意 8 件、ログインの手段のないアカウント 0 件。同じ試みを同時に 2 本送ると、アカウント 1 件、セッション 1 件、同意 4 件で、2 本とも同じ答え。同じリフレッシュトークンで同時に 2 本、同じ操作 ID と違う操作 ID で送る。更新と取り消しを同時に送る。答えが逆の順で届く場合
+  - PGlite (1 本のつなぎ): 同じ試みの送り直しで、アカウントと同意が増えず、`createdNow` が同じで、前のセッションが取り消され、生きているセッションが 1 件。15 分を過ぎた送り直しは 410。入り直しで違う `sub` なら 409 で、試みのほかは何も書かない。入り直しの判断が送り直しの扱いより先。試みの期限、秘密の違い、`nonce` の違い、同じ試みで違う `sub`。アドレスが変わったら、同じアカウントのまま新しくなる。鍵の更新 (ふつう、答えが届かなかった送り直しで次の鍵が取り消されて新しい組が出る、何時間もあとの送り直しでも次の鍵が使われていなければ通る、次の鍵が使われたあとの前の鍵でセッションごと取り消す、取り消した鍵でセッションごと取り消す、365 日で切れる、取り消したセッションのアクセストークンが `access_token_invalid`)。取り消し (いまの鍵、1 つ前の鍵、知らない鍵、もう取り消した鍵がどれも 204)。同意のまとまり (知らないまとまりは 422、4 件がそろう、`seq` の順)。最低のビルド番号 (403、`/v1/app/status` は写し持たない、`/v1/health` と `/v1/dev/*` は止めない、開発の書き換えが 15 分で戻る)。落ちたときの記録 (許す項目の外を断る、`report_hash` をサーバーが計算する、アカウントごとの重なり、512 KB を超える 1 件)。有料の入口。監査ログの送り箱 (確定したものだけが入り、アドレスが入らない)。入り直しで覚えたアカウントがないと 404 `account_not_found`。ログに、メール、名前、写真の URL、鍵、ID トークンの文字列が、ふつうの道と例外の道のどちらでも出ない。`X-Request-Id` の振り直し。`X-HONOME-Fault` とテストの発行元を、本番の設定では読まない。本番のクライアント ID の ID トークンを開発の設定で、開発のものを本番の設定で断る。移し替えの鍵のファイルと、2 度流しても変わらないこと。Google の ID トークンは、テストの中で作った鍵と公開鍵の一覧で署名して確かめる (Google に送らない)
+  - CI の Postgres (独立した 2 本のつなぎ): 2 台から同じ `sub` で同時にようこそから入ると、アカウント 1 件、セッション 2 件、同意 8 件、ログインの手段のないアカウント 0 件 (あとのほうが一意の制約に当たってやり直す)。同じ試みを同時に 2 本送ると、アカウント 1 件、同意 4 件、生きているセッション 1 件。同じリフレッシュトークンで同時に 2 本送ると、生きている鍵が 1 本だけになる。更新と取り消しを同時に送る。答えが逆の順で届く場合
   - 開発の Worker (`server-dev` のあと): 上の「本番へ出す」の確かめの一式
-- **iOS の単体テスト** (`task test:ios`。Mac で流す): 起動のときの判断 (表の各行)、ジャーナルの各手順の直後に止めた場合の次の起動、キーチェーンとデータベースの書き込みの失敗、管理役の世代 (A の答えを止めておき、ログアウトして B でログインしたあとに成功と失敗を返す)、ログインの URL の引数 (`prompt` と `login_hint` の付け分け)、PKCE (RFC 7636 の付録の値)、更新を 1 本にまとめる、落ちたときの記録の取り出し (許す項目だけ、`UInt64` を文字列で) と持ち主の判断と分け方、`appAccountToken` を作れる、`packages/api` の見本を読める、配ったビルドの見本を読める
+- **iOS の単体テスト** (`task test:ios`。Mac で流す): 起動のときの判断 (表の各行。ログインとログアウトの「書く順」の各所で閉じたときに、閉じる前の画面か、ログアウトのままになること)、キーチェーンとデータベースの書き込みの失敗、管理役の世代 (A の答えを止めておき、ログアウトして B でログインしたあとに成功と失敗を返す)、ログインの URL の引数 (`prompt` と `login_hint` の付け分け)、PKCE (RFC 7636 の付録の値)、更新を 1 本にまとめる、落ちたときの記録の取り出し (許す項目だけ、`UInt64` を文字列で) と持ち主の判断と分け方、`appAccountToken` を作れる、`packages/api` の見本を読める、配ったビルドの見本を読める
 - **iOS の UI テスト** (`task test:ios:ui`): テストのためだけのビルドの設定 (`HONOME_UI_TESTING`。シミュレータのビルドにだけ付け、`task ios:install` と配るビルドでは付けない。付いていれば install の道具が止まる) で組む。この設定では、API の宛先を `https://api.invalid` にし、すべての通信をアプリの中の差し替え (`URLProtocol`) で受け、外へ出さない。起動の引数 `-uiTestState signedOut | signedIn | expired` で状態を選ぶ。段 0 の UI テスト (`PlaceTests` など) は、`signedIn` で流し、毎日使うビルドの状態の復元の確かめを保つ。CI で、テストの間に、差し替えの外へ出ようとした要求が 0 件であることを確かめる。仕様書の「読み上げのラベル」を読み出して確かめる。ログアウトの確かめでキャンセルすると同じアカウントのまま
 - **実機で試すこと** (実機の工程の確かめの元。PM が選ぶ): アプリの削除と入れ直し、App の取り除き (Offload) と入れ直し、上書きのインストール、iCloud のバックアップから別の端末への戻し、機内モード、VoiceOver を入れての知らせの読み上げ (回数とフォーカスの移り)、ようこそを 10 分開いたままの熱と電池
 - **実装のスクショ** (モックと同じ id で撮る): `task stage:shoot-ios -- 1` で、`stage.json` の `mock.groups` の id を、`welcome-google` のほかすべて撮る。撮った画像は `shots/impl/<id>.jpg`
@@ -1181,13 +1118,33 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 仕様書の決まり (仮のプライバシーポリシーの中身は、この段でサーバーと端末が実際に預かるものと合わせる) に沿い、実装で、本番に作り手のアカウントを作る前に、仮のプライバシーポリシー (`packages/copy` の `legal`) に次を書き足し、バージョンを上げる。言葉は PM が書く。
 
-1. 預ける会社と国: Cloudflare (米国。サーバー、ログ、写真、台帳。置き場は日本に限らない)、PlanetScale (米国。データベースは AWS の東京)、Google (米国。ログインの設定、見張り、毎日の写しは東京)
+1. 預ける会社と国: Cloudflare (米国。サーバー、ログ、写真、監査ログ。置き場は日本に限らない)、PlanetScale (米国。データベースは AWS の東京)、Google (米国。ログインの設定、見張り、毎日の写しは東京)
 2. サーバーの記録 (ログ): 時刻、アカウントの ID、機種の OS とアプリのビルド番号と配り方、ログインとバージョンの確かめのときだけ通信元の IP アドレス。7 日で消える
-3. ログインの記録 (セッションと試み): 作った日時、最後に使った日時、OS、ビルド番号。試みは 7 日、セッションはログアウトか取り消しから 30 日で消える
+3. ログインの記録 (セッションと試み): 作った日時、最後に使った日時、OS、ビルド番号。試みは 1 日、セッションはログアウトか取り消しから 30 日で消える
 4. 落ちたときの記録: 落ちたときにログインしていたアカウントと結び付けること、中身 (機種、OS、アプリのバージョン、落ちた場所)、受けてから 1 年で消えること
 5. 同意の記録: 使い道ごとに、どのバージョンの文に、いつ同意したか (押した端末の時刻と、受けた時刻)
-6. 写しの期間: データベースのバックアップと毎日の写しは 30 日、台帳は 35 日、誰にも消せない形で持ち、消したあとも最長 約 5 週間残ってから消える (決めてほしいことの 3 の答えで変わる)
-7. 使い方の記録は、段 2 から 1 年 (いまの「記録を始めたら預かるもの」のまま)
+6. 写しの期間: データベースのバックアップと毎日の写しは 30 日持ち (毎日の写しは誰にも消せない形)、消した情報も最長 約 1 か月は写しの中にあってから消える (決めてほしいことの 3 の答えで変わる)
+7. 監査ログ: アカウントの番号、Google のアカウントの番号、同意と設定の変更 (段 20 からはアカウントを消したこと) を、誰がいつ何をしたかの証拠として、アプリからは消せない形で 1 年持つ。アカウントを消したあとも、書いてから 1 年は中にある。メールアドレスと名前は書かない (決めてほしいことの 3 の答えで変わる)
+8. 使い方の記録は、段 2 から 1 年 (いまの「記録を始めたら預かるもの」のまま)
+
+## 一般的でない作り込み
+
+小さな個人向けのアプリで一般的なところより作り込むものを、ここに並べる ([`README.md`](../../tech/README.md) の「進め方の前提」。作り手の判断、2026-12-22)。技術の OK は、この一覧を入れることも含めた OK にする。「技術のタブ」と書いたものは、作りや運用や預かる情報に関わるので、カルテの技術のタブの最後の要点にも、作り手が読んで分かる言葉で並べる。ほかはコードの中の作りなので、ここだけに書く。
+
+1. **ログインの試みをサーバーが先に出す** (技術のタブ): ふつうは、端末が Google の ID トークンをサーバーに送るだけ。サーバーが試みと一度限りの `nonce` を出し、試みの秘密を端末だけが持つことで、盗まれた ID トークンの使い回しを断り、答えが届かなかった送り直しでアカウントと同意が二重にならないことを、試みの 1 行で決められるため
+2. **世代つきの持ち主 (`SessionTicket`) で、古い答えを捨てる**: ふつうは、管理役 (actor) で要求を 1 本ずつにするところまで。ログアウトや別のアカウントでのログインの最中に届いた、前のアカウントの更新やログインの答えで、前のアカウントの鍵や表示が戻るのを防ぐため。手間は小さい
+3. **落ちたときの記録の持ち主を、ログインの期間 (`sign_in_periods`) で決める**: ふつうは、送るときにログインしているアカウントに付ける。MetricKit の記録は次の日などに遅れて届き、送るときのアカウントが、落ちたときのアカウントと違うことがあるので、別の人の記録に付けないため
+4. **同意のまとまり、アカウントごとの順 (`seq`)、文書の登録** (技術のタブ): ふつうは、同意したバージョンと日時を 1 行書くだけ。段 9 と段 20 で使い道ごとに止めたり戻したりするので、いま効いている同意を端末の時計に頼らずに 1 つに決め、どの文を見せたかを、あとから示せるようにするため
+5. **本番のデータベースを、はじめから 3 か所に同じデータを持つ形にする** (技術のタブ): ふつうは、はじめは 1 か所。1 か所だと、故障の間、ログインと同期が止まるため。1 か所にするかは、決めてほしいことの 2 の c で選べる
+6. **別の会社 (Google Cloud) への毎日の写しを、誰にも消せない形で 30 日持ち、毎週戻して確かめる** (技術のタブ): ふつうは、データベースの会社のバックアップだけ。記録は利用者のものなので、データベースの会社のアカウントごと失ったときや、鍵を盗まれてバックアップごと消されたときにも、記録帳を失わないため。写しが本当に戻せるかは、戻してみないと分からないため
+7. **監査ログ** (技術のタブ): ふつうは、データベースの中の履歴の表だけ。データベースが操作の誤りで変わったり失われたりしても、誰がいつ何をしたかを、別の会社に、アプリからは消せない形で持ち、手で調べられるようにするため。自動で書き戻す作りは入れない (上の「監査ログ」。作り手の判断、2026-12-22)
+8. **本番に触れる作業を、Google Cloud の中の決まった仕事 (Cloud Run の job) にし、GitHub から入る条件を、このリポジトリと決めたワークフローまで絞る** (技術のタブ): ふつうは、GitHub Actions から鍵でそのまま触れる。公開のリポジトリの GitHub Actions のログは誰でも読めるので、接続先やエラーの中身をそこに出さないためと、エージェントが本番の鍵を持たない決まりを、鍵の置き場で守るため
+9. **Google Cloud の側を OpenTofu で書く** (技術のタブ): ふつうは、小さなアプリでは画面で作る。法人へ移すときに同じ構成を作り直せるようにするためと、エージェントが変えた所を差分で確かめられるようにするため
+10. **`/v1/health/detail` で中の具合を見張る**: ふつうは、外からの死活の見張りだけ。監査ログが送れていないことと、データベースの容量が上限に近いことは、外からは分からないため。見るのはこの 2 つだけにする
+11. **配ったビルドの API の形を写して持ち、新しいサーバーで読めるかを CI で確かめる**: ふつうは、足すだけにする約束までで、機械では確かめない。直接入れたビルドと TestFlight のビルドは、古いものが長く使われるので、約束を破った変更を、出す前に見つけるため。手間は小さい
+12. **同期の試作の各場面を、UI テストで 100 回くり返す**: ふつうは、場面ごとに 1 度ずつ確かめる。落ちる・切れる場面はたまにしか起きず、1 度では記録を失う不具合を見つけられないため。記録は取り戻せないので、段 2 で本物の記録を預かる前に確かめる
+13. **写真を上書きできない形で受け、消す権限を、利用者の削除の求めを処理する仕事にだけ持たせる** (技術のタブ。段 2 から): ふつうは、アプリのサーバーが写真を読み書きし、消すこともできる。アプリの鍵を盗まれても、写真を消されたり差し替えられたりしないため
+14. **ようこその映像を、2 つの `AVPlayer` で流す**: ふつうは、1 つで 1 本を繰り返す。品と品の間を溶かしてつなぎ、どこで止めても 1 枚の絵で止まる (仕様書の受け入れの確かめ) ようにするため
 
 ## 作り手に決めてほしいこと
 
@@ -1195,7 +1152,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 1. **アカウントの番号をサーバーで 1 度だけ作り、のちの購入にも使うか** (戻せない): 推すのは、サーバーで作る。[`README.md`](../../tech/README.md) の「端末で作る UUID」と違う (下の「前の決めごととのずれ」の 1)。品と写真の ID は端末で作る
 2. **契約の組み合わせと月の費用** (お金がかかる): 推すのは a。上の「比べた組み合わせ」
-3. **本番の情報を預ける会社と、消したあとも写しが一定の間残ることの扱い** (外との約束、戻せない): 推すのは、3 社に預け、写しを誰にも消せない形で 30 日 (台帳は 35 日) 持ち、消したあとも最長 約 5 週間残ることを仮のプライバシーポリシーに書く。GCS の保持の固定は、1 度すると外すことも縮めることもできないため、ここで聞く
+3. **本番の情報を預ける会社と、消したあとも写しと監査ログに一定の間あることの扱い** (外との約束、戻せない): 推すのは、3 社に預け、毎日の写しを誰にも消せない形で 30 日、監査ログをアプリからは消せない形で 1 年持ち、消した情報も写しの中に最長 約 1 か月、監査ログの中の番号と同意の記録は最長 1 年あることを、仮のプライバシーポリシーに書く。ほかの案は、写しも監査ログも消せなくする設定をしない (b)、監査ログを写しと同じ 30 日にする (c)。GCS の保持の固定は、1 度すると外すことも縮めることもできないため、ここで聞く
 
 作り手に頼むこと (アカウント、プロジェクト、鍵) は、カルテの `requests` に、何を、どの名義で、いつまでに、を書く。いま要るもの (日数のかかる Cloudflare の登録) だけを技術の工程に、ほかは要る工程 (実装、実機) に置く。
 
@@ -1229,8 +1186,11 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 6. **Google のページに出るアプリの名前 (気になる点)**: モックの Google のページは「「HONOME」に移動」と出す。Google は、ブランドの確認を通すまで、アプリの名前やロゴを出さないことがある。確認には、確かめたドメインに置いたホームページとプライバシーポリシーが要る ([ブランドの確認](https://support.google.com/cloud/answer/15549049))。ドメインは法人の名義で取ることになっている (作り手の判断、2026-12-13) ので、段 1 では Google のページに HONOME の名前が出ないことがある。作り手の判断は変えず、実装で何が出るかを確かめ、モックと違えば実機の工程で作り手に見せる。家族に配る段 18 の前に、ドメインを取るときにブランドの確認を申し込む。`openid email` だけなら、確かめていないアプリの警告の画面は出ない ([Google のヘルプ](https://support.google.com/cloud/answer/7454865))
 7. **試みを作るときにサーバーが答えない場合**: 一度限りの `nonce` をサーバーが出すので、「Google で続ける」を押したときにサーバーが答えなければ、Google のページを開く前に「サーバーにつながりません」(`welcome-server-down`) が出る。仕様書の表は、この知らせを「Google でアカウントを選んだあと」とするので、PM に仕様書への書き足しを頼む。→ PM が仕様書に書き足した
 8. **選んだアカウントが分からないときの「もう一度試す」**: Google とのトークンの交換の途中で切れると、選んだアカウントがまだ分からない。このときの「もう一度試す」は、Google のアカウントを選ぶページを開く (仕様書は「選んだアカウントのまま、Google のページを開かずに」とする)。PM に仕様書への書き足しを頼む。→ PM が仕様書に書き足した
-9. **ログインの途中でアプリを閉じたとき**: 次に開いたとき、サーバーが済ませていれば、そのまま日々に入り、帯の知らせを出す。済ませていなければ、前の画面 (ようこそ、ログインが切れた) を、トーストなしで出す。仕様書にない場面なので、PM に書き足しを頼む。→ PM が仕様書に書き足した
+9. **ログインの途中でアプリを閉じたとき**: 次に開いたときは、閉じる前の画面 (ようこそ、ログインが切れた) を、トーストなしで出し、続きを引き継がない。サーバーがログインを済ませていても、もう一度押せば同じアカウントに入る。引き継ぐ作り (済んだ試みの結果を聞く道と、端末の操作の記録) は、小さな個人向けのアプリでは一般的でないため入れない。→ PM が仕様書を書き換えた
 10. **Duo の開け閉めで OS のシートが閉じたとき**: 仕様書は開け閉めで状態を保つとするが、OS のシートが閉じたときは、キャンセルと見分けられないかぎり「ログインをキャンセルしました。」を出す (実機で確かめて決める)。→ PM が仕様書に書き足した
-11. **データベースを戻したあと**: 戻す手順で、戻す前に生きていたセッションをすべて取り消すので、みな一度「もう一度ログインしてください」(`expired-default`) から入り直す。前のアカウントに戻り、記録は失わない。→ PM が仕様書に書き足した
+11. **データベースを戻したあと**: 戻す手順で、戻す前に生きていたセッションをすべて取り消すので、みな一度「もう一度ログインしてください」(`expired-default`) から入る。戻した時点より前からあるアカウントの人は、前のアカウントに戻り、記録は失わない。→ PM が仕様書に書き足した。戻した時点よりあとに作ったアカウントの人のことは、下の 14
 12. **落ちたときの記録の種類**: 段 1 では落ちた記録だけを送り、固まった記録などは端末に置く (仕様書の「落ちたときの記録」の範囲のまま)
 13. **モックの `email.ts`**: @ の前がとても短くドメインがとても長いと、@ が 2 つになることがある。共有の `noticeEmail` に移すときに事例を足して @ が 2 つにならない形にし、モックもそれを読む形にする
+14. **戻した時点よりあとに作ったアカウントの人**: データベースを戻したあと、手で戻さなければ、その人は「もう一度ログインしてください」(`expired-default`) から「Google でログイン」を押すと、覚えたアカウントがサーバーにないので、トーストなしでようこそ (`welcome-default`) に移り、もう一度同意して新しいアカウントを作る (上の「バックアップと戻し方」)。→ PM が仕様書に書き足した。戻したあとの扱いは作り込まないと作り手が決めたため、トーストは出さない。その人の端末の記録の扱いは段 2 で決める
+15. **`sub` がどのクライアント ID でも同じことの確かめ (PM への問い)**: 仕様書の受け入れの確かめ (サーバーの土台) は、「同じ Google のアカウントの `sub` が、どのクライアント ID でも同じ」とする。段 1 のクライアントは、本番と開発で 1 つずつで、データベースも分かれているので、比べるには本番と開発の両方を読む仕事が要る。一般的でないので作らず、Google の説明に拠る (上の「実装で確かめること」)。本番にクライアントを足す段 2 で、同じ Google のアカウントで入ると「ログインしました」が出て前のアカウントに戻ることで確かめる。受け入れの確かめのその行を、段 2 に移すかを PM に聞く
+16. **使い方の記録を作る段**: [`schedule.md`](../../schedule.md) の段 1 の「技術」は、使い方の記録を段 1 で固めるものに挙げる。この仕様は、仕組みも段 2 で作る (上の「使い方の記録」)。段 1 で決めるのは、アカウントと結び付けること、受ける名前の決め方、持つ間だけ。段を閉じるときに、PM が schedule.md の段 1 と段 2 の「技術」を書き分ける
