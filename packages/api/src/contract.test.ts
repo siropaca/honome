@@ -302,3 +302,8 @@ test('timestamps accepted on the wire fit the supported Postgres years and UTC o
     )
   }
 })
+
+test('timestamps keep the date-time format in the exported contract', () => {
+  const response = JSON.stringify(exported.routes['auth-attempts'].response)
+  assert.match(response, /"expiresAt":\{"type":"string","format":"date-time"/)
+})

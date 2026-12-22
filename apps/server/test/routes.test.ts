@@ -195,7 +195,15 @@ test('valid crash reports survive malformed items and the response identifies ev
     { ...report, processId: 12 },
     { ...report, kind: 'hang' },
     { ...report, terminationReason: 'invalid\0text' },
-    { ...report, frames: [{ ...report.frames[0], address: '103' }] },
+    {
+      ...report,
+      threads: [
+        {
+          attributed: true,
+          frames: [{ ...report.threads[0]?.frames[0], address: '103' }],
+        },
+      ],
+    },
     { ...report, occurredAt: '2026-12-22T09:00:00+23:00' },
     { ...report, occurredAt: '0000-01-01T00:00:00Z' },
   ].map((item, index) => ({
@@ -293,7 +301,7 @@ test('the crash hash is canonical, excludes reportId and deduplicates per accoun
     duplicate: [],
     rejected: [],
   })
-  const canonical = `{"appBuild":478,"appVersion":"0.1","deviceModel":"iPhone17,1","exceptionCode":null,"exceptionType":"1","frames":[{"architecture":"arm64","binaryName":"HONOME","binaryUUID":"9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4","offset":"18446744073709551615"}],"kind":"crash","occurredAt":"2026-12-21T08:20:01+09:00","osVersion":"27.0","signal":11,"terminationReason":null}`
+  const canonical = `{"appBuild":478,"appVersion":"0.1","deviceModel":"iPhone17,1","exceptionCode":null,"exceptionType":"1","kind":"crash","occurredAt":"2026-12-21T08:20:01+09:00","osVersion":"27.0","signal":11,"terminationReason":null,"threads":[{"attributed":false,"frames":[{"architecture":"arm64","binaryName":"HONOME","binaryUUID":"9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4","offset":"21"}]},{"attributed":true,"frames":[{"architecture":"arm64","binaryName":"HONOME","binaryUUID":"9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4","offset":"18446744073709551615"}]}]}`
   const hash = createHash('sha256').update(canonical).digest('hex')
   const rows = await db.query<{ report_hash: string; payload: unknown }>(
     'select report_hash, payload from diagnostic_reports',
