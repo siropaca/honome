@@ -10,6 +10,8 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   var topNotice: AppNotice?
   var closeNotice: () -> Void = {}
   var paddedTop: CGFloat = Tokens.Space.space3
+  /// Where the scrolled part ends on screen, over the line and the space of the held actions.
+  var pageBottom: Binding<CGFloat?> = .constant(nil)
   @ViewBuilder var page: () -> Page
   @ViewBuilder var nearby: () -> Nearby
   @ViewBuilder var actions: () -> Actions
@@ -72,6 +74,11 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
         } action: { value in
           visibleHeight = value
           flashIfNeeded()
+        }
+        .onGeometryChange(for: CGFloat.self) {
+          $0.frame(in: .global).maxY
+        } action: {
+          pageBottom.wrappedValue = $0
         }
         .scrollIndicatorsFlash(trigger: flash)
 

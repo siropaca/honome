@@ -20,7 +20,7 @@ struct WelcomePage: View {
   @State private var stillPageTop: CGFloat?
   @State private var stillTitleBottom: CGFloat?
   @State private var stillRecordHeight: CGFloat?
-  @State private var stillButtonsTop: CGFloat?
+  @State private var stillFootTop: CGFloat?
   @Environment(\.horizontalSizeClass) private var widthClass
   @Environment(\.accountWindow) private var accountWindow
 
@@ -288,7 +288,8 @@ struct WelcomePage: View {
     let topInset = short ? Tokens.Space.space4 : 22
     return FootedPage(
       column: Tokens.Layout.controlMaxWidth, topNotice: readingNotice,
-      closeNotice: model.dismissNotice, paddedTop: topInset
+      closeNotice: model.dismissNotice, paddedTop: topInset,
+      pageBottom: $stillFootTop
     ) {
       VStack(alignment: .leading, spacing: 30) {
         welcomeTitle(large: true)
@@ -332,11 +333,6 @@ struct WelcomePage: View {
       EmptyView()
     } actions: {
       SignInControls(model: model, welcome: true)
-        .onGeometryChange(for: CGFloat.self) {
-          $0.frame(in: .global).minY
-        } action: {
-          stillButtonsTop = $0
-        }
     } after: {
       if !model.signingIn && !model.showsRetry { consent }
     }
@@ -368,12 +364,12 @@ struct WelcomePage: View {
   private nonisolated enum ReadingSpace: Hashable { case content }
 
   private func firstStillHeight(maximum: CGFloat, topInset: CGFloat) -> CGFloat {
-    guard let stillPageTop, let stillTitleBottom, let stillRecordHeight, let stillButtonsTop else {
+    guard let stillPageTop, let stillTitleBottom, let stillRecordHeight, let stillFootTop else {
       return maximum
     }
     let titleBottom = stillPageTop + topInset + stillTitleBottom
     let room =
-      stillButtonsTop - titleBottom - stillRecordHeight - 30 - 18 - Tokens.Space.space4
+      stillFootTop - titleBottom - stillRecordHeight - 30 - 18 - Tokens.Space.space4
     return max(120, min(maximum, room))
   }
 
