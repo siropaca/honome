@@ -9,6 +9,7 @@ final class PlaceTests: XCTestCase {
   func testChosenTabComesBack() throws {
     // Without -route: the window takes back its place and writes it.
     let app = XCUIApplication()
+    app.launchArguments = ["-uiTestState", "signedIn"]
     app.launch()
     let names = HONOMEApp.tabNames
     XCTAssertTrue(app.tabButton(names[0]).waitForExistence(timeout: 10))

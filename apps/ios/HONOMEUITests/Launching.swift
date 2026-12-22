@@ -18,7 +18,7 @@ enum HONOMEApp {
   @MainActor
   static func launch(_ arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-route", "/"] + arguments
+    app.launchArguments = ["-uiTestState", "signedIn"] + arguments
     app.launch()
     let days = app.tabButton(tabNames[0])
     XCTAssertTrue(days.waitForExistence(timeout: 10), "the tabs did not come")

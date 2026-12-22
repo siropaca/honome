@@ -87,6 +87,7 @@ final class DeviceTests: XCTestCase {
       }
     }
     let app = XCUIApplication()
+    app.launchArguments = ["-uiTestState", "signedIn"]
     app.launch()
 
     let window = app.windows.firstMatch

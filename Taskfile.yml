@@ -109,11 +109,11 @@ tasks:
     cmds:
       - >-
         xcodebuild test -project HONOME.xcodeproj -scheme "HONOME Dev"
-        -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}" CODE_SIGNING_ALLOWED=NO
+        -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
       - >-
         xcodebuild test -project HONOME.xcodeproj -scheme HONOME
         -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}"
-        -only-testing:HONOMEUITests/PlaceTests CODE_SIGNING_ALLOWED=NO
+        -only-testing:HONOMEUITests/PlaceTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
 
   build:ios:tests:
     desc: UI テストのターゲットまでを、開発用の版と毎日使う版のスキームで、.xcode-version の Xcode (/Applications/Xcode_<版>.app) で組む (流さない。CI はこのあと test-without-building で流す)。手元と CI の Xcode のずれで、テストのコンパイルの誤りに CI で初めて気づかないため。その Xcode が手元になければ、いまの Xcode で組み、その旨を出す
@@ -128,7 +128,7 @@ tasks:
           echo "Xcode ${version} (${xcode}) is not on this Mac; building with $(xcodebuild -version | head -n 1)"
         fi
         for scheme in "HONOME Dev" HONOME; do
-          xcodebuild build-for-testing -quiet -project HONOME.xcodeproj -scheme "$scheme" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO || exit 1
+          xcodebuild build-for-testing -quiet -project HONOME.xcodeproj -scheme "$scheme" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES || exit 1
         done
 
   ios:install:

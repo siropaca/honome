@@ -18,7 +18,7 @@
  *   takes a lock in the temporary folder (not in the checkout) and refuses to start while a
  *   running tool holds it.
  * - The simulators are named HONOME … and run the iOS of the chosen Xcode's simulator SDK; one
- *   is made when missing, and none is deleted. The theme and the text size are set on the
+ *   is created for each device type and deleted afterwards. The theme and text size are set on the
  *   simulator itself (`simctl ui`), so that the OS's parts follow them too. The status bar shows
  *   9:41, a full battery not charging, and no carrier name.
  * - Before it reads which builds are on a simulator, the tool waits until `simctl listapps`
@@ -39,7 +39,7 @@
  *   (PatternShown.txt) after its first frame. The tool removes the mark before it opens the
  *   app, waits for it, and then for three screenshots in a row to be the same: the launch
  *   screen shows the lockup of the logo on the paper, as `/launch` does, and cannot be told
- *   from the pattern by its pixels. Neither coming within 20 s fails the run, as does the app
+ *   from the pattern by its pixels. Neither coming within 60 s fails the run, as does the app
  *   ending.
  * - The path /app-icon is the home screen, in light above and dark below: both builds are put on
  *   it (other builds of the app, under other bundle IDs, are taken off first, so that there is
@@ -49,9 +49,9 @@
  *   them: the theme and the text size, the status bar, the home screen's first page, the Duo
  *   closed, the app it opened closed, the UI tests' runner and the builds it installed taken
  *   off, the builds it wrote over or took off put back (from copies in the work folder, with
- *   their data), and shut down when it booted them.
+ *   their data). It boots only one of its temporary simulators at a time.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   cpSync,
   type Dirent,
@@ -96,7 +96,7 @@ export type SimulatorKind = 'phone' | 'pro' | 'max' | 'se' | 'duo'
 
 /**
  * The simulator of each kind: its name and its device type. The names carry HONOME so that the
- * tool never takes another simulator; one is made when missing and never deleted.
+ * tool never takes another simulator.
  */
 export const SIMULATORS: Readonly<
   Record<SimulatorKind, { readonly name: string; readonly type: string }>
@@ -158,10 +158,10 @@ const STATUS_BAR = [
 export const HOME_ROUTE = '/app-icon'
 
 /** How often the screen is looked at for it to settle, for how long, and how many the same. */
-export const SETTLE = { every: 300, limit: 20_000, same: 3 } as const
+export const SETTLE = { every: 300, limit: 60_000, same: 3 } as const
 
 /** How often the mark of the pattern shown is looked for, and for how long. */
-const MARK = { every: 100, limit: 20_000 } as const
+const MARK = { every: 100, limit: 60_000 } as const
 
 /**
  * How often a simulator's list of apps is compared with the apps installed on it, and for how
@@ -481,13 +481,13 @@ interface Device {
   readonly state: string
   readonly isAvailable: boolean
   readonly deviceTypeIdentifier?: string
+  readonly temporary?: boolean
   /** Its data folder, which holds the installed apps' bundles (Containers/Bundle/Application). */
   readonly dataPath: string
 }
 
 /**
- * Finds the simulator of a kind on the iOS of the chosen Xcode's simulator SDK, and makes it
- * when it is missing.
+ * Creates an isolated simulator on the chosen Xcode's iOS simulator runtime.
  * @param kind - The kind of simulator.
  * @param ios - The version of the simulator SDK.
  * @returns The simulator.
@@ -513,22 +513,14 @@ async function findSimulator(
     throw new Error(
       `no iOS ${ios} simulator runtime for ${wanted.type} (Xcode → Settings → Components)`,
     )
-  const found = (await listedDevices(runtime.identifier)).find(
-    (d) =>
-      d.name === wanted.name &&
-      d.isAvailable &&
-      (d.deviceTypeIdentifier ?? type) === type,
-  )
-  if (found) return found
-  console.log(`making the simulator ${wanted.name} (iOS ${ios})`)
-  const udid = (
-    await simctl(['create', wanted.name, type, runtime.identifier])
-  ).trim()
+  const name = `${wanted.name} Shot ${randomUUID().slice(0, 8)}`
+  console.log(`making the simulator ${name} (iOS ${ios})`)
+  const udid = (await simctl(['create', name, type, runtime.identifier])).trim()
   const made = (await listedDevices(runtime.identifier)).find(
     (d) => d.udid === udid,
   )
   if (!made) throw new Error(`the simulator ${wanted.name} made is not listed`)
-  return made
+  return { ...made, temporary: true }
 }
 
 /**
@@ -565,6 +557,7 @@ interface Simulator {
   readonly dataPath: string
   /** Whether the run booted it. */
   readonly booted: boolean
+  readonly temporary: boolean
   /** The theme and the text size it had, as `simctl ui` reads them. */
   appearance?: string
   contentSize?: string
@@ -754,6 +747,10 @@ export async function waitForAppsInStep(
 async function prepare(state: Run, kind: SimulatorKind): Promise<Simulator> {
   const known = state.simulators.get(kind)
   if (known) return known
+  for (const previous of state.simulators.values()) {
+    await putBack(state, previous)
+    state.simulators.delete(previous.kind)
+  }
   const found = await findSimulator(kind, state.ios)
   const booted = found.state !== 'Booted'
   const sim: Simulator = {
@@ -762,6 +759,7 @@ async function prepare(state: Run, kind: SimulatorKind): Promise<Simulator> {
     name: found.name,
     dataPath: found.dataPath,
     booted,
+    temporary: found.temporary ?? false,
     kept: [],
     installed: new Set(),
     statusBarSet: false,
@@ -905,6 +903,8 @@ async function runUiTool(
       '-destination',
       `id=${sim.udid}`,
       `-only-testing:HONOMEUITests/ScreenshotTools/${test}`,
+      '-parallel-testing-enabled',
+      'NO',
       '-resultBundlePath',
       result,
     ],
@@ -1220,6 +1220,10 @@ async function putBack(state: Run, sim: Simulator): Promise<void> {
     await attempt('shut it down', () =>
       runToCleanUp('xcrun', ['simctl', 'shutdown', udid]),
     )
+  if (sim.temporary && !failed.length)
+    await attempt('delete the temporary simulator', () =>
+      runToCleanUp('xcrun', ['simctl', 'delete', udid]),
+    )
   if (failed.length)
     console.warn(
       `${sim.name}: could not ${failed.join(', ')}${keptBack ? '' : ` (the builds taken off are kept in ${keptFolder(state, sim)})`}`,
@@ -1234,7 +1238,14 @@ async function putBack(state: Run, sim: Simulator): Promise<void> {
 async function main(argv: readonly string[]): Promise<number> {
   const args = parseShootArgs(argv, { flags: ['--no-build'] })
   const dir = stageDir(args.stage)
-  const plan = planShots(pickShots(readStage(dir), args.ids))
+  const stage = readStage(dir)
+  const excluded = Object.keys(stage.impl?.skip ?? {})
+  const requestedSkip = args.ids.find((id) => excluded.includes(id))
+  if (requestedSkip)
+    throw new Error(`iOS screenshot excluded for "${requestedSkip}"`)
+  const plan = planShots(
+    pickShots(stage, args.ids).filter((shot) => !excluded.includes(shot.id)),
+  )
   const lock = join(toolFolder, 'lock')
   takeLock(lock)
   try {

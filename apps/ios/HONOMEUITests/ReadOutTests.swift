@@ -115,6 +115,12 @@ final class ReadOutTests: XCTestCase {
         return try voiceOver.currentSpeech().utterance
       } catch let error as XCUIVoiceOverService.Error where error.code == .noSpeech {
         RunLoop.current.run(until: .now.addingTimeInterval(1))
+      } catch let error as NSError
+        where error.domain == "com.apple.dt.XCTest.XCTFuture" && error.code == 1000
+      {
+        // Before the first utterance the simulator's speech service can time out while
+        // loading a voice. Keep the same bounded wait; errors during traversal still fail.
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
       }
     } while Date.now < deadline
     return nil
