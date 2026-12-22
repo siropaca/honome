@@ -30,7 +30,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
         ScrollView {
           VStack(alignment: .leading, spacing: spacing) {
             page().frame(maxWidth: .infinity, alignment: .leading)
-            if readingsScroll || loose { nearby() }
+            if readingsScroll || loose { nearby().frame(maxWidth: .infinity, alignment: .leading) }
             if loose {
               measuredActions
               after().padding(.top, afterSpacing - spacing)
@@ -65,7 +65,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
 
         if !loose {
           VStack(alignment: .leading, spacing: spacing) {
-            if !readingsScroll { nearby() }
+            if !readingsScroll { nearby().frame(maxWidth: .infinity, alignment: .leading) }
             measuredActions
             if !readingsScroll { after().padding(.top, afterSpacing - spacing) }
           }
@@ -105,7 +105,7 @@ struct AccountToast: View {
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
       Text(notice.message)
-        .textStyle(Tokens.Typography.footnote)
+        .textStyle(Tokens.Typography.subhead)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
       Button(action: close) {
@@ -128,6 +128,7 @@ struct AccountToast: View {
 }
 
 struct AccountAction: View {
+  static let minimumHeight: CGFloat = 52
   let title: LocalizedStringResource
   var filled = true
   let action: () -> Void
@@ -139,7 +140,7 @@ struct AccountAction: View {
         .multilineTextAlignment(.center)
         .padding(.vertical, 10)
         .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .frame(maxWidth: .infinity, minHeight: Self.minimumHeight)
         .foregroundStyle(filled ? Color.paper : Color.ink)
         .background(filled ? Color.ink : .clear, in: .capsule)
         .overlay { Capsule().strokeBorder(.ink.opacity(filled ? 0 : 0.24), lineWidth: 0.7) }

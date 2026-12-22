@@ -36,7 +36,7 @@ struct GoogleButton: View {
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 10)
-      .frame(maxWidth: .infinity, minHeight: 48)
+      .frame(maxWidth: .infinity, minHeight: AccountAction.minimumHeight)
       .background(light ? Color.white : .black, in: .capsule)
       .overlay { Capsule().strokeBorder(.gray.opacity(0.7), lineWidth: 1) }
     }
@@ -64,7 +64,8 @@ struct SignInControls: View {
   var appleOutline = 0.0
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accountWindow) private var window
-  @ScaledMetric(relativeTo: .body) private var height = 48.0
+  @ScaledMetric(relativeTo: .body) private var height = AccountAction.minimumHeight
+  private var buttonHeight: CGFloat { min(max(AccountAction.minimumHeight, height), 83) }
 
   var body: some View {
     if model.signingIn {
@@ -76,7 +77,7 @@ struct SignInControls: View {
         }
         Text(.signInSigningIn)
       }
-      .frame(minHeight: welcome ? min(max(48, height), 83) * 2 + 12 : 48)
+      .frame(minHeight: welcome ? buttonHeight * 2 + 12 : AccountAction.minimumHeight)
       .frame(maxWidth: .infinity)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text(.signInSigningIn))
@@ -104,7 +105,7 @@ struct SignInControls: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .frame(height: min(max(48, height), 83))
+            .frame(height: buttonHeight)
         }
       }
     }

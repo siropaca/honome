@@ -11,7 +11,7 @@ struct CoverHeading: View {
       Image(.logoLockup)
         .accessibilityLabel(Text(.logo))
       Text(title)
-        .textStyle(Tokens.Typography.titleLarge)
+        .textStyle(Tokens.Typography.title)
         .accessibilityAddTraits(.isHeader)
         .fixedSize(horizontal: false, vertical: true)
       Text(message)

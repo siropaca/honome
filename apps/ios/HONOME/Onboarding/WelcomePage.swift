@@ -36,7 +36,7 @@ struct WelcomePage: View {
             .accessibilityHidden(true)
         }
         if let document = welcome.document {
-          LegalCard(document: document) {
+          LegalCard(document: document, book: book) {
             welcome.document = nil
             focusedLink = ConsentFocus(document: document)
           }
@@ -141,7 +141,7 @@ struct WelcomePage: View {
           .offset(y: (1 - clock.frame.g) * height * 0.42)
           .padding(.top, 12)
       }
-      if clock.isPlaying || clock.canPlayByHand || clock.isPinned {
+      if !model.signingIn && (clock.isPlaying || clock.canPlayByHand || clock.isPinned) {
         playControl
           .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.trailing, Tokens.Layout.screenMargin)
@@ -249,7 +249,7 @@ struct WelcomePage: View {
       .font(large ? .subheadline : .caption)
       .foregroundStyle(.inkSecondary)
       Text(item.name)
-        .textStyle(large ? Tokens.Typography.titleLarge : Tokens.Typography.heading)
+        .textStyle(large ? Tokens.Typography.titleLarge : Tokens.Typography.title)
     }
   }
 

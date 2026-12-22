@@ -15,27 +15,41 @@ struct AccountIdentity: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    let layout =
-      textSize >= .accessibility3
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
-      : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
-    layout {
-      GoogleMark(size: 38, badge: true)
-      VStack(alignment: .leading, spacing: 3) {
-        if let caption {
-          Text(caption)
-            .textStyle(Tokens.Typography.footnote)
-            .foregroundStyle(.inkSecondary)
+    Group {
+      if textSize >= .accessibility3, let caption {
+        VStack(alignment: .leading, spacing: 7) {
+          HStack(alignment: .top, spacing: 8) {
+            GoogleMark(size: 28, badge: true)
+            captionText(caption)
+          }
+          emailText
         }
-        Text(verbatim: breakableEmail(email))
-          .textStyle(Tokens.Typography.body)
-          .foregroundStyle(.ink)
-          .fixedSize(horizontal: false, vertical: true)
+      } else {
+        HStack(spacing: 10) {
+          GoogleMark(size: 38, badge: true)
+          VStack(alignment: .leading, spacing: 3) {
+            if let caption { captionText(caption) }
+            emailText
+          }
+        }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: spoken))
+  }
+
+  private func captionText(_ caption: LocalizedStringResource) -> some View {
+    Text(caption)
+      .textStyle(Tokens.Typography.footnote)
+      .foregroundStyle(.inkSecondary)
+  }
+
+  private var emailText: some View {
+    Text(verbatim: breakableEmail(email))
+      .textStyle(Tokens.Typography.body)
+      .foregroundStyle(.ink)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   var spoken: String {

@@ -38,46 +38,66 @@ extension LegalDocument {
 
 struct LegalCard: View {
   let document: LegalDocument
+  let book: Bool
   let close: () -> Void
 
   var body: some View {
     GeometryReader { geometry in
-      let top = max(22, geometry.size.height * 0.12)
-      ZStack(alignment: .bottom) {
-        Color.black.opacity(0.46).ignoresSafeArea()
+      ZStack(alignment: .topTrailing) {
+        Color.black.opacity(0.22).ignoresSafeArea()
         ScrollView {
-          VStack(alignment: .leading, spacing: 17) {
-            Text(.legalDraft)
-              .textStyle(Tokens.Typography.footnote)
-              .foregroundStyle(.inkSecondary)
-            Text(document.title)
-              .textStyle(Tokens.Typography.titleLarge)
-              .accessibilityAddTraits(.isHeader)
-            Text(document.lead).textStyle(Tokens.Typography.body)
+          VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 7) {
+              Text(.legalDraft)
+                .textStyle(Tokens.Typography.caption)
+                .foregroundStyle(.inkSecondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.rule, lineWidth: 1) }
+              Text(document.title)
+                .textStyle(Tokens.Typography.title)
+                .accessibilityAddTraits(.isHeader)
+              Text(document.lead)
+                .textStyle(Tokens.Typography.subhead)
+                .foregroundStyle(.inkSecondary)
+            }
             ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
               VStack(alignment: .leading, spacing: 7) {
-                Text(section.0).font(.headline).accessibilityAddTraits(.isHeader)
-                if let body = section.1 { Text(body).textStyle(Tokens.Typography.body) }
+                Text(section.0)
+                  .textStyle(section.1 == nil ? Tokens.Typography.name : Tokens.Typography.heading)
+                  .accessibilityAddTraits(.isHeader)
+                if let body = section.1 {
+                  Text(body).textStyle(Tokens.Typography.body)
+                } else {
+                  Rectangle().fill(.ink).frame(height: 1).accessibilityHidden(true)
+                }
               }
             }
           }
           .foregroundStyle(.ink)
           .frame(maxWidth: 580, alignment: .leading)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, 49)
+          .padding(.top, 56)
           .padding(.bottom, 24)
           .frame(maxWidth: .infinity, alignment: .center)
         }
-        .background(.paper)
+        .scrollIndicators(.hidden)
+        .background { PaperBackground() }
         .overlay(alignment: .topTrailing) {
-          Button(role: .close, action: close)
-            .buttonStyle(.glass)
-            .accessibilityLabel(Text(document.close))
-            .padding(12)
+          Button(action: close) {
+            Image(systemName: "xmark")
+              .font(.system(size: 14, weight: .semibold))
+              .frame(width: 32, height: 32)
+          }
+          .buttonStyle(.glass)
+          .accessibilityLabel(Text(document.close))
+          .padding(.trailing, 14)
+          .padding(.top, 8)
         }
-        .clipShape(.rect(topLeadingRadius: 28, topTrailingRadius: 28))
-        .frame(maxWidth: 650)
-        .padding(.top, top)
+        .clipShape(.rect(topLeadingRadius: book ? 0 : 34, topTrailingRadius: book ? 0 : 34))
+        .frame(width: book ? geometry.size.width / 2 : geometry.size.width)
+        .ignoresSafeArea(edges: .bottom)
+        .padding(.top, book ? 0 : 10)
       }
       .accessibilityElement(children: .contain)
       .accessibilityAddTraits(.isModal)
