@@ -142,13 +142,31 @@ extension SessionManager {
   }
 
   private func send(_ batch: CrashBatch, ticket: SessionTicket, api: any AccountAPI) async throws {
-    let request = DiagnosticsReportsRequest(reports: batch.reports)
+    do {
+      try await send(batch.reports, files: batch.files, ticket: ticket, api: api)
+    } catch let failure as HTTPFailure where failure.status == 400 || failure.status == 413 {
+      guard batch.reports.count > 1 else { return }
+      for report in batch.reports {
+        do {
+          try await send([report], files: batch.files, ticket: ticket, api: api)
+        } catch let failure as HTTPFailure where failure.status == 400 || failure.status == 413 {
+          continue
+        }
+      }
+    }
+  }
+
+  private func send(
+    _ reports: [CrashSample.Wire], files: [String: [URL]], ticket: SessionTicket,
+    api: any AccountAPI
+  ) async throws {
+    let request = DiagnosticsReportsRequest(reports: reports)
     let reply = try await authorized(ticket: ticket) {
       try await api.sendDiagnostics(request, accessToken: $0)
     }
     guard ticket == sessionTicket else { throw AccountOperationError.stale }
     for id in Set(reply.accepted + reply.rejected + reply.duplicate) {
-      for file in batch.files[id] ?? [] {
+      for file in files[id] ?? [] {
         do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {
           continue
         }

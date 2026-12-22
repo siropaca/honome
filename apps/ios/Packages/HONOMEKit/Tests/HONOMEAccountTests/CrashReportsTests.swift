@@ -24,7 +24,9 @@ private struct SampleReader: CrashReportReader {
     let at =
       String(decoding: data, as: UTF8.self) == "old"
       ? testNow.addingTimeInterval(-1) : testNow
-    return sampleCrash(at: at)
+    let text = String(decoding: data, as: UTF8.self)
+    let name = ["old", "current"].contains(text) ? "HONOME" : text
+    return sampleCrash(at: at, name: name)
   }
 }
 
@@ -87,6 +89,36 @@ struct CrashReportsTests {
     await app.sendCrashReports(from: store, reader: SampleReader())
     #expect(sent.withLock { $0.first?.reports.count } == 2)
     #expect(try store.reports().count == (success ? 1 : 3))
+  }
+
+  @Test(arguments: [400, 413])
+  func batchRejectionDoesNotBlockLaterReports(status: Int) async throws {
+    let batches = Mutex<[[String]]>([])
+    var api = StubAPI()
+    api.onDiagnostics = { request, _ in
+      let names = request.reports.compactMap { $0.frames.first?.binaryName }
+      batches.withLock { $0.append(names) }
+      if names.contains("refused") { throw HTTPFailure(status: status, problem: nil) }
+      return .init(accepted: request.reports.map(\.reportId), duplicate: [], rejected: [])
+    }
+    let (app, _) = try await liveManager(api: api)
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = DiagnosticStore(folder: folder)
+    try store.save(Data("refused".utf8), kind: "crash", occurredAt: testNow)
+    for index in 1...12 {
+      try store.save(
+        Data("good-\(index)".utf8), kind: "crash",
+        occurredAt: testNow.addingTimeInterval(Double(index)))
+    }
+    await app.sendCrashReports(from: store, reader: SampleReader())
+    let requests = batches.withLock { $0 }
+    #expect(requests.first?.count == 10)
+    #expect(requests.contains(["refused"]))
+    #expect(requests.last?.count == 3)
+    let remaining = try #require(try store.reports().first)
+    #expect(try store.reports().count == 1)
+    #expect(try Data(contentsOf: remaining.file) == Data("refused".utf8))
   }
 
   @Test func accountIdMakesStoreKitPurchaseOption() throws {
