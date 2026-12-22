@@ -16,11 +16,15 @@ struct AccountIdentity: View {
 
   var body: some View {
     Group {
-      if textSize >= .accessibility3, let caption {
+      if textSize >= .accessibility3 {
         VStack(alignment: .leading, spacing: 7) {
-          HStack(alignment: .top, spacing: 8) {
-            GoogleMark(size: 28, badge: true)
-            captionText(caption)
+          if let caption {
+            HStack(alignment: .top, spacing: 8) {
+              GoogleMark(size: 28, badge: true)
+              captionText(caption)
+            }
+          } else {
+            GoogleMark(size: 38, badge: true)
           }
           emailText
         }

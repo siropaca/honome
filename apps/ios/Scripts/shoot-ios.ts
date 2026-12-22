@@ -76,6 +76,7 @@ import {
   stageDir,
 } from '../../../.claude/skills/stage-flow/scripts/build.mjs'
 import {
+  CommandFailed,
   run,
   runToCleanUp,
   runTool,
@@ -952,6 +953,7 @@ async function capture(
  * @param udid - The simulator.
  * @param display - The screen.
  * @param file - Where to save it (PNG).
+ * @param wide - The shape expected on the Duo, after the system moves to the named display.
  * @returns The file.
  * @throws {Error} When the screen does not stop changing in time.
  */
@@ -959,12 +961,36 @@ async function settledCapture(
   udid: string,
   display: number | undefined,
   file: string,
+  wide?: boolean,
 ): Promise<string> {
   const frames: Buffer[] = []
   return waitFor(
     `a still screen for ${file}`,
     async (signal) => {
-      frames.push(await capture(udid, display, file, signal))
+      let frame: Buffer
+      try {
+        frame = await capture(udid, display, file, signal)
+      } catch (error) {
+        if (
+          display === undefined ||
+          !(error instanceof CommandFailed) ||
+          !/inactive display|display .* not active|failed to create screenshot/i.test(
+            error.message,
+          )
+        )
+          throw error
+        frames.length = 0
+        return undefined
+      }
+      // PNG stores its pixel width and height in the IHDR chunk after the signature.
+      if (
+        wide !== undefined &&
+        frame.readUInt32BE(16) > frame.readUInt32BE(20) !== wide
+      ) {
+        frames.length = 0
+        return undefined
+      }
+      frames.push(frame)
       frames.splice(0, frames.length - SETTLE.same)
       return hasSettled(frames) ? file : undefined
     },
@@ -1092,6 +1118,7 @@ async function patternScreen(
     sim.udid,
     planned.form?.display,
     file('screen.png'),
+    planned.form && planned.form.posture === 'book',
   )
   if (!isAlive(pid)) throw ended()
   return screen

@@ -7,32 +7,25 @@ import XCTest
 /// other way, they are skipped.
 @MainActor
 final class ScreenshotTools: XCTestCase {
-  /// A form of the iPhone Duo: the hinge's angle, the way it is held, and the shape the screen in
-  /// front takes in it.
+  /// A form of the iPhone Duo: the hinge's angle and the way it is held.
   private struct Posture {
     let angle: CGFloat
     let orientation: UIDeviceOrientation
-    /// Whether the screen in front is the closed Duo's outer one, and how it stands.
-    let outer: Bool
-    let wide: Bool
   }
 
   /// The forms of the iPhone Duo, by the names the screenshot tool gives them.
   private static let postures: [String: Posture] = [
     // Closed: the outer screen, upright.
-    "closed": Posture(angle: Hinge.closed, orientation: .portrait, outer: true, wide: false),
+    "closed": Posture(angle: Hinge.closed, orientation: .portrait),
     // Open and held as the outer screen is held: the inner screen is a book, wider than tall.
-    "book": Posture(angle: Hinge.open, orientation: .portrait, outer: false, wide: true),
+    "book": Posture(angle: Hinge.open, orientation: .portrait),
     // Open and turned on its side: the inner screen stands upright.
-    "open": Posture(angle: Hinge.open, orientation: .landscapeLeft, outer: false, wide: false),
+    "open": Posture(angle: Hinge.open, orientation: .landscapeLeft),
   ]
 
-  /// A width between the outer screen's (466pt) and the inner screen's held upright (669pt)
-  /// (docs/tech/ios.md "タブバーと帯の寸法"), to tell which screen is in front.
-  private static let innerScreenMinWidth: CGFloat = 560
-
-  /// Puts the iPhone Duo into the form named by `HONOME_POSTURE` (closed, book, open), and checks
-  /// that the screen in front took the form's shape. Needs Xcode 27.3 or later (Hinge).
+  /// Puts the iPhone Duo into the form named by `HONOME_POSTURE` (closed, book, open).
+  /// The caller waits for and checks the named display because XCTest's main screen can still
+  /// refer to the inactive display after a fold. Needs Xcode 27.3 or later (Hinge).
   func testSetPosture() throws {
     let name = ProcessInfo.processInfo.environment["HONOME_POSTURE"]
     try XCTSkipIf(name == nil, "run by the screenshot tool with HONOME_POSTURE")
@@ -41,15 +34,11 @@ final class ScreenshotTools: XCTestCase {
     // screen in front.
     XCUIDevice.shared.orientation = .portrait
     try Hinge.setAngle(posture.angle)
-    XCUIDevice.shared.orientation = posture.orientation
-    // Waits for the system to move the screens: the test ends with the form in place.
-    var size = CGSize.zero
-    let took = waitFor(timeout: 10) {
-      size = XCUIScreen.main.screenshot().image.size
-      return (size.width > size.height) == posture.wide
-        && (size.width < Self.innerScreenMinWidth) == posture.outer
+    if posture.orientation != .portrait {
+      // Turn the device once the system has finished handing over to the inner display.
+      RunLoop.current.run(until: .now.addingTimeInterval(1))
     }
-    XCTAssertTrue(took, "the screen did not take the shape of \(name ?? ""): \(size)")
+    XCUIDevice.shared.orientation = posture.orientation
   }
 
   /// Goes to the home screen and pages to the icon named by `HONOME_HOME_ICON` (the name under
