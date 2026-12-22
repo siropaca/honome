@@ -1,0 +1,71 @@
+# HONOME サーバー
+
+> **状態: 決めた**。段 1 のログインとアカウントの API。手元では Node と PGlite で動く。経緯は末尾。
+
+要求・応答の形は [共有 API 契約](../../packages/api/README.md)、認証、保存、期限の決まりは [段 1 技術仕様](../../docs/stages/1/tech.md) にある。
+
+## 手元で起動する
+
+```sh
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- task server
+curl -fsS http://localhost:8787/v1/health
+```
+
+iOS シミュレータの接続先は `http://localhost:8787`。ポートは `HONOME_SERVER_PORT` で変更できる。起動時に移し替えと文書の登録を行う。アカウント、同意、設定は終了時に消える。ログインに使う手元専用の署名鍵は git の管理外の `.wrangler/` に生成する。
+
+### 手元のログイン
+
+`POST /v1/auth/attempts` を呼んで得た `nonce` を渡す。発行されるトークンを同じ試みの `POST /v1/auth/google` の `idToken` に入れる。同じ `SUBJECT` でログインすると、メールアドレスが変わっても同じアカウントに入る。
+
+```sh
+mise exec -- task server:token -- "$nonce" local-account local@example.com
+```
+
+試みの `secretHash` は、端末が作った秘密の **32 バイトそのもの**を SHA-256 でハッシュし、パディングのない base64url にした値。`attemptSecret` には元の 32 バイトの base64url を送る。共通ヘッダと本文の見本は [技術仕様の API](../../docs/stages/1/tech.md#api) と [共有の通信例](../../packages/api/examples/) にある。
+
+### 開発専用の操作
+
+| 道                                     | 認証             | 操作                                                             |
+| -------------------------------------- | ---------------- | ---------------------------------------------------------------- |
+| `PUT /v1/dev/config/min_build.ios`     | 開発管理トークン | `{"value": 500}` で最低ビルド番号を変更する                      |
+| `PUT /v1/dev/config/paid_gate.enabled` | 開発管理トークン | `{"value": true}` で有料の入口を閉じる                           |
+| `GET /v1/dev/gated`                    | アクセストークン | 有料の入口を確かめる                                             |
+| `POST /v1/dev/sessions/current/revoke` | アクセストークン | いまのセッションを取り消す                                       |
+| `POST /v1/dev/accounts/current/email`  | アクセストークン | `{"email":"changed@example.com"}` でサーバーのアドレスを変更する |
+
+設定の変更は 15 分で切れる。`{"value": null}` で解除できる。管理トークンは `Authorization: Bearer …` で送る。手元で `DEV_ADMIN_TOKEN` を指定せずに起動した場合は、ループバック用の固定値 `honome-local-admin` を使う。
+
+```sh
+mise exec -- task server:dev-config -- min_build.ios 500
+mise exec -- task server:dev-config -- min_build.ios null
+```
+
+`X-HONOME-Fault` には `unavailable`、`slow=20000`、Google ログインの道では `google-rejected` を渡せる。開発の Worker では `TEST_GOOGLE_JWKS` に検証用の公開鍵セット、`TEST_GOOGLE_CLIENT_IDS` にテスト用の audience を指定すると、テスト発行元のトークンを受けられる。
+
+## 検査
+
+```sh
+mise exec -- task check
+mise exec -- task typecheck
+mise exec -- task test
+mise exec -- task test:server:postgres
+mise exec -- pnpm --filter @honome/server dry-run
+```
+
+競合テストは `HONOME_TEST_DATABASE_URL` が指す使い捨ての PostgreSQL 17 で専用スキーマを作る。2 本の接続でトランザクションを進め、別の接続から実際にロックを待っていることを確認する。CI は公式の `postgres:17.7` のサービスコンテナを使う。Workers の dry-run は本番向けのバンドルと設定を検査する。
+
+## データベースの準備
+
+専用データベースで [ロールの SQL](../../infra/db/roles.sql) を適用する。初回は適用後に `migrator` で移し替えと文書登録を行い、もう一度ロールの SQL を適用して新しい表の権限を付ける。次のコマンドには、`migrator` のメンバーである接続用のロールの `DATABASE_URL` を環境から渡す。
+
+```sh
+PGOPTIONS='-c role=migrator' mise exec -- pnpm --filter @honome/server migrate
+PGOPTIONS='-c role=migrator' mise exec -- pnpm --filter @honome/server register-documents
+```
+
+Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive の問い合わせキャッシュは無効にし、本番は `app`、開発は `app_development` を使う。受け付ける Google のクライアント ID は `GOOGLE_CLIENT_IDS` にカンマ区切りで渡す。任意の `UPDATE_URL` は App Store の案内先に使う。開発の管理操作には `DEV_ADMIN_TOKEN` を設定する。
+
+## 経緯
+
+- 2026-12-22　段 1 のサーバー、手元の起動、PGlite と PostgreSQL の検査を追加した。

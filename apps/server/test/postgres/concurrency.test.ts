@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import pg from 'pg'
+import { sha256 } from '../../src/auth/tokens.ts'
+import { registerDocuments } from '../../src/consent/bundles.ts'
+import { pgDb } from '../../src/db/client.ts'
+import { migrate } from '../../src/db/migrate.ts'
+import type { Db } from '../../src/deps.ts'
+import {
+  begin,
+  count,
+  expectProblem,
+  finish,
+  harness,
+  login,
+  reset,
+  rotate,
+  send,
+} from '../support.ts'
+
+const connectionString = process.env.HONOME_TEST_DATABASE_URL
+assert.ok(
+  connectionString,
+  'Set HONOME_TEST_DATABASE_URL to the isolated test Postgres',
+)
+const schema = `honome_test_${crypto.randomUUID().replaceAll('-', '')}`
+const inspector = new pg.Pool({
+  connectionString,
+  max: 1,
+  connectionTimeoutMillis: 5_000,
+})
+const poolA = new pg.Pool({
+  connectionString,
+  options: `-c search_path=${schema}`,
+  max: 1,
+  query_timeout: 12_000,
+})
+const poolB = new pg.Pool({
+  connectionString,
+  options: `-c search_path=${schema}`,
+  max: 1,
+  query_timeout: 12_000,
+})
+for (const pool of [inspector, poolA, poolB]) pool.on('error', () => undefined)
+const dbA = pgDb(poolA)
+const dbB = pgDb(poolB)
+let pidA = 0
+let pidB = 0
+
+before(async () => {
+  await inspector.query(`create schema ${schema}`)
+  await migrate(dbA)
+  await registerDocuments(dbA)
+  const [[a], [b]] = await Promise.all([
+    dbA.query<{ pid: number }>('select pg_backend_pid() as pid'),
+    dbB.query<{ pid: number }>('select pg_backend_pid() as pid'),
+  ])
+  pidA = a.pid
+  pidB = b.pid
+  assert.notEqual(pidA, pidB)
+})
+beforeEach(() => reset(dbA))
+after(async () => {
+  await Promise.all([poolA.end(), poolB.end()])
+  await inspector.query(`drop schema if exists ${schema} cascade`)
+  await inspector.end()
+})
+
+/** Stops one transaction after the specified SQL statement while its locks are held. */
+function pauseAfter(db: Db, statementFragment: string) {
+  const reached = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let stopped = false
+  const paused: Db = {
+    query: db.query,
+    transaction: (work) =>
+      db.transaction((sql) =>
+        work({
+          query: async <Row extends object>(
+            statement: string,
+            parameters?: readonly unknown[],
+          ) => {
+            const rows = await sql.query<Row>(statement, parameters)
+            if (!stopped && statement.includes(statementFragment)) {
+              stopped = true
+              reached.resolve()
+              await release.promise
+            }
+            return rows
+          },
+        }),
+      ),
+  }
+  return { paused, reached, release }
+}
+
+/** Polls actual PostgreSQL blocking rather than relying on a scheduling delay. */
+async function blockedByFirst() {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const {
+      rows: [row],
+    } = await inspector.query<{ blocked: boolean }>(
+      'select $1::int = any(pg_blocking_pids($2::int)) as blocked',
+      [pidA, pidB],
+    )
+    if (row.blocked) return
+    await delay(10)
+  }
+  assert.fail('The second connection never waited on the first')
+}
+
+/** Starts the second operation only after the first owns its lock. */
+async function orderedRace<A, B>(
+  fragment: string,
+  first: (app: ReturnType<typeof harness>) => Promise<A>,
+  second: (app: ReturnType<typeof harness>) => Promise<B>,
+): Promise<[A, B]> {
+  const gate = pauseAfter(dbA, fragment)
+  const a = first(harness(gate.paused))
+  // Attach a handler immediately even while checking the barriers.
+  void a.catch(() => undefined)
+  let b: Promise<B> | undefined
+  try {
+    await Promise.race([
+      gate.reached.promise,
+      a.then(() => assert.fail('First operation finished before the barrier')),
+    ])
+    b = second(harness(dbB))
+    void b.catch(() => undefined)
+    await Promise.race([
+      blockedByFirst(),
+      b.then(() => assert.fail('Second operation finished without waiting')),
+    ])
+    gate.release.resolve()
+    return await Promise.all([a, b])
+  } finally {
+    gate.release.resolve()
+    await Promise.allSettled([a, b])
+  }
+}
+
+test('two devices race on the identity constraint, then share one account and append eight ordered agreements', async () => {
+  const seed = harness(dbA)
+  const one = await begin(seed)
+  const two = await begin(seed)
+  const [first, second] = await orderedRace(
+    'insert into account_identities',
+    (t) => finish(t, one.request),
+    (t) => finish(t, two.request),
+  )
+  assert.equal(first.account.id, second.account.id)
+  assert.equal(first.account.createdNow, true)
+  assert.equal(second.account.createdNow, false)
+  assert.equal(await count(dbA, 'select count(*)::int from accounts'), 1)
+  assert.equal(
+    await count(dbA, 'select count(*)::int from account_identities'),
+    1,
+  )
+  assert.equal(
+    await count(
+      dbA,
+      'select count(*)::int from accounts a where not exists (select 1 from account_identities i where i.account_id = a.id)',
+    ),
+    0,
+  )
+  assert.equal(
+    await count(
+      dbA,
+      'select count(*)::int from sessions where revoked_at is null',
+    ),
+    2,
+  )
+  const consents = await dbA.query<{ seq: string; request_id: string }>(
+    'select seq, request_id from consent_events order by seq',
+  )
+  assert.deepEqual(
+    consents.map(({ seq }) => Number(seq)),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  )
+  assert.deepEqual(
+    consents.map(({ request_id }) => request_id),
+    [
+      ...Array<string>(4).fill(one.body.attemptId),
+      ...Array<string>(4).fill(two.body.attemptId),
+    ],
+  )
+})
+
+test('two sends of one attempt serialize and only the latest session remains live', async () => {
+  const { request } = await begin(harness(dbA))
+  const [first, second] = await orderedRace(
+    'from auth_attempts where id = $1 for update',
+    (t) => finish(t, request),
+    (t) => finish(t, request),
+  )
+  assert.deepEqual(first.account, second.account)
+  assert.notEqual(first.session.id, second.session.id)
+  assert.equal(await count(dbA, 'select count(*)::int from accounts'), 1)
+  assert.equal(await count(dbA, 'select count(*)::int from consent_events'), 4)
+  assert.deepEqual(
+    await dbA.query('select id from sessions where revoked_at is null'),
+    [{ id: second.session.id }],
+  )
+  assert.deepEqual(
+    await dbA.query('select revoke_reason from sessions where id = $1', [
+      first.session.id,
+    ]),
+    [{ revoke_reason: 'superseded' }],
+  )
+})
+
+test('two simultaneous refreshes leave one usable child refresh token', async () => {
+  const { session } = await login(harness(dbA))
+  const [first, second] = await orderedRace(
+    'from sessions\n       where id = (select session_id',
+    (t) => rotate(t, session.refreshToken),
+    (t) => rotate(t, session.refreshToken),
+  )
+  assert.equal(first.id, second.id)
+  assert.notEqual(first.refreshToken, second.refreshToken)
+  assert.equal(
+    await count(
+      dbA,
+      'select count(*)::int from refresh_tokens where used_at is null and revoked_at is null',
+    ),
+    1,
+  )
+  assert.equal(
+    await count(
+      dbA,
+      `select count(*)::int from refresh_tokens
+    where used_at is null and revoked_at is not null`,
+    ),
+    1,
+  )
+  assert.deepEqual(
+    await dbA.query(
+      'select session_id from refresh_tokens where token_hash = $1 and revoked_at is null',
+      [await sha256(second.refreshToken)],
+    ),
+    [{ session_id: second.id }],
+  )
+})
+
+test('a revoke behind refresh also revokes the pair that refresh just issued', async () => {
+  const { session } = await login(harness(dbA))
+  const [refreshed, revocation] = await orderedRace(
+    'from sessions\n       where id = (select session_id',
+    (t) => rotate(t, session.refreshToken),
+    (t) =>
+      send(t.app, 'POST', '/v1/auth/revoke', {
+        body: { refreshTokens: [session.refreshToken] },
+      }),
+  )
+  assert.equal(revocation.status, 204)
+  const t = harness(dbA)
+  await expectProblem(
+    await send(t.app, 'GET', '/v1/me', { bearer: refreshed.accessToken }),
+    'access_token_invalid',
+  )
+  await expectProblem(
+    await send(t.app, 'POST', '/v1/auth/refresh', {
+      body: { refreshToken: refreshed.refreshToken },
+    }),
+    'session_revoked',
+  )
+})
+
+test('a refresh behind revoke cannot issue a pair', async () => {
+  const { session } = await login(harness(dbA))
+  const [revocation, refresh] = await orderedRace(
+    'update sessions set revoked_at',
+    (t) =>
+      send(t.app, 'POST', '/v1/auth/revoke', {
+        body: { refreshTokens: [session.refreshToken] },
+      }),
+    (t) =>
+      send(t.app, 'POST', '/v1/auth/refresh', {
+        body: { refreshToken: session.refreshToken },
+      }),
+  )
+  assert.equal(revocation.status, 204)
+  await expectProblem(refresh, 'session_revoked')
+  assert.equal(await count(dbA, 'select count(*)::int from refresh_tokens'), 1)
+  assert.equal(await count(dbA, 'select count(*)::int from access_tokens'), 0)
+})
+
+test('a refresh response arriving out of order cannot revive the replaced child', async () => {
+  const t = harness(dbA)
+  const { session } = await login(t)
+  const [first, second] = await orderedRace(
+    'from sessions\n       where id = (select session_id',
+    (app) => rotate(app, session.refreshToken),
+    (app) => rotate(app, session.refreshToken),
+  )
+  const delivered: string[] = []
+  const deliverFirst = Promise.withResolvers<void>()
+  const responseOnWire = deliverFirst.promise.then(() => {
+    delivered.push(first.refreshToken)
+  })
+  delivered.push(second.refreshToken)
+  deliverFirst.resolve()
+  await responseOnWire
+  assert.deepEqual(delivered, [second.refreshToken, first.refreshToken])
+  const late = await send(t.app, 'POST', '/v1/auth/refresh', {
+    body: { refreshToken: delivered[1] },
+  })
+  await expectProblem(late, 'session_revoked')
+  await expectProblem(
+    await send(t.app, 'GET', '/v1/me', { bearer: second.accessToken }),
+    'access_token_invalid',
+  )
+  assert.equal(
+    await count(
+      dbA,
+      'select count(*)::int from refresh_tokens where revoked_at is null',
+    ),
+    0,
+  )
+})

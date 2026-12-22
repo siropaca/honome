@@ -1,0 +1,34 @@
+{
+  "name": "@honome/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "test:postgres": "node --test test/postgres/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "node scripts/local.ts",
+    "dev-config": "node scripts/dev-config.ts",
+    "migrate": "node scripts/migrate.ts",
+    "register-documents": "node scripts/register-documents.ts",
+    "dry-run": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --env production"
+  },
+  "dependencies": {
+    "@honome/api": "workspace:*",
+    "@honome/copy": "workspace:*",
+    "@honome/domain": "workspace:*",
+    "hono": "^4",
+    "jose": "^6",
+    "pg": "^8",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.4.6",
+    "@electric-sql/pglite-socket": "0.1.6",
+    "@honome/fixtures": "workspace:*",
+    "@types/node": "~24.19.4",
+    "@types/pg": "^8",
+    "typescript": "~6.0.3",
+    "wrangler": "^4"
+  }
+}

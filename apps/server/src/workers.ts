@@ -1,0 +1,180 @@
+import { updateUrl } from '@honome/api'
+import type { JSONWebKeySet } from 'jose'
+import pg from 'pg'
+import { createApp } from './app.ts'
+import { developmentVerifier, googleVerifier } from './auth/google.ts'
+import { cleanup } from './db/cleanup.ts'
+import { pgDb } from './db/client.ts'
+import {
+  type Db,
+  type Deps,
+  type ServerConfig,
+  systemClock,
+  systemRandom,
+} from './deps.ts'
+import { fail, problemResponse, publicError } from './errors.ts'
+import { writeLog } from './log.ts'
+
+interface RateLimitBinding {
+  /** Charges the native Cloudflare Rate Limiting binding. */
+  limit(options: { key: string }): Promise<{ success: boolean }>
+}
+
+interface Bindings {
+  ENVIRONMENT: 'development' | 'production'
+  DATABASE?: { connectionString: string }
+  AUTH_LIMIT: RateLimitBinding
+  DIAGNOSTICS_LIMIT: RateLimitBinding
+  GOOGLE_CLIENT_IDS?: string
+  UPDATE_URL?: string
+  DEV_ADMIN_TOKEN?: string
+  TEST_GOOGLE_JWKS?: string
+  TEST_GOOGLE_CLIENT_IDS?: string
+}
+
+interface WorkerRequest extends Request {
+  cf?: { colo?: string }
+}
+
+interface Runtime {
+  deps: Deps
+  app: ReturnType<typeof createApp>
+}
+
+const logger: Deps['logger'] = (entry) => console.log(JSON.stringify(entry))
+const runtimes = new WeakMap<Bindings, Runtime>()
+
+/** Uses a short-lived postgres client for each query or transaction through Hyperdrive. */
+function workerDatabase(binding: Bindings['DATABASE']): Db {
+  /** Keeps database I/O in its originating Worker request. */
+  async function use<Result>(
+    work: (db: Db) => Promise<Result>,
+  ): Promise<Result> {
+    if (!binding?.connectionString) fail('unavailable')
+    const pool = new pg.Pool({
+      connectionString: binding.connectionString,
+      max: 1,
+      connectionTimeoutMillis: 5_000,
+      query_timeout: 10_000,
+    })
+    pool.on('error', () => undefined)
+    try {
+      return await work(pgDb(pool))
+    } finally {
+      await pool.end()
+    }
+  }
+  return {
+    query: (statement, parameters) =>
+      use((db) => db.query(statement, parameters)),
+    transaction: (work) => use((db) => db.transaction(work)),
+  }
+}
+
+/** Reads comma-separated environment values without supplying fallback client IDs. */
+function ids(value: string | undefined): string[] {
+  return (
+    value
+      ?.split(',')
+      .map((id) => id.trim())
+      .filter(Boolean) ?? []
+  )
+}
+
+/** Assembles the Worker adapters; only completed cache values survive a request. */
+function runtime(env: Bindings): Runtime {
+  const current = runtimes.get(env)
+  if (current) return current
+  const url = updateUrl.parse(env.UPDATE_URL ?? null)
+  const config: ServerConfig =
+    env.ENVIRONMENT === 'development'
+      ? {
+          environment: 'development',
+          updateUrl: url,
+          adminToken: env.DEV_ADMIN_TOKEN,
+        }
+      : { environment: 'production', updateUrl: url }
+  const google = googleVerifier({
+    clock: systemClock,
+    clientIds: ids(env.GOOGLE_CLIENT_IDS),
+  })
+  const deps: Deps = {
+    db: workerDatabase(env.DATABASE),
+    clock: systemClock,
+    random: systemRandom,
+    config,
+    google:
+      config.environment === 'development' && env.TEST_GOOGLE_JWKS
+        ? developmentVerifier(google, {
+            clock: systemClock,
+            clientIds: ids(env.TEST_GOOGLE_CLIENT_IDS),
+            jwks: JSON.parse(env.TEST_GOOGLE_JWKS) as JSONWebKeySet,
+          })
+        : google,
+    logger,
+    rateLimiter: {
+      allow: async (bucket, key) => {
+        const limiter =
+          bucket === 'auth' ? env.AUTH_LIMIT : env.DIAGNOSTICS_LIMIT
+        try {
+          return (await limiter.limit({ key })).success
+        } catch {
+          fail('unavailable')
+        }
+      },
+    },
+  }
+  const value = { deps, app: createApp(deps) }
+  runtimes.set(env, value)
+  return value
+}
+
+export default {
+  fetch: async (request: WorkerRequest, env: Bindings): Promise<Response> => {
+    const start = systemClock.now()
+    try {
+      return await runtime(env).app.fetch(request, {
+        ip: request.headers.get('CF-Connecting-IP') ?? undefined,
+        colo: request.cf?.colo,
+      })
+    } catch (error) {
+      const requestId = systemRandom.uuid()
+      const { detail } = publicError(error)
+      const response = problemResponse(detail, requestId)
+      writeLog(
+        { logger },
+        {
+          time: new Date(start).toISOString(),
+          requestId,
+          route: 'unmatched',
+          durationMs: systemClock.now() - start,
+          status: response.status,
+          code: detail.code,
+        },
+      )
+      return response
+    }
+  },
+  scheduled: async (_event: unknown, env: Bindings): Promise<void> => {
+    const start = systemClock.now()
+    let code: 'server_error' | 'unavailable' | undefined
+    try {
+      await cleanup(workerDatabase(env.DATABASE), start)
+    } catch (error) {
+      code =
+        publicError(error).detail.code === 'unavailable'
+          ? 'unavailable'
+          : 'server_error'
+    }
+    writeLog(
+      { logger },
+      {
+        time: new Date(start).toISOString(),
+        route: 'cron:cleanup',
+        durationMs: systemClock.now() - start,
+        status: code === 'unavailable' ? 503 : code ? 500 : 200,
+        code,
+      },
+    )
+  },
+}
