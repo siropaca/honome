@@ -131,6 +131,8 @@ tasks:
           xcodebuild build-for-testing -quiet -project HONOME.xcodeproj -scheme "$scheme" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES || exit 1
         done
 
+  film:ios: ["sh apps/ios/Scripts/film/run.sh {{.CLI_ARGS}}"]
+
   ios:install:
     desc: 版を作って作り手の iPhone に入れる (例 task ios:install -- daily "<端末の名前>" "<端末の名前>"。版の種類は daily (毎日使う版) か dev (開発用の版)。版は 1 回だけ作り、並べた端末のすべてに入れる。--simulator で名前をシミュレータとして読み、入れて開く。--commit <ref> で main のほかのコミット)
     cmds:
