@@ -9,6 +9,8 @@ struct MainTabs: View {
   @Bindable var model: ShellModel
   var account: AppModel?
   @Binding var settingsPath: [SettingsDestination]
+  @Environment(\.horizontalSizeClass) private var widthClass
+  @State private var wide = false
 
   init(
     model: ShellModel, account: AppModel? = nil,
@@ -39,9 +41,18 @@ struct MainTabs: View {
       }
     }
     .tint(.gold)
-    .tabViewBottomAccessory {
+    .onGeometryChange(for: Bool.self) {
+      $0.size.width > $0.size.height
+    } action: {
+      wide = $0
+    }
+    .tabViewBottomAccessory(isEnabled: showsStrip) {
       NowStrip(email: account?.noticeEmail, created: account?.signInCreated ?? false)
     }
+  }
+
+  private var showsStrip: Bool {
+    !(wide && widthClass == .regular && model.selectedTab == .days && !settingsPath.isEmpty)
   }
 }
 

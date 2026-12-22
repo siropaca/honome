@@ -9,6 +9,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   var afterSpacing: CGFloat = 18
   var paddedTop: CGFloat = 12
   var paddedBottom: CGFloat = 12
+  var footerHeightChanged: (CGFloat) -> Void = { _ in }
   @ViewBuilder var page: () -> Page
   @ViewBuilder var nearby: () -> Nearby
   @ViewBuilder var actions: () -> Actions
@@ -76,6 +77,11 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
           .frame(maxWidth: .infinity)
           .overlay(alignment: .top) {
             if remainder > 1 { Rectangle().fill(.ink.opacity(0.16)).frame(height: 0.5) }
+          }
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            footerHeightChanged($0)
           }
         }
       }

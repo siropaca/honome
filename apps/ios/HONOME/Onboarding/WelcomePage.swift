@@ -10,6 +10,7 @@ struct WelcomePage: View {
   @Environment(\.scenePhase) private var scene
   @Environment(\.colorScheme) private var scheme
   @State private var focusedLink: ConsentFocus?
+  @State private var signInFooterHeight: CGFloat?
 
   private var clock: WelcomeFilmClock { welcome.clock }
   private var showsToast: Bool {
@@ -123,7 +124,12 @@ struct WelcomePage: View {
   }
 
   private func movingPage(height: CGFloat, showSample: Bool) -> some View {
-    FootedPage(column: 490, spacing: 12, afterSpacing: 18, paddedTop: 0, paddedBottom: 40) {
+    FootedPage(
+      column: 490, spacing: 12, afterSpacing: 18, paddedTop: 0, paddedBottom: 40,
+      footerHeightChanged: { height in
+        if !model.signingIn && !model.showsRetry { signInFooterHeight = height }
+      }
+    ) {
       Color.clear.frame(height: 0).accessibilityHidden(true)
     } nearby: {
       EmptyView()
@@ -208,12 +214,13 @@ struct WelcomePage: View {
   }
 
   private func sampleOverlay(height: CGFloat, book: Bool) -> some View {
-    ZStack {
+    let bottom = book ? 36 : max(215, (signInFooterHeight ?? 208) + 7)
+    return ZStack {
       ForEach(Sample.allCases, id: \.self) { item in
         sample(item, large: false)
           .opacity(clock.frame.records[item.rawValue])
           .frame(maxHeight: .infinity, alignment: .bottom)
-          .padding(.bottom, book ? 36 : model.signingIn ? 180 : 215)
+          .padding(.bottom, bottom)
       }
       Text(verbatim: invitationLines)
         .textStyle(Tokens.Typography.titleLarge)
