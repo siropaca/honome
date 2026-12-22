@@ -57,14 +57,6 @@ final class ScreenshotTools: XCTestCase {
     XCTAssertTrue(icon.isHittable, "the icon \(name ?? "") is on no page")
   }
 
-  /// Goes back to the first page of the home screen, as the tool found it, when
-  /// `HONOME_FIRST_HOME_PAGE` is set.
-  func testShowFirstHomePage() throws {
-    let asked = ProcessInfo.processInfo.environment["HONOME_FIRST_HOME_PAGE"]
-    try XCTSkipIf(asked == nil, "run by the screenshot tool with HONOME_FIRST_HOME_PAGE")
-    goToFirstHomePage()
-  }
-
   /// Goes to the first page of the home screen: the first press of the home button leaves any
   /// app, the second goes to the first page.
   private func goToFirstHomePage() {

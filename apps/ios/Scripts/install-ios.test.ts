@@ -892,3 +892,19 @@ test('install copies the film into the archive and rebuilds when it changes', (t
     'replacement',
   )
 })
+
+test('only a development archive compares an admin token digest', () => {
+  const previous = 'HONOME_DEV_ADMIN_TOKEN = first-example'
+  const changed = 'HONOME_DEV_ADMIN_TOKEN = second-example'
+  const existing = accountSettingsOf(previous, 'dev')
+  assert.match(existing.devAdminTokenDigest ?? '', /^[0-9a-f]{64}$/)
+  assert.notEqual(
+    existing.devAdminTokenDigest,
+    accountSettingsOf(changed, 'dev').devAdminTokenDigest,
+  )
+  assert.ok(!JSON.stringify(existing).includes('first-example'))
+  assert.deepEqual(
+    accountSettingsOf(previous, 'daily'),
+    accountSettingsOf(changed, 'daily'),
+  )
+})

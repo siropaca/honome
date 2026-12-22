@@ -123,6 +123,7 @@ export interface AccountBuildSettings {
   readonly googleClientId: string
   readonly googleRedirectScheme: string
   readonly distribution: string
+  readonly devAdminTokenDigest?: string
 }
 
 /**
@@ -137,6 +138,8 @@ export function accountSettingsOf(
 ): AccountBuildSettings {
   const destination = kinds[kind].accountDestination
   const settings = xcconfigSettings(text ?? '')
+  const token =
+    kind === 'dev' ? settings.get('HONOME_DEV_ADMIN_TOKEN') : undefined
   return {
     apiBaseURL: settings.get(`HONOME_API_BASE_URL_${destination}`) ?? '',
     googleClientId:
@@ -144,6 +147,11 @@ export function accountSettingsOf(
     googleRedirectScheme:
       settings.get(`HONOME_GOOGLE_REDIRECT_SCHEME_${destination}`) ?? '',
     distribution: settings.get('HONOME_DISTRIBUTION') || 'direct',
+    ...(token
+      ? {
+          devAdminTokenDigest: createHash('sha256').update(token).digest('hex'),
+        }
+      : {}),
   }
 }
 
@@ -366,6 +374,8 @@ export function whyNotReuse(
   if (
     settings &&
     (record.accountSettings === undefined ||
+      settings.devAdminTokenDigest !==
+        record.accountSettings.devAdminTokenDigest ||
       (Object.keys(settings) as (keyof AccountBuildSettings)[]).some(
         (key) => settings[key] !== record.accountSettings?.[key],
       ))
