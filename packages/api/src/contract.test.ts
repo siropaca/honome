@@ -14,6 +14,7 @@ import {
   problem,
   remoteConfig,
   routes,
+  welcomeAttemptRequest,
 } from './index.ts'
 
 const exported = apiJsonSchema()
@@ -214,4 +215,59 @@ test('the shared headers require platform, channel, build and UUID', () => {
     clientHeaders.safeParse({ ...input, 'X-Request-Id': 'invalid' }).success,
     false,
   )
+})
+
+test('verified addresses keep punctuation in the local part within the wire bounds', () => {
+  const [example] = readExamples(examplesDirectory, 'me')
+  const me = routes.me.response.parse(example.response)
+  for (const email of ['a..b@example.jp', 'ab.@example.jp', 'a/b@example.jp']) {
+    assert.ok(
+      routes.me.response.safeParse({ ...me, account: { ...me.account, email } })
+        .success,
+    )
+  }
+  for (const email of [
+    '',
+    'no-at',
+    '@example.jp',
+    `${'too-long'.repeat(40)}@example.jp`,
+    'a\0b@example.jp',
+  ]) {
+    assert.equal(
+      routes.me.response.safeParse({ ...me, account: { ...me.account, email } })
+        .success,
+      false,
+    )
+  }
+})
+
+test('timestamps accepted on the wire fit the supported Postgres years and UTC offsets', () => {
+  const [example] = readExamples(examplesDirectory, 'auth-attempts')
+  const request = welcomeAttemptRequest.parse(example.request)
+  for (const agreedAt of [
+    '0001-01-01T00:00:00Z',
+    '9999-12-31T23:59:59Z',
+    '2026-01-01T09:00:00+14:00',
+    '2026-01-01T09:00:00-14:00',
+  ]) {
+    assert.ok(
+      welcomeAttemptRequest.safeParse({
+        ...request,
+        consent: { ...request.consent, agreedAt },
+      }).success,
+    )
+  }
+  for (const agreedAt of [
+    '0000-01-01T00:00:00Z',
+    '2026-01-01T09:00:00+23:00',
+    '2026-01-01T09:00:00-14:01',
+  ]) {
+    assert.equal(
+      welcomeAttemptRequest.safeParse({
+        ...request,
+        consent: { ...request.consent, agreedAt },
+      }).success,
+      false,
+    )
+  }
 })

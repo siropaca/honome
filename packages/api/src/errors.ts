@@ -26,7 +26,20 @@ export type ErrorCode = keyof typeof errorStatuses
 export const errorCode = z.enum(Object.keys(errorStatuses) as ErrorCode[])
 export const buildNumber = z.int().min(1).max(2_147_483_647)
 export const updateUrl = z.url({ protocol: /^https$/ }).nullable()
-export const email = z.email()
+/** Preserves Google-verified addresses without imposing a second mailbox grammar. */
+export const email = z
+  .string()
+  .min(3)
+  .max(254)
+  .regex(/^\S+@\S+$/)
+  .refine(
+    (value) =>
+      !/\p{Surrogate}/u.test(value) &&
+      [...value].every((character) => {
+        const code = character.charCodeAt(0)
+        return code >= 32 && (code < 127 || code >= 160)
+      }),
+  )
 
 export const problemMediaType = 'application/problem+json'
 

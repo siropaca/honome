@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { dateTime } from './dateTime.ts'
 import { buildNumber } from './errors.ts'
 
 export const diagnosticLimits = {
@@ -13,33 +14,45 @@ const uint64 = z
   .refine((value) => value.length < 20 || value <= '18446744073709551615')
 
 const reportId = z.string().regex(/^[a-f0-9]{64}$/)
+const reportText = z
+  .string()
+  .min(1)
+  .refine((value) => !/\p{Surrogate}/u.test(value) && !value.includes('\0'))
 
 const frame = z.strictObject({
   binaryUUID: z.guid(),
-  binaryName: z.string().min(1),
+  binaryName: reportText,
   offset: uint64,
-  architecture: z.string().min(1),
+  architecture: reportText,
 })
 
 /** Only the fields allowed on the wire. The sender selects the crash frames before encoding. */
 export const diagnosticReport = z.strictObject({
   reportId,
   kind: z.literal('crash'),
-  deviceModel: z.string().min(1),
-  osVersion: z.string().min(1),
-  appVersion: z.string().min(1),
+  deviceModel: reportText,
+  osVersion: reportText,
+  appVersion: reportText,
   appBuild: buildNumber,
-  occurredAt: z.iso.datetime({ offset: true }),
+  occurredAt: dateTime,
   exceptionType: uint64.nullable(),
   exceptionCode: uint64.nullable(),
   signal: z.int().nonnegative().nullable(),
-  terminationReason: z.string().min(1).nullable(),
+  terminationReason: reportText.nullable(),
   frames: z.array(frame),
 })
 
 export const diagnosticReportsRequest = z.strictObject({
   reports: z
     .array(diagnosticReport)
+    .min(1)
+    .max(diagnosticLimits.reportsPerRequest),
+})
+
+/** Validates the batch and its reply IDs before checking report contents individually. */
+export const diagnosticReportsEnvelope = diagnosticReportsRequest.extend({
+  reports: z
+    .array(z.looseObject({ reportId }))
     .min(1)
     .max(diagnosticLimits.reportsPerRequest),
 })

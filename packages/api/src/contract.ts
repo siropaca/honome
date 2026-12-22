@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { dateTime } from './dateTime.ts'
 import {
   diagnosticReportsRequest,
   diagnosticReportsResponse,
@@ -39,7 +40,6 @@ export const appStatusResponse = z.looseObject({
   updateUrl,
 })
 
-const dateTime = z.iso.datetime({ offset: true })
 const account = z.looseObject({ id: z.uuidv4(), email })
 const sessionId = z.uuidv7()
 // A 32-byte value has 43 base64url characters. Its final character carries only four bits.
