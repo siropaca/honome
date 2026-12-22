@@ -1121,6 +1121,8 @@ async function patternScreen(
     planned.form && planned.form.posture === 'book',
   )
   if (!isAlive(pid)) throw ended()
+  // The next appearance or text size can lay out the old route again and mark it.
+  await simctl(['terminate', sim.udid, bundle])
   return screen
 }
 
