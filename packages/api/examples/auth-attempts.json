@@ -1,0 +1,31 @@
+[
+  {
+    "name": "welcome",
+    "request": {
+      "attemptId": "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
+      "secretHash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+      "intent": "welcome",
+      "consent": {
+        "bundle": "welcome-draft-1",
+        "agreedAt": "2026-12-21T08:20:00+09:00"
+      }
+    },
+    "response": {
+      "nonce": "example-nonce",
+      "expiresAt": "2026-12-21T08:35:00+09:00"
+    }
+  },
+  {
+    "name": "reauth",
+    "request": {
+      "attemptId": "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
+      "secretHash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+      "intent": "reauth",
+      "expectedAccountId": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4"
+    },
+    "response": {
+      "nonce": "example-nonce",
+      "expiresAt": "2026-12-21T08:35:00+09:00"
+    }
+  }
+]

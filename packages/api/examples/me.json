@@ -1,0 +1,18 @@
+[
+  {
+    "name": "current account",
+    "request": null,
+    "response": {
+      "account": {
+        "id": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+        "email": "someone@example.com"
+      },
+      "session": {
+        "id": "017f22e2-79b1-7000-8000-000000000001"
+      },
+      "features": {
+        "premium": true
+      }
+    }
+  }
+]

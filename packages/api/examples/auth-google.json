@@ -1,0 +1,44 @@
+[
+  {
+    "name": "created account",
+    "request": {
+      "attemptId": "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
+      "attemptSecret": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA",
+      "idToken": "example-id-token"
+    },
+    "response": {
+      "account": {
+        "id": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+        "email": "someone@example.com",
+        "createdNow": true
+      },
+      "session": {
+        "id": "017f22e2-79b1-7000-8000-000000000001",
+        "accessToken": "hnm_at_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "accessTokenExpiresAt": "2026-12-21T09:20:00+09:00",
+        "refreshToken": "hnm_rt_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA"
+      }
+    }
+  },
+  {
+    "name": "existing account",
+    "request": {
+      "attemptId": "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
+      "attemptSecret": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA",
+      "idToken": "example-id-token"
+    },
+    "response": {
+      "account": {
+        "id": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+        "email": "someone@example.com",
+        "createdNow": false
+      },
+      "session": {
+        "id": "017f22e2-79b1-7000-8000-000000000001",
+        "accessToken": "hnm_at_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "accessTokenExpiresAt": "2026-12-21T09:20:00+09:00",
+        "refreshToken": "hnm_rt_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA"
+      }
+    }
+  }
+]

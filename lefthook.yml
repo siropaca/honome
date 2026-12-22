@@ -20,10 +20,11 @@ pre-commit:
         - "apps/ios/HONOMEUITests/**.swift"
         - "apps/ios/Packages/**.swift"
       run: node apps/ios/Scripts/check-literals.ts {staged_files}
-    # 書き出しの元 (packages/copy と packages/design。書体はその依存のパッケージ) か書き出しの道具を
+    # 書き出しの元 (契約、言葉、見た目、見本と、依存の書体) か書き出しの道具を
     # 変えたのに書き出し直していない、書き出したファイルを手で直した
     gen-ios:
       glob:
+        - "packages/api/**"
         - "packages/copy/**"
         - "packages/design/**"
         - "pnpm-lock.yaml"

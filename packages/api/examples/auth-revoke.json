@@ -1,0 +1,12 @@
+[
+  {
+    "name": "tokens queued for revocation",
+    "request": {
+      "refreshTokens": [
+        "hnm_rt_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
+        "hnm_rt_EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEA"
+      ]
+    },
+    "response": null
+  }
+]

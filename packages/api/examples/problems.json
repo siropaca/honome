@@ -1,0 +1,107 @@
+[
+  {
+    "type": "urn:honome:error:invalid_request",
+    "title": "Invalid request",
+    "status": 400,
+    "code": "invalid_request"
+  },
+  {
+    "type": "urn:honome:error:access_token_invalid",
+    "title": "Invalid access token",
+    "status": 401,
+    "code": "access_token_invalid"
+  },
+  {
+    "type": "urn:honome:error:session_revoked",
+    "title": "Session revoked",
+    "status": 401,
+    "code": "session_revoked"
+  },
+  {
+    "type": "urn:honome:error:session_expired",
+    "title": "Session expired",
+    "status": 401,
+    "code": "session_expired"
+  },
+  {
+    "type": "urn:honome:error:google_token_invalid",
+    "title": "Invalid Google token",
+    "status": 401,
+    "code": "google_token_invalid"
+  },
+  {
+    "type": "urn:honome:error:email_not_verified",
+    "title": "Email not verified",
+    "status": 403,
+    "code": "email_not_verified"
+  },
+  {
+    "type": "urn:honome:error:entitlement_required",
+    "title": "Entitlement required",
+    "status": 403,
+    "code": "entitlement_required"
+  },
+  {
+    "type": "urn:honome:error:client_too_old",
+    "title": "Client too old",
+    "status": 403,
+    "code": "client_too_old",
+    "minBuild": 479,
+    "updateUrl": null
+  },
+  {
+    "type": "urn:honome:error:attempt_unknown",
+    "title": "Unknown attempt",
+    "status": 404,
+    "code": "attempt_unknown"
+  },
+  {
+    "type": "urn:honome:error:account_not_found",
+    "title": "Account not found",
+    "status": 404,
+    "code": "account_not_found"
+  },
+  {
+    "type": "urn:honome:error:other_account",
+    "title": "Other account",
+    "status": 409,
+    "code": "other_account",
+    "chosenEmail": "another@example.com"
+  },
+  {
+    "type": "urn:honome:error:request_mismatch",
+    "title": "Request mismatch",
+    "status": 409,
+    "code": "request_mismatch"
+  },
+  {
+    "type": "urn:honome:error:attempt_expired",
+    "title": "Attempt expired",
+    "status": 410,
+    "code": "attempt_expired"
+  },
+  {
+    "type": "urn:honome:error:unknown_document",
+    "title": "Unknown document",
+    "status": 422,
+    "code": "unknown_document"
+  },
+  {
+    "type": "urn:honome:error:rate_limited",
+    "title": "Rate limited",
+    "status": 429,
+    "code": "rate_limited"
+  },
+  {
+    "type": "urn:honome:error:server_error",
+    "title": "Server error",
+    "status": 500,
+    "code": "server_error"
+  },
+  {
+    "type": "urn:honome:error:unavailable",
+    "title": "Unavailable",
+    "status": 503,
+    "code": "unavailable"
+  }
+]

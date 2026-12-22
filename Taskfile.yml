@@ -48,6 +48,7 @@ tasks:
   test:
     desc: 共有のライブラリ、iOS の側の Node の道具、段の道具 (stage-flow) のテストを流す
     cmds:
+      - pnpm --filter @honome/api test
       - pnpm --filter @honome/copy test
       - pnpm --filter @honome/design test
       - pnpm --filter @honome/domain test

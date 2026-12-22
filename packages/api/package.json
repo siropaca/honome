@@ -1,0 +1,24 @@
+{
+  "name": "@honome/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./released": "./src/released.ts"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc -b",
+    "schema": "node src/print-schema.ts"
+  },
+  "devDependencies": {
+    "@types/node": "~24.19.4",
+    "typescript": "~6.0.3"
+  },
+  "dependencies": {
+    "zod": "~4.6.7"
+  }
+}

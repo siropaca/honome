@@ -1,0 +1,83 @@
+[
+  {
+    "name": "one accepted, one duplicate, one rejected",
+    "request": {
+      "reports": [
+        {
+          "reportId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "crash",
+          "deviceModel": "iPhone17,1",
+          "osVersion": "27.0",
+          "appVersion": "0.1",
+          "appBuild": 478,
+          "occurredAt": "2026-12-21T08:20:01+09:00",
+          "exceptionType": "1",
+          "exceptionCode": null,
+          "signal": 11,
+          "terminationReason": null,
+          "frames": [
+            {
+              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+              "binaryName": "HONOME",
+              "offset": "18446744073709551615",
+              "architecture": "arm64"
+            }
+          ]
+        },
+        {
+          "reportId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "kind": "crash",
+          "deviceModel": "iPhone17,1",
+          "osVersion": "27.0",
+          "appVersion": "0.1",
+          "appBuild": 478,
+          "occurredAt": "2026-12-21T08:20:01+09:00",
+          "exceptionType": "1",
+          "exceptionCode": null,
+          "signal": 11,
+          "terminationReason": null,
+          "frames": [
+            {
+              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+              "binaryName": "HONOME",
+              "offset": "0",
+              "architecture": "arm64"
+            }
+          ]
+        },
+        {
+          "reportId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "kind": "crash",
+          "deviceModel": "iPhone17,1",
+          "osVersion": "27.0",
+          "appVersion": "0.1",
+          "appBuild": 478,
+          "occurredAt": "2026-12-21T08:20:01+09:00",
+          "exceptionType": "1",
+          "exceptionCode": null,
+          "signal": 11,
+          "terminationReason": null,
+          "frames": [
+            {
+              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+              "binaryName": "HONOME",
+              "offset": "9007199254740993",
+              "architecture": "arm64"
+            }
+          ]
+        }
+      ]
+    },
+    "response": {
+      "accepted": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "duplicate": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "rejected": [
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ]
+    }
+  }
+]

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "supported build",
+    "request": null,
+    "response": {
+      "client": "ok",
+      "minBuild": 470,
+      "updateUrl": null
+    }
+  },
+  {
+    "name": "too old before the App Store release",
+    "request": null,
+    "response": {
+      "client": "too_old",
+      "minBuild": 479,
+      "updateUrl": null
+    }
+  },
+  {
+    "name": "update on the App Store",
+    "request": null,
+    "response": {
+      "client": "too_old",
+      "minBuild": 479,
+      "updateUrl": "https://apps.apple.com/"
+    }
+  }
+]
