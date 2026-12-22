@@ -123,6 +123,7 @@ struct AccountToast: View {
     HStack(alignment: .top, spacing: 0) {
       Text(notice.message)
         .textStyle(token)
+        .evenLeading(token)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, inset)
@@ -170,6 +171,7 @@ struct AccountAction: View {
         .tracking(size * 0.005)
         .lineHeight(.exact(points: token.lineHeight * scale))
         .multilineTextAlignment(.center)
+        .evenLeading(token.font, size: size, lineHeight: token.lineHeight * scale)
         .padding(.vertical, Tokens.Space.space3)
         .padding(.horizontal, Tokens.Space.space6)
         .frame(maxWidth: .infinity, minHeight: Self.minimumHeight)

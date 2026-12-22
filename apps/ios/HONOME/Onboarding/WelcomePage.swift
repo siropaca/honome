@@ -156,7 +156,7 @@ struct WelcomePage: View {
                 wordmarkTop: wordmarkFrame.minY - media.minY,
                 titleBottom: titleFrame.maxY - media.minY,
                 recordTop: recordFrame.minY - media.minY,
-                recordBottom: recordFrame.maxY - media.minY,
+                recordBottom: recordFrame.maxY - recordOverhang(short: short) - media.minY,
                 buttonsTop: sampleButtonTop - media.minY,
                 fold: uprightFold
                   ? (center - AccountSpread.hingeWidth / 2)...(center + AccountSpread.hingeWidth / 2)
@@ -411,9 +411,8 @@ struct WelcomePage: View {
   ) -> some View {
     GeometryReader { geometry in
       let page = geometry.frame(in: .global)
-      let lineBox = short ? 26 : Tokens.Typography.title.lineHeight
-      let letters = short ? 19 : Tokens.Typography.title.size
-      let gap = (book || !short ? Tokens.Space.space8 : 26) - (lineBox - letters) / 2
+      // The gap is measured to the record's letters, whose line box reaches under it.
+      let gap = (book || !short ? Tokens.Space.space8 : 26) - recordOverhang(short: short)
       let bottom = book ? gap : max(0, page.maxY - sampleButtonTop + gap)
       let screen = accountWindow?.window?.bounds ?? page
       WelcomeFrameLayer(clock: clock) { frame in
@@ -441,9 +440,10 @@ struct WelcomePage: View {
             .tracking(size * 0.14)
             .textStyle(type, placeCap: 1, leading: leading / size)
             .multilineTextAlignment(.center)
+            .evenLeading(type.font, size: size, lineHeight: leading)
             .opacity(frame.invite * frame.inviteA)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .offset(x: size * 0.3, y: top - page.minY - (leading - size) / 2)
+            .offset(x: size * 0.3, y: top - page.minY)
         }
       }
     }
@@ -452,6 +452,11 @@ struct WelcomePage: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(.welcomeSampleSpoken))
     .accessibilityAddTraits(.isImage)
+  }
+
+  /// How far the box of the record's name reaches past the height counted for its letters.
+  private func recordOverhang(short: Bool) -> CGFloat {
+    short ? 26 - 19 : Tokens.Typography.title.lineHeight - Tokens.Typography.title.size
   }
 
   private func invitationTop(
@@ -500,16 +505,19 @@ struct WelcomePage: View {
         }
       }
       .textStyle(meta, placeCap: large ? 2 : 1)
+      .evenLeading(meta, placeCap: large ? 2 : 1)
       .foregroundStyle(large ? Color.inkSecondary : Color.ink.opacity(0.87))
       if short {
         Text(item.name)
           .font(FontRole.mincho.font(size: 19))
           .tracking(0.9)
           .lineHeight(.exact(points: 26))
+          .evenLeading(.mincho, size: 19, lineHeight: 26)
       } else {
         Text(item.name)
           .tracking(large ? 0 : 0.9)
           .textStyle(Tokens.Typography.title, placeCap: large ? 2 : 1)
+          .evenLeading(Tokens.Typography.title, placeCap: large ? 2 : 1)
       }
     }
   }
