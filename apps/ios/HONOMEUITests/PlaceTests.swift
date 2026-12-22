@@ -21,16 +21,21 @@ final class PlaceTests: XCTestCase {
     XCTAssertTrue(app.tabButton(chosen).isSelected, "\(chosen) is not chosen after a tap")
     let process = app.descendants(matching: .any)["tests.pid"].firstMatch
     XCTAssertTrue(process.waitForExistence(timeout: 5))
-    let pid = process.label
+    let pid = try XCTUnwrap(pid_t(process.label).flatMap { $0 > 1 ? $0 : nil })
     // The system writes the scene's storage when the app goes to the background. Another app is
     // brought to the front rather than the home button pressed: on the iPhone Duo simulator the
     // button goes to the inner screen, and the app on the closed outer screen stays in front.
     XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-    XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "the app did not exit in the background")
+    XCTAssertTrue(
+      waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended },
+      "the app did not go to the background")
+    RunLoop.current.run(until: .now.addingTimeInterval(2))
+    // End only the background process. XCTest's terminate() asks SpringBoard to end the app
+    // and can discard the scene with it, as if the user had closed it from the app switcher.
+    XCTAssertEqual(kill(pid, SIGKILL), 0)
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
     // Bring the existing scene back as tapping the app icon would, retaining the test arguments.
     app.activate()
-    XCTAssertTrue(process.waitForExistence(timeout: 5))
-    XCTAssertNotEqual(process.label, pid)
     // The tab bar can be drawn before SwiftUI delivers the restored scene storage.
     XCTAssertTrue(
       waitFor(timeout: 10) {

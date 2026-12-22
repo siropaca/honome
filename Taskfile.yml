@@ -107,9 +107,15 @@ tasks:
     env:
       HONOME_SIMULATOR: "{{.SIM}}"
     cmds:
+      # Start the restoration test before the other scenarios launch the same scene with fixtures.
       - >-
         xcodebuild test -project HONOME.xcodeproj -scheme "HONOME Dev"
-        -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
+        -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}"
+        -only-testing:HONOMEUITests/PlaceTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
+      - >-
+        xcodebuild test -project HONOME.xcodeproj -scheme "HONOME Dev"
+        -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}"
+        -skip-testing:HONOMEUITests/PlaceTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
       - >-
         xcodebuild test -project HONOME.xcodeproj -scheme HONOME
         -destination "platform=iOS Simulator,name=${HONOME_SIMULATOR}"

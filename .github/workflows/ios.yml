@@ -140,6 +140,17 @@ jobs:
       # the simulators of the runner have failed on their own (a launch that never came), and the
       # results bundle keeps both tries. Both run once the UI tests are built, whatever came of
       # the steps between.
+      - name: The place coming back in the development build on the iPhone and the iPhone Duo
+        if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
+        working-directory: apps/ios
+        run: >-
+          xcodebuild test-without-building -project HONOME.xcodeproj -scheme "HONOME Dev"
+          -destination "$IPHONE" -destination "$DUO"
+          -maximum-concurrent-test-simulator-destinations 1
+          -only-testing:HONOMEUITests/PlaceTests
+          -retry-tests-on-failure -test-iterations 2
+          -resultBundlePath "$RUNNER_TEMP/ui-tests-dev-place.xcresult"
+          CODE_SIGNING_ALLOWED=NO
       - name: UI tests of the development build on the iPhone and the iPhone Duo
         if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
         working-directory: apps/ios
@@ -147,6 +158,7 @@ jobs:
           xcodebuild test-without-building -project HONOME.xcodeproj -scheme "HONOME Dev"
           -destination "$IPHONE" -destination "$DUO"
           -maximum-concurrent-test-simulator-destinations 1
+          -skip-testing:HONOMEUITests/PlaceTests
           -retry-tests-on-failure -test-iterations 2
           -resultBundlePath "$RUNNER_TEMP/ui-tests-dev.xcresult"
           CODE_SIGNING_ALLOWED=NO
@@ -169,6 +181,7 @@ jobs:
           name: ui-tests
           path: |
             ${{ runner.temp }}/ui-tests-dev.xcresult
+            ${{ runner.temp }}/ui-tests-dev-place.xcresult
             ${{ runner.temp }}/ui-tests-daily.xcresult
           if-no-files-found: ignore
           retention-days: 14

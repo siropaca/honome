@@ -32,13 +32,6 @@ struct HONOMEApp: App {
         .task { await model.observe() }
         .task(id: scenePhase) {
           if scenePhase == .active { await model.activate() }
-          #if targetEnvironment(simulator)
-            if scenePhase == .background, UITestAccount.exitsInBackground {
-              // Let UIKit archive the scene, then end the process without marking it as a crash.
-              try? await Task.sleep(for: .seconds(2))
-              if !Task.isCancelled { exit(EXIT_SUCCESS) }
-            }
-          #endif
         }
     }
   }
