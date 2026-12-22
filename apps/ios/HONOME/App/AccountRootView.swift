@@ -39,6 +39,20 @@ struct AccountRootView: View {
         if UITestAccount.active { UITestNetworkIndicator() }
       #endif
     }
+    .overlay(alignment: .bottomTrailing) {
+      #if targetEnvironment(simulator)
+        if UITestAccount.active
+          && ProcessInfo.processInfo.arguments.contains("-uiTestBackgroundExit")
+        {
+          Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "\(getpid())"))
+            .accessibilityIdentifier("tests.pid")
+            .allowsHitTesting(false)
+        }
+      #endif
+    }
   }
 
   @ViewBuilder

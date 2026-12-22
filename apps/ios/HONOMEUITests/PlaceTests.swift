@@ -9,7 +9,7 @@ final class PlaceTests: XCTestCase {
   func testChosenTabComesBack() throws {
     // Without -route: the window takes back its place and writes it.
     let app = XCUIApplication()
-    app.launchArguments = ["-uiTestState", "signedIn"]
+    app.launchArguments = ["-uiTestState", "signedIn", "-uiTestBackgroundExit"]
     app.launch()
     let names = HONOMEApp.tabNames
     XCTAssertTrue(app.tabButton(names[0]).waitForExistence(timeout: 10))
@@ -19,6 +19,9 @@ final class PlaceTests: XCTestCase {
     let chosen = try XCTUnwrap(names.dropFirst().first { $0 != shown })
     app.tabButton(chosen).tap()
     XCTAssertTrue(app.tabButton(chosen).isSelected, "\(chosen) is not chosen after a tap")
+    let process = app.descendants(matching: .any)["tests.pid"].firstMatch
+    XCTAssertTrue(process.waitForExistence(timeout: 5))
+    let pid = try XCTUnwrap(pid_t(process.label).flatMap { $0 > 1 ? $0 : nil })
     // The system writes the scene's storage when the app goes to the background. Another app is
     // brought to the front rather than the home button pressed: on the iPhone Duo simulator the
     // button goes to the inner screen, and the app on the closed outer screen stays in front.
@@ -27,7 +30,10 @@ final class PlaceTests: XCTestCase {
       waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended },
       "the app did not go to the background")
     RunLoop.current.run(until: .now.addingTimeInterval(2))
-    app.terminate()
+    // End only the background process. XCTest's terminate() asks SpringBoard to end the app
+    // and can discard the scene with it, as if the user had closed it from the app switcher.
+    XCTAssertEqual(kill(pid, SIGKILL), 0)
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
     app.launch()
     XCTAssertTrue(app.tabButton(chosen).waitForExistence(timeout: 10))
     XCTAssertTrue(
