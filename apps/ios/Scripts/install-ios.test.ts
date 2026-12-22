@@ -16,9 +16,12 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import {
+  accountSettingsOf,
   type BuildRecord,
   buildsFolder,
+  hasUITestingSetting,
   installCheckouts,
+  isUITesting,
   keepArchive,
   keptFolder,
   keptProblem,
@@ -766,3 +769,46 @@ for (const [label, overrides] of excludedProfiles) {
     assert.ok(builds[0]?.includes(`id=${firstUdid}`))
   })
 }
+
+test('an archive is reused only with matching account configuration', () => {
+  const settings = accountSettingsOf(
+    [
+      'HONOME_API_BASE_URL = https:/$()/api.example.com',
+      'HONOME_GOOGLE_CLIENT_ID = example.apps.googleusercontent.com',
+      'HONOME_GOOGLE_REDIRECT_SCHEME = com.googleusercontent.apps.example',
+      'HONOME_DISTRIBUTION = direct',
+    ].join('\n'),
+  )
+  const kept = { ...record, accountSettings: settings }
+  const now = new Date('2026-12-22T00:00:00Z')
+  assert.equal(
+    whyNotReuse(kept, { ...wanted, accountSettings: settings }, now),
+    undefined,
+  )
+  for (const field of [
+    'apiBaseURL',
+    'googleClientId',
+    'googleRedirectScheme',
+    'distribution',
+  ] as const) {
+    assert.match(
+      whyNotReuse(
+        kept,
+        { ...wanted, accountSettings: { ...settings, [field]: 'changed' } },
+        now,
+      ) ?? '',
+      /account build settings/,
+    )
+  }
+})
+
+test('recognizes UI testing flags including SDK conditions', () => {
+  assert.equal(
+    hasUITestingSetting('HONOME_UI_TESTING[sdk=iphonesimulator*] = YES'),
+    true,
+  )
+  assert.equal(hasUITestingSetting('HONOME_UI_TESTING = 1 // test'), true)
+  assert.equal(hasUITestingSetting('HONOME_UI_TESTING = NO'), false)
+  assert.equal(hasUITestingSetting('// HONOME_UI_TESTING = YES'), false)
+  assert.equal(isUITesting(undefined), false)
+})

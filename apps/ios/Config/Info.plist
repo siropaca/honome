@@ -6,6 +6,16 @@
 	<string>$(HONOME_SPOKEN_NAME)</string>
 	<key>HONOMECommit</key>
 	<string>$(HONOME_COMMIT)</string>
+	<key>HONOMEAPIBaseURL</key>
+	<string>$(HONOME_API_BASE_URL)</string>
+	<key>HONOMEGoogleClientID</key>
+	<string>$(HONOME_GOOGLE_CLIENT_ID)</string>
+	<key>HONOMEGoogleRedirectScheme</key>
+	<string>$(HONOME_GOOGLE_REDIRECT_SCHEME)</string>
+	<key>HONOMEDistribution</key>
+	<string>$(HONOME_DISTRIBUTION)</string>
+	<key>HONOMEUITesting</key>
+	<string>$(HONOME_UI_TESTING)</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

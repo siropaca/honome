@@ -106,6 +106,43 @@ export interface Signing {
   readonly bundleIdPrefix?: string
 }
 
+/** Account configuration that can change even when the archived commit is the same. */
+export interface AccountBuildSettings {
+  readonly apiBaseURL: string
+  readonly googleClientId: string
+  readonly googleRedirectScheme: string
+  readonly distribution: string
+}
+
+/** Reads the account settings supported in Local.xcconfig. */
+export function accountSettingsOf(
+  text: string | undefined,
+): AccountBuildSettings {
+  const settings = xcconfigSettings(text ?? '')
+  return {
+    apiBaseURL: settings.get('HONOME_API_BASE_URL') ?? '',
+    googleClientId: settings.get('HONOME_GOOGLE_CLIENT_ID') ?? '',
+    googleRedirectScheme: settings.get('HONOME_GOOGLE_REDIRECT_SCHEME') ?? '',
+    distribution: settings.get('HONOME_DISTRIBUTION') || 'direct',
+  }
+}
+
+/** Treats every nonempty value other than an explicit false as a testing build. */
+export function isUITesting(value: string | undefined): boolean {
+  const normalized = value?.trim().toUpperCase() ?? ''
+  return !['', 'NO', 'FALSE', '0'].includes(normalized)
+}
+
+/** Finds an enabled UI testing setting, including an SDK-specific assignment. */
+export function hasUITestingSetting(text: string | undefined): boolean {
+  return (text ?? '').split('\n').some((line) => {
+    const match = /^\s*HONOME_UI_TESTING(?:\[[^\]]+\])*\s*=(.*)$/.exec(
+      line.replace(/\/\/.*$/, ''),
+    )
+    return isUITesting(match?.[1])
+  })
+}
+
 /** What is written beside each kept build, to match it with its crash reports. */
 export interface BuildRecord {
   readonly number: string
@@ -124,6 +161,7 @@ export interface BuildRecord {
   readonly signedUntil?: string
   /** The settings of Local.xcconfig it was made with. Kept on this Mac only, never in git. */
   readonly signing?: Signing
+  readonly accountSettings?: AccountBuildSettings
 }
 
 /** A build that is asked for. */
@@ -133,6 +171,7 @@ export interface Wanted {
   readonly kind: Kind
   readonly platform: Platform
   readonly signing: Signing
+  readonly accountSettings?: AccountBuildSettings
 }
 
 /**
@@ -301,6 +340,15 @@ export function whyNotReuse(
     record.signing?.bundleIdPrefix !== wanted.signing.bundleIdPrefix
   )
     return 'Local.xcconfig has changed since it was made'
+  const settings = wanted.accountSettings
+  if (
+    settings &&
+    (record.accountSettings === undefined ||
+      (Object.keys(settings) as (keyof AccountBuildSettings)[]).some(
+        (key) => settings[key] !== record.accountSettings?.[key],
+      ))
+  )
+    return 'the account build settings have changed since it was made'
   if (wanted.platform === 'iphoneos') {
     const until = Date.parse(record.signedUntil ?? '')
     if (Number.isNaN(until)) return 'when its signing ends is not known'
@@ -625,6 +673,18 @@ async function profileValue(
   ).trim()
 }
 
+/** Rejects a built app flagged for UI testing, including flags from included xcconfigs. */
+async function rejectTestingApp(app: string): Promise<void> {
+  const value = await infoValue(app, 'HONOMEUITesting').catch(
+    (error: unknown) => {
+      if (error instanceof CommandFailed) return undefined
+      throw error
+    },
+  )
+  if (isUITesting(value))
+    throw new Error('Cannot install a build with HONOME_UI_TESTING enabled')
+}
+
 /**
  * Checks the requested UDIDs against one provisioning profile.
  * @param profile - The decoded property list.
@@ -758,6 +818,7 @@ async function makeBuild(
           ...options,
           `CURRENT_PROJECT_VERSION=${wanted.number}`,
           `HONOME_COMMIT=${wanted.commit}`,
+          'HONOME_DISTRIBUTION=direct',
         ],
         {
           cwd: join(checkout, 'apps/ios'),
@@ -827,6 +888,7 @@ async function makeBuild(
       (await infoValue(app, 'HONOMECommit')) !== wanted.commit
     )
       throw new Error('the build does not carry its number and commit')
+    await rejectTestingApp(app)
     const uuids = await binaryUuids(
       join(app, await infoValue(app, 'CFBundleExecutable')),
     )
@@ -846,6 +908,9 @@ async function makeBuild(
       uuids,
       ...(signedUntil ? { signedUntil } : {}),
       signing: wanted.signing,
+      ...(wanted.accountSettings
+        ? { accountSettings: wanted.accountSettings }
+        : {}),
     }
     return keepArchive(archive, folder, record)
   } finally {
@@ -952,6 +1017,16 @@ async function main(args: readonly string[]): Promise<number> {
 
   const localConfig = await findLocalConfig()
   const localText = localConfig ? readFileSync(localConfig, 'utf8') : undefined
+  const overridePath = process.env.XCODE_XCCONFIG_FILE
+  const overrideText = overridePath
+    ? readFileSync(overridePath, 'utf8')
+    : undefined
+  if (
+    hasUITestingSetting(localText) ||
+    hasUITestingSetting(overrideText) ||
+    isUITesting(process.env.HONOME_UI_TESTING)
+  )
+    throw new Error('Cannot install a build with HONOME_UI_TESTING enabled')
   if (onDevice) {
     const problem = localText
       ? signingProblem(localText)
@@ -969,6 +1044,9 @@ async function main(args: readonly string[]): Promise<number> {
     kind: request.kind,
     platform: request.platform,
     signing: signingOf(localText),
+    accountSettings: accountSettingsOf(
+      [localText, overrideText].filter(Boolean).join('\n'),
+    ),
   }
   const problem = keptProblem(keptRecords(), wanted)
   if (problem) throw new Error(problem)
@@ -990,7 +1068,8 @@ async function main(args: readonly string[]): Promise<number> {
   if (kept && !why) {
     const app = appOf(kept)
     if (!existsSync(app)) why = 'its archive is missing'
-    else if (onDevice) {
+    else await rejectTestingApp(app)
+    if (!why && onDevice) {
       try {
         const profile = await readProfile(join(app, 'embedded.mobileprovision'))
         const missing = await missingProfileDevices(profile, udids)

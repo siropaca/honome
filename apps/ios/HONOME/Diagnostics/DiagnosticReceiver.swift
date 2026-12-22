@@ -13,13 +13,13 @@ final class DiagnosticReceiver {
 
   /// Starts taking the reports.
   /// - Parameter store: Where to write them.
-  init(store: DiagnosticStore) {
+  init(store: DiagnosticStore, onSaved: @escaping @Sendable () async -> Void = {}) {
     let manager = MetricManager()
     self.manager = manager
     // A child of the launch, at its priority: a report delivered at launch is written then, not
     // left to a background task that may not run before the build ends again.
     listening = Task {
-      await Self.receive(from: manager, into: store)
+      await Self.receive(from: manager, into: store, onSaved: onSaved)
     }
   }
 
@@ -33,10 +33,11 @@ final class DiagnosticReceiver {
   ///   - store: Where to write them.
   @concurrent
   nonisolated private static func receive(
-    from manager: MetricManager, into store: DiagnosticStore
+    from manager: MetricManager, into store: DiagnosticStore,
+    onSaved: @Sendable () async -> Void
   ) async {
     for await report in manager.diagnosticReports {
-      write(report, to: store)
+      if write(report, to: store) { await onSaved() }
     }
   }
 
@@ -44,7 +45,9 @@ final class DiagnosticReceiver {
   /// - Parameters:
   ///   - report: The report.
   ///   - store: Where to write it.
-  nonisolated private static func write(_ report: DiagnosticReport, to store: DiagnosticStore) {
+  nonisolated private static func write(_ report: DiagnosticReport, to store: DiagnosticStore)
+    -> Bool
+  {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     encoder.dateEncodingStrategy = .iso8601
@@ -52,8 +55,10 @@ final class DiagnosticReceiver {
       try store.save(
         encoder.encode(report), kind: kind(of: report.result),
         occurredAt: report.timeRange.start)
+      return true
     } catch {
       Logger.diagnostics.error("could not write a report: \(error)")
+      return false
     }
   }
 

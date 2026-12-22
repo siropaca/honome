@@ -9,3 +9,11 @@ DEVELOPMENT_TEAM = ABCDE12345
 //   the free Personal Team: dev.honome.personal
 //   a paid individual team: dev.honome.individual
 HONOME_BUNDLE_ID_PREFIX = dev.honome.personal
+
+// Account endpoints and OAuth identifiers. Use the values for the selected destination.
+// Xcode reads // as a comment. Use $() between the slashes of an HTTPS URL.
+// HONOME_API_BASE_URL = https:/$()/api.example.com
+// HONOME_GOOGLE_CLIENT_ID = sample.apps.googleusercontent.com
+// HONOME_GOOGLE_REDIRECT_SCHEME = com.googleusercontent.apps.sample
+// HONOME_DISTRIBUTION = direct
+// HONOME_UI_TESTING = NO
