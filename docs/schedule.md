@@ -11,8 +11,8 @@
 
 ## いま
 
-- 段 1 (ログインとアカウント) は、デザインまで OK が出た (範囲は 2026-12-18、デザインは 2026-12-21)。次は技術の工程。設定のアカウントの画面 (ログイン中のアカウントとログアウト) は、段 20 を待たずに段 1 で先に作る (作り手の判断、2026-12-18) ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU))。段 0 (骨組み) は、2026-12-18 に実機の OK が出て閉じた ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、記録は [`records/stages/0/`](records/stages/0/index.html))。段 0 の技術の続く決めごとは [`tech/ios.md`](tech/ios.md)
-- 仕様書 (`stages/1/spec.md`) は、デザインの OK で固めた。技術の工程で、エンジニアに渡す
+- 段 1 (ログインとアカウント) は、技術まで OK が出た (範囲は 2026-12-18、デザインは 2026-12-21、技術は 2026-12-22)。いまは実装の工程。設定のアカウントの画面 (ログイン中のアカウントとログアウト) は、段 20 を待たずに段 1 で先に作る (作り手の判断、2026-12-18) ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU))。段 0 (骨組み) は、2026-12-18 に実機の OK が出て閉じた ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、記録は [`records/stages/0/`](records/stages/0/index.html))。段 0 の技術の続く決めごとは [`tech/ios.md`](tech/ios.md)
+- 仕様書 (`stages/1/spec.md`) はデザインの OK で、技術仕様 (`stages/1/tech.md`) は技術の OK で固めた。実装は、共有のライブラリ、サーバー、iOS の順に、Codex のエンジニアに頼む
 - 段 0 で始めた裏の試しは続ける (段 0 の節の「技術 (段 0 で始める試し)」。答えを出す期限は、それぞれ使う段のデザインの OK まで)
 - 次の段の実機の工程で、あわせて確かめる: 色付きとクリアのアイコンの見え方、無料の枠でもケーブルなしで入れられるか ([`tech/ios.md`](tech/ios.md) の「パターンを id で開く方法」「作り手の iPhone に入れる道」)
 
