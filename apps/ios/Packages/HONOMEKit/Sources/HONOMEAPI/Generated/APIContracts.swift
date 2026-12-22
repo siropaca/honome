@@ -390,7 +390,7 @@ public struct MeResponse: Codable, Equatable, Sendable {
   }
 }
 
-public struct DiagnosticsReportsRequestReportsItemFramesItem: Codable, Equatable, Sendable {
+public struct DiagnosticsReportsRequestReportsItemThreadsItemFramesItem: Codable, Equatable, Sendable {
   public let `binaryUUID`: UUID
   public let `binaryName`: String
   public let `offset`: String
@@ -409,6 +409,19 @@ public struct DiagnosticsReportsRequestReportsItemFramesItem: Codable, Equatable
   }
 }
 
+public struct DiagnosticsReportsRequestReportsItemThreadsItem: Codable, Equatable, Sendable {
+  public let `attributed`: Bool
+  public let `frames`: [DiagnosticsReportsRequestReportsItemThreadsItemFramesItem]
+
+  public init(
+    `attributed`: Bool,
+    `frames`: [DiagnosticsReportsRequestReportsItemThreadsItemFramesItem]
+  ) {
+    self.attributed = attributed
+    self.frames = frames
+  }
+}
+
 public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable {
   public let `reportId`: String
   public let `kind`: String
@@ -421,7 +434,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
   public let `exceptionCode`: String?
   public let `signal`: Int?
   public let `terminationReason`: String?
-  public let `frames`: [DiagnosticsReportsRequestReportsItemFramesItem]
+  public let `threads`: [DiagnosticsReportsRequestReportsItemThreadsItem]
 
   public init(
     `reportId`: String,
@@ -434,7 +447,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
     `exceptionCode`: String?,
     `signal`: Int?,
     `terminationReason`: String?,
-    `frames`: [DiagnosticsReportsRequestReportsItemFramesItem]
+    `threads`: [DiagnosticsReportsRequestReportsItemThreadsItem]
   ) {
     self.reportId = reportId
     self.kind = "crash"
@@ -447,7 +460,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
     self.exceptionCode = exceptionCode
     self.signal = signal
     self.terminationReason = terminationReason
-    self.frames = frames
+    self.threads = threads
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -462,7 +475,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
     case `exceptionCode`
     case `signal`
     case `terminationReason`
-    case `frames`
+    case `threads`
   }
 
   public init(from decoder: any Decoder) throws {
@@ -497,7 +510,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
     } else {
       terminationReason = try container.decode(String.self, forKey: .terminationReason)
     }
-    frames = try container.decode([DiagnosticsReportsRequestReportsItemFramesItem].self, forKey: .frames)
+    threads = try container.decode([DiagnosticsReportsRequestReportsItemThreadsItem].self, forKey: .threads)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -513,7 +526,7 @@ public struct DiagnosticsReportsRequestReportsItem: Codable, Equatable, Sendable
     try container.encode(exceptionCode, forKey: .exceptionCode)
     try container.encode(signal, forKey: .signal)
     try container.encode(terminationReason, forKey: .terminationReason)
-    try container.encode(frames, forKey: .frames)
+    try container.encode(threads, forKey: .threads)
   }
 }
 

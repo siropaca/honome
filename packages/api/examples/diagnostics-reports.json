@@ -15,12 +15,28 @@
           "exceptionCode": null,
           "signal": 11,
           "terminationReason": null,
-          "frames": [
+          "threads": [
             {
-              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
-              "binaryName": "HONOME",
-              "offset": "18446744073709551615",
-              "architecture": "arm64"
+              "attributed": false,
+              "frames": [
+                {
+                  "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+                  "binaryName": "HONOME",
+                  "offset": "21",
+                  "architecture": "arm64"
+                }
+              ]
+            },
+            {
+              "attributed": true,
+              "frames": [
+                {
+                  "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+                  "binaryName": "HONOME",
+                  "offset": "18446744073709551615",
+                  "architecture": "arm64"
+                }
+              ]
             }
           ]
         },
@@ -36,12 +52,17 @@
           "exceptionCode": null,
           "signal": 11,
           "terminationReason": null,
-          "frames": [
+          "threads": [
             {
-              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
-              "binaryName": "HONOME",
-              "offset": "0",
-              "architecture": "arm64"
+              "attributed": true,
+              "frames": [
+                {
+                  "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+                  "binaryName": "HONOME",
+                  "offset": "0",
+                  "architecture": "arm64"
+                }
+              ]
             }
           ]
         },
@@ -57,12 +78,17 @@
           "exceptionCode": null,
           "signal": 11,
           "terminationReason": null,
-          "frames": [
+          "threads": [
             {
-              "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
-              "binaryName": "HONOME",
-              "offset": "9007199254740993",
-              "architecture": "arm64"
+              "attributed": true,
+              "frames": [
+                {
+                  "binaryUUID": "9bc7a99e-8bdc-49ad-a4d6-777eb2a904a4",
+                  "binaryName": "HONOME",
+                  "offset": "9007199254740993",
+                  "architecture": "arm64"
+                }
+              ]
             }
           ]
         }

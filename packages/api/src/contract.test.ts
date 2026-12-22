@@ -159,7 +159,12 @@ test('diagnostics enforce the field allowlist and ten-report limit', () => {
   assert.equal(
     diagnosticReport.safeParse({
       ...report,
-      frames: [{ ...report.frames[0], address: '123' }],
+      threads: [
+        {
+          ...report.threads[0],
+          frames: [{ ...report.threads[0].frames[0], address: '123' }],
+        },
+      ],
     }).success,
     false,
   )
@@ -170,22 +175,48 @@ test('diagnostics enforce the field allowlist and ten-report limit', () => {
   )
 })
 
+test('diagnostics preserve which thread was attributed', () => {
+  const [example] = readExamples(examplesDirectory, 'diagnostics-reports')
+  const [report] = diagnosticReportsRequest.parse(example.request).reports
+  const { threads, ...fields } = report
+  assert.deepEqual(
+    threads.map((thread) => thread.attributed),
+    [false, true],
+  )
+  const { frames } = threads[1]
+  assert.equal(diagnosticReport.safeParse({ ...fields, frames }).success, false)
+  assert.equal(
+    diagnosticReport.safeParse({ ...fields, threads: [{ frames }] }).success,
+    false,
+  )
+  assert.equal(
+    diagnosticReport.safeParse({
+      ...fields,
+      threads: [{ ...threads[1], threadId: 1 }],
+    }).success,
+    false,
+  )
+})
+
 test('diagnostic offsets preserve all 64 bits as decimal text', () => {
   const [example] = readExamples(examplesDirectory, 'diagnostics-reports')
   const [report] = diagnosticReportsRequest.parse(example.request).reports
-  const [frame] = report.frames
+  const [thread] = report.threads.filter((thread) => thread.attributed)
+  const [frame] = thread.frames
   assert.equal(frame.offset, '18446744073709551615')
   assert.equal(
     diagnosticReport.safeParse({
       ...report,
-      frames: [{ ...frame, offset: '18446744073709551616' }],
+      threads: [
+        { ...thread, frames: [{ ...frame, offset: '18446744073709551616' }] },
+      ],
     }).success,
     false,
   )
   assert.equal(
     diagnosticReport.safeParse({
       ...report,
-      frames: [{ ...frame, offset: 100 }],
+      threads: [{ ...thread, frames: [{ ...frame, offset: 100 }] }],
     }).success,
     false,
   )

@@ -20,6 +20,16 @@ public struct CrashSample: Sendable {
     }
   }
 
+  public struct Thread: Sendable {
+    public let attributed: Bool
+    public let frames: [Frame]
+
+    public init(attributed: Bool, frames: [Frame]) {
+      self.attributed = attributed
+      self.frames = frames
+    }
+  }
+
   public let occurrence: DiagnosticOccurrence
   public let deviceModel: String
   public let osVersion: String
@@ -29,13 +39,12 @@ public struct CrashSample: Sendable {
   public let exceptionCode: UInt64?
   public let signal: Int?
   public let terminationReason: String?
-  public let frames: [Frame]
-  public let crashedThreadFrames: [Frame]
+  public let threads: [Thread]
 
   public init(
     occurrence: DiagnosticOccurrence, deviceModel: String, osVersion: String, appVersion: String,
     appBuild: Int, exceptionType: UInt64?, exceptionCode: UInt64?, signal: Int?,
-    terminationReason: String?, frames: [Frame], crashedThreadFrames: [Frame]
+    terminationReason: String?, threads: [Thread]
   ) {
     self.occurrence = occurrence
     self.deviceModel = deviceModel
@@ -46,8 +55,7 @@ public struct CrashSample: Sendable {
     self.exceptionCode = exceptionCode
     self.signal = signal
     self.terminationReason = terminationReason
-    self.frames = frames
-    self.crashedThreadFrames = crashedThreadFrames
+    self.threads = threads
   }
 
   typealias Wire = DiagnosticsReportsRequestReportsItem
@@ -60,10 +68,14 @@ public struct CrashSample: Sendable {
         exceptionType: exceptionType.map(String.init),
         exceptionCode: exceptionCode.map(String.init),
         signal: signal, terminationReason: terminationReason,
-        frames: (crashedThreadOnly ? crashedThreadFrames : frames).map {
+        threads: threads.filter { !crashedThreadOnly || $0.attributed }.map { thread in
           .init(
-            binaryUUID: $0.binaryUUID, binaryName: $0.binaryName, offset: String($0.offset),
-            architecture: $0.architecture)
+            attributed: thread.attributed,
+            frames: thread.frames.map {
+              .init(
+                binaryUUID: $0.binaryUUID, binaryName: $0.binaryName, offset: String($0.offset),
+                architecture: $0.architecture)
+            })
         })
     }
     let data = try APICodec.encoder().encode(report(id: ""))
@@ -125,7 +137,9 @@ extension SessionManager {
         else { continue }
         var body = try crash.wire(crashedThreadOnly: false)
         if try !CrashBatch.fits([body]) {
-          guard !crash.crashedThreadFrames.isEmpty else { continue }
+          guard crash.threads.contains(where: { $0.attributed && !$0.frames.isEmpty }) else {
+            continue
+          }
           body = try crash.wire(crashedThreadOnly: true)
           guard try CrashBatch.fits([body]) else { continue }
         }

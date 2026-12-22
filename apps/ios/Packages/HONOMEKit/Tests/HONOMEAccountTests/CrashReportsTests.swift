@@ -15,8 +15,11 @@ private func sampleCrash(
   return CrashSample(
     occurrence: .init(occurredAt: at, startedAt: at, endedAt: at), deviceModel: "iPhone17,1",
     osVersion: "27.3", appVersion: "0.1", appBuild: 478, exceptionType: 1, exceptionCode: .max,
-    signal: 5, terminationReason: nil, frames: Array(repeating: frame, count: frameCount),
-    crashedThreadFrames: [frame])
+    signal: 5, terminationReason: nil,
+    threads: [
+      .init(attributed: false, frames: Array(repeating: frame, count: frameCount)),
+      .init(attributed: true, frames: [frame]),
+    ])
 }
 
 private struct SampleReader: CrashReportReader {
@@ -39,11 +42,11 @@ struct CrashReportsTests {
     #expect(
       Set(json.keys) == [
         "reportId", "kind", "deviceModel", "osVersion", "appVersion", "appBuild", "occurredAt",
-        "exceptionType", "exceptionCode", "signal", "terminationReason", "frames",
+        "exceptionType", "exceptionCode", "signal", "terminationReason", "threads",
       ])
     #expect(report.exceptionCode == "18446744073709551615")
-    #expect(report.frames.first?.offset == report.exceptionCode)
-    #expect(report.frames.first?.binaryName == "HONOME")
+    #expect(report.threads.first?.frames.first?.offset == report.exceptionCode)
+    #expect(report.threads.first?.frames.first?.binaryName == "HONOME")
     #expect(report.reportId.count == 64)
     #expect(try sampleCrash().wire(crashedThreadOnly: false).reportId == report.reportId)
   }
@@ -51,7 +54,11 @@ struct CrashReportsTests {
   @Test func onlyCrashThreadMayFitAndBatchesHaveBothLimits() throws {
     let large = sampleCrash(frameCount: 5_000)
     #expect(try !CrashBatch.fits([large.wire(crashedThreadOnly: false)]))
-    #expect(try CrashBatch.fits([large.wire(crashedThreadOnly: true)]))
+    let reduced = try large.wire(crashedThreadOnly: true)
+    #expect(try CrashBatch.fits([reduced]))
+    #expect(reduced.threads.map(\.attributed) == [true])
+    #expect(reduced.threads.first?.frames.count == 1)
+    #expect(reduced.reportId != (try large.wire(crashedThreadOnly: false)).reportId)
     let medium = sampleCrash(frameCount: 2_000)
     #expect(try CrashBatch.fits([medium.wire(crashedThreadOnly: false)]))
     #expect(
@@ -96,7 +103,7 @@ struct CrashReportsTests {
     let batches = Mutex<[[String]]>([])
     var api = StubAPI()
     api.onDiagnostics = { request, _ in
-      let names = request.reports.compactMap { $0.frames.first?.binaryName }
+      let names = request.reports.compactMap { $0.threads.first?.frames.first?.binaryName }
       batches.withLock { $0.append(names) }
       if names.contains("refused") { throw HTTPFailure(status: status, problem: nil) }
       return .init(accepted: request.reports.map(\.reportId), duplicate: [], rejected: [])

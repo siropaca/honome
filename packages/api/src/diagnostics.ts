@@ -26,7 +26,12 @@ const frame = z.strictObject({
   architecture: reportText,
 })
 
-/** Only the fields allowed on the wire. The sender selects the crash frames before encoding. */
+const thread = z.strictObject({
+  attributed: z.boolean(),
+  frames: z.array(frame),
+})
+
+/** Only the fields allowed on the wire. Frames are grouped by their originating thread. */
 export const diagnosticReport = z.strictObject({
   reportId,
   kind: z.literal('crash'),
@@ -39,7 +44,7 @@ export const diagnosticReport = z.strictObject({
   exceptionCode: uint64.nullable(),
   signal: z.int().nonnegative().nullable(),
   terminationReason: reportText.nullable(),
-  frames: z.array(frame),
+  threads: z.array(thread),
 })
 
 export const diagnosticReportsRequest = z.strictObject({
