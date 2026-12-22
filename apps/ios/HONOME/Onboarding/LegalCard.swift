@@ -40,14 +40,22 @@ struct LegalCard: View {
   let document: LegalDocument
   let book: Bool
   let close: () -> Void
+  @Environment(\.accountWindow) private var accountWindow
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     GeometryReader { geometry in
+      let spread = AccountSpread(
+        contentWidth: geometry.size.width, screenWidth: accountWindow?.window?.bounds.width)
       ZStack(alignment: .topTrailing) {
-        Color.black.opacity(0.22).ignoresSafeArea()
+        if !book { Color.black.opacity(0.22).ignoresSafeArea() }
         ScrollView {
-          VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 7) {
+          VStack(
+            alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space6, at: textSize)
+          ) {
+            VStack(
+              alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space3, at: textSize)
+            ) {
               Text(.legalDraft)
                 .textStyle(Tokens.Typography.caption)
                 .foregroundStyle(.inkSecondary)
@@ -62,14 +70,18 @@ struct LegalCard: View {
                 .foregroundStyle(.inkSecondary)
             }
             ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
-              VStack(alignment: .leading, spacing: 7) {
+              VStack(
+                alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space2, at: textSize)
+              ) {
                 Text(section.0)
+                  .fontWeight(section.1 == nil ? .regular : .semibold)
                   .textStyle(section.1 == nil ? Tokens.Typography.name : Tokens.Typography.heading)
                   .accessibilityAddTraits(.isHeader)
                 if let body = section.1 {
                   Text(body).textStyle(Tokens.Typography.body)
                 } else {
-                  Rectangle().fill(.ink).frame(height: 1).accessibilityHidden(true)
+                  Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong).accessibilityHidden(
+                    true)
                 }
               }
             }
@@ -77,7 +89,7 @@ struct LegalCard: View {
           .foregroundStyle(.ink)
           .frame(maxWidth: 580, alignment: .leading)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, 56)
+          .padding(.top, 52 + Tokens.Space.space2)
           .padding(.bottom, 24)
           .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -87,15 +99,18 @@ struct LegalCard: View {
           Button(action: close) {
             Image(systemName: "xmark")
               .font(.system(size: 14, weight: .semibold))
-              .frame(width: 32, height: 32)
+              .frame(width: 44, height: 44)
           }
-          .buttonStyle(.glass)
+          .buttonStyle(.plain)
+          .foregroundStyle(.ink)
+          .glassEffect(in: .circle)
           .accessibilityLabel(Text(document.close))
-          .padding(.trailing, 14)
-          .padding(.top, 8)
+          .padding(.trailing, Tokens.Space.space4)
+          .padding(.top, Tokens.Space.space2)
         }
         .clipShape(.rect(topLeadingRadius: book ? 0 : 34, topTrailingRadius: book ? 0 : 34))
-        .frame(width: book ? geometry.size.width / 2 : geometry.size.width)
+        .frame(width: book ? spread.right : geometry.size.width)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .ignoresSafeArea(edges: .bottom)
         .padding(.top, book ? 0 : 10)
       }

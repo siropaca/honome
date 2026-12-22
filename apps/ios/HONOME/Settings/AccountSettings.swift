@@ -11,27 +11,28 @@ func breakableEmail(_ email: String) -> String {
 struct AccountIdentity: View {
   let email: String
   var caption: LocalizedStringResource? = .accountGoogle
+  var badgeSize: CGFloat = 44
   var spokenCaption: LocalizedStringResource?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     Group {
-      if textSize >= .xxxLarge {
-        VStack(alignment: .leading, spacing: 7) {
+      if Tokens.Typography.body.scale(at: textSize) >= 1.3 {
+        VStack(alignment: .leading, spacing: Tokens.Space.space2) {
           if let caption {
-            HStack(alignment: .top, spacing: 8) {
-              GoogleMark(size: 28, badge: true)
+            HStack(alignment: .center, spacing: Tokens.Space.space2) {
+              GoogleMark(size: Tokens.Space.space8, badge: true)
               captionText(caption)
             }
           } else {
-            GoogleMark(size: 38, badge: true)
+            GoogleMark(size: badgeSize, badge: true)
           }
           emailText
         }
       } else {
-        HStack(spacing: 10) {
-          GoogleMark(size: 38, badge: true)
-          VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: Tokens.Space.space3) {
+          GoogleMark(size: badgeSize, badge: true)
+          VStack(alignment: .leading, spacing: 2) {
             if let caption { captionText(caption) }
             emailText
           }
@@ -67,6 +68,8 @@ struct AccountSettings: View {
   @Binding var path: [SettingsDestination]
   @State private var asking: Bool
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.accountWindow) private var accountWindow
+  @Environment(\.dynamicTypeSize) private var textSize
 
   init(model: AppModel, path: Binding<[SettingsDestination]>) {
     self.model = model
@@ -75,12 +78,14 @@ struct AccountSettings: View {
   }
 
   var body: some View {
-    AccountPages { book, _ in
+    AccountPages { book, size in
       Group {
         if book {
-          HStack(spacing: 0) {
-            settingsList(selected: true)
-            accountPage
+          let spread = AccountSpread(
+            contentWidth: size.width, screenWidth: accountWindow?.window?.bounds.width)
+          HStack(spacing: AccountSpread.hingeWidth) {
+            settingsList(selected: true).frame(width: spread.left)
+            accountPage.frame(width: spread.right)
           }
         } else if isAccount {
           accountPage
@@ -91,20 +96,25 @@ struct AccountSettings: View {
       .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
     }
     .background { PaperBackground() }
+    .tint(.ink)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
     .toolbar {
       if horizontalSizeClass == .regular {
         ToolbarItem(placement: .topBarTrailing) {
-          Button(role: .close) { path.removeAll() }
-            .accessibilityLabel(Text(.settingsClose))
+          Button(role: .close) {
+            path.removeAll()
+          } label: {
+            Image(systemName: "xmark").foregroundStyle(.ink)
+          }
+          .accessibilityLabel(Text(.settingsClose))
         }
       } else {
         ToolbarItem(placement: .topBarLeading) {
           Button {
             if !path.isEmpty { path.removeLast() }
           } label: {
-            Image(systemName: "chevron.backward")
+            Image(systemName: "chevron.backward").foregroundStyle(.ink)
           }
           .accessibilityLabel(Text(.navBack))
         }
@@ -120,10 +130,10 @@ struct AccountSettings: View {
       } label: {
         Text(.settingsCancel)
       }
-      Button(role: .destructive) {
+      Button {
         Task { await model.signOut() }
       } label: {
-        Text(.settingsSignOut)
+        Text(.settingsSignOut).foregroundStyle(.ink)
       }
     } message: {
       Text(.settingsSignOutMessage)
@@ -142,23 +152,24 @@ struct AccountSettings: View {
     page(title: .settingsTitle) {
       VStack(alignment: .leading, spacing: 0) {
         Text(.settingsAccountSection)
-          .font(.subheadline)
+          .textStyle(Tokens.Typography.name)
           .accessibilityAddTraits(.isHeader)
-          .padding(.bottom, 5)
-        Rectangle().fill(.ink.opacity(0.75)).frame(height: 0.6)
+          .padding(.bottom, 6)
+        Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
         Button {
           if path.last != .account { path.append(.account) }
         } label: {
-          HStack(spacing: 10) {
+          HStack(spacing: Tokens.Space.space3) {
             AccountIdentity(email: model.email ?? "")
             if !selected {
               Image(systemName: "chevron.forward")
-                .font(.system(size: 11))
+                .font(.system(size: 18))
                 .foregroundStyle(.inkSecondary)
                 .accessibilityHidden(true)
             }
           }
-          .padding(.vertical, 10)
+          .padding(.vertical, Tokens.Space.space3)
+          .frame(minHeight: AccountAction.minimumHeight)
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -166,11 +177,21 @@ struct AccountSettings: View {
         .accessibilityLabel(Text(verbatim: accountRowLabel))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("settings.account")
-        .background(selected ? Color.surface : .clear, in: .rect(cornerRadius: 12))
         .overlay(alignment: .trailing) {
-          if selected { Rectangle().fill(.ink).frame(width: 1.5).accessibilityHidden(true) }
+          if selected {
+            GeometryReader { geometry in
+              SelectionRibbon()
+                .fill(.ink)
+                .frame(width: 3, height: geometry.size.height + 14)
+                .position(
+                  x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
+                  y: (geometry.size.height + 14) / 2 - 4)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+          }
         }
-        Rectangle().fill(.ink.opacity(0.22)).frame(height: 0.5)
+        Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
       }
     }
   }
@@ -183,12 +204,14 @@ struct AccountSettings: View {
 
   private var accountPage: some View {
     page(title: .settingsAccount) {
-      VStack(alignment: .leading, spacing: 19) {
-        AccountIdentity(email: model.email ?? "")
-        Text(.settingsAccountNote)
-          .textStyle(Tokens.Typography.footnote)
-          .foregroundStyle(.inkSecondary)
-        VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: Tokens.Space.space6) {
+        VStack(alignment: .leading, spacing: Tokens.Space.space3) {
+          AccountIdentity(email: model.email ?? "")
+          Text(.settingsAccountNote)
+            .textStyle(Tokens.Typography.footnote)
+            .foregroundStyle(.inkSecondary)
+        }
+        VStack(alignment: .leading, spacing: Tokens.Space.space3) {
           Text(.settingsSignOutNote)
             .textStyle(Tokens.Typography.footnote)
             .foregroundStyle(.inkSecondary)
@@ -204,15 +227,28 @@ struct AccountSettings: View {
     title: LocalizedStringResource, @ViewBuilder content: () -> Content
   ) -> some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
+      VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space6, at: textSize)) {
         Text(title).textStyle(Tokens.Typography.titleLarge).accessibilityAddTraits(.isHeader)
         content()
       }
       .foregroundStyle(.ink)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Tokens.Layout.screenMargin)
-      .padding(.top, 16)
-      .padding(.bottom, 24)
+      .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: textSize))
+      .padding(.bottom, Tokens.Space.space6)
+    }
+  }
+}
+
+private nonisolated struct SelectionRibbon: Shape {
+  func path(in rect: CGRect) -> Path {
+    Path { path in
+      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+      path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - 3))
+      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+      path.closeSubpath()
     }
   }
 }

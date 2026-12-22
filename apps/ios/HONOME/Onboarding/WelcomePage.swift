@@ -204,13 +204,19 @@ struct WelcomePage: View {
         && (clock.isPlaying || clock.canPlayByHand
           || (clock.isPinned && clock.filmAvailable))
       {
-        playControl
-          .frame(maxWidth: Tokens.Layout.controlMaxWidth, alignment: .trailing)
-          .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, (book ? Tokens.Space.space6 : Tokens.Space.space2) + (short ? 28 : 40))
-          .opacity(showsToast ? 0 : 1)
-          .allowsHitTesting(!showsToast)
-          .accessibilityHidden(showsToast)
+        GeometryReader { geometry in
+          let page = geometry.frame(in: .global)
+          if !wordmarkFrame.isEmpty && !buttonsFrame.isEmpty {
+            playControl
+              .position(
+                x: buttonsFrame.maxX - page.minX - 15,
+                y: wordmarkFrame.midY - page.minY
+              )
+              .opacity(showsToast ? 0 : 1)
+              .allowsHitTesting(!showsToast)
+              .accessibilityHidden(showsToast)
+          }
+        }
       }
     }
   }

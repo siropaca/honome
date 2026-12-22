@@ -2,14 +2,17 @@ import HONOMEAPI
 import HONOMEDesign
 import SwiftUI
 
+private var coverLogoInset: CGFloat { (52 - UIImage(resource: .logoLockup).size.height) / 2 }
+
 struct CoverHeading: View {
   let title: LocalizedStringResource
   let message: LocalizedStringResource
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: Tokens.Space.space4) {
       Image(.logoLockup)
         .accessibilityLabel(Text(.logo))
+        .padding(.bottom, coverLogoInset)
       Text(title)
         .textStyle(Tokens.Typography.title)
         .accessibilityAddTraits(.isHeader)
@@ -26,6 +29,7 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   var toast: AppNotice?
   var closeToast: () -> Void = {}
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accountWindow) private var accountWindow
   @ViewBuilder var message: () -> Message
   @ViewBuilder var details: (Bool) -> Details
   @ViewBuilder var near: (Bool) -> Near
@@ -35,18 +39,20 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   var body: some View {
     AccountPages { book, size in
       if book {
-        HStack(spacing: 0) {
+        let spread = AccountSpread(
+          contentWidth: size.width, screenWidth: accountWindow?.window?.bounds.width)
+        HStack(spacing: AccountSpread.hingeWidth) {
           ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Tokens.Space.space4) {
               Spacer(minLength: 18)
               message()
             }
             .frame(minHeight: max(0, size.height - 92), alignment: .bottomLeading)
             .padding(.horizontal, 36)
           }
-          .frame(width: size.width / 2)
+          .frame(width: spread.left)
           page(book: true)
-            .frame(width: size.width / 2)
+            .frame(width: spread.right)
         }
       } else {
         page(book: false)
@@ -57,8 +63,11 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   }
 
   private func page(book: Bool) -> some View {
-    FootedPage(column: 460, spacing: 13) {
-      if let toast { AccountToast(notice: toast, close: closeToast) }
+    FootedPage(paddedTop: max(0, coverLogoInset)) {
+      if let toast {
+        AccountToast(notice: toast, close: closeToast)
+          .padding(.top, Tokens.Space.space2 - coverLogoInset)
+      }
       if !book { message() }
       details(book)
     } nearby: {
@@ -78,14 +87,20 @@ struct ExpiredPage: View {
   var body: some View {
     let different = model.otherEmail != nil
     AccountCover(toast: model.notice, closeToast: model.dismissNotice) {
-      VStack(alignment: .leading, spacing: 15) {
+      VStack(alignment: .leading, spacing: Tokens.Space.space4) {
         CoverHeading(
           title: different ? .expiredOtherTitle : .expiredTitle,
           message: different ? .expiredOtherBody : .expiredBody)
         if different, let email = model.email {
-          AccountIdentity(email: email, caption: nil, spokenCaption: .expiredOtherBody)
-            .padding(14)
-            .background(.surface, in: .rect(cornerRadius: 12))
+          AccountIdentity(
+            email: email, caption: nil, badgeSize: 40, spokenCaption: .expiredOtherBody
+          )
+          .padding(Tokens.Space.space4)
+          .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusPhoto * 3))
+          .overlay {
+            RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto * 3)
+              .strokeBorder(.rule, lineWidth: Tokens.Line.hairline)
+          }
         }
       }
     } details: { book in
@@ -100,7 +115,7 @@ struct ExpiredPage: View {
       }
     } actions: {
       if different && !model.signingIn && !model.showsRetry {
-        VStack(spacing: 12) {
+        VStack(spacing: Tokens.Layout.buttonStackGap) {
           AccountAction(title: .expiredChooseAgain) {
             Task { await model.signIn(window: window?.window) }
           }
@@ -119,7 +134,7 @@ struct ExpiredPage: View {
   }
 
   private func chosen(_ address: String) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 2) {
       Text(.expiredChosen)
       Text(verbatim: breakableEmail(address))
     }
@@ -144,10 +159,11 @@ struct UpdatePage: View {
       EmptyView()
     } near: { _ in
       VStack(alignment: .leading, spacing: 2) {
-        Text(.updateCurrent).foregroundStyle(.inkSecondary)
-        Text(verbatim: version).foregroundStyle(.ink)
+        Text(.updateCurrent)
+          .textStyle(Tokens.Typography.footnote)
+          .foregroundStyle(.inkSecondary)
+        Text(verbatim: version).textStyle(Tokens.Typography.body).monospacedDigit()
       }
-      .textStyle(Tokens.Typography.footnote)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text(verbatim: String(localized: .updateCurrent) + " " + version))
     } actions: {
