@@ -9,6 +9,12 @@ enum FilmFixture {
   private static let raster = FilmRaster(size: CGSize(width: 360, height: 640))
   private static let names = ["Honey Toast", "Lemon Tea", "Mushroom Soup", "Empty Table"]
 
+  /// The grounds of the fixtures, dark enough to show a grade worked out in linear light.
+  private static let colors: [SIMD3<Double>] = [
+    SIMD3(0.63, 0.33, 0.10), SIMD3(0.29, 0.45, 0.12), SIMD3(0.47, 0.22, 0.36),
+    SIMD3(0.23, 0.20, 0.18),
+  ]
+
   private struct Cases: Decodable {
     struct Case: Decodable {
       struct Input: Decodable {
@@ -123,10 +129,10 @@ enum FilmFixture {
         bitsPerComponent: 8, bytesPerRow: 0, space: raster.colorSpace,
         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { throw FilmError("Cannot allocate fixture bitmap") }
-    let colors: [[CGFloat]] = [
-      [0.63, 0.33, 0.10, 1], [0.29, 0.45, 0.12, 1], [0.47, 0.22, 0.36, 1], [0.23, 0.20, 0.18, 1],
-    ]
-    guard let background = CGColor(colorSpace: raster.colorSpace, components: colors[card])
+    let color = colors[card]
+    guard
+      let background = CGColor(
+        colorSpace: raster.colorSpace, components: [color.x, color.y, color.z, 1])
     else { throw FilmError("Cannot draw fixture background") }
     context.setFillColor(background)
     context.fill(raster.bounds)
@@ -171,6 +177,17 @@ enum FilmFixture {
       throw FilmError(
         "\(name): expected \(names[card]) frame \(frame), read card \(code >> 10) frame \(code & 1023)"
       )
+    }
+    let ground = (height * 560 / 640 * width + width / 2) * 4
+    let grade = min(card, WelcomeFilm.moments.count - 1)
+    let expected = FilmGrade.apply(colors[card], card: grade)
+    for channel in 0..<3 {
+      let read = Double(bytes[ground + channel]) / 255
+      guard abs(read - expected[channel]) <= 0.02 else {
+        throw FilmError(
+          "\(name): \(names[card]) channel \(channel) is \(read), the mock's grade gives \(expected[channel])"
+        )
+      }
     }
   }
 }

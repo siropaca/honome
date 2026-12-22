@@ -55,15 +55,15 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 
 ## ようこその映像を焼く
 
-トースト、紅茶、スープの順に動画を渡し、最後に器を置く前の卓の画像を渡す。素材の動画は、共有の [`welcomeFilm`](../../packages/design/src/welcomeFilm.ts) にある記録の瞬間と、その前後の区間を含むようにする。スープと卓は同じ構図で撮る。
+トースト、紅茶、スープの順に動画を渡す。器を置く前の卓は、スープの動画の頭のコマ (`welcomeFilm` の `quietTable.at`) から取る。別に撮った卓の画像を使うときは、4 つ目に渡す。素材の動画は、共有の [`welcomeFilm`](../../packages/design/src/welcomeFilm.ts) にある記録の瞬間と、その前後の区間を含むようにする。スープと卓は同じ構図にする。いまの素材は Pexels の動画で、URL は [`apps/spec/src/mock/welcome.ts`](../../apps/spec/src/mock/welcome.ts) にある。
 
 ```sh
-mise exec -- task film:ios -- toast.mov tea.mov soup.mov table.heic
+mise exec -- task film:ios -- toast.mp4 tea.mp4 soup.mp4
 ```
 
-パスはこのチェックアウトのルートからの相対パスか絶対パスで渡す。道具は向きを適用した素材を縦長の 720 × 1280 に切り、緩みを 60 fps で焼き込む。区間の頭はキーフレームになる。記録の瞬間の 3 枚と卓を HEIC にし、音声のない `welcome-cards.mp4` とともに `apps/ios/Film/` に置く。新しいファイルをすべて読み直し、音声、時刻、キーフレーム、メタデータを検査してからフォルダを入れ替える。素材と出力は git に入れない。
+パスはこのチェックアウトのルートからの相対パスか絶対パスで渡す。道具は向きを適用した素材を縦長の 720 × 1280 に切り、緩みを 60 fps で焼き込む。色は、モックの CSS のフィルターと同じ式で、sRGB の値のまま整える (`Scripts/film/FilmGrade.swift`)。区間の頭はキーフレームになる。記録の瞬間の 3 枚と卓を HEIC にし、音声のない `welcome-cards.mp4` とともに `apps/ios/Film/` に置く。新しいファイルをすべて読み直し、音声、時刻、キーフレーム、メタデータを検査してからフォルダを入れ替える。素材と出力は git に入れない。
 
-コマ番号を埋め込んだ試験素材で確かめるときは、新しい一時フォルダを渡す。映像のコマと静止画を作って読み直し、共有の `welcomeFrame` の事例と照合する。
+コマ番号を埋め込んだ試験素材で確かめるときは、新しい一時フォルダを渡す。映像のコマと静止画を作って読み直し、共有の `welcomeFrame` の事例と照合し、地の色がモックの式の値になっているかも確かめる。
 
 ```sh
 mise exec -- task film:ios -- --self-test "$(mktemp -d)"

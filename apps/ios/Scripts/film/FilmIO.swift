@@ -55,14 +55,23 @@ final class FilmSource {
     guard let buffer = (current ?? next)?.imageBuffer else {
       throw FilmError("Missing source frame at \(time) s")
     }
-    return CIImage(cvPixelBuffer: buffer).transformed(by: transform)
+    // A browser shows the values of an SDR film as sRGB, whatever transfer the file names.
+    return CIImage(cvPixelBuffer: buffer, options: [.colorSpace: FilmRaster.sRGB])
+      .transformed(by: transform)
   }
 }
 
 struct FilmRaster {
   let size: CGSize
-  let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-  let context = CIContext()
+  static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+  let colorSpace = Self.sRGB
+  /// Works on sRGB values as they are, as the CSS filters of the mock do (`FilmGrade`).
+  let context: CIContext
+
+  init(size: CGSize) {
+    self.size = size
+    context = CIContext(options: [.workingColorSpace: colorSpace])
+  }
 
   var bounds: CGRect { CGRect(origin: .zero, size: size) }
 
@@ -106,6 +115,12 @@ final class FilmWriter {
         AVVideoCodecKey: codec,
         AVVideoWidthKey: Int(raster.size.width),
         AVVideoHeightKey: Int(raster.size.height),
+        // Named, so that a player gives back the values that were graded.
+        AVVideoColorPropertiesKey: [
+          AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+          AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
+          AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+        ],
         AVVideoCompressionPropertiesKey: [
           AVVideoAverageBitRateKey: 3_000_000,
           AVVideoExpectedSourceFrameRateKey: fps,
@@ -147,6 +162,8 @@ final class FilmWriter {
       throw FilmError("Cannot allocate frame: \(result)")
     }
     raster.context.render(image, to: buffer, bounds: raster.bounds, colorSpace: raster.colorSpace)
+    CVBufferSetAttachment(
+      buffer, kCVImageBufferCGColorSpaceKey, raster.colorSpace, .shouldPropagate)
     guard adaptor.append(buffer, withPresentationTime: time) else {
       throw writer.error ?? FilmError("Cannot encode frame")
     }

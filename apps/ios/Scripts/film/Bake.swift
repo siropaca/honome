@@ -12,13 +12,14 @@ enum Bake {
       if arguments.count == 2, arguments[0] == "--self-test" {
         try await FilmFixture.run(in: URL(fileURLWithPath: arguments[1], isDirectory: true))
       } else {
-        guard arguments.count == 4 else {
+        guard (3...4).contains(arguments.count) else {
           throw FilmError(
-            "usage: film:ios -- <toast video> <tea video> <soup video> <empty table image>")
+            "usage: film:ios -- <toast video> <tea video> <soup video> [<empty table image>]")
         }
         let inputs = arguments.map { URL(fileURLWithPath: $0) }
         try await run(
-          videos: Array(inputs.prefix(3)), table: inputs[3], output: iosRoot.appending(path: "Film")
+          videos: Array(inputs.prefix(3)), table: inputs.dropFirst(3).first,
+          output: iosRoot.appending(path: "Film")
         )
       }
     } catch {
@@ -34,7 +35,8 @@ enum Bake {
   private static let raster = FilmRaster(
     size: CGSize(width: WelcomeFilmMedia.width, height: WelcomeFilmMedia.height))
 
-  static func run(videos: [URL], table: URL, output: URL) async throws {
+  /// Without a table image, the table is the last film before its bowl is set down.
+  static func run(videos: [URL], table: URL?, output: URL) async throws {
     let files = FileManager.default
     let stage = try files.url(
       for: .itemReplacementDirectory, in: .userDomainMask,
@@ -46,11 +48,8 @@ enum Bake {
       try await encode(segment, source: videos[segment.card], clip: clip, folder: stage)
       parts.append(clip)
     }
-    guard let picture = CIImage(contentsOf: table, options: [.applyOrientationProperty: true])
-    else {
-      throw FilmError("Cannot read table image: \(table.lastPathComponent)")
-    }
     let last = WelcomeFilm.moments.count - 1
+    let picture = try await tablePicture(table, film: videos[last])
     try raster.writeStill(prepared(picture, card: last), to: stillURL(stage, WelcomeFilm.tableCard))
     try await join(parts, to: movieURL(stage))
     for part in parts { try files.removeItem(at: part) }
@@ -64,6 +63,15 @@ enum Bake {
       try files.moveItem(at: stage, to: output)
     }
     print("Wrote and verified \(output.lastPathComponent)/")
+  }
+
+  private static func tablePicture(_ image: URL?, film: URL) async throws -> CIImage {
+    guard let image else {
+      return try await FilmSource(film).image(at: WelcomeFilm.quietTable.at)
+    }
+    guard let picture = CIImage(contentsOf: image, options: [.applyOrientationProperty: true])
+    else { throw FilmError("Cannot read table image: \(image.lastPathComponent)") }
+    return picture
   }
 
   private static func encode(
@@ -90,30 +98,7 @@ enum Bake {
   }
 
   private static func prepared(_ image: CIImage, card: Int) -> CIImage {
-    let cropped = raster.crop(image, focus: WelcomeFilmMedia.focus[card])
-    let graded =
-      cropped
-      .applyingFilter(
-        "CIColorControls",
-        parameters: [
-          kCIInputSaturationKey: 0.86, kCIInputContrastKey: 1.04,
-        ]
-      )
-      .applyingFilter("CISepiaTone", parameters: [kCIInputIntensityKey: 0.10])
-    let contrasts = [1.0, 1.06, 1.05]
-    let brightness = 0.96 * [1.0, 0.86, 0.90][card]
-    let contrasted = graded.applyingFilter(
-      "CIColorControls",
-      parameters: [
-        kCIInputContrastKey: contrasts[card]
-      ])
-    return contrasted.applyingFilter(
-      "CIColorMatrix",
-      parameters: [
-        "inputRVector": CIVector(x: brightness, y: 0, z: 0, w: 0),
-        "inputGVector": CIVector(x: 0, y: brightness, z: 0, w: 0),
-        "inputBVector": CIVector(x: 0, y: 0, z: brightness, w: 0),
-      ])
+    FilmGrade.apply(raster.crop(image, focus: WelcomeFilmMedia.focus[card]), card: card)
   }
 
   private static func pts(_ frame: Int) -> CMTime {
