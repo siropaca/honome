@@ -1,4 +1,4 @@
-import { buttonStackGap } from '@honome/design'
+import { buttonStackGap, controlMaxWidth } from '@honome/design'
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSpace, useTheme } from '../theme/theme'
@@ -11,7 +11,7 @@ export const buttonMinHeight = 52
  * The widest a full-width button grows on a wide page (the iPhone Duo's inner screen): wider,
  * it stops reading as one button.
  */
-export const controlMaxWidth = 480
+export { controlMaxWidth }
 
 /** Props of the full-width buttons. */
 interface ButtonProps {

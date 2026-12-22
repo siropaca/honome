@@ -13,6 +13,7 @@ import {
   bundledFonts,
   buttonStackGap,
   capsuleInset,
+  controlMaxWidth,
   type FontRole,
   fontFamilies,
   footNoteGap,
@@ -154,6 +155,7 @@ export function tokensSwift(): string {
     screenMargin,
     bottomEdgeMin,
     capsuleInset,
+    controlMaxWidth,
     wordmarkHeight,
   }
   const motion: ValueTree = {

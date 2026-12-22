@@ -103,6 +103,9 @@ export const iconLabelRatio = 1.2
 /** Between full-width buttons stacked one above the other (完了 / 続けて QR コードを表示). */
 export const buttonStackGap: SpaceName = 'space3'
 
+/** Maximum width of a full-width action on an open page. */
+export const controlMaxWidth = 480
+
 /**
  * Between the buttons held at the foot of a page and the words read under them (the consent
  * under ようこそ's two sign-in buttons, the line under ログアウト): wider than between the
