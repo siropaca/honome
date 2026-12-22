@@ -427,42 +427,36 @@
   "impl": {
     "status": "review",
     "ok": "",
-    "commit": "3905908",
-    "build": "585",
+    "commit": "195e88c",
+    "build": "588",
     "notes": {
-      "welcome-default": "素材待ちのため、映像は暗い地で代用。",
-      "welcome-drink": "素材待ちのため、映像は暗い地で代用。",
-      "welcome-question": "素材待ちのため、映像は暗い地で代用。",
-      "welcome-terms": "素材待ちのため、映像は暗い地で代用。段落の折り返しは iOS の字送り。",
-      "welcome-privacy": "素材待ちのため、映像は暗い地で代用。段落の折り返しは iOS の字送り。",
-      "welcome-signing-in": "素材待ちのため、映像は暗い地で代用。",
+      "welcome-terms": "段落の折り返しは iOS の字送り。",
+      "welcome-privacy": "段落の折り返しは iOS の字送り。",
       "days-signed-in": "タブと帯のガラス、帯の文の折り返しは iOS の描画。",
       "settings-default": "戻るボタン、帯とタブのガラスは iOS の描画。",
       "account-default": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
       "account-sign-out": "iOS 標準の確認アラートが、文の組みとボタンの色を描く。",
-      "welcome-signed-out": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
+      "welcome-signed-out": "トーストのガラスと折り返しは iOS の描画。",
       "account-long-email": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
-      "welcome-cancelled": "素材待ちのため、静止画は暗い地で代用。トーストのガラスは iOS の描画。",
-      "welcome-failed": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
-      "welcome-offline": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
-      "welcome-lost-connection": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
-      "welcome-server-down": "素材待ちのため、静止画は暗い地で代用。トーストのガラスと折り返しは iOS の描画。",
-      "welcome-nofilm": "素材待ちのため、卓の静止画は暗い地で代用。",
+      "welcome-cancelled": "トーストのガラスは iOS の描画。",
+      "welcome-failed": "トーストのガラスと折り返しは iOS の描画。",
+      "welcome-offline": "トーストのガラスと折り返しは iOS の描画。",
+      "welcome-lost-connection": "トーストのガラスと折り返しは iOS の描画。",
+      "welcome-server-down": "トーストのガラスと折り返しは iOS の描画。",
       "expired-default": "本文の折り返しは iOS の字送り。",
       "expired-offline": "トーストのガラスと折り返しは iOS の描画。本文の折り返しは iOS の字送り。",
       "expired-other-account": "操作に添えた説明の折り返しは iOS の字送り。",
       "update-default": "本文の折り返しは iOS の字送り。",
       "update-direct": "本文の折り返しは iOS の字送り。",
-      "welcome-dark": "素材待ちのため、映像は暗い地で代用。",
-      "welcome-se": "素材待ちのため、映像は暗い地で代用。",
-      "welcome-se-ax5": "素材待ちのため、静止画の位置には添え書きだけを表示。Apple のボタンは iOS が描画。",
+      "welcome-se-ax5": "Apple のボタンは iOS が描画。",
       "account-ax3": "大きな文字の折り返しは iOS の字送り。帯とタブのガラスは iOS の描画。",
       "expired-other-account-se-ax3": "題と本文の折り返しは iOS の字送り。",
       "settings-duo-outer": "右の帯の時計と通信表示、ボタンとタブのガラスは iOS の描画。",
-      "welcome-duo-open": "素材待ちのため、映像は暗い地で代用。時計と通信の表示は iOS の描画。",
-      "welcome-duo-book": "素材待ちのため、左の映像は暗い地で代用。右ページの幅は iOS の安全領域に従う。",
+      "welcome-duo-open": "時計と通信の表示は iOS の描画。",
+      "welcome-duo-book": "右ページの幅は iOS の安全領域に従う。",
       "account-duo-book": "右の帯と閉じるボタンのガラスは iOS の描画。",
-      "expired-duo-book": "右の帯の時計と通信表示は iOS の描画。右ページの幅は iOS の安全領域に従う。"
+      "expired-duo-book": "右の帯の時計と通信表示は iOS の描画。右ページの幅は iOS の安全領域に従う。",
+      "welcome-nofilm": "モックは縮図を拡大して見せる代わりの絵。アプリは卓の静止画をそのまま見せる。止まった 1 枚なので、止めるボタンは出さない。"
     },
     "asks": [
       {
@@ -470,7 +464,7 @@
         "options": [
           {
             "key": "a",
-            "text": "いまは、モックと同じ Pexels (無料の素材のサイト) の映像で作り、家族に配る段 18 の前に、撮り下ろしに差し替える。差し替えても、アプリの作りは変わらない。Pexels の映像は、公開しているリポジトリには入れず、この Mac にだけ置く"
+            "text": "いまは、モックと同じ Pexels (無料の素材のサイト) の映像で作り、家族に配る段 18 の前に、撮り下ろしに差し替える。差し替えても、アプリの作りは変わらない"
           },
           {
             "key": "b",
@@ -478,11 +472,11 @@
           },
           {
             "key": "c",
-            "text": "公開したあとも、Pexels の映像のまま使う。小さい iPhone と iPhone Duo では、品が添え書きに掛かったままになる。Pexels の規約は、色や大きさを変えただけの映像の配布を禁じていて、アプリの画面に入れる使い方がどこまで認められるかは、はっきり書かれていない"
+            "text": "公開したあとも、Pexels の映像のまま使う。Pexels のライセンスは、アプリに使うことを認めている。小さい iPhone と iPhone Duo では品が添え書きに掛かるので、映像を入れた画面を見て、気になれば直し方を考える"
           }
         ],
-        "pick": "a",
-        "answer": ""
+        "pick": "c",
+        "answer": "c"
       }
     ],
     "requests": [

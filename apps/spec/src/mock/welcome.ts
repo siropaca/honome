@@ -4,7 +4,7 @@ import { welcomeFilm } from '@honome/design'
 /**
  * One moment of the sample day on ようこそ (onboarding.md "ようこそ"): a short film that fills the
  * screen, and the record set over it as it comes to rest. The films are Pexels' (free to use),
- * read from Pexels as they are; the iOS app will carry its own, shot for it.
+ * read from Pexels as they are; the iOS app carries the same films, baked into one.
  */
 export interface SampleMoment {
   /** Its words in @honome/copy (welcome.sample). */
