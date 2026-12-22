@@ -4,12 +4,11 @@ import SwiftUI
 /// A scrollable page with its actions at the bottom. Large reading text joins the scroll,
 /// and an unusually tall action group joins it as well.
 struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
-  var column: CGFloat = 440
-  var spacing: CGFloat = 12
-  var afterSpacing: CGFloat = 18
-  var paddedTop: CGFloat = 12
-  var paddedBottom: CGFloat = 12
-  var footerHeightChanged: (CGFloat) -> Void = { _ in }
+  var column: CGFloat = Tokens.Layout.controlMaxWidth
+  var spacing: CGFloat = Tokens.Space.space4
+  var afterSpacing: CGFloat = Tokens.Layout.footNoteGap
+  var paddedTop: CGFloat = Tokens.Space.space3
+  var paddedBottom: CGFloat = Tokens.Layout.bottomEdgeMin + Tokens.Space.space1
   @ViewBuilder var page: () -> Page
   @ViewBuilder var nearby: () -> Nearby
   @ViewBuilder var actions: () -> Actions
@@ -24,9 +23,9 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
 
   var body: some View {
     GeometryReader { geometry in
-      let inset = max(geometry.safeAreaInsets.bottom, paddedBottom)
-      let loose = actionHeight > geometry.size.height * 0.3
-      let readingsScroll = textSize.isAccessibilitySize
+      let inset = paddedBottom
+      let readingsScroll = Tokens.Typography.body.scale(at: textSize) >= 1.5
+      let loose = readingsScroll && actionHeight > geometry.size.height * 0.3
       VStack(spacing: 0) {
         ScrollView {
           VStack(alignment: .leading, spacing: spacing) {
@@ -73,15 +72,10 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
           .frame(maxWidth: column)
           .padding(.horizontal, Tokens.Layout.screenMargin)
           .padding(.top, remainder > 1 ? spacing : 0)
-          .padding(.bottom, max(0, inset - geometry.safeAreaInsets.bottom))
+          .padding(.bottom, inset)
           .frame(maxWidth: .infinity)
           .overlay(alignment: .top) {
-            if remainder > 1 { Rectangle().fill(.ink.opacity(0.16)).frame(height: 0.5) }
-          }
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            footerHeightChanged($0)
+            if remainder > 1 { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) }
           }
         }
       }
@@ -107,27 +101,34 @@ struct AccountToast: View {
   let notice: AppNotice
   let close: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    HStack(alignment: .top, spacing: 10) {
+    let token = Tokens.Typography.subhead
+    let inset = Tokens.Space.space3
+    let target: CGFloat = 44
+    let firstLine = token.lineHeight * token.scale(at: textSize)
+    HStack(alignment: .top, spacing: 0) {
       Text(notice.message)
-        .textStyle(Tokens.Typography.subhead)
+        .textStyle(token)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, inset)
+        .padding(.leading, Tokens.Space.space4)
       Button(action: close) {
         Image(systemName: "xmark")
-          .font(.system(size: 11))
-          .frame(width: 24, height: 24)
-          .contentShape(.rect.inset(by: -8))
+          .font(.system(size: 18))
+          .foregroundStyle(.inkSecondary)
+          .frame(width: target, height: target)
+          .contentShape(.rect)
       }
       .buttonStyle(.plain)
       .accessibilityLabel(Text(.signInCloseNotice))
+      .padding(.top, inset + (firstLine - target) / 2)
+      .padding(.trailing, Tokens.Space.space1)
     }
     .foregroundStyle(.ink)
-    .padding(.vertical, 10)
-    .padding(.leading, 15)
-    .padding(.trailing, 8)
-    .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 17))
+    .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 22))
     .accessibilityIdentifier("account.toast")
     .transition(reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity))
   }
@@ -142,14 +143,17 @@ struct AccountAction: View {
   var body: some View {
     Button(action: action) {
       Text(title)
-        .font(.body.weight(.medium))
+        .fontWeight(filled ? .semibold : .medium)
+        .textStyle(Tokens.Typography.body)
         .multilineTextAlignment(.center)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 16)
+        .padding(.vertical, Tokens.Space.space3)
+        .padding(.horizontal, Tokens.Space.space6)
         .frame(maxWidth: .infinity, minHeight: Self.minimumHeight)
         .foregroundStyle(filled ? Color.paper : Color.ink)
         .background(filled ? Color.ink : .clear, in: .capsule)
-        .overlay { Capsule().strokeBorder(.ink.opacity(filled ? 0 : 0.24), lineWidth: 0.7) }
+        .overlay {
+          Capsule().strokeBorder(filled ? Color.clear : Color.rule, lineWidth: Tokens.Line.hairline)
+        }
         .contentShape(.capsule)
     }
     .buttonStyle(.plain)
@@ -165,5 +169,20 @@ struct AccountPages<Content: View>: View {
     GeometryReader { geometry in
       content(widthClass == .regular && geometry.size.width > geometry.size.height, geometry.size)
     }
+  }
+}
+
+/// The mock keeps a forty-point band clear of the physical hinge.
+struct AccountSpread {
+  static let hingeWidth: CGFloat = 40
+  let left: CGFloat
+  let right: CGFloat
+  var rightStart: CGFloat { left + Self.hingeWidth }
+
+  init(contentWidth: CGFloat, screenWidth: CGFloat?) {
+    let fullWidth = screenWidth ?? contentWidth
+    let half = max(0, (fullWidth - Self.hingeWidth) / 2)
+    left = min(half, max(0, contentWidth - Self.hingeWidth))
+    right = max(0, contentWidth - left - Self.hingeWidth)
   }
 }

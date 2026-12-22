@@ -1,3 +1,4 @@
+import HONOMEDesign
 import SwiftUI
 
 struct ConsentFocus: Equatable {
@@ -9,8 +10,9 @@ struct ConsentFocus: Equatable {
 /// they wrap with the consent text at the larger Dynamic Type sizes.
 struct ConsentText: UIViewRepresentable {
   let focus: ConsentFocus?
+  var compact = true
   let open: (LegalDocument) -> Void
-  @ScaledMetric(relativeTo: .footnote) private var pointSize = 13.0
+  @Environment(\.dynamicTypeSize) private var textSize
 
   func makeUIView(context: Context) -> ConsentTextView {
     let view = ConsentTextView(usingTextLayoutManager: false)
@@ -28,7 +30,9 @@ struct ConsentText: UIViewRepresentable {
   func updateUIView(_ view: ConsentTextView, context: Context) {
     view.open = open
     view.pendingFocus = focus
-    view.setCopy(size: min(pointSize, 36))
+    let token = Tokens.Typography.footnote
+    let scale = token.scale(at: textSize)
+    view.setCopy(size: token.size * scale, lineHeight: (compact ? 18 : token.lineHeight) * scale)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, uiView: ConsentTextView, context: Context)
@@ -59,15 +63,17 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
   var pendingFocus: ConsentFocus?
   private var lastFocus: UUID?
   private var pointSize: CGFloat = 0
+  private var lineHeight: CGFloat = 0
   private var elements: [(range: NSRange, document: LegalDocument?, item: UIAccessibilityElement)] =
     []
 
-  func setCopy(size: CGFloat) {
-    guard size != pointSize else {
+  func setCopy(size: CGFloat, lineHeight: CGFloat) {
+    guard size != pointSize || self.lineHeight != lineHeight else {
       setNeedsLayout()
       return
     }
     pointSize = size
+    self.lineHeight = lineHeight
     let parts: [Part] = [
       .init(text: String(localized: .welcomeConsentBefore), document: nil),
       .init(text: String(localized: .legalTermsTitle), document: .terms),
@@ -80,7 +86,8 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
     let gold = UIColor(resource: .gold).resolvedColor(with: dark)
     let font = UIFont.systemFont(ofSize: size)
     let paragraph = NSMutableParagraphStyle()
-    paragraph.lineHeightMultiple = 1.18
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
     paragraph.lineBreakMode = .byWordWrapping
     let copy = NSMutableAttributedString()
     elements.removeAll()

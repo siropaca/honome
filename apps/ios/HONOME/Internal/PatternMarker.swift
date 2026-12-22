@@ -5,9 +5,9 @@ extension View {
   /// development build opened by `-route`, for the screenshot tool to wait for. The app of every
   /// day leaves none.
   /// - Returns: The view.
-  func marksPatternShown() -> some View {
+  func marksPatternShown(when ready: Bool = true) -> some View {
     #if INTERNAL
-      modifier(PatternMarker())
+      modifier(PatternMarker(ready: ready))
     #else
       self
     #endif
@@ -20,9 +20,11 @@ extension View {
 
   /// Writes the mark of the pattern shown after the window's first frame.
   struct PatternMarker: ViewModifier {
+    let ready: Bool
+
     func body(content: Content) -> some View {
-      content.task {
-        guard let path = LaunchOptions.routePath else { return }
+      content.task(id: ready) {
+        guard ready, let path = LaunchOptions.routePath else { return }
         // Give the first layout and any native presentation a turn before handing off to the
         // screenshot tool. It also verifies several stable frames after the mark.
         do {

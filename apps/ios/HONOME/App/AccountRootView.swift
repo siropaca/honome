@@ -33,7 +33,7 @@ struct AccountRootView: View {
     .onChange(of: horizontalSizeClass, initial: true) { _, _ in Orientation.update() }
     .onChange(of: verticalSizeClass, initial: true) { _, _ in Orientation.update() }
     .developerScreen(shownAtLaunch: start.showsDeveloperScreen, model: model)
-    .marksPatternShown()
+    .marksPatternShown(when: model.underlying != .welcome || isUpdating)
     .overlay(alignment: .bottomLeading) {
       #if targetEnvironment(simulator)
         if UITestAccount.active { UITestNetworkIndicator() }

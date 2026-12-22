@@ -10,22 +10,43 @@ struct WelcomePage: View {
   @Environment(\.scenePhase) private var scene
   @Environment(\.colorScheme) private var scheme
   @State private var focusedLink: ConsentFocus?
-  @State private var signInFooterHeight: CGFloat?
+  @State private var titleFrame = CGRect.zero
+  @State private var wordmarkFrame = CGRect.zero
+  @State private var recordFrame = CGRect.zero
+  @State private var buttonsFrame = CGRect.zero
+  @State private var filmReady = false
+  @State private var stillTitleBottom: CGFloat?
+  @State private var stillRecordHeight: CGFloat?
+  @State private var stillButtonsTop: CGFloat?
+  @Environment(\.horizontalSizeClass) private var widthClass
+  @Environment(\.accountWindow) private var accountWindow
+
+  private var stillOnly: Bool {
+    reduceMotion || voiceOver
+      || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .returning, .largeText])
+  }
 
   private var clock: WelcomeFilmClock { welcome.clock }
   private var showsToast: Bool {
     model.notice != nil && welcome.document == nil && !model.signingIn
   }
+  private var usesLargeType: Bool { Tokens.Typography.body.scale(at: textSize) >= 1.5 }
   private var dark: Bool { scheme == .dark }
 
   var body: some View {
     AccountPages { book, size in
-      let large = textSize.isAccessibilitySize || (!book && size.height < 430)
-      let left = book ? size.width / 2 : size.width
-      let right = book ? size.width - left : size.width
+      let large = usesLargeType || (!book && size.height < 430)
+      let whole = accountWindow?.window?.bounds.size ?? size
+      let spread = AccountSpread(contentWidth: size.width, screenWidth: whole.width)
+      let left = book ? spread.left : size.width
+      let rightStart = book ? spread.rightStart : 0
+      let right = book ? spread.right : size.width
+      let short = !book && whole.height <= 700
+      let fold = widthClass == .regular && !book
       ZStack {
         let page = welcomeBody(
-          book: book, left: left, right: right, height: size.height, large: large)
+          book: book, left: left, right: right, rightStart: rightStart,
+          height: size.height, large: large, short: short, uprightFold: fold)
         page
           .allowsHitTesting(welcome.document == nil)
           .accessibilityHidden(welcome.document != nil)
@@ -44,9 +65,11 @@ struct WelcomePage: View {
         }
       }
       .onChange(of: large, initial: true) { apply(.largeText, when: $1) }
+      .marksPatternShown(
+        when: large ? stillTitleBottom != nil && stillRecordHeight != nil : filmReady)
     }
     .background {
-      Color.paper.environment(\.colorScheme, .dark).ignoresSafeArea()
+      Color(.welcomeFilmGround).ignoresSafeArea()
     }
     .onChange(of: reduceMotion, initial: true) { apply(.reduceMotion, when: $1) }
     .onChange(of: voiceOver, initial: true) { apply(.voiceOver, when: $1) }
@@ -92,66 +115,99 @@ struct WelcomePage: View {
   }
 
   private func welcomeBody(
-    book: Bool, left: CGFloat, right: CGFloat, height: CGFloat, large: Bool
+    book: Bool, left: CGFloat, right: CGFloat, rightStart: CGFloat, height: CGFloat,
+    large: Bool, short: Bool, uprightFold: Bool
   ) -> some View {
     ZStack(alignment: .topLeading) {
-      Color.paper.ignoresSafeArea()
-      WelcomeFilmView(clock: clock)
+      Color(.welcomeFilmGround).ignoresSafeArea()
+      if !large {
+        GeometryReader { geometry in
+          let media = geometry.frame(in: .global)
+          if !titleFrame.isEmpty && !wordmarkFrame.isEmpty && !recordFrame.isEmpty
+            && !buttonsFrame.isEmpty
+          {
+            let center = media.height / 2
+            WelcomeFilmView(
+              clock: clock,
+              layout: WelcomeFilmLayout(
+                titleTop: titleFrame.minY - media.minY,
+                wordmarkTop: wordmarkFrame.minY - media.minY,
+                titleBottom: titleFrame.maxY - media.minY,
+                recordTop: recordFrame.minY - media.minY,
+                recordBottom: recordFrame.maxY - media.minY,
+                buttonsTop: buttonsFrame.minY - media.minY,
+                fold: uprightFold
+                  ? (center - AccountSpread.hingeWidth / 2)...(center + AccountSpread.hingeWidth / 2)
+                  : nil,
+                book: book),
+              stillOnly: stillOnly, onUnavailable: { clock.filmAvailable = false },
+              onReady: { filmReady = true })
+          }
+        }
         .frame(width: left)
         .ignoresSafeArea(edges: [.top, .bottom])
-        .opacity(large && !book ? 0 : 1)
+      }
 
       if large {
-        readingPage(height: height)
+        readingPage(height: height, width: right)
           .frame(width: right)
-          .offset(x: book ? left : 0)
+          .offset(x: rightStart)
       } else {
-        movingPage(height: height, showSample: !book)
+        movingPage(height: height, book: book, short: short)
           .frame(width: right)
-          .offset(x: book ? left : 0)
-        if book { sampleOverlay(height: height, book: true).frame(width: left) }
+          .offset(x: rightStart)
+        sampleOverlay(height: height, book: book, short: short, uprightFold: uprightFold)
+          .frame(width: left)
       }
       if let notice = model.notice, showsToast, !large {
         AccountToast(notice: notice, close: model.dismissNotice)
-          .frame(maxWidth: 440)
+          .frame(maxWidth: Tokens.Layout.controlMaxWidth)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, 5)
+          .padding(.top, Tokens.Space.space2)
           .frame(width: right)
-          .offset(x: book ? left : 0)
+          .offset(x: rightStart)
       }
     }
     .clipped()
   }
 
-  private func movingPage(height: CGFloat, showSample: Bool) -> some View {
-    FootedPage(
-      column: 490, spacing: 12, afterSpacing: 18, paddedTop: 0, paddedBottom: 40,
-      footerHeightChanged: { height in
-        if !model.signingIn && !model.showsRetry { signInFooterHeight = height }
-      }
-    ) {
-      Color.clear.frame(height: 0).accessibilityHidden(true)
+  private func movingPage(height: CGFloat, book: Bool, short: Bool) -> some View {
+    FootedPage(column: Tokens.Layout.controlMaxWidth) {
+      EmptyView()
     } nearby: {
       EmptyView()
     } actions: {
       SignInControls(model: model, welcome: true, appleOutline: dark ? 0 : 1 - clock.frame.m)
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: {
+          buttonsFrame = $0
+        }
     } after: {
-      if !model.signingIn && !model.showsRetry { consent }
-    }
-    .background {
-      if showSample { sampleOverlay(height: height, book: false) }
+      consent
+        .opacity(model.signingIn || model.showsRetry ? 0 : 1)
+        .allowsHitTesting(!model.signingIn && !model.showsRetry)
+        .accessibilityHidden(model.signingIn || model.showsRetry)
     }
     .overlay(alignment: .top) {
-      if !showsToast {
-        welcomeTitle(large: false)
-          .offset(y: (1 - clock.frame.g) * height * 0.42)
-          .padding(.top, 12)
-      }
-      if !model.signingIn && (clock.isPlaying || clock.canPlayByHand || clock.isPinned) {
+      welcomeTitle(large: false, short: short)
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: {
+          titleFrame = $0
+        }
+        .opacity(showsToast ? 0 : 1)
+        .accessibilityHidden(showsToast)
+        .offset(y: (1 - clock.frame.g) * height * 0.42)
+        .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
+      if !model.signingIn
+        && (clock.isPlaying || clock.canPlayByHand
+          || (clock.isPinned && clock.filmAvailable))
+      {
         playControl
-          .frame(maxWidth: .infinity, alignment: .trailing)
-          .padding(.trailing, Tokens.Layout.screenMargin)
-          .padding(.top, 44)
+          .frame(maxWidth: Tokens.Layout.controlMaxWidth, alignment: .trailing)
+          .padding(.horizontal, Tokens.Layout.screenMargin)
+          .padding(.top, (book ? Tokens.Space.space6 : Tokens.Space.space2) + (short ? 28 : 40))
           .opacity(showsToast ? 0 : 1)
           .allowsHitTesting(!showsToast)
           .accessibilityHidden(showsToast)
@@ -159,22 +215,60 @@ struct WelcomePage: View {
     }
   }
 
-  private func readingPage(height: CGFloat) -> some View {
-    FootedPage(column: 520, paddedTop: 12) {
+  private func readingPage(height: CGFloat, width: CGFloat) -> some View {
+    let short = height <= 700
+    let stillHeight: CGFloat = short ? 200 : 300
+    return FootedPage(
+      column: Tokens.Layout.controlMaxWidth, paddedTop: short ? Tokens.Space.space4 : 22
+    ) {
       if let notice = model.notice, showsToast {
         AccountToast(notice: notice, close: model.dismissNotice)
       }
       welcomeTitle(large: true)
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 14)
-      VStack(alignment: .leading, spacing: 26) {
+        .onGeometryChange(for: CGFloat.self) {
+          $0.frame(in: .global).maxY
+        } action: {
+          stillTitleBottom = $0
+        }
+        .padding(.bottom, 30 - Tokens.Space.space4)
+      VStack(alignment: .leading, spacing: 36) {
         ForEach(Sample.allCases, id: \.self) { item in
-          VStack(alignment: .leading, spacing: 9) {
-            Rectangle()
-              .fill(.surface)
-              .frame(height: min(170, max(72, height * 0.17)))
+          VStack(alignment: .leading, spacing: 18) {
+            if let image = WelcomeFilmAssets.still(item.rawValue) {
+              GeometryReader { geometry in
+                let size = geometry.size
+                let rect = WelcomeFilmLayout.coverRect(for: item.rawValue, in: size)
+                Image(uiImage: image)
+                  .resizable()
+                  .frame(width: rect.width, height: rect.height)
+                  .position(x: rect.midX, y: rect.midY)
+                  .clipped()
+                  .overlay(alignment: .bottom) {
+                    LinearGradient(
+                      stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: Color(.welcomeFilmGround).opacity(0.55), location: 0.55),
+                        .init(color: Color(.welcomeFilmGround), location: 1),
+                      ],
+                      startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: size.height * 0.3)
+                  }
+              }
+              .frame(
+                height: item == .morning ? firstStillHeight(maximum: stillHeight) : stillHeight
+              )
+              .frame(width: width)
+              .frame(maxWidth: .infinity)
               .accessibilityHidden(true)
-            sample(item, large: true)
+            }
+            sample(item, large: true, short: false)
+              .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+              } action: {
+                if item == .morning { stillRecordHeight = $0 }
+              }
           }
         }
       }
@@ -182,30 +276,52 @@ struct WelcomePage: View {
       .accessibilityLabel(Text(.welcomeSampleSpoken))
       .accessibilityAddTraits(.isImage)
     } nearby: {
-      if textSize.isAccessibilitySize && model.signingIn {
+      if usesLargeType && model.signingIn {
         SignInControls(model: model, welcome: true)
       }
     } actions: {
-      if !textSize.isAccessibilitySize || !model.signingIn {
+      if !usesLargeType || !model.signingIn {
         SignInControls(model: model, welcome: true)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+          } action: {
+            stillButtonsTop = $0
+          }
       }
     } after: {
       if !model.signingIn && !model.showsRetry { consent }
     }
   }
 
-  private func welcomeTitle(large: Bool) -> some View {
-    VStack(spacing: large ? 13 : 8) {
+  private func firstStillHeight(maximum: CGFloat) -> CGFloat {
+    guard let stillTitleBottom, let stillRecordHeight, let stillButtonsTop else { return maximum }
+    let room =
+      stillButtonsTop - stillTitleBottom - stillRecordHeight - 30 - 18 - Tokens.Space.space4
+    return max(120, min(maximum, room))
+  }
+
+  private func welcomeTitle(large: Bool, short: Bool = false) -> some View {
+    let symbol: CGFloat = large ? 46 : short ? 28 : 40
+    let wordmark: CGFloat = large ? 25 : short ? 17 : 22
+    return VStack(spacing: 0) {
       Image(.logoSymbol)
         .resizable().scaledToFit()
-        .frame(width: large ? 46 : 37, height: large ? 46 : 37)
+        .frame(width: symbol, height: symbol)
       Image(.logoWordmark)
         .resizable().scaledToFit()
-        .frame(height: large ? 29 : 22)
+        .frame(height: wordmark)
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: {
+          wordmarkFrame = $0
+        }
+        .padding(.top, large ? 9 : short ? 5 : Tokens.Space.space2)
       Text(.tagline)
-        .font(.system(size: large ? 22 : 13))
-        .tracking(large ? 8 : 5)
+        .tracking(5)
+        .textStyle(Tokens.Typography.caption, placeCap: 2)
+        .padding(.leading, 5)
         .foregroundStyle(.inkSecondary)
+        .padding(.top, large ? Tokens.Space.space3 : short ? Tokens.Space.space2 : 11)
     }
     .foregroundStyle(.gold)
     .accessibilityElement(children: .ignore)
@@ -213,28 +329,66 @@ struct WelcomePage: View {
     .accessibilityAddTraits(.isHeader)
   }
 
-  private func sampleOverlay(height: CGFloat, book: Bool) -> some View {
-    let bottom = book ? 36 : max(215, (signInFooterHeight ?? 208) + 7)
-    return ZStack {
-      ForEach(Sample.allCases, id: \.self) { item in
-        sample(item, large: false)
-          .opacity(clock.frame.records[item.rawValue])
-          .frame(maxHeight: .infinity, alignment: .bottom)
-          .padding(.bottom, bottom)
+  private func sampleOverlay(
+    height: CGFloat, book: Bool, short: Bool, uprightFold: Bool
+  ) -> some View {
+    GeometryReader { geometry in
+      let page = geometry.frame(in: .global)
+      let gap: CGFloat = book || !short ? Tokens.Space.space8 : 26
+      let bottom = book ? gap : max(0, page.maxY - buttonsFrame.minY + gap)
+      ZStack {
+        ZStack {
+          ForEach(Sample.allCases, id: \.self) { item in
+            sample(item, large: false, short: short)
+              .opacity(clock.frame.records[item.rawValue])
+          }
+        }
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: {
+          recordFrame = $0
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .padding(.bottom, bottom)
+        let type = short ? Tokens.Typography.heading : Tokens.Typography.title
+        let leading: CGFloat = short ? 28 : 34
+        let size = type.size
+        let top = invitationTop(
+          in: page, lineHeight: leading, book: book, uprightFold: uprightFold)
+        Text(verbatim: invitationLines)
+          .tracking(size * 0.14)
+          .textStyle(type, placeCap: 1, leading: leading / size)
+          .multilineTextAlignment(.center)
+          .opacity(clock.frame.invite * clock.frame.inviteA)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .offset(x: size * 0.3, y: top)
       }
-      Text(verbatim: invitationLines)
-        .textStyle(Tokens.Typography.titleLarge)
-        .tracking(2.8)
-        .multilineTextAlignment(.center)
-        .opacity(clock.frame.invite * clock.frame.inviteA)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .offset(y: -height * 0.02)
     }
     .foregroundStyle(.ink)
     .allowsHitTesting(false)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(.welcomeSampleSpoken))
     .accessibilityAddTraits(.isImage)
+  }
+
+  private func invitationTop(
+    in page: CGRect, lineHeight: CGFloat, book: Bool, uprightFold: Bool
+  ) -> CGFloat {
+    let height = lineHeight * 2
+    let lower = book ? Tokens.Space.space6 : titleFrame.maxY - page.minY + 30
+    let upper =
+      (book ? recordFrame.minY : buttonsFrame.minY) - page.minY
+      - Tokens.Space.space6 - height
+    let center = page.height / 2
+    let top = max(lower, min(center - height / 2, upper))
+    guard uprightFold else { return top }
+    let above = center - AccountSpread.hingeWidth / 2 - Tokens.Space.space4 - height
+    let below = center + AccountSpread.hingeWidth / 2 + Tokens.Space.space4
+    if top > above && top < below {
+      if above >= lower && (below > upper || top - above <= below - top) { return above }
+      if below <= upper { return below }
+    }
+    return top
   }
 
   private var invitationLines: String {
@@ -245,27 +399,42 @@ struct WelcomePage: View {
     return invitation
   }
 
-  private func sample(_ item: Sample, large: Bool) -> some View {
-    VStack(alignment: large ? .leading : .center, spacing: large ? 10 : 5) {
+  private func sample(_ item: Sample, large: Bool, short: Bool) -> some View {
+    let meta = large ? Tokens.Typography.subhead : Tokens.Typography.footnote
+    return VStack(
+      alignment: large ? .leading : .center, spacing: large ? Tokens.Space.space1 : short ? 1 : 2
+    ) {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 7) {
-          Text(verbatim: item.when)
-          Text(item.place)
+        HStack(spacing: large ? 10 : 0) {
+          Text(verbatim: item.day).monospacedDigit()
+          Text(verbatim: item.time).monospacedDigit().padding(
+            .leading, large ? 0 : Tokens.Space.space2)
+          Text(item.place).padding(.leading, large ? 0 : Tokens.Space.space3)
         }
-        VStack(alignment: .leading, spacing: 4) {
-          Text(verbatim: item.when)
+        VStack(alignment: .leading, spacing: Tokens.Space.space1) {
+          Text(verbatim: item.day + " " + item.time).monospacedDigit()
           Text(item.place)
         }
       }
-      .font(large ? .subheadline : .caption)
-      .foregroundStyle(.inkSecondary)
-      Text(item.name)
-        .textStyle(large ? Tokens.Typography.titleLarge : Tokens.Typography.title)
+      .textStyle(meta, placeCap: large ? 2 : 1)
+      .foregroundStyle(large ? Color.inkSecondary : Color.ink.opacity(0.87))
+      if short {
+        Text(item.name)
+          .font(FontRole.mincho.font(size: 19))
+          .tracking(0.9)
+          .lineHeight(.exact(points: 26))
+      } else {
+        Text(item.name)
+          .tracking(large ? 0 : 0.9)
+          .textStyle(Tokens.Typography.title, placeCap: large ? 2 : 1)
+      }
     }
   }
 
   private var consent: some View {
-    ConsentText(focus: focusedLink) { welcome.document = $0 }
+    ConsentText(focus: focusedLink, compact: !usesLargeType) {
+      welcome.document = $0
+    }
   }
 
   private var playControl: some View {
@@ -273,11 +442,12 @@ struct WelcomePage: View {
       if clock.isPlaying { clock.stop(.manual) } else { clock.playByHand() }
     } label: {
       Image(systemName: clock.isPlaying || clock.isPinned ? "pause" : "play")
-        .font(.system(size: 12))
-        .frame(width: 34, height: 34)
-        .background(.surface.opacity(0.8), in: .circle)
-        .overlay { Circle().strokeBorder(.ink.opacity(0.23), lineWidth: 0.5) }
-        .contentShape(.circle.inset(by: -5))
+        .font(.system(size: 10))
+        .frame(width: 30, height: 30)
+        .background(Color(.welcomeFilmGround).opacity(0.35), in: .circle)
+        .overlay { Circle().strokeBorder(.ink.opacity(0.5), lineWidth: Tokens.Line.hairline) }
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
     }
     .foregroundStyle(.ink)
     .buttonStyle(.plain)
@@ -296,11 +466,12 @@ struct WelcomePage: View {
 
   private enum Sample: Int, CaseIterable {
     case morning, noon, night
-    var when: String {
+    var day: String { self == .night ? "12/22" : "12/21" }
+    var time: String {
       switch self {
-      case .morning: "12/21 8:20"
-      case .noon: "12/21 13:10"
-      case .night: "12/22 19:30"
+      case .morning: "8:20"
+      case .noon: "13:10"
+      case .night: "19:30"
       }
     }
     var place: LocalizedStringResource {

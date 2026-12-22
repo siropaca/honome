@@ -5,14 +5,21 @@ import SwiftUI
 struct GoogleMark: View {
   var size: CGFloat = 20
   var badge = false
+  var discStroke = true
 
   var body: some View {
     Image(.googleMark)
       .resizable()
       .scaledToFit()
-      .frame(width: badge ? size * 0.58 : size, height: badge ? size * 0.58 : size)
+      .frame(
+        width: badge ? (discStroke ? (size * 0.45).rounded() : 18) : size,
+        height: badge ? (discStroke ? (size * 0.45).rounded() : 18) : size
+      )
       .frame(width: size, height: size)
       .background(badge ? Color.white : .clear, in: .circle)
+      .overlay {
+        if badge && discStroke { Circle().strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
+      }
       .accessibilityHidden(true)
   }
 }
@@ -21,28 +28,46 @@ struct GoogleButton: View {
   let title: LocalizedStringResource
   let light: Bool
   let action: () -> Void
-  @ScaledMetric(relativeTo: .body) private var logoSize = 20.0
-  @ScaledMetric(relativeTo: .body) private var gap = 12.0
-  @ScaledMetric(relativeTo: .body) private var fontSize = 16.0
+  var height = AccountAction.minimumHeight
+  @Environment(\.dynamicTypeSize) private var textSize
+  private var labelSize: CGFloat {
+    if height > AccountAction.minimumHeight { return 20 * height / AccountAction.minimumHeight }
+    return 20 * Tokens.Typography.body.scale(at: textSize, placeCap: 1.35)
+  }
+
+  private var fill: Color { light ? .white : brandColor(19, 19, 20) }
+  private var stroke: Color { light ? brandColor(116, 119, 117) : brandColor(142, 145, 143) }
+  private var ink: Color { light ? brandColor(31, 31, 31) : brandColor(227, 227, 227) }
+
+  private func brandColor(_ r: Double, _ g: Double, _ b: Double) -> Color {
+    Color(red: r / 255, green: g / 255, blue: b / 255)  // check-literals: allow brand
+  }
+
+  private var buttonShape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: AccountAction.minimumHeight / 2)
+  }
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: min(gap, 21)) {
-        GoogleMark(size: min(logoSize, 34), badge: !light)
+      HStack(spacing: Tokens.Space.space3) {
+        GoogleMark(size: light ? 20 : 26, badge: !light, discStroke: false)
         Text(title)
-          .font(.system(size: min(fontSize, 30), weight: .medium))
-          .multilineTextAlignment(.center)
-          .foregroundStyle(light ? .black : .white)
+          .font(.system(size: labelSize, weight: .medium))
+          .minimumScaleFactor(0.65)
+          .lineLimit(1)
+          .foregroundStyle(ink)
       }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 10)
-      .frame(maxWidth: .infinity, minHeight: AccountAction.minimumHeight)
-      .background(light ? Color.white : .black, in: .capsule)
-      .overlay { Capsule().strokeBorder(.gray.opacity(0.7), lineWidth: 1) }
+      .padding(.horizontal, Tokens.Space.space4)
+      .frame(maxWidth: .infinity)
+      .frame(height: height)
+      .background(fill, in: buttonShape)
+      .overlay { buttonShape.strokeBorder(stroke, lineWidth: Tokens.Line.hairline) }
+      .contentShape(buttonShape)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("account.google")
   }
+
 }
 
 private struct AppleButton: UIViewRepresentable {
@@ -51,7 +76,7 @@ private struct AppleButton: UIViewRepresentable {
   func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
     let view = ASAuthorizationAppleIDButton(
       type: .continue, style: outline ? .whiteOutline : .white)
-    view.cornerRadius = 80
+    view.cornerRadius = AccountAction.minimumHeight / 2
     return view
   }
 
@@ -75,14 +100,17 @@ struct SignInControls: View {
         } else {
           Image(systemName: "progress.indicator").accessibilityHidden(true)
         }
-        Text(.signInSigningIn)
+        Text(.signInSigningIn).textStyle(Tokens.Typography.body)
       }
-      .frame(minHeight: welcome ? buttonHeight * 2 + 12 : AccountAction.minimumHeight)
+      .frame(
+        minHeight: welcome
+          ? buttonHeight * 2 + Tokens.Layout.buttonStackGap : AccountAction.minimumHeight
+      )
       .frame(maxWidth: .infinity)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text(.signInSigningIn))
     } else if model.showsRetry {
-      VStack(spacing: 12) {
+      VStack(spacing: Tokens.Layout.buttonStackGap) {
         AccountAction(title: .signInRetry) {
           Task { await model.signIn(window: window?.window, retrying: true) }
         }
@@ -91,12 +119,12 @@ struct SignInControls: View {
         }
       }
     } else {
-      VStack(spacing: 12) {
+      VStack(spacing: Tokens.Layout.buttonStackGap) {
         GoogleButton(
-          title: welcome ? .welcomeGoogle : .expiredGoogle, light: welcome || scheme == .dark
-        ) {
-          Task { await model.signIn(window: window?.window) }
-        }
+          title: welcome ? .welcomeGoogle : .expiredGoogle, light: welcome || scheme == .dark,
+          action: { Task { await model.signIn(window: window?.window) } },
+          height: welcome ? buttonHeight : AccountAction.minimumHeight
+        )
         if welcome {
           AppleButton(outline: false)
             .overlay {

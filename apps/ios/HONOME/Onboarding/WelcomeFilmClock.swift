@@ -3,16 +3,18 @@ import Observation
 import QuartzCore
 
 @MainActor @Observable
-final class WelcomeFilmClock {
+final class WelcomeFilmClock: WelcomeFilmTiming {
   typealias StopReason = WelcomePlayback.Reason
 
   private var playback: WelcomePlayback
-  var filmAvailable = true {
+  var filmAvailable = WelcomeFilmAssets.movie != nil {
     didSet { if !filmAvailable { stop(.noFilm) } }
   }
 
   init(initiallyStopped: Set<StopReason> = []) {
-    playback = WelcomePlayback(initiallyStopped: initiallyStopped)
+    playback = WelcomePlayback(
+      initiallyStopped: WelcomeFilmAssets.movie != nil
+        ? initiallyStopped : initiallyStopped.union([.noFilm]))
   }
 
   private init(pinned time: Double) {

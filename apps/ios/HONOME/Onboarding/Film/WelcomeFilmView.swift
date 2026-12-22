@@ -12,7 +12,7 @@ protocol WelcomeFilmTiming: AnyObject {
 
 struct WelcomeFilmView: View {
   let clock: any WelcomeFilmTiming
-  var layout: WelcomeFilmLayout? = nil
+  let layout: WelcomeFilmLayout
   var stillOnly = false
   var onUnavailable: () -> Void = {}
   var onReady: () -> Void = {}
@@ -31,19 +31,19 @@ enum WelcomeFilmAssets {
   static let movie = Bundle.main.url(
     forResource: WelcomeFilmMedia.movie, withExtension: "mp4", subdirectory: "Film")
 
-  static func still(_ card: Int) -> UIImage? {
-    guard
-      let url = Bundle.main.url(
-        forResource: WelcomeFilmMedia.still(card), withExtension: "heic", subdirectory: "Film")
-    else { return nil }
-    return UIImage(contentsOfFile: url.path)
+  private static let stills: [UIImage?] = (0...WelcomeFilm.tableCard).map { card in
+    Bundle.main.url(
+      forResource: WelcomeFilmMedia.still(card), withExtension: "heic", subdirectory: "Film"
+    ).flatMap { UIImage(contentsOfFile: $0.path) }
   }
+
+  static func still(_ card: Int) -> UIImage? { stills[card] }
 }
 
 private struct WelcomeFilmSurface: UIViewRepresentable {
   let frame: WelcomeFrame
   let useMovie: Bool
-  let layout: WelcomeFilmLayout?
+  let layout: WelcomeFilmLayout
   let onUnavailable: () -> Void
   let onReady: () -> Void
 
@@ -55,6 +55,7 @@ private struct WelcomeFilmSurface: UIViewRepresentable {
     view.onUnavailable = onUnavailable
     view.onReady = onReady
     view.geometry = layout
+    view.layoutIfNeeded()
     view.show(frame, useMovie: useMovie)
   }
 
@@ -105,7 +106,7 @@ final class WelcomeFilmSurfaceView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let layout = geometry ?? .estimated(in: bounds.size, safeArea: safeAreaInsets)
+    guard let layout = geometry else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     for index in cards.indices {

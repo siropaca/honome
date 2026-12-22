@@ -14,32 +14,22 @@ struct WelcomeFilmLayout: Equatable {
   var fold: ClosedRange<CGFloat>? = nil
   var book = false
 
-  static func estimated(in size: CGSize, safeArea: UIEdgeInsets) -> Self {
-    let short = size.height <= 700
-    let top = safeArea.top + 8
-    let wordmark = top + (short ? 33 : 48)
-    let buttons = size.height - (short ? 206 : 228)
-    let recordBottom = buttons - (short ? 26 : 32)
-    let tagline = (short ? 17.0 + 8 : 22.0 + 11) + Tokens.Typography.caption.lineHeight
-    let record = Tokens.Typography.footnote.lineHeight + (short ? 1 + 19 : 2 + 22)
-    return Self(
-      titleTop: top, wordmarkTop: wordmark, titleBottom: wordmark + tagline,
-      recordTop: recordBottom - record, recordBottom: recordBottom, buttonsTop: buttons)
+  static func coverRect(for card: Int, in size: CGSize) -> CGRect {
+    let focus = WelcomeFilmMedia.focus[min(card, WelcomeFilm.moments.count - 1)]
+    let aspect = CGFloat(WelcomeFilmMedia.width) / CGFloat(WelcomeFilmMedia.height)
+    let width = max(size.width, size.height * aspect)
+    let height = width / aspect
+    let x = min(0, max(size.width - width, size.width / 2 - focus.x * width))
+    let y = min(0, max(size.height - height, size.height / 2 - focus.y * height))
+    return CGRect(x: x, y: y, width: width, height: height)
   }
 
   func placement(for card: Int, in size: CGSize) -> (rect: CGRect, top: CGFloat, bottom: CGFloat) {
     let index = min(card, WelcomeFilm.moments.count - 1)
-    let focus = WelcomeFilmMedia.focus[index]
     let short = !book && size.height <= 700
     let aspect = CGFloat(WelcomeFilmMedia.width) / CGFloat(WelcomeFilmMedia.height)
     let height = size.width / aspect
-    if book {
-      let width = max(size.width, size.height * aspect)
-      let coverHeight = width / aspect
-      let x = min(0, max(size.width - width, size.width / 2 - focus.x * width))
-      let y = min(0, max(size.height - coverHeight, size.height / 2 - focus.y * coverHeight))
-      return (CGRect(x: x, y: y, width: width, height: coverHeight), 0, 0)
-    }
+    if book { return (Self.coverRect(for: card, in: size), 0, 0) }
     let y: CGFloat
     if let fold {
       let base = titleBottom - 25
