@@ -121,6 +121,7 @@ struct LegalCard: View {
       }
       .accessibilityElement(children: .contain)
       .accessibilityAddTraits(.isModal)
+      .accessibilityAction(.escape, close)
     }
   }
 }

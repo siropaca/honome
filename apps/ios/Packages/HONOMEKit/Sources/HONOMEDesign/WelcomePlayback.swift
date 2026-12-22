@@ -64,6 +64,8 @@ public struct WelcomePlayback: Sendable {
     if let pause { time = min(next, restEnd(pause, pin: pin)) } else { time = next }
   }
 
+  public mutating func resetTimestamp() { priorTick = nil }
+
   public mutating func stop(_ reason: Reason) {
     guard !overrideWhileActive.contains(reason) else { return }
     if reasons.insert(reason).inserted && pause == nil && !fixed { pause = time }

@@ -66,15 +66,18 @@ struct AccountIdentity: View {
 struct AccountSettings: View {
   @Bindable var model: AppModel
   @Binding var path: [SettingsDestination]
+  let destination: SettingsDestination
   @State private var asking: Bool
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.accountWindow) private var accountWindow
   @Environment(\.dynamicTypeSize) private var textSize
 
-  init(model: AppModel, path: Binding<[SettingsDestination]>) {
+  init(
+    model: AppModel, path: Binding<[SettingsDestination]>, destination: SettingsDestination
+  ) {
+    self.destination = destination
     self.model = model
     self._path = path
-    self._asking = State(initialValue: model.asksSignOut)
+    self._asking = State(initialValue: model.asksSignOut && destination == .account)
   }
 
   var body: some View {
@@ -87,38 +90,33 @@ struct AccountSettings: View {
             settingsList(selected: true).frame(width: spread.left)
             accountPage.frame(width: spread.right)
           }
-        } else if isAccount {
+        } else if destination == .account {
           accountPage
         } else {
           settingsList(selected: false)
         }
       }
       .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
+      .navigationBarBackButtonHidden(book)
+      .toolbar {
+        if book {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .close) {
+              path.removeAll()
+            } label: {
+              Image(systemName: "xmark").font(.system(size: 13)).foregroundStyle(.ink)
+            }
+            .accessibilityLabel(Text(.settingsClose))
+          }
+        }
+      }
+      .accessibilityAction(.escape) {
+        if book { path.removeAll() } else if !path.isEmpty { path.removeLast() }
+      }
     }
     .background { PaperBackground() }
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
-    .toolbar {
-      if horizontalSizeClass == .regular {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button(role: .close) {
-            path.removeAll()
-          } label: {
-            Image(systemName: "xmark").foregroundStyle(.ink)
-          }
-          .accessibilityLabel(Text(.settingsClose))
-        }
-      } else {
-        ToolbarItem(placement: .topBarLeading) {
-          Button {
-            if !path.isEmpty { path.removeLast() }
-          } label: {
-            Image(systemName: "chevron.backward").foregroundStyle(.ink)
-          }
-          .accessibilityLabel(Text(.navBack))
-        }
-      }
-    }
     .alert(
       Text(.settingsSignOutQuestion),
       isPresented: Binding(
@@ -137,7 +135,12 @@ struct AccountSettings: View {
     } message: {
       Text(.settingsSignOutMessage)
     }
-    .alert(Text(.signInFailed), isPresented: $model.signOutError) {
+    .alert(
+      Text(.signInSignOutFailed),
+      isPresented: Binding(
+        get: { model.signOutError && path.last == destination },
+        set: { if !$0 { model.dismissNotice() } })
+    ) {
       Button(role: .cancel) {
       } label: {
         Text(.settingsCancel)
@@ -145,8 +148,6 @@ struct AccountSettings: View {
     }
     .tint(.ink)
   }
-
-  private var isAccount: Bool { path.last == .account }
 
   private func settingsList(selected: Bool) -> some View {
     page(title: .settingsTitle) {
@@ -163,7 +164,7 @@ struct AccountSettings: View {
             AccountIdentity(email: model.email ?? "")
             if !selected {
               Image(systemName: "chevron.forward")
-                .font(.system(size: 18))
+                .font(.system(size: 13))
                 .foregroundStyle(.inkSecondary)
                 .accessibilityHidden(true)
             }
@@ -254,5 +255,7 @@ private nonisolated struct SelectionRibbon: Shape {
 }
 
 func spokenAccountLabel(_ parts: [String]) -> String {
-  parts.joined(separator: "、")  // check-literals: allow spoken list punctuation
+  let stop = "。"  // check-literals: allow spoken punctuation
+  return parts.map { $0.hasSuffix(stop) ? String($0.dropLast()) : $0 }
+    .joined(separator: "、")  // check-literals: allow spoken list punctuation
 }

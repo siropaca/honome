@@ -4,6 +4,7 @@ import SwiftUI
 struct WelcomePage: View {
   let model: AppModel
   @Bindable var welcome: WelcomeModel
+  var covered = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.dynamicTypeSize) private var textSize
@@ -24,7 +25,7 @@ struct WelcomePage: View {
   @Environment(\.accountWindow) private var accountWindow
 
   private var stillOnly: Bool {
-    reduceMotion || voiceOver
+    covered || scene != .active || welcome.document != nil || reduceMotion || voiceOver
       || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .returning, .largeText])
   }
 
@@ -38,11 +39,12 @@ struct WelcomePage: View {
     model.notice != nil && welcome.document == nil && !model.signingIn
   }
   private var usesLargeType: Bool { Tokens.Typography.body.scale(at: textSize) >= 1.5 }
-  private var dark: Bool { scheme == .dark }
+  private var inactive: Bool { covered || scene != .active || welcome.document != nil }
+
+  private var readingNotice: AppNotice? { showsToast ? model.notice : nil }
 
   var body: some View {
     AccountPages { book, size in
-      let large = usesLargeType || (!book && size.height < 430)
       let whole = accountWindow?.window?.bounds.size ?? size
       let spread = AccountSpread(contentWidth: size.width, screenWidth: whole.width)
       let left = book ? spread.left : size.width
@@ -50,6 +52,12 @@ struct WelcomePage: View {
       let right = book ? spread.right : size.width
       let short = !book && whole.height <= 700
       let fold = widthClass == .regular && !book
+      let invitationPage = CGRect(
+        x: 0, y: 0, width: left, height: whole.height)
+      let large =
+        usesLargeType
+        || (!titleFrame.isEmpty && !buttonsFrame.isEmpty && (!book || !recordFrame.isEmpty)
+          && invitationTop(in: invitationPage, short: short, book: book, uprightFold: fold) == nil)
       ZStack {
         let page = welcomeBody(
           book: book, left: left, right: right, rightStart: rightStart,
@@ -59,10 +67,14 @@ struct WelcomePage: View {
           .accessibilityHidden(welcome.document != nil)
           .environment(\.colorScheme, .dark)
 
-        if scheme == .light, clock.frame.m < 1, !large, !clock.isPinned {
-          openingPaper(size: size)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        if !large && !clock.isPinned {
+          WelcomeFrameLayer(clock: clock) { frame in
+            if frame.m < 1 {
+              openingPaper(size: size, frame: frame)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+          }
         }
         if let document = welcome.document {
           LegalCard(document: document, book: book) {
@@ -80,10 +92,10 @@ struct WelcomePage: View {
     }
     .onChange(of: reduceMotion, initial: true) { apply(.reduceMotion, when: $1) }
     .onChange(of: voiceOver, initial: true) { apply(.voiceOver, when: $1) }
-    .onChange(of: scene, initial: true) { apply(.background, when: $1 == .background) }
-    .task {
-      refreshSystemReasons()
-      guard !clock.isPinned else { return }
+    .onChange(of: inactive, initial: true) { apply(.background, when: $1) }
+    .onAppear { refreshSystemReasons() }
+    .task(id: clock.needsTicks && !inactive) {
+      guard clock.needsTicks && !inactive else { return }
       await runClock()
     }
     .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
@@ -116,9 +128,12 @@ struct WelcomePage: View {
 
   private func runClock() async {
     let link = WelcomeDisplayLink(clock: clock)
-    defer { link.invalidate() }
-    // The display link owns frame timing; the task owns its lifetime.
-    for await _ in link.lifetime { if Task.isCancelled { return } }
+    defer {
+      link.invalidate()
+      clock.resetTimestamp()
+    }
+    // Suspension ties the display link to the active task without waking it on each frame.
+    for await _ in link.lifetime {}
   }
 
   private func welcomeBody(
@@ -126,7 +141,7 @@ struct WelcomePage: View {
     large: Bool, short: Bool, uprightFold: Bool
   ) -> some View {
     ZStack(alignment: .topLeading) {
-      Color(.welcomeFilmGround).ignoresSafeArea()
+      Color.paper.environment(\.colorScheme, .dark).ignoresSafeArea()
       if !large {
         GeometryReader { geometry in
           let media = geometry.frame(in: .global)
@@ -155,6 +170,19 @@ struct WelcomePage: View {
         .ignoresSafeArea(edges: [.top, .bottom])
       }
 
+      // Keep the moving layout's measurements available when reading mode takes over.
+      if !usesLargeType {
+        movingPage(height: height, book: book, short: short)
+          .frame(width: right)
+          .offset(x: rightStart)
+          .opacity(large ? 0 : 1)
+          .allowsHitTesting(!large)
+          .accessibilityHidden(large)
+        sampleOverlay(height: height, book: book, short: short, uprightFold: uprightFold)
+          .frame(width: left)
+          .opacity(large ? 0 : 1)
+          .accessibilityHidden(large)
+      }
       if large {
         if book, let image = WelcomeFilmAssets.still(Sample.morning.rawValue) {
           welcomeStill(image, item: .morning)
@@ -170,12 +198,6 @@ struct WelcomePage: View {
           }
           .frame(width: right)
           .offset(x: rightStart)
-      } else {
-        movingPage(height: height, book: book, short: short)
-          .frame(width: right)
-          .offset(x: rightStart)
-        sampleOverlay(height: height, book: book, short: short, uprightFold: uprightFold)
-          .frame(width: left)
       }
       if let notice = model.notice, showsToast, !large {
         AccountToast(notice: notice, close: model.dismissNotice)
@@ -194,7 +216,7 @@ struct WelcomePage: View {
     } nearby: {
       EmptyView()
     } actions: {
-      SignInControls(model: model, welcome: true, appleOutline: dark ? 0 : 1 - clock.frame.m)
+      SignInControls(model: model, welcome: true, openingClock: scheme == .light ? clock : nil)
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
         } action: {
@@ -224,16 +246,18 @@ struct WelcomePage: View {
     }
     .overlay(alignment: .top) {
       ZStack(alignment: .top) {
-        welcomeTitle(large: false, short: short)
-          .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-          } action: {
-            titleFrame = $0
-          }
-          .opacity(showsToast ? 0 : 1)
-          .accessibilityHidden(showsToast)
-          .offset(y: (1 - clock.frame.g) * height * 0.42)
-          .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
+        WelcomeFrameLayer(clock: clock) { frame in
+          welcomeTitle(large: false, short: short)
+            .onGeometryChange(for: CGRect.self) {
+              $0.frame(in: .global)
+            } action: {
+              titleFrame = $0
+            }
+            .opacity(showsToast ? 0 : 1)
+            .accessibilityHidden(showsToast)
+            .offset(y: (1 - frame.g) * height * 0.42)
+            .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
+        }
         if !model.signingIn
           && (clock.isPlaying || clock.canPlayByHand
             || (clock.isPinned && clock.filmAvailable))
@@ -263,12 +287,10 @@ struct WelcomePage: View {
     let stillHeight: CGFloat = short ? 200 : 300
     let topInset = short ? Tokens.Space.space4 : 22
     return FootedPage(
-      column: Tokens.Layout.controlMaxWidth, paddedTop: topInset
+      column: Tokens.Layout.controlMaxWidth, topNotice: readingNotice,
+      closeNotice: model.dismissNotice, paddedTop: topInset
     ) {
       VStack(alignment: .leading, spacing: 30) {
-        if let notice = model.notice, showsToast {
-          AccountToast(notice: notice, close: model.dismissNotice)
-        }
         welcomeTitle(large: true)
           .frame(maxWidth: .infinity)
           .onGeometryChange(for: CGFloat.self) {
@@ -307,18 +329,14 @@ struct WelcomePage: View {
       }
       .coordinateSpace(.named(ReadingSpace.content))
     } nearby: {
-      if usesLargeType && model.signingIn {
-        SignInControls(model: model, welcome: true)
-      }
+      EmptyView()
     } actions: {
-      if !usesLargeType || !model.signingIn {
-        SignInControls(model: model, welcome: true)
-          .onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .global).minY
-          } action: {
-            stillButtonsTop = $0
-          }
-      }
+      SignInControls(model: model, welcome: true)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.frame(in: .global).minY
+        } action: {
+          stillButtonsTop = $0
+        }
     } after: {
       if !model.signingIn && !model.showsRetry { consent }
     }
@@ -372,7 +390,7 @@ struct WelcomePage: View {
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
         } action: {
-          wordmarkFrame = $0
+          if !large { wordmarkFrame = $0 }
         }
         .padding(.top, large ? 9 : short ? 5 : Tokens.Space.space2)
       Text(.tagline)
@@ -393,34 +411,40 @@ struct WelcomePage: View {
   ) -> some View {
     GeometryReader { geometry in
       let page = geometry.frame(in: .global)
-      let gap: CGFloat = book || !short ? Tokens.Space.space8 : 26
+      let lineBox = short ? 26 : Tokens.Typography.title.lineHeight
+      let letters = short ? 19 : Tokens.Typography.title.size
+      let gap = (book || !short ? Tokens.Space.space8 : 26) - (lineBox - letters) / 2
       let bottom = book ? gap : max(0, page.maxY - sampleButtonTop + gap)
-      ZStack {
+      let screen = accountWindow?.window?.bounds ?? page
+      WelcomeFrameLayer(clock: clock) { frame in
         ZStack {
-          ForEach(Sample.allCases, id: \.self) { item in
-            sample(item, large: false, short: short)
-              .opacity(clock.frame.records[item.rawValue])
+          ZStack {
+            ForEach(Sample.allCases, id: \.self) { item in
+              sample(item, large: false, short: short)
+                .opacity(frame.records[item.rawValue])
+            }
           }
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+          } action: {
+            recordFrame = $0
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+          .padding(.bottom, bottom)
+          let type = short ? Tokens.Typography.heading : Tokens.Typography.title
+          let leading: CGFloat = short ? 28 : 34
+          let size = type.size
+          let top =
+            invitationTop(
+              in: screen, short: short, book: book, uprightFold: uprightFold) ?? page.midY
+          Text(verbatim: invitationLines)
+            .tracking(size * 0.14)
+            .textStyle(type, placeCap: 1, leading: leading / size)
+            .multilineTextAlignment(.center)
+            .opacity(frame.invite * frame.inviteA)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .offset(x: size * 0.3, y: top - page.minY - (leading - size) / 2)
         }
-        .onGeometryChange(for: CGRect.self) {
-          $0.frame(in: .global)
-        } action: {
-          recordFrame = $0
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, bottom)
-        let type = short ? Tokens.Typography.heading : Tokens.Typography.title
-        let leading: CGFloat = short ? 28 : 34
-        let size = type.size
-        let top = invitationTop(
-          in: page, lineHeight: leading, book: book, uprightFold: uprightFold)
-        Text(verbatim: invitationLines)
-          .tracking(size * 0.14)
-          .textStyle(type, placeCap: 1, leading: leading / size)
-          .multilineTextAlignment(.center)
-          .opacity(clock.frame.invite * clock.frame.inviteA)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-          .offset(x: size * 0.3, y: top)
       }
     }
     .foregroundStyle(.ink)
@@ -431,21 +455,21 @@ struct WelcomePage: View {
   }
 
   private func invitationTop(
-    in page: CGRect, lineHeight: CGFloat, book: Bool, uprightFold: Bool
-  ) -> CGFloat {
-    let height = lineHeight * 2
-    let lower = book ? Tokens.Space.space6 : titleFrame.maxY - page.minY + 30
-    let upper =
-      (book ? recordFrame.minY : sampleButtonTop) - page.minY
-      - Tokens.Space.space6 - height
-    let center = page.height / 2
-    let top = max(lower, min(center - height / 2, upper))
+    in screen: CGRect, short: Bool, book: Bool, uprightFold: Bool
+  ) -> CGFloat? {
+    let height: CGFloat = short ? 56 : 68
+    let lower = book ? screen.minY + Tokens.Space.space6 : titleFrame.maxY + 30
+    let upper = (book ? recordFrame.minY : sampleButtonTop) - Tokens.Space.space6 - height
+    guard upper >= lower else { return nil }
+    let center = screen.midY
+    let top = min(max(center - height / 2, lower), upper)
     guard uprightFold else { return top }
     let above = center - AccountSpread.hingeWidth / 2 - Tokens.Space.space4 - height
     let below = center + AccountSpread.hingeWidth / 2 + Tokens.Space.space4
     if top > above && top < below {
       if above >= lower && (below > upper || top - above <= below - top) { return above }
       if below <= upper { return below }
+      return nil
     }
     return top
   }
@@ -491,9 +515,13 @@ struct WelcomePage: View {
   }
 
   private var consent: some View {
-    ConsentText(focus: focusedLink, compact: !usesLargeType) {
-      welcome.document = $0
-    }
+    ConsentText(
+      focus: focusedLink, compact: !usesLargeType,
+      onFocus: { event in
+        if focusedLink?.event == event { focusedLink = nil }
+      },
+      open: { welcome.document = $0 }
+    )
   }
 
   private var playControl: some View {
@@ -514,13 +542,13 @@ struct WelcomePage: View {
       Text(clock.isPlaying || clock.isPinned ? .welcomePauseSample : .welcomePlaySample))
   }
 
-  private func openingPaper(size: CGSize) -> some View {
+  private func openingPaper(size: CGSize, frame: WelcomeFrame) -> some View {
     LaunchScreen()
       .environment(\.colorScheme, scheme)
       .mask(alignment: .top) {
-        Rectangle().frame(height: size.height * (1 - clock.frame.m))
+        Rectangle().frame(height: size.height * (1 - frame.m))
       }
-      .opacity(1 - clock.frame.g)
+      .opacity(1 - frame.g)
   }
 
   private enum Sample: Int, CaseIterable {
@@ -550,6 +578,13 @@ struct WelcomePage: View {
   }
 }
 
+struct WelcomeFrameLayer<Content: View>: View {
+  let clock: WelcomeFilmClock
+  @ViewBuilder var content: (WelcomeFrame) -> Content
+
+  var body: some View { content(clock.frame) }
+}
+
 @MainActor
 private final class WelcomeDisplayLink {
   private let clock: WelcomeFilmClock
@@ -567,7 +602,6 @@ private final class WelcomeDisplayLink {
 
   @objc private func tick(_ sender: CADisplayLink) {
     clock.tick(at: sender.timestamp)
-    continuation.yield(())
   }
 
   func invalidate() {

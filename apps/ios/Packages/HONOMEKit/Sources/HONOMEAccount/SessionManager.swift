@@ -23,11 +23,29 @@ public struct SignInNotice: Equatable, Identifiable, Sendable {
   public let created: Bool
 }
 
+public struct AccountNotice: Equatable, Identifiable, Sendable {
+  public enum Kind: Equatable, Sendable {
+    case signedOut, signOutFailed
+    case signIn(SignInOutcome)
+  }
+
+  public let id: UUID
+  public let kind: Kind
+}
+
+public struct SignInProgress: Equatable, Identifiable, Sendable {
+  public let id: UUID
+  public let stage: SignInStage
+}
+
 public struct AccountState: Equatable, Sendable {
   public let phase: AccountPhase
   public let account: RememberedAccount?
   public let generation: Int
-  public let signingIn: Bool
+  public let underlyingPhase: AccountPhase
+  public let notice: AccountNotice?
+  public let signInProgress: SignInProgress?
+  public var signingIn: Bool { signInProgress != nil }
   public let databaseRecovery: String?
 }
 
@@ -49,7 +67,8 @@ public actor SessionManager {
   private var phase = AccountPhase.launching
   private var status: BuildStatus?
   private var recovery: String?
-  private var operation: UUID?
+  private var operation: SignInProgress?
+  private var notice: AccountNotice?
   private var retry: SignInRetry?
   private var recoveryRequired = false
   private var revoking = false
@@ -97,7 +116,7 @@ public actor SessionManager {
       ? .update(channel, url: status?.updateUrl) : phase
     return .init(
       phase: displayed, account: account, generation: generation,
-      signingIn: operation != nil, databaseRecovery: recovery)
+      underlyingPhase: phase, notice: notice, signInProgress: operation, databaseRecovery: recovery)
   }
 
   public func updates() -> AsyncStream<AccountState> {
@@ -181,8 +200,13 @@ public actor SessionManager {
   }
 
   public func dismissNotice(id: UUID) {
-    guard case .tabs(let notice) = phase, notice?.id == id else { return }
-    phase = .tabs(nil)
+    if notice?.id == id {
+      notice = nil
+    } else if case .tabs(let strip) = phase, strip?.id == id {
+      phase = .tabs(nil)
+    } else {
+      return
+    }
     publish()
   }
 
@@ -214,16 +238,17 @@ public actor SessionManager {
       (.accountPicker?, .welcome(.signIn(.serverDown))),
       (.accountPicker?, .expired(.lostConnection, _)),
       (.accountPicker?, .expired(.serverDown, _)),
-      (.loginHint(_)?, .expired(.otherAccount, _)):
+      (.loginHint(_)?, .expired(.otherAccount, _)),
+      (nil, .expired(.otherAccount, _)):
       restoreOnCancel = true
     default:
       restoreOnCancel = false
     }
     retry = nil
-    operation = id
+    operation = .init(id: id, stage: .attempt)
     publish()
     defer {
-      if operation == id {
+      if operation?.id == id {
         operation = nil
         publish()
       }
@@ -283,6 +308,8 @@ public actor SessionManager {
         let attempt = try await api.startAttempt(request)
         guard isCurrent(id, originalGeneration) else { return }
         stage = .google
+        operation = .init(id: id, stage: stage)
+        publish()
         let identity = try await google.identity(nonce: attempt.nonce, selection: selection)
         guard isCurrent(id, originalGeneration) else { return }
         retry = nil
@@ -297,6 +324,8 @@ public actor SessionManager {
       }
       guard let completed else { throw AccountOperationError.unavailable }
       stage = .honome
+      operation = .init(id: id, stage: stage)
+      publish()
       let answer = try await api.signIn(completed.request)
       let ticket = SessionTicket(
         accountId: answer.account.id.uuidString.lowercased(),
@@ -324,7 +353,7 @@ public actor SessionManager {
       generation = ticket.generation
       phase = .tabs(.init(id: UUID(), email: newAccount.email, created: answer.account.createdNow))
       retry = nil
-      publish()
+      notice = nil
     } catch {
       guard isCurrent(id, originalGeneration) else { return }
       let outcome = Self.outcome(error, stage: stage, connected: reachable ?? connected)
@@ -355,7 +384,7 @@ public actor SessionManager {
   }
 
   private func isCurrent(_ id: UUID, _ startingGeneration: Int) -> Bool {
-    operation == id && startingGeneration == generation
+    operation?.id == id && startingGeneration == generation
   }
 
   private func commitSignIn(_ key: StoredSession, database: any AccountDatabase) throws {
@@ -377,10 +406,19 @@ public actor SessionManager {
   }
 
   public func signOut(showNotice: Bool = true) throws {
-    guard let database else { throw AccountOperationError.unavailable }
-    // Read before committing so protected data does not interrupt a committed logout.
-    let key = try secure.session()
-    try database.saveSignOut(generation: generation + 1, at: clock.now())
+    let key: StoredSession?
+    do {
+      guard let database else { throw AccountOperationError.unavailable }
+      // Read before committing so protected data does not interrupt a committed logout.
+      key = try secure.session()
+      try database.saveSignOut(generation: generation + 1, at: clock.now())
+    } catch {
+      if showNotice, account != nil {
+        notice = .init(id: UUID(), kind: .signOutFailed)
+        publish()
+      }
+      throw error
+    }
     generation += 1
     session = nil
     account = nil
@@ -388,6 +426,7 @@ public actor SessionManager {
     operation = nil
     refreshTask = nil
     phase = .welcome(showNotice ? .signedOut : nil)
+    notice = showNotice ? .init(id: UUID(), kind: .signedOut) : nil
     publish()
     if let key {
       recoveryRequired = true
@@ -413,7 +452,8 @@ public actor SessionManager {
     } else {
       phase = .welcome(.signIn(outcome))
     }
-    publish()
+    notice = outcome == .otherAccount ? nil : .init(id: UUID(), kind: .signIn(outcome))
+    if operation == nil { publish() }
   }
 
   private func applyUpdate(_ error: any Error) throws {
@@ -579,6 +619,7 @@ public actor SessionManager {
         try secure.deleteSession()
         session = nil
         phase = .expired(nil, chosenEmail: nil)
+        notice = nil
         publish()
         try database?.expire(at: clock.now())
       } else {

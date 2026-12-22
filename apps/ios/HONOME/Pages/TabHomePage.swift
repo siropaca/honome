@@ -45,7 +45,7 @@ struct TabHomePage: View {
       if let openSettings {
         ToolbarItem(placement: .topBarTrailing) {
           Button(action: openSettings) {
-            Image(systemName: "gearshape").foregroundStyle(.ink)
+            Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(.ink)
           }
           .accessibilityLabel(Text(.settingsOpen))
           .accessibilityIdentifier("settings.open")

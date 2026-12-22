@@ -45,39 +45,29 @@ struct RootView: View {
   }
 
   var body: some View {
-    Group {
-      if start.screen == .launchScreen {
-        LaunchScreen()
-      } else {
-        MainTabs(model: model, account: account, settingsPath: $settingsPath)
+    MainTabs(model: model, account: account, settingsPath: $settingsPath)
+      .onAppear(perform: restore)
+      .onChange(of: stored) { restore() }
+      .onChange(of: storedSettings) { restore() }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .background, restoredShell { save() }
       }
-    }
-    .environment(\.showsPaperGrain, start.showsGrain)
-    .transaction { transaction in
-      if start.isPattern { transaction.disablesAnimations = true }
-    }
-    .onAppear(perform: restore)
-    .onChange(of: stored) { restore() }
-    .onChange(of: storedSettings) { restore() }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .background, restoredShell { save() }
-    }
-    .onChange(of: model.selectedTab) { save() }
-    .onChange(of: model.paths) { old, new in
-      // Navigation stacks can write their default empty paths during the first layout.
-      if old.filter({ !$0.value.isEmpty }) != new.filter({ !$0.value.isEmpty }) { save() }
-    }
-    .onChange(of: settingsPath) {
-      if !start.isPattern {
-        restoredSettings = true
-        storedSettings = try? JSONEncoder().encode(settingsPath)
+      .onChange(of: model.selectedTab) { save() }
+      .onChange(of: model.paths) { old, new in
+        // Navigation stacks can write their default empty paths during the first layout.
+        if old.filter({ !$0.value.isEmpty }) != new.filter({ !$0.value.isEmpty }) { save() }
       }
-    }
-    .onChange(of: horizontalSizeClass, initial: true) { old, new in
-      if old == .compact && new == .regular {
-        DuoUnfoldLayout.refreshTabs()
+      .onChange(of: settingsPath) {
+        if !start.isPattern {
+          restoredSettings = true
+          storedSettings = try? JSONEncoder().encode(settingsPath)
+        }
       }
-    }
+      .onChange(of: horizontalSizeClass, initial: true) { old, new in
+        if old == .compact && new == .regular {
+          DuoUnfoldLayout.refreshTabs()
+        }
+      }
   }
 
   /// Takes back the place the window was in, unless it starts on a pattern.

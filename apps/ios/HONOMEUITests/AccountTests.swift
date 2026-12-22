@@ -2,10 +2,11 @@ import XCTest
 
 @MainActor
 final class AccountTests: XCTestCase {
-  private func open(_ state: String, route: String? = nil) -> XCUIApplication {
+  private func open(_ state: String, route: String? = nil, extra: [String] = []) -> XCUIApplication
+  {
     let app = XCUIApplication()
     app.launchArguments =
-      route.map { ["-route", $0] } ?? ["-uiTestState", state, "-uiTestFreshWindow"]
+      (route.map { ["-route", $0] } ?? ["-uiTestState", state, "-uiTestFreshWindow"]) + extra
     app.launch()
     return app
   }
@@ -56,6 +57,15 @@ final class AccountTests: XCTestCase {
     account.tap()
     let signOut = app.buttons["account.signOut"]
     XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+    if !TestDevice.isDuo {
+      let window = app.windows.firstMatch
+      let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+      let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+      edge.press(forDuration: 0.05, thenDragTo: middle)
+      XCTAssertTrue(account.waitForExistence(timeout: 5))
+      account.tap()
+      XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+    }
     signOut.tap()
     let alert = app.alerts.firstMatch
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -122,6 +132,51 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(update.waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["account.google"].isHittable)
     XCTAssertFalse(app.buttons[String(localized: .updateAppStore)].exists)
+    assertNoExternalRequests(app)
+  }
+
+  func testRetryThenSignOutRestoresTheWelcomeButtonsAndConsent() {
+    let app = open("signedOut", extra: ["-uiTestServerResults", "serverDown,ok"])
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    google.tap()
+    let retry = app.buttons[String(localized: .signInRetry)]
+    XCTAssertTrue(retry.waitForExistence(timeout: 5))
+    retry.tap()
+    let settings = app.buttons["settings.open"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10))
+    settings.tap()
+    app.buttons["settings.account"].tap()
+    app.buttons["account.signOut"].tap()
+    app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.links[String(localized: .legalTermsTitle)].exists)
+    XCTAssertFalse(retry.exists)
+    assertNoExternalRequests(app)
+  }
+
+  func testCancellingAfterAnotherAccountKeepsTheSamePage() {
+    let app = open("expired", extra: ["-uiTestGoogleResults", "other,cancelled,ok"])
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    google.tap()
+    let chooseAgain = app.buttons[String(localized: .expiredChooseAgain)]
+    XCTAssertTrue(chooseAgain.waitForExistence(timeout: 5))
+    chooseAgain.tap()
+    XCTAssertTrue(waitFor { chooseAgain.isEnabled })
+    XCTAssertFalse(app.buttons[String(localized: .signInCloseNotice)].exists)
+    chooseAgain.tap()
+    XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
+    assertNoExternalRequests(app)
+  }
+
+  func testLiftingTheMinimumRestoresWelcome() {
+    let app = open("signedOut", extra: ["-uiTestStatusResults", "old,ok"])
+    let update = app.descendants(matching: .any)[String(localized: .updateTitle)]
+    XCTAssertTrue(update.waitForExistence(timeout: 10))
+    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+    app.activate()
+    XCTAssertTrue(waitFor { !update.exists && app.buttons["account.google"].isHittable })
     assertNoExternalRequests(app)
   }
 

@@ -7,6 +7,8 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   var column: CGFloat = Tokens.Layout.controlMaxWidth
   var spacing: CGFloat = Tokens.Space.space4
   var afterSpacing: CGFloat = Tokens.Layout.footNoteGap
+  var topNotice: AppNotice?
+  var closeNotice: () -> Void = {}
   var paddedTop: CGFloat = Tokens.Space.space3
   @ViewBuilder var page: () -> Page
   @ViewBuilder var nearby: () -> Nearby
@@ -32,16 +34,21 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
       let readingsScroll = Tokens.Typography.body.scale(at: textSize) >= 1.5
       let loose = readingsScroll && actionHeight > geometry.size.height * 0.3
       VStack(spacing: 0) {
+        if let topNotice {
+          AccountToast(notice: topNotice, close: closeNotice)
+            .frame(maxWidth: column)
+            .padding(.horizontal, Tokens.Layout.screenMargin)
+            .padding(.top, Tokens.Space.space2)
+            .padding(.bottom, max(0, gap - paddedTop))
+        }
         ScrollView {
           VStack(alignment: .leading, spacing: gap) {
             page().frame(maxWidth: .infinity, alignment: .leading)
-            if readingsScroll || loose { nearby().frame(maxWidth: .infinity, alignment: .leading) }
-            if loose {
-              measuredActions
-              after().padding(.top, afterGap)
-            } else if readingsScroll {
+            if readingsScroll {
               after()
+              nearby().frame(maxWidth: .infinity, alignment: .leading)
             }
+            if loose { measuredActions }
           }
           .frame(maxWidth: column)
           .padding(.horizontal, Tokens.Layout.screenMargin)
@@ -120,9 +127,16 @@ struct AccountToast: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, inset)
         .padding(.leading, Tokens.Space.space4)
+      Color.clear
+        .frame(width: target + Tokens.Space.space1, height: 0)
+        .accessibilityHidden(true)
+    }
+    .foregroundStyle(.ink)
+    .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 22))
+    .overlay(alignment: .topTrailing) {
       Button(action: close) {
         Image(systemName: "xmark")
-          .font(.system(size: 18))
+          .font(.system(size: 13))
           .foregroundStyle(.inkSecondary)
           .frame(width: target, height: target)
           .contentShape(.rect)
@@ -132,8 +146,6 @@ struct AccountToast: View {
       .padding(.top, inset + (firstLine - target) / 2)
       .padding(.trailing, Tokens.Space.space1)
     }
-    .foregroundStyle(.ink)
-    .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 22))
     .accessibilityIdentifier("account.toast")
     .transition(reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity))
   }
@@ -144,12 +156,19 @@ struct AccountAction: View {
   let title: LocalizedStringResource
   var filled = true
   let action: () -> Void
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    Button(action: action) {
+    let token = Tokens.Typography.body
+    let scale = token.scale(at: textSize)
+    let size = token.size * scale
+    let face = filled ? "HiraginoSans-W6" : "HiraginoSans-W5"
+    let font = UIFont(name: face, size: size)
+    return Button(action: action) {
       Text(title)
-        .fontWeight(filled ? .semibold : .medium)
-        .textStyle(Tokens.Typography.body)
+        .font(font.map { Font($0) } ?? .system(size: size, weight: filled ? .semibold : .medium))
+        .tracking(size * 0.025)
+        .lineHeight(.exact(points: token.lineHeight * scale))
         .multilineTextAlignment(.center)
         .padding(.vertical, Tokens.Space.space3)
         .padding(.horizontal, Tokens.Space.space6)

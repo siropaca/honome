@@ -70,7 +70,8 @@ final class WelcomeFilmSurfaceView: UIView {
   private let cards: [WelcomeFilmCardLayer]
   private let titleShade = CAGradientLayer()
   private let footShade = CAGradientLayer()
-  private let slots: [WelcomeFilmPlayer]
+  private let movieURL: URL?
+  private var slots: [WelcomeFilmPlayer] = []
   private var request: (frame: WelcomeFrame, useMovie: Bool)?
   private var failed = false
   private var reportedReady = false
@@ -84,22 +85,28 @@ final class WelcomeFilmSurfaceView: UIView {
     cards = (0...WelcomeFilm.tableCard).map {
       WelcomeFilmCardLayer(still: WelcomeFilmAssets.still($0))
     }
-    slots = movie.map { [WelcomeFilmPlayer(url: $0), WelcomeFilmPlayer(url: $0)] } ?? []
+    movieURL = movie
     super.init(frame: .zero)
     backgroundColor = ground
     clipsToBounds = true
     for card in cards { layer.addSublayer(card.layer) }
     layer.addSublayer(titleShade)
     layer.addSublayer(footShade)
-    for slot in slots {
-      slot.onChange = { [weak self] in self?.refresh() }
-      slot.onFailure = { [weak self] in self?.fail() }
-    }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func show(_ frame: WelcomeFrame, useMovie: Bool) {
+    if !useMovie {
+      for slot in slots { slot.clear() }
+      slots.removeAll()
+    } else if slots.isEmpty, !failed, let movieURL {
+      slots = [WelcomeFilmPlayer(url: movieURL), WelcomeFilmPlayer(url: movieURL)]
+      for slot in slots {
+        slot.onChange = { [weak self] in self?.refresh() }
+        slot.onFailure = { [weak self] in self?.fail() }
+      }
+    }
     request = (frame, useMovie)
     refresh()
   }

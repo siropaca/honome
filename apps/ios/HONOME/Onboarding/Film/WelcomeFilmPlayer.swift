@@ -20,6 +20,9 @@ final class WelcomeFilmPlayer {
     let item = AVPlayerItem(url: url)
     player = AVPlayer(playerItem: item)
     player.automaticallyWaitsToMinimizeStalling = false
+    player.preventsDisplaySleepDuringVideoPlayback = false
+    player.isMuted = true
+    player.allowsExternalPlayback = false
     layer = AVPlayerLayer(player: player)
     layer.videoGravity = .resize
     readiness = layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, _ in
@@ -85,7 +88,7 @@ final class WelcomeFilmPlayer {
     }
   }
 
-  private func prepare(at time: CMTime) {
+  private func prepare(at time: CMTime, retrying: Bool = false) {
     preparation?.cancel()
     player.currentItem?.cancelPendingSeeks()
     player.cancelPendingPrerolls()
@@ -110,7 +113,12 @@ final class WelcomeFilmPlayer {
       guard !Task.isCancelled else { return }
       self.preparation = nil
       guard primed else {
-        self.onFailure()
+        if !retrying, self.player.currentItem?.status != .failed {
+          // An interrupted seek or preroll can succeed after the player settles.
+          self.prepare(at: time, retrying: true)
+        } else {
+          self.onFailure()
+        }
         return
       }
       self.preparedAt = time

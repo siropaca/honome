@@ -90,7 +90,7 @@ private struct AppleButton: UIViewRepresentable {
 struct SignInControls: View {
   let model: AppModel
   var welcome = false
-  var appleOutline = 0.0
+  var openingClock: WelcomeFilmClock?
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accountWindow) private var window
   @ScaledMetric(relativeTo: .body) private var height = AccountAction.minimumHeight
@@ -99,7 +99,7 @@ struct SignInControls: View {
   var body: some View {
     if model.signingIn {
       HStack(spacing: 10) {
-        if model.pattern == nil {
+        if !model.isPattern {
           ProgressView().accessibilityHidden(true)
         } else {
           Image(systemName: "progress.indicator").accessibilityHidden(true)
@@ -122,6 +122,7 @@ struct SignInControls: View {
           Task { await model.signIn(window: window?.window, selection: .accountPicker) }
         }
       }
+      .disabled(model.signInBusy)
     } else {
       VStack(spacing: Tokens.Layout.buttonStackGap) {
         GoogleButton(
@@ -132,14 +133,19 @@ struct SignInControls: View {
         if welcome {
           AppleButton(outline: false)
             .overlay {
-              AppleButton(outline: true)
-                .opacity(appleOutline)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+              if let openingClock {
+                WelcomeFrameLayer(clock: openingClock) { frame in
+                  AppleButton(outline: true)
+                    .opacity(1 - frame.m)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+              }
             }
             .frame(height: buttonHeight)
         }
       }
+      .disabled(model.signInBusy)
     }
   }
 }

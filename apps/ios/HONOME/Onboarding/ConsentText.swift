@@ -11,6 +11,7 @@ struct ConsentFocus: Equatable {
 struct ConsentText: UIViewRepresentable {
   let focus: ConsentFocus?
   var compact = true
+  var onFocus: (UUID) -> Void = { _ in }
   let open: (LegalDocument) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -30,6 +31,7 @@ struct ConsentText: UIViewRepresentable {
   func updateUIView(_ view: ConsentTextView, context: Context) {
     view.open = open
     view.pendingFocus = focus
+    view.onFocus = onFocus
     let token = Tokens.Typography.footnote
     let scale = token.scale(at: textSize)
     view.setCopy(size: token.size * scale, lineHeight: (compact ? 18 : token.lineHeight) * scale)
@@ -60,7 +62,10 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
   }
 
   var open: ((LegalDocument) -> Void)?
-  var pendingFocus: ConsentFocus?
+  var pendingFocus: ConsentFocus? {
+    didSet { if oldValue != pendingFocus { setNeedsLayout() } }
+  }
+  var onFocus: ((UUID) -> Void)?
   private var lastFocus: UUID?
   private var pointSize: CGFloat = 0
   private var lineHeight: CGFloat = 0
@@ -69,7 +74,6 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
 
   func setCopy(size: CGFloat, lineHeight: CGFloat) {
     guard size != pointSize || self.lineHeight != lineHeight else {
-      setNeedsLayout()
       return
     }
     pointSize = size
@@ -134,8 +138,20 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
       let target = elements.first(where: { $0.document == pendingFocus.document })?.item
     {
       lastFocus = pendingFocus.event
-      Task { @MainActor in UIAccessibility.post(notification: .layoutChanged, argument: target) }
+      Task { @MainActor [weak self] in
+        guard let self, self.window != nil, self.pendingFocus == pendingFocus else { return }
+        if UIAccessibility.isVoiceOverRunning {
+          UIAccessibility.post(notification: .layoutChanged, argument: target)
+        }
+        self.onFocus?(pendingFocus.event)
+      }
     }
+  }
+
+  func textView(
+    _ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu
+  ) -> UITextItem.MenuConfiguration? {
+    nil
   }
 
   func textView(

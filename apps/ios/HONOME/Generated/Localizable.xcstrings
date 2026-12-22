@@ -881,6 +881,17 @@
         }
       }
     },
+    "signIn.signOutFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログアウトできませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
     "strip.add" : {
       "extractionState" : "manual",
       "localizations" : {

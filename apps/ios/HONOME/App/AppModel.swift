@@ -11,7 +11,7 @@ enum AppPhase: Equatable {
 }
 
 struct AppNotice: Equatable, Identifiable {
-  let id = UUID()
+  var id = UUID()
   let message: LocalizedStringResource
   static func == (left: Self, right: Self) -> Bool { left.id == right.id }
 }
@@ -46,34 +46,41 @@ final class AppModel {
   private(set) var signInCreated = false
   private(set) var showsRetry = false
   private(set) var welcome: WelcomeModel?
-  private var previousPhase: AccountPhase?
-  private var announced: Set<UUID> = []
+  private(set) var signInBusy = false
+  private var lastNotice: UUID?
+  private var lastWaiting: UUID?
+  private var lastStrip: UUID?
+  private var dismissedNotice: UUID?
   private var stripTask: Task<Void, Never>?
   private var connectedService: AccountServices?
   #if INTERNAL
     var testingChannel: Distribution?
     var developerServices: AccountServices? { connectedService }
   #endif
-  private var previousNoticeOutcome: SignInOutcome?
-  private var restoreOnCancel: (outcome: SignInOutcome, notice: AppNotice?)?
   private var requestingSignIn = false
   private var firstWelcome = true
   var settingsPath: [SettingsDestination] = []
   var asksSignOut = false
   var signingOut = false
-  var signOutError = false
+  private(set) var signOutError = false
+  private(set) var rememberedSubject: String?
   private(set) var recovery: String?
-  let pattern: AccountPattern?
+  #if INTERNAL
+    private var pattern: AccountPattern?
+    var isPattern: Bool { pattern != nil }
+  #else
+    var isPattern: Bool { false }
+  #endif
   let version: String
 
   init(services: AccountServices?, route: LaunchRoute? = nil) {
     connectedService = services
-    if case .account(let pattern)? = route?.screen {
-      self.pattern = pattern
-    } else {
-      pattern = nil
-    }
-    version = route == nil ? Self.bundleVersion : PatternFixtures.version
+    #if INTERNAL
+      if case .account(let pattern)? = route?.screen { self.pattern = pattern }
+      version = route == nil ? Self.bundleVersion : PatternFixtures.version
+    #else
+      version = Self.bundleVersion
+    #endif
     if services != nil, route == nil {
       #if targetEnvironment(simulator)
         if !UITestAccount.active {
@@ -83,9 +90,13 @@ final class AppModel {
         firstWelcome = !UserDefaults.standard.bool(forKey: "sawWelcome")
       #endif
     }
-    if let pattern {
-      configure(pattern, route: route)
-    } else if route != nil || services == nil {
+    #if INTERNAL
+      if let pattern {
+        configure(pattern, route: route)
+        return
+      }
+    #endif
+    if route != nil || services == nil {
       phase = .tabs
       underlying = .tabs
     }
@@ -110,171 +121,164 @@ final class AppModel {
   func signIn(
     window: UIWindow? = nil, retrying: Bool = false, selection: GoogleSelection? = nil
   ) async {
-    guard !requestingSignIn, !signingIn, let service = connectedService else { return }
+    guard !requestingSignIn, !signInBusy, let service = connectedService else { return }
     requestingSignIn = true
-    wasAttempting = true
-    if showsRetry, selection == .accountPicker, let previousNoticeOutcome {
-      restoreOnCancel = (previousNoticeOutcome, notice)
-    }
-    defer {
-      restoreOnCancel = nil
-      requestingSignIn = false
-    }
+    defer { requestingSignIn = false }
     welcome?.clock.stop(.signingIn)
-    notice = nil
     await service.signIn(window: window, selection: selection, retrying: retrying)
-    apply(await service.manager.state)
   }
 
   func signOut() async {
     guard !signingOut, let service = connectedService else { return }
     signingOut = true
     defer { signingOut = false }
-    do { try await service.signOut() } catch {
-      signOutError = (await service.manager.state.account) != nil
-    }
+    do { try await service.signOut() } catch {}
   }
 
-  func dismissNotice() { notice = nil }
+  func dismissNotice() {
+    dismissedNotice = notice?.id
+    notice = nil
+    signOutError = false
+  }
 
-  private func announce(_ message: String, id: UUID = UUID()) {
-    guard announced.insert(id).inserted, pattern == nil else { return }
+  private func announce(_ message: String) {
+    guard !isPattern else { return }
     AccessibilityNotification.Announcement(message).post()
   }
 
-  private func showNotice(_ message: LocalizedStringResource) {
-    let event = AppNotice(message: message)
-    notice = event
-    announce(String(localized: message), id: event.id)
-  }
-
   private func apply(_ state: AccountState) {
+    let presentation = AccountPresentation(state, dismissedNotice: dismissedNotice)
     recovery = state.databaseRecovery
     email = state.account?.email
+    rememberedSubject = state.account?.subject
     if generation != state.generation {
       generation = state.generation
       settingsPath.removeAll()
       asksSignOut = false
     }
-    if signingIn != state.signingIn {
-      if state.signingIn { announce(String(localized: .signInSigningIn)) }
-      signingIn = state.signingIn
+    signInBusy = state.signInProgress != nil
+    signingIn = presentation.waitingForServer
+    if signingIn, let id = state.signInProgress?.id, lastWaiting != id {
+      lastWaiting = id
+      announce(String(localized: .signInSigningIn))
     }
+    showsRetry = presentation.showsRetry
+    otherEmail = presentation.otherEmail
+    signOutError = presentation.notice?.kind == .signOutFailed
+    notice = presentation.notice.flatMap { event in
+      noticeMessage(event.kind).map { AppNotice(id: event.id, message: $0) }
+    }
+    if let notice, lastNotice != notice.id {
+      lastNotice = notice.id
+      if !signOutError || state.underlyingPhase.isExpired {
+        announce(String(localized: notice.message))
+      }
+    }
+
+    switch state.underlyingPhase {
+    case .launching: underlying = .launching
+    case .welcome:
+      if welcome == nil {
+        welcome = WelcomeModel(clock: .init(initiallyStopped: firstWelcome ? [] : [.returning]))
+        firstWelcome = false
+        #if targetEnvironment(simulator)
+          if !UITestAccount.active { UserDefaults.standard.set(true, forKey: "sawWelcome") }
+        #else
+          UserDefaults.standard.set(true, forKey: "sawWelcome")
+        #endif
+      }
+      underlying = .welcome
+    case .tabs:
+      let event = presentation.strip
+      underlying = .tabs
+      welcome = nil
+      noticeEmail = event?.email
+      if let event, event.id != lastStrip {
+        lastStrip = event.id
+        signInCreated = event.created
+        announce(signInText(email: event.email, created: event.created))
+        stripTask?.cancel()
+        stripTask = Task { [weak self] in
+          try? await Task.sleep(for: .seconds(5))
+          guard !Task.isCancelled else { return }
+          await self?.connectedService?.manager.dismissNotice(id: event.id)
+        }
+      }
+    case .expired:
+      underlying = .expired
+      welcome = nil
+    case .update: break
+    }
+
     if case .update(let channel, let url) = state.phase {
       phase = .update(channel, url)
-      return
-    }
-    if previousPhase != state.phase {
-      switch state.phase {
-      case .launching: underlying = .launching
-      case .welcome(let result):
-        if welcome == nil {
-          welcome = WelcomeModel(clock: .init(initiallyStopped: firstWelcome ? [] : [.returning]))
-          firstWelcome = false
-          #if targetEnvironment(simulator)
-            if !UITestAccount.active { UserDefaults.standard.set(true, forKey: "sawWelcome") }
-          #else
-            UserDefaults.standard.set(true, forKey: "sawWelcome")
-          #endif
-        }
-        underlying = .welcome
-        otherEmail = nil
-        notice = nil
-        switch result {
-        case .signedOut: showNotice(.signInSignedOut)
-        case .signIn(let outcome): applyOutcome(outcome)
-        case nil: showsRetry = false
-        }
-      case .tabs(let event):
-        underlying = .tabs
-        welcome = nil
-        notice = nil
-        noticeEmail = event?.email
-        if let event {
-          signInCreated = event.created
-          announce(signInText(email: event.email, created: event.created), id: event.id)
-          stripTask?.cancel()
-          stripTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            await self?.connectedService?.manager.dismissNotice(id: event.id)
-          }
-        }
-      case .expired(let outcome, let chosen):
-        underlying = .expired
-        welcome = nil
-        otherEmail = chosen
-        notice = nil
-        applyOutcome(outcome)
-      case .update: break
-      }
-      previousPhase = state.phase
-    } else if !state.signingIn, let outcome = previousNoticeOutcome, notice == nil {
-      // An identical failure after a second press is a new event.
-      if wasAttempting { applyOutcome(outcome) }
-    }
-    wasAttempting = state.signingIn
-    phase = underlying
-  }
-
-  private var wasAttempting = false
-
-  private func applyOutcome(_ outcome: SignInOutcome?) {
-    if outcome == .cancelled, let restoreOnCancel {
-      previousNoticeOutcome = restoreOnCancel.outcome
-      notice = restoreOnCancel.notice
-      showsRetry = true
-      return
-    }
-    previousNoticeOutcome = outcome
-    showsRetry = outcome == .lostConnection || outcome == .serverDown
-    switch outcome {
-    case .cancelled: showNotice(.signInCancelled)
-    case .offline: showNotice(.signInOffline)
-    case .failed: showNotice(.signInFailed)
-    case .lostConnection: showNotice(.signInLostConnection)
-    case .serverDown: showNotice(.signInServerDown)
-    default: break
+    } else {
+      phase = underlying
     }
   }
 
-  private func configure(_ pattern: AccountPattern, route: LaunchRoute?) {
-    email = pattern == .longEmail ? PatternFixtures.longEmail : PatternFixtures.mainEmail
-    switch pattern {
-    case .signedIn, .settings, .account, .signOut, .longEmail:
-      phase = .tabs
-      if pattern == .signedIn {
-        noticeEmail = email
-        signInCreated = true
-      } else {
-        settingsPath = pattern == .settings ? [.settings] : [.settings, .account]
-      }
-      asksSignOut = pattern == .signOut
-    case .expired, .expiredOffline, .otherAccount:
-      phase = .expired
-      if pattern == .expiredOffline { applyOutcome(.offline) }
-      if pattern == .otherAccount { otherEmail = PatternFixtures.otherEmail }
-    case .update, .directUpdate: phase = .update(pattern == .update ? .store : .direct, nil)
-    default:
-      phase = .welcome
-      let clock = WelcomeFilmClock.pinned(at: route?.seconds ?? 1.8)
-      if route?.noFilm == true { clock.filmAvailable = false }
-      welcome = WelcomeModel(clock: clock)
+  private func noticeMessage(_ kind: AccountNotice.Kind) -> LocalizedStringResource? {
+    switch kind {
+    case .signedOut: .signInSignedOut
+    case .signOutFailed: .signInSignOutFailed
+    case .signIn(.cancelled): .signInCancelled
+    case .signIn(.offline): .signInOffline
+    case .signIn(.failed): .signInFailed
+    case .signIn(.lostConnection): .signInLostConnection
+    case .signIn(.serverDown): .signInServerDown
+    default: nil
+    }
+  }
+
+  #if INTERNAL
+    private func showPatternNotice(_ kind: AccountNotice.Kind) {
+      notice = noticeMessage(kind).map { AppNotice(message: $0) }
+      showsRetry = kind == .signIn(.lostConnection) || kind == .signIn(.serverDown)
+    }
+
+    private func configure(_ pattern: AccountPattern, route: LaunchRoute?) {
+      email = pattern == .longEmail ? PatternFixtures.longEmail : PatternFixtures.mainEmail
       switch pattern {
-      case .terms: welcome?.document = .terms
-      case .privacy: welcome?.document = .privacy
-      case .signingIn: signingIn = true
-      case .signedOut: showNotice(.signInSignedOut)
-      case .cancelled: applyOutcome(.cancelled)
-      case .failed: applyOutcome(.failed)
-      case .offline: applyOutcome(.offline)
-      case .lostConnection: applyOutcome(.lostConnection)
-      case .serverDown: applyOutcome(.serverDown)
-      default: break
+      case .signedIn, .settings, .account, .signOut, .longEmail:
+        phase = .tabs
+        if pattern == .signedIn {
+          noticeEmail = email
+          signInCreated = true
+        } else {
+          settingsPath = pattern == .settings ? [.settings] : [.settings, .account]
+        }
+        asksSignOut = pattern == .signOut
+      case .expired, .expiredOffline, .otherAccount:
+        phase = .expired
+        if pattern == .expiredOffline { showPatternNotice(.signIn(.offline)) }
+        if pattern == .otherAccount { otherEmail = PatternFixtures.otherEmail }
+      case .update, .directUpdate:
+        phase = .update(pattern == .update ? .store : .direct, "https://apps.apple.com/")
+      default:
+        phase = .welcome
+        let clock = WelcomeFilmClock.pinned(at: route?.seconds ?? 1.8)
+        if route?.noFilm == true { clock.filmAvailable = false }
+        welcome = WelcomeModel(clock: clock)
+        switch pattern {
+        case .terms: welcome?.document = .terms
+        case .privacy: welcome?.document = .privacy
+        case .signingIn: signingIn = true
+        case .signedOut: showPatternNotice(.signedOut)
+        case .cancelled: showPatternNotice(.signIn(.cancelled))
+        case .failed: showPatternNotice(.signIn(.failed))
+        case .offline: showPatternNotice(.signIn(.offline))
+        case .lostConnection: showPatternNotice(.signIn(.lostConnection))
+        case .serverDown: showPatternNotice(.signIn(.serverDown))
+        default: break
+        }
       }
+      underlying = phase
     }
-    underlying = phase
-  }
+  #endif
+}
+
+extension AccountPhase {
+  fileprivate var isExpired: Bool { if case .expired = self { true } else { false } }
 }
 
 func signInText(email: String, created: Bool) -> String {

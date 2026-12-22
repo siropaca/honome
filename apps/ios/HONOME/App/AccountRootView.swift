@@ -64,7 +64,7 @@ struct AccountRootView: View {
       case .launching, .update: LaunchScreen()
       case .welcome:
         if let welcome = model.welcome {
-          WelcomePage(model: model, welcome: welcome)
+          WelcomePage(model: model, welcome: welcome, covered: isUpdating)
         }
       case .tabs:
         RootView(

@@ -25,14 +25,16 @@ struct MainTabs: View {
     TabView(selection: $model.selectedTab) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
-          NavigationStack(path: model.path(of: tab)) {
-            if tab == .days, let account, !settingsPath.isEmpty {
-              AccountSettings(model: account, path: $settingsPath)
-            } else {
-              TabHomePage(
-                tab: tab,
-                openSettings: tab == .days && account != nil
-                  ? { settingsPath = [.settings] } : nil)
+          if tab == .days, let account {
+            NavigationStack(path: $settingsPath) {
+              TabHomePage(tab: tab, openSettings: { settingsPath.append(.settings) })
+                .navigationDestination(for: SettingsDestination.self) { destination in
+                  AccountSettings(model: account, path: $settingsPath, destination: destination)
+                }
+            }
+          } else {
+            NavigationStack(path: model.path(of: tab)) {
+              TabHomePage(tab: tab)
             }
           }
         } label: {

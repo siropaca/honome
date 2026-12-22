@@ -11,7 +11,7 @@ final class WelcomeFilmClock: WelcomeFilmTiming {
       $0 + WelcomeFilm.moments[$1].length
     } + WelcomeFilm.quietTable.length / 2
 
-  private var playback: WelcomePlayback
+  @ObservationIgnored private var playback: WelcomePlayback
   var filmAvailable = WelcomeFilmAssets.movie != nil {
     didSet { if !filmAvailable { stop(.noFilm) } }
   }
@@ -20,29 +20,54 @@ final class WelcomeFilmClock: WelcomeFilmTiming {
     playback = WelcomePlayback(
       initiallyStopped: WelcomeFilmAssets.movie != nil
         ? initiallyStopped : initiallyStopped.union([.noFilm]))
+    frame = playback.frame
+    refresh()
   }
 
   private init(pinned time: Double) {
     playback = WelcomePlayback(pinned: time)
+    frame = playback.frame
+    refresh()
   }
 
   static func pinned(at time: Double) -> WelcomeFilmClock { .init(pinned: time) }
-  var frame: WelcomeFrame {
-    if !isPinned && !filmAvailable {
-      return welcomeFrame(Self.tableTime, pausedAt: Self.tableTime)
-    }
-    return playback.frame
-  }
-  var time: Double { playback.time }
-  var stopReasons: Set<StopReason> { playback.reasons }
-  var isPlaying: Bool { playback.isPlaying }
+  private(set) var frame: WelcomeFrame
+  private(set) var stopReasons: Set<StopReason> = []
+  private(set) var isPlaying = false
+  private(set) var canPlayByHand = false
+  private(set) var needsTicks = false
   var isPinned: Bool { playback.fixed }
-  var canPlayByHand: Bool { playback.canPlayByHand }
 
-  func stop(_ reason: StopReason) { playback.stop(reason) }
-  func resume(_ reason: StopReason) { playback.resume(reason) }
-  func playByHand() { playback.playByHand() }
+  func stop(_ reason: StopReason) {
+    playback.stop(reason)
+    refresh()
+  }
+
+  func resume(_ reason: StopReason) {
+    playback.resume(reason)
+    refresh()
+  }
+
+  func playByHand() {
+    playback.playByHand()
+    refresh()
+  }
+
   func tick(at timestamp: CFTimeInterval) {
-    if playback.needsTicks { playback.tick(at: timestamp) }
+    guard needsTicks else { return }
+    playback.tick(at: timestamp)
+    refresh()
+  }
+
+  func resetTimestamp() { playback.resetTimestamp() }
+
+  private func refresh() {
+    if stopReasons != playback.reasons { stopReasons = playback.reasons }
+    if isPlaying != playback.isPlaying { isPlaying = playback.isPlaying }
+    if canPlayByHand != playback.canPlayByHand { canPlayByHand = playback.canPlayByHand }
+    if needsTicks != playback.needsTicks { needsTicks = playback.needsTicks }
+    frame =
+      !isPinned && !filmAvailable
+      ? welcomeFrame(Self.tableTime, pausedAt: Self.tableTime) : playback.frame
   }
 }

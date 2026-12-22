@@ -137,6 +137,7 @@ export const copy = {
       'HONOME のサーバーにつながりません。少し時間をおいて、もう一度お試しください。',
     /** Back on ようこそ after ログアウト, in the toast at the top. */
     signedOut: 'ログアウトしました。別のアカウントでもログインできます。',
+    signOutFailed: 'ログアウトできませんでした。もう一度お試しください。',
     /** × on the toast at the top of a page that signs in, as read out. */
     closeNotice: '知らせを閉じる',
     /**

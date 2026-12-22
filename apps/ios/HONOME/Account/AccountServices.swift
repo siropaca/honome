@@ -119,7 +119,7 @@ final class AccountServices {
     defer { openingSignIn = false }
     browser?.presentingWindow = window
     await manager.signIn(connected: effectiveConnectivity, selection: selection, retrying: retrying)
-    await flush()
+    Task { await flush() }
   }
 
   func signOut() async throws {

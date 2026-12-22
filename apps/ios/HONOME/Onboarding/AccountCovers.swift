@@ -63,11 +63,7 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   }
 
   private func page(book: Bool) -> some View {
-    FootedPage(paddedTop: max(0, coverLogoInset)) {
-      if let toast {
-        AccountToast(notice: toast, close: closeToast)
-          .padding(.top, Tokens.Space.space2 - coverLogoInset)
-      }
+    FootedPage(topNotice: toast, closeNotice: closeToast, paddedTop: max(0, coverLogoInset)) {
       if !book { message() }
       details(book)
     } nearby: {
@@ -117,10 +113,14 @@ struct ExpiredPage: View {
       if different && !model.signingIn && !model.showsRetry {
         VStack(spacing: Tokens.Layout.buttonStackGap) {
           AccountAction(title: .expiredChooseAgain) {
-            Task { await model.signIn(window: window?.window) }
+            Task {
+              await model.signIn(
+                window: window?.window, selection: model.rememberedSubject.map { .loginHint($0) })
+            }
           }
           AccountAction(title: .expiredSignOut, filled: false) { Task { await model.signOut() } }
         }
+        .disabled(model.signInBusy || model.signingOut)
       } else {
         SignInControls(model: model)
       }
@@ -167,13 +167,10 @@ struct UpdatePage: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text(verbatim: String(localized: .updateCurrent) + " " + version))
     } actions: {
-      if channel == .store {
-        AccountAction(title: .updateAppStore) {
-          guard let updateURL, let url = URL(string: updateURL),
-            url.scheme == "https", url.host == "apps.apple.com"
-          else { return }
-          openURL(url)
-        }
+      if channel == .store, let updateURL, let url = URL(string: updateURL),
+        url.scheme == "https", url.host == "apps.apple.com"
+      {
+        AccountAction(title: .updateAppStore) { openURL(url) }
       }
     } after: {
       EmptyView()

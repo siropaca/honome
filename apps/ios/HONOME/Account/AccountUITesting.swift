@@ -61,10 +61,34 @@
     }
   }
 
+  private nonisolated enum UITestReplies {
+    static let offset = Mutex<[String: Int]>([:])
+
+    static func next(_ key: String) -> String {
+      let args = ProcessInfo.processInfo.arguments
+      guard let flag = args.firstIndex(of: key), args.indices.contains(flag + 1) else {
+        return "ok"
+      }
+      let values = args[flag + 1].split(separator: ",")
+      return offset.withLock { offsets in
+        let index = offsets[key, default: 0]
+        offsets[key] = index + 1
+        return values.indices.contains(index) ? String(values[index]) : "ok"
+      }
+    }
+  }
+
   nonisolated struct UITestGoogle: GoogleSignIn {
     func identity(nonce: String, selection: GoogleSelection) async throws -> GoogleIdentity {
-      GoogleIdentity(
-        idToken: "ui-test-token", subject: "ui-test", email: UITestAccount.email,
+      let result = UITestReplies.next("-uiTestGoogleResults")
+      switch result {
+      case "cancelled": throw GoogleSignInError.cancelled
+      case "failed": throw GoogleSignInError.failed
+      default: break
+      }
+      return GoogleIdentity(
+        idToken: "ui-test-token", subject: result == "other" ? "ui-test-other" : "ui-test",
+        email: result == "other" ? "other@example.com" : UITestAccount.email,
         expiresAt: Date().addingTimeInterval(3600))
     }
   }
@@ -80,9 +104,33 @@
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-      guard let url = request.url, url.scheme == "https", url.host == "api.invalid",
-        let fixture = Self.reply(path: url.path, method: request.httpMethod ?? "")
-      else {
+      guard let url = request.url, url.scheme == "https", url.host == "api.invalid" else {
+        Self.audit.withLock { $0.blocked += 1 }
+        client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+        return
+      }
+      let method = request.httpMethod ?? ""
+      let key =
+        switch (method, url.path) {
+        case ("POST", "/v1/auth/attempts"): "-uiTestAttemptResults"
+        case ("POST", "/v1/auth/google"): "-uiTestServerResults"
+        case ("GET", "/v1/app/status"): "-uiTestStatusResults"
+        default: ""
+        }
+      let result = key.isEmpty ? "ok" : UITestReplies.next(key)
+      let transportError: URLError.Code? =
+        switch result {
+        case "offline": .notConnectedToInternet
+        case "lostConnection": .networkConnectionLost
+        case "serverDown": .timedOut
+        default: nil
+        }
+      if let transportError {
+        Self.audit.withLock { $0.served += 1 }
+        client?.urlProtocol(self, didFailWithError: URLError(transportError))
+        return
+      }
+      guard let fixture = Self.reply(path: url.path, method: method, result: result) else {
         Self.audit.withLock { $0.blocked += 1 }
         client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
         return
@@ -103,7 +151,9 @@
 
     override func stopLoading() {}
 
-    private static func reply(path: String, method: String) -> (status: Int, data: Data?)? {
+    private static func reply(path: String, method: String, result: String) -> (
+      status: Int, data: Data?
+    )? {
       let account = ["id": UITestAccount.accountId, "email": UITestAccount.email]
       let expiry = Date().addingTimeInterval(3600).formatted(.iso8601)
       let session = [
@@ -113,7 +163,8 @@
       let payload: [String: Any]
       switch (method, path) {
       case ("GET", "/v1/app/status"):
-        let tooOld = ProcessInfo.processInfo.arguments.contains("-uiTestOldBuild")
+        let tooOld =
+          result == "old" || ProcessInfo.processInfo.arguments.contains("-uiTestOldBuild")
         payload = [
           "client": tooOld ? "too_old" : "ok", "minBuild": tooOld ? 2 : 1, "updateUrl": NSNull(),
         ]
@@ -128,7 +179,7 @@
         payload = [
           "account": [
             "id": UITestAccount.accountId, "email": UITestAccount.email,
-            "createdNow": true,
+            "createdNow": result != "existing",
           ], "session": session,
         ]
       case ("POST", "/v1/auth/refresh"): payload = session
