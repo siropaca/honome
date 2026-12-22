@@ -64,7 +64,7 @@ PGOPTIONS='-c role=migrator' mise exec -- pnpm --filter @honome/server migrate
 PGOPTIONS='-c role=migrator' mise exec -- pnpm --filter @honome/server register-documents
 ```
 
-Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive の問い合わせキャッシュは無効にし、本番は `app`、開発は `app_development` を使う。受け付ける Google のクライアント ID は `GOOGLE_CLIENT_IDS` にカンマ区切りで渡す。任意の `UPDATE_URL` は App Store の案内先に使う。開発の管理操作には `DEV_ADMIN_TOKEN` を設定する。
+Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive の問い合わせキャッシュは無効にし、本番は `app`、開発は `app_development` を使う。受け付ける Google のクライアント ID は `GOOGLE_CLIENT_IDS` にカンマ区切りで渡す。App Store で配る版を扱うときは `UPDATE_URL` に `https://apps.apple.com` の案内先を設定する。設定がないか行き先が異なると、サーバーはその版の要求を設定不備として受け付けない。開発の管理操作には `DEV_ADMIN_TOKEN` を設定する。
 
 ## 経緯
 

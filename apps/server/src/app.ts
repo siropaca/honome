@@ -90,6 +90,11 @@ export function createApp(deps: Deps) {
           isDevRoute
         ) {
           if (log.build === undefined) fail('invalid_request')
+          if (
+            log.channel === 'store' &&
+            !storeUpdateConfigured(deps.config.updateUrl)
+          )
+            fail('unavailable')
           if (needsBuild) {
             const { minBuild } = await config.read()
             if (log.build < minBuild) {
@@ -124,4 +129,10 @@ export function createApp(deps: Deps) {
   if (development) addDevelopment(app, services)
   app.notFound((c) => c.body(null, 404))
   return app
+}
+
+/** Checks the App Store setting for a client distributed through the store. */
+function storeUpdateConfigured(value: string | null): boolean {
+  const url = value === null ? null : URL.parse(value)
+  return url?.protocol === 'https:' && url.hostname === 'apps.apple.com'
 }

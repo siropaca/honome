@@ -56,7 +56,12 @@ async function devConfig(
 }
 
 test('status bypasses the cache and the minimum build exempts health and dev routes', async () => {
-  const t = harness(db)
+  const updateUrl = 'https://apps.apple.com/jp/'
+  const t = harness(db, {
+    environment: 'development',
+    updateUrl,
+    adminToken: 'test-admin',
+  })
   const { session } = await login(t)
   await devConfig(t, minBuildPath, 500)
   for (const channel of ['direct', 'store'] as const) {
@@ -66,7 +71,7 @@ test('status bypasses the cache and the minimum build exempts health and dev rou
     })
     const body = await expectProblem(reply, 'client_too_old')
     assert.equal(body.minBuild, 500)
-    assert.equal(body.updateUrl, null)
+    assert.equal(body.updateUrl, updateUrl)
   }
   assert.equal(
     (
@@ -87,7 +92,7 @@ test('status bypasses the cache and the minimum build exempts health and dev rou
   assert.deepEqual(appStatusResponse.parse(await status.json()), {
     minBuild: 1,
     client: 'ok',
-    updateUrl: null,
+    updateUrl,
   })
   await expectProblem(await send(t.app, 'GET', '/v1/removed'), 'client_too_old')
   t.clock.advance(minute)
@@ -534,4 +539,27 @@ test('development supports unavailable, slow and Google rejection faults', async
   })
   assert.equal(reply.status, 200)
   assert.equal(t.clock.now() - before, 20_000)
+})
+
+test('App Store clients require an App Store update destination', async () => {
+  for (const updateUrl of [null, 'https://example.com/update']) {
+    const t = harness(db, { environment: 'production', updateUrl })
+    await expectProblem(
+      await send(t.app, 'GET', '/v1/app/status', { channel: 'store' }),
+      'unavailable',
+    )
+    assert.equal((await send(t.app, 'GET', '/v1/app/status')).status, 200)
+  }
+  const t = harness(db, {
+    environment: 'production',
+    updateUrl: 'https://apps.apple.com/jp/',
+  })
+  const response = await send(t.app, 'GET', '/v1/app/status', {
+    channel: 'store',
+  })
+  assert.equal(response.status, 200)
+  assert.equal(
+    appStatusResponse.parse(await response.json()).updateUrl,
+    'https://apps.apple.com/jp/',
+  )
 })

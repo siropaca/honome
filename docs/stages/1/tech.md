@@ -717,6 +717,7 @@ GoogleSignIn の SDK は使わず、`ASWebAuthenticationSession` で OpenID Conn
 
 - 比べるのはビルド番号 (`CFBundleVersion`。main のコミットの数で、増えるだけ)。マーケティングのバージョン (0.1) は比べない
 - 最低は、機種の OS ごとに 1 つ (`min_build.ios`)。配り方 (App Store、TestFlight、直接入れた) と Bundle ID では分けない。ビルド番号が同じなら同じコードで、古いものはどの配り方でも古いため。配り方は、古いバージョンの画面にボタンを出すかだけを決める
+- App Store 用の要求を扱うサーバーは `UPDATE_URL` に App Store の HTTPS の案内先を持つ。設定が足りなければその要求を設定不備として止める。端末は有効な案内先があるときに操作を表示する。
 - 配り方は、ビルドのときに決める (`HONOME_DISTRIBUTION` を xcconfig に置き、Info.plist の `HONOMEDistribution` に入れる。`task ios:install` は `direct`、App Store に上げるときは `store`)。TestFlight を App Store と分けるときは、`AppTransaction` の環境で見分ける (TestFlight を始める前に作る。仕様書)
 - サーバーは、上の「API」の道で、`X-HONOME-Build` が最低より小さければ 403 `client_too_old` を返す (426 は通信の決まりを替えるための番号で、使わない。[RFC 9110 15.5.22](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.22))。`/v1/app/status` は設定を写し持たずに読むので、最低を下げたら、次に確かめたときに `ok` に戻る。ほかの道の確かめは、設定を isolate の中で 60 秒写し持つ
 - 端末は、開いたときと前に戻ったとき (App Store から戻ったときも) に `/v1/app/status` を送る。`too_old` を、そのときのビルド番号と一緒に `app_status` に覚え、電波がなくても古いバージョンの画面を出す。アップデートしてビルド番号が変わったら、覚えた答えは効かない
