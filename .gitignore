@@ -42,3 +42,14 @@ __pycache__/
 # 段の間のカルテのスクショと書き出した HTML (段を閉じるときに、縮めて記録に入れる)
 docs/stages/*/shots/
 docs/stages/*/index.html
+
+# 段 1 の開発の鍵、道具の状態、焼いた映像
+/apps/server/.dev.vars
+/apps/server/.dev.vars.*
+/apps/server/.wrangler/
+/infra/**/.terraform/
+/infra/**/*.tfstate
+/infra/**/*.tfstate.*
+/infra/**/*.tfplan
+/infra/**/*.auto.tfvars
+/apps/ios/Film/
