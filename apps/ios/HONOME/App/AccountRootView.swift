@@ -6,6 +6,7 @@ struct AccountRootView: View {
   let model: AppModel
   let start: WindowStart
   @State private var presentationWindow = AccountWindow()
+  @SceneStorage("account.window.place") private var windowPlace: Data?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -52,11 +53,34 @@ struct AccountRootView: View {
           WelcomePage(model: model, welcome: welcome)
         }
       case .tabs:
-        RootView(start: start, account: model, generation: model.generation)
-          .id(model.generation)
+        RootView(
+          start: start, account: model,
+          stored: windowBinding("shell", generation: model.generation),
+          storedSettings: windowBinding("settings", generation: model.generation)
+        )
+        .id(model.generation)
       case .expired: ExpiredPage(model: model)
       }
     }
+  }
+
+  /// The OS scene storage exists from the first launch frame. Its place keys are scoped to
+  /// the signed-in generation, so a later account never takes back an earlier one's window.
+  private func windowBinding(_ kind: String, generation: Int) -> Binding<Data?> {
+    let suffix = ".\(generation)"
+    let key = kind + suffix
+    return Binding {
+      places()[key]
+    } set: { value in
+      var current = places().filter { $0.key.hasSuffix(suffix) }
+      current[key] = value
+      windowPlace = try? JSONEncoder().encode(current)
+    }
+  }
+
+  private func places() -> [String: Data] {
+    guard let windowPlace else { return [:] }
+    return (try? JSONDecoder().decode([String: Data].self, from: windowPlace)) ?? [:]
   }
 
   private var isUpdating: Bool {

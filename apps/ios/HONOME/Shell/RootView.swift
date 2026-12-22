@@ -9,19 +9,25 @@ struct RootView: View {
   /// shows it, leaves the stored place alone, and does not move.
   let start: WindowStart
   @State private var model: ShellModel
-  @SceneStorage private var stored: Data?
-  @SceneStorage private var storedSettings: Data?
+  @Binding private var stored: Data?
+  @Binding private var storedSettings: Data?
+  @State private var restoredShell = false
+  @State private var restoredSettings = false
+  @Environment(\.scenePhase) private var scenePhase
   @State private var settingsPath: [SettingsDestination]
   let account: AppModel?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   /// Makes a window.
   /// - Parameter start: How the window starts.
-  init(start: WindowStart, account: AppModel? = nil, generation: Int = 0) {
+  init(
+    start: WindowStart, account: AppModel? = nil,
+    stored: Binding<Data?> = .constant(nil), storedSettings: Binding<Data?> = .constant(nil)
+  ) {
     self.start = start
     self.account = account
-    _stored = SceneStorage("shell.\(generation)")
-    _storedSettings = SceneStorage("settings.\(generation)")
+    _stored = stored
+    _storedSettings = storedSettings
     _settingsPath = State(initialValue: account?.settingsPath ?? [])
     _model = State(initialValue: ShellModel(selectedTab: start.tab))
   }
@@ -39,10 +45,18 @@ struct RootView: View {
       if start.isPattern { transaction.disablesAnimations = true }
     }
     .onAppear(perform: restore)
+    .onChange(of: stored) { restore() }
+    .onChange(of: storedSettings) { restore() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background, restoredShell { save() }
+    }
     .onChange(of: model.selectedTab) { save() }
     .onChange(of: model.paths) { save() }
     .onChange(of: settingsPath) {
-      if !start.isPattern { storedSettings = try? JSONEncoder().encode(settingsPath) }
+      if !start.isPattern {
+        restoredSettings = true
+        storedSettings = try? JSONEncoder().encode(settingsPath)
+      }
     }
     .onChange(of: horizontalSizeClass, initial: true) { old, new in
       if old == .compact && new == .regular {
@@ -54,10 +68,14 @@ struct RootView: View {
   /// Takes back the place the window was in, unless it starts on a pattern.
   private func restore() {
     guard !start.isPattern else { return }
-    if let stored { model.restore(from: stored) }
-    if let storedSettings,
+    if !restoredShell, let stored {
+      restoredShell = true
+      model.restore(from: stored)
+    }
+    if !restoredSettings, let storedSettings,
       let path = try? JSONDecoder().decode([SettingsDestination].self, from: storedSettings)
     {
+      restoredSettings = true
       settingsPath = path
     }
   }
@@ -65,6 +83,7 @@ struct RootView: View {
   /// Writes the place to the scene's storage, unless the window started on a pattern.
   private func save() {
     guard !start.isPattern else { return }
+    restoredShell = true
     stored = model.encoded()
   }
 }
