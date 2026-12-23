@@ -12,7 +12,7 @@ mise exec -- task server
 curl -fsS http://localhost:8787/v1/health
 ```
 
-iOS シミュレータの接続先は `http://localhost:8787`。ポートは `HONOME_SERVER_PORT` で変更できる。起動時に移し替えと文書の登録を行う。アカウント、同意、設定は終了時に消える。ログインに使う手元専用の署名鍵は git の管理外の `.wrangler/` に生成する。
+iOS のアプリは `https` の宛先しか受けないので、アプリからつなぐときは `https` の中継を前に置き、その宛先を `HONOME_API_BASE_URL_DEVELOPMENT` に書く。ポートは `HONOME_SERVER_PORT` で変更できる。起動時に移し替えと文書の登録を行う。アカウント、同意、設定は終了時に消える。ログインに使う手元専用の署名鍵は git の管理外の `.wrangler/` に生成する。
 
 ### 手元のログイン
 

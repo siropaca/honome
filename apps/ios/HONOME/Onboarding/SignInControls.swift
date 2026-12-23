@@ -68,7 +68,7 @@ struct GoogleButton: View {
       .overlay { buttonShape.strokeBorder(stroke, lineWidth: Tokens.Line.hairline) }
       .contentShape(buttonShape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(AccountButtonStyle())
     .accessibilityIdentifier("account.google")
   }
 

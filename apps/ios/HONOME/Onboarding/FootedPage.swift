@@ -159,6 +159,16 @@ struct AccountToast: View {
   }
 }
 
+/// Dims a button as one picture while it is pressed. Unlike the plain style it keeps a button
+/// that waits for the system's own prompt at full strength, as the mock does.
+struct AccountButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .compositingGroup()
+      .opacity(configuration.isPressed ? 0.85 : 1)
+  }
+}
+
 struct AccountAction: View {
   static let minimumHeight: CGFloat = 52
   let title: LocalizedStringResource
@@ -189,7 +199,7 @@ struct AccountAction: View {
         }
         .contentShape(.capsule)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(AccountButtonStyle())
   }
 
   private func label(size: CGFloat) -> Text {
