@@ -24,6 +24,14 @@ mise exec -- task server:token -- "$nonce" local-account local@example.com
 
 試みの `secretHash` は、端末が作った秘密の **32 バイトそのもの**を SHA-256 でハッシュし、パディングのない base64url にした値。`attemptSecret` には元の 32 バイトの base64url を送る。共通ヘッダと本文の見本は [技術仕様の API](../../docs/stages/1/tech.md#api) と [共有の通信例](../../packages/api/examples/) にある。
 
+### 本物の Google でログインする
+
+`GOOGLE_CLIENT_IDS` に受け付けるクライアント ID を渡して起動すると、テスト用のトークンに加えて、Google が発行した ID トークンを受ける。渡さなければ、Google のトークンはすべて断る。値は `apps/ios/Config/Local.xcconfig` の `HONOME_GOOGLE_CLIENT_ID_DEVELOPMENT` と同じ。8787 をほかの道具が使っているときは、`HONOME_SERVER_PORT` でポートを変える。
+
+```sh
+GOOGLE_CLIENT_IDS="<クライアント ID>" HONOME_SERVER_PORT=8790 mise exec -- task server
+```
+
 ### 開発専用の操作
 
 | 道                                     | 認証             | 操作                                                             |
@@ -68,4 +76,5 @@ Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive �
 
 ## 経緯
 
+- 2026-12-23: 手元のサーバーを、`GOOGLE_CLIENT_IDS` を渡すと本物の Google の ID トークンも受ける形にした。前はテスト用のトークンだけ。
 - 2026-12-22　段 1 のサーバー、手元の起動、PGlite と PostgreSQL の検査を追加した。

@@ -3,7 +3,11 @@ import { headers, routes, updateUrl } from '@honome/api'
 import type { JSONWebKeySet } from 'jose'
 import pg from 'pg'
 import { createApp } from './app.ts'
-import { developmentVerifier, googleVerifier } from './auth/google.ts'
+import {
+  clientIdList,
+  developmentVerifier,
+  googleVerifier,
+} from './auth/google.ts'
 import { cleanup } from './db/cleanup.ts'
 import { pgDb } from './db/client.ts'
 import {
@@ -75,16 +79,6 @@ function workerDatabase(binding: Bindings['DATABASE']): Db {
   }
 }
 
-/** Reads comma-separated environment values without supplying fallback client IDs. */
-function ids(value: string | undefined): string[] {
-  return (
-    value
-      ?.split(',')
-      .map((id) => id.trim())
-      .filter(Boolean) ?? []
-  )
-}
-
 /** Assembles the Worker adapters; only completed cache values survive a request. */
 export function createWorkerDeps(env: Bindings): Deps {
   const url = updateUrl.parse(env.UPDATE_URL ?? null)
@@ -98,7 +92,7 @@ export function createWorkerDeps(env: Bindings): Deps {
       : { environment: 'production', updateUrl: url }
   const google = googleVerifier({
     clock: systemClock,
-    clientIds: ids(env.GOOGLE_CLIENT_IDS),
+    clientIds: clientIdList(env.GOOGLE_CLIENT_IDS),
   })
   const deps: Deps = {
     db: workerDatabase(env.DATABASE),
@@ -109,7 +103,7 @@ export function createWorkerDeps(env: Bindings): Deps {
       config.environment === 'development' && env.TEST_GOOGLE_JWKS
         ? developmentVerifier(google, {
             clock: systemClock,
-            clientIds: ids(env.TEST_GOOGLE_CLIENT_IDS),
+            clientIds: clientIdList(env.TEST_GOOGLE_CLIENT_IDS),
             jwks: JSON.parse(env.TEST_GOOGLE_JWKS) as JSONWebKeySet,
           })
         : google,

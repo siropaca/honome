@@ -1,12 +1,15 @@
 import { createServer } from 'node:http'
 import { Readable } from 'node:stream'
 import { createApp } from '../src/app.ts'
-import { developmentVerifier } from '../src/auth/google.ts'
+import {
+  clientIdList,
+  developmentVerifier,
+  googleVerifier,
+} from '../src/auth/google.ts'
 import { minute } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { type Deps, systemClock, systemRandom } from '../src/deps.ts'
-import { fail } from '../src/errors.ts'
 import { startPGlite } from './pglite.ts'
 import { localAudience, localKey } from './test-issuer.ts'
 
@@ -30,7 +33,11 @@ async function start(port: number): Promise<void> {
       clock: systemClock,
       random: systemRandom,
       google: developmentVerifier(
-        { verify: async () => fail('google_token_invalid') },
+        // With no client ID given, every Google token is refused before any key is fetched.
+        googleVerifier({
+          clock: systemClock,
+          clientIds: clientIdList(process.env.GOOGLE_CLIENT_IDS),
+        }),
         {
           clock: systemClock,
           clientIds: [localAudience],

@@ -71,6 +71,16 @@ type VerifyOptions = {
 type GoogleOptions = VerifyOptions & { fetchKeys?: typeof fetch }
 type TestOptions = VerifyOptions & { jwks: JSONWebKeySet }
 
+/** Reads comma-separated environment values without supplying fallback client IDs. */
+export function clientIdList(value: string | undefined): string[] {
+  return (
+    value
+      ?.split(',')
+      .map((id) => id.trim())
+      .filter(Boolean) ?? []
+  )
+}
+
 /** Builds the production verifier with a per-isolate cache of Google's public keys. */
 export function googleVerifier(options: GoogleOptions): GoogleVerifier {
   const fetchKeys = options.fetchKeys ?? fetch
