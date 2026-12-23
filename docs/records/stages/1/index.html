@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>段 1 ログインとアカウント</title>
+<meta name="claude:search" content="HONOME の段のカルテ。段 1「ログインとアカウント」の範囲、仕様のモックのスクショ、技術の要点、実装のスクショ、実機で試したことを、工程ごとのタブで見る。">
+<style>
+:root{color-scheme:light dark;
+--paper:light-dark(#F3EEE6,#16130F);--surface:light-dark(#EAE4D9,#221E19);--ink:light-dark(#16130F,#F2EDE4);
+--ink2:light-dark(#6B645B,#A39B8F);--rule:light-dark(#D6CEC0,#3A342C);--shu:light-dark(#A23F2E,#D6694F);
+--on-shu:light-dark(#F3EEE6,#16130F);--gold:light-dark(#8F7832,#B8995F);
+--mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+--sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+html{scroll-padding-top:64px}
+h1,h2,h3{font-family:var(--mincho);font-weight:600;line-height:1.25;margin:0}
+p{margin:0}
+.top{background:var(--surface);border-bottom:1px solid var(--rule);padding:28px 0 22px}
+.top .num{font-family:var(--mincho);color:var(--shu);font-size:15px;margin-bottom:6px}
+.top h1{font-size:clamp(30px,6vw,44px)}
+.top .goal{margin-top:10px;font-size:17px;max-width:46em}
+.top .now{margin-top:14px;font-size:14px;color:var(--ink2)}
+.top .now b{color:var(--ink);font-weight:600}
+.note{margin-top:12px;font-size:13px;color:var(--shu)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule)}
+.tabs .wrap{display:flex;gap:2px;overflow-x:auto;padding:0 8px}
+.tab{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:0 6px;
+color:var(--ink2);text-decoration:none;font-size:15px;border-bottom:2px solid transparent}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--shu);font-weight:600}
+.tab:focus-visible{outline:2px solid var(--shu);outline-offset:-2px}
+.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--rule);flex:none}
+.dot.doing{border-color:var(--ink2)}.dot.review{border-color:var(--shu)}.dot.ok{background:var(--shu);border-color:var(--shu)}
+main.wrap{padding-top:32px;padding-bottom:80px}
+section.panel[hidden]{display:none}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:6px}
+.head h2{font-size:26px}
+.lede{color:var(--ink2);font-size:14px;margin-bottom:22px}
+.pill{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--rule);color:var(--ink2)}
+.pill.review{border-color:var(--shu);color:var(--shu)}
+.stamp{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid var(--shu);
+color:var(--shu);font:700 13px/1 var(--mincho);transform:rotate(-8deg)}
+.date{font-size:13px;color:var(--ink2)}
+h3{font-size:19px;margin:30px 0 12px}
+ul.plain{margin:0;padding-left:1.2em}ul.plain li{margin:4px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 32px}
+.dont li span{color:var(--ink2);font-size:14px;margin-left:.4em}
+.kind{display:inline-block;font-size:12px;line-height:1.5;border:1px solid;border-radius:4px;padding:0 6px;margin-right:5px;white-space:nowrap;vertical-align:1px}
+.kind.spec{color:var(--shu)}.kind.design{color:var(--gold)}.kind.tech{color:var(--ink2)}.kind.biz{color:var(--ink2);border-style:dashed}
+.swaps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.swap{background:var(--surface);border-radius:10px;padding:14px 16px}
+.swap h4{margin:0 0 6px;font:600 17px/1.3 var(--mincho)}
+.swap p{font-size:14px;margin-top:4px}.swap .k{color:var(--ink2);margin-right:.4em}
+.rec{margin-top:16px;padding-left:14px;border-left:3px solid var(--shu)}
+.asks{margin-top:34px;background:var(--surface);border-radius:12px;padding:6px 18px 18px}
+.asks h3{margin-top:14px}
+.asks ol{margin:0;padding:0;list-style:none}.ask{margin:14px 0}.pickset{border:0;padding:0;margin:0;min-width:0}
+.q{font-weight:600;padding:0}
+.opts{list-style:none;margin:6px 0 0;padding:0}.opt{margin:3px 0;font-size:15px}
+label.opt{display:flex;align-items:baseline;gap:8px;padding:6px 0;cursor:pointer}
+label.opt input{accent-color:var(--shu);flex:none;transform:translateY(2px)}
+.opt.pick{font-weight:600}
+.memo{display:block;width:100%;margin-top:6px;font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px 10px}
+.memo[hidden]{display:none}.reqs{list-style:none;margin:0;padding:0}label.req{display:flex;align-items:baseline;gap:10px;padding:7px 0;font-size:15px;cursor:pointer}
+label.req input{accent-color:var(--shu);flex:none;width:18px;height:18px;transform:translateY(3px)}label.req input:disabled+span{color:var(--ink2)}.req-ans{margin:-4px 0 8px 28px}.reqs .memo{margin:0 0 8px 28px;width:calc(100% - 28px)}
+.opt-img{display:block;width:100%;max-width:420px;margin:8px 0 4px;border-radius:8px;border:1px solid var(--line, rgba(0,0,0,.12))}
+.hint{font-size:14px;color:var(--ink2);margin:-4px 0 4px}
+.reply{margin-top:18px;border-top:1px solid var(--rule);padding-top:14px}
+.reply textarea{display:block;width:100%;min-height:7em;font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;resize:vertical}
+.reply .row{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
+.reply button{font:inherit;font-size:15px;font-weight:600;color:var(--on-shu);background:var(--shu);border:0;border-radius:10px;min-height:44px;padding:0 18px;cursor:pointer}
+.reply .done{font-size:14px;color:var(--ink2)}.badge{font-size:12px;color:var(--on-shu);background:var(--shu);border-radius:4px;padding:1px 6px;margin-left:8px}
+.ans{margin-top:6px;color:var(--shu);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chip{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--rule);border-radius:99px;padding:6px 12px;min-height:36px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 16px}
+.grid.pairs{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+figure.shot{margin:0}
+button.img{all:unset;display:block;cursor:zoom-in;width:100%}
+button.img:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
+.frame{background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;aspect-ratio:393/852}
+.frame img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.frame.missing{display:grid;place-items:center;color:var(--ink2);font-size:13px}
+.frame.missing img{display:none}.frame.missing::after{content:"まだ撮っていません"}
+.frame.skip{display:grid;place-items:center;color:var(--ink2);font-size:13px}.frame.skip::after{content:"撮りません"}
+#lb .skip{display:grid;place-items:center;color:var(--ink2);font-size:13px;min-height:8em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair small{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
+figcaption{font-size:14px;line-height:1.5;margin-top:8px}
+.tag{display:inline-block;font-size:12px;color:var(--shu);border:1px solid var(--shu);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+.diff{display:block;color:var(--shu);font-size:13px;margin-top:3px}
+.tech{max-width:760px;counter-reset:detail}
+.tech h2{font-size:22px;margin:34px 0 10px}
+.tech h3{font-size:17px;margin:20px 0 6px}
+.tech p{margin:8px 0}.tech ul{padding-left:1.2em}
+.tech .points h2{margin-top:6px}
+.tech .points ol{list-style:none;padding:0;margin:0;counter-reset:point}
+.tech .points li{counter-increment:point;position:relative;margin:0;padding:12px 0 12px 1.9em;border-top:1px solid var(--rule)}
+.tech .points li:last-child{border-bottom:1px solid var(--rule)}
+.tech .points li::before{content:counter(point);position:absolute;left:0;top:12px;font-family:var(--mincho);font-weight:600;color:var(--shu)}
+.tech .points b{display:block;font-family:var(--mincho);font-weight:600;font-size:17px;line-height:1.45}
+.tech .points p{margin:4px 0 0;color:var(--ink2);font-size:15px;line-height:1.6}
+.tech .part{margin:44px 0 -18px;font-size:13px;color:var(--ink2);letter-spacing:.12em}
+.tech .detail{counter-increment:detail}
+.tech .detail h2::before{content:counter(detail) ". ";color:var(--shu)}
+.tech figure{margin:16px 0;padding:16px;background:var(--surface);border-radius:12px;color:var(--ink)}
+.tech svg{display:block;width:100%;height:auto;max-width:420px;margin:0 auto}
+.tech .pic img{display:block;width:100%;height:auto;max-width:560px;margin:0 auto;border-radius:8px}
+.tech figcaption{color:var(--ink2);font-size:14px;margin-top:10px}
+.tech .accent{color:var(--shu)}
+.checks{list-style:none;padding:0;margin:0}
+.check{padding:10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.check-line{display:flex;gap:8px;align-items:baseline}
+.check-num{flex:none;width:2em;font-variant-numeric:tabular-nums}
+.check-fields{margin-left:calc(2em + 8px)}
+.mark{flex:none;min-width:1.4em;font-size:13px;color:var(--ink2)}.mark.ok{color:var(--shu);font-weight:600}.mark.ng{color:var(--shu)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--ink2);margin-bottom:8px}
+.empty{color:var(--ink2);font-size:15px;padding:24px 0}
+#lb{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--paper) 94%,transparent);display:grid;grid-template-rows:1fr auto;padding:14px}
+#lb[hidden]{display:none}
+#lb .pics{display:flex;gap:10px;justify-content:center;align-items:center;min-height:0}
+#lb .pics div{height:100%;display:flex;flex-direction:column;align-items:center;min-height:0}
+#lb .pics small{font-size:12px;color:var(--ink2);margin-bottom:4px}
+#lb img{max-height:100%;max-width:100%;min-height:0;border-radius:14px;border:1px solid var(--rule);background:var(--surface);object-fit:contain}
+#lb .bar{display:flex;align-items:center;gap:10px;padding-top:10px;max-width:720px;margin:0 auto;width:100%}
+#lb .cap{flex:1;font-size:15px}
+#lb button{font:inherit;font-size:15px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:10px;min-width:44px;min-height:44px;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.tab{transition:color .15s}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<p class="num" id="num"></p>
+<h1 id="title">段 1 ログインとアカウント</h1>
+<p class="goal" id="goal"></p>
+<p class="now" id="now"></p>
+<p class="note" id="note" hidden></p>
+</div></header>
+<nav class="tabs" aria-label="工程"><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main class="wrap" id="main">
+<section class="panel" id="p-scope" role="tabpanel"></section>
+<section class="panel" id="p-mock" role="tabpanel"></section>
+<section class="panel" id="p-tech" role="tabpanel"></section>
+<section class="panel" id="p-impl" role="tabpanel"></section>
+<section class="panel" id="p-device" role="tabpanel"></section>
+</main>
+<template id="tech-html"><section class="points">
+  <h2>要点</h2>
+  <ol>
+    <li>
+      <b>同じ Google のアカウントなら、いつでも同じ記録帳に戻る</b>
+      <p>アカウントの番号はサーバーで 1 度だけ作り、のちの購入にも使う (決めてほしいことの 2)。新しく作るのはようこそから入ったときだけで、もう一度ログインする画面からは作らない。</p>
+    </li>
+    <li>
+      <b>2 回目からは、電波がなくてもすぐ日々が開く</b>
+      <p>ログインしているかは、iPhone の中だけで決める。入れ直したときはようこそから、新しい iPhone に戻したときは前のアカウントで一度ログインしてから始まる。</p>
+    </li>
+    <li>
+      <b>ログインの途中で閉じたら、閉じる前の画面からやり直す</b>
+      <p>続きは引き継がず、もう一度押せば同じアカウントに入る。前のアカウントの通信の答えが遅れて届いても、いまのアカウントには使わない。</p>
+    </li>
+    <li>
+      <b>同意は、使い道ごとに、どの文にいつ同意したかを記録する</b>
+      <p>ようこそで見せた文と、利用規約とプライバシーポリシーのバージョンを組にして記録する。設定で止めた使い道は、もう一度ログインしても再開しない。</p>
+    </li>
+    <li>
+      <b>記録の元のデータは、撮ったままの形で持つ</b>
+      <p>あとから作れない写真のファイル、撮った時刻とその所の時差、位置とその出どころを、書き換えずに持つと決めた。表の形は段 2 で決める。</p>
+    </li>
+    <li>
+      <b>有料の機能の入口を 1 か所に用意し、いまは全部使える</b>
+      <p>機能を使えるかを答える場所を、アプリとサーバーに 1 つずつ置く。料金を決める段では、そこだけを替えればよい。</p>
+    </li>
+    <li>
+      <b>サーバーは Cloudflare、データベースは東京の PlanetScale に置く</b>
+      <p>データベースは本番も開発も 1 台にし、本番と開発を合わせて、月 約 3,200 円から始める (決めてほしいことの 3)。データベースが故障すると、復旧するまでログインと同期が止まるが、アプリはタブのまま使える。</p>
+    </li>
+    <li>
+      <b>本番を変えるのは、作り手が承認したときだけ</b>
+      <p>エージェントは、試すための環境の鍵しか持たない。毎日使うアプリがつながる環境 (本番) へ出すときは、作り手が GitHub で承認する。</p>
+    </li>
+    <li>
+      <b>データベースは過去の時点に戻せ、戻した時点よりあとの変更は失う</b>
+      <p>毎日のバックアップがたまった 30 日のうちの時点に戻せ、戻した時点よりあとは自動で書き戻さない。戻す前のデータベースが読めれば、手で見比べて当てる。消した情報も、写しの中に最長 約 1 か月ある (決めてほしいことの 4)。</p>
+    </li>
+    <li>
+      <b>サーバーが止まったら、作り手のスマホとメールに知らせが届く</b>
+      <p>サーバーとは別の会社から見張る。毎日の写しが届かないときも知らせる。</p>
+    </li>
+    <li>
+      <b>古いバージョンは、サーバーの設定 1 つで止められる</b>
+      <p>アプリを出さずに切り替えられる。一度「古い」と受け取ったら、電波がなくても更新の画面を出す。</p>
+    </li>
+    <li>
+      <b>落ちたときの記録は、そのときログインしていたアカウントにだけ結び付ける</b>
+      <p>機種、バージョン、落ちた場所だけを送り、1 年で消す。サーバーの記録 (ログ) にはメールアドレスを書かず、7 日で消す。</p>
+    </li>
+    <li>
+      <b>法人へ移すときのために、2 つの道を用意する</b>
+      <p>各社の承諾を得て契約ごと移す道と、法人で新しく契約してデータと設定を移す道。どちらにするかは、移す先が決まったときに各社に聞いて決める。</p>
+    </li>
+    <li>
+      <b>同期と写真の置き場は、開発用のアプリの隠れた画面で試す</b>
+      <p>記録と写真が、欠けずに、正しい人のところへ戻るかを確かめる。答えは段 2 のデザインの OK までに出す。</p>
+    </li>
+    <li>
+      <b>ようこその映像は、品ごとの区間を 1 つのファイルにまとめる</b>
+      <p>2 つの再生を、品が溶けて替わる間だけ重ねて流す。モックと同じ時刻の姿になることを試してから採る。</p>
+    </li>
+    <li>
+      <b>ふつうの小さなアプリより作り込むのは、この 6 つ</b>
+      <p>どれも、ふつうはどうするかと、HONOME で要る理由を並べた。技術の OK は、この 6 つを入れることも含めた OK になる。</p>
+    </li>
+  </ol>
+</section>
+
+<p class="part">詳しく</p>
+
+<section class="detail">
+  <h2>同じ Google のアカウントなら、いつでも同じ記録帳に戻る</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="選んだ Google のアカウントの番号で探し、あれば前の記録帳に入る。なければ、ようこそからなら新しく作り、もう一度ログインする画面からなら作らない">
+      <defs>
+        <marker id="arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">アカウントを選ぶ</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">番号で探す</text>
+      <line x1="130" y1="150" x2="64" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <line x1="180" y1="150" x2="180" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <line x1="230" y1="150" x2="296" y2="198" stroke="currentColor" marker-end="url(#arrow-1)" />
+      <rect x="6" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="62" y="224" text-anchor="middle" font-size="13" fill="currentColor">ある</text>
+      <text x="62" y="246" text-anchor="middle" font-size="14" fill="currentColor">前の記録帳</text>
+      <rect x="124" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="224" text-anchor="middle" font-size="13" fill="currentColor">ない・ようこそ</text>
+      <text x="180" y="246" text-anchor="middle" font-size="14" fill="currentColor">新しく作る</text>
+      <rect x="242" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="298" y="224" text-anchor="middle" font-size="13" fill="currentColor">ない・入り直し</text>
+      <text x="298" y="246" text-anchor="middle" font-size="14" fill="currentColor">作らない</text>
+    </svg>
+    <figcaption>アカウントを見分けるのは Google のアカウントの番号だけで、新しく作るのはようこそから入ったときだけ。</figcaption>
+  </figure>
+  <p>メールアドレスは変わることがあるので見分けには使わず、画面に出すのと、お問い合わせに返事をするのに使う。アカウントの番号は電波があるときにサーバーが作り、品と写真の番号は電波がなくても iPhone で作る。2 台から同時に初めてログインしても、途中で電波が切れてもう一度試しても、アカウントと同意は二重にならない。もう一度ログインする画面で前と違うアカウントを選んだときは、新しく作らずに、前と違うことを知らせる。</p>
+</section>
+
+<section class="detail">
+  <h2>2 回目からは、電波がなくてもすぐ日々が開く</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="アプリを開くと iPhone の中で判断し、ふだんは日々を、入れ直したときはようこそを、新しい iPhone に戻したときはもう一度ログインする画面を出す">
+      <defs>
+        <marker id="arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">アプリを開く</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">iPhone の中で判断</text>
+      <line x1="130" y1="150" x2="64" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <line x1="180" y1="150" x2="180" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <line x1="230" y1="150" x2="296" y2="198" stroke="currentColor" marker-end="url(#arrow-2)" />
+      <rect x="6" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="62" y="224" text-anchor="middle" font-size="13" fill="currentColor">ふだん</text>
+      <text x="62" y="246" text-anchor="middle" font-size="14" fill="currentColor">日々</text>
+      <rect x="124" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="224" text-anchor="middle" font-size="13" fill="currentColor">入れ直した</text>
+      <text x="180" y="246" text-anchor="middle" font-size="14" fill="currentColor">ようこそ</text>
+      <rect x="242" y="200" width="112" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="298" y="224" text-anchor="middle" font-size="13" fill="currentColor">新しい iPhone</text>
+      <text x="298" y="246" text-anchor="middle" font-size="13" fill="currentColor">もう一度ログイン</text>
+    </svg>
+    <figcaption>サーバーを待たずに、iPhone の中の記録とログインの鍵がそろっているかで、開く画面を決める。</figcaption>
+  </figure>
+  <p>2 回目からは、ようこそを出さずにすぐ日々を出し、サーバーへの確かめは裏で行う。ログインの鍵はこの iPhone の中だけに置き、iCloud やバックアップでほかの iPhone に移らないので、バックアップから戻した新しい iPhone では、前のアカウントで一度ログインする。アプリを消して入れ直したときは、古い鍵が iPhone に見つかっても使わず、ようこそから始まる。ログインが切れるのは、1 年開かなかったときと、サーバーが取り消したときだけ。</p>
+</section>
+
+<section class="detail">
+  <h2>ログインの途中で閉じたら、閉じる前の画面からやり直す</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="届いた通信の答えが、いまのログインのものなら使い、前のログインのものなら捨てる">
+      <defs>
+        <marker id="arrow-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">届いた答え</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <rect class="accent" x="40" y="100" width="280" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">いまのログインのもの？</text>
+      <line x1="140" y1="150" x2="100" y2="208" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <text x="106" y="186" text-anchor="end" font-size="14" fill="currentColor">同じ</text>
+      <line x1="220" y1="150" x2="260" y2="208" stroke="currentColor" marker-end="url(#arrow-3)" />
+      <text x="254" y="186" font-size="14" fill="currentColor">違う</text>
+      <rect x="20" y="210" width="150" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="241" text-anchor="middle" font-size="15" fill="currentColor">使う</text>
+      <rect x="190" y="210" width="150" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="265" y="241" text-anchor="middle" font-size="15" fill="currentColor">捨てる</text>
+    </svg>
+    <figcaption>ログインのたびに番号を進め、届いた答えの番号がいまと違えば使わない。</figcaption>
+  </figure>
+  <p>ログインの途中でアプリを閉じたら、次に開いたときは、閉じる前の画面を知らせなしで出し、続きを引き継がない。サーバーがログインを済ませていても、もう一度押せば同じアカウントに入り、アカウントは二重にできない。ログアウトは iPhone の中で先に済ませるので、途中で閉じてもログイン済みに戻らず、電波がなくてもできる。前のアカウントの通信の答えが、ログアウトして別のアカウントで入ったあとに届いても、いまのアカウントの鍵や表示には使わない。</p>
+</section>
+
+<section class="detail">
+  <h2>同意は、使い道ごとに、どの文にいつ同意したかを記録する</h2>
+  <p>ようこそで見せた同意の文と、そのとき開けた利用規約とプライバシーポリシーのバージョンを 1 つの組にし、サーバーがその組から、使い道ごとの 4 件を 1 度に記録する。押したときの iPhone の時刻と、サーバーが受けた時刻の両方を持ち、通信をやり直しても同意は増えない。設定で止めた使い道 (写真の AI など) は、もう一度ようこそから入っても再開しない。止める画面は、のちの段で作る。</p>
+</section>
+
+<section class="detail">
+  <h2>記録の元のデータは、撮ったままの形で持つ</h2>
+  <p>段 2 で記録を始めるときに、あとから作れない元のデータを、受け取ったまま持つと決めた。撮ったままの写真、撮った瞬間の時刻とその所の時差、位置と精度とどこから得たか、記録したアプリのバージョンなどで、分からない値は推し量って埋めずに、分からないまま持つ。利用者が編集したことは、上書きせずに足していく。表と列の形は、段 2 の技術で、同期の試しの答えと一緒に決める。</p>
+</section>
+
+<section class="detail">
+  <h2>有料の機能の入口を 1 か所に用意し、いまは全部使える</h2>
+  <p>機能を使えるかを答える場所を、アプリとサーバーに 1 つずつ置き、いまはどちらもいつも「使える」と答える。画面には、有料かどうかを書き込まない。購入とアカウントを結ぶのには、アカウントの番号をそのまま使えることを、この段で確かめる。料金と、何を有料にするかは、のちの段で決める。</p>
+</section>
+
+<section class="detail">
+  <h2>サーバーは Cloudflare、データベースは東京の PlanetScale に置く</h2>
+  <figure>
+    <svg viewBox="0 0 360 350" role="img" aria-label="iPhone は Cloudflare のサーバーにつながり、サーバーは東京の PlanetScale のデータベースと Cloudflare の写真の置き場を使う。データベースの写しは毎日 Google Cloud に置く">
+      <defs>
+        <marker id="arrow-7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="110" y="10" width="140" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="38" text-anchor="middle" font-size="15" fill="currentColor">iPhone</text>
+      <line x1="180" y1="54" x2="180" y2="82" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <rect class="accent" x="80" y="84" width="200" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="110" text-anchor="middle" font-size="15" fill="currentColor">サーバー</text>
+      <text class="accent" x="180" y="132" text-anchor="middle" font-size="14" fill="currentColor">Cloudflare</text>
+      <line x1="140" y1="144" x2="100" y2="180" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <line x1="220" y1="144" x2="260" y2="180" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <rect x="20" y="182" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="208" text-anchor="middle" font-size="15" fill="currentColor">データベース</text>
+      <text x="95" y="230" text-anchor="middle" font-size="14" fill="currentColor">PlanetScale</text>
+      <rect x="190" y="182" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="265" y="208" text-anchor="middle" font-size="15" fill="currentColor">写真</text>
+      <text x="265" y="230" text-anchor="middle" font-size="14" fill="currentColor">Cloudflare</text>
+      <line x1="95" y1="242" x2="140" y2="282" stroke="currentColor" marker-end="url(#arrow-7)" />
+      <text x="86" y="272" text-anchor="end" font-size="14" fill="currentColor">毎日の写し</text>
+      <rect x="80" y="284" width="200" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="310" text-anchor="middle" font-size="15" fill="currentColor">見張りと写し</text>
+      <text x="180" y="332" text-anchor="middle" font-size="14" fill="currentColor">Google Cloud</text>
+    </svg>
+    <figcaption>サーバーと写真は Cloudflare、データベースは東京の PlanetScale、見張りと写しは Google Cloud に置く。</figcaption>
+  </figure>
+  <p>月の費用は、本番と開発を合わせて約 21 ドル (1 ドル 150 円で約 3,200 円) からで、データベースは本番も開発も東京の 1 台にする。1 台でも、バックアップはデータベースの外に置かれるので、故障しても戻せる。故障すると、復旧するまでログインと同期が止まるが、記録は iPhone にあるので失わず、アプリはタブのまま使える。大きさを替えるときや保守のときは、つなぎが少しの間切れるが、iPhone とサーバーが送り直すので、使う人には見えない。使う人が増えたら、画面の切り替えで、同じデータを 3 か所に持つ形に上げられる。写真は、見るたびに外へ出す転送の費用がかからない置き場にする。かかるのは、保存の量、送る・読む回数 (無料の枠を超えた分)、別の会社への写しの分で、1,000 人が 1 年撮ると、写真の保存だけで月 約 6,000〜7,500 円になる見込み。サーバーとアプリで使う外の部品 (ライブラリ) は、技術仕様に挙げたものだけにし、技術の OK で入れる。</p>
+</section>
+
+<section class="detail">
+  <h2>本番を変えるのは、作り手が承認したときだけ</h2>
+  <figure>
+    <svg viewBox="0 0 360 330" role="img" aria-label="コードの変更はすぐ試すための環境に入り、本番へは作り手が承認したときだけ出る">
+      <defs>
+        <marker id="arrow-8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">コードの変更</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <text x="192" y="84" font-size="14" fill="currentColor">すぐ</text>
+      <rect x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">試すための環境</text>
+      <line x1="180" y1="150" x2="180" y2="188" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <text x="192" y="174" font-size="14" fill="currentColor">本番へ出すとき</text>
+      <rect class="accent" x="80" y="190" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="221" text-anchor="middle" font-size="15" fill="currentColor">作り手の承認</text>
+      <line x1="180" y1="240" x2="180" y2="278" stroke="currentColor" marker-end="url(#arrow-8)" />
+      <rect x="80" y="280" width="200" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="308" text-anchor="middle" font-size="15" fill="currentColor">本番</text>
+    </svg>
+    <figcaption>変更はまず試すための環境に入り、本番には作り手が承認したときだけ出る。</figcaption>
+  </figure>
+  <p>本番 (毎日使うアプリがつながる環境) と開発 (試すための環境) は、サーバー、データベース、Google の設定のすべてで、別々のアカウントやプロジェクトに分ける。エージェントと自動のテストは開発の鍵しか持たない。本番へ出すとき、古いバージョンを止める設定を変えるとき、データベースを戻すときは、作り手が GitHub (コードを置いているサービス) で承認し、このリポジトリの決まった手順からしか本番に入れない。本番の鍵は役ごとに分け、1 つの鍵でできることを狭くする。</p>
+</section>
+
+<section class="detail">
+  <h2>データベースは過去の時点に戻せ、戻した時点よりあとの変更は失う</h2>
+  <figure>
+    <svg viewBox="0 0 360 330" role="img" aria-label="壊れる前の時点に戻し、戻す前のデータベースと手で見比べ、確かめて切り替えてから、みなにもう一度ログインしてもらう">
+      <defs>
+        <marker id="arrow-9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="80" y="10" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">前の時点に戻す</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect class="accent" x="80" y="100" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">戻す前と手で見比べる</text>
+      <line x1="180" y1="150" x2="180" y2="188" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect x="80" y="190" width="200" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="221" text-anchor="middle" font-size="15" fill="currentColor">確かめて切り替える</text>
+      <line x1="180" y1="240" x2="180" y2="278" stroke="currentColor" marker-end="url(#arrow-9)" />
+      <rect x="80" y="280" width="200" height="44" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="308" text-anchor="middle" font-size="15" fill="currentColor">みなもう一度ログイン</text>
+    </svg>
+    <figcaption>戻した時点よりあとの出来事は自動で書き戻さず、戻す前のデータベースが読めれば、手で見比べて当てるものだけを決める。</figcaption>
+  </figure>
+  <p>毎日のバックアップが 30 日分たまったあとは、その間の時点を指定して戻せ、データベースの会社ごと失ったときは、別の会社の毎日の写しから戻す。戻した時点よりあとの変更は、アカウントの作成や同意も含めて失い、自動では書き戻さないので、その間にアカウントを作った人は、次にログインするとようこその画面に戻り、もう一度同意して始める。戻す前のデータベースが読めれば、消さずに置いて手で見比べ、当てるものを手で当てる。のちの段で、同意を止めたり、アカウントを消したりできるようになると、戻したときにそれが元に戻りうるので、その扱いはその段で決める。利用者が消した情報も、毎日の写しの中に最長 約 1 か月あってから消える。</p>
+</section>
+
+<section class="detail">
+  <h2>サーバーが止まったら、作り手のスマホとメールに知らせが届く</h2>
+  <p>見張りは Google Cloud に置き、5 分ごとにサーバーに問い合わせ、2 回続けて答えがないときや遅いときに知らせる。Cloudflare ごと止まっても届くよう、サーバーとは別の会社に置く。毎日の写しが届かない、新しい種類のエラーが出た、ときも知らせる。本番へ出す前に、わざと見張りを失敗させて、メールとスマホの両方に届くことを確かめる。</p>
+</section>
+
+<section class="detail">
+  <h2>古いバージョンは、サーバーの設定 1 つで止められる</h2>
+  <p>比べるのはビルドの番号 (アプリを作るたびに増える番号) で、Mac から入れたか App Store から入れたかでは分けない。アプリを開いたときと、ほかのアプリから戻ったときに確かめ、一度「古い」と受け取ったら iPhone が覚えて、電波がなくても更新の画面を出す。設定を戻せば、次に確かめたときに更新の画面が消え、元の画面に戻る。止める設定を変えるのも、作り手の承認のあとにする。</p>
+</section>
+
+<section class="detail">
+  <h2>落ちたときの記録は、そのときログインしていたアカウントにだけ結び付ける</h2>
+  <p>いつどのアカウントでログインしていたかを iPhone に覚えておき、落ちた時刻のアカウントでログインしているときだけ送る。どのアカウントのものか分からない記録は送らない。送るのは、機種、iOS とアプリのバージョン、落ちた場所だけで、受けてから 1 年で消す。サーバーの記録 (ログ) には、時刻、アカウントの番号、アプリのバージョンと、ログインのときだけ通信元を調べるための情報 (IP アドレス) を書き、メールアドレスは書かずに 7 日で消す。</p>
+</section>
+
+<section class="detail">
+  <h2>法人へ移すときのために、2 つの道を用意する</h2>
+  <p>いまは作り手の個人の名義で契約する。Cloudflare、PlanetScale、Google Cloud は、どれも契約を人に移すのに、前もって会社の書面の承諾が要る。1 つ目の道は、承諾を得て契約ごと移すもので、Google のログインの設定もそのまま使える。2 つ目の道は、法人で新しく契約し、データ、写真、写し、Google のログインの設定、サーバーの宛先、見張りを移すもので、同じ Google のアカウントなら同じ記録帳に戻る。</p>
+</section>
+
+<section class="detail">
+  <h2>同期と写真の置き場は、開発用のアプリの隠れた画面で試す</h2>
+  <figure>
+    <svg viewBox="0 0 360 270" role="img" aria-label="送れていない記録は、同じアカウントで入ったときだけ送り、別のアカウントで入ったときは送らずに置く">
+      <defs>
+        <marker id="arrow-14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <rect x="60" y="10" width="240" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="41" text-anchor="middle" font-size="15" fill="currentColor">送れていない記録</text>
+      <line x1="180" y1="60" x2="180" y2="98" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <rect x="60" y="100" width="240" height="50" rx="10" fill="none" stroke="currentColor" />
+      <text x="180" y="131" text-anchor="middle" font-size="15" fill="currentColor">次にログインしたのは</text>
+      <line x1="140" y1="150" x2="100" y2="198" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <line x1="220" y1="150" x2="260" y2="198" stroke="currentColor" marker-end="url(#arrow-14)" />
+      <rect x="20" y="200" width="150" height="60" rx="10" fill="none" stroke="currentColor" />
+      <text x="95" y="224" text-anchor="middle" font-size="13" fill="currentColor">同じアカウント</text>
+      <text x="95" y="246" text-anchor="middle" font-size="15" fill="currentColor">送る</text>
+      <rect class="accent" x="190" y="200" width="150" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <text class="accent" x="265" y="224" text-anchor="middle" font-size="13" fill="currentColor">別のアカウント</text>
+      <text class="accent" x="265" y="246" text-anchor="middle" font-size="15" fill="currentColor">送らずに置く</text>
+    </svg>
+    <figcaption>送れていない記録は、持ち主のアカウントで入ったときだけ送り、ほかの人のところへは渡さない。</figcaption>
+  </figure>
+  <p>電波がない、送る途中で落ちた、写真を送りかけた、2 台で同じ品を編集した、入れ直した、などの場面を、それぞれくり返して試す。数を数えるだけでなく、記録の番号、持ち主、写真の中身、編集の履歴が、2 台とサーバーで一致するかまで照らし合わせる。送る前にアプリごと消した記録のように、戻せない場面も分けて書き出す。試すのは開発の環境だけで、答えは段 2 のデザインの OK までに出す。</p>
+</section>
+
+<section class="detail">
+  <h2>ようこその映像は、品ごとの区間を 1 つのファイルにまとめる</h2>
+  <figure>
+    <svg viewBox="0 0 360 200" role="img" aria-label="2 つの再生が、トースト、飲み物、スープを交互に受け持ち、重なるのは溶けて替わる間だけ">
+      <defs>
+        <marker id="arrow-15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <text x="8" y="62" font-size="13" fill="currentColor">再生 1</text>
+      <text x="8" y="112" font-size="13" fill="currentColor">再生 2</text>
+      <rect x="64" y="44" width="116" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="122" y="62" text-anchor="middle" font-size="13" fill="currentColor">トースト</text>
+      <rect x="160" y="94" width="92" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="206" y="112" text-anchor="middle" font-size="13" fill="currentColor">飲み物</text>
+      <rect x="232" y="44" width="116" height="26" rx="6" fill="none" stroke="currentColor" />
+      <text x="290" y="62" text-anchor="middle" font-size="13" fill="currentColor">スープ</text>
+      <rect class="accent" x="156" y="36" width="28" height="92" rx="4" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" />
+      <line x1="64" y1="148" x2="348" y2="148" stroke="currentColor" marker-end="url(#arrow-15)" />
+      <text x="348" y="168" text-anchor="end" font-size="13" fill="currentColor">時間</text>
+      <text class="accent" x="170" y="190" text-anchor="middle" font-size="14" fill="currentColor">溶けて替わる間だけ重なる</text>
+    </svg>
+    <figcaption>2 つの再生が品を交互に受け持ち、同時に動くのは品が溶けて替わる短い間だけ。</figcaption>
+  </figure>
+  <p>3 品の映像を、品ごとの区間に分けて 1 つのファイルにまとめ、ゆっくりになる所までは仕上げておき、溶けて替わる所はアプリの中で重ねる。品の映像の位置はモックと同じ計算で決めるので、止めるボタンを押したときも、モックと同じ所で止まる見込み。手で止めたら勝手に再開せず、低電力モード、本体が熱いとき、ビデオの自動再生がオフのときは、はじめから止まった 1 枚にする。モックと同じ時刻の姿になる、継ぎ目でちらつかない、電池を食いすぎない、の 3 つを試してから採り、だめなら品ごとに別のファイルにする。</p>
+</section>
+
+<section class="detail">
+  <h2>ふつうの小さなアプリより作り込むのは、この 6 つ</h2>
+  <p>小さな個人向けのアプリでは、ふつうはここまで作らない所を、作りと運用と預かる情報に関わるものに絞って並べる。コードの中の細かい作りは、技術仕様に書いた。</p>
+  <ul>
+    <li>ログインのたびに、サーバーが一度きりの番号を先に出す。ふつうは、iPhone が Google から受けた証明をサーバーに渡すだけにする。盗まれた証明の使い回しを断り、電波が切れてやり直しても、アカウントと同意が二重にならないようにするために要る。</li>
+    <li>同意は、見せた文と、利用規約とプライバシーポリシーのバージョンを組にし、順番を付けて記録する。ふつうは、同意したバージョンと日時を 1 つ書くだけにする。写真の AI などを、のちの段で使い道ごとに止めたり戻したりできるので、いま効いている同意を取り違えずに決め、どの文を見せたかをあとから示せるようにするために要る。</li>
+    <li>データベースの写しを毎日、別の会社 (Google Cloud) に、誰にも消せない形で 30 日置き、毎週、本当に戻せるかを試す。ふつうは、データベースの会社のバックアップだけに頼る。データベースの会社のアカウントごと失ったときや、鍵を盗まれてバックアップごと消されたときにも、記録帳を失わないために要る。</li>
+    <li>本番のデータベースに触れる作業は、Google Cloud の中の決まった仕事にし、GitHub からは、このリポジトリの決めた手順だけが、作り手の承認のあとに始められる。ふつうは、GitHub の自動の手順から鍵でそのまま触れる。リポジトリが公開で、自動の手順の記録を誰でも読めるので、接続先やエラーの中身をそこに出さず、エージェントが本番の鍵を持たないようにするために要る。</li>
+    <li>Google Cloud の設定を、画面で作らずに、ファイルに書いて当てる。ふつうは、小さなアプリでは画面で作る。法人へ移すときに同じ設定を作り直せるようにし、エージェントが変えた所を、変更の差分で確かめられるようにするために要る。</li>
+    <li>写真は、送ったあとに上書きできない形で受け、消せるのは、利用者の削除の求めを処理する仕事だけにする (写真を預かる段 2 から)。ふつうは、アプリのサーバーが写真を読み書きし、消すこともできる。サーバーの鍵を盗まれても、写真を消されたり差し替えられたりしないようにするために要る。</li>
+  </ul>
+</section></template>
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="スクショを大きく見る">
+<div class="pics"></div>
+<div class="bar"><button type="button" data-lb="prev" aria-label="前へ">‹</button><p class="cap"></p><button type="button" data-lb="next" aria-label="次へ">›</button><button type="button" data-lb="close">閉じる</button></div>
+</div>
+<script id="stage" type="application/json">{"stage":1,"title":"ログインとアカウント","goal":"Google でログインして、タブの画面を開けるようになります。作ったアカウントは、段 2 から入る記録と一緒に、公開の版までそのまま使えます。","phase":"done","note":"","artifact":"https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU","scope":{"status":"ok","ok":"2026-12-18","do":[{"kinds":["spec","design"],"text":"iPhone で: はじめて開くと、ようこそが出る。ある日の 3 品の映像を止めずにくり返し、品ごとに時刻と場所と名前を添える。ロゴは上に置き、「Google で続ける」を置く (作り手の判断、2026-12-20)。Apple のボタンも並べて置き、段 22 までは押しても何も起きない (作り手の判断、2026-12-18)。ボタンは画面の下に留め、文字を大きくしても画面の外に出ない"},{"kinds":["spec","biz"],"text":"iPhone で: 「Google で続ける」の下に、同意の文 (写真を AI に送って種類を判定することも含む) と、利用規約とプライバシーポリシーへのリンクを置く。初版ができるまでは、預かるものを短く書いた仮の版にし、初版ができたら同意を聞き直す"},{"kinds":["spec","tech"],"text":"iPhone で: Google でログインすると、アカウントが本番のサーバーにでき、タブの画面に入る。次からは、開くとそのままタブが出る。電波がなくても出る。入れ直しても、機種を替えても、同じ Google のアカウントで入れば、同じアカウントに戻る"},{"kinds":["spec","design"],"text":"iPhone で: 日々の右上の設定から、ログイン中のアカウントを見て、ログアウトできる。違う Google のアカウントで入ってしまったときに、選び直せるようにするため (設定のほかの項目は段 20)"},{"kinds":["spec","design"],"text":"iPhone で: うまくいかないときの見せ方と、やり直し方。Google の画面を途中で閉じた、ログインできなかった、アカウントを作る途中で電波が切れた、電波がない、サーバーにつながらない、ログインが切れた (入り直すときは、同じアカウントに戻す)"},{"kinds":["spec","tech"],"text":"iPhone で: 古い版を開くと、更新をお願いする画面が出る。どの版から古いとするかは、アプリを出し直さずに、サーバーで切り替える"},{"kinds":["tech"],"text":"裏で: アカウントと記録を守り、版が変わっても引き継げるサーバーの土台を作る。本番と開発を分け、バックアップから戻す手順を一度試す。同意は使い道ごとに、どの版の文にいつ同意したかを残す。落ちたときの記録をサーバーに送る。有料かどうかを、あとから 1 か所で切り替えられるようにする。開発用の版では、いまのアカウントを見分けられ、うまくいかないときをわざと起こして試せるようにする。細かい作りは、技術のタブで見せる"},{"kinds":["tech"],"text":"裏で: 同期と写真の置き場を試作する。電波がない、アプリが落ちた、写真を送りかけた、2 台で使う、入れ直した、送れていない記録があるままログアウトした、のときに記録が欠けないかを確かめる。答えは段 2 のデザインの OK までに出す"}],"dont":[{"text":"Sign in with Apple で入れること (ボタンは段 1 から置く)","stage":"段 22"},{"text":"撮って保存する。記録と写真の本番の同期。カメラと位置の許可","stage":"段 2"},{"text":"記録が送れない間の、くわしい見せ方","stage":"段 5"},{"text":"利用規約とプライバシーポリシーの初版","stage":"段 18 で家族に配る前"},{"text":"名前と QR コード (友だちの機能をはじめて使うときに決める)","stage":"段 18"},{"text":"はじめての流れの通知のお願い (届くものができてから。すでに使っている人への出し方もそこで決める)","stage":"段 19"},{"text":"設定のほかの項目、アカウントの削除、はじめて開いたあとの日々の案内と見本の 1 日 (空の画面の残り)。家族に TestFlight の外部テストで配るなら、段 18 の前に審査に通る形を作る","stage":"段 20"},{"text":"購入と有料の案内","stage":"段 23"}],"swaps":[],"recommend":"ほかの段には、この段で作るアカウントとサーバーが要ります。段 2 の最初の記録から公開の版まで引き継げるよう、このまま段 1 に進むのをおすすめします。","asks":[{"q":"ログイン中のアカウントを見てログアウトできる、設定のアカウントの画面を、段 1 で先に作りますか？","options":[{"key":"a","text":"段 1 で、アカウントの画面だけを先に作る。違う Google のアカウントで入ってしまっても、その場で選び直せる"},{"key":"b","text":"段 20 で、設定と一緒に作る。それまでは、違うアカウントで入ると、段 20 まで選び直せない"}],"pick":"a","answer":"a"}],"requests":[]},"mock":{"status":"ok","ok":"2026-12-21","base":"http://localhost:8082","url":"http://localhost:8082","commit":"fa773f4","groups":[{"title":"ようこそと同意","shots":[{"id":"welcome-default","path":"/welcome?t=1800","caption":"はじめて開いたときのようこそ (朝のトーストと添え書き)"},{"id":"welcome-drink","path":"/welcome?t=4600","caption":"昼の喫茶店のアイスティーと添え書き"},{"id":"welcome-question","path":"/welcome?t=11200","caption":"器のない卓と「次の一口から、始めましょう。」"},{"id":"welcome-terms","path":"/welcome/terms","caption":"利用規約の仮の版"},{"id":"welcome-privacy","path":"/welcome/privacy","caption":"プライバシーポリシーの仮の版"}]},{"title":"ログインの流れ","shots":[{"id":"welcome-google","path":"/welcome/google","caption":"Google のアカウントを選ぶページ"},{"id":"welcome-signing-in","path":"/welcome/signing-in","caption":"ログインしている間","tags":["読み込み中"]},{"id":"days-signed-in","path":"/signed-in","caption":"ログインしたあとの日々 (帯にアドレス)"}]},{"title":"設定のアカウント","shots":[{"id":"settings-default","path":"/settings","caption":"設定 (アカウントとログアウト)"},{"id":"settings-sign-out","path":"/settings/sign-out","caption":"ログアウトの確かめ"},{"id":"account-default","path":"/settings/account","caption":"アカウント"},{"id":"welcome-signed-out","path":"/welcome/signed-out","caption":"ログアウトしたあとのようこそ"},{"id":"account-long-email","path":"/settings/account/long-email","caption":"長いメールアドレス"}]},{"title":"うまくいかないとき","shots":[{"id":"welcome-cancelled","path":"/welcome/cancelled","caption":"OS の確かめか Google のページでキャンセルした","tags":["エラー"]},{"id":"welcome-failed","path":"/welcome/failed","caption":"Google でログインできなかった","tags":["エラー"]},{"id":"welcome-offline","path":"/welcome/offline","caption":"インターネットにつながっていない","tags":["エラー"]},{"id":"welcome-lost-connection","path":"/welcome/lost-connection","caption":"ログインの途中で接続が切れた","tags":["エラー"]},{"id":"welcome-server-down","path":"/welcome/server-down","caption":"サーバーにつながらない","tags":["エラー"]},{"id":"welcome-nofilm","path":"/welcome?nofilm=1&t=11200","caption":"映像が読めないときの、器のない卓と一行","tags":["エラー"]},{"id":"expired-default","path":"/expired","caption":"ログインが切れた","tags":["エラー"]},{"id":"expired-offline","path":"/expired/offline","caption":"入り直しでインターネットにつながっていない","tags":["エラー"]},{"id":"expired-other-account","path":"/expired/other-account","caption":"入り直しで前と違うアカウントを選んだ","tags":["エラー"]}]},{"title":"古い版","shots":[{"id":"update-default","path":"/update","caption":"古い版 (App Store から入れた版)"},{"id":"update-direct","path":"/update/direct","caption":"古い版 (直接入れた版)"}]},{"title":"見え方","shots":[{"id":"welcome-dark","path":"/welcome?theme=dark&t=7800","caption":"暗い紙面のようこそ (夜のポタージュと添え書き)","tags":["暗い"],"theme":"dark"},{"id":"welcome-se","path":"/welcome?device=se&t=7800","caption":"SE のようこそ (夜のポタージュと添え書き)","tags":["SE"],"device":"se"},{"id":"welcome-se-ax5","path":"/welcome?device=se&text=ax5","caption":"SE でいちばん大きな文字のようこそ","tags":["SE","大きな文字"],"device":"se"},{"id":"account-ax3","path":"/settings/account?text=ax3","caption":"大きな文字のアカウント","tags":["大きな文字"]},{"id":"expired-other-account-se-ax3","path":"/expired/other-account?device=se&text=ax3","caption":"SE で大きな文字の、前と違うアカウント","tags":["SE","大きな文字","エラー"],"device":"se"},{"id":"settings-duo-outer","path":"/settings?device=duo-outer","caption":"Duo の外の画面の設定","tags":["Duo"],"device":"duo-outer"},{"id":"welcome-duo-open","path":"/welcome?device=duo-open&t=1800","caption":"開いた Duo (縦) のようこそ","tags":["Duo"],"device":"duo-open"},{"id":"welcome-duo-book","path":"/welcome?device=duo-book&t=1800","caption":"開いた Duo (横) のようこそ","tags":["Duo"],"device":"duo-book"},{"id":"account-duo-book","path":"/settings/account?device=duo-book","caption":"開いた Duo (横) の設定とアカウント","tags":["Duo"],"device":"duo-book"},{"id":"expired-duo-book","path":"/expired?device=duo-book","caption":"開いた Duo (横) のログインが切れた","tags":["Duo","エラー"],"device":"duo-book"}]}],"asks":[{"q":"ようこその同意の文にある「設定で止められます。」と、止めるスイッチを設定に入れる段がずれています。写真を AI に送り始めるのは段 9、設定がそろうのは段 20 です。段 1 では写真を送らないので、いまはずれが出ません。どうしますか？","options":[{"key":"a","text":"段 9 で写真を AI に送り始めるときに、止めるスイッチも設定に入れる。同意の文は今のまま"},{"key":"b","text":"段 9 から段 20 までは、同意の文から「設定で止められます。」を外す。段 20 で戻し、同意を聞き直す"},{"key":"c","text":"このまま。段 9 から段 20 までは止められないと承知して進める"}],"pick":"a","answer":"a"}],"requests":[]},"tech":{"status":"ok","ok":"2026-12-22","asks":[{"q":"アカウントの番号を、サーバーで 1 度だけ作り、のちの購入にも同じ番号を使いますか？","options":[{"key":"a","text":"はい。アカウントの番号は、電波があるときにサーバーが 1 度だけ作り、App Store の購入とアカウントを結ぶのにも同じ番号を使う。品と写真の番号は、いまの決まりどおり、電波がなくても iPhone で作る。同じ Google のアカウントに番号が 2 つできることがない"},{"key":"b","text":"アカウントの番号も iPhone で作る (技術の前提の文書のいまの書き方のまま)。2 台で同時に初めてログインすると、片方の iPhone が作った番号は使われずに捨てることになり、その iPhone で付けた番号を、あとで正しい番号に付け替える手間が出る"}],"pick":"a","answer":"a"},{"q":"サーバー、データベース、写真の置き場を、どの組み合わせで契約しますか？","options":[{"key":"a","text":"Cloudflare (サーバーと写真) と、東京の PlanetScale (データベース。故障に備えて 3 か所に同じデータを持つ) と、Google Cloud (Google のログインの設定、見張り、毎日の写し)。本番と開発を合わせて月 約 31 ドル (1 ドル 150 円で約 4,700 円) から。写真は見るたびの転送の費用がかからず、保存の量、送る・読む回数 (無料の枠を超えた分)、別の会社への写しで増える (1,000 人が 1 年撮ると、保存だけで月 約 6,000〜7,500 円)"},{"key":"b","text":"Google Cloud を中心にする (サーバー、データベース、写真、Google のログインの設定、見張り)。毎日の写しは Cloudflare に置く。データベースを、故障に備えて 2 か所に持つ、本番に足りる大きさにすると、本番と開発を合わせて月 約 120 ドル (約 1 万 8 千円) から (米国の地域の値段で計算した。東京はそれより高い)。写真を見るたびに転送の費用がかかり、見張りがサーバーと同じ会社になる"},{"key":"c","text":"a と同じ組み合わせで、本番のデータベースを 1 か所だけに置く。月 約 21 ドル (約 3,200 円) から。データベースが故障すると、復旧するまで、アプリは開けるがログインと同期が止まる。あとから 3 か所の構成に上げられる"}],"pick":"c","answer":"c"},{"q":"本番の情報を預ける会社と、利用者が消した情報も一定の間は写しの中にあることを、この形で進めますか？","options":[{"key":"a","text":"Cloudflare、PlanetScale (データベースは東京)、Google (毎日の写しは東京) に預ける。データベースのバックアップと毎日の写しは 30 日持ち、毎日の写しは誰にも消せない形にするので、利用者が消した情報も、写しの中に最長 約 1 か月あってから消える。このことを仮のプライバシーポリシーに書く。写しを消せなくする Google Cloud の設定は、1 度すると外すことも短くすることもできない"},{"key":"b","text":"同じ会社に預けるが、写しを消せなくする設定はしない。消した情報は早く消せるが、鍵を盗まれたときや操作を誤ったときに、写しごと消されるおそれがある"},{"key":"c","text":"a と同じ形で、写しを持つ間を 14 日にする。消した情報は最長 約 2 週間で消えるが、気づくのが遅れた不具合は、2 週間より前の状態に戻せない"}],"pick":"a","answer":"a"}],"requests":[{"text":"HONOME の運用に使う Google のアカウントを 1 つ新しく作り (作り手の個人の名義)、2 段階認証を入れて、バックアップコードを紙に書いて保管する。そのアドレスで Cloudflare に無料のまま登録し、最初のアカウントの名前を「HONOME 開発」にする。Cloudflare は登録から 7 日たたないと本番用の 2 つ目のアカウントを作れないので、先に始めておくため。このアカウントは、Google Cloud と PlanetScale の登録と、障害の知らせの届く先にも使い、作り手のふだんのアドレスを外のサービスに出さない","done":false,"ask":false,"answer":""}]},"impl":{"status":"ok","ok":"2026-12-24","commit":"fa773f4","build":"597","notes":{"welcome-terms":"段落の折り返しは iOS の字送り。","welcome-privacy":"段落の折り返しは iOS の字送り。","days-signed-in":"タブと帯のガラス、帯の文の折り返しは iOS の描画。","settings-default":"戻るボタン、帯とタブのガラスは iOS の描画。","account-default":"本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。","settings-sign-out":"iOS 標準の確認アラートが、文の組みとボタンの色を描く。","welcome-signed-out":"トーストのガラスと折り返しは iOS の描画。","account-long-email":"本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。","welcome-cancelled":"トーストのガラスは iOS の描画。","welcome-failed":"トーストのガラスと折り返しは iOS の描画。","welcome-offline":"トーストのガラスと折り返しは iOS の描画。","welcome-lost-connection":"トーストのガラスと折り返しは iOS の描画。","welcome-server-down":"トーストのガラスと折り返しは iOS の描画。","expired-default":"本文の折り返しは iOS の字送り。","expired-offline":"トーストのガラスと折り返しは iOS の描画。本文の折り返しは iOS の字送り。","expired-other-account":"操作に添えた説明の折り返しは iOS の字送り。","update-default":"本文の折り返しは iOS の字送り。","update-direct":"本文の折り返しは iOS の字送り。","welcome-se-ax5":"Apple のボタンは iOS が描画。","account-ax3":"大きな文字の折り返しは iOS の字送り。帯とタブのガラスは iOS の描画。","expired-other-account-se-ax3":"題と本文の折り返しは iOS の字送り。","settings-duo-outer":"右の帯の時計と通信表示、ボタンとタブのガラスは iOS の描画。","welcome-duo-open":"時計と通信の表示は iOS の描画。","welcome-duo-book":"右ページの幅は iOS の安全領域に従う。","account-duo-book":"右の帯と閉じるボタンのガラスは iOS の描画。","expired-duo-book":"右の帯の時計と通信表示は iOS の描画。右ページの幅は iOS の安全領域に従う。","welcome-nofilm":"モックは縮図を拡大して見せる代わりの絵。アプリは卓の静止画をそのまま見せる。止まった 1 枚なので、止めるボタンは出さない。"},"asks":[{"q":"ようこその画面で流れる 3 品の映像は、何を使いますか？","options":[{"key":"a","text":"いまは、モックと同じ Pexels (無料の素材のサイト) の映像で作り、家族に配る段 18 の前に、撮り下ろしに差し替える。差し替えても、アプリの作りは変わらない"},{"key":"b","text":"段 1 から撮り下ろす。ハニートースト、レモンティー、夜の一皿を、上に暗い余白を取って作り手が撮る。小さい iPhone や iPhone Duo でも、品が添え書きに掛からない構図にできる。撮り終わるまで、ようこその映像の仕上げは待つ"},{"key":"c","text":"公開したあとも、Pexels の映像のまま使う。Pexels のライセンスは、アプリに使うことを認めている。小さい iPhone と iPhone Duo では品が添え書きに掛かるので、映像を入れた画面を見て、気になれば直し方を考える"}],"pick":"c","answer":"c"}],"requests":[{"text":"先に作った運用の Google のアカウントで Google Cloud を開き、開発用のプロジェクトを 1 つ作って、開発用のアプリ (HONOME 開発) の Google のログインの設定を作る。手順と、入れる値はチャットで伝える。お金はかからない。ログインの作りが iPhone で通るかを、いちばん先に確かめるため","done":true,"ask":false,"answer":""}],"skip":{"welcome-google":"Google の本物のページで、読み込みの途中や OS の確かめが混ざって決まった姿にならず、撮ると Google に送ることにもなるため。実機の工程で、作り手の iPhone で確かめる"}},"device":{"status":"ok","ok":"2026-12-24","build":"16 Pro に 596 (081ab44) の開発用の版。そのあとの、ログアウトの確かめを赤にした変更 (fa773f4) は、段 2 の版と一緒に入れる (作り手の判断、2026-12-24)","installed":"2026-12-24","checks":[{"text":"「Google で続ける」から Google のアカウントを選ぶと、ログインして日々に入る","result":"ok","note":"開発用の版で、手元のサーバーにつないで確かめた"}],"issues":[{"text":"ようこその映像が、はじめに止まっていた。ログアウトのあとも、再生のボタンもないまま止まっていた","next":"低電力モードでも、ログアウトのあとでも、はじめから流すようにした"},{"text":"ハニートーストの上の日付と場所が、小さい文字の設定で「…」と省略された","next":"文字の大きさを替えても、省略されないようにした"},{"text":"アプリを開いたとき、ロゴと映像が下からせり上がった","next":"動きを付けずに替えるようにした"},{"text":"トーストを上へのスワイプでも閉じたい。ログアウトは設定を開いた所に置きたい。「続けると、」の文の行間が狭い。ログアウトの確かめの「ログアウト」は赤","next":"どれも直した。赤にした変更だけは、段 2 の版で iPhone に入る"},{"text":"本番のサーバー、バックアップから戻す練習、障害の知らせ、同期と写真の試作は、まだできていない。いまの版は、手元の Mac のサーバーにつないでいる","next":"段 2 へ送る。同期の試作の答えは段 2 のデザインの OK まで、ほかは作り手が本物の記録を始める段 2 の実機の前に済ませる。段 1 では本物の記録が入らないので、失うものはない"},{"text":"iPhone で確かめていないもの: iPhone Duo、2 台で同じアカウント、前と違うアカウントでの入り直し、入れ直したあとに前のアカウントに戻ること、読み上げ、長く開いたときの熱と電池","next":"本番のサーバーにつないだ版で、段 2 の実機の工程であわせて確かめる"}],"asks":[],"requests":[]},"pageName":"段のカルテ"}</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('stage').textContent)
+const NAME = D.pageName ?? ''
+const PHASES = [
+  ['scope', '範囲', 'この段でやることと、やらないこと'],
+  ['mock', 'デザイン', '仕様のモックで決めた、この段の全パターン'],
+  ['tech', '技術', 'どう作るかの要点'],
+  ['impl', '実装', 'iOS に作った画面を、モックと並べたもの'],
+  ['device', '実機', '作り手の iPhone に入れて試したこと'],
+]
+const STATUS = { todo: 'まだ', doing: '作っています', review: '確認待ち', ok: 'OK' }
+/** Labels of what a line of the scope is about. */
+const KINDS = { spec: '仕様', design: 'デザイン', tech: '技術', biz: '事業' }
+
+/** Escapes a value for use inside HTML. */
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+}
+
+/** Returns the phase data, or an empty one. */
+function ph(key) {
+  return D[key] ?? { status: 'todo' }
+}
+
+/** Renders the status of a phase: a red stamp when OK, otherwise a pill. */
+function status(p) {
+  const s = p.status ?? 'todo'
+  if (s === 'ok') return `<span class="stamp" aria-label="OK">OK</span><span class="date">${esc(p.ok)}</span>`
+  return `<span class="pill ${esc(s)}">${esc(STATUS[s] ?? s)}</span>`
+}
+
+/** The OK question of each phase the maker gives an OK to: question, yes, no. */
+const OKQ = {
+  scope: ['範囲はこれでよいですか？', 'OK', '直してほしい'],
+  mock: ['デザインはこれでよいですか？', 'OK', '直してほしい'],
+  tech: ['技術はこれでよいですか？', 'OK', '直してほしい'],
+  device: ['実機で試して、問題はありませんでしたか？', '問題ない', '問題があった'],
+}
+
+/** Device checks in stage.json order. */
+const DEVICE_CHECKS = ph('device').checks ?? []
+/** Labels shared by the device check controls and the reply. */
+const CHECK_OPTIONS = { ok: 'a. 問題ない', ng: 'b. 問題があった' }
+const CHECK_MEMO = '気づいたこと (なくてもよい)'
+
+/** Returns the requests of a phase as objects. */
+function reqs(key) {
+  return (ph(key).requests ?? []).map((r) => (typeof r === 'string' ? { text: r, done: false } : r))
+}
+
+/** Hashes text with a prefix to make a stable db document id. */
+function reqId(key, text) {
+  let h = 0
+  for (const c of text) h = (Math.imul(h, 31) + c.codePointAt(0)) | 0
+  return `${key}-${(h >>> 0).toString(36)}`
+}
+
+/**
+ * Renders what the maker answers in one phase: its OK while it is in review, the
+ * questions, and the requests as a checklist. Open device checks also need a reply box.
+ */
+function answers(key, hasOpenChecks = false) {
+  const qs = questions(key)
+  const rs = reqs(key)
+  if (!qs.length && !rs.length && !hasOpenChecks) return ''
+  const badge = (q, o) => (q.pick && o.key === q.pick ? '<span class="badge">推し</span>' : '')
+  const pic = (o) => (o.image ? `<img class="opt-img" src="${esc(o.image)}" alt="${esc(o.key)} の見本" loading="lazy">` : '')
+  const items = qs.map((q, n) => {
+    if (q.answer) {
+      const opts = q.options.map((o) => `<li class="opt${q.pick === o.key ? ' pick' : ''}">${esc(o.key)}. ${esc(o.text)}${badge(q, o)}${pic(o)}</li>`).join('')
+      return `<li class="ask"><p class="q">${n + 1}. ${esc(q.q)}</p>${opts ? `<ul class="opts">${opts}</ul>` : ''}<p class="ans">答え: ${esc(q.answer)}</p></li>`
+    }
+    const name = `${key}-q-${q.id}`
+    const opts = q.options.map((o) => `<label class="opt${q.pick === o.key ? ' pick' : ''}"><input type="radio" name="${name}" value="${esc(o.key)}"><span>${esc(o.key)}. ${esc(o.text)}${badge(q, o)}${pic(o)}</span></label>`).join('')
+    const other = `<label class="opt"><input type="radio" name="${name}" value="other"><span>${otherKey(q)}. その他</span></label><input class="memo" type="text" data-other="${q.id}" placeholder="答えを書いてください" aria-label="${esc(q.q)} のその他の答え" hidden>`
+    const memo = `<input class="memo" type="text" data-memo="${q.id}" placeholder="${esc(q.memo ?? 'ひとこと (なくてもよい)')}" aria-label="${esc(q.q)} へのひとこと">`
+    return `<li class="ask"><fieldset class="pickset"><legend class="q">${n + 1}. ${esc(q.q)}</legend>${opts}${other}${memo}</fieldset></li>`
+  }).join('')
+  const decide = qs.length ? `<h3>決めてほしいこと</h3><ol>${items}</ol>` : ''
+  const todo = rs.length
+    ? `<h3>お願いすること</h3><p class="hint">済んだものに、チェックを入れてください。</p><ol class="reqs">${rs.map((r, n) => {
+      const id = esc(reqId(key, r.text))
+      const memo = r.ask && !r.done ? `<input class="memo" type="text" data-req-memo="${id}" placeholder="答え" aria-label="${n + 1} の答え">` : ''
+      const ans = r.done && r.answer ? `<p class="ans req-ans">答え: ${esc(r.answer)}</p>` : ''
+      return `<li><label class="req"><input type="checkbox" data-req="${id}"${r.done ? ' checked disabled' : ''}><span>${n + 1}. ${esc(r.text)}</span></label>${memo}${ans}</li>`
+    }).join('')}</ol>`
+    : ''
+  const open = hasOpenChecks || qs.some((q) => !q.answer) || rs.some((r) => !r.done)
+  const reply = open
+    ? `<div class="reply"><textarea readonly aria-label="答えの文" placeholder="選んだり、チェックを入れたりすると、チャットに貼る答えの文がここにできます。" data-reply></textarea><div class="row"><button type="button" data-copy>答えをコピー</button><span class="done" role="status" data-done></span></div></div>`
+    : ''
+  return `<section class="asks" data-asks="${key}">${decide}${todo}${reply}</section>`
+}
+
+/**
+ * Returns the questions of a phase, numbered in order: its OK while it is in review,
+ * then the questions written in stage.json.
+ */
+function questions(key) {
+  const p = ph(key)
+  const ok = p.status === 'review' && OKQ[key]
+    ? [{ id: 'ok', q: OKQ[key][0], options: [{ key: 'a', text: OKQ[key][1] }, { key: 'b', text: OKQ[key][2] }], memo: '直してほしい所があれば (なくてもよい)' }]
+    : []
+  return ok.concat((p.asks ?? []).map((a, i) => ({ ...a, id: String(i), options: a.options ?? [] })))
+}
+
+/** Returns the key of the "other" choice: the letter after the last option. */
+function otherKey(q) {
+  const last = q.options.at(-1)?.key ?? ''
+  return /^[a-y]$/.test(last) ? String.fromCharCode(last.charCodeAt(0) + 1) : 'その他'
+}
+
+/** Reads the current result and note of an open device check. */
+function checkAnswer(field) {
+  return {
+    result: field.querySelector('input[type="radio"]:checked')?.value ?? '',
+    note: field.querySelector('.memo').value.trim(),
+  }
+}
+
+/** Lists the device checks the maker picked or wrote a note for. */
+function checkReplies(panel) {
+  return [...panel.querySelectorAll('[data-check]')].flatMap((field) => {
+    const n = Number(field.dataset.check)
+    const { result, note } = checkAnswer(field)
+    if (!result && !note) return []
+    const pick = CHECK_OPTIONS[result] ?? 'まだ選んでいません'
+    return [`${n}. ${DEVICE_CHECKS[n - 1].text}\n→ ${pick}${note ? `\n  気づいたこと: ${note}` : ''}`]
+  })
+}
+
+/** Builds the reply text from what is picked and checked in one phase. */
+function replyText(sec) {
+  const key = sec.dataset.asks
+  const label = PHASES.find(([k]) => k === key)?.[1] ?? key
+  const lines = []
+  questions(key).forEach((q, n) => {
+    if (q.answer) return
+    const picked = sec.querySelector(`input[name="${key}-q-${q.id}"]:checked`)?.value
+    const memo = sec.querySelector(`[data-memo="${q.id}"]`)?.value.trim()
+    const other = sec.querySelector(`[data-other="${q.id}"]`)?.value.trim()
+    if (!picked && !memo) return
+    const opt = q.options.find((o) => o.key === picked)
+    const ans = picked === 'other' ? `${otherKey(q)}. その他: ${other || '(まだ書いていません)'}` : opt ? `${opt.key}. ${opt.text}` : 'ほか'
+    lines.push(`${n + 1}. ${q.q}\n→ ${ans}${memo ? `\n  ひとこと: ${memo}` : ''}`)
+  })
+  if (key === 'device') {
+    const tested = checkReplies(sec.closest('#p-device'))
+    if (tested.length) lines.push(`試したこと:\n${tested.join('\n')}`)
+  }
+  const rs = reqs(key)
+  const done = rs.map((r, n) => ({ ...r, n })).filter((r) => !r.done && sec.querySelector(`[data-req="${reqId(key, r.text)}"]`)?.checked)
+  const answer = (r) => sec.querySelector(`[data-req-memo="${reqId(key, r.text)}"]`)?.value.trim()
+  if (done.length) lines.push(`済んだお願い:\n${done.map((r) => `${r.n + 1}. ${r.text}${answer(r) ? `\n  答え: ${answer(r)}` : ''}`).join('\n')}`)
+  if (!lines.length) return ''
+  return `段 ${D.stage}「${D.title}」の${NAME}、${label}の答えです。\n${lines.join('\n')}`
+}
+
+/** Writes the reply text of one phase section. */
+function fill(sec) {
+  const box = sec.querySelector('[data-reply]')
+  if (!box) return
+  box.value = replyText(sec)
+  sec.querySelector('[data-done]').textContent = ''
+}
+
+/** Prompts for what happened when a device check found a problem. */
+function updateCheckMemo(field) {
+  const problem = field.querySelector('input[value="ng"]').checked
+  field.querySelector('.memo').placeholder = problem ? 'どうなったかを書いてください' : CHECK_MEMO
+}
+
+/** Refreshes the reply text for the phase with the changed control. */
+function refreshReply(e) {
+  const check = e.target.closest('[data-check]')
+  if (check) {
+    if (e.target.type === 'radio') updateCheckMemo(check)
+    fill(check.closest('#p-device').querySelector('[data-asks="device"]'))
+    return
+  }
+  if (e.target.type === 'radio') {
+    const field = e.target.closest('fieldset').querySelector('[data-other]')
+    if (field) field.hidden = e.target.value !== 'other'
+  }
+  const memo = e.target.closest('[data-req-memo]')
+  if (memo) main.querySelector(`[data-req="${memo.dataset.reqMemo}"]`).checked = memo.value.trim() !== ''
+  const sec = e.target.closest('[data-asks]')
+  if (sec) fill(sec)
+}
+
+/**
+ * Keeps the request checks in the page's db when the page has one, so a check made on
+ * one device shows on another and the PM can read it. Without a db, checks live in the page.
+ */
+function syncRequests(db) {
+  db.collection('requests').onSnapshot((snap) => {
+    for (const d of snap.docs) {
+      const r = d.data()
+      const id = CSS.escape(String(r.id ?? ''))
+      const box = main.querySelector(`[data-req="${id}"]`)
+      if (box && !box.disabled) box.checked = r.done === true
+      const memo = main.querySelector(`[data-req-memo="${id}"]`)
+      if (memo && memo !== document.activeElement) memo.value = r.answer ?? ''
+    }
+    for (const sec of main.querySelectorAll('[data-asks]')) fill(sec)
+  }, () => {})
+  main.addEventListener('change', (e) => {
+    const id = e.target.dataset.req ?? e.target.dataset.reqMemo
+    if (!id) return
+    const box = main.querySelector(`[data-req="${id}"]`)
+    const answer = main.querySelector(`[data-req-memo="${id}"]`)?.value.trim() ?? ''
+    db.doc(`requests/${id}`).set({ id, text: box.parentElement.textContent, done: box.checked, answer, at: new Date().toISOString() }).catch(() => {})
+  })
+}
+
+/** Restores and saves device check results and notes in the artifact db. */
+function syncChecks(db) {
+  const panel = main.querySelector('#p-device')
+  if (!panel.querySelector('[data-check]')) return
+  const sec = panel.querySelector('[data-asks="device"]')
+  db.collection('checks').onSnapshot((snap) => {
+    for (const d of snap.docs) {
+      const check = d.data()
+      const id = CSS.escape(String(check.id ?? ''))
+      const field = panel.querySelector(`[data-check-id="${id}"]`)
+      if (!field) continue
+      const active = document.activeElement
+      const radios = [...field.querySelectorAll('input[type="radio"]')]
+      if (!radios.includes(active)) {
+        for (const radio of radios) radio.checked = radio.value === check.result
+      }
+      const memo = field.querySelector('.memo')
+      if (memo !== active) memo.value = check.note ?? ''
+      updateCheckMemo(field)
+    }
+    fill(sec)
+  }, () => {})
+  panel.addEventListener('change', (e) => {
+    const field = e.target.closest('[data-check]')
+    if (!field) return
+    const id = field.dataset.checkId
+    const text = DEVICE_CHECKS[Number(field.dataset.check) - 1].text
+    const answer = checkAnswer(field)
+    db.doc(`checks/${id}`).set({ id, text, ...answer, at: new Date().toISOString() }).catch(() => {})
+  })
+}
+
+/** Connects the answer controls when the page runs inside an artifact with a db. */
+async function syncAnswers() {
+  let db
+  try {
+    db = await window.claude?.use?.('db')
+  } catch {
+    return
+  }
+  if (!db) return
+  syncRequests(db)
+  syncChecks(db)
+}
+
+/** Copies the reply text of a section to the clipboard. */
+async function copyReply(sec) {
+  const box = sec.querySelector('[data-reply]')
+  const done = sec.querySelector('[data-done]')
+  if (!box.value) {
+    done.textContent = 'まだ何も選んでいません。'
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(box.value)
+  } catch {
+    box.select()
+    document.execCommand('copy')
+  }
+  done.textContent = 'コピーしました。チャットに貼ってください。'
+}
+
+/** Renders the heading block shared by every panel. */
+function head(key, p) {
+  const [, label, lede] = PHASES.find((x) => x[0] === key)
+  return `<div class="head"><h2>${label}</h2>${status(p)}</div><p class="lede">${lede}</p>`
+}
+
+/** Returns every shot of the mock in order. */
+function shots() {
+  return (ph('mock').groups ?? []).flatMap((g) => g.shots ?? [])
+}
+
+/** Renders the tags of a shot. */
+function tags(s) {
+  return (s.tags ?? []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')
+}
+
+/** Renders the jump links and grouped cards for the mock or the implementation. */
+function gallery(kind) {
+  const groups = ph('mock').groups ?? []
+  if (!groups.length || (ph(kind).status ?? 'todo') === 'todo') return '<p class="empty">まだありません。</p>'
+  const notes = ph('impl').notes ?? {}
+  const skip = ph('impl').skip ?? {}
+  const chips = groups.length > 1
+    ? `<nav class="chips">${groups.map((g, i) => `<a class="chip" href="#${kind}-g${i}">${esc(g.title)} ${(g.shots ?? []).length}</a>`).join('')}</nav>`
+    : ''
+  const body = groups.map((g, i) => {
+    const cards = (g.shots ?? []).map((s) => {
+      const mock = `<div class="frame"><img loading="lazy" src="shots/mock/${esc(s.id)}.jpg" alt="${esc(s.caption)}"></div>`
+      if (kind === 'mock') {
+        return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}">${mock}</button><figcaption>${esc(s.caption)}${tags(s)}</figcaption></figure>`
+      }
+      const impl = skip[s.id]
+        ? '<div class="frame skip"></div>'
+        : `<div class="frame"><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
+      const why = skip[s.id] ? `<span class="diff">撮らない理由: ${esc(skip[s.id])}</span>` : ''
+      const diff = (notes[s.id] ? `<span class="diff">${esc(notes[s.id])}</span>` : '') + why
+      return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}"><div class="pair"><div><small>デザイン</small>${mock}</div><div><small>実装</small>${impl}</div></div></button><figcaption>${esc(s.caption)}${tags(s)}${diff}</figcaption></figure>`
+    }).join('')
+    return `<h3 id="${kind}-g${i}">${esc(g.title)}</h3><div class="grid${kind === 'impl' ? ' pairs' : ''}">${cards}</div>`
+  }).join('')
+  return chips + body
+}
+
+/** Renders the scope panel. */
+function scope() {
+  const p = ph('scope')
+  const doList = (p.do ?? []).map((t) => {
+    const d = typeof t === 'string' ? { text: t } : t
+    const kinds = (d.kinds ?? []).map((k) => `<span class="kind ${esc(k)}">${esc(KINDS[k] ?? k)}</span>`).join('')
+    return `<li>${kinds}${esc(d.text)}</li>`
+  }).join('')
+  const dontList = (p.dont ?? []).map((d) => `<li>${esc(d.text)}${d.stage ? `<span>→ ${esc(d.stage)}</span>` : ''}</li>`).join('')
+  const swaps = (p.swaps ?? []).map((s) => `<article class="swap"><h4>${esc(s.stage)}</h4>${s.ready ? `<p><span class="k">始められるか</span>${esc(s.ready)}</p>` : ''}${s.good ? `<p><span class="k">良い所</span>${esc(s.good)}</p>` : ''}${s.bad ? `<p><span class="k">気になる所</span>${esc(s.bad)}</p>` : ''}</article>`).join('')
+  return head('scope', p)
+    + `<div class="cols"><div><h3>やること</h3><ul class="plain">${doList}</ul></div><div class="dont"><h3>やらないこと</h3><ul class="plain">${dontList}</ul></div></div>`
+    + `<h3>差し替えの候補</h3>${swaps ? `<div class="swaps">${swaps}</div>` : '<p class="empty">差し替えの候補はありません。</p>'}`
+    + (p.recommend ? `<p class="rec">${esc(p.recommend)}</p>` : '')
+    + answers('scope')
+}
+
+/** Renders the mock panel. */
+function mock() {
+  const p = ph('mock')
+  const meta = [p.commit ? `撮ったコミット ${esc(p.commit)}` : '', p.url ? `<a href="${esc(p.url)}">モックを開く</a>` : ''].filter(Boolean).join('</span><span>')
+  return head('mock', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '') + gallery('mock') + answers('mock')
+}
+
+/** Renders the technical panel from the authored fragment. */
+function tech() {
+  const p = ph('tech')
+  const html = document.getElementById('tech-html').innerHTML.trim()
+  return head('tech', p) + (html ? `<div class="tech">${html}</div>` : '<p class="empty">まだありません。</p>') + answers('tech')
+}
+
+/** Renders the implementation panel. */
+function impl() {
+  const p = ph('impl')
+  const meta = [p.commit ? `撮ったコミット ${esc(p.commit)}` : '', p.build ? `版 ${esc(p.build)}` : ''].filter(Boolean).join('</span><span>')
+  return head('impl', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '') + gallery('impl') + answers('impl')
+}
+
+/** Renders a numbered result or the controls for an open device check. */
+function deviceCheck(check, n) {
+  const number = `<span class="check-num">${n}.</span>`
+  const text = String(check?.text ?? '')
+  if (check?.result !== '') {
+    const marks = { ok: ['ok', '済'], ng: ['ng', '✕'] }
+    const [cls, mark] = marks[check?.result] ?? ['', '―']
+    const note = check?.note ? `<span class="diff">${esc(check.note)}</span>` : ''
+    return `<li class="check"><div class="check-line">${number}<span class="mark ${cls}">${mark}</span><span>${esc(text)}${note}</span></div></li>`
+  }
+  const options = Object.entries(CHECK_OPTIONS).map(([result, label]) => `<label class="opt"><input type="radio" name="device-check-${n}" value="${result}"><span>${label}</span></label>`).join('')
+  return `<li class="check"><fieldset class="pickset" data-check="${n}" data-check-id="${reqId('check', text)}"><legend class="q"><span class="check-line">${number}<span>${esc(text)}</span></span></legend><div class="check-fields">${options}<input class="memo" type="text" placeholder="${CHECK_MEMO}" aria-label="${n} の気づいたこと"></div></fieldset></li>`
+}
+
+/** Renders the on-device panel. */
+function device() {
+  const p = ph('device')
+  const checks = DEVICE_CHECKS.map((check, i) => deviceCheck(check, i + 1)).join('')
+  const hasOpenChecks = DEVICE_CHECKS.some((check) => check?.result === '')
+  const hint = hasOpenChecks ? '<p class="hint">試したものから、問題ないか、問題があったかを選んでください。</p>' : ''
+  const issues = (p.issues ?? []).map((i) => `<li>${esc(i.text)}${i.next ? `<span class="diff">→ ${esc(i.next)}</span>` : ''}</li>`).join('')
+  const meta = [p.build ? `版 ${esc(p.build)}` : '', p.installed ? `入れた日 ${esc(p.installed)}` : ''].filter(Boolean).join('</span><span>')
+  return head('device', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '')
+    + (checks ? `<h3>確かめること</h3>${hint}<ol class="checks" role="list">${checks}</ol>` : '<p class="empty">まだありません。</p>')
+    + (issues ? `<h3>見つかったこと</h3><ul class="plain">${issues}</ul>` : '')
+    + answers('device', hasOpenChecks)
+}
+
+const render = { scope, mock, tech, impl, device }
+document.title = `段 ${D.stage} ${D.title}`
+document.getElementById('num').textContent = `段 ${D.stage}　${NAME}`
+document.getElementById('title').textContent = D.title ?? ''
+document.getElementById('goal').textContent = D.goal ?? ''
+if (D.note) { const n = document.getElementById('note'); n.textContent = D.note; n.hidden = false }
+const current = PHASES.find((x) => x[0] === D.phase)
+document.getElementById('now').innerHTML = D.phase === 'done'
+  ? '<b>この段は終わりました</b>'
+  : current ? `いま: <b>${current[1]}</b>・${esc(STATUS[ph(D.phase).status] ?? '')}` : ''
+document.getElementById('tabs').innerHTML = PHASES.map(([k, label]) =>
+  `<a class="tab" href="#${k}" role="tab" id="t-${k}" aria-controls="p-${k}"><span class="dot ${esc(ph(k).status ?? 'todo')}"></span>${label}</a>`).join('')
+for (const [k] of PHASES) document.getElementById(`p-${k}`).innerHTML = render[k]()
+
+for (const img of document.querySelectorAll('.frame img')) {
+  const miss = () => img.parentElement.classList.add('missing')
+  img.addEventListener('error', miss)
+  if (img.complete && img.naturalWidth === 0) miss()
+}
+
+/** Shows the panel named in the hash, or the current phase. */
+function show() {
+  const h = location.hash.slice(1)
+  const key = PHASES.some((x) => x[0] === h) ? h : (current ? D.phase : 'scope')
+  for (const [k] of PHASES) {
+    document.getElementById(`p-${k}`).hidden = k !== key
+    document.getElementById(`t-${k}`).setAttribute('aria-selected', String(k === key))
+  }
+}
+window.addEventListener('hashchange', show)
+show()
+
+const lb = document.getElementById('lb')
+let list = []
+let at = 0
+let kind = 'mock'
+
+/** Draws the shot at the current position in the viewer. */
+function draw() {
+  const s = list[at]
+  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}${dir === 'impl' && (ph('impl').skip ?? {})[s.id] ? '<div class="skip">撮りません</div>' : `<img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}">`}</div>`
+  lb.querySelector('.pics').innerHTML = kind === 'impl' ? one('mock', 'デザイン') + one('impl', '実装') : one('mock', '')
+  lb.querySelector('.cap').textContent = `${at + 1}/${list.length}　${s.caption}`
+}
+
+/** Moves the viewer by the given step. */
+function step(n) {
+  at = (at + n + list.length) % list.length
+  draw()
+}
+
+const main = document.getElementById('main')
+main.addEventListener('change', refreshReply)
+main.addEventListener('input', refreshReply)
+main.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-copy]')
+  if (c) copyReply(c.closest('[data-asks]'))
+})
+syncAnswers()
+main.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]')
+  if (!b) return
+  kind = b.closest('#p-impl') ? 'impl' : 'mock'
+  list = shots()
+  at = Math.max(0, list.findIndex((s) => s.id === b.dataset.open))
+  draw()
+  lb.hidden = false
+  lb.querySelector('[data-lb=close]').focus()
+})
+lb.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-lb]')?.dataset.lb
+  if (a === 'prev') step(-1)
+  else if (a === 'next') step(1)
+  else if (a === 'close' || e.target === lb) lb.hidden = true
+})
+document.addEventListener('keydown', (e) => {
+  if (lb.hidden) return
+  if (e.key === 'Escape') lb.hidden = true
+  if (e.key === 'ArrowLeft') step(-1)
+  if (e.key === 'ArrowRight') step(1)
+})
+})()
+</script>
+</body>
+</html>

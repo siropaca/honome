@@ -1,6 +1,8 @@
 # 本番の iOS のアプリの作り
 
-> **状態: 合意**。段 0 の技術で決め、作り手の OK をもらった (2026-12-16)。段 0 の実装と実機の工程で決めた細部 (帯の間と幅を OS に任せること、iOS 27.2 の Duo を開いたときの直し、落ちたときの報告が直接入れた版に届くこと) を足してある。経緯は末尾。
+> **状態: 合意**。段 0 の技術で決め、作り手の OK をもらった (2026-12-16)。段 0 の実装と実機の工程で決めた細部 (帯の間と幅を OS に任せること、iOS 27.2 の Duo を開いたときの直し、落ちたときの報告が直接入れた版に届くこと) と、段 1 で変わったことを足してある。経緯は末尾。
+
+**ログイン、アカウント、設定、ようこその作りは、[`ios-account.md`](ios-account.md) に分けてある。**
 
 本番の iOS のアプリ (`apps/ios`、SwiftUI) をどう作るかの決まりと理由。前提は [`README.md`](README.md)。共有のライブラリ (`packages/`) を正にする決まりと共有の事例は、Android にも当たるので、[`README.md`](README.md) の「共有のライブラリ」に置く。動かし方 (コマンドと手順) は [`apps/ios/README.md`](../../apps/ios/README.md)。画面に出すもの、流れ、言葉の正は仕様のモックと [`../ux`](../ux/README.md)、見た目の決まりは [`../design`](../design/README.md) にあり、ここには、それを iOS の部品でどう作るかと、作る道具を書く。長さの単位の pt は、iPhone 16 Pro で 1pt が約 0.17mm。
 
@@ -60,7 +62,7 @@
 段のカルテには、範囲の全パターンのスクショを、モックと実装で並べる ([`../schedule.md`](../schedule.md) の「段のカルテ」)。iOS のアプリも、モックと同じ id でパターンを開き、撮れるようにする。撮り方はスキル [`stage-flow`](../../.claude/skills/stage-flow/SKILL.md) の「置き場と道具」、道具の使い方は [`apps/ios/README.md`](../../apps/ios/README.md) の「段のスクショを撮る」と「`-route` で画面を開く」。
 
 - パターンの id と開く道 (`path`) は、モックと同じく `stage.json` の `mock.groups` を正にする。iOS の側に別の一覧を持たない
-- 開発用の版 (下の「構成 × 行き先」で、行き先が開発。`INTERNAL` の旗) だけ、起動の引数 `-route "<path>"` を読む。`#if DEBUG` では分けない。撮るときもリリースの構成で組めるようにするため。道はモックと同じ書き方 (`/library?grain=0`) で、`/` と `/library` `/friends` `/search` でタブを選び、`/launch` で起動の画面、`/developer` で開発用の画面を開き、`grain=0` で肌理を消す。問い (`?` のあと) のキーは `device`、`theme`、`text`、`grain`、`t`、`nofilm` を受ける。`t` はようこその映像を止める時刻 (ミリ秒)、`nofilm=1` は静止画の見本に使う。はじめの 3 つは撮る道具がシミュレータの側で整えるので、アプリは読み飛ばす。ほかのキーがあれば起動を止める。綴りを違えて、気づかずに別のパターンを撮らないため。`-route` で開いたときは、`@SceneStorage` から戻した状態を読まず、書きもせず、動きを止め、画面が落ち着いてから撮れるようにする。最初の描画のあとに、出したことの印 (アプリのコンテナの `Library/Application Support/HONOME/PatternShown.txt` に道筋) を書く。起動の画面は `/launch` のパターンと同じ見た目で、画素では見分けられないため、撮る道具はこの印で、パターンが出たことを知る
+- 開発用の版 (下の「構成 × 行き先」で、行き先が開発。`INTERNAL` の旗) だけ、起動の引数 `-route "<path>"` を読む。`#if DEBUG` では分けない。撮るときもリリースの構成で組めるようにするため。道はモックと同じ書き方 (`/library?grain=0`) で、`/` と `/library` `/friends` `/search` でタブを選び、`/launch` で起動の画面、`/developer` で開発用の画面を開き、`grain=0` で肌理を消す。問い (`?` のあと) のキーは `device`、`theme`、`text`、`grain`、`t`、`nofilm` を受ける。`t` はようこその映像を止める時刻 (ミリ秒)、`nofilm=1` は静止画の見本に使う。はじめの 3 つは撮る道具がシミュレータの側で整えるので、アプリは読み飛ばす。ほかのキーがあれば起動を止める。綴りを違えて、気づかずに別のパターンを撮らないため。`-route` で開いたときは、`@SceneStorage` から戻した状態を読まず、書きもせず、動きを止め、画面が落ち着いてから撮れるようにする。最初の描画のあとに、出したことの印 (アプリのコンテナの `Library/Application Support/HONOME/PatternShown.txt` に道筋) を書く。起動の画面は `/launch` のパターンと同じ見た目で、画素では見分けられないため、撮る道具はこの印で、パターンが出たことを知る。アカウントとようこその道は [`ios-account.md`](ios-account.md) の「パターンを id で開く方法」
 - 道の読み方は、パッケージの `HONOMEInternal` (`LaunchRoute`) に置いてテストし、窓の始まり (`HONOMEShell` の `WindowStart`。選ぶタブ、肌理、起動の画面、開発用の画面) を返す。アプリは `INTERNAL` の旗の中でだけ呼び、毎日使う版はいつも前の居場所から始める。パッケージの product はどの構成にもリンクされ、Swift の型の情報は外されないので、`LaunchRoute` の文字列は毎日使う版のバイナリにも残る (呼ばれないので動きはしない)
 - 撮る道具は `apps/ios/Scripts/shoot-ios.ts` (Node の型の取り除きで動き、依存を足さない) で、`task stage:shoot-ios -- <段> [id ...]` で動かす。数分かかるので、エージェントは裏で流す。`stage.json` の shot ごとに、次をする
   - shot の `device`、`theme`、`text` (欄か、`path` の問い) は、モックの撮る道具と同じ読み方 (`.claude/skills/stage-flow/scripts/build.mjs` の `shotSettings`) で読む。欄と問いが食い違えば止まる
@@ -79,20 +81,21 @@
 ### プロジェクトの形 (`apps/ios`)
 
 - `apps/ios/HONOME.xcodeproj` を 1 つ置き、ソースのフォルダは Xcode のフォルダ同期 (`PBXFileSystemSynchronizedRootGroup`) にする。ファイルを足してもプロジェクトのファイルが変わらないので、並行で動くエージェントの変更がぶつかりにくい。設定は `apps/ios/Config/*.xcconfig` に書き、プロジェクトのファイルには持たない。差分で設定の変更が読めるため
-- 決まりの処理と生成したトークンは、ローカルの Swift パッケージ (`apps/ios/Packages/HONOMEKit`) に分ける。パッケージは Mac の上で `swift test` で流せ、シミュレータを待たない
+- 決まりの処理と生成したトークンと、アカウントの処理は、ローカルの Swift パッケージ (`apps/ios/Packages/HONOMEKit`) に分ける。パッケージは Mac の上で `swift test` で流せ、シミュレータを待たない
   - `HONOMEDesign`: トークン、書体、文字と余白の拡大
   - `HONOMEDomain`: 決まりの処理
   - `HONOMEShell`: 窓の居場所 (`ShellModel`)、窓の始まり (`WindowStart`)、向きの決まり (`WindowOrientations`)
   - `HONOMEDiagnostics`: 版の履歴と、落ちたときの記録の保存。画面の枠と関わらず、ファイルだけを扱う
   - `HONOMEInternal`: 開発用の版だけが使う `-route` の読み方
+  - `HONOMEStore`、`HONOMEAPI`、`HONOMEAccount`: 端末のデータベース、サーバーとのやり取り、ログインと鍵。分け方は [`ios-account.md`](ios-account.md) の「モジュールと置き場」
 - XcodeGen と Tuist は使わない。どちらも Xcode の新しい形 (フォルダ同期、String Catalog の記号の生成) に遅れて付いていく道具で、道具の版と Xcode の版の両方を合わせ続けることになる。フォルダ同期と xcconfig で、生成の道具が解いていた問題 (ぶつかる、読めない) は解ける。プロジェクトのファイルを手で書いても組めることは、技術の検討の試作で確かめた
 - **構成 × 行き先**: xcconfig を、構成 (Debug、Release) と行き先 (開発、本番) の掛け合わせの 4 つで組む。共通の `Base.xcconfig` に、構成の xcconfig と行き先の xcconfig を重ねる。構成の名前とスキームの表は [`apps/ios/README.md`](../../apps/ios/README.md) の「構成と行き先」
   - 行き先が開発: Bundle ID の後ろに `.dev` を付け、表示名とアイコンに開発用の印を付ける (名前は「HONOME 開発」、アイコンの下に朱の帯)。`INTERNAL` の旗を立て、`-route`、わざと落とす操作、記録の一覧の画面、裏の試しの画面を入れる。`#if DEBUG` ではなく旗で分けるので、Release の開発用の版でも使え、毎日使う版には入らない
   - 行き先が本番: 印も旗もない。作り手が毎日使う版は、Release × 本番
   - 毎日使う版と開発用の版は Bundle ID が違うので、1 台に 2 つ並び、開発用の版を入れ直しても毎日使う版の中身は残る
-  - サーバーの行き先は、行き先の xcconfig に足す (段 1)
+  - サーバーの宛先、Google のクライアント ID、戻り先のスキームは、行き先ごとの 1 組を手元の `Local.xcconfig` に書き、行き先の xcconfig が選ぶ。`task ios:install` は、アーカイブを作ったときと同じ値かを確かめる
 - **署名**: 署名のチームの ID と、そのチームで使う Bundle ID の頭は、git に入れない手元の `apps/ios/Config/Local.xcconfig` に書き、共通の xcconfig から `#include?` で読む。リポジトリは公開なので、チームの ID を載せない。書き方の見本 (`Local.example.xcconfig`) だけをコミットする。CI は署名しないので、手元の設定がなくても組める
-- 設定: Swift 6 の言語モード、並行処理の検査は `complete`、`TARGETED_DEVICE_FAMILY = 1` (iPhone だけ)、Info.plist は設定から作る (`GENERATE_INFOPLIST_FILE`)、開発の言語は日本語 (`developmentRegion = ja`、`knownRegions` は `ja` と `Base` だけ)、`STRING_CATALOG_GENERATE_SYMBOLS = YES`、`SWIFT_EMIT_LOC_STRINGS = NO`、Release は `DEBUG_INFORMATION_FORMAT = dwarf-with-dsym`。依存のパッケージは足さない (足すときは前もって確かめる)
+- 設定: Swift 6 の言語モード、並行処理の検査は `complete`、`TARGETED_DEVICE_FAMILY = 1` (iPhone だけ)、Info.plist は設定から作る (`GENERATE_INFOPLIST_FILE`)、開発の言語は日本語 (`developmentRegion = ja`、`knownRegions` は `ja` と `Base` だけ)、`STRING_CATALOG_GENERATE_SYMBOLS = YES`、`SWIFT_EMIT_LOC_STRINGS = NO`、Release は `DEBUG_INFORMATION_FORMAT = dwarf-with-dsym`。依存のパッケージは GRDB.swift だけ (足すときは前もって確かめる。理由は [`server.md`](server.md) の「足す依存」)
 - プロジェクトの形式 (Project Format) は、CI の Xcode (27.0 から) で開ける版に留める
 - `.gitignore` の `ios/` と `android/` は Expo のアプリの下 (`apps/mobile/ios/` など) に絞り、`apps/ios` に当てない。`xcuserdata/`、`DerivedData/`、`apps/ios/Config/Local.xcconfig` は git に入れない。`biome.json` の `files.includes` から、`apps/ios` のアセットとアイコンと書き出したフォルダを外す。Xcode が書く JSON を Biome が書き直さないようにするため
 
@@ -136,7 +139,7 @@
 | ロゴ、アイコンの層、肌理   | `packages/design/src/logo.ts`、`PaperGrain.tsx`                  | ベクターの画像 (テキストロゴと、起動の画面の横組み)、`.icon` の層の SVG、PNG                                                                                     |
 | 書体                       | `packages/design/src/type.ts` の `bundledFonts`                  | `HONOMEDesign` の `Generated/Fonts/` (書体と使用許諾)。`Tokens.swift` は PostScript の名前で呼ぶ                                                                 |
 
-- **言葉**: 仕様のモックと本番の両方が `packages/copy` を読む ([`README.md`](README.md) の「言葉と国」)。文字列の表 (`Localizable.xcstrings`) は書き出しだけで作り、Xcode がコードから文字列を拾って表に足さないようにする (`SWIFT_EMIT_LOC_STRINGS = NO`)。`STRING_CATALOG_GENERATE_SYMBOLS` で、Swift から `.tabsDays` のように型のある名前で呼ぶので、キーの打ち間違いはビルドで落ちる。書き出しの道具は、Xcode が書くのと同じ JSON の形 (キーの順、字下げ、`" : "`) で書き、Xcode で開いても差分が出ないようにする。表示名と読みは、上の「アイコンの下の名前と読み」のとおりビルドの設定に書き出す。開発用の版だけの言葉 (開発用の画面、アイコンの長押し) は、`packages/copy` の `developmentCopy` に分け、別の表 (`Development.xcstrings`) に書き出す。Swift からは表の名前を付けて `.Development.title` のように呼ぶ。毎日使う版は、この表をビルドから外す (`EXCLUDED_SOURCE_FILE_NAMES`)。開発用の言葉を毎日使う版に持ち込まないため。CI で、Swift のコード (書き出したフォルダの外) に、言葉と色の直書きがあれば落とす (検査の中身は [`apps/ios/README.md`](../../apps/ios/README.md) の「書き出す」)
+- **言葉**: 仕様のモックと本番の両方が `packages/copy` を読む ([`README.md`](README.md) の「言葉と国」)。文字列の表 (`Localizable.xcstrings`) は書き出しだけで作り、Xcode がコードから文字列を拾って表に足さないようにする (`SWIFT_EMIT_LOC_STRINGS = NO`)。`STRING_CATALOG_GENERATE_SYMBOLS` で、Swift から `.tabsDays` のように型のある名前で呼ぶので、キーの打ち間違いはビルドで落ちる。書き出しの道具は、Xcode が書くのと同じ JSON の形 (キーの順、字下げ、`" : "`) で書き、Xcode で開いても差分が出ないようにする。表示名と読みは、上の「アイコンの下の名前と読み」のとおりビルドの設定に書き出す。開発用の版だけの言葉 (開発用の画面、アイコンの長押し) は、`packages/copy` の `developmentCopy` に分け、別の表 (`Development.xcstrings`) に書き出す。Swift からは表の名前を付けて `.Development.title` のように呼ぶ。開発用の画面のアカウントの言葉だけは、手で持つ別の表 (`DeveloperAccount.xcstrings`) に置く。毎日使う版は、この 2 つの表をビルドから外す (`EXCLUDED_SOURCE_FILE_NAMES`)。開発用の言葉を毎日使う版に持ち込まないため。CI で、Swift のコード (書き出したフォルダの外) に、言葉と色の直書きがあれば落とす (検査の中身は [`apps/ios/README.md`](../../apps/ios/README.md) の「書き出す」)
 - **記号**: タブの 4 つ (時計、本の棚、2 人、虫めがね) と大分類の記号を、24 の方眼の線から SF Symbols の型 (静的なテンプレート) に書き出す。線は、SF Symbols の `circle` を太さ (9 段) と大きさ (3 段) ごとに測った太さで面にし、重なりを 1 つの形にまとめる。こうすると、OS が文字の太さと大きさに合わせて記号を選ぶ
   - 名前の決まり: `icons.ts` の名前が `honome.` で始まるものをカスタムシンボルとして書き出し、ほかは SF Symbols の名前として扱う。一覧は `icons.ts` の 1 つだけにする。タブの 4 つは `honome.tab.days`、`honome.tab.library`、`honome.tab.friends`、`honome.tab.search`。Swift は、書き出しの道具が作る名前の一覧 (`Symbols.swift`) から呼び、名前を手で書かない。塗りの形 (`.fill` の名前) は作らない
   - 太さ: タブバーでは Light を使う。`UIImage.SymbolConfiguration(weight: .light)` を付けた画像で渡すと、線が細くなる
@@ -204,16 +207,16 @@
 
 **6. 申し込みを待つあいだに進められることと、申し込みのあとでないとできないこと**
 
-| 待つあいだに進められる                                                                                    | 申し込みのあとでないとできない                 |
-| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 実装、CI、実装のスクショ、作り手の iPhone 16 Pro と Duo での実機                                          | 7 日ごとに入れ直さずに使い続ける               |
-| シミュレータで済む段の実装と、裏で進める試し                                                              | ipa に書き出し、Mac を通さずにリンクから入れる |
-| 段 1 のログイン (戻り先をアプリの独自の URL にすれば、Associated Domains は要らない。段 1 の技術で決める) | 有料だけの機能を使う段の実機 (下の一覧)        |
-| 段 2 からの毎日の記録 (7 日ごとに Mac から入れ直す。入れ直すまでの間は記録できない)                       | 4 台目からの端末に入れる                       |
+| 待つあいだに進められる                                                              | 申し込みのあとでないとできない                 |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 実装、CI、実装のスクショ、作り手の iPhone 16 Pro と Duo での実機                    | 7 日ごとに入れ直さずに使い続ける               |
+| シミュレータで済む段の実装と、裏で進める試し                                        | ipa に書き出し、Mac を通さずにリンクから入れる |
+| ログイン (戻り先をアプリの独自の URL にしたので、Associated Domains は要らない)     | 有料だけの機能を使う段の実機 (下の一覧)        |
+| 段 2 からの毎日の記録 (7 日ごとに Mac から入れ直す。入れ直すまでの間は記録できない) | 4 台目からの端末に入れる                       |
 
 申し込みが要る時期は、どの工程の前かで決まる。
 
-- 段 1 の実機の前: 次のどちらかを段 1 の技術で使うと決めたときだけ要る。ログインの戻り先に Associated Domains を使うとき。API を守るのに App Attest (アプリが本物かを Apple に確かめてもらう仕組み) を使うとき (無料の枠で使えるかは、段 1 の技術で機能の一覧を確かめる)
+- App Attest (アプリが本物かを Apple に確かめてもらう仕組み) を入れる前: 要る。無料の枠では使えない。入れるかは、公開の前に検討する ([`server.md`](server.md) の「置き場と作り」)
 - 段 2 の実機の前 (作り手が毎日の記録に使い始める): 無料の道でも入れられる。有料の会員があると、7 日ごとの入れ直しと、その間の記録の抜けがなくなる (上の 5)
 - 通知 (段 19) と購入 (段 23) の実機の前: 要る。法人へ移すのが段 19 より前なら、法人のチームの会員で足りる。法人の会員を作るには、上の D-U-N-S 番号の日数がかかる
 
@@ -224,7 +227,7 @@ TestFlight と App Store Connect は、法人へ移したあとに法人のチ�
 - 外の SDK は入れず、MetricKit を使う ([`../data.md`](../data.md) は解析の SDK を入れないとしている)。OS の仕組みなので、費用もかからない。iOS 27 の SDK では、`MXMetricManager` に代わる `MetricManager` があり、落ちた記録 (`DiagnosticReport`) を Codable で受け取れる。記録には版の番号 (`applicationBuildVersion`) が入る (SDK のヘッダで確かめた。[MetricKit](https://developer.apple.com/documentation/metrickit))
 - 受け取りは、アプリの起動のいちばん初め (`App` の初期化) で始め、届いた記録は、受け取った流れの中ですぐにファイルに書く (優先度の低い別の仕事に回さない)。画面ができる前に落ちる版でも、次に開いたときの記録を取りこぼさないため
 - ファイルの名前は、届いた時刻ではなく、記録の時間の始まり (`timeRange.start`。落ちた時刻) にする。記録は翌日に届くこともあり、並びを落ちた順にするため。数は 50 件までにし、古いものから消す。フォルダは iCloud のバックアップから外す (`isExcludedFromBackup`)。その端末の版の記録で、ほかの端末に戻しても役に立たないため
-- 送り先のサーバーができるまでは、記録は端末の中の JSON にし、開発用の版の画面で見るか、`xcrun devicectl device copy from` で Mac に取り出す。段 1 から自前のサーバーに送る (同意の扱いは段 1 で決める)。送れなかった、同じ記録が 2 度届いた、のような、落ちる以外の困りごとの扱いも段 1 の技術で決める
+- 記録は端末の中の JSON に持ち、落ちた記録だけを、自前のサーバーに送る。だれの記録として、何を、いつ送るかは [`ios-account.md`](ios-account.md) の「落ちたときの記録を送る」。送らない記録は、開発用の版の画面で見るか、`xcrun devicectl device copy from` で Mac に取り出す
 - 直接入れた版の記録は、Xcode の Organizer には集まらない (Organizer は TestFlight と App Store の版から集める。[Apple のドキュメント](https://developer.apple.com/documentation/xcode/diagnosing-issues-using-crash-reports-and-device-logs))。MetricKit が直接入れた版に届くかは文書に書かれていないので、次の順に確かめた
   1. シミュレータで、Xcode の Debug の「Simulate MetricKit Payloads」で、受け取りとファイルへの書き込みが動くことを先に確かめる (新しい `MetricManager` に効くかも、ここで見る)
   2. 実機で、Release の版をホーム画面から開き、開発用の版のわざと落とす操作で落とす。Xcode のデバッガをつないだままだと、落ちてもデバッガが止めて記録にならないので、つながない
@@ -286,9 +289,11 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
   - 裏へ回すのは、ホームボタンではなく、設定のアプリを前に出して行う。Duo では、ホームボタンが内の画面に効き、外の画面のアプリは前に残ったまま `scenePhase` が裏にならず、`@SceneStorage` が書かれないため
   - UI テストはシミュレータで流す。実機で流すと、UI テストのランナーが、無料の Personal Team の 1 台に 3 つまでのアプリの枠を 1 つ使うため
 - **プレビュー**: タブの最初のページ、タブ、帯、紙面、起動の画面、開発用の画面に `#Preview` を置く。画面を足したら、その画面にも置く
+- **アカウントとようこそ**: [`ios-account.md`](ios-account.md) の「テスト」
 
 ## 経緯
 
+- 2026-12-24: 段 1 を閉じるのに合わせ、アカウントとようこその作りを [`ios-account.md`](ios-account.md) に分けて書き、この文書からリンクした。段 1 で決めるとしていた所 (サーバーの宛先、依存のパッケージ、ログインの戻り先、App Attest、落ちたときの記録の送り先) を、決まった形にした ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段 1 で決めるとだけ書いていた
 - 2026-12-18: 段 0 の技術仕様から、段のあとも続く決めごとを移して作った ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、技術仕様の記録 [`records/stages/0/tech.md`](../records/stages/0/tech.md))。節の名前は技術仕様と同じにし、コードのコメントは節の名前でこの文書を指す
   - 共有のライブラリを正にする決まりと、共有の事例の形は、Android にも当たるので [`README.md`](README.md) の「共有のライブラリ」に置いた
   - 技術の OK のあとに決めたことを入れた。帯とタブバーの間と帯の幅を OS に任せること (作り手の判断、2026-12-18。作り手「帯とタブの間が狭すぎるのでもう少しあけて」「閉じたときの帯が短い」「逆に、開いたときの帯が長過ぎる」、続けて「標準のまま」)、iOS 27.2 系の Duo で外の画面から本の形に開いたときにタブの部品の配置をやり直すこと、MetricKit の記録が直接入れた版に届いたこと、ホーム画面の読み上げで「ほのめ」と読まれたこと

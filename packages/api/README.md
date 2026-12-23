@@ -2,7 +2,7 @@
 
 > **状態: 決めた**。段 1 の共有契約。API を配布したときの契約は、ここにビルドごとに保存する。経緯は末尾。
 
-要求と応答の形は Zod で定義し、`apiJsonSchema()` で JSON Schema として書き出せる。通信の見本は `examples/` に置き、`task test` で元の Zod と書き出した形の両方で読む。認証、本文のバイト数の制限、診断のハッシュの再計算は、サーバーの処理で行う。決まりは [段 1 の技術仕様](../../docs/stages/1/tech.md#api-のバージョンと契約-packagesapi)。
+要求と応答の形は Zod で定義し、`apiJsonSchema()` で JSON Schema として書き出せる。通信の見本は `examples/` に置き、`task test` で元の Zod と書き出した形の両方で読む。認証、本文のバイト数の制限、診断のハッシュの再計算は、サーバーの処理で行う。決まりは [サーバーとデータの「API のバージョンと契約」](../../docs/tech/server.md#api-のバージョンと契約-packagesapi)。
 
 - 標準出力への書き出しは `mise exec -- pnpm --silent --filter @honome/api schema`。
 - `routes` の各キーは、`examples/<キー>.json` と対応する。本文がない場合、見本では `null` を使う。通信では本文を送らない。本文にある `updateUrl: null` は値がないことを表す。

@@ -254,7 +254,7 @@ test('the technical specification lists migration indexes and protected account 
     'utf8',
   )
   const specification = await readFile(
-    new URL('../../../docs/stages/1/tech.md', import.meta.url),
+    new URL('../../../docs/tech/server.md', import.meta.url),
     'utf8',
   )
   for (const index of migration.matchAll(

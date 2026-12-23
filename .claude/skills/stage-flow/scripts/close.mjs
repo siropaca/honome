@@ -12,6 +12,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   writeFileSync,
 } from 'node:fs'
@@ -52,6 +53,20 @@ function shrinkAll(dir) {
   return files.length
 }
 
+/**
+ * Deepens the relative links of the stage's documents by one folder, as docs/records/stages/<n>
+ * is one level below docs/stages/<n>.
+ * @param {string} dir the moved stage folder
+ */
+function deepenLinks(dir) {
+  for (const f of readdirSync(dir).filter((f) => /\.(md|html)$/.test(f))) {
+    const file = path.join(dir, f)
+    const text = readFileSync(file, 'utf8')
+    const moved = text.replace(/(\]\(<?|href=")\.\.\/\.\.\//g, '$1../../../')
+    if (moved !== text) writeFileSync(file, moved)
+  }
+}
+
 /** Runs the CLI. */
 function main() {
   const arg = process.argv[2]
@@ -68,6 +83,7 @@ function main() {
     console.warn(`warning: phase is ${stage.phase}, not done`)
   mkdirSync(path.dirname(to), { recursive: true })
   renameSync(from, to)
+  deepenLinks(to)
   const shrunk = ['mock', 'impl'].reduce(
     (n, kind) => n + shrinkAll(path.join(to, 'shots', kind)),
     0,
@@ -77,7 +93,7 @@ function main() {
   for (const w of warnings) console.warn(`warning: ${w}`)
   console.log(`moved to ${path.relative(repoRoot, to)}, shrank ${shrunk} shots`)
   console.log(
-    'next: add a line to docs/records/README.md and move "いま" in docs/schedule.md',
+    'next: run task fix (deeper links shift the tables), add a line to docs/records/README.md and move "いま" in docs/schedule.md',
   )
 }
 

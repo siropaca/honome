@@ -2,7 +2,7 @@
 
 > **状態: 決めた**。段 1 のログインとアカウントの API。手元では Node と PGlite で動く。経緯は末尾。
 
-要求・応答の形は [共有 API 契約](../../packages/api/README.md)、認証、保存、期限の決まりは [段 1 技術仕様](../../docs/stages/1/tech.md) にある。
+要求・応答の形は [共有 API 契約](../../packages/api/README.md)、認証、保存、期限の決まりは [サーバーとデータ](../../docs/tech/server.md) にある。
 
 ## 手元で起動する
 
@@ -22,7 +22,7 @@ iOS のアプリは `https` の宛先しか受けないので、アプリから�
 mise exec -- task server:token -- "$nonce" local-account local@example.com
 ```
 
-試みの `secretHash` は、端末が作った秘密の **32 バイトそのもの**を SHA-256 でハッシュし、パディングのない base64url にした値。`attemptSecret` には元の 32 バイトの base64url を送る。共通ヘッダと本文の見本は [技術仕様の API](../../docs/stages/1/tech.md#api) と [共有の通信例](../../packages/api/examples/) にある。
+試みの `secretHash` は、端末が作った秘密の **32 バイトそのもの**を SHA-256 でハッシュし、パディングのない base64url にした値。`attemptSecret` には元の 32 バイトの base64url を送る。共通ヘッダと本文の見本は [サーバーとデータの API](../../docs/tech/server.md#api) と [共有の通信例](../../packages/api/examples/) にある。
 
 ### 本物の Google でログインする
 
