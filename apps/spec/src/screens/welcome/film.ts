@@ -4,6 +4,7 @@ export {
   liveFrame,
   type Pin,
   restEnd,
+  roundStart,
   settledFrame,
   smooth,
   stillFilm,

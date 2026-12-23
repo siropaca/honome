@@ -57,6 +57,12 @@ const lengths: readonly number[] = [
 /** One round of the day after the first moment (12.3 s). */
 export const period = order.reduce((sum, i) => sum + (lengths[i] ?? 0), 0)
 
+/**
+ * When the first moment begins to come over the table again: where the day starts when the
+ * launch screen is not what was on screen before (after signing out).
+ */
+export const roundStart = firstEnd + period - (lengths[0] ?? 0)
+
 /** The card after the table: the day begins again. */
 const afterTable = order[(order.indexOf(tableCard) + 1) % order.length] ?? 0
 
@@ -77,7 +83,7 @@ const slow = { to: 0.45, from: 2.4, low: 1.95, rise: 1.45, back: 0.95 } as const
 const invite = { after: 0.55, length: 0.6, goOut: 0.35 } as const
 
 /**
- * The still sample (motion reduced, VoiceOver, a second visit, the larger text sizes): the
+ * The still sample (motion reduced, VoiceOver, the larger text sizes): the
  * first moment at its slowest, its record read.
  */
 export const stillTime = firstEnd - 1.7
@@ -105,6 +111,7 @@ export const welcomeFilm = {
   firstEnd,
   order,
   period,
+  roundStart,
   record,
   slow,
   invite,

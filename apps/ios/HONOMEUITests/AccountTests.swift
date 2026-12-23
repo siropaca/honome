@@ -46,6 +46,33 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  /// The film is not in the repository, so a build without it has no control to look for.
+  func testWelcomeFilmPlaysAgainAfterCancellingAndAfterSigningOut() throws {
+    let app = open("signedOut", extra: ["-uiTestGoogleResults", "cancelled,ok"])
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    let pause = app.buttons[String(localized: .welcomePauseSample)]
+    try XCTSkipUnless(pause.waitForExistence(timeout: 5), "This build has no welcome film")
+
+    google.tap()
+    let closeNotice = app.buttons[String(localized: .signInCloseNotice)]
+    XCTAssertTrue(closeNotice.waitForExistence(timeout: 5))
+    closeNotice.tap()
+    XCTAssertTrue(pause.waitForExistence(timeout: 5))
+
+    google.tap()
+    let settings = app.buttons["settings.open"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10))
+    settings.tap()
+    app.buttons["settings.account"].tap()
+    app.buttons["account.signOut"].tap()
+    app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+    XCTAssertTrue(closeNotice.waitForExistence(timeout: 10))
+    closeNotice.tap()
+    XCTAssertTrue(pause.waitForExistence(timeout: 5))
+    assertNoExternalRequests(app)
+  }
+
   func testCancelSignOutKeepsAccountAndConfirmShowsWelcome() {
     let app = open("signedIn")
     let settings = app.buttons["settings.open"]

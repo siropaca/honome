@@ -5,6 +5,7 @@ import {
   liveFrame,
   type Pin,
   restEnd,
+  roundStart,
   settledFrame,
   smooth,
   stillTime,
@@ -51,8 +52,12 @@ export interface PlayerNodes {
 export interface SamplePlayer {
   setGeometry(geometry: FilmGeometry): void
   setLight(light: boolean): void
-  /** Signing in has started: the sample comes to rest and stays. */
-  lock(): void
+  /**
+   * Signing in has started (the sample comes to rest), or has stopped (it goes on from where it
+   * was, unless the pause control had stopped it).
+   * @param locked - Whether signing in is under way.
+   */
+  setLocked(locked: boolean): void
   /**
    * The pause control: stops the sample, or starts it again from where it stopped.
    * @returns Whether it is now stopped by the control.
@@ -367,6 +372,18 @@ export function createSamplePlayer(
   }
 
   /**
+   * Runs again from where the sample stopped: the films from their frames, and what had come to
+   * rest is held until the sample's time catches up with it.
+   */
+  function goOn(): void {
+    const tp = stopAt
+    const tr = restEnd(tp, pin)
+    pin = tr > tp ? { until: tr, frame: liveFrame(tr) } : undefined
+    stopAt = Number.POSITIVE_INFINITY
+    runFrom(tp)
+  }
+
+  /**
    * Stops the sample where it is: every film stops at once, and what is under way comes to rest
    * (restEnd), drawn as it goes. Its time stays where it was stopped.
    */
@@ -444,7 +461,7 @@ export function createSamplePlayer(
   } else {
     // The buttons work from the first frame, and the sample starts at once. It never waits for
     // the films.
-    runFrom(0)
+    runFrom(start.kind === 'again' ? roundStart : 0)
   }
 
   return {
@@ -457,12 +474,13 @@ export function createSamplePlayer(
       paper = undefined
       if (current) draw(current)
     },
-    lock() {
-      if (locked) return
-      locked = true
+    setLocked(next) {
+      if (locked === next) return
+      locked = next
       if (still) return
-      paused = false
-      if (stopAt === Number.POSITIVE_INFINITY) comeToRest()
+      if (!next) {
+        if (!paused) goOn()
+      } else if (stopAt === Number.POSITIVE_INFINITY) comeToRest()
     },
     togglePause() {
       if (locked || still) return paused
@@ -471,13 +489,7 @@ export function createSamplePlayer(
         comeToRest()
         return true
       }
-      // Again from where it stopped: the films from their frames, and what had come to rest is
-      // held until the sample's time catches up with it.
-      const tp = stopAt
-      const tr = restEnd(tp, pin)
-      pin = tr > tp ? { until: tr, frame: liveFrame(tr) } : undefined
-      stopAt = Number.POSITIVE_INFINITY
-      runFrom(tp)
+      goOn()
       return false
     },
     dispose() {

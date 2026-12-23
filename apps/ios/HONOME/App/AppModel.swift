@@ -58,7 +58,6 @@ final class AppModel {
     var developerServices: AccountServices? { connectedService }
   #endif
   private var requestingSignIn = false
-  private var firstWelcome = true
   var settingsPath: [SettingsDestination] = []
   var asksSignOut = false
   var signingOut = false
@@ -81,15 +80,6 @@ final class AppModel {
     #else
       version = Self.bundleVersion
     #endif
-    if services != nil, route == nil {
-      #if targetEnvironment(simulator)
-        if !UITestAccount.active {
-          firstWelcome = !UserDefaults.standard.bool(forKey: "sawWelcome")
-        }
-      #else
-        firstWelcome = !UserDefaults.standard.bool(forKey: "sawWelcome")
-      #endif
-    }
     #if INTERNAL
       if let pattern {
         configure(pattern, route: route)
@@ -124,7 +114,9 @@ final class AppModel {
     guard !requestingSignIn, !signInBusy, let service = connectedService else { return }
     requestingSignIn = true
     defer { requestingSignIn = false }
-    welcome?.clock.stop(.signingIn)
+    let clock = welcome?.clock
+    clock?.stop(.signingIn)
+    defer { clock?.resume(.signingIn) }
     await service.signIn(window: window, selection: selection, retrying: retrying)
   }
 
@@ -179,13 +171,7 @@ final class AppModel {
     case .launching: underlying = .launching
     case .welcome:
       if welcome == nil {
-        welcome = WelcomeModel(clock: .init(initiallyStopped: firstWelcome ? [] : [.returning]))
-        firstWelcome = false
-        #if targetEnvironment(simulator)
-          if !UITestAccount.active { UserDefaults.standard.set(true, forKey: "sawWelcome") }
-        #else
-          UserDefaults.standard.set(true, forKey: "sawWelcome")
-        #endif
+        welcome = WelcomeModel(clock: .init(skippingOpening: underlying != .launching))
       }
       underlying = .welcome
     case .tabs:

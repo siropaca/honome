@@ -85,17 +85,11 @@ export function dockOf(state: string): DockState {
   return { kind: 'button', note }
 }
 
-/** The looks after a sign-in button was pressed: the sample has come to rest in them. */
-const signInLooks: readonly WelcomeState[] = [
-  'ask',
-  'google',
-  'signing-in',
-  'cancelled',
-  'failed',
-  'offline',
-  'lost-connection',
-  'server-down',
-]
+/** The looks right after the launch screen: the sample starts with the opening in them. */
+const openingLooks: readonly WelcomeState[] = ['default', 'terms', 'privacy']
+
+/** The looks while signing in is under way: the sample is at rest in them. */
+const signingInLooks: readonly WelcomeState[] = ['ask', 'google', 'signing-in']
 
 /** The looks with something over the page (the OS's alert, Google's page, a document). */
 const coveredLooks: readonly WelcomeState[] = [
@@ -215,9 +209,11 @@ function HiddenFoot({
  * in a toast at the top, over the title, until it is closed (作り手の指摘、2026-12-21); signing in
  * stands in the middle of where the buttons were. It covers the whole screen and cannot be closed. Pressing Google's button
  * brings the sample to rest where it is and goes through the OS's alert and Google's page to
- * signing in, then to the tabs; Apple's does nothing until stage 22. Still from the start (no
- * opening, no pause control) with Reduce Motion, with VoiceOver (?vo=1 here, as the browser
- * cannot tell), and when seen again (after ログアウト). At the larger text sizes, and where the
+ * signing in, then to the tabs; when signing in stops, the sample goes on from where it was.
+ * Apple's does nothing until stage 22. After ログアウト the sample runs too, from the first dish,
+ * with no opening (作り手の指摘、2026-12-23). Still from the start (no opening, no pause control)
+ * with Reduce Motion and with VoiceOver (?vo=1 here, as the browser cannot tell). At the larger
+ * text sizes, and where the
  * invitation would not fit between the title and the foot, nothing moves: the title and the day's
  * three moments, each a still film with its record in large type, scroll, and only the buttons
  * stay. On the iPhone Duo opened like a book, the left page is the films' and the right page is
@@ -246,19 +242,18 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const [returnTo, setReturnTo] = useState<LegalDoc | null>(null)
   const [account, setAccount] = useState<MockAccount>(session.account)
   const [moving, setMoving] = useState(false)
-  // Once a sign-in button is pressed, the sample stays at rest.
-  const [locked, setLocked] = useState(signInLooks.includes(initial))
+  // While signing in is under way, the sample is at rest.
+  const locked = signingInLooks.includes(state)
   const [start] = useState<SampleStart>(() => {
     const at = heldTime(params.t)
     if (at !== undefined) return { kind: 'held', at }
     if (
       theme.reduceMotion ||
       params.vo === '1' ||
-      initial === 'signed-out' ||
-      signInLooks.includes(initial)
+      signingInLooks.includes(initial)
     )
       return { kind: 'still' }
-    return { kind: 'opening' }
+    return { kind: openingLooks.includes(initial) ? 'opening' : 'again' }
   })
   const opening = start.kind === 'opening' && theme.appearance === 'light'
   const [paper, setPaper] = useState<PaperOver>({
@@ -410,7 +405,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const foot = signInFoot(dock, {
     ...footOptions,
     onGoogle: () => {
-      setLocked(true)
       setState('ask')
     },
     onRetry: () => {

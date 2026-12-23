@@ -215,7 +215,7 @@ export function WelcomeFilm({
   useLayoutEffect(() => player.current?.setGeometry(geometry), [geometry])
   useEffect(() => player.current?.setLight(light), [light])
   useEffect(() => {
-    if (locked) player.current?.lock()
+    player.current?.setLocked(locked)
   }, [locked])
 
   const g = geometry
@@ -227,7 +227,8 @@ export function WelcomeFilm({
   const inviteW = g.invite.width
   const inviteH = g.invite.height
   const inviteTop = g.invite.top
-  const showPause = !locked && start.kind !== 'still'
+  // The toast stands where the control is, as over the title.
+  const showPause = !locked && !toast && start.kind !== 'still'
 
   return (
     <OnPaper appearance="dark">

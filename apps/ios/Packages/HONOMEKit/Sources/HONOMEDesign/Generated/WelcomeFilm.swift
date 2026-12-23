@@ -11,6 +11,7 @@ public enum WelcomeFilm {
   public static let firstEnd = 3.5
   public static let order = [1, 2, 3, 0]
   public static let period = 12.299999999999999
+  public static let roundStart = 12.7
   public static let record = (lead: 2.05, comeIn: 0.25, goOut: 0.2)
   public static let slow = (to: 0.45, from: 2.4, low: 1.95, rise: 1.45, back: 0.95)
   public static let invite = (after: 0.55, length: 0.6, goOut: 0.35)

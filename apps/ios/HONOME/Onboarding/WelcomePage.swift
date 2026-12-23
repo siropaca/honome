@@ -26,7 +26,7 @@ struct WelcomePage: View {
 
   private var stillOnly: Bool {
     covered || scene != .active || welcome.document != nil || reduceMotion || voiceOver
-      || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .returning, .largeText])
+      || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .largeText])
   }
 
   private var sampleButtonTop: CGFloat {
@@ -98,9 +98,6 @@ struct WelcomePage: View {
       guard clock.needsTicks && !inactive else { return }
       await runClock()
     }
-    .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-      refreshSystemReasons()
-    }
     .onReceive(
       NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
     ) { _ in
@@ -121,7 +118,6 @@ struct WelcomePage: View {
 
   private func refreshSystemReasons() {
     apply(.autoplayDisabled, when: !UIAccessibility.isVideoAutoplayEnabled)
-    apply(.lowPower, when: ProcessInfo.processInfo.isLowPowerModeEnabled)
     let thermal = ProcessInfo.processInfo.thermalState
     apply(.thermal, when: thermal == .serious || thermal == .critical)
   }

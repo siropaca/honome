@@ -1,17 +1,17 @@
 /// Time and pause policy shared by the welcome clock and its tests. All times are in seconds.
 public struct WelcomePlayback: Sendable {
   public enum Reason: Hashable, Sendable, CaseIterable {
-    case manual, signingIn, background, reduceMotion, voiceOver, returning, largeText, noFilm
-    case autoplayDisabled, lowPower, thermal
+    case manual, signingIn, background, reduceMotion, voiceOver, largeText, noFilm
+    case autoplayDisabled, thermal
 
     var canOverride: Bool {
-      self == .autoplayDisabled || self == .lowPower || self == .thermal
+      self == .autoplayDisabled || self == .thermal
     }
 
     var isLatched: Bool {
       switch self {
-      case .manual, .signingIn, .reduceMotion, .voiceOver, .returning, .largeText, .noFilm: true
-      case .background, .autoplayDisabled, .lowPower, .thermal: false
+      case .manual, .reduceMotion, .voiceOver, .largeText, .noFilm: true
+      case .signingIn, .background, .autoplayDisabled, .thermal: false
       }
     }
   }
@@ -19,13 +19,20 @@ public struct WelcomePlayback: Sendable {
   public private(set) var reasons: Set<Reason> = []
   public private(set) var time: Double = 0
   public let fixed: Bool
+  private let start: Double
   private var overrideWhileActive: Set<Reason> = []
   private var pause: Double?
   private var pin: WelcomePin?
   private var priorTick: Double?
 
-  public init(pinned: Double? = nil, initiallyStopped: Set<Reason> = []) {
+  /// Starts from the launch screen's opening, or, when the launch screen is not what was on
+  /// screen before (after signing out), from the first dish of the next round.
+  public init(
+    pinned: Double? = nil, skippingOpening: Bool = false, initiallyStopped: Set<Reason> = []
+  ) {
     fixed = pinned != nil
+    start = skippingOpening ? WelcomeFilm.roundStart : 0
+    time = start
     reasons = initiallyStopped
     if let pinned {
       time = pinned
@@ -70,7 +77,7 @@ public struct WelcomePlayback: Sendable {
     guard !overrideWhileActive.contains(reason) else { return }
     if reasons.insert(reason).inserted && pause == nil && !fixed { pause = time }
     // A reason that already applies before the first frame starts from the sample still.
-    if !fixed, priorTick == nil, time == 0, reason != .background, reason != .manual {
+    if !fixed, priorTick == nil, time == start, reason != .background, reason != .manual {
       time = WelcomeFilm.stillTime
       pause = time
     }

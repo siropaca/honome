@@ -3,13 +3,15 @@ import type { FilmGeometry } from './filmLayout'
 /**
  * How the moving sample starts:
  * - opening: from the launch screen (its paper and its logo), then the day, without end;
+ * - again: from the first dish, with no opening (after ログアウト, and when signing in stopped);
  * - held: drawn at one time (seconds from the start), as it is while running, and not moving on
  *   until the pause control is pressed (`?t=<ms>`, for the patterns' shots);
- * - still: the still sample, the first moment with its record (motion reduced, VoiceOver, a
- *   second visit). It has no pause control.
+ * - still: the still sample, the first moment with its record (motion reduced, VoiceOver). It
+ *   has no pause control.
  */
 export type SampleStart =
   | { readonly kind: 'opening' }
+  | { readonly kind: 'again' }
   | { readonly kind: 'held'; readonly at: number }
   | { readonly kind: 'still' }
 
@@ -29,7 +31,7 @@ export interface PaperOver {
 /** Props of WelcomeFilm. */
 export interface WelcomeFilmProps {
   readonly start: SampleStart
-  /** Signing in has started: the sample comes to rest where it is, and stays. */
+  /** Signing in is under way: the sample comes to rest where it is, and goes on when it ends. */
   readonly locked: boolean
   /**
    * A toast stands at the top of the page, where the title is: the title gives way to it, as the
