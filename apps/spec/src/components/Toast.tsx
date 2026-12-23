@@ -5,8 +5,8 @@ import {
   screenMargin,
   textStyles,
 } from '@honome/design'
-import { useEffect, useRef, useState } from 'react'
-import { Animated, Easing, Pressable, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Easing, PanResponder, Pressable, View } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { tokenScale } from '../theme/textSize'
 import { useSpace, useTheme } from '../theme/theme'
@@ -24,6 +24,18 @@ const toastRadius = 22
 
 /** The place that takes a press on ×, around the mark (HIG: 44pt). */
 const closeSize = 44
+
+/** A finger that has moved up this far is putting the toast away, not pressing ×. */
+const swipeSlop = 6
+
+/** Let go this far up, the toast closes; short of it, it comes back. */
+const swipeDistance = 24
+
+/** Let go while moving up this fast (points a millisecond), it closes however short the way. */
+const swipeSpeed = 0.3
+
+/** Once let go, it goes on up this far as it closes. */
+const swipeAway = 80
 
 /** The × mark, a little smaller than a mark beside body text, as it sits by the subhead. */
 const closeMark = 18
@@ -74,10 +86,50 @@ export function useRoomUnderToast(
 }
 
 /**
+ * Putting the toast away with a finger, as iOS's own banners are: it follows the finger up (never
+ * down), and closes when let go far or fast enough; otherwise it comes back.
+ * @param onClose - Closes the toast.
+ * @returns How far it is moved, and the handlers to set on it.
+ */
+function useSwipeUp(onClose: () => void) {
+  const { reduceMotion } = useTheme()
+  const lift = useRef(new Animated.Value(0)).current
+  const close = useRef(onClose)
+  close.current = onClose
+  const handlers = useMemo(() => {
+    const comeBack = () =>
+      Animated.timing(lift, {
+        toValue: 0,
+        duration: reduceMotion ? 0 : quietMotion.enterMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start()
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        g.dy < -swipeSlop && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => lift.setValue(Math.min(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > -swipeDistance && g.vy > -swipeSpeed) comeBack()
+        else if (reduceMotion) close.current()
+        else
+          Animated.timing(lift, {
+            toValue: Math.min(0, g.dy) - swipeAway,
+            duration: quietMotion.enterMs / 2,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: false,
+          }).start(() => close.current())
+      },
+      onPanResponderTerminate: comeBack,
+    }).panHandlers
+  }, [lift, reduceMotion])
+  return { lift, handlers }
+}
+
+/**
  * A notice at the top of the page (トースト): what just happened to signing in, in the glass of
  * the control layer (patterns.md "操作の層と紙面の層"), just under the status bar, as wide as the
  * buttons at the foot. It does not close by itself (作り手の指摘、2026-12-21): it stays until ×
- * is pressed, or signing in goes on. It hides nothing that is read: the page's words move down
+ * is pressed, it is swiped up (作り手の指摘、2026-12-24), or signing in goes on. It hides nothing that is read: the page's words move down
  * under it (useRoomUnderToast), and over ようこそ's films the title gives way to it. It comes down
  * a little as it fades in, and only fades in with Reduce Motion. Read out once as it comes,
  * without taking focus; × is read 「知らせを閉じる」. It says only what happened, without the
@@ -101,6 +153,7 @@ export function Toast({
   const { reduceMotion, textSize } = useTheme()
   const readable = useReadableWidth()
   const shown = useRef(new Animated.Value(0)).current
+  const { lift, handlers } = useSwipeUp(onClose)
   useEffect(() => {
     Animated.timing(shown, {
       toValue: 1,
@@ -131,6 +184,7 @@ export function Toast({
         alignItems: 'center',
         opacity: shown,
         transform: [
+          { translateY: lift },
           {
             translateY: reduceMotion
               ? 0
@@ -143,12 +197,17 @@ export function Toast({
       }}
     >
       <Glass
-        style={{
-          width,
-          borderRadius: toastRadius,
-          flexDirection: 'row',
-          alignItems: 'flex-start',
-        }}
+        {...handlers}
+        style={[
+          {
+            width,
+            borderRadius: toastRadius,
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+          },
+          // On the web, the finger moves the toast instead of the page.
+          { touchAction: 'none', userSelect: 'none' } as object,
+        ]}
       >
         <View
           accessibilityLiveRegion="polite"

@@ -82,8 +82,6 @@ export function signInFoot(
     readonly googleTheme?: 'light' | 'dark'
     readonly appleLook?: AppleButtonLook
     readonly consent: boolean
-    /** The consent's line height as a ratio of its size (set tighter over a film). */
-    readonly consentLeading?: number
     /** Gets each link of the consent (to give focus back to it). */
     readonly linkRef?: (doc: LegalDoc) => Ref<TextInstance>
     readonly onGoogle?: () => void
@@ -122,12 +120,7 @@ export function signInFoot(
       google
     ),
     after: options.consent ? (
-      <Consent
-        onOpen={options.onOpen}
-        align="left"
-        leading={options.consentLeading}
-        linkRef={options.linkRef}
-      />
+      <Consent onOpen={options.onOpen} align="left" linkRef={options.linkRef} />
     ) : undefined,
   }
 }

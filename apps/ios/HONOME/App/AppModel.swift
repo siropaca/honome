@@ -128,7 +128,7 @@ final class AppModel {
   }
 
   func dismissNotice() {
-    dismissedNotice = notice?.id
+    if let notice { dismissedNotice = notice.id }
     notice = nil
     signOutError = false
   }
@@ -231,7 +231,8 @@ final class AppModel {
           noticeEmail = email
           signInCreated = true
         } else {
-          settingsPath = pattern == .settings ? [.settings] : [.settings, .account]
+          settingsPath =
+            pattern == .settings || pattern == .signOut ? [.settings] : [.settings, .account]
         }
         asksSignOut = pattern == .signOut
       case .expired, .expiredOffline, .otherAccount:

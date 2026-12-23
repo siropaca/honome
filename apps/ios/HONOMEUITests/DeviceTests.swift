@@ -141,15 +141,18 @@ final class DeviceTests: XCTestCase {
     gear.tap()
     let row = app.buttons["settings.account"]
     XCTAssertTrue(row.waitForExistence(timeout: 5))
+    let signOut = app.buttons["settings.signOut"]
+    XCTAssertTrue(signOut.exists)
     row.tap()
 
-    let signOut = app.buttons["account.signOut"]
-    XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+    let page = app.descendants(matching: .any)["account.page"].firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 5))
     let close = app.buttons[String(localized: .settingsClose)]
     XCTAssertFalse(close.exists)
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 5))
-    XCTAssertFalse(signOut.exists)
+    XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(signOut.exists)
 
     row.tap()
     XCUIDevice.shared.orientation = .portrait

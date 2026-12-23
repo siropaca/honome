@@ -116,9 +116,17 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   }
 }
 
+/// A notice at the top of a page that signs in. It stays until × is pressed or it is swiped up,
+/// as the system's own banners are: it follows the finger up, and comes back when let go early.
 struct AccountToast: View {
+  /// Let go with the finger heading this far up, the toast closes.
+  private static let swipeDistance: CGFloat = 24
   let notice: AppNotice
   let close: () -> Void
+  @GestureState private var dragging = false
+  @State private var lift: CGFloat = 0
+  @State private var movedAt = Date.distantPast
+  @State private var closing = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -154,8 +162,35 @@ struct AccountToast: View {
       .padding(.top, inset + (firstLine - target) / 2)
       .padding(.trailing, Tokens.Space.space1)
     }
+    .contentShape(.rect(cornerRadius: 22))
+    .offset(y: lift)
+    // Beside the press on ×, so a swipe that starts there counts too.
+    .simultaneousGesture(swipeUp)
+    .onChange(of: dragging) {
+      guard !dragging, !closing else { return }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: 0.21)) { lift = 0 }
+    }
     .accessibilityIdentifier("account.toast")
     .transition(reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity))
+  }
+
+  /// Measured on the screen, as the toast itself moves under the finger.
+  private var swipeUp: some Gesture {
+    DragGesture(minimumDistance: 6, coordinateSpace: .global)
+      .updating($dragging) { _, dragging, _ in dragging = true }
+      .onChanged { drag in
+        guard !closing else { return }
+        lift = min(0, drag.translation.height)
+        movedAt = drag.time
+      }
+      .onEnded { drag in
+        // The prediction keeps the speed of a finger that has since stopped.
+        let stopped = drag.time.timeIntervalSince(movedAt) > 0.1
+        let reach = stopped ? drag.translation : drag.predictedEndTranslation
+        guard !closing, lift < 0, reach.height < -Self.swipeDistance else { return }
+        closing = true
+        close()
+      }
   }
 }
 

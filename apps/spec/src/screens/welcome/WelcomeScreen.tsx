@@ -100,12 +100,6 @@ const coveredLooks: readonly WelcomeState[] = [
 const ink = paletteFor('dark').paper
 
 /**
- * The consent's line height for its size, at the usual text sizes: a little tighter than the
- * footnote's, so the foot takes less of the films and the record stays clear of the dishes.
- */
-const consentLeading = 18 / 13
-
-/**
  * The page at the larger text sizes (r6-loop.md "縦の並び", さらに大きな文字), and where the
  * invitation would not fit over the films: the title, still, from a little under the status bar;
  * then the day's three moments, each its still film the page's width across and its record in
@@ -375,7 +369,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
     googleTheme: 'light',
     appleLook: 'white',
     consent: true,
-    consentLeading: large ? undefined : consentLeading,
   } as const
   const foot = signInFoot(dock, {
     ...footOptions,

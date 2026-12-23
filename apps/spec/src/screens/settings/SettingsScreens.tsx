@@ -26,48 +26,33 @@ function goBack(router: ReturnType<typeof useRouter>, parent: Href): void {
   else router.replace(parent)
 }
 
-/** The rows of 設定, in this stage only the section アカウント. */
+/**
+ * What 設定 holds, in this stage only the section アカウント; then, after every section, the way
+ * to another account and ログアウト as a quiet button, so it is reached without opening a page
+ * (作り手の指摘、2026-12-24).
+ */
 function SettingsRows({
   email,
   selected,
   onAccount,
+  onSignOut,
 }: {
   readonly email: string
   /** On the left page of a book: the row open on the right page. */
   readonly selected?: 'account'
   readonly onAccount?: () => void
-}) {
-  return (
-    <SettingsGroup title={copy.settings.accountSection}>
-      <AccountRow
-        email={email}
-        selected={selected === 'account'}
-        onPress={onAccount}
-      />
-    </SettingsGroup>
-  )
-}
-
-/**
- * The page アカウント's own content, under its title: the account and where the records are,
- * then, apart from them, the way to another account and ログアウト as a quiet button.
- */
-function AccountContent({
-  email,
-  onSignOut,
-}: {
-  readonly email: string
-  readonly onSignOut?: () => void
+  readonly onSignOut: () => void
 }) {
   const s = useSpace()
   return (
     <>
-      <View style={{ gap: s('space3') }}>
-        <AccountLine email={email} />
-        <Text variant="footnote" color="inkSecondary">
-          {copy.settings.accountNote}
-        </Text>
-      </View>
+      <SettingsGroup title={copy.settings.accountSection}>
+        <AccountRow
+          email={email}
+          selected={selected === 'account'}
+          onPress={onAccount}
+        />
+      </SettingsGroup>
       <View style={{ gap: s('space3') }}>
         <Text variant="footnote" color="inkSecondary">
           {copy.settings.signOutNote}
@@ -79,8 +64,24 @@ function AccountContent({
 }
 
 /**
+ * The page アカウント's own content, under its title: the account and where the records are.
+ * Deleting the account joins it in stage 20.
+ */
+function AccountContent({ email }: { readonly email: string }) {
+  const s = useSpace()
+  return (
+    <View style={{ gap: s('space3') }}>
+      <AccountLine email={email} />
+      <Text variant="footnote" color="inkSecondary">
+        {copy.settings.accountNote}
+      </Text>
+    </View>
+  )
+}
+
+/**
  * ログアウト, asked first with the OS's alert that the records are not deleted; then ようこそ
- * comes back, saying so. The same from アカウント and from 設定 opened across a book.
+ * comes back, saying so. The same from 設定 and from 設定 opened across a book.
  * @param initiallyAsking - Whether the alert is up from the start (the pattern sign-out).
  * @returns What starts it, and the alert while it is asked.
  */
@@ -123,7 +124,7 @@ function SettingsSpread({
   onSignOut,
 }: {
   readonly email: string
-  readonly onSignOut?: () => void
+  readonly onSignOut: () => void
 }) {
   const router = useRouter()
   const screen = useScreen()
@@ -139,7 +140,7 @@ function SettingsSpread({
         topRow={false}
         bottomSpace={bottom}
       >
-        <SettingsRows email={email} selected="account" />
+        <SettingsRows email={email} selected="account" onSignOut={onSignOut} />
       </SettingsPage>
       <SettingsPage
         span={pages.right}
@@ -147,7 +148,7 @@ function SettingsSpread({
         topRow={false}
         bottomSpace={bottom}
       >
-        <AccountContent email={email} onSignOut={onSignOut} />
+        <AccountContent email={email} />
       </SettingsPage>
       <BandButtons>
         <RoundButton
@@ -204,33 +205,41 @@ function SettingsPageInDays({
 
 /**
  * 設定 (the gear at the top right of 日々), in this stage only its section アカウント: one row
- * with the address signed in with, opening アカウント (settings.md "設定"). The other sections
- * come in stage 20.
+ * with the address signed in with, opening アカウント (settings.md "設定"), and ログアウト at the
+ * end. The other sections come in stage 20. ログアウト asks first, saying that the records are
+ * not deleted; then ようこそ comes back, where Google's page lets any account be chosen, so
+ * someone signed in with the wrong one chooses again there.
  */
-export function SettingsScreen() {
+export function SettingsScreen({
+  asksSignOut = false,
+}: {
+  /** Whether the alert of ログアウト is up from the start (/settings/sign-out). */
+  readonly asksSignOut?: boolean
+}) {
   const router = useRouter()
   const screen = useScreen()
   const { account } = useSession()
-  const { ask, alert } = useSignOut(false)
-  if (bookPages(screen))
-    return (
-      <View style={{ flex: 1 }}>
-        <SettingsSpread email={account.email} onSignOut={ask} />
-        {alert}
-      </View>
-    )
+  const { ask, alert } = useSignOut(asksSignOut)
   return (
-    <SettingsPageInDays title={copy.settings.title} parent="/">
-      <SettingsRows
-        email={account.email}
-        onAccount={() => router.push('/settings/account')}
-      />
-    </SettingsPageInDays>
+    <View style={{ flex: 1 }}>
+      {bookPages(screen) ? (
+        <SettingsSpread email={account.email} onSignOut={ask} />
+      ) : (
+        <SettingsPageInDays title={copy.settings.title} parent="/">
+          <SettingsRows
+            email={account.email}
+            onAccount={() => router.push('/settings/account')}
+            onSignOut={ask}
+          />
+        </SettingsPageInDays>
+      )}
+      {alert}
+    </View>
   )
 }
 
 /** Each look of アカウント, named as its path (/settings/account/<state>). */
-export const accountStates = ['default', 'sign-out', 'long-email'] as const
+export const accountStates = ['default', 'long-email'] as const
 
 /** One look of アカウント. */
 export type AccountState = (typeof accountStates)[number]
@@ -245,15 +254,13 @@ export function isAccountState(value: string): value is AccountState {
 }
 
 /**
- * アカウント (onboarding.md "ログアウト"): the Google account signed in with (the one chosen on
- * Google's page, kept while the mock is clicked through), and ログアウト. ログアウト asks first,
- * saying that the records are not deleted; then ようこそ comes back, where Google's page lets any
- * account be chosen, so someone signed in with the wrong one chooses again there.
+ * アカウント (onboarding.md): the Google account signed in with (the one chosen on Google's page,
+ * kept while the mock is clicked through), and where its records are kept.
  */
 export function AccountScreen({ initial }: { readonly initial: AccountState }) {
   const screen = useScreen()
   const { account } = useSession()
-  const { ask, alert } = useSignOut(initial === 'sign-out')
+  const { ask, alert } = useSignOut(false)
   const email = initial === 'long-email' ? longAccount.email : account.email
   if (bookPages(screen))
     return (
@@ -263,11 +270,8 @@ export function AccountScreen({ initial }: { readonly initial: AccountState }) {
       </View>
     )
   return (
-    <View style={{ flex: 1 }}>
-      <SettingsPageInDays title={copy.settings.account} parent="/settings">
-        <AccountContent email={email} onSignOut={ask} />
-      </SettingsPageInDays>
-      {alert}
-    </View>
+    <SettingsPageInDays title={copy.settings.account} parent="/settings">
+      <AccountContent email={email} />
+    </SettingsPageInDays>
   )
 }

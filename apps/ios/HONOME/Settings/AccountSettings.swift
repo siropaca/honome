@@ -77,7 +77,7 @@ struct AccountSettings: View {
     self.destination = destination
     self.model = model
     self._path = path
-    self._asking = State(initialValue: model.asksSignOut && destination == .account)
+    self._asking = State(initialValue: model.asksSignOut && destination == .settings)
   }
 
   var body: some View {
@@ -194,6 +194,14 @@ struct AccountSettings: View {
         }
         Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
       }
+      VStack(alignment: .leading, spacing: Tokens.Space.space3) {
+        Text(.settingsSignOutNote)
+          .textStyle(Tokens.Typography.footnote)
+          .foregroundStyle(.inkSecondary)
+        AccountAction(title: .settingsSignOut, filled: false) { asking = true }
+          .accessibilityIdentifier("settings.signOut")
+          .disabled(model.signingOut)
+      }
     }
   }
 
@@ -205,22 +213,14 @@ struct AccountSettings: View {
 
   private var accountPage: some View {
     page(title: .settingsAccount) {
-      VStack(alignment: .leading, spacing: Tokens.Space.space6) {
-        VStack(alignment: .leading, spacing: Tokens.Space.space3) {
-          AccountIdentity(email: model.email ?? "")
-          Text(.settingsAccountNote)
-            .textStyle(Tokens.Typography.footnote)
-            .foregroundStyle(.inkSecondary)
-        }
-        VStack(alignment: .leading, spacing: Tokens.Space.space3) {
-          Text(.settingsSignOutNote)
-            .textStyle(Tokens.Typography.footnote)
-            .foregroundStyle(.inkSecondary)
-          AccountAction(title: .settingsSignOut, filled: false) { asking = true }
-            .accessibilityIdentifier("account.signOut")
-            .disabled(model.signingOut)
-        }
+      VStack(alignment: .leading, spacing: Tokens.Space.space3) {
+        AccountIdentity(email: model.email ?? "")
+        Text(.settingsAccountNote)
+          .textStyle(Tokens.Typography.footnote)
+          .foregroundStyle(.inkSecondary)
       }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("account.page")
     }
   }
 

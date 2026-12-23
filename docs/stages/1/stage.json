@@ -161,17 +161,17 @@
           {
             "id": "settings-default",
             "path": "/settings",
-            "caption": "設定 (アカウントの節だけ)"
+            "caption": "設定 (アカウントとログアウト)"
+          },
+          {
+            "id": "settings-sign-out",
+            "path": "/settings/sign-out",
+            "caption": "ログアウトの確かめ"
           },
           {
             "id": "account-default",
             "path": "/settings/account",
             "caption": "アカウント"
-          },
-          {
-            "id": "account-sign-out",
-            "path": "/settings/account/sign-out",
-            "caption": "ログアウトの確かめ"
           },
           {
             "id": "welcome-signed-out",
@@ -435,7 +435,7 @@
       "days-signed-in": "タブと帯のガラス、帯の文の折り返しは iOS の描画。",
       "settings-default": "戻るボタン、帯とタブのガラスは iOS の描画。",
       "account-default": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
-      "account-sign-out": "iOS 標準の確認アラートが、文の組みとボタンの色を描く。",
+      "settings-sign-out": "iOS 標準の確認アラートが、文の組みとボタンの色を描く。",
       "welcome-signed-out": "トーストのガラスと折り返しは iOS の描画。",
       "account-long-email": "本文の折り返しは iOS の字送り。戻るボタン、帯とタブのガラスは iOS の描画。",
       "welcome-cancelled": "トーストのガラスは iOS の描画。",

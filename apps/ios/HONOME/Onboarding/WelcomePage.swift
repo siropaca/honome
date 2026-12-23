@@ -507,7 +507,7 @@ struct WelcomePage: View {
 
   private var consent: some View {
     ConsentText(
-      focus: focusedLink, compact: !usesLargeType,
+      focus: focusedLink,
       onFocus: { event in
         if focusedLink?.event == event { focusedLink = nil }
       },

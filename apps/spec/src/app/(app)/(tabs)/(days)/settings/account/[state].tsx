@@ -4,7 +4,7 @@ import {
   isAccountState,
 } from '../../../../../../screens/settings/SettingsScreens'
 
-/** アカウント in one of its looks (/settings/account/sign-out, /settings/account/long-email). */
+/** アカウント in one of its looks (/settings/account/long-email). */
 export default function AccountStateRoute() {
   const { state } = useLocalSearchParams<{ state: string }>()
   const look = isAccountState(state) ? state : 'default'

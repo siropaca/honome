@@ -29,7 +29,7 @@
 | `HONOMEKit` の `HONOMEAccount` | 鍵の管理役 (`SessionManager`)、起動のときの判断、キーチェーンとデータベースを書く順、同意のまとまり、機能を使えるかの入口 (`Entitlements`)、落ちたときの記録の持ち主の判断。キーチェーンと Google のページは、プロトコル越しに使う |
 | アプリの `Account/`            | キーチェーンの実装、`ASWebAuthenticationSession` を開く役 (表示元の窓の管理)、ログインの道の組み立て、MetricKit の記録を送る役                                                                                                     |
 | アプリの `Onboarding/`         | ようこそ (映像を含む)、規約とプライバシーポリシーのカード、ログインが切れた、前と違うアカウント、古いバージョン。下に留める部分は 1 つの部品 (`FootedPage`) にする                                                                 |
-| アプリの `Shell/`、`Pages/`    | 既存のタブに、設定 (アカウントの節)、アカウントのページ、ログアウトの確かめ、帯の知らせを足す                                                                                                                                      |
+| アプリの `Shell/`、`Pages/`    | 既存のタブに、設定 (アカウントの節とログアウト)、アカウントのページ、ログアウトの確かめ、帯の知らせを足す                                                                                                                          |
 
 - `HONOMEAccount` のテストは、キーチェーンとサーバーの代わり (メモリの中のもの) で、Mac で流す。本物のキーチェーンと Google のページは、シミュレータの UI テストと実機で確かめる
 - 言葉と素材は、段 0 と同じく書き出したもの (`Localizable.xcstrings`、`Symbols.xcassets`) をアプリの側で使う。パッケージは言葉を持たない
@@ -94,7 +94,7 @@ iOS の土台では、`SessionManager` が保存済みのアカウント、世�
 - **設定とアカウント**: アドレスは `signed_in_account` から出す (電波がなくても出る)。`/v1/me` が別のアドレスを返したら、世代が同じときだけ新しくする。折り返しは、まず @ の前で折る (`lineBreakStrategy` では足りないので、@ の前にゼロ幅の折り目を入れた文字列を作る)。ログアウトの確かめは OS のアラート (`.alert`)
 - **ログインが切れた、前と違うアカウント**: 左上に横組みのロゴ。Google のボタンは「Google でログイン」で、明るい紙面ではダーク、暗い紙面ではライトのテーマ。ここでログインが止まったときは、ようこそと同じ言葉のトーストを、この画面に出す。前のアカウントのアドレスは出したままにする
 - **古いバージョン**: すべての画面の代わり。閉じられない。`channel == .store` のときだけ「App Store でアップデート」を出し、`updateUrl` を開く。直接入れたビルドはボタンを出さない
-- **トースト**: 画面の上。自動では閉じない。× で閉じるか、ボタンを押し直したときに消える。決まりは [`design/patterns.md`](../../design/patterns.md) の「トースト」
+- **トースト**: 画面の上。自動では閉じない。× か上へのスワイプで閉じるか、ボタンを押し直したときに消える。スワイプは、離したときの指の勢いで行き着く先 (`predictedEndTranslation`) で、閉じるか戻すかを決める。決まりは [`design/patterns.md`](../../design/patterns.md) の「トースト」
 
 #### 読み上げ
 
@@ -145,7 +145,7 @@ iOS の土台では、`SessionManager` が保存済みのアカウント、世�
 | `welcome-signed-out`、`-cancelled`、`-failed`、`-offline`、`-lost-connection`、`-server-down` | `/welcome/<状態>`                                        | トーストを出した状態 (映像は止まった 1 枚)            |
 | `days-signed-in`                                                                              | `/signed-in`                                             | 帯の知らせを出したまま (5 秒で戻さない)               |
 | `settings-default`、`account-default`                                                         | `/settings`、`/settings/account`                         | 見本のアカウント                                      |
-| `account-sign-out`                                                                            | `/settings/account/sign-out`                             | ログアウトの確かめを出した状態                        |
+| `settings-sign-out`                                                                           | `/settings/sign-out`                                     | ログアウトの確かめを出した状態                        |
 | `account-long-email`                                                                          | `/settings/account/long-email`                           | 長いアドレスの見本                                    |
 | `expired-default`、`expired-offline`、`expired-other-account`                                 | `/expired`、`/expired/offline`、`/expired/other-account` | 見本のアカウント (前と違うアカウントは、選んだほうも) |
 | `update-default`、`update-direct`                                                             | `/update`、`/update/direct`                              | `channel` を `.store` と `.direct` に                 |

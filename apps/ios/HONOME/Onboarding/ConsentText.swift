@@ -10,7 +10,6 @@ struct ConsentFocus: Equatable {
 /// they wrap with the consent text at the larger Dynamic Type sizes.
 struct ConsentText: UIViewRepresentable {
   let focus: ConsentFocus?
-  var compact = true
   var onFocus: (UUID) -> Void = { _ in }
   let open: (LegalDocument) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
@@ -34,7 +33,7 @@ struct ConsentText: UIViewRepresentable {
     view.onFocus = onFocus
     let token = Tokens.Typography.footnote
     let scale = token.scale(at: textSize)
-    view.setCopy(size: token.size * scale, lineHeight: (compact ? 18 : token.lineHeight) * scale)
+    view.setCopy(size: token.size * scale, lineHeight: token.lineHeight * scale)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, uiView: ConsentTextView, context: Context)

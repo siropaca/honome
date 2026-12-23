@@ -64,8 +64,7 @@ final class AccountTests: XCTestCase {
     let settings = app.buttons["settings.open"]
     XCTAssertTrue(settings.waitForExistence(timeout: 10))
     settings.tap()
-    app.buttons["settings.account"].tap()
-    app.buttons["account.signOut"].tap()
+    app.buttons["settings.signOut"].tap()
     app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
     XCTAssertTrue(closeNotice.waitForExistence(timeout: 10))
     closeNotice.tap()
@@ -82,17 +81,18 @@ final class AccountTests: XCTestCase {
     let account = app.buttons["settings.account"].firstMatch
     XCTAssertTrue(account.waitForExistence(timeout: 5))
     XCTAssertTrue(account.label.contains("honome-ui@example.com"))
-    account.tap()
-    let signOut = app.buttons["account.signOut"]
+    let signOut = app.buttons["settings.signOut"]
     XCTAssertTrue(signOut.waitForExistence(timeout: 5))
     if !TestDevice.isDuo {
+      account.tap()
+      XCTAssertTrue(
+        app.descendants(matching: .any)["account.page"].firstMatch.waitForExistence(timeout: 5))
       let window = app.windows.firstMatch
       let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
       let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
       edge.press(forDuration: 0.05, thenDragTo: middle)
-      XCTAssertTrue(account.waitForExistence(timeout: 5))
-      account.tap()
       XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+      XCTAssertTrue(waitFor { signOut.isHittable })
     }
     signOut.tap()
     let alert = app.alerts.firstMatch
@@ -108,6 +108,34 @@ final class AccountTests: XCTestCase {
     alert.buttons[String(localized: .settingsSignOut)].tap()
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons[String(localized: .signInCloseNotice)].exists)
+    assertNoExternalRequests(app)
+  }
+
+  /// The toast follows a finger only upward, and comes back when it is let go early.
+  func testSwipingTheToastUpClosesIt() {
+    let app = open("signedOut", extra: ["-uiTestGoogleResults", "cancelled"])
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    google.tap()
+    let closeNotice = app.buttons[String(localized: .signInCloseNotice)]
+    XCTAssertTrue(closeNotice.waitForExistence(timeout: 5))
+    let place = closeNotice.frame
+    let words = app.staticTexts[String(localized: .signInCancelled)].firstMatch
+      .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+
+    words.press(
+      forDuration: 0.05, thenDragTo: words.withOffset(CGVector(dx: 0, dy: 80)),
+      withVelocity: .slow, thenHoldForDuration: 0.3)
+    XCTAssertTrue(closeNotice.exists)
+    words.press(
+      forDuration: 0.05, thenDragTo: words.withOffset(CGVector(dx: 0, dy: -14)),
+      withVelocity: .slow, thenHoldForDuration: 0.3)
+    XCTAssertTrue(closeNotice.exists)
+    XCTAssertTrue(waitFor { abs(closeNotice.frame.minY - place.minY) < 1 })
+
+    words.press(forDuration: 0.05, thenDragTo: words.withOffset(CGVector(dx: 0, dy: -70)))
+    XCTAssertTrue(closeNotice.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(google.isHittable)
     assertNoExternalRequests(app)
   }
 
@@ -181,8 +209,7 @@ final class AccountTests: XCTestCase {
     let settings = app.buttons["settings.open"]
     XCTAssertTrue(settings.waitForExistence(timeout: 10))
     settings.tap()
-    app.buttons["settings.account"].tap()
-    app.buttons["account.signOut"].tap()
+    app.buttons["settings.signOut"].tap()
     app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     XCTAssertTrue(app.links[String(localized: .legalTermsTitle)].exists)
