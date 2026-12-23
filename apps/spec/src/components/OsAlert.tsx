@@ -11,7 +11,18 @@ export interface AlertAction {
   readonly label: string
   /** The answer the alert leans to: filled, as iOS fills the default button. */
   readonly preferred?: boolean
+  /** What the alert warns of (iOS's destructive role): its words in red, not filled. */
+  readonly destructive?: boolean
   readonly onPress?: () => void
+}
+
+/**
+ * Whether a button goes on top when the buttons stack.
+ * @param action - The button.
+ * @returns True for the one that carries the alert out.
+ */
+function leads(action: AlertAction): boolean {
+  return Boolean(action.preferred || action.destructive)
 }
 
 /** Width of the alert, as iOS 26 draws it. */
@@ -25,8 +36,8 @@ const actionHeight = 48
  * over a dimmed page, its title, its message and its buttons. The OS draws it in the iOS app;
  * the words are the app's, but for alerts the OS raises on its own (the sign-in alert). It is
  * drawn over everything, the bars too (Overlay). Two
- * buttons stand side by side, the preferred one at the right; with more, or with large text,
- * they stack, the preferred one on top. When the words do not fit on the screen with the
+ * buttons stand side by side, the preferred or destructive one at the right; with more, or with
+ * large text, they stack, that one on top. When the words do not fit on the screen with the
  * buttons (the largest text on the SE), they scroll and the buttons stay, so both can always
  * be reached. It is a modal dialog: focus goes into it as it opens.
  */
@@ -45,7 +56,7 @@ export function OsAlert({
   const large = !['xs', 's', 'm', 'l', 'xl'].includes(textSize)
   const stacked = actions.length > 2 || large
   const ordered = stacked
-    ? [...actions].sort((a, b) => Number(b.preferred) - Number(a.preferred))
+    ? [...actions].sort((a, b) => Number(leads(b)) - Number(leads(a)))
     : actions
   return (
     <Overlay>
@@ -121,7 +132,7 @@ export function OsAlert({
               >
                 <Text
                   variant="body"
-                  color={a.preferred ? 'onGold' : 'ink'}
+                  color={a.destructive ? 'shu' : a.preferred ? 'onGold' : 'ink'}
                   align="center"
                   style={{ fontWeight: a.preferred ? '600' : '400' }}
                 >

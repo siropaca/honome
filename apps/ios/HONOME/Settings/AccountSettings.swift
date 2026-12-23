@@ -127,10 +127,10 @@ struct AccountSettings: View {
       } label: {
         Text(.settingsCancel)
       }
-      Button {
+      Button(role: .destructive) {
         Task { await model.signOut() }
       } label: {
-        Text(.settingsSignOut).foregroundStyle(.ink)
+        Text(.settingsSignOut)
       }
     } message: {
       Text(.settingsSignOutMessage)

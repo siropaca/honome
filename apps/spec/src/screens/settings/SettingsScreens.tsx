@@ -102,7 +102,7 @@ function useSignOut(initiallyAsking: boolean): {
         },
         {
           label: copy.settings.signOut,
-          preferred: true,
+          destructive: true,
           onPress: () => {
             clearSignedInNotice()
             router.replace('/welcome/signed-out')
