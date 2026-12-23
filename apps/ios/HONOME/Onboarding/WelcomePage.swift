@@ -491,6 +491,8 @@ struct WelcomePage: View {
             .leading, large ? 0 : Tokens.Space.space2)
           Text(item.place).padding(.leading, large ? 0 : Tokens.Space.space3)
         }
+        // At some text sizes the stack rounds a part narrower than its letters, and cuts them.
+        .fixedSize()
         VStack(alignment: .leading, spacing: Tokens.Space.space1) {
           Text(verbatim: item.day + " " + item.time).monospacedDigit()
           Text(item.place)
