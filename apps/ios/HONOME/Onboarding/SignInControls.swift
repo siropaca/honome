@@ -75,11 +75,8 @@ struct GoogleButton: View {
 }
 
 private struct AppleButton: UIViewRepresentable {
-  let outline: Bool
-
   func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
-    let view = ASAuthorizationAppleIDButton(
-      type: .continue, style: outline ? .whiteOutline : .white)
+    let view = ASAuthorizationAppleIDButton(type: .continue, style: .white)
     view.cornerRadius = AccountAction.minimumHeight / 2
     return view
   }
@@ -90,7 +87,6 @@ private struct AppleButton: UIViewRepresentable {
 struct SignInControls: View {
   let model: AppModel
   var welcome = false
-  var openingClock: WelcomeFilmClock?
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accountWindow) private var window
   @ScaledMetric(relativeTo: .body) private var height = AccountAction.minimumHeight
@@ -131,17 +127,7 @@ struct SignInControls: View {
           height: welcome ? buttonHeight : AccountAction.minimumHeight
         )
         if welcome {
-          AppleButton(outline: false)
-            .overlay {
-              if let openingClock {
-                WelcomeFrameLayer(clock: openingClock) { frame in
-                  AppleButton(outline: true)
-                    .opacity(1 - frame.m)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-              }
-            }
+          AppleButton()
             .frame(height: buttonHeight)
         }
       }

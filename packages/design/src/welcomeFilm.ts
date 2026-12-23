@@ -5,8 +5,8 @@
  * set where the dish stood (it fades in all at once). Each gives way to the next where it is (a short dissolve between
  * two dishes, a longer one where only the bowl goes), and after the table the day begins again
  * with the first moment, without end. In each moment the film slows a little as its record
- * comes, and runs on again while it is read. The launch screen's paper is drawn away once, at the
- * very start, after the logo has gone up to its place.
+ * comes, and runs on again while it is read. The first moment is there from the very start:
+ * nothing moves in from the launch screen (作り手の指摘、2026-12-23).
  *
  * Times are in seconds from the start of the page. What is on screen depends only on the time,
  * and on when the sample was stopped (the pause control or signing in), so a time always draws
@@ -29,16 +29,7 @@ const moments = filmMoments.length
 /** The quiet table's place among the cards (after the moments). */
 export const tableCard = moments
 
-/** The launch screen's wordmark goes up to its place at the top. */
-export const logoMove = { at: 0.04, length: 0.6 } as const
-
-/**
- * The launch screen's paper is drawn away, once the logo is in its place, so the paper's edge
- * never crosses a moving word.
- */
-export const paperAway = { at: 0.55, length: 0.68 } as const
-
-/** When the first moment begins to give way (it starts under the paper). */
+/** When the first moment, on screen from the start, begins to give way. */
 export const firstEnd = 3.5
 
 /** The day's order after the first moment: the other moments, the table, and the first again. */
@@ -56,12 +47,6 @@ const lengths: readonly number[] = [
 
 /** One round of the day after the first moment (12.3 s). */
 export const period = order.reduce((sum, i) => sum + (lengths[i] ?? 0), 0)
-
-/**
- * When the first moment begins to come over the table again: where the day starts when the
- * launch screen is not what was on screen before (after signing out).
- */
-export const roundStart = firstEnd + period - (lengths[0] ?? 0)
 
 /** The card after the table: the day begins again. */
 const afterTable = order[(order.indexOf(tableCard) + 1) % order.length] ?? 0
@@ -106,12 +91,9 @@ export const welcomeFilm = {
   moments: filmMoments,
   quietTable,
   tableCard,
-  logoMove,
-  paperAway,
   firstEnd,
   order,
   period,
-  roundStart,
   record,
   slow,
   invite,
@@ -135,10 +117,6 @@ export interface CardFrame {
 
 /** Everything on screen at one time, as numbers. */
 export interface Frame {
-  /** How far the launch screen's paper has been drawn away (0 to 1). */
-  readonly m: number
-  /** How far the logo has gone to its place at the top (0 to 1). */
-  readonly g: number
   /** The moments' cards, then the quiet table's. */
   readonly cards: readonly CardFrame[]
   /** How much of each moment's record shows (0 to 1). */
@@ -369,8 +347,6 @@ export function liveFrame(t: number): Frame {
   )
   const onTable = st.item === tableCard
   return {
-    m: span(t, paperAway.at, paperAway.length),
-    g: span(t, logoMove.at, logoMove.length),
     cards,
     records,
     invite: onTable ? span(t, st.start + invite.after, invite.length) : 0,
@@ -381,7 +357,6 @@ export function liveFrame(t: number): Frame {
 /**
  * The time by which what is under way at tp has come to rest, the sample stopped at tp (the
  * pause control or signing in; both the same, r6-loop.md "止まった姿"):
- * - the opening (the paper, the logo) finishes: it is the page itself, not the sample;
  * - a dissolve finishes; a record that has begun to come comes whole, and one that has begun to
  *   go goes;
  * - on the table (from when its bowl begins to go) the invitation comes in whole; once the
@@ -395,8 +370,6 @@ export function restEnd(tp: number, pin?: Pin): number {
   if (pin && tp < pin.until) return pin.until
   const st = stretchAt(tp)
   const ends = [tp]
-  if (tp < paperAway.at + paperAway.length)
-    ends.push(paperAway.at + paperAway.length)
   if (st.prev !== null && tp < st.start + dissolveInto(st.item))
     ends.push(st.start + dissolveInto(st.item))
   if (st.item === tableCard) {
@@ -446,8 +419,6 @@ export function welcomeFrame(
   const p = pin.frame
   return {
     ...f,
-    m: p.m,
-    g: p.g,
     records: p.records,
     invite: p.invite,
     inviteA: p.inviteA,

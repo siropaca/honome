@@ -57,6 +57,7 @@ enum Bake {
     for card in 0...WelcomeFilm.tableCard {
       try verifyStill(stillURL(stage, card))
     }
+    try verifyStill(startURL(stage))
     if files.fileExists(atPath: output.path) {
       _ = try files.replaceItemAt(output, withItemAt: stage)
     } else {
@@ -90,8 +91,9 @@ enum Bake {
           prepared(still, card: segment.card), to: stillURL(folder, segment.card))
         stillWritten = true
       }
-      let image = try video.image(at: time)
-      try await writer.append(prepared(image, card: segment.card), at: pts(frame), raster: raster)
+      let image = prepared(try video.image(at: time), card: segment.card)
+      if segment.firstFrame + frame == 0 { try raster.writeStill(image, to: startURL(folder)) }
+      try await writer.append(image, at: pts(frame), raster: raster)
     }
     guard stillWritten else { throw FilmError("Record moment is outside its segment") }
     try await writer.finish(at: pts(segment.frames))
@@ -107,6 +109,10 @@ enum Bake {
 
   static func movieURL(_ folder: URL) -> URL {
     folder.appending(path: WelcomeFilmMedia.movie + ".mp4")
+  }
+
+  static func startURL(_ folder: URL) -> URL {
+    folder.appending(path: WelcomeFilmMedia.start + ".heic")
   }
 
   static func stillURL(_ folder: URL, _ card: Int) -> URL {

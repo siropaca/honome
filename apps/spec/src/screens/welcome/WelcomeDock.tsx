@@ -81,8 +81,6 @@ export function signInFoot(
      */
     readonly googleTheme?: 'light' | 'dark'
     readonly appleLook?: AppleButtonLook
-    /** How strongly Apple's outline shows, 0 to 1 (its whiteOutline look). */
-    readonly appleEdge?: number
     readonly consent: boolean
     /** The consent's line height as a ratio of its size (set tighter over a film). */
     readonly consentLeading?: number
@@ -118,7 +116,7 @@ export function signInFoot(
     buttons: options.apple ? (
       <ButtonStack>
         {google}
-        <AppleSignInButton look={options.appleLook} edge={options.appleEdge} />
+        <AppleSignInButton look={options.appleLook} />
       </ButtonStack>
     ) : (
       google

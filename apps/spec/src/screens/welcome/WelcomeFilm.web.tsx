@@ -2,7 +2,6 @@ import { copy } from '@honome/copy'
 import { paletteFor, quietMotion } from '@honome/design'
 import {
   type CSSProperties,
-  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -25,7 +24,6 @@ import {
   filmGrade,
   filmGround,
   inviteTracking,
-  launchSymbol,
   type Rect,
   wordmarkAspect,
 } from './filmLayout'
@@ -34,17 +32,10 @@ import {
   createSamplePlayer,
   type PlayerNodes,
   type SamplePlayer,
-  type TwoInks,
 } from './samplePlayer'
 
 /** The film's words: the dark paper's ink (kinari), on either paper. */
 const kinari = paletteFor('dark').ink
-
-/** The launch screen's paper, on each paper. */
-const launchPaper = {
-  light: paletteFor('light').paper,
-  dark: paletteFor('dark').paper,
-} as const
 
 /** A little grain over the films, so the three read as one shoot. */
 const filmGrain = `url("data:image/svg+xml;utf8,${encodeURIComponent(
@@ -100,40 +91,11 @@ function must<T>(node: T | null | undefined): T {
   return node
 }
 
-/** A layer of the title, drawn on one paper's colors. */
-function Layer({
-  ink,
-  style,
-  nodeRef,
-  children,
-}: {
-  readonly ink: 'light' | 'dark'
-  readonly style: CSSProperties
-  readonly nodeRef: (node: HTMLDivElement | null) => void
-  readonly children: ReactNode
-}) {
-  return (
-    <div
-      ref={nodeRef}
-      style={{
-        position: 'absolute',
-        transformOrigin: '0 0',
-        display: 'flex',
-        opacity: 0,
-        ...style,
-      }}
-    >
-      <OnPaper appearance={ink}>{children}</OnPaper>
-    </div>
-  )
-}
-
 /**
  * ようこそ's moving sample (r6-loop.md), on the web: the three moments of one day and the quiet
  * table, each a film that fills the page (a book's left page), one dissolving into the next
- * without end; the title, which comes up from the launch screen's lockup on the launch screen's
- * paper before the paper is drawn away; the record set over each film as it slows; the invitation
- * on the empty table; and the pause control. Read out: the title once, then the sample as one
+ * without end; the title, still, in its place from the first frame; the record set over each film
+ * as it slows; the invitation on the empty table; and the pause control. Read out: the title once, then the sample as one
  * short element, then the pause control. A finger on the films does nothing. Drawn frame by
  * frame by the sample player; laid out here.
  */
@@ -142,46 +104,16 @@ export function WelcomeFilm({
   locked,
   toast,
   geometry,
-  light,
   noFilm,
-  onPaper,
 }: WelcomeFilmProps) {
   const cards = useRef<(HTMLDivElement | null)[]>([])
   const videos = useRef<(HTMLVideoElement | null)[]>([])
   const records = useRef<(HTMLDivElement | null)[]>([])
-  const layers = useRef<Record<string, HTMLDivElement | null>>({})
   const tableStill = useRef<HTMLDivElement>(null)
-  const veil = useRef<HTMLDivElement>(null)
   const invite = useRef<HTMLDivElement>(null)
   const inviteShade = useRef<HTMLDivElement>(null)
-  const pause = useRef<HTMLDivElement>(null)
   const player = useRef<SamplePlayer | null>(null)
-  const tellPaper = useRef(onPaper)
-  tellPaper.current = onPaper
   const [paused, setPaused] = useState(false)
-
-  /**
-   * The ref of one layer of the title.
-   * @param name - The layer's name.
-   * @returns The ref.
-   */
-  function layerRef(name: string): (node: HTMLDivElement | null) => void {
-    return (node) => {
-      layers.current[name] = node
-    }
-  }
-
-  /**
-   * A layer drawn twice, from the refs.
-   * @param name - The layer's name.
-   * @returns Both of its elements.
-   */
-  function twoInks(name: string): TwoInks<HTMLElement> {
-    return {
-      light: must(layers.current[`${name}Light`]),
-      dark: must(layers.current[`${name}Dark`]),
-    }
-  }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the player starts once, as the page opens; what changes later is passed on below
   useLayoutEffect(() => {
@@ -189,31 +121,20 @@ export function WelcomeFilm({
       cards: cards.current.map(must),
       videos: videos.current.map(must),
       tableStill: must(tableStill.current),
-      veil: must(veil.current),
-      launchMark: twoInks('launchMark'),
-      mark: twoInks('mark'),
-      wordmark: twoInks('wordmark'),
-      tagline: twoInks('tagline'),
       records: records.current.map(must),
       invite: must(invite.current),
       inviteShade: must(inviteShade.current),
-      pause: must(pause.current),
     }
     player.current = createSamplePlayer(nodes, {
-      geometry,
-      light,
       start,
       locked,
       noFilm,
-      onPaper: (p) => tellPaper.current(p),
     })
     return () => {
       player.current?.dispose()
       player.current = null
     }
   }, [])
-  useLayoutEffect(() => player.current?.setGeometry(geometry), [geometry])
-  useEffect(() => player.current?.setLight(light), [light])
   useEffect(() => {
     player.current?.setLocked(locked)
   }, [locked])
@@ -223,7 +144,6 @@ export function WelcomeFilm({
   const wordmarkW = wordmarkAspect * t.wordmark
   const wordmarkTop = t.top + t.symbol + t.symbolGap
   const taglineTop = wordmarkTop + t.wordmark + t.taglineGap
-  const launchSide = launchSymbol.side * g.launch.h
   const inviteW = g.invite.width
   const inviteH = g.invite.height
   const inviteTop = g.invite.top
@@ -261,57 +181,38 @@ export function WelcomeFilm({
               transition: `opacity ${toast ? quietMotion.exitMs : quietMotion.enterMs}ms ease-out`,
             }}
           >
-            {(['light', 'dark'] as const).map((ink) => (
-              <Layer
-                key={`launch-${ink}`}
-                ink={ink}
-                nodeRef={layerRef(
-                  `launchMark${ink === 'light' ? 'Light' : 'Dark'}`,
-                )}
-                style={{ left: 0, top: 0 }}
-              >
-                <SymbolMark size={launchSide} />
-              </Layer>
-            ))}
-            {(['light', 'dark'] as const).map((ink) => (
-              <Layer
-                key={`mark-${ink}`}
-                ink={ink}
-                nodeRef={layerRef(`mark${ink === 'light' ? 'Light' : 'Dark'}`)}
-                style={{ left: t.cx - t.symbol / 2, top: t.top }}
-              >
-                <SymbolMark size={t.symbol} />
-              </Layer>
-            ))}
-            {(['light', 'dark'] as const).map((ink) => (
-              <Layer
-                key={`wordmark-${ink}`}
-                ink={ink}
-                nodeRef={layerRef(
-                  `wordmark${ink === 'light' ? 'Light' : 'Dark'}`,
-                )}
-                style={{ left: t.cx - wordmarkW / 2, top: wordmarkTop }}
-              >
-                <Wordmark height={t.wordmark} />
-              </Layer>
-            ))}
-            {(['light', 'dark'] as const).map((ink) => (
-              <Layer
-                key={`tagline-${ink}`}
-                ink={ink}
-                nodeRef={layerRef(
-                  `tagline${ink === 'light' ? 'Light' : 'Dark'}`,
-                )}
-                style={{
-                  left: t.cx - 100,
-                  width: 200,
-                  top: taglineTop,
-                  justifyContent: 'center',
-                }}
-              >
-                <Tagline />
-              </Layer>
-            ))}
+            <div
+              style={{
+                position: 'absolute',
+                left: t.cx - t.symbol / 2,
+                top: t.top,
+                display: 'flex',
+              }}
+            >
+              <SymbolMark size={t.symbol} />
+            </div>
+            <div
+              style={{
+                position: 'absolute',
+                left: t.cx - wordmarkW / 2,
+                top: wordmarkTop,
+                display: 'flex',
+              }}
+            >
+              <Wordmark height={t.wordmark} />
+            </div>
+            <div
+              style={{
+                position: 'absolute',
+                left: t.cx - 100,
+                width: 200,
+                top: taglineTop,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <Tagline />
+            </div>
           </div>
         </View>
 
@@ -386,7 +287,7 @@ export function WelcomeFilm({
                   muted
                   playsInline
                   disableRemotePlayback
-                  preload={start.kind === 'opening' ? 'auto' : 'metadata'}
+                  preload={start.kind === 'playing' ? 'auto' : 'metadata'}
                   poster={isTable ? undefined : moment.poster}
                   src={noFilm ? undefined : moment.video}
                   style={{
@@ -421,17 +322,6 @@ export function WelcomeFilm({
             }}
           />
         </View>
-
-        {/* The launch screen's paper, drawn away in the first moments. */}
-        <div
-          ref={veil}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 3,
-            background: light ? launchPaper.light : launchPaper.dark,
-          }}
-        />
 
         {/* Each moment's record over its film: when and where on one line, what under it. */}
         <div aria-hidden>
@@ -565,7 +455,6 @@ export function WelcomeFilm({
 
         {/* The pause control (WCAG 2.2.2): at the right end of the wordmark's line. */}
         <div
-          ref={pause}
           style={{
             position: 'absolute',
             left: g.pause.x - pauseHit / 2,
@@ -575,7 +464,6 @@ export function WelcomeFilm({
             zIndex: 12,
             pointerEvents: 'auto',
             display: showPause ? 'flex' : 'none',
-            opacity: 0,
           }}
         >
           <Pressable

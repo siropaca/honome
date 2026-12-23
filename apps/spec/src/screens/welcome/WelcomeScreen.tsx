@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, type TextInstance, View } from 'react-native'
 import { Behind, inertProps } from '../../components/Behind'
-import { buttonMinHeight, controlMaxWidth } from '../../components/Buttons'
+import { controlMaxWidth } from '../../components/Buttons'
 import type { LegalDoc } from '../../components/Consent'
 import { FootedPage, HeldFoot, useLargeText } from '../../components/FootedPage'
 import { useReadableWidth } from '../../components/measure'
@@ -16,13 +16,13 @@ import {
 } from '../../frame/GoogleStandIns'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
-import { useHomeIndicatorStyle, useStatusBarStyle } from '../../frame/statusBar'
+import { useStatusBarStyle } from '../../frame/statusBar'
 import { signIn, signInMs, useSession } from '../../mock/session'
-import { OnPaper, useSpace, useTheme } from '../../theme/theme'
+import { OnPaper, useTheme } from '../../theme/theme'
 import { LegalSheet } from '../legal/LegalSheet'
 import { FilmStill } from './FilmStill'
 import { estimatedFoot, type FootPlace, filmGeometry } from './filmLayout'
-import type { PaperOver, SampleStart } from './filmProps'
+import type { SampleStart } from './filmProps'
 import { SampleDayLarge, WelcomeTitle } from './parts'
 import { type DockState, signInFoot } from './WelcomeDock'
 import { WelcomeFilm } from './WelcomeFilm'
@@ -84,9 +84,6 @@ export function dockOf(state: string): DockState {
       : undefined
   return { kind: 'button', note }
 }
-
-/** The looks right after the launch screen: the sample starts with the opening in them. */
-const openingLooks: readonly WelcomeState[] = ['default', 'terms', 'privacy']
 
 /** The looks while signing in is under way: the sample is at rest in them. */
 const signingInLooks: readonly WelcomeState[] = ['ask', 'google', 'signing-in']
@@ -201,8 +198,8 @@ function HiddenFoot({
 /**
  * ようこそ (onboarding.md "ようこそ", r6-loop.md): the one page shown before signing in, just
  * after the launch screen. A day's films fill the page and go round without end (WelcomeFilm):
- * the launch screen's logo goes up to the top as its paper is drawn away, and each dish slows as
- * its record comes over it, low on the film; after the last, the invitation on the empty table. The
+ * the first dish is there from the start, with nothing moving in, and each dish slows as its
+ * record comes over it, low on the film; after the last, the invitation on the empty table. The
  * title is at the top, the pause control at the right of the wordmark's line, and the foot holds
  * 「Google で続ける」 over Sign in with Apple, both white on either paper, and one consent under
  * both. Nothing is set over the buttons but the record: what just happened to signing in comes
@@ -224,7 +221,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const router = useRouter()
   const screen = useScreen()
   const theme = useTheme()
-  const s = useSpace()
   const readable = useReadableWidth()
   const large = useLargeText()
   const session = useSession()
@@ -253,18 +249,10 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       signingInLooks.includes(initial)
     )
       return { kind: 'still' }
-    return { kind: openingLooks.includes(initial) ? 'opening' : 'again' }
-  })
-  const opening = start.kind === 'opening' && theme.appearance === 'light'
-  const [paper, setPaper] = useState<PaperOver>({
-    status: opening,
-    home: opening,
-    consent: opening,
-    appleEdge: opening ? 1 : 0,
+    return { kind: 'playing' }
   })
   const [footY, setFootY] = useState<number>()
   const [buttonsLaid, setButtonsLaid] = useState<Laid>()
-  const [consentLaid, setConsentLaid] = useState<Laid>()
   const [probeY, setProbeY] = useState<number>()
   const [probeButtons, setProbeButtons] = useState<Laid>()
   const [largeFootTop, setLargeFootTop] = useState<number>()
@@ -365,14 +353,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       : undefined
   const buttonsTop =
     (buttonsShown ? shownButtonsTop : probeButtonsTop) ?? estimate.buttonsTop
-  const appleMid =
-    buttonsShown && shownButtonsTop !== undefined && buttonsLaid !== undefined
-      ? shownButtonsTop + buttonsLaid.height - buttonMinHeight / 2
-      : estimate.appleMid
-  const consentMid =
-    footY !== undefined && consentLaid !== undefined
-      ? footY + s('space3') + consentLaid.y + consentLaid.height / 2
-      : estimate.consentMid
   const footRight =
     page.left + page.width / 2 + Math.min(column, controlMaxWidth) / 2
   const geometry = useMemo(
@@ -380,25 +360,20 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       filmGeometry(screen, {
         buttonsTop,
         right: footRight,
-        appleMid,
-        consentMid,
       } satisfies FootPlace),
-    [screen, buttonsTop, footRight, appleMid, consentMid],
+    [screen, buttonsTop, footRight],
   )
   // Over the films, unless the text is large, or the invitation would not fit between the title
   // and the foot (it is never set over the title): then the still page.
   const onFilm = !large && geometry.invite.fits
 
-  useStatusBarStyle(onFilm && paper.status ? 'auto' : 'lightContent')
-  useHomeIndicatorStyle(onFilm && paper.home ? 'auto' : 'lightContent')
+  useStatusBarStyle('lightContent')
 
-  const appleEdge = onFilm ? paper.appleEdge : 0
   const footOptions = {
     label: copy.welcome.google,
     apple: true,
     googleTheme: 'light',
-    appleLook: appleEdge > 0 ? 'whiteOutline' : 'white',
-    appleEdge,
+    appleLook: 'white',
     consent: true,
     consentLeading: large ? undefined : consentLeading,
   } as const
@@ -420,14 +395,8 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
       links.current[doc] = node
     },
   })
-  // The consent, measured (where the paper's edge turns it), on its own paper while the launch
-  // screen's is still under it.
   const after = foot.after ? (
-    <View onLayout={(e) => setConsentLaid(e.nativeEvent.layout)}>
-      <OnPaper appearance={onFilm && paper.consent ? 'light' : 'dark'}>
-        {foot.after}
-      </OnPaper>
-    </View>
+    <OnPaper appearance="dark">{foot.after}</OnPaper>
   ) : undefined
 
   const short = !pages && screen.height <= shortScreen
@@ -601,9 +570,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
           locked={locked}
           toast={toastText !== undefined}
           geometry={geometry}
-          light={theme.appearance === 'light'}
           noFilm={noFilm}
-          onPaper={setPaper}
         />
         {footProbes}
         {signingInBox ? (

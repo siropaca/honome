@@ -7,17 +7,17 @@ struct WelcomePlaybackTests {
   @Test func stopsFilmsWithSettledOverlay() {
     var clock = WelcomePlayback()
     clock.tick(at: 100)
-    clock.tick(at: 100.7)
+    clock.tick(at: 103.5)
     let film = clock.frame.cards[0].film
     clock.stop(.manual)
-    clock.tick(at: 103)
-    #expect(clock.frame.m == 1)
+    clock.tick(at: 106)
+    #expect(clock.frame.cards[1].a == 1)
     #expect(clock.frame.cards[0].film == film)
     #expect(!clock.isPlaying)
     clock.playByHand()
     #expect(clock.isPlaying)
-    #expect(clock.time < 1)
-    #expect(clock.frame.m == 1)
+    #expect(clock.time == 3.5)
+    #expect(clock.frame.cards[1].a == 1)
   }
 
   @Test(arguments: [
@@ -76,19 +76,15 @@ struct WelcomePlaybackTests {
     #expect(clock.canPlayByHand)
   }
 
-  @Test func startsFromTheFirstDishWithoutTheOpening() {
-    var clock = WelcomePlayback(skippingOpening: true)
+  @Test func startsWithTheFirstDishAlreadyThere() {
+    let clock = WelcomePlayback()
     #expect(clock.isPlaying)
-    #expect(clock.frame.m == 1)
-    #expect(clock.frame.g == 1)
-    #expect(clock.frame.records.allSatisfy { $0 == 0 })
-    #expect(clock.frame.invite * clock.frame.inviteA < 0.001)
-    clock.tick(at: 100)
-    clock.tick(at: 101)
-    #expect(clock.frame.cards[0].a == 1)
+    #expect(clock.frame.cards.map(\.a) == [1, 0, 0, 0])
     #expect(clock.frame.cards[0].plays)
+    #expect(clock.frame.records.allSatisfy { $0 == 0 })
+    #expect(clock.frame.invite == 0)
 
-    var still = WelcomePlayback(skippingOpening: true)
+    var still = WelcomePlayback()
     still.stop(.reduceMotion)
     #expect(still.time == WelcomeFilm.stillTime)
   }

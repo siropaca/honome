@@ -12,8 +12,8 @@ const titleGaps = { symbol: 9, tagline: 12 } as const
 /**
  * The title of ようこそ, still (at the larger text sizes, where the sample does not move): the
  * symbol 皿と箸, the wordmark under it and the tagline about half the wordmark's height under that
- * (docs/design/logo "添える言葉"), read out once as the page's heading. Moving, WelcomeFilm draws
- * it, up from the launch screen's lockup.
+ * (docs/design/logo "添える言葉"), read out once as the page's heading. Over the films,
+ * WelcomeFilm draws it.
  */
 export function WelcomeTitle({
   symbol,

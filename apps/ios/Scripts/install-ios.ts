@@ -68,6 +68,7 @@ const repoRoot = resolve(import.meta.dirname, '../../..')
 const filmPath = 'apps/ios/Film'
 const filmFiles = [
   'welcome-cards.mp4',
+  'welcome-start.heic',
   'welcome-morning.heic',
   'welcome-noon.heic',
   'welcome-night.heic',

@@ -6,12 +6,9 @@ public enum WelcomeFilm {
   public static let moments = [(words: "morning", moment: 7, length: 3.1), (words: "noon", moment: 2.93, length: 2.5), (words: "night", moment: 2, length: 3.1)]
   public static let quietTable = (at: 0.3, length: 3.6)
   public static let tableCard = 3
-  public static let logoMove = (at: 0.04, length: 0.6)
-  public static let paperAway = (at: 0.55, length: 0.68)
   public static let firstEnd = 3.5
   public static let order = [1, 2, 3, 0]
   public static let period = 12.299999999999999
-  public static let roundStart = 12.7
   public static let record = (lead: 2.05, comeIn: 0.25, goOut: 0.2)
   public static let slow = (to: 0.45, from: 2.4, low: 1.95, rise: 1.45, back: 0.95)
   public static let invite = (after: 0.55, length: 0.6, goOut: 0.35)

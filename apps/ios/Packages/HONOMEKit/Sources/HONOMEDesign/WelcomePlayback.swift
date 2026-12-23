@@ -19,20 +19,14 @@ public struct WelcomePlayback: Sendable {
   public private(set) var reasons: Set<Reason> = []
   public private(set) var time: Double = 0
   public let fixed: Bool
-  private let start: Double
   private var overrideWhileActive: Set<Reason> = []
   private var pause: Double?
   private var pin: WelcomePin?
   private var priorTick: Double?
 
-  /// Starts from the launch screen's opening, or, when the launch screen is not what was on
-  /// screen before (after signing out), from the first dish of the next round.
-  public init(
-    pinned: Double? = nil, skippingOpening: Bool = false, initiallyStopped: Set<Reason> = []
-  ) {
+  /// Starts from the first dish.
+  public init(pinned: Double? = nil, initiallyStopped: Set<Reason> = []) {
     fixed = pinned != nil
-    start = skippingOpening ? WelcomeFilm.roundStart : 0
-    time = start
     reasons = initiallyStopped
     if let pinned {
       time = pinned
@@ -77,7 +71,7 @@ public struct WelcomePlayback: Sendable {
     guard !overrideWhileActive.contains(reason) else { return }
     if reasons.insert(reason).inserted && pause == nil && !fixed { pause = time }
     // A reason that already applies before the first frame starts from the sample still.
-    if !fixed, priorTick == nil, time == start, reason != .background, reason != .manual {
+    if !fixed, priorTick == nil, time == 0, reason != .background, reason != .manual {
       time = WelcomeFilm.stillTime
       pause = time
     }

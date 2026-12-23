@@ -9,8 +9,6 @@ public struct WelcomeCardFrame: Codable, Sendable {
 }
 
 public struct WelcomeFrame: Codable, Sendable {
-  public var m: Double
-  public var g: Double
   public var cards: [WelcomeCardFrame]
   public var records: [Double]
   public var invite: Double
@@ -137,8 +135,6 @@ private func liveFrame(_ time: Double) -> WelcomeFrame {
   let invite = WelcomeFilm.invite
   let onTable = stretch.item == table
   return .init(
-    m: span(time, WelcomeFilm.paperAway.at, WelcomeFilm.paperAway.length),
-    g: span(time, WelcomeFilm.logoMove.at, WelcomeFilm.logoMove.length),
     cards: cards, records: records,
     invite: onTable ? span(time, stretch.start + invite.after, invite.length) : 0,
     inviteA: onTable ? 1 - span(time, stretch.end - invite.goOut, invite.goOut) : 0)
@@ -147,7 +143,7 @@ private func liveFrame(_ time: Double) -> WelcomeFrame {
 public func restEnd(_ pause: Double, pin: WelcomePin? = nil) -> Double {
   if let pin, pause < pin.until { return pin.until }
   let stretch = stretch(at: pause)
-  var end = max(pause, WelcomeFilm.paperAway.at + WelcomeFilm.paperAway.length)
+  var end = pause
   if stretch.previous != nil { end = max(end, stretch.start + dissolveInto(stretch.item)) }
   if stretch.item == WelcomeFilm.tableCard {
     let invite = WelcomeFilm.invite
@@ -184,8 +180,6 @@ public func welcomeFrame(
   }
   var frame = liveFrame(time)
   guard let pin, time < pin.until else { return frame }
-  frame.m = pin.frame.m
-  frame.g = pin.frame.g
   frame.records = pin.frame.records
   frame.invite = pin.frame.invite
   frame.inviteA = pin.frame.inviteA

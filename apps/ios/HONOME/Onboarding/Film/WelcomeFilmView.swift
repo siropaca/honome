@@ -31,13 +31,15 @@ enum WelcomeFilmAssets {
   static let movie = Bundle.main.url(
     forResource: WelcomeFilmMedia.movie, withExtension: "mp4", subdirectory: "Film")
 
-  private static let stills: [UIImage?] = (0...WelcomeFilm.tableCard).map { card in
-    Bundle.main.url(
-      forResource: WelcomeFilmMedia.still(card), withExtension: "heic", subdirectory: "Film"
-    ).flatMap { UIImage(contentsOfFile: $0.path) }
-  }
+  static let start = image(WelcomeFilmMedia.start)
+  private static let stills = (0...WelcomeFilm.tableCard).map { image(WelcomeFilmMedia.still($0)) }
 
   static func still(_ card: Int) -> UIImage? { stills[card] }
+
+  private static func image(_ name: String) -> UIImage? {
+    Bundle.main.url(forResource: name, withExtension: "heic", subdirectory: "Film")
+      .flatMap { UIImage(contentsOfFile: $0.path) }
+  }
 }
 
 private struct WelcomeFilmSurface: UIViewRepresentable {
@@ -83,7 +85,9 @@ final class WelcomeFilmSurfaceView: UIView {
 
   init(movie: URL?) {
     cards = (0...WelcomeFilm.tableCard).map {
-      WelcomeFilmCardLayer(still: WelcomeFilmAssets.still($0))
+      WelcomeFilmCardLayer(
+        still: WelcomeFilmAssets.still($0),
+        start: $0 == WelcomeFilmMedia.segments[0].card ? WelcomeFilmAssets.start : nil)
     }
     movieURL = movie
     super.init(frame: .zero)
@@ -171,6 +175,13 @@ final class WelcomeFilmSurfaceView: UIView {
     for slot in slots where !wanted.contains(slot.segment?.card ?? -1) {
       slot.clear()
     }
+    // While the movie is read, its first card waits on the movie's own first frame, so the film
+    // does not jump back when it starts.
+    let first = WelcomeFilmMedia.segments[0]
+    let opening = first.source(at: 0)
+    let moment = WelcomeFilm.moments[first.card].moment
+    cards[first.card].waitAtStart(
+      movie && frame.cards[first.card].film < (opening + moment) / 2)
     var ready = true
     for card in frame.cards.indices {
       let layer = cards[card]
@@ -227,11 +238,22 @@ private final class WelcomeFilmCardLayer {
   let layer = CALayer()
   private let still = CALayer()
   private let feather = CAGradientLayer()
+  private let moment: CGImage?
+  private let start: CGImage?
+  private var waitsAtStart = false
   private weak var playerLayer: AVPlayerLayer?
 
-  init(still image: UIImage?) {
-    still.contents = image?.cgImage
+  init(still image: UIImage?, start: UIImage?) {
+    moment = image?.cgImage
+    self.start = start?.cgImage
+    still.contents = moment
     layer.addSublayer(still)
+  }
+
+  func waitAtStart(_ waits: Bool) {
+    guard waitsAtStart != waits else { return }
+    waitsAtStart = waits
+    still.contents = waits ? start ?? moment : moment
   }
 
   func place(_ rect: CGRect, top: CGFloat, bottom: CGFloat) {

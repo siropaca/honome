@@ -14,22 +14,15 @@ import {
  */
 export type StatusBarStyle = 'auto' | 'darkContent' | 'lightContent'
 
-/**
- * The style asked for, and the way to ask for one; and the home indicator's, when it is told
- * apart from the status bar's (null: the same).
- */
+/** The style asked for, and the way to ask for one. */
 interface StatusBarStyleState {
   readonly style: StatusBarStyle
   readonly setStyle: (style: StatusBarStyle) => void
-  readonly home: StatusBarStyle | null
-  readonly setHome: (style: StatusBarStyle | null) => void
 }
 
 const StatusBarStyleContext = createContext<StatusBarStyleState>({
   style: 'auto',
   setStyle: () => {},
-  home: null,
-  setHome: () => {},
 })
 
 /** Holds the style the screen on top asks for, for the stand-ins of the OS's marks. */
@@ -39,11 +32,7 @@ export function StatusBarStyleProvider({
   readonly children: ReactNode
 }) {
   const [style, setStyle] = useState<StatusBarStyle>('auto')
-  const [home, setHome] = useState<StatusBarStyle | null>(null)
-  const value = useMemo(
-    () => ({ style, setStyle, home, setHome }),
-    [style, home],
-  )
+  const value = useMemo(() => ({ style, setStyle }), [style])
   return (
     <StatusBarStyleContext.Provider value={value}>
       {children}
@@ -70,31 +59,6 @@ export function useStatusBarStyle(style: StatusBarStyle): void {
     setStyle(style)
     return () => setStyle('auto')
   }, [setStyle, style])
-}
-
-/**
- * The style the home indicator is drawn in: its own, when the screen on top tells it apart, or
- * the status bar's.
- * @returns The style.
- */
-export function useHomeIndicatorStyleValue(): StatusBarStyle {
-  const { style, home } = useContext(StatusBarStyleContext)
-  return home ?? style
-}
-
-/**
- * Tells the home indicator apart from the status bar while the calling screen is shown: iOS
- * draws it to read on whatever is under it, so a screen whose foot is on another ground than
- * its top (ようこそ, as the launch screen's paper is drawn away) tells it what is there.
- * Leaving it, the home indicator follows the status bar again.
- * @param style - The style, or null for the status bar's.
- */
-export function useHomeIndicatorStyle(style: StatusBarStyle | null): void {
-  const { setHome } = useContext(StatusBarStyleContext)
-  useEffect(() => {
-    setHome(style)
-    return () => setHome(null)
-  }, [setHome, style])
 }
 
 /**

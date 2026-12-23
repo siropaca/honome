@@ -9,7 +9,6 @@ struct WelcomePage: View {
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.scenePhase) private var scene
-  @Environment(\.colorScheme) private var scheme
   @State private var focusedLink: ConsentFocus?
   @State private var titleFrame = CGRect.zero
   @State private var wordmarkFrame = CGRect.zero
@@ -35,6 +34,8 @@ struct WelcomePage: View {
   }
 
   private var clock: WelcomeFilmClock { welcome.clock }
+  /// The day starts once the film can show its first frame, so a slow launch skips none of it.
+  private var runsClock: Bool { clock.needsTicks && !inactive && filmReady }
   private var showsToast: Bool {
     model.notice != nil && welcome.document == nil && !model.signingIn
   }
@@ -67,15 +68,6 @@ struct WelcomePage: View {
           .accessibilityHidden(welcome.document != nil)
           .environment(\.colorScheme, .dark)
 
-        if !large && !clock.isPinned {
-          WelcomeFrameLayer(clock: clock) { frame in
-            if frame.m < 1 {
-              openingPaper(size: size, frame: frame)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-          }
-        }
         if let document = welcome.document {
           LegalCard(document: document, book: book) {
             welcome.document = nil
@@ -94,8 +86,8 @@ struct WelcomePage: View {
     .onChange(of: voiceOver, initial: true) { apply(.voiceOver, when: $1) }
     .onChange(of: inactive, initial: true) { apply(.background, when: $1) }
     .onAppear { refreshSystemReasons() }
-    .task(id: clock.needsTicks && !inactive) {
-      guard clock.needsTicks && !inactive else { return }
+    .task(id: runsClock) {
+      guard runsClock else { return }
       await runClock()
     }
     .onReceive(
@@ -168,7 +160,7 @@ struct WelcomePage: View {
 
       // Keep the moving layout's measurements available when reading mode takes over.
       if !usesLargeType {
-        movingPage(height: height, book: book, short: short)
+        movingPage(book: book, short: short)
           .frame(width: right)
           .offset(x: rightStart)
           .opacity(large ? 0 : 1)
@@ -206,13 +198,13 @@ struct WelcomePage: View {
     }
   }
 
-  private func movingPage(height: CGFloat, book: Bool, short: Bool) -> some View {
+  private func movingPage(book: Bool, short: Bool) -> some View {
     FootedPage(column: Tokens.Layout.controlMaxWidth) {
       EmptyView()
     } nearby: {
       EmptyView()
     } actions: {
-      SignInControls(model: model, welcome: true, openingClock: scheme == .light ? clock : nil)
+      SignInControls(model: model, welcome: true)
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
         } action: {
@@ -242,18 +234,15 @@ struct WelcomePage: View {
     }
     .overlay(alignment: .top) {
       ZStack(alignment: .top) {
-        WelcomeFrameLayer(clock: clock) { frame in
-          welcomeTitle(large: false, short: short)
-            .onGeometryChange(for: CGRect.self) {
-              $0.frame(in: .global)
-            } action: {
-              titleFrame = $0
-            }
-            .opacity(showsToast ? 0 : 1)
-            .accessibilityHidden(showsToast)
-            .offset(y: (1 - frame.g) * height * 0.42)
-            .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
-        }
+        welcomeTitle(large: false, short: short)
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+          } action: {
+            titleFrame = $0
+          }
+          .opacity(showsToast ? 0 : 1)
+          .accessibilityHidden(showsToast)
+          .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
         if !model.signingIn
           && (clock.isPlaying || clock.canPlayByHand
             || (clock.isPinned && clock.filmAvailable))
@@ -542,15 +531,6 @@ struct WelcomePage: View {
     .buttonStyle(.plain)
     .accessibilityLabel(
       Text(clock.isPlaying || clock.isPinned ? .welcomePauseSample : .welcomePlaySample))
-  }
-
-  private func openingPaper(size: CGSize, frame: WelcomeFrame) -> some View {
-    LaunchScreen()
-      .environment(\.colorScheme, scheme)
-      .mask(alignment: .top) {
-        Rectangle().frame(height: size.height * (1 - frame.m))
-      }
-      .opacity(1 - frame.g)
   }
 
   private enum Sample: Int, CaseIterable {

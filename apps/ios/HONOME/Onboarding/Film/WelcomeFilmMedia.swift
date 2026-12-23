@@ -10,6 +10,8 @@ enum WelcomeFilmMedia {
   static let width = 720
   static let height = 1280
   static let movie = "welcome-cards"
+  /// The movie's very first frame, shown while the movie is being read.
+  static let start = "welcome-start"
   static let focus = [
     CGPoint(x: 0.52, y: 0.4),
     CGPoint(x: 0.55, y: 0.37),

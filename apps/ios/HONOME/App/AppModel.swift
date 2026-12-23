@@ -171,7 +171,7 @@ final class AppModel {
     case .launching: underlying = .launching
     case .welcome:
       if welcome == nil {
-        welcome = WelcomeModel(clock: .init(skippingOpening: underlying != .launching))
+        welcome = WelcomeModel(clock: .init())
       }
       underlying = .welcome
     case .tabs:

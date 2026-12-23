@@ -16,10 +16,8 @@ final class WelcomeFilmClock: WelcomeFilmTiming {
     didSet { if !filmAvailable { stop(.noFilm) } }
   }
 
-  init(skippingOpening: Bool = false) {
-    playback = WelcomePlayback(
-      skippingOpening: skippingOpening,
-      initiallyStopped: WelcomeFilmAssets.movie != nil ? [] : [.noFilm])
+  init() {
+    playback = WelcomePlayback(initiallyStopped: WelcomeFilmAssets.movie != nil ? [] : [.noFilm])
     frame = playback.frame
     refresh()
   }

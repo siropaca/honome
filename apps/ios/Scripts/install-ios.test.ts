@@ -449,6 +449,7 @@ function installFixture(
     mkdirSync(film)
     for (const name of [
       'welcome-cards.mp4',
+      'welcome-start.heic',
       'welcome-morning.heic',
       'welcome-noon.heic',
       'welcome-night.heic',

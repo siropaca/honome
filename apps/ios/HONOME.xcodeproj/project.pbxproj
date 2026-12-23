@@ -272,6 +272,7 @@
 			inputPaths = (
 				"$(SRCROOT)/Scripts/film/bundle.sh",
 				"$(SRCROOT)/Film/welcome-cards.mp4",
+				"$(SRCROOT)/Film/welcome-start.heic",
 				"$(SRCROOT)/Film/welcome-morning.heic",
 				"$(SRCROOT)/Film/welcome-noon.heic",
 				"$(SRCROOT)/Film/welcome-night.heic",
@@ -281,6 +282,7 @@
 			outputPaths = (
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-cards.mp4",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-start.heic",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-morning.heic",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-noon.heic",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-night.heic",

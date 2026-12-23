@@ -1,11 +1,5 @@
 import { copy } from '@honome/copy'
-import {
-  logoLockupHorizontal,
-  logoWordmark,
-  screenMargin,
-  textStyles,
-  wordmarkHeight,
-} from '@honome/design'
+import { logoWordmark, screenMargin, textStyles } from '@honome/design'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type ScreenLayout } from '../../frame/screen'
 import { filmAspect, sampleDay } from '../../mock/welcome'
@@ -63,12 +57,6 @@ export interface FilmGeometry {
   /** The two gradients over the films that help the words read, as one CSS background. */
   readonly shade: string
   readonly title: TitlePlace
-  /** Where the title's wordmark starts: the launch screen's, in its horizontal lockup. */
-  readonly launch: {
-    readonly x: number
-    readonly y: number
-    readonly h: number
-  }
   /**
    * The record: its top, its middle across, the gap between its two lines (when and where, then
    * the name), and the short screen's smaller name.
@@ -97,17 +85,6 @@ export interface FilmGeometry {
   }
   /** The middle of the pause control. */
   readonly pause: { readonly x: number; readonly y: number }
-  /**
-   * The heights at which the launch screen's paper is told to have passed each mark over it:
-   * the status bar, Sign in with Apple's outline, the consent, the home indicator. Each turns
-   * to the film's colors as the paper's edge passes it.
-   */
-  readonly paper: {
-    readonly status: number
-    readonly apple: number
-    readonly consent: number
-    readonly home: number
-  }
 }
 
 /** Where the foot of the page is, measured once it is laid out. */
@@ -116,9 +93,6 @@ export interface FootPlace {
   readonly buttonsTop: number
   /** The right edge of the buttons. */
   readonly right: number
-  /** The middle of Sign in with Apple, and of the consent. */
-  readonly appleMid: number
-  readonly consentMid: number
 }
 
 /** A screen at most this tall takes the short set (the iPhone SE, the Duo closed). */
@@ -319,16 +293,6 @@ export function filmGeometry(
   const titleBottom =
     wordmarkTop + t.wordmark + t.taglineGap + textStyles.caption.lineHeight
 
-  // The launch screen's lockup, in the middle of the whole screen, as /launch draws it.
-  const k = wordmarkHeight / 100
-  const lockupX = W / 2 - (logoLockupHorizontal.width * k) / 2
-  const lockupY = H / 2 - (logoLockupHorizontal.height * k) / 2
-  const launch = {
-    x: lockupX + logoLockupHorizontal.wordmark.translateX * k,
-    y: lockupY + logoLockupHorizontal.wordmark.translateY * k,
-    h: wordmarkHeight,
-  }
-
   // The record: just over the buttons; on a book's film page, near its foot.
   const lineH = recordLine[size]
   const recordBottom = pages
@@ -483,7 +447,6 @@ export function filmGeometry(
     feathers: fits.map(featherOf),
     shade,
     title,
-    launch,
     record: {
       top: recordTop,
       cx: media.x + media.w / 2,
@@ -493,12 +456,6 @@ export function filmGeometry(
     invite,
     // At the right end of the wordmark's line, its ring's edge on the buttons' edge.
     pause: { x: foot.right - 15, y: wordmarkTop + t.wordmark / 2 },
-    paper: {
-      status: Math.max(10, screen.top / 2),
-      apple: foot.appleMid,
-      consent: foot.consentMid,
-      home: H - 10,
-    },
   }
 }
 
@@ -513,34 +470,13 @@ export function estimatedFoot(screen: ScreenLayout): FootPlace {
   const page = pages ? pages.right : { left: 0, width: contentWidth(screen) }
   const short = !pages && screen.height <= shortMax
   const buttonsTop = screen.height - (short ? 206 : 228)
-  return {
-    buttonsTop,
-    right: page.left + page.width - 20,
-    appleMid: buttonsTop + 90,
-    consentMid: screen.height - (short ? 43 : 65),
-  }
+  return { buttonsTop, right: page.left + page.width - 20 }
 }
 
 /** The wordmark's width for its height. */
 export const wordmarkAspect =
   Number(logoWordmark.viewBox.split(' ')[2]) /
   Number(logoWordmark.viewBox.split(' ')[3])
-
-/**
- * The launch lockup's symbol, from the wordmark's top left, in wordmark heights (the wordmark is
- * 1 high): where it sits and its side.
- */
-export const launchSymbol = {
-  x:
-    (logoLockupHorizontal.symbol.translateX -
-      logoLockupHorizontal.wordmark.translateX) /
-    100,
-  y:
-    (logoLockupHorizontal.symbol.translateY -
-      logoLockupHorizontal.wordmark.translateY) /
-    100,
-  side: (100 * logoLockupHorizontal.symbol.scale) / 100,
-} as const
 
 /** One grading over all the films (a little warmth, a little less colour), so they read as one shoot. */
 const grading = 'saturate(.86) sepia(.1) contrast(1.04) brightness(.96)'

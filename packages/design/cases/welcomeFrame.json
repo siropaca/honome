@@ -2,13 +2,11 @@
   "function": "welcomeFrame",
   "cases": [
     {
-      "name": "launch connection",
+      "name": "the first dish from the start",
       "input": {
         "tMs": 800
       },
       "expected": {
-        "m": 0.29803949756405246,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -50,8 +48,6 @@
         "tMs": 1800
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -93,8 +89,6 @@
         "tMs": 4600
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -136,8 +130,6 @@
         "tMs": 7800
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -179,8 +171,6 @@
         "tMs": 11200
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -222,8 +212,6 @@
         "tMs": 3499
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -254,7 +242,7 @@
             "plays": false
           }
         ],
-        "records": [0.00006168375916959512, 0, 0],
+        "records": [6.168375916959512e-5, 0, 0],
         "invite": 0,
         "inviteA": 0
       }
@@ -265,8 +253,6 @@
         "tMs": 3501
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0.9999605221019081,
@@ -308,8 +294,6 @@
         "tMs": 5999
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -340,7 +324,7 @@
             "plays": false
           }
         ],
-        "records": [0, 0.00006168375916970614, 0],
+        "records": [0, 6.168375916970614e-5, 0],
         "invite": 0,
         "inviteA": 0
       }
@@ -351,8 +335,6 @@
         "tMs": 6001
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -394,8 +376,6 @@
         "tMs": 9099
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -426,7 +406,7 @@
             "plays": false
           }
         ],
-        "records": [0, 0, 0.00006168375916970614],
+        "records": [0, 0, 6.168375916970614e-5],
         "invite": 0,
         "inviteA": 0
       }
@@ -437,8 +417,6 @@
         "tMs": 9101
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -480,8 +458,6 @@
         "tMs": 12699
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -514,7 +490,7 @@
         ],
         "records": [0, 0, 0],
         "invite": 1,
-        "inviteA": 0.000020141914564453245
+        "inviteA": 2.0141914564453245e-5
       }
     },
     {
@@ -523,8 +499,6 @@
         "tMs": 12701
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -566,8 +540,6 @@
         "tMs": 15800
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -604,14 +576,12 @@
       }
     },
     {
-      "name": "stop while the launch paper is moving",
+      "name": "stop in the first dish",
       "input": {
         "tMs": 1400,
         "pauseMs": 750
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -654,8 +624,6 @@
         "pauseMs": 3600
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -698,8 +666,6 @@
         "pauseMs": 1500
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -742,8 +708,6 @@
         "pauseMs": 3350
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -786,8 +750,6 @@
         "pauseMs": 9900
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -830,8 +792,6 @@
         "pauseMs": 12500
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 1,
@@ -874,8 +834,6 @@
         "resumeFromMs": 3600
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,
@@ -918,8 +876,6 @@
         "resumeFromMs": 3600
       },
       "expected": {
-        "m": 1,
-        "g": 1,
         "cards": [
           {
             "a": 0,

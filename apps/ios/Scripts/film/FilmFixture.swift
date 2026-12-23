@@ -71,15 +71,23 @@ enum FilmFixture {
       }
     }
     for card in 0...WelcomeFilm.tableCard {
-      let url = Bake.stillURL(output, card)
-      guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-        let still = CGImageSourceCreateImageAtIndex(source, 0, nil)
-      else { throw FilmError("Cannot open still") }
       let frame =
         card == WelcomeFilm.tableCard ? 0 : Int(WelcomeFilm.moments[card].moment * Double(fps))
-      try check(still, card: card, frame: frame, name: "record still")
+      try check(
+        still(at: Bake.stillURL(output, card)), card: card, frame: frame, name: "record still")
     }
-    print("Verified \(verified) video frames across \(cases.count) shared cases, and four stills.")
+    let first = WelcomeFilmMedia.segments[0]
+    try check(
+      still(at: Bake.startURL(output)), card: first.card,
+      frame: Int(floor(first.source(at: 0) * Double(fps) + 1e-6)), name: "start still")
+    print("Verified \(verified) video frames across \(cases.count) shared cases, and five stills.")
+  }
+
+  private static func still(at url: URL) throws -> CGImage {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let still = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { throw FilmError("Cannot open still") }
+    return still
   }
 
   private static func writeTaggedTable(to url: URL) throws {
