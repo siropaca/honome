@@ -174,6 +174,9 @@ export const copy = {
     locating: '場所を調べています…',
     change: '場所を変更',
     noPosition: 'この写真には位置情報がありません',
+    /** The same before the shutter, where there is no photo yet. */
+    notFound: '現在地が分かりませんでした',
+    notAllowed: '位置情報が許可されていません',
     /** The position is known, its area's name is not. */
     unnamed: '地域名が分かりませんでした',
     openSettings: '位置情報の設定を開く',

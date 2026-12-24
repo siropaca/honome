@@ -5,28 +5,17 @@ import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import type { Place, Position } from '../../mock/records'
 import { useSpace } from '../../theme/theme'
-import { placeName } from './placeWords'
-
-/**
- * What stands under a place that is not known: why, or nothing.
- * @param position - What is known of the position.
- * @returns The words.
- */
-function whyNone(position: Position): string | undefined {
-  if (position === 'unnamed') return copy.place.unnamed
-  if (position === 'denied' || position === 'missing')
-    return copy.place.noPosition
-  return undefined
-}
+import { placeName, whyNoPlace } from './placeWords'
 
 /**
  * The line for the place under the photo (place.md "場所の行"): its name, written as the photo's
  * caption with no box, and 「場所を変更」 at the right, which alone takes a press. While the
- * position is being found it says so, and 保存 works meanwhile.
+ * position is being found it says so, and the shutter and 保存 work meanwhile.
  */
 export function PlaceLine({
   place,
   position,
+  taken,
   stacked,
   note,
   noteAction,
@@ -34,6 +23,8 @@ export function PlaceLine({
 }: {
   readonly place: Place
   readonly position: Position
+  /** Whether the photo is taken: the line stands in the camera too. */
+  readonly taken: boolean
   /** Large text: the button goes under the name. */
   readonly stacked: boolean
   /** What the place does to the dishes kept before (3品すべての場所になります。). */
@@ -47,7 +38,7 @@ export function PlaceLine({
 }) {
   const s = useSpace()
   const locating = place.type === 'none' && position === 'locating'
-  const why = place.type === 'none' ? whyNone(position) : undefined
+  const why = place.type === 'none' ? whyNoPlace(position, taken) : undefined
   const row = {
     flexDirection: stacked ? 'column' : 'row',
     alignItems: stacked ? 'flex-start' : 'center',

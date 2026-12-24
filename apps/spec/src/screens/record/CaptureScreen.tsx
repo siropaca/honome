@@ -24,6 +24,7 @@ import {
   closeCamera,
   download,
   downloadAgain,
+  isPlaceUnasked,
   joinedMeal,
   keep,
   type Place,
@@ -33,6 +34,7 @@ import {
   retake,
   setAlone,
   shoot,
+  shotPlace,
   updateRecords,
   useRecords,
   writeAgain,
@@ -51,7 +53,7 @@ import {
 import { MealPage } from './MealPage'
 import { PlaceLine } from './PlaceLine'
 import { PlaceSheet } from './PlaceSheet'
-import { dayWord, placeName } from './placeWords'
+import { dayWord } from './placeWords'
 
 /** After the preview comes, no button takes a press for this long (押し違い). */
 const guardMs = 300
@@ -134,7 +136,8 @@ function Blink() {
 }
 
 /**
- * What the pill at the top says: which meal the shot goes into, before and after the shutter.
+ * What the pill at the top says: which meal the shot goes into, the same before and after the
+ * shutter. The place is on its own line under the photo.
  * @param state - The state.
  * @returns Its words.
  */
@@ -144,15 +147,19 @@ function pillWords(state: Records): {
 } {
   const meal = joinedMeal(state)
   if (!meal) return { label: copy.meal.fresh }
-  if (state.draft)
-    return {
-      label: meal.now ? copy.meal.join : copy.meal.joinEarlier,
-      detail: `${meal.dishes.length + 1}${copy.meal.dishOrder}`,
-    }
   return {
-    label: copy.meal.now,
-    detail: meal.place.type === 'none' ? undefined : placeName(meal.place),
+    label: meal.now ? copy.meal.join : copy.meal.joinEarlier,
+    detail: `${meal.dishes.length + 1}${copy.meal.dishOrder}`,
   }
+}
+
+/**
+ * Whether the shot is parted from the meal by hand (この品だけにする).
+ * @param state - The state.
+ * @returns True when it is.
+ */
+function isAlone(state: Records): boolean {
+  return (state.draft ?? state.carried)?.alone ?? false
 }
 
 /**
@@ -162,16 +169,20 @@ function pillWords(state: Records): {
  */
 function wholeNote(state: Records): string | undefined {
   if (!changesWhole(state) || !state.meal) return undefined
-  return state.draft?.alone
+  return isAlone(state)
     ? copy.place.aloneNote
     : `${state.meal.dishes.length + 1}${copy.place.wholeAfter}`
 }
 
-/** 保存 and the line for the place over it, where the shutter was. */
-function PreviewAnswers({
+/**
+ * The line for the place, and 保存 under it. The camera has the same line at the same height, so
+ * that nothing moves as the shutter is pressed: there 保存 only keeps its room, the shutter over it.
+ */
+function PlaceAndSave({
   place,
   position,
   state,
+  taken,
   stacked,
   onPlace,
   onKeep,
@@ -180,6 +191,8 @@ function PreviewAnswers({
   readonly place: Place
   readonly position: Position
   readonly state: Records
+  /** Whether the photo is taken: before it, 保存 is not seen. */
+  readonly taken: boolean
   readonly stacked: boolean
   readonly onPlace?: () => void
   readonly onKeep?: () => void
@@ -187,15 +200,17 @@ function PreviewAnswers({
 }) {
   const unwritten = state.trouble === 'unwritten'
   const note = wholeNote(state)
-  const alone = state.draft?.alone ?? false
+  const alone = isAlone(state)
   return (
     <View
+      pointerEvents="box-none"
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
       style={{ width: '100%', maxWidth: controlMaxWidth, gap: space[pressGap] }}
     >
       <PlaceLine
         place={place}
         position={position}
+        taken={taken}
         stacked={stacked}
         note={note}
         noteAction={
@@ -208,10 +223,16 @@ function PreviewAnswers({
         }
         onChange={onPlace}
       />
-      <PrimaryButton
-        label={unwritten ? copy.preview.retry : copy.preview.save}
-        onPress={unwritten ? writeAgain : onKeep}
-      />
+      <View
+        aria-hidden={!taken}
+        {...inertProps(!taken)}
+        style={{ opacity: taken ? 1 : 0 }}
+      >
+        <PrimaryButton
+          label={unwritten ? copy.preview.retry : copy.preview.save}
+          onPress={unwritten ? writeAgain : onKeep}
+        />
+      </View>
     </View>
   )
 }
@@ -248,7 +269,8 @@ function AnswersToCome({
         opacity: 0,
       }}
     >
-      <PreviewAnswers
+      <PlaceAndSave
+        taken={false}
         place={state.carried?.place ?? joinedMeal(state)?.place ?? found}
         position={denied ? 'denied' : locating ? 'locating' : 'known'}
         state={state}
@@ -272,11 +294,13 @@ function Capture({ start }: { readonly start: CaptureStart }) {
   const [need, setNeed] = useState(0)
   const denied = permissions.camera === 'denied'
   const blocked = denied || storageFull
+  // The place is on screen from before the shutter, but for the first shot (許可).
+  const placed = draft !== null || (!blocked && !isPlaceUnasked(state))
   const toCome = Math.max(foundHeight, locatingHeight)
   // Nothing can be shot: the words why take the room kept for the answers.
   const layout = captureLayout(
     screen,
-    Math.max(blocked && !draft ? 0 : toCome, draft ? need : 0),
+    Math.max(blocked && !draft ? 0 : toCome, placed ? need : 0),
   )
   const [flash, setFlash] = useState(false)
   const [menu, setMenu] = useState(start.menu ?? false)
@@ -496,7 +520,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
         {layout.spread ? (
           <MealPage
             layout={layout}
-            foot={draft ? Math.max(need, 112) : shutterSize}
+            foot={placed ? Math.max(need, 112) : shutterSize}
             nextCell={nextCell}
           />
         ) : null}
@@ -508,13 +532,14 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             width: layout.answers.width,
             bottom: 0,
             paddingHorizontal: screenMargin,
-            paddingBottom: layout.thumb - (draft ? saveHalf : shutterSize / 2),
+            paddingBottom: layout.thumb - saveHalf,
             alignItems: 'center',
           }}
         >
-          {draft ? (
-            <PreviewAnswers
-              place={draft.place}
+          {placed ? (
+            <PlaceAndSave
+              taken={draft !== null}
+              place={shotPlace(state)}
               position={state.position}
               state={state}
               stacked={large}
@@ -522,10 +547,22 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               onKeep={guarded(save)}
               onHeight={setNeed}
             />
-          ) : (
-            <Shutter disabled={!ready || storageFull} onPress={shoot} />
-          )}
+          ) : null}
         </View>
+        {draft ? null : (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              left: layout.answers.left,
+              width: layout.answers.width,
+              bottom: layout.thumb - shutterSize / 2,
+              alignItems: 'center',
+            }}
+          >
+            <Shutter disabled={!ready || storageFull} onPress={shoot} />
+          </View>
+        )}
         {large && !draft ? (
           <>
             <AnswersToCome
@@ -563,7 +600,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
           onClose={() => setMenu(false)}
         />
       ) : null}
-      {choosing && draft ? (
+      {choosing ? (
         <PlaceSheet typed={start.typed} onClose={() => setChoosing(false)} />
       ) : null}
     </View>

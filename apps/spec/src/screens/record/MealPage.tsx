@@ -3,9 +3,15 @@ import { controlMaxWidth, screenMargin } from '@honome/design'
 import { type ComponentRef, type RefObject, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Text } from '../../components/Text'
-import { type Box, joinedMeal, useRecords } from '../../mock/records'
+import {
+  type Box,
+  isPlaceUnasked,
+  joinedMeal,
+  shotPlace,
+  useRecords,
+} from '../../mock/records'
 import { useSpace } from '../../theme/theme'
-import { type CaptureLayout, saveHalf, shutterSize } from './captureLayout'
+import { type CaptureLayout, saveHalf } from './captureLayout'
 import { cellAt, cellSize, PastingBoard } from './MealBoard'
 import { isLocating, mealLine, placeName } from './placeWords'
 
@@ -46,10 +52,10 @@ export function MealPage({
     height +
     saveHalf -
     12
-  // Once the shot is on the page, its foot (the place after it) is in view over the shutter.
+  // Once the shot is on the page, its foot (the place after it) is in view over the place's line.
   const scrolled = Math.max(
     0,
-    cellAt(count + 1, width).top + size - roomOver(shutterSize),
+    cellAt(count + 1, width).top + size - roomOver(foot),
   )
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   nextCell.current = {
@@ -58,12 +64,7 @@ export function MealPage({
     width: size,
     height: size,
   }
-  const place =
-    meal?.place ??
-    state.draft?.place ??
-    (state.position === 'known'
-      ? ({ type: 'area', name: state.area } as const)
-      : ({ type: 'none' } as const))
+  const place = meal?.place ?? shotPlace(state)
   // The place's line under the photo says the same.
   const finding =
     place.type === 'none' &&
@@ -88,14 +89,16 @@ export function MealPage({
               ? mealLine(meal)
               : `${copy.meal.fresh} · ${copy.meal.today}`}
         </Text>
-        <Text
-          variant="title"
-          color={place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-          accessibilityRole="header"
-          numberOfLines={2}
-        >
-          {finding ? copy.place.locating : placeName(place)}
-        </Text>
+        {isPlaceUnasked(state) ? null : (
+          <Text
+            variant="title"
+            color={place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+            accessibilityRole="header"
+            numberOfLines={2}
+          >
+            {finding ? copy.place.locating : placeName(place)}
+          </Text>
+        )}
       </View>
       <ScrollView
         ref={scroll}

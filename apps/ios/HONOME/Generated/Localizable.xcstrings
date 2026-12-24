@@ -1277,6 +1277,28 @@
         }
       }
     },
+    "place.notAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置情報が許可されていません"
+          }
+        }
+      }
+    },
+    "place.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在地が分かりませんでした"
+          }
+        }
+      }
+    },
     "place.onlyThis" : {
       "extractionState" : "manual",
       "localizations" : {

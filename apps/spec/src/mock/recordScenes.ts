@@ -168,7 +168,20 @@ export const cameraScenes = {
   fresh: {},
   joining: { meal: morningMeal(shop), taken: 2 },
   twelve: { meal: glassesMeal, clock: '23:58' },
-  ask: { asking: 'camera', permissions: { ...allowed, camera: 'ask' } },
+  ask: {
+    asking: 'camera',
+    permissions: { ...allowed, camera: 'ask', location: 'ask' },
+  },
+  first: { permissions: { ...allowed, location: 'ask' } },
+  locating: { position: 'locating' },
+  'no-position': { position: 'missing' },
+  place: { shops: ['喫茶 ゆげ', 'らーめん つばめ', 'バー 灯'] },
+  whole: {
+    meal: morningMeal(area),
+    taken: 2,
+    carried: { place: shop, alone: false },
+    shops: ['喫茶 ゆげ'],
+  },
   denied: { permissions: { ...allowed, camera: 'denied' } },
   full: { storageFull: true },
 } as const satisfies Readonly<Record<string, Partial<Records>>>

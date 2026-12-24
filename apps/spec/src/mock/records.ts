@@ -98,7 +98,9 @@ export interface Draft {
   readonly inRoll: boolean
 }
 
-/** What the next shot takes over from the one thrown away (撮り直す). */
+/**
+ * What is chosen for the next shot: before the shutter, or for the shot thrown away (撮り直す).
+ */
 export type Carried = Pick<Draft, 'place' | 'alone'>
 
 /** What is said over the photo of the preview, of that photo only. */
@@ -344,16 +346,47 @@ export function joinedMeal(state: Records): Meal | null {
 }
 
 /**
- * Whether the draft names the first shop (or home) of a meal not decided until now, which then
- * holds for the whole meal unless the draft is parted from it (place.md "店が決まっていない食事").
+ * Whether iOS has not asked for the position yet, and no place is known otherwise: it asks after
+ * the first shot, and until then the camera says nothing of the place.
+ * @param state - The state.
+ * @returns True before it asked.
+ */
+export function isPlaceUnasked(state: Records): boolean {
+  return (
+    state.permissions.location === 'ask' &&
+    !state.draft &&
+    !state.carried &&
+    !state.meal?.now
+  )
+}
+
+/**
+ * The place of the shot: of the one in the preview, or the one the next shot will get. That is
+ * the place chosen for it, the meal's when there is one, or what the position says.
+ * @param state - The state.
+ * @returns The place.
+ */
+export function shotPlace(state: Records): Place {
+  const { draft, carried, meal, position, area } = state
+  if (draft) return draft.place
+  if (carried) return carried.place
+  if (meal?.now) return meal.place
+  return position === 'known' && !isPlaceUnasked(state)
+    ? { type: 'area', name: area }
+    : { type: 'none' }
+}
+
+/**
+ * Whether the shot names the first shop (or home) of a meal not decided until now, which then
+ * holds for the whole meal unless the shot is parted from it (place.md "店が決まっていない食事").
  * @param state - The state.
  * @returns True when it does.
  */
 export function changesWhole(state: Records): boolean {
-  const { draft } = state
+  const shot = state.draft ?? state.carried
   const meal = openMeal(state)
   return Boolean(
-    meal && draft && isDecided(draft.place) && !isDecided(meal.place),
+    meal && shot && isDecided(shot.place) && !isDecided(meal.place),
   )
 }
 
@@ -407,7 +440,7 @@ function placeFound(meal: Meal, area: Place): Meal {
   }
 }
 
-/** Finds where the photo was taken, a moment after the shutter; goes on after 保存. */
+/** Finds where the camera is, from when it opens; goes on after the shutter and after 保存. */
 function locate(): void {
   clearTimeout(positionTimer)
   updateRecords({ position: 'locating' })
@@ -426,6 +459,18 @@ function locate(): void {
   }, locateMs)
 }
 
+/**
+ * Has the camera look for where it is, so that the place is there before the shutter. A meal
+ * going on has its own; what iOS has not been asked yet waits for the first shot.
+ */
+function locateAhead(): void {
+  const { meal, permissions } = records
+  if (meal?.now) return
+  if (permissions.location === 'allowed') locate()
+  else if (permissions.location === 'denied')
+    updateRecords({ position: 'denied' })
+}
+
 /** Opens the camera: iOS asks for it the first time. */
 export function openCamera(): void {
   updateRecords({
@@ -434,6 +479,7 @@ export function openCamera(): void {
     carried: null,
     asking: records.permissions.camera === 'ask' ? 'camera' : null,
   })
+  if (records.permissions.camera === 'allowed') locateAhead()
 }
 
 /** Closes the camera (its ×): what was chosen for a photo thrown away goes with it. */
@@ -442,19 +488,18 @@ export function closeCamera(): void {
 }
 
 /**
- * The shutter: the photo becomes the draft. Its place is the one chosen for a photo thrown away,
- * the meal's when there is one, or what the position says. iOS asks for the position on the first
- * shot, where the line for the place is on screen, not together with the camera.
+ * The shutter: the photo becomes the draft, with the place the camera showed. iOS asks for the
+ * position on the first shot, not together with the camera.
  */
 export function shoot(): void {
   const { carried } = records
-  const meal = records.meal?.now ? records.meal : null
+  const unasked = isPlaceUnasked(records)
   updateRecords({
     draft: {
       photo: photoInSight(records),
       time: records.clock,
       day: 'today',
-      place: carried?.place ?? meal?.place ?? { type: 'none' },
+      place: shotPlace(records),
       chosen: carried !== null,
       alone: carried?.alone ?? false,
       resumed: false,
@@ -465,12 +510,7 @@ export function shoot(): void {
     trouble: records.storageFull ? 'unwritten' : null,
     taken: records.taken + 1,
   })
-  if (carried || meal) return
-  const allowed = records.permissions.location
-  if (allowed === 'ask')
-    updateRecords({ asking: 'location', position: 'locating' })
-  else if (allowed === 'allowed') locate()
-  else updateRecords({ position: 'denied' })
+  if (unasked) updateRecords({ asking: 'location', position: 'locating' })
 }
 
 /** Tries again to write the shot, in the mock with room made meanwhile. */
@@ -552,6 +592,7 @@ export function answerPermission(allowed: boolean): void {
       [key]: allowed ? 'allowed' : 'denied',
     },
   })
+  if (key === 'camera' && allowed) locateAhead()
   if (key === 'location') {
     if (allowed) locate()
     else updateRecords({ position: 'denied' })
@@ -600,22 +641,27 @@ export function offeredShops(state: Records): readonly string[] {
 }
 
 /**
- * Chooses the place of the draft. Another place than the meal's decided one starts another meal.
+ * Chooses the place of the draft, or before the shutter of the next shot. Another place than the
+ * meal's decided one starts another meal.
  * @param place - The place.
  */
 export function choosePlace(place: Place): void {
   const { draft } = records
-  if (!draft) return
-  updateRecords({ draft: { ...draft, place, chosen: true, alone: false } })
+  updateRecords(
+    draft
+      ? { draft: { ...draft, place, chosen: true, alone: false } }
+      : { carried: { place, alone: false } },
+  )
 }
 
 /**
- * Has the draft start another meal, or join the meal after all (この品だけ).
+ * Has the shot start another meal, or join the meal after all (この品だけ).
  * @param alone - Whether it starts another.
  */
 export function setAlone(alone: boolean): void {
-  const { draft } = records
+  const { draft, carried } = records
   if (draft) updateRecords({ draft: { ...draft, alone } })
+  else if (carried) updateRecords({ carried: { ...carried, alone } })
 }
 
 /**

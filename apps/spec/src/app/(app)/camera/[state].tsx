@@ -6,5 +6,5 @@ import { CaptureScreen } from '../../../screens/record/CaptureScreen'
 export default function CameraStateRoute() {
   const { state } = useLocalSearchParams<{ state: string }>()
   useScene(cameraScenes[isSceneOf(cameraScenes, state) ? state : 'fresh'])
-  return <CaptureScreen />
+  return <CaptureScreen start={{ place: state === 'place' }} />
 }

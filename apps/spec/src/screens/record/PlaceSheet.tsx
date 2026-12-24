@@ -17,12 +17,13 @@ import {
   type Position,
   type Records,
   samePlace,
+  shotPlace,
   updateRecords,
   useRecords,
 } from '../../mock/records'
 import { tokenScale } from '../../theme/textSize'
 import { fontOf, useSpace, useTheme } from '../../theme/theme'
-import { mealKind, placeName } from './placeWords'
+import { mealKind, placeName, whyNoPlace } from './placeWords'
 
 /** How much of the screen the sheet takes until its field is touched (place.md). */
 const sheetShare = 0.66
@@ -44,10 +45,8 @@ function noticeOf(state: Records, of: 'draft' | 'meal'): string | undefined {
     return `${mealKind(joined)}${copy.place.ladderBefore}${placeName(joined.place)}${copy.place.ladderAfter}`
   if (joined)
     return `${copy.place.wholeBefore}${mealKind(joined)}${copy.place.wholeOf}${joined.dishes.length + 1}${copy.place.wholeAfter}`
-  if (draft?.place.type !== 'none') return undefined
-  if (position === 'denied' || position === 'missing')
-    return copy.place.noPosition
-  return position === 'unnamed' ? copy.place.unnamed : undefined
+  if (shotPlace(state).type !== 'none') return undefined
+  return whyNoPlace(position, draft !== null)
 }
 
 /** The field a shop is looked for in by its name; a name not found is added from it. */
@@ -295,7 +294,7 @@ function PlaceRow({
 }
 
 /**
- * 場所を変更, over the preview for the shot in it, or from the sheet of いまの食事 for the whole
+ * 場所を変更, over the camera or the preview for the shot in it, or from the sheet of いまの食事 for the whole
  * meal (place.md "場所の変更"): a field to look for a shop by its name, 家 and where the photo was
  * taken as two places to press, and the shops named before near here. The shops nearby come under
  * them in stage 10. It opens two thirds up, so the photo is still seen, and to the top once the field is touched. One
@@ -319,11 +318,10 @@ export function PlaceSheet({
   const [text, setText] = useState(typed)
   const [wide, setWide] = useState(typed !== '')
   const [keyboard, setKeyboard] = useState(typed !== '')
-  const { draft, meal, position, area } = state
+  const { meal, position, area } = state
   const shops = offeredShops(state)
-  const current = (of === 'meal' ? meal : draft)?.place ?? {
-    type: 'none' as const,
-  }
+  const current: Place =
+    of === 'meal' ? (meal?.place ?? { type: 'none' }) : shotPlace(state)
   const choose = (place: Place) => {
     if (of === 'meal') changeMealPlace(place)
     else choosePlace(place)

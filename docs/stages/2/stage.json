@@ -19,7 +19,7 @@
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 撮った場所を、プレビューと、帯を押して開く画面の見出しに出す。位置が分からないときは「場所なし」と出す。どこまで選べるようにするかは、下の「決めてほしいこと」"
+        "text": "iPhone で: 場所を、撮る前のカメラと、プレビューと、帯を押して開く画面の見出しに出す。位置が分からないときは「場所なし」と出す。どこまで選べるようにするかは、下の「決めてほしいこと」"
       },
       {
         "kinds": ["spec", "design"],
@@ -256,6 +256,11 @@
             "caption": "はじめてカメラを開いたとき"
           },
           {
+            "id": "camera-first",
+            "path": "/camera/first",
+            "caption": "はじめての 1 枚を撮る前 (場所はまだ出ない)"
+          },
+          {
             "id": "preview-ask-location",
             "path": "/preview/ask-location",
             "caption": "はじめて撮ったとき (位置情報)"
@@ -297,6 +302,18 @@
             "id": "camera-joining",
             "path": "/camera/joining",
             "caption": "カメラ (いまの食事)"
+          },
+          {
+            "id": "camera-locating",
+            "path": "/camera/locating",
+            "caption": "撮る前に、場所を調べている途中",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "camera-no-position",
+            "path": "/camera/no-position",
+            "caption": "撮る前に、位置が分からない",
+            "tags": ["エラー"]
           },
           {
             "id": "preview-fresh",
@@ -346,6 +363,16 @@
       {
         "title": "場所を変更",
         "shots": [
+          {
+            "id": "camera-place",
+            "path": "/camera/place",
+            "caption": "撮る前に「場所を変更」を押したとき"
+          },
+          {
+            "id": "camera-whole",
+            "path": "/camera/whole",
+            "caption": "店が決まっていない食事で、撮る前に店を選んだあと"
+          },
           {
             "id": "place-first",
             "path": "/place/first",

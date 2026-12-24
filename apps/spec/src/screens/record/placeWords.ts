@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import type { Meal, Place } from '../../mock/records'
+import type { Meal, Place, Position } from '../../mock/records'
 
 /**
  * A place in words: the shop's or the area's name, 家, or 場所なし.
@@ -9,6 +9,22 @@ import type { Meal, Place } from '../../mock/records'
 export function placeName(place: Place): string {
   if (place.type === 'shop' || place.type === 'area') return place.name
   return place.type === 'home' ? copy.place.home : copy.place.none
+}
+
+/**
+ * Why the place is not known.
+ * @param position - What is known of the position.
+ * @param taken - Whether the photo is taken: before it, the words cannot be about 「この写真」.
+ * @returns The words, or nothing when it is known or still being found.
+ */
+export function whyNoPlace(
+  position: Position,
+  taken: boolean,
+): string | undefined {
+  if (position === 'unnamed') return copy.place.unnamed
+  if (position !== 'denied' && position !== 'missing') return undefined
+  if (taken) return copy.place.noPosition
+  return position === 'denied' ? copy.place.notAllowed : copy.place.notFound
 }
 
 /**
