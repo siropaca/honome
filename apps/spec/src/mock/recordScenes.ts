@@ -9,6 +9,7 @@ import {
   morningMeal,
   nightMeal,
   oneBowlMeal,
+  pastMeal,
   withSync,
 } from './meals'
 import { type Draft, type Meal, type Records, setScene } from './records'
@@ -40,6 +41,7 @@ const draft: Draft = {
   chosen: false,
   alone: false,
   resumed: false,
+  earlier: false,
   inRoll: false,
 }
 
@@ -67,6 +69,12 @@ const wholeDraft: Draft = {
   chosen: true,
 }
 
+/** The first dish, kept before its area was found. */
+const locatingMeal: Meal = {
+  ...morningMeal({ type: 'none' }, 1),
+  locating: true,
+}
+
 /** 日々, with いまの食事の帯 in each of its looks. */
 export const stripScenes = {
   now: { meal: morningMeal(area) },
@@ -76,6 +84,14 @@ export const stripScenes = {
   'no-place': { meal: morningMeal({ type: 'none' }) },
   long: { meal: morningMeal(longShop) },
   earlier: { meal: nightMeal },
+  'earlier-date': { meal: pastMeal },
+  restoring: { restoring: true },
+  locating: { meal: locatingMeal, position: 'locating' },
+  'kept-locating': {
+    meal: locatingMeal,
+    position: 'locating',
+    said: 'kept',
+  },
   kept: { meal: morningMeal(area, 1), said: 'kept' },
   'kept-again': { meal: morningMeal(area), said: 'kept' },
   'kept-moved': { meal: movedMeal, said: 'kept' },
@@ -114,6 +130,7 @@ export const mealScenes = {
   'earlier-one': { meal: oneBowlMeal },
   unsent: { meal: withSync(morningMeal(shop), 2, 'waiting'), online: false },
   'undo-failed': { meal: morningMeal(shop), undoFailed: true },
+  'place-failed': { meal: morningMeal(area), placeFailed: true },
 } as const satisfies Readonly<Record<string, Partial<Records>>>
 
 /** ログアウト with records on this iPhone only, and a photo not kept yet. */
@@ -129,6 +146,7 @@ export const signOutScenes = {
     online: false,
     draft,
   },
+  'unsaved-only': { meal: morningMeal(shop), draft },
 } as const satisfies Readonly<Record<string, Partial<Records>>>
 
 /** The camera. */
@@ -191,12 +209,30 @@ export const previewScenes = {
     position: 'unnamed',
   },
   resumed: { draft: { ...draft, time: '8:47', resumed: true } },
+  'resumed-earlier': {
+    meal: { ...morningMeal(shop), now: false },
+    draft: {
+      ...draft,
+      photo: cameraRoll[2] as SamplePhoto,
+      place: shop,
+      resumed: true,
+      earlier: true,
+    },
+    clock: '12:30',
+  },
   unwritten: { draft, storageFull: true, trouble: 'unwritten' },
   'keep-failed': { draft, trouble: 'keepFailed' },
   menu: { draft },
   // Not among the patterns: press 保存 here to see what the strip then says.
   'roll-broken': { draft, rollBroken: true },
   downloaded: { draft: { ...draft, inRoll: true }, photoSaid: 'downloaded' },
+  'download-failed': {
+    draft,
+    rollBroken: true,
+    photoSaid: 'downloadFailed',
+  },
+  // Not among the patterns: press 保存 here, and 未送信 comes after a while.
+  'not-answering': { draft, answering: false },
   'download-denied': {
     draft,
     photoSaid: 'downloadDenied',
@@ -215,6 +251,12 @@ export const placeScenes = {
     shops: ['バー 灯', '喫茶 ゆげ'],
   },
   whole: { meal: morningMeal(area), draft, shops: ['喫茶 ゆげ'] },
+  missing: {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'missing',
+    shops: ['喫茶 ゆげ'],
+    recentShops: ['酒場 つきあかり', '喫茶 ゆげ', 'らーめん つばめ'],
+  },
   denied: {
     draft: { ...draft, place: { type: 'none' } },
     position: 'denied',

@@ -1,10 +1,12 @@
 import { copy } from '@honome/copy'
-import { capsuleInset, stripTextCap } from '@honome/design'
+import { capsuleInset, emWidth, stripTextCap, textStyles } from '@honome/design'
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { Glass } from '../components/Glass'
 import { Icon } from '../components/Icon'
+import { Spinner } from '../components/Spinner'
 import { Text } from '../components/Text'
+import { type TextSize, tokenScale } from '../theme/textSize'
 import { useTheme } from '../theme/theme'
 
 /** How much shorter the gold ＋ is than the strip it sits in: it keeps 6pt to the strip's edge. */
@@ -61,6 +63,26 @@ export function AddButton({
   )
 }
 
+/**
+ * How far the words of a notice may grow: as the strip's others, but of two sentences no further
+ * than each fits its line, so that the end of the second is not cut.
+ * @param text - The words.
+ * @param room - Width of a line.
+ * @param textSize - The text size.
+ * @returns The largest scale.
+ */
+function noticeScale(text: string, room: number, textSize: TextSize): number {
+  const sentences = text.split(/(?<=。)/)
+  const token = textStyles.footnote
+  const scale = tokenScale(token, textSize, stripTextCap)
+  if (sentences.length < 2 || scale <= 1) return stripTextCap
+  // Half an em to spare: the letters come out a little wider than their count.
+  const widest = Math.max(
+    ...sentences.map((one) => (emWidth(one) + 0.5) * token.size),
+  )
+  return Math.max(1, Math.min(scale, room / widest))
+}
+
 /** What the strip says for a beat, in place of its words (「… でログインしました。」). */
 export interface StripNotice {
   readonly text: string
@@ -70,25 +92,34 @@ export interface StripNotice {
 
 /**
  * いまの食事の帯: the meal (`children`, StripMeal) and the gold ＋; before the first record, the
- * words that point to the ＋. Those words fill the strip and break onto a second line where the strip is narrow (SE, the Duo's
- * outer screen) or the text is large. VoiceOver skips them and reads the ＋ with its hint, which
- * says the same. For a beat after something happened (signing in), the strip says so in ink in
+ * words that point to the ＋, or that the account's records are on their way. The words to the ＋
+ * fill the strip and break onto a second line where it is narrow (SE, the Duo's outer screen) or
+ * the text is large. VoiceOver skips them and reads the ＋ with its hint, which says the same.
+ * For a beat after something happened (signing in), the strip says so in ink in
  * place of its words, and VoiceOver reads it out without taking the focus (navigation.md
  * "いまの食事の帯").
  */
 export function Strip({
   height,
+  width,
   notice,
+  restoring = false,
   onAdd,
   children,
 }: {
   readonly height: number
+  readonly width: number
   readonly notice?: StripNotice
+  /** The account's records are on their way: says so in place of the words to the ＋. */
+  readonly restoring?: boolean
   readonly onAdd?: () => void
   /** The meal, once there is one. */
   readonly children?: ReactNode
 }) {
   const addSize = height - addInset
+  const { textSize } = useTheme()
+  const room = width - capsuleInset.regular - addSize - addInset / 2 - wordsGap
+  const noticeCap = notice ? noticeScale(notice.text, room, textSize) : 1
   return (
     <Glass
       style={{ height, borderRadius: height / 2, justifyContent: 'center' }}
@@ -112,7 +143,7 @@ export function Strip({
           >
             <Text
               variant="footnote"
-              maxScale={stripTextCap}
+              maxScale={noticeCap}
               leading={stripLeading}
               numberOfLines={2}
               style={
@@ -125,7 +156,33 @@ export function Strip({
             </Text>
           </View>
         ) : (
-          (children ?? (
+          (children ??
+          (restoring ? (
+            <View
+              accessible
+              accessibilityLabel={copy.strip.restoring}
+              accessibilityLiveRegion="polite"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: wordsGap,
+              }}
+            >
+              <Spinner size={16} />
+              <Text
+                variant="footnote"
+                color="inkSecondary"
+                maxScale={stripTextCap}
+                leading={stripLeading}
+                numberOfLines={2}
+                style={{ flexShrink: 1 }}
+              >
+                {copy.strip.restoring}
+              </Text>
+            </View>
+          ) : (
             <View
               aria-hidden
               accessibilityElementsHidden
@@ -142,7 +199,7 @@ export function Strip({
                 {copy.strip.empty}
               </Text>
             </View>
-          ))
+          )))
         )}
         <AddButton size={addSize} onPress={onAdd} />
       </View>

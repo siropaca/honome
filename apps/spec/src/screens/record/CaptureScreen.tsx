@@ -17,6 +17,7 @@ import {
   changesWhole,
   closeCamera,
   download,
+  downloadAgain,
   joinedMeal,
   keep,
   type Place,
@@ -139,7 +140,7 @@ function pillWords(state: Records): {
   if (!meal) return { label: copy.meal.fresh }
   if (state.draft)
     return {
-      label: copy.meal.join,
+      label: meal.now ? copy.meal.join : copy.meal.joinEarlier,
       detail: `${meal.dishes.length + 1}${copy.meal.dishOrder}`,
     }
   return {
@@ -215,17 +216,19 @@ function PreviewAnswers({
  */
 function AnswersToCome({
   state,
+  locating,
   width,
   onHeight,
 }: {
   readonly state: Records
+  /** Measure the line while the place is being found, or the one with its name. */
+  readonly locating: boolean
   readonly width: number
   readonly onHeight: (height: number) => void
 }) {
   const denied = state.permissions.location === 'denied'
-  const known: Place = denied
-    ? { type: 'none' }
-    : { type: 'area', name: state.area }
+  const found: Place =
+    denied || locating ? { type: 'none' } : { type: 'area', name: state.area }
   return (
     <View
       pointerEvents="none"
@@ -240,8 +243,8 @@ function AnswersToCome({
       }}
     >
       <PreviewAnswers
-        place={state.carried?.place ?? joinedMeal(state)?.place ?? known}
-        position={denied ? 'denied' : 'known'}
+        place={state.carried?.place ?? joinedMeal(state)?.place ?? found}
+        position={denied ? 'denied' : locating ? 'locating' : 'known'}
         state={state}
         stacked
         onHeight={onHeight}
@@ -258,9 +261,17 @@ function Capture({ start }: { readonly start: CaptureStart }) {
   const state = useRecords()
   const { draft, permissions, storageFull, trouble, asking, photoSaid } = state
   const large = !['xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'].includes(textSize)
-  const [toCome, setToCome] = useState(0)
+  const [foundHeight, setFoundHeight] = useState(0)
+  const [locatingHeight, setLocatingHeight] = useState(0)
   const [need, setNeed] = useState(0)
-  const layout = captureLayout(screen, Math.max(toCome, draft ? need : 0))
+  const denied = permissions.camera === 'denied'
+  const blocked = denied || storageFull
+  const toCome = Math.max(foundHeight, locatingHeight)
+  // Nothing can be shot: the words why take the room kept for the answers.
+  const layout = captureLayout(
+    screen,
+    Math.max(blocked && !draft ? 0 : toCome, draft ? need : 0),
+  )
   const [flash, setFlash] = useState(false)
   const [menu, setMenu] = useState(start.menu ?? false)
   const [choosing, setChoosing] = useState(start.place ?? false)
@@ -298,9 +309,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
     )
     if (!layout.spread) leave()
   }
-  const denied = permissions.camera === 'denied'
   const ready = permissions.camera === 'allowed'
-  const blocked = denied || storageFull
   const pill = pillWords(state)
   const notice = photoSaid
     ? copy.preview[photoSaid]
@@ -312,6 +321,9 @@ function Capture({ start }: { readonly start: CaptureStart }) {
     draft?.resumed && !photoSaid
       ? `${dayWord(draft.day)} ${draft.time} ${copy.preview.takenAt}`
       : undefined
+  // On the Duo opened as a book the photo runs to the bottom edge.
+  const troubleFoot =
+    layout.finder.height === screen.height ? layout.thumb - 40 : 12
   const over = choosing || asking !== null
   // Across the fold the photo stays in full view beside the sheet: no button on it takes a press.
   const bare = choosing && layout.spread
@@ -435,6 +447,11 @@ function Capture({ start }: { readonly start: CaptureStart }) {
                         })
                       }}
                     />
+                  ) : photoSaid === 'downloadFailed' ? (
+                    <TextButton
+                      label={copy.preview.retry}
+                      onPress={downloadAgain}
+                    />
                   ) : undefined
                 }
               />
@@ -444,15 +461,14 @@ function Capture({ start }: { readonly start: CaptureStart }) {
 
         {draft && trouble ? (
           <View
-            pointerEvents="none"
+            pointerEvents="box-none"
             style={{
               position: 'absolute',
               left: layout.bar.left,
               width: layout.bar.width,
               bottom: screen.height - layout.finder.top - layout.finder.height,
               padding: 12,
-              paddingBottom:
-                layout.finder.height === screen.height ? layout.thumb - 40 : 12,
+              paddingBottom: troubleFoot,
               alignItems: 'center',
             }}
           >
@@ -460,6 +476,12 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               <TroubleNote
                 title={copy.preview[trouble]}
                 note={copy.preview[`${trouble}Note`]}
+                maxHeight={
+                  layout.finder.top +
+                  layout.finder.height -
+                  troubleFoot -
+                  layout.cornerTop
+                }
               />
             </View>
           </View>
@@ -499,11 +521,20 @@ function Capture({ start }: { readonly start: CaptureStart }) {
           )}
         </View>
         {large && !draft ? (
-          <AnswersToCome
-            state={state}
-            width={layout.answers.width}
-            onHeight={setToCome}
-          />
+          <>
+            <AnswersToCome
+              state={state}
+              locating={false}
+              width={layout.answers.width}
+              onHeight={setFoundHeight}
+            />
+            <AnswersToCome
+              state={state}
+              locating
+              width={layout.answers.width}
+              onHeight={setLocatingHeight}
+            />
+          </>
         ) : null}
       </View>
       {menu && draft ? (

@@ -11,6 +11,8 @@ import {
   changeMealPlace,
   choosePlace,
   isDecided,
+  offeredShops,
+  openMeal,
   type Place,
   type Records,
   samePlace,
@@ -19,7 +21,7 @@ import {
 } from '../../mock/records'
 import { tokenScale } from '../../theme/textSize'
 import { fontOf, useSpace, useTheme } from '../../theme/theme'
-import { placeName } from './placeWords'
+import { mealKind, placeName } from './placeWords'
 
 /** How much of the screen the sheet takes until its field is touched (place.md). */
 const sheetShare = 0.66
@@ -36,10 +38,11 @@ function noticeOf(state: Records, of: 'draft' | 'meal'): string | undefined {
     return meal && meal.dishes.length > 1
       ? `${copy.place.mealBefore}${meal.dishes.length}${copy.place.mealAfter}`
       : undefined
-  if (meal?.now && isDecided(meal.place))
-    return `${copy.place.ladderBefore}${placeName(meal.place)}${copy.place.ladderAfter}`
-  if (meal?.now)
-    return `${copy.place.wholeBefore}${meal.dishes.length + 1}${copy.place.wholeAfter}`
+  const joined = openMeal(state)
+  if (joined && isDecided(joined.place))
+    return `${mealKind(joined)}${copy.place.ladderBefore}${placeName(joined.place)}${copy.place.ladderAfter}`
+  if (joined)
+    return `${copy.place.wholeBefore}${mealKind(joined)}${copy.place.wholeOf}${joined.dishes.length + 1}${copy.place.wholeAfter}`
   if (draft?.place.type !== 'none') return undefined
   if (position === 'denied' || position === 'missing')
     return copy.place.noPosition
@@ -268,7 +271,8 @@ export function PlaceSheet({
   const [text, setText] = useState(typed)
   const [wide, setWide] = useState(typed !== '')
   const [keyboard, setKeyboard] = useState(typed !== '')
-  const { draft, meal, shops, position, area } = state
+  const { draft, meal, position, area } = state
+  const shops = offeredShops(state)
   const current = (of === 'meal' ? meal : draft)?.place ?? {
     type: 'none' as const,
   }

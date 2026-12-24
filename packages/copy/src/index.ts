@@ -49,6 +49,11 @@ export const copy = {
     add: '記録する',
     /** The gold ＋'s hint, read out after its label. */
     addHint: '食べたもの、飲んだものを記録できます。',
+    /**
+     * In place of the words that point to the ＋, while the records of the account come from the
+     * server (installed again, a second iPhone): they are not gone, and there may be some.
+     */
+    restoring: '記録を受け取っています…',
     /** The strip with a meal in it opens the meal's sheet, as read out after its words. */
     openHint: 'この食事の写真を見られます。',
     /** Just after 保存. */
@@ -70,8 +75,13 @@ export const copy = {
     fresh: '新しい食事',
     /** The next shot joins the meal; followed by which dish of it the shot is (2品目). */
     join: 'いまの食事に足す',
+    /** The shot, opened again after the app closed, joins the meal that has ended since. */
+    joinEarlier: '前の食事に足す',
     today: '今日',
     yesterday: '昨日',
+    /** After the numbers of a day before yesterday (11月25日). */
+    month: '月',
+    day: '日',
     /** After a number: how many dishes (2品), and which dish it is (2品目). */
     dishes: '品',
     dishOrder: '品目',
@@ -93,6 +103,10 @@ export const copy = {
     undoFailed: '記録を取り消せませんでした',
     undoFailedNote:
       'iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。',
+    /** 場所を変更 from the sheet could not be written on the iPhone. */
+    placeFailed: '場所を変更できませんでした',
+    placeFailedNote:
+      'iPhone の空き容量が足りません。場所は変更前のままです。空きを作ってから、もう一度お試しください。',
     ok: 'OK',
   },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
@@ -127,6 +141,8 @@ export const copy = {
     download: 'ダウンロード',
     downloaded: 'カメラロールに保存しました',
     downloadDenied: '写真への追加が許可されていません。',
+    /** Allowed, but カメラロール did not take the photo; もう一度試す stands beside it. */
+    downloadFailed: 'ダウンロードできませんでした。',
     save: '保存',
     /** Opened again after the app closed before 保存. */
     resumed: 'まだ保存していない写真です',
@@ -160,11 +176,12 @@ export const copy = {
     addNote: 'この名前で店を追加します',
     /** Until a shop has been named nearby: what the sheet will hold. */
     hint: '店の名前を入れると、次に近くで撮ったときは、ここから選べます。',
-    /** はしご: the meal's place is decided. The place's name goes between the two. */
-    ladderBefore: 'いまの食事は「',
+    /** はしご: the meal's place is decided. いまの食事 or 前の食事 goes first, the place's name between. */
+    ladderBefore: 'は「',
     ladderAfter: '」です。ほかの場所を選ぶと、この品から新しい食事になります。',
-    /** The meal's shop is not decided: the number of its dishes goes between the two. */
-    wholeBefore: '選んだ店が、いまの食事の',
+    /** The meal's shop is not decided (家 can be chosen too): the number of its dishes goes between the two. */
+    wholeBefore: '選んだ場所が、',
+    wholeOf: 'の',
     wholeAfter: '品すべての場所になります。',
     /** The shot was parted from the meal by hand: under its place in the preview. */
     aloneNote: 'この品から新しい食事になります。',
@@ -308,12 +325,18 @@ export const copy = {
     signOutQuestion: 'ログアウトしますか？',
     signOutMessage:
       'ログアウトしても、このアカウントに保存した記録は削除されません。',
-    /** ログアウト with records on this iPhone only; the number of dishes goes before the note. */
+    /**
+     * ログアウト with something not sent yet, be it a record, a dish taken back or a place changed;
+     * the number of dishes goes before the note.
+     */
     unsentQuestion: 'まだ送っていない記録があります',
     unsentMessage:
-      'は、まだこの iPhone にだけあります。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。',
-    /** Added when a photo was taken and not kept. */
+      'の記録や変更を、まだ送っていません。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。',
+    /** Added to unsentMessage when a photo was taken and not kept too. */
     unsavedMessage: 'ほかに、まだ保存していない写真が1枚あります。',
+    /** Added to signOutMessage when only that is left: no record waits to be sent. */
+    unsavedOnlyMessage:
+      'まだ保存していない写真が1枚あります。もう一度このアカウントでログインすると、保存できます。',
     cancel: 'キャンセル',
   },
   /**

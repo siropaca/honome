@@ -705,6 +705,17 @@
         }
       }
     },
+    "meal.day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日"
+          }
+        }
+      }
+    },
     "meal.dishes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -760,6 +771,17 @@
         }
       }
     },
+    "meal.joinEarlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事に足す"
+          }
+        }
+      }
+    },
     "meal.latest" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -767,6 +789,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最後に撮った写真"
+          }
+        }
+      }
+    },
+    "meal.month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月"
           }
         }
       }
@@ -800,6 +833,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真"
+          }
+        }
+      }
+    },
+    "meal.placeFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "場所を変更できませんでした"
+          }
+        }
+      }
+    },
+    "meal.placeFailedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone の空き容量が足りません。場所は変更前のままです。空きを作ってから、もう一度お試しください。"
           }
         }
       }
@@ -1085,7 +1140,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "いまの食事は「"
+            "value" : "は「"
           }
         }
       }
@@ -1206,7 +1261,18 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選んだ店が、いまの食事の"
+            "value" : "選んだ場所が、"
+          }
+        }
+      }
+    },
+    "place.wholeOf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "の"
           }
         }
       }
@@ -1240,6 +1306,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カメラロールに保存しました"
+          }
+        }
+      }
+    },
+    "preview.downloadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードできませんでした。"
           }
         }
       }
@@ -1541,13 +1618,24 @@
         }
       }
     },
+    "settings.unsavedOnlyMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ保存していない写真が1枚あります。もう一度このアカウントでログインすると、保存できます。"
+          }
+        }
+      }
+    },
     "settings.unsentMessage" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "は、まだこの iPhone にだけあります。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。"
+            "value" : "の記録や変更を、まだ送っていません。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。"
           }
         }
       }
@@ -1757,6 +1845,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この食事の写真を見られます。"
+          }
+        }
+      }
+    },
+    "strip.restoring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を受け取っています…"
           }
         }
       }

@@ -80,6 +80,9 @@ export const nightMeal: Meal = {
   ]),
 }
 
+/** The same night weeks ago: its day is told by its date. */
+export const pastMeal: Meal = { ...nightMeal, day: { month: 11, day: 25 } }
+
 /** A long breakfast this morning: ten dishes, still going on. */
 export const breakfastMeal: Meal = {
   now: true,

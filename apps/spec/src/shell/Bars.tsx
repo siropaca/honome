@@ -57,7 +57,7 @@ export interface BarsProps {
 export function Bars({ active, onSelect }: BarsProps) {
   const router = useRouter()
   const screen = useScreen()
-  const { meal, open, said, flight, addWay } = useRecords()
+  const { meal, open, said, flight, addWay, restoring } = useRecords()
   const { signedInAs, created } = useSession()
   const signed = created ? copy.signIn.created : copy.signIn.signedIn
   const told = said && said !== 'kept' ? tellings[said] : undefined
@@ -86,7 +86,13 @@ export function Bars({ active, onSelect }: BarsProps) {
     <>
       {opened ? null : (
         <View pointerEvents="box-none" style={placed(strip)}>
-          <Strip height={strip.height} notice={notice} onAdd={add}>
+          <Strip
+            height={strip.height}
+            width={strip.width}
+            notice={notice}
+            restoring={restoring}
+            onAdd={add}
+          >
             {meal ? (
               <StripMeal
                 meal={meal}

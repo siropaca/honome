@@ -12,18 +12,38 @@ export function placeName(place: Place): string {
 }
 
 /**
+ * Whether where a meal is is still being found: it was kept before the answer came.
+ * @param meal - The meal.
+ * @returns True until it is known, or chosen.
+ */
+export function isLocating(meal: Meal): boolean {
+  return meal.locating === true && meal.place.type === 'none'
+}
+
+/**
+ * A meal's place in words; while it is being found, that it is, not 場所なし.
+ * @param meal - The meal.
+ * @returns The words.
+ */
+export function mealPlaceName(meal: Meal): string {
+  return isLocating(meal) ? copy.place.locating : placeName(meal.place)
+}
+
+/**
  * A day in words.
  * @param day - The day.
- * @returns 今日 or 昨日.
+ * @returns 今日, 昨日, or the date before that (11月25日).
  */
 export function dayWord(day: Meal['day']): string {
+  if (typeof day === 'object')
+    return `${day.month}${copy.meal.month}${day.day}${copy.meal.day}`
   return day === 'today' ? copy.meal.today : copy.meal.yesterday
 }
 
 /**
  * A meal's day in words.
  * @param meal - The meal.
- * @returns 今日 or 昨日.
+ * @returns 今日, 昨日, or its date.
  */
 export function mealDay(meal: Meal): string {
   return dayWord(meal.day)

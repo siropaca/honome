@@ -20,7 +20,7 @@ import {
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
 import { MealBoard, UndoButton } from './MealBoard'
-import { mealLine, placeName } from './placeWords'
+import { mealLine, mealPlaceName } from './placeWords'
 
 /**
  * What the sheet holds: when the meal was, its place with 場所を変更 for いまの食事, and its
@@ -70,7 +70,7 @@ function MealContent({
             accessibilityRole="header"
             style={stacked ? undefined : { flex: 1, minWidth: 0 }}
           >
-            {placeName(meal.place)}
+            {mealPlaceName(meal)}
           </Text>
           {meal.now ? (
             <TextButton
@@ -111,7 +111,7 @@ function MealContent({
  */
 export function MealSheet() {
   const router = useRouter()
-  const { meal, undoFailed, undoing } = useRecords()
+  const { meal, undoFailed, placeFailed, undoing } = useRecords()
   const { textSize } = useTheme()
   const s = useSpace()
   const [chosen, setChosen] = useState<string>()
@@ -154,15 +154,18 @@ export function MealSheet() {
           undo={stacked ? undefined : undo}
         />
       </BottomSheet>
-      {undoFailed ? (
+      {undoFailed || placeFailed ? (
         <OsAlert
-          title={copy.meal.undoFailed}
-          message={copy.meal.undoFailedNote}
+          title={undoFailed ? copy.meal.undoFailed : copy.meal.placeFailed}
+          message={
+            undoFailed ? copy.meal.undoFailedNote : copy.meal.placeFailedNote
+          }
           actions={[
             {
               label: copy.meal.ok,
               preferred: true,
-              onPress: () => updateRecords({ undoFailed: false }),
+              onPress: () =>
+                updateRecords({ undoFailed: false, placeFailed: false }),
             },
           ]}
         />

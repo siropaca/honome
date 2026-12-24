@@ -1,7 +1,7 @@
 import { copy } from '@honome/copy'
 import { quietMotion, screenMargin } from '@honome/design'
 import { type ReactNode, useEffect, useRef } from 'react'
-import { Animated, Easing, Pressable, View } from 'react-native'
+import { Animated, Easing, Pressable, ScrollView, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { PrimaryButton } from '../../components/Buttons'
 import { Glass } from '../../components/Glass'
@@ -174,9 +174,12 @@ export function PhotoNotice({
 export function TroubleNote({
   title,
   note,
+  maxHeight,
 }: {
   readonly title: string
   readonly note: string
+  /** Room under the row of buttons: with large text the words scroll in it. */
+  readonly maxHeight: number
 }) {
   const s = useSpace()
   return (
@@ -186,20 +189,29 @@ export function TroubleNote({
         borderRadius: 22,
         paddingHorizontal: s('space4'),
         paddingVertical: s('space3'),
-        gap: s('space1'),
+        maxHeight,
         // Words to be read over any photo: a deeper glass.
         backgroundColor: 'rgba(22, 19, 15, 0.82)',
       }}
     >
-      <Text variant="subhead" style={{ fontWeight: '600' }}>
-        {title}
-      </Text>
-      <Text variant="footnote">{note}</Text>
+      <ScrollView
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        contentContainerStyle={{ gap: s('space1') }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text variant="subhead" style={{ fontWeight: '600' }}>
+          {title}
+        </Text>
+        <Text variant="footnote">{note}</Text>
+      </ScrollView>
     </Glass>
   )
 }
 
-/** In place of the finder when nothing can be shot: why, and the way on. */
+/**
+ * In place of the finder when nothing can be shot: why, and the way on, which stays in view while
+ * large words scroll.
+ */
 export function FinderMessage({
   layout,
   title,
@@ -227,12 +239,18 @@ export function FinderMessage({
         gap: s('space3'),
       }}
     >
-      <Text variant="title" align="center" accessibilityRole="header">
-        {title}
-      </Text>
-      <Text variant="subhead" align="center" color="inkSecondary">
-        {note}
-      </Text>
+      <ScrollView
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        contentContainerStyle={{ gap: s('space3') }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text variant="title" align="center" accessibilityRole="header">
+          {title}
+        </Text>
+        <Text variant="subhead" align="center" color="inkSecondary">
+          {note}
+        </Text>
+      </ScrollView>
       <View style={{ alignItems: 'center', paddingTop: s('space3') }}>
         <PrimaryButton label={action} onPress={onAction} />
       </View>

@@ -16,10 +16,24 @@ export type Place =
   | { readonly type: 'none' }
 
 /**
- * How far a dish has come: on HONOME's server, or on this iPhone only. How sending goes on is
- * told apart further in stage 5.
+ * How far a dish has come. How sending goes on is told apart further in stage 5.
  */
-export type Sync = 'sent' | 'waiting'
+export type Sync =
+  /** On HONOME's server. */
+  | 'sent'
+  /**
+   * On its way, connected: 未送信 is not shown, or it would blink at every 保存. It counts as not
+   * sent where it could be lost (ログアウト).
+   */
+  | 'sending'
+  /** On this iPhone only, no connection or no answer for a while: 未送信 is shown. */
+  | 'waiting'
+
+/** A day before yesterday, by its date. */
+export interface PastDate {
+  readonly month: number
+  readonly day: number
+}
 
 /**
  * What could not be written on the iPhone for want of room: the shot itself (it is only in the
@@ -46,7 +60,7 @@ export interface Dish {
 export interface Meal {
   /** Whether the next shot goes into it (いまの食事), or starts another (前の食事). */
   readonly now: boolean
-  readonly day: 'today' | 'yesterday'
+  readonly day: 'today' | 'yesterday' | PastDate
   readonly place: Place
   /** Where it is is still being found: the shot was kept before the answer came. */
   readonly locating?: boolean
@@ -78,6 +92,8 @@ export interface Draft {
   readonly alone: boolean
   /** Opened again after the app closed. */
   readonly resumed: boolean
+  /** The meal it was taken during is over by now (前の食事): it still goes into that one. */
+  readonly earlier: boolean
   /** Its photo is in カメラロール already, by ダウンロード. */
   readonly inRoll: boolean
 }
@@ -86,7 +102,7 @@ export interface Draft {
 export type Carried = Pick<Draft, 'place' | 'alone'>
 
 /** What is said over the photo of the preview, of that photo only. */
-export type PhotoSaid = 'downloaded' | 'downloadDenied'
+export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 
 /** What the strip says for a beat. */
 export type Said =
@@ -131,6 +147,8 @@ export interface Records {
   readonly meal: Meal | null
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
+  /** The account's records are coming from the server, none here yet. */
+  readonly restoring: boolean
   readonly said: Said | null
   /** A dish was taken back just now: the next one cannot be yet. */
   readonly undoing: boolean
@@ -149,18 +167,24 @@ export interface Records {
   readonly position: Position
   /** The name of the area the camera is in. */
   readonly area: string
-  /** Shops named before near here. */
+  /** Shops named before near here, the nearest first. */
   readonly shops: readonly string[]
+  /** Every shop named before, the last recorded first: offered where the position is not known. */
+  readonly recentShops: readonly string[]
   readonly storageFull: boolean
   /** What could not be written of the draft. */
   readonly trouble: Trouble | null
   readonly online: boolean
+  /** The server answers while connected; when it does not, 未送信 comes after a while. */
+  readonly answering: boolean
   /** The time of the mock's phone, on its status bar and on a shot. */
   readonly clock: string
   /** カメラロール does not take the photo, though it is allowed. */
   readonly rollBroken: boolean
   /** Taking a dish back could not be written on the iPhone. */
   readonly undoFailed: boolean
+  /** Changing the meal's place could not be written on the iPhone. */
+  readonly placeFailed: boolean
   readonly flight: Flight | null
   /** How many photos were taken: which sample the camera sees next. */
   readonly taken: number
@@ -170,6 +194,7 @@ export interface Records {
 export const freshRecords: Records = {
   meal: null,
   past: [],
+  restoring: false,
   said: null,
   undoing: false,
   open: null,
@@ -184,12 +209,15 @@ export const freshRecords: Records = {
   position: 'known',
   area: '道玄坂',
   shops: [],
+  recentShops: [],
   storageFull: false,
   trouble: null,
   online: true,
+  answering: true,
   clock: '9:41',
   rollBroken: false,
   undoFailed: false,
+  placeFailed: false,
   flight: null,
   taken: 0,
 }
@@ -200,6 +228,7 @@ let saidTimer: ReturnType<typeof setTimeout> | undefined
 let positionTimer: ReturnType<typeof setTimeout> | undefined
 let photoSaidTimer: ReturnType<typeof setTimeout> | undefined
 let undoTimer: ReturnType<typeof setTimeout> | undefined
+const sendTimers = new Set<ReturnType<typeof setTimeout>>()
 
 /** How long the strip says what just happened, when reached through the flow. */
 const saidMs = 4000
@@ -209,6 +238,15 @@ const photoSaidMs = 3000
 
 /** After a dish is taken back, until the next can be: the large photo has changed by then. */
 const undoSettleMs = 1400
+
+/**
+ * How long a dish may take to be sent before 未送信 is shown, the server not answering. A guess
+ * for the mock: the length is decided with how sending goes on.
+ */
+const sendPatienceMs = 8000
+
+/** How long sending takes in the mock. */
+const sendMs = 900
 
 /** How long finding the area takes in the mock. */
 const locateMs = 1400
@@ -231,6 +269,8 @@ export function setScene(patch: Partial<Records>): void {
   clearTimeout(positionTimer)
   clearTimeout(photoSaidTimer)
   clearTimeout(undoTimer)
+  for (const timer of sendTimers) clearTimeout(timer)
+  sendTimers.clear()
   updateRecords({ ...freshRecords, ...patch })
 }
 
@@ -284,14 +324,25 @@ export function samePlace(a: Place, b: Place): boolean {
 }
 
 /**
+ * The meal a shot can go into at all: いまの食事, or 前の食事 for a photo taken during it and
+ * opened again later.
+ * @param state - The state.
+ * @returns The meal, or null.
+ */
+export function openMeal(state: Records): Meal | null {
+  const { meal, draft } = state
+  return meal && (meal.now || draft?.earlier) ? meal : null
+}
+
+/**
  * The meal the shot goes into, the one in the preview or the next one, given the place chosen for
  * it.
  * @param state - The state.
  * @returns The meal, or null when the shot starts a new one.
  */
 export function joinedMeal(state: Records): Meal | null {
-  const { meal } = state
-  if (!meal?.now) return null
+  const meal = openMeal(state)
+  if (!meal) return null
   const shot = state.draft ?? state.carried
   if (!shot) return meal
   if (shot.alone) return null
@@ -306,14 +357,15 @@ export function joinedMeal(state: Records): Meal | null {
  * @returns True when it does.
  */
 export function changesWhole(state: Records): boolean {
-  const { meal, draft } = state
+  const { draft } = state
+  const meal = openMeal(state)
   return Boolean(
-    meal?.now && draft && isDecided(draft.place) && !isDecided(meal.place),
+    meal && draft && isDecided(draft.place) && !isDecided(meal.place),
   )
 }
 
 /**
- * How many dishes of a meal are on this iPhone only.
+ * How many dishes of a meal are marked 未送信: on this iPhone only, and not just on their way.
  * @param meal - The meal.
  * @returns The number.
  */
@@ -322,13 +374,15 @@ export function countUnsent(meal: Meal | null): number {
 }
 
 /**
- * How many dishes of the account are on this iPhone only, whichever meal they are in.
+ * How many dishes of the account the server has not taken yet, whichever meal they are in, those
+ * on their way too: ログアウト counts them all.
  * @param state - The state.
  * @returns The number.
  */
 export function countAllUnsent(state: Records): number {
   return [state.meal, ...state.past].reduce(
-    (sum, meal) => sum + countUnsent(meal),
+    (sum, meal) =>
+      sum + (meal?.dishes.filter((d) => d.sync !== 'sent').length ?? 0),
     0,
   )
 }
@@ -415,6 +469,7 @@ export function shoot(): void {
       chosen: carried !== null,
       alone: carried?.alone ?? false,
       resumed: false,
+      earlier: false,
       inRoll: false,
     },
     carried: null,
@@ -480,8 +535,18 @@ export function download(): void {
     sayOnPhoto('downloadDenied')
     return
   }
+  if (records.rollBroken) {
+    sayOnPhoto('downloadFailed')
+    return
+  }
   updateRecords({ draft: { ...draft, inRoll: true } })
   sayOnPhoto('downloaded')
+}
+
+/** Tries the ダウンロード again that カメラロール did not take, in the mock with it mended meanwhile. */
+export function downloadAgain(): void {
+  updateRecords({ rollBroken: false })
+  download()
 }
 
 /**
@@ -517,6 +582,32 @@ function withShop(shops: readonly string[], place: Place): readonly string[] {
   return place.type === 'shop' && !shops.includes(place.name)
     ? [place.name, ...shops]
     : shops
+}
+
+/**
+ * The shops named before, with the one just recorded first.
+ * @param recent - The shops, the last recorded first.
+ * @param place - A place.
+ * @returns The shops.
+ */
+function withRecent(
+  recent: readonly string[],
+  place: Place,
+): readonly string[] {
+  return place.type === 'shop'
+    ? [place.name, ...recent.filter((name) => name !== place.name)]
+    : recent
+}
+
+/**
+ * The shops 場所を変更 offers under 「以前記録した店」: the nearest first, or, where the position is
+ * not known, the last recorded first.
+ * @param state - The state.
+ * @returns Their names.
+ */
+export function offeredShops(state: Records): readonly string[] {
+  const unknown = state.position === 'denied' || state.position === 'missing'
+  return unknown ? state.recentShops : state.shops
 }
 
 /**
@@ -557,7 +648,31 @@ export function changeMealPlace(place: Place): void {
       })),
     },
     shops: withShop(shops, place),
+    recentShops: withRecent(records.recentShops, place),
   })
+}
+
+/**
+ * Sends a dish. While connected nothing is said of it unless it takes long.
+ * @param id - The dish.
+ */
+function send(id: string): void {
+  const { answering } = records
+  const settle = (meal: Meal): Meal => ({
+    ...meal,
+    dishes: meal.dishes.map((dish) =>
+      dish.id === id ? { ...dish, sync: answering ? 'sent' : 'waiting' } : dish,
+    ),
+  })
+  const timer = setTimeout(
+    () => {
+      sendTimers.delete(timer)
+      const { meal, past } = records
+      updateRecords({ meal: meal && settle(meal), past: past.map(settle) })
+    },
+    answering ? sendMs : sendPatienceMs,
+  )
+  sendTimers.add(timer)
 }
 
 /**
@@ -589,14 +704,15 @@ export function keep(flight: Flight | null): void {
     id: `taken-${records.taken}`,
     photo: draft.photo,
     time: draft.time,
-    sync: online ? 'sent' : 'waiting',
+    sync: online ? 'sending' : 'waiting',
     inRoll: draft.inRoll,
     placeBefore:
       joined && !samePlace(joined.place, draft.place)
         ? joined.place
         : undefined,
     newShop:
-      draft.place.type === 'shop' && !shops.includes(draft.place.name)
+      draft.place.type === 'shop' &&
+      ![...shops, ...records.recentShops].includes(draft.place.name)
         ? draft.place.name
         : undefined,
   }
@@ -609,11 +725,12 @@ export function keep(flight: Flight | null): void {
     flight,
     said: 'kept',
     shops: withShop(shops, draft.place),
+    recentShops: withRecent(records.recentShops, draft.place),
     past: joined || !meal ? past : [meal, ...past],
     meal: joined
       ? { ...joined, place: draft.place, dishes: [dish, ...joined.dishes] }
       : {
-          now: true,
+          now: !draft.earlier,
           day: draft.day,
           place: draft.place,
           locating:
@@ -623,6 +740,7 @@ export function keep(flight: Flight | null): void {
           dishes: [dish],
         },
   })
+  if (online) send(dish.id)
   if (!flight) land()
 }
 
@@ -666,7 +784,11 @@ export function undoLatest(): void {
   const dish = meal?.dishes[0]
   if (!meal || !dish || undoing) return
   const dishes = meal.dishes.slice(1)
-  updateRecords({ shops: shops.filter((shop) => shop !== dish.newShop) })
+  const kept = (shop: string) => shop !== dish.newShop
+  updateRecords({
+    shops: shops.filter(kept),
+    recentShops: records.recentShops.filter(kept),
+  })
   if (dishes.length === 0) {
     updateRecords({ meal: past[0] ?? null, past: past.slice(1), open: null })
     say(dish.inRoll ? 'undoneInRoll' : 'undone')

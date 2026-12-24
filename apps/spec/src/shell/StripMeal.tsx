@@ -17,8 +17,8 @@ import { type Box, countUnsent, type Meal } from '../mock/records'
 import {
   mealDay,
   mealKind,
+  mealPlaceName,
   mealTime,
-  placeName,
 } from '../screens/record/placeWords'
 import { tokenScale } from '../theme/textSize'
 import { useTheme } from '../theme/theme'
@@ -68,6 +68,7 @@ function printsWidth(count: number): number {
  * @param meal - The meal.
  * @param room - Width for the prints and the words.
  * @param words - Width of the widest line.
+ * @param over - Width of the line over the place: 未送信 at its end is never cut for a print.
  * @param largest - The largest text size.
  * @returns The number.
  */
@@ -75,11 +76,13 @@ function fittingPrints(
   meal: Meal,
   room: number,
   words: number,
+  over: number,
   largest: boolean,
 ): number {
   if (largest) return 0
   const most = Math.min(2, meal.dishes.length)
-  return printsWidth(most) + words <= room ? most : 1
+  if (printsWidth(most) + words <= room) return most
+  return printsWidth(1) + over <= room ? 1 : 0
 }
 
 /** The newest prints of the meal. A print just landed shifts the one before it aside. */
@@ -164,7 +167,7 @@ export function StripMeal({
 }) {
   const { textSize } = useTheme()
   const unsent = countUnsent(meal)
-  const place = placeName(meal.place)
+  const place = mealPlaceName(meal)
   const when =
     meal.day === 'today' ? mealTime(meal) : `${mealDay(meal)} ${mealTime(meal)}`
   const sending = unsent > 0 ? [copy.meal.unsent] : []
@@ -192,7 +195,13 @@ export function StripMeal({
   const stampRoom = kept ? stampSize.stampStrip + stampGap : 0
   const room =
     width - capsuleInset.regular - addInset / 2 - wordsGap - 36 - stampRoom
-  const count = fittingPrints(meal, room, words, textSize === 'ax5')
+  const count = fittingPrints(
+    meal,
+    room,
+    words,
+    kept ? 0 : emWidth(over) * textStyles.caption.size * small,
+    textSize === 'ax5',
+  )
   return (
     <Pressable
       onPress={onPress}

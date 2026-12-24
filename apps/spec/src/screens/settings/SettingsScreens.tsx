@@ -106,7 +106,13 @@ function useSignOut(initiallyAsking: boolean): {
     unsent > 0
       ? `${unsent}${copy.meal.dishes}${copy.settings.unsentMessage}`
       : copy.settings.signOutMessage,
-    ...(draft ? [copy.settings.unsavedMessage] : []),
+    ...(draft
+      ? [
+          unsent > 0
+            ? copy.settings.unsavedMessage
+            : copy.settings.unsavedOnlyMessage,
+        ]
+      : []),
   ].join('')
   const alert = asking ? (
     <OsAlert

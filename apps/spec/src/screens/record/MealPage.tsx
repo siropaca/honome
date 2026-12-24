@@ -7,7 +7,7 @@ import { type Box, joinedMeal, useRecords } from '../../mock/records'
 import { useSpace } from '../../theme/theme'
 import { type CaptureLayout, saveHalf, shutterSize } from './captureLayout'
 import { cellAt, cellSize, PastingBoard } from './MealBoard'
-import { mealLine, placeName } from './placeWords'
+import { isLocating, mealLine, placeName } from './placeWords'
 
 /**
  * The page facing the finder on the iPhone Duo opened (layouts.md): the meal the shots go into,
@@ -64,6 +64,10 @@ export function MealPage({
     (state.position === 'known'
       ? ({ type: 'area', name: state.area } as const)
       : ({ type: 'none' } as const))
+  // The place's line under the photo says the same.
+  const finding =
+    place.type === 'none' &&
+    (meal ? isLocating(meal) : state.position === 'locating')
   return (
     <View
       pointerEvents="box-none"
@@ -90,7 +94,7 @@ export function MealPage({
           accessibilityRole="header"
           numberOfLines={2}
         >
-          {placeName(place)}
+          {finding ? copy.place.locating : placeName(place)}
         </Text>
       </View>
       <ScrollView
