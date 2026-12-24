@@ -30,8 +30,8 @@ function placed(frame: BarFrame) {
 
 /** What the strip says in place of the meal, for a beat. */
 const tellings: Readonly<Record<Exclude<Said, 'kept'>, string>> = {
-  undone: copy.strip.undone,
-  undoneInRoll: `${copy.strip.undone}${copy.strip.undoneInRoll}`,
+  removed: copy.strip.removed,
+  removedInRoll: `${copy.strip.removed}${copy.strip.removedInRoll}`,
   rollFailed: copy.strip.rollFailed,
 }
 

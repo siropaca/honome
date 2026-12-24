@@ -193,7 +193,7 @@ export function StripMeal({
   const where =
     meal.dishes.length === 1
       ? [place]
-      : meal.dishes[0]?.placeBefore
+      : meal.dishes[0]?.movedMeal
         ? [place, `${meal.dishes.length}${copy.meal.dishes}`]
         : []
   const afterKeep = [...where, ...sending]

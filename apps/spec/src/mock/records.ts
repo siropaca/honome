@@ -50,8 +50,8 @@ export interface Dish {
   readonly sync: Sync
   /** Whether its photo was really written into カメラロール. */
   readonly inRoll: boolean
-  /** Where the meal was before this dish was kept, when keeping it changed that. */
-  readonly placeBefore?: Place
+  /** Keeping it changed the place of the whole meal. */
+  readonly movedMeal?: boolean
   /** Keeping it named this shop for the first time. */
   readonly newShop?: string
 }
@@ -107,9 +107,9 @@ export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 /** What the strip says for a beat. */
 export type Said =
   | 'kept'
-  | 'undone'
-  /** Taken back, its photo still in カメラロール. */
-  | 'undoneInRoll'
+  | 'removed'
+  /** Taken away, its photo still in カメラロール. */
+  | 'removedInRoll'
   /** The dish is kept; its photo could not be written into カメラロール. */
   | 'rollFailed'
 
@@ -147,8 +147,12 @@ export interface Records {
   /** The account's records are coming from the server, none here yet. */
   readonly restoring: boolean
   readonly said: Said | null
-  /** A dish was taken back just now: the next one cannot be yet. */
-  readonly undoing: boolean
+  /** The dish whose photo is open large over the meal's sheet. */
+  readonly dishShown: string | null
+  /** The dish whose 「…」 is open on the meal's sheet. */
+  readonly dishMenu: string | null
+  /** The dish the sheet asks about: この品を消しますか？ */
+  readonly removing: string | null
   readonly open: OpenLayer
   readonly permissions: Readonly<Record<PermissionKey, Permission>>
   /** iOS's question on screen. */
@@ -176,7 +180,7 @@ export interface Records {
   /** カメラロール does not take the photo, though it is allowed. */
   readonly rollBroken: boolean
   /** Taking a dish back could not be written on the iPhone. */
-  readonly undoFailed: boolean
+  readonly removeFailed: boolean
   /** Changing the meal's place could not be written on the iPhone. */
   readonly placeFailed: boolean
   readonly flight: Flight | null
@@ -190,7 +194,9 @@ export const freshRecords: Records = {
   past: [],
   restoring: false,
   said: null,
-  undoing: false,
+  dishShown: null,
+  dishMenu: null,
+  removing: null,
   open: null,
   permissions: { camera: 'ask', location: 'ask', photos: 'ask' },
   asking: null,
@@ -208,7 +214,7 @@ export const freshRecords: Records = {
   answering: true,
   clock: '9:41',
   rollBroken: false,
-  undoFailed: false,
+  removeFailed: false,
   placeFailed: false,
   flight: null,
   taken: 0,
@@ -219,7 +225,6 @@ const listeners = new Set<() => void>()
 let saidTimer: ReturnType<typeof setTimeout> | undefined
 let positionTimer: ReturnType<typeof setTimeout> | undefined
 let photoSaidTimer: ReturnType<typeof setTimeout> | undefined
-let undoTimer: ReturnType<typeof setTimeout> | undefined
 const sendTimers = new Set<ReturnType<typeof setTimeout>>()
 
 /** How long the strip says what just happened, when reached through the flow. */
@@ -227,9 +232,6 @@ const saidMs = 4000
 
 /** How long 「カメラロールに保存しました」 stays over the photo. */
 const photoSaidMs = 3000
-
-/** After a dish is taken back, until the next can be: the large photo has changed by then. */
-const undoSettleMs = 1400
 
 /**
  * How long a dish may take to be sent before 未送信 is shown, the server not answering. A guess
@@ -260,7 +262,6 @@ export function setScene(patch: Partial<Records>): void {
   clearTimeout(saidTimer)
   clearTimeout(positionTimer)
   clearTimeout(photoSaidTimer)
-  clearTimeout(undoTimer)
   for (const timer of sendTimers) clearTimeout(timer)
   sendTimers.clear()
   updateRecords({ ...freshRecords, ...patch })
@@ -392,8 +393,7 @@ export function photoInSight(state: Records): SamplePhoto {
 }
 
 /**
- * Gives a meal kept before its area was found the area: its own place, and the place it goes back
- * to if the dish that named its shop is taken back. A place chosen by hand stays.
+ * Gives a meal kept before its area was found the area. A place chosen by hand stays.
  * @param meal - The meal.
  * @param area - The area found.
  * @returns The meal.
@@ -404,9 +404,6 @@ function placeFound(meal: Meal, area: Place): Meal {
     ...meal,
     locating: false,
     place: meal.place.type === 'none' ? area : meal.place,
-    dishes: meal.dishes.map((dish) =>
-      dish.placeBefore?.type === 'none' ? { ...dish, placeBefore: area } : dish,
-    ),
   }
 }
 
@@ -622,8 +619,7 @@ export function setAlone(alone: boolean): void {
 }
 
 /**
- * 場所を変更 on the sheet of いまの食事: the place of the whole meal, already kept. Taking a dish
- * back after it leaves the place chosen here.
+ * 場所を変更 on the sheet of いまの食事: the place of the whole meal, already kept.
  * @param place - The place.
  */
 export function changeMealPlace(place: Place): void {
@@ -634,10 +630,6 @@ export function changeMealPlace(place: Place): void {
       ...meal,
       place,
       locating: false,
-      dishes: meal.dishes.map((dish) => ({
-        ...dish,
-        placeBefore: undefined,
-      })),
     },
     shops: withShop(shops, place),
     recentShops: withRecent(records.recentShops, place),
@@ -698,10 +690,7 @@ export function keep(flight: Flight | null): void {
     time: draft.time,
     sync: online ? 'sending' : 'waiting',
     inRoll: draft.inRoll,
-    placeBefore:
-      joined && !samePlace(joined.place, draft.place)
-        ? joined.place
-        : undefined,
+    movedMeal: joined !== null && !samePlace(joined.place, draft.place),
     newShop:
       draft.place.type === 'shop' &&
       ![...shops, ...records.recentShops].includes(draft.place.name)
@@ -767,29 +756,32 @@ function settleKept(): void {
 }
 
 /**
- * この記録を取り消す: takes back all that the last 保存 did: the dish, the place it gave the whole
- * meal, and the shop it named. For a beat the next one cannot be taken back. An emptied meal gives
- * way to the one before.
+ * この品を消す: takes one dish away, whichever it is. The place of the meal stays: it is of the
+ * dishes that are left too. An emptied meal gives way to the one before, and a shop named only
+ * for it is not offered again.
+ * @param id - The dish.
  */
-export function undoLatest(): void {
-  const { meal, past, shops, undoing } = records
-  const dish = meal?.dishes[0]
-  if (!meal || !dish || undoing) return
-  const dishes = meal.dishes.slice(1)
-  const kept = (shop: string) => shop !== dish.newShop
-  updateRecords({
-    shops: shops.filter(kept),
-    recentShops: records.recentShops.filter(kept),
-  })
-  if (dishes.length === 0) {
-    updateRecords({ meal: past[0] ?? null, past: past.slice(1), open: null })
-    say(dish.inRoll ? 'undoneInRoll' : 'undone')
+export function removeDish(id: string): void {
+  const { meal, past, shops, recentShops } = records
+  const dish = meal?.dishes.find((d) => d.id === id)
+  if (!meal || !dish) return
+  const [first, ...others] = meal.dishes.filter((d) => d.id !== id)
+  if (first) {
+    const newShop = first.newShop ?? dish.newShop
+    updateRecords({
+      removing: null,
+      meal: { ...meal, dishes: [{ ...first, newShop }, ...others] },
+    })
     return
   }
+  const kept = (shop: string) => shop !== dish.newShop
   updateRecords({
-    meal: { ...meal, place: dish.placeBefore ?? meal.place, dishes },
-    undoing: true,
+    removing: null,
+    open: null,
+    meal: past[0] ?? null,
+    past: past.slice(1),
+    shops: shops.filter(kept),
+    recentShops: recentShops.filter(kept),
   })
-  clearTimeout(undoTimer)
-  undoTimer = setTimeout(() => updateRecords({ undoing: false }), undoSettleMs)
+  say(dish.inRoll ? 'removedInRoll' : 'removed')
 }

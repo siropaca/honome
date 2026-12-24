@@ -1,13 +1,5 @@
 import { line, quietMotion, screenMargin } from '@honome/design'
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import {
   Animated,
   Easing,
@@ -38,24 +30,12 @@ const grabberRow = 28
 const pullDistance = 90
 const pullSpeed = 0.5
 
-/** Height a sheet's content has before it scrolls, the sheet at its tallest. */
-const SheetRoom = createContext(0)
-
-/**
- * The height the content of the sheet around has before it scrolls, over the sheet's own
- * buttons.
- * @returns Points.
- */
-export function useSheetRoom(): number {
-  return useContext(SheetRoom)
-}
-
 /**
  * Pulling a sheet down by its top to close it.
  * @param onClose - Closes it.
  * @returns How far it is pulled, and the handlers of its top.
  */
-function usePull(onClose: () => void) {
+export function usePull(onClose: () => void) {
   const y = useRef(new Animated.Value(0)).current
   const close = useRef(onClose)
   close.current = onClose
@@ -127,11 +107,8 @@ export function BottomSheet({
   const fixed =
     height === undefined ? undefined : Math.min(tallest, screen.height * height)
   const bottom = Math.max(screen.bottom, 12)
-  const [footerHeight, setFooterHeight] = useState(0)
   const head = page ? screen.top + s('space4') : grabberRow
   const under = footer ? s('space4') : bottom + s('space4')
-  const room =
-    (page ? screen.height : (fixed ?? tallest)) - head - under - footerHeight
   return (
     <View
       style={{
@@ -232,12 +209,11 @@ export function BottomSheet({
           showsVerticalScrollIndicator={false}
         >
           <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
-            <SheetRoom.Provider value={room}>{children}</SheetRoom.Provider>
+            {children}
           </View>
         </ScrollView>
         {footer ? (
           <View
-            onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
             style={{
               paddingHorizontal: screenMargin,
               paddingTop: s('space2'),

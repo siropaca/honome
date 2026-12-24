@@ -27,7 +27,7 @@
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 保存すると、帯が「保存しました」に替わり、撮った写真が帯に並ぶ。帯を押すと、その食事で撮った品が並ぶ。間違えたら、そこで最後の 1 品をすぐ取り消せる (カメラロールの写真は消えない)"
+        "text": "iPhone で: 保存すると、帯が「保存しました」に替わり、撮った写真が帯に並ぶ。帯を押すと、その食事で撮った品が並ぶ。間違えたら、写真の下の「…」から、その品を消せる (カメラロールの写真は消えない)"
       },
       {
         "kinds": ["spec", "design"],
@@ -225,9 +225,9 @@
             "caption": "朝5時を過ぎたあと"
           },
           {
-            "id": "strip-undone",
-            "path": "/strip/undone",
-            "caption": "記録を取り消したとき"
+            "id": "strip-removed",
+            "path": "/strip/removed",
+            "caption": "食事の最後の1品を消したとき"
           },
           {
             "id": "strip-unsent",
@@ -434,6 +434,21 @@
             "caption": "「場所を変更」を押したとき"
           },
           {
+            "id": "meal-photo",
+            "path": "/meal/photo",
+            "caption": "写真を押したとき"
+          },
+          {
+            "id": "meal-dish-menu",
+            "path": "/meal/dish-menu",
+            "caption": "写真の下の「…」を押したとき"
+          },
+          {
+            "id": "meal-remove",
+            "path": "/meal/remove",
+            "caption": "「この品を消す」を押したとき"
+          },
+          {
             "id": "meal-earlier",
             "path": "/meal/earlier",
             "caption": "前の食事 (10品)"
@@ -483,9 +498,9 @@
             "tags": ["エラー"]
           },
           {
-            "id": "meal-undo-failed",
-            "path": "/meal/undo-failed",
-            "caption": "取り消しを iPhone に書けない",
+            "id": "meal-remove-failed",
+            "path": "/meal/remove-failed",
+            "caption": "消したことを iPhone に書けない",
             "tags": ["エラー"]
           },
           {
@@ -711,6 +726,13 @@
             "id": "meal-ten-duo-book",
             "path": "/meal/ten?device=duo-book",
             "caption": "開いた Duo (横) のシート",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "meal-photo-duo-book",
+            "path": "/meal/photo?device=duo-book",
+            "caption": "開いた Duo の横: 写真を押したとき",
             "tags": ["Duo"],
             "device": "duo-book"
           }

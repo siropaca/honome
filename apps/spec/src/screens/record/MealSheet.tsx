@@ -1,9 +1,8 @@
 import { copy } from '@honome/copy'
-import { controlMaxWidth, pressGap, screenMargin, space } from '@honome/design'
+import { controlMaxWidth, screenMargin } from '@honome/design'
 import { useRouter } from 'expo-router'
-import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
-import { BottomSheet, useSheetRoom } from '../../components/BottomSheet'
+import { BottomSheet } from '../../components/BottomSheet'
 import { PrimaryButton } from '../../components/Buttons'
 import { OsAlert } from '../../components/OsAlert'
 import { Text } from '../../components/Text'
@@ -14,12 +13,12 @@ import {
   countUnsent,
   type Meal,
   openCamera,
-  undoLatest,
+  removeDish,
   updateRecords,
   useRecords,
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
-import { MealBoard, UndoButton } from './MealBoard'
+import { MealBoard } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
@@ -29,31 +28,20 @@ import { mealLine, mealPlaceName } from './placeWords'
 function MealContent({
   meal,
   stacked,
-  chosen,
-  onChoose,
-  undo,
 }: {
   readonly meal: Meal
   /** Large text: what stands side by side goes one under the other. */
   readonly stacked: boolean
-  readonly chosen?: string
-  readonly onChoose: (id: string) => void
-  readonly undo?: ReactNode
 }) {
   const screen = useScreen()
   const s = useSpace()
-  const room = useSheetRoom()
-  const [head, setHead] = useState(0)
   const book = bookPages(screen)
   const page = book?.right.width ?? contentWidth(screen)
   const width = Math.min(page - screenMargin * 2, controlMaxWidth)
   const unsent = countUnsent(meal)
   return (
     <>
-      <View
-        onLayout={(e) => setHead(e.nativeEvent.layout.height)}
-        style={{ paddingBottom: s('space4') }}
-      >
+      <View style={{ paddingBottom: s('space4') }}>
         <Text variant="caption" color="inkSecondary">
           {mealLine(meal)}
         </Text>
@@ -89,41 +77,67 @@ function MealContent({
           </Text>
         ) : null}
       </View>
-      <MealBoard
-        meal={meal}
-        width={width}
-        room={room - head}
-        whole={book !== undefined || screen.fold !== undefined}
-        chosen={chosen}
-        onChoose={onChoose}
-        undo={undo}
-      />
+      <MealBoard meal={meal} width={width} />
     </>
   )
 }
 
 /**
- * The sheet いまの食事の帯 opens: the meal's place as its title, its photos as a page of an album,
- * この記録を取り消す by the newest one, and 品を足す at the foot. A meal that is over (前の食事) is
- * only looked at in this stage: dishes are added to it from stage 7, taken away from stage 5.
- * With large text この記録を取り消す joins 品を足す at the foot: beside the photo it would be out of
- * view until scrolled to. At the two largest sizes it goes back under the photo, for the photo to
- * be seen at all.
+ * What the sheet asks or tells over itself: whether a dish is to be taken away, or that the
+ * iPhone could not write a change.
+ */
+function MealAlert({ meal }: { readonly meal: Meal }) {
+  const { removing, removeFailed, placeFailed } = useRecords()
+  const dish = meal.dishes.find((d) => d.id === removing)
+  if (dish)
+    return (
+      <OsAlert
+        title={copy.meal.removeAsk}
+        message={
+          dish.inRoll ? copy.meal.removeNoteInRoll : copy.meal.removeNote
+        }
+        actions={[
+          {
+            label: copy.meal.removeNo,
+            onPress: () => updateRecords({ removing: null }),
+          },
+          {
+            label: copy.meal.removeYes,
+            destructive: true,
+            onPress: () => removeDish(dish.id),
+          },
+        ]}
+      />
+    )
+  if (!removeFailed && !placeFailed) return null
+  return (
+    <OsAlert
+      title={removeFailed ? copy.meal.removeFailed : copy.meal.placeFailed}
+      message={
+        removeFailed ? copy.meal.removeFailedNote : copy.meal.placeFailedNote
+      }
+      actions={[
+        {
+          label: copy.meal.ok,
+          preferred: true,
+          onPress: () =>
+            updateRecords({ removeFailed: false, placeFailed: false }),
+        },
+      ]}
+    />
+  )
+}
+
+/**
+ * The sheet いまの食事の帯 opens: the meal's place as its title, its photos in a grid, each with
+ * its own 「…」, and 品を足す at the foot. A meal that is over (前の食事) is only looked at in this
+ * stage: dishes are added to it from stage 7, taken away from stage 5.
  */
 export function MealSheet() {
   const router = useRouter()
-  const { meal, undoFailed, placeFailed, undoing } = useRecords()
+  const { meal } = useRecords()
   const { textSize } = useTheme()
-  const [chosen, setChosen] = useState<string>()
   if (!meal) return null
-  const stacked = textSize.startsWith('ax')
-  // At the largest sizes two buttons at the foot leave the photo no room: it scrolls instead.
-  const pinned = stacked && textSize !== 'ax4' && textSize !== 'ax5'
-  const others = meal.dishes.slice(1)
-  const newestShown = !others.some((dish) => dish.id === chosen)
-  const undo = meal.now ? (
-    <UndoButton undoing={undoing} onUndo={undoLatest} />
-  ) : undefined
   return (
     <>
       <BottomSheet
@@ -132,46 +146,20 @@ export function MealSheet() {
         onClose={() => updateRecords({ open: null })}
         footer={
           meal.now ? (
-            <View style={{ gap: space[pressGap] }}>
-              {pinned && newestShown ? (
-                <View style={{ alignItems: 'flex-end' }}>{undo}</View>
-              ) : null}
-              <PrimaryButton
-                label={copy.meal.add}
-                icon="camera"
-                onPress={() => {
-                  openCamera()
-                  router.push('/camera')
-                }}
-              />
-            </View>
+            <PrimaryButton
+              label={copy.meal.add}
+              icon="camera"
+              onPress={() => {
+                openCamera()
+                router.push('/camera')
+              }}
+            />
           ) : undefined
         }
       >
-        <MealContent
-          meal={meal}
-          stacked={stacked}
-          chosen={chosen}
-          onChoose={setChosen}
-          undo={pinned ? undefined : undo}
-        />
+        <MealContent meal={meal} stacked={textSize.startsWith('ax')} />
       </BottomSheet>
-      {undoFailed || placeFailed ? (
-        <OsAlert
-          title={undoFailed ? copy.meal.undoFailed : copy.meal.placeFailed}
-          message={
-            undoFailed ? copy.meal.undoFailedNote : copy.meal.placeFailedNote
-          }
-          actions={[
-            {
-              label: copy.meal.ok,
-              preferred: true,
-              onPress: () =>
-                updateRecords({ undoFailed: false, placeFailed: false }),
-            },
-          ]}
-        />
-      ) : null}
+      <MealAlert meal={meal} />
     </>
   )
 }

@@ -804,6 +804,17 @@
         }
       }
     },
+    "meal.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニュー"
+          }
+        }
+      }
+    },
     "meal.now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -859,6 +870,94 @@
         }
       }
     },
+    "meal.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この品を消す"
+          }
+        }
+      }
+    },
+    "meal.removeAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この品を消しますか？"
+          }
+        }
+      }
+    },
+    "meal.removeFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を消せませんでした"
+          }
+        }
+      }
+    },
+    "meal.removeFailedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "meal.removeNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "meal.removeNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真も消え、元には戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removeNoteInRoll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元には戻せません。カメラロールに保存した写真は、そのまま残ります。"
+          }
+        }
+      }
+    },
+    "meal.removeYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消す"
+          }
+        }
+      }
+    },
     "meal.showHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -888,50 +987,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今日"
-          }
-        }
-      }
-    },
-    "meal.undo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この記録を取り消す"
-          }
-        }
-      }
-    },
-    "meal.undoFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "記録を取り消せませんでした"
-          }
-        }
-      }
-    },
-    "meal.undoFailedNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。"
-          }
-        }
-      }
-    },
-    "meal.undone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取り消しました"
           }
         }
       }
@@ -1871,6 +1926,28 @@
         }
       }
     },
+    "strip.removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を消しました。"
+          }
+        }
+      }
+    },
+    "strip.removedInRoll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真はカメラロールにあります。"
+          }
+        }
+      }
+    },
     "strip.restoring" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1889,28 +1966,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記録は保存しました。写真はカメラロールに保存できませんでした。"
-          }
-        }
-      }
-    },
-    "strip.undone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "記録を取り消しました。"
-          }
-        }
-      }
-    },
-    "strip.undoneInRoll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真はカメラロールにあります。"
           }
         }
       }

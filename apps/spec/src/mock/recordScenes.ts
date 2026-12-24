@@ -55,7 +55,7 @@ const movedMeal: Meal = {
       time: '9:41',
       sync: 'sent',
       inRoll: true,
-      placeBefore: area,
+      movedMeal: true,
     },
     ...morningMeal(shop).dishes,
   ],
@@ -101,7 +101,7 @@ export const stripScenes = {
     online: false,
   },
   'roll-failed': { meal: morningMeal(area, 1), said: 'rollFailed' },
-  undone: { meal: nightMeal, said: 'undoneInRoll' },
+  removed: { meal: nightMeal, said: 'removedInRoll' },
   'past-midnight': { meal: lateMeal, clock: '1:20' },
   'past-five': {
     meal: { ...lateMeal, now: false, day: 'yesterday' },
@@ -131,7 +131,19 @@ export const mealScenes = {
   earlier: { meal: nightMeal },
   'earlier-one': { meal: oneBowlMeal },
   unsent: { meal: withSync(morningMeal(shop), 2, 'waiting'), online: false },
-  'undo-failed': { meal: morningMeal(shop), undoFailed: true },
+  photo: {
+    meal: morningMeal(area),
+    dishShown: morningMeal(area).dishes[1]?.id ?? null,
+  },
+  'dish-menu': {
+    meal: morningMeal(area),
+    dishMenu: morningMeal(area).dishes[1]?.id ?? null,
+  },
+  remove: {
+    meal: morningMeal(area),
+    removing: morningMeal(area).dishes[1]?.id ?? null,
+  },
+  'remove-failed': { meal: morningMeal(shop), removeFailed: true },
   'place-failed': { meal: morningMeal(area), placeFailed: true },
 } as const satisfies Readonly<Record<string, Partial<Records>>>
 

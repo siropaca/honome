@@ -58,9 +58,9 @@ export const copy = {
     openHint: 'この食事の写真を見られます。',
     /** Just after 保存. */
     kept: '保存しました',
-    /** Just after この記録を取り消す; the second sentence where the photo is in カメラロール. */
-    undone: '記録を取り消しました。',
-    undoneInRoll: '写真はカメラロールにあります。',
+    /** The last dish of a meal was taken away; then, where the photo is in カメラロール. */
+    removed: '記録を消しました。',
+    removedInRoll: '写真はカメラロールにあります。',
     /** After 保存しました, when カメラロール did not take the photo: the record itself is safe. */
     rollFailed:
       '記録は保存しました。写真はカメラロールに保存できませんでした。',
@@ -90,11 +90,19 @@ export const copy = {
     /** The last photo kept, as read out. */
     latest: '最後に撮った写真',
     add: '品を足す',
-    undo: 'この記録を取り消す',
-    /** For a beat in place of この記録を取り消す, while the photo above changes. */
-    undone: '取り消しました',
-    /** Pressing a small print shows it large. */
+    /** Pressing a photo opens it over the whole screen: its hint, read out after its label. */
     showHint: '大きく表示します。',
+    /** 「…」 beside the time under a photo, as read out after which photo it is. */
+    more: 'メニュー',
+    /** In the menu of 「…」, and what it asks before it does. */
+    remove: 'この品を消す',
+    removeAsk: 'この品を消しますか？',
+    removeNote: '写真も消え、元には戻せません。',
+    /** The photo was written into カメラロール too. */
+    removeNoteInRoll:
+      '元には戻せません。カメラロールに保存した写真は、そのまま残ります。',
+    removeYes: '消す',
+    removeNo: 'キャンセル',
     /** After the time under a photo: when it was taken, not when the meal began (21:46に撮影). */
     takenAt: 'に撮影',
     /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
@@ -102,8 +110,8 @@ export const copy = {
     /** After the number of dishes on this iPhone only (3品は、まだ…). */
     unsentNote:
       'は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。',
-    undoFailed: '記録を取り消せませんでした',
-    undoFailedNote:
+    removeFailed: '品を消せませんでした',
+    removeFailedNote:
       'iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。',
     /** 場所を変更 from the sheet could not be written on the iPhone. */
     placeFailed: '場所を変更できませんでした',
