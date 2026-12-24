@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>次の一枚がシャッターになる</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .phone {
+    --head: 55px;
+    --base: calc(var(--bottom) + 13px);
+    --side: 20px;
+    --print: 50px;
+    --reach: 64px;
+    --album: 90px;
+    --corners: 86px;
+    --prints-top: 18px;
+    --dark: rgba(22, 19, 15, .95);
+    --edge: calc(var(--top) + var(--head) + var(--w) * 4 / 3);
+    font-size: calc(16px * var(--t));
+    word-break: normal;
+    text-wrap-style: pretty;
+  }
+  .phone button, .phone input {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: none;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .phone :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+  .phone [hidden] { display: none !important }
+  .phone button.link { color: var(--gold); font-size: calc(15px * var(--t)); font-weight: 600 }
+  .phone button:active { opacity: .75 }
+
+  /* Only device dimensions set the finder and the center of the release. */
+  .finder { position: absolute; top: calc(var(--top) + var(--head)); width: var(--w); aspect-ratio: 3/4 }
+  .tools {
+    position: absolute; top: var(--top); inset-inline: 12px;
+    display: grid; grid-template-columns: 44px 1fr 44px; align-items: center;
+    min-height: var(--head); padding-block-end: 5px;
+  }
+  .tools .i { width: 24px; height: 24px }
+  .meal {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: calc(15px * var(--t)); font-weight: 500; letter-spacing: .025em;
+  }
+  .order { color: var(--gold); font-variant-numeric: tabular-nums }
+  .tools [aria-pressed=true] { color: var(--gold) }
+  .caption {
+    position: absolute; top: calc(var(--edge) + 6px); inset-inline: 0;
+    padding-inline: var(--side); display: grid; grid-template-columns: 1fr auto;
+    align-items: center; gap: 10px; min-height: 46px;
+  }
+  .where { display: flex; align-items: center; min-width: 0; gap: 8px }
+  .where .i { flex: none; width: 20px; height: 20px; color: var(--sub) }
+  .name { font-size: calc(22px * var(--t)); letter-spacing: .04em; overflow-wrap: anywhere }
+  .finding { font-size: calc(16px * var(--t)) }
+  .hello { text-align: center; grid-column: 1 / -1; line-height: 1.55; font-weight: 500 }
+  .hello small { display: block; color: var(--sub); font-size: calc(13px * var(--t)); font-weight: 400 }
+
+  /* The last print is the control. The two earlier ones have no tap target. */
+  .album { position: absolute; inset-inline: 0; height: var(--album); bottom: var(--base) }
+  .proofs {
+    position: absolute; right: calc(50% + var(--reach)); top: var(--prints-top);
+    display: flex; gap: 8px; align-items: center;
+  }
+  .print {
+    display: block; width: var(--print); height: var(--print);
+    border: 2px solid var(--ink); border-radius: 2px;
+  }
+  .plate {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 0;
+    width: var(--corners); height: var(--album); display: grid; place-items: center;
+  }
+  .plate::before {
+    content: ""; position: absolute; inset: -3px 0; pointer-events: none;
+    --line: linear-gradient(var(--gold), var(--gold));
+    background:
+      var(--line) top left / 10px 1px, var(--line) top left / 1px 10px,
+      var(--line) top right / 10px 1px, var(--line) top right / 1px 10px,
+      var(--line) bottom left / 10px 1px, var(--line) bottom left / 1px 10px,
+      var(--line) bottom right / 10px 1px, var(--line) bottom right / 1px 10px;
+    background-repeat: no-repeat;
+  }
+  .plate .shutter { display: block; width: 72px; height: 72px; border-width: 2px; padding: 5px }
+  .phone button.save {
+    position: absolute; width: 72px; height: 84px;
+    border-radius: 5px; color: var(--paper); background: var(--ink);
+    display: grid; justify-items: center; grid-template-rows: var(--print) 1fr;
+    align-items: center; padding-top: 6px; gap: 1px;
+    font-size: calc(17px * var(--t)); font-weight: 650; letter-spacing: .03em;
+  }
+  .save .print { border: none; border-radius: 1px }
+  .join-line {
+    position: absolute; left: 0; top: calc(var(--print) + 7px);
+    bottom: calc(var(--print) + var(--prints-top) - var(--album) - 3px);
+    right: calc(var(--corners) / 2 - var(--reach) - 1px);
+    border-left: 1px solid var(--gold); border-bottom: 1px solid var(--gold);
+  }
+  .scope {
+    position: absolute; inset-inline-end: 16px; width: 115px;
+    bottom: calc(var(--base) - 3px); text-align: end;
+  }
+  .scope p { word-break: auto-phrase; font-size: calc(14px * var(--t)); line-height: 1.5 }
+  .scope button.link { font-size: calc(14px * var(--t)); white-space: nowrap }
+  .apart .proofs { opacity: .45 }
+  .apart .join-line { display: none }
+
+  /* Optional information has no effect on the photo, location or shutter. */
+  .suggestions {
+    position: absolute; inset-inline: 14px; bottom: calc(var(--h) - var(--edge) + 14px);
+    border-radius: 18px; background: var(--dark); color: var(--ink);
+    padding: 6px 14px; font-size: calc(14px * var(--t));
+  }
+  .kind, .nearby { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .phone .suggestions .link { display: flex; align-items: center; gap: 6px; font-size: calc(16px * var(--t)) }
+  .suggestions .i { width: 17px; height: 17px }
+  .nearby { border-top: 1px solid rgba(242,237,228,.18) }
+  .nearby .m { font-size: calc(16px * var(--t)) }
+  .nearby button { color: var(--gold) }
+  .suggestions .label { color: #d4cec3 }
+
+  /* Place picker. */
+  .veil { position: absolute; inset: 0; background: rgba(16,13,9,.4); z-index: 5 }
+  .picker {
+    position: absolute; inset: auto 0 0; background: var(--surface);
+    border-radius: 32px 32px 0 0; padding: 12px 22px calc(var(--bottom) + 20px);
+    max-height: calc(100% - var(--top)); overflow-y: auto;
+  }
+  .picker::before { content: ""; display: block; margin: 0 auto 23px; width: 36px; height: 4px; background: var(--holder); border-radius: 5px }
+  .search { display: flex; align-items: center; gap: 8px; padding: 2px 15px; border-radius: 30px; background: var(--rule); color: var(--sub) }
+  .search input { flex: 1; min-width: 0; color: var(--ink); font-size: calc(17px * var(--t)); cursor: text }
+  .search input::placeholder { color: #c5bdb1 }
+  .notice { font-size: calc(15px * var(--t)); color: #d4cec3; line-height: 1.65; margin: 18px 0 }
+  .opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 20px 0 28px }
+  .picker .option { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--rule); border-radius: 14px; padding: 16px 4px }
+  .picker [aria-pressed=true] { color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold) }
+  .picker h2 { font-weight: 500; color: var(--sub); font-size: calc(14px * var(--t)); margin-bottom: 6px }
+  .picker button.store {
+    width: 100%; padding: 14px 0; display: flex; align-items: center;
+    text-align: left; gap: 16px; border-top: 1px solid var(--rule);
+  }
+  .picker .m { font-size: calc(20px * var(--t)) }
+  .stores { display: grid; gap: 4px }
+  .store .print { width: 54px; height: 54px; flex: none }
+  .store .i { margin-left: auto; color: var(--gold) }
+  .menu {
+    position: absolute; z-index: 4; inset-inline-end: 14px; top: calc(var(--top) + var(--head) + 6px);
+    background: var(--dark);
+    padding: 6px 16px; border-radius: 17px;
+  }
+  .types { top: auto; bottom: calc(var(--h) - var(--edge) + 124px); background: var(--rule) }
+  .menu button { display: flex; align-items: center; gap: 16px }
+
+  /* A smaller device and large type may use the edges inside the finder. */
+  .phone.se {
+    --head: 0px; --base: 8px; --side: 16px; --album: 64px;
+    --print: 40px; --prints-top: 10px; --reach: 58px; --corners: 70px;
+  }
+  .se .tools { top: calc(var(--top) + 10px); padding-bottom: 0 }
+  .se .tools .round, .se .meal { border-radius: 40px; background: rgba(22,19,15,.86) }
+  .se .meal { padding: 8px 13px; justify-self: center; font-size: calc(14px * var(--t)) }
+  .se .caption { top: var(--edge); min-height: 44px }
+  .se .menu { top: calc(var(--top) + 60px) }
+  .se .scope button.link { font-size: calc(13px * var(--t)) }
+  .se .plate .shutter { width: 60px; height: 60px }
+  .se .plate button.save { width: 60px; height: 64px; font-size: calc(15px * var(--t)); padding-top: 3px }
+  .phone.ax3 { --print: 44px; --reach: 86px; --prints-top: 22px }
+  .ax3 .tools { inset-inline: 0; padding: 0 10px 8px; background: var(--dark) }
+  .ax3 .meal { flex-direction: column; gap: 2px; line-height: 1.32; letter-spacing: 0 }
+  .ax3 .caption {
+    top: auto; bottom: calc(var(--base) + 122px); padding-block: 12px;
+    background: var(--dark); gap: 6px; max-height: 42%; overflow-y: auto;
+  }
+  .ax3 .where { gap: 0 }
+  .ax3 .where .i { display: none }
+  .ax3 .name { font-size: calc(17px * var(--t)); letter-spacing: 0 }
+  .ax3 .caption button.link { font-size: calc(14px * var(--t)) }
+  .ax3 .scope {
+    position: static; grid-column: 1 / -1; width: auto; border-top: 1px solid var(--rule);
+    padding-top: 8px; text-align: start;
+  }
+  .ax3 .scope p { font-size: calc(15px * var(--t)) }
+  .ax3 .scope button { display: block; margin: 8px 0 0 auto }
+  .ax3:has(.save:not([hidden])) { --corners: 163px }
+  .ax3 .plate button.save { width: 151px; grid-template: 1fr / auto auto; padding: 0 8px; gap: 6px }
+  .ax3 .menu { top: calc(var(--top) + 109px); inset-inline: 14px; padding-inline: 8px }
+  .ax3 .menu button { gap: 5px }
+  .ax3 .search input { font-size: calc(15px * var(--t)) }
+  .ax3 .option { flex-wrap: wrap }
+  .ax3 .opts { grid-template-columns: 1fr }
+  .ax3 .picker .m { font-size: calc(16px * var(--t)) }
+</style>
+<div class="board"></div>
+<script>
+  const morning = { photo: 'fruit', place: '喫茶 ゆげ', previous: ['latte', 'toast'] }
+  const shared = { ...morning, whole: true }
+  const shots = [
+    { title: '撮る前 · 新しい食事', photo: 'latte', place: '道玄坂' },
+    { title: '撮る前 · いまの食事の3品目', ...morning },
+    { title: '撮る前 · 3品すべてに場所を設定', ...shared },
+    { title: '撮ったあと · 3品すべてに場所を設定', ...shared, taken: true },
+    { title: 'はじめての1枚', photo: 'toast', first: true },
+    { title: '場所を調べている間', photo: 'tea' },
+    { title: '場所を変更 · 2軒目', photo: 'whisky', place: 'バー 灯', previous: ['redWine', 'sashimi'], picker: true },
+    { title: '撮ったあと · 家での朝の一杯', photo: 'latte', place: '家', taken: true },
+    { title: '撮ったあと · 種類と近くの店', photo: 'ramen', place: '道玄坂', taken: true, later: true },
+    { title: '撮る前 · 2軒目に前の店が出ているとき', photo: 'whisky', place: 'バー 灯', previous: ['redWine', 'sashimi'] },
+    { title: 'とても大きな文字 · 3品すべてに場所を設定', ...shared, size: 'ax3' },
+    { title: 'SE · 3品すべてに場所を設定', ...shared, size: 'se' },
+  ]
+  const icon = name => '<i data-icon="' + name + '"></i>'
+  const print = id => '<span class="photo print" data-print data-photo="' + id + '" aria-hidden="true"></span>'
+  const scope = `<div class="scope">
+    <p>3品すべての場所になります。</p>
+    <button class="link" data-act="split">この品だけにする</button>
+  </div>`
+  function picker(s) {
+    const stores = s.photo === 'whisky'
+      ? [['バー 灯', 'redWine'], ['酒場 つきあかり', 'whisky']]
+      : [['喫茶 ゆげ', 'latte'], ['らーめん つばめ', 'ramen']]
+    const note = s.whole
+      ? '選んだ場所が、いまの食事の3品すべての場所になります。'
+      : `いまの食事は「${s.place}」です。ほかの場所を選ぶと、この品から新しい食事になります。`
+    return `<div class="veil" hidden>
+      <section class="picker" role="dialog" aria-label="場所を変更">
+        <label class="search">${icon('search')}<input type="search" placeholder="店名で検索" aria-label="店名で検索"></label>
+        ${s.previous ? `<p class="notice">${note}</p>` : ''}
+        <div class="opts">
+          <button class="option" data-place="家">${icon('home')}家</button>
+          <button class="option" data-place="道玄坂">${icon('pin')}道玄坂</button>
+        </div>
+        <h2>以前記録した店</h2>
+        <div class="stores">
+          ${stores.map(([name, id]) => `<button class="store" data-place="${name}">
+            ${print(id)}<span class="m">${name}</span>${icon('check')}
+          </button>`).join('')}
+        </div>
+      </section>
+    </div>`
+  }
+  function cell(s) {
+    const join = s.previous?.length
+    const large = s.size === 'ax3'
+    return `<div class="cell">
+      <div class="cap" aria-live="polite">${s.title}</div>
+      <div class="phone ${s.size ?? ''}">
+        <div class="finder photo" data-photo="${s.photo}" role="img" aria-label="ファインダー"></div>
+        <div class="tools">
+          <button class="round" data-act="close" aria-label="閉じる">${icon('close')}</button>
+          <div class="meal"><span>${join ? 'いまの食事に足す' : '新しい食事'}</span>
+            ${join ? '<span class="order">3品目</span>' : ''}
+          </div>
+          <button class="round" data-act="flash" aria-label="フラッシュ" aria-pressed="false">${icon('flashOff')}${icon('flash')}</button>
+          <button class="round" data-act="more" aria-label="その他" hidden>${icon('more')}</button>
+        </div>
+        <div class="caption">
+          ${s.first ? '<div class="hello">はじめての1枚を撮りましょう<small>位置情報を許可すると、お店ごとに写真をまとめられます。</small></div>' : ''}
+          <div class="where">
+            ${icon('pin')}${icon('home')}${icon('shop')}
+            <span class="name m"></span>
+            <span class="finding">場所を調べています…</span>
+          </div>
+          <button class="link" data-act="change">場所を変更</button>
+          ${large && join ? scope : ''}
+        </div>
+        <div class="album">
+          ${join ? `<div class="proofs">${s.previous.map(print).join('')}<span class="join-line"></span></div>` : ''}
+          <div class="plate">
+            <button data-act="shoot" aria-label="写真を撮る"><span class="shutter"></span></button>
+            <button class="save" data-act="save">${print(s.photo)}保存</button>
+          </div>
+        </div>
+        ${!large && join ? scope : ''}
+        ${s.later ? `<div class="suggestions">
+          <div class="kind"><span class="label">種類</span><button class="link" data-act="kind">ラーメン${icon('edit')}</button></div>
+          <div class="nearby"><span class="label">近くの店</span>
+            ${['つばめ','麺処 かさね','千鳥'].map(n => `<button data-place="${n}"><span class="m">${n}</span></button>`).join('')}
+          </div></div>
+          <div class="menu types" hidden>
+            ${['ラーメン','つけ麺','うどん'].map(n => `<button data-kind="${n}">${n}</button>`).join('')}
+          </div>` : ''}
+        ${picker(s)}
+        <div class="menu downloads" hidden><button data-act="download">${icon('download')}ダウンロード</button></div>
+      </div>
+    </div>`
+  }
+  document.querySelector('.board').innerHTML = shots.map(cell).join('')
+</script>
+<script src="../kit.js"></script>
+<script>
+  document.querySelectorAll('.phone').forEach((phone, i) => {
+    const s = shots[i]
+    const find = key => phone.querySelector(key)
+    const button = key => find('[data-act="' + key + '"]')
+    const sheet = find('.veil')
+    const search = find('input')
+    function filter() {
+      const term = search.value.trim()
+      find('.opts').hidden = !!term
+      for (const row of phone.querySelectorAll('.store')) {
+        row.hidden = !row.dataset.place.includes(term)
+        row.querySelector('svg').toggleAttribute('hidden', row.dataset.place !== place)
+      }
+      const hit = find('.store:not([hidden])')
+      find('h2').textContent = !term ? '以前記録した店' : hit ? '検索の結果' : '店が見つかりませんでした。'
+    }
+    search.oninput = filter
+    let taken, place, alone, flash, menu, shotTime
+    function start() {
+      taken = !!s.taken
+      place = s.place
+      shotTime = -Infinity
+      alone = flash = menu = false
+      sheet.hidden = !s.picker
+      if (s.later) button('kind').firstChild.nodeValue = 'ラーメン'
+      update()
+    }
+    function update() {
+      const first = s.first && !taken && !place
+      const fresh = !s.previous || alone || (!s.whole && s.place !== place)
+      find('.meal span').textContent = fresh ? '新しい食事' : 'いまの食事に足す'
+      if (s.previous) {
+        find('.order').hidden = fresh
+        find('.proofs').hidden = fresh && !alone
+        const all = !!s.whole && place !== '道玄坂'
+        find('.join-line').hidden = !all
+        find('.scope').hidden = !all
+        find('.scope p').textContent = alone ? 'この品から新しい食事になります。' : '3品すべての場所になります。'
+        button('split').textContent = alone ? 'すべての品にする' : 'この品だけにする'
+      }
+      phone.classList.toggle('apart', alone)
+      find('.finder').ariaLabel = taken ? '撮った写真' : 'ファインダー'
+      button('close').ariaLabel = taken ? '撮り直す' : '閉じる'
+      button('flash').hidden = taken
+      button('flash').setAttribute('aria-pressed', flash)
+      button('flash').firstElementChild.toggleAttribute('hidden', flash)
+      button('flash').lastElementChild.toggleAttribute('hidden', !flash)
+      button('more').hidden = !taken
+      find('.downloads').hidden = menu !== 'more'
+      if (s.later) find('.types').hidden = menu !== 'kind'
+      button('shoot').hidden = taken
+      button('save').hidden = !taken
+      if (s.first) find('.hello').hidden = !first
+      if (s.later) {
+        find('.suggestions').hidden = !taken
+        find('.nearby').hidden = place !== '道玄坂'
+      }
+      find('.where').hidden = button('change').hidden = first
+      find('.name').textContent = place ?? ''
+      find('.name').hidden = !place
+      find('.finding').hidden = !!place
+      const symbol = !place ? -1 : place === '道玄坂' ? 0 : place === '家' ? 1 : 2
+      find('.where').querySelectorAll('svg').forEach((el, j) => el.toggleAttribute('hidden', symbol !== j))
+      if (sheet.hidden) return
+      find('.opts').querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el.dataset.place === place))
+      search.value = ''
+      filter()
+    }
+    // End each demonstration at the caption without writing a record or a file.
+    function end(note) {
+      const cap = phone.previousElementSibling
+      cap.textContent = note
+      setTimeout(() => { cap.textContent = s.title }, 1400)
+    }
+    phone.onclick = event => {
+      const target = event.target.closest('button')
+      if (event.target === sheet) {
+        sheet.hidden = true
+        return
+      }
+      if (!target && !menu) return
+      if (target?.dataset.act === 'more' || target?.dataset.act === 'kind') {
+        menu = menu === target.dataset.act ? false : target.dataset.act
+      } else {
+        menu = false
+      }
+      if (target?.dataset.kind) button('kind').firstChild.nodeValue = target.dataset.kind
+      if (target?.dataset.place) {
+        place = target.dataset.place
+        alone = false
+        sheet.hidden = true
+      }
+      switch (target?.dataset.act) {
+        case 'close':
+          if (!taken) return start()
+          taken = false
+          break
+        case 'shoot':
+          shotTime = event.timeStamp
+          taken = true
+          break
+        case 'save':
+          // Do not let the second touch of a double tap commit a shot.
+          if (event.detail && event.timeStamp - shotTime < 300) return
+          end('保存しました')
+          return start()
+        case 'flash': flash = !flash; break
+        case 'download': end('カメラロールに保存しました'); break
+        case 'change': sheet.hidden = false; break
+        case 'split': alone = !alone; break
+      }
+      update()
+    }
+    phone.onkeydown = e => {
+      if (e.key === 'Escape') { sheet.hidden = true; menu = false; update() }
+    }
+    start()
+  })
+</script>
+</html>

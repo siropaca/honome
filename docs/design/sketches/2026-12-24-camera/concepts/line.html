@@ -1,0 +1,102 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>一文</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* Under the photo: one sentence in two parts (where / what), and the shutter. Nothing else.
+   Each part keeps its line; a word on the right, in gold, changes that part. The photo's
+   height and the shutter's center are fixed numbers; the words never enter the sum.
+   Down from the photo's foot: two rows of 44 to press (-8..80), 32 of air, 保存 (112..164). */
+.phone{--fh:644px;--mid:calc(var(--fh) + 138px);--side:20px}
+.phone.se{--fh:479px}
+/* iOS picks the clock's color from what is under it. */
+.phone.bright .status{color:#16130F}
+.frame{position:absolute;inset:0 0 auto 0;height:var(--fh)}
+.on{position:absolute;z-index:5;top:var(--top);left:16px;right:16px;height:52px;display:flex;align-items:center;justify-content:space-between;color:#F2EDE4}
+.se .on{top:26px}
+
+.words{position:absolute;z-index:4;left:0;right:0;padding:0 var(--side);bottom:calc(var(--h) - var(--fh) - 80px)}
+.part{height:44px;display:flex;justify-content:space-between;gap:20px;white-space:nowrap}
+.part p{min-width:0;display:flex;align-items:baseline;color:var(--ink)}
+.go{flex:none;height:44px;color:var(--gold);font-weight:600;font-size:calc(14px*var(--t))}
+.where{height:44px;font-size:calc(17px*var(--t));line-height:28px;padding-top:18px}
+/* Holds the baseline where a 28pt name puts it, whatever the words are. */
+.where::before{content:"\200b";width:0;font-size:28px}
+.name{font-size:28px;overflow:hidden;text-overflow:ellipsis;padding-right:1px}
+.part:first-child .go{line-height:14px;padding-top:29px}
+.what{font-size:calc(16px*var(--t));line-height:44px}
+.what em{font-style:normal;font-size:20px;font-weight:600}
+.part + .part .go{line-height:44px}
+.wait{color:var(--sub);font-size:20px}
+.first .where{font-size:22px}.first .what{font-size:13px}
+.long .what{font-size:14px;font-weight:600}
+.se .what{font-size:calc(15px*var(--t))}
+
+/* Shops nearby: three equal columns, two lines each. */
+.shops{display:grid;grid-template-columns:48px repeat(3,1fr);gap:12px;height:44px;align-items:center;white-space:normal}
+.shops small{font-size:12px;padding-top:4px;color:#B4ACA0}
+.shops span{height:44px;display:flex;align-items:center;color:var(--gold);font-size:14px;line-height:17px;font-weight:600;padding-top:4px;word-break:normal}
+.shops b{font-weight:inherit;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+/* Very large text: the sentence runs on, its words to press follow, and all of it grows upward. */
+.ax3 .words{padding-top:12px;background:var(--paper)}
+.ax3 .run{font-size:calc(17px*var(--t));line-height:1.28;word-break:normal;text-wrap-style:pretty}
+.ax3.se .run{font-size:34px}
+.ax3 .go{display:block;height:50px;line-height:50px;width:max-content;margin-left:auto}
+.ax3.se .go{font-size:30px;height:46px;line-height:46px}
+
+.press{position:absolute;z-index:4;left:50%;top:var(--mid);transform:translate(-50%,-50%)}
+.press.shutter{width:72px;height:72px}
+.press.save{width:calc(100% - 2*var(--side));height:52px;border-radius:26px;background:#F2EDE4;color:#16130F;font-size:calc(17px*var(--t));font-weight:600;display:grid;place-items:center}
+
+.sheet{position:absolute;z-index:6;left:0;right:0;bottom:0;border-radius:24px 24px 0 0;background:#211D18;padding:8px 20px 38px}
+.sheet::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:#5a5248;margin:0 auto 12px}
+.find{height:44px;border-radius:22px;background:#16130F;display:flex;align-items:center;gap:9px;padding:0 15px;font-size:16px;color:var(--sub);margin-bottom:6px}
+.row{height:48px;display:flex;align-items:center;gap:12px;font-size:18px}.row svg.i{color:var(--sub);width:20px}.row svg.i.tick{color:var(--gold);margin-left:auto}
+.sec{font-size:13px;line-height:18px;color:var(--sub);margin-top:12px}
+</style>
+<div class="board"></div>
+<script>
+/* where: the place part. what: the meal part. ax: the same words as one running sentence. */
+function cell(cap, o) {
+  const go = w => w ? `<span class="go">${w}</span>` : ''
+  const what = o.near
+    ? `<div class="shops"><small>近くの店</small>${o.near.map(n => `<span class="m"><b>${n}</b></span>`).join('')}</div>`
+    : `<div class="part"><p class="what m">${o.what}</p>${go(o.goWhat)}</div>`
+  const words = o.ax
+    ? `<div class="run m">${o.ax}</div>${go(o.goWhere)}${go(o.goWhat)}`
+    : `<div class="part"><p class="where m">${o.where}</p>${go(o.goWhere)}</div>${what}`
+  return `<div class="cell"><div class="cap">${cap}</div><div class="phone ${o.phone ?? ''}">
+    <div class="frame photo" data-photo="${o.photo}"></div>
+    <div class="on"><div class="round glass"><i data-icon="close"></i></div><div class="round glass"><i data-icon="${o.shot ? 'more' : 'flashOff'}"></i></div></div>
+    <div class="words ${o.kind ?? ''}">${words}</div>
+    ${o.shot ? '<div class="press save">保存</div>' : '<div class="press shutter"></div>'}${o.sheet ?? ''}</div></div>`
+}
+const at = (name, rest) => `<span class="name">${name}</span><span>${rest}</span>`
+const change = { goWhere: '場所を変更' }
+const fresh = { ...change, where: at('道玄坂', 'で、'), what: '<em>新しい食事</em>を記録します。' }
+const all = { ...change, photo: 'fruit', where: at('喫茶 ゆげ', 'が、'), what: '3品すべての場所になります。', goWhat: 'この品だけにする' }
+const large = '喫茶 ゆげが、3品すべての場所になります。'
+const sheet = `<div class="sheet"><div class="find"><i data-icon="search"></i>店名で検索</div>
+  <div class="row m"><i data-icon="home"></i>家</div><div class="row m"><i data-icon="pin"></i>道玄坂<i data-icon="check" class="tick"></i></div>
+  <div class="sec">以前記録した店</div><div class="row m"><i data-icon="shop"></i>喫茶 ゆげ</div><div class="row m"><i data-icon="shop"></i>麺処 しおかぜ</div></div>`
+document.querySelector('.board').innerHTML = [
+  cell('1. 撮る前、新しい食事', { ...fresh, photo: 'latte' }),
+  cell('2. 撮る前、いまの食事に足す', { ...change, photo: 'fruit', where: at('喫茶 ゆげ', 'の食事に、'), what: '<em>3品目</em>を足します。' }),
+  cell('3. 撮る前、選んだ場所が 3 品すべてに入る', all),
+  cell('4. 3 を撮ったあと', { ...all, shot: true }),
+  cell('5. はじめての 1 枚の前', { photo: 'toast', phone: 'bright', kind: 'first', where: 'はじめての1枚を撮りましょう', what: '位置情報を許可すると、お店ごとに写真をまとめられます。' }),
+  cell('6. 場所を調べている途中', { ...fresh, photo: 'tea', phone: 'bright', where: '<span class="wait">場所を調べています…</span>' }),
+  cell('7. 「場所を変更」を押したとき', { ...fresh, photo: 'latte', sheet }),
+  cell('8. 撮ったあと、新しい食事', { ...fresh, photo: 'latte', shot: true }),
+  cell('9. あとの段。撮ったあと、近くの店がある', { ...change, photo: 'ramen', shot: true, where: at('道玄坂', 'で、新しい食事です。'), near: ['麺処 しおかぜ', '中華そば ほたる 道玄坂店', '呑み処 すずめ'] }),
+  cell('10. 夜の一杯、撮る前。店の名前が長い', { ...change, photo: 'whisky', where: at('日本酒と小料理 みなも', 'の食事に、'), what: '<em>2品目</em>を足します。' }),
+  cell('11. とても大きな文字で 3', { ...all, phone: 'ax3', ax: large }),
+  cell('12. SE で 3', { ...all, phone: 'se' }),
+  cell('13. 3 で「この品だけにする」を押したあと', { ...all, kind: 'long', where: at('喫茶 ゆげ', 'で、'), what: 'この品から新しい食事になります。', goWhat: 'すべての品にする' }),
+  cell('14. SE で、とても大きな文字で 3', { ...all, phone: 'se ax3', ax: large }),
+].join('')
+/* A long name shrinks until the line fits, down to the size of the words around it. */
+for (const name of document.querySelectorAll('.name'))
+  for (let size = 28; size > 17 && name.scrollWidth > name.clientWidth; size -= .5) {
+    name.style.fontSize = `${size - .5}px`
+    if (size < 21) name.style.fontWeight = 600
+  }
+</script><script src="../kit.js"></script></html>

@@ -1,0 +1,117 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>見出し</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* Everything to read is a page heading set straight on the photo; only things to press get a capsule.
+   The heading hangs from the top and grows downward. The photo and the shutter are pinned by the screen alone. */
+.phone{--ph:700px;--gold-g:#CDB27A;--sub-g:#DDD6CA;--row:59px}
+.phone.se{--ph:560px;--row:26px}
+.finder{position:absolute;inset:0 0 auto 0;height:var(--ph)}
+/* The burn: darkroom shading behind the heading, only as deep as the photo's brightness needs (--b). */
+.burn{position:absolute;inset:0 0 auto 0;pointer-events:none;height:calc(var(--end)*1px + 150px);max-height:var(--ph);opacity:var(--b);
+  background:linear-gradient(to bottom,#16130F 0,#16130F calc(100% - 150px),rgba(22,19,15,.86) calc(100% - 122px),rgba(22,19,15,.6) calc(100% - 88px),rgba(22,19,15,.3) calc(100% - 52px),rgba(22,19,15,.09) calc(100% - 22px),transparent 100%)}
+.head{position:absolute;z-index:4;left:20px;right:20px;top:var(--row);text-align:center;text-shadow:0 0 14px rgba(22,19,15,.5)}
+.meal{min-height:44px;margin:0 52px;display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:center;column-gap:8px;font-size:calc(14px*var(--t));font-weight:600;line-height:1.3}
+.meal span{font-weight:400;color:var(--sub-g)}
+.name{font-size:calc(27px*min(var(--t),1.6));line-height:36px;min-height:36px}
+.ax3 .name{line-height:1.3}.ax3 .meal{font-size:calc(13px*var(--t));margin:0 50px}
+.name.long{font-size:calc(21px*min(var(--t),1.6));line-height:28px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.name.wait{font-size:calc(18px*var(--t));color:var(--sub-g)}
+.name.first{font-size:calc(23px*min(var(--t),1.6))}
+.lead{font-size:calc(12.5px*var(--t));line-height:1.5;margin-top:4px;font-feature-settings:"palt";white-space:nowrap}
+.press{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 14px;border-radius:99px;font-size:calc(13px*var(--t));font-weight:600;line-height:1.3;color:var(--gold-g);white-space:nowrap;text-shadow:none;position:relative;background:rgba(28,24,20,.56);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.2)}
+.press::after{content:"";position:absolute;inset:-6px 0}
+.act{margin-top:7px;height:auto}
+.come{margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 10px;font-size:calc(13px*var(--t));line-height:1.4}
+.come+.come{margin-top:12px}
+.come .shop{color:var(--ink);font:400 calc(15px*var(--t))/1.3 "Hiragino Mincho ProN",serif;max-width:100%}
+.x,.r{position:absolute;z-index:5;top:var(--row)}.x{left:16px}.r{right:16px}
+.sh{position:absolute;left:50%;margin-left:-39px;top:calc(var(--ph) + 20px)}.se .sh{top:calc(var(--ph) + 14px)}
+.save{position:absolute;left:20px;right:20px;height:56px;top:calc(var(--ph) + 31px);border-radius:28px;background:#F2EDE4;color:#16130F;display:grid;place-items:center;font-size:17px;font-weight:600}
+.sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;padding:22px 20px 46px;border-radius:34px 34px 0 0;background:#221E19}
+.sheet::before{content:"";position:absolute;top:8px;left:50%;margin-left:-18px;width:36px;height:5px;border-radius:3px;background:#686259}
+.find{height:44px;border-radius:22px;background:rgba(242,237,228,.09);display:flex;align-items:center;gap:8px;padding:0 14px;font-size:16px;color:#A39B8F;margin-bottom:6px}.find svg{width:19px;height:19px}
+.li{height:52px;display:flex;align-items:center;gap:13px;font-size:18px}.li svg{color:#A39B8F}.li svg.on{margin-left:auto;color:#B8995F}
+.lab{font-size:13px;color:#A39B8F;padding:14px 0 2px}
+</style>
+<div class="board">
+<div class="cell"><div class="cap">1. 撮る前。新しい食事</div><div class="phone" style="--b:0.5">
+<div class="finder photo" data-photo="latte"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name m">道玄坂</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">2. 撮る前。いまの食事に足す</div><div class="phone" style="--b:0.4">
+<div class="finder photo" data-photo="fruit"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="name m">喫茶 ゆげ</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">3. 撮る前。選んだ場所が、3品すべてに入るとき</div><div class="phone" style="--b:0.4">
+<div class="finder photo" data-photo="fruit"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="name m">喫茶 ゆげ</div><div class="act"><span class="press">場所を変更</span></div><div class="come"><span>3品すべての場所になります。</span><span class="press">この品だけにする</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">4. 3 の写真を撮ったあと</div><div class="phone" style="--b:0.4">
+<div class="finder photo" data-photo="fruit"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="more"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="name m">喫茶 ゆげ</div><div class="act"><span class="press">場所を変更</span></div><div class="come"><span>3品すべての場所になります。</span><span class="press">この品だけにする</span></div></div>
+<div class="save">保存</div>
+</div></div>
+<div class="cell"><div class="cap">5. はじめての1枚の前</div><div class="phone" style="--b:0.62">
+<div class="finder photo" data-photo="toast"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name m first">はじめての1枚を撮りましょう</div><p class="lead">位置情報を許可すると、お店ごとに写真をまとめられます。</p></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">6. 場所を調べている途中</div><div class="phone" style="--b:0.66">
+<div class="finder photo" data-photo="tea"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name wait">場所を調べています…</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">7. 「場所を変更」を押したとき</div><div class="phone" style="--b:0.5">
+<div class="finder photo" data-photo="latte"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name m">道玄坂</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="shutter sh"></div><div class="sheet"><div class="find"><i data-icon="search"></i>店名で検索</div>
+<div class="li m"><i data-icon="home"></i>家</div><div class="li m"><i data-icon="pin"></i>道玄坂<i data-icon="check" class="on"></i></div>
+<div class="lab">以前記録した店</div><div class="li m"><i data-icon="shop"></i>喫茶 ゆげ</div><div class="li m"><i data-icon="shop"></i>麺屋 たね</div></div>
+</div></div>
+<div class="cell"><div class="cap">8. 撮ったあと。新しい食事</div><div class="phone" style="--b:0.5">
+<div class="finder photo" data-photo="latte"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="more"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name m">道玄坂</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="save">保存</div>
+</div></div>
+<div class="cell"><div class="cap">9. あとの段。近くの店の候補と種類が増えたとき</div><div class="phone" style="--b:0.62">
+<div class="finder photo" data-photo="ramen"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="more"></i></div>
+<div class="head"><div class="meal">新しい食事</div><div class="name m">道玄坂</div><div class="act"><span class="press">場所を変更</span></div><div class="come"><span class="press shop">麺屋 たね</span><span class="press shop">中華 みなみ</span><span class="press shop">らぁ麺 ほたる</span></div><div class="come"><span>ラーメンと推定しました。</span><span class="press">編集する</span></div></div>
+<div class="save">保存</div>
+</div></div>
+<div class="cell"><div class="cap">10. 夜の一杯で、撮る前</div><div class="phone" style="--b:0.6">
+<div class="finder photo" data-photo="redWine"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>2品目</span></div><div class="name m">酒場 灯</div><div class="act"><span class="press">場所を変更</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">11. とても大きな文字で、3 のとき</div><div class="phone ax3" style="--b:0.5">
+<div class="finder photo" data-photo="fruit"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="name m">喫茶 ゆげ</div><div class="act"><span class="press">場所を変更</span></div><div class="come"><span>3品すべての場所になります。</span><span class="press">この品だけにする</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">12. iPhone SE で、3 のとき</div><div class="phone se" style="--b:0.4">
+<div class="finder photo" data-photo="fruit"></div><div class="burn"></div>
+<div class="round glass x"><i data-icon="close"></i></div><div class="round glass r"><i data-icon="flashOff"></i></div>
+<div class="head"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="name m">喫茶 ゆげ</div><div class="act"><span class="press">場所を変更</span></div><div class="come"><span>3品すべての場所になります。</span><span class="press">この品だけにする</span></div></div>
+<div class="shutter sh"></div>
+</div></div>
+</div><script src="../kit.js"></script>
+<script>
+// The burn follows the end of the heading, so whatever arrives stays readable.
+for (const p of document.querySelectorAll('.phone')) {
+  const h = p.querySelector('.head')
+  p.style.setProperty('--end', h.offsetTop + h.offsetHeight)
+}
+</script></html>

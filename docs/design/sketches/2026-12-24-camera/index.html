@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>カメラの画面の案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0e0c0a; color: #f2ede4; font: 15px/1.7 -apple-system, "Hiragino Sans", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 24px; } h2 { font-size: 19px; margin-top: 64px; } h2 + p, h1 + p { margin-top: 6px; color: #cfc6b8; }
+  .key { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #d8b878; color: #16130f; font-weight: 700; margin-right: 10px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px 24px; margin-top: 24px; }
+  figure { min-width: 0; } figcaption { margin-bottom: 10px; font-size: 14px; color: #cfc6b8; } figcaption b { color: #f2ede4; }
+  .shot { position: relative; width: 275px; height: 597px; overflow: hidden; }
+  .shot iframe { width: 395px; height: 854px; border: 0; transform: scale(.7); transform-origin: 0 0; color-scheme: normal; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; } td, th { text-align: left; vertical-align: top; padding: 12px 12px 12px 0; border-top: 1px solid #38322a; }
+  a { color: #d8b878; }
+</style>
+<main>
+  <h1>カメラの画面の案</h1>
+  <p>どちらも、言葉が増えても写真の枠は動きません。</p>
+  <div id="body"></div>
+</main>
+<script>
+const shot = (key, n) => `<div class="shot"><iframe loading="lazy" src="concepts/${key}.html?only=${n}" title="${key} ${n}"></iframe></div>`
+const fig = (cap, key, n) => `<figure><figcaption>${cap}</figcaption>${shot(key, n)}</figure>`
+const compare = (title, now, n) => `<h2>${title}</h2><div class="row">${fig('いま', 'now', now)}${fig('<b>a</b>', 'line', n)}${fig('<b>b</b>', 'melt', n)}</div>`
+const more = (letter, name, text, key) => `<h2><span class="key">${letter}</span>${name}</h2><p>${text}</p><div class="row">${
+  [[1, '新しい食事'], [5, 'はじめての 1 枚の前'], [4, '撮ったあと'], [13, '「この品だけにする」を押したあと'], [9, 'あとの段で、近くの店が出たとき'], [10, '夜の一杯'], [11, 'とても大きな文字'], [12, '小さい iPhone']].map(([n, c]) => fig(c, key, n)).join('')}</div>`
+const dropped = [
+  ['title', '見出し', '場所も知らせも写真の上に書く。写真はいちばん大きいが、言葉が増えるほど写真を覆い、縮む代わりに隠すだけになる。'],
+  ['margin', '添え書き', 'シャッターの左右に知らせを置く。直すと a とほぼ同じ組みになる。'],
+  ['glass', 'ガラスの添え紙', 'ぼかしの紙が写真の上に伸びる。前にやめた「ぼかしの箱」と同じになる。'],
+  ['print', 'プリント', '写真を 3:4 に縮め、右にシャッターを置く。写真が小さく、左手で撮りにくい。'],
+  ['body', '道具の台', '席の中身だけが入れ替わる。箱と線が多く、操作盤に見える。写真も小さい。'],
+  ['flow', '次の 1 枚', '前の品の小さな写真をシャッターにつなげる。前に外した小さな写真が戻る。写真も小さい。'],
+]
+document.getElementById('body').innerHTML =
+  compare('いつも', 1, 2) + compare('「3品すべての場所になります。」が出たとき', 2, 3) +
+  more('a', '一文で書く', '写真の下は、いつも同じ 2 行の文です。伝えることが変わると、行を足さずに文が書き換わります。', 'line') +
+  more('b', '写真が紙に溶ける', '写真の下の端が暗い紙へ溶け、そこに店の名前を題字のように置きます。', 'melt') +
+  `<h2>見送った案</h2><table>${dropped.map(([k, n, w]) => `<tr><td><a href="concepts/${k}.html">${n}</a></td><td>${w}</td></tr>`).join('')}</table>
+   <p style="margin-top:18px;color:#cfc6b8">レビュー: ${[['camera', 'カメラの使い勝手'], ['users', '使う人'], ['art', '見た目']].map(([f, n]) => `${n} <a href="reviews/${f}.md">1 回目</a>・<a href="reviews/${f}-2.md">2 回目</a>`).join('、')}</p>`
+</script>
+</html>

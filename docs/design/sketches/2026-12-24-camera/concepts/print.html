@@ -1,0 +1,79 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>print</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* The page: a black album leaf, a step lighter than the app's paper so that the edge of a dark photo still shows. */
+.phone{--paper:#221E19;--leaf:#2C2721;--pw:var(--w);--ph:calc(var(--pw)*4/3);--head:52px;--pt:calc(var(--top) + var(--head));
+  --x:20px;--sh:84px;--gap:32px;--foot:83px;
+  background-color:var(--paper);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8 .5' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .9 0 0 0 0 .8 0 0 0 .1 -.03'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.phone.se{--head:44px;--x:16px;--sh:72px;--gap:28px;--foot:0px}
+/* The print. Its place and size come from the width of the screen only. */
+.print{position:absolute;left:0;top:var(--pt);width:var(--pw);height:var(--ph);box-shadow:0 -.75px 0 rgba(242,237,228,.3),0 .75px 0 rgba(242,237,228,.3),0 3px 5px rgba(0,0,0,.5)}
+/* The head margin: which dish this is. */
+.head{position:absolute;top:var(--top);left:8px;right:8px;height:var(--head);display:flex;align-items:center;justify-content:space-between}
+.head .b{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.head p{flex:1;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:.7em;text-align:center;font-size:min(calc(13px*var(--t)),20px);line-height:1.3;font-weight:600;letter-spacing:.02em}
+.head p span{font-weight:400;color:#bdb5a8}
+.head p a{color:var(--gold);display:inline-flex;align-items:center;gap:1px;height:44px}.head p a svg{width:14px;height:14px}
+/* The foot margin: where it is. Three seats of a fixed height, written from the foot upward. */
+.cap2{position:absolute;left:0;bottom:var(--foot);width:calc(var(--w) - var(--x) - var(--sh) - var(--gap) + 8px);padding-left:var(--x)}
+.name{height:40px;display:flex;align-items:center;font-size:30px;line-height:1.3;white-space:nowrap;letter-spacing:.02em}
+.name.long{font-size:22px;letter-spacing:0}.name.say{font-size:17px;letter-spacing:0}
+.name.wait{color:var(--sub);font-size:17px;font-family:-apple-system,"Hiragino Sans",sans-serif;letter-spacing:0}
+.note{height:20px;font-size:13px;line-height:20px;color:#bdb5a8;white-space:nowrap}
+.acts{height:44px;display:flex;align-items:center;gap:20px;white-space:nowrap}
+.acts a{color:var(--gold);font-size:15px;font-weight:600;height:44px;display:flex;align-items:center;flex:none}
+.acts a.m{color:var(--ink);font-weight:400;font-size:16px}
+.acts.more{margin-right:8px;gap:16px;overflow:hidden;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
+.lead{height:64px;font-size:13px;line-height:20px;color:#bdb5a8;padding-top:4px}
+.se .name{height:38px;font-size:26px}.se .note{height:18px;line-height:18px}
+/* Very large text: the slip of paper grows upward and laps over the lower left of the print. */
+.ax3{--foot:42px}
+.ax3 .cap2{padding-top:12px;padding-bottom:0;background:var(--leaf);box-shadow:0 0 0 .75px rgba(242,237,228,.22),0 2px 10px rgba(0,0,0,.45)}
+.ax3 .name{height:58px;font-size:44px}
+.ax3 .note{height:auto;font-size:26px;line-height:35px;white-space:normal;color:var(--ink)}
+.ax3 .acts{height:auto;display:block}.ax3 .acts a{font-size:28px;height:50px}
+/* The shutter and Save share one seat at the right. */
+.sh{position:absolute;right:var(--x);bottom:calc(var(--foot) + 9px);width:var(--sh);height:var(--sh)}
+.ax3 .sh{bottom:92px}.se .sh{bottom:16px}
+.save{border-radius:50%;background:var(--ink);color:#16130F;display:grid;place-items:center;font-size:min(calc(17px*var(--t)),30px);font-weight:600;letter-spacing:.04em}
+/* Changing the place: another slip, over the foot margin and the lower part of the print. */
+.sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;height:352px;padding:22px 20px 34px;background:var(--leaf);border-radius:14px 14px 0 0;box-shadow:0 0 0 .75px rgba(242,237,228,.2),0 -8px 30px rgba(0,0,0,.45)}
+.sheet::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--holder)}
+.find{height:44px;display:flex;align-items:center;gap:8px;border-radius:10px;background:#1b1713;padding:0 12px;color:var(--sub);font-size:16px}.find svg{width:18px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.two div{height:56px;border-radius:10px;box-shadow:inset 0 0 0 .75px var(--holder);display:flex;align-items:center;justify-content:center;gap:9px;font-size:17px}
+.two div.on{box-shadow:inset 0 0 0 1.5px var(--gold)}.two div.on svg{color:var(--gold)}
+.sheet h4{font-size:13px;font-weight:400;color:#bdb5a8;margin:20px 0 2px}
+.row{height:54px;display:flex;align-items:center;justify-content:space-between;font-size:17px}.row+.row{border-top:.75px solid #453E35}.row span{font:400 13px -apple-system,"Hiragino Sans",sans-serif;color:#bdb5a8}
+</style>
+<div class="board"></div>
+<script>
+const NEW = '新しい食事', ADD = n => `いまの食事に足す <span>${n}品目</span>`
+const CHANGE = '<a>場所を変更</a>', ONLY = '<a>この品だけにする</a>'
+const place = (name, note = '', acts = CHANGE, cls = '', more = '') =>
+  `<div class="name m ${cls}">${name}</div><div class="note">${note}</div><div class="acts ${more}">${acts}</div>`
+const all3 = place('喫茶 ゆげ', '3品すべての場所になります。', CHANGE + ONLY)
+const sheet = `<div class="sheet"><div class="find"><i data-icon="search"></i>店名で検索</div>
+  <div class="two"><div class="m"><i data-icon="home"></i>家</div><div class="m on"><i data-icon="pin"></i>道玄坂</div></div>
+  <h4>以前記録した店</h4><div class="row m">喫茶 ゆげ<span>60m</span></div><div class="row m">洋食 こまどり<span>140m</span></div></div>`
+const CELLS = [
+  { cap: '1. 撮る前、新しい食事', photo: 'latte', head: NEW, body: place('道玄坂') },
+  { cap: '2. 撮る前、いまの食事に足す', photo: 'toast', head: ADD(3), body: place('喫茶 ゆげ') },
+  { cap: '3. 撮る前、選んだ場所が3品すべてに入るとき', photo: 'fruit', head: ADD(3), body: all3 },
+  { cap: '4. 3 の写真を撮ったあと', photo: 'fruit', head: ADD(3), body: all3, shot: 1 },
+  { cap: '5. はじめての1枚の前', photo: 'tea', head: NEW, body: '<div class="name m say">はじめての1枚を撮りましょう</div><div class="lead">位置情報を許可すると、お店ごとに写真をまとめられます。</div>' },
+  { cap: '6. 場所を調べている途中', photo: 'sashimi', head: NEW, body: place('場所を調べています…', '', CHANGE, 'wait') },
+  { cap: '7. 「場所を変更」を押したとき', photo: 'latte', head: NEW, body: place('道玄坂'), extra: sheet },
+  { cap: '8. 撮ったあと、新しい食事', photo: 'latte', head: NEW, body: place('道玄坂'), shot: 1 },
+  { cap: '9. 種類と、近くの店の候補が増えたとき (撮ったあと)', photo: 'ramen', head: NEW + ' <a>ラーメン<i data-icon="down"></i></a>', shot: 1,
+    body: place('道玄坂', '近くのお店からも選べます。', CHANGE + '<a class="m">麺処 すずかけ</a><a class="m">中華そば 葉月</a><a class="m">らぁ麺 とき</a>', '', 'more') },
+  { cap: '10. 夜の一杯、撮る前 (長い店名)', photo: 'whisky', head: ADD(2), body: place('ウイスキー ともしび', '', CHANGE, 'long') },
+  { cap: '11. とても大きな文字で 3', photo: 'fruit', head: ADD(3), body: all3, phone: 'ax3' },
+  { cap: '12. SE で 3', photo: 'fruit', head: ADD(3), body: all3, phone: 'se' },
+]
+document.querySelector('.board').innerHTML = CELLS.map(c => `<div class="cell"><div class="cap">${c.cap}</div><div class="phone ${c.phone ?? ''}">
+  <div class="print photo" data-photo="${c.photo}"></div>
+  <div class="head"><div class="b"><i data-icon="close"></i></div><p>${c.head}</p><div class="b"><i data-icon="${c.shot ? 'more' : 'flashOff'}"></i></div></div>
+  <div class="cap2">${c.body}</div>
+  ${c.shot ? '<div class="sh save">保存</div>' : '<div class="sh shutter"></div>'}${c.extra ?? ''}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

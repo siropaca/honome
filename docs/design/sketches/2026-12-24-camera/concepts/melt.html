@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>カメラの下端に、場所の題字を組む</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .phone {
+    --edge: 700px;
+    --fade: 104px;
+    --foot: calc(var(--h) - 36px);
+    --base: calc(var(--foot) - 126px);
+    --gutter: 22px;
+    word-break: normal;
+    text-wrap-style: pretty;
+    isolation: isolate;
+  }
+  .phone.se {
+    --edge: 508px;
+    --fade: 96px;
+    --gutter: 18px;
+  }
+  button, input {
+    appearance: none;
+    color: inherit;
+    font: inherit;
+    background: none;
+    border: 0;
+    min-width: 0;
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  button:active { opacity: .72; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+
+  /* The image and its falloff have no dependency on the caption or controls. */
+  .photo { position: absolute; inset: 0 0 auto; height: var(--edge); }
+  .photo::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--fade);
+    background: linear-gradient(#16130f00, #16130f08 10%, #16130f20 19%, #16130f4e 27%,
+      #16130f82 34%, #16130fab 40%, #16130fce 47%, #16130fe3 58%, #16130ff2 72%,
+      #16130ffb 86%, var(--paper));
+  }
+  .phone:not(:has(.scrim:not([hidden]))) .status .dark { color: #000; }
+  .proof {
+    position: absolute;
+    inset: 0;
+    z-index: 95;
+    background: var(--paper) center / contain no-repeat;
+    pointer-events: none;
+  }
+  .photo.review { cursor: zoom-in; user-select: none; -webkit-touch-callout: none; }
+  .bar {
+    position: absolute;
+    top: calc(var(--top) + 4px);
+    inset-inline: 16px;
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: start;
+    justify-items: center;
+  }
+  .glass { background: #16130fb8; box-shadow: inset 0 0 0 .75px #ffffff30; }
+  .meal {
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 36px;
+    padding: 0 18px;
+    font-size: calc(13px * var(--t));
+    line-height: 1.3;
+    font-weight: 600;
+    height: 40px;
+    white-space: nowrap;
+  }
+  .count { display: flex; align-items: baseline; gap: 2px; font-weight: 400; }
+  .count b { font-size: calc(17px * var(--t)); font-weight: 500; }
+  .flash[aria-pressed="true"] .i { fill: currentColor; }
+  .center {
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: max-content;
+    max-width: calc(100% - 32px);
+  }
+  /* The regular title is centered vertically between the dish and the shutter.
+     A second line shares the same space. It never pushes the camera or shutter. */
+  .caption {
+    position: absolute;
+    inset-inline: var(--gutter);
+    top: var(--base);
+    transform: translateY(-50%);
+  }
+  .location, .note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+  .location { margin-bottom: 2px; }
+  .caption.retaking { top: calc(var(--base) - 22px); }
+  .name {
+    font-size: calc(28px * var(--t));
+    line-height: 1.32;
+    letter-spacing: .2em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name.busy { font-size: calc(17px * var(--t)); letter-spacing: .04em; }
+  .name.long { letter-spacing: .1em; }
+  .caption button {
+    flex-shrink: 0;
+    color: #cdb27a;
+    font-size: calc(15px * var(--t));
+    line-height: 1.3;
+    font-weight: 500;
+  }
+  .note {
+    font-size: calc(13px * var(--t));
+    line-height: 1.4;
+  }
+  .note > span { min-width: 0; }
+  .near {
+    display: grid;
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .near > span { margin-right: 4px; white-space: nowrap; }
+  .near .m { line-height: 1.35; font-weight: 600; text-wrap-style: balance; overflow-wrap: anywhere; }
+  .first {
+    top: var(--base);
+    display: grid;
+    gap: 8px;
+    text-align: center;
+    font-size: calc(13px * var(--t));
+    line-height: 1.55;
+  }
+  .first .m { font-size: calc(22px * var(--t)); }
+  .trigger { bottom: calc(var(--h) - var(--foot)); transform: translateX(-50%); }
+  .shutter { display: block; width: 72px; height: 72px; }
+  .save {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 14px;
+    width: 184px;
+    height: 46px;
+    font-size: calc(17px * var(--t));
+    line-height: 1.2;
+    letter-spacing: .1em;
+    padding-left: .1em;
+    font-weight: 600;
+  }
+  .save:disabled { opacity: .6; }
+  .ax3 .meal {
+    padding: 7px 12px;
+    border-radius: 24px;
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    font-size: calc(12px * var(--t));
+  }
+  .ax3 .count b { font-size: calc(13px * var(--t)); }
+  .phone.ax3 { --gutter: 16px; }
+  .ax3 .caption { top: calc(var(--base) - 4px); }
+  .ax3 .name {
+    font-size: calc(15px * var(--t));
+    line-height: 1.15;
+    letter-spacing: .04em;
+  }
+  .ax3 .change { font-size: calc(12px * var(--t)); }
+  .ax3 .note, .ax3 .split {
+    font-size: calc(11px * var(--t));
+    letter-spacing: -.03em;
+    line-height: 1.12;
+  }
+  .ax3 .split { width: 5em; text-align: right; }
+  .ax3 .save { width: 196px; font-size: calc(15px * var(--t)); }
+  .done { font-size: calc(17px * var(--t)); line-height: 46px; }
+  .menu {
+    position: absolute;
+    right: 16px;
+    top: calc(var(--top) + 54px);
+    padding: 6px 14px;
+    background: var(--surface);
+    border-radius: 16px;
+    font-size: calc(15px * var(--t));
+  }
+  .menu .i { margin-right: 6px; }
+  .scrim {
+    position: absolute;
+    inset: 0;
+    background: #0f0c0970;
+    display: flex;
+    align-items: end;
+  }
+  .sheet {
+    background: var(--paper);
+    width: 100%;
+    max-height: calc(100% - var(--top));
+    overflow: auto;
+    border-radius: 28px 28px 0 0;
+    padding: 24px 24px calc(var(--bottom) + 24px);
+    font-size: calc(15px * var(--t));
+    line-height: 1.55;
+  }
+  .sheet label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 24px;
+    color: var(--sub);
+    padding: 8px 16px;
+    min-height: 48px;
+    background: var(--surface);
+  }
+  .sheet input { color: var(--ink); width: 100%; min-height: 44px; }
+  .sheet input::placeholder { color: var(--sub); }
+  .sheet p { margin-top: 20px; }
+  .sheet h2 {
+    font-size: calc(13px * var(--t));
+    color: var(--sub);
+    font-weight: 400;
+    margin: 24px 0 4px;
+  }
+  .sheet button {
+    justify-content: start;
+    width: 100%;
+    font-size: calc(18px * var(--t));
+    text-align: left;
+    gap: 12px;
+    min-height: 60px;
+  }
+  .sheet .i { flex-shrink: 0; color: var(--sub); }
+  .sheet .check, .sheet .check .i { margin-left: auto; color: var(--gold); }
+  .quick { display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; }
+  .sheet .quick button { font-size: calc(17px * var(--t)); }
+  .ax3 .quick { grid-template-columns: 1fr; }
+  .sheet .m { overflow-wrap: anywhere; }
+  .sheet.searching { min-height: calc(var(--h) - var(--top) - 56px); }
+</style>
+<div class="board"></div>
+<script>
+  const scenes = [
+    { cap: '撮る前、新しい食事', photo: 'latte' },
+    { cap: 'いまの食事に足す、3品目', photo: 'fruit', add: true },
+    { cap: '撮る前、3品すべてに適用', photo: 'fruit', all: true },
+    { cap: '撮ったあと、3品すべて', photo: 'fruit', all: true, shot: true },
+    { cap: 'はじめての1枚', photo: 'toast', first: true },
+    { cap: '場所を調べている間', photo: 'tea', busy: true },
+    { cap: '場所を変更', photo: 'fruit', add: true, sheet: true },
+    { cap: '撮ったあと、新しい食事', photo: 'latte', shot: true },
+    { cap: '撮ったあと、近くの店', photo: 'ramen', shot: true, future: true },
+    { cap: '夜の一杯', photo: 'whisky', place: 'バー 灯' },
+    { cap: 'とても大きな文字、3品すべて', photo: 'fruit', all: true, size: 'ax3' },
+    { cap: 'SE、3品すべて', photo: 'fruit', all: true, size: 'se' },
+    { cap: 'この品だけにしたあと', photo: 'fruit', all: true, shot: true, split: true },
+    { cap: 'SEでとても大きな文字、3品すべて', photo: 'fruit', all: true, size: 'se ax3' }
+  ];
+  const allPlaces = '3品すべての場所になります。';
+  const newMeal = 'この品から新しい食事になります。';
+  const single = 'この品だけにする';
+  const together = 'すべての品にする';
+  const nearby = ['麺処 藍', '月白軒 自家製麺 道玄坂店', 'らぁ麺 霞'];
+  const shops = ['喫茶 ゆげ', '洋食 こまち'];
+  const icon = (key, style = '') => `<i class="${style}" data-icon="${key}"></i>`;
+  const meal = 'いまの食事に足す <span class="count"><b>3</b>品目</span>';
+  const shopButton = (name, place) => `
+    <button class="m" data-place="${name}">${name}<span class="check" ${name === place ? '' : 'hidden'}>${icon('check')}</span></button>`;
+  const picker = (place, scene) => `
+    <div class="scrim" ${scene.sheet ? '' : 'hidden'}>
+      <section class="sheet" role="dialog" aria-modal="true" aria-label="場所を変更">
+        <label>${icon('search')}<input type="search" placeholder="店名で検索" aria-label="店名で検索"></label>
+        ${scene.add ? '<p>いまの食事は「喫茶 ゆげ」です。ほかの場所を選ぶと、この品から新しい食事になります。</p>' : ''}
+        ${scene.all ? `<p class="explain" ${scene.split ? 'hidden' : ''}>選んだ場所が、いまの食事の3品すべての場所になります。</p>` : ''}
+        <div class="quick">
+          <button data-place="家">${icon('home')}家</button>
+          <button data-place="道玄坂">${icon('pin')}道玄坂</button>
+        </div>
+        <h2>以前記録した店</h2>
+        ${shops.map(name => shopButton(name, place)).join('')}
+        ${scene.future ? `<h2>近くの店</h2>${nearby.map(name => shopButton(name, place)).join('')}` : ''}
+        <p class="empty" hidden>お店が見つかりませんでした。</p>
+      </section>
+    </div>`;
+  // Keep the branch at the end of a long name. The sheet always has the full name.
+  function shortName(name, limit = 10) {
+    const letters = Array.from(name);
+    if (letters.length <= limit) return name;
+    const tail = Math.floor(limit / 2);
+    return letters.slice(0, limit - tail - 1).join('').trimEnd() + '…' + letters.slice(-tail).join('').trimStart();
+  }
+  function phone(scene, index) {
+    const {cap, photo, shot, add, all, split, first, busy, future, sheet, size} = scene;
+    const place = scene.place || (add || all ? shops[0] : '道玄坂');
+    return `<div class="cell">
+      <div class="cap">${index + 1}　${cap}</div>
+      <div class="phone ${size || ''}">
+        <div class="photo" data-photo="${photo}" role="img"></div>
+        <div class="proof" aria-hidden="true" hidden></div>
+        <div class="controls" ${sheet ? 'inert' : ''}>
+          <div class="bar">
+            <button class="glass round close" aria-label="${shot ? '撮り直す' : '閉じる'}">${icon('close')}</button>
+            <div class="meal glass">${add || (all && !split) ? meal : '新しい食事'}</div>
+            <button class="glass round flash" aria-label="フラッシュ" aria-pressed="false" ${shot ? 'hidden' : ''}>${icon('flashOff')}</button>
+            <button class="glass round more" aria-label="その他" ${shot ? '' : 'hidden'}>${icon('more')}</button>
+          </div>
+          ${first ? `<div class="first center"><div class="m">はじめての1枚を撮りましょう</div><div>位置情報を許可すると、お店ごとに写真をまとめられます。</div></div>` : ''}
+          <div class="caption" ${first ? 'hidden' : ''}>
+            <div class="location">
+              <div class="name ${busy ? 'busy' : 'm'}">${busy ? '場所を調べています…' : place}</div>
+              <button class="change">場所を変更</button>
+            </div>
+            ${all ? `<div class="note scope">
+              <span role="status">${split ? newMeal : allPlaces}</span>
+              <button class="split">${split ? together : single}</button>
+            </div>` : ''}
+            ${future ? `<div class="note near">
+              <span>近くの店</span>
+              ${nearby.map(name => `<button data-place="${name}" aria-label="${name}" title="${name}"><span class="m">${shortName(name)}</span></button>`).join('')}
+            </div>` : ''}
+            ${add ? '<div class="note notice" role="status" hidden></div>' : ''}
+          </div>
+          <button class="center trigger shutter" aria-label="撮る" ${shot ? 'hidden' : ''}></button>
+          <button class="center trigger save" ${shot ? '' : 'hidden'}>保存</button>
+          <div class="center trigger done" role="status" hidden>保存しました</div>
+          <div class="menu" hidden><button class="download">${icon('download')}ダウンロード</button></div>
+        </div>
+        ${picker(place, scene)}
+      </div>
+    </div>`;
+  }
+  document.querySelector('.board').innerHTML = scenes.map(phone).join('');
+</script>
+<script src="../kit.js"></script>
+<script>
+  // Each cell is an independent rehearsal. Saving and downloading are simulated.
+  function wire(view, scene) {
+    const initial = view.innerHTML;
+    const get = selector => view.querySelector(selector);
+    const controls = get('.controls');
+    const picker = get('.scrim');
+    const menu = get('.menu');
+    const search = get('input');
+    const name = get('.name');
+    const scope = get('.scope');
+    const near = get('.near');
+    const notice = get('.notice');
+    const photo = get('.photo');
+    const proof = get('.proof');
+    let split = !!scene.split;
+    let menuTimer;
+    function labelPhoto(shot) {
+      photo.classList.toggle('review', shot);
+      photo.ariaLabel = shot ? '撮った写真。押している間、写真全体を確認できます。' : 'カメラ。画面の左右は少し広く写ります。';
+    }
+    labelPhoto(!!scene.shot);
+    proof.style.backgroundImage = photo.style.backgroundImage;
+    photo.onpointerdown = event => {
+      if (!photo.classList.contains('review') || controls.inert || !menu.hidden || !event.isPrimary || event.button !== 0) return;
+      photo.setPointerCapture(event.pointerId);
+      proof.hidden = false;
+      controls.inert = true;
+    };
+    photo.onlostpointercapture = photo.onpointercancel = photo.onpointerup = () => {
+      if (proof.hidden) return;
+      proof.hidden = true;
+      controls.inert = false;
+    };
+    photo.oncontextmenu = event => event.preventDefault();
+    function reset() {
+      clearTimeout(menuTimer);
+      view.innerHTML = initial;
+      statusColor(view);
+      wire(view, scene);
+    }
+    function pick(layer, open) {
+      controls.inert = open;
+      layer.hidden = !open;
+      if (open) layer.querySelector('.sheet').scrollTop = 0;
+      else get('.change').focus({preventScroll:true});
+    }
+    function showNearby(on) {
+      if (!near) return;
+      const suggest = name.textContent === '道玄坂';
+      near.hidden = !on || !suggest;
+      get('.caption').classList.toggle('retaking', !on && suggest);
+    }
+    function preview(on) {
+      get('.shutter').hidden = get('.flash').hidden = on;
+      get('.save').hidden = get('.more').hidden = !on;
+      showNearby(on);
+      labelPhoto(on);
+      get('.close').ariaLabel = on ? '撮り直す' : '閉じる';
+      if (!on) return;
+      if (scene.first) {
+        get('.first').hidden = true;
+        get('.caption').hidden = false;
+      }
+      controls.inert = true;
+      get('.save').disabled = true;
+      requestAnimationFrame(() => setTimeout(() => {
+        controls.inert = false;
+        get('.save').disabled = false;
+      }, 500));
+    }
+    function setMeal(separate) {
+      get('.meal').innerHTML = separate ? '新しい食事' : meal;
+      if (scope) {
+        get('.scope span').textContent = separate ? newMeal : allPlaces;
+        get('.split').textContent = separate ? together : single;
+        get('.explain').hidden = separate;
+      }
+      if (notice) {
+        notice.hidden = !separate;
+        notice.textContent = separate ? newMeal : '';
+      }
+    }
+    function setPlace(value) {
+      name.className = 'name m';
+      name.textContent = shortName(value, view.classList.contains('ax3') ? 5 : 8);
+      name.classList.toggle('long', Array.from(name.textContent).length > 7);
+      name.title = name.ariaLabel = value;
+      for (const check of picker.querySelectorAll('.check')) {
+        check.hidden = check.parentElement.dataset.place !== value;
+      }
+      if (scene.add) setMeal(value !== shops[0]);
+      if (scope) setMeal(split);
+      showNearby(!get('.save').hidden);
+      if (!picker.hidden) pick(picker, false);
+    }
+    search.onfocus = () => get('.sheet').classList.add('searching');
+    search.oninput = () => {
+      const query = search.value.trim();
+      const choices = picker.querySelectorAll('.m');
+      for (const row of choices) row.hidden = !row.dataset.place.includes(query);
+      for (const h of picker.querySelectorAll('h2')) h.hidden = !!query;
+      get('.empty').hidden = [...choices].some(row => !row.hidden);
+    };
+    view.onkeydown = event => {
+      if (event.key !== 'Escape') return;
+      const layer = get('.scrim:not([hidden])');
+      if (layer) pick(layer, false);
+      menu.hidden = true;
+    };
+    view.onclick = event => {
+      if (event.target.matches('.scrim')) return pick(event.target, false);
+      const btn = event.target.closest('button');
+      if (!menu.hidden && !btn?.matches('.more,.download')) {
+        menu.hidden = true;
+        return;
+      }
+      if (!btn || btn.closest('[inert]')) return;
+      if (btn.matches('.shutter')) preview(true);
+      if (btn.matches('.close')) return get('.save').hidden ? reset() : preview(false);
+      if (btn.matches('.save')) {
+        btn.hidden = true;
+        controls.inert = true;
+        get('.done').hidden = false;
+        setTimeout(reset, 1400);
+      }
+      if (btn.matches('.change')) {
+        get('.sheet').classList.remove('searching');
+        search.value = '';
+        search.oninput();
+        pick(picker, true);
+      }
+      if (btn.dataset.place) setPlace(btn.dataset.place);
+      if (btn.matches('.split')) {
+        split = !split;
+        setMeal(split);
+      }
+      if (btn.matches('.flash')) {
+        const active = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', active);
+        btn.querySelector('svg').innerHTML = active ? ICONS.flash : ICONS.flashOff;
+      }
+      if (btn.matches('.more')) menu.hidden = !menu.hidden;
+      if (btn.matches('.download')) {
+        btn.textContent = 'カメラロールに保存しました';
+        btn.disabled = true;
+        menuTimer = setTimeout(() => { menu.hidden = true; }, 1400);
+      }
+    };
+  }
+  // Read the actual crop behind the clock and battery, independently.
+  const photos = new Map();
+  function statusColor(view) {
+    const frame = view.querySelector('.photo');
+    const url = frame.style.backgroundImage.slice(5, -2);
+    if (!photos.has(url)) {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = url;
+      photos.set(url, image);
+    }
+    const img = photos.get(url);
+    function sample() {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', {willReadFrequently: true});
+      const rect = frame.getBoundingClientRect();
+      const width = rect.height * img.naturalWidth / img.naturalHeight;
+      canvas.width = rect.width;
+      canvas.height = view.querySelector('.status').offsetHeight;
+      ctx.drawImage(img, (rect.width - width) / 2, 0, width, rect.height);
+      for (const label of view.querySelectorAll('.time, .bat')) {
+        const box = label.getBoundingClientRect();
+        const pixels = ctx.getImageData(box.x - rect.x, box.y - rect.y, box.width, box.height).data;
+        let light = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          light += pixels[i] * .213 + pixels[i + 1] * .715 + pixels[i + 2] * .072;
+        }
+        label.classList.toggle('dark', light / (pixels.length / 4) > 117);
+      }
+    }
+    if (img.naturalWidth) sample();
+    else img.addEventListener('load', sample, {once: true});
+  }
+  document.querySelectorAll('.phone').forEach((view, index) => {
+    statusColor(view);
+    wire(view, scenes[index]);
+  });
+</script>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>添え紙</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* One slip of smoked glass over a full-bleed photo. The slip is anchored at the bottom and only grows upward;
+   its thumb notch holds the shutter, and closes once the photo is taken. */
+.phone{--cut:104px;--cuth:524px;--base:22px;--side:12px;--gold-g:#CDB27A;--sub-g:#CBC3B6;background:#16130F}
+.phone.se{--cut:20px;--cuth:500px;--base:10px;--side:7px}
+.world{position:absolute;inset:0}
+/* Outside the 3:4 cut: the same scene, out of focus and thinly inked. */
+.out{position:absolute;left:0;right:0;background:rgba(22,19,15,.34);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.out.a{top:0;height:var(--cut)}.out.b{top:calc(var(--cut) + var(--cuth));bottom:0}
+.shot .out{background:rgba(22,19,15,.6);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.cut{position:absolute;left:0;right:0;top:var(--cut);height:var(--cuth);pointer-events:none}
+.cut::before,.cut::after{content:"";position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,#F2EDE4 0 18px,rgba(242,237,228,.16) 18px calc(100% - 18px),#F2EDE4 calc(100% - 18px))}
+.cut::before{top:-1px}.cut::after{bottom:-1px}
+.x{position:absolute;left:16px;top:54px;z-index:5;background:rgba(28,24,20,.6)}.se .x{top:28px}
+.slip{position:absolute;z-index:4;left:var(--side);right:var(--side);bottom:var(--base);padding:6px 18px 0;font-size:calc(14px*var(--t));line-height:1.45}
+.pane{position:absolute;inset:0;z-index:-1;background:rgba(28,24,20,.8);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+.slip>svg.edge{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row.rule{border-bottom:1px solid rgba(242,237,228,.13)}
+.place{min-height:48px;font-size:calc(20px*var(--t));line-height:1.3}
+.place .wait{font-size:calc(17px*var(--t));color:var(--sub-g)}
+.link{flex:none;display:inline-flex;align-items:center;min-height:44px;font-size:calc(14px*var(--t));font-weight:600;color:var(--gold-g)}
+.note{font-size:calc(13px*var(--t));color:var(--ink)}
+.arms{position:relative;height:100px;margin:0 -18px}
+.meal{position:absolute;left:18px;bottom:12px;height:48px;display:flex;flex-direction:column;justify-content:center;font-size:calc(13px*var(--t));font-weight:600;line-height:1.45;white-space:nowrap}
+.meal span{font-weight:400;color:var(--sub-g)}
+.flash{position:absolute;right:14px;bottom:14px;width:44px;height:44px;display:grid;place-items:center}
+.sh{position:absolute;z-index:6;left:50%;margin-left:-38px;width:76px;height:76px;bottom:calc(var(--base) + 12px)}
+.more{position:absolute;right:122px;bottom:14px;width:44px;height:44px;display:grid;place-items:center}
+.save{position:absolute;right:12px;bottom:12px;width:104px;height:48px;border-radius:26px;background:#F2EDE4;color:#16130F;display:grid;place-items:center;font-size:calc(16px*min(var(--t),1.5));font-weight:600}
+.first{padding:9px 0 2px}.first p:first-child{font-size:calc(18px*var(--t));line-height:1.4}.first p+p{margin-top:4px;font-size:calc(12px*var(--t));line-height:1.5;color:var(--sub-g);font-feature-settings:"palt";white-space:nowrap}
+.kind b{font-weight:600}.kind small{font-size:calc(12px*var(--t));color:var(--sub-g);margin-left:10px}
+.near{padding:8px 0 4px;border-bottom:1px solid rgba(242,237,228,.13)}.near .lab,.lab{font-size:calc(12px*var(--t));color:var(--sub-g)}
+.near .pick{display:flex;gap:8px;height:44px;align-items:center}
+.near .pick span{height:34px;padding:0 13px;border-radius:17px;display:flex;align-items:center;font-size:calc(13px*var(--t));white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(242,237,228,.34)}
+.list{padding-top:8px}.list .row{justify-content:flex-start;font-size:calc(17px*var(--t))}.list .row svg{width:20px;height:20px;color:var(--sub-g)}
+.list .row .end{margin-left:auto;font-size:calc(12px*var(--t));color:var(--sub-g)}.list .row svg.on{margin-left:auto;color:var(--gold-g);width:22px;height:22px}
+.list .rule:last-child{border-bottom:0}
+.find{flex:1;height:40px;border-radius:20px;background:rgba(242,237,228,.12);display:flex;align-items:center;gap:8px;padding:0 13px;font:400 calc(15px*var(--t))/1 -apple-system,"Hiragino Sans",sans-serif;color:var(--sub-g)}.find svg{width:18px;height:18px}
+/* Very large text: the words leave the arms and stack in the slip; the arms and the shutter keep their size. */
+.ax3 .row{flex-wrap:wrap;gap:0;padding:4px 0}.ax3 .meal{font-size:calc(13px*var(--t))}.ax3 .note{line-height:1.35}
+.ax3 .into{font-size:calc(13px*var(--t));font-weight:600;line-height:1.3;padding-top:6px}
+</style>
+<div class="board">
+<div class="cell"><div class="cap">1. 撮る前。新しい食事</div><div class="phone">
+<div class="world photo" data-photo="latte" style="background-position:62% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row place"><span class="m">道玄坂</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">2. 撮る前。いまの食事に足す</div><div class="phone">
+<div class="world photo" data-photo="fruit" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row place"><span class="m">喫茶 ゆげ</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">3. 撮る前。選んだ場所が、3品すべてに入るとき</div><div class="phone">
+<div class="world photo" data-photo="fruit" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row rule"><span class="note">3品すべての場所になります。</span><span class="link">この品だけにする</span></div><div class="row place"><span class="m">喫茶 ゆげ</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">4. 3 の写真を撮ったあと</div><div class="phone shot">
+<div class="world photo" data-photo="fruit" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row rule"><span class="note">3品すべての場所になります。</span><span class="link">この品だけにする</span></div><div class="row place"><span class="m">喫茶 ゆげ</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="more"><i data-icon="more"></i></div><div class="save">保存</div></div></div>
+</div></div>
+<div class="cell"><div class="cap">5. はじめての1枚の前</div><div class="phone">
+<div class="world photo" data-photo="toast" style="background-position:58% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="first"><p class="m">はじめての1枚を撮りましょう</p><p>位置情報を許可すると、お店ごとに写真をまとめられます。</p></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">6. 場所を調べている途中</div><div class="phone">
+<div class="world photo" data-photo="tea" style="background-position:60% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row place"><span class="wait">場所を調べています…</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">7. 「場所を変更」を押したとき</div><div class="phone">
+<div class="world photo" data-photo="latte" style="background-position:62% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="list"><div class="lab">以前記録した店</div>
+<div class="row rule"><i data-icon="shop"></i><span class="m">喫茶 ゆげ</span><span class="end">4回</span></div>
+<div class="row rule"><i data-icon="shop"></i><span class="m">麺屋 たね</span><span class="end">1回</span></div>
+<div class="row rule"><i data-icon="home"></i><span class="m">家</span></div>
+<div class="row rule"><i data-icon="pin"></i><span class="m">道玄坂</span><i data-icon="check" class="on"></i></div></div>
+<div class="row place"><span class="find"><i data-icon="search"></i>店名で検索</span><span class="link">閉じる</span></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">8. 撮ったあと。新しい食事</div><div class="phone shot">
+<div class="world photo" data-photo="latte" style="background-position:62% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row place"><span class="m">道玄坂</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="more"><i data-icon="more"></i></div><div class="save">保存</div></div></div>
+</div></div>
+<div class="cell"><div class="cap">9. あとの段。種類と近くの店の候補が増えたとき</div><div class="phone shot">
+<div class="world photo" data-photo="ramen" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row rule kind"><span><b>ラーメン</b><small>自動入力されました</small></span><span class="link">編集する</span></div><div class="near"><div class="lab">近くの店</div><div class="pick"><span>麺屋 たね</span><span>中華 みなみ</span><span>らぁ麺 ほたる</span></div></div><div class="row place"><span class="m">道玄坂</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">新しい食事</div><div class="more"><i data-icon="more"></i></div><div class="save">保存</div></div></div>
+</div></div>
+<div class="cell"><div class="cap">10. 夜の一杯で、撮る前</div><div class="phone">
+<div class="world photo" data-photo="redWine" style="background-position:78% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row place"><span class="m">酒場 灯</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">いまの食事に足す<span>2品目</span></div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">11. とても大きな文字で、3 のとき</div><div class="phone ax3">
+<div class="world photo" data-photo="fruit" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row rule"><span class="note">3品すべての場所になります。</span><span class="link">この品だけにする</span></div><div class="row place"><span class="m">喫茶 ゆげ</span><span class="link">場所を変更</span></div><div class="into">いまの食事に足す</div>
+<div class="arms"><div class="meal"><span>3品目</span></div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+<div class="cell"><div class="cap">12. iPhone SE で、3 のとき</div><div class="phone se">
+<div class="world photo" data-photo="fruit" style="background-position:50% 50%"></div><div class="out a"></div><div class="out b"></div><div class="cut"></div>
+<div class="round glass x"><i data-icon="close"></i></div>
+<div class="slip"><div class="pane"></div><div class="row rule"><span class="note">3品すべての場所になります。</span><span class="link">この品だけにする</span></div><div class="row place"><span class="m">喫茶 ゆげ</span><span class="link">場所を変更</span></div>
+<div class="arms"><div class="meal">いまの食事に足す<span>3品目</span></div><div class="flash"><i data-icon="flashOff"></i></div></div></div><div class="shutter sh"></div>
+</div></div>
+</div><script src="../kit.js"></script>
+<script>
+// Cuts each slip to its shape: rounded, with a thumb notch around the shutter until the photo is taken.
+function shape(w, h, notched) {
+  const t = 26, b = Math.min(40, h / 2), c = w / 2, r = 46, y = h - 50, f = 12
+  const notch = `H${c + r + f}Q${c + r} ${h} ${c + r} ${h - f}V${y}A${r} ${r} 0 0 0 ${c - r} ${y}V${h - f}Q${c - r} ${h} ${c - r - f} ${h}`
+  return `M${t} 0H${w - t}A${t} ${t} 0 0 1 ${w} ${t}V${h - b}A${b} ${b} 0 0 1 ${w - b} ${h}${notched ? notch : ''}H${b}A${b} ${b} 0 0 1 0 ${h - b}V${t}A${t} ${t} 0 0 1 ${t} 0Z`
+}
+for (const slip of document.querySelectorAll('.slip')) {
+  const d = shape(slip.offsetWidth, slip.offsetHeight, !slip.closest('.shot'))
+  const mask = `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${slip.offsetWidth}" height="${slip.offsetHeight}"><path d="${d}"/></svg>`)}')`
+  slip.querySelector('.pane').style.maskImage = mask
+  slip.insertAdjacentHTML('beforeend', `<svg class="edge" width="${slip.offsetWidth}" height="${slip.offsetHeight}"><path d="${d}" fill="none" stroke="#F2EDE4" stroke-opacity=".3" stroke-width="1.5"/></svg>`)
+}
+</script></html>

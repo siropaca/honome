@@ -1,0 +1,97 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>席の決まった道具</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* Two planes. The screen: the 3:4 photo and the window under it, both only read.
+   The plate: three seats, the only place for things to press near the thumb.
+   Every box is placed from the photo's width, never from its contents. */
+.phone{--pw:393px;--ph:524px;--win:80px;--deep:#0D0B08;--plate:#1C1814;--key:#312B24;--seat:104px;--cap:min(var(--t),1.7);background:var(--deep)}
+.phone.se{--pw:360px;--ph:480px;--win:64px;--seat:96px}
+.frame{position:absolute;top:var(--top);left:50%;width:var(--pw);height:var(--ph);margin-left:calc(var(--pw)/-2)}
+.on{position:absolute;z-index:5;top:calc(var(--top) + 12px);left:16px;right:16px;display:flex;justify-content:space-between;color:#F2EDE4}
+.on .glass{background:rgba(22,19,15,.52)}
+
+/* The window. Fixed on the plate's edge; only very large text makes it grow, up over the photo. */
+.win{position:absolute;z-index:4;left:0;right:0;bottom:calc(var(--h) - var(--top) - var(--ph) - var(--win));min-height:var(--win);padding:0 12px 0 20px;background:var(--deep);display:flex;align-items:center;gap:8px}
+.say{flex:1;min-width:0}
+.name{font-size:calc(22px*var(--t));line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:calc(13px*var(--t));line-height:1.4;color:#B4ACA0;margin-top:1px}
+.se .name{font-size:calc(20px*var(--t))}
+.first .name{font-size:calc(19px*var(--t))}.first .sub{font-size:calc(12px*var(--t));white-space:nowrap}
+.wait .name{color:var(--sub)}
+.slip{flex:none;height:44px;padding:0 13px;border-radius:12px;background:var(--key);color:var(--gold);font-size:calc(13px*var(--t));font-weight:600;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.ax3 .win{flex-direction:column;align-items:stretch;justify-content:center;gap:10px;padding:14px 16px}
+.ax3 .say{flex:none}.ax3 .slip{height:60px}
+
+/* The window as a dial: names pass under one fixed gold index. */
+.dial{padding-right:0}.dial .say{overflow:hidden;-webkit-mask:linear-gradient(90deg,#000 84%,transparent);mask:linear-gradient(90deg,#000 84%,transparent)}
+.reel{display:flex;gap:20px;font-size:22px;line-height:28px;white-space:nowrap}.reel span+span{color:#9A9185}
+.dial::before{content:"";position:absolute;left:20px;top:0;width:22px;height:2px;background:var(--gold)}
+
+/* The plate and its three seats. */
+.plate{position:absolute;left:0;right:0;bottom:0;top:calc(var(--top) + var(--ph) + var(--win));background:var(--plate);box-shadow:inset 0 1px 0 rgba(242,237,228,.07)}
+.seats{position:absolute;left:12px;right:12px;top:0;bottom:var(--bottom);display:flex;align-items:center;justify-content:space-between}
+.seat{width:var(--seat);height:72px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.key{border-radius:16px;background:var(--key);color:var(--gold);box-shadow:inset 0 1px 0 rgba(242,237,228,.08)}
+.key b{font-size:calc(13px*var(--cap));line-height:1.3;font-weight:600}.key svg.i{margin-bottom:4px}
+.count .n{font-size:calc(12px*var(--cap));line-height:1;color:var(--ink);display:flex;align-items:baseline;gap:3px}
+.count .n em{font:400 34px/32px "Cormorant Garamond",Baskerville,serif;font-variant-numeric:lining-nums}
+.count .which{font-size:calc(12px*var(--cap));line-height:1.3;color:#B4ACA0;letter-spacing:-.02em;margin-top:5px;white-space:nowrap}
+.se .count .which{font-size:calc(11.5px*var(--cap))}
+.count.key .which{color:var(--gold);font-size:13px;font-weight:600;letter-spacing:0}
+.count.key .n em{font-size:28px;line-height:26px}
+.ax3 .key svg.i{display:none}.ax3 .seat{height:96px}.ax3 .count .which{white-space:normal}
+.well{width:112px;height:96px;border-radius:32px;background:var(--deep);display:grid;place-items:center;flex:none;box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 1px 0 rgba(242,237,228,.06)}
+.se .well{height:90px}
+.save{width:92px;height:72px;border-radius:20px;background:#F2EDE4;color:#16130F;font-size:calc(17px*var(--t));font-weight:600;display:grid;place-items:center}
+
+/* While the drawer is open, the whole photo only closes it, so its two buttons step back. */
+.phone:has(.drawer) .on{opacity:.35}
+/* The drawer: takes the window and the plate, exactly. */
+.drawer{position:absolute;z-index:6;left:0;right:0;bottom:0;top:calc(var(--top) + var(--ph));background:var(--plate);padding:0 16px}
+.grab{width:36px;height:4px;border-radius:2px;background:#5a5248;margin:6px auto 6px}
+.find{height:44px;border-radius:12px;background:var(--deep);display:flex;align-items:center;gap:9px;padding:0 13px;font-size:16px;color:var(--sub)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.pair div{height:46px;border-radius:12px;background:var(--key);display:flex;align-items:center;gap:9px;padding:0 13px;font-size:17px}
+.pair svg.i:first-child{color:var(--sub);width:20px}.pair svg.i:last-child:not(:first-child){color:var(--gold);margin-left:auto}
+.sec{font-size:12px;line-height:16px;color:var(--sub);margin-top:12px}
+.row{height:46px;display:flex;align-items:center;justify-content:space-between;font-size:17px}.row+.row{box-shadow:inset 0 1px 0 var(--rule)}
+.row small{font:400 12px -apple-system,"Hiragino Sans",sans-serif;color:var(--sub)}
+</style>
+<div class="board"></div>
+<script>
+const flash = 'flashOff'
+/* One function draws every state. The boxes never change; only what sits in them does. */
+function cell(cap, o) {
+  const right = `<div class="seat key"><i data-icon="pin"></i><b>${(o.phone ?? '').includes('ax3') ? '場所を<br>変更' : '場所を変更'}</b></div>`
+  const left = o.kind
+    ? `<div class="seat key count"><span class="n"><em>${o.n}</em>品目</span><span class="which">${o.kind}</span></div>`
+    : `<div class="seat count"><span class="n"><em>${o.n}</em>品目</span><span class="which">${o.n > 1 ? 'いまの食事に足す' : '新しい食事'}</span></div>`
+  const middle = o.shot ? '<div class="save">保存</div>' : '<div class="shutter"></div>'
+  const say = o.reel
+    ? `<div class="reel m">${o.reel.map(x => `<span>${x}</span>`).join('')}</div>`
+    : `<div class="name m">${o.name}</div>`
+  return `<div class="cell"><div class="cap">${cap}</div><div class="phone ${o.phone ?? ''}">
+    <div class="frame photo" data-photo="${o.photo}"></div>
+    <div class="on"><div class="round glass"><i data-icon="close"></i></div><div class="round glass"><i data-icon="${o.shot ? 'more' : flash}"></i></div></div>
+    <div class="win ${o.win ?? ''}"><div class="say">${say}<div class="sub">${o.sub}</div></div>${o.slip ? `<div class="slip">${o.slip}</div>` : ''}</div>
+    <div class="plate"><div class="seats">${left}<div class="well">${middle}</div>${right}</div></div>
+    ${o.extra ?? ''}</div></div>`
+}
+const scope = { photo: 'fruit', n: 3, name: '喫茶 ゆげ', sub: '3品すべての場所になります。', slip: 'この品だけにする' }
+const drawer = `<div class="drawer"><div class="grab"></div><div class="find"><i data-icon="search"></i>店名で検索</div>
+  <div class="pair m"><div><i data-icon="home"></i>家</div><div><i data-icon="pin"></i>道玄坂<i data-icon="check"></i></div></div>
+  <div class="sec">以前記録した店</div><div class="row m">喫茶 ゆげ<small>5回記録</small></div><div class="row m">麺処 しおかぜ<small>1回記録</small></div></div>`
+document.querySelector('.board').innerHTML = [
+  cell('1. 撮る前、新しい食事', { photo: 'latte', n: 1, name: '道玄坂', sub: 'いまいる場所' }),
+  cell('2. 撮る前、いまの食事に足す', { photo: 'fruit', n: 3, name: '喫茶 ゆげ', sub: 'いまの食事の場所' }),
+  cell('3. 撮る前、選んだ場所が 3 品すべてに入る', scope),
+  cell('4. 3 を撮ったあと', { ...scope, shot: true }),
+  cell('5. はじめての 1 枚の前', { photo: 'toast', n: 1, win: 'first', name: 'はじめての1枚を撮りましょう', sub: '位置情報を許可すると、お店ごとに写真をまとめられます。' }),
+  cell('6. 場所を調べている途中', { photo: 'tea', n: 1, win: 'wait', name: '場所を調べています…', sub: '待たずに撮影できます。' }),
+  cell('7. 「場所を変更」を押したとき', { photo: 'latte', n: 1, name: '道玄坂', sub: 'いまいる場所', extra: drawer }),
+  cell('8. 撮ったあと、新しい食事', { photo: 'latte', n: 1, name: '道玄坂', sub: 'いまいる場所', shot: true }),
+  cell('9. あとの段。撮ったあと、種類と近くの店の候補', { photo: 'ramen', n: 1, shot: true, kind: 'ラーメン', win: 'dial', reel: ['道玄坂', '麺処 しおかぜ', '中華そば ほたる', '呑み処 すずめ'], sub: '横に送ると、近くの店を選べます。' }),
+  cell('10. 夜の一杯、撮る前', { photo: 'whisky', n: 2, name: 'バー 灯', sub: 'いまの食事の場所' }),
+  cell('11. とても大きな文字で 3', { ...scope, phone: 'ax3' }),
+  cell('12. SE で 3', { ...scope, phone: 'se' }),
+].join('')
+</script><script src="../kit.js"></script></html>
