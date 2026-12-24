@@ -1,0 +1,34 @@
+/* Round 3: the view fills the screen, and everything floats on it. Nothing here can change the view's size. */
+.phone{--rt:118px;--rh:524px;--pick:650px;--go:726px;--d:72px;border-radius:55px}
+.phone.se{--rt:40px;--rh:500px;--pick:534px;--go:596px;--d:64px;border-radius:6px}
+.view{position:absolute;inset:0}
+/* The corners mark what is recorded (3:4). After the shutter, the rest goes dark. */
+.rec{position:absolute;left:0;right:0;top:var(--rt);height:var(--rh);pointer-events:none}
+.rec i{position:absolute;width:22px;height:22px;border:solid #F2EDE4;border-width:0;filter:drop-shadow(0 0 2px rgba(0,0,0,.45))}
+.rec i:nth-child(1){left:2px;top:0;border-width:2px 0 0 2px;border-top-left-radius:7px}
+.rec i:nth-child(2){right:2px;top:0;border-width:2px 2px 0 0;border-top-right-radius:7px}
+.rec i:nth-child(3){left:2px;bottom:0;border-width:0 0 2px 2px;border-bottom-left-radius:7px}
+.rec i:nth-child(4){right:2px;bottom:0;border-width:0 2px 2px 0;border-bottom-right-radius:7px}
+.taken .rec{box-shadow:0 0 0 400px rgba(14,12,10,.62)}.taken .rec i{display:none}
+.chip{background:rgba(22,19,15,.62);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);color:#F2EDE4;box-shadow:inset 0 0 0 .75px rgba(255,255,255,.16)}
+.top{position:absolute;z-index:5;left:16px;right:16px;top:calc(var(--top) + 2px);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.se .top{top:24px}
+.pill{height:44px;border-radius:22px;padding:0 16px;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;white-space:nowrap;min-width:0}
+.pill .m{font-size:18px;overflow:hidden;text-overflow:ellipsis}.pill svg.i{width:16px;height:16px;flex:none}.pill svg.pin{width:18px;height:18px;color:#D8BD85}
+.wait{color:#D3CABC;font-weight:400}
+.at-pick{position:absolute;z-index:5;left:20px;right:20px;top:var(--pick);display:flex;justify-content:center}
+.seg{height:44px;border-radius:22px;padding:4px;display:flex;font-size:14px;font-weight:600;white-space:nowrap}
+.seg span{padding:0 16px;border-radius:18px;display:flex;align-items:center;gap:6px;color:#CFC6B8;font-weight:500}.seg .on{background:rgba(242,237,228,.24);color:#fff;font-weight:700}
+.press{position:absolute;z-index:5;left:50%;top:var(--go);transform:translateX(-50%)}.press.shutter{width:var(--d);height:var(--d);box-shadow:0 1px 10px rgba(0,0,0,.35)}
+.save{height:52px;border-radius:26px;background:#F2EDE4;color:#16130F;font-size:17px;font-weight:700;display:grid;place-items:center}
+.save.wide{position:absolute;z-index:5;left:20px;right:20px;top:calc(var(--go) + 20px)}.se .save.wide{top:calc(var(--go) + 8px)}
+.first{border-radius:20px;padding:7px 14px 9px;text-align:center}.first b{display:block;font-weight:400;font-size:18px;line-height:28px}.first span{font-size:12px;line-height:18px;white-space:nowrap}
+.sheet{position:absolute;z-index:8;left:0;right:0;bottom:0;background:var(--surface);border-radius:28px 28px 0 0;padding:20px 20px 40px;box-shadow:0 -6px 24px rgba(0,0,0,.3)}
+.sheet::before{content:"";position:absolute;left:50%;top:7px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#6B645B}
+.se .sheet{padding-bottom:12px;border-radius:20px 20px 0 0}
+.find{height:44px;border-radius:14px;background:#16130F;color:#A39B8F;display:flex;align-items:center;gap:9px;padding:0 14px;font-size:16px}
+.row{height:52px;display:flex;align-items:center;gap:12px;font-size:17px}.row svg{color:#A39B8F}.row .ok{margin-left:auto;color:#D8BD85}
+.head{font-size:13px;color:#A39B8F;margin:12px 0 0}.say{font-size:13px;line-height:20px;color:#D3CABC;margin:12px 0 4px}
+.menu{border-radius:20px;padding:6px 0;width:262px;font-size:16px}.menu div{height:48px;display:flex;align-items:center;gap:10px;padding:0 16px}.menu svg{margin-left:auto;color:#D8BD85}.menu div+div{box-shadow:0 -.5px 0 rgba(255,255,255,.16)}
+.bright .status{color:#16130F}
+.se .rec i:nth-child(-n+2){display:none}

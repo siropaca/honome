@@ -1,0 +1,23 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>引き出すシート</title><link rel="stylesheet" href="../kit.css"><link rel="stylesheet" href="../full.css">
+<style>
+.phone{--go:660px}.phone.se{--go:528px;--rt:24px}
+.peek{padding:18px 20px 34px}.se .peek{padding-bottom:4px}
+.peek .row{height:48px}.peek .row .m{font-size:20px}.peek .meal{margin-left:auto;font-size:14px;color:#D3CABC;display:flex;gap:8px;align-items:center}
+.peek .row>svg:nth-of-type(2),.peek .meal svg{width:16px;height:16px}.peek .row{gap:9px}.sheet .seg{background:#16130F;margin:0 0 14px;width:100%}.sheet .seg span{flex:1;justify-content:center}
+</style>
+<script src="../full.js"></script>
+<script>
+const up = '<svg class="i" viewBox="0 0 24 24"><path d="M5 14.5l7-6.5 7 6.5" stroke-width="1.8"/></svg>'
+const peek = (p, meal, more = '') => `<div class="sheet peek"><div class="row">${ic('pin')}<span class="${p ? 'm' : 'wait'}">${p || '場所を調べています…'}</span>${up}<span class="meal">${meal}${up}</span></div>${more}</div>`
+const bare = top3('')
+board([
+  ['撮る前', '', view('latte') + bare + shutter + peek('道玄坂', '新しい食事')],
+  ['食事の途中。いま困っていた場面', '', view('fruit') + bare + shutter + peek('喫茶 ゆげ', 'いまの食事 3品目')],
+  ['シートを引き出したとき', '', view('fruit') + bare + '<div class="sheet"><div class="seg"><span class="on">いまの食事 3品目</span><span>新しい食事</span></div>' + places + '</div>'],
+  ['撮ったあと', 'taken', view('fruit') + top3('', true) + peek('喫茶 ゆげ', 'いまの食事 3品目') + '<div class="save wide">保存</div>'],
+  ['はじめての1枚の前', 'bright', view('toast') + bare + shutter + '<div class="sheet peek" style="text-align:center;padding-top:20px"><div class="first" style="padding:0">' + first + '</div></div>'],
+  ['明るい卓', 'bright', view('tea') + bare + shutter + peek('', '新しい食事')],
+  ['小さい iPhone', 'se', view('sashimi') + bare + shutter + peek('喫茶 ゆげ', 'いまの食事 3品目')],
+])
+</script>
+<script src="../kit.js"></script></html>

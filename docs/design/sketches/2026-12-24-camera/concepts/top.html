@@ -1,0 +1,19 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>場所は上、食事はシャッターの上</title><link rel="stylesheet" href="../kit.css"><link rel="stylesheet" href="../full.css">
+
+<script src="../full.js"></script>
+<script>
+const seg = (now) => `<div class="at-pick"><div class="seg chip"><span class="${now ? 'on' : ''}">いまの食事 3品目</span><span class="${now ? '' : 'on'}">新しい食事</span></div></div>`
+const fresh = '<div class="at-pick"><div class="pill chip">新しい食事</div></div>'
+const save = '<div class="save wide">保存</div>'
+board([
+  ['撮る前', '', view('latte') + top3(place('道玄坂')) + fresh + shutter],
+  ['食事の途中。いま困っていた場面', '', view('fruit') + top3(place('喫茶 ゆげ')) + seg(true) + shutter],
+  ['この品だけ別にしたいとき', '', view('fruit') + top3(place('喫茶 ゆげ')) + seg(false) + shutter],
+  ['撮ったあと', 'taken', view('fruit') + top3(place('喫茶 ゆげ'), true) + seg(true) + save],
+  ['場所を押したとき', '', view('fruit') + top3(place('喫茶 ゆげ')) + '<div class="sheet">' + places + '</div>'],
+  ['はじめての1枚の前', 'bright', view('toast') + top3('') + '<div class="at-pick"><div class="first chip">' + first + '</div></div>' + shutter],
+  ['明るい卓', 'bright', view('tea') + top3(place('')) + fresh + shutter],
+  ['小さい iPhone', 'se', view('sashimi') + top3(place('喫茶 ゆげ')) + seg(true) + shutter],
+])
+</script>
+<script src="../kit.js"></script></html>
