@@ -103,6 +103,12 @@ export const iconLabelRatio = 1.2
 /** Between full-width buttons stacked one above the other (完了 / 続けて QR コードを表示). */
 export const buttonStackGap: SpaceName = 'space3'
 
+/**
+ * Between a button of words and the full-width button under it, from edge to edge of what takes
+ * a press. With less, a press meant for the words (場所を変更) lands on the button (保存).
+ */
+export const pressGap: SpaceName = 'space8'
+
 /** Maximum width of a full-width action on an open page. */
 export const controlMaxWidth = 480
 

@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import { controlMaxWidth, screenMargin } from '@honome/design'
+import { controlMaxWidth, pressGap, screenMargin, space } from '@honome/design'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
@@ -107,7 +107,8 @@ function MealContent({
  * この記録を取り消す by the newest one, and 品を足す at the foot. A meal that is over (前の食事) is
  * only looked at in this stage: dishes are added to it from stage 7, taken away from stage 5.
  * With large text この記録を取り消す joins 品を足す at the foot: beside the photo it would be out of
- * view until scrolled to.
+ * view until scrolled to. At the two largest sizes it goes back under the photo, for the photo to
+ * be seen at all.
  */
 export function MealSheet() {
   const router = useRouter()
@@ -117,6 +118,8 @@ export function MealSheet() {
   const [chosen, setChosen] = useState<string>()
   if (!meal) return null
   const stacked = textSize.startsWith('ax')
+  // At the largest sizes two buttons at the foot leave the photo no room: it scrolls instead.
+  const pinned = stacked && textSize !== 'ax4' && textSize !== 'ax5'
   const others = meal.dishes.slice(1)
   const newestShown = !others.some((dish) => dish.id === chosen)
   const undo = meal.now ? (
@@ -130,8 +133,8 @@ export function MealSheet() {
         onClose={() => updateRecords({ open: null })}
         footer={
           meal.now ? (
-            <View style={{ gap: s('space1') }}>
-              {stacked && newestShown ? (
+            <View style={{ gap: space[pressGap] }}>
+              {pinned && newestShown ? (
                 <View style={{ alignItems: 'flex-end' }}>{undo}</View>
               ) : null}
               <PrimaryButton
@@ -151,7 +154,7 @@ export function MealSheet() {
           stacked={stacked}
           chosen={chosen}
           onChoose={setChosen}
-          undo={stacked ? undefined : undo}
+          undo={pinned ? undefined : undo}
         />
       </BottomSheet>
       {undoFailed || placeFailed ? (

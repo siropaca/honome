@@ -1,4 +1,4 @@
-import { bottomEdgeMin, photo, space } from '@honome/design'
+import { bottomEdgeMin, photo, pressGap, space } from '@honome/design'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type ScreenLayout, type Span } from '../../frame/screen'
 import type { Box } from '../../mock/records'
@@ -21,8 +21,8 @@ export const shutterSize = 78
 /** Room under the shutter, above the bottom edge. */
 const shutterRoom = 20
 
-/** Height of the line for the place, over the button. */
-const placeHeight = 60
+/** Height of the line for the place: right under the photo it belongs to, away from 保存. */
+const placeHeight = 56
 
 /** Half of 保存, whose middle stands on the shutter's. */
 export const saveHalf = 26
@@ -87,7 +87,7 @@ export function captureLayout(screen: ScreenLayout, need = 0): CaptureLayout {
   }
   const whole = page.width / photo.photoCapture
   const foot = Math.max(
-    thumb + saveHalf + space.space2 + placeHeight,
+    thumb + saveHalf + space[pressGap] + placeHeight,
     need > 0 ? thumb - saveHalf + need + answersGap : 0,
   )
   const height = Math.min(

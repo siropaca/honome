@@ -1,5 +1,11 @@
 import { copy } from '@honome/copy'
-import { controlMaxWidth, quietMotion, screenMargin } from '@honome/design'
+import {
+  controlMaxWidth,
+  pressGap,
+  quietMotion,
+  screenMargin,
+  space,
+} from '@honome/design'
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, PanResponder, View } from 'react-native'
@@ -185,7 +191,7 @@ function PreviewAnswers({
   return (
     <View
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
-      style={{ width: '100%', maxWidth: controlMaxWidth, gap: 8 }}
+      style={{ width: '100%', maxWidth: controlMaxWidth, gap: space[pressGap] }}
     >
       <PlaceLine
         place={place}

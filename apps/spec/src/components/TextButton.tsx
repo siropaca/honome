@@ -41,6 +41,7 @@ export function TextButton({
       accessibilityHint={hint}
       style={({ pressed }) => ({
         minHeight: minTarget,
+        maxWidth: '100%',
         flexDirection: 'row',
         alignItems: 'center',
         gap: s(iconLabelGap),

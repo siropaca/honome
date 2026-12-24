@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import { photo, printGap, radius, space } from '@honome/design'
+import { photo, pressGap, printGap, radius, space } from '@honome/design'
 import type { SamplePhoto } from '@honome/fixtures'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Pressable, View } from 'react-native'
@@ -170,16 +170,18 @@ export function MealBoard({
   const small = meal.dishes.filter((d) => d !== lead)
   const peek =
     small.length > boardColumns ? cell * peekShare : small.length > 0 ? cell : 0
+  // The sheet leaves 24pt over the button at its foot; the line of この記録を取り消す wants more.
+  const foot = undo && small.length === 0 ? space[pressGap] - space.space6 : 0
   const height = Math.min(
     width / photo.photoCapture,
-    Math.max(leadMin, room - lineHeight - peek),
+    Math.max(leadMin, room - lineHeight - peek - foot),
   )
   const wholeWidth = height * photo.photoCapture
   const leadWidth = whole && wholeWidth < width * fillShare ? wholeWidth : width
   const note =
     lead.sync === 'waiting' ? `${lead.time} · ${copy.meal.unsent}` : lead.time
   return (
-    <View>
+    <View style={{ paddingBottom: foot }}>
       <View
         accessible
         accessibilityRole="image"
