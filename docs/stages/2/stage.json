@@ -124,7 +124,13 @@
         "answer": ""
       },
       {
-        "text": "運用の Google アカウントに 2 段階認証を入れ、バックアップコードを紙に書いて保管する。本物の記録を預けるサービスの契約に、このアカウントを使うため",
+        "text": "運用の Google アカウントに 2 段階認証を入れる。本物の記録を預けるサービスの契約に、このアカウントを使うため",
+        "done": true,
+        "ask": false,
+        "answer": ""
+      },
+      {
+        "text": "運用の Google アカウントのバックアップコードを、紙に書いて保管する。スマホをなくしても、このアカウントに入れるようにするため",
         "done": false,
         "ask": false,
         "answer": ""
@@ -132,13 +138,609 @@
     ]
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "base": "",
-    "url": "",
-    "commit": "",
-    "groups": [],
-    "asks": [],
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
+    "commit": "a4d46b0",
+    "groups": [
+      {
+        "title": "いまの食事の帯",
+        "shots": [
+          {
+            "id": "strip-now",
+            "path": "/strip/now",
+            "caption": "いまの食事 (地域名、2品)"
+          },
+          {
+            "id": "strip-first",
+            "path": "/strip/first",
+            "caption": "いまの食事 (1品だけ)"
+          },
+          {
+            "id": "strip-shop",
+            "path": "/strip/shop",
+            "caption": "いまの食事 (店の名前)"
+          },
+          {
+            "id": "strip-home",
+            "path": "/strip/home",
+            "caption": "いまの食事 (家)"
+          },
+          {
+            "id": "strip-no-place",
+            "path": "/strip/no-place",
+            "caption": "いまの食事 (場所なし)"
+          },
+          {
+            "id": "strip-long",
+            "path": "/strip/long",
+            "caption": "長い店の名前"
+          },
+          {
+            "id": "strip-earlier",
+            "path": "/strip/earlier",
+            "caption": "前の食事 (次に撮ると新しい食事)"
+          },
+          {
+            "id": "strip-kept",
+            "path": "/strip/kept",
+            "caption": "保存したとき (1品目)"
+          },
+          {
+            "id": "strip-kept-again",
+            "path": "/strip/kept-again",
+            "caption": "保存したとき (同じ食事の2品目から)"
+          },
+          {
+            "id": "strip-kept-moved",
+            "path": "/strip/kept-moved",
+            "caption": "保存したとき (食事の場所が変わった)"
+          },
+          {
+            "id": "strip-past-midnight",
+            "path": "/strip/past-midnight",
+            "caption": "23時から続けて、1時すぎ"
+          },
+          {
+            "id": "strip-past-five",
+            "path": "/strip/past-five",
+            "caption": "朝5時を過ぎたあと"
+          },
+          {
+            "id": "strip-undone",
+            "path": "/strip/undone",
+            "caption": "記録を取り消したとき"
+          },
+          {
+            "id": "strip-unsent",
+            "path": "/strip/unsent",
+            "caption": "まだ送れていない記録がある"
+          }
+        ]
+      },
+      {
+        "title": "＋ の押し先 (問い 2。a は、押すとそのままカメラ)",
+        "shots": [
+          {
+            "id": "add-all",
+            "path": "/strip/add-all",
+            "caption": "問い 2 の b: 3つ並べ、後の段の2つは薄く出す"
+          },
+          {
+            "id": "add-one",
+            "path": "/strip/add-one",
+            "caption": "問い 2 の c: 「写真を撮る」だけのメニュー"
+          }
+        ]
+      },
+      {
+        "title": "許可",
+        "shots": [
+          {
+            "id": "camera-ask",
+            "path": "/camera/ask",
+            "caption": "はじめてカメラを開いたとき"
+          },
+          {
+            "id": "preview-ask-location",
+            "path": "/preview/ask-location",
+            "caption": "はじめて撮ったとき (位置情報)"
+          },
+          {
+            "id": "strip-ask-photos",
+            "path": "/strip/ask-photos",
+            "caption": "はじめて保存したとき (写真への追加)"
+          },
+          {
+            "id": "camera-denied",
+            "path": "/camera/denied",
+            "caption": "カメラを許可していない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "place-denied",
+            "path": "/place/denied",
+            "caption": "位置情報を許可していないときの場所を変更",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "preview-download-denied",
+            "path": "/preview/download-denied",
+            "caption": "写真への追加を許可していないダウンロード",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "カメラとプレビュー",
+        "shots": [
+          {
+            "id": "camera-fresh",
+            "path": "/camera/fresh",
+            "caption": "カメラ (新しい食事)"
+          },
+          {
+            "id": "camera-joining",
+            "path": "/camera/joining",
+            "caption": "カメラ (いまの食事)"
+          },
+          {
+            "id": "preview-fresh",
+            "path": "/preview/fresh",
+            "caption": "プレビュー (新しい食事、地域名)"
+          },
+          {
+            "id": "preview-joining",
+            "path": "/preview/joining",
+            "caption": "プレビュー (いまの食事に足す)"
+          },
+          {
+            "id": "preview-home",
+            "path": "/preview/home",
+            "caption": "プレビュー (家)"
+          },
+          {
+            "id": "preview-locating",
+            "path": "/preview/locating",
+            "caption": "場所を調べている途中",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "preview-no-position",
+            "path": "/preview/no-position",
+            "caption": "位置が分からない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "preview-unnamed",
+            "path": "/preview/unnamed",
+            "caption": "位置は分かるが、地域名が分からない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "preview-menu",
+            "path": "/preview/menu",
+            "caption": "右上の「…」のメニュー"
+          },
+          {
+            "id": "preview-downloaded",
+            "path": "/preview/downloaded",
+            "caption": "ダウンロードしたとき"
+          }
+        ]
+      },
+      {
+        "title": "場所を変更",
+        "shots": [
+          {
+            "id": "place-first",
+            "path": "/place/first",
+            "caption": "店をまだ入れたことがない",
+            "tags": ["空"]
+          },
+          {
+            "id": "place-recorded",
+            "path": "/place/recorded",
+            "caption": "前に入れた店が近くにある"
+          },
+          {
+            "id": "place-typing",
+            "path": "/place/typing",
+            "caption": "店の名前を入れている"
+          },
+          {
+            "id": "place-whole",
+            "path": "/place/whole",
+            "caption": "店が決まっていない食事で開いた"
+          },
+          {
+            "id": "place-ladder",
+            "path": "/place/ladder",
+            "caption": "店が決まっている食事で開いた (はしご)"
+          },
+          {
+            "id": "preview-ladder",
+            "path": "/preview/ladder",
+            "caption": "別の店を選んだあとのプレビュー (はしご)"
+          },
+          {
+            "id": "preview-whole",
+            "path": "/preview/whole",
+            "caption": "店が決まっていない食事で、店を選んだあと"
+          }
+        ]
+      },
+      {
+        "title": "保存したあとに場所を変える (問い 3 の a)",
+        "shots": [
+          {
+            "id": "meal-two-place",
+            "path": "/meal/two",
+            "caption": "題の右に「場所を変更」"
+          },
+          {
+            "id": "meal-place",
+            "path": "/meal/place",
+            "caption": "押したとき"
+          }
+        ]
+      },
+      {
+        "title": "店を入れる品を分ける (問い 4 の a)",
+        "shots": [
+          {
+            "id": "preview-split",
+            "path": "/preview/split",
+            "caption": "店を選んだあと (すべての品に入る)"
+          },
+          {
+            "id": "preview-split-alone",
+            "path": "/preview/split-alone",
+            "caption": "「この品だけにする」を押したあと"
+          }
+        ]
+      },
+      {
+        "title": "帯を押して開くシート",
+        "shots": [
+          {
+            "id": "meal-one",
+            "path": "/meal/one",
+            "caption": "1品"
+          },
+          {
+            "id": "meal-two",
+            "path": "/meal/two",
+            "caption": "2品"
+          },
+          {
+            "id": "meal-ten",
+            "path": "/meal/ten",
+            "caption": "10品"
+          },
+          {
+            "id": "meal-glasses",
+            "path": "/meal/glasses",
+            "caption": "似たグラスが12品"
+          },
+          {
+            "id": "meal-no-place",
+            "path": "/meal/no-place",
+            "caption": "場所なし"
+          },
+          {
+            "id": "meal-earlier",
+            "path": "/meal/earlier",
+            "caption": "前の食事 (10品)"
+          },
+          {
+            "id": "meal-earlier-one",
+            "path": "/meal/earlier-one",
+            "caption": "前の食事 (1品)"
+          }
+        ]
+      },
+      {
+        "title": "うまくいかないとき",
+        "shots": [
+          {
+            "id": "preview-resumed",
+            "path": "/preview/resumed",
+            "caption": "保存の前にアプリが閉じ、次に開いたとき"
+          },
+          {
+            "id": "camera-full",
+            "path": "/camera/full",
+            "caption": "撮る前に、空き容量が足りない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "preview-unwritten",
+            "path": "/preview/unwritten",
+            "caption": "撮った写真を iPhone に書けない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "preview-keep-failed",
+            "path": "/preview/keep-failed",
+            "caption": "保存を iPhone に書けない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "meal-undo-failed",
+            "path": "/meal/undo-failed",
+            "caption": "取り消しを iPhone に書けない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "strip-roll-failed",
+            "path": "/strip/roll-failed",
+            "caption": "カメラロールにだけ書けなかったとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "strip-kept-offline",
+            "path": "/strip/kept-offline",
+            "caption": "電波のない所で保存したとき"
+          },
+          {
+            "id": "meal-unsent",
+            "path": "/meal/unsent",
+            "caption": "まだ送れていない記録があるシート"
+          },
+          {
+            "id": "settings-sign-out-unsent",
+            "path": "/settings/sign-out/unsent",
+            "caption": "まだ送れていない記録があるログアウト",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sign-out-unsaved",
+            "path": "/settings/sign-out/unsaved",
+            "caption": "保存していない写真もあるログアウト",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "strip-now-dark",
+            "path": "/strip/now?theme=dark",
+            "caption": "暗い紙面の帯",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "meal-ten-dark",
+            "path": "/meal/ten?theme=dark",
+            "caption": "暗い紙面のシート",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "strip-unsent-xxxl",
+            "path": "/strip/unsent?text=xxxl",
+            "caption": "大きな文字の帯",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "strip-now-ax5",
+            "path": "/strip/now?text=ax5",
+            "caption": "いちばん大きな文字の帯",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "preview-joining-ax3",
+            "path": "/preview/joining?text=ax3",
+            "caption": "とても大きな文字のプレビュー",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "camera-joining-ax3",
+            "path": "/camera/joining?text=ax3",
+            "caption": "とても大きな文字のカメラ",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "preview-split-ax3",
+            "path": "/preview/split?text=ax3",
+            "caption": "とても大きな文字の、店を入れる品を分ける (問い 4 の a)",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "place-recorded-ax3",
+            "path": "/place/recorded?text=ax3",
+            "caption": "とても大きな文字の場所を変更",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "meal-two-ax3",
+            "path": "/meal/two?text=ax3",
+            "caption": "とても大きな文字のシート",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "meal-ten-ax5",
+            "path": "/meal/ten?text=ax5",
+            "caption": "いちばん大きな文字のシート",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "meal-two-se-ax5",
+            "path": "/meal/two?device=se&text=ax5",
+            "caption": "SE で、いちばん大きな文字のシート",
+            "tags": ["SE", "大きな文字"],
+            "device": "se"
+          },
+          {
+            "id": "camera-fresh-se",
+            "path": "/camera/fresh?device=se",
+            "caption": "SE のカメラ",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "preview-unwritten-se",
+            "path": "/preview/unwritten?device=se",
+            "caption": "SE の、撮った写真を書けないとき",
+            "tags": ["SE", "エラー"],
+            "device": "se"
+          },
+          {
+            "id": "place-typing-se",
+            "path": "/place/typing?device=se",
+            "caption": "SE で店の名前を入れている",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "meal-ten-se",
+            "path": "/meal/ten?device=se",
+            "caption": "SE のシート (10品)",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "strip-unsent-duo-outer",
+            "path": "/strip/unsent?device=duo-outer",
+            "caption": "Duo の外の画面の帯",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "strip-long-duo-outer",
+            "path": "/strip/long?device=duo-outer",
+            "caption": "Duo の外の画面の長い店の名前",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "preview-fresh-duo-outer",
+            "path": "/preview/fresh?device=duo-outer",
+            "caption": "Duo の外の画面のプレビュー",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "meal-two-duo-outer",
+            "path": "/meal/two?device=duo-outer",
+            "caption": "Duo の外の画面のシート",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "camera-joining-duo-open",
+            "path": "/camera/joining?device=duo-open",
+            "caption": "開いた Duo (縦) のカメラ",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "camera-twelve-duo-open",
+            "path": "/camera/twelve?device=duo-open",
+            "caption": "開いた Duo (縦) のカメラ (12品)",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "preview-joining-duo-open",
+            "path": "/preview/joining?device=duo-open",
+            "caption": "開いた Duo (縦) のプレビュー",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "meal-ten-duo-open",
+            "path": "/meal/ten?device=duo-open",
+            "caption": "開いた Duo (縦) のシート",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "camera-joining-duo-book",
+            "path": "/camera/joining?device=duo-book",
+            "caption": "開いた Duo (横) のカメラ",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "preview-joining-duo-book",
+            "path": "/preview/joining?device=duo-book",
+            "caption": "開いた Duo (横) のプレビュー",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "place-recorded-duo-book",
+            "path": "/place/recorded?device=duo-book",
+            "caption": "開いた Duo (横) の場所を変更",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "meal-ten-duo-book",
+            "path": "/meal/ten?device=duo-book",
+            "caption": "開いた Duo (横) のシート",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          }
+        ]
+      }
+    ],
+    "asks": [
+      {
+        "q": "帯の ＋ を押したとき、「写真なしで記録」(段 7) と「写真を選択」(段 8) ができるまでの間は、どうしますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "そのままカメラが開く。押す回数が 1 回減る。段 7 からは、いまの決まりどおり 3 つのメニューに変わる"
+          },
+          {
+            "key": "b",
+            "text": "3 つを並べ、まだ使えない 2 つを薄くして「準備中です」と添える。メニューの形は最初から変わらないが、使えないものが毎回目に入る"
+          },
+          {
+            "key": "c",
+            "text": "「写真を撮る」だけのメニューを出す。選ぶものがないのに、毎回 1 回多く押す"
+          }
+        ],
+        "pick": "a",
+        "answer": ""
+      },
+      {
+        "q": "範囲では、保存したあとの編集は段 6 としていました。場所の間違いだけは、段 2 から、保存したあとでも変えられるようにしますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "変えられるようにする。帯を押して開く画面の、場所の名前の右に「場所を変更」を置く。いまの食事の品すべての場所が変わる (品ごとに分けるのは段 6)"
+          },
+          {
+            "key": "b",
+            "text": "段 6 まで待つ。それまでは、保存する前にだけ場所を変えられる"
+          }
+        ],
+        "pick": "a",
+        "answer": ""
+      },
+      {
+        "q": "店を入れずに何品か記録し、次の店で初めて店の名前を入れると、同じ食事と見なされているときは、前の品もすべて次の店になります。どうしますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "いまの決まりのまま、すべての品に入れる。保存する前の画面に「3品すべての場所になります。」と「この品だけにする」を出し、押すと、その品から新しい食事に分かれる"
+          },
+          {
+            "key": "b",
+            "text": "「3品すべての場所になります。」と知らせるだけにし、分けるのは段 6 まで待つ"
+          }
+        ],
+        "pick": "a",
+        "answer": ""
+      }
+    ],
     "requests": []
   },
   "tech": {
