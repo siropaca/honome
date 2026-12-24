@@ -1,4 +1,4 @@
-import { type ReactNode, type RefCallback, useCallback } from 'react'
+import { type ReactNode, type RefCallback, useCallback, useRef } from 'react'
 import {
   StyleSheet,
   View,
@@ -49,7 +49,12 @@ export function Behind({
  * @returns The ref to give the modal's own element (focusable: tabIndex -1).
  */
 export function useFocusOnOpen(): RefCallback<ViewInstance> {
+  // An animated element hands its ref over again as it is drawn again: only the first counts, or
+  // the focus would be taken from a field in the modal.
+  const opened = useRef<ViewInstance | null>(null)
   return useCallback((node: ViewInstance | null) => {
-    node?.focus()
+    if (!node || node === opened.current) return
+    opened.current = node
+    node.focus()
   }, [])
 }

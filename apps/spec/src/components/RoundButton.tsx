@@ -15,9 +15,12 @@ export function RoundButton({
   icon,
   label,
   onPress,
+  on,
 }: {
   readonly icon: IconName
   readonly label: string
+  /** For a switch (the camera's flash): whether it is on, its symbol then in gold. */
+  readonly on?: boolean
   readonly onPress?: () => void
 }) {
   return (
@@ -30,11 +33,12 @@ export function RoundButton({
     >
       <Pressable
         onPress={onPress}
-        accessibilityRole="button"
+        accessibilityRole={on === undefined ? 'button' : 'switch'}
         accessibilityLabel={label}
+        accessibilityState={on === undefined ? undefined : { checked: on }}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Icon name={icon} size={20} />
+        <Icon name={icon} size={20} color={on ? 'gold' : 'ink'} />
       </Pressable>
     </Glass>
   )

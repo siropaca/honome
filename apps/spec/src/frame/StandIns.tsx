@@ -1,5 +1,6 @@
 import { Text as RNText, View } from 'react-native'
 import Svg, { Path, Rect } from 'react-native-svg'
+import { useRecords } from '../mock/records'
 import { fontOf, useTheme } from '../theme/theme'
 import type { DeviceModel } from './devices'
 
@@ -10,15 +11,13 @@ import type { DeviceModel } from './devices'
  * keep their size whatever the text size, as the OS's do.
  */
 
-/** The time on the stand-in status bar. */
-const statusTime = '9:41'
-
 /** A top safe area below this holds a slim status row, without the Dynamic Island's height. */
 const slimStatusMax = 40
 
 /** The time, in the system font at a fixed size. */
 function Time({ ink, size }: { readonly ink: string; readonly size: number }) {
   const { platform } = useTheme()
+  const { clock } = useRecords()
   return (
     <RNText
       allowFontScaling={false}
@@ -30,7 +29,7 @@ function Time({ ink, size }: { readonly ink: string; readonly size: number }) {
         fontVariant: ['tabular-nums'],
       }}
     >
-      {statusTime}
+      {clock}
     </RNText>
   )
 }
@@ -229,6 +228,8 @@ export function HomeIndicator({ ink }: { readonly ink: string }) {
         left: 0,
         right: 0,
         alignItems: 'center',
+        // The OS draws it over the app's sheets and alerts.
+        zIndex: 90,
       }}
     >
       <View

@@ -179,6 +179,15 @@ export const icons = {
     ],
   },
   flash: { sf: 'bolt', elements: [p('M13 3 6 13.5h5L10 21l8-11h-5z')] },
+  /** フラッシュ off: parted by a slash, not by its color alone. */
+  flashOff: {
+    sf: 'bolt.slash',
+    elements: [
+      p('M10.2 7.1 13 3v7h5l-2.1 2.8'),
+      p('M13.3 16.4 10 21l1-7.5H6l1.8-2.6'),
+      p('M4 4 20 20'),
+    ],
+  },
   photos: {
     sf: 'photo.on.rectangle',
     elements: [

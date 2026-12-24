@@ -10,6 +10,12 @@ import { RoundButton } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
+import {
+  countAllUnsent,
+  freshRecords,
+  setScene,
+  useRecords,
+} from '../../mock/records'
 import { clearSignedInNotice, useSession } from '../../mock/session'
 import { barsSpace } from '../../shell/barLayout'
 import { useSpace } from '../../theme/theme'
@@ -81,7 +87,9 @@ function AccountContent({ email }: { readonly email: string }) {
 
 /**
  * ログアウト, asked first with the OS's alert that the records are not deleted; then ようこそ
- * comes back, saying so. The same from 設定 and from 設定 opened across a book.
+ * comes back, saying so. With records on this iPhone only, it says how many and what would lose
+ * them, and whether a photo was taken and not kept. The same from 設定 and from 設定 opened across
+ * a book.
  * @param initiallyAsking - Whether the alert is up from the start (the pattern sign-out).
  * @returns What starts it, and the alert while it is asked.
  */
@@ -91,10 +99,23 @@ function useSignOut(initiallyAsking: boolean): {
 } {
   const router = useRouter()
   const [asking, setAsking] = useState(initiallyAsking)
+  const records = useRecords()
+  const { draft } = records
+  const unsent = countAllUnsent(records)
+  const message = [
+    unsent > 0
+      ? `${unsent}${copy.meal.dishes}${copy.settings.unsentMessage}`
+      : copy.settings.signOutMessage,
+    ...(draft ? [copy.settings.unsavedMessage] : []),
+  ].join('')
   const alert = asking ? (
     <OsAlert
-      title={copy.settings.signOutQuestion}
-      message={copy.settings.signOutMessage}
+      title={
+        unsent > 0
+          ? copy.settings.unsentQuestion
+          : copy.settings.signOutQuestion
+      }
+      message={message}
       actions={[
         {
           label: copy.settings.cancel,
@@ -105,6 +126,7 @@ function useSignOut(initiallyAsking: boolean): {
           destructive: true,
           onPress: () => {
             clearSignedInNotice()
+            setScene(freshRecords)
             router.replace('/welcome/signed-out')
           },
         },

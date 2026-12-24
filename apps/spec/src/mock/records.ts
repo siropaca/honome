@@ -1,0 +1,681 @@
+import type { SamplePhoto } from '@honome/fixtures'
+import { useSyncExternalStore } from 'react'
+import { cameraRoll } from './meals'
+
+/**
+ * The records of the mock while it is clicked through, in memory only: the meal of いまの食事の帯,
+ * the photo taken and not kept yet, what the person allowed, and what stands in the way (no room,
+ * no connection). Every pattern of stage 2 opens by setting this whole state (recordScenes.ts).
+ */
+
+/** Where a meal is (place.md "場所とは"). */
+export type Place =
+  | { readonly type: 'shop'; readonly name: string }
+  | { readonly type: 'home' }
+  | { readonly type: 'area'; readonly name: string }
+  | { readonly type: 'none' }
+
+/**
+ * How far a dish has come: on HONOME's server, or on this iPhone only. How sending goes on is
+ * told apart further in stage 5.
+ */
+export type Sync = 'sent' | 'waiting'
+
+/**
+ * What could not be written on the iPhone for want of room: the shot itself (it is only in the
+ * preview, and lost with it), or the record of a shot that is safe.
+ */
+export type Trouble = 'unwritten' | 'keepFailed'
+
+/** One dish: a photo and its time. Names and 好み come in stage 3. */
+export interface Dish {
+  readonly id: string
+  readonly photo: SamplePhoto
+  /** Clock time (9:12). */
+  readonly time: string
+  readonly sync: Sync
+  /** Whether its photo was really written into カメラロール. */
+  readonly inRoll: boolean
+  /** Where the meal was before this dish was kept, when keeping it changed that. */
+  readonly placeBefore?: Place
+  /** Keeping it named this shop for the first time. */
+  readonly newShop?: string
+}
+
+/** One meal, its dishes newest first. */
+export interface Meal {
+  /** Whether the next shot goes into it (いまの食事), or starts another (前の食事). */
+  readonly now: boolean
+  readonly day: 'today' | 'yesterday'
+  readonly place: Place
+  /** Where it is is still being found: the shot was kept before the answer came. */
+  readonly locating?: boolean
+  readonly dishes: readonly Dish[]
+}
+
+/** What is known of where the photo was taken. */
+export type Position =
+  /** Its area's name is known. */
+  | 'known'
+  /** Being found. */
+  | 'locating'
+  /** Known, but its area's name is not. */
+  | 'unnamed'
+  /** Not known: location is not allowed. */
+  | 'denied'
+  /** Not known: iOS could not find it. */
+  | 'missing'
+
+/** The photo taken and not kept yet (プレビュー). */
+export interface Draft {
+  readonly photo: SamplePhoto
+  readonly time: string
+  readonly day: Meal['day']
+  readonly place: Place
+  /** The person chose the place: what the position says no longer changes it. */
+  readonly chosen: boolean
+  /** The person has it start another meal, though it could join the one before. */
+  readonly alone: boolean
+  /** Opened again after the app closed. */
+  readonly resumed: boolean
+  /** Its photo is in カメラロール already, by ダウンロード. */
+  readonly inRoll: boolean
+}
+
+/** What the next shot takes over from the one thrown away (撮り直す). */
+export type Carried = Pick<Draft, 'place' | 'alone'>
+
+/** What is said over the photo of the preview, of that photo only. */
+export type PhotoSaid = 'downloaded' | 'downloadDenied'
+
+/** What the strip says for a beat. */
+export type Said =
+  | 'kept'
+  | 'undone'
+  /** Taken back, its photo still in カメラロール. */
+  | 'undoneInRoll'
+  /** The dish is kept; its photo could not be written into カメラロール. */
+  | 'rollFailed'
+
+/** An answer to one of iOS's questions. */
+export type Permission = 'ask' | 'allowed' | 'denied'
+
+/** One of iOS's questions. */
+export type PermissionKey = 'camera' | 'location' | 'photos'
+
+/** What lies over the tabs. */
+export type OpenLayer = 'menu' | 'meal' | 'mealPlace' | null
+
+/** What ＋ does while the camera is the only way to record (the choices shown to the maker). */
+export type AddWay = 'direct' | 'all' | 'one'
+
+/** Where a shot flies from and to as it is kept, in points of the screen. */
+export interface Box {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/** A shot on its way from the preview to its place as a print. */
+export interface Flight {
+  readonly photo: SamplePhoto
+  readonly from: Box
+  readonly to: Box
+  /** Lay the camera's dark ground under it, fading, as the page under comes back. */
+  readonly ground: boolean
+}
+
+/** The whole state. */
+export interface Records {
+  readonly meal: Meal | null
+  /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
+  readonly past: readonly Meal[]
+  readonly said: Said | null
+  /** A dish was taken back just now: the next one cannot be yet. */
+  readonly undoing: boolean
+  readonly open: OpenLayer
+  readonly addWay: AddWay
+  readonly permissions: Readonly<Record<PermissionKey, Permission>>
+  /** iOS's question on screen. */
+  readonly asking: PermissionKey | null
+  readonly draft: Draft | null
+  readonly carried: Carried | null
+  readonly photoSaid: PhotoSaid | null
+  /** ダウンロード waits for the answer to iOS's question. */
+  readonly downloading: boolean
+  /** Offer この品だけ beside what choosing a shop does to the meal (a choice for the maker). */
+  readonly splitOffered: boolean
+  readonly position: Position
+  /** The name of the area the camera is in. */
+  readonly area: string
+  /** Shops named before near here. */
+  readonly shops: readonly string[]
+  readonly storageFull: boolean
+  /** What could not be written of the draft. */
+  readonly trouble: Trouble | null
+  readonly online: boolean
+  /** The time of the mock's phone, on its status bar and on a shot. */
+  readonly clock: string
+  /** カメラロール does not take the photo, though it is allowed. */
+  readonly rollBroken: boolean
+  /** Taking a dish back could not be written on the iPhone. */
+  readonly undoFailed: boolean
+  readonly flight: Flight | null
+  /** How many photos were taken: which sample the camera sees next. */
+  readonly taken: number
+}
+
+/** Before the first record, nothing allowed yet. */
+export const freshRecords: Records = {
+  meal: null,
+  past: [],
+  said: null,
+  undoing: false,
+  open: null,
+  addWay: 'direct',
+  permissions: { camera: 'ask', location: 'ask', photos: 'ask' },
+  asking: null,
+  draft: null,
+  carried: null,
+  photoSaid: null,
+  downloading: false,
+  splitOffered: false,
+  position: 'known',
+  area: '道玄坂',
+  shops: [],
+  storageFull: false,
+  trouble: null,
+  online: true,
+  clock: '9:41',
+  rollBroken: false,
+  undoFailed: false,
+  flight: null,
+  taken: 0,
+}
+
+let records: Records = freshRecords
+const listeners = new Set<() => void>()
+let saidTimer: ReturnType<typeof setTimeout> | undefined
+let positionTimer: ReturnType<typeof setTimeout> | undefined
+let photoSaidTimer: ReturnType<typeof setTimeout> | undefined
+let undoTimer: ReturnType<typeof setTimeout> | undefined
+
+/** How long the strip says what just happened, when reached through the flow. */
+const saidMs = 4000
+
+/** How long 「カメラロールに保存しました」 stays over the photo. */
+const photoSaidMs = 3000
+
+/** After a dish is taken back, until the next can be: the large photo has changed by then. */
+const undoSettleMs = 1400
+
+/** How long finding the area takes in the mock. */
+const locateMs = 1400
+
+/**
+ * Changes part of the state and tells whoever listens.
+ * @param patch - What changes.
+ */
+export function updateRecords(patch: Partial<Records>): void {
+  records = { ...records, ...patch }
+  for (const listener of listeners) listener()
+}
+
+/**
+ * Sets the whole state, for a pattern opened by its URL: nothing moves on by itself after it.
+ * @param patch - What differs from before the first record.
+ */
+export function setScene(patch: Partial<Records>): void {
+  clearTimeout(saidTimer)
+  clearTimeout(positionTimer)
+  clearTimeout(photoSaidTimer)
+  clearTimeout(undoTimer)
+  updateRecords({ ...freshRecords, ...patch })
+}
+
+/**
+ * Listens for changes.
+ * @param listener - Called on every change.
+ * @returns Stops listening.
+ */
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/**
+ * Reads the state.
+ * @returns The state now.
+ */
+export function readRecords(): Records {
+  return records
+}
+
+/**
+ * The state, kept up to date.
+ * @returns The state.
+ */
+export function useRecords(): Records {
+  return useSyncExternalStore(subscribe, readRecords, readRecords)
+}
+
+/**
+ * Whether a meal's place is decided: a shop or home. Another place then starts another meal
+ * (place.md "はしご").
+ * @param place - The place.
+ * @returns True for a shop or home.
+ */
+export function isDecided(place: Place): boolean {
+  return place.type === 'shop' || place.type === 'home'
+}
+
+/**
+ * Whether two places are the same.
+ * @param a - One place.
+ * @param b - The other.
+ * @returns True when they are.
+ */
+export function samePlace(a: Place, b: Place): boolean {
+  if (a.type !== b.type) return false
+  if (a.type === 'shop' || a.type === 'area')
+    return a.name === (b as typeof a).name
+  return true
+}
+
+/**
+ * The meal the shot goes into, the one in the preview or the next one, given the place chosen for
+ * it.
+ * @param state - The state.
+ * @returns The meal, or null when the shot starts a new one.
+ */
+export function joinedMeal(state: Records): Meal | null {
+  const { meal } = state
+  if (!meal?.now) return null
+  const shot = state.draft ?? state.carried
+  if (!shot) return meal
+  if (shot.alone) return null
+  if (isDecided(meal.place) && !samePlace(meal.place, shot.place)) return null
+  return meal
+}
+
+/**
+ * Whether the draft names the first shop (or home) of a meal not decided until now, which then
+ * holds for the whole meal unless the draft is parted from it (place.md "店が決まっていない食事").
+ * @param state - The state.
+ * @returns True when it does.
+ */
+export function changesWhole(state: Records): boolean {
+  const { meal, draft } = state
+  return Boolean(
+    meal?.now && draft && isDecided(draft.place) && !isDecided(meal.place),
+  )
+}
+
+/**
+ * How many dishes of a meal are on this iPhone only.
+ * @param meal - The meal.
+ * @returns The number.
+ */
+export function countUnsent(meal: Meal | null): number {
+  return meal?.dishes.filter((d) => d.sync === 'waiting').length ?? 0
+}
+
+/**
+ * How many dishes of the account are on this iPhone only, whichever meal they are in.
+ * @param state - The state.
+ * @returns The number.
+ */
+export function countAllUnsent(state: Records): number {
+  return [state.meal, ...state.past].reduce(
+    (sum, meal) => sum + countUnsent(meal),
+    0,
+  )
+}
+
+/**
+ * The photo the camera sees.
+ * @param state - The state.
+ * @returns The sample.
+ */
+export function photoInSight(state: Records): SamplePhoto {
+  return (
+    cameraRoll[state.taken % cameraRoll.length] ??
+    (cameraRoll[0] as SamplePhoto)
+  )
+}
+
+/**
+ * Gives a meal kept before its area was found the area: its own place, and the place it goes back
+ * to if the dish that named its shop is taken back. A place chosen by hand stays.
+ * @param meal - The meal.
+ * @param area - The area found.
+ * @returns The meal.
+ */
+function placeFound(meal: Meal, area: Place): Meal {
+  if (!meal.locating) return meal
+  return {
+    ...meal,
+    locating: false,
+    place: meal.place.type === 'none' ? area : meal.place,
+    dishes: meal.dishes.map((dish) =>
+      dish.placeBefore?.type === 'none' ? { ...dish, placeBefore: area } : dish,
+    ),
+  }
+}
+
+/** Finds where the photo was taken, a moment after the shutter; goes on after 保存. */
+function locate(): void {
+  clearTimeout(positionTimer)
+  updateRecords({ position: 'locating' })
+  positionTimer = setTimeout(() => {
+    const { draft, meal, past } = records
+    const area: Place = { type: 'area', name: records.area }
+    updateRecords({
+      position: 'known',
+      draft:
+        draft && !draft.chosen && draft.place.type === 'none'
+          ? { ...draft, place: area }
+          : draft,
+      meal: meal && placeFound(meal, area),
+      past: past.map((m) => placeFound(m, area)),
+    })
+  }, locateMs)
+}
+
+/** Opens the camera: iOS asks for it the first time. */
+export function openCamera(): void {
+  updateRecords({
+    open: null,
+    said: null,
+    carried: null,
+    asking: records.permissions.camera === 'ask' ? 'camera' : null,
+  })
+}
+
+/** Closes the camera (its ×): what was chosen for a photo thrown away goes with it. */
+export function closeCamera(): void {
+  updateRecords({ carried: null, asking: null })
+}
+
+/**
+ * The shutter: the photo becomes the draft. Its place is the one chosen for a photo thrown away,
+ * the meal's when there is one, or what the position says. iOS asks for the position on the first
+ * shot, where the line for the place is on screen, not together with the camera.
+ */
+export function shoot(): void {
+  const { carried } = records
+  const meal = records.meal?.now ? records.meal : null
+  updateRecords({
+    draft: {
+      photo: photoInSight(records),
+      time: records.clock,
+      day: 'today',
+      place: carried?.place ?? meal?.place ?? { type: 'none' },
+      chosen: carried !== null,
+      alone: carried?.alone ?? false,
+      resumed: false,
+      inRoll: false,
+    },
+    carried: null,
+    trouble: records.storageFull ? 'unwritten' : null,
+    taken: records.taken + 1,
+  })
+  if (carried || meal) return
+  const allowed = records.permissions.location
+  if (allowed === 'ask')
+    updateRecords({ asking: 'location', position: 'locating' })
+  else if (allowed === 'allowed') locate()
+  else updateRecords({ position: 'denied' })
+}
+
+/** Tries again to write the shot, in the mock with room made meanwhile. */
+export function writeAgain(): void {
+  updateRecords({ storageFull: false, trouble: null })
+}
+
+/**
+ * Throws the draft away: back to the camera (撮り直す), by × and by pulling the photo down alike.
+ * The place chosen for it goes to the next shot; what was said over it does not.
+ */
+export function retake(): void {
+  const { draft } = records
+  clearTimeout(photoSaidTimer)
+  updateRecords({
+    draft: null,
+    carried:
+      draft && (draft.chosen || draft.alone)
+        ? { place: draft.place, alone: draft.alone }
+        : null,
+    trouble: null,
+    photoSaid: null,
+    downloading: false,
+  })
+}
+
+/**
+ * Says something over the photo of the preview.
+ * @param photoSaid - What.
+ */
+function sayOnPhoto(photoSaid: PhotoSaid): void {
+  clearTimeout(photoSaidTimer)
+  updateRecords({ photoSaid })
+  if (photoSaid === 'downloaded')
+    photoSaidTimer = setTimeout(
+      () => updateRecords({ photoSaid: null }),
+      photoSaidMs,
+    )
+}
+
+/** ダウンロード: the photo of the preview into カメラロール, asked for the first time. */
+export function download(): void {
+  const { draft, permissions } = records
+  if (!draft) return
+  if (permissions.photos === 'ask') {
+    updateRecords({ asking: 'photos', downloading: true })
+    return
+  }
+  updateRecords({ downloading: false })
+  if (permissions.photos === 'denied') {
+    sayOnPhoto('downloadDenied')
+    return
+  }
+  updateRecords({ draft: { ...draft, inRoll: true } })
+  sayOnPhoto('downloaded')
+}
+
+/**
+ * Answers iOS's question on screen.
+ * @param allowed - Whether it was allowed.
+ */
+export function answerPermission(allowed: boolean): void {
+  const key = records.asking
+  if (!key) return
+  updateRecords({
+    asking: null,
+    permissions: {
+      ...records.permissions,
+      [key]: allowed ? 'allowed' : 'denied',
+    },
+  })
+  if (key === 'location') {
+    if (allowed) locate()
+    else updateRecords({ position: 'denied' })
+  }
+  if (key !== 'photos') return
+  if (records.downloading) download()
+  else settleKept()
+}
+
+/**
+ * The shops named before near here, with one more when it is new.
+ * @param shops - The shops.
+ * @param place - A place.
+ * @returns The shops.
+ */
+function withShop(shops: readonly string[], place: Place): readonly string[] {
+  return place.type === 'shop' && !shops.includes(place.name)
+    ? [place.name, ...shops]
+    : shops
+}
+
+/**
+ * Chooses the place of the draft. Another place than the meal's decided one starts another meal.
+ * @param place - The place.
+ */
+export function choosePlace(place: Place): void {
+  const { draft } = records
+  if (!draft) return
+  updateRecords({ draft: { ...draft, place, chosen: true, alone: false } })
+}
+
+/**
+ * Has the draft start another meal, or join the meal after all (この品だけ).
+ * @param alone - Whether it starts another.
+ */
+export function setAlone(alone: boolean): void {
+  const { draft } = records
+  if (draft) updateRecords({ draft: { ...draft, alone } })
+}
+
+/**
+ * 場所を変更 on the sheet of いまの食事: the place of the whole meal, already kept. Taking a dish
+ * back after it leaves the place chosen here.
+ * @param place - The place.
+ */
+export function changeMealPlace(place: Place): void {
+  const { meal, shops } = records
+  if (!meal) return
+  updateRecords({
+    meal: {
+      ...meal,
+      place,
+      locating: false,
+      dishes: meal.dishes.map((dish) => ({
+        ...dish,
+        placeBefore: undefined,
+      })),
+    },
+    shops: withShop(shops, place),
+  })
+}
+
+/**
+ * Has the strip say for a beat what just happened.
+ * @param said - What.
+ * @param then - What comes after it.
+ */
+function say(said: Said, then?: () => void): void {
+  clearTimeout(saidTimer)
+  updateRecords({ said })
+  saidTimer = setTimeout(() => {
+    updateRecords({ said: null })
+    then?.()
+  }, saidMs)
+}
+
+/**
+ * 保存: the draft becomes a dish of the meal it joins, or of a new meal, at once and without a
+ * connection or its area's name. The strip says so once the print has landed.
+ * @param flight - How its print flies to its place.
+ */
+export function keep(flight: Flight | null): void {
+  const { draft, meal, past, shops, online } = records
+  if (!draft) return
+  clearTimeout(saidTimer)
+  clearTimeout(photoSaidTimer)
+  const joined = joinedMeal(records)
+  const dish: Dish = {
+    id: `taken-${records.taken}`,
+    photo: draft.photo,
+    time: draft.time,
+    sync: online ? 'sent' : 'waiting',
+    inRoll: draft.inRoll,
+    placeBefore:
+      joined && !samePlace(joined.place, draft.place)
+        ? joined.place
+        : undefined,
+    newShop:
+      draft.place.type === 'shop' && !shops.includes(draft.place.name)
+        ? draft.place.name
+        : undefined,
+  }
+  updateRecords({
+    draft: null,
+    carried: null,
+    photoSaid: null,
+    trouble: null,
+    storageFull: false,
+    flight,
+    said: 'kept',
+    shops: withShop(shops, draft.place),
+    past: joined || !meal ? past : [meal, ...past],
+    meal: joined
+      ? { ...joined, place: draft.place, dishes: [dish, ...joined.dishes] }
+      : {
+          now: true,
+          day: draft.day,
+          place: draft.place,
+          locating:
+            !draft.chosen &&
+            draft.place.type === 'none' &&
+            records.position === 'locating',
+          dishes: [dish],
+        },
+  })
+  if (!flight) land()
+}
+
+/** The flown print has landed; iOS asks for カメラロール after it, the first time. */
+export function land(): void {
+  updateRecords({ flight: null })
+  if (records.permissions.photos === 'ask') updateRecords({ asking: 'photos' })
+  else settleKept()
+}
+
+/**
+ * Writes the photo of the dish just kept into カメラロール where allowed, and only now lets
+ * 「保存しました」 run out, so that iOS's question does not use up its time. A photo カメラロール did
+ * not take is told after it.
+ */
+function settleKept(): void {
+  const { meal, permissions, rollBroken } = records
+  const dish = meal?.dishes[0]
+  if (!meal || !dish) return
+  const wanted = permissions.photos === 'allowed' && !dish.inRoll
+  if (wanted && !rollBroken)
+    updateRecords({
+      meal: {
+        ...meal,
+        dishes: [{ ...dish, inRoll: true }, ...meal.dishes.slice(1)],
+      },
+    })
+  const then = wanted && rollBroken ? () => say('rollFailed') : undefined
+  // The strip was pressed meanwhile, and says something else already.
+  if (records.said === 'kept') say('kept', then)
+  else then?.()
+}
+
+/**
+ * この記録を取り消す: takes back all that the last 保存 did: the dish, the place it gave the whole
+ * meal, and the shop it named. For a beat the next one cannot be taken back. An emptied meal gives
+ * way to the one before.
+ */
+export function undoLatest(): void {
+  const { meal, past, shops, undoing } = records
+  const dish = meal?.dishes[0]
+  if (!meal || !dish || undoing) return
+  const dishes = meal.dishes.slice(1)
+  updateRecords({ shops: shops.filter((shop) => shop !== dish.newShop) })
+  if (dishes.length === 0) {
+    updateRecords({ meal: past[0] ?? null, past: past.slice(1), open: null })
+    say(dish.inRoll ? 'undoneInRoll' : 'undone')
+    return
+  }
+  updateRecords({
+    meal: { ...meal, place: dish.placeBefore ?? meal.place, dishes },
+    undoing: true,
+  })
+  clearTimeout(undoTimer)
+  undoTimer = setTimeout(() => updateRecords({ undoing: false }), undoSettleMs)
+}

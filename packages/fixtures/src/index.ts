@@ -42,3 +42,10 @@ export const accountsOnPhone: readonly MockAccount[] = [
 
 /** The version of the build the mock stands in for (shown on the update screen). */
 export const mockVersion = '0.1（478）'
+
+export {
+  type PhotoCut,
+  type SamplePhoto,
+  samplePhotos,
+  samplePhotoUri,
+} from './photos.ts'

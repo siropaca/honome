@@ -49,6 +49,138 @@ export const copy = {
     add: '記録する',
     /** The gold ＋'s hint, read out after its label. */
     addHint: '食べたもの、飲んだものを記録できます。',
+    /** The strip with a meal in it opens the meal's sheet, as read out after its words. */
+    openHint: 'この食事の写真を見られます。',
+    /** Just after 保存. */
+    kept: '保存しました',
+    /** Just after この記録を取り消す; the second sentence where the photo is in カメラロール. */
+    undone: '記録を取り消しました。',
+    undoneInRoll: '写真はカメラロールにあります。',
+    /** After 保存しました, when カメラロール did not take the photo: the record itself is safe. */
+    rollFailed:
+      '記録は保存しました。写真はカメラロールに保存できませんでした。',
+  },
+  /** A meal, as the strip, the camera and the meal's sheet name it (recording.md). */
+  meal: {
+    /** The next shot goes into this meal. */
+    now: 'いまの食事',
+    /** The next shot starts another meal. */
+    earlier: '前の食事',
+    /** The next shot starts a meal. */
+    fresh: '新しい食事',
+    /** The next shot joins the meal; followed by which dish of it the shot is (2品目). */
+    join: 'いまの食事に足す',
+    today: '今日',
+    yesterday: '昨日',
+    /** After a number: how many dishes (2品), and which dish it is (2品目). */
+    dishes: '品',
+    dishOrder: '品目',
+    /** A photo of the meal, as read out before its time. */
+    photo: '写真',
+    /** The last photo kept, as read out. */
+    latest: '最後に撮った写真',
+    add: '品を足す',
+    undo: 'この記録を取り消す',
+    /** For a beat in place of この記録を取り消す, while the photo above changes. */
+    undone: '取り消しました',
+    /** Pressing a small print shows it large. */
+    showHint: '大きく表示します。',
+    /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
+    unsent: '未送信',
+    /** After the number of dishes on this iPhone only (3品は、まだ…). */
+    unsentNote:
+      'は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。',
+    undoFailed: '記録を取り消せませんでした',
+    undoFailedNote:
+      'iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。',
+    ok: 'OK',
+  },
+  /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
+  record: {
+    shoot: '写真を撮る',
+    pick: '写真を選択',
+    noPhoto: '写真なしで記録',
+    /** Under the ways that come in a later version. */
+    later: '準備中です',
+  },
+  /** The camera (recording.md "カメラ"). */
+  camera: {
+    shutter: '写真を撮る',
+    flash: 'フラッシュ',
+    finder: 'ファインダー',
+    /** The camera is not allowed. */
+    denied: 'カメラを使えません',
+    deniedNote:
+      'iPhone の設定でカメラを許可すると、食べたもの、飲んだものを撮って記録できます。',
+    openSettings: '設定を開く',
+    /** No room to keep a photo, known before shooting. */
+    full: '空き容量が足りません',
+    fullNote:
+      'このまま撮ると、写真を iPhone に保存できません。使っていないアプリや写真を削除して、空きを作ってください。',
+    retry: 'もう一度試す',
+  },
+  /** The preview after the shutter (recording.md "プレビュー"). */
+  preview: {
+    photo: '撮った写真',
+    retake: '撮り直す',
+    more: 'その他',
+    download: 'ダウンロード',
+    downloaded: 'カメラロールに保存しました',
+    downloadDenied: '写真への追加が許可されていません。',
+    save: '保存',
+    /** Opened again after the app closed before 保存. */
+    resumed: 'まだ保存していない写真です',
+    /** Under it, after the day and the time it was taken (今日 8:47 に撮影しました). */
+    takenAt: 'に撮影しました',
+    /** The shot could not be written on the iPhone: it is only in this screen, and can be lost. */
+    unwritten: 'iPhone の空き容量が足りません',
+    unwrittenNote:
+      '別のアプリに切り替えて空きを作り、戻ってから、もう一度お試しください。HONOME を終了すると、この写真は消えます。',
+    retry: 'もう一度試す',
+    /** 保存 could not be written: the photo is safe on the iPhone, but it is not a record yet. */
+    keepFailed: '保存できませんでした',
+    keepFailedNote:
+      'iPhone の空き容量が足りません。写真は消えていません。空きを作ってから、もう一度お試しください。',
+  },
+  /** Where the meal is (place.md): the line under the photo, and the sheet that changes it. */
+  place: {
+    home: '家',
+    none: '場所なし',
+    /** While the position is being found. 保存 works meanwhile. */
+    locating: '場所を調べています…',
+    change: '場所を変更',
+    noPosition: 'この写真には位置情報がありません',
+    /** The position is known, its area's name is not. */
+    unnamed: '地域名が分かりませんでした',
+    openSettings: '位置情報の設定を開く',
+    field: '店の名前を入力',
+    clear: '入力を消す',
+    recorded: '以前記録した店',
+    /** After a shop's name in the row that adds it. */
+    addNote: 'この名前で店を追加します',
+    /** Until a shop has been named nearby: what the sheet will hold. */
+    hint: '店の名前を入れると、次に近くで撮ったときは、ここから選べます。',
+    /** はしご: the meal's place is decided. The place's name goes between the two. */
+    ladderBefore: 'いまの食事は「',
+    ladderAfter: '」です。ほかの場所を選ぶと、この品から新しい食事になります。',
+    /** The meal's shop is not decided: the number of its dishes goes between the two. */
+    wholeBefore: '選んだ店が、いまの食事の',
+    wholeAfter: '品すべての場所になります。',
+    /** The shot was parted from the meal by hand: under its place in the preview. */
+    aloneNote: 'この品から新しい食事になります。',
+    /** Beside those words: keep the shop to this dish, and give it to all of them after all. */
+    onlyThis: 'この品だけにする',
+    all: 'すべての品にする',
+    /** 場所を変更 on the meal's sheet: the number of its dishes goes between the two. */
+    mealBefore: 'いまの食事の',
+    mealAfter: '品すべての場所が変わります。',
+    areaHint: '店を選ばず、地域名で記録します。',
+  },
+  /** What iOS shows under its own questions: the reason, written by the app (Info.plist). */
+  permission: {
+    camera: '食べたもの、飲んだものを撮って記録します。',
+    location: '撮った場所を、記録に入れます。',
+    photos: '撮った写真を、カメラロールに保存します。',
   },
   /** The words set under the logo on ようこそ (docs/design/logo/README.md "添える言葉"). */
   tagline: '味の記録帳',
@@ -176,6 +308,12 @@ export const copy = {
     signOutQuestion: 'ログアウトしますか？',
     signOutMessage:
       'ログアウトしても、このアカウントに保存した記録は削除されません。',
+    /** ログアウト with records on this iPhone only; the number of dishes goes before the note. */
+    unsentQuestion: 'まだ送っていない記録があります',
+    unsentMessage:
+      'は、まだこの iPhone にだけあります。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。',
+    /** Added when a photo was taken and not kept. */
+    unsavedMessage: 'ほかに、まだ保存していない写真が1枚あります。',
     cancel: 'キャンセル',
   },
   /**

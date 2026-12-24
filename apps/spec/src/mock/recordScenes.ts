@@ -1,0 +1,247 @@
+import type { SamplePhoto } from '@honome/fixtures'
+import { useLayoutEffect } from 'react'
+import {
+  breakfastMeal,
+  cameraRoll,
+  glassesMeal,
+  homeMeal,
+  lateMeal,
+  morningMeal,
+  nightMeal,
+  oneBowlMeal,
+  withSync,
+} from './meals'
+import { type Draft, type Meal, type Records, setScene } from './records'
+
+/*
+ * The state each pattern of stage 2 opens with, by the last part of its path (/strip/<state>,
+ * /camera/<state> ...). From each, the flow can be pressed on.
+ */
+
+const allowed: Records['permissions'] = {
+  camera: 'allowed',
+  location: 'allowed',
+  photos: 'allowed',
+}
+
+const area = { type: 'area', name: '道玄坂' } as const
+const shop = { type: 'shop', name: '喫茶 ゆげ' } as const
+const longShop = {
+  type: 'shop',
+  name: '炭火とおでんと季節の小鉢 つきあかり 坂の上の離れ',
+} as const
+
+/** A shot of what the camera sees, taken now, not kept yet. */
+const draft: Draft = {
+  photo: cameraRoll[0] as SamplePhoto,
+  time: '9:41',
+  day: 'today',
+  place: area,
+  chosen: false,
+  alone: false,
+  resumed: false,
+  inRoll: false,
+}
+
+/** This morning's meal just after the third dish, whose 保存 gave all of them the shop. */
+const movedMeal: Meal = {
+  ...morningMeal(shop),
+  dishes: [
+    {
+      id: 'moved',
+      photo: cameraRoll[2] as SamplePhoto,
+      time: '9:41',
+      sync: 'sent',
+      inRoll: true,
+      placeBefore: area,
+    },
+    ...morningMeal(shop).dishes,
+  ],
+}
+
+/** The shop is chosen in the preview for a meal that had none. */
+const wholeDraft: Draft = {
+  ...draft,
+  photo: cameraRoll[2] as SamplePhoto,
+  place: shop,
+  chosen: true,
+}
+
+/** 日々, with いまの食事の帯 in each of its looks. */
+export const stripScenes = {
+  now: { meal: morningMeal(area) },
+  first: { meal: morningMeal(area, 1) },
+  shop: { meal: morningMeal(shop) },
+  home: { meal: homeMeal },
+  'no-place': { meal: morningMeal({ type: 'none' }) },
+  long: { meal: morningMeal(longShop) },
+  earlier: { meal: nightMeal },
+  kept: { meal: morningMeal(area, 1), said: 'kept' },
+  'kept-again': { meal: morningMeal(area), said: 'kept' },
+  'kept-moved': { meal: movedMeal, said: 'kept' },
+  'kept-offline': {
+    meal: withSync(morningMeal(area, 1), 1, 'waiting'),
+    said: 'kept',
+    online: false,
+  },
+  'roll-failed': { meal: morningMeal(area, 1), said: 'rollFailed' },
+  undone: { meal: nightMeal, said: 'undoneInRoll' },
+  'past-midnight': { meal: lateMeal, clock: '1:20' },
+  'past-five': {
+    meal: { ...lateMeal, now: false, day: 'yesterday' },
+    clock: '5:12',
+  },
+  unsent: { meal: withSync(morningMeal(area), 2, 'waiting'), online: false },
+  'ask-photos': {
+    meal: morningMeal(area, 1),
+    said: 'kept',
+    asking: 'photos',
+    permissions: { ...allowed, photos: 'ask' },
+  },
+  'add-all': { meal: morningMeal(area), addWay: 'all', open: 'menu' },
+  'add-one': { meal: morningMeal(area), addWay: 'one', open: 'menu' },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/** The sheet of a meal, opened from the strip. */
+export const mealScenes = {
+  two: { meal: morningMeal(area) },
+  one: { meal: morningMeal(area, 1) },
+  'no-place': { meal: morningMeal({ type: 'none' }) },
+  ten: { meal: breakfastMeal },
+  glasses: { meal: glassesMeal, clock: '23:58' },
+  place: { meal: morningMeal(area), shops: ['喫茶 ゆげ', 'バー 灯'] },
+  earlier: { meal: nightMeal },
+  'earlier-one': { meal: oneBowlMeal },
+  unsent: { meal: withSync(morningMeal(shop), 2, 'waiting'), online: false },
+  'undo-failed': { meal: morningMeal(shop), undoFailed: true },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/** ログアウト with records on this iPhone only, and a photo not kept yet. */
+export const signOutScenes = {
+  unsent: {
+    meal: withSync(morningMeal(shop), 2, 'waiting'),
+    past: [withSync(nightMeal, 3, 'waiting')],
+    online: false,
+  },
+  unsaved: {
+    meal: withSync(morningMeal(shop), 2, 'waiting'),
+    past: [withSync(nightMeal, 3, 'waiting')],
+    online: false,
+    draft,
+  },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/** The camera. */
+export const cameraScenes = {
+  fresh: {},
+  joining: { meal: morningMeal(shop), taken: 2 },
+  twelve: { meal: glassesMeal, clock: '23:58' },
+  ask: { asking: 'camera', permissions: { ...allowed, camera: 'ask' } },
+  denied: { permissions: { ...allowed, camera: 'denied' } },
+  full: { storageFull: true },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/** The preview after the shutter. */
+export const previewScenes = {
+  fresh: { draft },
+  joining: {
+    meal: morningMeal(shop),
+    draft: { ...draft, photo: cameraRoll[2] as SamplePhoto, place: shop },
+  },
+  home: { draft: { ...draft, place: { type: 'home' }, chosen: true } },
+  whole: { meal: morningMeal(area), draft: wholeDraft, shops: ['喫茶 ゆげ'] },
+  split: {
+    meal: morningMeal(area),
+    draft: wholeDraft,
+    shops: ['喫茶 ゆげ'],
+    splitOffered: true,
+  },
+  'split-alone': {
+    meal: morningMeal(area),
+    draft: { ...wholeDraft, alone: true },
+    shops: ['喫茶 ゆげ'],
+    splitOffered: true,
+  },
+  ladder: {
+    meal: morningMeal(shop),
+    draft: {
+      ...draft,
+      photo: cameraRoll[2] as SamplePhoto,
+      place: { type: 'shop', name: 'バー 灯' },
+      chosen: true,
+    },
+    shops: ['バー 灯'],
+  },
+  'ask-location': {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'locating',
+    asking: 'location',
+    permissions: { ...allowed, location: 'ask' },
+  },
+  locating: {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'locating',
+  },
+  'no-position': {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'missing',
+  },
+  unnamed: {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'unnamed',
+  },
+  resumed: { draft: { ...draft, time: '8:47', resumed: true } },
+  unwritten: { draft, storageFull: true, trouble: 'unwritten' },
+  'keep-failed': { draft, trouble: 'keepFailed' },
+  menu: { draft },
+  // Not among the patterns: press 保存 here to see what the strip then says.
+  'roll-broken': { draft, rollBroken: true },
+  downloaded: { draft: { ...draft, inRoll: true }, photoSaid: 'downloaded' },
+  'download-denied': {
+    draft,
+    photoSaid: 'downloadDenied',
+    permissions: { ...allowed, photos: 'denied' },
+  },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/** The sheet of 場所を変更, over the preview. */
+export const placeScenes = {
+  first: { draft },
+  recorded: { draft, shops: ['喫茶 ゆげ', 'らーめん つばめ', 'バー 灯'] },
+  typing: { draft, shops: ['喫茶 ゆげ', 'らーめん つばめ', 'バー 灯'] },
+  ladder: {
+    meal: morningMeal({ type: 'shop', name: 'バー 灯' }),
+    draft: { ...draft, place: { type: 'shop', name: 'バー 灯' } },
+    shops: ['バー 灯', '喫茶 ゆげ'],
+  },
+  whole: { meal: morningMeal(area), draft, shops: ['喫茶 ゆげ'] },
+  denied: {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'denied',
+    permissions: { ...allowed, location: 'denied' },
+  },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+/**
+ * Whether a string names one of a set of scenes.
+ * @param scenes - The scenes.
+ * @param value - A path segment.
+ * @returns True when it does.
+ */
+export function isSceneOf<T extends object>(
+  scenes: T,
+  value: string,
+): value is Extract<keyof T, string> {
+  return Object.hasOwn(scenes, value)
+}
+
+/**
+ * Opens a scene when its screen is first shown: what is allowed is allowed unless it says so.
+ * @param scene - What it sets, or undefined to leave the state of the flow as it is.
+ */
+export function useScene(scene: Partial<Records> | undefined): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a scene is set once, then pressed on
+  useLayoutEffect(() => {
+    if (scene) setScene({ permissions: allowed, ...scene })
+  }, [])
+}

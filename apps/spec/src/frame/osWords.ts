@@ -13,6 +13,16 @@ export const osWords = {
     cancel: 'キャンセル',
     continue: '続ける',
   },
+  /** The questions iOS asks before the camera, the position and カメラロール are first used. */
+  permission: {
+    camera: '“HONOME”がカメラへのアクセスを求めています',
+    location: '“HONOME”に位置情報の使用を許可しますか？',
+    photos: '“HONOME”が写真への追加を求めています',
+    allow: '許可',
+    deny: '許可しない',
+    once: '1度だけ許可',
+    whileUsing: 'アプリの使用中は許可',
+  },
   /** The browser sheet the sign-in page opens in. */
   browser: {
     cancel: 'キャンセル',
