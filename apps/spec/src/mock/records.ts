@@ -347,7 +347,7 @@ export function joinedMeal(state: Records): Meal | null {
 
 /**
  * Whether iOS has not asked for the position yet, and no place is known otherwise: it asks after
- * the first shot, and until then the camera says nothing of the place.
+ * the first shot, and until then the camera says what allowing it is for.
  * @param state - The state.
  * @returns True before it asked.
  */

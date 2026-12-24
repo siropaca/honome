@@ -258,7 +258,7 @@
           {
             "id": "camera-first",
             "path": "/camera/first",
-            "caption": "はじめての 1 枚を撮る前 (場所はまだ出ない)"
+            "caption": "はじめての 1 枚を撮る前"
           },
           {
             "id": "preview-ask-location",
@@ -608,6 +608,12 @@
             "tags": ["大きな文字"]
           },
           {
+            "id": "camera-first-ax3",
+            "path": "/camera/first?text=ax3",
+            "caption": "とても大きな文字の、はじめての 1 枚の前",
+            "tags": ["大きな文字"]
+          },
+          {
             "id": "camera-joining-ax3",
             "path": "/camera/joining?text=ax3",
             "caption": "とても大きな文字のカメラ",
@@ -643,6 +649,13 @@
             "caption": "SE で、いちばん大きな文字のシート",
             "tags": ["SE", "大きな文字"],
             "device": "se"
+          },
+          {
+            "id": "camera-first-se",
+            "path": "/camera/first?device=se",
+            "caption": "SE の、はじめての 1 枚の前",
+            "device": "se",
+            "tags": ["SE"]
           },
           {
             "id": "camera-fresh-se",

@@ -67,6 +67,28 @@
         }
       }
     },
+    "camera.first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はじめての1枚を撮りましょう"
+          }
+        }
+      }
+    },
+    "camera.firstNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置情報を許可すると、お店ごとに写真をまとめられます。"
+          }
+        }
+      }
+    },
     "camera.flash" : {
       "extractionState" : "manual",
       "localizations" : {

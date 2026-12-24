@@ -130,6 +130,12 @@ export const copy = {
     shutter: '写真を撮る',
     flash: 'フラッシュ',
     finder: 'ファインダー',
+    /**
+     * Where the place will stand, before iOS has been asked for the position: the first line only
+     * before the first record.
+     */
+    first: 'はじめての1枚を撮りましょう',
+    firstNote: '位置情報を許可すると、お店ごとに写真をまとめられます。',
     /** The camera is not allowed. */
     denied: 'カメラを使えません',
     deniedNote:

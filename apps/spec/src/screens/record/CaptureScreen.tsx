@@ -15,6 +15,7 @@ import { Menu } from '../../components/Menu'
 import { navInset } from '../../components/NavButtons'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton } from '../../components/RoundButton'
+import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
@@ -175,6 +176,29 @@ function wholeNote(state: Records): string | undefined {
 }
 
 /**
+ * Where the line for the place will stand, before iOS has been asked for the position (はじめての
+ * 1 枚): an invitation, and what allowing it is for, as it is asked right after the shot.
+ */
+function FirstShotNote({ fresh }: { readonly fresh: boolean }) {
+  return (
+    <View style={{ alignItems: 'center', gap: space.space1 }}>
+      {fresh ? (
+        <Text variant="name" style={{ textAlign: 'center' }}>
+          {copy.camera.first}
+        </Text>
+      ) : null}
+      <Text
+        variant="caption"
+        color="inkSecondary"
+        style={{ textAlign: 'center' }}
+      >
+        {copy.camera.firstNote}
+      </Text>
+    </View>
+  )
+}
+
+/**
  * The line for the place, and 保存 under it. The camera has the same line at the same height, so
  * that nothing moves as the shutter is pressed: there 保存 only keeps its room, the shutter over it.
  */
@@ -183,6 +207,7 @@ function PlaceAndSave({
   position,
   state,
   taken,
+  measured = false,
   stacked,
   onPlace,
   onKeep,
@@ -193,6 +218,8 @@ function PlaceAndSave({
   readonly state: Records
   /** Whether the photo is taken: before it, 保存 is not seen. */
   readonly taken: boolean
+  /** Only measured, unseen: the line as it will be once the place is asked for. */
+  readonly measured?: boolean
   readonly stacked: boolean
   readonly onPlace?: () => void
   readonly onKeep?: () => void
@@ -207,22 +234,26 @@ function PlaceAndSave({
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
       style={{ width: '100%', maxWidth: controlMaxWidth, gap: space[pressGap] }}
     >
-      <PlaceLine
-        place={place}
-        position={position}
-        taken={taken}
-        stacked={stacked}
-        note={note}
-        noteAction={
-          note
-            ? {
-                label: alone ? copy.place.all : copy.place.onlyThis,
-                onPress: () => setAlone(!alone),
-              }
-            : undefined
-        }
-        onChange={onPlace}
-      />
+      {isPlaceUnasked(state) && !measured ? (
+        <FirstShotNote fresh={!state.meal && state.past.length === 0} />
+      ) : (
+        <PlaceLine
+          place={place}
+          position={position}
+          taken={taken}
+          stacked={stacked}
+          note={note}
+          noteAction={
+            note
+              ? {
+                  label: alone ? copy.place.all : copy.place.onlyThis,
+                  onPress: () => setAlone(!alone),
+                }
+              : undefined
+          }
+          onChange={onPlace}
+        />
+      )}
       <View
         aria-hidden={!taken}
         {...inertProps(!taken)}
@@ -271,6 +302,7 @@ function AnswersToCome({
     >
       <PlaceAndSave
         taken={false}
+        measured
         place={state.carried?.place ?? joinedMeal(state)?.place ?? found}
         position={denied ? 'denied' : locating ? 'locating' : 'known'}
         state={state}
@@ -292,11 +324,13 @@ function Capture({ start }: { readonly start: CaptureStart }) {
   const [foundHeight, setFoundHeight] = useState(0)
   const [locatingHeight, setLocatingHeight] = useState(0)
   const [need, setNeed] = useState(0)
+  const [noteHeight, setNoteHeight] = useState(0)
   const denied = permissions.camera === 'denied'
   const blocked = denied || storageFull
-  // The place is on screen from before the shutter, but for the first shot (許可).
-  const placed = draft !== null || (!blocked && !isPlaceUnasked(state))
-  const toCome = Math.max(foundHeight, locatingHeight)
+  // The place, or before the first shot the note in its stead, is there from before the shutter.
+  const placed = draft !== null || !blocked
+  const unasked = isPlaceUnasked(state)
+  const toCome = Math.max(foundHeight, locatingHeight, noteHeight)
   // Nothing can be shot: the words why take the room kept for the answers.
   const layout = captureLayout(
     screen,
@@ -545,7 +579,10 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               stacked={large}
               onPlace={guarded(() => setChoosing(true))}
               onKeep={guarded(save)}
-              onHeight={setNeed}
+              onHeight={(height) => {
+                setNeed(height)
+                if (unasked) setNoteHeight(height)
+              }}
             />
           ) : null}
         </View>
