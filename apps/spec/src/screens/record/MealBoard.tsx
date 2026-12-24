@@ -84,7 +84,7 @@ function dishLabel(dish: Dish, last = false): string {
 
 /**
  * 「…」 at the end of the line under a photo, and its menu: what can be done with that dish. In
- * this stage it is この品を消す alone; 編集する, which opens the dish's card, joins it in stage 3.
+ * this stage it is 記録から外す alone; 編集する, which opens the dish's card, joins it in stage 3.
  */
 function DishMore({
   dish,
@@ -122,7 +122,7 @@ function DishMore({
             items={[
               {
                 label: copy.meal.remove,
-                icon: 'trash',
+                icon: 'exclude',
                 destructive: true,
                 onPress: () =>
                   updateRecords({ dishMenu: null, removing: dish.id }),

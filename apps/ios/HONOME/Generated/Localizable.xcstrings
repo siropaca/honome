@@ -898,7 +898,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この品を消す"
+            "value" : "記録から外す"
           }
         }
       }
@@ -909,7 +909,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この品を消しますか？"
+            "value" : "この品を記録から外しますか？"
           }
         }
       }
@@ -920,7 +920,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品を消せませんでした"
+            "value" : "記録から外せませんでした"
           }
         }
       }
@@ -931,7 +931,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。"
+            "value" : "iPhone の空き容量が足りません。記録はそのままです。空きを作ってから、もう一度お試しください。"
           }
         }
       }
@@ -964,7 +964,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "元には戻せません。カメラロールに保存した写真は、そのまま残ります。"
+            "value" : "カメラロールの写真は、そのまま残ります。記録は元に戻せません。"
           }
         }
       }
@@ -975,7 +975,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "消す"
+            "value" : "外す"
           }
         }
       }
@@ -1976,7 +1976,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "記録を消しました。"
+            "value" : "記録から外しました。"
           }
         }
       }

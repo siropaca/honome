@@ -59,7 +59,7 @@ export const copy = {
     /** Just after 保存. */
     kept: '保存しました',
     /** The last dish of a meal was taken away; then, where the photo is in カメラロール. */
-    removed: '記録を消しました。',
+    removed: '記録から外しました。',
     removedInRoll: '写真はカメラロールにあります。',
     /** After 保存しました, when カメラロール did not take the photo: the record itself is safe. */
     rollFailed:
@@ -94,14 +94,17 @@ export const copy = {
     showHint: '大きく表示します。',
     /** 「…」 beside the time under a photo, as read out after which photo it is. */
     more: 'メニュー',
-    /** In the menu of 「…」, and what it asks before it does. */
-    remove: 'この品を消す',
-    removeAsk: 'この品を消しますか？',
+    /**
+     * In the menu of 「…」, and what it asks before it does. Not 消す, which sounds as if the photo
+     * in カメラロール went too.
+     */
+    remove: '記録から外す',
+    removeAsk: 'この品を記録から外しますか？',
     removeNote: '写真も消え、元には戻せません。',
     /** The photo was written into カメラロール too. */
     removeNoteInRoll:
-      '元には戻せません。カメラロールに保存した写真は、そのまま残ります。',
-    removeYes: '消す',
+      'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',
+    removeYes: '外す',
     removeNo: 'キャンセル',
     /** After the time under a photo: when it was taken, not when the meal began (21:46に撮影). */
     takenAt: 'に撮影',
@@ -110,9 +113,9 @@ export const copy = {
     /** After the number of dishes on this iPhone only (3品は、まだ…). */
     unsentNote:
       'は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。',
-    removeFailed: '品を消せませんでした',
+    removeFailed: '記録から外せませんでした',
     removeFailedNote:
-      'iPhone の空き容量が足りません。記録は消えていません。空きを作ってから、もう一度お試しください。',
+      'iPhone の空き容量が足りません。記録はそのままです。空きを作ってから、もう一度お試しください。',
     /** 場所を変更 from the sheet could not be written on the iPhone. */
     placeFailed: '場所を変更できませんでした',
     placeFailedNote:

@@ -153,7 +153,7 @@ export interface Records {
   readonly dishShown: string | null
   /** The dish whose 「…」 is open on the meal's sheet. */
   readonly dishMenu: string | null
-  /** The dish the sheet asks about: この品を消しますか？ */
+  /** The dish the sheet asks about: この品を記録から外しますか？ */
   readonly removing: string | null
   readonly open: OpenLayer
   readonly permissions: Readonly<Record<PermissionKey, Permission>>
@@ -802,7 +802,7 @@ function settleKept(): void {
 }
 
 /**
- * この品を消す: takes one dish away, whichever it is. The place of the meal stays: it is of the
+ * 記録から外す: takes one dish away, whichever it is. The place of the meal stays: it is of the
  * dishes that are left too. An emptied meal gives way to the one before, and a shop named only
  * for it is not offered again.
  * @param id - The dish.
