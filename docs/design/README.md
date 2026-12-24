@@ -32,7 +32,7 @@ HONOME の見た目の決まりの入口。どの資料に何があり、どれ�
 | 操作と部品   | 操作の層は OS のガラス、紙面の層は HONOME。戻るは左上、閉じるは右上。主のボタンは右。破壊的な操作は朱                 | [`patterns.md`](patterns.md)                                                          |
 | 端末         | iPhone (SE から Pro Max) と iPhone Duo。組みは幅で 2 つ持ち、開いた Duo は見開きのアルバムにする                      | [`layouts.md`](layouts.md)、[ADR-0005](../adr/0005-devices-and-layouts.md)            |
 | 地図         | OS の地図を使わず、紙面の色で描く。店はオープンデータから選ぶ                                                         | [ADR-0006](../adr/0006-paper-map-and-open-shop-data.md)、[`patterns.md`](patterns.md) |
-| 一覧と日付   | 日ごとに見出し (今日・昨日・11月25日) を立て、品は正方形のサムネで並べる。日付印は一覧に置かず、帯に押す              | [`direction.md`](direction.md)                                                        |
+| 一覧と日付   | 日ごとに見出し (今日・昨日・11月25日) を立て、品は正方形のサムネで並べる。一覧に日付の印は置かない                    | [`direction.md`](direction.md)                                                        |
 | 写真         | 開いて見る所は撮ったままの比率、並べる所は正方形のサムネ。カメラは 3:4。写真には手を加えない                          | [`direction.md`](direction.md)                                                        |
 | 好み         | 言葉を横長の印にしたボタンで答える。押すと墨で反転する。ランキングでは、ふつうの文字の段の見出しにする                | [`direction.md`](direction.md)                                                        |
 | ロゴ         | シンボル「皿と箸」、テキストロゴ、横組み・縦組みのセット、添える言葉「味の記録帳」、アプリのアイコン                  | [`logo/README.md`](logo/README.md)                                                    |

@@ -3,13 +3,12 @@ import {
   capsuleInset,
   emWidth,
   quietMotion,
-  stampSize,
+  radius,
   stripTextCap,
   textStyles,
 } from '@honome/design'
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, Pressable, View } from 'react-native'
-import { DateStamp } from '../components/DateStamp'
 import { Print } from '../components/Print'
 import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
@@ -28,11 +27,14 @@ import { addInset, wordsGap } from './Strip'
 /** Size of a print in the strip. */
 const printSize = 32
 
-/** Between the prints of the strip. */
-const printGap = 3
+/** How far each older print of the stack shows past the one over it. */
+const printStep = 10
 
-/** Between the prints and the date stamp pressed beside them. */
-const stampGap = 8
+/** Most prints the stack shows. */
+const maxPrints = 3
+
+/** The paper edge that parts a print from the one under it. */
+const printEdge = 1.5
 
 /** Leading of the strip's two lines, in a height the OS fixes. */
 const lineLeading = 1.22
@@ -53,18 +55,18 @@ export function stripPrintBox(screen: ScreenLayout): Box {
 }
 
 /**
- * How wide a number of prints stands, with the gap after them.
+ * How wide a stack of prints stands, with the gap after it.
  * @param count - Prints.
  * @returns Points.
  */
 function printsWidth(count: number): number {
-  return count > 0 ? count * (printSize + printGap) - printGap + wordsGap : 0
+  return count > 0 ? printSize + (count - 1) * printStep + wordsGap : 0
 }
 
 /**
- * How many prints stand beside the words: two, one where the words would not fit beside two (a
- * narrow strip, a long name, large text), none at the largest text size. The place's name is cut
- * only after the second print has given way (navigation.md "いまの食事の帯").
+ * How many prints are stacked beside the words: up to three, fewer where the words would not fit
+ * (a narrow strip, a long name, large text), none at the largest text size. The place's name is
+ * cut only after the prints under the newest have given way (navigation.md "いまの食事の帯").
  * @param meal - The meal.
  * @param room - Width for the prints and the words.
  * @param words - Width of the widest line.
@@ -80,12 +82,13 @@ function fittingPrints(
   largest: boolean,
 ): number {
   if (largest) return 0
-  const most = Math.min(2, meal.dishes.length)
-  if (printsWidth(most) + words <= room) return most
+  for (let n = Math.min(maxPrints, meal.dishes.length); n > 0; n--) {
+    if (printsWidth(n) + words <= room) return n
+  }
   return printsWidth(1) + over <= room ? 1 : 0
 }
 
-/** The newest prints of the meal. A print just landed shifts the one before it aside. */
+/** The newest prints of the meal, stacked with the newest on top. One just landed shifts the others. */
 function StripPrints({
   meal,
   count,
@@ -98,7 +101,7 @@ function StripPrints({
   /** The newest is still on its way: its place stays empty. */
   readonly flying: boolean
 }) {
-  const { reduceMotion } = useTheme()
+  const { colors, reduceMotion } = useTheme()
   const still = reduceMotion || !kept
   const shift = useRef(new Animated.Value(still ? 1 : 0)).current
   const newest = meal.dishes[0]?.id
@@ -117,24 +120,38 @@ function StripPrints({
     }).start()
   }, [newest, still])
   return (
-    <View style={{ flexDirection: 'row', gap: printGap }}>
+    <View
+      style={{
+        width: printSize + (count - 1) * printStep,
+        height: printSize,
+      }}
+    >
       {meal.dishes.slice(0, count).map((dish, i) => (
         <Animated.View
           key={dish.id}
-          style={
-            i === 0
-              ? { opacity: flying ? 0 : 1 }
-              : {
-                  transform: [
-                    {
-                      translateX: shift.interpolate({
+          style={{
+            position: 'absolute',
+            left: i * printStep,
+            zIndex: count - i,
+            borderRadius: radius.radiusPhoto,
+            // Only the seam over the next print: around the stack it would stand off the glass.
+            boxShadow:
+              i < count - 1
+                ? `${printEdge}px 0 0 0 ${colors.paper}`
+                : undefined,
+            opacity: i === 0 && flying ? 0 : 1,
+            transform: [
+              {
+                translateX:
+                  i === 0
+                    ? 0
+                    : shift.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [-(printSize + printGap), 0],
+                        outputRange: [-printStep, 0],
                       }),
-                    },
-                  ],
-                }
-          }
+              },
+            ],
+          }}
         >
           <Print photo={dish.photo} size={printSize} />
         </Animated.View>
@@ -147,9 +164,8 @@ function StripPrints({
  * The meal in いまの食事の帯, pressed to open its sheet. Two lines whatever is known of the
  * place: over, whose meal it is, when it began, and 未送信 while some of it is on this iPhone
  * only; under, the place in mincho with the whole width of its line (店名, 家, 地域名, or 場所なし
- * in pencil). For a beat after 保存 the lines say 「保存しました」 and where, with the date stamp
- * pressed beside the new print; from the second dish of a meal, without where unless this 保存
- * changed it (recording.md "保存したあと").
+ * in pencil). For a beat after 保存 the lines say 「保存しました」 and where; from the second dish of a
+ * meal, without where unless this 保存 changed it (recording.md "保存したあと").
  */
 export function StripMeal({
   meal,
@@ -192,9 +208,7 @@ export function StripMeal({
         emWidth(over) * textStyles.caption.size * small,
         emWidth(place) * textStyles.name.size * large,
       )
-  const stampRoom = kept ? stampSize.stampStrip + stampGap : 0
-  const room =
-    width - capsuleInset.regular - addInset / 2 - wordsGap - 36 - stampRoom
+  const room = width - capsuleInset.regular - addInset / 2 - wordsGap - 36
   const count = fittingPrints(
     meal,
     room,
@@ -231,16 +245,6 @@ export function StripMeal({
     >
       {count > 0 ? (
         <StripPrints meal={meal} count={count} kept={kept} flying={flying} />
-      ) : null}
-      {kept ? (
-        <View
-          style={{
-            width: stampSize.stampStrip,
-            marginLeft: count > 0 ? stampGap - wordsGap : 0,
-          }}
-        >
-          {flying ? null : <DateStamp size={stampSize.stampStrip} />}
-        </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {kept ? (
