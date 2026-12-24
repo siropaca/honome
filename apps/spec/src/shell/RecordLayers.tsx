@@ -11,7 +11,7 @@ import { AddMenu } from './AddMenu'
  */
 export function RecordLayers() {
   const router = useRouter()
-  const { open, addWay } = useRecords()
+  const { open } = useRecords()
   if (open === 'meal')
     return (
       <Overlay>
@@ -24,11 +24,10 @@ export function RecordLayers() {
         <PlaceSheet of="meal" onClose={() => updateRecords({ open: 'meal' })} />
       </Overlay>
     )
-  if (open === 'menu' && addWay !== 'direct')
+  if (open === 'menu')
     return (
       <Overlay>
         <AddMenu
-          way={addWay}
           onShoot={() => {
             openCamera()
             router.push('/camera')

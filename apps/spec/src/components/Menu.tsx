@@ -11,10 +11,6 @@ import { Text } from './Text'
 export interface MenuItem {
   readonly label: string
   readonly icon: IconName
-  /** A line under the label (UIMenu's subtitle). */
-  readonly note?: string
-  /** Shown but not to be chosen: drawn pale, as UIMenu draws a disabled item. */
-  readonly disabled?: boolean
   readonly onPress?: () => void
 }
 
@@ -79,10 +75,7 @@ export function Menu({
           <Pressable
             key={item.label}
             onPress={item.onPress}
-            disabled={item.disabled}
             accessibilityRole="menuitem"
-            accessibilityHint={item.note}
-            accessibilityState={{ disabled: item.disabled }}
             style={({ pressed }) => ({
               minHeight: 46,
               paddingHorizontal: s('space5'),
@@ -93,24 +86,10 @@ export function Menu({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            <Icon
-              name={item.icon}
-              size={iconSize}
-              color={item.disabled ? 'inkPlaceholder' : 'ink'}
-            />
-            <View style={{ flexShrink: 1 }}>
-              <Text
-                variant="body"
-                color={item.disabled ? 'inkPlaceholder' : 'ink'}
-              >
-                {item.label}
-              </Text>
-              {item.note ? (
-                <Text variant="caption" color="inkSecondary">
-                  {item.note}
-                </Text>
-              ) : null}
-            </View>
+            <Icon name={item.icon} size={iconSize} />
+            <Text variant="body" style={{ flexShrink: 1 }}>
+              {item.label}
+            </Text>
           </Pressable>
         ))}
       </Glass>

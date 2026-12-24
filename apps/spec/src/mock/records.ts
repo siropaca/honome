@@ -122,9 +122,6 @@ export type PermissionKey = 'camera' | 'location' | 'photos'
 /** What lies over the tabs. */
 export type OpenLayer = 'menu' | 'meal' | 'mealPlace' | null
 
-/** What ＋ does while the camera is the only way to record (the choices shown to the maker). */
-export type AddWay = 'direct' | 'all' | 'one'
-
 /** Where a shot flies from and to as it is kept, in points of the screen. */
 export interface Box {
   readonly left: number
@@ -153,7 +150,6 @@ export interface Records {
   /** A dish was taken back just now: the next one cannot be yet. */
   readonly undoing: boolean
   readonly open: OpenLayer
-  readonly addWay: AddWay
   readonly permissions: Readonly<Record<PermissionKey, Permission>>
   /** iOS's question on screen. */
   readonly asking: PermissionKey | null
@@ -162,8 +158,6 @@ export interface Records {
   readonly photoSaid: PhotoSaid | null
   /** ダウンロード waits for the answer to iOS's question. */
   readonly downloading: boolean
-  /** Offer この品だけ beside what choosing a shop does to the meal (a choice for the maker). */
-  readonly splitOffered: boolean
   readonly position: Position
   /** The name of the area the camera is in. */
   readonly area: string
@@ -198,14 +192,12 @@ export const freshRecords: Records = {
   said: null,
   undoing: false,
   open: null,
-  addWay: 'direct',
   permissions: { camera: 'ask', location: 'ask', photos: 'ask' },
   asking: null,
   draft: null,
   carried: null,
   photoSaid: null,
   downloading: false,
-  splitOffered: false,
   position: 'known',
   area: '道玄坂',
   shops: [],

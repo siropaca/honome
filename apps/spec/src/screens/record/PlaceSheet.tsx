@@ -14,6 +14,7 @@ import {
   offeredShops,
   openMeal,
   type Place,
+  type Position,
   type Records,
   samePlace,
   updateRecords,
@@ -49,7 +50,7 @@ function noticeOf(state: Records, of: 'draft' | 'meal'): string | undefined {
   return position === 'unnamed' ? copy.place.unnamed : undefined
 }
 
-/** The field a shop's name is typed in. */
+/** The field a shop is looked for in by its name; a name not found is added from it. */
 function NameField({
   value,
   onChange,
@@ -77,7 +78,7 @@ function NameField({
         backgroundColor: colors.surface,
       }}
     >
-      <Icon name="shop" size={20} color="inkSecondary" />
+      <Icon name="search" size={18} color="inkSecondary" />
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -120,8 +121,8 @@ function NameField({
 }
 
 /**
- * 家 or the area: always there under the field, whatever else can be chosen. Two tiles side by
- * side; with large text two low rows, so the first shop named before still shows under them.
+ * 家 or where the photo was taken: always there under the field, whatever else can be chosen. Two
+ * tiles side by side; with large text two low rows, so the first shop named before still shows under them.
  */
 function PlaceTile({
   icon,
@@ -129,28 +130,33 @@ function PlaceTile({
   hint,
   chosen,
   stacked,
+  waiting = false,
   onPress,
 }: {
   readonly icon: IconName
   readonly name: string
   readonly hint?: string
   readonly chosen: boolean
+  /** Its name is still being found: it cannot be pressed yet. */
+  readonly waiting?: boolean
   /** Large text: a low row, one over the other. */
   readonly stacked: boolean
-  readonly onPress: () => void
+  readonly onPress?: () => void
 }) {
   const { colors } = useTheme()
   const mark = (
     <Icon name={icon} size={22} color={chosen ? 'ink' : 'inkSecondary'} />
   )
   const check = chosen ? <Icon name="check" size={18} /> : null
+  const ink = waiting ? 'inkSecondary' : 'ink'
   return (
     <Pressable
       onPress={onPress}
+      disabled={waiting}
       accessibilityRole="button"
       accessibilityLabel={name}
       accessibilityHint={hint}
-      accessibilityState={{ selected: chosen }}
+      accessibilityState={{ selected: chosen, disabled: waiting }}
       style={({ pressed }) => ({
         flexGrow: 1,
         flexShrink: 1,
@@ -174,6 +180,7 @@ function PlaceTile({
           {mark}
           <Text
             variant="name"
+            color={ink}
             numberOfLines={1}
             style={{ flex: 1, minWidth: 0 }}
           >
@@ -189,12 +196,54 @@ function PlaceTile({
             {mark}
             {check}
           </View>
-          <Text variant="name" numberOfLines={1}>
+          <Text variant="name" color={ink} numberOfLines={1}>
             {name}
           </Text>
         </>
       )}
     </Pressable>
+  )
+}
+
+/**
+ * The tile of where the photo was taken, beside 家: the area's name; that it is being found; or
+ * 場所なし where there is no name to give, which is then what a press chooses. It is there in every
+ * case, so 家 never stands alone across the sheet (作り手の指摘、2026-12-24).
+ */
+function AreaTile({
+  position,
+  area,
+  current,
+  stacked,
+  onChoose,
+}: {
+  readonly position: Position
+  readonly area: string
+  readonly current: Place
+  readonly stacked: boolean
+  readonly onChoose: (place: Place) => void
+}) {
+  if (position === 'locating')
+    return (
+      <PlaceTile
+        icon="pin"
+        name={copy.place.areaLocating}
+        stacked={stacked}
+        chosen={false}
+        waiting
+      />
+    )
+  const named = position === 'known'
+  const place: Place = named ? { type: 'area', name: area } : { type: 'none' }
+  return (
+    <PlaceTile
+      icon="pin"
+      name={placeName(place)}
+      hint={named ? copy.place.areaHint : copy.place.noneHint}
+      stacked={stacked}
+      chosen={current.type === place.type}
+      onPress={() => onChoose(place)}
+    />
   )
 }
 
@@ -247,10 +296,9 @@ function PlaceRow({
 
 /**
  * 場所を変更, over the preview for the shot in it, or from the sheet of いまの食事 for the whole
- * meal (place.md "場所の変更"). Until the shops nearby come from a map
- * (stage 10), it holds a field to name the shop, 家 and the area as two places to press, and the
- * shops named before near here; until there is one, a line says that they will be found here. It
- * opens two thirds up, so the photo is still seen, and to the top once the field is touched. One
+ * meal (place.md "場所の変更"): a field to look for a shop by its name, 家 and where the photo was
+ * taken as two places to press, and the shops named before near here. The shops nearby come under
+ * them in stage 10. It opens two thirds up, so the photo is still seen, and to the top once the field is touched. One
  * press chooses and closes it.
  */
 export function PlaceSheet({
@@ -284,7 +332,6 @@ export function PlaceSheet({
   const name = text.trim()
   const found = name ? shops.filter((shop) => shop.includes(name)) : shops
   const notice = noticeOf(state, of)
-  const named = position === 'known' || position === 'locating'
   return (
     <>
       <BottomSheet
@@ -343,33 +390,25 @@ export function PlaceSheet({
                 chosen={current.type === 'home'}
                 onPress={() => choose({ type: 'home' })}
               />
-              {named ? (
-                <PlaceTile
-                  icon="pin"
-                  name={area}
-                  hint={copy.place.areaHint}
-                  stacked={large}
-                  chosen={current.type === 'area'}
-                  onPress={() => choose({ type: 'area', name: area })}
-                />
-              ) : null}
+              <AreaTile
+                position={position}
+                area={area}
+                current={current}
+                stacked={large}
+                onChoose={choose}
+              />
             </View>
           )}
-          {shops.length === 0 && !name && named ? (
-            <Text variant="footnote" color="inkSecondary">
-              {copy.place.hint}
-            </Text>
-          ) : null}
         </View>
         {found.length > 0 || name ? (
           <View style={{ paddingTop: s(name ? 'space2' : 'space6') }}>
-            {name ? null : (
+            {found.length === 0 ? null : (
               <Text
                 variant="footnote"
                 color="inkSecondary"
                 accessibilityRole="header"
               >
-                {copy.place.recorded}
+                {name ? copy.place.results : copy.place.recorded}
               </Text>
             )}
             {found.map((shop) => (

@@ -239,21 +239,11 @@
             "path": "/strip/restoring",
             "caption": "入れ直しや2台目で、記録を受け取っている途中",
             "tags": ["読み込み中"]
-          }
-        ]
-      },
-      {
-        "title": "＋ の押し先 (問い 2。a は、押すとそのままカメラ)",
-        "shots": [
-          {
-            "id": "add-all",
-            "path": "/strip/add-all",
-            "caption": "問い 2 の b: 3つ並べ、後の段の2つは薄く出す"
           },
           {
-            "id": "add-one",
-            "path": "/strip/add-one",
-            "caption": "問い 2 の c: 「写真を撮る」だけのメニュー"
+            "id": "strip-menu",
+            "path": "/strip/menu",
+            "caption": "＋ を押したとき"
           }
         ]
       },
@@ -368,6 +358,12 @@
             "caption": "前に入れた店が近くにある"
           },
           {
+            "id": "place-locating",
+            "path": "/place/locating",
+            "caption": "場所を調べている途中で開いた",
+            "tags": ["読み込み中"]
+          },
+          {
             "id": "place-missing",
             "path": "/place/missing",
             "caption": "位置が分からないとき (最近記録した順)"
@@ -395,36 +391,11 @@
           {
             "id": "preview-whole",
             "path": "/preview/whole",
-            "caption": "店が決まっていない食事で、店を選んだあと"
-          }
-        ]
-      },
-      {
-        "title": "保存したあとに場所を変える (問い 3 の a)",
-        "shots": [
-          {
-            "id": "meal-two-place",
-            "path": "/meal/two",
-            "caption": "題の右に「場所を変更」"
+            "caption": "店が決まっていない食事で、店を選んだあと (すべての品に入る)"
           },
           {
-            "id": "meal-place",
-            "path": "/meal/place",
-            "caption": "押したとき"
-          }
-        ]
-      },
-      {
-        "title": "店を入れる品を分ける (問い 4 の a)",
-        "shots": [
-          {
-            "id": "preview-split",
-            "path": "/preview/split",
-            "caption": "店を選んだあと (すべての品に入る)"
-          },
-          {
-            "id": "preview-split-alone",
-            "path": "/preview/split-alone",
+            "id": "preview-whole-alone",
+            "path": "/preview/whole-alone",
             "caption": "「この品だけにする」を押したあと"
           }
         ]
@@ -456,6 +427,11 @@
             "id": "meal-no-place",
             "path": "/meal/no-place",
             "caption": "場所なし"
+          },
+          {
+            "id": "meal-place",
+            "path": "/meal/place",
+            "caption": "「場所を変更」を押したとき"
           },
           {
             "id": "meal-earlier",
@@ -596,9 +572,9 @@
             "tags": ["大きな文字"]
           },
           {
-            "id": "preview-split-ax3",
-            "path": "/preview/split?text=ax3",
-            "caption": "とても大きな文字の、店を入れる品を分ける (問い 4 の a)",
+            "id": "preview-whole-ax3",
+            "path": "/preview/whole?text=ax3",
+            "caption": "とても大きな文字の、店を選んだあとのプレビュー",
             "tags": ["大きな文字"]
           },
           {
@@ -759,7 +735,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "c"
       },
       {
         "q": "範囲では、保存したあとの編集は段 6 としていました。場所の間違いだけは、段 2 から、保存したあとでも変えられるようにしますか？",
@@ -774,7 +750,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       },
       {
         "q": "店を入れずに何品か記録し、次の店で初めて店の名前を入れると、同じ食事と見なされているときは、前の品もすべて次の店になります。どうしますか？",
@@ -789,7 +765,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       }
     ],
     "requests": []

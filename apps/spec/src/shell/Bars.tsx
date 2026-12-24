@@ -1,17 +1,11 @@
 import type { TabKey } from '@honome/copy'
 import { copy } from '@honome/copy'
 import { noticeEmail } from '@honome/design'
-import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { breakableEmail } from '../components/email'
 import { bookPages } from '../frame/pages'
 import { useScreen } from '../frame/screen'
-import {
-  openCamera,
-  type Said,
-  updateRecords,
-  useRecords,
-} from '../mock/records'
+import { type Said, updateRecords, useRecords } from '../mock/records'
 import { useSession } from '../mock/session'
 import { type BarFrame, stripFrame, tabBarFrame } from './barLayout'
 import { RecordLayers } from './RecordLayers'
@@ -55,9 +49,8 @@ export interface BarsProps {
  * the strip says which account was signed in with, and after a dish is taken back, that it was.
  */
 export function Bars({ active, onSelect }: BarsProps) {
-  const router = useRouter()
   const screen = useScreen()
-  const { meal, open, said, flight, addWay, restoring } = useRecords()
+  const { meal, open, said, flight, restoring } = useRecords()
   const { signedInAs, created } = useSession()
   const signed = created ? copy.signIn.created : copy.signIn.signedIn
   const told = said && said !== 'kept' ? tellings[said] : undefined
@@ -69,14 +62,6 @@ export function Bars({ active, onSelect }: BarsProps) {
     : told
       ? { text: told, label: told }
       : undefined
-  const add = () => {
-    if (addWay !== 'direct') {
-      updateRecords({ open: 'menu' })
-      return
-    }
-    openCamera()
-    router.push('/camera')
-  }
   const strip = stripFrame(screen)
   // Opened as a book, the meal's sheet is the right page and would cut the strip in two.
   const opened =
@@ -91,7 +76,7 @@ export function Bars({ active, onSelect }: BarsProps) {
             width={strip.width}
             notice={notice}
             restoring={restoring}
-            onAdd={add}
+            onAdd={() => updateRecords({ open: 'menu' })}
           >
             {meal ? (
               <StripMeal

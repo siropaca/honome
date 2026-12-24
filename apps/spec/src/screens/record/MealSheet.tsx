@@ -114,7 +114,6 @@ export function MealSheet() {
   const router = useRouter()
   const { meal, undoFailed, placeFailed, undoing } = useRecords()
   const { textSize } = useTheme()
-  const s = useSpace()
   const [chosen, setChosen] = useState<string>()
   if (!meal) return null
   const stacked = textSize.startsWith('ax')

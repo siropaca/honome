@@ -114,15 +114,17 @@ export const stripScenes = {
     asking: 'photos',
     permissions: { ...allowed, photos: 'ask' },
   },
-  'add-all': { meal: morningMeal(area), addWay: 'all', open: 'menu' },
-  'add-one': { meal: morningMeal(area), addWay: 'one', open: 'menu' },
+  menu: { meal: morningMeal(area), open: 'menu' },
 } as const satisfies Readonly<Record<string, Partial<Records>>>
 
 /** The sheet of a meal, opened from the strip. */
 export const mealScenes = {
   two: { meal: morningMeal(area) },
   one: { meal: morningMeal(area, 1) },
-  'no-place': { meal: morningMeal({ type: 'none' }) },
+  'no-place': {
+    meal: morningMeal({ type: 'none' }),
+    position: 'missing',
+  },
   ten: { meal: breakfastMeal },
   glasses: { meal: glassesMeal, clock: '23:58' },
   place: { meal: morningMeal(area), shops: ['喫茶 ゆげ', 'バー 灯'] },
@@ -168,17 +170,10 @@ export const previewScenes = {
   },
   home: { draft: { ...draft, place: { type: 'home' }, chosen: true } },
   whole: { meal: morningMeal(area), draft: wholeDraft, shops: ['喫茶 ゆげ'] },
-  split: {
-    meal: morningMeal(area),
-    draft: wholeDraft,
-    shops: ['喫茶 ゆげ'],
-    splitOffered: true,
-  },
-  'split-alone': {
+  'whole-alone': {
     meal: morningMeal(area),
     draft: { ...wholeDraft, alone: true },
     shops: ['喫茶 ゆげ'],
-    splitOffered: true,
   },
   ladder: {
     meal: morningMeal(shop),
@@ -251,6 +246,10 @@ export const placeScenes = {
     shops: ['バー 灯', '喫茶 ゆげ'],
   },
   whole: { meal: morningMeal(area), draft, shops: ['喫茶 ゆげ'] },
+  locating: {
+    draft: { ...draft, place: { type: 'none' } },
+    position: 'locating',
+  },
   missing: {
     draft: { ...draft, place: { type: 'none' } },
     position: 'missing',

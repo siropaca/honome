@@ -199,7 +199,7 @@ function PreviewAnswers({
         stacked={stacked}
         note={note}
         noteAction={
-          note && state.splitOffered
+          note
             ? {
                 label: alone ? copy.place.all : copy.place.onlyThis,
                 onPress: () => setAlone(!alone),

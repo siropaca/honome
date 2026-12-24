@@ -95,6 +95,8 @@ export const copy = {
     undone: '取り消しました',
     /** Pressing a small print shows it large. */
     showHint: '大きく表示します。',
+    /** After the time under a photo: when it was taken, not when the meal began (21:46に撮影). */
+    takenAt: 'に撮影',
     /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
     unsent: '未送信',
     /** After the number of dishes on this iPhone only (3品は、まだ…). */
@@ -114,8 +116,6 @@ export const copy = {
     shoot: '写真を撮る',
     pick: '写真を選択',
     noPhoto: '写真なしで記録',
-    /** Under the ways that come in a later version. */
-    later: '準備中です',
   },
   /** The camera (recording.md "カメラ"). */
   camera: {
@@ -169,13 +169,13 @@ export const copy = {
     /** The position is known, its area's name is not. */
     unnamed: '地域名が分かりませんでした',
     openSettings: '位置情報の設定を開く',
-    field: '店の名前を入力',
+    field: '店名で検索',
     clear: '入力を消す',
     recorded: '以前記録した店',
     /** After a shop's name in the row that adds it. */
     addNote: 'この名前で店を追加します',
-    /** Until a shop has been named nearby: what the sheet will hold. */
-    hint: '店の名前を入れると、次に近くで撮ったときは、ここから選べます。',
+    /** Over the shops that match what is typed. */
+    results: '検索の結果',
     /** はしご: the meal's place is decided. いまの食事 or 前の食事 goes first, the place's name between. */
     ladderBefore: 'は「',
     ladderAfter: '」です。ほかの場所を選ぶと、この品から新しい食事になります。',
@@ -192,6 +192,9 @@ export const copy = {
     mealBefore: 'いまの食事の',
     mealAfter: '品すべての場所が変わります。',
     areaHint: '店を選ばず、地域名で記録します。',
+    /** In the tile of the area while it is being found. */
+    areaLocating: '調べています…',
+    noneHint: '場所を入れずに記録します。',
   },
   /** What iOS shows under its own questions: the reason, written by the app (Info.plist). */
   permission: {

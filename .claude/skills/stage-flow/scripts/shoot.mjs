@@ -38,6 +38,10 @@ const CHROME =
   process.env.CHROME ??
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
+// Expo's development server draws a mark in the corner while it reconnects; it is not of the app.
+const HIDE_DEV_MARK = `document.head.appendChild(document.createElement('style')).textContent =
+  '.__expo_fast_refresh { display: none !important; }'`
+
 /**
  * Waits for the given time.
  * @param {number} ms milliseconds
@@ -196,6 +200,7 @@ async function shootOne(cdp, inflight, url, shot, out) {
     expression: 'document.fonts.ready.then(() => true)',
     awaitPromise: true,
   })
+  await cdp.send('Runtime.evaluate', { expression: HIDE_DEV_MARK })
   await sleep(shot.wait ?? 800)
   const { data } = await cdp.send('Page.captureScreenshot', {
     format: 'jpeg',

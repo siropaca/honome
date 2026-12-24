@@ -43,12 +43,22 @@ export function cellAt(
 }
 
 /**
+ * When a photo was taken, said as that: the line over the meal's place has a time too, when the
+ * meal began (作り手の指摘、2026-12-24).
+ * @param dish - The dish.
+ * @returns The words (21:46に撮影).
+ */
+function takenAt(dish: Dish): string {
+  return `${dish.time}${copy.meal.takenAt}`
+}
+
+/**
  * What a dish reads out: that it is a photo, its time, and that it is on this iPhone only.
  * @param dish - The dish.
  * @returns The words.
  */
 function dishLabel(dish: Dish): string {
-  const parts = [copy.meal.photo, dish.time]
+  const parts = [copy.meal.photo, takenAt(dish)]
   if (dish.sync === 'waiting') parts.push(copy.meal.unsent)
   return parts.join('、')
 }
@@ -134,7 +144,7 @@ export function UndoButton({
  * The photos of a meal, laid as a page of an album: one photo as wide as the page, and under it
  * the others as small prints in rows of four. One dish and ten stand on the same page: only the
  * rows grow. The newest is large; pressing a print changes places with it. Under the large photo
- * stand its time and, for the newest of いまの食事, この記録を取り消す; its name and 好み join that
+ * stand when it was taken and, for the newest of いまの食事, この記録を取り消す; its name and 好み join that
  * line in stage 3. The large photo takes what is left once that line, and the head of the first
  * row of prints, have their room, so they are in view as the sheet opens on any screen and at any
  * text size (recording.md). On the iPhone Duo opened it is shown whole, narrower than the page
@@ -179,7 +189,9 @@ export function MealBoard({
   const wholeWidth = height * photo.photoCapture
   const leadWidth = whole && wholeWidth < width * fillShare ? wholeWidth : width
   const note =
-    lead.sync === 'waiting' ? `${lead.time} · ${copy.meal.unsent}` : lead.time
+    lead.sync === 'waiting'
+      ? `${takenAt(lead)} · ${copy.meal.unsent}`
+      : takenAt(lead)
   return (
     <View style={{ paddingBottom: foot }}>
       <View
