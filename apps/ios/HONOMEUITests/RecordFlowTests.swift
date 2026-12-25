@@ -54,6 +54,55 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertTrue(flow.showingCamera)
   }
 
+  /// Logging out can retry a detached original, preserving it as a recovered draft.
+  func testSignOutPreparationRetriesUnwrittenPhoto() async throws {
+    let gate = WriteGate()
+    var attempts = 0
+    let flow = try fixture { operation in
+      guard operation == .protect else { return }
+      attempts += 1
+      if attempts == 1 {
+        await gate.wait()
+        throw RecordStoreError.unavailable
+      }
+    }
+    let camera = try await open(flow)
+    camera.take()
+    await until { gate.continuation != nil }
+    flow.showingCamera = false
+    flow.cameraDismissed()
+    gate.continuation?.resume()
+    await until { camera.phase == .protectionFailed }
+    let prepared = await flow.prepareForReplacement(retryUnwritten: true)
+    XCTAssertTrue(prepared)
+    XCTAssertEqual(attempts, 2)
+    let summary = try await flow.band.storage.recordSignOutSummary()
+    XCTAssertTrue(summary.hasDraft)
+    XCTAssertFalse(flow.showingCamera)
+  }
+
+  /// A second failure presents the same camera and its original for a later retry.
+  func testSignOutPreparationReopensFailedPhoto() async throws {
+    var attempts = 0
+    let flow = try fixture { operation in
+      guard operation == .protect else { return }
+      attempts += 1
+      throw RecordStoreError.unavailable
+    }
+    let camera = try await open(flow)
+    camera.take()
+    await until { camera.phase == .protectionFailed }
+    flow.showingCamera = false
+    flow.cameraDismissed()
+    let prepared = await flow.prepareForReplacement(retryUnwritten: true)
+    XCTAssertFalse(prepared)
+    XCTAssertEqual(attempts, 2)
+    await flow.resumeAfterReplacementFailure()
+    XCTAssertTrue(flow.showingCamera)
+    XCTAssertTrue(flow.camera === camera)
+    XCTAssertEqual(camera.phase, .protectionFailed)
+  }
+
   /// An interrupted reopen leaves the durable draft available after cancellation.
   func testReplacementWaitsForOpening() async throws {
     let gate = WriteGate()

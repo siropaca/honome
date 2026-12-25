@@ -190,8 +190,7 @@ final class AppModel {
         return
       }
       guard ready else {
-        flow.cancelReplacement()
-        if flow.camera == nil { await flow.openCamera() }
+        await flow.resumeAfterReplacementFailure()
         return
       }
       self.pendingReplacement = nil
@@ -202,16 +201,30 @@ final class AppModel {
   }
 
   /// Refreshes the confirmation immediately from local state for either logout entry.
+  /// The native alert holds this value until the confirmation is opened again.
   func readSignOutPrompt() async -> Bool {
     if isPattern { return true }
     guard let ticket = recordTicket else { return false }
-    let storage = await connectedService?.manager.recordSignOutStorage(
-      version: Self.recordVersion, expected: ticket)
-    let summary = try? await storage?.recordSignOutSummary()
-    guard recordTicket == ticket else { return false }
-    signOutPrompt = .init(
-      unsentCount: summary?.unsentCount ?? 0, hasDraft: summary?.hasDraft ?? false)
-    return true
+    for _ in 0..<2 {
+      let storage = await connectedService?.manager.recordSignOutStorage(
+        version: Self.recordVersion, expected: ticket)
+      let summary = try? await storage?.recordSignOutSummary()
+      guard recordTicket == ticket, !Task.isCancelled else { return false }
+      if let summary {
+        updateSignOutPrompt(summary)
+        return true
+      }
+    }
+    signOutError = true
+    let message = LocalizedStringResource.signInSignOutFailed
+    notice = AppNotice(message: message)
+    announce(String(localized: message))
+    return false
+  }
+
+  /// Applies only a successfully authenticated local read.
+  private func updateSignOutPrompt(_ summary: RecordSignOutSummary) {
+    signOutPrompt = .init(unsentCount: summary.unsentCount, hasDraft: summary.hasDraft)
   }
 
   /// Exposes the account service's reachability to the band projection.
@@ -244,8 +257,8 @@ final class AppModel {
     signingOut = true
     defer { signingOut = false }
     let flow = recordFlow
-    if let flow, await !flow.prepareForReplacement() {
-      flow.cancelReplacement()
+    if let flow, await !flow.prepareForReplacement(retryUnwritten: true) {
+      await flow.resumeAfterReplacementFailure()
       return
     }
     do {

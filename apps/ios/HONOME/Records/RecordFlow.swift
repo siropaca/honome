@@ -394,20 +394,32 @@ final class RecordFlow {
 
   /// Quiesces the recorder before authentication replaces its owner or invalidates storage.
   /// While this returns false, keep this RecordFlow, its camera and its account storage.
-  /// Call cancelReplacement() before retrying protection or continuing the session.
+  /// Sign-out may make one retry while the recorder is paused.
+  /// Call cancelReplacement() before a user retry or before continuing the session.
   @discardableResult
-  func prepareForReplacement() async -> Bool {
+  func prepareForReplacement(retryUnwritten: Bool = false) async -> Bool {
     replacementPaused = true
     reopenRequested = false
     let model = camera ?? drainingCamera
     model?.allowShutter(false)
     if opening { await withCheckedContinuation { openingWaiters.append($0) } }
-    await recoveryTask?.value
+    _ = await recoveryTask?.value
     await model?.finishOutstandingCapture()
     await writeTask?.value
     await dismissalTask?.value
+    let failed = camera ?? drainingCamera ?? model
+    if replacementPaused, retryUnwritten, let failed, failed.phase == .protectionFailed {
+      failed.retry()
+      await failed.finishOutstandingCapture()
+    }
     return replacementPaused && model?.phase != .protectionFailed
       && drainingCamera?.phase != .protectionFailed
+  }
+
+  /// Shows the retained photo and the existing protection failure after an unsafe exit.
+  func resumeAfterReplacementFailure() async {
+    cancelReplacement()
+    if !showingCamera { await openCamera() }
   }
 
   /// Returns the retained recorder to the current account when replacement is abandoned.

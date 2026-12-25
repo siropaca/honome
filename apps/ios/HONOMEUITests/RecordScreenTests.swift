@@ -444,6 +444,16 @@ final class RecordScreenTests: XCTestCase {
           NSPredicate(
             format: "label CONTAINS %@", "1" + String(localized: .mealDishes))
         ).firstMatch.exists)
+      sendFixtureEvent("online", installation: installation)
+      try await waitForPeerRemoval(owner)
+      let frozenWarning = app.alerts[String(localized: .settingsUnsentQuestion)]
+      XCTAssertTrue(frozenWarning.exists)
+      frozenWarning.buttons[String(localized: .settingsCancel)].tap()
+      let signOut = app.buttons["settings.signOut"]
+      XCTAssertTrue(signOut.waitForExistence(timeout: 8))
+      signOut.tap()
+      let ordinaryQuestion = app.alerts[String(localized: .settingsSignOutQuestion)]
+      XCTAssertTrue(ordinaryQuestion.waitForExistence(timeout: 15))
       confirmSignOut(app)
     }
 
@@ -652,6 +662,17 @@ final class RecordScreenTests: XCTestCase {
       let received = try await peer.storage.recordSnapshot(readRequest()).meal
       XCTAssertEqual(received?.items.count, count, "The HTTP fixture did not deliver in time")
       return try XCTUnwrap(received)
+    }
+
+    /// Waits for the deletion on another installation while the source's native alert stays open.
+    private func waitForPeerRemoval(_ peer: SyncPeer) async throws {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+      while .now < deadline {
+        try await peer.sync.synchronize()
+        if try await peer.storage.recordSnapshot(readRequest()).meal == nil { return }
+        try await Task.sleep(for: .milliseconds(300))
+      }
+      XCTFail("The deletion did not reach the other installation")
     }
 
     /// Uses the same wall-clock reading as the app when opening a meal.
