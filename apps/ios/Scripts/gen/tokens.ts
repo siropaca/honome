@@ -14,6 +14,7 @@ import {
   buttonStackGap,
   capsuleInset,
   controlMaxWidth,
+  dynamicTypeSizes,
   type FontRole,
   fontFamilies,
   footNoteGap,
@@ -265,6 +266,20 @@ export function tokensSwift(): string {
     '/// The Dynamic Type style a text style follows (type.ts `DynamicTypeStyle`).',
     'public enum DynamicTypeStyle: String, Sendable, CaseIterable {',
     ...indent(dynamicTypeStyles.map((s) => `case ${s}`)),
+    '',
+    ...indent([
+      '/// Point sizes from packages/design, ordered from extra small to accessibility 5.',
+      'var pointSizes: [CGFloat] {',
+      '  switch self {',
+      ...indent(
+        dynamicTypeStyles.map(
+          (style) => `case .${style}: [${dynamicTypeSizes[style].join(', ')}]`,
+        ),
+        1,
+      ),
+      '  }',
+      '}',
+    ]),
     '}',
     '',
     '/// Haptic feedback kinds (motion.ts `HapticKind`).',

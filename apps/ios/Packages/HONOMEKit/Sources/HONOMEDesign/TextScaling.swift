@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 #if canImport(UIKit)
   import SwiftUI
@@ -6,62 +7,33 @@ import CoreGraphics
 #endif
 
 extension TextStyleToken {
-  /// How much the text grows: as much as its Dynamic Type style grows, held under the token's
-  /// own cap (`maxScale`) and the cap of the place it is drawn in, if any (the strip's
-  /// `Tokens.Typography.stripTextCap`). The same rule as the spec mock's `tokenScale`.
-  /// - Parameters:
-  ///   - styleRatio: How much the Dynamic Type style grows against the default text size.
-  ///   - placeCap: The cap of the place, if any.
-  /// - Returns: The multiplier for the size and the line height.
+  /// Applies the token's cap and the cap of its current placement to a type scale ratio.
   public func scale(styleRatio: CGFloat, placeCap: CGFloat? = nil) -> CGFloat {
     min(styleRatio, maxScale ?? .infinity, placeCap ?? .infinity)
+  }
+
+  /// Uses the shared table, with the default size as the reference.
+  func scale(step: Int, placeCap: CGFloat? = nil) -> CGFloat {
+    let sizes = dynamicType.pointSizes
+    return scale(styleRatio: sizes[step] / sizes[3], placeCap: placeCap)
   }
 }
 
 #if canImport(UIKit)
-  extension DynamicTypeStyle {
-    /// The UIKit text style of the same name.
-    public var uiTextStyle: UIFont.TextStyle {
-      switch self {
-      case .largeTitle: .largeTitle
-      case .title1: .title1
-      case .title2: .title2
-      case .title3: .title3
-      case .headline: .headline
-      case .body: .body
-      case .callout: .callout
-      case .subheadline: .subheadline
-      case .footnote: .footnote
-      case .caption1: .caption1
-      case .caption2: .caption2
-      }
-    }
-  }
-
   extension TextStyleToken {
-    /// The multiplier at a text size: UIFontMetrics grows the size as the Dynamic Type style
-    /// grows, and the result is held under size × the caps.
-    /// - Parameters:
-    ///   - traits: The traits that carry the text size; nil for the current ones.
-    ///   - placeCap: The cap of the place, if any.
-    /// - Returns: The multiplier for the size and the line height.
+    /// Reads the current category using the same nominal sizes as the browser mock.
     public func scale(compatibleWith traits: UITraitCollection? = nil, placeCap: CGFloat? = nil)
       -> CGFloat
     {
-      let metrics = UIFontMetrics(forTextStyle: dynamicType.uiTextStyle)
-      let grown = metrics.scaledValue(for: size, compatibleWith: traits)
-      return scale(styleRatio: grown / size, placeCap: placeCap)
+      let category = (traits ?? .current).preferredContentSizeCategory
+      let size = DynamicTypeSize(category) ?? .large
+      return scale(at: size, placeCap: placeCap)
     }
 
-    /// The multiplier at a SwiftUI text size (`@Environment(\.dynamicTypeSize)`).
-    /// - Parameters:
-    ///   - dynamicTypeSize: The text size.
-    ///   - placeCap: The cap of the place, if any.
-    /// - Returns: The multiplier for the size and the line height.
+    /// Resolves the SwiftUI Dynamic Type setting to the shared table.
     public func scale(at dynamicTypeSize: DynamicTypeSize, placeCap: CGFloat? = nil) -> CGFloat {
-      let traits = UITraitCollection(
-        preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-      return scale(compatibleWith: traits, placeCap: placeCap)
+      let size = DynamicTypeSize.allCases.firstIndex(of: dynamicTypeSize) ?? 3
+      return scale(step: size, placeCap: placeCap)
     }
   }
 #endif

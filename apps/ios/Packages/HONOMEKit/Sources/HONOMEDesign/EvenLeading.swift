@@ -1,62 +1,49 @@
 #if canImport(UIKit)
+  import CoreText
   import SwiftUI
   import UIKit
 
-  /// Puts the first baseline where the space added by an exact line height is split evenly over
-  /// and under the letters, as the spec mock sets its lines. SwiftUI's exact line height keeps the
-  /// box but sets the letters higher in it, which shows where words sit in the middle of a shape
-  /// or are placed by their distance to another part.
-  struct EvenLeadingLayout: Layout {
-    let baseline: CGFloat
+  /// Centers the ideographic ink in each line without changing the text's layout.
+  struct EvenLeadingRenderer: TextRenderer {
+    let inkCenter: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-      subviews.first?.sizeThatFits(proposal) ?? .zero
-    }
-
-    func placeSubviews(
-      in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) {
-      guard let words = subviews.first else { return }
-      let proposed = ProposedViewSize(bounds.size)
-      let shift = baseline - words.dimensions(in: proposed)[VerticalAlignment.firstTextBaseline]
-      words.place(at: CGPoint(x: bounds.minX, y: bounds.minY + shift), proposal: proposed)
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+      for line in layout {
+        let bounds = line.typographicBounds
+        var centered = context
+        centered.translateBy(x: 0, y: bounds.rect.height / 2 - bounds.ascent + inkCenter)
+        centered.draw(line)
+      }
     }
   }
 
-  private struct TokenEvenLeading: ViewModifier {
-    let token: TextStyleToken
-    let placeCap: CGFloat?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  private enum IdeographicInk {
+    static let sans = center(of: UIFont.systemFont(ofSize: 1000))
+    static let mincho = center(of: UIFont(name: "HiraMinProN-W3", size: 1000))
+    static let bold = center(of: UIFont(name: "HiraMinProN-W6", size: 1000))
 
-    func body(content: Content) -> some View {
-      let scale = token.scale(at: dynamicTypeSize, placeCap: placeCap)
-      content.evenLeading(
-        token.font, size: token.size * scale, lineHeight: token.lineHeight * scale)
+    /// Measures representative ideographs in the system's shaping engine at a reference size.
+    private static func center(of font: UIFont?) -> CGFloat {
+      guard let font else { return sans }
+      let sample = "\u{4FDD}\u{5B58}\u{5730}\u{57DF}"  // check-literals: allow Glyph metrics.
+      let line = CTLineCreateWithAttributedString(
+        NSAttributedString(string: sample, attributes: [.font: font]))
+      return CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).midY / font.pointSize
     }
   }
 
   extension View {
-    /// Centers the letters of text set in a step of the type scale in their line boxes.
-    /// - Parameters:
-    ///   - token: The step the text is set in.
-    ///   - placeCap: The cap given to `textStyle`, if any.
-    /// - Returns: The view, in the same size.
-    public func evenLeading(_ token: TextStyleToken, placeCap: CGFloat? = nil) -> some View {
-      modifier(TokenEvenLeading(token: token, placeCap: placeCap))
-    }
-
-    /// Centers the letters of text in line boxes of an exact height.
-    /// - Parameters:
-    ///   - role: The typeface whose ascent and descent set the line.
-    ///   - size: The size in points, already scaled.
-    ///   - lineHeight: The exact line height in points, already scaled.
-    /// - Returns: The view, in the same size.
-    public func evenLeading(_ role: FontRole, size: CGFloat, lineHeight: CGFloat) -> some View {
-      BundledFonts.register()
-      let font =
-        role.fontName.flatMap { UIFont(name: $0, size: size) } ?? .systemFont(ofSize: size)
-      let baseline = (lineHeight + font.ascender + font.descender) / 2
-      return EvenLeadingLayout(baseline: baseline) { self }
+    /// Splits exact line height around the visible Japanese glyphs rather than the font baseline.
+    @ViewBuilder
+    public func evenLeading(_ role: FontRole, size: CGFloat) -> some View {
+      let center: CGFloat =
+        switch role {
+        case .mincho: IdeographicInk.mincho
+        case .minchoBold: IdeographicInk.bold
+        case .sans: IdeographicInk.sans
+        case .latin, .latinBold: 0
+        }
+      if center == 0 { self } else { textRenderer(EvenLeadingRenderer(inkCenter: center * size)) }
     }
   }
 #endif

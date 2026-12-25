@@ -69,7 +69,7 @@ struct RecordBandContents: View {
       model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place) : ""
     let count =
       model.keptPlaceChanged && meal.items.count > 1
-      ? String(meal.items.count) + String(localized: .mealDishes) : ""
+      ? JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes)) : ""
     let unsent = meal.showsUnsent ? String(localized: .mealUnsent) : ""
     return [place, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
   }
@@ -123,6 +123,7 @@ enum RecordStripPrintLayout {
   private static func emWidth(_ string: String) -> CGFloat {
     string.unicodeScalars.reduce(0) { width, scalar in
       switch scalar.value {
+      case 0x2060: width
       case 32: width + 0.3
       case 33...126, 160...591: width + 0.56
       default: width + 1
@@ -236,10 +237,14 @@ enum RecordWords {
 /// The secondary caption in the fixed-height accessory.
 struct RecordStripCaption: View {
   let value: String
+  @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
-    Text(verbatim: value)
-      .textStyle(Tokens.Typography.caption, placeCap: Tokens.Typography.stripTextCap, leading: 1.22)
+    let token = Tokens.Typography.caption
+    let cap = Tokens.Typography.stripTextCap
+    let points = token.size * token.scale(at: size, placeCap: cap)
+    JapaneseCounter.display(value, pointSize: points)
+      .textStyle(token, placeCap: cap, leading: 1.22)
       .foregroundStyle(.inkSecondary).lineLimit(1)
   }
 }

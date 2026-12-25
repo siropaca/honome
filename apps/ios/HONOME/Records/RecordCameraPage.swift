@@ -109,7 +109,7 @@ struct RecordCameraPage: View {
         }
         .accessibilityIdentifier("record.download")
       } label: {
-        Image(systemName: "ellipsis").frame(width: 44, height: 44).recordGlass()
+        RecordMoreGlyph()
       }
       .position(layout.flashCenter)
       .accessibilityLabel(Text(.previewMore))

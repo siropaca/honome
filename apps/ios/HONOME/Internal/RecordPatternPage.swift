@@ -240,7 +240,8 @@
       let moved = meal.dishes.first?.movedMeal == true
       return [
         meal.dishes.count == 1 || moved ? placeLabel(meal) : "",
-        moved ? String(meal.dishes.count) + String(localized: .mealDishes) : "",
+        moved
+          ? JapaneseCounter.join(meal.dishes.count, counter: String(localized: .mealDishes)) : "",
         meal.dishes.contains(where: { $0.sync == "waiting" }) ? String(localized: .mealUnsent) : "",
       ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -317,7 +318,7 @@
       } else {
         RecordPrimaryLabel(title: .previewSave).recordPrimaryPosition(in: layout)
       }
-      Image(systemName: "ellipsis").frame(width: 44, height: 44).recordGlass().position(
+      RecordMoreGlyph().position(
         layout.flashCenter)
       if pattern == .previewKeepFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
@@ -415,12 +416,8 @@
     private func placeExplanation(_ values: RecordPatternValues) -> some View {
       if let meal = values.meal, meal.now, values.draft?.alone != true {
         let locked = ["shop", "home"].contains(meal.place.type) ? meal.place.label : nil
-        Text(
-          verbatim: RecordPlaceWords.effect(
-            meal: String(localized: .mealNow), count: meal.dishes.count + 1, locked: locked)
-        )
-        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-        .foregroundStyle(.inkSecondary)
+        RecordPlaceEffect(
+          meal: String(localized: .mealNow), count: meal.dishes.count + 1, locked: locked)
       } else if pose == "denied" || pose == "missing" {
         Text(.placeNoPosition)
           .textStyle(Tokens.Typography.footnote, placeCap: 1.35)

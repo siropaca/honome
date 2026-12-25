@@ -18,6 +18,7 @@
     let token: TextStyleToken
     let placeCap: CGFloat?
     let leading: CGFloat?
+    let face: FontRole?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
@@ -25,9 +26,10 @@
       let size = token.size * scale
       let lineHeight = leading.map { size * $0 } ?? token.lineHeight * scale
       content
-        .font(token.font.font(size: size))
+        .font((face ?? token.font).font(size: size))
         .lineHeight(.exact(points: lineHeight))
         .monospacedDigit(token.tabularNums)
+        .evenLeading(face ?? token.font, size: size)
     }
   }
 
@@ -39,11 +41,18 @@
     ///   - placeCap: The cap of the place, as `Tokens.Typography.stripTextCap`.
     ///   - leading: The line height as a ratio of the size, in place of the token's: for words set
     ///     tight where the OS fixes the height (the strip).
+    ///   - face: Optional typeface for a placement that uses the same metrics with another weight.
     /// - Returns: The view with its text set.
     public func textStyle(
-      _ token: TextStyleToken, placeCap: CGFloat? = nil, leading: CGFloat? = nil
+      _ token: TextStyleToken, placeCap: CGFloat? = nil, leading: CGFloat? = nil,
+      face: FontRole? = nil
     ) -> some View {
-      modifier(TokenTextStyle(token: token, placeCap: placeCap, leading: leading))
+      modifier(TokenTextStyle(token: token, placeCap: placeCap, leading: leading, face: face))
+    }
+
+    /// Applies a token's font to editable text while leaving caret and line placement to UIKit.
+    public func inputTextStyle(_ token: TextStyleToken, at size: DynamicTypeSize) -> some View {
+      font(token.font.font(size: token.size * token.scale(at: size)))
     }
 
     /// Uses digits of one width when asked to.

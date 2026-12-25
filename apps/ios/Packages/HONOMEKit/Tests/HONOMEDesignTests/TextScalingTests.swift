@@ -26,4 +26,18 @@ struct TextScalingTests {
     let smaller: CGFloat = 14.0 / 17.0
     #expect(Tokens.Typography.body.scale(styleRatio: smaller) == smaller)
   }
+  @Test("uses the same Dynamic Type steps as the mock")
+  func mockSteps() {
+    let caption = Tokens.Typography.caption
+    #expect(caption.scale(step: 1) * caption.size == 11)
+    #expect(caption.scale(step: 2) * caption.size == 11)
+    #expect(Tokens.Typography.footnote.scale(step: 1) * 13 == 12)
+    #expect(Tokens.Typography.body.scale(step: 6) * 17 == 23)
+  }
+
+  @Test("keeps a number and its localized counter together")
+  func compactCounter() {
+    #expect(JapaneseCounter.join(23, counter: "\u{54C1}") == "23\u{2060}\u{54C1}")
+    #expect(JapaneseCounter.join(23, counter: "items") == "23items")
+  }
 }

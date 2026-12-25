@@ -37,7 +37,11 @@ struct RecordMealControl: View {
     } label: {
       Group {
         if let count, textSize <= .large {
-          Text("\(Text(title)) \(count)\(Text(.mealDishOrder))")
+          let token = Tokens.Typography.footnote
+          JapaneseCounter.display(
+            String(localized: title) + " "
+              + JapaneseCounter.join(count, counter: String(localized: .mealDishOrder)),
+            pointSize: token.size * token.scale(at: textSize, placeCap: 1.35))
         } else {
           Text(title)
         }
@@ -198,15 +202,13 @@ struct RecordPhotoNotice: View {
 struct RecordStripName: View {
   let text: Text
   var muted = false
-  @Environment(\.dynamicTypeSize) private var size
-
   var body: some View {
-    let token = Tokens.Typography.name
-    let points = token.size * token.scale(at: size, placeCap: Tokens.Typography.stripTextCap)
-    text.font(FontRole.minchoBold.font(size: points))
-      .lineHeight(.exact(points: points * 1.22))
-      .foregroundStyle(muted ? Color.inkPlaceholder : .ink)
-      .lineLimit(1)
+    text.textStyle(
+      Tokens.Typography.name, placeCap: Tokens.Typography.stripTextCap,
+      leading: 1.22, face: .minchoBold
+    )
+    .foregroundStyle(muted ? Color.inkPlaceholder : .ink)
+    .lineLimit(1)
   }
 }
 
@@ -248,7 +250,7 @@ struct RecordPlaceTileLabel: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .overlay(
       RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
-        .strokeBorder(selected ? Color.ink : .rule, lineWidth: 0.5)
+        .strokeBorder(selected ? Color.ink : .rule, lineWidth: Tokens.Line.hairline)
     )
     .contentShape(.rect)
     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -296,7 +298,7 @@ struct RecordShopRow: View {
     .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space2, at: textSize))
     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
     .contentShape(.rect)
-    .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: 0.5) }
+    .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) }
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
@@ -308,7 +310,11 @@ struct RecordPlaceGlyph: View {
 
   var body: some View {
     PlaceGlyphShape(kind: kind)
-      .stroke(style: StrokeStyle(lineWidth: 1.8 * size / 24, lineCap: .round, lineJoin: .round))
+      .stroke(
+        style: StrokeStyle(
+          lineWidth: (kind == .shop || kind == .home ? 1.5 : 1.8) * size / 24, lineCap: .round,
+          lineJoin: .round)
+      )
       .frame(width: size, height: size)
       .accessibilityHidden(true)
   }
@@ -357,5 +363,16 @@ nonisolated struct PlaceGlyphShape: Shape {
       .init(x: 10, y: floor), .init(x: 10, y: floor - 5),
       .init(x: 14, y: floor - 5), .init(x: 14, y: floor),
     ])
+  }
+}
+
+/// Draws the mock's three filled dots on the same grid as the other camera controls.
+struct RecordMoreGlyph: View {
+  var body: some View {
+    HStack(spacing: (6 - 3.2) * 20 / 24) {
+      ForEach(0..<3) { _ in Circle().frame(width: 3.2 * 20 / 24, height: 3.2 * 20 / 24) }
+    }
+    .frame(width: 44, height: 44)
+    .recordGlass()
   }
 }

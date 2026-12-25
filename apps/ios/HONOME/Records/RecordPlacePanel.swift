@@ -134,9 +134,7 @@ struct RecordPlacePanel: View {
           RecordWords.place(place)
         default: nil
         }
-      Text(verbatim: RecordPlaceWords.effect(meal: title, count: join.count, locked: lockedName))
-        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-        .foregroundStyle(.inkSecondary)
+      RecordPlaceEffect(meal: title, count: join.count, locked: lockedName)
     }
   }
 
@@ -182,7 +180,7 @@ struct RecordShopField<Field: View>: View {
       let field = TextField(
         "", text: $query, prompt: Text(.placeField).foregroundStyle(.inkSecondary))
       configure(field)
-        .textStyle(Tokens.Typography.body)
+        .inputTextStyle(Tokens.Typography.body, at: textSize)
         .submitLabel(.done)
         .onSubmit(perform)
         .accessibilityLabel(Text(.placeField))
@@ -206,15 +204,28 @@ struct RecordShopField<Field: View>: View {
   }
 }
 
-enum RecordPlaceWords {
-  /// Describes the effect of a place selection using the meal already drawn on screen.
-  static func effect(meal: String, count: Int, locked: String?) -> String {
+/// Describes the selection using the meal already drawn on screen.
+struct RecordPlaceEffect: View {
+  let meal: String
+  let count: Int
+  let locked: String?
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var body: some View {
+    let token = Tokens.Typography.footnote
+    let cap = CGFloat(1.35)
+    JapaneseCounter.display(words, pointSize: token.size * token.scale(at: textSize, placeCap: cap))
+      .textStyle(token, placeCap: cap)
+      .foregroundStyle(.inkSecondary)
+  }
+
+  private var words: String {
     if let locked {
       return meal + String(localized: .placeLadderBefore) + locked
         + String(localized: .placeLadderAfter)
     }
-    return String(localized: .placeWholeBefore) + meal
-      + String(localized: .placeWholeOf) + String(count) + String(localized: .placeWholeAfter)
+    return String(localized: .placeWholeBefore) + meal + String(localized: .placeWholeOf)
+      + JapaneseCounter.join(count, counter: String(localized: .placeWholeAfter))
   }
 }
 
