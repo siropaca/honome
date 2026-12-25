@@ -34,6 +34,7 @@ struct RecordMealPage: View {
           muted: model.meal.place == .unknown
             || model.meal.place.joiningSelection == .noPlace,
           unsentCount: model.unsentCount, prints: prints, focusPhoto: lastViewed,
+          focusBlocked: model.shownPhoto != nil || model.removing != nil,
           close: close, add: add, changePlace: { model.editingPlace = true },
           show: { id in
             lastViewed = nil
@@ -261,6 +262,7 @@ struct RecordMealViewer: View {
   @GestureState private var drag: CGSize = .zero
   @State private var offset: CGSize = .zero
   @State private var photoSize: CGSize?
+  @AccessibilityFocusState(for: .voiceOver) private var readingPhoto: Bool
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
@@ -300,6 +302,9 @@ struct RecordMealViewer: View {
             .offset(x: drawn.width, y: drawn.height + pan.baseY)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.mealPhoto))
+            .accessibilityAddTraits(.isImage)
+            .accessibilityFocused($readingPhoto)
+            .task { readingPhoto = true }
             .gesture(
               MagnifyGesture().updating($magnification) { value, scale, _ in
                 scale = value.magnification

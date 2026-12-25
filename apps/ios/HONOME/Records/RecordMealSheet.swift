@@ -22,13 +22,24 @@ struct RecordMealSheet: View {
   let prints: [RecordMealPrint]
   var menuItem: UUID?
   var focusPhoto: UUID?
+  var focusBlocked = false
   let close: () -> Void
   let add: () -> Void
   let changePlace: () -> Void
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
-  @AccessibilityFocusState private var focused: UUID?
+  private enum Focus: Hashable {
+    case heading
+    case photo(UUID)
+  }
+  private struct RemovalFocus: Equatable {
+    let removed: UUID
+    let target: Focus
+  }
+  @AccessibilityFocusState(for: .voiceOver) private var focused: Focus?
+  @State private var removalFocus: RemovalFocus?
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
   var body: some View {
     RecordMealSurface(close: close, footer: current ? AnyView(footer) : nil) { width in
@@ -45,7 +56,31 @@ struct RecordMealSheet: View {
         }
       }
     }
-    .onChange(of: focusPhoto) { _, value in focused = value }
+    .onChange(of: focusPhoto, initial: true) { previous, value in
+      if let value {
+        focused = .photo(value)
+      } else if previous == nil {
+        focused = .heading
+      }
+    }
+    .onChange(of: prints.map(\.id)) { previous, remaining in
+      guard voiceOverEnabled, !focusBlocked,
+        let removed = previous.firstIndex(where: { !remaining.contains($0) })
+      else { return }
+      let target: Focus =
+        remaining.indices.contains(removed) ? .photo(remaining[removed]) : .heading
+      removalFocus = RemovalFocus(removed: previous[removed], target: target)
+    }
+    .onChange(of: focusBlocked) { _, blocked in
+      if blocked { removalFocus = nil }
+    }
+    .task(id: removalFocus) {
+      guard let removalFocus else { return }
+      // The system alert finishes dismissing after SwiftUI clears its binding.
+      do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+      focused = removalFocus.target
+      self.removalFocus = nil
+    }
   }
 
   /// Uses the mock's compact heading and room for the place change action.
@@ -67,6 +102,7 @@ struct RecordMealSheet: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityAddTraits(.isHeader)
           .accessibilityIdentifier("record.meal.title")
+          .accessibilityFocused($focused, equals: .heading)
         if current {
           Button(.placeChange, action: changePlace)
             .buttonStyle(.plain)
@@ -140,7 +176,7 @@ struct RecordMealSheet: View {
       .accessibilityLabel(Text(verbatim: label))
       .accessibilityHint(Text(.mealShowHint))
       .accessibilityIdentifier("record.meal.photo")
-      .accessibilityFocused($focused, equals: print.id)
+      .accessibilityFocused($focused, equals: .photo(print.id))
       HStack(spacing: 0) {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
