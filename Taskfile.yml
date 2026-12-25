@@ -86,21 +86,27 @@ tasks:
 
   test:ios:
     desc: iOS の側の Swift のパッケージのテストを流す (Mac と Xcode が要る)
-    dir: apps/ios/Packages/HONOMEKit
     cmds:
-      - swift test
+      - node apps/ios/Scripts/test-record-sync.ts
+
+  test:ios:sync:all:
+    desc: 手元の Node と PGlite で記録同期を固定乱数 128 種 × 60 手で試す
+    cmds:
+      - node apps/ios/Scripts/test-record-sync.ts --all
 
   build:ios:
     desc: 本番の iOS のアプリを、構成 × 行き先の 4 つでシミュレータ向けに署名なしでビルドする (Mac と Xcode が要る。CONFIGURATIONS="Release-Development Release-Production" で構成を絞る)
     dir: apps/ios
     vars:
       CONFIGURATIONS: '{{.CONFIGURATIONS | default "Debug-Development Release-Development Debug-Production Release-Production"}}'
+      DERIVED_DATA: '{{.DERIVED_DATA | default "../../scratchpad/ios-derived-data"}}'
     cmds:
       - for:
           var: CONFIGURATIONS
         cmd: >-
           xcodebuild build -quiet -project HONOME.xcodeproj -scheme HONOME
           -configuration {{.ITEM}} -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "{{.DERIVED_DATA}}"
           CODE_SIGNING_ALLOWED=NO
 
   test:ios:ui:

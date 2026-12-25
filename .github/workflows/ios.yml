@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - apps/ios/**
+      - apps/server/**
       - packages/**
       - .xcode-version
       - .github/workflows/ios.yml
@@ -22,6 +23,7 @@ on:
   pull_request:
     paths:
       - apps/ios/**
+      - apps/server/**
       - packages/**
       - .xcode-version
       - .github/workflows/ios.yml
@@ -60,7 +62,7 @@ jobs:
           swift format --version
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - run: pnpm install --frozen-lockfile --filter "@honome/ios..." --filter "@honome/api..." --filter "@honome/fixtures..."
+      - run: pnpm install --frozen-lockfile --filter "@honome/ios..." --filter "@honome/api..." --filter "@honome/fixtures..." --filter "@honome/server..."
 
       - name: The generated files match packages/ (symbols by their input hash)
         run: task gen:ios:check
