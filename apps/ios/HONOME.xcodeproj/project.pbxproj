@@ -65,6 +65,8 @@
 				Records/RecordBandModel.swift,
 				Records/RecordFlow.swift,
 				Records/RecordImages.swift,
+				Records/RecordMealFlow.swift,
+				Records/RecordPhotoPan.swift,
 				Records/RecordRollFlow.swift,
 			);
 			target = 1A0B0C0D0E0F000000000021 /* HONOMEUITests */;

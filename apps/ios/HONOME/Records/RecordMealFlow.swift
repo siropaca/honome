@@ -1,6 +1,5 @@
 import Foundation
 import HONOMEAPI
-import HONOMEDesign
 import HONOMEDomain
 import HONOMELocation
 import HONOMEStore
@@ -14,6 +13,14 @@ final class RecordMealFlow {
   let id: UUID
   private let band: RecordBandModel
   private let resolver: any RegionResolving
+  private let now: @Sendable () -> Int64
+  private let beforeWrite: @MainActor () async -> Void
+  private var pending: [Write] = []
+
+  private enum Write {
+    case place(RecordPlace, shown: RecordMealView)
+    case removal(UUID, online: Bool)
+  }
   private(set) var snapshot: RecordSnapshot
   private(set) var meal: RecordMealView
   private(set) var closed = false
@@ -37,33 +44,39 @@ final class RecordMealFlow {
   /// Pins the sheet to the identity tapped in the strip, even if another meal becomes current.
   init(
     meal: RecordMealView, snapshot: RecordSnapshot, band: RecordBandModel,
-    resolver: any RegionResolving
+    resolver: any RegionResolving,
+    now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
+    beforeWrite: @escaping @MainActor () async -> Void = {}
   ) {
     id = meal.id
     self.meal = meal
     self.snapshot = snapshot
     self.band = band
     self.resolver = resolver
+    self.now = now
+    self.beforeWrite = beforeWrite
   }
 
   /// Reads the pinned meal and closes confirmations whose item was removed meanwhile.
   func observe(online: Bool) async {
-    while !Task.isCancelled && !closed {
-      do {
-        for try await value in try await storage.observeRecords(request(online: online)) {
-          guard !Task.isCancelled, !closed else { return }
-          apply(value)
-        }
-        return
-      } catch {
-        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-      }
+    guard !closed else { return }
+    await RecordSnapshotObservation.read(
+      storage: storage, online: online, mealID: id, now: now, retryDelay: .milliseconds(250)
+    ) { value in
+      apply(value)
+      return !closed
     }
+  }
+
+  /// Closes a confirmation when the band no longer considers this meal current.
+  func currentMealChanged() {
+    if !isCurrent { removing = nil }
   }
 
   /// Changes the observed meal without switching another open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
     snapshot = value
+    if value.band != .current || value.meal?.id != id { removing = nil }
     guard let next = value.sheet, !next.items.isEmpty else {
       closed = true
       return
@@ -108,28 +121,43 @@ final class RecordMealFlow {
 
   /// Commits the shown meal and closes only the place picker.
   func changePlace(_ place: RecordPlace) {
-    guard isCurrent, !closed, !working else { return }
-    let shown = meal
-    working = true
+    guard isCurrent, !closed else { return }
     editingPlace = false
+    enqueue(.place(place, shown: meal))
+  }
+
+  /// Queues the exact item named by the confirmation, preserving Photos.
+  func remove(_ itemID: UUID, online: Bool) {
+    guard isCurrent, !closed, meal.items.contains(where: { $0.id == itemID }) else { return }
+    removing = nil
+    enqueue(.removal(itemID, online: online))
+  }
+
+  /// Runs one writer at a time and revalidates queued operations against the visible meal.
+  private func enqueue(_ write: Write) {
+    pending.append(write)
+    guard !working else { return }
+    working = true
     Task {
       defer { working = false }
-      do {
-        _ = try await storage.changeMealPlace(
-          shown: shown, place: place, atMs: RecordClock.milliseconds())
-      } catch { problem = .place }
+      while !pending.isEmpty {
+        let next = pending.removeFirst()
+        await beforeWrite()
+        guard isCurrent, !closed else { continue }
+        await perform(next)
+      }
     }
   }
 
-  /// Removes the exact item named by the confirmation, preserving Photos.
-  func remove(_ itemID: UUID, online: Bool) {
-    guard isCurrent, !closed, !working, meal.items.contains(where: { $0.id == itemID }) else {
-      return
-    }
-    removing = nil
-    working = true
-    Task {
-      defer { working = false }
+  /// Applies each completed write before the queue proceeds to the next one.
+  private func perform(_ write: Write) async {
+    switch write {
+    case .place(let place, let shown):
+      do {
+        _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
+      } catch { problem = .place }
+    case .removal(let itemID, let online):
+      guard meal.items.contains(where: { $0.id == itemID }) else { return }
       do {
         let result = try await storage.removeItem(itemID, request: request(online: online))
         apply(result.snapshot)
@@ -152,35 +180,7 @@ final class RecordMealFlow {
   /// Supplies both the band and the pinned sheet to a single read transaction.
   private func request(online: Bool) -> RecordReadRequest {
     .init(
-      nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+      nowMs: now(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
       online: online, mealID: id)
-  }
-}
-
-extension RecordWords {
-  /// Formats the photo's own timestamp using the recorded time-zone offset.
-  static func dishTime(_ item: RecordItemView) -> String {
-    guard let offset = item.offsetMinutes else { return "" }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let date = Date(timeIntervalSince1970: Double(item.atMs) / 1000 + Double(offset) * 60)
-    let time = calendar.dateComponents([.hour, .minute], from: date)
-    return "\(time.hour ?? 0):" + String(format: "%02d", time.minute ?? 0)
-  }
-
-  /// Adds today's explicit label and the item count to the strip's meal caption.
-  static func mealCaption(_ meal: RecordMealView, in snapshot: RecordSnapshot, current: Bool)
-    -> String
-  {
-    let kind = String(localized: current ? .mealNow : .mealEarlier)
-    let when = detail(meal, in: snapshot).components(separatedBy: " · ").dropFirst().first ?? ""
-    let firstDay = meal.items.last.flatMap { first in
-      first.offsetMinutes.flatMap { dayOf(atMs: first.atMs, offsetMinutes: $0) }
-    }
-    let date =
-      firstDay != nil && firstDay == snapshot.today
-      ? String(localized: .mealToday) + " " + when : when
-    let count = JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes))
-    return [kind, date, count].filter { !$0.isEmpty }.joined(separator: " · ")
   }
 }

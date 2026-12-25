@@ -626,6 +626,122 @@ final class RecordFlowTests: XCTestCase {
     }
   }
 
+  /// A removal received behind a place write still removes the confirmed item.
+  func testMealSerializesPlaceAndRemoval() async throws {
+    let flow = try fixture()
+    for _ in 0..<2 {
+      let camera = try await open(flow)
+      _ = try await take(camera, in: flow)
+      try await keep(flow)
+    }
+    let gate = WriteGate()
+    var starts = 0
+    let sheet = try await mealSheet(
+      flow,
+      beforeWrite: {
+        starts += 1
+        if starts == 1 { await gate.wait() }
+      })
+    let target = try XCTUnwrap(sheet.meal.items.first?.id)
+    sheet.changePlace(.home)
+    await until { gate.continuation != nil }
+    sheet.remove(target, online: true)
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(starts, 1)
+    XCTAssertEqual(sheet.meal.items.count, 2)
+    gate.continuation?.resume()
+    await until { sheet.meal.items.count == 1 && !sheet.working }
+    XCTAssertEqual(starts, 2)
+    XCTAssertEqual(sheet.meal.place.joiningSelection, .home)
+    XCTAssertNil(sheet.problem)
+    XCTAssertFalse(sheet.meal.items.contains { $0.id == target })
+  }
+
+  /// The earlier meal loses its confirmation and cannot enqueue a removal.
+  func testMealBecomingPreviousCancelsRemoval() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let sheet = try await mealSheet(flow)
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    sheet.removing = item.id
+    flow.band.snapshot = try await flow.band.storage.recordSnapshot(
+      .init(
+        nowMs: item.atMs + 10_800_001, offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: false))
+    sheet.currentMealChanged()
+    XCTAssertFalse(sheet.isCurrent)
+    XCTAssertNil(sheet.removing)
+    sheet.remove(item.id, online: false)
+    XCTAssertFalse(sheet.working)
+  }
+
+  /// A closed sheet stays closed even when the band has yet to receive the removal.
+  func testClosedMealCannotEnqueueRemoval() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let sheet = try await mealSheet(flow)
+    let target = try XCTUnwrap(sheet.meal.items.first?.id)
+    let observation = Task { await sheet.observe(online: true) }
+    defer { observation.cancel() }
+    _ = try await flow.band.storage.removeItem(
+      target,
+      request: .init(
+        nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: true, mealID: sheet.id))
+    await until { sheet.closed }
+    XCTAssertTrue(sheet.isCurrent)
+    sheet.remove(target, online: true)
+    XCTAssertFalse(sheet.working)
+    XCTAssertNil(sheet.problem)
+  }
+
+  /// With no storage writes, a pinned sheet reissues its read at the band's day boundary.
+  func testMealDayRefreshesAtStoreDeadline() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let offset = TimeZone.current.secondsFromGMT() / 60
+    let late = try await flow.band.storage.recordSnapshot(
+      .init(nowMs: RecordClock.milliseconds() + 14_400_000, offsetMinutes: offset, online: false))
+    let boundary = try XCTUnwrap(late.refreshAtMs)
+    let initial = try await flow.band.storage.recordSnapshot(
+      .init(nowMs: boundary - 1_000, offsetMinutes: offset, online: false))
+    XCTAssertEqual(initial.refreshAtMs, boundary)
+    let realStart = RecordClock.milliseconds()
+    let sheet = try await mealSheet(
+      flow, now: { boundary - 1_000 + RecordClock.milliseconds() - realStart })
+    let observation = Task { await sheet.observe(online: false) }
+    defer { observation.cancel() }
+    await until { sheet.snapshot.refreshAtMs == boundary }
+    XCTAssertEqual(sheet.snapshot.today, initial.today)
+    await until { sheet.snapshot.today != initial.today }
+    XCTAssertEqual(sheet.meal.id, initial.meal?.id)
+    XCTAssertFalse(sheet.closed)
+  }
+
+  /// Clamps both edges through a change in viewport and a reduction in magnification.
+  func testZoomedPhotoEdgesFollowGeometry() {
+    let pull = CGSize(width: 2_000, height: -2_000)
+    let tall = RecordPhotoPan(
+      viewport: .init(width: 400, height: 800), photo: .init(width: 400, height: 530),
+      baseY: 12, zoom: 2)
+    XCTAssertEqual(tall.clamped(pull), .init(width: 200, height: -142))
+    let wide = RecordPhotoPan(
+      viewport: .init(width: 800, height: 400), photo: .init(width: 300, height: 400),
+      baseY: -10, zoom: 2)
+    XCTAssertEqual(wide.clamped(pull), .init(width: 0, height: -190))
+    let smaller = RecordPhotoPan(viewport: wide.viewport, photo: wide.photo, baseY: -10, zoom: 1.25)
+    XCTAssertEqual(smaller.clamped(wide.clamped(pull)), .init(width: 0, height: -40))
+    XCTAssertEqual(
+      RecordPhotoPan(viewport: wide.viewport, photo: wide.photo, baseY: -10, zoom: 1).clamped(pull),
+      .zero)
+  }
+
   /// Keeps late Photos failures queued while the app is in the background.
   func testRollFailureWaitsForForeground() async throws {
     let library = FailingLibrary()
@@ -693,6 +809,21 @@ final class RecordFlowTests: XCTestCase {
     await until { flow.askingPermission }
     await service.releasePermission()
     await until { !flow.askingPermission }
+  }
+
+  /// Reads a live pinned sheet from the record flow's authenticated test store.
+  private func mealSheet(
+    _ flow: RecordFlow, now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
+    beforeWrite: @escaping @MainActor () async -> Void = {}
+  ) async throws -> RecordMealFlow {
+    let value = try await flow.band.storage.recordSnapshot(
+      .init(
+        nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: true))
+    flow.band.snapshot = value
+    return RecordMealFlow(
+      meal: try XCTUnwrap(value.meal), snapshot: value, band: flow.band,
+      resolver: FixedRegionResolver(), now: now, beforeWrite: beforeWrite)
   }
 
   /// Takes one fixed frame and returns its durable identity.

@@ -7,9 +7,17 @@ import SwiftUI
 struct RecordMealPage: View {
   let model: RecordMealFlow
   let online: Bool
+  let clockChange: Int
   let close: () -> Void
   let add: () -> Void
   @State private var lastViewed: UUID?
+  @Environment(\.scenePhase) private var scenePhase
+
+  private struct ObservationKey: Equatable {
+    let online: Bool
+    let active: Bool
+    let clockChange: Int
+  }
 
   var body: some View {
     Group {
@@ -46,7 +54,12 @@ struct RecordMealPage: View {
         }
       }
     }
-    .task(id: online) { await model.observe(online: online) }
+    .task(
+      id: ObservationKey(online: online, active: scenePhase == .active, clockChange: clockChange)
+    ) {
+      if scenePhase == .active { await model.observe(online: online) }
+    }
+    .onChange(of: model.isCurrent) { model.currentMealChanged() }
     .onChange(of: model.closed) { _, closed in if closed { close() } }
     .alert(.mealRemoveAsk, isPresented: removalPresented, presenting: removalTarget) { item in
       Button(.mealRemoveNo, role: .cancel) {}
@@ -64,7 +77,8 @@ struct RecordMealPage: View {
   }
 
   private var removalTarget: RecordItemView? {
-    model.meal.items.first { $0.id == model.removing }
+    guard model.isCurrent else { return nil }
+    return model.meal.items.first { $0.id == model.removing }
   }
 
   private var removalPresented: Binding<Bool> {
@@ -246,6 +260,7 @@ struct RecordMealViewer: View {
   @GestureState private var magnification: CGFloat = 1
   @GestureState private var drag: CGSize = .zero
   @State private var offset: CGSize = .zero
+  @State private var photoSize: CGSize?
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
@@ -260,38 +275,52 @@ struct RecordMealViewer: View {
         let top = max(safe.safeAreaInsets.top, hasBand ? RecordMealBandLayout.pageTop : 0)
         let bottom = safe.safeAreaInsets.bottom
         let width = min(size.width, max(0, size.height - top - bottom) * Tokens.Photo.photoCapture)
-        let controlsY = hasBand ? RecordMealBandLayout.buttonCenter : top + 26
+        let controlsY =
+          switch posture {
+          case .innerUpright:
+            CameraLayout(size: size, top: top, bottom: bottom, posture: posture).closeCenter.y
+          case .outer, .innerSideways: RecordMealBandLayout.buttonCenter
+          case .phone: top + 26
+          }
+        let frame = CGRect(x: 0, y: 0, width: width, height: width / Tokens.Photo.photoCapture)
+        let photo =
+          photoSize.map { CameraLayout.imageRect(size: $0, in: frame, fill: false).size }
+          ?? frame.size
+        let scale = min(4, max(1, zoom * magnification))
+        let pan = RecordPhotoPan(
+          viewport: size, photo: photo, baseY: (top - bottom) / 2, zoom: scale)
+        let proposed = CGSize(width: offset.width + drag.width, height: offset.height + drag.height)
+        let drawn = scale > 1 ? pan.clamped(proposed) : drag
         let trailing: CGFloat = hasBand ? 42 : 36
         ZStack {
           Color.black
-          RecordMealImage(print: print, pixels: 3072, fit: true)
-            .frame(width: width, height: width / Tokens.Photo.photoCapture)
-            .scaleEffect(min(4, max(1, zoom * magnification)))
-            .offset(
-              x: offset.width + drag.width,
-              y: offset.height + drag.height + (top - bottom) / 2
-            )
+          RecordMealImage(print: print, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 })
+            .frame(width: frame.width, height: frame.height)
+            .scaleEffect(scale)
+            .offset(x: drawn.width, y: drawn.height + pan.baseY)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.mealPhoto))
-            .accessibilityAddTraits(.isImage)
             .gesture(
               MagnifyGesture().updating($magnification) { value, scale, _ in
                 scale = value.magnification
               }.onEnded { value in
                 zoom = min(4, max(1, zoom * value.magnification))
-                if zoom == 1 { offset = .zero }
+                offset = RecordPhotoPan(
+                  viewport: size, photo: photo, baseY: pan.baseY, zoom: zoom
+                ).clamped(offset)
               }
             )
             .simultaneousGesture(
               DragGesture().updating($drag) { value, motion, _ in
                 motion =
-                  zoom > 1
+                  scale > 1
                   ? value.translation : CGSize(width: 0, height: max(0, value.translation.height))
               }.onEnded { value in
-                if zoom > 1 {
-                  offset = CGSize(
-                    width: offset.width + value.translation.width,
-                    height: offset.height + value.translation.height)
+                if scale > 1 {
+                  offset = pan.clamped(
+                    CGSize(
+                      width: offset.width + value.translation.width,
+                      height: offset.height + value.translation.height))
                 } else if value.translation.height > 100 {
                   close()
                 }
@@ -306,6 +335,7 @@ struct RecordMealViewer: View {
           .accessibilityIdentifier("record.viewer.close")
           .position(x: size.width - trailing, y: controlsY)
         }
+        .onChange(of: pan) { _, bounds in offset = bounds.clamped(offset) }
         .environment(\.colorScheme, .dark)
         .clipped()
         .background { CameraRegionReader { regions = $0 } }

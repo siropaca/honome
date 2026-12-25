@@ -63,6 +63,47 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [notice], timeout: 3), .completed)
   }
 
+  /// Uses the tall inner display's safe close position ten times, including after rotation.
+  func testDuoViewerCloseTenTimes() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    continueAfterFailure = false
+    try Hinge.setAngle(Hinge.open)
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launch()
+    let window = app.windows.firstMatch
+    let tall = { window.frame.width >= 600 && window.frame.height > window.frame.width }
+    XCTAssertTrue(waitFor(timeout: 10, tall))
+    openCamera(app)
+    let cameraClose = app.buttons["camera.close"]
+    XCTAssertTrue(cameraClose.waitForExistence(timeout: 6))
+    let closeY = cameraClose.frame.midY
+    take(app)
+    permitSystemQuestion()
+    save(app)
+    permitSystemQuestion()
+    app.buttons["record.meal.open"].tap()
+    let photo = app.buttons["record.meal.photo"].firstMatch
+    let close = app.buttons["record.viewer.close"]
+    for round in 1...10 {
+      if round == 5 {
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(waitFor(timeout: 10) { window.frame.width > window.frame.height })
+      }
+      XCTAssertTrue(photo.waitForExistence(timeout: 6), "Round \(round)")
+      photo.tap()
+      XCTAssertTrue(close.waitForExistence(timeout: 6), "Round \(round)")
+      if round == 5 {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(waitFor(timeout: 10, tall))
+      }
+      XCTAssertEqual(close.frame.midY, closeY, accuracy: 1, "Round \(round)")
+      XCTAssertTrue(close.isHittable, "Round \(round)")
+      close.tap()
+      XCTAssertTrue(close.waitForNonExistence(timeout: 6), "Round \(round)")
+    }
+  }
+
   /// Edits the place on a retake, then verifies it survives a terminated preview.
   func testPlaceRetakeAndDraftRecovery() {
     let id = UUID().uuidString

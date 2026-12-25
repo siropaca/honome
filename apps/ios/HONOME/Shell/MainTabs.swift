@@ -116,7 +116,7 @@ struct MainTabs: View {
     .overlay {
       if let mealFlow {
         RecordMealPage(
-          model: mealFlow, online: recordFlow?.online ?? true,
+          model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
           close: { self.mealFlow = nil },
           add: {
             self.mealFlow = nil

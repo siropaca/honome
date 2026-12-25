@@ -36,44 +36,9 @@ final class RecordBandModel {
 
   /// Reads the current meal even when the camera has never been opened.
   func observe(online: Bool) async {
-    while !Task.isCancelled {
-      let request = RecordReadRequest(
-        nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
-        online: online)
-      do {
-        let observation = try await storage.observeRecords(request)
-        let (updates, sink) = AsyncStream.makeStream(
-          of: RecordSnapshot.self, bufferingPolicy: .bufferingNewest(1))
-        let producer = Task {
-          defer { sink.finish() }
-          do {
-            for try await value in observation {
-              guard !Task.isCancelled else { return }
-              sink.yield(value)
-            }
-          } catch {
-            try? await Task.sleep(for: .seconds(1))
-          }
-        }
-        var deadline: Task<Void, Never>?
-        for await value in updates {
-          guard !Task.isCancelled else { break }
-          snapshot = value
-          deadline?.cancel()
-          if let at = value.refreshAtMs {
-            deadline = Task {
-              let delay = max(1, at - RecordClock.milliseconds())
-              do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
-              sink.finish()
-            }
-          }
-        }
-        producer.cancel()
-        deadline?.cancel()
-      } catch {
-        if Task.isCancelled { break }
-        try? await Task.sleep(for: .seconds(1))
-      }
+    await RecordSnapshotObservation.read(storage: storage, online: online) { value in
+      snapshot = value
+      return true
     }
   }
 
@@ -105,6 +70,61 @@ final class RecordBandModel {
   /// Exposes the completed removal event to the later meal sheet.
   func didRemove(photoIsInRoll: Bool) {
     say(photoIsInRoll ? .removedInRoll : .removed)
+  }
+}
+
+/// Reopens the observation at the store's next clock-only boundary for either surface.
+@MainActor enum RecordSnapshotObservation {
+  /// Watches a band or pinned sheet until its owner returns false or cancels the task.
+  static func read(
+    storage: RecordStorage, online: Bool, mealID: UUID? = nil,
+    now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
+    retryDelay: Duration = .seconds(1),
+    apply: (RecordSnapshot) -> Bool
+  ) async {
+    while !Task.isCancelled {
+      let request = RecordReadRequest(
+        nowMs: now(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: online, mealID: mealID)
+      do {
+        let observation = try await storage.observeRecords(request, nowMs: now)
+        let (updates, sink) = AsyncStream.makeStream(
+          of: RecordSnapshot.self, bufferingPolicy: .bufferingNewest(1))
+        let producer = Task {
+          defer { sink.finish() }
+          do {
+            for try await value in observation {
+              guard !Task.isCancelled else { return }
+              sink.yield(value)
+            }
+          } catch {
+            try? await Task.sleep(for: retryDelay)
+          }
+        }
+        var deadline: Task<Void, Never>?
+        for await value in updates {
+          guard !Task.isCancelled else { break }
+          if !apply(value) {
+            producer.cancel()
+            deadline?.cancel()
+            return
+          }
+          deadline?.cancel()
+          if let at = value.refreshAtMs {
+            deadline = Task {
+              let delay = max(1, at - now())
+              do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+              sink.finish()
+            }
+          }
+        }
+        producer.cancel()
+        deadline?.cancel()
+      } catch {
+        if Task.isCancelled { break }
+        try? await Task.sleep(for: retryDelay)
+      }
+    }
   }
 }
 

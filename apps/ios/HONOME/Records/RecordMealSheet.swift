@@ -205,6 +205,7 @@ struct RecordMealImage: View {
   let print: RecordMealPrint
   let pixels: Int
   var fit = false
+  var onPhotoSize: ((CGSize?) -> Void)?
   @State private var loaded: CGImage?
 
   var body: some View {
@@ -218,6 +219,11 @@ struct RecordMealImage: View {
         Rectangle().fill(Color.surface)
       }
     }
+    .onChange(
+      of: (print.image ?? loaded).map {
+        CGSize(width: $0.width, height: $0.height)
+      }, initial: true
+    ) { _, size in onPhotoSize?(size) }
     .task(id: print.id) {
       guard print.image == nil, let url = await print.url?() else { return }
       loaded = await RecordImages.thumbnail(url, maxPixels: pixels)

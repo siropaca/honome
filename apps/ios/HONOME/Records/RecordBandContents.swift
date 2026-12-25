@@ -303,3 +303,31 @@ struct RecordStripEmpty: View {
     }
   }
 }
+
+extension RecordWords {
+  /// Formats the photo's own timestamp using the recorded time-zone offset.
+  static func dishTime(_ item: RecordItemView) -> String {
+    guard let offset = item.offsetMinutes else { return "" }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let date = Date(timeIntervalSince1970: Double(item.atMs) / 1000 + Double(offset) * 60)
+    let time = calendar.dateComponents([.hour, .minute], from: date)
+    return "\(time.hour ?? 0):" + String(format: "%02d", time.minute ?? 0)
+  }
+
+  /// Adds today's explicit label and the item count to the strip's meal caption.
+  static func mealCaption(_ meal: RecordMealView, in snapshot: RecordSnapshot, current: Bool)
+    -> String
+  {
+    let kind = String(localized: current ? .mealNow : .mealEarlier)
+    let when = detail(meal, in: snapshot).components(separatedBy: " · ").dropFirst().first ?? ""
+    let firstDay = meal.items.last.flatMap { first in
+      first.offsetMinutes.flatMap { dayOf(atMs: first.atMs, offsetMinutes: $0) }
+    }
+    let date =
+      firstDay != nil && firstDay == snapshot.today
+      ? String(localized: .mealToday) + " " + when : when
+    let count = JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes))
+    return [kind, date, count].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+}
