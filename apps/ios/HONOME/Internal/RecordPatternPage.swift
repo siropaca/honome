@@ -116,10 +116,8 @@
             MainTabs(model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true)
               .overlay(alignment: .bottomTrailing) {
                 if pose == "menu" {
-                  Label(.recordShoot, systemImage: "camera")
-                    .textStyle(Tokens.Typography.body).padding(16)
-                    .glassEffect(in: .rect(cornerRadius: 18))
-                    .padding(.trailing, 18).padding(.bottom, 108)
+                  patternMenu(.recordShoot, icon: "camera")
+                    .padding(.trailing, 20).padding(.bottom, 116)
                 }
               }
           } else if let camera {
@@ -165,7 +163,7 @@
         if let provided = await picture(scene.photo) { image = provided }
         if let meal = scene.meal {
           for dish in meal.dishes.prefix(3) {
-            prints[dish.photo.key] = await picture(dish.photo) ?? image
+            prints[dish.photo.key] = await picture(dish.photo, printCut: true) ?? image
           }
         }
         let model = CameraModel(protector: PatternSink(), fixed: fixed)
@@ -188,11 +186,17 @@
     }
 
     /// Loads an optional local copy of the exact photo used by the mock.
-    private func picture(_ photo: RecordPatternValues.Photo) async -> CGImage? {
-      guard
-        let url = Bundle.main.url(forResource: "record-fixture-" + photo.key, withExtension: "jpg")
+    private func picture(_ photo: RecordPatternValues.Photo, printCut: Bool = false) async
+      -> CGImage?
+    {
+      let resource = "record-fixture-" + photo.key
+      let printURL =
+        printCut
+        ? Bundle.main.url(forResource: "record-fixture-print-" + photo.key, withExtension: "jpg")
+        : nil
+      guard let url = printURL ?? Bundle.main.url(forResource: resource, withExtension: "jpg")
       else { return nil }
-      return await RecordImages.thumbnail(url, maxPixels: 2048)
+      return await RecordImages.thumbnail(url, maxPixels: printCut ? 360 : 2048)
     }
 
     /// Draws the fixed meal and notice inside the OS accessory.
@@ -202,24 +206,20 @@
           if let meal = values.meal,
             !["removed", "removedInRoll", "rollFailed"].contains(values.said)
           {
-            let count = fittingPrints(values, width: geometry.size.width)
+            let count = RecordStripPrintLayout.count(
+              meal.dishes.count, width: geometry.size.width, name: placeLabel(meal),
+              caption: stripCaption(meal),
+              kept: values.said == "kept" ? keptDetail(meal) : nil, textSize: textSize)
             let rows = Array(meal.dishes.prefix(count).enumerated().reversed())
-            ZStack(alignment: .leading) {
-              ForEach(rows, id: \.offset) { index, dish in
-                Group {
-                  if let image = prints[dish.photo.key] {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                  } else {
-                    Color.surface
-                  }
+            if count > 0 {
+              ZStack(alignment: .leading) {
+                ForEach(rows, id: \.offset) { index, dish in
+                  RecordStripPrint(pixels: prints[dish.photo.key], overlaps: index < count - 1)
+                    .offset(x: CGFloat(index) * 10)
                 }
-                .frame(width: 32, height: 32)
-                .clipShape(.rect(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.paper, lineWidth: 1.5))
-                .offset(x: CGFloat(index) * 10)
               }
+              .frame(width: 32 + CGFloat(count - 1) * 10, alignment: .leading)
             }
-            .frame(width: 32 + CGFloat(max(0, rows.count - 1)) * 10, alignment: .leading)
           }
           bandWords(values)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -230,18 +230,19 @@
       }
     }
 
-    /// Reserves room for the complete time and unsent label before stacking older prints.
-    private func fittingPrints(_ values: RecordPatternValues, width: CGFloat) -> Int {
-      guard let meal = values.meal else { return 0 }
-      let caption = stripCaption(meal)
-      let size =
-        Tokens.Typography.caption.size
-        * Tokens.Typography.caption.scale(at: textSize, placeCap: Tokens.Typography.stripTextCap)
-      let room = width - Tokens.Layout.CapsuleInset.regular - 52
-      let message = values.said == "kept" ? meal.place.label : caption
-      return min(
-        meal.dishes.count,
-        max(0, min(3, Int((room - Double(message.count) * size * 0.8 - 32) / 10) + 1)))
+    /// Displays the same pending place as the mock after the first save.
+    private func placeLabel(_ meal: RecordPatternValues.Meal) -> String {
+      meal.locating == true ? String(localized: .placeLocating) : meal.place.label
+    }
+
+    /// Mirrors the mock's saved detail, including the moved count and unsent state.
+    private func keptDetail(_ meal: RecordPatternValues.Meal) -> String {
+      let moved = meal.dishes.first?.movedMeal == true
+      return [
+        meal.dishes.count == 1 || moved ? placeLabel(meal) : "",
+        moved ? String(meal.dishes.count) + String(localized: .mealDishes) : "",
+        meal.dishes.contains(where: { $0.sync == "waiting" }) ? String(localized: .mealUnsent) : "",
+      ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Keeps the time and the unsent state on the caption line.
@@ -266,22 +267,15 @@
       } else if values.said == "removed" {
         RecordStripMessage(resource: .stripRemoved)
       } else if let meal = values.meal {
-        let place = meal.locating == true ? String(localized: .placeLocating) : meal.place.label
         VStack(alignment: .leading, spacing: 0) {
           if values.said == "kept" {
             RecordStripName(text: Text(.stripKept))
-            let keptPlace = meal.dishes.count == 1 || meal.dishes.first?.movedMeal == true
-            let detail = [
-              keptPlace ? place : "",
-              meal.dishes.first?.movedMeal == true
-                ? String(meal.dishes.count) + String(localized: .mealDishes) : "",
-              meal.dishes.contains(where: { $0.sync == "waiting" })
-                ? String(localized: .mealUnsent) : "",
-            ].filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else {
             RecordStripCaption(value: stripCaption(meal))
-            RecordStripName(text: Text(verbatim: place), muted: meal.place.type == "none")
+            RecordStripName(
+              text: Text(verbatim: placeLabel(meal)), muted: meal.place.type == "none")
           }
         }
       } else {
@@ -295,6 +289,7 @@
         model: camera,
         preview: { layout in AnyView(preview(values, layout: layout)) },
         extra: { layout in AnyView(overlays(values, layout: layout)) }, staticFixture: true,
+        showsFirstShotNote: values.firstShotNote,
         meal: {
           RecordMealControl(
             title: values.draft?.earlier == true ? .mealEarlier : .mealNow,
@@ -330,9 +325,7 @@
       if pattern == .previewKeepFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
       } else if let notice = notice(values) {
-        notice
-          .frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
-          .position(x: layout.frame.midX, y: layout.closeCenter.y + 66)
+        notice.recordNoticePosition(in: layout)
       }
     }
 
@@ -360,51 +353,40 @@
         RecordPlaceSurface(
           layout: layout, expanded: pose == "typing", keyboardTop: keyboardTop,
           content: {
-            VStack(alignment: .leading, spacing: 12) {
-              placeExplanation(values)
-              HStack {
-                Image(systemName: "magnifyingglass")
-                if pose == "typing" {
-                  TextField(.placeField, text: $typedShop)
-                    .focused($typing)
-                    .tint(.clear)
-                    .autocorrectionDisabled()
-                    .onAppear { typing = true }
-                  Button {
-                    typedShop = ""
-                  } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44)
-                  }
-                  .buttonStyle(.plain)
-                  .accessibilityLabel(Text(.placeClear))
-                } else {
-                  Text(.placeField).foregroundStyle(.inkSecondary)
+            VStack(alignment: .leading, spacing: 0) {
+              VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
+                placeExplanation(values)
+                RecordShopField(query: $typedShop) { field in
+                  field.focused($typing).tint(.clear).autocorrectionDisabled()
+                    .onAppear { typing = pose == "typing" }
                 }
-                Spacer()
-              }
-              .padding(.horizontal, 16).frame(height: 50).background(
-                .surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
-              if pose != "typing" {
-                HStack(spacing: 12) {
-                  RecordPlaceTileLabel(
-                    name: Text(.placeHome), icon: "house",
-                    selected: values.shownPlace.type == "home")
-                  RecordPlaceTileLabel(
-                    name: areaTile(values), icon: "mappin.circle",
-                    selected: ["area", "none"].contains(values.shownPlace.type)
-                      && values.position != "locating")
+                if pose != "typing" {
+                  HStack(spacing: gap(Tokens.Space.space3)) {
+                    RecordPlaceTileLabel(
+                      name: Text(.placeHome), icon: "house",
+                      selected: values.shownPlace.type == "home")
+                    RecordPlaceTileLabel(
+                      name: areaTile(values), icon: "mappin.circle",
+                      selected: ["area", "none"].contains(values.shownPlace.type)
+                        && values.position != "locating",
+                      waiting: values.position == "locating")
+                  }
                 }
               }
               if pose == "typing" {
                 RecordShopRow(name: Text(verbatim: typedShop), icon: "plus", detail: .placeAddNote)
+                  .padding(.top, gap(Tokens.Space.space2))
               } else if let shops = values.recentShops ?? values.shops {
-                Text(.placeRecorded).textStyle(Tokens.Typography.footnote)
-                  .foregroundStyle(.inkSecondary).padding(.top, Tokens.Space.space4)
-                ForEach(shops, id: \.self) { name in
-                  RecordShopRow(
-                    name: Text(verbatim: name), icon: "storefront",
-                    selected: values.shownPlace.type == "shop" && values.shownPlace.name == name)
+                VStack(alignment: .leading, spacing: 0) {
+                  Text(.placeRecorded).textStyle(Tokens.Typography.footnote)
+                    .foregroundStyle(.inkSecondary)
+                  ForEach(shops, id: \.self) { name in
+                    RecordShopRow(
+                      name: Text(verbatim: name), icon: "storefront",
+                      selected: values.shownPlace.type == "shop" && values.shownPlace.name == name)
+                  }
                 }
+                .padding(.top, gap(Tokens.Space.space6))
               }
               Spacer(minLength: 0)
             }
@@ -413,10 +395,22 @@
             .padding(.horizontal, Tokens.Layout.screenMargin)
           })
       } else if pattern == .previewMenu {
-        Label(.previewDownload, systemImage: "square.and.arrow.down")
-          .textStyle(Tokens.Typography.body).padding(16).glassEffect(in: .capsule)
-          .position(x: max(120, layout.flashCenter.x - 75), y: layout.flashCenter.y + 58)
+        patternMenu(.previewDownload, icon: "square.and.arrow.down")
+          .position(x: max(112, layout.flashCenter.x + 22 - 112), y: layout.flashCenter.y + 61)
       }
+    }
+
+    /// Shows the menu item in a fixed route; the live screens use the native Menu control.
+    private func patternMenu(_ label: LocalizedStringResource, icon: String) -> some View {
+      HStack(spacing: gap(Tokens.Space.space3)) {
+        Image(systemName: icon).font(.system(size: 16)).frame(width: 20, height: 20)
+        Text(label).textStyle(Tokens.Typography.body)
+      }
+      .padding(.horizontal, gap(Tokens.Space.space5))
+      .padding(.vertical, gap(Tokens.Space.space2))
+      .frame(minWidth: 224, minHeight: 46, alignment: .leading)
+      .padding(.vertical, gap(Tokens.Space.space2))
+      .glassEffect(in: .rect(cornerRadius: 26))
     }
 
     /// Describes the fixture's available measurement or the effect on its existing meal.
@@ -434,7 +428,11 @@
         Text(.placeNoPosition)
           .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
           .foregroundStyle(.inkSecondary)
-        if pose == "denied" { Text(.placeOpenSettings).foregroundStyle(.gold) }
+        if pose == "denied" {
+          Text(.placeOpenSettings).textStyle(Tokens.Typography.subhead).fontWeight(.medium)
+            .foregroundStyle(.gold).frame(minHeight: 44)
+            .padding(.top, -gap(Tokens.Space.space4)).padding(.bottom, -gap(Tokens.Space.space2))
+        }
       }
     }
 
@@ -443,6 +441,11 @@
       if values.position == "locating" { return Text(.placeAreaLocating) }
       if let area = values.area, values.position == "known" { return Text(verbatim: area) }
       return Text(.placeNone)
+    }
+
+    /// Scales the spacing in fixed routes with the same rule as the live sheet.
+    private func gap(_ space: CGFloat) -> CGFloat {
+      Tokens.Space.scaled(space, at: textSize)
     }
 
   }

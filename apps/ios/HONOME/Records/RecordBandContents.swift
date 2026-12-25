@@ -16,8 +16,13 @@ struct RecordBandContents: View {
         let message =
           model.notice == .removed || model.notice == .removedInRoll
           || model.notice == .rollFailed
-        if let meal = records?.meal, !textSize.isAccessibilitySize, !message {
-          prints(meal, width: geometry.size.width)
+        if let records, let meal = records.meal, !message {
+          let count = RecordStripPrintLayout.count(
+            meal.items.count, width: geometry.size.width,
+            name: RecordWords.place(meal.place),
+            caption: caption(meal, in: records),
+            kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
+          if count > 0 { prints(meal, count: count) }
         }
         VStack(alignment: .leading, spacing: 0) {
           if let notice = model.notice, message {
@@ -26,20 +31,10 @@ struct RecordBandContents: View {
               detail: notice == .removedInRoll ? .stripRemovedInRoll : nil)
           } else if model.notice == .kept, let meal = records?.meal {
             RecordStripName(text: Text(.stripKept))
-            let whereKept =
-              model.keptPlaceChanged || meal.items.count == 1
-              ? RecordWords.place(meal.place) : ""
-            let count =
-              model.keptPlaceChanged && meal.items.count > 1
-              ? String(meal.items.count) + String(localized: .mealDishes) : ""
-            let unsent = meal.showsUnsent ? String(localized: .mealUnsent) : ""
-            let detail = [whereKept, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else if let records, let meal = records.meal {
-            let time = RecordWords.detail(meal, in: records)
-            RecordStripCaption(
-              value: meal.showsUnsent
-                ? time + " · " + String(localized: .mealUnsent) : time)
+            RecordStripCaption(value: caption(meal, in: records))
             RecordStripName(
               text: Text(verbatim: RecordWords.place(meal.place)),
               muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
@@ -62,20 +57,31 @@ struct RecordBandContents: View {
     }
   }
 
-  /// Stacks the newest prints first and supplies the leading print's landing rectangle.
-  private func prints(_ meal: RecordMealView, width: CGFloat) -> some View {
-    let name = RecordWords.place(meal.place)
-    let room = width - CGFloat(name.count) * 12
-    let count = min(meal.items.count, max(1, min(3, Int((room - 32) / 10) + 1)))
-    let visible = meal.items.filter { item in
-      guard let photo = item.photoID else { return true }
-      return !model.inFlight.contains(photo)
-    }
+  /// Formats the caption without hiding the unsent label.
+  private func caption(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
+    let time = RecordWords.detail(meal, in: snapshot)
+    return meal.showsUnsent ? time + " · " + String(localized: .mealUnsent) : time
+  }
+
+  /// Builds the optional second line shown after a save.
+  private func keptDetail(_ meal: RecordMealView) -> String {
+    let place =
+      model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place) : ""
+    let count =
+      model.keptPlaceChanged && meal.items.count > 1
+      ? String(meal.items.count) + String(localized: .mealDishes) : ""
+    let unsent = meal.showsUnsent ? String(localized: .mealUnsent) : ""
+    return [place, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  /// Stacks the newest prints first and leaves its position empty until the photo lands.
+  private func prints(_ meal: RecordMealView, count: Int) -> some View {
     return ZStack(alignment: .leading) {
-      ForEach(Array(visible.prefix(count).enumerated().reversed()), id: \.element.id) {
+      ForEach(Array(meal.items.prefix(count).enumerated().reversed()), id: \.element.id) {
         index, item in
-        RecordPrint(storage: model.storage, item: item)
+        RecordPrint(storage: model.storage, item: item, overlaps: index < count - 1)
           .offset(x: CGFloat(index) * 10)
+          .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
       }
     }
     .frame(width: 32 + CGFloat(max(0, count - 1)) * 10, alignment: .leading)
@@ -89,27 +95,77 @@ struct RecordBandContents: View {
   }
 }
 
-private struct RecordPrint: View {
-  let storage: RecordStorage
-  let item: RecordItemView
-  @State private var pixels: CGImage?
+enum RecordStripPrintLayout {
+  /// Matches the mock’s print budget and preserves the full caption before adding any print.
+  static func count(
+    _ available: Int, width: CGFloat, name: String, caption: String, kept: String?,
+    textSize: DynamicTypeSize
+  ) -> Int {
+    guard textSize != .accessibility5, available > 0 else { return 0 }
+    let nameToken = Tokens.Typography.name
+    let captionToken = Tokens.Typography.caption
+    let cap = Tokens.Typography.stripTextCap
+    let namePoints = nameToken.size * nameToken.scale(at: textSize, placeCap: cap)
+    let captionPoints = captionToken.size * captionToken.scale(at: textSize, placeCap: cap)
+    let over = kept == nil ? emWidth(caption) * captionPoints : 0
+    let words = max(
+      emWidth(kept == nil ? name : String(localized: .stripKept)) * namePoints,
+      kept.map { emWidth($0) * captionPoints } ?? over)
+    let room = width - Tokens.Layout.CapsuleInset.regular - 6 - 10 - 36
+    for count in stride(from: min(3, available), through: 1, by: -1) {
+      let printWidth = 42 + CGFloat(count - 1) * 10
+      if printWidth + words <= room { return count }
+    }
+    return 42 + over <= room ? 1 : 0
+  }
+
+  /// Estimates character widths in em using the same ranges as the web mock.
+  private static func emWidth(_ string: String) -> CGFloat {
+    string.unicodeScalars.reduce(0) { width, scalar in
+      switch scalar.value {
+      case 32: width + 0.3
+      case 33...126, 160...591: width + 0.56
+      default: width + 1
+      }
+    }
+  }
+}
+
+/// Renders the square print and only the paper seam covering the print underneath.
+struct RecordStripPrint: View {
+  let pixels: CGImage?
+  let overlaps: Bool
 
   var body: some View {
+    let corner = Tokens.Radius.radiusPhoto
+    let shape = RoundedRectangle(cornerRadius: corner)
     ZStack {
-      RoundedRectangle(cornerRadius: 5).fill(.surface)
+      if overlaps { shape.fill(.paper).offset(x: 1.5) }
+      Color.surface.clipShape(shape)
       if let pixels {
         Image(decorative: pixels, scale: 1).resizable().scaledToFill()
-          .frame(width: 29, height: 29).clipShape(.rect(cornerRadius: 3.5))
+          .frame(width: 32, height: 32).clipShape(shape)
       }
     }
     .frame(width: 32, height: 32)
-    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.paper, lineWidth: 1.5) }
-    .task(id: item.photoID) {
-      guard let photo = item.photoID,
-        let url = try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
-      else { return }
-      pixels = await RecordImages.thumbnail(url, maxPixels: 256)
-    }
+    .accessibilityHidden(true)
+  }
+}
+
+private struct RecordPrint: View {
+  let storage: RecordStorage
+  let item: RecordItemView
+  let overlaps: Bool
+  @State private var pixels: CGImage?
+
+  var body: some View {
+    RecordStripPrint(pixels: pixels, overlaps: overlaps)
+      .task(id: item.photoID) {
+        guard let photo = item.photoID,
+          let url = try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        else { return }
+        pixels = await RecordImages.thumbnail(url, maxPixels: 256)
+      }
   }
 }
 

@@ -169,7 +169,7 @@ struct RecordPhotoNotice: View {
     }
     .padding(.horizontal, Tokens.Space.space4)
     .frame(minHeight: 40)
-    .recordGlass(radius: 22)
+    .recordGlass(tint: .surface)
   }
 
   private var lines: some View {
@@ -186,8 +186,8 @@ struct RecordPhotoNotice: View {
     if let action {
       Button(action, action: perform)
         .buttonStyle(.plain)
-        .textStyle(Tokens.Typography.footnote)
-        .fontWeight(.semibold)
+        .textStyle(Tokens.Typography.subhead)
+        .fontWeight(.medium)
         .foregroundStyle(.gold)
         .frame(minHeight: 44)
     }
@@ -215,32 +215,59 @@ struct RecordPlaceTileLabel: View {
   let name: Text
   let icon: String
   let selected: Bool
+  var waiting = false
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Group {
-          if icon == "mappin.circle" {
-            RecordPin().stroke(style: .init(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
-              .frame(width: 22, height: 22)
-          } else {
-            Image(systemName: icon).font(.system(size: 20))
-          }
+    let stacked = textSize.isAccessibilitySize
+    let gap = Tokens.Space.scaled(Tokens.Space.space3, at: textSize)
+    let inset = Tokens.Space.scaled(Tokens.Space.space4, at: textSize)
+    Group {
+      if stacked {
+        HStack(spacing: gap) {
+          mark
+          title.frame(maxWidth: .infinity, alignment: .leading)
+          if selected { RecordPlaceGlyph(kind: .check, size: 18) }
         }
-        .foregroundStyle(selected ? Color.ink : .inkSecondary)
-        Spacer()
-        if selected { Image(systemName: "checkmark").font(.system(size: 16)) }
+        .padding(.vertical, Tokens.Space.space1)
+        .frame(minHeight: 52)
+      } else {
+        VStack(alignment: .leading, spacing: gap) {
+          HStack {
+            mark
+            Spacer(minLength: 0)
+            if selected { RecordPlaceGlyph(kind: .check, size: 18) }
+          }
+          title
+        }
+        .padding(.vertical, inset)
+        .frame(minHeight: 84)
       }
-      Spacer(minLength: 8)
-      name.textStyle(Tokens.Typography.name, placeCap: 1.35).lineLimit(1)
     }
-    .padding(Tokens.Space.space4)
-    .frame(maxWidth: .infinity).frame(height: 84)
+    .padding(.horizontal, inset)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .overlay(
       RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
         .strokeBorder(selected ? Color.ink : .rule, lineWidth: 0.5)
     )
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private var mark: some View {
+    Group {
+      if icon == "mappin.circle" {
+        RecordPin().stroke(style: .init(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+          .frame(width: 22, height: 22)
+      } else {
+        RecordPlaceGlyph(kind: .home, size: 22)
+      }
+    }
+    .foregroundStyle(selected ? Color.ink : .inkSecondary)
+  }
+
+  private var title: some View {
+    name.textStyle(Tokens.Typography.name).lineLimit(1)
+      .foregroundStyle(waiting ? Color.inkSecondary : .ink)
   }
 }
 
@@ -250,10 +277,12 @@ struct RecordShopRow: View {
   let icon: String
   var selected = false
   var detail: LocalizedStringResource? = nil
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    HStack(spacing: Tokens.Space.space3) {
-      Image(systemName: icon).font(.system(size: 18)).foregroundStyle(.inkSecondary)
+    HStack(spacing: Tokens.Space.scaled(Tokens.Space.space3, at: textSize)) {
+      RecordPlaceGlyph(kind: icon == "plus" ? .plus : .shop, size: 20)
+        .foregroundStyle(.inkSecondary)
       VStack(alignment: .leading, spacing: 0) {
         name.textStyle(Tokens.Typography.name)
         if let detail {
@@ -261,11 +290,71 @@ struct RecordShopRow: View {
         }
       }
       Spacer()
-      if selected { Image(systemName: "checkmark").font(.system(size: 16)) }
+      if selected { RecordPlaceGlyph(kind: .check, size: 18) }
     }
+    .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space2, at: textSize))
     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
     .contentShape(.rect)
     .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: 0.5) }
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// Draws the shared 24-unit house, shop, check and plus outlines at the mock's sizes.
+struct RecordPlaceGlyph: View {
+  let kind: PlaceGlyphShape.Kind
+  let size: CGFloat
+
+  var body: some View {
+    PlaceGlyphShape(kind: kind)
+      .stroke(style: StrokeStyle(lineWidth: 1.8 * size / 24, lineCap: .round, lineJoin: .round))
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
+  }
+}
+
+nonisolated struct PlaceGlyphShape: Shape {
+  enum Kind { case home, shop, check, plus }
+  let kind: Kind
+
+  /// Builds the vector lines from the shared design icon coordinates.
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    switch kind {
+    case .home:
+      path.addLines([.init(x: 4.5, y: 11), .init(x: 12, y: 4.5), .init(x: 19.5, y: 11)])
+      path.addLines([
+        .init(x: 6.5, y: 9.5), .init(x: 6.5, y: 19.5), .init(x: 17.5, y: 19.5),
+        .init(x: 17.5, y: 9.5),
+      ])
+      addDoor(to: &path, floor: 19.5)
+    case .shop:
+      path.addLines([.init(x: 5, y: 4.5), .init(x: 19, y: 4.5), .init(x: 20.5, y: 9)])
+      for center in [18.375, 14.125, 9.875, 5.625] {
+        path.addArc(
+          center: .init(x: center, y: 9), radius: 2.125,
+          startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+      }
+      path.closeSubpath()
+      path.addLines([
+        .init(x: 5, y: 11.5), .init(x: 5, y: 20.5), .init(x: 19, y: 20.5),
+        .init(x: 19, y: 11.5),
+      ])
+      addDoor(to: &path, floor: 20.5)
+    case .check:
+      path.addLines([.init(x: 5, y: 12.5), .init(x: 9.5, y: 17), .init(x: 19, y: 7.5)])
+    case .plus:
+      path.addLines([.init(x: 12, y: 5), .init(x: 12, y: 19)])
+      path.addLines([.init(x: 5, y: 12), .init(x: 19, y: 12)])
+    }
+    return path.applying(.init(scaleX: rect.width / 24, y: rect.height / 24))
+  }
+
+  /// Adds the five-unit doorway to a house or storefront.
+  private func addDoor(to path: inout Path, floor: CGFloat) {
+    path.addLines([
+      .init(x: 10, y: floor), .init(x: 10, y: floor - 5),
+      .init(x: 14, y: floor - 5), .init(x: 14, y: floor),
+    ])
   }
 }

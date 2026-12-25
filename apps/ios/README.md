@@ -215,7 +215,7 @@ UI テストの決まり (シミュレータだけで流す、日々のタブか
 
 `HONOMEUITests/RecordScreenTests` は、シミュレータ専用の固定写真と、テストごとに用意した端末のデータベースを使う。帯の ＋ から、保存、撮り直し、場所の変更、プロセス終了後の下書きの復帰までを操作する。圏外と空き不足はテストの起動引数で再現する。Duo の開閉と回転は、Duo でだけ流れる。
 
-開発用の版では `-route /strip/now`、`-route /camera/joining`、`-route /preview/whole`、`-route /place/recorded` のように、段 2 のモックと同じ経路で画面を開ける。スクショは `task stage:shoot-ios -- 2 <id> ...` で撮る。モックと同じ写真を使うときは、`HONOME/Internal/RecordPatterns.json` の `photo` と `meal.dishes[].photo` を見て、`packages/fixtures/src/photos.ts` の `samplePhotoUri(photo, 'whole')` が指す JPEG を `HONOME/Internal/scratchpad/record-fixture-<key>.jpg` に置く。写真がなければ開発用カメラの固定写真を使う。
+開発用の版では `-route /strip/now`、`-route /camera/joining`、`-route /preview/whole`、`-route /place/recorded` のように、段 2 のモックと同じ経路で画面を開ける。スクショは `task stage:shoot-ios -- 2 <id> ...` で撮る。モックと同じ写真を使うときは、`HONOME/Internal/RecordPatterns.json` の `photo` と `meal.dishes[].photo` を見て、`packages/fixtures/src/photos.ts` の `samplePhotoUri(photo, 'whole')` が指す JPEG を `HONOME/Internal/scratchpad/record-fixture-<key>.jpg` に置く。帯の写真は `samplePhotoUri(photo, 'print')` が指す正方形の JPEG を同じ場所に `record-fixture-print-<key>.jpg` として置く。帯の JPEG がなければ全体の写真を、全体の写真もなければ開発用カメラの固定写真を使う。
 
 ## つくり
 

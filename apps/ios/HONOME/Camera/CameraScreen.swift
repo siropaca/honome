@@ -14,6 +14,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
   var magic: (() -> Void)? = nil
   var canInteract = true
   var staticFixture = false
+  var showsFirstShotNote = false
   @ViewBuilder let meal: () -> Meal
   @ViewBuilder let place: () -> Place
   @Environment(\.dismiss) private var dismiss
@@ -61,8 +62,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
             frameChanged?(frame.offsetBy(dx: screen.minX, dy: screen.minY))
           }
           if model.phase != .denied && model.phase != .full {
-            place().frame(maxWidth: max(0, layout.placeWidth - 32)).frame(height: 44)
-              .position(layout.placeCenter).accessibilitySortPriority(8)
+            placeControl(in: layout).accessibilitySortPriority(8)
           }
           meal().frame(height: 44).position(layout.mealCenter).accessibilitySortPriority(9)
           closeButton.position(layout.closeCenter)
@@ -122,6 +122,28 @@ struct CameraScreen<Meal: View, Place: View>: View {
       if !staticFixture { model.setActive(phase == .active, keepRunning: phase == .inactive) }
     }
     .onDisappear { model.setActive(false) }
+  }
+
+  /// Anchors the invitation by its lower edge so that large text can add a line above it.
+  @ViewBuilder
+  private func placeControl(in layout: CameraLayout) -> some View {
+    if showsFirstShotNote {
+      let foot =
+        layout.posture == .innerSideways
+        ? layout.placeCenter.y + 22 : layout.shutterCenter.y - 36 - 10
+      let top = layout.closeCenter.y + 26
+      let room = max(0, foot - top)
+      place()
+        .frame(maxWidth: max(0, layout.placeWidth - 24))
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: room, alignment: .bottom)
+        .position(x: layout.placeCenter.x, y: foot - room / 2)
+    } else {
+      place()
+        .frame(maxWidth: max(0, layout.placeWidth - 2 * Tokens.Layout.screenMargin))
+        .frame(height: 44)
+        .position(layout.placeCenter)
+    }
   }
 
   /// Moves the frozen finder with the finger and keeps it for a short pull.
@@ -238,22 +260,39 @@ struct CameraScreen<Meal: View, Place: View>: View {
     _ title: LocalizedStringResource, note: LocalizedStringResource,
     action: LocalizedStringResource, layout: CameraLayout, perform: @escaping () -> Void
   ) -> some View {
-    VStack(spacing: Tokens.Space.space3) {
-      Text(title).textStyle(Tokens.Typography.title)
-      Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
+    let top = min(layout.frame.maxY, layout.closeCenter.y + 26)
+    let width = max(0, layout.frame.width - 4 * Tokens.Layout.screenMargin)
+    return VStack(spacing: Tokens.Space.space3) {
+      ViewThatFits(in: .vertical) {
+        noticeWords(title, note: note)
+        ScrollView { noticeWords(title, note: note) }
+          .scrollIndicators(.hidden)
+      }
       Button(action: perform) {
         Text(action).textStyle(Tokens.Typography.body).fontWeight(.semibold)
           .foregroundStyle(.paper)
-          .padding(.horizontal, 24).frame(minHeight: 52)
+          .padding(.horizontal, Tokens.Space.space6)
+          .padding(.vertical, Tokens.Space.space3)
+          .frame(minHeight: 52)
           .background(.ink, in: Capsule())
       }
       .accessibilityIdentifier("camera.retry").buttonStyle(.plain)
+      .padding(.top, Tokens.Space.space3)
     }
-    .padding(Tokens.Space.space4)
     .multilineTextAlignment(.center)
-    .frame(maxWidth: min(400, layout.frame.width - 32))
+    .frame(width: width, height: layout.frame.maxY - top)
+    .position(x: layout.frame.midX, y: (top + layout.frame.maxY) / 2)
+  }
 
-    .position(x: layout.frame.midX, y: layout.frame.midY)
+  /// Shares the title and body between the fitted message and its large-type scroll fallback.
+  private func noticeWords(_ title: LocalizedStringResource, note: LocalizedStringResource)
+    -> some View
+  {
+    VStack(spacing: Tokens.Space.space3) {
+      Text(title).textStyle(Tokens.Typography.title).accessibilityAddTraits(.isHeader)
+      Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
+    }
+    .fixedSize(horizontal: false, vertical: true)
   }
 }
 

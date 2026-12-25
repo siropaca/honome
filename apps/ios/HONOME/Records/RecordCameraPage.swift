@@ -24,7 +24,8 @@ struct RecordCameraPage: View {
           model.take()
         }
       },
-      canInteract: !model.frozen || acceptsPreview || model.phase == .protectionFailed
+      canInteract: !model.frozen || acceptsPreview || model.phase == .protectionFailed,
+      showsFirstShotNote: flow.locationIsUndetermined && !model.frozen
     ) {
       mealSwitch
     } place: {
@@ -138,8 +139,7 @@ struct RecordCameraPage: View {
             flow.download()
           }
         }
-        .frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
-        .position(x: layout.frame.midX, y: layout.closeCenter.y + 66)
+        .recordNoticePosition(in: layout)
       }
     }
   }
@@ -204,23 +204,36 @@ struct RecordTroubleCard: View {
   let title: LocalizedStringResource
   let note: LocalizedStringResource
   let layout: CameraLayout
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    let abovePlace = max(layout.frame.minY, layout.placeCenter.y - 22 - 12)
-    VStack(alignment: .leading, spacing: Tokens.Space.space2) {
-      Text(title).textStyle(Tokens.Typography.subhead).fontWeight(.semibold)
-      Text(note)
-        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
+    let top = max(layout.frame.minY, layout.closeCenter.y + 26)
+    let foot =
+      layout.posture == .innerUpright
+        || (layout.posture == .phone && layout.placeCenter.y >= layout.frame.maxY)
+      ? layout.frame.maxY : layout.placeCenter.y - 22
+    let bottom = max(top, foot - Tokens.Space.space3)
+    let room = bottom - top
+    ViewThatFits(in: .vertical) {
+      words.fixedSize(horizontal: false, vertical: true)
+      ScrollView { words }.scrollIndicators(.hidden)
     }
-    .padding(.horizontal, Tokens.Space.space4)
-    .padding(.vertical, Tokens.Space.space3)
     .frame(
-      maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480), alignment: .leading
+      maxWidth: min(layout.frame.width - 2 * Tokens.Space.space3, 480), alignment: .leading
     )
-    .background(.paper.opacity(0.82), in: .rect(cornerRadius: 22))
-    .glassEffect(.clear, in: .rect(cornerRadius: 22))
-    .frame(height: abovePlace - layout.frame.minY, alignment: .bottom)
-    .position(x: layout.frame.midX, y: (abovePlace + layout.frame.minY) / 2)
+    .recordGlass(opacity: 0.82)
+    .frame(height: room, alignment: .bottom)
+    .position(x: layout.frame.midX, y: bottom - room / 2)
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space1, at: textSize)) {
+      Text(title).textStyle(Tokens.Typography.subhead).fontWeight(.semibold)
+      Text(note).textStyle(Tokens.Typography.footnote)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, Tokens.Space.scaled(Tokens.Space.space4, at: textSize))
+    .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space3, at: textSize))
   }
 }
 
@@ -236,10 +249,22 @@ extension CameraLayout {
 
 extension View {
   /// The dark capsule shared by the controls on the photo.
-  func recordGlass(radius: CGFloat = 22) -> some View {
+  func recordGlass(radius: CGFloat = 22, tint: Color = .paper, opacity: Double = 0.62)
+    -> some View
+  {
     let shape = RoundedRectangle(cornerRadius: radius)
-    return background(.paper.opacity(0.62), in: shape)
+    return background(tint.opacity(opacity), in: shape)
       .glassEffect(.clear, in: shape)
       .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+  }
+
+  /// Anchors short notices under the controls, even when a second line grows.
+  func recordNoticePosition(in layout: CameraLayout) -> some View {
+    let top = layout.closeCenter.y + 30
+    let room = max(0, layout.placeCenter.y - 34 - top)
+    return frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(height: room, alignment: .top)
+      .position(x: layout.frame.midX, y: top + room / 2)
   }
 }

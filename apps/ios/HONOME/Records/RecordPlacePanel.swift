@@ -12,37 +12,24 @@ struct RecordPlacePanel: View {
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
   @State private var keyboardTop: CGFloat?
   @FocusState private var typing: Bool
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     RecordPlaceSurface(
       layout: layout, expanded: typing, keyboardTop: keyboardTop,
       close: { flow.showingPlace = false }
     ) {
-      VStack(alignment: .leading, spacing: 12) {
-        if query.isEmpty { explanation }
-        HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass").foregroundStyle(.inkSecondary)
-          TextField(.placeField, text: $query)
-            .focused($typing)
-            .textStyle(Tokens.Typography.body, placeCap: 1.35)
-            .submitLabel(.done)
-            .onSubmit(complete)
-            .accessibilityIdentifier("record.shop.search")
-          if !query.isEmpty {
-            Button {
-              query = ""
-            } label: {
-              Image(systemName: "xmark").foregroundStyle(.inkSecondary).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(Text(.placeClear))
-          }
-        }
-        .padding(.horizontal, 16).frame(minHeight: 50)
-        .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
-        ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
+            if query.isEmpty { explanation }
+            RecordShopField(query: $query, perform: complete) { field in field.focused($typing) }
             if query.isEmpty {
-              HStack(spacing: 12) {
+              let columns: AnyLayout =
+                textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
+                : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
+              columns {
                 tile(Text(.placeHome), icon: "house", place: .home) { flow.selectPlace(.home) }
                   .accessibilityIdentifier(
                     "record.place.home")
@@ -61,30 +48,12 @@ struct RecordPlacePanel: View {
                 }
               }
             }
-            if let offers, !offers.shops.isEmpty || offers.newName != nil {
-              Text(query.isEmpty ? .placeRecorded : .placeResults).textStyle(
-                Tokens.Typography.footnote)
-              ForEach(offers.shops, id: \.shopId) { shop in
-                if let id = UUID(uuidString: shop.shopId) {
-                  row(
-                    Text(verbatim: shop.name), icon: "storefront",
-                    selected: flow.projection?.preview?.place == .shop(id)
-                  ) { flow.selectPlace(.shop(id)) }
-                }
-              }
-              if let new = offers.newName {
-                row(
-                  Text(verbatim: new), icon: "plus", detail: .placeAddNote,
-                  action: complete
-                )
-                .accessibilityIdentifier("record.shop.add")
-              }
-            }
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
+          if let offers { shopList(offers) }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
+      .scrollDismissesKeyboard(.interactively)
       .buttonStyle(.plain)
       .frame(maxWidth: 480)
       .padding(.horizontal, Tokens.Layout.screenMargin)
@@ -101,20 +70,59 @@ struct RecordPlacePanel: View {
     }
   }
 
+  /// Scales the same spacing steps used by the place sheet in the mock.
+  private func gap(_ space: CGFloat) -> CGFloat {
+    Tokens.Space.scaled(space, at: textSize)
+  }
+
+  /// Keeps list rows and their dividing lines together below the recorded-shop heading.
+  @ViewBuilder
+  private func shopList(_ offers: RecordShopOffers) -> some View {
+    if !offers.shops.isEmpty || offers.newName != nil {
+      VStack(alignment: .leading, spacing: 0) {
+        if !offers.shops.isEmpty {
+          Text(query.isEmpty ? .placeRecorded : .placeResults)
+            .textStyle(Tokens.Typography.footnote)
+            .foregroundStyle(.inkSecondary)
+            .accessibilityAddTraits(.isHeader)
+        }
+        ForEach(offers.shops, id: \.shopId) { shop in
+          if let id = UUID(uuidString: shop.shopId) {
+            row(
+              Text(verbatim: shop.name), icon: "storefront",
+              selected: flow.projection?.preview?.place == .shop(id)
+            ) { flow.selectPlace(.shop(id)) }
+          }
+        }
+        if let new = offers.newName {
+          row(Text(verbatim: new), icon: "plus", detail: .placeAddNote, action: complete)
+            .accessibilityIdentifier("record.shop.add")
+        }
+      }
+      .padding(.top, gap(query.isEmpty ? Tokens.Space.space6 : Tokens.Space.space2))
+    }
+  }
+
   /// Explains the loaded measurement and how the existing meal will be affected.
   @ViewBuilder
   private var explanation: some View {
     if flow.locationIsDenied {
       Text(flow.draft == nil ? .placeNotAllowed : .placeNoPosition)
+        .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
       Button(.placeOpenSettings) {
         if let url = URL(string: UIApplication.openSettingsURLString) {
           UIApplication.shared.open(url)
         }
       }
+      .textStyle(Tokens.Typography.subhead).fontWeight(.medium).foregroundStyle(.gold)
+      .frame(minHeight: 44)
+      .padding(.top, -gap(Tokens.Space.space4))
+      .padding(.bottom, -gap(Tokens.Space.space2))
     } else if case .unavailable? = flow.locationState {
       Text(flow.draft == nil ? .placeNotFound : .placeNoPosition)
+        .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
     } else if case .located(_, nil)? = flow.locationState {
-      Text(.placeUnnamed)
+      Text(.placeUnnamed).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
     }
     if flow.intent.mode != .new, let join = flow.projection?.joinOption,
       let place = flow.projection?.meal?.place
@@ -144,7 +152,7 @@ struct RecordPlacePanel: View {
   ) -> some View {
     Button(action: action) {
       let shown = flow.projection?.preview?.place ?? .noPlace
-      RecordPlaceTileLabel(name: label, icon: icon, selected: place == shown)
+      RecordPlaceTileLabel(name: label, icon: icon, selected: place == shown, waiting: place == nil)
     }
   }
 
@@ -158,6 +166,44 @@ struct RecordPlacePanel: View {
     }
   }
 
+}
+
+/// Shares the shop input, look-up icon and clear action between live and fixed routes.
+struct RecordShopField<Field: View>: View {
+  @Binding var query: String
+  var perform: () -> Void = {}
+  @ViewBuilder let configure: (TextField<Text>) -> Field
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var body: some View {
+    HStack(spacing: Tokens.Space.scaled(Tokens.Space.space2, at: textSize)) {
+      Image(systemName: "magnifyingglass").font(.system(size: 14))
+        .frame(width: 18, height: 18).foregroundStyle(.inkSecondary).accessibilityHidden(true)
+      let field = TextField(
+        "", text: $query, prompt: Text(.placeField).foregroundStyle(.inkSecondary))
+      configure(field)
+        .textStyle(Tokens.Typography.body)
+        .submitLabel(.done)
+        .onSubmit(perform)
+        .accessibilityLabel(Text(.placeField))
+        .accessibilityIdentifier("record.shop.search")
+      if !query.isEmpty {
+        Button {
+          query = ""
+        } label: {
+          Image(.cameraCloseGlyph)
+            .renderingMode(.template).resizable().frame(width: 16, height: 16)
+            .foregroundStyle(.inkSecondary).frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(.placeClear))
+      }
+    }
+    .padding(.leading, Tokens.Space.scaled(Tokens.Space.space4, at: textSize))
+    .padding(.trailing, query.isEmpty ? Tokens.Space.space4 : 0)
+    .frame(minHeight: 50)
+    .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
+  }
 }
 
 enum RecordPlaceWords {
@@ -179,18 +225,19 @@ struct RecordPlaceSurface<Content: View>: View {
   var keyboardTop: CGFloat?
   var close: () -> Void = {}
   @ViewBuilder let content: () -> Content
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     GeometryReader { screen in
       let cap = min(screen.size.height, keyboardTop ?? screen.size.height)
-      let top = layout.closeCenter.y + 32
+      let top = max(10, layout.closeCenter.y - 26 + 10)
       let height = max(0, min(cap - top, screen.size.height * (expanded ? 1 : 0.66)))
       Color.clear.contentShape(.rect)
         .onTapGesture(perform: close)
         .accessibilityHidden(true)
       VStack(spacing: 0) {
         Capsule().fill(.inkPlaceholder.opacity(0.6)).frame(width: 36, height: 5)
-          .padding(.top, 8)
+          .padding(.top, Tokens.Space.scaled(Tokens.Space.space2, at: textSize))
           .frame(maxWidth: .infinity, alignment: .center)
           .frame(height: 28, alignment: .top)
           .contentShape(.rect)

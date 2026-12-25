@@ -6,6 +6,7 @@ final class RecordScreenTests: XCTestCase {
   /// Saves the first and second item, then explicitly starts another meal.
   func testSaveJoinAndSeparate() {
     let app = launch()
+    XCTAssertTrue(app.buttons["settings.open"].waitForExistence(timeout: 6))
     openCamera(app)
     take(app)
     permitSystemQuestion()
