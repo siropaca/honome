@@ -3,7 +3,7 @@ import GRDB
 import HONOMEAPI
 
 /// Authorization scoped to adding assets.
-public enum RecordRollAuthorization: Sendable { case allowed, notDetermined, denied }
+public enum RecordRollAuthorization: Sendable { case allowed, notDetermined, denied, restricted }
 
 /// Reasons the caller may request an addition.
 public enum RecordRollIntent: Sendable { case automatic, download }
@@ -56,12 +56,14 @@ public actor RecordCameraRoll {
   private let installID: UUID
   private let library: any RecordPhotoLibrary
   private let nowMs: @Sendable () -> Int64
+  private let didDownload: @Sendable () -> Void
   private var files: [UUID: Task<RecordRollOutcome, Error>] = [:]
   private var permission: Task<RecordRollAuthorization, Never>?
 
   /// Creates the account-scoped coordinator with explicit installation identity and Photos dependency.
   public init(
     storage: RecordStorage, installID: UUID, library: any RecordPhotoLibrary,
+    didDownload: @escaping @Sendable () -> Void = {},
     nowMs: @escaping @Sendable () -> Int64 = {
       Int64((Date.now.timeIntervalSince1970 * 1000).rounded())
     }
@@ -70,19 +72,21 @@ public actor RecordCameraRoll {
     self.installID = installID
     self.library = library
     self.nowMs = nowMs
+    self.didDownload = didDownload
   }
 
   /// Creates a coordinator for the current local installation.
-  public static func current(storage: RecordStorage, library: any RecordPhotoLibrary) async throws
-    -> RecordCameraRoll
-  {
+  public static func current(
+    storage: RecordStorage, library: any RecordPhotoLibrary,
+    didDownload: @escaping @Sendable () -> Void = {}
+  ) async throws -> RecordCameraRoll {
     let localID = try await storage.read { db, _ in
       try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1")
     }
     guard let install = localID.flatMap(UUID.init(uuidString:)) else {
       throw RecordStoreError.unavailable
     }
-    return .init(storage: storage, installID: install, library: library)
+    return .init(storage: storage, installID: install, library: library, didDownload: didDownload)
   }
 
   /// Asks only on this explicit call and joins other requests for the same authorization.
@@ -126,7 +130,7 @@ public actor RecordCameraRoll {
       guard outcome == .pending else { return outcome }
       switch await library.authorization() {
       case .notDetermined: return .permissionNeeded
-      case .denied:
+      case .denied, .restricted:
         return try await storage.completeRoll(
           photo: photo, install: install, state: .denied,
           localID: nil, uncertain: false, atMs: nowMs(), submitted: false)
@@ -162,10 +166,12 @@ public actor RecordCameraRoll {
         result = nil
         uncertain = false
       }
-      return try await storage.completeRoll(
+      let completed = try await storage.completeRoll(
         photo: photo, install: install,
         state: result == nil ? .failed : .written, localID: result,
         uncertain: uncertain, atMs: nowMs(), submitted: true)
+      if intent == .download, case .written = completed { didDownload() }
+      return completed
     }
     files[photoID] = task
     defer { files.removeValue(forKey: photoID) }

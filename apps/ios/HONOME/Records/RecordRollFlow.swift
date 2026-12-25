@@ -1,4 +1,5 @@
 import Foundation
+import HONOMEAccount
 import HONOMEStore
 import Observation
 
@@ -47,7 +48,9 @@ final class RecordRollFlow {
 
   /// Prepares persisted additions without asking the OS for authorization.
   func prepare(_ storage: RecordStorage) async {
-    roll = try? await RecordCameraRoll.current(storage: storage, library: library)
+    roll = try? await RecordCameraRoll.current(storage: storage, library: library) { [weak band] in
+      Task { @MainActor [weak band] in band?.recordUsage { await $0.download() } }
+    }
     needsResume = roll != nil
   }
 
@@ -86,7 +89,7 @@ final class RecordRollFlow {
       switch result {
       case .written:
         notice = .downloaded
-        expiry = Task { [weak self] in
+        expiry = Task { [weak self = self] in
           do { try await Task.sleep(for: .seconds(3)) } catch { return }
           self?.clearDownload()
         }
@@ -152,8 +155,15 @@ final class RecordRollFlow {
   /// Serializes the system's add-only permission question.
   private func requestPermission(_ roll: any RecordRollManaging) async {
     askingPermission = true
-    _ = await roll.requestPermission()
+    let answer: UsagePermissionAnswer? =
+      switch await roll.requestPermission() {
+      case .allowed: .allowed
+      case .denied: .denied
+      case .restricted: .restricted
+      case .notDetermined: nil
+      }
     askingPermission = false
+    if let answer { band.recordUsage { await $0.permission(.photoLibraryAdd(answer)) } }
   }
 
   /// Starts the notice lifetime on the visible strip.

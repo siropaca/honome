@@ -56,6 +56,7 @@ final class AppModel {
   private var connectedService: AccountServices?
   private var recordTicket: SessionTicket?
   private var recordThumbnails: RecordThumbnailCache?
+  private var lastUsageTicket: SessionTicket?
   @ObservationIgnored private weak var recordFlow: RecordFlow?
   @ObservationIgnored private var pendingReplacement: AccountState?
   @ObservationIgnored private var preparingReplacement = false
@@ -148,9 +149,14 @@ final class AppModel {
     #endif
     guard let ticket = recordTicket else { return nil }
     let sync = await connectedService?.manager.recordSync(
-      version: Self.recordVersion, expected: ticket,
+      version: Self.recordVersion, expected: ticket, collectDevelopmentUsage: true,
       originalBudget: originalBudget)
-    return recordTicket == ticket && recordsCanSync ? sync?.worker : nil
+    guard recordTicket == ticket, recordsCanSync, let worker = sync?.worker else { return nil }
+    if lastUsageTicket != ticket, let usage = worker.usage {
+      lastUsageTicket = ticket
+      Task(priority: .utility) { await usage.appOpen() }
+    }
+    return worker
   }
 
   /// Shares one cache between the band's prints, the sheet and sign-out.

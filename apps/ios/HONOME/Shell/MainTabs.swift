@@ -100,6 +100,7 @@ struct MainTabs: View {
       let worker = await account?.openRecordSync()
       guard !Task.isCancelled else { return }
       let band = RecordBandModel(storage: storage, thumbnails: account?.thumbnailsForRecords())
+      band.usage = worker?.usage
       recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let flow = RecordFlow(
@@ -267,6 +268,7 @@ struct MainTabs: View {
     if let recordWorker { worker = recordWorker } else { worker = await account.openRecordSync() }
     guard let worker, !Task.isCancelled else { return }
     recordWorker = worker
+    band.usage = worker.usage
     band.receivingInitialRecords = true
     band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }
     defer {

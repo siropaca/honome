@@ -166,11 +166,13 @@ final class RecordMealFlow {
     case .place(let place, let shown):
       do {
         _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
+        band.recordPlaceUsage(place)
       } catch { problem = .place }
     case .removal(let itemID, let online):
       guard meal.items.contains(where: { $0.id == itemID }) else { return }
       do {
         let result = try await storage.removeItem(itemID, request: request(online: online))
+        if result.committedRemoval { band.recordUsage { await $0.remove() } }
         apply(result.snapshot)
         band.snapshot = result.snapshot
         for photo in result.retiredPhotos { await thumbnails.remove(photoID: photo) }

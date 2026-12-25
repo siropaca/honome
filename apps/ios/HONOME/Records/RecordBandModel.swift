@@ -1,4 +1,5 @@
 import Foundation
+import HONOMEAccount
 import HONOMEDomain
 import HONOMEStore
 import Observation
@@ -9,6 +10,7 @@ import SwiftUI
 final class RecordBandModel {
   let storage: RecordStorage
   let thumbnails: RecordThumbnailCache
+  var usage: UsageRecorder?
   var visiblePhotos: Set<UUID> = []
   var snapshot: RecordSnapshot?
   var receivingInitialRecords = false
@@ -38,6 +40,24 @@ final class RecordBandModel {
   init(storage: RecordStorage, thumbnails: RecordThumbnailCache? = nil) {
     self.storage = storage
     self.thumbnails = thumbnails ?? RecordThumbnailCache(account: UUID())
+  }
+
+  /// Dispatches an account-scoped event without extending the originating UI operation.
+  func recordUsage(_ event: @escaping @Sendable (UsageRecorder) async -> Void) {
+    guard let usage else { return }
+    Task(priority: .utility) { await event(usage) }
+  }
+
+  /// Records the category of a committed hand selection without handling its name or coordinates.
+  func recordPlaceUsage(_ place: RecordPlace) {
+    let detail: UsagePlace? =
+      switch place {
+      case .shop, .newShop: .shop
+      case .home: .home
+      case .region: .region
+      case .noPlace: nil
+      }
+    recordUsage { await $0.placeChange(detail) }
   }
 
   /// Reads the current meal even when the camera has never been opened.

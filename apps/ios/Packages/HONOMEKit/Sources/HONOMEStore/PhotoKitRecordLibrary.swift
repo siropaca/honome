@@ -52,6 +52,7 @@
       switch state {
       case .authorized, .limited: .allowed
       case .notDetermined: .notDetermined
+      case .restricted: .restricted
       default: .denied
       }
     }

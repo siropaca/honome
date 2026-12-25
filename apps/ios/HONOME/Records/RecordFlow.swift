@@ -29,6 +29,7 @@ final class RecordFlow {
   var canChangeMeal: Bool { !blocked && !replacementPaused && projection != nil }
   var placeLabel = String(localized: .placeNone)
   var intent = RecordPreviewIntent()
+  private var pendingPlaceUsage: RecordPlace?
   var blocked = false
   var saveFailed = false
   var changeFailed = false
@@ -132,7 +133,18 @@ final class RecordFlow {
       driver = nil
       location = locationDriver
     } else {
-      let device = DeviceLocationDriver()
+      let device = DeviceLocationDriver { status, reduced in
+        switch status {
+        case .authorizedAlways, .authorizedWhenInUse:
+          band.recordUsage {
+            await $0.permission(.location(reduced ? .reduced : .decision(.allowed)))
+          }
+        case .denied: band.recordUsage { await $0.permission(.location(.decision(.denied))) }
+        case .restricted:
+          band.recordUsage { await $0.permission(.location(.decision(.restricted))) }
+        default: break
+        }
+      }
       driver = device
       location = device
     }
@@ -244,6 +256,7 @@ final class RecordFlow {
       camera = retained
       retained.allowShutter(true)
       showingCamera = true
+      band.recordUsage { await $0.cameraOpen() }
       return
     }
     draft = nil
@@ -252,6 +265,7 @@ final class RecordFlow {
     previousProjection = nil
     placeLabel = String(localized: .placeNone)
     intent = .init()
+    pendingPlaceUsage = nil
     saveFailed = false
     changeFailed = false
     resumed = false
@@ -300,6 +314,7 @@ final class RecordFlow {
     band.clearNotice()
     camera = model
     showingCamera = true
+    band.recordUsage { await $0.cameraOpen() }
     if let draftContext {
       project(capture: draftContext, editing: true)
     } else {
@@ -517,13 +532,14 @@ final class RecordFlow {
   func selectPlace(_ place: RecordPlace) {
     guard !blocked, !replacementPaused else { return }
     if draft != nil {
-      updateSelection { storage, id, revision in
+      updateSelection(placeUsage: place) { storage, id, revision in
         try await storage.selectPreviewPlace(
           itemID: id, revision: revision, place: place, surface: .preview)
       }
     } else {
       let surface: PlaceRecordBodyDecisionSurface = draftContext == nil ? .camera : .preview
       intent = intent.selectingPlace(place, surface: surface)
+      pendingPlaceUsage = place
       changeFailed = false
       refreshUnprotectedProjection()
     }
@@ -565,6 +581,7 @@ final class RecordFlow {
       do {
         try await before(.commit)
         _ = try await storage.save(capture: context, shown: shown, atMs: RecordClock.milliseconds())
+        band.recordUsage { await $0.save() }
         band.keptPlaceChanged = movedMeal
         let committedAt = ProcessInfo.processInfo.systemUptime
         logger.notice(
@@ -607,6 +624,8 @@ final class RecordFlow {
         draftContext = nil
         projection = nil
         intent = intent.forRetake()
+        pendingPlaceUsage = nil
+        band.recordUsage { await $0.retake() }
         resumed = false
         saveFailed = false
         changeFailed = false
@@ -654,6 +673,9 @@ final class RecordFlow {
         #endif
         return (try? await storage.requireCaptureSpace()) != nil
       },
+      permissionAnswered: { [band] answer in
+        band.recordUsage { await $0.permission(.camera(answer ? .allowed : .denied)) }
+      },
       shutterPressed: { [weak self] stamp in self?.shutter(stamp) },
       shotFailed: { [weak self] in self?.failedShutter() },
       protectionFailed: { [weak self] in
@@ -664,6 +686,7 @@ final class RecordFlow {
 
   /// Allocates IDs and starts the location window at the camera's shutter timestamp.
   private func shutter(_ stamp: ShutterStamp) {
+    band.recordUsage { await $0.shutter() }
     let context = captureContext(stamp, position: nil)
     draftContext = context
     shutterFinderFix = finderFix
@@ -715,6 +738,12 @@ final class RecordFlow {
       intent = (try? protected.previewIntent()) ?? passedIntent
       queuedSave = nil
       blocked = false
+    }
+    if let place = pendingPlaceUsage,
+      (try? protected.previewIntent().selectedPlace) == place
+    {
+      pendingPlaceUsage = nil
+      band.recordPlaceUsage(place)
     }
     guard showingCamera, draftContext?.itemID == context.itemID else {
       await park(protected)
@@ -841,6 +870,7 @@ final class RecordFlow {
 
   /// Persists one edit against the preview revision before updating the projection.
   private func updateSelection(
+    placeUsage: RecordPlace? = nil,
     _ edit: @escaping (RecordStorage, UUID, Int) async throws -> RecordDraft
   ) {
     guard !blocked, !replacementPaused, let draft else { return }
@@ -854,6 +884,7 @@ final class RecordFlow {
         let updated = try await edit(storage, context.itemID, draft.revision)
         self.draft = updated
         intent = try updated.previewIntent()
+        if let placeUsage { band.recordPlaceUsage(placeUsage) }
         changeFailed = false
       } catch {
         changeFailed = true

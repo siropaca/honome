@@ -67,7 +67,7 @@ final class CameraModel {
     fixed: CapturedPhoto? = nil,
     physicalWide: Bool = false, balanced: Bool = false,
     checkCapacity: @escaping @Sendable () async -> Bool = { await CameraCapacity.hasSpace() },
-    authorization: @escaping @MainActor () async -> Bool = CameraModel.requestAuthorization,
+    authorization: (@MainActor () async -> Bool)? = nil,
     makeSession: (
       (@escaping @MainActor @Sendable (CameraSession.Event) -> Void) -> any CameraSessionDriving
     )? = nil,
@@ -75,6 +75,7 @@ final class CameraModel {
       @escaping @MainActor (@escaping @MainActor @Sendable () -> Void) -> (@MainActor () -> Void) =
       CameraModel
       .backgroundExecution,
+    permissionAnswered: @escaping (Bool) -> Void = { _ in },
     shutterPressed: @escaping (ShutterStamp) -> Void = { _ in },
     shotFailed: @escaping () -> Void = {},
     protectionFailed: @escaping () -> Void = {},
@@ -82,7 +83,10 @@ final class CameraModel {
   ) {
     self.protector = protector
     self.fixed = fixed
-    self.authorization = authorization
+    self.authorization =
+      authorization ?? {
+        await Self.requestAuthorization(answered: permissionAnswered)
+      }
     self.makeSession =
       makeSession ?? { handler in
         CameraSession(physicalWide: physicalWide, balanced: balanced) { event in
@@ -450,11 +454,14 @@ final class CameraModel {
   }
 
   /// Requests access only when the OS has no camera authorization decision.
-  private static func requestAuthorization() async -> Bool {
-    if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
-      return await AVCaptureDevice.requestAccess(for: .video)
+  private static func requestAuthorization(answered: (Bool) -> Void) async -> Bool {
+    let status = AVCaptureDevice.authorizationStatus(for: .video)
+    if status == .notDetermined {
+      let allowed = await AVCaptureDevice.requestAccess(for: .video)
+      answered(allowed)
+      return allowed
     }
-    return AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+    return status == .authorized
   }
 
   /// Responds to AVFoundation events without clearing a protected original.

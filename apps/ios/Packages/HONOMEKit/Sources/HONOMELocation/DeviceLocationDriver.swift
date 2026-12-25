@@ -8,9 +8,12 @@
   {
     private let manager = CLLocationManager()
     private weak var tracker: LocationTracker?
+    private let onPermissionAnswer: (CLAuthorizationStatus, Bool) -> Void
+    private var asked = false
 
     /// Creates the lazily activated foreground manager.
-    public override init() {
+    public init(onPermissionAnswer: @escaping (CLAuthorizationStatus, Bool) -> Void = { _, _ in }) {
+      self.onPermissionAnswer = onPermissionAnswer
       super.init()
       manager.delegate = self
       manager.allowsBackgroundLocationUpdates = false
@@ -31,13 +34,20 @@
       case .notDetermined: state = .undetermined
       @unknown default: state = .denied
       }
-      tracker?.authorizationChanged(
-        state, reduced: manager.accuracyAuthorization == .reducedAccuracy)
+      let reduced = manager.accuracyAuthorization == .reducedAccuracy
+      if asked, state != .undetermined {
+        asked = false
+        onPermissionAnswer(manager.authorizationStatus, reduced)
+      }
+      tracker?.authorizationChanged(state, reduced: reduced)
     }
 
     /// Uses the foreground permission, without asking for temporary full accuracy.
     public func requestWhenInUse() {
-      if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+      if manager.authorizationStatus == .notDetermined {
+        asked = true
+        manager.requestWhenInUseAuthorization()
+      }
     }
 
     /// Switches one manager between stopped, reduced, 100-meter and 10-meter operation.
