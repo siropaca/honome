@@ -67,6 +67,12 @@ async function main() {
     },
   )
   const exited = once(server, 'exit')
+  const peer = all
+    ? undefined
+    : spawn('python3', ['apps/ios/Scripts/slow-photo-peer.py'], {
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+  const peerExited = peer ? once(peer, 'exit') : undefined
   let child: ChildProcess | undefined
   /** Retains the Swift process for signal-driven cleanup. */
   const register = (next: ChildProcess) => {
@@ -76,11 +82,15 @@ async function main() {
   const stop = () => {
     if (child?.exitCode === null && child.signalCode === null) child.kill()
     if (server.exitCode === null && server.signalCode === null) server.kill()
+    if (peer?.exitCode === null && peer.signalCode === null) peer.kill()
   }
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
   try {
-    const port = await ready(server)
+    const [port, peerPort] = await Promise.all([
+      ready(server),
+      peer && ready(peer),
+    ])
     if (!all) {
       await warmLanes(port, ['', '/loss', '/review', '/seed1', '/seed2'])
       await run(
@@ -90,6 +100,7 @@ async function main() {
           HONOME_SYNC_FIRST_SEED: '1',
           HONOME_SYNC_LAST_SEED: '2',
           HONOME_SYNC_LOSS_TEST: '1',
+          HONOME_TRANSFER_PORT: peerPort ?? '',
         },
         register,
       )
@@ -115,7 +126,7 @@ async function main() {
     }
   } finally {
     stop()
-    await exited
+    await Promise.all([exited, peerExited])
     process.removeListener('SIGTERM', stop)
     process.removeListener('SIGINT', stop)
   }

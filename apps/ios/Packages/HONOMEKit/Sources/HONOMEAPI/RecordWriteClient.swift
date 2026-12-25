@@ -12,7 +12,10 @@ public protocol RecordWriteAPI: RecordReadAPI {
     _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
   ) async throws -> PhotosPrepareResponse
   /// Uploads an unchanged original file to the same API origin.
-  func putRecordPhoto(_ input: PhotosPrepareRequest, file: URL, accessToken: String) async throws
+  func putRecordPhoto(
+    _ input: PhotosPrepareRequest, file: URL, accessToken: String,
+    onProgress: (@Sendable () -> Void)?
+  ) async throws
   /// Sends one operation or a primary operation and its paired place.
   func commitRecords(_ input: RecordsCommitRequest, accessToken: String) async throws
     -> RecordsCommitResponse
@@ -29,9 +32,13 @@ extension HTTPClient: RecordWriteAPI {
 
   /// Uses a file PUT and accepts both a newly created original and an existing one.
   public func putRecordPhoto(
-    _ input: PhotosPrepareRequest, file: URL, accessToken: String
+    _ input: PhotosPrepareRequest, file: URL, accessToken: String,
+    onProgress: (@Sendable () -> Void)? = nil
   ) async throws {
-    var request = try makeRequest(.photosContent, token: accessToken)
+    // The peer can still be draining buffered bytes after the last local progress report.
+    let idle = min(30, session.configuration.timeoutIntervalForRequest)
+    let buffered = Double(min(max(0, input.byteCount), 4_000_000)) / 16_000
+    var request = try makeRequest(.photosContent, token: accessToken, timeout: idle + buffered)
     request.setValue(input.owner, forHTTPHeaderField: APIHeader.owner)
     request.setValue(input.epoch, forHTTPHeaderField: APIHeader.epoch)
     request.setValue(input.photoId, forHTTPHeaderField: APIHeader.photoId)
@@ -40,7 +47,8 @@ extension HTTPClient: RecordWriteAPI {
     request.setValue(String(input.byteCount), forHTTPHeaderField: "Content-Length")
     let outgoing = request
     let (data, response) = try await boundedRequest(.photosContent) {
-      try await session.upload(for: outgoing, fromFile: file)
+      try await session.upload(
+        for: outgoing, fromFile: file, delegate: NoHTTPRedirects(uploadProgress: onProgress))
     }
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     guard

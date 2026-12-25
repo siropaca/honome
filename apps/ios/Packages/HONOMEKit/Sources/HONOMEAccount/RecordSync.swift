@@ -31,6 +31,13 @@ public actor RecordSync {
   var photoWaits: [String: PhotoWait] = [:]
   var retentionWaits: [String: PhotoWait] = [:]
   var retentionProbe: Task<Bool, any Error>?
+  var activeUploads: [UUID: ActiveUpload] = [:]
+  var protectedUpload: ProtectedUpload?
+  var protectedSaves: Set<String> = []
+  var priorityDeferredSaves: Set<String> = []
+  var urgentUploadWork = false
+  var uploadYieldTimer: Task<Void, Never>?
+  var uploadYieldInterval: Duration = .seconds(30)
   var retentionBudget: Int64 = 1 << 30
   var retentionReserve: Int64 = 512 << 20
 
@@ -76,6 +83,8 @@ public actor RecordSync {
     runner?.cancel()
     timer?.cancel()
     sessionObserver?.cancel()
+    uploadYieldTimer?.cancel()
+    protectedUpload?.task.cancel()
   }
 
   var nowMs: Int64 { Int64((clock.now().timeIntervalSince1970 * 1000).rounded()) }
@@ -100,7 +109,14 @@ public actor RecordSync {
   public func synchronize(preferredPhotos: Set<UUID> = []) async throws {
     guard !running else { return }
     running = true
-    defer { running = false }
+    let deferred = priorityDeferredSaves
+    defer {
+      running = false
+      if !deferred.isEmpty {
+        priorityDeferredSaves.subtract(deferred)
+        pendingWake = true
+      }
+    }
     if !clearedAbandonedPhotoWork {
       try await storage.clearAbandonedPhotoWork()
       clearedAbandonedPhotoWork = true
@@ -112,8 +128,12 @@ public actor RecordSync {
           preferredPhotos: preferredPhotos, retentionChecks: &remainingRetentionChecks)
         return
       } catch let failure as HTTPFailure where failure.syncReset != nil {
+        cancelProtectedUpload()
+        priorityDeferredSaves.removeAll()
         if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
       } catch RecordSyncError.reset(let epoch) {
+        cancelProtectedUpload()
+        priorityDeferredSaves.removeAll()
         try await storage.resetSync(epoch: epoch)
       } catch {
         _ = try? await storage.trimConfirmedOriginals(
@@ -132,7 +152,7 @@ public actor RecordSync {
     if let blocked = readWaitUntil, blocked > nowMs {
       let position = try await storage.syncPosition()
       if position.mode == .normal, let epoch = position.epoch {
-        _ = try await drain(epoch: epoch, onlyRemovals: false)
+        _ = try await drain(epoch: epoch, onlyRemovals: false, uploadPriority: true)
       }
       return
     }
@@ -172,7 +192,8 @@ public actor RecordSync {
       if let readFailure { throw readFailure }
       return
     }
-    let sent = try await drain(epoch: epoch, onlyRemovals: false)
+    let sent = try await drain(
+      epoch: epoch, onlyRemovals: false, uploadPriority: position.mode == .normal)
     if let readFailure { throw readFailure }
     if sent {
       let missingCheck = try await storage.beginSyncMissingPhotoCheck()
@@ -184,7 +205,9 @@ public actor RecordSync {
     }
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
-    try await download(preferredPhotos: preferredPhotos)
+    let yielding = !priorityDeferredSaves.isEmpty
+    let wanted = yielding ? preferredPhotos.union(preferred) : preferredPhotos
+    try await download(preferredPhotos: wanted, visibleOnly: yielding)
     try await verifyRetentionCandidates(epoch: epoch, limit: &retentionChecks)
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
@@ -358,7 +381,7 @@ public actor RecordSync {
     }
   }
 
-  private struct Prepared: Sendable {
+  struct Prepared: Sendable {
     let batch: RecordSyncBatch
     let request: RecordsCommitRequest
     let work: RecordSyncPhotoWork?
@@ -366,18 +389,44 @@ public actor RecordSync {
   }
 
   /// Reserves and uploads at most two originals before committing in the queue's sequence.
-  private func drain(epoch: String, onlyRemovals: Bool) async throws -> Bool {
+  private func drain(epoch: String, onlyRemovals: Bool, uploadPriority: Bool = false)
+    async throws -> Bool
+  {
     var attempted: Set<String> = []
     var sent = false
     while true {
       try Task.checkCancellation()
-      let batches = try await storage.syncOutbound(atMs: nowMs, excluding: attempted)
+      if sessionObserver != nil && !online { return sent }
+      if !onlyRemovals, let completed = protectedUpload?.result {
+        protectedUpload = nil
+        attempted.formUnion(completed.batch.operations.map(\.op))
+        let committed = try await finishUploads([completed])
+        sent = committed || sent
+      }
+      var excluded = attempted.union(priorityDeferredSaves)
+      if let active = protectedUpload {
+        excluded.formUnion(protectedSaves)
+        excluded.formUnion(active.draft.batch.operations.map(\.op))
+      }
+      let batches = try await storage.syncOutbound(atMs: nowMs, excluding: excluded)
       guard let first = batches.first, !onlyRemovals || first.operations[0].kind == .remove else {
         return sent
       }
+      if uploadPriority, let input = first.prepare, protectedSaves.contains(input.saveId),
+        protectedUpload == nil, sessionObserver != nil, foreground
+      {
+        attempted.formUnion(first.operations.map(\.op))
+        do {
+          let request = try await storage.beginSyncCommit(first, epoch: epoch, atMs: nowMs)
+          launchProtectedUpload(
+            .init(batch: first, request: request, work: nil, transferError: nil))
+        } catch RecordSyncError.sessionChanged {}
+        continue
+      }
       var going = [first]
-      if first.prepare != nil {
-        let afterFirst = attempted.union(first.operations.map(\.op))
+      if first.prepare != nil, protectedUpload == nil {
+        let unavailable = uploadPriority ? protectedSaves : []
+        let afterFirst = excluded.union(first.operations.map(\.op)).union(unavailable)
         if let second = try await storage.syncOutbound(atMs: nowMs, excluding: afterFirst).first,
           second.prepare != nil
         {
@@ -394,20 +443,28 @@ public actor RecordSync {
       }
       let ordered = await withTaskGroup(of: (Int, Prepared).self) { group in
         for (index, work) in prepared.enumerated() {
-          group.addTask { (index, await self.prepare(work)) }
+          group.addTask { (index, await self.prepare(work, mayYieldUpload: uploadPriority)) }
         }
         var finished: [(Int, Prepared)] = []
         for await result in group { finished.append(result) }
         return finished.sorted { $0.0 < $1.0 }.map(\.1)
       }
-      do {
-        let committed = try await commitPrepared(ordered)
-        sent = committed || sent
-      } catch {
-        await endUploadWork(ordered)
-        throw error
-      }
+      let committed = try await finishUploads(ordered)
+      sent = committed || sent
+      // A stream of new saves must not extend this priority pass indefinitely.
+      if first.prepare != nil, !priorityDeferredSaves.isEmpty { return sent }
+    }
+  }
+
+  /// Cleans all leases on every commit exit, including cancellation.
+  private func finishUploads(_ ordered: [Prepared]) async throws -> Bool {
+    do {
+      let committed = try await commitPrepared(ordered)
       await endUploadWork(ordered)
+      return committed
+    } catch {
+      await endUploadWork(ordered)
+      throw error
     }
   }
 
@@ -417,7 +474,10 @@ public actor RecordSync {
     for work in ordered {
       do {
         try Task.checkCancellation()
-        if let error = work.transferError { try propagateSyncStop(error) }
+        if let error = work.transferError {
+          if error is UploadInterruption { continue }
+          try propagateSyncStop(error)
+        }
         try await storage.checkSyncCommit(work.request)
         let response = try await authorized { [remote] token in
           try await remote.commitRecords(work.request, accessToken: token)
@@ -438,14 +498,14 @@ public actor RecordSync {
   }
 
   /// Releases every upload lease, including work whose commit was never reached.
-  private func endUploadWork(_ ordered: [Prepared]) async {
+  func endUploadWork(_ ordered: [Prepared]) async {
     for work in ordered.compactMap(\.work) {
       try? await storage.endSyncPhotoWork(work)
     }
   }
 
   /// Gives the commit a chance to reconcile an interrupted PUT or a competing save.
-  private func prepare(_ work: Prepared) async -> Prepared {
+  func prepare(_ work: Prepared, mayYieldUpload: Bool = false) async -> Prepared {
     guard let input = work.batch.prepare else { return work }
     var lease: RecordSyncPhotoWork?
     do {
@@ -460,13 +520,12 @@ public actor RecordSync {
         throw RecordSyncError.invalidReply
       }
       switch reply.state {
-      case .ready: break
+      case .ready:
+        protectedSaves.remove(input.saveId)
       case .upload:
         guard let url else { throw RecordStoreError.invalidOriginal }
         try await storage.checkSyncPhotoWork(registered)
-        try await authorized { [remote] token in
-          try await remote.putRecordPhoto(input, file: url, accessToken: token)
-        }
+        try await putOriginal(input, file: url, lease: registered, mayYield: mayYieldUpload)
       case .unknown:
         throw RecordSyncError.invalidReply
       }
@@ -477,7 +536,7 @@ public actor RecordSync {
   }
 
   /// Retrieves the most visible missing originals first, with a two-photo limit.
-  private func download(preferredPhotos: Set<UUID>) async throws {
+  private func download(preferredPhotos: Set<UUID>, visibleOnly: Bool) async throws {
     let position = try await storage.syncPosition()
     guard let epoch = position.epoch else { return }
     let waiting = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
@@ -488,15 +547,19 @@ public actor RecordSync {
         failures: wait.failures, window: wait.window, until: nowMs + wait.window,
         serverDirected: wait.serverDirected)
     }
-    let candidates = waiting.filter { (photoWaits[$0.id]?.until ?? 0) <= nowMs }
+    let visibleKeys = Set(preferredPhotos.map { $0.uuidString.lowercased() })
+    let candidates = waiting.filter {
+      (!visibleOnly || visibleKeys.contains($0.id)) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
+    }
     let reserve = Int64(512 * 1024 * 1024)
-    for index in stride(from: 0, to: candidates.count, by: 2) {
+    let slots = protectedUpload == nil ? 2 : 1
+    for index in stride(from: 0, to: candidates.count, by: slots) {
       try Task.checkCancellation()
-      if pendingWake {
+      if pendingWake, !visibleOnly {
         preferred.formUnion(preferredPhotos)
         return
       }
-      let chunk = candidates[index..<min(index + 2, candidates.count)]
+      let chunk = candidates[index..<min(index + slots, candidates.count)]
       let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
       guard let available = try await downloadCapacity(), available >= required else { return }
       try await withThrowingTaskGroup(of: Void.self) { group in

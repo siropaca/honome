@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import HONOMEAPI
@@ -101,8 +102,8 @@ struct HTTPClientTests {
 
   #if os(macOS) && DEBUG
     /// Proves idle and total deadlines differ using actual sockets and file transfers.
-    @Test(arguments: ["upload", "download"], ["stall", "slow"])
-    func photoTransferTimeout(_ direction: String, _ speed: String) async throws {
+    @Test(arguments: ["stall", "slow"])
+    func photoTransferTimeout(_ speed: String) async throws {
       guard ProcessInfo.processInfo.environment["HONOME_RECORD_LOCAL"] == "1" else { return }
       let port = try #require(ProcessInfo.processInfo.environment["HONOME_RECORD_PORT"])
       let root = try #require(URL(string: "http://127.0.0.1:\(port)/transfer/\(speed)"))
@@ -113,25 +114,12 @@ struct HTTPClientTests {
       let epoch = UUID().uuidString.lowercased()
       let photo = "00000000-0000-7000-8000-000000000001"
       let save = "00000000-0000-7000-8000-000000000002"
-      let bytes = Data(repeating: 5, count: 12 * 1024 * 1024)
-      let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-      try bytes.write(to: file)
-      defer { try? FileManager.default.removeItem(at: file) }
       let start = ContinuousClock.now
       do {
-        if direction == "upload" {
-          try await api.putRecordPhoto(
-            .init(
-              owner: owner, epoch: epoch, photoId: photo, saveId: save, itemId: save,
-              sha256: String(repeating: "a", count: 64), byteCount: bytes.count,
-              mediaType: .init(rawValue: "image/jpeg")),
-            file: file, accessToken: "fixture")
-        } else {
-          let reply = try await api.readRecordPhoto(
-            .init(owner: owner, epoch: epoch, photoId: photo), accessToken: "fixture")
-          #expect(reply.bytes == Data(repeating: 5, count: 12))
-          #expect(reply.saveID == save)
-        }
+        let reply = try await api.readRecordPhoto(
+          .init(owner: owner, epoch: epoch, photoId: photo), accessToken: "fixture")
+        #expect(reply.bytes == Data(repeating: 5, count: 12))
+        #expect(reply.saveID == save)
         #expect(speed == "slow")
         #expect(ContinuousClock.now - start > .seconds(2))
       } catch {
@@ -139,6 +127,42 @@ struct HTTPClientTests {
         #expect((error as? URLError)?.code == .timedOut)
         #expect(ContinuousClock.now - start < .seconds(6))
       }
+    }
+
+    /// Runs two slow PUTs together against real TCP receive windows.
+    @Test func slowUplinkCompletesTwoPhotoUploads() async throws {
+      guard ProcessInfo.processInfo.environment["HONOME_RECORD_LOCAL"] == "1" else { return }
+      let port = try #require(ProcessInfo.processInfo.environment["HONOME_TRANSFER_PORT"])
+      let root = try #require(URL(string: "http://127.0.0.1:\(port)/slow"))
+      let full = ProcessInfo.processInfo.environment["HONOME_TRANSFER_FULL"] == "1"
+      let config = URLSessionConfiguration.ephemeral
+      if !full { config.timeoutIntervalForRequest = 2 }
+      let api = try #require(HTTPClient(testLoopback: root, build: 478, configuration: config))
+      let start = ContinuousClock.now
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        for count in [250_000, 500_000] {
+          group.addTask {
+            let count = full ? count * 10 : count
+            let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try Data(repeating: 5, count: count).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let key = UUID().uuidString.lowercased()
+            let progressReports = Mutex(0)
+            try await api.putRecordPhoto(
+              .init(
+                owner: key, epoch: key, photoId: key, saveId: key, itemId: key,
+                sha256: String(repeating: "a", count: 64), byteCount: count, mediaType: .imageJpeg),
+              file: file, accessToken: "fixture",
+              onProgress: { progressReports.withLock { $0 += 1 } })
+            #expect(progressReports.withLock { $0 } > 0)
+            if full {
+              print("Slow PUT \(count) bytes finished after \(ContinuousClock.now - start)")
+            }
+          }
+        }
+        try await group.waitForAll()
+      }
+      #expect(ContinuousClock.now - start >= .seconds(full ? 150 : 14))
     }
   #endif
 

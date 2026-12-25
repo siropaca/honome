@@ -61,11 +61,11 @@ extension RecordSync {
     wake(.launch)
   }
 
-  /// Changes reachability before admitting new work and advances eligible retry deadlines on recovery.
+  /// Reports a network path change, including a switch between two available paths.
   public func setOnline(_ connected: Bool) {
-    let resumed = connected && !online
     online = connected
-    if resumed { wake(.connectivityRestored) }
+    interruptUploadsForPathChange()
+    if connected { wake(.connectivityRestored) }
     if !online {
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
@@ -80,6 +80,7 @@ extension RecordSync {
     foreground = active
     if resumed { wake(.foreground) }
     if !foreground {
+      cancelProtectedUpload()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
@@ -98,6 +99,10 @@ extension RecordSync {
     }
     preferred.formUnion(preferredPhotos)
     pendingWake = true
+    if reason == .committed || reason == .sheetOpened {
+      urgentUploadWork = true
+      scheduleUploadYield()
+    }
     retentionProbe?.cancel()
     launchPendingPass()
   }
@@ -112,6 +117,7 @@ extension RecordSync {
   /// Cancels in-flight network work after removal has invalidated any of its photo leases.
   public func cancelTransfers(_ workIDs: [UUID]) {
     guard !workIDs.isEmpty else { return }
+    interruptRemovedUploads(workIDs)
     runner?.cancel()
     wake(.committed)
   }
@@ -119,6 +125,9 @@ extension RecordSync {
   /// Stops all session-scoped work and drops any UI-driven photo priorities.
   public func stop() {
     stopped = true
+    cancelProtectedUpload()
+    uploadYieldTimer?.cancel()
+    uploadYieldTimer = nil
     if let usage { Task { await usage.stop() } }
     runner?.cancel()
     timer?.cancel()
@@ -146,6 +155,7 @@ extension RecordSync {
   /// Grants execution time and installs a new wakeup after a complete or interrupted pass.
   private func runScheduledPass(_ id: UUID) async {
     pendingWake = false
+    urgentUploadWork = false
     let photos = preferred
     preferred = []
     let release = releaseWait
@@ -189,7 +199,9 @@ extension RecordSync {
       return
     }
     let outgoing = try? await storage.nextSyncRetry(after: nowMs)
-    if wakeAt == nil, (outgoing ?? .max) > nowMs, runner == nil, !pendingWake, foreground, online {
+    if protectedUpload == nil, wakeAt == nil, (outgoing ?? .max) > nowMs,
+      runner == nil, !pendingWake, foreground, online
+    {
       await usage?.scheduleIdleUpload()
     }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
@@ -203,6 +215,7 @@ extension RecordSync {
   private func expirePass(_ id: UUID) {
     guard id == runID else { return }
     foreground = false
+    cancelProtectedUpload()
     runner?.cancel()
   }
 

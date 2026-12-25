@@ -100,8 +100,10 @@
     }
 
     /// Simulates both a rejected PUT and a response lost after the original was stored.
-    func putRecordPhoto(_ input: PhotosPrepareRequest, file: URL, accessToken: String) async throws
-    {
+    func putRecordPhoto(
+      _ input: PhotosPrepareRequest, file: URL, accessToken: String,
+      onProgress: (@Sendable () -> Void)?
+    ) async throws {
       if case .put(let status) = fault {
         fault = nil
         throw HTTPFailure(status: status, retryAfter: status == 429 ? "1" : nil)
@@ -110,7 +112,8 @@
         fault = nil
         _ = try await gate.request()
       }
-      try await client.putRecordPhoto(input, file: file, accessToken: accessToken)
+      try await client.putRecordPhoto(
+        input, file: file, accessToken: accessToken, onProgress: onProgress)
       if case .lostPut = fault {
         fault = nil
         throw URLError(.networkConnectionLost)

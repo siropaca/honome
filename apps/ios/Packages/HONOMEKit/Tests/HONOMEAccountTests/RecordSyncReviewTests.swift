@@ -18,9 +18,16 @@
     var count = 0
     var log: [String] = []
     var photoReads: [String] = []
+    var photoWrites: [String] = []
     var changeReads: [RecordsChangesRequest] = []
     var oneChangePerPage = false
     var omitsLiveProof = false
+    var beforePut: (@Sendable (String) async throws -> Void)?
+
+    /// Enables a transport experiment for an exact photo without relying on parallel order.
+    func setBeforePut(_ handler: @escaping @Sendable (String) async throws -> Void) {
+      beforePut = handler
+    }
     /// Stores the real HTTP client behind the test transport.
     init(_ client: HTTPClient) { self.client = client }
     /// Resets the request log and controls the next failures.
@@ -29,6 +36,7 @@
       count = 0
       log = []
       photoReads = []
+      photoWrites = []
       changeReads = []
     }
     /// Requests small pages while using the real change endpoint.
@@ -96,9 +104,15 @@
       return .init(owner: reply.owner, epoch: reply.epoch, high: reply.high, state: reply.state)
     }
     /// Uploads the actual file through the request hook.
-    func putRecordPhoto(_ i: PhotosPrepareRequest, file: URL, accessToken: String) async throws {
+    func putRecordPhoto(
+      _ i: PhotosPrepareRequest, file: URL, accessToken: String,
+      onProgress: (@Sendable () -> Void)?
+    ) async throws {
+      photoWrites.append(i.photoId)
+      try await beforePut?(i.photoId)
       try await run("put") { [client] in
-        try await client.putRecordPhoto(i, file: file, accessToken: accessToken)
+        try await client.putRecordPhoto(
+          i, file: file, accessToken: accessToken, onProgress: onProgress)
       }
     }
     /// Records the operation kinds making up the real commit.
@@ -732,6 +746,173 @@
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
     }
+    /// Dropping or replacing the path interrupts an in-flight PUT without a retry penalty.
+    @Test(arguments: [false, true])
+    func networkPathChangeRestartsPut(staysOnline: Bool) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("upload-path")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let shot = try await shoot(device.storage, at: at, tone: 18)
+      let entered = AsyncStream.makeStream(of: Void.self)
+      let first = Mutex(true)
+      let interrupted = Mutex(false)
+      await device.hooks.setBeforePut { _ in
+        if first.withLock({ first in
+          defer { first = false }
+          return first
+        }) {
+          entered.continuation.yield(())
+          do { try await Task.sleep(for: .seconds(5)) } catch {
+            interrupted.withLock { $0 = true }
+            throw error
+          }
+        }
+      }
+      await device.sync.start(online: true)
+      var starts = entered.stream.makeAsyncIterator()
+      _ = await starts.next()
+      await device.sync.setOnline(staysOnline)
+      for _ in 0..<100 where !interrupted.withLock({ $0 }) {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(interrupted.withLock { $0 })
+      let failed = try await device.storage.read { db, owner in
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT count(*) FROM outbox WHERE account_id = ?
+            AND (transient_failures > 0 OR rejection_failures > 0 OR last_code IS NOT NULL)
+            """, arguments: [owner])
+      }
+      #expect(failed == 0)
+      if !staysOnline {
+        #expect(await device.hooks.photoWrites.count == 1)
+        await device.sync.setOnline(true)
+      }
+      for _ in 0..<150 {
+        if try await device.storage.syncStatus().unsentCount == 0 { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      await device.sync.stop()
+      #expect(
+        await device.hooks.photoWrites
+          == Array(repeating: shot.photo.uuidString.lowercased(), count: 2))
+      #expect(try await device.storage.syncStatus().unsentCount == 0)
+    }
+
+    /// A stalled PUT yields to the visible photo and newer save, then gets an uninterrupted retry.
+    @Test func stalledUploadYieldsAndRetryKeepsItsSlot() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("upload-priority")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let visible = try await shoot(device.storage, at: at, tone: 13)
+      let discarded = try await shoot(device.storage, at: at + 1, tone: 12)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      _ = try await device.storage.trimConfirmedOriginals(budget: 0, reserve: 0)
+      let previous = try await shoot(device.storage, at: at + 20_000_000, tone: 14)
+      let port = try #require(ProcessInfo.processInfo.environment["HONOME_TRANSFER_PORT"])
+      let base = try #require(URL(string: "http://127.0.0.1:\(port)/stall"))
+      let peer = try #require(HTTPClient(testLoopback: base, build: 478))
+      let buffer = root.appending(path: "stall")
+      try Data(repeating: 5, count: 1_000_000).write(to: buffer)
+      let id = previous.photo.uuidString.lowercased()
+      let firstAttempt = Mutex(true)
+      let retryRelease = AsyncStream.makeStream(of: Void.self)
+      let firstReply = AsyncStream.makeStream(of: Void.self)
+      defer {
+        retryRelease.continuation.finish()
+        firstReply.continuation.finish()
+      }
+      let hooks = device.hooks
+      await hooks.setBeforePut { photo in
+        if photo == id {
+          if firstAttempt.withLock({ first in
+            defer { first = false }
+            return first
+          }) {
+            firstReply.continuation.yield(())
+            try await peer.putRecordPhoto(
+              .init(
+                owner: id, epoch: id, photoId: id, saveId: id, itemId: id,
+                sha256: String(repeating: "a", count: 64), byteCount: 1_000_000,
+                mediaType: .imageJpeg),
+              file: buffer, accessToken: "fixture")
+          } else {
+            for await _ in retryRelease.stream { break }
+            try Task.checkCancellation()
+          }
+        }
+      }
+      await device.sync.useTestUploadYieldDelay()
+      await device.sync.start(online: true)
+      var begun = firstReply.stream.makeAsyncIterator()
+      _ = await begun.next()
+      let newer = try await shoot(device.storage, at: at + 40_000_000, tone: 15)
+      _ = try await device.storage.removeItem(
+        discarded.item, request: .init(nowMs: at + 41_000_000, offsetMinutes: 0, online: true))
+      await device.sync.wake(.committed)
+      await device.sync.setVisiblePhotos([visible.photo])
+      let visibleKey = visible.photo.uuidString.lowercased()
+      let newerKey = newer.photo.uuidString.lowercased()
+      for _ in 0..<150 {
+        if await hooks.photoReads.contains(visibleKey), await hooks.photoWrites.contains(newerKey) {
+          break
+        }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(await hooks.log.contains("commit:remove"))
+      #expect(await hooks.photoReads.contains(visibleKey))
+      #expect(await hooks.photoWrites.contains(newerKey))
+      #expect(try await device.storage.syncStatus().unsentCount >= 1)
+      let failed = try await device.storage.read { db, owner in
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT count(*) FROM outbox WHERE account_id = ?
+            AND (transient_failures > 0 OR rejection_failures > 0 OR last_code IS NOT NULL)
+            """, arguments: [owner])
+      }
+      #expect(failed == 0)
+      for _ in 0..<150 {
+        if await hooks.photoWrites.filter({ $0 == id }).count == 2 { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      var latest = [previous, newer]
+      for index in 0..<3 {
+        latest.append(
+          try await shoot(device.storage, at: at + 45_000_000 + Int64(index), tone: 16 + index))
+        await device.sync.wake(.committed)
+        try await Task.sleep(for: .milliseconds(250))
+      }
+      let latestKey = try #require(latest.last?.photo.uuidString.lowercased())
+      for _ in 0..<150 {
+        if await hooks.photoWrites.contains(latestKey) { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(await hooks.photoWrites.contains(latestKey))
+      #expect(await hooks.photoWrites.filter { $0 == id }.count == 2)
+      retryRelease.continuation.yield(())
+      for _ in 0..<150 {
+        if try await device.storage.syncStatus().unsentCount == 0 { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      await device.sync.stop()
+      #expect(try await device.storage.syncStatus().unsentCount == 0)
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.synchronize()
+      for shot in latest {
+        let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
+        #expect(try Data(contentsOf: file) == shot.bytes)
+      }
+    }
+
     /// Cuts off an accepted commit while a second photo from the same batch holds its lease.
     @Test func cancelledCommitClosesEveryUploadLease() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
@@ -1136,6 +1317,9 @@
     }
   }
   extension RecordSync {
+    /// Scales the priority yield deadline for the loopback test.
+    fileprivate func useTestUploadYieldDelay() { uploadYieldInterval = .milliseconds(150) }
+
     /// Exercises pressure with small fixture originals.
     fileprivate func useTestRetentionBudget(_ budget: Int64) {
       retentionBudget = budget
