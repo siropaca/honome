@@ -14,9 +14,13 @@ const provision = await readFile(
   new URL('../../../infra/db/roles.sql', import.meta.url),
   'utf8',
 )
+const grants = await readFile(
+  new URL('../../../infra/db/grants.sql', import.meta.url),
+  'utf8',
+)
 await engine.db.query(provision)
 await migrate(engine.db)
-await engine.db.query(provision)
+await engine.db.query(grants)
 await registerDocuments(engine.db)
 
 test('record reads on PGlite', (t) => readCases(t, engine.db))

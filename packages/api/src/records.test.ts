@@ -295,6 +295,33 @@ test('paired commit checks operation identity, relationship and receipt order', 
     code: 'content_mismatch',
     op: first.op,
   })
+  const wrongMeal = {
+    ...second,
+    body: JSON.stringify({
+      ...body,
+      decision: { ...body.decision, mealId: second.op },
+    }),
+  }
+  assert.deepEqual(parse([first, wrongMeal]), {
+    ok: false,
+    code: 'content_mismatch',
+    op: first.op,
+  })
+  const otherPlace = '00000000-0000-7000-8000-ffffffffffff'
+  const wrongPair = {
+    ...second,
+    op: otherPlace,
+    body: JSON.stringify({
+      ...body,
+      op: otherPlace,
+      decision: { ...body.decision, decisionId: otherPlace },
+    }),
+  }
+  assert.deepEqual(parse([first, wrongPair]), {
+    ok: false,
+    code: 'content_mismatch',
+    op: first.op,
+  })
   const save = JSON.parse(first.body)
   save.membership.dayKey = '0000-01-01'
   assert.deepEqual(parse([{ ...first, body: JSON.stringify(save) }]), {

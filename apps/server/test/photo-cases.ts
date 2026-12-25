@@ -125,7 +125,19 @@ export async function photoCases(t: TestContext, db: Db) {
         [owner, request.photoId, new Date(clock.now() - 1)],
       )
       await expectProblem(await put(bytes), 'busy')
+      store.objects.delete(`photos/${owner}/${request.photoId}`)
       const replacement = id()
+      for (const different of [
+        { itemId: id() },
+        { sha256: '0'.repeat(64) },
+        { byteCount: request.byteCount + 1 },
+        { mediaType: 'image/jpeg' },
+      ]) {
+        await expectProblem(
+          await prepare({ saveId: replacement, ...different }),
+          'content_mismatch',
+        )
+      }
       const fresh = await prepare({ saveId: replacement })
       assert.equal(fresh.status, 200)
       await expectProblem(await put(bytes), 'request_mismatch')

@@ -63,6 +63,7 @@ test('an enabled job with missing credentials fails at prerequisites', () => {
 async function simulateDeployment(options: {
   main: string
   failWorker?: string
+  newerAfter?: string
 }) {
   const folder = await mkdtemp('node_modules/.deploy-test-')
   try {
@@ -79,7 +80,10 @@ const args = process.argv.slice(2)
 const tool = ${JSON.stringify(tool)}
 const step = tool === 'pnpm' ? require('node:path').basename(args[4], '.json') : args[0]
 fs.appendFileSync(${JSON.stringify(trace)}, tool + ' ' + step + '\\n')
-if (tool === 'git') console.log(${JSON.stringify(`${options.main}\trefs/heads/main`)})
+if (tool === 'git') {
+  const progressed = fs.readFileSync(${JSON.stringify(trace)}, 'utf8').includes(${JSON.stringify(options.newerAfter ?? 'unused fixture')})
+  console.log((progressed ? 'b'.repeat(40) : ${JSON.stringify(options.main)}) + '\trefs/heads/main')
+}
 if (tool === 'pnpm' && step === ${JSON.stringify(options.failWorker ?? '')}) {
   console.error('fixture-connection-and-secret')
   process.exitCode = 1
@@ -129,10 +133,28 @@ test('a photo deployment failure stops before the API and reveals only the stage
   assert.deepEqual(result.steps, [
     'git ls-remote',
     'node scripts/migrate.ts',
+    'node scripts/grant-database.ts',
     'node scripts/register-documents.ts',
     'git ls-remote',
     'pnpm photos',
   ])
   assert.match(result.stderr, /写真用 Worker の配備/)
   assert.doesNotMatch(result.stderr, /fixture-connection-and-secret/)
+})
+
+test('main advancing after the photo Worker skips the remaining Workers', async () => {
+  const result = await simulateDeployment({
+    main: 'a'.repeat(40),
+    newerAfter: 'pnpm photos',
+  })
+  assert.equal(result.status, 0)
+  assert.deepEqual(result.steps, [
+    'git ls-remote',
+    'node scripts/migrate.ts',
+    'node scripts/grant-database.ts',
+    'node scripts/register-documents.ts',
+    'git ls-remote',
+    'pnpm photos',
+    'git ls-remote',
+  ])
 })

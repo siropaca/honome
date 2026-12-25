@@ -246,6 +246,21 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
           ['alreadySaved', 'alreadySaved'],
         )
 
+        for (const different of [
+          { sha256: '0'.repeat(64) },
+          { byteCount: later.photo.byteCount + 1 },
+          { mediaType: 'image/jpeg' },
+        ]) {
+          const mismatch = await expectProblem(
+            await commit(
+              command({ ...later, photo: { ...later.photo, ...different } }),
+              wire,
+            ),
+            'content_mismatch',
+          )
+          assert.equal('op' in mismatch && mismatch.op, later.op)
+        }
+
         const next = capture(owner)
         const viewed = {
           ...next,
@@ -689,6 +704,13 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
           photoId: saved.photo.photoId,
         }),
         'record_not_found',
+      )
+      assert.deepEqual(
+        await db.query('select 1 from shops where account_id=$1 and name=$2', [
+          owner,
+          '架空の店',
+        ]),
+        [],
       )
       const retry = await result(await commit(command(saved), manual))
       assert.equal(retry.results[0].result, 'removed')

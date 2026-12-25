@@ -70,6 +70,8 @@ async function deploy() {
       )
       stage = 'DB のマイグレーション'
       run('node', ['scripts/migrate.ts'])
+      stage = 'DB の表への権限付与'
+      run('node', ['scripts/grant-database.ts'])
       stage = '同意文書の登録'
       run('node', ['scripts/register-documents.ts'])
     }

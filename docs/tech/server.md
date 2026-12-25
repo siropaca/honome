@@ -73,7 +73,7 @@ create index on diagnostic_reports (received_at);
 
 次の鍵がまだ使われていないリフレッシュトークンは消さない。答えが届かなかったときの送り直しに要るため。鍵が端末に届かなかったセッション (ログインの途中で閉じたなど) は、使われないまま 365 日で切れる。
 
-**ロールと権限** ([`roles.sql`](../../infra/db/roles.sql)): 役ごとに分け、鍵を盗まれたり、操作を誤ったりしたときに、触れられる範囲を狭くする。`pg_dump` はロールを持たないので、このファイルを段 2 を含む権限の正にする。移行や復元で表をそろえたあとに流す。移行 SQL は表を作り、ロールの有無で権限を変えない。どれもログインできないグループで、つなぐためのロールとパスワードは環境ごとに別に作る。
+**ロールと権限** ([`roles.sql`](../../infra/db/roles.sql)): 役ごとに分け、鍵を盗まれたり、操作を誤ったりしたときに、触れられる範囲を狭くする。`pg_dump` はロールを持たないので、管理者が `roles.sql` でロールと所属を設定する。表への権限は [`grants.sql`](../../infra/db/grants.sql) を正とし、表の持ち主の `migrator` で移行直後に毎回流す。どれもログインできないグループで、つなぐためのロールとパスワードは環境ごとに別に作る。
 
 | ロール            | できること                                                                                                                                                                                                        |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -513,9 +513,9 @@ Google Cloud の開発プロジェクトと開発用 Google ログインのク�
 
 1. 書き込みを止める。Worker を「止めている」の設定で出し直し、503 `unavailable` を返す。ログイン済みの人のアプリはタブのまま動く
 2. 障害のあとのデータを取っておく。いまのデータベースが読めれば、そのブランチを消さずに置く。アカウント、同意、外した品の記録は、再開の前にここから移す。食事の記録の足りない分は、iPhone から送り直されるのを待つ (上の「バックアップと戻し方」)
-3. 別の場所に戻す。PlanetScale なら新しいブランチに、毎日の写しなら新しいデータベースに戻し、`roles.sql` を当て、パスワードを作り直す
+3. 別の場所に戻す。PlanetScale なら新しいブランチに、毎日の写しなら新しいデータベースに戻し、管理者で `roles.sql` を当てる。復元した表の持ち主を `migrator` にそろえ、そのロールで `grants.sql` を当て、ログイン用のパスワードを作り直す
 4. 戻す前に生きていたセッションを、すべて取り消す (理由は `restore`)。戻したデータベースは、戻した時点よりあとのログアウトや鍵の更新を知らず、使い終えた鍵がまた通ってしまうため。みなにもう一度ログインしてもらう
-5. 確かめる (`verify-restore.ts`)。移し替えが最後まであり、ログインの手段のないアカウントが 0 件で、セッションがすべて取り消され、ロールと権限が `roles.sql` のとおり。結果は数だけを出す
+5. 確かめる (`verify-restore.ts`)。移し替えが最後まであり、ログインの手段のないアカウントが 0 件で、セッションがすべて取り消され、ロールと権限が `roles.sql` と `grants.sql` のとおり。結果は数だけを出す
 6. 切り替える。Hyperdrive の宛先と、毎日の写しの接続先を替え、書き込みを開き、作り手の iPhone でログインから書き込みまで通す。見張りと Cron が新しいほうを向いたことを見る
 7. 通らなければ、宛先を前に戻す。前のデータベースは、1 週間たつまで消さない
 
@@ -596,10 +596,10 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 担当 4 の準備。公式資料の確認日は 2026-12-25。エンジニアは、先に鍵なしで配備の設定を確かめる。作り手が契約と鍵の設定を終えたら、開発用の架空データで接続を確かめる。
 
 1. Cloudflare で「HONOME 開発」を開く。Workers & Pages から Workers Paid に切り替え、`workers.dev` の開発用サブドメインを設定する。R2 Object Storage で `honome-dev-photos` を作り、Standard と APAC の場所の希望を選ぶ。公開アクセスを無効にしておく。場所の希望は東京への固定を保証しない。Worker は初回配備で `honome-api` と内部用の `honome-photos-dev` ができる。 [Workers の料金](https://developers.cloudflare.com/workers/platform/pricing/)、[バケットの作り方](https://developers.cloudflare.com/r2/buckets/create-buckets/)、[R2 の場所](https://developers.cloudflare.com/r2/reference/data-location/)
-2. PlanetScale で開発用の組織を作り、New database で `honome-dev` を作る。Postgres 17、AWS Tokyo (`ap-northeast`)、PS-5 の Single node を選ぶ。料金の見積もりを契約画面で確認する。Connect の管理者接続を使い、開発 DB にだけプロジェクトの[ロールの SQL](../../infra/db/roles.sql)を流す。マイグレーション用のログインには `migrator`、API 専用のログインには `app_development` を付与する。どちらも PostgreSQL の直接ポート 5432 を選ぶ。マイグレーション用は `SET ROLE migrator` 相当の接続設定 (`options=-c role=migrator` の URL エンコード) で、作った表の持ち主をロールにそろえる。初回の移行後は、ブートストラップを行う管理者にも一時的に `migrator` の継承を許可し、表を所有するロールの権限でアプリに権限を渡す。初回の移行と権限の設定は[サーバーの手順](../../apps/server/README.md#開発環境の配備)を使う。Node 用接続文字列は `sslmode=verify-full` を指定し、`sslrootcert=system` は外して Node の信頼ストアを使う。 [リージョン](https://planetscale.com/docs/plans/regions)、[Postgres の料金](https://planetscale.com/docs/postgres/pricing)、[ロール](https://planetscale.com/docs/postgres/connecting/roles)
+2. PlanetScale で開発用の組織を作り、New database で `honome-dev` を作る。Postgres 17、AWS Tokyo (`ap-northeast`)、PS-5 の Single node を選ぶ。料金の見積もりを契約画面で確認する。Connect の管理者接続を使い、開発 DB にだけプロジェクトの[ロールの SQL](../../infra/db/roles.sql)を流す。マイグレーション用のログインには `migrator`、API 専用のログインには `app_development` を付与する。どちらも PostgreSQL の直接ポート 5432 を選ぶ。マイグレーション用は `SET ROLE migrator` 相当の接続設定 (`options=-c role=migrator` の URL エンコード) で、作った表の持ち主をロールにそろえる。移行の直後に同じ `migrator` 接続で `grants.sql` を当てる。初回の移行と権限の設定は[サーバーの手順](../../apps/server/README.md#開発環境の配備)を使う。Node 用接続文字列は `sslmode=verify-full` を指定し、`sslrootcert=system` は外して Node の信頼ストアを使う。 [リージョン](https://planetscale.com/docs/plans/regions)、[Postgres の料金](https://planetscale.com/docs/postgres/pricing)、[ロール](https://planetscale.com/docs/postgres/connecting/roles)
 3. Cloudflare の Hyperdrive で `honome-dev-db` を作る。API 専用の接続を登録し、クエリキャッシュを無効にする。Hyperdrive の ID を控える。API の日次処理は UTC 19 時。写真の消去は開発では手動で、担当 9 の本番用の cron は `17 * * * *` を使う。 [Hyperdrive の設定](https://developers.cloudflare.com/hyperdrive/get-started/)、[クエリキャッシュ](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)、[cron の時刻](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 4. Google Cloud の Billing で支払い用のアカウントを用意し、既存の開発プロジェクトに結び付ける。Budgets & alerts で対象をそのプロジェクトに絞り、毎月 1,000 円の通知を作る。通知の予算は課金を止めない。既存の開発用 OAuth クライアント ID を控える。 [請求の紐付け](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
-5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB、写真用 Worker、API の順に配備する。移行前と各 Worker の配備直前に main の先頭を確認し、進んでいれば残りを見送る。配備を有効にした状態で設定が欠けていれば、配備設定の確認で止まる。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB の移行、表の権限付与、同意文書登録、写真用 Worker、API の順に配備する。移行前と各 Worker の配備直前に main の先頭を確認し、進んでいれば残りを見送る。配備を有効にした状態で設定が欠けていれば、配備設定の確認で止まる。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | 設定するもの                                  | 置き場と名前                                                                                                                                        | 使う権限                                                                                                                 |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

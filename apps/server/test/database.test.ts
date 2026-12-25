@@ -178,8 +178,13 @@ test('database roles allow app flows and deny rewriting the consent trail', asyn
     new URL('../../../infra/db/roles.sql', import.meta.url),
     'utf8',
   )
+  const grants = await readFile(
+    new URL('../../../infra/db/grants.sql', import.meta.url),
+    'utf8',
+  )
   await db.query(roles)
-  await db.query(roles)
+  await db.query(grants)
+  await db.query(grants)
 
   /** Runs commands as a role for the duration of each transaction. */
   function asRole(
