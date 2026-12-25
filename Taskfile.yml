@@ -140,14 +140,14 @@ tasks:
   film:ios: ["sh apps/ios/Scripts/film/run.sh {{.CLI_ARGS}}"]
 
   regions:ios:
-    desc: 町丁・字等の境界辞書を原本から作る (手元の原本を使う場合は --archives <フォルダ>)
+    desc: 町丁・字等の境界と ABR から辞書を作る
     cmds:
       - python3 apps/ios/Scripts/regions/regions.py {{.CLI_ARGS}}
 
   test:ios:regions:tools:
     desc: 境界の取り込み、辞書の書き出しと同梱の検査を流す
     cmds:
-      - python3 apps/ios/Scripts/regions/test_regions.py
+      - python3 -m unittest discover -s apps/ios/Scripts/regions -p 'test_*.py'
 
   test:ios:regions:national:
     desc: 全国の境界辞書が手元にある場合に照会結果、速さ、メモリ、容量を確かめる

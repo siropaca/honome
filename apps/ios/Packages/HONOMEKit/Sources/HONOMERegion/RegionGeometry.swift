@@ -82,6 +82,7 @@ struct RegionArea {
   let label: String
   let base: String
   let group: String
+  let originalCity: String
 
   /// Identifies equal precise names carried by separate polygons with the same source code.
   func sameTown(as other: Self) -> Bool {
@@ -94,7 +95,7 @@ struct RegionArea {
       && base == other.base
   }
 
-  /// Uses both the municipality's identifier and its source spelling.
+  /// Uses both the municipality's current identifier and name.
   func sameMunicipality(as other: Self) -> Bool {
     municipality == other.municipality && cityName == other.cityName
   }
@@ -190,11 +191,12 @@ struct RegionEvaluation {
       (level, code, original, label) = (.groupedTown, center.group, center.original, center.base)
     } else {
       (level, code, original, label) = (
-        .municipality, center.municipality, center.cityName, center.cityName
+        .municipality, center.municipality, center.originalCity, center.cityName
       )
     }
     return RegionMatch(
       datasetYear: year, areaCode: code, level: level, originalName: original, label: label,
-      dictionaryVersion: version)
+      dictionaryVersion: version, municipalityCode: center.municipality,
+      groupedLabel: level == .municipality ? "" : center.base)
   }
 }

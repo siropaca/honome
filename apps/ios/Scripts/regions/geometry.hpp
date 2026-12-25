@@ -97,7 +97,7 @@ struct Ring {
 };
 
 struct Area {
-    std::array<std::string, 9> names;
+    std::array<std::string, 10> names;
     std::vector<Ring> rings;
     bool blocked = false;
     bool keepOriginal = false;

@@ -69,9 +69,10 @@ struct RegionBlock {
   private let polygonCount: Int
   private let cellCount: Int
   private let wordCount: Int
+  private let version: Int
 
   /// Reads the block's section sizes without expanding its geometry or string table.
-  init(_ bytes: UnsafeRawBufferPointer) throws {
+  init(_ bytes: UnsafeRawBufferPointer, version: Int) throws {
     var reader = RegionBytes(bytes)
     let polygonCount = try reader.fixed()
     let cellCount = try reader.fixed()
@@ -81,6 +82,7 @@ struct RegionBlock {
     self.polygonCount = polygonCount
     self.cellCount = cellCount
     self.wordCount = wordCount
+    self.version = version
     wordOffsets = try reader.bytes(count: (wordCount + 1) * 4)
     words = try reader.bytes(count: Self.word(wordOffsets, at: wordCount))
     polygonOffsets = try reader.bytes(count: (polygonCount + 1) * 4)
@@ -155,9 +157,11 @@ struct RegionBlock {
     let flags = try reader.byte()
     guard flags <= 1 else { throw RegionFormatError.invalid }
     let names = try (0..<9).map { _ in try string(id: reader.varint()) }
+    let censusCity = version >= 3 ? try string(id: reader.varint()) : ""
     let area = RegionArea(
       municipality: names[0], cityName: names[1], code: names[2], original: names[3],
-      label: names[4], base: names[5], group: names[6])
+      label: names[4], base: names[5], group: names[6],
+      originalCity: censusCity.isEmpty ? names[1] : censusCity)
     let invalid = flags != 0 || names[8] != "8101" || area.cityName.isEmpty
     let ringCount = try reader.varint()
     guard ringCount > 0, ringCount <= reader.remaining / 3 else { throw RegionFormatError.invalid }

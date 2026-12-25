@@ -11,7 +11,7 @@ struct NationalRegionTests {
   @Test(.enabled(if: folder != nil))
   func nationalDictionary() throws {
     let directory = URL(fileURLWithPath: try #require(Self.folder), isDirectory: true)
-    let shipping = directory.appending(path: "simplified.hnr")
+    let shipping = directory.appending(path: "simplified.hnr").resolvingSymlinksInPath()
     let reference = directory.appending(path: "original.hnr")
     let samples = directory.appending(path: "samples.tsv")
     let size = try #require(shipping.resourceValues(forKeys: [.fileSizeKey]).fileSize)
@@ -58,13 +58,34 @@ struct NationalRegionTests {
       if let result, let baseline, !compatible(result, baseline) { wrongNames += 1 }
     }
 
+    let kyoto = try #require(
+      candidate.region(latitude: 35.0214, longitude: 135.7556, horizontalAccuracy: 10))
+    #expect(kyoto.label == "藪之内町")
+    #expect(kyoto.originalName == "滋野藪之内町")
+    #expect(kyoto.dictionaryVersion == "3")
+    let hamamatsu = try #require(
+      candidate.region(
+        latitude: 34.711085, longitude: 137.726132, horizontalAccuracy: 10, reduced: true))
+    #expect(hamamatsu.areaCode == "22138")
+    #expect(hamamatsu.label == "浜松市中央区")
+    #expect(hamamatsu.originalName == "浜松市中区")
+
     #expect(
-      candidate.region(latitude: 35.0214, longitude: 135.7556, horizontalAccuracy: 10)?.label
-        == "京都市上京区")
+      candidate.region(
+        latitude: 34.791664, longitude: 137.783231, horizontalAccuracy: 10, reduced: true)?
+        .label == "浜松市浜名区")
     #expect(
-      candidate.region(latitude: 34.70617413, longitude: 137.72529358, horizontalAccuracy: 10)?
-        .areaCode
-        == "22130")
+      candidate.region(
+        latitude: 34.872645, longitude: 137.81625, horizontalAccuracy: 10, reduced: true)?
+        .label == "浜松市天竜区")
+
+    // The historical Census shapes contain current ABR points from several official towns.
+    #expect(
+      candidate.region(latitude: 34.225861, longitude: 135.167544, horizontalAccuracy: 10)?.label
+        == "和歌山市")
+    #expect(
+      candidate.region(latitude: 34.066004, longitude: 134.559267, horizontalAccuracy: 10)?.label
+        == "徳島市")
 
     #expect(names > 0)
     #expect(wrongNames == 0)
@@ -85,13 +106,11 @@ struct NationalRegionTests {
   private func compatible(_ a: RegionMatch, _ b: RegionMatch) -> Bool {
     if a.level == b.level { return a.label == b.label && a.areaCode == b.areaCode }
     if a.level == .municipality || b.level == .municipality {
-      return a.areaCode.prefix(5) == b.areaCode.prefix(5)
+      return a.municipalityCode == b.municipalityCode
     }
     let (precise, grouped) = a.level == .town ? (a, b) : (b, a)
-    let base = precise.label.replacingOccurrences(
-      of: "[0-9０-９〇零一二三四五六七八九十百]+丁目$", with: "", options: .regularExpression)
-    return precise.areaCode.prefix(5) == grouped.areaCode.prefix(5)
-      && (precise.label == grouped.label || base == grouped.label || base == grouped.label + "字")
+    return precise.municipalityCode == grouped.municipalityCode
+      && precise.groupedLabel == grouped.label
   }
 
   /// Reads the deterministic nationwide sample and checks its coverage count.

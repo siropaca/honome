@@ -14,9 +14,13 @@ public struct RegionMatch: Equatable, Sendable {
   /// to decide whether two places are the same.
   public let areaCode: String
   public let level: Level
+  /// The 2020 Census spelling at the returned level.
   public let originalName: String
   public let label: String
+  /// Version 3 uses official ABR address names with the Census boundaries.
   public let dictionaryVersion: String
+  let municipalityCode: String
+  let groupedLabel: String
 }
 
 /// An immutable, memory-mapped boundary dictionary with independently checked regional blocks.
@@ -33,7 +37,7 @@ public final class RegionDictionary: Sendable {
   private let data: Data
   private let entries: [Entry]
   private let year: Int
-  private let version: String
+  private let version: Int
   private let verified = Mutex<Set<Int>>([])
 
   /// Finds the optional resource copied into the application at build time.
@@ -59,7 +63,7 @@ public final class RegionDictionary: Sendable {
     self.data = data
     self.entries = directory.entries
     self.year = directory.year
-    self.version = String(directory.version)
+    self.version = directory.version
   }
 
   /// Synchronously returns a name only when the whole accuracy circle is inside its named extent.
@@ -79,11 +83,12 @@ public final class RegionDictionary: Sendable {
           guard Self.digest(blockBytes) == entry.digest else { return nil }
           _ = verified.withLock { $0.insert(id) }
         }
-        let block = try RegionBlock(blockBytes)
+        let block = try RegionBlock(blockBytes, version: version)
         try block.evaluate(circle, into: &evaluation)
         if evaluation.blocked { return nil }
       }
-      return evaluation.match(year: year, version: version, allowsTown: accuracy <= 100 && !reduced)
+      return evaluation.match(
+        year: year, version: String(version), allowsTown: accuracy <= 100 && !reduced)
     }
   }
 
@@ -96,7 +101,7 @@ public final class RegionDictionary: Sendable {
     let year = try reader.fixed()
     let version = try reader.fixed()
     let count = try reader.fixed()
-    guard (1900...9999).contains(year), version > 0, (1...47).contains(count) else {
+    guard (1900...9999).contains(year), (1...3).contains(version), (1...47).contains(count) else {
       throw RegionFormatError.invalid
     }
     let checksumStart = 16 + count * 56

@@ -1314,5 +1314,642 @@
         "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
       }
     ]
+  },
+  {
+    "file": "mt_city_all.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_city/mt_city_all.csv.zip",
+    "bytes": 49178,
+    "sha256": "a0f7612cc1f220abc260a9b43842e9e0c9c6e4e8b283a9d1a8dfd9cd58abacba",
+    "members": [
+      {
+        "name": "mt_city_all.csv",
+        "bytes": 237108,
+        "sha256": "fb009809271caf73af458fa2b34d220baba0fdd62e046d4e2c3d3250913046c9"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_all.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town/mt_town_all.csv.zip",
+    "bytes": 11543108,
+    "sha256": "8e851fd4965d0da911323d74da6175b5a221e060fbabb38fa3c1207d34e234f9",
+    "members": [
+      {
+        "name": "mt_town_all.csv",
+        "bytes": 155843224,
+        "sha256": "8b5014bc86480ada66a4cb8cb4605f130670dc2938ba75f8c01d3d337a2005b6"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref01.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref01.csv.zip",
+    "bytes": 405686,
+    "sha256": "8fe439a4c7145d653cd6e7edf5fe80dc8583136fdcfe9bb71c54d54e8c6b7473",
+    "members": [
+      {
+        "name": "mt_town_pos_pref01.csv",
+        "bytes": 2482017,
+        "sha256": "6c383322b8b12a5644f45931a35399cb14e40895b025b073e509ecc40f92c20a"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref02.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref02.csv.zip",
+    "bytes": 74335,
+    "sha256": "bfdddfa4301558a396805a3233a846e600203bba102aed38a866cf0229204050",
+    "members": [
+      {
+        "name": "mt_town_pos_pref02.csv",
+        "bytes": 466568,
+        "sha256": "fe0f022ccece22839c2fb55a16cbe794347577f729006e8cce7a90a827721491"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref03.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref03.csv.zip",
+    "bytes": 108942,
+    "sha256": "331a9c179060f9fdab258fdd14a803a9ae46fd6cd6fec985e464b87df7aeea1f",
+    "members": [
+      {
+        "name": "mt_town_pos_pref03.csv",
+        "bytes": 640701,
+        "sha256": "8cdec879a5aa1cb0d5260f0afb7283a20db31832b0737f5b7b9bc22a9468b29a"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref04.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref04.csv.zip",
+    "bytes": 125493,
+    "sha256": "09a1da2d9d5c2550daf013860253202f08d552a3e03a72bbc32ed5a22e9f91f8",
+    "members": [
+      {
+        "name": "mt_town_pos_pref04.csv",
+        "bytes": 766729,
+        "sha256": "59a00b1b4dde395be0a653f6f3aa54cd336d5031c96dbf2642ac7d4336c3717b"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref05.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref05.csv.zip",
+    "bytes": 74107,
+    "sha256": "a463b718b1d9c41730472685e1fb3a29d25506e9f027960c2c8c76c65b811515",
+    "members": [
+      {
+        "name": "mt_town_pos_pref05.csv",
+        "bytes": 430956,
+        "sha256": "f669ed811cb49d35e61e6dfbf2d701358ddd905e9fa2b793703d007c2166674c"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref06.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref06.csv.zip",
+    "bytes": 70633,
+    "sha256": "5550b4fe67152d5476f22bb27c4c3105e0195fedac325367d4b2b761b5c798f0",
+    "members": [
+      {
+        "name": "mt_town_pos_pref06.csv",
+        "bytes": 410267,
+        "sha256": "51e4f6cca1563678ced43b2418051e780b04b87288b48aad8d448c7b0ad5e140"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref07.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref07.csv.zip",
+    "bytes": 158588,
+    "sha256": "7e1c08726751dbee1c1e2899f1e276e2633e436af86492ac7a4a992e608731c7",
+    "members": [
+      {
+        "name": "mt_town_pos_pref07.csv",
+        "bytes": 948573,
+        "sha256": "9ef81716345463a4be7b2dc6abd99c10843f207f660d783ccb5c140c7e9d2aa9"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref08.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref08.csv.zip",
+    "bytes": 107403,
+    "sha256": "1eae1f646cff77eb58df2cd4b93e53c0bde6208e32f399c21ceda14fe09edeca",
+    "members": [
+      {
+        "name": "mt_town_pos_pref08.csv",
+        "bytes": 677324,
+        "sha256": "fbf59a36280c832526cac3afd2996bd41279a9e073e843fae6bf32431a4284f6"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref09.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref09.csv.zip",
+    "bytes": 70916,
+    "sha256": "ab7ec4479ba020e41adf26b58be31208390534bbaa103efb317ceaef98002789",
+    "members": [
+      {
+        "name": "mt_town_pos_pref09.csv",
+        "bytes": 423976,
+        "sha256": "580fce83ddedd508be27bea2bf19edac18261d69b4bc903a0ac54a62c854e48e"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref10.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref10.csv.zip",
+    "bytes": 55714,
+    "sha256": "832cf387c76115f9c13c14829c47584a4cfc968973f6450d0715eb33ea24d100",
+    "members": [
+      {
+        "name": "mt_town_pos_pref10.csv",
+        "bytes": 339494,
+        "sha256": "ccfa5de2bf5d87aa3b03ab248b03b15c55a9d95e38325ae0797ee58d82d96b38"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref11.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref11.csv.zip",
+    "bytes": 111586,
+    "sha256": "51065c3e86d57cd570af1bbfcd412b82e131a9bc95c8277a774b0c634c4513b5",
+    "members": [
+      {
+        "name": "mt_town_pos_pref11.csv",
+        "bytes": 702226,
+        "sha256": "b63558039ecbbe01dd73ba7f9cdd6fc15ba9113efa9daad3a24ace9049232811"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref12.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref12.csv.zip",
+    "bytes": 124662,
+    "sha256": "da84dd70f0d4028a54f9fb1d43595e270da99cae56535c84dc7f763f7c52f396",
+    "members": [
+      {
+        "name": "mt_town_pos_pref12.csv",
+        "bytes": 780506,
+        "sha256": "96335ea364de7529f4edb9ab831c1fc57b35a42eaab326faec5970c086d18b90"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref13.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref13.csv.zip",
+    "bytes": 84132,
+    "sha256": "06c42c5a1beb3f2606c1816893fe7bc8efa7d5edf1a8c7a366e8a04bef87c0a8",
+    "members": [
+      {
+        "name": "mt_town_pos_pref13.csv",
+        "bytes": 564401,
+        "sha256": "59c95c2cea82c290c27b5cc4f1ecbd8bdf30617e8e787831c9c7c3de6e1d9704"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref14.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref14.csv.zip",
+    "bytes": 87036,
+    "sha256": "08747391383da727e5fcd5a39827ea0a69982157a3efd898ec48ffd378cc6964",
+    "members": [
+      {
+        "name": "mt_town_pos_pref14.csv",
+        "bytes": 538220,
+        "sha256": "c5eea4df77429a2b0471d1bf758fbf7cf2d5dbeae5181122d6efa35f774a7990"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref15.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref15.csv.zip",
+    "bytes": 126853,
+    "sha256": "6ae6f9e678b0c15db5a8f4e6431a334f3ad5d2692d64418f4954771975127d10",
+    "members": [
+      {
+        "name": "mt_town_pos_pref15.csv",
+        "bytes": 738126,
+        "sha256": "bb1354fa27910cf37f8a5e5c607e2b018887059604ca78c4420d19293aad94ca"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref16.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref16.csv.zip",
+    "bytes": 50796,
+    "sha256": "1a4963d0b69d524d85d9b2cc31b312a8a7984f98e5a13ad6bd1f3e385bb89890",
+    "members": [
+      {
+        "name": "mt_town_pos_pref16.csv",
+        "bytes": 292823,
+        "sha256": "10d3a6ccb66ef44db566dd708fa3ff859d30fdf7a33a8c8924cc1a98f2c5a957"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref17.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref17.csv.zip",
+    "bytes": 51997,
+    "sha256": "9f8d848c2e051323f1bd7a614d3b67198880f39c6f716cba550c9344b8ccbbb0",
+    "members": [
+      {
+        "name": "mt_town_pos_pref17.csv",
+        "bytes": 294867,
+        "sha256": "4e87c034ee28780ea3afc90e4f0981764c943fa8b29d502481ca871f1df570ac"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref18.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref18.csv.zip",
+    "bytes": 42998,
+    "sha256": "d3a0a1779b9282926d3ec89f327b8f5bba4103a89f85a9583a457ed4d7c7ab5c",
+    "members": [
+      {
+        "name": "mt_town_pos_pref18.csv",
+        "bytes": 256435,
+        "sha256": "057cb1c8e67f8a581a56d0e7042583c4d8f304fdcb7532627b3e4982caf229fd"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref19.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref19.csv.zip",
+    "bytes": 31796,
+    "sha256": "a0b64ce6a7a663371beaa7e19e83d55a1278606cd406bd2e38e9b9c94af7a99e",
+    "members": [
+      {
+        "name": "mt_town_pos_pref19.csv",
+        "bytes": 182252,
+        "sha256": "8a737b7b8afc3b92a9a6be805473ca6bfbe4dbfd4d3bd2118d5bd4da5012f179"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref20.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref20.csv.zip",
+    "bytes": 90019,
+    "sha256": "784340e7bba1a1b7caef29899426688caddef6daef2804179852630d6f7c1c40",
+    "members": [
+      {
+        "name": "mt_town_pos_pref20.csv",
+        "bytes": 533555,
+        "sha256": "d511858930c0d9439240281aa680dc03f2bb6a7fd7d11fcf8956e92aef64942a"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref21.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref21.csv.zip",
+    "bytes": 129218,
+    "sha256": "a8389aa210771ce2c8824e878e9c7987905ee4eb48001b64a01ec45f0b5d4685",
+    "members": [
+      {
+        "name": "mt_town_pos_pref21.csv",
+        "bytes": 755849,
+        "sha256": "958771a2dfdc240d7683d0614164bcf1fcc54ab4b8d5544610c1cceda08140d0"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref22.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref22.csv.zip",
+    "bytes": 87072,
+    "sha256": "2dc4c1b8506e8d9c4bbad17ffd5706fbb42047d957d9249d752544607b2d0f24",
+    "members": [
+      {
+        "name": "mt_town_pos_pref22.csv",
+        "bytes": 515061,
+        "sha256": "b24201eb6b9e74f85cee4611d183db77c425df7e95d3d5e902e7e1c2de06dd1a"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref23.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref23.csv.zip",
+    "bytes": 232004,
+    "sha256": "2f65e3e1869cd66b72a38107b792764d75da8311d942375e4adaecfa11eea219",
+    "members": [
+      {
+        "name": "mt_town_pos_pref23.csv",
+        "bytes": 1432797,
+        "sha256": "58ca18791e48fb232697f30b1728590311725f9056f41e40d3bf236e531a4e00"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref24.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref24.csv.zip",
+    "bytes": 65860,
+    "sha256": "c2ed17458b0736508243f86b03f5c62e422397004adf4b5461a2b2a4b955e25b",
+    "members": [
+      {
+        "name": "mt_town_pos_pref24.csv",
+        "bytes": 377268,
+        "sha256": "4b657dafe0c2706016bdc14fe66c38879dc4b7e87dfe735c214a18774a664e36"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref25.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref25.csv.zip",
+    "bytes": 39486,
+    "sha256": "afcb035bb0ea9f41302664b0fe2d9978f7f2cb0a7e37a1cede144362ce13f702",
+    "members": [
+      {
+        "name": "mt_town_pos_pref25.csv",
+        "bytes": 225759,
+        "sha256": "f9e18adbcd919ddc05d23764f1c7d4916b209f166c609327d4cfb620ecbb587e"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref26.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref26.csv.zip",
+    "bytes": 141049,
+    "sha256": "14a2afa5ccc603f84f1b445aa31719f901f470752f8f98db9ee36ab54ee6da0d",
+    "members": [
+      {
+        "name": "mt_town_pos_pref26.csv",
+        "bytes": 1334205,
+        "sha256": "f74705b7b913641e44860e8d92cd00a4c3d909b0f456355afbefd938aabd0bdd"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref27.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref27.csv.zip",
+    "bytes": 126681,
+    "sha256": "793fb8e279db493ed1bff8f5119d14bfcfd01d41efed6f42e95c37e8d69ea3a3",
+    "members": [
+      {
+        "name": "mt_town_pos_pref27.csv",
+        "bytes": 751464,
+        "sha256": "8daf62f493577e0a40684e43d6cd70ce9e1000f6577cf7303c6c650cb4a59033"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref28.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref28.csv.zip",
+    "bytes": 146952,
+    "sha256": "97ba11fa0b3563b1394b7a1306f6965e22689fbc1c472d167747c913365b5b37",
+    "members": [
+      {
+        "name": "mt_town_pos_pref28.csv",
+        "bytes": 886264,
+        "sha256": "1e30160dfc9f21241b5d9e614de68e98631e2f452f161b64658a2b819c6b33b3"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref29.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref29.csv.zip",
+    "bytes": 42919,
+    "sha256": "0b10cd9f75236989ca6f16688505d5f8d2af67877599e2d5378491d20a2345d7",
+    "members": [
+      {
+        "name": "mt_town_pos_pref29.csv",
+        "bytes": 254488,
+        "sha256": "07814dfed78be3680a2e1f3fda5b2b62ee060c9e5245590f57cf989625e66133"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref30.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref30.csv.zip",
+    "bytes": 46570,
+    "sha256": "ff96a746c5a9c05c516eda508d6e8bc0ba6b5d849c35431bee4d13b3a16868f8",
+    "members": [
+      {
+        "name": "mt_town_pos_pref30.csv",
+        "bytes": 272235,
+        "sha256": "656609e50fc40fc30b80328ef34b51482ad29d1e119077c014cd99daec0bb4ee"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref31.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref31.csv.zip",
+    "bytes": 34800,
+    "sha256": "bfebc321dbf0aa4fe8873ec038366f53bf467d462bba3a83adaeb260e175e473",
+    "members": [
+      {
+        "name": "mt_town_pos_pref31.csv",
+        "bytes": 193169,
+        "sha256": "c9f3dd3226bacbf4826b8dca4f8879153cc8c23cb1e156e77edf99944a4620a4"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref32.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref32.csv.zip",
+    "bytes": 58628,
+    "sha256": "dbde7cc3638fe304032a8e29e1ba0e7d4bfbc21a63d209871b01f2df2dbf3cc5",
+    "members": [
+      {
+        "name": "mt_town_pos_pref32.csv",
+        "bytes": 341936,
+        "sha256": "4a246b1423b38616a51be1f14e71ebf2c629ddb7a09a7d80cdeafd4f2592e8a0"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref33.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref33.csv.zip",
+    "bytes": 103557,
+    "sha256": "4e6b3c487405ac433c5fa368c11eb90634fd4e60ff6ef4fcc9d4793d9e278d82",
+    "members": [
+      {
+        "name": "mt_town_pos_pref33.csv",
+        "bytes": 620548,
+        "sha256": "309b5a1026d06f3b2529a42f95177dae612be35a99c768cc805c4a3399406bd1"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref34.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref34.csv.zip",
+    "bytes": 107879,
+    "sha256": "8a66e24a6ac9f61ca8d18b1bd0cd80885b2694d013eec21a6e698abf21bf457f",
+    "members": [
+      {
+        "name": "mt_town_pos_pref34.csv",
+        "bytes": 637313,
+        "sha256": "3307e674fd83eaac25c17b238e433a6bc7d563b97df443afcb2f614c53d4caf3"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref35.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref35.csv.zip",
+    "bytes": 83060,
+    "sha256": "570c00f04707d0b261e82ceaa0d0e702bc7c82d05cf2bf172de64c5c01d3d384",
+    "members": [
+      {
+        "name": "mt_town_pos_pref35.csv",
+        "bytes": 491829,
+        "sha256": "28f23d7de22205004d6501833a189f9cd23dee083c8b34e504034a182290aa0b"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref36.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref36.csv.zip",
+    "bytes": 44135,
+    "sha256": "c777b4911e2abe01f249f71ba4ab0b3ba8bc638c1e52beed5c9a69ebf0aaef98",
+    "members": [
+      {
+        "name": "mt_town_pos_pref36.csv",
+        "bytes": 258551,
+        "sha256": "0ae9872a00314ae95bafffbb967704efbb1bb2416e8155a92843d87669ed5205"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref37.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref37.csv.zip",
+    "bytes": 38658,
+    "sha256": "5d9cb01f45fedec7bddae183b2434e833f4d5ae3b1a20aa27a6d6dc9a4488705",
+    "members": [
+      {
+        "name": "mt_town_pos_pref37.csv",
+        "bytes": 236710,
+        "sha256": "4cd6436d0a4deb21cbd635e6e8d211cd2168ed0cff24b01c6b9d6f395bb0357b"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref38.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref38.csv.zip",
+    "bytes": 73116,
+    "sha256": "ac6c994752a4c44e9e67f26ba80d08a1ab54866b04bd290f2609f8a1221b3ebd",
+    "members": [
+      {
+        "name": "mt_town_pos_pref38.csv",
+        "bytes": 444951,
+        "sha256": "d93504296c6986d035788ab726282d6b8f73c07222eee99a8b7bd9be3bb50cec"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref39.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref39.csv.zip",
+    "bytes": 60597,
+    "sha256": "56af540a9c58ac7891d4bd131c511e81f5c7cda5e5ce915323952c55663b9b17",
+    "members": [
+      {
+        "name": "mt_town_pos_pref39.csv",
+        "bytes": 355802,
+        "sha256": "3a778ab3704c01647c7d48812acd97ed0df4e827b6c22e27a743ddb232a392e0"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref40.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref40.csv.zip",
+    "bytes": 136341,
+    "sha256": "42a662e3520314bf69127f797585ab6b06c520389dd7559202b6750b4f520f1a",
+    "members": [
+      {
+        "name": "mt_town_pos_pref40.csv",
+        "bytes": 813625,
+        "sha256": "24ec33dc335339dddb2b75b1ea6179686e7406e6112a7672d4665b7aaeff1a52"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref41.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref41.csv.zip",
+    "bytes": 38595,
+    "sha256": "3be25cf0cf2a524d127337e50c441f6814be8493c760c87074311e5774d03169",
+    "members": [
+      {
+        "name": "mt_town_pos_pref41.csv",
+        "bytes": 228188,
+        "sha256": "47091a9ca3a9c9e7fcaf3b7ebfc915d291dea71f15dd96aeeea0b0ef7b5dc34d"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref42.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref42.csv.zip",
+    "bytes": 60521,
+    "sha256": "80824d195b4c780e3cf730faa8e6a4078ab962c964735f1f9995fa6a134a4178",
+    "members": [
+      {
+        "name": "mt_town_pos_pref42.csv",
+        "bytes": 353884,
+        "sha256": "4879ebe6814a53c98ebcc99ed835efd1743afd4b397c37c8b6742a0b543baf8d"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref43.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref43.csv.zip",
+    "bytes": 90969,
+    "sha256": "3c12735d8d159fee90c0e99adb6bcd198734d9995a5e32f3e136fd3f91475a70",
+    "members": [
+      {
+        "name": "mt_town_pos_pref43.csv",
+        "bytes": 541890,
+        "sha256": "8be312f8d843e331c8e8232537018afd91635595e5447cb5317ddd5ac4d07453"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref44.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref44.csv.zip",
+    "bytes": 77820,
+    "sha256": "774c494d69c01c6c3ad7cc4679801e5c9c3820238e00014092c84a9d54dd9131",
+    "members": [
+      {
+        "name": "mt_town_pos_pref44.csv",
+        "bytes": 467376,
+        "sha256": "5955104673f1c6e4d58e60c5fe4c9f0272b1f65dce92e21ee5b5dec295b1d314"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref45.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref45.csv.zip",
+    "bytes": 59734,
+    "sha256": "be5284239ac8d7a9bc04bc14c51eee0cf458a2e6028429769cc7eb67059af8f2",
+    "members": [
+      {
+        "name": "mt_town_pos_pref45.csv",
+        "bytes": 363112,
+        "sha256": "24af06a086ae4e1b61646ef7e4224700b22c559eb72185df66a667f98976cc29"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref46.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref46.csv.zip",
+    "bytes": 79474,
+    "sha256": "710f8fd86524cafac87d9a53305f3d52321aaf8f0a5968e1478fccf6ad8d3af7",
+    "members": [
+      {
+        "name": "mt_town_pos_pref46.csv",
+        "bytes": 471219,
+        "sha256": "253eddc09d6a30ad7343a52d2a5d8d73b9a94280731d4ceafd520da521ea69f5"
+      }
+    ]
+  },
+  {
+    "file": "mt_town_pos_pref47.csv.zip",
+    "url": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref47.csv.zip",
+    "bytes": 25116,
+    "sha256": "3e2bfff9961e625805aee4b851534a61e554e269b3a3fb198dd1021f7d0b8c72",
+    "members": [
+      {
+        "name": "mt_town_pos_pref47.csv",
+        "bytes": 141005,
+        "sha256": "0f59bf2356c19a65e93c5821c90acbc771944d38296bc29bf6eadf565ffdf2f3"
+      }
+    ]
   }
 ]

@@ -73,7 +73,15 @@ mise exec -- task film:ios -- --self-test "$(mktemp -d)"
 
 ## 圏外で使う地域辞書を作る
 
-リポジトリのルートで `task regions:ios` を流す。Python 3 の標準ライブラリと Xcode の Clang が要る。e-Stat の ZIP 47 件は初回に取得して `apps/ios/Scripts/regions/.build/archives/` に置く。原本が手元にあれば、`01.zip` から `47.zip` を入れたフォルダを `task regions:ios -- --archives <フォルダ>` で渡せる。1 県の取得と照合だけを行う例は `task regions:ios -- --fetch-only --prefecture 04`。
+リポジトリのルートで `task regions:ios` を流す。Python 3 の標準ライブラリと Xcode の Clang が要る。e-Stat の ZIP 47 件とデジタル庁のアドレス・ベース・レジストリ（ABR）の ZIP 49 件を、取得一覧の SHA-256 で照合する。自動取得した ZIP は `apps/ios/Scripts/regions/.build/` の `archives/` と `abr-archives/` に置く。
+
+原本が手元にあれば、次のように e-Stat の `01.zip` から `47.zip` を入れたフォルダと、ABR の `mt_*.csv.zip` を入れたフォルダを渡せる。e-Stat の 1 県分の取得と照合だけを行う例は `task regions:ios -- --fetch-only --prefecture 04`。
+
+```sh
+task regions:ios -- --archives "$CENSUS_ARCHIVES" --abr-archives "$ABR_ARCHIVES"
+```
+
+ABR の現行形式は [2027 年 1 月 27 日ごろの切替](https://www.digital.go.jp/policies/base_registry_address/csv-format-change)後に更新が止まる。配布元のファイルが変わったり提供が終わったりすると、自動取得から作り直せなくなる。配布に使った完成辞書と両方の原本 ZIP の写しを手元に保管する。
 
 同梱先の辞書が固定した SHA-256 と一致する場合、`task regions:ios` はその辞書を使う。原本から照合し直す場合は `task regions:ios -- --rebuild` を流す。CI では SHA-256 ごとに完成した辞書をキャッシュし、辞書の道具を変えたときと手動実行時に再生成を検査する。
 
@@ -87,7 +95,7 @@ task regions:ios -- --no-simplification --output apps/ios/Scripts/regions/.build
 task test:ios:regions:national
 ```
 
-道具と辞書の形式、出典は [地域辞書の README](Scripts/regions/README.md) を参照。
+`--audit <CSV>` を加えると、図形ごとの照合結果と人口を集計用に書き出す。道具と辞書の形式、出典は [地域辞書の README](Scripts/regions/README.md) を参照。
 
 ## 作り手の iPhone に入れる
 

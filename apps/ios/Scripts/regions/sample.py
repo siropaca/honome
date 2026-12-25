@@ -101,7 +101,7 @@ def main():
         area("05001000002", "重なり先", [box(2500, 1100, 2900, 1600)], city="別市"),
     ], second)
     fixture = HERE.parent.parent / "Packages/HONOMEKit/Tests/HONOMERegionTests/Fixtures/sample.hnr"
-    package([first, second], fixture)
+    package([first, second], fixture, version=2)
     print(f"{fixture.name}: {sha256(fixture.read_bytes()).hexdigest()}")
 
 

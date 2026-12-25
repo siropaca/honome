@@ -21,43 +21,28 @@ def setUpModule():
 class SourceTests(unittest.TestCase):
     """Reject bad inputs before allowing the geometry compiler to read them."""
 
-    def test_names(self):
-        """Preserve source spelling and strip only supported suffixes."""
-        self.assertEqual(regions.town_names("青葉一丁目", "00000000001"), ("青葉一丁目", "青葉"))
-        self.assertEqual(regions.town_names("青葉３丁目", "00000000001"), ("青葉３丁目", "青葉"))
-        self.assertEqual(regions.town_names("青葉（番地）", "00000000001"), ("青葉", "青葉"))
-        self.assertEqual(regions.town_names("青葉一丁目通り", "00000000001"), ("青葉一丁目通り", "青葉一丁目通り"))
-        self.assertEqual(regions.town_names("一丁目", "222190110"), ("一丁目", "一丁目"))
-        for name in ("", "無番地", "12", "一丁目"):
-            self.assertEqual(regions.town_names(name, "00000000001"), ("", ""))
+    def test_address_replacement_preserves_the_source(self):
+        """Keep the source code and names when current ABR data replaces the display fields."""
+        from abr import AddressIndex, Town
 
-    def test_uncertain_names_and_chome(self):
-        """Keep known parcel suffixes, reject ambiguous punctuation, and clean grouped names."""
-        for name in ("田名（番一）", "字太田（条南小学校校下）", "青葉、若葉", "青葉 若葉"):
-            self.assertEqual(regions.town_names(name, "00000000001"), ("", ""))
-        self.assertEqual(regions.town_names("稲熊町字三丁目", "23202014000"), ("稲熊町字三丁目", "稲熊町"))
-        self.assertEqual(regions.town_names("小文字一丁目", "40106047001"), ("小文字一丁目", "小文字"))
-        self.assertEqual(regions.town_names("字一丁目", "00000000001"), ("字一丁目", ""))
+        index = AddressIndex({"22138": "浜松市中央区"}, [
+            Town("22138", "0001000", "元城町", "", "", (137, 34)),
+        ])
+        row = ("221310010", "22", "131", "浜松市中区", "大字元城町", "E1", "8101")
+        area = regions.Area.from_record(row, "22", index, lambda point: point == (137, 34))
+        self.assertEqual(area.fields("221310010"),
+                         ("22138", "浜松市中央区", "221310010", "大字元城町", "元城町",
+                          "元城町", "221310010", "E1", "8101", "浜松市中区"))
+        with self.assertRaises(ValueError):
+            regions.Area.from_record(row, "23", index, lambda _: True)
 
-    def test_address_replacements(self):
-        """Use municipality fallbacks until an approved address mapping is supplied."""
-        def area(code, city, name, replacements=None):
-            """Build source attributes with or without an approved mapping."""
-            return regions.Area.from_record(
-                (code, code[:2], code[2:5], city, name, "", "8101"), code[:2], replacements)
+    def test_unassigned_polygon_is_an_unnamed_blocker(self):
+        """Keep a shape that has only a Census prefecture code and no municipality."""
+        from abr import AddressIndex
 
-        kyoto = area("261020010", "京都市上京区", "滋野藪之内町")
-        self.assertEqual((kyoto.municipality, kyoto.city_name, kyoto.label), ("26102", "京都市上京区", ""))
-        for ward in range(131, 138):
-            code = f"22{ward}0010"
-            hamamatsu = area(code, "浜松市旧区", "見本町")
-            self.assertEqual((hamamatsu.municipality, hamamatsu.city_name, hamamatsu.label), ("22130", "浜松市", ""))
-        replacement = {"221310010": ("22138", "浜松市中央区", "見本町")}
-        mapped = area("221310010", "浜松市旧区", "元の町", replacement)
-        self.assertEqual((mapped.municipality, mapped.city_name, mapped.label, mapped.original),
-                         ("22138", "浜松市中央区", "見本町", "元の町"))
-        missing = area("221310020", "浜松市旧区", "元の町", replacement)
-        self.assertEqual((missing.municipality, missing.label), ("22130", ""))
+        row = ("13", "13", "199", "", "", "", "8101")
+        area = regions.Area.from_record(row, "13", AddressIndex({}, []), lambda _: True)
+        self.assertEqual((area.city_name, area.label, area.reason), ("", "", "no-municipality"))
 
     def test_pinned_output_skips_source_access(self):
         """Use a verified bundle immediately and rebuild a changed file."""
@@ -71,7 +56,8 @@ class SourceTests(unittest.TestCase):
             output.write_bytes(data)
             pin.write_text(sha256(data).hexdigest())
             args = SimpleNamespace(output=output, rebuild=False, fetch_only=False,
-                                   archives=None, prefecture=None, no_simplification=False, samples=None)
+                                   archives=None, abr_archives=None, prefecture=None,
+                                   no_simplification=False, samples=None, audit=None)
             with patch.object(regions, "OUTPUT", output), patch.object(regions, "PIN", pin), \
                     patch.object(regions, "MANIFEST", Path(folder) / "missing.json"):
                 regions.run(args)

@@ -78,6 +78,7 @@ jobs:
           path: apps/ios/Regions/regions.hnr
           key: honome-regions-${{ hashFiles('apps/ios/Scripts/regions/dictionary.sha256') }}
       - name: Prepare and verify the pinned region dictionary
+        # On a rebuild, verify the frozen e-Stat and ABR ZIPs before generating the dictionary.
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
