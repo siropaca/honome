@@ -95,9 +95,10 @@ struct RecordMealPage: View {
     let storage = model.storage
     return RecordMealPrint(
       id: item.id, time: RecordWords.dishTime(item), unsent: model.unsentItemIDs.contains(item.id),
+      originalRevision: item.originalRevision,
       url: {
-        guard let photo = item.photoID else { return nil }
-        return try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        guard let photo = item.photoID, item.originalRevision != nil else { return nil }
+        return try? await storage.syncOriginalURL(photoID: photo)
       })
   }
 }

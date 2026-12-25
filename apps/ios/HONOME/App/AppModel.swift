@@ -54,6 +54,12 @@ final class AppModel {
   private var dismissedNotice: UUID?
   private var stripTask: Task<Void, Never>?
   private var connectedService: AccountServices?
+  private var recordTicket: SessionTicket?
+  @ObservationIgnored private weak var recordFlow: RecordFlow?
+  @ObservationIgnored private var pendingReplacement: AccountState?
+  @ObservationIgnored private var preparingReplacement = false
+  private(set) var recordsCanSync = false
+  var signOutPrompt = RecordSignOutPrompt()
   #if INTERNAL
     var testingChannel: Distribution?
     var developerServices: AccountServices? { connectedService }
@@ -103,7 +109,7 @@ final class AppModel {
   func observe() async {
     guard let service = connectedService else { return }
     for await state in await service.manager.updates() {
-      apply(state)
+      receive(state)
     }
   }
 
@@ -112,8 +118,85 @@ final class AppModel {
     #if INTERNAL && targetEnvironment(simulator)
       if let id = RecordTestStorage.id { return await RecordTestStorage.open(id) }
     #endif
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    return await connectedService?.manager.recordStorage(version: version ?? "")
+    guard let ticket = recordTicket else { return nil }
+    let storage = await connectedService?.manager.recordStorage(
+      version: Self.recordVersion, expected: ticket)
+    return recordTicket == ticket ? storage : nil
+  }
+
+  /// Obtains a worker for the current authenticated account, independently of fixture screens.
+  func openRecordSync() async -> RecordSync? {
+    guard let ticket = recordTicket else { return nil }
+    let sync = await connectedService?.manager.recordSync(
+      version: Self.recordVersion, expected: ticket)
+    return recordTicket == ticket && recordsCanSync ? sync?.worker : nil
+  }
+
+  private static var recordVersion: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+  }
+
+  /// Keeps the active recording UI in place until its exposure can safely be left.
+  func trackRecordFlow(_ flow: RecordFlow) {
+    recordFlow = flow
+    flow.captureDecisionFinished = { [weak self] in self?.finishReplacementWhenReady() }
+  }
+
+  /// Stops network work on the new account state even when its presentation must wait.
+  private func receive(_ state: AccountState) {
+    if case .tabs = state.phase {
+      recordsCanSync = true
+    } else {
+      recordsCanSync = false
+    }
+    if underlying == .tabs, state.generation == generation, recordFlow != nil, !recordsCanSync {
+      pendingReplacement = state
+      finishReplacementWhenReady()
+      return
+    }
+    if pendingReplacement != nil {
+      pendingReplacement = nil
+      recordFlow?.cancelReplacement()
+    }
+    apply(state)
+  }
+
+  /// Commits the latest account presentation only after the old recorder is quiescent.
+  private func finishReplacementWhenReady() {
+    guard pendingReplacement != nil, !preparingReplacement,
+      let flow = recordFlow, !flow.awaitsCaptureDecision
+    else { return }
+    preparingReplacement = true
+    Task {
+      let ready = await flow.prepareForReplacement()
+      preparingReplacement = false
+      guard let pendingReplacement, recordFlow === flow else {
+        flow.cancelReplacement()
+        return
+      }
+      guard ready else {
+        flow.cancelReplacement()
+        if flow.camera == nil { await flow.openCamera() }
+        return
+      }
+      self.pendingReplacement = nil
+      recordFlow = nil
+      flow.releaseForAccountExit()
+      apply(pendingReplacement)
+    }
+  }
+
+  /// Refreshes the confirmation immediately from local state for either logout entry.
+  func readSignOutPrompt() async -> Bool {
+    if isPattern { return true }
+    guard let ticket = recordTicket else { return false }
+    let storage = await connectedService?.manager.recordSignOutStorage(
+      version: Self.recordVersion, expected: ticket)
+    let summary = try? await storage?.recordSignOutSummary()
+    guard recordTicket == ticket else { return false }
+    signOutPrompt = .init(
+      unsentCount: summary?.unsentCount ?? 0, hasDraft: summary?.hasDraft ?? false)
+    return true
   }
 
   /// Exposes the account service's reachability to the band projection.
@@ -142,10 +225,19 @@ final class AppModel {
   }
 
   func signOut() async {
-    guard !signingOut, let service = connectedService else { return }
+    guard !signingOut, let service = connectedService, let ticket = recordTicket else { return }
     signingOut = true
     defer { signingOut = false }
-    do { try await service.signOut() } catch {}
+    let flow = recordFlow
+    if let flow, await !flow.prepareForReplacement() {
+      flow.cancelReplacement()
+      return
+    }
+    do {
+      try await service.signOut(expected: ticket)
+      flow?.releaseForAccountExit()
+      recordFlow = nil
+    } catch { flow?.cancelReplacement() }
   }
 
   func dismissNotice() {
@@ -164,10 +256,12 @@ final class AppModel {
     recovery = state.databaseRecovery
     email = state.account?.email
     rememberedSubject = state.account?.subject
+    recordTicket = state.account?.ticket
     if generation != state.generation {
       generation = state.generation
       settingsPath.removeAll()
       asksSignOut = false
+      signOutPrompt = .init()
     }
     signInBusy = state.signInProgress != nil
     signingIn = presentation.waitingForServer
@@ -254,16 +348,24 @@ final class AppModel {
     private func configure(_ pattern: AccountPattern, route: LaunchRoute?) {
       email = pattern == .longEmail ? PatternFixtures.longEmail : PatternFixtures.mainEmail
       switch pattern {
-      case .signedIn, .settings, .account, .signOut, .longEmail:
+      case .signedIn, .settings, .account, .signOut, .signOutUnsent, .signOutUnsaved,
+        .signOutUnsavedOnly, .longEmail:
         phase = .tabs
         if pattern == .signedIn {
           noticeEmail = email
           signInCreated = true
         } else {
           settingsPath =
-            pattern == .settings || pattern == .signOut ? [.settings] : [.settings, .account]
+            pattern == .account || pattern == .longEmail ? [.settings, .account] : [.settings]
         }
-        asksSignOut = pattern == .signOut
+        switch pattern {
+        case .signOut, .signOutUnsent, .signOutUnsaved, .signOutUnsavedOnly:
+          asksSignOut = true
+          signOutPrompt = .init(
+            unsentCount: pattern == .signOutUnsent || pattern == .signOutUnsaved ? 5 : 0,
+            hasDraft: pattern == .signOutUnsaved || pattern == .signOutUnsavedOnly)
+        default: break
+        }
       case .expired, .expiredOffline, .otherAccount:
         phase = .expired
         if pattern == .expiredOffline { showPatternNotice(.signIn(.offline)) }

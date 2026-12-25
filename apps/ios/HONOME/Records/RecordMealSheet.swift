@@ -9,6 +9,7 @@ struct RecordMealPrint: Identifiable {
   let time: String
   var unsent = false
   var image: CGImage?
+  var originalRevision: Int64?
   var url: (@Sendable () async -> URL?)?
 }
 
@@ -260,9 +261,11 @@ struct RecordMealImage: View {
         CGSize(width: $0.width, height: $0.height)
       }, initial: true
     ) { _, size in onPhotoSize?(size) }
-    .task(id: print.id) {
+    .task(id: print.originalRevision) {
+      loaded = nil
       guard print.image == nil, let url = await print.url?() else { return }
-      loaded = await RecordImages.thumbnail(url, maxPixels: pixels)
+      let image = await RecordImages.thumbnail(url, maxPixels: pixels)
+      if !Task.isCancelled { loaded = image }
     }
   }
 }

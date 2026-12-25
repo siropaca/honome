@@ -22,6 +22,7 @@
 		1A0B0C0D0E0F0000000000E1 /* HONOMELocation in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000093 /* HONOMELocation */; };
 		1A0B0C0D0E0F0000000000E2 /* HONOMEStore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F0000000000D1 /* HONOMEStore */; };
 		1A0B0C0D0E0F0000000000E3 /* HONOMEDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000072 /* HONOMEDomain */; };
+		1A0B0C0D0E0F0000000000E4 /* HONOMEAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007D /* HONOMEAccount */; };
 		1A0B0C0D0E0F0000000000D4 /* HONOMERegion in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F0000000000D3 /* HONOMERegion */; };
 /* End PBXBuildFile section */
 
@@ -117,6 +118,7 @@
 				1A0B0C0D0E0F0000000000E1 /* HONOMELocation in Frameworks */,
 				1A0B0C0D0E0F0000000000E2 /* HONOMEStore in Frameworks */,
 				1A0B0C0D0E0F0000000000E3 /* HONOMEDomain in Frameworks */,
+				1A0B0C0D0E0F0000000000E4 /* HONOMEAccount in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -232,6 +234,7 @@
 				1A0B0C0D0E0F000000000093 /* HONOMELocation */,
 				1A0B0C0D0E0F0000000000D1 /* HONOMEStore */,
 				1A0B0C0D0E0F000000000072 /* HONOMEDomain */,
+				1A0B0C0D0E0F00000000007D /* HONOMEAccount */,
 			);
 			productName = HONOMEUITests;
 			productReference = 1A0B0C0D0E0F000000000011 /* HONOMEUITests.xctest */;

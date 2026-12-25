@@ -468,21 +468,26 @@ public actor RecordSync {
     let candidates = waiting.filter {
       !uploading.contains($0.id) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
     }
+    let preferredKeys = Set(preferredPhotos.map { $0.uuidString.lowercased() })
+    let boundary = candidates.firstIndex { !preferredKeys.contains($0.id) } ?? candidates.count
     let reserve = Int64(512 * 1024 * 1024)
-    for index in stride(from: 0, to: candidates.count, by: 2) {
-      try Task.checkCancellation()
-      if pendingWake {
-        preferred.formUnion(preferredPhotos)
-        return
-      }
-      let chunk = candidates[index..<min(index + 2, candidates.count)]
-      let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
-      guard let available = try await downloadCapacity(), available >= required else { return }
-      try await withThrowingTaskGroup(of: Void.self) { group in
-        for photo in chunk {
-          group.addTask { try await self.download(photo, epoch: epoch) }
+    // Let the last visible photo finish before an ordinary photo can use the other slot.
+    for tier in [0..<boundary, boundary..<candidates.count] {
+      for index in stride(from: tier.lowerBound, to: tier.upperBound, by: 2) {
+        try Task.checkCancellation()
+        if pendingWake {
+          preferred.formUnion(preferredPhotos)
+          return
         }
-        try await group.waitForAll()
+        let chunk = candidates[index..<min(index + 2, tier.upperBound)]
+        let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
+        guard let available = try await downloadCapacity(), available >= required else { return }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+          for photo in chunk {
+            group.addTask { try await self.download(photo, epoch: epoch) }
+          }
+          try await group.waitForAll()
+        }
       }
     }
   }

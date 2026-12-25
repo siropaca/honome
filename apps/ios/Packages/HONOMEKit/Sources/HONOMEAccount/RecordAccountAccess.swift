@@ -1,11 +1,35 @@
+import HONOMEDomain
 import HONOMEStore
 
 extension SessionManager {
   /// Binds records to the already-open account database and its current session.
-  public func recordStorage(version: String) -> RecordStorage? {
-    guard let ticket = sessionTicket, let database = database as? SQLiteAccountDatabase else {
-      return nil
+  public func recordStorage(version: String, expected: SessionTicket? = nil) -> RecordStorage? {
+    guard let ticket = sessionTicket, expected == nil || ticket == expected else { return nil }
+    return recordStorage(for: ticket, version: version)
+  }
+
+  /// Reads only the remembered owner's local work, including on the expired account screen.
+  public func recordSignOutStorage(version: String, expected: SessionTicket) -> RecordStorage? {
+    guard state.account?.ticket == expected else { return nil }
+    let ticket = expected
+    return recordStorage(for: ticket, version: version)
+  }
+
+  /// Prevents a delayed confirmation from signing out a replacement account.
+  public func signOut(expected ticket: SessionTicket) throws {
+    guard state.account?.ticket == ticket else { throw AccountOperationError.stale }
+    try signOut()
+  }
+
+  /// Shares the storage actor between location, receipt application, and the signed-in screens.
+  private func recordStorage(for ticket: SessionTicket, version: String) -> RecordStorage? {
+    if let cached = recordStorageCache, cached.ticket == ticket, cached.version == version {
+      return cached.storage
     }
-    return database.recordStorage(ticket: ticket, build: .init(version: version, number: build))
+    guard let database = database as? SQLiteAccountDatabase else { return nil }
+    let storage = database.recordStorage(
+      ticket: ticket, build: .init(version: version, number: build))
+    recordStorageCache = (ticket, version, storage)
+    return storage
   }
 }

@@ -1,3 +1,4 @@
+import HONOMEAccount
 import HONOMEDesign
 import HONOMEShell
 import HONOMEStore
@@ -18,6 +19,7 @@ struct MainTabs: View {
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
   @State private var recordFlow: RecordFlow?
+  @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
@@ -77,7 +79,13 @@ struct MainTabs: View {
         )
       }
     }
-    .task(id: account?.generation) {
+    .task(id: surfaceKey) {
+      guard surfaceKey.admitted else {
+        recordFlow = nil
+        recordBand = nil
+        mealFlow = nil
+        return
+      }
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
       let band = RecordBandModel(storage: storage)
       #if INTERNAL && targetEnvironment(simulator)
@@ -91,11 +99,22 @@ struct MainTabs: View {
       mealFlow = nil
       recordBand = band
       recordFlow = flow
+      account?.trackRecordFlow(flow)
       flow.setScene(scenePhase)
       await flow.recover()
     }
-    .onChange(of: scenePhase) { _, phase in recordFlow?.setScene(phase) }
-    .onChange(of: account?.recordsOnline) { _, value in recordFlow?.online = value ?? true }
+    .task(id: syncReady) {
+      if syncReady { await observeRecordSync() }
+    }
+    .task(id: account?.recordsOnline) {
+      let online = account?.recordsOnline ?? true
+      recordFlow?.online = online
+      await recordWorker?.setOnline(online)
+    }
+    .task(id: scenePhase) {
+      recordFlow?.setScene(scenePhase)
+      await recordWorker?.setForeground(scenePhase == .active)
+    }
     .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
       NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
@@ -139,6 +158,70 @@ struct MainTabs: View {
     mealFlow = RecordMealFlow(
       meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared)
+    let photos = Set(meal.items.compactMap(\.photoID))
+    Task { await recordWorker?.wake(.sheetOpened, preferredPhotos: photos) }
+  }
+
+  private var syncReady: Bool {
+    recordFlow?.recoveryReady == true && account?.recordsCanSync == true
+  }
+
+  private struct SurfaceKey: Equatable {
+    let generation: Int?
+    let admitted: Bool
+  }
+
+  private var surfaceKey: SurfaceKey {
+    .init(generation: account?.generation, admitted: account?.phase == .tabs || account == nil)
+  }
+
+  /// Starts communication after recovery and binds both observations to this window's lifetime.
+  private func observeRecordSync() async {
+    guard let account, let band = recordBand, let worker = await account.openRecordSync(),
+      !Task.isCancelled
+    else { return }
+    recordWorker = worker
+    band.receivingInitialRecords = true
+    band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }
+    defer {
+      if recordWorker === worker {
+        recordWorker = nil
+        band.cancelTransfers = nil
+      }
+      Task { await worker.stop() }
+    }
+    await worker.start(
+      online: account.recordsOnline, foreground: scenePhase == .active, localRecoveryComplete: true)
+    if account.noticeEmail != nil { await worker.wake(.reauthenticated) }
+    if let mealFlow {
+      await worker.wake(
+        .sheetOpened, preferredPhotos: Set(mealFlow.meal.items.compactMap(\.photoID)))
+    }
+    async let commits: Void = wakeForCommits(worker, storage: band.storage)
+    async let receipts: Void = observeReceipts(band)
+    _ = await (commits, receipts)
+  }
+
+  /// Wakes on new durable writes, including a location result received after saving.
+  private func wakeForCommits(_ worker: RecordSync, storage: RecordStorage) async {
+    var previous: Set<String> = []
+    do {
+      for try await next in try await storage.observeQueuedRecordOperations() {
+        guard !Task.isCancelled else { return }
+        if !next.isSubset(of: previous) { await worker.wake(.committed) }
+        previous = next
+      }
+    } catch {}
+  }
+
+  /// Shows initial receipt progress from the authenticated store.
+  private func observeReceipts(_ band: RecordBandModel) async {
+    do {
+      for try await status in try await band.storage.observeSyncStatus() {
+        guard !Task.isCancelled else { return }
+        band.receivingInitialRecords = status.restoring
+      }
+    } catch {}
   }
 
   /// Reissues the band observation when its storage, foreground or connection changes.

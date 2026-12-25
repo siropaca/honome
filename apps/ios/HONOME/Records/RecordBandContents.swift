@@ -179,11 +179,13 @@ private struct RecordPrint: View {
 
   var body: some View {
     RecordStripPrint(pixels: pixels, overlaps: overlaps)
-      .task(id: item.photoID) {
-        guard let photo = item.photoID,
-          let url = try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+      .task(id: item.originalRevision) {
+        pixels = nil
+        guard let photo = item.photoID, item.originalRevision != nil,
+          let url = try? await storage.syncOriginalURL(photoID: photo)
         else { return }
-        pixels = await RecordImages.thumbnail(url, maxPixels: 256)
+        let thumbnail = await RecordImages.thumbnail(url, maxPixels: 256)
+        if !Task.isCancelled { pixels = thumbnail }
       }
   }
 }

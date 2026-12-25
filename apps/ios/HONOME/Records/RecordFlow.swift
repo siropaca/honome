@@ -1,6 +1,7 @@
 import CoreImage
 import Foundation
 import HONOMEAPI
+import HONOMEAccount
 import HONOMECamera
 import HONOMEDomain
 import HONOMELocation
@@ -41,6 +42,10 @@ final class RecordFlow {
   var origin: CGRect = .zero
   var online = true
   var reduceMotion = false
+  var captureDecisionFinished: (() -> Void)?
+  private(set) var recoveryReady = false
+  /// A visible exposure still belongs to the current UI until it is saved or retaken.
+  var awaitsCaptureDecision: Bool { showingCamera && draftContext != nil }
   private var finderPosition: CapturePosition?
   private var draftContext: CaptureContext?
   private var newMealID = RecordClock.id()
@@ -156,6 +161,7 @@ final class RecordFlow {
       return
     }
     if !recovered.isEmpty { await presentCamera(allowFinder: false) }
+    recoveryReady = true
     updateRollContext()
   }
 
@@ -215,6 +221,7 @@ final class RecordFlow {
       return
     }
     await presentCamera(allowFinder: true)
+    recoveryReady = true
   }
 
   /// Opens the first readable recovered draft, falling back to the finder only on request.
@@ -356,6 +363,7 @@ final class RecordFlow {
       finishDismissal(model, context: context)
       Task { await openQueuedCamera() }
     }
+    captureDecisionFinished?()
   }
 
   /// Cancels measurements for an unprotected exposure and retains its original on failure.
@@ -406,6 +414,41 @@ final class RecordFlow {
   func cancelReplacement() {
     replacementPaused = false
     camera?.allowShutter(showingCamera)
+  }
+
+  /// Drops this generation's rendered records after a successful replacement preparation.
+  func releaseForAccountExit() {
+    showingCamera = false
+    camera?.setActive(false)
+    camera = nil
+    drainingCamera = nil
+    projectionTask?.cancel()
+    projectionTask = nil
+    tracker?.setCameraOpen(false)
+    tracker?.setForeground(false)
+    locationSession = nil
+    draft = nil
+    draftContext = nil
+    previousCapture = nil
+    recovered.removeAll()
+    projection = nil
+    previousProjection = nil
+    finderPosition = nil
+    finderFix = nil
+    finderRegion = nil
+    shutterFinderFix = nil
+    areaOption = nil
+    locationState = nil
+    placeLabel = String(localized: .placeNone)
+    intent = .init()
+    pendingFlight = nil
+    flightImages.removeAll()
+    flights = .init()
+    rollFlow.clearDownload()
+    rollFlow.setContext(foreground: false, cameraPresented: false)
+    band.snapshot = nil
+    band.clearNotice()
+    captureDecisionFinished = nil
   }
 
   /// Retries a failed protection only while the preview accepts input.
@@ -499,12 +542,14 @@ final class RecordFlow {
 
   /// Commits the selected values, binding only the persisted draft's revision.
   private func commit(shown: RecordSaveView, context: CaptureContext, pressedAt: TimeInterval) {
+    let execution = RecordSyncExecution {}
     let image = camera?.still ?? camera?.frames?.latest
     let from = origin
     let movedMeal =
       shown.action == .add && shown.choice == .selected
       && band.snapshot?.meal?.place.joiningSelection != shown.place
     runWrite { [self] in
+      defer { execution.end() }
       do {
         try await before(.commit)
         _ = try await storage.save(capture: context, shown: shown, atMs: RecordClock.milliseconds())
@@ -577,6 +622,7 @@ final class RecordFlow {
       await operation()
       writeTask = nil
       blocked = false
+      captureDecisionFinished?()
     }
   }
 
@@ -623,6 +669,7 @@ final class RecordFlow {
       locationSession?.cancel(itemID: id)
     }
     draftContext = nil
+    captureDecisionFinished?()
   }
 
   /// Publishes immediately with a cached finder name; the shutter tracker resolves its own fix.

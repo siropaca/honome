@@ -157,12 +157,18 @@ extension RecordSyncStoreTests {
     let bytes = try Fixture.jpeg()
     let capture = try Fixture.capture()
     _ = try await local.protect(bytes, capture: capture)
+    let protectedSummary = try await local.recordSignOutSummary()
+    #expect(protectedSummary.hasDraft)
+    #expect(protectedSummary.unsentCount == 0)
     let snapshot = try await local.recordSnapshot(
       .init(
         nowMs: capture.atMs, offsetMinutes: capture.offsetMinutes, online: false,
         preview: .init(capture: capture, newMealID: Fixture.recordID())))
     let shown = try #require(snapshot.preview)
     let save = try await local.save(capture: capture, shown: shown, atMs: capture.atMs)
+    let savedSummary = try await local.recordSignOutSummary()
+    #expect(!savedSummary.hasDraft)
+    #expect(savedSummary.unsentCount == 1)
     let raw = try await local.read { db, owner in
       try Data.fetchOne(
         db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'save'",
@@ -180,6 +186,10 @@ extension RecordSyncStoreTests {
             1, save.recordKey, "save", String(decoding: try #require(raw), as: UTF8.self))
         ],
         more: false), through: 1)
+    let read = RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: capture.offsetMinutes, online: true,
+      mealID: shown.mealID)
+    let withoutPhoto = try await incoming.recordSnapshot(read)
     let original = try #require(try await incoming.syncDownloadCandidates().first)
     let corrupt = Data(repeating: 0, count: bytes.count)
     for (replyEpoch, content) in [(UUID().recordKey, bytes), (epoch, corrupt)] {
@@ -213,6 +223,9 @@ extension RecordSyncStoreTests {
         saveID: save.recordKey, mediaType: "image/jpeg", byteCount: bytes.count, bytes: bytes))
     let url = try await incoming.syncOriginalURL(photoID: capture.photoID)
     #expect(try Data(contentsOf: url) == bytes)
+    let withPhoto = try await incoming.recordSnapshot(read)
+    #expect(withoutPhoto.meal != withPhoto.meal)
+    #expect(withoutPhoto.sheet != withPhoto.sheet)
     #expect(try await incoming.syncDownloadCandidates().isEmpty)
   }
 }

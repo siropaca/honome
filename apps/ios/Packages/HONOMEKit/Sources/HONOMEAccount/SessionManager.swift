@@ -53,6 +53,8 @@ public enum AccountOperationError: Error { case unavailable, stale, invalidRespo
 
 public actor SessionManager {
   let api: (any AccountAPI)?
+  let recordRemote: (any RecordWriteAPI)?
+  var recordStorageCache: (ticket: SessionTicket, version: String, storage: RecordStorage)?
   let clock: any AccountClock
   private let files: any AccountDatabaseFiles
   private let secure: any SecureStore
@@ -98,11 +100,13 @@ public actor SessionManager {
     files: any AccountDatabaseFiles, secure: any SecureStore, api: (any AccountAPI)?,
     google: (any GoogleSignIn)?, build: Int, channel: Distribution,
     clock: any AccountClock = SystemAccountClock(),
-    random: any AccountRandom = SystemAccountRandom()
+    random: any AccountRandom = SystemAccountRandom(),
+    recordRemote: (any RecordWriteAPI)? = nil
   ) {
     self.files = files
     self.secure = secure
     self.api = api
+    self.recordRemote = recordRemote ?? api as? any RecordWriteAPI
     self.google = google
     self.build = build
     self.channel = channel
@@ -351,6 +355,7 @@ public actor SessionManager {
       session = newSession
       account = newAccount
       generation = ticket.generation
+      recordStorageCache = nil
       phase = .tabs(.init(id: UUID(), email: newAccount.email, created: answer.account.createdNow))
       retry = nil
       notice = nil
@@ -420,6 +425,7 @@ public actor SessionManager {
       throw error
     }
     generation += 1
+    recordStorageCache = nil
     session = nil
     account = nil
     retry = nil

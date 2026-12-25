@@ -70,6 +70,8 @@ public enum RecordMealPlace: Equatable, Sendable {
 public struct RecordItemView: Equatable, Sendable {
   public let id: UUID
   public let photoID: UUID?
+  /// Changes when an original arrives, is replaced, or becomes unavailable.
+  public let originalRevision: Int64?
   public let atMs: Int64
   public let offsetMinutes: Int?
   public let position: CapturePosition?
@@ -84,6 +86,7 @@ public struct RecordMealView: Equatable, Sendable {
   public let place: RecordMealPlace
   public let unsentCount: Int
   public let showsUnsent: Bool
+  public let visibleUnsentItemIDs: Set<UUID>
 }
 
 /// The existing-meal switch target, present even while the preview is set to a new meal.
@@ -141,13 +144,15 @@ extension RecordStore {
     try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id, i.at, i.offset_min, l.state,
+        SELECT i.item_id, p.photo_id, o.publication_version, i.at, i.offset_min, l.state,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
             AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
             AS in_camera_roll
         FROM memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+        LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
+          AND o.state = 'available'
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
           AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
             ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
@@ -159,7 +164,8 @@ extension RecordStore {
       guard let id = UUID(uuidString: row["item_id"]) else { return nil }
       let photo: String? = row["photo_id"]
       return try .init(
-        id: id, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: row["at"],
+        id: id, photoID: photo.flatMap(UUID.init(uuidString:)),
+        originalRevision: row["publication_version"], atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
         locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"])
     }
@@ -237,7 +243,10 @@ extension RecordStore {
     request: RecordReadRequest
   ) throws -> RecordMealView? {
     guard let id = UUID(uuidString: key), !items.isEmpty else { return nil }
-    let times = items.compactMap { pending[$0.id.recordKey] }
+    let waiting = items.filter { pending[$0.id.recordKey] != nil }
+    let visible = showsUnsent(
+      firstPendingAtMs: waiting.compactMap { pending[$0.id.recordKey] }.min(),
+      nowMs: request.nowMs, online: request.online)
     let place: RecordMealPlace
     if let winner = try decisionWinner(db, meal: key) {
       place = .decided(winner.decision, shop: winner.shop)
@@ -245,9 +254,8 @@ extension RecordStore {
       place = items.contains(where: \.locating) ? .locating : .unknown
     }
     return .init(
-      id: id, items: items, place: place, unsentCount: times.count,
-      showsUnsent: showsUnsent(
-        firstPendingAtMs: times.min(), nowMs: request.nowMs, online: request.online))
+      id: id, items: items, place: place, unsentCount: waiting.count,
+      showsUnsent: visible, visibleUnsentItemIDs: visible ? Set(waiting.map(\.id)) : [])
   }
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.

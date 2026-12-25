@@ -13,14 +13,12 @@ public enum RecordSyncWake: Sendable {
 
 extension SessionManager {
   /// Supplies the storage and synchronization ports for this signed-in generation.
-  public func recordSync(version: String, collectDevelopmentUsage: Bool = false) -> (
-    storage: RecordStorage, worker: RecordSync
-  )? {
+  public func recordSync(
+    version: String, expected: SessionTicket? = nil, collectDevelopmentUsage: Bool = false
+  ) -> (storage: RecordStorage, worker: RecordSync)? {
     guard let ticket = sessionTicket, syncSessionIsActive(ticket),
-      let database = database as? SQLiteAccountDatabase, let remote = api as? any RecordWriteAPI
+      let storage = recordStorage(version: version, expected: expected), let remote = recordRemote
     else { return nil }
-    let storage = database.recordStorage(
-      ticket: ticket, build: .init(version: version, number: build))
     let usage =
       collectDevelopmentUsage
       ? UsageRecorder(
@@ -47,10 +45,11 @@ extension SessionManager {
 
 extension RecordSync {
   /// Starts the single session observer and requests the first foreground pass.
-  public func start(online: Bool, foreground: Bool = true) {
+  public func start(online: Bool, foreground: Bool = true, localRecoveryComplete: Bool = false) {
     guard sessionObserver == nil, !stopped else { return }
     self.online = online
     self.foreground = foreground
+    if localRecoveryComplete { recoveredLocal = true }
     sessionObserver = Task { [weak self, sessions, ticket] in
       let events = await sessions.updates()
       for await state in events {

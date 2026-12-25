@@ -78,6 +78,7 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
 
 struct ExpiredPage: View {
   let model: AppModel
+  @State private var askingSignOut = false
   @Environment(\.accountWindow) private var window
 
   var body: some View {
@@ -118,7 +119,16 @@ struct ExpiredPage: View {
                 window: window?.window, selection: model.rememberedSubject.map { .loginHint($0) })
             }
           }
-          AccountAction(title: .expiredSignOut, filled: false) { Task { await model.signOut() } }
+          AccountAction(title: .expiredSignOut, filled: false) {
+            Task {
+              guard await model.readSignOutPrompt() else { return }
+              if model.signOutPrompt.hasLocalWork {
+                askingSignOut = true
+              } else {
+                await model.signOut()
+              }
+            }
+          }
         }
         .disabled(model.signInBusy || model.signingOut)
       } else {
@@ -131,6 +141,7 @@ struct ExpiredPage: View {
           .foregroundStyle(.inkSecondary)
       }
     }
+    .recordSignOutAlert(model, isPresented: $askingSignOut)
   }
 
   private func chosen(_ address: String) -> some View {

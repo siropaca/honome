@@ -29,8 +29,7 @@ final class RecordMealFlow {
   var removing: UUID?
   var editingPlace = false
   var problem: Problem?
-  /// Receives the visible item IDs from transfer integration when available.
-  var unsentItemIDs: Set<UUID> = []
+  var unsentItemIDs: Set<UUID> { meal.visibleUnsentItemIDs }
 
   var isCurrent: Bool {
     guard let observed = band.snapshot else {
@@ -39,7 +38,7 @@ final class RecordMealFlow {
     return observed.band == .current && observed.meal?.id == id
   }
   var storage: RecordStorage { band.storage }
-  var unsentCount: Int { meal.items.filter { unsentItemIDs.contains($0.id) }.count }
+  var unsentCount: Int { unsentItemIDs.count }
 
   /// Pins the sheet to the identity tapped in the strip, even if another meal becomes current.
   init(
@@ -162,6 +161,7 @@ final class RecordMealFlow {
         let result = try await storage.removeItem(itemID, request: request(online: online))
         apply(result.snapshot)
         band.snapshot = result.snapshot
+        band.cancelTransfers?(result.cancelledTransfers)
         if closed { band.didRemove(photoIsInRoll: result.wasInCameraRoll) }
       } catch { problem = .removal }
     }

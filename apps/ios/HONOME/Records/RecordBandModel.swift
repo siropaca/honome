@@ -13,6 +13,7 @@ final class RecordBandModel {
   var keptPlaceChanged = false
   var notice: Notice?
   var startCamera: (() -> Void)?
+  var cancelTransfers: (([UUID]) -> Void)?
   var printFrame: CGRect = .zero
   var inFlight: Set<UUID> = []
   private var expiry: Task<Void, Never>?

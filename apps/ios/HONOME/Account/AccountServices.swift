@@ -1,6 +1,7 @@
 import Foundation
 import HONOMEAPI
 import HONOMEAccount
+import HONOMEDomain
 import HONOMEStore
 import Network
 import Observation
@@ -54,6 +55,7 @@ final class AccountServices {
         fakeGoogle = UITestGoogle()
       }
     #endif
+    let recordRemote = api as? any RecordWriteAPI
     if !testing, let client = setting("HONOMEGoogleClientID"),
       let scheme = setting("HONOMEGoogleRedirectScheme"),
       let authorization = GoogleAuthorization(clientId: client, redirectScheme: scheme)
@@ -76,7 +78,7 @@ final class AccountServices {
     #endif
     manager = SessionManager(
       files: files, secure: secure, api: api, google: fakeGoogle ?? browser, build: build,
-      channel: channel)
+      channel: channel, recordRemote: recordRemote)
     if testing { return }
     monitor.pathUpdateHandler = { [weak self] path in
       let reachable = path.status == .satisfied
@@ -125,8 +127,8 @@ final class AccountServices {
     Task { await flush() }
   }
 
-  func signOut() async throws {
-    try await manager.signOut()
+  func signOut(expected ticket: SessionTicket) async throws {
+    try await manager.signOut(expected: ticket)
     Task { await manager.flushRevocations() }
   }
 

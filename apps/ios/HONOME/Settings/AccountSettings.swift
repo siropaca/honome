@@ -117,24 +117,12 @@ struct AccountSettings: View {
     .background { PaperBackground() }
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
-    .alert(
-      Text(.settingsSignOutQuestion),
+    .recordSignOutAlert(
+      model,
       isPresented: Binding(
         get: { asking && model.phase == .tabs },
         set: { if model.phase == .tabs { asking = $0 } })
-    ) {
-      Button(role: .cancel) {
-      } label: {
-        Text(.settingsCancel)
-      }
-      Button(role: .destructive) {
-        Task { await model.signOut() }
-      } label: {
-        Text(.settingsSignOut)
-      }
-    } message: {
-      Text(.settingsSignOutMessage)
-    }
+    )
     .alert(
       Text(.signInSignOutFailed),
       isPresented: Binding(
@@ -198,9 +186,11 @@ struct AccountSettings: View {
         Text(.settingsSignOutNote)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
-        AccountAction(title: .settingsSignOut, filled: false) { asking = true }
-          .accessibilityIdentifier("settings.signOut")
-          .disabled(model.signingOut)
+        AccountAction(title: .settingsSignOut, filled: false) {
+          Task { if await model.readSignOutPrompt() { asking = true } }
+        }
+        .accessibilityIdentifier("settings.signOut")
+        .disabled(model.signingOut)
       }
     }
   }
