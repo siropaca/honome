@@ -31,10 +31,32 @@ nonisolated final class CameraFrames: @unchecked Sendable {
   }
 }
 
+/// The finder uses this interface for AVFoundation and for deterministic in-process tests.
+@MainActor
+protocol CameraSessionDriving {
+  var frames: CameraFrames { get }
+  /// Starts delivery after applying the initial focus, format and magnification.
+  func start(rebuild: Bool) async throws -> AVCaptureDevice?
+  /// Stops delivery when the current photo request has resolved.
+  func stop()
+  /// Changes the magnification without affecting the capture lifecycle.
+  func zoom(_ magnification: CGFloat)
+  /// Returns the configured zoom limit and local diagnostics.
+  func configuration() async -> (maximum: CGFloat, diagnostic: String)
+  /// Enqueues the shutter synchronously and delivers one outcome on the main actor.
+  func take(
+    stamp: ShutterStamp, rotation: CGFloat, flash: Bool,
+    completion: @escaping @MainActor @Sendable (Result<CapturedPhoto, any Error>) -> Void
+  )
+  /// Resolves the request with its available bytes or a failure.
+  func abortCapture(_ failure: CameraSession.Failure)
+}
+
 /// Owns configuration and capture state on one queue. AVFoundation delegate results cross
 /// back onto that queue before they can modify the session.
-nonisolated final class CameraSession: NSObject, @unchecked Sendable {
-  enum Failure: Error { case unavailable, interrupted, noDimensions, noData }
+nonisolated final class CameraSession: NSObject, CameraSessionDriving, @unchecked Sendable {
+  enum Failure: Error { case unavailable, interrupted, noDimensions, noData, timedOut, reset }
+  private enum ConfigurationError: Error { case invalidBaseline }
   enum Event: Sendable { case interrupted, interruptionEnded, reset, failed }
 
   let frames = CameraFrames()
@@ -43,7 +65,6 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
   private let session = AVCaptureSession()
   private let photo = AVCapturePhotoOutput()
   private let video = AVCaptureVideoDataOutput()
-  private let event: @Sendable (Event) -> Void
   private let physicalWide: Bool
   private let quality: AVCapturePhotoOutput.QualityPrioritization
   private var observers: [NSObjectProtocol] = []
@@ -55,7 +76,6 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
 
   /// Attaches interruption observers for this session only.
   init(physicalWide: Bool, balanced: Bool, event: @escaping @Sendable (Event) -> Void) {
-    self.event = event
     self.physicalWide = physicalWide
     quality = balanced ? .balanced : .quality
     super.init()
@@ -86,7 +106,7 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
   }
 
   /// Starts a configured session off the main thread and returns the camera for rotation tracking.
-  func start(rebuild: Bool) async throws -> AVCaptureDevice {
+  func start(rebuild: Bool) async throws -> AVCaptureDevice? {
     try await withCheckedThrowingContinuation { continuation in
       queue.async {
         do {
@@ -112,11 +132,11 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
   /// Stops capture delivery. An in-flight photograph finishes through its normal delegate.
   func stop() {
     queue.async {
-      if self.session.isRunning { self.session.stopRunning() }
+      if self.capture == nil && self.session.isRunning { self.session.stopRunning() }
     }
   }
 
-  /// Applies the zoom and restores automatic virtual-lens switching when supported.
+  /// Applies zoom, leaving the active capture usable if the device is briefly locked.
   func zoom(_ magnification: CGFloat) {
     queue.async {
       guard let device = self.device else { return }
@@ -126,7 +146,7 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
         device.videoZoomFactor = CameraPolicy.zoom(
           magnification: magnification, base: self.baseZoom, maximum: self.zoomLimit)
       } catch {
-        self.event(.failed)
+        return
       }
     }
   }
@@ -153,43 +173,52 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
   }
 
   /// Starts one still capture and associates its original with AVFoundation's unique request ID.
-  func take(stamp: ShutterStamp, rotation: CGFloat, flash: Bool) async throws -> CapturedPhoto {
-    try await withCheckedThrowingContinuation { continuation in
-      queue.async {
-        guard self.capture == nil, self.session.isRunning, !self.session.isInterrupted,
-          let connection = self.photo.connection(with: .video)
-        else {
-          continuation.resume(throwing: Failure.interrupted)
-          return
+  func take(
+    stamp: ShutterStamp, rotation: CGFloat, flash: Bool,
+    completion: @escaping @MainActor @Sendable (Result<CapturedPhoto, any Error>) -> Void
+  ) {
+    queue.async {
+      guard self.capture == nil, self.session.isRunning, !self.session.isInterrupted,
+        let connection = self.photo.connection(with: .video)
+      else {
+        Task { @MainActor in completion(.failure(Failure.interrupted)) }
+        return
+      }
+      let heic = self.photo.availablePhotoCodecTypes.contains(.hevc)
+      let settings = AVCapturePhotoSettings(format: [
+        AVVideoCodecKey: heic ? AVVideoCodecType.hevc : .jpeg
+      ])
+      settings.maxPhotoDimensions = self.photo.maxPhotoDimensions
+      settings.photoQualityPrioritization = self.quality
+      if flash && self.photo.supportedFlashModes.contains(.on)
+        && self.device?.isFlashAvailable == true
+      {
+        settings.flashMode = .on
+      }
+      if connection.isVideoRotationAngleSupported(rotation) {
+        connection.videoRotationAngle = rotation
+      }
+      let request = PhotoRequest(
+        id: settings.uniqueID, stamp: stamp, rotation: Double(connection.videoRotationAngle),
+        format: heic ? .heic : .jpeg
+      ) { result in
+        self.queue.async {
+          self.capture = nil
+          Task { @MainActor in completion(result) }
+          if self.session.isRunning { self.session.stopRunning() }
         }
-        let heic = self.photo.availablePhotoCodecTypes.contains(.hevc)
-        let settings = AVCapturePhotoSettings(format: [
-          AVVideoCodecKey: heic ? AVVideoCodecType.hevc : .jpeg
-        ])
-        settings.maxPhotoDimensions = self.photo.maxPhotoDimensions
-        settings.photoQualityPrioritization = self.quality
-        if flash && self.photo.supportedFlashModes.contains(.on)
-          && self.device?.isFlashAvailable == true
-        {
-          settings.flashMode = .on
-        }
-        if connection.isVideoRotationAngleSupported(rotation) {
-          connection.videoRotationAngle = rotation
-        }
-        let request = PhotoRequest(
-          id: settings.uniqueID, stamp: stamp, rotation: Double(connection.videoRotationAngle),
-          format: heic ? .heic : .jpeg
-        ) { result in
-          self.queue.async {
-            self.capture = nil
-            continuation.resume(with: result)
-            if case .success = result, self.session.isRunning { self.session.stopRunning() }
-          }
-        }
-        self.capture = request
-        self.photo.capturePhoto(with: settings, delegate: request)
+      }
+      self.capture = request
+      self.photo.capturePhoto(with: settings, delegate: request)
+      self.queue.asyncAfter(deadline: .now() + .seconds(8)) { [weak request] in
+        request?.finish(failure: Failure.timedOut)
       }
     }
+  }
+
+  /// Completes a pending shutter on media reset or system background expiration.
+  func abortCapture(_ failure: Failure) {
+    queue.async { self.capture?.finish(failure: failure) }
   }
 
   /// Removes disconnected inputs and outputs so media services can be recreated.
@@ -203,20 +232,38 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
     configured = false
   }
 
-  /// Configures the full-field photo preset with video and still output only.
+  /// Commits the photo graph before reading the active format and applying capture settings.
   private func configure() throws {
-    let selected = try selectDevice()
-    session.beginConfiguration()
-    defer { session.commitConfiguration() }
-    session.sessionPreset = .photo
-    let input = try AVCaptureDeviceInput(device: selected.device)
-    guard session.canAddInput(input) else { throw Failure.unavailable }
-    session.addInput(input)
+    let virtual = physicalWide ? nil : virtualCamera()
+    guard let wide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+    else { throw Failure.unavailable }
+    if let virtual {
+      do {
+        try configure(device: virtual, virtual: true)
+        return
+      } catch ConfigurationError.invalidBaseline {
+        // The failed virtual configuration has already been cleared.
+      }
+    }
+    try configure(device: wide, virtual: false)
+  }
+
+  /// Sets up the selected device and rolls back an unusable graph.
+  private func configure(device: AVCaptureDevice, virtual: Bool) throws {
     do {
-      try configureOutputs()
-      let device = selected.device
+      try configureGraph(device)
       try device.lockForConfiguration()
       defer { device.unlockForConfiguration() }
+      let range = device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
+      let zoom =
+        virtual
+        ? CameraPolicy.standardZoom(
+          ultraWideThenWide: device.constituentDevices.prefix(2).map(\.deviceType)
+            == [.builtInUltraWideCamera, .builtInWideAngleCamera],
+          switches: device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) },
+          range: range)
+        : 1
+      guard let zoom, range.contains(zoom) else { throw ConfigurationError.invalidBaseline }
       if device.isFocusModeSupported(.continuousAutoFocus) {
         device.focusMode = .continuousAutoFocus
       }
@@ -227,19 +274,6 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
         device.setPrimaryConstituentDeviceSwitchingBehavior(
           .auto, restrictedSwitchingBehaviorConditions: [])
       }
-      baseZoom = selected.zoom
-      zoomLimit = min(device.maxAvailableVideoZoomFactor, baseZoom * 6)
-      device.videoZoomFactor = baseZoom
-      if let connection = video.connection(with: .video) {
-        if connection.isVideoStabilizationSupported {
-          connection.preferredVideoStabilizationMode = .off
-        }
-        if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
-        if connection.isVideoMirroringSupported {
-          connection.automaticallyAdjustsVideoMirroring = false
-          connection.isVideoMirrored = false
-        }
-      }
       let supported = device.activeFormat.supportedMaxPhotoDimensions.map {
         CameraPolicy.Dimensions(width: Int($0.width), height: Int($0.height))
       }
@@ -247,12 +281,38 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
       photo.maxPhotoDimensions = CMVideoDimensions(
         width: Int32(size.width), height: Int32(size.height))
       photo.maxPhotoQualityPrioritization = quality
+      device.videoZoomFactor = zoom
+      guard abs(device.videoZoomFactor - zoom) < 0.001 else {
+        throw ConfigurationError.invalidBaseline
+      }
+      baseZoom = zoom
+      zoomLimit = min(range.upperBound, baseZoom * 6)
       self.device = device
       configured = true
     } catch {
-      for output in session.outputs { session.removeOutput(output) }
-      session.removeInput(input)
+      clearConfiguration()
       throw error
+    }
+  }
+
+  /// Commits the input, video and photo output together with the full-field preset.
+  private func configureGraph(_ device: AVCaptureDevice) throws {
+    session.beginConfiguration()
+    defer { session.commitConfiguration() }
+    session.sessionPreset = .photo
+    let input = try AVCaptureDeviceInput(device: device)
+    guard session.canAddInput(input) else { throw Failure.unavailable }
+    session.addInput(input)
+    try configureOutputs()
+    if let connection = video.connection(with: .video) {
+      if connection.isVideoStabilizationSupported {
+        connection.preferredVideoStabilizationMode = .off
+      }
+      if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
+      if connection.isVideoMirroringSupported {
+        connection.automaticallyAdjustsVideoMirroring = false
+        connection.isVideoMirrored = false
+      }
     }
   }
 
@@ -267,29 +327,11 @@ nonisolated final class CameraSession: NSObject, @unchecked Sendable {
   }
 
   /// Prefers the virtual wide baseline so the system can focus closer using macro if available.
-  private func selectDevice() throws -> (device: AVCaptureDevice, zoom: CGFloat) {
-    let virtualTypes: [AVCaptureDevice.DeviceType] =
-      physicalWide ? [] : [.builtInTripleCamera, .builtInDualWideCamera]
-    for type in virtualTypes {
-      guard let device = AVCaptureDevice.default(type, for: .video, position: .back) else {
-        continue
-      }
-      let ordered = device.constituentDevices.map(\.deviceType)
-      guard
-        let zoom = CameraPolicy.standardZoom(
-          ultraWideThenWide: ordered.prefix(2).elementsEqual([
-            .builtInUltraWideCamera, .builtInWideAngleCamera,
-          ]),
-          switches: device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) },
-          range: device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor)
-      else { break }
-      return (device, zoom)
+  private func virtualCamera() -> AVCaptureDevice? {
+    for type: AVCaptureDevice.DeviceType in [.builtInTripleCamera, .builtInDualWideCamera] {
+      if let device = AVCaptureDevice.default(type, for: .video, position: .back) { return device }
     }
-    guard let wide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
-    else {
-      throw Failure.unavailable
-    }
-    return (wide, 1)
+    return nil
   }
 }
 
@@ -313,7 +355,11 @@ nonisolated private final class PhotoRequest: NSObject, AVCapturePhotoCaptureDel
   private let rotation: Double
   private let format: CapturedPhoto.Format
   private let completion: @Sendable (Result<CapturedPhoto, any Error>) -> Void
-  private let result = OSAllocatedUnfairLock(initialState: Result<CapturedPhoto, any Error>?.none)
+  private struct State {
+    var result: Result<CapturedPhoto, any Error>?
+    var finished = false
+  }
+  private let state = OSAllocatedUnfairLock(initialState: State())
 
   /// Retains shot metadata until the matching delegate callbacks arrive.
   init(
@@ -333,23 +379,22 @@ nonisolated private final class PhotoRequest: NSObject, AVCapturePhotoCaptureDel
     error: (any Error)?
   ) {
     guard photo.resolvedSettings.uniqueID == id else { return }
-    result.withLock { stored in
-      if let error {
-        stored = .failure(error)
-        return
-      }
-      guard let bytes = photo.fileDataRepresentation() else {
-        stored = .failure(CameraSession.Failure.noData)
-        return
-      }
+    guard !state.withLock({ $0.finished }) else { return }
+    let result: Result<CapturedPhoto, any Error>
+    if let error {
+      result = .failure(error)
+    } else if let bytes = photo.fileDataRepresentation() {
       let size = photo.resolvedSettings.photoDimensions
-      let exifOrientation = photo.metadata[kCGImagePropertyOrientation as String] as? Int
-      stored = .success(
+      result = .success(
         CapturedPhoto(
           bytes: bytes, uniqueID: id, stamp: stamp, format: format,
           dimensions: .init(width: Int(size.width), height: Int(size.height)),
-          rotationAngle: rotation, exifOrientation: exifOrientation))
+          rotationAngle: rotation,
+          exifOrientation: photo.metadata[kCGImagePropertyOrientation as String] as? Int))
+    } else {
+      result = .failure(CameraSession.Failure.noData)
     }
+    state.withLock { if !$0.finished { $0.result = result } }
   }
 
   /// Resolves the request exactly once after output has completed.
@@ -358,7 +403,18 @@ nonisolated private final class PhotoRequest: NSObject, AVCapturePhotoCaptureDel
     error: (any Error)?
   ) {
     guard settings.uniqueID == id else { return }
-    let stored = result.withLock { $0 }
-    completion(stored ?? .failure(error ?? CameraSession.Failure.noData))
+    finish(failure: error ?? CameraSession.Failure.noData)
+  }
+
+  /// Delivers bytes already available even if the final callback has gone missing.
+  func finish(failure: any Error) {
+    let result = state.withLock { state -> Result<CapturedPhoto, any Error>? in
+      guard !state.finished else { return nil }
+      state.finished = true
+      let result = state.result ?? .failure(failure)
+      state.result = nil
+      return result
+    }
+    if let result { completion(result) }
   }
 }

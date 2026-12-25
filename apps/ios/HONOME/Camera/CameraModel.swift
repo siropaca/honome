@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import CoreImage
 import HONOMECamera
+import ImageIO
 import Observation
 import UIKit
 import os
@@ -26,7 +27,7 @@ final class CameraModel {
   private weak var displayLayer: CALayer?
   private var rotation: AVCaptureDevice.RotationCoordinator?
   private var observation: NSKeyValueObservation?
-  private var session: CameraSession?
+  private var session: (any CameraSessionDriving)?
   private var original: CapturedPhoto?
   private var active = false
   private var starting = false
@@ -35,8 +36,15 @@ final class CameraModel {
   private let protector: any CaptureProtecting
   private let checkCapacity: @Sendable () async -> Bool
   private let fixed: CapturedPhoto?
-  private let physicalWide: Bool
-  private let balanced: Bool
+  private let authorization: @MainActor () async -> Bool
+  private let makeSession:
+    (@escaping @MainActor @Sendable (CameraSession.Event) -> Void) -> any CameraSessionDriving
+  private let extendExecution:
+    @MainActor (@escaping @MainActor @Sendable () -> Void) -> (@MainActor () -> Void)
+  private var execution: (id: UUID, end: @MainActor () -> Void)?
+  private var requestID: UUID?
+  private var interrupted = false
+  private var previewPixels = 1024
   private var posture: CameraLayout.Posture = .phone
   private(set) var shotPosture: CameraLayout.Posture?
   private let shutterPressed: (ShutterStamp) -> Void
@@ -56,27 +64,38 @@ final class CameraModel {
     fixed: CapturedPhoto? = nil,
     physicalWide: Bool = false, balanced: Bool = false,
     checkCapacity: @escaping @Sendable () async -> Bool = { await CameraCapacity.hasSpace() },
+    authorization: @escaping @MainActor () async -> Bool = CameraModel.requestAuthorization,
+    makeSession: (
+      (@escaping @MainActor @Sendable (CameraSession.Event) -> Void) -> any CameraSessionDriving
+    )? = nil,
+    extendExecution:
+      @escaping @MainActor (@escaping @MainActor @Sendable () -> Void) -> (@MainActor () -> Void) =
+      CameraModel
+      .backgroundExecution,
     shutterPressed: @escaping (ShutterStamp) -> Void = { _ in },
     shotFailed: @escaping () -> Void = {},
     protected: @escaping (CapturedPhoto) -> Void = { _ in }
   ) {
     self.protector = protector
     self.fixed = fixed
-    self.physicalWide = physicalWide
-    self.balanced = balanced
+    self.authorization = authorization
+    self.makeSession =
+      makeSession ?? { handler in
+        CameraSession(physicalWide: physicalWide, balanced: balanced) { event in
+          Task { @MainActor in handler(event) }
+        }
+      }
+    self.extendExecution = extendExecution
     self.checkCapacity = checkCapacity
     self.shutterPressed = shutterPressed
     self.shotFailed = shotFailed
     self.protected = protected
     sourceIsFixed = fixed != nil
-    if let fixed {
-      still = CIImage(data: fixed.bytes, options: [.applyOrientationProperty: true])
-      flashAvailable = true
-    }
+    flashAvailable = fixed != nil
   }
 
-  /// Stops video offscreen or in the background, and resumes only the live finder.
-  func setActive(_ active: Bool) {
+  /// Suspends interaction during inactivity, stopping video only offscreen or in the background.
+  func setActive(_ active: Bool, keepRunning: Bool = false) {
     self.active = active
     if active {
       #if INTERNAL
@@ -86,9 +105,19 @@ final class CameraModel {
     } else {
       generation += 1
       starting = false
-      session?.stop()
-      if !frozen { phase = .loading }
+      if !keepRunning && phase != .taking && phase != .protecting {
+        session?.stop()
+        if !frozen { phase = .loading }
+      }
     }
+  }
+
+  /// Whether either shutter control may send a request.
+  var canShoot: Bool { active && phase == .ready }
+
+  /// Sets the once-per-photo decode size from the actual drawable.
+  func updatePreviewSize(_ size: CGSize) {
+    previewPixels = max(1, Int(max(size.width, size.height).rounded(.up)))
   }
 
   /// Uses the layer's screen orientation to interpret the native sensor frames.
@@ -126,13 +155,13 @@ final class CameraModel {
     session?.zoom(magnification)
   }
 
-  /// Freezes the view and captures one still, then offers the original for protection.
+  /// Freezes the view and enqueues the shutter using the capacity check that enabled it.
   func take() {
-    guard phase == .ready, active else { return }
+    guard canShoot else { return }
     let stamp = ShutterStamp()
     let angle = rotation?.videoRotationAngleForHorizonLevelCapture ?? 0
-    let useFlash = flash
-    let requestGeneration = generation
+    let id = UUID()
+    requestID = id
     phase = .taking
     #if INTERNAL
       pressedAt = clock.now
@@ -141,47 +170,101 @@ final class CameraModel {
     frames?.freeze()
     shotPosture = posture
     frozen = true
+    beginExecution()
+    if let fixed {
+      let shot = CapturedPhoto(
+        bytes: fixed.bytes, uniqueID: fixed.uniqueID, stamp: stamp, format: fixed.format,
+        dimensions: fixed.dimensions, rotationAngle: 0)
+      Task { complete(id, with: .success(shot)) }
+    } else if let session {
+      session.take(stamp: stamp, rotation: angle, flash: flash) { [self] result in
+        complete(id, with: result)
+      }
+    } else {
+      Task { complete(id, with: .failure(CameraSession.Failure.unavailable)) }
+    }
     shutterPressed(stamp)
-    Task {
-      let hasSpace = await checkCapacity()
-      guard generation == requestGeneration else {
-        shotFailed()
-        captureFailed()
-        return
-      }
-      guard hasSpace else {
-        shotFailed()
-        frozen = false
-        shotPosture = nil
-        phase = .full
-        session?.stop()
-        return
-      }
-      do {
-        let shot: CapturedPhoto
-        if let fixed {
-          shot = CapturedPhoto(
-            bytes: fixed.bytes, uniqueID: fixed.uniqueID, stamp: stamp, format: fixed.format,
-            dimensions: fixed.dimensions, rotationAngle: 0)
-        } else if let session {
-          shot = try await session.take(stamp: stamp, rotation: angle, flash: useFlash)
-        } else {
-          throw CameraSession.Failure.unavailable
+  }
+
+  /// Accepts just the current request, independently of changes to the camera's visibility.
+  private func complete(_ id: UUID, with result: Result<CapturedPhoto, any Error>) {
+    guard requestID == id, phase == .taking else { return }
+    switch result {
+    case .success(let shot):
+      original = shot
+      session?.stop()
+      phase = .protecting
+      if !sourceIsFixed { decodePreview(shot, for: id) }
+      #if INTERNAL
+        if let pressedAt {
+          log.notice(
+            "shutter_to_file_ms=\(self.milliseconds(since: pressedAt)) rotation=\(shot.rotationAngle) width=\(shot.dimensions.width) height=\(shot.dimensions.height) bytes=\(shot.bytes.count) codec=\(shot.format.rawValue, privacy: .public) exif=\(shot.exifOrientation ?? 0) flash_requested=\(self.flash)"
+          )
         }
-        original = shot
-        #if INTERNAL
-          if let pressedAt {
-            log.notice(
-              "shutter_to_file_ms=\(self.milliseconds(since: pressedAt)) rotation=\(shot.rotationAngle) width=\(shot.dimensions.width) height=\(shot.dimensions.height) bytes=\(shot.bytes.count) codec=\(shot.format.rawValue, privacy: .public) exif=\(shot.exifOrientation ?? 0) flash_requested=\(useFlash)"
-            )
-          }
-        #endif
-        await passToProtection(shot)
-        still = CIImage(data: shot.bytes, options: [.applyOrientationProperty: true])
-      } catch {
-        shotFailed()
-        captureFailed()
-      }
+      #endif
+      Task { await passToProtection(shot) }
+    case .failure:
+      releaseExecution()
+      requestID = nil
+      if !active { session?.stop() }
+      shotFailed()
+      captureFailed()
+    }
+  }
+
+  /// Decodes a bounded, oriented thumbnail once without delaying original protection.
+  private func decodePreview(_ photo: CapturedPhoto, for id: UUID) {
+    let pixels = previewPixels
+    let decoded = Task.detached(priority: .userInitiated) {
+      CameraModel.decode(photo.bytes, maximum: pixels)
+    }
+    Task { [weak self] in
+      let image = await decoded.value
+      guard let self, requestID == id, let image else { return }
+      still = CIImage(cgImage: image)
+    }
+  }
+
+  /// Makes one display-sized image with EXIF orientation baked in.
+  private nonisolated static func decode(_ bytes: Data, maximum: Int) -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(
+      source, 0,
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceShouldCacheImmediately: true,
+        kCGImageSourceThumbnailMaxPixelSize: maximum,
+      ] as CFDictionary)
+  }
+
+  /// Keeps time to receive and protect the original when the app leaves the foreground.
+  private func beginExecution() {
+    let id = UUID()
+    let end = extendExecution { [weak self] in
+      guard let self, self.execution?.id == id else { return }
+      if self.phase == .taking { self.session?.abortCapture(.timedOut) }
+      self.releaseExecution()
+    }
+    execution = (id, end)
+  }
+
+  /// Releases the matching system assertion exactly once.
+  private func releaseExecution() {
+    let end = execution?.end
+    execution = nil
+    end?()
+  }
+
+  /// Starts an OS assertion before enqueuing the shutter.
+  private static func backgroundExecution(
+    _ expire: @escaping @MainActor @Sendable () -> Void
+  ) -> @MainActor () -> Void {
+    let id = UIApplication.shared.beginBackgroundTask {
+      MainActor.assumeIsolated { expire() }
+    }
+    return {
+      if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
     }
   }
 
@@ -189,6 +272,7 @@ final class CameraModel {
   func retry() {
     if phase == .protectionFailed, let original {
       phase = .protecting
+      beginExecution()
       Task { await passToProtection(original) }
     } else if !frozen {
       start()
@@ -199,6 +283,7 @@ final class CameraModel {
   func retake() {
     guard phase == .finished else { return }
     original = nil
+    requestID = nil
     if fixed == nil { still = nil }
     frozen = false
     shotPosture = nil
@@ -216,8 +301,8 @@ final class CameraModel {
   private func captureFailed() {
     frozen = false
     shotPosture = nil
-    phase = active ? .failed : .loading
-    if active { start() }
+    phase = interrupted ? .interrupted : active ? .failed : .loading
+    if active && !interrupted { start() }
   }
 
   /// Calls the durable-protection boundary exactly once per attempt.
@@ -225,12 +310,14 @@ final class CameraModel {
     phase = .protecting
     do {
       try await protector.protect(photo)
+      releaseExecution()
       phase = .finished
       protected(photo)
       #if INTERNAL
         if let pressedAt { log.notice("shutter_to_sink_ms=\(self.milliseconds(since: pressedAt))") }
       #endif
     } catch {
+      releaseExecution()
       phase = .protectionFailed
     }
   }
@@ -245,31 +332,35 @@ final class CameraModel {
     let capacity = checkCapacity
     Task { [self] in
       async let hasSpace = capacity()
-      let allowed: Bool
-      if sourceIsFixed {
-        allowed = true
-      } else if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
-        allowed = await AVCaptureDevice.requestAccess(for: .video)
-      } else {
-        allowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
-      }
+      let allowed = sourceIsFixed ? true : await authorization()
       let enough = await hasSpace
       guard current == generation else { return }
       defer { if generation == current { starting = false } }
       guard allowed else {
+        session?.stop()
         phase = .denied
         return
       }
       guard enough else {
+        session?.stop()
         phase = .full
         return
       }
-      if sourceIsFixed { return }
-      let worker =
-        session
-        ?? CameraSession(physicalWide: physicalWide, balanced: balanced) { [weak self] event in
-          Task { @MainActor [weak self] in self?.receive(event) }
+      if let fixed {
+        if still == nil {
+          let maximum = max(fixed.dimensions.width, fixed.dimensions.height)
+          let image = await Task.detached { CameraModel.decode(fixed.bytes, maximum: maximum) }
+            .value
+          guard current == generation else { return }
+          guard let image else {
+            phase = .failed
+            return
+          }
+          still = CIImage(cgImage: image)
         }
+        return
+      }
+      let worker = session ?? makeSession { [weak self] event in self?.receive(event) }
       session = worker
       frames = worker.frames
       let rebuilding = needsRebuild
@@ -278,8 +369,8 @@ final class CameraModel {
         let device = try await worker.start(rebuild: rebuilding)
         guard current == generation else { return }
         needsRebuild = false
-        trackRotation(device)
-        flashAvailable = device.hasFlash
+        if let device { trackRotation(device) }
+        flashAvailable = device?.hasFlash == true
         let configuration = await worker.configuration()
         guard current == generation else { return }
         maximumMagnification = configuration.maximum
@@ -307,23 +398,35 @@ final class CameraModel {
     }
   }
 
-  /// Responds to AVFoundation events without clearing a pending or protected original.
+  /// Requests access only when the OS has no camera authorization decision.
+  private static func requestAuthorization() async -> Bool {
+    if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+      return await AVCaptureDevice.requestAccess(for: .video)
+    }
+    return AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+  }
+
+  /// Responds to AVFoundation events without clearing a protected original.
   private func receive(_ event: CameraSession.Event) {
-    if case .reset = event { needsRebuild = true }
-    guard !frozen, active else { return }
     switch event {
-    case .interrupted:
-      generation += 1
-      starting = false
-      phase = .interrupted
-    case .interruptionEnded, .reset:
-      generation += 1
-      starting = false
-      start()
-    case .failed:
-      generation += 1
-      starting = false
-      phase = .failed
+    case .interrupted: interrupted = true
+    case .interruptionEnded: interrupted = false
+    case .reset:
+      interrupted = false
+      needsRebuild = true
+      if phase == .taking {
+        session?.abortCapture(.reset)
+        return
+      }
+    case .failed: break
+    }
+    guard !frozen, active else { return }
+    generation += 1
+    starting = false
+    switch event {
+    case .interrupted: phase = .interrupted
+    case .interruptionEnded, .reset: start()
+    case .failed: phase = .failed
     }
   }
 

@@ -13,6 +13,7 @@
 		1A0B0C0D0E0F000000000078 /* HONOMEDiagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000077 /* HONOMEDiagnostics */; };
 		1A0B0C0D0E0F000000000094 /* HONOMELocation in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000093 /* HONOMELocation */; };
 		1A0B0C0D0E0F000000000092 /* HONOMECamera in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000091 /* HONOMECamera */; };
+		1A0B0C0D0E0F000000000095 /* HONOMECamera in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000091 /* HONOMECamera */; };
 		1A0B0C0D0E0F00000000007A /* HONOMEInternal in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000079 /* HONOMEInternal */; };
 		1A0B0C0D0E0F00000000007C /* HONOMEAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007B /* HONOMEAPI */; };
 		1A0B0C0D0E0F00000000007E /* HONOMEAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007D /* HONOMEAccount */; };
@@ -52,6 +53,8 @@
 		1A0B0C0D0E0F000000000080 /* Exceptions for "HONOME" folder in "HONOMEUITests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Camera/CameraModel.swift,
+				Camera/CameraSession.swift,
 				Generated/Localizable.xcstrings,
 			);
 			target = 1A0B0C0D0E0F000000000021 /* HONOMEUITests */;
@@ -96,6 +99,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1A0B0C0D0E0F000000000095 /* HONOMECamera in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,6 +208,7 @@
 			);
 			name = HONOMEUITests;
 			packageProductDependencies = (
+				1A0B0C0D0E0F000000000091 /* HONOMECamera */,
 			);
 			productName = HONOMEUITests;
 			productReference = 1A0B0C0D0E0F000000000011 /* HONOMEUITests.xctest */;

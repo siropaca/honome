@@ -72,7 +72,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
         }
         .statusBarHidden(layout.hidesStatusBar)
         .onChange(of: layout.posture, initial: true) { _, posture in model.updatePosture(posture) }
-        .onCameraCaptureEvent(isEnabled: model.phase == .ready && !model.sourceIsFixed) {
+        .onCameraCaptureEvent(isEnabled: model.canShoot && !model.sourceIsFixed) {
           if $0.phase == .ended { model.take() }
         }
         #if INTERNAL
@@ -83,7 +83,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
       .ignoresSafeArea()
     }
     .ignoresSafeArea(.keyboard)
-    .onChange(of: scene, initial: true) { _, phase in model.setActive(phase == .active) }
+    .onChange(of: scene, initial: true) { _, phase in
+      model.setActive(phase == .active, keepRunning: phase == .inactive)
+    }
     .onDisappear { model.setActive(false) }
   }
 
@@ -141,7 +143,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
     .buttonStyle(.plain)
     .accessibilityLabel(Text(.cameraShutter))
     .accessibilityIdentifier("camera.shutter")
-    .disabled(model.phase != .ready)
+    .disabled(!model.canShoot)
     .opacity(model.phase == .ready ? 1 : 0.4)
   }
 
