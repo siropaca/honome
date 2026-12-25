@@ -35,10 +35,12 @@ on:
 permissions:
   contents: read
 
-# A newer run of a pull request stops its older run. Every push to main runs to the end, in a
-# group of its own commit, so that each commit on main has its result.
+# One run at a time for a branch: the account has five Macs, and two runs at once left jobs
+# waiting until GitHub gave up on them ("not acquired by Runner"). A newer run of a pull
+# request stops its older run. On main the run under way goes on to the end, and only the
+# newest push waits behind it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
