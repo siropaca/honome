@@ -84,7 +84,7 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
             sql,
             input,
             actual ? 'corrupt' : 'missing',
-            new Date(deps.clock.now() + reservationMs),
+            actual ? null : new Date(deps.clock.now() + reservationMs),
           )
           return { ...state, state: 'upload' as const, problem }
         }
@@ -226,10 +226,14 @@ async function reserve(
       state: 'reserved',
       expiresAt: expiry,
       verifiedAt: null,
+      retiredAt: null,
       linked: false,
     }
   }
-  requireWritable(current.state)
+  // Only a swept reservation can be reopened. Retired originals keep their retirement time.
+  const sweptReservation =
+    current.state === 'erased' && current.retiredAt === null
+  if (!sweptReservation) requireWritable(current.state)
   if (
     current.itemId !== input.itemId ||
     current.sha256 !== input.sha256 ||
@@ -239,15 +243,27 @@ async function reserve(
     fail('content_mismatch')
   const expired = !current.expiresAt || current.expiresAt.getTime() <= now
   if (current.saveId !== input.saveId) {
-    if (current.state !== 'reserved') fail('request_mismatch')
+    if (current.state !== 'reserved' && !sweptReservation)
+      fail('request_mismatch')
     if (!expired) fail('busy')
   }
   if (expired && current.state !== 'live') {
     await sql.query(
-      'update photo_objects set save_id = $3, expires_at = $4 where account_id = $1 and photo_id = $2',
-      [input.owner, input.photoId, input.saveId, expiry],
+      'update photo_objects set save_id = $3, expires_at = $4, state = $5 where account_id = $1 and photo_id = $2',
+      [
+        input.owner,
+        input.photoId,
+        input.saveId,
+        expiry,
+        sweptReservation ? 'reserved' : current.state,
+      ],
     )
-    return { ...current, saveId: input.saveId, expiresAt: expiry }
+    return {
+      ...current,
+      saveId: input.saveId,
+      expiresAt: expiry,
+      state: sweptReservation ? 'reserved' : current.state,
+    }
   }
   return current
 }

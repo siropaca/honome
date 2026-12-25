@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
 import { photoTransferHeaders, recordLimits } from '@honome/api'
+import { originalChecksum } from './records/photo-checksum.ts'
 import { photoKey } from './records/photo-store.ts'
 
 interface ObjectHead {
@@ -28,27 +28,6 @@ declare const FixedLengthStream: new (
 
 const uuid = photoTransferHeaders.shape
 const checksumHeader = 'X-Checksum-Sha256'
-
-/** Re-reads a whole object when there is no checksum or when a client reports corruption. */
-async function bodyChecksum(
-  obj: ObjectHead & { body: ReadableStream<Uint8Array> },
-) {
-  const hash = createHash('sha256')
-  let length = 0
-  const reader = obj.body.getReader()
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      length += value.length
-      hash.update(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  if (length !== obj.size) throw new Error('Incomplete original')
-  return hash.digest('hex')
-}
 
 /** Supplies a known length to R2 and preserves source cancellation. */
 async function createOriginal(
@@ -123,8 +102,9 @@ export default {
           } else {
             const obj = await env.PHOTOS.get(key)
             if (!obj) return new Response(null, { status: 404 })
-            digest = await bodyChecksum(obj)
-            length = obj.size
+            const original = await originalChecksum(obj, request.signal)
+            digest = original.sha256
+            length = original.byteCount
           }
           return new Response(null, {
             headers: {

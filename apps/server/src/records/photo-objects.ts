@@ -22,12 +22,13 @@ export interface PhotoObject extends PhotoTarget {
   state: PhotoState
   expiresAt: Date | null
   verifiedAt: Date | null
+  retiredAt: Date | null
   linked: boolean
 }
 
 const columns = `p.account_id as owner, p.photo_id as "photoId", p.item_id as "itemId",
   p.save_id as "saveId", p.sha256, p.byte_count::float8 as "byteCount",
-  p.media_type as "mediaType", p.state, p.expires_at as "expiresAt", p.verified_at as "verifiedAt",
+  p.media_type as "mediaType", p.state, p.expires_at as "expiresAt", p.verified_at as "verifiedAt", p.retired_at as "retiredAt",
   exists(select 1 from item_photos i where i.account_id = p.account_id and i.photo_id = p.photo_id) as linked`
 
 /** Looks up an object and its live association under the current account. */

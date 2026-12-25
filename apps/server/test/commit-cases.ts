@@ -12,7 +12,7 @@ const bytes = Buffer.from([10, 20, 30])
 const sha256 = createHash('sha256').update(bytes).digest('hex')
 
 /** Wraps an operation using the exact original JSON and its checksum. */
-function command<T extends { op: string; kind: string }>(
+export function command<T extends { op: string; kind: string }>(
   value: T,
   body = JSON.stringify(value),
 ) {
@@ -25,7 +25,7 @@ function command<T extends { op: string; kind: string }>(
 }
 
 /** Builds a save, optionally paired with a manual decision. */
-function capture(owner: string, paired = false) {
+export function capture(owner: string, paired = false) {
   const saveId = id()
   const itemId = id()
   const mealId = id()

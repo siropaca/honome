@@ -5,6 +5,11 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate, readMigrations } from '../../src/db/migrate.ts'
+import type { Db } from '../../src/deps.ts'
+import {
+  type ErasureBucket,
+  erasePhotos,
+} from '../../src/records/photo-erasure.ts'
 
 for (const method of ['upgrade', 'restore'] as const) {
   test(`the deployment grant step covers a stage 2 ${method} as migrator`, async () => {
@@ -129,6 +134,43 @@ for (const method of ['upgrade', 'restore'] as const) {
           }),
           { code: '42501' },
         )
+      const account = crypto.randomUUID()
+      const photo = crypto.randomUUID()
+      const now = Date.now()
+      await db.query('insert into accounts(id) values($1)', [account])
+      await db.query(
+        `insert into photo_objects(account_id,photo_id,item_id,object_key,state,retired_at)
+        values($1,$2,$3,$4,'retired',$5)`,
+        [
+          account,
+          photo,
+          crypto.randomUUID(),
+          `photos/${account}/${photo}`,
+          new Date(now - 29 * 86_400_000),
+        ],
+      )
+      const origin = new URL(restored)
+      origin.searchParams.set('options', '-c role=photo_eraser')
+      const eraserPool = new pg.Pool({ connectionString: origin.href, max: 1 })
+      try {
+        const eraser: Db = pgDb(eraserPool)
+        const bucket: ErasureBucket = {
+          get: async () => null,
+          head: async () => null,
+          delete: async () => {},
+        }
+        assert.equal(
+          (await erasePhotos(eraser, bucket, { now: () => now })).waiting,
+          1,
+        )
+        assert.equal(
+          (await erasePhotos(eraser, bucket, { now: () => now + 20 * 60_000 }))
+            .erased,
+          1,
+        )
+      } finally {
+        await eraserPool.end()
+      }
     } finally {
       await pool.end()
       try {

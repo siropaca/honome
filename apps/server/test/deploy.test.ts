@@ -22,7 +22,10 @@ test('the deployment prerequisites require every configured credential', () => {
 })
 
 test('the API can only reach photos through the private Worker', () => {
-  const [[, photos], [, api]] = developmentConfigs('0'.repeat(32))
+  const [[, photos], [, api]] = developmentConfigs(
+    '0'.repeat(32),
+    '1'.repeat(32),
+  )
   assert.deepEqual(api.hyperdrive, [
     { binding: 'DATABASE', id: '0'.repeat(32) },
   ])
@@ -41,8 +44,10 @@ test('the API can only reach photos through the private Worker', () => {
 
 test('the declared deploy sequence creates the bound Worker first', () => {
   assert.deepEqual(
-    developmentConfigs('0'.repeat(32)).map(([worker]) => worker),
-    ['photos', 'api'],
+    developmentConfigs('0'.repeat(32), '1'.repeat(32)).map(
+      ([worker]) => worker,
+    ),
+    ['photos', 'api', 'eraser'],
   )
 })
 
@@ -104,6 +109,7 @@ if (tool === 'pnpm' && step === ${JSON.stringify(options.failWorker ?? '')}) {
           CLOUDFLARE_ACCOUNT_ID: 'fixture',
           CLOUDFLARE_API_TOKEN: 'fixture',
           DEV_HYPERDRIVE_ID: '0'.repeat(32),
+          DEV_PHOTO_ERASER_HYPERDRIVE_ID: '1'.repeat(32),
           DEV_GOOGLE_CLIENT_IDS: 'fixture',
           DATABASE_URL: 'fixture',
         },
@@ -157,4 +163,40 @@ test('main advancing after the photo Worker skips the remaining Workers', async 
     'pnpm photos',
     'git ls-remote',
   ])
+})
+
+test('only the isolated eraser receives its database binding and development stays manual', async () => {
+  const [[, photos], [, api], [, eraser]] = developmentConfigs(
+    '0'.repeat(32),
+    '1'.repeat(32),
+  )
+  assert.deepEqual(eraser.hyperdrive, [
+    { binding: 'DATABASE', id: '1'.repeat(32) },
+  ])
+  assert.deepEqual(eraser.r2_buckets, photos.r2_buckets)
+  assert.equal(eraser.workers_dev, false)
+  assert.equal(eraser.preview_urls, false)
+  assert.deepEqual(eraser.triggers.crons, [])
+  assert.equal(
+    api.services.some(({ service }) => service === String(eraser.name)),
+    false,
+  )
+  assert.throws(() => developmentConfigs('0'.repeat(32), '0'.repeat(32)))
+  const production = JSON.parse(
+    await readFile(
+      new URL('../wrangler.photo-eraser.jsonc', import.meta.url),
+      'utf8',
+    ),
+  )
+  assert.deepEqual(production.triggers.crons, ['17 * * * *'])
+  assert.equal(production.workers_dev, false)
+})
+
+test('the eraser deploys after both other Workers', async () => {
+  const result = await simulateDeployment({ main: 'a'.repeat(40) })
+  assert.equal(result.status, 0)
+  assert.deepEqual(
+    result.steps.filter((step) => step.startsWith('pnpm')),
+    ['pnpm photos', 'pnpm api', 'pnpm eraser'],
+  )
 })

@@ -2,6 +2,7 @@ const required = [
   'CLOUDFLARE_ACCOUNT_ID',
   'CLOUDFLARE_API_TOKEN',
   'DEV_HYPERDRIVE_ID',
+  'DEV_PHOTO_ERASER_HYPERDRIVE_ID',
   'DEV_GOOGLE_CLIENT_IDS',
   'DATABASE_URL',
 ] as const
@@ -12,8 +13,14 @@ export function deploymentReady(env: NodeJS.ProcessEnv): boolean {
 }
 
 /** Builds the development-only binding graph for Wrangler. */
-export function developmentConfigs(hyperdriveId: string) {
-  if (!/^[0-9a-f]{32}$/.test(hyperdriveId))
+export function developmentConfigs(
+  hyperdriveId: string,
+  eraserHyperdriveId: string,
+) {
+  if (
+    hyperdriveId === eraserHyperdriveId ||
+    ![hyperdriveId, eraserHyperdriveId].every((id) => /^[0-9a-f]{32}$/.test(id))
+  )
     throw new Error('Invalid Hyperdrive ID')
   const common = {
     compatibility_date: '2026-12-22',
@@ -58,6 +65,19 @@ export function developmentConfigs(hyperdriveId: string) {
           simple: { limit, period: 60 },
         })),
         triggers: { crons: ['0 19 * * *'] },
+      },
+    ],
+    [
+      'eraser',
+      {
+        ...common,
+        name: 'honome-photo-eraser-dev',
+        main: '../../src/photo-eraser-worker.ts',
+        workers_dev: false,
+        preview_urls: false,
+        hyperdrive: [{ binding: 'DATABASE', id: eraserHyperdriveId }],
+        r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'honome-dev-photos' }],
+        triggers: { crons: [] },
       },
     ],
   ] as const

@@ -50,6 +50,7 @@ async function deploy() {
   stage = '配備設定の確認'
   const configs = developmentConfigs(
     dryRun ? '0'.repeat(32) : (env.DEV_HYPERDRIVE_ID ?? ''),
+    dryRun ? '1'.repeat(32) : (env.DEV_PHOTO_ERASER_HYPERDRIVE_ID ?? ''),
   )
   stage = 'マイグレーションのロックの確認'
   await readMigrations()
@@ -77,7 +78,11 @@ async function deploy() {
     }
     for (const [worker, config] of configs) {
       if (!dryRun && !currentMain()) return
-      stage = worker === 'photos' ? '写真用 Worker の配備' : 'API Worker の配備'
+      stage = {
+        photos: '写真用 Worker の配備',
+        api: 'API Worker の配備',
+        eraser: '消去用 Worker の配備',
+      }[worker]
       const file = join(directory, `${worker}.json`)
       await writeFile(file, JSON.stringify(config))
       run(
