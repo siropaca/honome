@@ -21,6 +21,7 @@ let package = Package(
   name: "HONOMEKit",
   platforms: [.iOS("27.0"), .macOS("15.0")],
   products: [
+    .library(name: "HONOMERegion", targets: ["HONOMERegion"]),
     .library(name: "HONOMEStore", targets: ["HONOMEStore"]),
     .library(name: "HONOMEAPI", targets: ["HONOMEAPI"]),
     .library(name: "HONOMEAccount", targets: ["HONOMEAccount"]),
@@ -61,6 +62,9 @@ let package = Package(
     .target(name: "HONOMEDomain"),
     .target(name: "HONOMEShell"),
     .target(name: "HONOMEDiagnostics"),
+    .target(name: "HONOMERegion"),
+    .testTarget(
+      name: "HONOMERegionTests", dependencies: ["HONOMERegion"], resources: [.copy("Fixtures")]),
     .target(name: "HONOMEInternal", dependencies: ["HONOMEShell"]),
     .testTarget(name: "HONOMEDesignTests", dependencies: ["HONOMEDesign"]),
     .testTarget(

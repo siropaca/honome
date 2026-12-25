@@ -53,3 +53,7 @@ docs/stages/*/index.html
 /infra/**/*.tfplan
 /infra/**/*.auto.tfvars
 /apps/ios/Film/
+
+# 町丁・字等境界の原本、作業ファイル、同梱辞書
+/apps/ios/Regions/
+/apps/ios/Scripts/regions/.build/

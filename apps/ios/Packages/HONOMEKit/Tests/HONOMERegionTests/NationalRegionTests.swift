@@ -1,0 +1,107 @@
+import Darwin
+import Foundation
+import Testing
+
+@testable import HONOMERegion
+
+struct NationalRegionTests {
+  private static let folder = ProcessInfo.processInfo.environment["HONOME_REGION_TEST_DIR"]
+
+  /// Compares the two dictionaries at identical positions and measures the shipping reader.
+  @Test(.enabled(if: folder != nil))
+  func nationalDictionary() throws {
+    let directory = URL(fileURLWithPath: try #require(Self.folder), isDirectory: true)
+    let shipping = directory.appending(path: "simplified.hnr")
+    let reference = directory.appending(path: "original.hnr")
+    let samples = directory.appending(path: "samples.tsv")
+    let size = try #require(shipping.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+    #expect(size <= 110_000_000)
+    let initialRSS = highWaterBytes()
+    #expect(initialRSS > 0)
+    let candidate = try #require(RegionDictionary(contentsOf: shipping))
+    let points = try readPoints(samples)
+
+    // Lookups include the first visit to each block. Keep the reference map out of these measurements.
+    var timings: [Double] = []
+    let lookup = points.map { point in
+      let start = DispatchTime.now().uptimeNanoseconds
+      let match = candidate.region(
+        latitude: point.lat, longitude: point.lon, horizontalAccuracy: 10)
+      timings.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+      return match
+    }
+    let peak = highWaterBytes()
+    #expect(peak >= initialRSS)
+    let p95 = percentile95(timings)
+    #expect(p95 <= 50)
+
+    let coldTimings = try stride(from: 0, to: points.count, by: 1_200).map { index in
+      let point = points[index]
+      let start = DispatchTime.now().uptimeNanoseconds
+      let reopened = try #require(RegionDictionary(contentsOf: shipping))
+      _ = reopened.region(latitude: point.lat, longitude: point.lon, horizontalAccuracy: 10)
+      return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+    }
+    #expect(coldTimings.count == 47)
+    let firstLookupP95 = percentile95(coldTimings)
+    #expect(firstLookupP95 <= 50)
+
+    let original = try #require(RegionDictionary(contentsOf: reference))
+    var changes = 0
+    var wrongNames = 0
+    var names = 0
+    for (point, result) in zip(points, lookup) {
+      let baseline = original.region(
+        latitude: point.lat, longitude: point.lon, horizontalAccuracy: 10)
+      if result != baseline { changes += 1 }
+      if result != nil { names += 1 }
+      if let result, let baseline, !compatible(result, baseline) { wrongNames += 1 }
+    }
+
+    #expect(names > 0)
+    #expect(wrongNames == 0)
+    print(
+      "Regions: \(points.count) queries, \(names) named, \(changes) output changes, "
+        + "\(wrongNames) conflicting names, p95 \(p95) ms, "
+        + "open plus first lookup p95 \(firstLookupP95) ms, max RSS \(peak) bytes (before \(initialRSS)), \(size) bytes bundled."
+    )
+  }
+
+  /// Returns the nearest-rank 95th percentile for a non-empty timed sample.
+  private func percentile95(_ timings: [Double]) -> Double {
+    let ordered = timings.sorted()
+    return ordered[Int(ceil(Double(ordered.count) * 0.95)) - 1]
+  }
+
+  /// Allows precision to change only within the same named town or municipality.
+  private func compatible(_ a: RegionMatch, _ b: RegionMatch) -> Bool {
+    if a.level == b.level { return a.label == b.label && a.areaCode == b.areaCode }
+    if a.level == .municipality || b.level == .municipality {
+      return a.areaCode.prefix(5) == b.areaCode.prefix(5)
+    }
+    let (precise, grouped) = a.level == .town ? (a, b) : (b, a)
+    let base = precise.label.replacingOccurrences(
+      of: "[0-9０-９〇零一二三四五六七八九十百]+丁目$", with: "", options: .regularExpression)
+    return precise.areaCode.prefix(5) == grouped.areaCode.prefix(5)
+      && (precise.label == grouped.label || base == grouped.label)
+  }
+
+  /// Reads the deterministic nationwide sample and checks its coverage count.
+  private func readPoints(_ file: URL) throws -> [(lat: Double, lon: Double)] {
+    let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+    try #require(lines.count == 56_400)
+    return try lines.map { line in
+      let fields = line.split(separator: "\t")
+      try #require(fields.count == 2)
+      let lat = try #require(Double(fields[0]))
+      let lon = try #require(Double(fields[1]))
+      return (lat, lon)
+    }
+  }
+
+  /// Reads the process high-water resident size (reported in bytes on Darwin).
+  private func highWaterBytes() -> Int {
+    var stats = rusage()
+    return getrusage(RUSAGE_SELF, &stats) == 0 ? stats.ru_maxrss : -1
+  }
+}

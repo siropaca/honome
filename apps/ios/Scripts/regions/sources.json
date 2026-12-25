@@ -1,0 +1,1318 @@
+[
+  {
+    "pref": "01",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=01&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 16126329,
+    "sha256": "893656e260a455199befed1ac0e2202a9886feb65fc9574bd822c8405e85dc25",
+    "members": [
+      {
+        "name": "r2ka01.shp",
+        "bytes": 25311924,
+        "sha256": "a90805c6a484c10695d29ca98071b88ed00806ebf52ba0b26fa468e1e7149224"
+      },
+      {
+        "name": "r2ka01.shx",
+        "bytes": 183836,
+        "sha256": "dd8a1e150857ac2b0d98828c7d1c950d0b312a09589bff0f95029e7eaf007a45"
+      },
+      {
+        "name": "r2ka01.dbf",
+        "bytes": 6684359,
+        "sha256": "fe40a71c4f9950f3667498398c8ebde1712d37af1f72956c19bcde07eeb614b5"
+      },
+      {
+        "name": "r2ka01.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "02",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=02&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7426494,
+    "sha256": "a99372268d1fc725039033a9b71362c69292e379c2581ba820afd9ce5f873c0d",
+    "members": [
+      {
+        "name": "r2ka02.shp",
+        "bytes": 11470924,
+        "sha256": "524c5b87da4d3967422ae0498edf21bf44587d1b7b76b43a0506807c921a9657"
+      },
+      {
+        "name": "r2ka02.shx",
+        "bytes": 37260,
+        "sha256": "9b553392ce0d18847173a034298ac48b9639cac62816b18cc75d693c327a6887"
+      },
+      {
+        "name": "r2ka02.dbf",
+        "bytes": 1352657,
+        "sha256": "f25cd3f67ad45e21ed43e297a2ce38905025d069377e9ab237b5dddbd48a4621"
+      },
+      {
+        "name": "r2ka02.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "03",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=03&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7847144,
+    "sha256": "891ff2f5eea9b4acd08311896cf5a3ac9d66f86f87b3f1f67cd4eaf27ae16214",
+    "members": [
+      {
+        "name": "r2ka03.shp",
+        "bytes": 12334772,
+        "sha256": "8117347f67950c0e698fbe019f8439a4fee6759798bc550f31e112ea4f04d6fa"
+      },
+      {
+        "name": "r2ka03.shx",
+        "bytes": 32452,
+        "sha256": "65ba69a0da178947e99c29ff68de8a9b87951941fd042c14ac315ab5b33cc003"
+      },
+      {
+        "name": "r2ka03.dbf",
+        "bytes": 1177766,
+        "sha256": "4a8f596f44cc6e077812f3ec3e5620046032aae083d1a731454d07d78c09ac1e"
+      },
+      {
+        "name": "r2ka03.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "04",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=04&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 8574079,
+    "sha256": "91f60a77c77c5997823a7d1c96605e65a96fb5737f156fbbf0716ab5f57ec8e4",
+    "members": [
+      {
+        "name": "r2ka04.shp",
+        "bytes": 13462332,
+        "sha256": "3f7f362dd492927f7f57dc17f06b29540ea20e4588999194b5cdf7d28d354091"
+      },
+      {
+        "name": "r2ka04.shx",
+        "bytes": 43836,
+        "sha256": "947085c71d4fd00b08384a4603fadcecaa1b2d6be8791eade26f2a6e580a719a"
+      },
+      {
+        "name": "r2ka04.dbf",
+        "bytes": 1591859,
+        "sha256": "c5199f78252781eeeea73342ce3c4508ea71d396673a312e6be9e2263c242160"
+      },
+      {
+        "name": "r2ka04.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "05",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=05&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 6475694,
+    "sha256": "796fa01812c68b9c9ca421632a948eb39d015f7c84563c91759235748153e728",
+    "members": [
+      {
+        "name": "r2ka05.shp",
+        "bytes": 10431328,
+        "sha256": "83b67531f0a36c64949868e1512ae763afe2924d9d935b0fd575318149824c5e"
+      },
+      {
+        "name": "r2ka05.shx",
+        "bytes": 35244,
+        "sha256": "2c5161bc2db0f99f4405eb0b9e9ef6ed0727d925b63b585854d20d4c4b1037d7"
+      },
+      {
+        "name": "r2ka05.dbf",
+        "bytes": 1279325,
+        "sha256": "a19502d758ce0d74100da04643271bd9e3ef357464bef805ac4a30d956b65662"
+      },
+      {
+        "name": "r2ka05.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "06",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=06&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7191893,
+    "sha256": "39747eedf4eedcbb65c432ff4da02b92284d6deedbb8421e27ce5280510b70a7",
+    "members": [
+      {
+        "name": "r2ka06.shp",
+        "bytes": 10786508,
+        "sha256": "82acae09c4632214ed91d53ad7c9d9bfb469314e88997d9f4c5c9e6e16e65a00"
+      },
+      {
+        "name": "r2ka06.shx",
+        "bytes": 35524,
+        "sha256": "c59518bea199291c83782e5e91edfff09d251d247379a4f6f3d4317169ac49e7"
+      },
+      {
+        "name": "r2ka06.dbf",
+        "bytes": 1289510,
+        "sha256": "e1e2f3834dbfc7bf9866ba6d9f24adb2da60b9597135c881d0df2a8783f0426e"
+      },
+      {
+        "name": "r2ka06.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "07",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=07&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 10357455,
+    "sha256": "13d09db35537ad892c2c280c0f328066925ec1c281d75c1ed666dfbedf565500",
+    "members": [
+      {
+        "name": "r2ka07.shp",
+        "bytes": 16678808,
+        "sha256": "9605198ca2927cffd9661ac4b4798e33b14ed5298ec2d3c01640348336630122"
+      },
+      {
+        "name": "r2ka07.shx",
+        "bytes": 55036,
+        "sha256": "2d6c60e28ad2efc8ce06bda39ef349e7a932e047cef2a4bdad32c69925f6f427"
+      },
+      {
+        "name": "r2ka07.dbf",
+        "bytes": 1999259,
+        "sha256": "dfc4a977743ba79a99f6cbb1c9986fb24868954edaf1645f4fd86f54319bd695"
+      },
+      {
+        "name": "r2ka07.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "08",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=08&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7417936,
+    "sha256": "b69076558e497a5f9c4b4159049db81a53c5414465fc4fcb72f5a93e1510485e",
+    "members": [
+      {
+        "name": "r2ka08.shp",
+        "bytes": 11875340,
+        "sha256": "e782ed887039f59556d679195f5cb69785ed1a0a77ecd1eef7e4ed677cd9ab99"
+      },
+      {
+        "name": "r2ka08.shx",
+        "bytes": 38372,
+        "sha256": "1aa0d28530aa21c48644a544d9a811baa68fec719b388a3a040b855eb439872f"
+      },
+      {
+        "name": "r2ka08.dbf",
+        "bytes": 1393106,
+        "sha256": "9ede1aa3aa4eae9a249bb8dfe8d444fc47db26796ad7be395a74c46d8488357d"
+      },
+      {
+        "name": "r2ka08.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "09",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=09&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3747602,
+    "sha256": "3fa02b4d0f7aaba413823366726db18b29ca327f8073bacfad18244ae59b6c08",
+    "members": [
+      {
+        "name": "r2ka09.shp",
+        "bytes": 6138500,
+        "sha256": "3a3e3692540c9cf80ae4022b6e06fb7286d4bf58539864879341a713866d5ea5"
+      },
+      {
+        "name": "r2ka09.shx",
+        "bytes": 23092,
+        "sha256": "05eb55ff5cc94980f381da1888b665440315288d8397619968cbddb70d562a87"
+      },
+      {
+        "name": "r2ka09.dbf",
+        "bytes": 837296,
+        "sha256": "f912aa9ced573686a526fc059a88f3ed401563e26128ce20082653e60204071d"
+      },
+      {
+        "name": "r2ka09.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "10",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=10&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4435272,
+    "sha256": "0972490cfcdd6f7f1d800dc0b4cc81684074adec973d2be6d2ad35bb53b5bf89",
+    "members": [
+      {
+        "name": "r2ka10.shp",
+        "bytes": 7248296,
+        "sha256": "1a933579760f4f4752ac7b8096be5b5b56b659f6f0ac183dd55164c5dcf35643"
+      },
+      {
+        "name": "r2ka10.shx",
+        "bytes": 20036,
+        "sha256": "0ddf5d43f94b6c59621ec3ab2a1f19972b93fa8c9d66a2258ad7bb9371fb5c0a"
+      },
+      {
+        "name": "r2ka10.dbf",
+        "bytes": 726134,
+        "sha256": "d63d45d6c8c4bed875d496a0fac15dd8a43185ab89830df350ee3451d5e54fe5"
+      },
+      {
+        "name": "r2ka10.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "11",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=11&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 5797974,
+    "sha256": "8f08dc5c345b9dba600d6092aa208c147235f6b1e811b5c781c87c5aa6ef7331",
+    "members": [
+      {
+        "name": "r2ka11.shp",
+        "bytes": 9730944,
+        "sha256": "15764e28223227c4954da7065077550b7d568101eca81fba066cd4df637b9840"
+      },
+      {
+        "name": "r2ka11.shx",
+        "bytes": 51356,
+        "sha256": "a4d9d122df30d295b04411078cca1b45f82650865cdb4aaf656410bdc2fede82"
+      },
+      {
+        "name": "r2ka11.dbf",
+        "bytes": 1865399,
+        "sha256": "91e386a8288b9108ebcc538f06f1b1175e10e4a08ee6b6b08b9173bcbfa419f1"
+      },
+      {
+        "name": "r2ka11.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "12",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=12&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 10199187,
+    "sha256": "c00ef474930bbf53e814d0bef04b699c2d2e06bf0f09fd48a804c0cbe120fd4c",
+    "members": [
+      {
+        "name": "r2ka12.shp",
+        "bytes": 16446628,
+        "sha256": "2a416587e8c52303df4a8ac39cb75edc77a05ff01f5db013431a2ccf49c7dc2e"
+      },
+      {
+        "name": "r2ka12.shx",
+        "bytes": 53524,
+        "sha256": "664c75eda614540f6a50a617b014bcd493f9bd35392252eb0685249beba8058c"
+      },
+      {
+        "name": "r2ka12.dbf",
+        "bytes": 1944260,
+        "sha256": "a7bccdb4d09028a4b6fdc7c5be4af1f742ac2cd61db8741f5082cc7d60ac6185"
+      },
+      {
+        "name": "r2ka12.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "13",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=13&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 5679981,
+    "sha256": "fefff9196e8d2dd0e089065a37bb30141ff07bac976cae138c42e26acb441886",
+    "members": [
+      {
+        "name": "r2ka13.shp",
+        "bytes": 9444476,
+        "sha256": "83a9f877954be2ef645467137d543ceacd1b3c5cfe3a97aa343231ce929a5d04"
+      },
+      {
+        "name": "r2ka13.shx",
+        "bytes": 48268,
+        "sha256": "5b1502280274060a3adb3ef6ef5920cde0648836ade5c2d9019f559464539a43"
+      },
+      {
+        "name": "r2ka13.dbf",
+        "bytes": 1753073,
+        "sha256": "0d18dc9847d39233ca733d4070b680d61e4ec406e65c50cd5666e2a7ca43163a"
+      },
+      {
+        "name": "r2ka13.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "14",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=14&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 5041900,
+    "sha256": "82e901cf0e9736ff3a22803c8193419781988cb275579fb97cde1013907dc59c",
+    "members": [
+      {
+        "name": "r2ka14.shp",
+        "bytes": 8673644,
+        "sha256": "ab7233df7845cbc77c85f5387037162cca7ebba5f46e7f85db27e29056a0f1b7"
+      },
+      {
+        "name": "r2ka14.shx",
+        "bytes": 43076,
+        "sha256": "673a84085780f173e4d2b197c0e6bb9428ea62e4571ff4e0a2fa8fb692b1d97f"
+      },
+      {
+        "name": "r2ka14.dbf",
+        "bytes": 1564214,
+        "sha256": "a687ad81f7cefb17f439428cccd3a7c0b32d1da7986bdfd334cd4365fa138d59"
+      },
+      {
+        "name": "r2ka14.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "15",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=15&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 10286476,
+    "sha256": "86df517101c48078ffed9fab93e0dfa5b67f23a5bd8858a6156b34541a30e689",
+    "members": [
+      {
+        "name": "r2ka15.shp",
+        "bytes": 16167508,
+        "sha256": "24efdf9ea4cb6ed8f2c931af94e81a25ce4922855209d0e6f4b813735fee802b"
+      },
+      {
+        "name": "r2ka15.shx",
+        "bytes": 65012,
+        "sha256": "fc9931ada201c5255f7a2eb6ac368f5948ccdfefe46f22fe1cc96bc20d1ca1e4"
+      },
+      {
+        "name": "r2ka15.dbf",
+        "bytes": 2362136,
+        "sha256": "0e153d386026f024ce563258f7a16b445febbbc214f73948b9c29c9b6264f93e"
+      },
+      {
+        "name": "r2ka15.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "16",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=16&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3702062,
+    "sha256": "a0bba8b519940cd042ddb5c43fe6cd5755f100b773355a188d0f163a93912a63",
+    "members": [
+      {
+        "name": "r2ka16.shp",
+        "bytes": 5913148,
+        "sha256": "e54c7691c3fd8d0c58ff1eed4092fa65b3964e61c95a6ded569dea7e16ae0eba"
+      },
+      {
+        "name": "r2ka16.shx",
+        "bytes": 30452,
+        "sha256": "04d4afe32afc4a74dbebaa40d08ceffd579da9afe0eef5e002decb1268ed4427"
+      },
+      {
+        "name": "r2ka16.dbf",
+        "bytes": 1105016,
+        "sha256": "1ddd197271a4ae1234272e7d9da7a6a0323797643924ded622569caed8d30e66"
+      },
+      {
+        "name": "r2ka16.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "17",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=17&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4720053,
+    "sha256": "c9677f91384237d99ac87282de241ef383ae816d3d42021df723fe5eaa4df671",
+    "members": [
+      {
+        "name": "r2ka17.shp",
+        "bytes": 7464036,
+        "sha256": "a102c6c0b68f57e8c85db584d1fe5e3bdf399fc907b8dbb849e70c30594c5178"
+      },
+      {
+        "name": "r2ka17.shx",
+        "bytes": 28852,
+        "sha256": "0f54d827109b4bb126db9a4def78baa8eaa5621bc69a08a1534f3f1e9081525d"
+      },
+      {
+        "name": "r2ka17.dbf",
+        "bytes": 1046816,
+        "sha256": "490ddbf477e7ffd26846f6beb53ff64bc9376b7bad1fef7574f3605473fbee4e"
+      },
+      {
+        "name": "r2ka17.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "18",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=18&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4824033,
+    "sha256": "99936cafe6514d07e3ac1cdef6dcb605533bcbbb760359b3779050e804505bc6",
+    "members": [
+      {
+        "name": "r2ka18.shp",
+        "bytes": 7487524,
+        "sha256": "fc7ff9cdd16bfb72e9700a24fa028ef8cc4863afd3959adf6e3088e945ce4bea"
+      },
+      {
+        "name": "r2ka18.shx",
+        "bytes": 24108,
+        "sha256": "9e585be47b4ea630f0509e94ea4a4f192aa340703cdbd9936abde41eeba3a919"
+      },
+      {
+        "name": "r2ka18.dbf",
+        "bytes": 874253,
+        "sha256": "68085dbfb7c6ef256e9e292fc5c85bf59473ef4ad4056b6f55369abbf83b0796"
+      },
+      {
+        "name": "r2ka18.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "19",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=19&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 2812386,
+    "sha256": "90c4600a132565ee7333060428b5ab912608eddcdb015ed89248907ba9df8e6c",
+    "members": [
+      {
+        "name": "r2ka19.shp",
+        "bytes": 4632852,
+        "sha256": "e6e24dc18dfbabd4cd3319e86d1bc82b7331ec1e4986370ca2a692eb05b4a255"
+      },
+      {
+        "name": "r2ka19.shx",
+        "bytes": 11012,
+        "sha256": "35a7bf9a31eed089805a54d133224e33c6369e927039dba34bf1ea12cc329d37"
+      },
+      {
+        "name": "r2ka19.dbf",
+        "bytes": 397886,
+        "sha256": "607de83cc568e8b1cbe4920b4cdf48e7db61c2a1ce6084d7675a17388a86efb7"
+      },
+      {
+        "name": "r2ka19.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "20",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=20&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7391138,
+    "sha256": "57c6f2787b183b052e448cfd94a3fb7c98e649b1ef83ff3bd9e50838a33a9037",
+    "members": [
+      {
+        "name": "r2ka20.shp",
+        "bytes": 11823932,
+        "sha256": "36fe52967d2cdb412284aafcca6b07728ee9a6b994c7c41614700bc916f8827f"
+      },
+      {
+        "name": "r2ka20.shx",
+        "bytes": 28676,
+        "sha256": "f122e075283123ea8231ff5b067fff7fef33dc8e26370aba08f05d8a13133a34"
+      },
+      {
+        "name": "r2ka20.dbf",
+        "bytes": 1040414,
+        "sha256": "c69d25ca60ac8d3c028ba50bfedc526a795decea2fb3e6847b495fb850caedcb"
+      },
+      {
+        "name": "r2ka20.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "21",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=21&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 10396514,
+    "sha256": "f4dbb688483bfa0bfe78ef4cac8c6443f60b4316f28ada756ba5bef05ac17b92",
+    "members": [
+      {
+        "name": "r2ka21.shp",
+        "bytes": 15903576,
+        "sha256": "b90789a5675fadb69356472755cdd96903f43b9d1bbfc7eb4105a6fb4f039d94"
+      },
+      {
+        "name": "r2ka21.shx",
+        "bytes": 62780,
+        "sha256": "5954d0544102d484c1a56504cd63f8b0ab14b386b8cb158d4894d3490d60711f"
+      },
+      {
+        "name": "r2ka21.dbf",
+        "bytes": 2280947,
+        "sha256": "eac4067c196eb3ac5257f0f2e2a49d3d7b637113ba83f7e3beddbad027f7e70b"
+      },
+      {
+        "name": "r2ka21.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "22",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=22&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7652265,
+    "sha256": "937c1f4df0ff4a039f22d3632d62db7cc34bb7c3c3a3a544bde51e0de1bf5a89",
+    "members": [
+      {
+        "name": "r2ka22.shp",
+        "bytes": 12370760,
+        "sha256": "e8faad8f7d77f25c8e0d16b66333e7d2de1972407588ef43e89c976b2c66e252"
+      },
+      {
+        "name": "r2ka22.shx",
+        "bytes": 41612,
+        "sha256": "ba7eb3ee15d78b789e1378c1830bdc39b47cec4422d3345057e36214c2a814a7"
+      },
+      {
+        "name": "r2ka22.dbf",
+        "bytes": 1510961,
+        "sha256": "c793418674c96b9776ad60a175ec12339712aa7485e7ecde68e460c5cccc845a"
+      },
+      {
+        "name": "r2ka22.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "23",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=23&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 9215778,
+    "sha256": "c660f461fd3b7153f50aac9081e6668ce129a33bf557805e793758a832218720",
+    "members": [
+      {
+        "name": "r2ka23.shp",
+        "bytes": 14704164,
+        "sha256": "732a2fb5db99a0145daa3e46e5629716430b15a42bb6d476f48eed2cd9d2cb4c"
+      },
+      {
+        "name": "r2ka23.shx",
+        "bytes": 117596,
+        "sha256": "3f302b6287c0faf2faf9157d02d93e0947a399b1c1433182bef7f426244582be"
+      },
+      {
+        "name": "r2ka23.dbf",
+        "bytes": 4274879,
+        "sha256": "7e8306f62f81112c59e5801a7338340dfea7665765d6cae03bd691c1b663d1cf"
+      },
+      {
+        "name": "r2ka23.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "24",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=24&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7490405,
+    "sha256": "027d352c9dc40201add630f8d7d799394f4177a4211ec8111a1b25296c49dc4c",
+    "members": [
+      {
+        "name": "r2ka24.shp",
+        "bytes": 11645188,
+        "sha256": "8fe8cf76398a172ef903c69ed6c922171fb72f5bb32e3421074bc5a6e8633990"
+      },
+      {
+        "name": "r2ka24.shx",
+        "bytes": 28564,
+        "sha256": "8a40c2bdb926d9499c0813b20c85baeaf16b9f087e0a7303f5d059199fc4a7f3"
+      },
+      {
+        "name": "r2ka24.dbf",
+        "bytes": 1036340,
+        "sha256": "fa5421b327f475ac87ebf1fc58d34e1fc28102d0721c8220c7a653e4f4ec824d"
+      },
+      {
+        "name": "r2ka24.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "25",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=25&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3810759,
+    "sha256": "6465d453785c62535a8c15633ff56f27e55d6f3268451fd71290c0fa42e590a7",
+    "members": [
+      {
+        "name": "r2ka25.shp",
+        "bytes": 6227596,
+        "sha256": "e4e9fae3f14c3e6c63aee670dbeb3c49b7098d091591079a4d6f01f3671b9237"
+      },
+      {
+        "name": "r2ka25.shx",
+        "bytes": 22708,
+        "sha256": "d2a02fdaa5c2ce8f660307bb173f35dd916a39d1fd780e26d20b478243dcc4bc"
+      },
+      {
+        "name": "r2ka25.dbf",
+        "bytes": 823328,
+        "sha256": "24c367a84673b73c9e20fc53217457ed00fa59460600a90ebf150e0015d1ddcc"
+      },
+      {
+        "name": "r2ka25.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "26",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=26&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 6978952,
+    "sha256": "c81d3ab499bfec208a8399e9b3f34602ee71e54efa670c70689c3626c816a4cd",
+    "members": [
+      {
+        "name": "r2ka26.shp",
+        "bytes": 11645096,
+        "sha256": "78241e7a27b0148033c3e3fd7447ac7e8862dd0d6c7e5651baa6466d50aa3243"
+      },
+      {
+        "name": "r2ka26.shx",
+        "bytes": 76676,
+        "sha256": "cc381612d5f7a70f0a887967755ec4421b62abc5ecc00910ad54b967ee6ae922"
+      },
+      {
+        "name": "r2ka26.dbf",
+        "bytes": 2786414,
+        "sha256": "ca911c02b034a82879955d02f04e6a34fc540f2bed0883bbb03135690cdeea80"
+      },
+      {
+        "name": "r2ka26.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "27",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=27&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7179528,
+    "sha256": "e8cede9aed9288c747f97f734bf27f11e51801edcaea1043bd4d5d6bd7a3a351",
+    "members": [
+      {
+        "name": "r2ka27.shp",
+        "bytes": 11855092,
+        "sha256": "fdf1771423a16bdbfaceb1a46d7791f24755547facc1ab9c8b51682d436a1021"
+      },
+      {
+        "name": "r2ka27.shx",
+        "bytes": 71644,
+        "sha256": "a683d9e2f831c106fd5b96f7e48453e7cd7dae5893e7203330409e638f410c68"
+      },
+      {
+        "name": "r2ka27.dbf",
+        "bytes": 2603375,
+        "sha256": "ce81b22698fb9a0f3c6b2deaaaadcca683c5c437c5d388b04d1100d1dd3a6e3a"
+      },
+      {
+        "name": "r2ka27.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "28",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=28&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 11502134,
+    "sha256": "66ab3515d562647abbc2914184f295e1973d7171b174e90a05f6f63663f7fc09",
+    "members": [
+      {
+        "name": "r2ka28.shp",
+        "bytes": 18442984,
+        "sha256": "23d968c3ede4e8f4ae82ba9e036456a855af6ef88919267bb7e19c151524dfe8"
+      },
+      {
+        "name": "r2ka28.shx",
+        "bytes": 80428,
+        "sha256": "dea9ac0498849ab37ac602a77f96a1d2dbea3d2ec255a1d5cdc17bb5ffbb8f8d"
+      },
+      {
+        "name": "r2ka28.dbf",
+        "bytes": 2922893,
+        "sha256": "08fb0c0aea9a72f5954732f13dba6d36c7c2e8cd83e4f7e62fdb2bc9371a9d76"
+      },
+      {
+        "name": "r2ka28.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "29",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=29&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3936563,
+    "sha256": "0a40657f18f39aa2cc239abd0223b3b7f670611814c48866637a17ec7bfee906",
+    "members": [
+      {
+        "name": "r2ka29.shp",
+        "bytes": 6510636,
+        "sha256": "81ad73757c04a94c9d8db5e696fc121f70decf18d607f94bc03cddf4a578a4e0"
+      },
+      {
+        "name": "r2ka29.shx",
+        "bytes": 25420,
+        "sha256": "4b7b29a8172bdedef266e7d09744229f5f4bf8ed37bdbd0809106e256df2392e"
+      },
+      {
+        "name": "r2ka29.dbf",
+        "bytes": 921977,
+        "sha256": "9254491c8c0e711d9fbec58a9bf0b70dc9b6fba15686f131bf03bb8c9fde0d3a"
+      },
+      {
+        "name": "r2ka29.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "30",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=30&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4723427,
+    "sha256": "c8faddfa80fb97e2dceeaa7a3a98904551677ab9f2d7ca421f4484effce618f3",
+    "members": [
+      {
+        "name": "r2ka30.shp",
+        "bytes": 7481796,
+        "sha256": "9d3f1c73ad1254ea8ea769f1b7338a7348b05d35a65e9d686d8c812fd144ccab"
+      },
+      {
+        "name": "r2ka30.shx",
+        "bytes": 21420,
+        "sha256": "d11acb3479d2c5fe30057a13e512e23481037bbdb1a087b0ae088c224fc9186b"
+      },
+      {
+        "name": "r2ka30.dbf",
+        "bytes": 776477,
+        "sha256": "449fe2d6372899ae6432470fb1a5aed74905d7669a1870e6f37a6af803aeab00"
+      },
+      {
+        "name": "r2ka30.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "31",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=31&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 2491228,
+    "sha256": "5a1db68f5655658bb15ce0a4ac3a889377c86fc7e1280e0ca0b792772c84bea5",
+    "members": [
+      {
+        "name": "r2ka31.shp",
+        "bytes": 4136156,
+        "sha256": "2444788e4653486a6d4b69c9f9fd7f1745896017640e209aba0fd87a302e2668"
+      },
+      {
+        "name": "r2ka31.shx",
+        "bytes": 20124,
+        "sha256": "f87ec91af9bc0f4d12797d74b157489efdd2a800d600700420dd3dcc38cad886"
+      },
+      {
+        "name": "r2ka31.dbf",
+        "bytes": 729335,
+        "sha256": "5f8eaf63e464c3c5711a8a9cfc64833e9294af6cc1eaef24bc25f005c6b33651"
+      },
+      {
+        "name": "r2ka31.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "32",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=32&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4812027,
+    "sha256": "d5f9a7031752246d77dac45839d92c5d90931297336a80dfb91c314c828ccb27",
+    "members": [
+      {
+        "name": "r2ka32.shp",
+        "bytes": 7468336,
+        "sha256": "e83182971edb65f3701ee5aadfa1f9e6756648d01398cb8ddebd2dcce75c89ba"
+      },
+      {
+        "name": "r2ka32.shx",
+        "bytes": 13980,
+        "sha256": "9cd15b207f92e2ed2f70f0566d566a04d3f5455d355d1b14620d698cb213758f"
+      },
+      {
+        "name": "r2ka32.dbf",
+        "bytes": 505847,
+        "sha256": "d0ec00dcdebe7376133ec9548277bb02c0dff3ff5b28f74d681a44d3ea6ebf21"
+      },
+      {
+        "name": "r2ka32.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "33",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=33&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7395149,
+    "sha256": "5de47f4cd30f1d5341ae86fe5f86eb04c160ff0090617d355a20bd5919a681bc",
+    "members": [
+      {
+        "name": "r2ka33.shp",
+        "bytes": 12139204,
+        "sha256": "6b72bca4a9620ffd78d02bf1ba6be534359838c327d25c568b5c8b2ab6cf868e"
+      },
+      {
+        "name": "r2ka33.shx",
+        "bytes": 42788,
+        "sha256": "a6f79a4e8c8d20572b2289dc5b8cf76461ded74a704c215ccd17bc277b7e3fd5"
+      },
+      {
+        "name": "r2ka33.dbf",
+        "bytes": 1553738,
+        "sha256": "8901e9250ac62450192adf3a896ccbf282c7c69bdb69d40e276bc973f90d9c92"
+      },
+      {
+        "name": "r2ka33.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "34",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=34&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 9998183,
+    "sha256": "d47668e4e7fbbd16d0f5eb9407754e085a7243e1a8681b915bdb9ba64592d62f",
+    "members": [
+      {
+        "name": "r2ka34.shp",
+        "bytes": 15757032,
+        "sha256": "bb80d2b4f6bf707cffd2210950430a31083855a6998e2e27208f8d08dde1fabe"
+      },
+      {
+        "name": "r2ka34.shx",
+        "bytes": 36356,
+        "sha256": "3887293db939497a9c4834846d3d06fc8ca7518a1bdad72c62c617505161731f"
+      },
+      {
+        "name": "r2ka34.dbf",
+        "bytes": 1319774,
+        "sha256": "35759a25504272ca4ad9c9ef600ad8b825fd10f97783dfc6edf1bd02ca43e7e0"
+      },
+      {
+        "name": "r2ka34.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "35",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=35&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 9005885,
+    "sha256": "769758144cfda9dc6bd88f52277d4359f79d62d8cae99ca3c2e2a2c38b974b0b",
+    "members": [
+      {
+        "name": "r2ka35.shp",
+        "bytes": 13831504,
+        "sha256": "da502b8a957f5a7c3636433e4c3180aef8b23f82f2de0d01f4ca5e3e9604043e"
+      },
+      {
+        "name": "r2ka35.shx",
+        "bytes": 34524,
+        "sha256": "53b67d854eaec80831f13c7c6d212977011a5e44c36f24f4effc1ef3b01db65b"
+      },
+      {
+        "name": "r2ka35.dbf",
+        "bytes": 1253135,
+        "sha256": "fa683189b9ba00b41db0cdacc470ea4a670646a2f27fb895db113dfb2962ac4e"
+      },
+      {
+        "name": "r2ka35.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "36",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=36&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 2962096,
+    "sha256": "3a9d9bcb35f8770093e1eb9ae5369e3263052c6ce86bf7596133f31e6a36328b",
+    "members": [
+      {
+        "name": "r2ka36.shp",
+        "bytes": 4663152,
+        "sha256": "7d730edbd6f7fe30d2027324f30c5cc292636bc0291daba71f36573c2ef878dd"
+      },
+      {
+        "name": "r2ka36.shx",
+        "bytes": 13388,
+        "sha256": "5b88ec391ad24c6f9f76849bd54c54bcc4373d8cc73881b043a023a5e405d96a"
+      },
+      {
+        "name": "r2ka36.dbf",
+        "bytes": 484313,
+        "sha256": "8d9d31c0dc555a8dee64282a20770c9fdff60765212f837fdd5ac3172141fa60"
+      },
+      {
+        "name": "r2ka36.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "37",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=37&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3624758,
+    "sha256": "3ad494677ff31645b2d665a443c496433264dc5a99d1b035785e71fdc45d792f",
+    "members": [
+      {
+        "name": "r2ka37.shp",
+        "bytes": 5553552,
+        "sha256": "652a4107448c996d362b91691e8bae554f0d55822c948bba586280c0116b72e5"
+      },
+      {
+        "name": "r2ka37.shx",
+        "bytes": 8180,
+        "sha256": "af60a443d097f52c96f4ec5627585ed66145cbfd3e475c5615bdfbaf457dc408"
+      },
+      {
+        "name": "r2ka37.dbf",
+        "bytes": 294872,
+        "sha256": "6b83be515f13f807653f7650e28da619736ce6a968d4ddc694ec818de1b1d7a2"
+      },
+      {
+        "name": "r2ka37.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "38",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=38&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 6608462,
+    "sha256": "b67fe97951be96faedc468d5817fbba0927669178718bd96bc9ad2e64ef59ca5",
+    "members": [
+      {
+        "name": "r2ka38.shp",
+        "bytes": 10293964,
+        "sha256": "ee7600b94294a545f1407008fdf6a6045e425dd3bb1ac6ae31ca5340a5224b77"
+      },
+      {
+        "name": "r2ka38.shx",
+        "bytes": 25380,
+        "sha256": "93caa533d917cfcbd0b3e2d124e567f98b19d4261d692d55f824f8e87f474a22"
+      },
+      {
+        "name": "r2ka38.dbf",
+        "bytes": 920522,
+        "sha256": "7287fe70bfc8d5950040b0ea601508c69d58081b3532796bf8a5768c6c9d67e4"
+      },
+      {
+        "name": "r2ka38.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "39",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=39&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 5475353,
+    "sha256": "1f1585499f003c1a9a8cbb8c6d58bf5f0a5f986d32014d045b264f22099deeb1",
+    "members": [
+      {
+        "name": "r2ka39.shp",
+        "bytes": 8485960,
+        "sha256": "16137c07c0f50bbd5ddb3f15192c6086ca3b6f823e370016b9fca5e4c3492b60"
+      },
+      {
+        "name": "r2ka39.shx",
+        "bytes": 18564,
+        "sha256": "88ce95248cc1cdb28c1b21248385e07ac34853b3117b68b60d7077baa9464ca2"
+      },
+      {
+        "name": "r2ka39.dbf",
+        "bytes": 672590,
+        "sha256": "6e3c646f85e2737048ed99cf4434904efde84d7ce83e21a769d0c2645b195243"
+      },
+      {
+        "name": "r2ka39.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "40",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=40&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 9818355,
+    "sha256": "5d9031ac2e6fb08124ee1c5c9007e5fc016b7296c2a665d64b13c5f02ca12ed1",
+    "members": [
+      {
+        "name": "r2ka40.shp",
+        "bytes": 15976080,
+        "sha256": "e6cb92071daf46b4889fbe442fba093a93108d8546bdb0471e610b529d4b1f11"
+      },
+      {
+        "name": "r2ka40.shx",
+        "bytes": 62780,
+        "sha256": "432317e2a1e84a454c742b34491568248387822b0563421ad3ed3f88332616d1"
+      },
+      {
+        "name": "r2ka40.dbf",
+        "bytes": 2280947,
+        "sha256": "62cc43ad2fa58f6d1b48eaaa98b5b58f7fc5f4e05d9a974c3ec8079fd3e007a6"
+      },
+      {
+        "name": "r2ka40.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "41",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=41&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 3733044,
+    "sha256": "7e0ecaac1537581092ecbec16b14a360968669c8a676a9ae975b5ee140180fb6",
+    "members": [
+      {
+        "name": "r2ka41.shp",
+        "bytes": 5988972,
+        "sha256": "a86fcb234b4ab3f076e59c623b259307b59e30f34ce33c70df02387f4494c01d"
+      },
+      {
+        "name": "r2ka41.shx",
+        "bytes": 18500,
+        "sha256": "2a5bd18cfbc71ff12dcc63fbe81f91ac99590ee4a1b236477ae00a80179c26ad"
+      },
+      {
+        "name": "r2ka41.dbf",
+        "bytes": 670262,
+        "sha256": "87be6c96a838030b49d5b302cf30953f5e63941e776b8887d3d53897b3857ac9"
+      },
+      {
+        "name": "r2ka41.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "42",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=42&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 13632238,
+    "sha256": "47a5eccbb8ee0067d186cd0a187678a2c217e2b5e2c5f29b64875b1052f558f1",
+    "members": [
+      {
+        "name": "r2ka42.shp",
+        "bytes": 21048212,
+        "sha256": "fde442900b15e5093b49d6900ee8a7580acc131ffadea28bff5bc77e91fec1f8"
+      },
+      {
+        "name": "r2ka42.shx",
+        "bytes": 33948,
+        "sha256": "c5b86b8e22dfd5bd93b9ddee6972609008af8803730806d39b4ede9d4e9fa3a7"
+      },
+      {
+        "name": "r2ka42.dbf",
+        "bytes": 1232183,
+        "sha256": "c43ee892bfdbea562caf426329e157783bf32f4e5e725061e39d6820fe2170d5"
+      },
+      {
+        "name": "r2ka42.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "43",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=43&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 7511839,
+    "sha256": "7aeae2783ad1000a158b29af55e85b241662e44f741e8e4aed17e4e0a82af4b6",
+    "members": [
+      {
+        "name": "r2ka43.shp",
+        "bytes": 11854472,
+        "sha256": "f8179c5783e1c2b1c089d26a14a3a956f631f3132d1e9f10740718a6e2d88af0"
+      },
+      {
+        "name": "r2ka43.shx",
+        "bytes": 24908,
+        "sha256": "dd3a8ea044e60e166ef65dd12881f0aa99e3f9af1c2fb2bdff966bfc1325cd2d"
+      },
+      {
+        "name": "r2ka43.dbf",
+        "bytes": 903353,
+        "sha256": "7169aad0da346066c4ea188e23f15159ea036ee503e09d15359b3a2e23799e67"
+      },
+      {
+        "name": "r2ka43.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "44",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=44&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 5788271,
+    "sha256": "24223f2baf456daab43d801dae2f3ffbcd2f6576dd8dd57a32acfddccc6aeb1b",
+    "members": [
+      {
+        "name": "r2ka44.shp",
+        "bytes": 9026468,
+        "sha256": "f40e997f6d200f49ee745b3c8224b73955a5c19f6a97e32b28cc2a780742c365"
+      },
+      {
+        "name": "r2ka44.shx",
+        "bytes": 19516,
+        "sha256": "9f2288c5590f1c0426673b9226a2c9450695061686b75ca5c571fa62a5db856f"
+      },
+      {
+        "name": "r2ka44.dbf",
+        "bytes": 707219,
+        "sha256": "9f21d7e641f2b52f57949dbcf30a2631e0acebc7d109738b3c120c9b11d139bb"
+      },
+      {
+        "name": "r2ka44.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "45",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=45&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4303305,
+    "sha256": "1ca47c13367f13b0ea009c94617a663d8daffda32b6b0d4fce230745d3364e36",
+    "members": [
+      {
+        "name": "r2ka45.shp",
+        "bytes": 6914600,
+        "sha256": "8db9d7ab7fab0e83ed74b98ec6c9148cdd9bce9abfedb587c8f1abe552e7cc29"
+      },
+      {
+        "name": "r2ka45.shx",
+        "bytes": 20916,
+        "sha256": "2cf5565d6dd10f7af3fb834fa3adac34bf97eef2e71df6b4d50872dd9e9f0fe1"
+      },
+      {
+        "name": "r2ka45.dbf",
+        "bytes": 758144,
+        "sha256": "ba2f91560067c56fb1b939e1e3f3b9daace874484c8a4430088e71678faff708"
+      },
+      {
+        "name": "r2ka45.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "46",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=46&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 8224901,
+    "sha256": "ac4715411ab2cf1983b2d257cc0d68c49d2639d428313505bc00f55510ed79ab",
+    "members": [
+      {
+        "name": "r2ka46.shp",
+        "bytes": 12393724,
+        "sha256": "fc57e2a4887c896ce2389a9cd2beb8790188e8fa3d3223d9d00b8dc760bec305"
+      },
+      {
+        "name": "r2ka46.shx",
+        "bytes": 17260,
+        "sha256": "7530939d14dddb67fbc28db17b4650a9567ced1b4d6eb6161b791f0a5fbcdb9d"
+      },
+      {
+        "name": "r2ka46.dbf",
+        "bytes": 625157,
+        "sha256": "123147b67a3f92010a364b7d16403f9aa79bfdb669c543162e06fa48f4000f0c"
+      },
+      {
+        "name": "r2ka46.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  },
+  {
+    "pref": "47",
+    "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=47&coordSys=1&format=shape&downloadType=5&datum=2011",
+    "bytes": 4271521,
+    "sha256": "1026ac04aa649aafd5fbf9093082d7454c3429fef2e489c44f7b216548138395",
+    "members": [
+      {
+        "name": "r2ka47.shp",
+        "bytes": 6371800,
+        "sha256": "5ab34d11eed187dd6d9f9a229768e4382ef9981e4c4102acdcf0ddf882f17499"
+      },
+      {
+        "name": "r2ka47.shx",
+        "bytes": 11868,
+        "sha256": "50cb2b6b5b9cc025fce28b49ec6e7007f6e18130af3e9c7985a1b7af01579578"
+      },
+      {
+        "name": "r2ka47.dbf",
+        "bytes": 429023,
+        "sha256": "14c4a27657001897ae6b0d381b714ea04c0c2075bb0c2a98ccc20246f44641fe"
+      },
+      {
+        "name": "r2ka47.prj",
+        "bytes": 147,
+        "sha256": "7f9245352d5795209fde0ba46668aa9db40a41f80f0986ac5f72b036914a6a9d"
+      }
+    ]
+  }
+]

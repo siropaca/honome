@@ -139,6 +139,24 @@ tasks:
 
   film:ios: ["sh apps/ios/Scripts/film/run.sh {{.CLI_ARGS}}"]
 
+  regions:ios:
+    desc: 町丁・字等の境界辞書を原本から作る (手元の原本を使う場合は --archives <フォルダ>)
+    cmds:
+      - python3 apps/ios/Scripts/regions/regions.py {{.CLI_ARGS}}
+
+  test:ios:regions:tools:
+    desc: 境界の取り込み、辞書の書き出しと同梱の検査を流す
+    cmds:
+      - python3 apps/ios/Scripts/regions/test_regions.py
+
+  test:ios:regions:national:
+    desc: 全国の境界辞書が手元にある場合に照会結果、速さ、メモリ、容量を確かめる
+    dir: apps/ios/Packages/HONOMEKit
+    env:
+      HONOME_REGION_TEST_DIR: "{{.ROOT_DIR}}/apps/ios/Scripts/regions/.build"
+    cmds:
+      - swift test -c release --filter NationalRegionTests
+
   ios:install:
     desc: 版を作って作り手の iPhone に入れる (例 task ios:install -- daily "<端末の名前>" "<端末の名前>"。版の種類は daily (毎日使う版) か dev (開発用の版)。版は 1 回だけ作り、並べた端末のすべてに入れる。--simulator で名前をシミュレータとして読み、入れて開く。--commit <ref> で main のほかのコミット)
     cmds:
