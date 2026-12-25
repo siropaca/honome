@@ -17,6 +17,11 @@
       active && ProcessInfo.processInfo.arguments.contains("-uiTestFreshWindow")
     }
 
+    /// Holds the sign-in notice while a UI test observes its exact text.
+    static var keepsSignInStrip: Bool {
+      active && ProcessInfo.processInfo.arguments.contains("-uiTestKeepSignInStrip")
+    }
+
     static var initial: Self {
       let args = ProcessInfo.processInfo.arguments
       guard let index = args.firstIndex(of: "-uiTestState"), args.indices.contains(index + 1) else {

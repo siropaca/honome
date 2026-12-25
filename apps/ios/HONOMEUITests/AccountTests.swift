@@ -36,7 +36,7 @@ final class AccountTests: XCTestCase {
   }
 
   func testSignInUsesTheMockServerAndReturnsToDays() {
-    let app = open("signedOut")
+    let app = open("signedOut", extra: ["-uiTestKeepSignInStrip"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     google.tap()
@@ -140,7 +140,8 @@ final class AccountTests: XCTestCase {
   }
 
   func testExpiredUsesRememberedAddressAndCanSignInAgain() {
-    let app = open("expired", extra: ["-uiTestServerResults", "existing"])
+    let app = open(
+      "expired", extra: ["-uiTestServerResults", "existing", "-uiTestKeepSignInStrip"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     XCTAssertEqual(google.label, String(localized: .expiredGoogle))
@@ -152,10 +153,13 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  /// Matches the notice and its exact label in the same accessibility query.
   private func assertSignInStrip(_ app: XCUIApplication, ending: LocalizedStringResource) {
-    let strip = app.staticTexts["account.stripNotice"]
-    XCTAssertTrue(strip.waitForExistence(timeout: 2))
-    XCTAssertEqual(strip.label, "honome-ui@example.com " + String(localized: ending))
+    let expected = "honome-ui@example.com " + String(localized: ending)
+    let strip = app.staticTexts.matching(identifier: "account.stripNotice").matching(
+      NSPredicate(format: "label == %@", expected)
+    ).firstMatch
+    XCTAssertTrue(strip.waitForExistence(timeout: 5), "Missing sign-in notice: \(expected)")
   }
 
   func testOtherAccountAndUpdateLabels() {

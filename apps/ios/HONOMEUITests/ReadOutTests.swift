@@ -53,13 +53,15 @@ final class ReadOutTests: XCTestCase {
   /// result, to read in the test report. It is skipped only when the simulator has no voice
   /// (`firstSpeechLimit`).
   func testVoiceOverSpeech() throws {
-    let app = HONOMEApp.launch()
     let voiceOver = XCUIDevice.shared.voiceOverService
-    try voiceOver.enable()
+    if voiceOver.isEnabled { try voiceOver.disable() }
     addTeardownBlock { @MainActor in
-      try? XCUIDevice.shared.voiceOverService.disable()
+      let service = XCUIDevice.shared.voiceOverService
+      if service.isEnabled { try service.disable() }
     }
+    let app = HONOMEApp.launch(["-uiTestFreshWindow"])
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+    try enableVoiceOver(voiceOver)
     guard let first = try Self.firstSpeech(voiceOver) else {
       throw XCTSkip(
         "VoiceOver spoke nothing in \(Int(Self.firstSpeechLimit)) s: this simulator has no voice."
@@ -80,6 +82,17 @@ final class ReadOutTests: XCTestCase {
       spoken.contains { Self.isHeading($0, named: heading) },
       "VoiceOver did not speak \(heading) as a heading:\n\(all)")
     XCTAssertFalse(all.contains(String(localized: .stripEmpty)), "the strip's words were spoken")
+  }
+
+  /// Waits for the same enable request to finish if XCTest's reply times out.
+  private func enableVoiceOver(_ service: XCUIVoiceOverService) throws {
+    do {
+      try service.enable()
+    } catch let error as NSError
+      where error.domain == "com.apple.dt.XCTest.XCTFuture" && error.code == 1000
+    {
+      guard waitFor(timeout: 30, { service.isEnabled }) else { throw error }
+    }
   }
 
   /// What VoiceOver says for a heading after its name, in the languages the simulators are set

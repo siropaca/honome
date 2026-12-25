@@ -183,12 +183,7 @@ final class AppModel {
         lastStrip = event.id
         signInCreated = event.created
         announce(signInText(email: event.email, created: event.created))
-        stripTask?.cancel()
-        stripTask = Task { [weak self] in
-          try? await Task.sleep(for: .seconds(5))
-          guard !Task.isCancelled else { return }
-          await self?.connectedService?.manager.dismissNotice(id: event.id)
-        }
+        scheduleSignInStripDismissal(id: event.id)
       }
     case .expired:
       underlying = .expired
@@ -200,6 +195,19 @@ final class AppModel {
       phase = .update(channel, url)
     } else {
       phase = underlying
+    }
+  }
+
+  /// Dismisses a sign-in notice on the product schedule unless the UI test holds it for inspection.
+  private func scheduleSignInStripDismissal(id: UUID) {
+    stripTask?.cancel()
+    #if targetEnvironment(simulator)
+      guard !UITestAccount.keepsSignInStrip else { return }
+    #endif
+    stripTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(5))
+      guard !Task.isCancelled else { return }
+      await self?.connectedService?.manager.dismissNotice(id: id)
     }
   }
 
