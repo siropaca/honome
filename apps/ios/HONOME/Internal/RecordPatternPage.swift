@@ -104,6 +104,7 @@
   /// Shows the requested fixture through the same tab accessory and camera layout as live records.
   struct RecordPatternPage: View {
     let pattern: RecordPattern
+    var bandOnly = false
     @State private var shell = ShellModel()
     @State private var values: RecordPatternValues?
     @State private var camera: CameraModel?
@@ -122,7 +123,9 @@
     var body: some View {
       Group {
         if let values {
-          if family == "strip" {
+          if bandOnly {
+            band(values)
+          } else if family == "strip" {
             MainTabs(model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true)
               .overlay(alignment: .bottomTrailing) {
                 if pose == "menu" {
@@ -152,8 +155,8 @@
       .marksPatternShown(
         when: values != nil && (family == "strip" || family == "meal" || camera != nil)
       )
-      .statusBarHidden(family == "meal" && (pose == "photo" || patternPhoto != nil))
-      .preferredColorScheme(family == "strip" || family == "meal" ? nil : .dark)
+      .statusBarHidden(!bandOnly && family == "meal" && (pose == "photo" || patternPhoto != nil))
+      .preferredColorScheme(bandOnly || family == "strip" || family == "meal" ? nil : .dark)
     }
 
     /// Loads the scene and its offline thumbnails before signalling the screenshot tool.
@@ -181,26 +184,29 @@
         }.value
         if let provided = await picture(scene.photo) { image = provided }
         if let meal = scene.meal {
-          let dishes = family == "meal" ? Array(meal.dishes) : Array(meal.dishes.prefix(3))
+          let showOriginals = family == "meal" && !bandOnly
+          let dishes = showOriginals ? meal.dishes : Array(meal.dishes.prefix(3))
           for dish in dishes where prints[dish.photo.key] == nil {
             prints[dish.photo.key] = await picture(dish.photo, printCut: true) ?? image
-            if family == "meal" { originals[dish.photo.key] = await picture(dish.photo) ?? image }
+            if showOriginals { originals[dish.photo.key] = await picture(dish.photo) ?? image }
           }
         }
-        let model = CameraModel(protector: PatternSink(), fixed: fixed)
-        let frozen = family == "place" || family == "preview"
-        let phase: CameraModel.Phase
-        switch pattern {
-        case .cameraAsk:
-          phase = .loading
-          image = nil
-        case .cameraDenied: phase = .denied
-        case .cameraFull: phase = .full
-        case .previewUnwritten: phase = .protectionFailed
-        default: phase = frozen ? .finished : .ready
+        if !bandOnly && family != "strip" && family != "meal" {
+          let model = CameraModel(protector: PatternSink(), fixed: fixed)
+          let frozen = family == "place" || family == "preview"
+          let phase: CameraModel.Phase
+          switch pattern {
+          case .cameraAsk:
+            phase = .loading
+            image = nil
+          case .cameraDenied: phase = .denied
+          case .cameraFull: phase = .full
+          case .previewUnwritten: phase = .protectionFailed
+          default: phase = frozen ? .finished : .ready
+          }
+          model.showRecordPattern(image, phase: phase, frozen: frozen)
+          camera = model
         }
-        model.showRecordPattern(image, phase: phase, frozen: frozen)
-        camera = model
       #endif
       typedShop = scene.query ?? ""
       values = scene

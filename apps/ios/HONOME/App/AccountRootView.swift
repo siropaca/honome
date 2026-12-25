@@ -33,9 +33,7 @@ struct AccountRootView: View {
     .onChange(of: horizontalSizeClass, initial: true) { _, _ in Orientation.update() }
     .onChange(of: verticalSizeClass, initial: true) { _, _ in Orientation.update() }
     .developerScreen(shownAtLaunch: start.showsDeveloperScreen, model: model)
-    .marksPatternShown(
-      when: LaunchOptions.recordPattern == nil && (model.underlying != .welcome || isUpdating)
-    )
+    .marksPatternShown(when: isAccountPatternReady)
     .overlay(alignment: .bottomLeading) {
       #if targetEnvironment(simulator)
         if UITestAccount.active { UITestNetworkIndicator() }
@@ -55,6 +53,14 @@ struct AccountRootView: View {
         }
       #endif
     }
+  }
+
+  /// Lets the recording fixture signal readiness when a settings pattern includes a meal band.
+  private var isAccountPatternReady: Bool {
+    #if INTERNAL
+      if model.signOutBandPattern != nil { return false }
+    #endif
+    return LaunchOptions.recordPattern == nil && (model.underlying != .welcome || isUpdating)
   }
 
   @ViewBuilder

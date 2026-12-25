@@ -45,7 +45,7 @@ struct RootView: View {
   }
 
   var body: some View {
-    MainTabs(model: model, account: account, settingsPath: $settingsPath)
+    MainTabs(model: model, account: account, settingsPath: $settingsPath, patternStrip: signOutBand)
       .onAppear(perform: restore)
       .onChange(of: stored) { restore() }
       .onChange(of: storedSettings) { restore() }
@@ -68,6 +68,16 @@ struct RootView: View {
           DuoUnfoldLayout.refreshTabs()
         }
       }
+  }
+
+  /// Uses a fixed band only when opening a development settings pattern.
+  private var signOutBand: AnyView? {
+    #if INTERNAL
+      if let pattern = account?.signOutBandPattern {
+        return AnyView(RecordPatternPage(pattern: pattern, bandOnly: true))
+      }
+    #endif
+    return nil
   }
 
   /// Takes back the place the window was in, unless it starts on a pattern.

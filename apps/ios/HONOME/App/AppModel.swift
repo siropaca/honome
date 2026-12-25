@@ -74,6 +74,15 @@ final class AppModel {
   #if INTERNAL
     private var pattern: AccountPattern?
     var isPattern: Bool { pattern != nil }
+
+    /// Supplies the same two visible dishes as the settings mock for the confirmation background.
+    var signOutBandPattern: RecordPattern? {
+      switch pattern {
+      case .signOutUnsent, .signOutUnsaved: .mealUnsent
+      case .signOutUnsavedOnly: .stripShop
+      default: nil
+      }
+    }
   #else
     var isPattern: Bool { false }
   #endif
