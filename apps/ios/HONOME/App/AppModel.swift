@@ -99,6 +99,9 @@ final class AppModel {
     }
   }
 
+  /// Keeps the sign-in trigger available even if local recovery outlives the sign-in strip.
+  var recordsSignedInThisLaunch: Bool { lastStrip != nil }
+
   private static var bundleVersion: String {
     let marketing =
       Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -259,6 +262,7 @@ final class AppModel {
     recordTicket = state.account?.ticket
     if generation != state.generation {
       generation = state.generation
+      lastStrip = nil
       settingsPath.removeAll()
       asksSignOut = false
       signOutPrompt = .init()

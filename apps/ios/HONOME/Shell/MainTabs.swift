@@ -192,7 +192,7 @@ struct MainTabs: View {
     }
     await worker.start(
       online: account.recordsOnline, foreground: scenePhase == .active, localRecoveryComplete: true)
-    if account.noticeEmail != nil { await worker.wake(.reauthenticated) }
+    if account.recordsSignedInThisLaunch { await worker.wake(.reauthenticated) }
     if let mealFlow {
       await worker.wake(
         .sheetOpened, preferredPhotos: Set(mealFlow.meal.items.compactMap(\.photoID)))
