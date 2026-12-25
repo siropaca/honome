@@ -17,11 +17,17 @@ struct RecordBandContents: View {
         }
         VStack(alignment: .leading, spacing: 0) {
           if let notice = model.notice {
-            Text(notice.resource)
-              .textStyle(
-                Tokens.Typography.name, placeCap: Tokens.Typography.stripTextCap, leading: 1.22
-              )
-              .lineLimit(notice == .rollFailed ? 2 : 1)
+            HStack(spacing: 5) {
+              Text(notice.resource)
+                .textStyle(
+                  Tokens.Typography.name, placeCap: Tokens.Typography.stripTextCap, leading: 1.22
+                )
+                .lineLimit(notice == .rollFailed ? 2 : 1)
+                .accessibilityHidden(true)
+              if records?.meal?.showsUnsent == true {
+                unsentIcon
+              }
+            }
             if notice == .removedInRoll {
               subline(String(localized: .stripRemovedInRoll))
             } else if notice == .kept, let meal = records?.meal, meal.items.count == 1 {
@@ -31,8 +37,7 @@ struct RecordBandContents: View {
             HStack(spacing: 5) {
               subline(RecordWords.detail(meal, in: records))
               if meal.showsUnsent {
-                Image(systemName: "icloud.slash").foregroundStyle(.inkSecondary)
-                  .accessibilityLabel(Text(.mealUnsent))
+                unsentIcon
               }
             }
             Text(verbatim: RecordWords.place(meal.place))
@@ -64,6 +69,13 @@ struct RecordBandContents: View {
         model.printFrame = $0
       }
     }
+  }
+
+  /// Identifies a meal whose records or originals are still waiting to upload.
+  private var unsentIcon: some View {
+    Image(systemName: "icloud.slash")
+      .foregroundStyle(.inkSecondary)
+      .accessibilityLabel(Text(.mealUnsent))
   }
 
   /// Styles the secondary line consistently across meal and notice states.

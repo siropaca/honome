@@ -6,6 +6,14 @@ import SwiftUI
 /// The live camera surface. The caller supplies the meal and place controls and owns the record flow.
 struct CameraScreen<Meal: View, Place: View>: View {
   let model: CameraModel
+  var close: (() -> Void)? = nil
+  var preview: ((CameraLayout) -> AnyView)? = nil
+  var extra: ((CameraLayout) -> AnyView)? = nil
+  var frameChanged: ((CGRect) -> Void)? = nil
+  var retakeGesture: (() -> Void)? = nil
+  var magic: (() -> Void)? = nil
+  var canInteract = true
+  var staticFixture = false
   @ViewBuilder let meal: () -> Meal
   @ViewBuilder let place: () -> Place
   @Environment(\.dismiss) private var dismiss
@@ -13,6 +21,8 @@ struct CameraScreen<Meal: View, Place: View>: View {
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
+  @GestureState private var pull: CGFloat = 0
+  @AccessibilityFocusState private var photoFocused: Bool
   @State private var pinchStart: CGFloat?
 
   var body: some View {
@@ -26,24 +36,34 @@ struct CameraScreen<Meal: View, Place: View>: View {
           reserved: regions.occlusions
         )
         ZStack {
-          CameraFinder(layout: layout, model: model, still: model.still)
-            .accessibilityLabel(model.frozen ? Text(.previewPhoto) : Text(.cameraFinder))
-            .accessibilityAddTraits(.isImage)
-            .accessibilityAdjustableAction { direction in
-              switch direction {
-              case .increment: model.setMagnification(model.magnification.rounded() + 1)
-              case .decrement: model.setMagnification(model.magnification.rounded() - 1)
-              @unknown default: break
-              }
+          CameraFinder(
+            layout: layout, model: model, still: model.still, matchesMockCrop: staticFixture
+          )
+          .accessibilityLabel(model.frozen ? Text(.previewPhoto) : Text(.cameraFinder))
+          .accessibilityAddTraits(.isImage)
+          .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.setMagnification(model.magnification.rounded() + 1)
+            case .decrement: model.setMagnification(model.magnification.rounded() - 1)
+            @unknown default: break
             }
-            .accessibilityValue(
-              Text(Double(model.magnification).formatted(.number.precision(.fractionLength(1))))
-            )
-            .gesture(pinch)
+          }
+          .accessibilityValue(
+            Text(Double(model.magnification).formatted(.number.precision(.fractionLength(1))))
+          )
+          .offset(y: pull)
+          .accessibilitySortPriority(10)
+          .accessibilityFocused($photoFocused)
+          .gesture(pinch)
+          .simultaneousGesture(pullGesture)
+          .onChange(of: layout.frame, initial: true) { _, frame in
+            let screen = bounds.frame(in: .global)
+            frameChanged?(frame.offsetBy(dx: screen.minX, dy: screen.minY))
+          }
           if model.phase != .denied && model.phase != .full {
-            meal().frame(height: 44).position(layout.mealCenter)
+            meal().frame(height: 44).position(layout.mealCenter).accessibilitySortPriority(9)
             place().frame(maxWidth: max(0, layout.placeWidth - 32)).frame(height: 44)
-              .position(layout.placeCenter)
+              .position(layout.placeCenter).accessibilitySortPriority(8)
           }
           closeButton.position(layout.closeCenter)
           if model.flashAvailable && !model.frozen {
@@ -52,7 +72,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
           if model.phase == .ready || model.phase == .loading || model.phase == .interrupted {
             shutter.position(layout.shutterCenter)
           }
-          if model.phase == .finished {
+          if let preview, model.frozen {
+            preview(layout)
+          } else if model.phase == .finished {
             Button {
               model.retake()
             } label: {
@@ -63,6 +85,14 @@ struct CameraScreen<Meal: View, Place: View>: View {
             .accessibilityIdentifier("camera.retake")
           }
           message(in: layout)
+          extra?(layout)
+        }
+        .accessibilityAction(.magicTap) {
+          if let magic { magic() } else { model.take() }
+        }
+        .allowsHitTesting(canInteract)
+        .onChange(of: model.frozen) { _, frozen in
+          if frozen { photoFocused = true }
         }
         .foregroundStyle(.ink)
         .preferredColorScheme(.dark)
@@ -85,9 +115,20 @@ struct CameraScreen<Meal: View, Place: View>: View {
     }
     .ignoresSafeArea(.keyboard)
     .onChange(of: scene, initial: true) { _, phase in
-      model.setActive(phase == .active, keepRunning: phase == .inactive)
+      if !staticFixture { model.setActive(phase == .active, keepRunning: phase == .inactive) }
     }
     .onDisappear { model.setActive(false) }
+  }
+
+  /// Moves the frozen finder with the finger and keeps it for a short pull.
+  private var pullGesture: some Gesture {
+    DragGesture(minimumDistance: 12)
+      .updating($pull) { value, offset, _ in
+        if model.frozen && retakeGesture != nil { offset = max(0, value.translation.height) }
+      }
+      .onEnded { value in
+        if model.frozen && value.translation.height > 110 { retakeGesture?() }
+      }
   }
 
   /// Uses the initial zoom as the base for the whole gesture.
@@ -104,11 +145,12 @@ struct CameraScreen<Meal: View, Place: View>: View {
   /// Closes the camera without sending an additional capture.
   private var closeButton: some View {
     Button {
-      dismiss()
+      if let close { close() } else { dismiss() }
     } label: {
       roundControl(.cameraCloseGlyph)
     }
-    .accessibilityLabel(Text(.navClose))
+    .accessibilityLabel(model.frozen && close != nil ? Text(.previewRetake) : Text(.navClose))
+    .accessibilitySortPriority(2)
     .accessibilityIdentifier("camera.close")
     .disabled(model.phase == .taking || model.phase == .protecting)
   }
@@ -192,8 +234,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
     VStack(spacing: Tokens.Space.space3) {
       Text(title).textStyle(Tokens.Typography.title)
       Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
-      Button(action: perform) { Text(action).textStyle(Tokens.Typography.subhead) }.buttonStyle(
-        .bordered)
+      Button(action: perform) { Text(action).textStyle(Tokens.Typography.subhead) }
+        .accessibilityIdentifier("camera.retry").buttonStyle(
+          .bordered)
     }
     .padding(Tokens.Space.space4)
     .multilineTextAlignment(.center)

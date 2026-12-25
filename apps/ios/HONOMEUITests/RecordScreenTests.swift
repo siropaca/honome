@@ -1,0 +1,111 @@
+import XCTest
+
+/// Exercises the normal recording surface against isolated local storage and fixed camera bytes.
+@MainActor
+final class RecordScreenTests: XCTestCase {
+  /// Saves the first and second item, then explicitly starts another meal.
+  func testSaveJoinAndSeparate() {
+    let app = launch()
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    save(app)
+    permitSystemQuestion()
+    openCamera(app)
+    XCTAssertTrue(app.buttons["record.meal.join"].waitForExistence(timeout: 6))
+    take(app)
+    save(app)
+    openCamera(app)
+    app.buttons["record.meal.new"].tap()
+    take(app)
+    save(app)
+  }
+
+  /// Keeps the protected capture until a retake has a replacement or the finder is closed.
+  func testRelaunchBeforeReplacement() {
+    let app = launch()
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    let close = app.buttons["camera.close"]
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 10))
+    close.tap()
+    XCTAssertTrue(app.buttons["camera.shutter"].waitForExistence(timeout: 10))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+    save(app)
+  }
+
+  /// Offline records can save and an admission failure never presents an enabled shutter.
+  func testOfflineAndFullStorage() {
+    let app = launch(flags: ["-record-offline"])
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    save(app)
+    permitSystemQuestion()
+    XCTAssertTrue(
+      app.otherElements.matching(identifier: "record.band").firstMatch.waitForExistence(timeout: 6)
+        || app.staticTexts.matching(identifier: "record.band").firstMatch.exists)
+    app.terminate()
+    let full = launch(flags: ["-record-storage-full"])
+    openCamera(full, expectReady: false)
+    let shutter = full.buttons["camera.shutter"]
+    XCTAssertTrue(!shutter.exists || !shutter.isEnabled)
+    XCTAssertTrue(full.buttons["camera.retry"].waitForExistence(timeout: 6))
+  }
+
+  /// Launches a fresh database, or reuses only the ID explicitly supplied by this case.
+  private func launch(id: String = UUID().uuidString, flags: [String] = []) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["-record-test", id] + flags
+    app.launch()
+    return app
+  }
+
+  /// Uses the bottom accessory's product entry.
+  private func openCamera(_ app: XCUIApplication, expectReady: Bool = true) {
+    let add = app.buttons["record.add"]
+    XCTAssertTrue(add.waitForExistence(timeout: 12))
+    add.tap()
+    let shoot = app.buttons["record.shoot"]
+    XCTAssertTrue(shoot.waitForExistence(timeout: 8))
+    shoot.tap()
+    if expectReady { XCTAssertTrue(app.buttons["camera.shutter"].waitForExistence(timeout: 8)) }
+  }
+
+  /// Waits for a usable shutter and presses it once.
+  private func take(_ app: XCUIApplication) {
+    let shutter = app.buttons["camera.shutter"]
+    XCTAssertTrue(shutter.waitForExistence(timeout: 8))
+    let ready = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "enabled == true"), object: shutter)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+    shutter.tap()
+  }
+
+  /// Waits for a drawn preview selection and returns to the tab.
+  private func save(_ app: XCUIApplication) {
+    let save = app.buttons["record.save"]
+    XCTAssertTrue(save.waitForExistence(timeout: 10))
+    let ready = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "enabled == true"), object: save)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+    save.tap()
+    permitSystemQuestion()
+    XCTAssertTrue(app.buttons["record.add"].waitForExistence(timeout: 12))
+  }
+
+  /// Answers the simulator's standard system prompts if permission has not yet been decided.
+  private func permitSystemQuestion() {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let alert = springboard.alerts.firstMatch
+    guard alert.waitForExistence(timeout: 1) else { return }
+    let buttons = alert.buttons
+    for text in ["Allow While Using App", "Allow", "OK"] where buttons[text].exists {
+      buttons[text].tap()
+      return
+    }
+  }
+}

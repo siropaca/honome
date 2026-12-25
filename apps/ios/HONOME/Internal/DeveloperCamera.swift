@@ -59,7 +59,7 @@
 
     #if targetEnvironment(simulator)
       /// Builds a repeatable 3:4 still from the bundled film, with a calibration fallback for CI.
-      private static func fixture() -> CapturedPhoto {
+      static func fixture() -> CapturedPhoto {
         let target = CGSize(width: 720, height: 960)
         let renderer = UIGraphicsImageRenderer(size: target, format: fixtureFormat())
         let data = renderer.jpegData(withCompressionQuality: 0.95) { context in

@@ -39,12 +39,17 @@ final class RecordBandModel {
         online: online)
       do {
         let observation = try await storage.observeRecords(request)
-        let (updates, sink) = AsyncStream.makeStream(of: RecordSnapshot.self)
+        let (updates, sink) = AsyncStream.makeStream(
+          of: RecordSnapshot.self, bufferingPolicy: .bufferingNewest(1))
         let producer = Task {
           defer { sink.finish() }
-          for try await value in observation {
-            guard !Task.isCancelled else { return }
-            sink.yield(value)
+          do {
+            for try await value in observation {
+              guard !Task.isCancelled else { return }
+              sink.yield(value)
+            }
+          } catch {
+            try? await Task.sleep(for: .seconds(1))
           }
         }
         var deadline: Task<Void, Never>?

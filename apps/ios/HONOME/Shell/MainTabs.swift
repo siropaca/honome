@@ -13,6 +13,8 @@ struct MainTabs: View {
   @State private var wide = false
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
+  @State private var recordFlow: RecordFlow?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
 
   init(
@@ -57,12 +59,35 @@ struct MainTabs: View {
     }
     .task(id: account?.generation) {
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
-      recordBand = RecordBandModel(storage: storage)
+      let band = RecordBandModel(storage: storage)
+      let flow = RecordFlow(band: band)
+      flow.online = account?.recordsOnline ?? true
+      flow.reduceMotion = reduceMotion
+      recordBand = band
+      recordFlow = flow
+      flow.setScene(scenePhase)
+      await flow.recover()
     }
+    .onChange(of: scenePhase) { _, phase in recordFlow?.setScene(phase) }
+    .onChange(of: account?.recordsOnline) { _, value in recordFlow?.online = value ?? true }
+    .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
       NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
     ) { _ in
       recordClockChange += 1
+    }
+    .fullScreenCover(
+      isPresented: Binding(
+        get: { recordFlow?.showingCamera ?? false },
+        set: { recordFlow?.showingCamera = $0 }),
+      onDismiss: { recordFlow?.cameraDismissed() }
+    ) {
+      if let recordFlow, let camera = recordFlow.camera {
+        RecordCameraPage(flow: recordFlow, model: camera)
+      }
+    }
+    .overlay {
+      if let recordFlow { RecordFlightLayer(flow: recordFlow) }
     }
     .task(id: observationKey) {
       guard scenePhase == .active, let recordBand else { return }

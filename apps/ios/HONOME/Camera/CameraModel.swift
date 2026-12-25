@@ -294,6 +294,30 @@ final class CameraModel {
     start()
   }
 
+  /// Displays a recovered draft already decoded off the main actor.
+  func showRecoveredRecord(_ image: CGImage) {
+    still = CIImage(cgImage: image)
+    frozen = true
+    phase = .finished
+  }
+
+  #if INTERNAL
+    /// Applies a fixed frame without starting the camera or asking for permission.
+    func showRecordPattern(_ image: CGImage?, phase: Phase, frozen: Bool) {
+      still = image.map { CIImage(cgImage: $0) }
+      self.phase = phase
+      self.frozen = frozen
+      flashAvailable = !frozen && phase != .denied && phase != .full
+      active = true
+    }
+  #endif
+
+  /// Restarts a record camera after its previous draft has been discarded.
+  func retakeRecord() {
+    if phase == .protectionFailed { phase = .finished }
+    retake()
+  }
+
   /// Returns the angle frozen when the screen captured the last live frame.
   var imageAngle: CGFloat { still != nil ? 0 : previewAngle }
 

@@ -8,6 +8,7 @@ struct CameraFinder: UIViewRepresentable {
   let layout: CameraLayout
   let model: CameraModel
   let still: CIImage?
+  var matchesMockCrop = false
 
   /// Connects the Metal surface to the rotation coordinator.
   func makeUIView(context: Context) -> CameraMetalView {
@@ -21,6 +22,7 @@ struct CameraFinder: UIViewRepresentable {
     view.layout = layout
     view.model = model
     view.still = still
+    view.matchesMockCrop = matchesMockCrop
     model.updatePreviewSize(view.drawableSize)
     let moving = model.phase == .loading || (model.phase == .ready && !model.sourceIsFixed)
     view.enableSetNeedsDisplay = !moving
@@ -34,6 +36,7 @@ struct CameraFinder: UIViewRepresentable {
 final class CameraMetalView: MTKView, MTKViewDelegate {
   var layout: CameraLayout?
   weak var model: CameraModel?
+  var matchesMockCrop = false
   var still: CIImage?
   private let renderer: CIContext?
   private let commands: (any MTLCommandQueue)?
@@ -91,7 +94,10 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
         layout.posture == .outer
         && sourcePosture == .outer
         && (!model.frozen || abs(source.extent.width / source.extent.height - 0.75) < 0.01)
-      let placement = CameraLayout.imageRect(size: source.extent.size, in: rect, fill: fill)
+      let mockCoversCanvas = matchesMockCrop && !inner
+      let placement = CameraLayout.imageRect(
+        size: source.extent.size, in: mockCoversCanvas ? canvas : rect,
+        fill: mockCoversCanvas || fill)
       let scale = placement.width / source.extent.width
       let positioned =
         source
@@ -101,7 +107,10 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
         .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         .transformed(by: CGAffineTransform(translationX: placement.minX, y: placement.minY))
       if layout.posture == .phone {
-        let extensionImage = softenedEdges(of: positioned, canvas: canvas, scale: sy)
+        let extensionImage =
+          mockCoversCanvas
+          ? positioned.cropped(to: canvas)
+          : softenedEdges(of: positioned, canvas: canvas, scale: sy)
         let darkness = CIColor(color: ground.withAlphaComponent(0.86))
         composed = CIImage(color: darkness).cropped(to: canvas).composited(over: extensionImage)
       }
