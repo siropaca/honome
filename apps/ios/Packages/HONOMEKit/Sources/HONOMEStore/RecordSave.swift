@@ -1,0 +1,327 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+import HONOMEDomain
+
+/// The place displayed for a meal, with a new shop ID allocated before saving.
+public enum RecordPlace: Codable, Equatable, Sendable {
+  case shop(UUID)
+  case newShop(id: UUID, name: String)
+  case home
+  case region(PlaceRecordBodyDecisionRegion)
+  case none
+}
+
+/// The complete selection drawn by a preview. A tap must use this exact value.
+public struct RecordSaveView: Equatable, Sendable {
+  public let itemID: UUID
+  public let revision: Int
+  public let mealID: UUID
+  public let action: SaveRecordBodyMembershipAction
+  public let basis: SaveRecordBodyMembershipBasis
+  public let rule: Int
+  public let count: Int
+  public let place: RecordPlace?
+  public let shownDecisionID: UUID?
+  public let choice: SaveRecordBodyMembershipChoice
+  public let surface: PlaceRecordBodyDecisionSurface
+
+  /// Captures the meal and place the user saw at the point of saving.
+  public init(
+    itemID: UUID, revision: Int, mealID: UUID, action: SaveRecordBodyMembershipAction,
+    basis: SaveRecordBodyMembershipBasis, count: Int, place: RecordPlace?,
+    shownDecisionID: UUID?, choice: SaveRecordBodyMembershipChoice,
+    surface: PlaceRecordBodyDecisionSurface = .preview
+  ) {
+    self.itemID = itemID
+    self.revision = revision
+    self.mealID = mealID
+    self.action = action
+    self.basis = basis
+    self.rule = mealRule
+    self.count = count
+    self.place = place
+    self.shownDecisionID = shownDecisionID
+    self.choice = choice
+    self.surface = surface
+  }
+}
+
+/// Choices that survive a preview restart and can be filtered for a retake.
+public struct RecordPreviewIntent: Codable, Equatable, Sendable {
+  public enum Switch: String, Codable, Sendable { case automatic, new, join }
+  public let mode: Switch
+  public let selectedPlace: RecordPlace?
+  public let surface: PlaceRecordBodyDecisionSurface
+
+  /// Keeps explicit choices separate from the current calculated candidate.
+  public init(
+    mode: Switch = .automatic, selectedPlace: RecordPlace? = nil,
+    surface: PlaceRecordBodyDecisionSurface = .preview
+  ) {
+    self.mode = mode
+    self.selectedPlace = selectedPlace
+    self.surface = surface
+  }
+
+  /// Retains the person's place and explicit new-meal switch when the IDs change.
+  public func forRetake() -> Self {
+    .init(mode: mode == .new ? .new : .automatic, selectedPlace: selectedPlace, surface: surface)
+  }
+}
+
+extension RecordStorage {
+  /// Stores only explicit preview choices under the revision drawn by the caller.
+  public func updatePreview(
+    itemID: UUID, revision: Int, intent: RecordPreviewIntent
+  ) throws -> RecordDraft {
+    try updateDraft(
+      itemID: itemID, expectedRevision: revision, preview: JSONEncoder().encode(intent))
+  }
+
+  /// Protects a replacement after the caller discards the previous draft and takes a new photo.
+  public func protectRetake(
+    _ bytes: Data, capture: CaptureContext, previous: RecordDraft
+  ) throws -> RecordDraft {
+    guard capture.itemID != previous.capture.context.itemID,
+      capture.photoID != previous.capture.context.photoID
+    else { throw RecordStoreError.conflictingCapture }
+    let intent = try previous.previewIntent().forRetake()
+    return try protect(bytes, capture: capture, preview: JSONEncoder().encode(intent))
+  }
+
+  /// Commits the displayed selection, even if the latest capture changed after drawing it.
+  public func save(capture: CaptureContext, shown: RecordSaveView, atMs: Int64) throws -> UUID {
+    guard capture.itemID == shown.itemID else { throw RecordStoreError.staleRevision }
+    return try access { try $0.save(capture: capture, shown: shown, atMs: atMs) }
+  }
+}
+
+extension RecordDraft {
+  /// Reads explicit preview choices. An original recovered without them starts with defaults.
+  public func previewIntent() throws -> RecordPreviewIntent {
+    try preview.map { try JSONDecoder().decode(RecordPreviewIntent.self, from: $0) } ?? .init()
+  }
+}
+
+extension UUID {
+  var recordKey: String { uuidString.lowercased() }
+  var isRecordID: Bool { uuid.6 >> 4 == 7 && uuid.8 >> 6 == 2 }
+
+  /// Creates a new operation identifier with the capture record's ID format.
+  static func recordID(atMs: Int64) throws -> UUID {
+    let random = withUnsafeBytes(of: UUID().uuid) { Array($0.suffix(10)) }
+    return try uuidV7(timestampMs: atMs, randomBytes: random)
+  }
+}
+
+/// Converts the database's exact integer clock into the wire date representation.
+func recordDate(_ time: Int64) -> Date { Date(timeIntervalSince1970: Double(time) / 1000) }
+
+/// Converts a wire date to the database clock.
+func recordMilliseconds(_ date: Date) -> Int64 {
+  Int64((date.timeIntervalSince1970 * 1000).rounded())
+}
+
+/// Translates generated wire types whose object schemas are shared by several operations.
+func recordWireCopy<S: Encodable, T: Decodable>(_ value: S, as: T.Type = T.self) throws -> T {
+  try APICodec.decoder().decode(T.self, from: APICodec.encoder().encode(value))
+}
+
+extension CapturePosition {
+  var wirePosition: SaveRecordBodyLocationPosition {
+    .init(
+      lat: point.lat, lon: point.lon, accuracyM: point.accuracyM,
+      measuredAt: measuredAtMs.map(recordDate), source: source == .device ? .device : .photo,
+      reduced: reduced)
+  }
+}
+
+extension RecordStore {
+  /// Validates the shown target and writes one immutable save and its paired work.
+  func save(capture: CaptureContext, shown: RecordSaveView, atMs: Int64) throws -> UUID {
+    guard shown.mealID.isRecordID else { throw RecordStoreError.invalidSave }
+    let saveID = try UUID.recordID(atMs: atMs)
+    return try commitProtectedDraft(
+      capture: capture, expectedRevision: shown.revision, saveID: saveID
+    ) { db, _, draft in
+      let context = draft.capture.context
+      let photo = draft.capture.photo
+      guard photo.byteCount <= RecordLimits.photoBytes,
+        let appVersion = context.appVersion, !appVersion.isEmpty,
+        let captureBuild = context.build, captureBuild > 0, let install = context.installID,
+        install.uuid.6 >> 4 == 4, install.uuid.8 >> 6 == 2,
+        let media = SaveRecordBodyPhotoMediaType(rawValue: photo.mediaType),
+        let itemClock = SaveRecordBodyItemClockSource(rawValue: context.clockSource.rawValue),
+        let photoClock = SaveRecordBodyPhotoClockSource(rawValue: context.clockSource.rawValue)
+      else { throw RecordStoreError.invalidCapture }
+      let meal = shown.mealID.recordKey
+      let existingItems = try liveItemKeys(db, meal: meal)
+      guard shown.action == .new ? existingItems.isEmpty : !existingItems.isEmpty else {
+        throw RecordStoreError.staleRevision
+      }
+      try db.execute(
+        sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
+      let viewed = try shown.shownDecisionID.map {
+        try readDecision(db, id: $0.recordKey, meal: meal)
+      }
+      let save = saveID.recordKey
+      let now = recordDate(atMs)
+      let name = context.name
+      let location = try initialLocation(db, context: context, save: save)
+      let place = try pairedSavePlace(
+        db, shown: shown, viewed: viewed, position: location.position,
+        meal: meal, save: save, atMs: atMs)
+      let day = dayOf(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
+        .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }
+      let kept = shown.choice == .kept ? viewed : nil
+      let body = SaveRecordBody(
+        owner: owner, op: save, changedAt: now, saveId: save,
+        item: .init(
+          at: recordDate(context.atMs), offsetMin: context.offsetMinutes,
+          zone: context.timeZone, clockSource: itemClock, wallTime: context.wallTime,
+          itemId: name.item, saveId: save, savedAt: now, appVersion: appVersion,
+          build: captureBuild, installId: install.recordKey),
+        photo: .init(
+          at: recordDate(context.atMs), offsetMin: context.offsetMinutes,
+          zone: context.timeZone, clockSource: photoClock, wallTime: context.wallTime,
+          photoId: name.photo, sha256: photo.sha256, byteCount: photo.byteCount,
+          mediaType: media, pixelW: photo.pixelWidth, pixelH: photo.pixelHeight,
+          orientation: photo.orientation),
+        link: .init(itemId: name.item, photoId: name.photo, saveId: save, ordinal: 0),
+        membership: .init(
+          itemId: name.item, op: save, mealId: meal, saveId: save,
+          action: shown.action, basis: shown.basis, rule: shown.rule, dayKey: day,
+          shownDecisionId: shown.shownDecisionID?.recordKey, choice: shown.choice, decidedAt: now),
+        location: location, pairedPlaceId: place?.op,
+        shownDecision: try kept.map { try recordWireCopy($0.decision) },
+        shownShop: try kept?.shop.map { try recordWireCopy($0) })
+      try insertSave(db, body: body, capture: context)
+      try enqueue(
+        db, body: body, op: save, kind: body.kind, save: save, meal: meal, atMs: atMs,
+        items: [name.item])
+      if let place {
+        try enqueue(
+          db, body: place, op: place.op, kind: place.kind, save: save, meal: meal,
+          atMs: atMs, items: existingItems + [name.item])
+      }
+      try saveRollJob(db, draft: draft, install: install.recordKey)
+    }
+  }
+
+  /// Returns current members of the exact meal shown by the caller.
+  func liveItemKeys(_ db: Database, meal: String) throws -> [String] {
+    try String.fetchAll(
+      db,
+      sql: """
+        SELECT m.item_id FROM memberships m
+        JOIN items i USING (account_id, item_id)
+        WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
+        ) ORDER BY m.item_id
+        """, arguments: [owner, meal])
+  }
+
+  /// Converts the protected shooting observation into the initial location row.
+  func initialLocation(_ db: Database, context: CaptureContext, save: String) throws
+    -> SaveRecordBodyLocation
+  {
+    .init(
+      itemId: context.name.item, op: save, saveId: save,
+      state: context.position == nil ? .pending : .fixed,
+      position: context.position?.wirePosition, region: nil,
+      resolvedAt: context.position.map { recordDate($0.measuredAtMs ?? context.atMs) })
+  }
+
+  /// Writes the normalized rows represented by a save body.
+  private func insertSave(_ db: Database, body: SaveRecordBody, capture: CaptureContext) throws {
+    let item = body.item
+    let photo = body.photo
+    let membership = body.membership
+    try db.execute(
+      sql: """
+        INSERT INTO items (account_id, item_id, save_id, at, offset_min, zone,
+          clock_source, wall_time, saved_at, method, platform, app_version, build, install_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, item.itemId, item.saveId, capture.atMs, item.offsetMin, item.zone,
+        item.clockSource.rawValue, item.wallTime, recordMilliseconds(item.savedAt),
+        item.method, item.platform, item.appVersion, item.build, item.installId,
+      ])
+    try db.execute(
+      sql: """
+        INSERT INTO photos (account_id, photo_id, at, offset_min, zone, clock_source,
+          wall_time, sha256, byte_count, media_type, pixel_w, pixel_h, orientation)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, photo.photoId, capture.atMs, photo.offsetMin, photo.zone,
+        photo.clockSource.rawValue, photo.wallTime, photo.sha256, photo.byteCount,
+        photo.mediaType.rawValue, photo.pixelW, photo.pixelH, photo.orientation,
+      ])
+    try db.execute(
+      sql: "INSERT INTO item_photos VALUES (?, ?, ?, ?, ?)",
+      arguments: [owner, item.itemId, photo.photoId, body.link.ordinal, item.saveId])
+    try db.execute(
+      sql: """
+        INSERT INTO memberships (account_id, item_id, op, meal_id, save_id, action, basis,
+          rule, day_key, shown_decision_id, choice, decided_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, item.itemId, body.op, membership.mealId, body.saveId,
+        membership.action.rawValue, membership.basis.rawValue, membership.rule, membership.dayKey,
+        membership.shownDecisionId, membership.choice.rawValue, recordMilliseconds(body.changedAt),
+      ])
+    try insertLocation(db, body.location)
+  }
+
+  /// Writes a location observation independently of membership.
+  func insertLocation(_ db: Database, _ value: SaveRecordBodyLocation) throws {
+    let p = value.position
+    let r = value.region
+    try db.execute(
+      sql: """
+        INSERT INTO item_locations (account_id, item_id, op, save_id, state, lat, lon, accuracy_m,
+          measured_at, source, reduced, dataset_year, area_code, level, original_name, label,
+          dictionary_version, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, value.itemId, value.op, value.saveId, value.state.rawValue,
+        p?.lat, p?.lon, p?.accuracyM, p?.measuredAt.map(recordMilliseconds), p?.source.rawValue,
+        p?.reduced, r?.datasetYear, r?.areaCode, r?.level.rawValue, r?.originalName, r?.label,
+        r?.dictionaryVersion, value.resolvedAt.map(recordMilliseconds),
+      ])
+  }
+
+  /// Freezes a generated contract body and its affected items for the sync worker.
+  func enqueue<T: Encodable>(
+    _ db: Database, body: T, op: String, kind: String, save: String?, meal: String?, atMs: Int64,
+    items: [String]
+  ) throws {
+    let bytes = try APICodec.encoder().encode(body)
+    guard bytes.count <= RecordLimits.operationBytes, let build, build.number > 0 else {
+      throw RecordStoreError.invalidSave
+    }
+    try db.execute(
+      sql: """
+        INSERT INTO outbox (account_id, op, kind, save_id, meal_id, body, enqueued_at,
+          attempts, next_at, build) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        """, arguments: [owner, op, kind, save, meal, bytes, atMs, atMs, build.number])
+    for item in items {
+      try db.execute(
+        sql: "INSERT INTO outbox_items VALUES (?, ?, ?)", arguments: [owner, op, item])
+    }
+  }
+
+  /// Enqueues one per-installation camera roll job unless the original could already be there.
+  func saveRollJob(_ db: Database, draft: RecordDraft, install: String) throws {
+    guard !draft.suppressAutomaticRoll else { return }
+    try db.execute(
+      sql: """
+        INSERT INTO roll_jobs (account_id, photo_id, install_id, intent, state, submitted, uncertain)
+        VALUES (?, ?, ?, 'save', 'pending', 0, 0) ON CONFLICT DO NOTHING
+        """, arguments: [owner, draft.capture.context.name.photo, install])
+  }
+}

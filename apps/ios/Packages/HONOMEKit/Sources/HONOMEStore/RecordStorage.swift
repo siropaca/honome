@@ -106,7 +106,7 @@ public actor RecordStorage {
   }
 
   /// Quarantines a database found damaged in use and requires a fresh account launch.
-  private func access<T>(_ body: (RecordStore) throws -> T) throws -> T {
+  func access<T>(_ body: (RecordStore) throws -> T) throws -> T {
     return try database.recordsLock.withLock {
       if state == .ready {
         do {

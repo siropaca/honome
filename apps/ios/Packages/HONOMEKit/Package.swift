@@ -44,7 +44,7 @@ let package = Package(
     .testTarget(name: "HONOMELocationTests", dependencies: ["HONOMELocation"]),
     .target(
       name: "HONOMEStore",
-      dependencies: ["HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")],
+      dependencies: ["HONOMEAPI", "HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")],
       resources: [.copy("Migrations")]),
     .target(
       name: "HONOMEAccount",
@@ -52,7 +52,9 @@ let package = Package(
     .testTarget(name: "HONOMEAPITests", dependencies: ["HONOMEAPI"]),
     .testTarget(
       name: "HONOMEStoreTests",
-      dependencies: ["HONOMEStore", "HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")]),
+      dependencies: [
+        "HONOMEStore", "HONOMEAPI", "HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift"),
+      ]),
     .testTarget(
       name: "HONOMEAccountTests",
       dependencies: [

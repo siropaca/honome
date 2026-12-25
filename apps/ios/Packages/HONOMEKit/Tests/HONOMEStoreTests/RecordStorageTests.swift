@@ -2,6 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import GRDB
+import HONOMEAPI
 import HONOMEDomain
 import ImageIO
 import Testing
@@ -13,6 +14,43 @@ struct RecordStorageTests {
   private static let owner = UUID(uuid: (0, 0, 0, 0, 0, 0, 64, 0, 128, 0, 0, 0, 0, 0, 0, 1))
   private static let ticket = SessionTicket(
     accountId: owner.uuidString.lowercased(), sessionId: "fixture-session", generation: 1)
+
+  /// Saves the displayed meal exactly once and queues an unchanged wire body.
+  @Test func savesDisplayedMealAndFreezesTheWireBody() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    let draft = try await storage.protect(Self.jpeg(), capture: capture)
+    let meal = try Self.recordID()
+    let shown = RecordSaveView(
+      itemID: capture.itemID, revision: draft.revision, mealID: meal, action: .new,
+      basis: .switchNew, count: 1, place: .home, shownDecisionID: nil, choice: .selected)
+    let first = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs + 1)
+    let second = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs + 2)
+    #expect(first == second)
+    let bodies = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db, sql: "SELECT kind, body FROM outbox WHERE account_id = ?", arguments: [owner]
+      )
+      .reduce(into: [String: Data]()) { $0[$1["kind"]] = $1["body"] }
+    }
+    let body = try APICodec.decoder().decode(SaveRecordBody.self, from: #require(bodies["save"]))
+    let place = try APICodec.decoder().decode(PlaceRecordBody.self, from: #require(bodies["place"]))
+    #expect(body.membership.mealId == meal.uuidString.lowercased())
+    #expect(body.membership.basis == .switchNew)
+    #expect(body.pairedPlaceId == place.op)
+    #expect(place.decision.kind == .home)
+    #expect(body.changedAt.timeIntervalSince1970 == Double(capture.atMs + 1) / 1000)
+    #expect(try await storage.recoverOnLaunch().drafts.isEmpty)
+    if let directory = ProcessInfo.processInfo.environment["HONOME_WIRE_TEST_OUTPUT"] {
+      for (kind, bytes) in bodies {
+        try bytes.write(to: URL(filePath: directory).appending(path: kind + ".json"))
+      }
+    }
+  }
 
   /// Verifies per-connection durability, foreign keys, and the released schema.
   @Test func databaseSettings() throws {
