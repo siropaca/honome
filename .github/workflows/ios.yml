@@ -95,6 +95,10 @@ jobs:
       - name: Build the UI tests of both schemes for the simulator, unsigned
         id: build-tests
         run: task build:ios:tests
+      - name: Check the region dictionary tools
+        run: task test:ios:regions:tools
+      - name: Build the pinned region dictionary for the release configurations
+        run: task regions:ios
       - name: Build the release configurations for the simulator, unsigned
         run: task build:ios CONFIGURATIONS="Release-Development Release-Production"
 

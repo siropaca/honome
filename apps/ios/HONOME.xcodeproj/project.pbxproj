@@ -165,6 +165,7 @@
 				1A0B0C0D0E0F000000000031 /* Frameworks */,
 				1A0B0C0D0E0F000000000032 /* Resources */,
 				1A0B0C0D0E0F0000000000F0 /* Bundle Welcome Film */,
+				1A0B0C0D0E0F0000000000F1 /* Bundle Region Dictionary */,
 			);
 			buildRules = (
 			);
@@ -302,6 +303,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "sh \"$SRCROOT/Scripts/film/bundle.sh\"\n";
+		};
+		1A0B0C0D0E0F0000000000F1 /* Bundle Region Dictionary */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/regions/bundle.sh",
+				"$(SRCROOT)/Scripts/regions/dictionary.sha256",
+				"$(SRCROOT)/Regions/regions.hnr",
+			);
+			name = "Bundle Region Dictionary";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Regions",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Regions/regions.hnr",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/Scripts/regions/bundle.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

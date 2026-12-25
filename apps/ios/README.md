@@ -71,6 +71,22 @@ mise exec -- task film:ios -- --self-test "$(mktemp -d)"
 
 通常のビルドは、`Film/` にある映像と静止画をアプリに入れる。映像が読めないときは静止画を、静止画もなければ墨の地を表示する。画面は `WelcomeFilmTiming` の `frame` と `filmAvailable` を渡す。`layout` にはロゴと下に留めた部分の実測値を渡し、本の形では左のページに映像を置く。止まった写真から始めるときは `stillOnly` を指定する。開発用のパターンでは、求める時刻の `frame` の各 `plays` を `false` にし、`onReady` を受けてからスクショの目印を書く。
 
+## 圏外で使う地域辞書を作る
+
+リポジトリのルートで `task regions:ios` を流す。Python 3 の標準ライブラリと Xcode の Clang が要る。e-Stat の ZIP 47 件は初回に取得して `apps/ios/Scripts/regions/.build/archives/` に置く。原本が手元にあれば、`01.zip` から `47.zip` を入れたフォルダを `task regions:ios -- --archives <フォルダ>` で渡せる。1 県の取得と照合だけを行う例は `task regions:ios -- --fetch-only --prefecture 04`。
+
+完成した辞書は `apps/ios/Regions/regions.hnr` に置く。原本、作業ファイル、辞書は git の対象外。ビルド時に辞書の SHA-256 を照合してアプリに入れる。辞書が欠けるか照合に失敗すると、Debug は地域辞書を省いてビルドでき、Release と `task ios:install` は停止する。`--commit` を使う場合は、指定したコミットの辞書を実行元に置く。
+
+全国の性能と判定差を測る場合は、配布用と同じ簡略化版、簡略化前の版、比較点を手元に用意する。以下の例では取得済みの原本を再利用する。
+
+```sh
+task regions:ios -- --output apps/ios/Scripts/regions/.build/simplified.hnr --samples apps/ios/Scripts/regions/.build/samples.tsv
+task regions:ios -- --no-simplification --output apps/ios/Scripts/regions/.build/original.hnr
+task test:ios:regions:national
+```
+
+道具と辞書の形式、出典は [地域辞書の README](Scripts/regions/README.md) を参照。
+
 ## 作り手の iPhone に入れる
 
 `task ios:install -- <版の種類> <端末> [<端末> ...]` で、コミットした状態から版を作り、iPhone に入れる (道具は `Scripts/install-ios.ts`。決まりと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「版を作って入れる道具」、申し込みの前と後でできることは同じ文書の「作り手の iPhone に入れる道」)。

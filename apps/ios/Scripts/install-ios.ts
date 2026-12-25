@@ -39,6 +39,7 @@ import { createHash, X509Certificate } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -65,6 +66,9 @@ import { binaryUuids, infoValue, isAlive, simctl } from './lib/xcrun.ts'
 /** The root of this checkout. */
 const repoRoot = resolve(import.meta.dirname, '../../..')
 
+const regionResource = 'Regions/regions.hnr'
+const regionPath = `apps/ios/${regionResource}`
+const regionPin = 'apps/ios/Scripts/regions/dictionary.sha256'
 const filmPath = 'apps/ios/Film'
 const filmFiles = [
   'welcome-cards.mp4',
@@ -623,6 +627,25 @@ function copyFilm(checkout: string, digest: string | undefined): void {
 }
 
 /**
+ * Checks the dictionary against the pin of the commit being installed.
+ * @param path - The dictionary in the source checkout or app.
+ * @param expected - The SHA-256 from the selected commit.
+ */
+async function checkRegionDictionary(
+  path: string,
+  expected: string,
+): Promise<void> {
+  if (existsSync(path) && statSync(path).isFile()) {
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(path)) hash.update(chunk)
+    if (hash.digest('hex') === expected) return
+  }
+  throw new Error(
+    'Regions/regions.hnr is missing or its SHA-256 differs. Run task regions:ios for the commit being installed.',
+  )
+}
+
+/**
  * Finds Local.xcconfig in this checkout, or in the main checkout when this is a worktree.
  * @returns Its path, or undefined.
  */
@@ -836,6 +859,7 @@ async function devicesToProvision(
  * @param folder - The build's folder.
  * @param localConfig - Local.xcconfig, if there is one.
  * @param udids - The hardware UDIDs the archive must cover.
+ * @param regionSHA - The pinned digest of the dictionary to bundle.
  * @returns The kept record.
  * @throws {Error} When signing, archiving, or validation fails.
  */
@@ -844,6 +868,7 @@ async function makeBuild(
   folder: string,
   localConfig: string | undefined,
   udids: readonly string[],
+  regionSHA: string,
 ): Promise<BuildRecord> {
   const { scheme, configuration } = kinds[wanted.kind]
   const onDevice = wanted.platform === 'iphoneos'
@@ -864,6 +889,10 @@ async function makeBuild(
         join(checkout, 'apps/ios/Config/Local.xcconfig'),
       )
     copyFilm(checkout, wanted.filmDigest)
+    const regionTarget = join(checkout, regionPath)
+    mkdirSync(dirname(regionTarget), { recursive: true })
+    copyFileSync(join(repoRoot, regionPath), regionTarget)
+    await checkRegionDictionary(regionTarget, regionSHA)
     const archive = join(work, 'HONOME.xcarchive')
     // xcodebuild's own temporary files go into the work folder, which is removed afterwards.
     const temporary = join(work, 'tmp')
@@ -965,6 +994,7 @@ async function makeBuild(
     )
       throw new Error('the build does not carry its number and commit')
     await rejectTestingApp(app)
+    await checkRegionDictionary(join(app, regionResource), regionSHA)
     const uuids = await binaryUuids(
       join(app, await infoValue(app, 'CFBundleExecutable')),
     )
@@ -1075,7 +1105,6 @@ async function main(args: readonly string[]): Promise<number> {
   const request = parseArgs(args)
   const onDevice = request.platform === 'iphoneos'
   const digest = filmDigest(join(repoRoot, filmPath))
-  await removeLeftovers()
   const git = async (...gitArgs: string[]) =>
     (await run('git', gitArgs, { cwd: repoRoot })).trim()
   const commit = await git(
@@ -1091,6 +1120,9 @@ async function main(args: readonly string[]): Promise<number> {
     throw new Error(
       `${request.commit} (${commit}) is not on main. Builds are made from main’s commits, so that their numbers (the count of commits) only go up`,
     )
+  const regionSHA = await git('show', `${commit}:${regionPin}`)
+  await checkRegionDictionary(join(repoRoot, regionPath), regionSHA)
+  await removeLeftovers()
   const number = await git('rev-list', '--count', commit)
 
   const localConfig = await findLocalConfig()
@@ -1148,7 +1180,10 @@ async function main(args: readonly string[]): Promise<number> {
   if (kept && !why) {
     const app = appOf(kept)
     if (!existsSync(app)) why = 'its archive is missing'
-    else await rejectTestingApp(app)
+    else {
+      await rejectTestingApp(app)
+      await checkRegionDictionary(join(app, regionResource), regionSHA)
+    }
     if (!why && onDevice) {
       try {
         const profile = await readProfile(join(app, 'embedded.mobileprovision'))
@@ -1169,7 +1204,7 @@ async function main(args: readonly string[]): Promise<number> {
     )
   } else {
     if (kept) console.log(`making build ${number} again: ${why}`)
-    record = await makeBuild(wanted, folder, localConfig, udids)
+    record = await makeBuild(wanted, folder, localConfig, udids, regionSHA)
     console.log(
       `kept ${join(folder, record.archive ?? '')} (${record.bundleId})`,
     )

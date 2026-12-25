@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
@@ -417,6 +418,7 @@ function installFixture(
     readonly archiveDevices?: readonly (readonly string[])[]
     readonly archiveExpiresIn?: number
     readonly omitFilm?: boolean
+    readonly dictionary?: 'missing' | 'changed'
   } = {},
 ) {
   const root = realpathSync(scratch(t))
@@ -432,6 +434,8 @@ function installFixture(
   )
   for (const folder of [temp, bin, config, scripts, profiles])
     mkdirSync(folder, { recursive: true })
+  // The extensionless fake tools use require even if TMPDIR is inside the ESM workspace.
+  writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}\n')
   copyFileSync(
     join(import.meta.dirname, 'install-ios.ts'),
     join(scripts, 'install-ios.ts'),
@@ -457,10 +461,28 @@ function installFixture(
     ])
       writeFileSync(join(film, name), name)
   }
+  const dictionary = join(ios, 'Regions')
+  const regionTool = join(scripts, 'regions')
+  mkdirSync(dictionary)
+  mkdirSync(regionTool)
+  const content = 'test dictionary'
+  if (options.dictionary !== 'missing')
+    writeFileSync(
+      join(dictionary, 'regions.hnr'),
+      options.dictionary === 'changed' ? 'changed' : content,
+    )
+  writeFileSync(
+    join(regionTool, 'dictionary.sha256'),
+    `${createHash('sha256').update(content).digest('hex')}\n`,
+  )
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root }).toString().trim()
   git('init', '-q', '-b', 'main')
-  git('add', 'apps/ios/Config/Local.example.xcconfig')
+  git(
+    'add',
+    'apps/ios/Config/Local.example.xcconfig',
+    'apps/ios/Scripts/regions/dictionary.sha256',
+  )
   git(
     '-c',
     'user.name=Fixture',
@@ -545,6 +567,7 @@ function installFixture(
       const app = join(after('-archivePath'), 'Products/Applications/HONOME.app')
       mkdirSync(app, { recursive: true })
       cpSync('Film', join(app, 'Film'), { recursive: true })
+      if (require('node:fs').existsSync('Regions')) cpSync('Regions', join(app, 'Regions'), { recursive: true })
       writeFileSync(join(app, 'Info.plist'), JSON.stringify({
         CFBundleVersion: '1', HONOMECommit: ${JSON.stringify(git('rev-parse', 'HEAD'))},
         CFBundleExecutable: 'HONOME', CFBundleIdentifier: ${JSON.stringify(bundleId)},
@@ -867,6 +890,15 @@ test('install stops before Xcode when the source checkout has no baked film', (t
   assert.deepEqual(result.calls, [])
 })
 
+test('install rejects missing or changed dictionaries before Apple tools run', (t) => {
+  for (const dictionary of ['missing', 'changed'] as const) {
+    const result = installFixture(t, { dictionary })('First iPhone')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Regions\/regions.hnr.*task regions:ios/)
+    assert.deepEqual(result.calls, [])
+  }
+})
+
 test('install copies the film into the archive and rebuilds when it changes', (t) => {
   const install = installFixture(t, { registered: [firstUdid] })
   const first = install('First iPhone')
@@ -876,6 +908,10 @@ test('install copies the film into the archive and rebuilds when it changes', (t
   assert.equal(
     readFileSync(join(app, 'Film/welcome-cards.mp4'), 'utf8'),
     'welcome-cards.mp4',
+  )
+  assert.equal(
+    readFileSync(join(app, 'Regions/regions.hnr'), 'utf8'),
+    'test dictionary',
   )
   const repeated = install('First iPhone')
   assert.equal(repeated.status, 0, repeated.stderr)
