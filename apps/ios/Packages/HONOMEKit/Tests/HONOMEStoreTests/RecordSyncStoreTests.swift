@@ -248,3 +248,245 @@ extension RecordSyncStoreTests {
       ])
   }
 }
+
+extension RecordSyncStoreTests {
+  /// An error at cursor update must roll back materialization and the original inbox write.
+  @Test func syncReceiveRollsBackBeforeCursorCommit() async throws {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let storage = database.recordStorage(
+      ticket: Fixture.ticket, build: .init(version: "1", number: 478))
+    let owner = Fixture.ticket.accountId
+    let epoch = UUID().recordKey
+    let item = try Fixture.recordID().recordKey
+    let op = try Fixture.recordID().recordKey
+    let now = recordDate(1_800_000_000_000)
+    let removal = RemoveRecordBody(
+      owner: owner, op: op, changedAt: now, itemId: item, removedAt: now, photoId: nil)
+    let raw = String(decoding: try APICodec.encoder().encode(removal), as: UTF8.self)
+    let page = RecordsChangesResponse(
+      owner: owner, epoch: epoch, high: 1,
+      entries: [Self.syncEntry(1, op, "remove", raw)], more: false)
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    try await storage.write { db, _ in
+      try db.execute(
+        sql: """
+          CREATE TEMP TRIGGER stop_sync_cursor BEFORE UPDATE OF cursor ON sync_state
+          BEGIN SELECT RAISE(ABORT, 'interrupted cursor write'); END
+          """)
+    }
+    await #expect(throws: DatabaseError.self) {
+      try await storage.receiveSyncPage(page, through: 1)
+    }
+    let interrupted = try await storage.syncPosition()
+    #expect(interrupted.cursor == 0)
+    #expect(try await storage.syncStatus().removedItemIDs.isEmpty)
+    #expect(
+      try await storage.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM inbox WHERE account_id = ?", arguments: [owner])
+      } == 0)
+    try await storage.write { db, _ in try db.execute(sql: "DROP TRIGGER stop_sync_cursor") }
+    try await storage.receiveSyncPage(page, through: 1)
+    #expect(try await storage.syncPosition().cursor == 1)
+    #expect(try await storage.syncStatus().removedItemIDs.map(\.recordKey) == [item])
+  }
+
+  /// Duplicate JSON keys cannot change an item's identity in only one decoder.
+  @Test func syncDuplicatePropertyStaysInInboxWithoutApplication() async throws {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let storage = database.recordStorage(
+      ticket: Fixture.ticket, build: .init(version: "1", number: 478))
+    let owner = Fixture.ticket.accountId
+    let epoch = UUID().recordKey
+    let item = try Fixture.recordID().recordKey
+    let op = try Fixture.recordID().recordKey
+    let now = recordDate(1_800_000_000_000)
+    let removal = RemoveRecordBody(
+      owner: owner, op: op, changedAt: now, itemId: item, removedAt: now, photoId: nil)
+    let raw = String(decoding: try APICodec.encoder().encode(removal), as: UTF8.self)
+    let duplicate = "{\"itemId\":\"\(item)\"," + raw.dropFirst()
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    let entry = Self.syncEntry(1, op, "remove", duplicate)
+    try await storage.receiveSyncPage(
+      .init(owner: owner, epoch: epoch, high: 1, entries: [entry], more: false), through: 1)
+    #expect(try await storage.syncPosition().cursor == 1)
+    let status = try await storage.syncStatus()
+    #expect(status.heldCount == 1)
+    #expect(status.removedItemIDs.isEmpty)
+  }
+}
+
+extension RecordSyncStoreTests {
+  /// An ISO parse and a SQLite timestamp may differ below a millisecond for the same decision.
+  @Test func syncMatchesExistingPlaceAtWirePrecision() async throws {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let storage = database.recordStorage(
+      ticket: Fixture.ticket, build: .init(version: "1", number: 478))
+    let capture = try Fixture.capture()
+    let meal = try Fixture.recordID()
+    let time: Int64 = 1_798_195_200_001
+    let draft = try await storage.protect(Fixture.jpeg(), capture: capture)
+    _ = try await storage.selectPreviewPlace(
+      itemID: capture.itemID, revision: draft.revision,
+      place: .newShop(id: Fixture.recordID(), name: "Fixture Cafe"), surface: .preview)
+    let read = RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: 0, online: false,
+      preview: .init(capture: capture, newMealID: meal))
+    let shown = try #require(try await storage.recordSnapshot(read).preview)
+    _ = try await storage.save(capture: capture, shown: shown, atMs: time)
+    let entries = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db, sql: "SELECT op, kind, body FROM outbox WHERE account_id = ? ORDER BY kind DESC",
+        arguments: [owner]
+      ).enumerated().map { index, row in
+        let bytes: Data = row["body"]
+        return Self.syncEntry(
+          index + 1, row["op"], row["kind"], String(decoding: bytes, as: UTF8.self))
+      }
+    }
+    let epoch = UUID().recordKey
+    let owner = Fixture.ticket.accountId
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 2, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(
+        owner: owner, epoch: epoch, high: 2, entries: entries, more: false), through: 2)
+    let status = try await storage.syncStatus()
+    #expect(status.heldCount == 0)
+    #expect(status.unsentCount == 0)
+  }
+}
+
+extension RecordSyncStoreTests {
+  /// Replays a corrected deletion without consuming a restored save that comes first in the page.
+  @Test(arguments: [true, false])
+  func syncCorrectionRestoresOnlyTheSpecifiedRemoval(matching: Bool) async throws {
+    let source = try Fixture.folder()
+    let target = try Fixture.folder()
+    defer {
+      try? FileManager.default.removeItem(at: source)
+      try? FileManager.default.removeItem(at: target)
+    }
+    let (_, sourceDB) = try Fixture.create(source)
+    let (_, targetDB) = try Fixture.create(target)
+    let ref = RecordBuild(version: "1", number: 478)
+    let local = sourceDB.recordStorage(ticket: Fixture.ticket, build: ref)
+    let incoming = targetDB.recordStorage(ticket: Fixture.ticket, build: ref)
+    let owner = Fixture.ticket.accountId
+    let capture = try Fixture.capture()
+    let request = try RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: 0, online: false,
+      preview: .init(capture: capture, newMealID: Fixture.recordID()))
+    _ = try await local.protect(Fixture.jpeg(), capture: capture)
+    let shown = try #require(try await local.recordSnapshot(request).preview)
+    let save = try await local.save(capture: capture, shown: shown, atMs: capture.atMs)
+    let raw = try #require(
+      try await local.read { db, owner in
+        try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, save.recordKey])
+      })
+    let removal = try Fixture.recordID().recordKey
+    let item = capture.itemID.recordKey
+    let now = recordDate(capture.atMs)
+    let oldEpoch = UUID().recordKey
+    let old = RemoveRecordBody(
+      owner: owner, op: removal, changedAt: now, itemId: item,
+      removedAt: now, photoId: capture.photoID.recordKey)
+    let oldBytes = try APICodec.encoder().encode(old)
+    try await incoming.acceptSyncHead(
+      .init(owner: owner, epoch: oldEpoch, high: 1, needPhotoIds: [], more: false))
+    try await incoming.receiveSyncPage(
+      .init(
+        owner: owner, epoch: oldEpoch, high: 1,
+        entries: [Self.syncEntry(1, removal, "remove", String(decoding: oldBytes, as: UTF8.self))],
+        more: false), through: 1)
+    let epoch = UUID().recordKey
+    try await incoming.resetSync(epoch: epoch)
+    let correctedOp = matching ? removal : try Fixture.recordID().recordKey
+    let correction = VoidRemoveRecordBody(
+      owner: owner, op: correctedOp, changedAt: now, itemId: item)
+    let correctedBytes = try APICodec.encoder().encode(correction)
+    let incomingEntries = [
+      Self.syncEntry(1, save.recordKey, "save", String(decoding: raw, as: UTF8.self)),
+      Self.syncEntry(
+        2, correction.op, "voidRemove", String(decoding: correctedBytes, as: UTF8.self)),
+    ]
+    try await incoming.receiveSyncPage(
+      .init(owner: owner, epoch: epoch, high: 2, entries: incomingEntries, more: false), through: 2)
+    let status = try await incoming.syncStatus()
+    #expect(status.removedItemIDs == (matching ? [] : [capture.itemID]))
+    let shownItems = try await incoming.recordSnapshot(request).meal?.items.map(\.id) ?? []
+    #expect(shownItems == (matching ? [capture.itemID] : []))
+  }
+}
+
+extension RecordSyncStoreTests {
+  /// A received terminal measurement resolves an earlier local proposal for the same saved item.
+  @Test func syncReplacesCompetingLateLocation() async throws {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let storage = database.recordStorage(
+      ticket: Fixture.ticket, build: .init(version: "1", number: 478))
+    let capture = try Fixture.capture()
+    let item = capture.itemID.recordKey
+    let request = try RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: 0, online: false,
+      preview: .init(capture: capture, newMealID: Fixture.recordID()))
+    _ = try await storage.protect(Fixture.jpeg(), capture: capture)
+    let shown = try #require(try await storage.recordSnapshot(request).preview)
+    let save = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs).recordKey
+    let at = capture.atMs + 12
+    let local = try await storage.finishLocation(itemID: capture.itemID, status: .denied, atMs: at)
+    #expect(local == .applied)
+    let queued = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db, sql: "SELECT op, kind, body FROM outbox WHERE account_id = ?", arguments: [owner]
+      )
+      .map { ($0["op"] as String, $0["kind"] as String, $0["body"] as Data) }
+    }
+    let original = try #require(queued.first(where: { $0.1 == "save" }))
+    let losing = try #require(queued.first(where: { $0.1 == "locate" }))
+    let op = try Fixture.recordID().recordKey
+    let owner = Fixture.ticket.accountId
+    let epoch = UUID().recordKey
+    let winner = LocateRecordBody(
+      owner: owner, op: op, changedAt: recordDate(at), itemId: item, saveId: save,
+      location: .init(
+        itemId: item, op: op, saveId: save, state: .unavailable,
+        position: nil, region: nil, resolvedAt: recordDate(at)), pairedPlaceId: nil)
+    let winnerBytes = try APICodec.encoder().encode(winner)
+    let entries = [
+      Self.syncEntry(1, original.0, "save", String(decoding: original.2, as: UTF8.self)),
+      Self.syncEntry(2, op, "locate", String(decoding: winnerBytes, as: UTF8.self)),
+    ]
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 2, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(owner: owner, epoch: epoch, high: 2, entries: entries, more: false), through: 2)
+    let states = try await storage.read { db, owner in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT state FROM item_locations WHERE account_id = ? AND item_id = ? ORDER BY op = save_id DESC
+          """, arguments: [owner, item])
+    }
+    #expect(states == ["pending", "unavailable"])
+    #expect(try await storage.syncStatus().unsentCount == 0)
+    let archived = try await storage.read { db, owner in
+      try Data.fetchOne(
+        db, sql: "SELECT body FROM superseded WHERE account_id = ? AND op = ?",
+        arguments: [owner, losing.0])
+    }
+    #expect(archived == losing.2)
+  }
+}

@@ -169,7 +169,7 @@ extension RecordStore {
   }
 
   /// Keeps original superseded bytes out of the pending queue.
-  private func archiveCompetingOperation(
+  func archiveCompetingOperation(
     _ db: Database, op: String, item: String, adopted: String
   ) throws {
     try db.execute(

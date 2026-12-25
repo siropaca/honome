@@ -70,9 +70,13 @@
     }
 
     /// Builds a test device with the genuine account flow and a separate SQLite store.
-    private func device(root: URL, subject: String, api: HTTPClient) async throws
-      -> (storage: RecordStorage, sync: RecordSync)
-    {
+    func device(
+      root: URL, subject: String, api: HTTPClient,
+      syncClock: any AccountClock = SystemAccountClock(),
+      transport: (any RecordWriteAPI)? = nil
+    ) async throws -> (
+      storage: RecordStorage, sync: RecordSync, ticket: SessionTicket, manager: SessionManager
+    ) {
       let manager = SessionManager(
         files: SQLiteAccountFiles(folder: root), secure: InMemorySecureStore(), api: api,
         google: LocalGoogle(subject: subject), build: 478, channel: .direct)
@@ -82,21 +86,31 @@
       let database = try #require(await manager.database as? SQLiteAccountDatabase)
       let storage = database.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
       _ = try await storage.recoverOnLaunch()
-      return (storage, .init(storage: storage, ticket: ticket, sessions: manager, remote: api))
+      return (
+        storage,
+        .init(
+          storage: storage, ticket: ticket, sessions: manager, remote: transport ?? api,
+          clock: syncClock),
+        ticket, manager
+      )
     }
 
     /// Generates a stable-version record ID paired with the fixture's capture time.
-    private func id(_ now: Int64) throws -> UUID {
+    func id(_ now: Int64) throws -> UUID {
       let bytes = withUnsafeBytes(of: UUID().uuid) { Array($0.prefix(10)) }
       return try uuidV7(timestampMs: now, randomBytes: bytes)
     }
 
     /// Encodes real image bytes to exercise the same decoder as the app.
-    private func jpeg() throws -> Data {
+    func jpeg(tone: Int = 0) throws -> Data {
       let bitmap = try #require(
         CGContext(
           data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      bitmap.setFillColor(
+        red: CGFloat(tone % 256) / 255, green: CGFloat(tone / 256 % 256) / 255,
+        blue: CGFloat(tone / 65_536 % 256) / 255, alpha: 1)
+      bitmap.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
       let image = try #require(bitmap.makeImage())
       let result = NSMutableData()
       let writer = try #require(

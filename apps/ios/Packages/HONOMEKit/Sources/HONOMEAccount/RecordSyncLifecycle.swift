@@ -1,0 +1,199 @@
+import Foundation
+import HONOMEAPI
+import HONOMEDomain
+import HONOMEStore
+
+/// Reasons a record screen or scene should request another synchronization pass.
+public enum RecordSyncWake: Sendable {
+  case launch, reauthenticated, foreground, connectivityRestored, committed, sheetOpened, timer
+}
+
+extension SessionManager {
+  /// Supplies the storage and synchronization ports for this signed-in generation.
+  public func recordSync(version: String) -> (storage: RecordStorage, worker: RecordSync)? {
+    guard let ticket = sessionTicket, syncSessionIsActive(ticket),
+      let database = database as? SQLiteAccountDatabase, let remote = api as? any RecordWriteAPI
+    else { return nil }
+    let storage = database.recordStorage(
+      ticket: ticket, build: .init(version: version, number: build))
+    return (
+      storage,
+      RecordSync(storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock)
+    )
+  }
+
+  /// Rejects traffic after sign-out, reauthentication or an old-build verdict.
+  func syncSessionIsActive(_ ticket: SessionTicket) -> Bool {
+    guard sessionTicket == ticket, case .tabs = state.phase else { return false }
+    return true
+  }
+}
+
+extension RecordSync {
+  /// Starts the single session observer and requests the first foreground pass.
+  public func start(online: Bool, foreground: Bool = true) {
+    guard sessionObserver == nil, !stopped else { return }
+    self.online = online
+    self.foreground = foreground
+    sessionObserver = Task { [weak self, sessions, ticket] in
+      let events = await sessions.updates()
+      for await state in events {
+        if Task.isCancelled { break }
+        guard case .tabs = state.phase, state.account?.ticket == ticket else {
+          await self?.stop()
+          return
+        }
+      }
+    }
+    wake(.launch)
+  }
+
+  /// Changes reachability before admitting new work and advances eligible retry deadlines on recovery.
+  public func setOnline(_ connected: Bool) {
+    let resumed = connected && !online
+    online = connected
+    if resumed { wake(.connectivityRestored) }
+    if !online {
+      timer?.cancel()
+      timer = nil
+    }
+  }
+
+  /// Stops starting work in the background. The current pass holds its OS execution assertion.
+  public func setForeground(_ active: Bool) {
+    let resumed = active && !foreground
+    foreground = active
+    if resumed { wake(.foreground) }
+    if !foreground {
+      timer?.cancel()
+      timer = nil
+    }
+  }
+
+  /// Coalesces wakeups and prioritizes the originals visible in a newly presented sheet.
+  public func wake(_ reason: RecordSyncWake, preferredPhotos: Set<UUID> = []) {
+    guard !stopped else { return }
+    switch reason {
+    case .connectivityRestored, .reauthenticated:
+      releaseWait = true
+      photoWaits = photoWaits.filter { $0.value.serverDirected }
+    default: break
+    }
+    preferred.formUnion(preferredPhotos)
+    pendingWake = true
+    launchPendingPass()
+  }
+
+  /// Cancels in-flight network work after removal has invalidated any of its photo leases.
+  public func cancelTransfers(_ workIDs: [UUID]) {
+    guard !workIDs.isEmpty else { return }
+    runner?.cancel()
+    wake(.committed)
+  }
+
+  /// Stops all session-scoped work and drops any UI-driven photo priorities.
+  public func stop() {
+    stopped = true
+    runner?.cancel()
+    timer?.cancel()
+    sessionObserver?.cancel()
+    timer = nil
+    sessionObserver = nil
+    preferred = []
+    photoWaits = [:]
+    readWaitUntil = nil
+    pendingWake = false
+  }
+
+  /// Starts only a single pass and leaves additional triggers pending until it returns.
+  private func launchPendingPass() {
+    guard runner == nil, pendingWake, online, foreground, !stopped else { return }
+    timer?.cancel()
+    timer = nil
+    let id = UUID()
+    runID = id
+    runner = Task { [weak self] in await self?.runScheduledPass(id) }
+  }
+
+  /// Grants execution time and installs a new wakeup after a complete or interrupted pass.
+  private func runScheduledPass(_ id: UUID) async {
+    pendingWake = false
+    let photos = preferred
+    preferred = []
+    let release = releaseWait
+    releaseWait = false
+    let execution = await RecordSyncExecution { [weak self] in
+      Task { await self?.expirePass(id) }
+    }
+    var wakeAt: Int64?
+    do {
+      try Task.checkCancellation()
+      if !recoveredLocal {
+        _ = try await storage.recoverOnLaunch()
+        recoveredLocal = true
+      }
+      try await storage.adjustSyncRetry(atMs: nowMs, release: release)
+      try await synchronize(preferredPhotos: photos)
+      readAttempts = 0
+    } catch is CancellationError {
+      // SQLite state and original bytes are available for the next pass.
+    } catch {
+      if await !sessions.syncSessionIsActive(ticket) {
+        stop()
+      } else if let failure = error as? HTTPFailure, failure.problem?.code == .ownerMismatch {
+        stop()
+      } else {
+        readAttempts = min(readAttempts + 1, 1_000)
+        let delay = RecordSyncRetry.schedule(
+          attempt: readAttempts, error: error, now: clock.now(),
+          jitter: Double.random(in: -0.2...0.2))
+        wakeAt = syncDeadline(after: delay.seconds)
+      }
+    }
+    await execution.end()
+    guard runID == id else { return }
+    runner = nil
+    runID = nil
+    guard !stopped, online, foreground else { return }
+    if pendingWake {
+      launchPendingPass()
+      return
+    }
+    let outgoing = try? await storage.nextSyncRetry(after: nowMs)
+    let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
+    let photo = photoWaits.values.map(\.until).filter { $0 > nowMs }.min()
+    let next = min(wakeAt ?? .max, read ?? .max, outgoing ?? .max, photo ?? .max, nowMs + 60_000)
+    schedulePass(at: next)
+  }
+
+  /// Leaves interrupted transfer marks intact and prevents another start until a foreground event.
+  private func expirePass(_ id: UUID) {
+    guard id == runID else { return }
+    foreground = false
+    runner?.cancel()
+  }
+
+  /// Wakes for an earlier retry or the foreground poll, whichever is first.
+  private func schedulePass(at time: Int64) {
+    guard runner == nil, timer == nil, !stopped, foreground, online else { return }
+    let delay = max(1, time - nowMs)
+    timer = Task { [weak self] in
+      do {
+        try await Task.sleep(for: .milliseconds(delay))
+        await self?.timerFired()
+      } catch {}
+    }
+  }
+
+  /// Disarms this timer before requesting the next pass.
+  private func timerFired() {
+    timer = nil
+    wake(.timer)
+  }
+
+  /// Avoids overflow when converting an otherwise valid server delay to a durable deadline.
+  func syncDeadline(after seconds: Double) -> Int64 {
+    let capped = min(Double(Int64.max / 2), (seconds * 1000).rounded(.up))
+    return nowMs + Int64(capped)
+  }
+}

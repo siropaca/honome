@@ -134,6 +134,13 @@ extension RecordStore {
   {
     let position = try syncPosition(db)
     guard let epoch = position.epoch else { return [] }
+    let rateLimited = try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND receipt_epoch IS NULL
+          AND last_code = 'retryAfter' AND next_at > ?)
+        """, arguments: [owner, atMs])
+    guard rateLimited == false else { return [] }
     let rows = try Row.fetchAll(
       db,
       sql: """

@@ -116,7 +116,7 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-private let syncDecoderVersion = 1
+let syncDecoderVersion = 1
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -223,7 +223,8 @@ extension RecordStore {
     return entry.body != nil && entry.digest.map(syncDigest) == true
   }
 
-  /// Applies independently readable entries and retries dependencies after their arrival.
+  /// Resolves matching corrections before materialization can discard a restored save.
+  /// Other entries are applied in sequence and held dependencies are tried again after their arrival.
   func applySyncInbox(_ db: Database, retryUnreadable: Bool) throws -> SyncRemovals {
     var removed = SyncRemovals()
     var progressed: Bool
@@ -234,7 +235,8 @@ extension RecordStore {
         db,
         sql: """
           SELECT seq, op, kind, raw, digest FROM inbox WHERE account_id = ? AND applied = 0
-          AND (? OR reason IS NULL OR reason = 'dependency') ORDER BY seq
+          AND (? OR reason IS NULL OR reason = 'dependency')
+          ORDER BY CASE WHEN kind = 'voidRemove' THEN 0 ELSE 1 END, seq
           """, arguments: [owner, retry])
       retry = false
       for row in rows {

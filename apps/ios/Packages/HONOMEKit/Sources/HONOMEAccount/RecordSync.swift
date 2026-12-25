@@ -11,6 +11,26 @@ public actor RecordSync {
   let remote: any RecordWriteAPI
   let clock: any AccountClock
   var running = false
+  var stopped = false
+  var online = false
+  var foreground = false
+  var pendingWake = false
+  var releaseWait = false
+  var readAttempts = 0
+  var preferred: Set<UUID> = []
+  var runner: Task<Void, Never>?
+  var runID: UUID?
+  var sessionObserver: Task<Void, Never>?
+  var timer: Task<Void, Never>?
+  var recoveredLocal = false
+  var readWaitUntil: Int64?
+  var photoWaits: [String: PhotoWait] = [:]
+
+  struct PhotoWait: Sendable {
+    let attempts: Int
+    let until: Int64
+    let serverDirected: Bool
+  }
 
   /// Binds synchronization to the session that owns the supplied local storage.
   public init(
@@ -24,6 +44,12 @@ public actor RecordSync {
     self.clock = clock
   }
 
+  deinit {
+    runner?.cancel()
+    timer?.cancel()
+    sessionObserver?.cancel()
+  }
+
   var nowMs: Int64 { Int64((clock.now().timeIntervalSince1970 * 1000).rounded()) }
 
   /// Checks and refreshes authorization using the account layer's single-refresh policy.
@@ -31,8 +57,14 @@ public actor RecordSync {
     _ request: @escaping @Sendable (String) async throws -> Value
   ) async throws -> Value {
     try Task.checkCancellation()
+    guard !stopped, await sessions.syncSessionIsActive(ticket) else {
+      throw AccountOperationError.stale
+    }
     let value = try await sessions.authorized(ticket: ticket, request: request)
     try Task.checkCancellation()
+    guard !stopped, await sessions.syncSessionIsActive(ticket) else {
+      throw AccountOperationError.stale
+    }
     return value
   }
 
@@ -56,6 +88,14 @@ public actor RecordSync {
 
   /// Reads before sending whenever possible, allowing safe outbound work during read failures.
   private func exchange(preferredPhotos: Set<UUID>) async throws {
+    if let blocked = readWaitUntil, blocked > nowMs {
+      let position = try await storage.syncPosition()
+      if position.mode == .normal, let epoch = position.epoch {
+        _ = try await drain(epoch: epoch, onlyRemovals: false)
+      }
+      return
+    }
+    readWaitUntil = nil
     let isolated = try await storage.recoveryBatches()
     var readFailure: (any Error)?
     do {
@@ -101,11 +141,22 @@ public actor RecordSync {
       owner: ticket.accountId, epoch: position.epoch, cursor: position.cursor,
       anchor: position.anchor,
       afterPhotoId: afterPhoto)
-    let head = try await authorized { [remote] token in
+    let head = try await authorizedRead { [remote] token in
       try await remote.recordsHead(input, accessToken: token)
     }
     try await storage.acceptSyncHead(head)
     return head
+  }
+
+  /// Honors a read endpoint's deadline even when a foreground or sheet wakeup arrives meanwhile.
+  private func authorizedRead<Value: Sendable>(
+    _ request: @escaping @Sendable (String) async throws -> Value
+  ) async throws -> Value {
+    do { return try await authorized(request) } catch {
+      let wait = RecordSyncRetry.schedule(attempt: 1, error: error, now: clock.now(), jitter: 0)
+      if wait.serverDirected { readWaitUntil = syncDeadline(after: wait.seconds) }
+      throw error
+    }
   }
 
   /// Reads exactly through the high-water mark captured by the head.
@@ -115,7 +166,7 @@ public actor RecordSync {
       let input = RecordsChangesRequest(
         owner: ticket.accountId, epoch: head.epoch, after: position.cursor, anchor: position.anchor,
         through: head.high)
-      let page = try await authorized { [remote] token in
+      let page = try await authorizedRead { [remote] token in
         try await remote.recordsChanges(input, accessToken: token)
       }
       try await storage.receiveSyncPage(page, through: head.high)
@@ -237,7 +288,10 @@ public actor RecordSync {
   private func download(preferredPhotos: Set<UUID>) async throws {
     let position = try await storage.syncPosition()
     guard let epoch = position.epoch else { return }
-    let candidates = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
+    let waiting = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
+    let wanted = Set(waiting.map(\.id))
+    photoWaits = photoWaits.filter { wanted.contains($0.key) }
+    let candidates = waiting.filter { (photoWaits[$0.id]?.until ?? 0) <= nowMs }
     for index in stride(from: 0, to: candidates.count, by: 2) {
       try Task.checkCancellation()
       try await withThrowingTaskGroup(of: Void.self) { group in
@@ -260,9 +314,16 @@ public actor RecordSync {
         try await remote.readRecordPhoto(input, accessToken: token)
       }
       try await storage.finishSyncDownload(work, photo: received)
+      photoWaits[photo.id] = nil
     } catch {
       try? await storage.endSyncPhotoWork(work)
       try propagateSyncStop(error)
+      let attempts = min((photoWaits[photo.id]?.attempts ?? 0) + 1, 1_000)
+      let delay = RecordSyncRetry.schedule(
+        attempt: attempts, error: error, now: clock.now(), jitter: Double.random(in: -0.2...0.2))
+      photoWaits[photo.id] = .init(
+        attempts: attempts, until: syncDeadline(after: delay.seconds),
+        serverDirected: delay.serverDirected)
       if let error = error as? RecordStoreError, error == .invalidOriginal {
         let input = PhotosPrepareRequest(
           owner: ticket.accountId, epoch: epoch, photoId: photo.id, saveId: photo.saveID,
@@ -299,7 +360,11 @@ public actor RecordSync {
     async throws
   {
     let failure = error as? HTTPFailure
-    let code = failure?.problem?.code.rawValue ?? fallback
-    try await storage.deferSyncCommit(attempt.request, until: nowMs + 2_000, code: code)
+    let wait = RecordSyncRetry.schedule(
+      attempt: attempt.batch.attempt, error: error, now: clock.now(),
+      jitter: Double.random(in: -0.2...0.2))
+    let code = wait.serverDirected ? "retryAfter" : failure.map { "http\($0.status)" } ?? fallback
+    try await storage.deferSyncCommit(
+      attempt.request, until: syncDeadline(after: wait.seconds), code: code)
   }
 }

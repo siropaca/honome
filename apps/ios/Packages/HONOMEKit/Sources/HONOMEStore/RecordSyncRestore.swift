@@ -10,6 +10,13 @@ extension RecordStorage {
         let position = try store.syncPosition(db)
         guard position.cursor == through else { throw RecordSyncError.invalidPage }
         if position.mode == .compare {
+          let pending = try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ?
+                AND kind = 'remove' AND receipt_epoch IS NULL)
+              """, arguments: [store.owner])
+          guard pending == false else { throw RecordSyncError.missingDependency }
           try store.activateSyncReplay(db, atMs: atMs)
         } else if position.mode == .replay {
           try db.execute(
@@ -120,7 +127,8 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE outbox SET receipt_epoch = NULL,
-          next_at = CASE WHEN replay_order IS NOT NULL THEN 0 ELSE next_at END
+          next_at = CASE WHEN replay_order IS NOT NULL AND coalesce(last_code, '') <> 'retryAfter'
+            THEN 0 ELSE next_at END
         WHERE account_id = ?
         """, arguments: [owner])
     try db.execute(
@@ -178,10 +186,15 @@ extension RecordStore {
       sql: """
         UPDATE outbox SET accepted_seq = NULL,
           enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
-          next_at = ?, last_code = NULL
+          next_at = CASE WHEN last_code = 'retryAfter' THEN max(next_at, ?) ELSE ? END,
+          last_code = CASE WHEN last_code = 'retryAfter' THEN last_code ELSE NULL END
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
-        """, arguments: [atMs, atMs, owner])
+        """, arguments: [atMs, atMs, atMs, owner])
     try db.execute(
-      sql: "UPDATE sync_state SET mode = 'replay' WHERE account_id = ?", arguments: [owner])
+      sql: """
+        UPDATE sync_state SET mode = CASE WHEN EXISTS (
+          SELECT 1 FROM outbox WHERE account_id = ? AND replay_order IS NOT NULL)
+          THEN 'replay' ELSE 'normal' END WHERE account_id = ?
+        """, arguments: [owner, owner])
   }
 }

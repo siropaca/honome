@@ -32,17 +32,7 @@ extension RecordStore {
           arguments: [owner, value.itemId, value.saveId])
       else { throw RecordSyncError.missingDependency }
       try requirePairedSyncDecision(db, pair: value.pairedPlaceId, save: value.saveId, meal: meal)
-      let exists = try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (SELECT 1 FROM item_locations WHERE account_id = ? AND item_id = ? AND op = ?)
-          """, arguments: [owner, value.itemId, value.op])
-      if exists == false {
-        try insertLocation(db, recordWireCopy(value.location, as: SaveRecordBodyLocation.self))
-      }
-      try db.execute(
-        sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
-        arguments: [owner, value.itemId])
+      try receiveSyncLocation(db, value)
     case .roll(let value):
       try receiveSyncRoll(db, value)
     case .remove(let value):
@@ -143,9 +133,10 @@ extension RecordStore {
       db, sql: "SELECT meal_id FROM place_decisions WHERE account_id = ? AND decision_id = ?",
       arguments: [owner, value.op])
     {
-      guard stored == meal,
-        try readDecision(db, id: value.op, meal: meal).decision == value.decision
-      else { throw RecordSyncError.invalidBody }
+      guard stored == meal else { throw RecordSyncError.invalidBody }
+      let local = try readDecision(db, id: value.op, meal: meal)
+      let wire = try recordWireCopy(local.decision, as: PlaceRecordBodyDecision.self)
+      guard wire == value.decision else { throw RecordSyncError.invalidBody }
     }
     if let shop = value.shop,
       try Bool.fetchOne(
@@ -154,7 +145,8 @@ extension RecordStore {
     {
       let stored = try readShop(db, id: shop.shopId)
       guard stored.name == shop.name, stored.createdOp == shop.createdOp,
-        stored.saveId == shop.saveId, stored.createdAt == shop.createdAt
+        stored.saveId == shop.saveId,
+        recordMilliseconds(stored.createdAt) == recordMilliseconds(shop.createdAt)
       else { throw RecordSyncError.invalidBody }
     }
   }
@@ -170,7 +162,9 @@ extension RecordStore {
       let p = shop.position
       try db.execute(
         sql: """
-          INSERT INTO shops VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO shops (account_id, shop_id, name, created_at, created_op, save_id, lat, lon,
+            accuracy_m, measured_at, source, reduced)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (account_id, shop_id) DO UPDATE SET
             lat = excluded.lat, lon = excluded.lon, accuracy_m = excluded.accuracy_m,
             measured_at = excluded.measured_at, source = excluded.source, reduced = excluded.reduced
@@ -197,6 +191,35 @@ extension RecordStore {
         recordMilliseconds(d.selectedAt),
         d.previousId, d.depth, seq,
       ])
+  }
+
+  /// Replaces a losing local measurement after the server accepts the one terminal result.
+  private func receiveSyncLocation(_ db: Database, _ value: LocateRecordBody) throws {
+    let pending = try String.fetchAll(
+      db,
+      sql: """
+        SELECT op FROM outbox WHERE account_id = ? AND kind = 'locate' AND save_id = ? AND op <> ?
+        """, arguments: [owner, value.saveId, value.op])
+    for op in pending {
+      // Its place remains an independent operation with the original ID, body and save ID.
+      try archiveCompetingOperation(db, op: op, item: value.itemId, adopted: value.saveId)
+    }
+    try db.execute(
+      sql: """
+        DELETE FROM item_locations WHERE account_id = ? AND item_id = ? AND save_id = ?
+          AND op NOT IN (?, ?)
+        """, arguments: [owner, value.itemId, value.saveId, value.saveId, value.op])
+    let exists = try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM item_locations WHERE account_id = ? AND item_id = ? AND op = ?)
+        """, arguments: [owner, value.itemId, value.op])
+    if exists == false {
+      try insertLocation(db, recordWireCopy(value.location, as: SaveRecordBodyLocation.self))
+    }
+    try db.execute(
+      sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
+      arguments: [owner, value.itemId])
   }
 
   /// Applies a camera-roll receipt without modifying this installation's write job.

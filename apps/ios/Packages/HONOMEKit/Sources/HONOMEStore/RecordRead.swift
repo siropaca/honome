@@ -212,7 +212,7 @@ extension RecordStore {
   }
 
   /// Counts distinct unsent items and preserves the first outstanding time across retries.
-  private func pendingTimes(_ db: Database) throws -> [String: Int64] {
+  func pendingTimes(_ db: Database) throws -> [String: Int64] {
     let rows = try Row.fetchAll(
       db,
       sql: """

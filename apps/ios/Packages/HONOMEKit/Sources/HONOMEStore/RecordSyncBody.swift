@@ -55,12 +55,14 @@ enum SyncRecordBody {
       let value = try decoder.decode(RollRecordBody.self, from: body)
       guard syncID(value.photoId), syncID(value.saveId), syncID(value.installId, version: 4),
         (value.state == .written) == (value.localId != nil),
-        value.localId?.isEmpty != true, value.cloudId == nil
+        value.localId?.isEmpty != true, value.cloudId == nil, Self.safeDate(value.finishedAt)
       else { throw ReadError.invalid }
       self = .roll(value)
     case "remove":
       let value = try decoder.decode(RemoveRecordBody.self, from: body)
-      guard syncID(value.itemId), value.photoId.map({ syncID($0) }) != false else {
+      guard syncID(value.itemId), value.photoId.map({ syncID($0) }) != false,
+        Self.safeDate(value.removedAt)
+      else {
         throw ReadError.invalid
       }
       self = .remove(value)
@@ -98,6 +100,11 @@ enum SyncRecordBody {
       options: .regularExpression) != nil && !value.hasPrefix("0000")
   }
 
+  /// Restricts parsed timestamps to the API's four-digit years before conversion to milliseconds.
+  private static func safeDate(_ date: Date) -> Bool {
+    (-62_135_596_800..<253_402_300_800).contains(date.timeIntervalSince1970)
+  }
+
   /// Makes all save components name the same item, photo, meal and operation.
   private static func validate(_ value: SaveRecordBody) throws {
     let item = value.item
@@ -105,14 +112,16 @@ enum SyncRecordBody {
     let member = value.membership
     guard [item.itemId, photo.photoId, member.mealId].allSatisfy({ syncID($0) }),
       [value.pairedPlaceId, member.shownDecisionId].compactMap({ $0 }).allSatisfy({ syncID($0) }),
-      syncID(item.installId, version: 4), item.build > 0, !item.appVersion.isEmpty,
+      syncID(item.installId, version: 4), (1...syncMaxNumber).contains(item.build),
+      !item.appVersion.isEmpty,
+      [item.at, item.savedAt, photo.at, member.decidedAt].allSatisfy(safeDate),
       value.op == value.saveId,
       [item.saveId, value.link.saveId, member.saveId, value.location.saveId].allSatisfy({
         $0 == value.op
       }),
       [value.link.itemId, member.itemId, value.location.itemId].allSatisfy({ $0 == item.itemId }),
       member.op == value.op, value.location.op == value.op, value.link.photoId == photo.photoId,
-      value.link.ordinal >= 0, member.rule > 0, member.rule <= syncMaxNumber,
+      (0...syncMaxNumber).contains(value.link.ordinal), (1...syncMaxNumber).contains(member.rule),
       syncDigest(photo.sha256), (1...RecordLimits.photoBytes).contains(photo.byteCount),
       (1...syncMaxNumber).contains(photo.pixelW), (1...syncMaxNumber).contains(photo.pixelH),
       (1...8).contains(photo.orientation),
@@ -142,6 +151,7 @@ enum SyncRecordBody {
       }),
       decision.shopId == shop?.shopId, (decision.kind == .shop) == (shop != nil),
       (decision.kind == .region) == (decision.region != nil), decision.depth <= syncMaxNumber,
+      safeDate(decision.selectedAt),
       decision.origin == .auto
         ? decision.kind == .region && decision.depth == 0 && decision.previousId == nil
         : (decision.previousId == nil ? decision.depth == 1 : decision.depth >= 1)
@@ -151,6 +161,7 @@ enum SyncRecordBody {
     }
     if let shop {
       guard syncID(shop.createdOp), shop.saveId.map({ syncID($0) }) != false,
+        safeDate(shop.createdAt),
         shopName(shop.name) == shop.name
       else { throw ReadError.invalid }
       if let p = shop.position {
@@ -162,7 +173,9 @@ enum SyncRecordBody {
 
   /// Checks fixed-location presence and the bounds shared by capture and late measurements.
   private static func validate(_ location: SaveRecordBodyLocation) throws {
-    guard location.state != .fixed || location.position != nil else { throw ReadError.invalid }
+    guard location.state != .fixed || location.position != nil,
+      location.resolvedAt.map(safeDate) != false
+    else { throw ReadError.invalid }
     if let p = location.position {
       try validatePosition(
         p.lat, p.lon, p.accuracyM, device: p.source == .device, measuredAt: p.measuredAt)
@@ -177,7 +190,8 @@ enum SyncRecordBody {
     _ lat: Double, _ lon: Double, _ accuracy: Double?, device: Bool, measuredAt: Date?
   ) throws {
     guard (-90...90).contains(lat), (-180...180).contains(lon),
-      accuracy.map({ $0.isFinite && $0 >= 0 }) != false, !device || measuredAt != nil
+      accuracy.map({ $0.isFinite && $0 >= 0 }) != false, !device || measuredAt != nil,
+      measuredAt.map(safeDate) != false
     else { throw ReadError.invalid }
   }
 
