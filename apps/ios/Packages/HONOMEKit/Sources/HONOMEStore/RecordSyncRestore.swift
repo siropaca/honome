@@ -3,8 +3,43 @@ import GRDB
 import HONOMEAPI
 
 extension RecordStorage {
+  /// Addresses the specific suppressed entry by its original cursor and anchor.
+  public func nextSyncCorrectionRead() throws -> RecordsChangesRequest? {
+    try access { store in
+      try store.read { db, owner in
+        guard let epoch = try store.syncPosition(db).epoch,
+          let seq = try Int.fetchOne(
+            db, sql: "SELECT min(seq) FROM inbox WHERE account_id = ? AND restore_requested = 1",
+            arguments: [owner])
+        else { return nil }
+        let anchor = try String.fetchOne(
+          db, sql: "SELECT op FROM inbox WHERE account_id = ? AND seq = ?",
+          arguments: [owner, seq - 1])
+        guard seq == 1 || anchor != nil else { throw RecordSyncError.invalidPage }
+        return .init(owner: owner, epoch: epoch, after: seq - 1, anchor: anchor, through: seq)
+      }
+    }
+  }
+
+  /// Reapplies a previously suppressed entry without moving the stream cursor.
+  public func applySyncCorrectionRead(
+    _ page: RecordsChangesResponse, request: RecordsChangesRequest
+  )
+    throws
+  {
+    try access { store in
+      let removed = try store.write { db, _ in
+        try store.applySyncCorrectionRead(db, page: page, request: request)
+      }
+      for pair in removed.files {
+        try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
+      }
+      for item in removed.items { notifyLocation(.cancelled(item)) }
+    }
+  }
+
   /// Marks a fully read head and exposes only the missing operations when comparison ends.
-  public func finishSyncRead(through: Int, atMs: Int64) throws {
+  public func finishSyncRead(through: Int, atMs: Int64) async throws {
     try access { store in
       try store.write { db, _ in
         let position = try store.syncPosition(db)
@@ -26,10 +61,51 @@ extension RecordStorage {
           arguments: [store.owner])
       }
     }
+    try await retrySyncBackupExclusions()
   }
 }
 
 extension RecordStore {
+  /// Verifies the original stream identity and applies the refetched body only to its live item.
+  func applySyncCorrectionRead(
+    _ db: Database, page: RecordsChangesResponse, request: RecordsChangesRequest
+  ) throws -> SyncRemovals {
+    let position = try syncPosition(db)
+    guard position.epoch == request.epoch else { throw RecordSyncError.sessionChanged }
+    guard page.epoch == request.epoch else { throw RecordSyncError.reset(page.epoch) }
+    guard page.owner == owner, request.owner == owner, page.entries.count == 1, !page.more,
+      let entry = page.entries.first, entry.seq == request.through,
+      page.high >= entry.seq, page.high <= syncMaxNumber, Self.validSyncEnvelope(entry)
+    else { throw RecordSyncError.invalidPage }
+    guard
+      let row = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT op, kind, digest, suppressed_item_id FROM inbox
+          WHERE account_id = ? AND seq = ? AND restore_requested = 1
+          """, arguments: [owner, entry.seq])
+    else { return .init() }
+    guard entry.op == row["op"] as String,
+      entry.kind == "purged"
+        || (entry.kind == row["kind"] as String && entry.digest == row["digest"] as String?)
+    else { throw RecordSyncError.invalidPage }
+    let item: String = row["suppressed_item_id"]
+    guard try !isSyncRemoved(db, item: item) else {
+      try db.execute(
+        sql: "UPDATE inbox SET restore_requested = 0 WHERE account_id = ? AND seq = ?",
+        arguments: [owner, entry.seq])
+      return .init()
+    }
+    try db.execute(
+      sql: """
+        UPDATE inbox SET kind = ?, raw = ?, digest = ?, applied = 0, reason = NULL,
+          suppressed_item_id = NULL, restore_requested = 0
+        WHERE account_id = ? AND seq = ?
+        """,
+      arguments: [entry.kind, entry.body.map { Data($0.utf8) }, entry.digest, owner, entry.seq])
+    return try applySyncInbox(db, retryUnreadable: false)
+  }
+
   /// Freezes former confirmations ahead of older replay work and leaves unsent operations intact.
   func resetSync(_ db: Database, epoch: String) throws {
     guard syncID(epoch, version: 4) else { throw RecordSyncError.invalidReply }

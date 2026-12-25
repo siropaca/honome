@@ -522,7 +522,11 @@ struct RecordStore: Sendable {
         VALUES (?, ?, ?, ?, ?, ?, 'available')
         ON CONFLICT (account_id, photo_id) DO UPDATE SET path = excluded.path,
           hash_checked_at = excluded.hash_checked_at, needs_upload = max(needs_upload, excluded.needs_upload),
-          state = excluded.state
+          state = excluded.state,
+          publication_version = publication_version + (local_photos.path IS NOT excluded.path
+            OR local_photos.state <> excluded.state),
+          backup_excluded = CASE WHEN local_photos.path IS NOT excluded.path
+            THEN 0 ELSE backup_excluded END
         """, arguments: [owner, name.photo, path, now, upload, atMs])
   }
 

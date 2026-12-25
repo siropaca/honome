@@ -98,12 +98,13 @@ extension RecordStorage {
         let now = recordMilliseconds(.now)
         try db.execute(
           sql: """
-            UPDATE local_photos SET state = 'available', path = ?, hash_checked_at = ?, last_use = ?
+            UPDATE local_photos SET state = 'available', path = ?, hash_checked_at = ?, last_use = ?,
+              publication_version = publication_version + 1, backup_excluded = 0
             WHERE account_id = ? AND photo_id = ?
             """, arguments: ["received/\(owner)/\(photo.id).original", now, now, owner, photo.id])
         try store.endSyncPhotoWork(db, work: work)
       }
-      try? setSyncBackupExclusion(url, true)
+      try excludeSyncOriginal(store, photo: photo, file: url)
     }
   }
 
@@ -116,67 +117,125 @@ extension RecordStorage {
 
   /// Reads and verifies the original that may be shown or copied to the camera roll.
   public func syncOriginalURL(photoID: UUID) async throws -> URL {
-    let photo = try access { store in
-      try store.read { db, _ in
-        guard let photo = try store.syncPhoto(db, id: photoID.recordKey) else {
-          throw RecordStoreError.notFound
+    while true {
+      let (photo, version) = try access { store in
+        try store.read { db, _ in
+          guard let photo = try store.syncPhoto(db, id: photoID.recordKey) else {
+            throw RecordStoreError.notFound
+          }
+          return (photo, try store.syncOriginalVersion(db, photo: photo.id))
         }
-        return photo
       }
-    }
-    let file = try await verifiedSyncOriginal(photo)
-    // A removal, repair, or session change could have occurred during verification.
-    return try access { store in
-      let live = try store.write { db, owner in
-        guard try store.syncPhoto(db, id: photo.id) == photo else { return false }
-        if file == nil {
-          try db.execute(
-            sql: """
-              UPDATE local_photos SET state = 'corrupt'
-              WHERE account_id = ? AND photo_id = ? AND state = 'available'
-              """, arguments: [owner, photo.id])
+      let file = try await verifiedSyncOriginal(photo)
+      try Task.checkCancellation()
+      let unchanged = try access { store in
+        try store.write { db, owner in
+          guard try store.syncPhoto(db, id: photo.id) == photo else {
+            throw RecordStoreError.notFound
+          }
+          guard try store.syncOriginalVersion(db, photo: photo.id) == version else { return false }
+          if file == nil {
+            try db.execute(
+              sql: """
+                UPDATE local_photos SET state = 'corrupt'
+                WHERE account_id = ? AND photo_id = ? AND state = 'available'
+                """, arguments: [owner, photo.id])
+          }
+          return true
         }
-        return true
       }
-      guard live, let file else { throw RecordStoreError.invalidOriginal }
-      return file
+      if unchanged {
+        guard let file else { throw RecordStoreError.invalidOriginal }
+        return file
+      }
     }
   }
 
   /// Snapshots the authorized file paths, then decodes and hashes originals off the storage actor.
   func verifiedSyncOriginal(_ photo: RecordSyncPhoto) async throws -> URL? {
     let paths = try access { store in try store.syncOriginalPaths(photo) }
-    return await Task.detached {
+    return await verifySyncOriginalFiles(paths, photo.original)
+  }
+
+  /// Verifies immutable file bytes off the storage actor.
+  static func verifyOriginalFiles(_ paths: [URL], original: OriginalPhoto) async -> URL? {
+    await Task.detached {
       paths.first { url in
         guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
-        return (try? CaptureImage(bytes, decode: true).photo) == photo.original
+        return (try? CaptureImage(bytes, decode: true).photo) == original
       }
     }.value
   }
 
-  /// Marks a verified file only if it is still live and eligible after verification.
+  /// Reapplies unfinished backup metadata after an interrupted or failed file update.
+  func retrySyncBackupExclusions() async throws {
+    let pending = try access { store in
+      try store.read { db, owner in
+        try String.fetchAll(
+          db,
+          sql: """
+            SELECT photo_id FROM local_photos WHERE account_id = ?
+            AND needs_upload = 0 AND state = 'available' AND backup_excluded = 0
+            """, arguments: [owner]
+        ).compactMap { try store.syncPhoto(db, id: $0) }
+      }
+    }
+    try await excludeConfirmedSyncOriginals(pending)
+  }
+
+  /// Marks verified files only while the original and the observed publication remain current.
   func excludeConfirmedSyncOriginals(_ photos: [RecordSyncPhoto]) async throws {
     for photo in photos {
+      let version = try access { store in
+        try store.read { db, _ in try store.syncOriginalVersion(db, photo: photo.id) }
+      }
       guard let file = try await verifiedSyncOriginal(photo) else { continue }
       try Task.checkCancellation()
       try access { store in
-        let eligible = try store.read { db, owner in
-          try store.syncPhoto(db, id: photo.id) == photo
-            && Bool.fetchOne(
-              db,
-              sql: """
-                SELECT EXISTS (SELECT 1 FROM local_photos WHERE account_id = ? AND photo_id = ?
-                  AND needs_upload = 0 AND state = 'available')
-                """, arguments: [owner, photo.id]) == true
-        }
-        if eligible { try? setSyncBackupExclusion(file, true) }
+        guard
+          try store.read({ db, _ in
+            try store.syncOriginalVersion(db, photo: photo.id) == version
+          })
+        else { return }
+        try excludeSyncOriginal(store, photo: photo, file: file)
       }
+    }
+  }
+
+  /// Records success only after the file's metadata has actually been updated.
+  private func excludeSyncOriginal(_ store: RecordStore, photo: RecordSyncPhoto, file: URL) throws {
+    let eligible = try store.read { db, owner in
+      try store.syncPhoto(db, id: photo.id) == photo
+        && Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS (SELECT 1 FROM local_photos WHERE account_id = ? AND photo_id = ?
+              AND needs_upload = 0 AND state = 'available' AND backup_excluded = 0)
+            """, arguments: [owner, photo.id]) == true
+    }
+    guard eligible else { return }
+    do {
+      try setSyncBackupExclusion(file, true)
+    } catch {
+      return
+    }
+    try store.write { db, owner in
+      try db.execute(
+        sql: "UPDATE local_photos SET backup_excluded = 1 WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, photo.id])
     }
   }
 
 }
 
 extension RecordStore {
+  /// Identifies the local file publication associated with an off-actor verification.
+  func syncOriginalVersion(_ db: Database, photo: String) throws -> Int64? {
+    try Int64.fetchOne(
+      db, sql: "SELECT publication_version FROM local_photos WHERE account_id = ? AND photo_id = ?",
+      arguments: [owner, photo])
+  }
+
   /// Projects the original and a stable current association.
   func syncPhoto(_ db: Database, id: String) throws -> RecordSyncPhoto? {
     guard

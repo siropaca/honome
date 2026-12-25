@@ -134,7 +134,13 @@ public actor RecordSync {
       }
       try await pull(head: head, from: position)
       try await storage.retryUpdatedSyncDecoder()
-      for batch in isolated { _ = try await storage.reconcile(batch) }
+      for batch in isolated {
+        do {
+          _ = try await storage.reconcile(batch)
+        } catch RecordStoreError.recoveryNotReady {
+          // A delayed deletion keeps the isolated batch, while unrelated records can still sync.
+        }
+      }
       try await checkMissingPhotos(head)
       try await storage.restoreSyncPlaces(atMs: nowMs)
     } catch {
@@ -199,6 +205,12 @@ public actor RecordSync {
       }
       try await storage.receiveSyncPage(page, through: head.high)
       position = try await storage.syncPosition()
+    }
+    while let input = try await storage.nextSyncCorrectionRead() {
+      let page = try await authorizedRead { [remote] token in
+        try await remote.recordsChanges(input, accessToken: token)
+      }
+      try await storage.applySyncCorrectionRead(page, request: input)
     }
     try await storage.finishSyncRead(through: head.high, atMs: nowMs)
   }
@@ -335,7 +347,10 @@ public actor RecordSync {
     let reserve = Int64(512 * 1024 * 1024)
     for index in stride(from: 0, to: candidates.count, by: 2) {
       try Task.checkCancellation()
-      if pendingWake { return }
+      if pendingWake {
+        preferred.formUnion(preferredPhotos)
+        return
+      }
       let chunk = candidates[index..<min(index + 2, candidates.count)]
       let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
       guard let available = try await downloadCapacity(), available >= required else { return }

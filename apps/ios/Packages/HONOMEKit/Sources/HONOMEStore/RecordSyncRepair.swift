@@ -81,7 +81,7 @@ extension RecordStorage {
           }
           try db.execute(
             sql: """
-              UPDATE local_photos SET needs_upload = 1,
+              UPDATE local_photos SET needs_upload = 1, backup_excluded = 0,
                 last_use = CASE WHEN needs_upload = 0 THEN ? ELSE last_use END
               WHERE account_id = ? AND photo_id = ?
               """, arguments: [atMs, owner, id])
@@ -95,13 +95,15 @@ extension RecordStorage {
     try access { store in
       let recovered = try store.recoveryRemovals(in: batch)
       for removal in recovered {
+        var removed = SyncRemovals()
         try store.write { db, owner in
           let exists = try Bool.fetchOne(
             db,
             sql: """
               SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
-                OR EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'voidRemove')
-              """, arguments: [owner, removal.itemID, owner, removal.operationID])
+                OR EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'voidRemove'
+                    AND applied = 1 AND item_id = ?)
+              """, arguments: [owner, removal.itemID, owner, removal.operationID, removal.itemID])
           guard exists == false, syncID(removal.itemID), syncID(removal.operationID) else { return }
           let value = RemoveRecordBody(
             owner: owner, op: removal.operationID, changedAt: recordDate(removal.removedAtMs),
@@ -113,10 +115,26 @@ extension RecordStorage {
               kind: "remove", op: removal.operationID, body: bytes, owner: owner),
             case .remove(let tombstone) = read, tombstone.itemId == removal.itemID
           else { return }
-          try store.enqueue(
-            db, bytes: bytes, op: removal.operationID, kind: "remove",
-            save: nil, meal: nil, atMs: atMs, items: [removal.itemID])
+          try store.receiveSyncRemoval(db, tombstone, confirmed: false, removals: &removed)
+          let alreadyQueued =
+            try Bool.fetchOne(
+              db,
+              sql: "SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND op = ?)",
+              arguments: [owner, removal.operationID]) == true
+          if alreadyQueued {
+            try db.execute(
+              sql: "INSERT INTO outbox_items VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+              arguments: [owner, removal.operationID, removal.itemID])
+          } else {
+            try store.enqueue(
+              db, bytes: bytes, op: removal.operationID, kind: "remove",
+              save: nil, meal: nil, atMs: atMs, items: [removal.itemID])
+          }
         }
+        for pair in removed.files {
+          try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
+        }
+        for item in removed.items { notifyLocation(.cancelled(item)) }
       }
     }
   }

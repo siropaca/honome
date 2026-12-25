@@ -267,15 +267,16 @@ extension RecordStore {
   func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
     try db.execute(
       sql: """
-        UPDATE inbox SET raw = NULL, reason = NULL WHERE account_id = ?
-        AND kind IN ('save', 'locate') AND item_id = ?
-        """, arguments: [owner, item])
+        UPDATE inbox SET raw = NULL, reason = NULL, suppressed_item_id = ?, restore_requested = 0
+        WHERE account_id = ? AND ((kind IN ('save', 'locate') AND item_id = ?)
+          OR suppressed_item_id = ?)
+        """, arguments: [item, owner, item, item])
     for photo in photos {
       try db.execute(
         sql: """
-          UPDATE inbox SET raw = NULL, reason = NULL WHERE account_id = ? AND kind = 'roll'
-          AND photo_id = ?
-          """, arguments: [owner, photo.recordKey])
+          UPDATE inbox SET raw = NULL, reason = NULL, suppressed_item_id = ?, restore_requested = 0
+          WHERE account_id = ? AND kind = 'roll' AND photo_id = ?
+          """, arguments: [item, owner, photo.recordKey])
     }
   }
 

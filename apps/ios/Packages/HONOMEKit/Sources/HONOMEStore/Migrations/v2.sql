@@ -198,6 +198,8 @@ CREATE TABLE local_photos (
   needs_upload INTEGER NOT NULL CHECK (needs_upload IN (0, 1)),
   last_use INTEGER NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('protecting', 'awaiting', 'available', 'corrupt', 'cleanup')),
+  publication_version INTEGER NOT NULL DEFAULT 0,
+  backup_excluded INTEGER NOT NULL DEFAULT 0 CHECK (backup_excluded IN (0, 1)),
   PRIMARY KEY (account_id, photo_id)
 ) STRICT;
 CREATE TABLE roll_jobs (
@@ -281,6 +283,8 @@ CREATE TABLE inbox (
     CASE WHEN json_valid(CAST(raw AS TEXT))
       THEN json_extract(CAST(raw AS TEXT), '$.shownDecision.decisionId') END
   ) STORED,
+  suppressed_item_id TEXT,
+  restore_requested INTEGER NOT NULL DEFAULT 0 CHECK (restore_requested IN (0, 1)),
   precise_shop_id TEXT GENERATED ALWAYS AS (
     CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
       CASE WHEN json_extract(CAST(raw AS TEXT), '$.shop.position') IS NOT NULL
@@ -342,3 +346,8 @@ CREATE INDEX inbox_by_precise_shop ON inbox (account_id, precise_shop_id)
 CREATE INDEX inbox_by_shown_decision ON inbox (account_id, shown_decision_id)
   WHERE shown_decision_id IS NOT NULL;
 CREATE INDEX inbox_unapplied ON inbox (account_id, seq) WHERE applied = 0;
+CREATE INDEX inbox_by_suppressed_item ON inbox (account_id, suppressed_item_id)
+  WHERE suppressed_item_id IS NOT NULL;
+CREATE INDEX inbox_correction_reads ON inbox (account_id, seq) WHERE restore_requested = 1;
+CREATE INDEX local_photos_backup_pending ON local_photos (account_id, photo_id)
+  WHERE needs_upload = 0 AND state = 'available' AND backup_excluded = 0;

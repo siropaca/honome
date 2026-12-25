@@ -201,7 +201,12 @@ extension RecordStore {
           if try Bool.fetchOne(
             db,
             sql: """
-              SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
+              SELECT EXISTS (
+                SELECT 1 FROM removed_items r WHERE r.account_id = ? AND r.item_id = ?
+                  AND r.accepted_at IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM outbox o JOIN outbox_items x USING (account_id, op)
+                    WHERE x.account_id = r.account_id AND x.item_id = r.item_id
+                      AND o.kind = 'remove' AND o.receipt_epoch IS NULL))
               """, arguments: [owner, removal.itemID]) == true
           {
             return removal.itemID
@@ -210,8 +215,9 @@ extension RecordStore {
             try Bool.fetchOne(
               db,
               sql: """
-                SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'voidRemove' AND applied = 1)
-                """, arguments: [owner, removal.operationID]) == true
+                SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'voidRemove'
+                  AND applied = 1 AND item_id = ?)
+                """, arguments: [owner, removal.operationID, removal.itemID]) == true
           else { throw RecordStoreError.recoveryNotReady }
           return nil
         })

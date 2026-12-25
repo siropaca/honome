@@ -15,6 +15,7 @@ public actor RecordStorage {
   private let database: SQLiteAccountDatabase
   private let ticket: SessionTicket
   private let build: RecordBuild
+  let verifySyncOriginalFiles: @Sendable ([URL], OriginalPhoto) async -> URL?
   let setSyncBackupExclusion: @Sendable (URL, Bool) throws -> Void
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
   private var state: DatabaseState = .ready
@@ -43,6 +44,9 @@ public actor RecordStorage {
   /// Binds storage to the same database and session as the account layer.
   init(
     database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild,
+    verifySyncOriginalFiles: @escaping @Sendable ([URL], OriginalPhoto) async -> URL? = {
+      await RecordStorage.verifyOriginalFiles($0, original: $1)
+    },
     setSyncBackupExclusion: @escaping @Sendable (URL, Bool) throws -> Void = {
       try DurableRecordFiles.excludeSyncBackup($0, excluded: $1)
     }
@@ -51,6 +55,7 @@ public actor RecordStorage {
     self.ticket = ticket
     self.build = build
     self.setSyncBackupExclusion = setSyncBackupExclusion
+    self.verifySyncOriginalFiles = verifySyncOriginalFiles
   }
 
   /// Verifies and reopens active drafts before starting network work.

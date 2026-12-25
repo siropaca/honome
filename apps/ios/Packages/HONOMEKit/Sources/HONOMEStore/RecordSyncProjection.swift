@@ -41,15 +41,19 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM removed_items WHERE account_id = ? AND item_id = ? AND op = ?",
         arguments: [owner, value.itemId, value.op])
-      try db.execute(
-        sql: "DELETE FROM outbox WHERE account_id = ? AND kind = 'remove' AND op = ?",
-        arguments: [owner, value.op])
-      // A corrected restore has the save at a lower sequence than the correction.
+      let lifted = db.changesCount > 0
       try db.execute(
         sql: """
-          UPDATE inbox SET applied = 0, reason = 'dependency'
-          WHERE account_id = ? AND kind = 'save' AND raw IS NOT NULL
-          AND item_id = ?
+          DELETE FROM outbox AS o WHERE account_id = ? AND kind = 'remove' AND op = ?
+            AND EXISTS (SELECT 1 FROM outbox_items x WHERE x.account_id = o.account_id
+              AND x.op = o.op AND x.item_id = ?)
+          """, arguments: [owner, value.op, value.itemId])
+      guard lifted else { return }
+      // Retain only sequence and item identity while the deletion is in effect.
+      try db.execute(
+        sql: """
+          UPDATE inbox SET restore_requested = 1
+          WHERE account_id = ? AND suppressed_item_id = ?
           """, arguments: [owner, value.itemId])
     }
   }
@@ -61,10 +65,22 @@ extension RecordStore {
     guard let pair else { return }
     guard
       let row = try Row.fetchOne(
-        db, sql: "SELECT kind, raw, digest FROM inbox WHERE account_id = ? AND op = ?",
+        db, sql: "SELECT kind, raw, digest, applied FROM inbox WHERE account_id = ? AND op = ?",
         arguments: [owner, pair])
     else { throw RecordSyncError.missingDependency }
     if row["kind"] as String == "purged" { return }
+    if row["kind"] as String == "place", row["applied"] as Bool,
+      (row["raw"] as Data?) == nil,
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM place_decisions
+            WHERE account_id = ? AND decision_id = ? AND save_id = ? AND meal_id = ?)
+          """, arguments: [owner, pair, save, meal]) == true
+    {
+      return
+    }
+
     guard let raw: Data = row["raw"], OriginalPhoto.digest(raw) == row["digest"] as String?,
       let decoded = try? SyncRecordBody(kind: row["kind"], op: pair, body: raw, owner: owner),
       case .place(let place) = decoded,
@@ -118,7 +134,8 @@ extension RecordStore {
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
         VALUES (?, ?, 0, ?, 'awaiting')
-        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0
+        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0,
+          state = CASE WHEN state = 'cleanup' THEN 'awaiting' ELSE state END
         WHERE NOT EXISTS (
           SELECT 1 FROM outbox o WHERE o.account_id = excluded.account_id AND o.op = ?
           AND o.repair = 1 AND o.receipt_epoch IS NULL
@@ -259,9 +276,10 @@ extension RecordStore {
         """, arguments: [owner, item]) == true
   }
 
-  /// Commits the authoritative deletion, then lets the caller clean up unlinked files.
+  /// Applies a deletion and lets the caller clean up files after the transaction commits.
   func receiveSyncRemoval(
-    _ db: Database, _ value: RemoveRecordBody, removals: inout SyncRemovals
+    _ db: Database, _ value: RemoveRecordBody, confirmed: Bool = true,
+    removals: inout SyncRemovals
   ) throws {
     let item = value.itemId
     guard let itemID = UUID(uuidString: item) else { throw RecordSyncError.invalidBody }
@@ -307,14 +325,16 @@ extension RecordStore {
           photo_id = coalesce(excluded.photo_id, removed_items.photo_id)
         """,
       arguments: [
-        owner, item, value.op, recordMilliseconds(value.removedAt), now,
+        owner, item, value.op, recordMilliseconds(value.removedAt), confirmed ? now : nil,
         retired.first?.recordKey ?? value.photoId,
       ])
-    try db.execute(
-      sql: """
-        DELETE FROM outbox WHERE account_id = ? AND kind = 'remove'
-        AND op IN (SELECT op FROM outbox_items WHERE account_id = ? AND item_id = ?)
-        """, arguments: [owner, owner, item])
+    if confirmed {
+      try db.execute(
+        sql: """
+          DELETE FROM outbox WHERE account_id = ? AND kind = 'remove'
+          AND op IN (SELECT op FROM outbox_items WHERE account_id = ? AND item_id = ?)
+          """, arguments: [owner, owner, item])
+    }
     try dropItemWork(db, item: item, inFlight: true, atMs: now)
     try purgeRemovedInbox(db, item: item, photos: retired)
     for table in [
