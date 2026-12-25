@@ -126,13 +126,13 @@
 iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.h`、`AVCaptureSession.h`、`AVCapturePhotoOutput.h`、AVKit の `AVCaptureDeviceDirectionCoordinator.h`、`AVCaptureEventInteraction.h`、UIKit の `UIView.h` と `UIViewReservedRegion.h` を照合した。[Apple のカメラの例](https://developer.apple.com/documentation/avfoundation/avcam-building-a-camera-app)に沿って SwiftUI の画面とセッションの管理を分ける。
 
 1. 権限と空きを並行で確認。専用の直列実行環境で `AVCaptureSession` を構成・開始・停止。映像 1 入力に `AVCapturePhotoOutput` と `AVCaptureVideoDataOutput`。録音入力なし。フラッシュは開くたび off、音は OS に任せる。
-2. **近接時もピントを優先**。背面 `builtInTripleCamera → builtInDualWideCamera → builtInWideAngleCamera` の順。仮想機は構成が超広角→広角なら [切替倍率](https://developer.apple.com/documentation/avfoundation/avcapturedevice/virtualdeviceswitchovervideozoomfactors) の先頭を 1 倍の基準にし、取得不能・範囲外なら物理広角の 1。仮想機の 1 は超広角なので、構成後に `videoZoomFactor` を基準に設定してから開始。再構成でも反映前の映像を出さず、最初のコマから画角を試す。`.photo` の全画角、映像の安定化による切り抜きなし。連続 AF・自動露出、構成切替は自動を許し、接写時は対応機の超広角への切替を妨げない。物理広角固定だと最短距離より寄れない。ピンチは基準 × 1〜6 (機器の上限まで)、読み上げは 1 倍刻み。
+2. **近接時もピントを優先**。背面 `builtInTripleCamera → builtInDualWideCamera → builtInWideAngleCamera` の順。仮想機は構成が超広角→広角なら [切替倍率](https://developer.apple.com/documentation/avfoundation/avcapturedevice/virtualdeviceswitchovervideozoomfactors) の先頭を 1 倍の基準にし、取得不能・範囲外なら物理広角の 1。仮想機の 1 は超広角なので、入力・出力・`.photo` を確定した後に形式を読み、画素数、品質、`videoZoomFactor` の基準を設定してから開始。再構成でも反映前の映像を出さず、最初のコマから画角を試す。`.photo` の全画角、映像の安定化による切り抜きなし。連続 AF・自動露出、構成切替は自動を許し、接写時は対応機の超広角への切替を妨げない。物理広角固定だと最短距離より寄れない。ピンチは基準 × 1〜6 (機器の上限まで)、読み上げは 1 倍刻み。
 3. `activeFormat.supportedMaxPhotoDimensions` の 4:3、4032×3024 以下の最大を開始前の出力と毎回の [撮影設定](https://developer.apple.com/documentation/avfoundation/avcapturephotosettings/maxphotodimensions) に指定。保存は実寸。該当なしなら機種別に再検討。5712×4284 は遅延処理が要り、直後に原本を守れないので外す。
-4. HEVC 対応時は HEIC、ほかは JPEG。暗所の細部を優先し、開始前の [maxPhotoQualityPrioritization](https://developer.apple.com/documentation/avfoundation/avcapturephotooutput/maxphotoqualityprioritization) と要求を `.quality`、対応時はゼロシャッターラグ有効。押した時刻と最終フレームを固定し、`uniqueID` で結んだ `fileDataRepresentation()` を再圧縮・回転・位置付加なしで保存。同じ枠で表示。完了で停止、撮り直しで再開。中断中は暗くして押下不可、失敗・解除で再開、メディアサービス再起動で再構成。
+4. HEVC 対応時は HEIC、ほかは JPEG。暗所の細部を優先し、開始前の [maxPhotoQualityPrioritization](https://developer.apple.com/documentation/avfoundation/avcapturephotooutput/maxphotoqualityprioritization) と要求を `.quality`、対応時はゼロシャッターラグ有効。押した時刻と最終フレームを固定し、`uniqueID` で結んだ `fileDataRepresentation()` を再圧縮・回転・位置付加なしで保存。同じ枠で表示。完了で停止、撮り直しで再開。撮影の要求が残る間は画面を離れても止めず、押してから保護が済むまで実行の延長を取る。中断中は暗くして押下不可、失敗・解除で再開、メディアサービス再起動で再構成。
 
 16 Pro・Duo で物理と仮想、`.balanced` と `.quality` を比較。各レンズの `minimumFocusDistance` (mm、−1 は不明) を読み、小鉢、グラス、握り 1 貫に明暗各 10 回、遠くから限界前後まで寄る。薬味や縁の合焦数、ノイズ、切替時の構図の跳び、実画素、遅延と保護時間を記録。標準 1 倍と四辺が合い通常距離で劣らず近接の成功が多い方、同等なら物理。暗所で改善がなく、または末尾の保護目標を超えれば balanced。両方未達は PM と実写を確認。
 
-**外の暗い所**は同じ映像の延長。最新の未回転フレームだけを `CIContext` と `MTKView` で描く。内側は向きを適用し等比、外側は縁をクランプし縮小してぼかし、`rgba(14,12,10,0.86)` の暗幕を掛ける。プレビューも同じ。開いた Duo の枠外は暗い地だけ。超広角との同時撮影は近い器で視差が出る。全面 cover は 1 倍の範囲を失う。
+**外の暗い所**は同じ映像の延長。最新の未回転フレームだけを `CIContext` と `MTKView` で描く。内側は向きを適用し等比、外側は縁の近くを鏡写しにして縮小し強くぼかし、`rgba(14,12,10,0.86)` の暗幕を掛ける (縁の 1 列を引き伸ばすと、色の強い写真で縞が出る)。プレビューも同じ。開いた Duo の枠外は暗い地だけ。超広角との同時撮影は近い器で視差が出る。全面 cover は 1 倍の範囲を失う。
 
 **本体のボタンは撮影のみ。** 撮れる時だけ `onCameraCaptureEvent`、`.ended` で 1 枚。2 押し目の保存は [撮影用途の制限](https://developer.apple.com/documentation/avkit/avcaptureeventinteraction) と、待つためだけの電池・発熱・使用中表示から外す。停止後は [音量変更やカメラ起動](https://developer.apple.com/videos/play/wwdc2025/253/?time=337) になりうる。両音量とカメラコントロールで試し、戻っても保護済み写真と選択が同じで保存はされないことを確認。
 
@@ -173,7 +173,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 ### 空きと端末の保管量
 
-[重要な書き込みに使える容量](https://developer.apple.com/documentation/foundation/urlresourcevalues/volumeavailablecapacityforimportantusage)を開く時、押す直前、再試行、前面復帰で読む。初期の 1 枚の見積もりは `max(24 MiB, 直近 20 枚の最大長)`。これの 2 倍と DB 等の 32 MiB、合計初期 80 MiB 未満で `camera-full`。縮小版を先に片付けて再判定。不明なら通常の空き容量でも試し、不明を 0 と扱わず実書き込みの失敗を受ける。`PrivacyInfo.xcprivacy` の [DiskSpace 理由 E174.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) を宣言し、容量・派生値を送らない。
+[重要な書き込みに使える容量](https://developer.apple.com/documentation/foundation/urlresourcevalues/volumeavailablecapacityforimportantusage)を開く時、撮り直し、再試行、前面復帰で読み、押した時はその値を使う。押してから読むと、待つ間に画面を離れて写真を失い、止めたコマと撮れる写真もずれるため。読んだ後に足りなくなれば、保護の失敗として受ける。初期の 1 枚の見積もりは `max(24 MiB, 直近 20 枚の最大長)`。これの 2 倍と DB 等の 32 MiB、合計初期 80 MiB 未満で `camera-full`。縮小版を先に片付けて再判定。不明なら通常の空き容量でも試し、不明を 0 と扱わず実書き込みの失敗を受ける。`PrivacyInfo.xcprivacy` の [DiskSpace 理由 E174.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) を宣言し、容量・派生値を送らない。
 
 表示用は長辺 256 と 1024 px、拡大は原本から画面解像度へ必要な分だけデコード。`Caches` に合計 256 MiB、超過時は最近使っていない順に 192 MiB まで。メモリ 48 MiB、警告で解放。キャッシュは再生成できる。**保存時に `needs_upload` を立て、R2 到着と長さ・SHA-256 の一致を確定応答か同じ保存の受信で確認後に解除**。未確認・下書き・再送対象・転送中・写真追加中・保留中は原本を守る。ほかは最近の 1 GiB を目安に残し、空き 512 MiB 未満なら古い順に解放。最新の食事分は最後にする。欠けた時は見える写真を先に再取得し、破損したバイトで表示しない。
 
