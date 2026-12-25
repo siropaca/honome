@@ -52,6 +52,114 @@ struct RecordStorageTests {
     }
   }
 
+  /// Projects a draft and its updates using capture day, the latest meal and one database snapshot.
+  @Test func observesDisplayedMealAndUnsentCountsTogether() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    let meal = try Self.recordID()
+    let input = RecordReadRequest(
+      nowMs: capture.atMs + 1, offsetMinutes: capture.offsetMinutes, online: false,
+      preview: .init(capture: capture, newMealID: meal))
+    let stream = try await storage.observeRecords(input)
+    var changes = stream.makeAsyncIterator()
+    let initial = try #require(try await changes.next())
+    #expect(initial.band == .empty)
+    let view = try #require(initial.preview)
+    #expect(view.action == .new)
+    #expect(view.mealID == meal)
+    _ = try await storage.save(capture: capture, shown: view, atMs: capture.atMs)
+    let committed = try #require(try await changes.next())
+    #expect(committed.band == .current)
+    #expect(committed.meal?.id == meal)
+    #expect(committed.meal?.unsentCount == 1)
+    #expect(committed.accountUnsentCount == 1)
+    #expect(committed.preview == nil)
+    let past = try await storage.recordSnapshot(
+      .init(nowMs: capture.atMs + 10_800_001, offsetMinutes: capture.offsetMinutes, online: true))
+    #expect(past.band == .previous)
+  }
+
+  /// Measures the ordinary band read and durable save with 400 existing meals and 1,000 items.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["HONOME_RECORD_BENCHMARK"] == "1"))
+  func bandAndSaveWithThousandItems() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    try await storage.write { db, owner in
+      let meals = try (0..<400).map { _ in try Self.recordID().recordKey }
+      for meal in meals {
+        try db.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, meal])
+      }
+      for index in 0..<1000 {
+        let item = try Self.recordID().recordKey
+        let save = try Self.recordID().recordKey
+        let time = capture.atMs - 1000 + Int64(index)
+        try db.execute(
+          sql: """
+            INSERT INTO items VALUES (?, ?, ?, ?, 540, NULL, 'capture', NULL, ?, 'camera', 'ios', '1', 478, ?)
+            """, arguments: [owner, item, save, time, time, capture.installID?.recordKey])
+        try db.execute(
+          sql: """
+            INSERT INTO memberships VALUES (?, ?, ?, ?, ?, 'add', 'automatic', 2, NULL, NULL, 'automatic', ?)
+            """, arguments: [owner, item, save, meals[index % meals.count], save, time])
+      }
+      let plan = try Row.fetchAll(
+        db,
+        sql: """
+          EXPLAIN QUERY PLAN SELECT m.meal_id FROM items i CROSS JOIN memberships m USING (account_id, item_id)
+          WHERE i.account_id = ? AND i.at <= ? AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
+          ) ORDER BY i.at DESC, i.item_id DESC LIMIT 1
+          """, arguments: [owner, capture.atMs])
+      print("Record band query plan: \(plan.map { $0["detail"] as String })")
+    }
+    let input = RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: capture.offsetMinutes, online: true)
+    var reads: [Double] = []
+    for _ in 0..<30 {
+      let start = ContinuousClock.now
+      let result = try await storage.recordSnapshot(input)
+      reads.append(Self.milliseconds(since: start))
+      #expect(result.band == .current)
+    }
+    var saves: [Double] = []
+    let bytes = try Self.image(type: "public.jpeg", width: 1920, height: 1440, patterned: true)
+    for index in 0..<10 {
+      let time = capture.atMs + Int64(index)
+      let next = try CaptureContext(
+        itemID: Self.recordID(), photoID: Self.recordID(), atMs: time,
+        offsetMinutes: capture.offsetMinutes,
+        timeZone: nil, position: nil, appVersion: "1", build: 478, installID: capture.installID)
+      _ = try await storage.protect(bytes, capture: next)
+      let view = try #require(
+        try await storage.recordSnapshot(
+          .init(
+            nowMs: time, offsetMinutes: next.offsetMinutes, online: true,
+            preview: .init(capture: next, newMealID: Self.recordID()))
+        ).preview)
+      let start = ContinuousClock.now
+      _ = try await storage.save(capture: next, shown: view, atMs: time)
+      saves.append(Self.milliseconds(since: start))
+    }
+    print(
+      "Record benchmark Mac, JPEG \(bytes.count) bytes, band ms \(reads.sorted()), save ms \(saves.sorted())"
+    )
+  }
+
+  /// Measures elapsed whole and fractional milliseconds for the record benchmark.
+  private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
+    let time = start.duration(to: .now).components
+    return Double(time.seconds) * 1000 + Double(time.attoseconds) / 1e15
+  }
+
   /// Verifies per-connection durability, foreign keys, and the released schema.
   @Test func databaseSettings() throws {
     let database = try SQLiteAccountDatabase.inMemory()

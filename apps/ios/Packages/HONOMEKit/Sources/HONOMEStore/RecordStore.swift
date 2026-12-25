@@ -161,7 +161,7 @@ struct RecordStore: Sendable {
   }
 
   /// Disallows stale generations and all use after sign-out.
-  private func authenticate(_ db: Database) throws {
+  func authenticate(_ db: Database) throws {
     guard
       try Bool.fetchOne(
         db,

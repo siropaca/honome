@@ -1,0 +1,351 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+import HONOMEDomain
+
+/// Input for a camera or protected preview. The caller keeps the new meal ID stable while drawing it.
+public struct RecordPreviewRequest: Sendable {
+  public let capture: CaptureContext
+  public let newMealID: UUID
+  public let cameraIntent: RecordPreviewIntent?
+
+  /// A camera intent is supplied before the shutter; a preview otherwise reads its stored intent.
+  public init(capture: CaptureContext, newMealID: UUID, cameraIntent: RecordPreviewIntent? = nil) {
+    self.capture = capture
+    self.newMealID = newMealID
+    self.cameraIntent = cameraIntent
+  }
+}
+
+/// The moment and visible record selection for an internally consistent projection.
+public struct RecordReadRequest: Sendable {
+  public let nowMs: Int64
+  public let offsetMinutes: Int?
+  public let online: Bool
+  public let preview: RecordPreviewRequest?
+  public let mealID: UUID?
+
+  /// Reissue when time, time zone, connectivity, preview intent or the selected sheet changes.
+  public init(
+    nowMs: Int64, offsetMinutes: Int?, online: Bool, preview: RecordPreviewRequest? = nil,
+    mealID: UUID? = nil
+  ) {
+    self.nowMs = nowMs
+    self.offsetMinutes = offsetMinutes
+    self.online = online
+    self.preview = preview
+    self.mealID = mealID
+  }
+}
+
+/// Resolved state of the camera band without starting location services.
+public enum RecordBand: Equatable, Sendable { case empty, current, previous }
+
+/// A calculated place with enough information to render and edit it.
+public enum RecordMealPlace: Equatable, Sendable {
+  case locating
+  case unknown
+  case decided(PlaceRecordBodyDecision, shop: PlaceRecordBodyShop?)
+
+  var selection: RecordPlace? {
+    guard case .decided(let decision, _) = self else { return nil }
+    switch decision.kind {
+    case .home: return .home
+    case .none: return RecordPlace.none
+    case .region: return decision.region.map(RecordPlace.region)
+    case .shop: return decision.shopId.flatMap(UUID.init(uuidString:)).map(RecordPlace.shop)
+    }
+  }
+}
+
+/// A live item's capture ordering, photo, and last known location for the sheet.
+public struct RecordItemView: Equatable, Sendable {
+  public let id: UUID
+  public let photoID: UUID?
+  public let atMs: Int64
+  public let offsetMinutes: Int?
+  public let position: CapturePosition?
+  public let locating: Bool
+}
+
+/// Visible meal and its unsent state. Items are newest first.
+public struct RecordMealView: Equatable, Sendable {
+  public let id: UUID
+  public let items: [RecordItemView]
+  public let place: RecordMealPlace
+  public let unsentCount: Int
+  public let showsUnsent: Bool
+}
+
+/// One read transaction supplies the band, requested sheet, preview and sign-out count.
+public struct RecordSnapshot: Equatable, Sendable {
+  public let band: RecordBand
+  public let meal: RecordMealView?
+  public let sheet: RecordMealView?
+  public let today: DayKey?
+  public let preview: RecordSaveView?
+  public let previewUsesEarlierMeal: Bool
+  public let accountUnsentCount: Int
+  public let refreshAtMs: Int64?
+}
+
+extension RecordStorage {
+  /// Projects every visible record value from a single authenticated read.
+  public func recordSnapshot(_ request: RecordReadRequest) throws -> RecordSnapshot {
+    try access { store in try store.read { db, _ in try store.snapshot(db, request: request) } }
+  }
+
+  /// Observes database changes. The caller reissues the request at the returned clock boundary.
+  public func observeRecords(_ request: RecordReadRequest) throws -> AsyncValueObservation<
+    RecordSnapshot
+  > {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try store.snapshot(db, request: request)
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+}
+
+extension RecordStore {
+  /// Reads live items in capture order. The latest post-save location supersedes the save row.
+  func recordItems(_ db: Database, meal: String) throws -> [RecordItemView] {
+    try Row.fetchAll(
+      db,
+      sql: """
+        SELECT i.item_id, p.photo_id, i.at, i.offset_min, l.state,
+          l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced
+        FROM memberships m JOIN items i USING (account_id, item_id)
+        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+        LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
+          AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
+            ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
+        WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
+        ) ORDER BY i.at DESC, i.item_id DESC
+        """, arguments: [owner, meal]
+    ).compactMap { row in
+      guard let id = UUID(uuidString: row["item_id"]) else { return nil }
+      let photo: String? = row["photo_id"]
+      return try .init(
+        id: id, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: row["at"],
+        offsetMinutes: row["offset_min"], position: positionFromRow(row),
+        locating: (row["state"] as String?) == "pending")
+    }
+  }
+
+  /// Finds only the latest eligible item across all meals before looking up its meal.
+  private func latestMealKey(_ db: Database, through atMs: Int64) throws -> String? {
+    try String.fetchOne(
+      db,
+      sql: """
+        SELECT m.meal_id FROM items i CROSS JOIN memberships m USING (account_id, item_id)
+        WHERE i.account_id = ? AND i.at <= ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
+        ) ORDER BY i.at DESC, i.item_id DESC LIMIT 1
+        """, arguments: [owner, atMs])
+  }
+
+  /// Returns the shared place winner with known ancestry, including a wrong-meal parent if present.
+  func decisionWinner(_ db: Database, meal: String) throws -> PlaceRecordBody? {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        WITH RECURSIVE ancestry(decision_id) AS (
+          SELECT decision_id FROM place_decisions WHERE account_id = ? AND meal_id = ?
+          UNION
+          SELECT p.previous_id FROM place_decisions p JOIN ancestry a ON a.decision_id = p.decision_id
+          WHERE p.account_id = ? AND p.previous_id IS NOT NULL
+        )
+        SELECT d.* FROM ancestry a JOIN place_decisions d USING (decision_id)
+        WHERE d.account_id = ?
+        """, arguments: [owner, meal, owner, owner]
+    )
+    let decisions: [RecordPlaceDecision] = rows.compactMap { row in
+      guard let origin = RecordPlaceDecision.Origin(rawValue: row["origin"]) else { return nil }
+      let id: String = row["decision_id"]
+      let mealID: String = row["meal_id"]
+      let depth: Int = row["depth"]
+      let previous: String? = row["previous_id"]
+      let seq: Int64? = row["seq"]
+      let order: Int64? = row["local_order"]
+      return RecordPlaceDecision(
+        id: id, mealId: mealID, origin: origin, depth: depth, previousId: previous,
+        seq: seq, localOrder: order)
+    }
+    guard let winner = winningPlace(mealID: meal, decisions: decisions) else { return nil }
+    return try readDecision(db, id: winner, meal: meal)
+  }
+
+  /// Counts distinct unsent items and preserves the first outstanding time across retries.
+  private func pendingTimes(_ db: Database) throws -> [String: Int64] {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT item_id, min(at) AS first_at FROM (
+          SELECT x.item_id, b.enqueued_at AS at FROM outbox b JOIN outbox_items x USING (account_id, op)
+          WHERE b.account_id = ? AND b.accepted_seq IS NULL
+          UNION ALL
+          SELECT p.item_id, max(l.last_use, i.saved_at)
+          FROM local_photos l JOIN item_photos p USING (account_id, photo_id)
+          JOIN items i USING (account_id, item_id)
+          WHERE l.account_id = ? AND l.needs_upload = 1 AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
+          )
+        ) GROUP BY item_id
+        """, arguments: [owner, owner])
+    return Dictionary(uniqueKeysWithValues: rows.map { ($0["item_id"], $0["first_at"]) })
+  }
+
+  /// Projects a nonempty meal from the same read that supplied its pending times.
+  private func mealView(
+    _ db: Database, key: String, items: [RecordItemView], pending: [String: Int64],
+    request: RecordReadRequest
+  ) throws -> RecordMealView? {
+    guard let id = UUID(uuidString: key), !items.isEmpty else { return nil }
+    let times = items.compactMap { pending[$0.id.recordKey] }
+    let place: RecordMealPlace
+    if let winner = try decisionWinner(db, meal: key) {
+      place = .decided(winner.decision, shop: winner.shop)
+    } else {
+      place = items.contains(where: \.locating) ? .locating : .unknown
+    }
+    return .init(
+      id: id, items: items, place: place, unsentCount: times.count,
+      showsUnsent: showsUnsent(
+        firstPendingAtMs: times.min(), nowMs: request.nowMs, online: request.online))
+  }
+
+  /// Selects the domain candidate and applies only explicit changes from the preview intent.
+  private func previewView(_ db: Database, request: RecordPreviewRequest) throws -> RecordSaveView?
+  {
+    let context: CaptureContext
+    let intent: RecordPreviewIntent
+    let revision: Int
+    if let cameraIntent = request.cameraIntent {
+      intent = cameraIntent
+      context = request.capture
+      revision = 0
+    } else {
+      guard let entry = try draftRow(db, name: request.capture.name), entry.status == "editing"
+      else { return nil }
+      context = entry.draft.capture.context
+      intent = try entry.draft.previewIntent()
+      revision = entry.draft.revision
+    }
+    let candidateKey = try latestMealKey(db, through: context.atMs)
+    let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
+    let captured = RecordCapture(
+      atMs: context.atMs, offsetMinutes: context.offsetMinutes,
+      position: context.position?.point)
+    let selection = mealCandidate(capture: captured, items: domainItems(items, meal: candidateKey))
+    let previous = try selection.flatMap { try decisionWinner(db, meal: $0) }
+    let previousPlace =
+      previous.map { RecordMealPlace.decided($0.decision, shop: $0.shop).selection } ?? nil
+    let choice = previewChoice(
+      intent: intent, previousPlace: previousPlace, canJoin: selection != nil)
+    let inherited = choice.action == .new && intent.mode != .new ? nil : previousPlace
+    let restoringLockedPlace =
+      choice.action == .add && intent.mode == .join
+      && isLockedPlace(previousPlace) && intent.selectedPlace != previousPlace
+    let explicit = restoringLockedPlace ? nil : intent.selectedPlace
+    let place = explicit ?? inherited
+    let origin: SaveRecordBodyMembershipChoice
+    if explicit != nil || (choice.action == .new && place != nil) {
+      origin = .selected
+    } else if choice.action == .add && previous != nil {
+      origin = .kept
+    } else {
+      origin = .automatic
+    }
+    let existing = choice.action == .add ? selection.flatMap(UUID.init(uuidString:)) : nil
+    return .init(
+      itemID: context.itemID, revision: revision, mealID: existing ?? request.newMealID,
+      action: choice.action, basis: choice.basis, count: existing == nil ? 1 : items.count + 1,
+      place: place,
+      shownDecisionID: existing == nil ? nil : previous.flatMap { UUID(uuidString: $0.op) },
+      choice: origin, surface: intent.surface)
+  }
+
+  /// Supplies the domain meal rule with the bounded local query's candidates.
+  private func domainItems(_ items: [RecordItemView], meal: String?) -> [MealItem] {
+    guard let meal else { return [] }
+    return items.map {
+      .init(
+        id: $0.id.recordKey, mealId: meal,
+        capture: .init(
+          atMs: $0.atMs, offsetMinutes: $0.offsetMinutes,
+          position: $0.position?.point), removed: false)
+    }
+  }
+
+  /// Computes the visible choice without modifying the draft or another meal.
+  private func previewChoice(
+    intent: RecordPreviewIntent, previousPlace: RecordPlace?, canJoin: Bool
+  ) -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis) {
+    if intent.mode == .new { return (.new, .switchNew) }
+    guard canJoin else { return (.new, .automatic) }
+    if intent.mode == .join { return (.add, .switchJoin) }
+    if let chosen = intent.selectedPlace, isLockedPlace(previousPlace),
+      chosen != previousPlace
+    {
+      return (.new, .otherPlace)
+    }
+    return (.add, .automatic)
+  }
+
+  /// Existing shops and homes determine whether switching places also starts a meal.
+  private func isLockedPlace(_ place: RecordPlace?) -> Bool {
+    switch place {
+    case .shop, .home: true
+    default: false
+    }
+  }
+
+  /// Produces one coherent band, preview and sheet projection.
+  func snapshot(_ db: Database, request: RecordReadRequest) throws -> RecordSnapshot {
+    let key = try latestMealKey(db, through: .max)
+    let items = try key.map { try recordItems(db, meal: $0) } ?? []
+    let pending = try pendingTimes(db)
+    let meal = try key.flatMap {
+      try mealView(db, key: $0, items: items, pending: pending, request: request)
+    }
+    let current =
+      key != nil
+      && mealCandidate(
+        capture: .init(atMs: request.nowMs, offsetMinutes: request.offsetMinutes, position: nil),
+        items: domainItems(items, meal: key), band: true) == key
+    let band: RecordBand = meal == nil ? .empty : (current ? .current : .previous)
+    let sheet = try request.mealID.flatMap { id in
+      if id == meal?.id { return meal }
+      return try mealView(
+        db, key: id.recordKey, items: recordItems(db, meal: id.recordKey),
+        pending: pending, request: request)
+    }
+    let preview = try request.preview.flatMap { try previewView(db, request: $0) }
+    let visibleIDs = (meal?.items ?? []) + (sheet?.items ?? [])
+    let firstPending = visibleIDs.compactMap { pending[$0.id.recordKey] }.min()
+    return .init(
+      band: band, meal: meal, sheet: sheet,
+      today: dayOf(atMs: request.nowMs, offsetMinutes: request.offsetMinutes), preview: preview,
+      previewUsesEarlierMeal: preview?.action == .add
+        && (band != .current || preview?.mealID != meal?.id),
+      accountUnsentCount: pending.count,
+      refreshAtMs: refreshBoundary(request, latest: items.first, firstPending: firstPending))
+  }
+
+  /// Tells the screen when clock-only changes can alter the band, day or pending icon.
+  private func refreshBoundary(
+    _ request: RecordReadRequest, latest: RecordItemView?, firstPending: Int64?
+  ) -> Int64? {
+    var candidates = [latest.map { $0.atMs + 10_800_001 }]
+    if request.online { candidates.append(firstPending.map { $0 + 8000 }) }
+    if let offset = request.offsetMinutes, (-840...840).contains(offset) {
+      let day: Int64 = 86_400_000
+      let shifted = request.nowMs + Int64(offset - 300) * 60_000
+      candidates.append(request.nowMs + day - (shifted % day + day) % day)
+    }
+    return candidates.compactMap { $0 }.filter { $0 > request.nowMs }.min()
+  }
+}

@@ -274,7 +274,7 @@ CREATE TABLE superseded (
   PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE INDEX memberships_by_meal ON memberships (account_id, meal_id, item_id);
-CREATE INDEX items_by_capture ON items (account_id, at DESC, item_id);
+CREATE INDEX items_by_capture ON items (account_id, at DESC, item_id DESC);
 CREATE INDEX item_photos_by_photo ON item_photos (account_id, photo_id, item_id);
 CREATE INDEX place_decisions_by_meal ON place_decisions (account_id, meal_id, origin, depth, seq);
 CREATE INDEX place_decisions_by_shop ON place_decisions (account_id, shop_id);
