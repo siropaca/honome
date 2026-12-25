@@ -178,9 +178,12 @@ final class RecordScreenTests: XCTestCase {
       "許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
       "Allow While Using App", "Allow", "OK",
     ]
-    for text in positiveLabels where buttons[text].exists {
-      buttons[text].tap()
-      return
+    for text in positiveLabels {
+      let button = buttons.matching(NSPredicate(format: "label == %@", text)).firstMatch
+      if button.exists {
+        button.tap()
+        return
+      }
     }
   }
 }

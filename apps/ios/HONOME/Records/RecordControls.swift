@@ -250,6 +250,7 @@ struct RecordPlaceTileLabel: View {
       RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
         .strokeBorder(selected ? Color.ink : .rule, lineWidth: 0.5)
     )
+    .contentShape(.rect)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
