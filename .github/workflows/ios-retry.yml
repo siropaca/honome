@@ -1,0 +1,56 @@
+# Runs the iOS jobs again when GitHub had no Mac for them (docs/tech/ios.md "CI"). GitHub cancels
+# a job that no Mac takes within about fifteen minutes; the job then has no steps, and says
+# nothing about the code. A job that ran and failed is never run again here.
+name: iOS retry
+
+on:
+  workflow_run:
+    workflows: [iOS]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Retry the jobs that no Mac took
+    if: >-
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+    steps:
+      - name: Run them again, unless a job really failed or a newer run waits
+        run: |
+          set -euo pipefail
+          # A rerun would take the one waiting place of the concurrency group from a newer push.
+          latest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=main&per_page=1" \
+            --jq '.workflow_runs[0].id')
+          if [ "$latest" != "$RUN_ID" ]; then
+            echo "A newer run exists: $latest"
+            exit 0
+          fi
+          # The job "iOS" only sums up the others, so it fails with them.
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name != "iOS" and .conclusion != "success" and .conclusion != "skipped") | .id')
+          if [ -z "$jobs" ]; then
+            echo "No job to run again"
+            exit 0
+          fi
+          for job in $jobs; do
+            messages=$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -q 'not acquired by Runner' <<<"$messages"; then
+              echo "Job $job ended for another reason"
+              exit 0
+            fi
+          done
+          gh api --method POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
