@@ -71,7 +71,7 @@
 - 店の正本はオープンデータにする (2026-12-10。[ADR-0006](adr/0006-paper-map-and-open-shop-data.md))。Overture を主にし、OpenStreetMap を別の表で足す。2 つを 1 つの表に混ぜない。混ぜると OpenStreetMap の側に、表を公開する義務がかかるため。選んだ店の名前・住所・位置と、元の ID を記録に写して持つ。業種は写さず、HONOME の種類で付け直す
 - オープンデータは、Apple の地図の飲食の店の約半分 (53%) を持つ (2026-12-10 に 5 つの駅のまわりで測った。[`research/2026-12-10/map-places.md`](records/research/2026-12-10/map-places.md))。そこにない店は、利用者が名前を入れて足す。足した店は、その人の記録の中にだけ置き、オープンデータの表には入れない。利用者が決めたことなので、名前はずっと残る
 - Apple の店は使わない。Apple の検索で選んだ店は Place ID しか持てず、閉店して引けなくなると名前が消える。名前の残る記録と消える記録が、見分けられないまま混ざるため。地図も Apple の地図を使わないので、Apple の検索結果は出せない (開発者の規約 Attachment 6 の 2.4)
-- 閉店の印は、オープンデータにもほとんどない。候補に閉店した店が混ざることを前提に、行ったことがある店を先に並べて下げる ([`ux/place.md`](ux/place.md))
+- 閉店したという情報は、オープンデータにもほとんどない。候補に閉店した店が混ざることを前提に、行ったことがある店を先に並べて下げる ([`ux/place.md`](ux/place.md))
 
 出典: [Apple 開発者の規約](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/)、[MapKit の Place ID](https://developer.apple.com/documentation/mapkit/identifying-unique-locations-with-place-ids)、[Google Maps Platform の規約](https://cloud.google.com/maps-platform/terms)、[Places の place_id](https://developers.google.com/maps/documentation/places/web-service/place-id)、[Foursquare の利用の決まり](https://docs.foursquare.com/fsq-developers-places/reference/usage-guidelines)、[OpenStreetMap のジオコーディングの指針](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Geocoding_-_Guideline)、[Overture の帰属](https://docs.overturemaps.org/attribution/)
 
