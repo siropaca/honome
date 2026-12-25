@@ -134,7 +134,9 @@ struct RecordCameraPage: View {
   /// Draws the save button and notices without changing the camera's frame.
   @ViewBuilder
   private func actions(_ layout: CameraLayout) -> some View {
-    if model.phase == .finished {
+    if model.phase == .protectionFailed {
+      RecordProtectionFailure(layout: layout, retry: model.retry)
+    } else if model.phase == .finished {
       let shown = flow.projection?.preview
       Button {
         if let shown { flow.save(shown: shown) }
@@ -146,7 +148,7 @@ struct RecordCameraPage: View {
           .background(.ink, in: Capsule())
       }
       .buttonStyle(.plain)
-      .frame(width: saveWidth(layout))
+      .frame(width: layout.recordActionWidth)
       .position(layout.saveCenter)
       .disabled(shown == nil || flow.blocked || flow.showingPlace)
       .opacity(shown == nil || flow.blocked ? 0.45 : 1)
@@ -194,14 +196,6 @@ struct RecordCameraPage: View {
     }
   }
 
-  /// Keeps the primary action under the photo or on the right rail in book posture.
-  private func saveWidth(_ layout: CameraLayout) -> CGFloat {
-    switch layout.posture {
-    case .innerSideways: max(96, (layout.saveCenter.x - layout.frame.maxX) * 2 - 32)
-    default: min(layout.frame.width - 32, 480)
-    }
-  }
-
   /// Provides the separate recovery, storage and camera roll messages.
   private var noticeText: Text? {
     if flow.saveFailed {
@@ -240,6 +234,48 @@ struct RecordCameraPage: View {
   private func retake() {
     if (model.phase == .finished && acceptsPreview) || model.phase == .protectionFailed {
       flow.retake()
+    }
+  }
+}
+
+/// Keeps retry in the primary action slot while an unprotected photo is still visible.
+struct RecordProtectionFailure: View {
+  let layout: CameraLayout
+  let retry: () -> Void
+
+  var body: some View {
+    let abovePlace = max(layout.frame.minY, layout.placeCenter.y - 22 - 12)
+    VStack(alignment: .leading, spacing: Tokens.Space.space2) {
+      Text(.previewUnwritten).textStyle(Tokens.Typography.name, placeCap: 1.35)
+      Text(.previewUnwrittenNote)
+        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
+        .foregroundStyle(.inkSecondary)
+    }
+    .padding(Tokens.Space.space3)
+    .frame(maxWidth: min(layout.frame.width - 32, 480), alignment: .leading)
+    .background(.paper.opacity(0.9), in: .rect(cornerRadius: Tokens.Radius.radiusField))
+    .frame(height: abovePlace - layout.frame.minY, alignment: .bottom)
+    .position(x: layout.frame.midX, y: (abovePlace + layout.frame.minY) / 2)
+    Button(action: retry) {
+      Text(.previewRetry)
+        .textStyle(Tokens.Typography.body, placeCap: 1.35)
+        .foregroundStyle(.paper)
+        .frame(width: layout.recordActionWidth, height: 52)
+        .background(.ink, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .position(layout.saveCenter)
+    .accessibilityIdentifier("camera.retry")
+    .accessibilitySortPriority(7)
+  }
+}
+
+extension CameraLayout {
+  /// Keeps the primary action under the photo or on the right rail in book posture.
+  var recordActionWidth: CGFloat {
+    switch posture {
+    case .innerSideways: max(96, (saveCenter.x - frame.maxX) * 2 - 32)
+    default: min(frame.width - 32, 480)
     }
   }
 }

@@ -210,9 +210,12 @@ struct CameraScreen<Meal: View, Place: View>: View {
         model.retry()
       }
     case .protectionFailed:
-      notice(.previewUnwritten, note: .previewUnwrittenNote, action: .previewRetry, layout: layout)
-      {
-        model.retry()
+      if preview == nil {
+        notice(
+          .previewUnwritten, note: .previewUnwrittenNote, action: .previewRetry, layout: layout
+        ) {
+          model.retry()
+        }
       }
     case .failed:
       Button {

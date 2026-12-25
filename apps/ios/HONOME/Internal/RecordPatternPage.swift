@@ -262,7 +262,9 @@
             if let meal = values.meal {
               HStack(spacing: 4) {
                 Text(values.draft?.earlier == true ? .mealEarlier : .mealNow)
-                Text("\(meal.dishes.count + 1)\(Text(.mealDishOrder))")
+                if textSize <= .large {
+                  Text("\(meal.dishes.count + 1)\(Text(.mealDishOrder))")
+                }
               }
               .padding(.horizontal, 10).frame(height: 30)
               .background(.white.opacity(alone ? 0 : 0.18), in: Capsule())
@@ -300,14 +302,12 @@
     /// Shows the primary action, menu and sample notice on the captured photo.
     @ViewBuilder
     private func preview(_ values: RecordPatternValues, layout: CameraLayout) -> some View {
-      if pattern != .previewUnwritten {
-        let width =
-          layout.posture == .innerSideways
-          ? max(96, (layout.saveCenter.x - layout.frame.maxX) * 2 - 32)
-          : min(layout.frame.width - 32, 480)
+      if pattern == .previewUnwritten {
+        RecordProtectionFailure(layout: layout, retry: {})
+      } else {
         Text(.previewSave).textStyle(Tokens.Typography.body, placeCap: 1.35)
           .foregroundStyle(.paper)
-          .frame(width: width, height: 52).background(.ink, in: Capsule())
+          .frame(width: layout.recordActionWidth, height: 52).background(.ink, in: Capsule())
           .position(layout.saveCenter)
       }
       Image(systemName: "ellipsis").frame(width: 44, height: 44).recordGlass().position(
