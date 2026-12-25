@@ -23,6 +23,22 @@ final class CameraTests: XCTestCase {
     XCTAssertTrue(flash.isSelected)
   }
 
+  /// Verifies the OS asks for location after the first shutter instead of on opening.
+  func testLocationPermissionStartsAtPreview() throws {
+    try requireCameraRun()
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["HONOME_CAMERA_LOCATION"] == "1")
+    let app = XCUIApplication()
+    app.launchArguments = ["-route", "/developer", "-s2-camera", "-s2-location"]
+    app.launch()
+    let shutter = app.buttons["camera.shutter"]
+    XCTAssertTrue(shutter.waitForExistence(timeout: 15))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let question = springboard.alerts.firstMatch
+    XCTAssertFalse(question.exists)
+    shutter.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 10))
+  }
+
   /// Exercises the three physical display modes on the isolated Duo and captures each view.
   func testDuoFrames() throws {
     try requireCameraRun()
@@ -58,12 +74,13 @@ final class CameraTests: XCTestCase {
     let window = app.windows.firstMatch
     while Date.now < deadline
       && (abs(window.frame.width - width) > 2 || abs(window.frame.height - height) > 2
-        || !shutter.exists)
+        || !shutter.exists || !shutter.isEnabled || !shutter.isHittable)
     {
       RunLoop.current.run(until: .now.addingTimeInterval(0.25))
     }
     XCTAssertEqual(window.frame.width, width, accuracy: 2)
     XCTAssertEqual(window.frame.height, height, accuracy: 2)
+    XCTAssertTrue(shutter.isEnabled)
     XCTAssertTrue(shutter.isHittable)
     attachFrame(name)
   }

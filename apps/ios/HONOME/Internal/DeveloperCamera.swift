@@ -7,18 +7,26 @@
   /// The development-only camera tests the handoff in memory.
   struct DeveloperCamera: View {
     @State private var model: CameraModel
+    @State private var location: DeveloperCameraLocation
+    @Environment(\.scenePhase) private var scene
 
     /// Selects a stable local source on simulators and the back camera on phones.
     init() {
+      let arguments = ProcessInfo.processInfo.arguments
       #if targetEnvironment(simulator)
-        _model = State(initialValue: CameraModel(protector: ProbeSink(), fixed: Self.fixture()))
+        let fixed = Self.fixture()
+        let probe = DeveloperCameraLocation(enabled: arguments.contains("-s2-location"))
       #else
-        let arguments = ProcessInfo.processInfo.arguments
-        _model = State(
-          initialValue: CameraModel(
-            protector: ProbeSink(), physicalWide: arguments.contains("-s2-camera-physical"),
-            balanced: arguments.contains("-s2-camera-balanced")))
+        let fixed: CapturedPhoto? = nil
+        let probe = DeveloperCameraLocation(enabled: true)
       #endif
+      _location = State(initialValue: probe)
+      _model = State(
+        initialValue: CameraModel(
+          protector: ProbeSink(), fixed: fixed,
+          physicalWide: arguments.contains("-s2-camera-physical"),
+          balanced: arguments.contains("-s2-camera-balanced"),
+          shutterPressed: probe.shutter, shotFailed: probe.cancel))
     }
 
     var body: some View {
@@ -27,10 +35,13 @@
           .padding(.horizontal, 14).frame(height: 36)
           .background(.black.opacity(0.7), in: Capsule())
       } place: {
-        Label(.placeNone, systemImage: "location")
+        Label(location.status == .pending ? .placeLocating : .placeNone, systemImage: "location")
           .padding(.horizontal, 14).frame(height: 44)
           .background(.black.opacity(0.7), in: Capsule())
       }
+      .onChange(of: scene, initial: true) { _, phase in location.activate(phase) }
+      .onChange(of: model.phase, initial: true) { _, phase in location.show(phase) }
+      .onDisappear { location.close() }
     }
 
     /// Reads the bytes at the integration boundary without writing a user record.

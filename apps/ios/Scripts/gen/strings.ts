@@ -93,6 +93,7 @@ export function writeAppNames(folder: string): void {
     ),
     '',
     setting('HONOME_CAMERA_USAGE', copyTable['permission.camera']),
+    setting('HONOME_LOCATION_USAGE', copyTable['permission.location']),
     setting('HONOME_PHOTOS_ADD_USAGE', copyTable['permission.photos']),
     '',
   ]
