@@ -221,6 +221,11 @@ public struct SQLiteAccountDatabase: AccountDatabase {
 
   public func saveSignOut(generation: Int, at: Date) throws {
     try queue.write { db in
+      try db.execute(
+        sql: """
+          DELETE FROM transfers WHERE generation = ?
+          AND account_id IN (SELECT account_id FROM signed_in_account)
+          """, arguments: [generation - 1])
       try Self.advance(generation, in: db)
       try db.execute(sql: "DELETE FROM signed_in_account")
       try Self.closePeriods(at: at, in: db)

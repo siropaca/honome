@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 
 @testable import HONOMEAPI
@@ -147,14 +146,11 @@ struct HTTPClientTests {
             try Data(repeating: 5, count: count).write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
             let key = UUID().uuidString.lowercased()
-            let progressReports = Mutex(0)
             try await api.putRecordPhoto(
               .init(
                 owner: key, epoch: key, photoId: key, saveId: key, itemId: key,
                 sha256: String(repeating: "a", count: 64), byteCount: count, mediaType: .imageJpeg),
-              file: file, accessToken: "fixture",
-              onProgress: { progressReports.withLock { $0 += 1 } })
-            #expect(progressReports.withLock { $0 } > 0)
+              file: file, accessToken: "fixture")
             if full {
               print("Slow PUT \(count) bytes finished after \(ContinuousClock.now - start)")
             }

@@ -105,14 +105,13 @@
     }
     /// Uploads the actual file through the request hook.
     func putRecordPhoto(
-      _ i: PhotosPrepareRequest, file: URL, accessToken: String,
-      onProgress: (@Sendable () -> Void)?
+      _ i: PhotosPrepareRequest, file: URL, accessToken: String
     ) async throws {
       photoWrites.append(i.photoId)
       try await beforePut?(i.photoId)
       try await run("put") { [client] in
         try await client.putRecordPhoto(
-          i, file: file, accessToken: accessToken, onProgress: onProgress)
+          i, file: file, accessToken: accessToken)
       }
     }
     /// Records the operation kinds making up the real commit.
@@ -236,7 +235,7 @@
       var elapsed = 0.0
       var passes = 0
       while elapsed < 120 {
-        try? await a.sync.synchronize()
+        try? await a.sync.settleFixtureUploads()
         passes += 1
         let now = Int64(clock.now().timeIntervalSince1970 * 1000)
         let next = try await a.storage.nextSyncRetry(after: now) ?? now + 60_000
@@ -268,13 +267,13 @@
         if call == "put", !after { throw URLError(.timedOut) }
       }
       for _ in 0..<4 {
-        try await a.sync.synchronize()
+        try await a.sync.settleFixtureUploads()
         clock.advance(1_000)
       }
       #expect(await !a.hooks.log.contains("commit:locate"))
       #expect(await !a.hooks.log.contains("commit:roll"))
       await a.hooks.set(nil)
-      try? await a.sync.synchronize()
+      try? await a.sync.settleFixtureUploads()
       let log = await a.hooks.log
       let save = try #require(log.firstIndex(of: "commit:save"))
       let locate = try #require(log.firstIndex(of: "commit:locate"))
@@ -298,7 +297,7 @@
         let shot = try await shoot(a.storage, at: at + Int64(i) * 1000, tone: 10 + i)
         if i <= 3 { visible.insert(shot.photo) }
       }
-      try await a.sync.synchronize()
+      try await a.sync.settleFixtureUploads()
       await b.hooks.set { _, call, after in
         if call == "read", !after { try await Task.sleep(for: .seconds(2)) }
       }
@@ -344,7 +343,7 @@
       let a = try await bench(root, subject, clock)
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let shot = try await shoot(a.storage, at: at, place: .home, tone: 3)
-      try await a.sync.synchronize()
+      try await a.sync.settleFixtureUploads()
       _ = try await shared.control(
         "losePhoto", owner: a.ticket.accountId, subject: subject, lane: "review",
         photoId: shot.photo.uuidString.lowercased())
@@ -362,14 +361,14 @@
       await a.hooks.set { _, call, after in
         if call == "put", !after { throw HTTPFailure(status: 500) }
       }
-      try? await a.sync.synchronize()
+      try? await a.sync.settleFixtureUploads()
       #expect(try await queue(a.storage).contains(where: { $0.contains("repair=1") }))
       await a.hooks.set(nil)
       _ = try await shared.control(
         "rewind", owner: a.ticket.accountId, subject: subject, lane: "review", through: 0)
       for _ in 0..<6 {
         clock.advance(1000)
-        try? await a.sync.synchronize()
+        try? await a.sync.settleFixtureUploads()
       }
       let server = try await shared.control(
         "projection", owner: a.ticket.accountId, subject: subject, lane: "review")
@@ -388,8 +387,8 @@
       let b = try await bench(root.appending(path: "b"), subject, clock)
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let shot = try await shoot(a.storage, at: at, tone: 4)
-      try await a.sync.synchronize()
-      try await b.sync.synchronize()
+      try await a.sync.settleFixtureUploads()
+      try await b.sync.settleFixtureUploads()
       let req = RecordReadRequest(nowMs: at + 1, offsetMinutes: 0, online: false)
       #expect(try await b.storage.recordSnapshot(req).meal?.items.count == 1)
       _ = try await a.storage.removeItem(shot.item, request: req)
@@ -398,25 +397,25 @@
       let bs = b.sync
       let seen = Mutex(false)
       await a.hooks.set { _, call, after in
-        if call == "commit:remove", !after { try await bs.synchronize() }
+        if call == "commit:remove", !after { try await bs.settleFixtureUploads() }
         if call == "commit:remove", after { seen.withLock { $0 = true } }
         if call == "head", !after, seen.withLock({ $0 }) { throw URLError(.networkConnectionLost) }
       }
-      try? await a.sync.synchronize()
+      try? await a.sync.settleFixtureUploads()
       await a.hooks.set(nil)
       #expect(seen.withLock { $0 })
       _ = try await shared.control(
         "rewind", owner: a.ticket.accountId, subject: subject, lane: "review", through: 1)
       for _ in 0..<4 {
         clock.advance(1000)
-        try? await a.sync.synchronize()
+        try? await a.sync.settleFixtureUploads()
       }
       let server = try await shared.control(
         "projection", owner: a.ticket.accountId, subject: subject, lane: "review")
       #expect(server.items.isEmpty)
       #expect(server.removed == [shot.item.uuidString.lowercased()])
       let c = try await bench(root.appending(path: "c"), subject, clock)
-      try await c.sync.synchronize()
+      try await c.sync.settleFixtureUploads()
       #expect(try await c.storage.recordSnapshot(req).meal == nil)
     }
 
@@ -429,7 +428,7 @@
       let a = try await bench(root, subject, clock)
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let one = try await shoot(a.storage, at: at, tone: 5)
-      try await a.sync.synchronize()
+      try await a.sync.settleFixtureUploads()
       _ = try await a.storage.removeItem(
         one.item, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
       _ = try await shared.control(
@@ -440,7 +439,7 @@
       }
       for _ in 0..<10 {
         clock.advance(1000)
-        try? await a.sync.synchronize()
+        try? await a.sync.settleFixtureUploads()
       }
       let log = await a.hooks.log
       let removal = try #require(log.firstIndex(of: "commit:remove"))
@@ -469,17 +468,17 @@
       await a.hooks.set { _, call, after in
         if call == "prepare", !after { throw HTTPFailure(status: 429, retryAfter: "60") }
       }
-      try? await a.sync.synchronize()
+      try? await a.sync.settleFixtureUploads()
       await a.hooks.set(nil)
       clock.advance(-86_400 * 30)
       let now = Int64(clock.now().timeIntervalSince1970 * 1000)
       try await a.storage.adjustSyncRetry(atMs: now, release: true)
-      try? await a.sync.synchronize()
+      try? await a.sync.settleFixtureUploads()
       let next = try await a.storage.nextSyncRetry(after: now) ?? now
       #expect((1...60_001).contains(next - now))
       #expect(await !a.hooks.log.contains("put"))
       clock.advance(61)
-      try await a.sync.synchronize()
+      try await a.sync.settleFixtureUploads()
       #expect(try await a.storage.syncStatus().unsentCount == 0)
     }
     /// A rejection after transient errors still uses the first rejection interval.
@@ -495,7 +494,7 @@
         await device.hooks.set { _, call, after in
           if call == "commit:save", !after { throw HTTPFailure(status: status) }
         }
-        try await device.sync.synchronize()
+        try await device.sync.settleFixtureUploads()
         let now = Int64(clock.now().timeIntervalSince1970 * 1000)
         let deadline = try #require(try await device.storage.nextSyncRetry(after: now))
         if status == 422 {
@@ -518,9 +517,9 @@
       }
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
       let earlier = try await shoot(source.storage, at: now - 100_000, tone: 12)
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
       let outgoing = try await shoot(target.storage, at: now, tone: 19)
-      try await target.sync.synchronize()
+      try await target.sync.settleFixtureUploads()
       #expect(await !target.hooks.log.contains("read"))
       #expect(
         try await target.storage.syncDownloadCandidates().map(\.id) == [
@@ -531,7 +530,7 @@
         "projection", owner: target.ticket.accountId, subject: subject, lane: "review")
       #expect(server.items.contains(where: { $0.photo == outgoing.photo.uuidString.lowercased() }))
       bytes.withLock { $0 = 520 * 1024 * 1024 }
-      try await target.sync.synchronize()
+      try await target.sync.settleFixtureUploads()
       let received = try await target.storage.syncOriginalURL(photoID: earlier.photo)
       #expect(try Data(contentsOf: received) == earlier.bytes)
     }
@@ -557,7 +556,7 @@
           sql: "DELETE FROM memberships WHERE account_id = ? AND meal_id = ?",
           arguments: [owner, meal.id.uuidString.lowercased()])
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await device.hooks.log.filter { $0 == "commit:place" }.count == 1)
       let remains = try await device.storage.read { db, owner in
         try Bool.fetchOne(
@@ -578,14 +577,14 @@
       await device.hooks.set { _, call, after in
         if call == "commit:save", !after { throw HTTPFailure(status: 429, retryAfter: "60") }
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       await device.hooks.set(nil)
       try await shoot(device.storage, at: now - 100_000, tone: 22)
       clock.advance(59)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await !device.hooks.log.contains("prepare"))
       clock.advance(2)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await device.hooks.log.filter { $0 == "commit:save" }.count == 2)
       #expect(try await device.storage.syncStatus().unsentCount == 0)
     }
@@ -599,7 +598,7 @@
       let first = try await bench(root, subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 100_000
       let removed = try await shoot(first.storage, at: at, tone: 52)
-      try await first.sync.synchronize()
+      try await first.sync.settleFixtureUploads()
       _ = try await first.storage.removeItem(
         removed.item, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
       try SQLiteAccountFiles(folder: root).quarantine(at: .now)
@@ -610,7 +609,7 @@
         if call == "commit:remove", !after { throw HTTPFailure(status: status) }
       }
       for _ in 0..<3 {
-        try await recovered.sync.synchronize()
+        try await recovered.sync.settleFixtureUploads()
         let revived = try await recovered.storage.read { db, owner in
           try Bool.fetchOne(
             db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ? AND item_id = ?)",
@@ -635,7 +634,7 @@
         clock.advance(1_000)
       }
       await recovered.hooks.set(nil)
-      for _ in 0..<2 { try await recovered.sync.synchronize() }
+      for _ in 0..<2 { try await recovered.sync.settleFixtureUploads() }
       let remote = try await shared.control(
         "projection", owner: recovered.ticket.accountId, subject: subject, lane: "review")
       #expect(remote.removed == [removed.item.uuidString.lowercased()])
@@ -658,14 +657,14 @@
       let shot = try await shoot(
         device.storage, at: at, place: .newShop(id: shop, name: "Fixture Shop"),
         position: position, tone: 45)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let cameraRoll = RecordCameraRoll(
         storage: device.storage, installID: shot.install, library: RecordedFixturePhoto())
       #expect(
         try await cameraRoll.add(photoID: shot.photo, intent: .automatic)
           == .written(localID: "fixture-photo"))
       clock.advance(1_000)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let through = try await device.storage.syncPosition().cursor
       try #require(through == 3)
       let request = RecordReadRequest(nowMs: at + 1, offsetMinutes: 0, online: false)
@@ -683,7 +682,7 @@
       await device.hooks.set { _, call, after in
         if call == "commit:remove", !after { throw HTTPFailure(status: 500) }
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let reads = await device.hooks.changeReads
       #expect(reads.map(\.after) == [0, 1, 2, 3, 0, 1, 2])
       #expect(reads.map(\.through) == [4, 4, 4, 4, 1, 2, 3])
@@ -713,7 +712,7 @@
       let device = try await bench(root.appending(path: "source"), subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       let shot = try await shoot(device.storage, at: at, tone: 64)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let through = try await device.storage.syncPosition().cursor
       let owner = device.ticket.accountId
       _ = try await shared.control(
@@ -731,17 +730,17 @@
         }
       }
       if interrupt {
-        await #expect(throws: URLError.self) { try await device.sync.synchronize() }
+        await #expect(throws: URLError.self) { try await device.sync.settleFixtureUploads() }
         _ = try await storage.recoverOnLaunch()
         #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
       } else {
-        try await device.sync.synchronize()
+        try await device.sync.settleFixtureUploads()
       }
       #expect(await device.hooks.log.contains("head:missing"))
       await device.hooks.set(nil)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      try await receiver.sync.synchronize()
+      try await receiver.sync.settleFixtureUploads()
       #expect(
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
@@ -771,10 +770,19 @@
           }
         }
       }
+      await device.sync.setNetworkInterface(.wifi)
       await device.sync.start(online: true)
       var starts = entered.stream.makeAsyncIterator()
       _ = await starts.next()
-      await device.sync.setOnline(staysOnline)
+      await device.sync.setOnline(true)
+      await device.sync.setNetworkInterface(.wifi)
+      #expect(!interrupted.withLock { $0 })
+      if staysOnline {
+        await device.sync.setNetworkInterface(.cellular)
+        await device.sync.setNetworkInterface(.cellular)
+      } else {
+        await device.sync.setOnline(false)
+      }
       for _ in 0..<100 where !interrupted.withLock({ $0 }) {
         try await Task.sleep(for: .milliseconds(20))
       }
@@ -803,117 +811,314 @@
       #expect(try await device.storage.syncStatus().unsentCount == 0)
     }
 
-    /// A stalled PUT yields to the visible photo and newer save, then gets an uninterrupted retry.
-    @Test func stalledUploadYieldsAndRetryKeepsItsSlot() async throws {
+    /// All metadata and visible reads run while both upload slots are blocked.
+    @Test(arguments: [false, true])
+    func stalledUploadsDoNotBlockWaitingWork(alreadyWaiting: Bool) async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
-      let root = try folder("upload-priority")
+      let root = try folder("independent-uploads")
       defer { try? FileManager.default.removeItem(at: root) }
       let clock = SeedClock(.now)
       let device = try await bench(root.appending(path: "source"), subject, clock)
-      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 120_000_000
       let visible = try await shoot(device.storage, at: at, tone: 13)
-      let discarded = try await shoot(device.storage, at: at + 1, tone: 12)
-      try await device.sync.synchronize()
+      let discarded = try await shoot(device.storage, at: at + 1_000_000, tone: 12)
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       _ = try await device.storage.trimConfirmedOriginals(budget: 0, reserve: 0)
-      let previous = try await shoot(device.storage, at: at + 20_000_000, tone: 14)
-      let port = try #require(ProcessInfo.processInfo.environment["HONOME_TRANSFER_PORT"])
-      let base = try #require(URL(string: "http://127.0.0.1:\(port)/stall"))
-      let peer = try #require(HTTPClient(testLoopback: base, build: 478))
-      let buffer = root.appending(path: "stall")
-      try Data(repeating: 5, count: 1_000_000).write(to: buffer)
-      let id = previous.photo.uuidString.lowercased()
-      let firstAttempt = Mutex(true)
-      let retryRelease = AsyncStream.makeStream(of: Void.self)
-      let firstReply = AsyncStream.makeStream(of: Void.self)
-      defer {
-        retryRelease.continuation.finish()
-        firstReply.continuation.finish()
+      var shots: [(item: UUID, photo: UUID, bytes: Data, install: UUID)] = []
+      for index in 0..<5 {
+        shots.append(
+          try await shoot(device.storage, at: at + 20_000_000 * Int64(index + 1), tone: 14 + index))
       }
+      let keys = shots.map { $0.photo.uuidString.lowercased() }
+      let gates = (0..<5).map { _ in AsyncStream.makeStream(of: Void.self) }
+      defer { for gate in gates { gate.continuation.finish() } }
+      let finished = Mutex<[String]>([])
       let hooks = device.hooks
+      await hooks.set(nil)
       await hooks.setBeforePut { photo in
-        if photo == id {
-          if firstAttempt.withLock({ first in
-            defer { first = false }
-            return first
-          }) {
-            firstReply.continuation.yield(())
-            try await peer.putRecordPhoto(
-              .init(
-                owner: id, epoch: id, photoId: id, saveId: id, itemId: id,
-                sha256: String(repeating: "a", count: 64), byteCount: 1_000_000,
-                mediaType: .imageJpeg),
-              file: buffer, accessToken: "fixture")
-          } else {
-            for await _ in retryRelease.stream { break }
-            try Task.checkCancellation()
-          }
-        }
+        guard let index = keys.firstIndex(of: photo) else { return }
+        for await _ in gates[index].stream { break }
+        try Task.checkCancellation()
+        finished.withLock { $0.append(photo) }
       }
-      await device.sync.useTestUploadYieldDelay()
+      let mealKey = try #require(
+        try await device.storage.read { db, owner in
+          try String.fetchOne(
+            db, sql: "SELECT meal_id FROM memberships WHERE account_id = ? AND item_id = ?",
+            arguments: [owner, visible.item.uuidString.lowercased()])
+        })
+      let mealID = try #require(UUID(uuidString: mealKey))
+      /// Enqueues independent metadata and makes an evicted original visible.
+      func requestOtherWork() async throws {
+        _ = try await device.storage.removeItem(
+          discarded.item, request: .init(nowMs: at + 110_000_000, offsetMinutes: 0, online: true))
+        _ = try await device.storage.changeMealPlace(
+          mealID: mealID, shownDecisionID: nil, place: .home, atMs: at + 110_000_000)
+        await device.sync.wake(.committed)
+        await device.sync.setVisiblePhotos([visible.photo])
+      }
+      if alreadyWaiting { try await requestOtherWork() }
       await device.sync.start(online: true)
-      var begun = firstReply.stream.makeAsyncIterator()
-      _ = await begun.next()
-      let newer = try await shoot(device.storage, at: at + 40_000_000, tone: 15)
-      _ = try await device.storage.removeItem(
-        discarded.item, request: .init(nowMs: at + 41_000_000, offsetMinutes: 0, online: true))
-      await device.sync.wake(.committed)
-      await device.sync.setVisiblePhotos([visible.photo])
-      let visibleKey = visible.photo.uuidString.lowercased()
-      let newerKey = newer.photo.uuidString.lowercased()
       for _ in 0..<150 {
-        if await hooks.photoReads.contains(visibleKey), await hooks.photoWrites.contains(newerKey) {
+        if await hooks.photoWrites.count == 2 { break }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      if !alreadyWaiting { try await requestOtherWork() }
+      let visibleKey = visible.photo.uuidString.lowercased()
+      for _ in 0..<150 {
+        if await hooks.photoReads.contains(visibleKey), await hooks.log.contains("commit:remove"),
+          await hooks.log.contains("commit:place")
+        {
           break
         }
-        try await Task.sleep(for: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(10))
       }
       #expect(await hooks.log.contains("commit:remove"))
+      #expect(await hooks.log.contains("commit:place"))
       #expect(await hooks.photoReads.contains(visibleKey))
-      #expect(await hooks.photoWrites.contains(newerKey))
-      #expect(try await device.storage.syncStatus().unsentCount >= 1)
-      let failed = try await device.storage.read { db, owner in
-        try Int.fetchOne(
-          db,
-          sql: """
-            SELECT count(*) FROM outbox WHERE account_id = ?
-            AND (transient_failures > 0 OR rejection_failures > 0 OR last_code IS NOT NULL)
-            """, arguments: [owner])
-      }
-      #expect(failed == 0)
+      #expect(Set(await hooks.photoWrites) == Set(keys.prefix(2)))
+      #expect(finished.withLock { $0 }.isEmpty)
+
+      // One photo can be committed while its peer remains blocked.
+      gates[1].continuation.finish()
       for _ in 0..<150 {
-        if await hooks.photoWrites.filter({ $0 == id }).count == 2 { break }
-        try await Task.sleep(for: .milliseconds(20))
+        if await hooks.log.contains("commit:save"), await hooks.photoWrites.contains(keys[2]) {
+          break
+        }
+        try await Task.sleep(for: .milliseconds(10))
       }
-      var latest = [previous, newer]
-      for index in 0..<3 {
-        latest.append(
-          try await shoot(device.storage, at: at + 45_000_000 + Int64(index), tone: 16 + index))
-        await device.sync.wake(.committed)
-        try await Task.sleep(for: .milliseconds(250))
-      }
-      let latestKey = try #require(latest.last?.photo.uuidString.lowercased())
+      #expect(await hooks.log.contains("commit:save"))
+      #expect(await hooks.photoWrites.contains(keys[2]))
+      #expect(!finished.withLock { $0 }.contains(keys[0]))
+
+      // The next pair can also stall. A foreground notification must not restart either.
+      gates[0].continuation.finish()
       for _ in 0..<150 {
-        if await hooks.photoWrites.contains(latestKey) { break }
-        try await Task.sleep(for: .milliseconds(20))
+        if await hooks.photoWrites.contains(keys[3]) { break }
+        try await Task.sleep(for: .milliseconds(10))
       }
-      #expect(await hooks.photoWrites.contains(latestKey))
-      #expect(await hooks.photoWrites.filter { $0 == id }.count == 2)
-      retryRelease.continuation.yield(())
-      for _ in 0..<150 {
+      #expect(Set(await hooks.photoWrites) == Set(keys.prefix(4)))
+      await device.sync.setForeground(false)
+      await device.sync.setOnline(true)
+      try await Task.sleep(for: .milliseconds(100))
+      await device.sync.setForeground(true)
+      #expect(await hooks.photoWrites.count == 4)
+      for gate in gates { gate.continuation.finish() }
+      for _ in 0..<200 {
         if try await device.storage.syncStatus().unsentCount == 0 { break }
-        try await Task.sleep(for: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(10))
       }
       await device.sync.stop()
       #expect(try await device.storage.syncStatus().unsentCount == 0)
+      #expect(await hooks.photoWrites.count == 5)
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      try await receiver.sync.synchronize()
-      for shot in latest {
+      try await receiver.sync.settleFixtureUploads()
+      for shot in shots {
         let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
         #expect(try Data(contentsOf: file) == shot.bytes)
       }
     }
 
-    /// Cuts off an accepted commit while a second photo from the same batch holds its lease.
+    /// Interrupts a detached upload with a live lease and checks recovery on the same account.
+    @Test(arguments: [
+      "expiry", "stop", "signOut", "reset", "remove", "isolate", "isolateUnreadable",
+    ])
+    func interruptedUploadReleasesItsLease(_ boundary: String) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("interrupted-upload")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let home = root.appending(path: "source")
+      let clock = SeedClock(.now)
+      var device = try await bench(home, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 18)
+      let entered = Mutex(false)
+      let first = Mutex(true)
+      await device.hooks.setBeforePut { _ in
+        if first.withLock({ value in
+          defer { value = false }
+          return value
+        }) {
+          entered.withLock { $0 = true }
+          try await Task.sleep(for: .seconds(20))
+        }
+      }
+      await device.sync.start(online: true)
+      #expect(try await eventually { entered.withLock { $0 } })
+      #expect(try await device.storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+      let originalEpoch = try await device.storage.syncPosition().epoch
+      switch boundary {
+      case "expiry":
+        await device.sync.setForeground(false)
+        await device.sync.expireFixtureUpload()
+        #expect(try await eventually { await device.sync.uploads.isEmpty })
+        #expect(try await device.storage.syncStatus().unsentCount == 1)
+        await device.sync.setForeground(true)
+      case "stop", "signOut", "isolate", "isolateUnreadable":
+        if boundary == "signOut" { try await device.manager.signOut() }
+        await device.sync.stop()
+        #expect(try await eventually { await device.sync.uploads.isEmpty })
+        if boundary != "signOut" {
+          #expect(try await uploadLeaseCount(device.storage) == 0)
+        }
+        if boundary.hasPrefix("isolate") {
+          #expect(try await eventually { await device.sync.runner == nil })
+          if boundary == "isolateUnreadable" {
+            // Model a lost outgoing row while the original and its sidecar survive.
+            try await device.storage.write { db, owner in
+              try db.execute(
+                sql: "DELETE FROM outbox WHERE account_id = ? AND kind = 'save'", arguments: [owner]
+              )
+            }
+          }
+          try await device.storage.access { try $0.database.queue.close() }
+          try SQLiteAccountFiles(folder: home).quarantine(at: clock.now())
+        }
+        device = try await bench(home, subject, clock)
+        if boundary.hasPrefix("isolate") {
+          try #require(try await device.storage.recoveryBatches().count == 1)
+        }
+        await device.sync.start(online: true)
+      case "reset":
+        _ = try await shared.control(
+          "rewind", owner: device.ticket.accountId, subject: subject, lane: "review", through: 0)
+        await device.sync.wake(.foreground)
+        #expect(
+          try await eventually { try await device.storage.syncPosition().epoch != originalEpoch })
+      default:
+        let removed = try await device.storage.removeItem(
+          shot.item, request: .init(nowMs: at + 100, offsetMinutes: 0, online: true))
+        await device.sync.cancelTransfers(removed.cancelledTransfers)
+      }
+      #expect(
+        try await eventually {
+          let status = try await device.storage.syncStatus()
+          let leases = try await uploadLeaseCount(device.storage)
+          let batches = try await device.storage.recoveryBatches()
+          return status.unsentCount == 0 && leases == 0 && batches.isEmpty
+        })
+      if boundary == "isolateUnreadable" {
+        // Saving a rescued draft creates a new save ID; the former server reservation still applies.
+        await device.sync.stop()
+        let draft = try await device.storage.openRecoveredDraft(itemID: shot.item)
+        let context = draft.capture.context
+        let recovered = try await device.storage.originalURL(for: context)
+        #expect(try Data(contentsOf: recovered) == shot.bytes)
+        let preview = try #require(
+          try await device.storage.recordSnapshot(
+            .init(
+              nowMs: at + 1, offsetMinutes: 0, online: false,
+              preview: .init(capture: context, newMealID: shared.id(at)))
+          ).preview)
+        _ = try await device.storage.save(capture: context, shown: preview, atMs: at)
+        #expect(try await device.storage.syncStatus().unsentCount == 1)
+      }
+      await device.sync.stop()
+      let server = try await shared.control(
+        "projection", owner: device.ticket.accountId, subject: subject, lane: "review")
+      let shouldBeOnServer = boundary != "remove" && boundary != "isolateUnreadable"
+      #expect(server.items.count == (shouldBeOnServer ? 1 : 0))
+      if shouldBeOnServer {
+        let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+        try await receiver.sync.settleFixtureUploads()
+        let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
+        #expect(try Data(contentsOf: file) == shot.bytes)
+      }
+    }
+
+    /// Mixes transport delays, saves, removals, scene changes and path changes deterministically.
+    @Test(arguments: 1...6)
+    func independentUploadsConvergeUnderMixedEvents(seed: Int) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("mixed-uploads")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let transport = Mutex(SeedRandom(state: UInt64(seed * 391)))
+      var random = SeedRandom(state: UInt64(seed))
+      await device.hooks.set { _, call, after in
+        if call == "put" || call == "prepare" {
+          let value = transport.withLock { $0.pick(10) }
+          if value < 4 { try await Task.sleep(for: .milliseconds(40 + 10 * value)) }
+          if value == 9 && (call == "put" || !after) { throw URLError(.networkConnectionLost) }
+        }
+      }
+      var live: [(item: UUID, photo: UUID, bytes: Data, install: UUID)] = []
+      await device.sync.setNetworkInterface(.wifi)
+      await device.sync.start(online: true)
+      for step in 0..<18 {
+        clock.advance(6)
+        if step < 3 || random.pick(3) == 0 {
+          live.append(try await shoot(device.storage, at: at + Int64(step * 200), tone: step + 10))
+          await device.sync.wake(.committed)
+        } else if step % 4 == 0 && !live.isEmpty {
+          let victim = live.remove(at: random.pick(live.count))
+          let removal = try await device.storage.removeItem(
+            victim.item,
+            request: .init(nowMs: at + Int64(step * 200), offsetMinutes: 0, online: true))
+          await device.sync.cancelTransfers(removal.cancelledTransfers)
+          await device.sync.wake(.committed)
+        } else {
+          switch random.pick(3) {
+          case 0:
+            await device.sync.setForeground(false)
+            await device.sync.setForeground(true)
+          case 1:
+            await device.sync.setOnline(false)
+            await device.sync.setOnline(true)
+          default: await device.sync.setNetworkInterface(step % 2 == 0 ? .wifi : .cellular)
+          }
+        }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      await device.hooks.set(nil)
+      #expect(
+        try await eventually {
+          clock.advance(6)
+          await device.sync.wake(.timer)
+          let status = try await device.storage.syncStatus()
+          let jobs = await device.sync.uploads
+          return status.unsentCount == 0 && jobs.isEmpty
+        })
+      #expect(try await uploadLeaseCount(device.storage) == 0)
+      #expect(try await device.storage.syncStatus().heldCount == 0)
+      await device.hooks.set(nil)
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(await device.hooks.log.count <= 6)
+      await device.sync.stop()
+      let server = try await shared.control(
+        "projection", owner: device.ticket.accountId, subject: subject, lane: "review")
+      #expect(server.items.count == live.count)
+      #expect(Set(server.items.map(\.item)) == Set(live.map { $0.item.uuidString.lowercased() }))
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.settleFixtureUploads()
+      for shot in live {
+        let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
+        #expect(try Data(contentsOf: file) == shot.bytes)
+      }
+    }
+
+    /// Waits for an asynchronous boundary with a bounded test deadline.
+    private func eventually(_ check: () async throws -> Bool) async throws -> Bool {
+      for _ in 0..<200 {
+        if try await check() { return true }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      return false
+    }
+
+    /// Counts durable upload work for the signed-in fixture.
+    private func uploadLeaseCount(_ storage: RecordStorage) async throws -> Int {
+      try await storage.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM transfers WHERE account_id = ? AND direction = 'upload'",
+          arguments: [owner]) ?? 0
+      }
+    }
+
+    /// Reconciles a lost commit reply without treating an uploaded original as confirmed.
     @Test func cancelledCommitClosesEveryUploadLease() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("retention-commit-cut")
@@ -923,43 +1128,34 @@
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
       let first = try await shoot(device.storage, at: at, tone: 28)
       let second = try await shoot(device.storage, at: at + 20_000_000, tone: 29)
-      let (arrivals, arrival) = AsyncStream.makeStream(of: Int.self)
+      try await clearRollForRetention(device.storage)
+      let (arrivals, arrival) = AsyncStream.makeStream(of: Int64.self)
       let storage = device.storage
       await device.hooks.set { (index, call, after) async throws in
         if call.hasPrefix("commit:save"), after {
-          let count = try await storage.read { db, owner in
-            try Int.fetchOne(
-              db, sql: "SELECT count(*) FROM transfers WHERE account_id = ?",
-              arguments: [owner]) ?? 0
-          }
-          arrival.yield(count)
+          arrival.yield(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0))
           try await Task.sleep(for: .seconds(10))
         }
       }
       let pass = Task {
         defer { arrival.finish() }
-        try await device.sync.synchronize()
+        try await device.sync.settleFixtureUploads()
       }
       var events = arrivals.makeAsyncIterator()
-      let active = await events.next()
+      let releasedBeforeReply = await events.next()
       pass.cancel()
       _ = await pass.result
-      #expect(active == 2)
-      let left = try await storage.read { db, owner in
-        try Int.fetchOne(
-          db, sql: "SELECT count(*) FROM transfers WHERE account_id = ?",
-          arguments: [owner])
-      }
-      #expect(left == 0)
+      #expect(releasedBeforeReply == 0)
+      #expect(try await eventually { try await uploadLeaseCount(storage) == 0 })
 
       await device.hooks.set(nil)
       try await clearRollForRetention(storage)
       await device.sync.useTestRetentionBudget(0)
-      try await device.sync.synchronize()
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
+      try await device.sync.settleFixtureUploads()
       #expect(try await retentionStates(storage) == ["evicted", "evicted"])
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      try await receiver.sync.synchronize()
+      try await receiver.sync.settleFixtureUploads()
       for shot in [first, second] {
         let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
         #expect(try Data(contentsOf: file) == shot.bytes)
@@ -975,7 +1171,7 @@
       let device = try await bench(root.appending(path: "source"), subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       let shot = try await shoot(device.storage, at: at, tone: 24)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       let position = try await device.storage.syncPosition()
       _ = try await shared.control(
@@ -992,11 +1188,11 @@
           }
         }
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(try await storage.syncPosition().epoch == position.epoch)
       #expect(await device.hooks.log.contains("put"))
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      try await receiver.sync.synchronize()
+      try await receiver.sync.settleFixtureUploads()
       #expect(
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
@@ -1012,7 +1208,7 @@
       let device = try await bench(root, subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       _ = try await shoot(device.storage, at: at, tone: 21)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       let storage = device.storage
       await device.hooks.set { _, call, after in
@@ -1025,7 +1221,7 @@
         }
       }
       await device.sync.useTestRetentionBudget(0)
-      await #expect(throws: URLError.self) { try await device.sync.synchronize() }
+      await #expect(throws: URLError.self) { try await device.sync.settleFixtureUploads() }
       #expect(try await retentionStates(storage) == ["evicted"])
     }
 
@@ -1040,7 +1236,7 @@
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
       let older = try await shoot(device.storage, at: at, tone: 30)
       _ = try await shoot(device.storage, at: at + 20_000_000, tone: 31)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       try await device.storage.write { db, owner in
         try db.execute(
@@ -1056,7 +1252,7 @@
         }
       }
       await device.sync.useTestRetentionBudget(0)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(try await retentionStates(device.storage) == ["available", "evicted"])
       #expect(
         try Data(contentsOf: await device.storage.syncOriginalURL(photoID: older.photo))
@@ -1074,7 +1270,7 @@
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
       let older = try await shoot(device.storage, at: at, tone: 32)
       _ = try await shoot(device.storage, at: at + 20_000_000, tone: 33)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       let file = try await device.storage.syncOriginalURL(photoID: older.photo)
       let damaged = Data(repeating: 0, count: older.bytes.count)
@@ -1090,13 +1286,13 @@
       }
       await device.hooks.set(nil)
       await device.sync.useTestRetentionBudget(0)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await device.hooks.log.filter { $0 == "prepare" }.count == 1)
       #expect(await !device.hooks.log.contains("put"))
       #expect(try await retentionStates(device.storage) == ["available", "evicted"])
       #expect(try Data(contentsOf: file) == damaged)
       await device.hooks.set(nil)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await !device.hooks.log.contains("prepare"))
     }
 
@@ -1122,10 +1318,10 @@
           if call.hasPrefix("commit:save"), after { throw URLError(.networkConnectionLost) }
         }
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       await device.hooks.set(nil)
       clock.advance(4)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let through = try await device.storage.syncPosition().cursor
       if scenario == "restore" {
         _ = try await shared.control(
@@ -1135,19 +1331,19 @@
         try SQLiteAccountFiles(folder: root).quarantine(at: clock.now())
         device = try await bench(root, subject, clock)
       }
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       let ready = try await retentionStates(device.storage)
       #expect(ready == Array(repeating: "available", count: 3))
       await device.hooks.set(nil)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await !device.hooks.log.contains("prepare"))
 
       let firstPassTarget = scenario == "restore" ? sizes.dropFirst().reduce(0, +) : 0
       let firstPassCount = scenario == "restore" ? 1 : 2
       await device.sync.useTestRetentionBudget(firstPassTarget)
       await device.hooks.set(nil)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await device.hooks.log.filter { $0 == "prepare" }.count == firstPassCount)
       let partial = try await retentionStates(device.storage)
       #expect(
@@ -1155,7 +1351,7 @@
           + Array(repeating: "available", count: 3 - firstPassCount))
       await device.sync.useTestRetentionBudget(0)
       await device.hooks.set(nil)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(await device.hooks.log.filter { $0 == "prepare" }.count == 3 - firstPassCount)
       let final = try await retentionStates(device.storage)
       #expect(final == Array(repeating: "evicted", count: 3))
@@ -1175,9 +1371,9 @@
       await source.hooks.set { _, call, after in
         if call.hasPrefix("commit:save"), after { throw URLError(.networkConnectionLost) }
       }
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
       await source.hooks.set(nil)
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
       try await clearRollForRetention(source.storage)
       _ = try await shared.control(
         "losePhoto", owner: source.ticket.accountId, subject: subject, lane: "review",
@@ -1186,23 +1382,23 @@
       await source.hooks.set { _, call, after in
         if call == "prepare", !after { throw HTTPFailure(status: 503) }
       }
-      try await source.sync.synchronize()
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
+      try await source.sync.settleFixtureUploads()
       #expect(await source.hooks.log.filter { $0 == "prepare" }.count == 1)
       #expect(
         try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
       clock.advance(4)
       await source.hooks.set(nil)
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
       #expect(
         try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
       #expect(try await queue(source.storage).contains { $0.hasPrefix("save") })
-      try await source.sync.synchronize()
+      try await source.sync.settleFixtureUploads()
       #expect(await source.hooks.log.contains("put"))
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      try await receiver.sync.synchronize()
+      try await receiver.sync.settleFixtureUploads()
       #expect(
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
@@ -1217,7 +1413,7 @@
       let device = try await bench(root, subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       let shot = try await shoot(device.storage, at: at, tone: 20)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       try await clearRollForRetention(device.storage)
       try await device.storage.write { db, owner in
         try db.execute(
@@ -1235,7 +1431,7 @@
         }
       }
       await device.sync.useTestRetentionBudget(0)
-      let pass = Task { try await device.sync.synchronize() }
+      let pass = Task { try await device.sync.settleFixtureUploads() }
       var iterator = requests.makeAsyncIterator()
       await iterator.next()
       await device.sync.wake(.committed)
@@ -1266,15 +1462,15 @@
           shown: meal, place: place, atMs: at + Int64(index + 1))
       }
       let currentID = try #require(current).uuidString.lowercased()
-      try await first.sync.synchronize()
-      try await second.sync.synchronize()
+      try await first.sync.settleFixtureUploads()
+      try await second.sync.settleFixtureUploads()
       let next = try await shoot(second.storage, at: at + 5_000, tone: 15)
       let localMeal = try #require(try await second.storage.recordSnapshot(request).meal)
       #expect(localMeal.items.contains { $0.id == original.item && $0.id != next.item })
       _ = try await first.storage.removeItem(original.item, request: request)
-      try await first.sync.synchronize()
-      try await second.sync.synchronize()
-      try await first.sync.synchronize()
+      try await first.sync.settleFixtureUploads()
+      try await second.sync.settleFixtureUploads()
+      try await first.sync.settleFixtureUploads()
 
       let server = try await shared.control(
         "projection", owner: first.ticket.accountId, subject: subject, lane: "review")
@@ -1317,8 +1513,10 @@
     }
   }
   extension RecordSync {
-    /// Scales the priority yield deadline for the loopback test.
-    fileprivate func useTestUploadYieldDelay() { uploadYieldInterval = .milliseconds(150) }
+    /// Fires the same boundary as the upload worker's OS execution assertion.
+    fileprivate func expireFixtureUpload() {
+      if let (save, job) = uploads.first { expireUpload(save: save, id: job.id) }
+    }
 
     /// Exercises pressure with small fixture originals.
     fileprivate func useTestRetentionBudget(_ budget: Int64) {

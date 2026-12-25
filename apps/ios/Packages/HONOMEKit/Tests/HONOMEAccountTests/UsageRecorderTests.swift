@@ -15,7 +15,7 @@
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let clock = SeedClock(.now)
       let device = try await bench(root, subject, clock)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let sent = UsageCapture()
       let usage = UsageRecorder(
         storage: device.storage, ticket: device.ticket, clock: clock, build: 478,
@@ -63,7 +63,7 @@
       defer { try? FileManager.default.removeItem(at: root) }
       let device = try await bench(
         root, "sync-fixture-" + UUID().uuidString.lowercased(), SeedClock(.now))
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let clock = SeedClock(.now)
       let sent = UsageCapture()
       let at = clock.now()
@@ -105,7 +105,7 @@
       defer { try? FileManager.default.removeItem(at: root) }
       let clock = SeedClock(.now)
       let device = try await bench(root, "sync-fixture-" + UUID().uuidString.lowercased(), clock)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let usage = UsageRecorder(
         storage: device.storage, ticket: device.ticket, clock: clock, build: 478,
         send: { try await device.manager.sendUsage($0, ticket: device.ticket) },
@@ -133,7 +133,7 @@
       try await device.manager.signOut()
       await usage.save()
       let other = try await bench(root, "sync-fixture-" + UUID().uuidString.lowercased(), clock)
-      try await other.sync.synchronize()
+      try await other.sync.settleFixtureUploads()
       #expect(try await usageCount(other.storage) == 0)
       await #expect(throws: AccountOperationError.stale) {
         try await device.manager.sendUsage(
@@ -148,7 +148,7 @@
       defer { try? FileManager.default.removeItem(at: root) }
       let clock = SeedClock(.now)
       let device = try await bench(root, "sync-fixture-" + UUID().uuidString.lowercased(), clock)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       let hold = UsageReplyHold()
       let usage = UsageRecorder(
         storage: device.storage, ticket: device.ticket, clock: clock, build: 478,
@@ -160,7 +160,7 @@
       await hold.waitUntilSending()
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 1_000
       let saved = try await shoot(device.storage, at: at, tone: 73)
-      try await device.sync.synchronize()
+      try await device.sync.settleFixtureUploads()
       #expect(try await device.storage.syncStatus().unsentCount == 0)
       #expect(
         try await device.storage.recordPhotoURL(itemID: saved.item, photoID: saved.photo) != nil)

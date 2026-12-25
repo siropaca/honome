@@ -11,7 +11,7 @@
 
   @testable import HONOMEAccount
 
-  private struct SeedRandom {
+  struct SeedRandom {
     var state: UInt64
 
     /// Uses the prototype's fixed sequence of choices, independent of UUIDs and wall time.
@@ -101,8 +101,7 @@
 
     /// Simulates both a rejected PUT and a response lost after the original was stored.
     func putRecordPhoto(
-      _ input: PhotosPrepareRequest, file: URL, accessToken: String,
-      onProgress: (@Sendable () -> Void)?
+      _ input: PhotosPrepareRequest, file: URL, accessToken: String
     ) async throws {
       if case .put(let status) = fault {
         fault = nil
@@ -113,7 +112,7 @@
         _ = try await gate.request()
       }
       try await client.putRecordPhoto(
-        input, file: file, accessToken: accessToken, onProgress: onProgress)
+        input, file: file, accessToken: accessToken)
       if case .lostPut = fault {
         fault = nil
         throw URLError(.networkConnectionLost)
@@ -161,7 +160,7 @@
         transport: remote)
       let gate = ReplyGate<RecordsHeadResponse>()
       await remote.inject(.waitForHead(gate))
-      let delayed = Task { try await original.sync.synchronize() }
+      let delayed = Task { try await original.sync.settleFixtureUploads() }
       await gate.waitForRequest()
       try await original.manager.signOut()
       let next = try await device(root: root, subject: "sync-fixture-other-" + unique, api: client)
@@ -200,7 +199,7 @@
         preview: .init(capture: capture, newMealID: id(now)))
       let shown = try #require(try await local.storage.recordSnapshot(request).preview)
       _ = try await local.storage.save(capture: capture, shown: shown, atMs: now)
-      try await local.sync.synchronize()
+      try await local.sync.settleFixtureUploads()
       let before = try await local.storage.syncPosition()
       let owner = local.ticket.accountId
       let photoId = capture.photoID.uuidString.lowercased()
@@ -216,7 +215,7 @@
       } catch let failure as HTTPFailure {
         #expect(failure.problem?.code == .photoMissing)
       }
-      try await local.sync.synchronize()
+      try await local.sync.settleFixtureUploads()
       #expect(try await local.storage.syncPosition() == before)
       #expect(try await local.storage.syncStatus().unsentCount == 0)
       let downloaded = try await local.manager.authorized(ticket: local.ticket) {
@@ -226,11 +225,11 @@
       let file = try await local.storage.syncOriginalURL(photoID: capture.photoID)
       try FileManager.default.removeItem(at: file)
       _ = try await control("rewind", owner: owner, subject: subject, lane: "loss", through: 0)
-      try await local.sync.synchronize()
+      try await local.sync.settleFixtureUploads()
       let restored = try await local.storage.syncPosition()
       #expect(restored.cursor == 1)
       if (try? await local.storage.syncOriginalURL(photoID: capture.photoID)) == nil {
-        try await local.sync.synchronize(preferredPhotos: [capture.photoID])
+        try await local.sync.settleFixtureUploads(preferredPhotos: [capture.photoID])
       }
       let received = try await local.storage.syncOriginalURL(photoID: capture.photoID)
       #expect(try Data(contentsOf: received) == bytes)
@@ -266,7 +265,7 @@
       let file = try await left.storage.syncOriginalURL(photoID: capture.photoID)
       let gate = ReplyGate<Bool>()
       await transport.inject(.waitForPut(gate))
-      let delayed = Task { try await left.sync.synchronize() }
+      let delayed = Task { try await left.sync.settleFixtureUploads() }
       await gate.waitForRequest()
       do {
         let owner = right.ticket.accountId
@@ -297,7 +296,7 @@
       }
       await gate.reply(.success(true))
       try await delayed.value
-      try await right.sync.synchronize()
+      try await right.sync.settleFixtureUploads()
       #expect(try await left.storage.recordSnapshot(input).band == .empty)
       #expect(try await left.storage.syncStatus().unsentCount == 0)
       #expect(try await right.storage.syncStatus().removedItemIDs == [capture.itemID])
@@ -320,8 +319,8 @@
       let leftMeal = try id(at)
       let leftSave = try await seedCapture(left.storage, capture, bytes, leftMeal, region: region)
       let rightSave = try await seedCapture(right.storage, capture, bytes, id(at), region: nil)
-      try await left.sync.synchronize()
-      try await right.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
       let adopted = try await right.storage.read { db, owner in
         try String.fetchOne(
           db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
@@ -343,8 +342,8 @@
         mealID: leftMeal, shownDecisionID: parent, place: .home, atMs: choiceAt)
       let none = try await right.storage.changeMealPlace(
         mealID: leftMeal, shownDecisionID: parent, place: .noPlace, atMs: choiceAt)
-      try await left.sync.synchronize()
-      try await right.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
       let choices = try await control("projection", owner: owner, subject: subject, lane: lane)
       let homeKey = home.uuidString.lowercased()
       let noneKey = none.uuidString.lowercased()
@@ -357,11 +356,11 @@
       let extraBytes = try jpeg(tone: Int(seed) * 256 + 171)
       let meal = try id(isolatedAt)
       _ = try await seedCapture(left.storage, extra, extraBytes, meal, region: nil)
-      try await left.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
       let beforePlace = try await left.storage.syncPosition().cursor
       let redacted = try await left.storage.changeMealPlace(
         mealID: meal, shownDecisionID: nil, place: .home, atMs: isolatedAt + 1)
-      try await left.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
       let redactedKey = redacted.uuidString.lowercased()
       try await left.storage.write { db, owner in
         try db.execute(
@@ -370,8 +369,8 @@
       }
       _ = try await control(
         "rewind", owner: owner, subject: subject, lane: lane, through: beforePlace)
-      try await left.sync.synchronize()
-      try await left.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
+      try await left.sync.settleFixtureUploads()
       let repaired = try await control("projection", owner: owner, subject: subject, lane: lane)
       let restoredPlaces = repaired.decisions.filter {
         $0.meal == meal.uuidString.lowercased() && $0.kind == "home" && $0.id != redactedKey
@@ -390,7 +389,7 @@
         try #require(failure.problem?.code == .photoMissing)
       }
       await fault.inject(.put(500))
-      try await left.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
       await fault.inject(nil)
       let repairs = try await left.storage.read { db, owner in
         try Int.fetchOne(
@@ -399,8 +398,8 @@
       }
       _ = try await control("rewind", owner: owner, subject: subject, lane: lane, through: 0)
       clock.advance(1_000)
-      try await left.sync.synchronize()
-      try await right.sync.synchronize()
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
       let restored = try await control("projection", owner: owner, subject: subject, lane: lane)
       let rebuilt = restored.items.contains { $0.photo == photoKey } ? 1 : 0
       let counts = [
@@ -424,7 +423,7 @@
         position: nil, appVersion: "1", build: 478, installID: UUID())
       _ = try await seedCapture(
         first.storage, capture, jpeg(tone: Int(seed) * 256 + 172), id(at), region: nil)
-      try await first.sync.synchronize()
+      try await first.sync.settleFixtureUploads()
       _ = try await first.storage.removeItem(
         capture.itemID, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
       try SQLiteAccountFiles(folder: root).quarantine(at: .now)
@@ -435,7 +434,7 @@
       await hooks.set { _, call, after in
         if call == "commit:remove", !after { throw HTTPFailure(status: failure) }
       }
-      try await recovered.sync.synchronize()
+      try await recovered.sync.settleFixtureUploads()
       try #require(await hooks.log.contains("commit:remove"))
       try #require(try await recovered.storage.syncStatus().removedItemIDs.contains(capture.itemID))
       try #require(try await recovered.storage.recoveryBatches().count == 1)
@@ -447,7 +446,7 @@
       try #require(revived == false)
       await hooks.set(nil)
       clock.advance(1_000)
-      try await recovered.sync.synchronize()
+      try await recovered.sync.settleFixtureUploads()
       try #require(try await recovered.storage.recoveryBatches().isEmpty)
       try #require(try await recovered.storage.syncStatus().unsentCount == 0)
       print("seed=\(seed) isolatedRemoval=1 refusal=\(failure)")
@@ -516,7 +515,7 @@
         seed: seed, root: root.appending(path: "isolated"), subject: subject, client: client,
         clock: clock, at: base - 40_000_000)
       for device in devices {
-        try await device.sync.synchronize()
+        try await device.sync.settleFixtureUploads()
         try #require(try await device.storage.syncStatus().removedItemIDs.contains(archivedRemoval))
       }
       var removed: Set<UUID> = [archivedRemoval]
@@ -587,22 +586,22 @@
           }
           _ = action == 8 || choices.pick(5) == 0
           await faults[side].inject(failure)
-          do { try await devices[side].sync.synchronize() } catch is HTTPFailure {
+          do { try await devices[side].sync.settleFixtureUploads() } catch is HTTPFailure {
           } catch is URLError {} catch is RecordSyncError {}
           await faults[side].inject(nil)
         }
       }
       for _ in 0..<3 {
         clock.advance(1_000)
-        for device in devices { try await device.sync.synchronize() }
+        for device in devices { try await device.sync.settleFixtureUploads() }
       }
       let survivor = choices.pick(2)
       _ = try await control("rewind", owner: owner, subject: subject, lane: lane, through: 0)
       clock.advance(1_000)
-      try await devices[survivor].sync.synchronize()
+      try await devices[survivor].sync.settleFixtureUploads()
       for _ in 0..<3 {
         clock.advance(1_000)
-        for device in devices { try await device.sync.synchronize() }
+        for device in devices { try await device.sync.settleFixtureUploads() }
       }
       let server = try await control("projection", owner: owner, subject: subject, lane: lane)
       let expectedIDs = Set(expected.keys.map { $0.uuidString.lowercased() })

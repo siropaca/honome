@@ -13,8 +13,7 @@ public protocol RecordWriteAPI: RecordReadAPI {
   ) async throws -> PhotosPrepareResponse
   /// Uploads an unchanged original file to the same API origin.
   func putRecordPhoto(
-    _ input: PhotosPrepareRequest, file: URL, accessToken: String,
-    onProgress: (@Sendable () -> Void)?
+    _ input: PhotosPrepareRequest, file: URL, accessToken: String
   ) async throws
   /// Sends one operation or a primary operation and its paired place.
   func commitRecords(_ input: RecordsCommitRequest, accessToken: String) async throws
@@ -32,8 +31,7 @@ extension HTTPClient: RecordWriteAPI {
 
   /// Uses a file PUT and accepts both a newly created original and an existing one.
   public func putRecordPhoto(
-    _ input: PhotosPrepareRequest, file: URL, accessToken: String,
-    onProgress: (@Sendable () -> Void)? = nil
+    _ input: PhotosPrepareRequest, file: URL, accessToken: String
   ) async throws {
     // The peer can still be draining buffered bytes after the last local progress report.
     let idle = min(30, session.configuration.timeoutIntervalForRequest)
@@ -48,7 +46,7 @@ extension HTTPClient: RecordWriteAPI {
     let outgoing = request
     let (data, response) = try await boundedRequest(.photosContent) {
       try await session.upload(
-        for: outgoing, fromFile: file, delegate: NoHTTPRedirects(uploadProgress: onProgress))
+        for: outgoing, fromFile: file)
     }
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     guard

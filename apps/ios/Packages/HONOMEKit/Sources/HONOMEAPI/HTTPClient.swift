@@ -83,20 +83,6 @@ public protocol AccountAPI: Sendable {
 
 /// A request never carries credentials to a redirect target or into a shared URL cache.
 public final class NoHTTPRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-  private let uploadProgress: (@Sendable () -> Void)?
-
-  /// Optionally observes outgoing bytes while keeping the same redirect policy.
-  public init(uploadProgress: (@Sendable () -> Void)? = nil) {
-    self.uploadProgress = uploadProgress
-  }
-
-  public func urlSession(
-    _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
-    totalBytesSent: Int64, totalBytesExpectedToSend: Int64
-  ) {
-    if bytesSent > 0 { uploadProgress?() }
-  }
-
   public func urlSession(
     _ session: URLSession, task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse,

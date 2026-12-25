@@ -46,10 +46,13 @@ private struct QueuedSyncOperation {
 
 extension RecordStorage {
   /// Schedules removals first, then known replay order, then new work and repairs.
-  public func syncOutbound(atMs: Int64, excluding excluded: Set<String>) throws -> [RecordSyncBatch]
-  {
+  public func syncOutbound(
+    atMs: Int64, excluding excluded: Set<String>, readySaves: Set<String>? = nil
+  ) throws -> [RecordSyncBatch] {
     try access { store in
-      try store.read { db, _ in try store.syncOutbound(db, atMs: atMs, excluding: excluded) }
+      try store.read { db, _ in
+        try store.syncOutbound(db, atMs: atMs, excluding: excluded, readySaves: readySaves)
+      }
     }
   }
 
@@ -142,8 +145,9 @@ extension RecordStore {
   }
 
   /// Plans paired operations from their unchanged original bodies and due times.
-  func syncOutbound(_ db: Database, atMs: Int64, excluding: Set<String>) throws -> [RecordSyncBatch]
-  {
+  func syncOutbound(
+    _ db: Database, atMs: Int64, excluding: Set<String>, readySaves: Set<String>?
+  ) throws -> [RecordSyncBatch] {
     let position = try syncPosition(db)
     guard let epoch = position.epoch else { return [] }
     let rateLimited = try Bool.fetchOne(
@@ -156,8 +160,8 @@ extension RecordStore {
     var ignored = excluding
     var operation: QueuedSyncOperation?
     while let row = try nextSyncOutboundRow(
-      db, atMs: atMs, compare: position.mode == .compare, excluding: ignored)
-    {
+      db, atMs: atMs, compare: position.mode == .compare, excluding: ignored, readySaves: readySaves
+    ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
         operation = readable
         break
@@ -191,9 +195,12 @@ extension RecordStore {
 
   /// Selects a single eligible root operation without decoding the rest of the queue.
   private func nextSyncOutboundRow(
-    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>
+    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
   ) throws -> Row? {
     let ignored = String(decoding: try JSONEncoder().encode(Array(excluding)), as: UTF8.self)
+    let ready = try readySaves.map {
+      String(decoding: try JSONEncoder().encode(Array($0)), as: UTF8.self)
+    }
     return try Row.fetchOne(
       db,
       sql: """
@@ -202,6 +209,7 @@ extension RecordStore {
         WHERE q.account_id = :owner AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
+        AND (:ready IS NULL OR q.kind <> 'save' OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
             AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
@@ -224,7 +232,10 @@ extension RecordStore {
           WHEN q.replay_order IS NOT NULL THEN 1 ELSE 2 END,
           q.replay_order, CASE q.kind WHEN 'save' THEN 0 WHEN 'place' THEN 1 ELSE 2 END,
           q.enqueued_at, q.op LIMIT 1
-        """, arguments: ["ignored": ignored, "owner": owner, "at": atMs, "compare": compare])
+        """,
+      arguments: [
+        "ignored": ignored, "ready": ready, "owner": owner, "at": atMs, "compare": compare,
+      ])
   }
 
   /// Rejects work invalidated by a new session, reset, local deletion, or a competing receipt.

@@ -61,12 +61,13 @@ extension RecordSync {
     wake(.launch)
   }
 
-  /// Reports a network path change, including a switch between two available paths.
+  /// Sets reachability when it changes and resumes work once the network is usable.
   public func setOnline(_ connected: Bool) {
+    guard connected != online else { return }
     online = connected
-    interruptUploadsForPathChange()
     if connected { wake(.connectivityRestored) }
     if !online {
+      interruptRunningUploads()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
@@ -74,13 +75,23 @@ extension RecordSync {
     }
   }
 
+  /// Seeds the current interface on the first report; duplicate reports do nothing.
+  public func setNetworkInterface(_ interface: RecordSyncNetworkInterface) {
+    guard interface != networkInterface else { return }
+    let hadInterface = networkInterface != nil
+    networkInterface = interface
+    if hadInterface { interruptPuts() }
+  }
+
   /// Stops starting work in the background. The current pass holds its OS execution assertion.
   public func setForeground(_ active: Bool) {
-    let resumed = active && !foreground
+    let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
-    if resumed { wake(.foreground) }
+    if resumed {
+      uploadExecutionExpired = false
+      wake(.foreground)
+    }
     if !foreground {
-      cancelProtectedUpload()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
@@ -99,10 +110,6 @@ extension RecordSync {
     }
     preferred.formUnion(preferredPhotos)
     pendingWake = true
-    if reason == .committed || reason == .sheetOpened {
-      urgentUploadWork = true
-      scheduleUploadYield()
-    }
     retentionProbe?.cancel()
     launchPendingPass()
   }
@@ -117,17 +124,15 @@ extension RecordSync {
   /// Cancels in-flight network work after removal has invalidated any of its photo leases.
   public func cancelTransfers(_ workIDs: [UUID]) {
     guard !workIDs.isEmpty else { return }
-    interruptRemovedUploads(workIDs)
-    runner?.cancel()
+    if discardRemovedUploads(workIDs) { runner?.cancel() }
     wake(.committed)
   }
 
   /// Stops all session-scoped work and drops any UI-driven photo priorities.
   public func stop() {
     stopped = true
-    cancelProtectedUpload()
-    uploadYieldTimer?.cancel()
-    uploadYieldTimer = nil
+    discardUploads()
+    retentionProbe?.cancel()
     if let usage { Task { await usage.stop() } }
     runner?.cancel()
     timer?.cancel()
@@ -155,7 +160,6 @@ extension RecordSync {
   /// Grants execution time and installs a new wakeup after a complete or interrupted pass.
   private func runScheduledPass(_ id: UUID) async {
     pendingWake = false
-    urgentUploadWork = false
     let photos = preferred
     preferred = []
     let release = releaseWait
@@ -177,7 +181,11 @@ extension RecordSync {
     } catch is CancellationError {
       // SQLite state and original bytes are available for the next pass.
     } catch {
-      if await !sessions.syncSessionIsActive(ticket) {
+      if let storeError = error as? RecordStoreError,
+        [.databaseQuarantined, .wrongSession].contains(storeError)
+      {
+        stop()
+      } else if await !sessions.syncSessionIsActive(ticket) {
         stop()
       } else if let failure = error as? HTTPFailure, failure.problem?.code == .ownerMismatch {
         stop()
@@ -199,7 +207,7 @@ extension RecordSync {
       return
     }
     let outgoing = try? await storage.nextSyncRetry(after: nowMs)
-    if protectedUpload == nil, wakeAt == nil, (outgoing ?? .max) > nowMs,
+    if uploads.isEmpty, wakeAt == nil, (outgoing ?? .max) > nowMs,
       runner == nil, !pendingWake, foreground, online
     {
       await usage?.scheduleIdleUpload()
@@ -215,7 +223,6 @@ extension RecordSync {
   private func expirePass(_ id: UUID) {
     guard id == runID else { return }
     foreground = false
-    cancelProtectedUpload()
     runner?.cancel()
   }
 

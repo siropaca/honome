@@ -31,13 +31,9 @@ public actor RecordSync {
   var photoWaits: [String: PhotoWait] = [:]
   var retentionWaits: [String: PhotoWait] = [:]
   var retentionProbe: Task<Bool, any Error>?
-  var activeUploads: [UUID: ActiveUpload] = [:]
-  var protectedUpload: ProtectedUpload?
-  var protectedSaves: Set<String> = []
-  var priorityDeferredSaves: Set<String> = []
-  var urgentUploadWork = false
-  var uploadYieldTimer: Task<Void, Never>?
-  var uploadYieldInterval: Duration = .seconds(30)
+  var uploads: [String: UploadJob] = [:]
+  var uploadExecutionExpired = false
+  var networkInterface: RecordSyncNetworkInterface?
   var retentionBudget: Int64 = 1 << 30
   var retentionReserve: Int64 = 512 << 20
 
@@ -83,8 +79,7 @@ public actor RecordSync {
     runner?.cancel()
     timer?.cancel()
     sessionObserver?.cancel()
-    uploadYieldTimer?.cancel()
-    protectedUpload?.task.cancel()
+    for job in uploads.values { job.task?.cancel() }
   }
 
   var nowMs: Int64 { Int64((clock.now().timeIntervalSince1970 * 1000).rounded()) }
@@ -107,16 +102,9 @@ public actor RecordSync {
 
   /// Runs a bounded exchange. A reset restarts comparison against the newly observed epoch.
   public func synchronize(preferredPhotos: Set<UUID> = []) async throws {
-    guard !running else { return }
+    guard !running, !stopped else { return }
     running = true
-    let deferred = priorityDeferredSaves
-    defer {
-      running = false
-      if !deferred.isEmpty {
-        priorityDeferredSaves.subtract(deferred)
-        pendingWake = true
-      }
-    }
+    defer { running = false }
     if !clearedAbandonedPhotoWork {
       try await storage.clearAbandonedPhotoWork()
       clearedAbandonedPhotoWork = true
@@ -128,12 +116,10 @@ public actor RecordSync {
           preferredPhotos: preferredPhotos, retentionChecks: &remainingRetentionChecks)
         return
       } catch let failure as HTTPFailure where failure.syncReset != nil {
-        cancelProtectedUpload()
-        priorityDeferredSaves.removeAll()
+        discardUploads()
         if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
       } catch RecordSyncError.reset(let epoch) {
-        cancelProtectedUpload()
-        priorityDeferredSaves.removeAll()
+        discardUploads()
         try await storage.resetSync(epoch: epoch)
       } catch {
         _ = try? await storage.trimConfirmedOriginals(
@@ -152,7 +138,7 @@ public actor RecordSync {
     if let blocked = readWaitUntil, blocked > nowMs {
       let position = try await storage.syncPosition()
       if position.mode == .normal, let epoch = position.epoch {
-        _ = try await drain(epoch: epoch, onlyRemovals: false, uploadPriority: true)
+        _ = try await drain(epoch: epoch, onlyRemovals: false, replay: false)
       }
       return
     }
@@ -180,6 +166,7 @@ public actor RecordSync {
           // A delayed deletion keeps the isolated batch, while unrelated records can still sync.
         }
       }
+      try await discardObsoleteUploads()
       try await checkMissingPhotos(head, check: missingCheck)
       try await storage.restoreSyncPlaces(atMs: nowMs)
     } catch {
@@ -193,7 +180,7 @@ public actor RecordSync {
       return
     }
     let sent = try await drain(
-      epoch: epoch, onlyRemovals: false, uploadPriority: position.mode == .normal)
+      epoch: epoch, onlyRemovals: false, replay: position.mode == .replay)
     if let readFailure { throw readFailure }
     if sent {
       let missingCheck = try await storage.beginSyncMissingPhotoCheck()
@@ -205,9 +192,7 @@ public actor RecordSync {
     }
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
-    let yielding = !priorityDeferredSaves.isEmpty
-    let wanted = yielding ? preferredPhotos.union(preferred) : preferredPhotos
-    try await download(preferredPhotos: wanted, visibleOnly: yielding)
+    try await download(preferredPhotos: preferredPhotos)
     try await verifyRetentionCandidates(epoch: epoch, limit: &retentionChecks)
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
@@ -381,162 +366,81 @@ public actor RecordSync {
     }
   }
 
-  struct Prepared: Sendable {
-    let batch: RecordSyncBatch
-    let request: RecordsCommitRequest
-    let work: RecordSyncPhotoWork?
-    let transferError: (any Error)?
-  }
-
-  /// Reserves and uploads at most two originals before committing in the queue's sequence.
-  private func drain(epoch: String, onlyRemovals: Bool, uploadPriority: Bool = false)
-    async throws -> Bool
-  {
+  /// Commits eligible metadata and dispatches originals without awaiting either upload slot.
+  private func drain(epoch: String, onlyRemovals: Bool, replay: Bool = false) async throws -> Bool {
     var attempted: Set<String> = []
     var sent = false
+    var waitingForReplay = false
     while true {
       try Task.checkCancellation()
       if sessionObserver != nil && !online { return sent }
-      if !onlyRemovals, let completed = protectedUpload?.result {
-        protectedUpload = nil
-        attempted.formUnion(completed.batch.operations.map(\.op))
-        let committed = try await finishUploads([completed])
-        sent = committed || sent
-      }
-      var excluded = attempted.union(priorityDeferredSaves)
-      if let active = protectedUpload {
-        excluded.formUnion(protectedSaves)
-        excluded.formUnion(active.draft.batch.operations.map(\.op))
-      }
-      let batches = try await storage.syncOutbound(atMs: nowMs, excluding: excluded)
-      guard let first = batches.first, !onlyRemovals || first.operations[0].kind == .remove else {
-        return sent
-      }
-      if uploadPriority, let input = first.prepare, protectedSaves.contains(input.saveId),
-        protectedUpload == nil, sessionObserver != nil, foreground
-      {
-        attempted.formUnion(first.operations.map(\.op))
-        do {
-          let request = try await storage.beginSyncCommit(first, epoch: epoch, atMs: nowMs)
-          launchProtectedUpload(
-            .init(batch: first, request: request, work: nil, transferError: nil))
-        } catch RecordSyncError.sessionChanged {}
-        continue
-      }
-      var going = [first]
-      if first.prepare != nil, protectedUpload == nil {
-        let unavailable = uploadPriority ? protectedSaves : []
-        let afterFirst = excluded.union(first.operations.map(\.op)).union(unavailable)
-        if let second = try await storage.syncOutbound(atMs: nowMs, excluding: afterFirst).first,
-          second.prepare != nil
-        {
-          going.append(second)
-        }
-      }
-      var prepared: [Prepared] = []
-      for batch in going {
-        attempted.formUnion(batch.operations.map(\.op))
-        do {
-          let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
-          prepared.append(.init(batch: batch, request: request, work: nil, transferError: nil))
-        } catch RecordSyncError.sessionChanged { continue }
-      }
-      let ordered = await withTaskGroup(of: (Int, Prepared).self) { group in
-        for (index, work) in prepared.enumerated() {
-          group.addTask { (index, await self.prepare(work, mayYieldUpload: uploadPriority)) }
-        }
-        var finished: [(Int, Prepared)] = []
-        for await result in group { finished.append(result) }
-        return finished.sorted { $0.0 < $1.0 }.map(\.1)
-      }
-      let committed = try await finishUploads(ordered)
-      sent = committed || sent
-      // A stream of new saves must not extend this priority pass indefinitely.
-      if first.prepare != nil, !priorityDeferredSaves.isEmpty { return sent }
-    }
-  }
-
-  /// Cleans all leases on every commit exit, including cancellation.
-  private func finishUploads(_ ordered: [Prepared]) async throws -> Bool {
-    do {
-      let committed = try await commitPrepared(ordered)
-      await endUploadWork(ordered)
-      return committed
-    } catch {
-      await endUploadWork(ordered)
-      throw error
-    }
-  }
-
-  /// Applies receipts in queue order after the parallel uploads finish.
-  private func commitPrepared(_ ordered: [Prepared]) async throws -> Bool {
-    var sent = false
-    for work in ordered {
+      let canStart = allowsUploadStarts && uploads.count < 2
+      let readySaves =
+        replay || canStart
+        ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
+      guard
+        let batch = try await storage.syncOutbound(
+          atMs: nowMs, excluding: attempted, readySaves: readySaves
+        ).first,
+        !onlyRemovals || batch.operations[0].kind == .remove
+      else { return sent }
+      attempted.formUnion(batch.operations.map(\.op))
       do {
-        try Task.checkCancellation()
-        if let error = work.transferError {
-          if error is UploadInterruption { continue }
-          try propagateSyncStop(error)
+        if let input = batch.prepare {
+          if let job = uploads[input.saveId], job.task == nil {
+            guard !waitingForReplay else { return sent }
+            uploads[input.saveId] = nil
+            let committed = try await commit(
+              batch, request: job.request, transferError: job.failure)
+            sent = committed || sent
+          } else {
+            // Parallel replay may prepare consecutive saves, but cannot commit across a gap.
+            if replay && !canStart { return sent }
+            if canStart, uploads[input.saveId] == nil, allowsUploadStarts {
+              let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
+              if allowsUploadStarts { launchUpload(input, request: request) }
+            }
+            waitingForReplay = replay
+          }
+        } else {
+          guard !waitingForReplay else { return sent }
+          let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
+          let committed = try await commit(batch, request: request)
+          sent = committed || sent
         }
-        try await storage.checkSyncCommit(work.request)
-        let response = try await authorized { [remote] token in
-          try await remote.commitRecords(work.request, accessToken: token)
-        }
-        try await storage.acceptSyncCommit(response, request: work.request, atMs: nowMs)
-        if response.results.contains(where: { $0.result == .needPhoto }) {
-          try await deferSync(work, for: work.transferError, fallback: "needPhoto")
-        }
-        sent = true
       } catch RecordSyncError.sessionChanged {
-        // A local removal can invalidate a selected batch while its original is in flight.
-      } catch {
-        try propagateSyncStop(error)
-        try await deferSync(work, for: error, fallback: "network")
+        // Removal or a competing receipt made the selected work obsolete.
       }
     }
-    return sent
   }
 
-  /// Releases every upload lease, including work whose commit was never reached.
-  func endUploadWork(_ ordered: [Prepared]) async {
-    for work in ordered.compactMap(\.work) {
-      try? await storage.endSyncPhotoWork(work)
-    }
-  }
-
-  /// Gives the commit a chance to reconcile an interrupted PUT or a competing save.
-  func prepare(_ work: Prepared, mayYieldUpload: Bool = false) async -> Prepared {
-    guard let input = work.batch.prepare else { return work }
-    var lease: RecordSyncPhotoWork?
+  /// Reconciles a finished transfer or sends a metadata-only operation.
+  private func commit(
+    _ batch: RecordSyncBatch, request: RecordsCommitRequest, transferError: (any Error)? = nil
+  ) async throws -> Bool {
     do {
-      guard let (registered, url) = try await storage.beginSyncUpload(input, atMs: nowMs) else {
-        throw RecordSyncError.sessionChanged
+      try Task.checkCancellation()
+      if let transferError { try propagateSyncStop(transferError) }
+      try await storage.checkSyncCommit(request)
+      let response = try await authorized { [remote] token in
+        try await remote.commitRecords(request, accessToken: token)
       }
-      lease = registered
-      let reply = try await authorized { [remote] token in
-        try await remote.prepareRecordPhoto(input, accessToken: token, purpose: .record)
+      try await storage.acceptSyncCommit(response, request: request, atMs: nowMs)
+      if response.results.contains(where: { $0.result == .needPhoto }) {
+        try await deferSync(batch, request: request, for: transferError, fallback: "needPhoto")
       }
-      guard reply.owner == input.owner, reply.epoch == input.epoch, reply.high >= 0 else {
-        throw RecordSyncError.invalidReply
-      }
-      switch reply.state {
-      case .ready:
-        protectedSaves.remove(input.saveId)
-      case .upload:
-        guard let url else { throw RecordStoreError.invalidOriginal }
-        try await storage.checkSyncPhotoWork(registered)
-        try await putOriginal(input, file: url, lease: registered, mayYield: mayYieldUpload)
-      case .unknown:
-        throw RecordSyncError.invalidReply
-      }
-      return .init(batch: work.batch, request: work.request, work: lease, transferError: nil)
+      return true
+    } catch RecordSyncError.sessionChanged {
+      return false
     } catch {
-      return .init(batch: work.batch, request: work.request, work: lease, transferError: error)
+      try propagateSyncStop(error)
+      try await deferSync(batch, request: request, for: error, fallback: "network")
+      return false
     }
   }
 
   /// Retrieves the most visible missing originals first, with a two-photo limit.
-  private func download(preferredPhotos: Set<UUID>, visibleOnly: Bool) async throws {
+  private func download(preferredPhotos: Set<UUID>) async throws {
     let position = try await storage.syncPosition()
     guard let epoch = position.epoch else { return }
     let waiting = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
@@ -547,19 +451,18 @@ public actor RecordSync {
         failures: wait.failures, window: wait.window, until: nowMs + wait.window,
         serverDirected: wait.serverDirected)
     }
-    let visibleKeys = Set(preferredPhotos.map { $0.uuidString.lowercased() })
+    let uploading = Set(uploads.values.map(\.photoID))
     let candidates = waiting.filter {
-      (!visibleOnly || visibleKeys.contains($0.id)) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
+      !uploading.contains($0.id) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
     }
     let reserve = Int64(512 * 1024 * 1024)
-    let slots = protectedUpload == nil ? 2 : 1
-    for index in stride(from: 0, to: candidates.count, by: slots) {
+    for index in stride(from: 0, to: candidates.count, by: 2) {
       try Task.checkCancellation()
-      if pendingWake, !visibleOnly {
+      if pendingWake {
         preferred.formUnion(preferredPhotos)
         return
       }
-      let chunk = candidates[index..<min(index + slots, candidates.count)]
+      let chunk = candidates[index..<min(index + 2, candidates.count)]
       let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
       guard let available = try await downloadCapacity(), available >= required else { return }
       try await withThrowingTaskGroup(of: Void.self) { group in
@@ -626,18 +529,19 @@ public actor RecordSync {
   }
 
   /// Persists a retry boundary without changing the original operation.
-  private func deferSync(_ attempt: Prepared, for error: (any Error)?, fallback: String)
-    async throws
-  {
+  private func deferSync(
+    _ batch: RecordSyncBatch, request: RecordsCommitRequest, for error: (any Error)?,
+    fallback: String
+  ) async throws {
     let failure = error as? HTTPFailure
     let rejected = RecordSyncRetry.isRejection(error)
-    let failures = rejected ? attempt.batch.rejectionFailures : attempt.batch.transientFailures
+    let failures = rejected ? batch.rejectionFailures : batch.transientFailures
     let wait = RecordSyncRetry.schedule(
       attempt: failures + 1, error: error, now: clock.now(),
       jitter: Double.random(in: -0.2...0.2))
     let code = wait.serverDirected ? "retryAfter" : failure.map { "http\($0.status)" } ?? fallback
     try await storage.deferSyncCommit(
-      attempt.request, until: syncDeadline(after: wait.seconds), code: code,
+      request, until: syncDeadline(after: wait.seconds), code: code,
       rejected: rejected, retryWindowMs: wait.serverDirected ? syncInterval(wait.seconds) : nil)
   }
 }
