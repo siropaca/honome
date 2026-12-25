@@ -290,6 +290,53 @@ struct RecordStorageTests {
     #expect(try await storage.locationJobs(atMs: capture.atMs + 121_000).isEmpty)
   }
 
+  /// Removes only the requested item while canceling dependent pending work and keeping the meal place.
+  @Test func removingTheLastItemPreservesPlaceAndRejectsLateWork() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    let meal = try Self.recordID()
+    _ = try await storage.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID, revision: 0,
+        mealID: meal, action: .new, basis: .automatic, count: 1, place: .home,
+        shownDecisionID: nil, choice: .selected), atMs: capture.atMs)
+    let transfer = try Self.recordID()
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "INSERT INTO transfers VALUES (?, ?, 'upload', ?, 1, ?)",
+        arguments: [owner, capture.photoID.recordKey, transfer.recordKey, capture.atMs])
+    }
+    let result = try await storage.removeItem(
+      capture.itemID,
+      request: .init(nowMs: capture.atMs + 1, offsetMinutes: 540, online: false, mealID: meal))
+    #expect(result.closedMeal)
+    #expect(result.snapshot.band == .empty)
+    #expect(result.snapshot.accountUnsentCount == 1)
+    #expect(result.cancelledTransfers == [transfer])
+    try await storage.finishLocation(
+      itemID: capture.itemID, status: .unavailable, atMs: capture.atMs + 2)
+    let bodies = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db, sql: "SELECT kind, body FROM outbox WHERE account_id = ?", arguments: [owner]
+      )
+      .reduce(into: [String: Data]()) { $0[$1["kind"]] = $1["body"] }
+    }
+    #expect(Set(bodies.keys) == ["remove", "place"])
+    let remove = try APICodec.decoder().decode(
+      RemoveRecordBody.self, from: #require(bodies["remove"]))
+    let place = try APICodec.decoder().decode(PlaceRecordBody.self, from: #require(bodies["place"]))
+    #expect(remove.photoId == capture.photoID.recordKey)
+    #expect(place.saveId == nil)
+    #expect(place.decision.kind == .home)
+    await #expect(throws: RecordStoreError.notFound) { try await storage.originalURL(for: capture) }
+  }
+
   /// Verifies per-connection durability, foreign keys, and the released schema.
   @Test func databaseSettings() throws {
     let database = try SQLiteAccountDatabase.inMemory()
@@ -1214,6 +1261,52 @@ struct RecordStorageTests {
   }
 
   #if os(macOS)
+    /// Verifies that process death on either side of removal never revives a committed tombstone.
+    @Test(arguments: RecordRemovalBoundary.allCases)
+    func removalProcessDeath(point: RecordRemovalBoundary) async throws {
+      let folder: URL = try Self.folder()
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let capture: CaptureContext = try Self.capture()
+      let bytes: Data = try Self.jpeg()
+      let meal: UUID = try Self.recordID()
+      try await #require(processExitsWith: .signal(SIGKILL)) {
+        [
+          folder = folder as URL, bytes = bytes as Data, capture = capture as CaptureContext,
+          meal = meal as UUID, point
+        ] in
+        let (_, database) = try RecordStorageTests.create(folder)
+        let store = try database.records(
+          ticket: RecordStorageTests.ticket, build: .init(version: "1", number: 478))
+        _ = try store.protect(bytes, capture: capture)
+        _ = try store.save(
+          capture: capture,
+          shown: .init(
+            itemID: capture.itemID, revision: 0,
+            mealID: meal, action: .new, basis: .automatic, count: 1, place: nil,
+            shownDecisionID: nil,
+            choice: .automatic), atMs: capture.atMs)
+        _ = try store.removeItem(
+          capture.itemID,
+          request: .init(nowMs: capture.atMs + 1, offsetMinutes: 540, online: false)
+        ) { reached in
+          if reached == point {
+            kill(getpid(), SIGKILL)
+            while true { pause() }
+          }
+        }
+      }
+      guard case .ready(let account) = try SQLiteAccountFiles(folder: folder).openExisting() else {
+        Issue.record("Expected a readable database after SIGKILL")
+        return
+      }
+      let store = try #require(account as? SQLiteAccountDatabase).records(ticket: Self.ticket)
+      #expect(try store.recoverOnLaunch().drafts.isEmpty)
+      let tombstone = try store.read { db, _ in try store.removed(db, name: capture.name) }
+      #expect(tombstone == (point == .afterCommit))
+      let original = try store.originalURL(for: capture)
+      #expect(FileManager.default.fileExists(atPath: original.path) == (point == .beforeCommit))
+    }
+
     /// Stops a separate test process without running any defer, closing, or rollback handlers.
     @Test(arguments: CaptureWritePoint.allCases)
     func processDeath(point: CaptureWritePoint) async throws {

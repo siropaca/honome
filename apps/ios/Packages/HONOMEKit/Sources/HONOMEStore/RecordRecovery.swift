@@ -22,7 +22,19 @@ public struct RecoveredRemoval: Equatable, Sendable {
 extension RecordStore {
   /// Reconciles active captures before initiating network work.
   func recoverOnLaunch() throws -> RecordRecovery {
-    try database.recordsLock.withLock { try scanActive() }
+    try database.recordsLock.withLock {
+      let cleanup = try removeReceivedTombstones()
+      let result = try scanActive()
+      try write { db, owner in
+        for photo in cleanup {
+          try db.execute(
+            sql:
+              "DELETE FROM local_photos WHERE account_id = ? AND photo_id = ? AND state = 'cleanup'",
+            arguments: [owner, photo])
+        }
+      }
+      return result
+    }
   }
 
   /// Finds only isolated trees belonging to this authenticated account.
