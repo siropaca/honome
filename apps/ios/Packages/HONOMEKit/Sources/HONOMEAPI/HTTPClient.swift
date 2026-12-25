@@ -168,6 +168,13 @@ public struct HTTPClient: AccountAPI {
     try await json(.diagnosticsReports, body: request, token: accessToken)
   }
 
+  /// Sends an allowlisted usage batch on the session's origin.
+  public func sendUsage(
+    _ request: UsageEventsRequest, accessToken: String
+  ) async throws -> UsageEventsResponse {
+    try await json(.usageEvents, body: request, token: accessToken)
+  }
+
   /// Decodes the JSON success body for an established route.
   func json<Output: Decodable>(
     _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
@@ -200,6 +207,7 @@ public struct HTTPClient: AccountAPI {
       url: base.appending(path: endpoint.path), cachePolicy: .reloadIgnoringLocalCacheData,
       timeoutInterval: endpoint.timeout)
     request.httpMethod = endpoint.method
+    if route == .usageEvents { request.networkServiceType = .background }
     request.setValue("ios", forHTTPHeaderField: APIHeader.platform)
     request.setValue(String(build), forHTTPHeaderField: APIHeader.build)
     request.setValue(channel.rawValue, forHTTPHeaderField: APIHeader.channel)

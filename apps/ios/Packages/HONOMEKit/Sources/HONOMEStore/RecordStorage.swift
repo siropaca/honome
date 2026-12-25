@@ -170,6 +170,12 @@ public actor RecordStorage {
     try access { try $0.write(body) }
   }
 
+  /// Runs optional usage work without quarantining the record store on a telemetry error.
+  func accessUsage<T>(_ body: (RecordStore) throws -> T) throws -> T {
+    guard state == .ready else { throw RecordStoreError.unavailable }
+    return try body(database.records(ticket: ticket, build: build))
+  }
+
   /// Quarantines a database found damaged in use and requires a fresh account launch.
   func access<T>(_ body: (RecordStore) throws -> T) throws -> T {
     return try database.recordsLock.withLock {

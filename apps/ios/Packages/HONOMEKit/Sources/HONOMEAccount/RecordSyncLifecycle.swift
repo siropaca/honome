@@ -10,15 +10,28 @@ public enum RecordSyncWake: Sendable {
 
 extension SessionManager {
   /// Supplies the storage and synchronization ports for this signed-in generation.
-  public func recordSync(version: String) -> (storage: RecordStorage, worker: RecordSync)? {
+  public func recordSync(version: String, collectDevelopmentUsage: Bool = false) -> (
+    storage: RecordStorage, worker: RecordSync
+  )? {
     guard let ticket = sessionTicket, syncSessionIsActive(ticket),
       let database = database as? SQLiteAccountDatabase, let remote = api as? any RecordWriteAPI
     else { return nil }
     let storage = database.recordStorage(
       ticket: ticket, build: .init(version: version, number: build))
+    let usage =
+      collectDevelopmentUsage
+      ? UsageRecorder(
+        storage: storage, ticket: ticket, clock: clock, build: build,
+        send: { [weak self] request in
+          guard let self else { throw AccountOperationError.stale }
+          return try await self.sendUsage(request, ticket: ticket)
+        },
+        isActive: { [weak self] in await self?.syncSessionIsActive(ticket) == true }) : nil
     return (
       storage,
-      RecordSync(storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock)
+      RecordSync(
+        storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock, usage: usage
+      )
     )
   }
 
@@ -54,6 +67,7 @@ extension RecordSync {
     online = connected
     if resumed { wake(.connectivityRestored) }
     if !online {
+      if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
       timer = nil
     }
@@ -65,6 +79,7 @@ extension RecordSync {
     foreground = active
     if resumed { wake(.foreground) }
     if !foreground {
+      if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
       timer = nil
     }
@@ -101,6 +116,7 @@ extension RecordSync {
   /// Stops all session-scoped work and drops any UI-driven photo priorities.
   public func stop() {
     stopped = true
+    if let usage { Task { await usage.stop() } }
     runner?.cancel()
     timer?.cancel()
     sessionObserver?.cancel()
@@ -134,6 +150,7 @@ extension RecordSync {
       Task { await self?.expirePass(id) }
     }
     var wakeAt: Int64?
+    await usage?.pauseUpload()
     do {
       try Task.checkCancellation()
       if !recoveredLocal {
@@ -168,6 +185,9 @@ extension RecordSync {
       return
     }
     let outgoing = try? await storage.nextSyncRetry(after: nowMs)
+    if wakeAt == nil, (outgoing ?? .max) > nowMs, runner == nil, !pendingWake, foreground, online {
+      await usage?.scheduleIdleUpload()
+    }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
     let photo = photoWaits.values.map(\.until).filter { $0 > nowMs }.min()
     let next = min(wakeAt ?? .max, read ?? .max, outgoing ?? .max, photo ?? .max, nowMs + 60_000)

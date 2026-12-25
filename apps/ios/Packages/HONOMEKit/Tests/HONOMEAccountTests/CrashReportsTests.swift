@@ -51,6 +51,27 @@ struct CrashReportsTests {
     #expect(try sampleCrash().wire(crashedThreadOnly: false).reportId == report.reportId)
   }
 
+  /// Crash projection strips a synthetic private path and admits only frame metadata.
+  @Test func crashOutputExcludesRecordFields() throws {
+    let needles = [
+      "fixture-photo", "fixture-coordinate", "fixture-shop", "fixture-region", "fixture-item",
+    ]
+    let name = "https://example.invalid/" + needles.joined(separator: "/") + "/HONOME"
+    let bytes = try APICodec.encoder().encode(
+      sampleCrash(name: name).wire(crashedThreadOnly: false))
+    let wire = String(decoding: bytes, as: UTF8.self)
+    for value in needles + ["example.invalid", "https://"] { #expect(!wire.contains(value)) }
+    let object = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+    let threads = try #require(object["threads"] as? [[String: Any]])
+    for thread in threads {
+      #expect(Set(thread.keys) == ["attributed", "frames"])
+      let frames = try #require(thread["frames"] as? [[String: Any]])
+      for frame in frames {
+        #expect(Set(frame.keys) == ["binaryUUID", "binaryName", "offset", "architecture"])
+      }
+    }
+  }
+
   @Test func onlyCrashThreadMayFitAndBatchesHaveBothLimits() throws {
     let large = sampleCrash(frameCount: 5_000)
     #expect(try !CrashBatch.fits([large.wire(crashedThreadOnly: false)]))

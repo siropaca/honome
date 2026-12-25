@@ -543,6 +543,17 @@ public actor SessionManager {
 
   public var sessionTicket: SessionTicket? { session?.account.ticket }
 
+  /// Uses the current access key for best-effort usage without refreshing or changing account state.
+  func sendUsage(_ request: UsageEventsRequest, ticket: SessionTicket) async throws
+    -> UsageEventsResponse
+  {
+    try Task.checkCancellation()
+    guard syncSessionIsActive(ticket), let client = api as? HTTPClient, let session,
+      request.owner == ticket.accountId, session.accessTokenExpiresAt > clock.now()
+    else { throw AccountOperationError.stale }
+    return try await client.sendUsage(request, accessToken: session.accessToken)
+  }
+
   /// Applies a reply only to the session that sent it, including after a single access retry.
   public func authorized<Value: Sendable>(
     ticket: SessionTicket, request: @Sendable (String) async throws -> Value

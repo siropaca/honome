@@ -6,6 +6,7 @@ import HONOMEStore
 /// Runs record synchronization for exactly one authenticated account and generation.
 public actor RecordSync {
   let storage: RecordStorage
+  public nonisolated let usage: UsageRecorder?
   let ticket: SessionTicket
   let sessions: SessionManager
   let remote: any RecordWriteAPI
@@ -54,9 +55,11 @@ public actor RecordSync {
   public init(
     storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
     remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock(),
-    downloadCapacity: (@Sendable () async throws -> Int64?)? = nil
+    downloadCapacity: (@Sendable () async throws -> Int64?)? = nil,
+    usage: UsageRecorder? = nil
   ) {
     self.storage = storage
+    self.usage = usage
     self.ticket = ticket
     self.sessions = sessions
     self.remote = remote
