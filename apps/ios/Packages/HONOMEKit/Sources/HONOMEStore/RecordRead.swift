@@ -59,7 +59,7 @@ public enum RecordMealPlace: Equatable, Sendable {
     guard case .decided(let decision, _) = self else { return nil }
     switch decision.kind {
     case .home: return .home
-    case .none: return RecordPlace.none
+    case .none: return RecordPlace.noPlace
     case .region: return decision.region.map(RecordPlace.region)
     case .shop: return decision.shopId.flatMap(UUID.init(uuidString:)).map(RecordPlace.shop)
     }
@@ -114,13 +114,22 @@ extension RecordStorage {
   }
 
   /// Observes database changes. The caller reissues the request at the returned clock boundary.
-  public func observeRecords(_ request: RecordReadRequest) throws -> AsyncValueObservation<
+  public func observeRecords(
+    _ request: RecordReadRequest,
+    nowMs: @escaping @Sendable () -> Int64 = {
+      Int64((Date.now.timeIntervalSince1970 * 1000).rounded())
+    }
+  ) throws -> AsyncValueObservation<
     RecordSnapshot
   > {
     try access { store in
       ValueObservation.tracking { db in
         try store.authenticate(db)
-        return try store.snapshot(db, request: request)
+        return try store.snapshot(
+          db,
+          request: .init(
+            nowMs: nowMs(), offsetMinutes: request.offsetMinutes, online: request.online,
+            preview: request.preview, mealID: request.mealID))
       }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
   }
@@ -183,20 +192,23 @@ extension RecordStore {
         WHERE d.account_id = ?
         """, arguments: [owner, meal, owner, owner]
     )
-    let decisions: [RecordPlaceDecision] = rows.compactMap { row in
-      guard let origin = RecordPlaceDecision.Origin(rawValue: row["origin"]) else { return nil }
-      let id: String = row["decision_id"]
-      let mealID: String = row["meal_id"]
-      let depth: Int = row["depth"]
-      let previous: String? = row["previous_id"]
-      let seq: Int64? = row["seq"]
-      let order: Int64? = row["local_order"]
-      return RecordPlaceDecision(
-        id: id, mealId: mealID, origin: origin, depth: depth, previousId: previous,
-        seq: seq, localOrder: order)
-    }
+    let decisions = rows.compactMap(decisionOrder)
     guard let winner = winningPlace(mealID: meal, decisions: decisions) else { return nil }
     return try readDecision(db, id: winner, meal: meal)
+  }
+
+  /// Decodes the decision ordering fields used by the shared rule.
+  func decisionOrder(_ row: Row) -> RecordPlaceDecision? {
+    guard let origin = RecordPlaceDecision.Origin(rawValue: row["origin"]) else { return nil }
+    let id: String = row["decision_id"]
+    let mealID: String = row["meal_id"]
+    let depth: Int = row["depth"]
+    let previous: String? = row["previous_id"]
+    let seq: Int64? = row["seq"]
+    let order: Int64? = row["local_order"]
+    return RecordPlaceDecision(
+      id: id, mealId: mealID, origin: origin, depth: depth, previousId: previous,
+      seq: seq, localOrder: order)
   }
 
   /// Counts distinct unsent items and preserves the first outstanding time across retries.
@@ -239,18 +251,20 @@ extension RecordStore {
   }
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.
-  private func previewView(_ db: Database, request: RecordPreviewRequest) throws
+  func previewView(_ db: Database, request: RecordPreviewRequest) throws
     -> (view: RecordSaveView, locating: Bool, joinID: UUID?, joinCount: Int)?
   {
     let context: CaptureContext
     let intent: RecordPreviewIntent
     let revision: Int
+    let locationRevision: Int
     let position: CapturePosition?
     let fix: RecordDraftFix?
     if let cameraIntent = request.cameraIntent {
       intent = cameraIntent
       context = request.capture
       revision = 0
+      locationRevision = 0
       position = context.position
       fix = nil
     } else {
@@ -259,6 +273,7 @@ extension RecordStore {
       context = entry.draft.capture.context
       intent = try entry.draft.previewIntent()
       revision = entry.draft.revision
+      locationRevision = entry.draft.locationRevision
       position = try draftPosition(db, draft: entry.draft)
       fix = entry.draft.fix
     }
@@ -273,11 +288,12 @@ extension RecordStore {
       previous.map { RecordMealPlace.decided($0.decision, shop: $0.shop).selection } ?? nil
     let choice = previewChoice(
       intent: intent, previousPlace: previousPlace, canJoin: selection != nil)
-    let inherited = choice.action == .new && intent.mode != .new ? nil : previousPlace
-    let restoringLockedPlace =
-      choice.action == .add && intent.mode == .join
-      && isLockedPlace(previousPlace) && intent.selectedPlace != previousPlace
-    let explicit = restoringLockedPlace ? nil : intent.selectedPlace
+    let inherited =
+      switch choice.action {
+      case .add: previousPlace
+      case .new: intent.mode == .new && isLockedPlace(previousPlace) ? previousPlace : nil
+      }
+    let explicit = intent.selectedPlace
     let region = request.cameraIntent == nil ? fix?.region : request.finderRegion?.recordRegion
     let automatic: RecordPlace? = try region.map { .region(try recordWireCopy($0)) }
     let place = explicit ?? inherited ?? automatic
@@ -295,7 +311,7 @@ extension RecordStore {
       action: choice.action, basis: choice.basis, count: existing == nil ? 1 : items.count + 1,
       place: place,
       shownDecisionID: existing == nil ? nil : previous.flatMap { UUID(uuidString: $0.op) },
-      choice: origin, surface: intent.surface)
+      choice: origin, surface: intent.surface, locationRevision: locationRevision)
     let locating =
       request.cameraIntent == nil
       ? fix == nil && position?.source != .photo : request.finderLocating
@@ -323,13 +339,12 @@ extension RecordStore {
   ) -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis) {
     if intent.mode == .new { return (.new, .switchNew) }
     guard canJoin else { return (.new, .automatic) }
-    if intent.mode == .join { return (.add, .switchJoin) }
     if let chosen = intent.selectedPlace, isLockedPlace(previousPlace),
       chosen != previousPlace
     {
       return (.new, .otherPlace)
     }
-    return (.add, .automatic)
+    return (.add, intent.mode == .join ? .switchJoin : .automatic)
   }
 
   /// Existing shops and homes determine whether switching places also starts a meal.
@@ -368,8 +383,10 @@ extension RecordStore {
           mealID: $0, count: projection.joinCount, earlier: band != .current || $0 != meal?.id)
       }
     }
-    let visibleIDs = (meal?.items ?? []) + (sheet?.items ?? [])
-    let firstPending = visibleIDs.compactMap { pending[$0.id.recordKey] }.min()
+    let pendingScopes =
+      [meal, sheet].compactMap { $0 }.compactMap { view in
+        view.items.compactMap { pending[$0.id.recordKey] }.min()
+      } + Array(pending.values)
     return .init(
       band: band, meal: meal, sheet: sheet,
       today: dayOf(atMs: request.nowMs, offsetMinutes: request.offsetMinutes), preview: preview,
@@ -378,15 +395,15 @@ extension RecordStore {
         && (band != .current || preview?.mealID != meal?.id),
       previewLocating: projected?.locating ?? false,
       accountUnsentCount: pending.count,
-      refreshAtMs: refreshBoundary(request, latest: items.first, firstPending: firstPending))
+      refreshAtMs: refreshBoundary(request, latest: items.first, pendingScopes: pendingScopes))
   }
 
   /// Tells the screen when clock-only changes can alter the band, day or pending icon.
   private func refreshBoundary(
-    _ request: RecordReadRequest, latest: RecordItemView?, firstPending: Int64?
+    _ request: RecordReadRequest, latest: RecordItemView?, pendingScopes: [Int64]
   ) -> Int64? {
     var candidates = [latest.map { $0.atMs + 10_800_001 }]
-    if request.online { candidates.append(firstPending.map { $0 + 8000 }) }
+    if request.online { candidates += pendingScopes.map { $0 + 8000 } }
     if let offset = request.offsetMinutes, (-840...840).contains(offset) {
       let day: Int64 = 86_400_000
       let shifted = request.nowMs + Int64(offset - 300) * 60_000

@@ -74,7 +74,7 @@ struct RecordStorageTests {
     let input = RecordReadRequest(
       nowMs: capture.atMs + 1, offsetMinutes: capture.offsetMinutes, online: false,
       preview: .init(capture: capture, newMealID: meal))
-    let stream = try await storage.observeRecords(input)
+    let stream = try await storage.observeRecords(input, nowMs: { input.nowMs })
     var changes = stream.makeAsyncIterator()
     let initial = try #require(try await changes.next())
     #expect(initial.band == .empty)
@@ -158,6 +158,8 @@ struct RecordStorageTests {
       _ = try await storage.save(capture: next, shown: view, atMs: time)
       saves.append(Self.milliseconds(since: start))
     }
+    #expect(reads.sorted()[reads.count / 2] < 100)
+    #expect(saves.sorted()[saves.count / 2] < 750)
     print(
       "Record benchmark Mac, JPEG \(bytes.count) bytes, band ms \(reads.sorted()), save ms \(saves.sorted())"
     )
@@ -349,7 +351,7 @@ struct RecordStorageTests {
       RemoveRecordBody.self, from: #require(bodies["remove"]))
     let place = try APICodec.decoder().decode(PlaceRecordBody.self, from: #require(bodies["place"]))
     #expect(remove.photoId == capture.photoID.recordKey)
-    #expect(place.saveId == nil)
+    #expect(place.saveId != nil)
     #expect(place.decision.kind == .home)
     for (kind, bytes) in bodies { try Self.exportWire(bytes, fixture: "removal-" + kind) }
     await #expect(throws: RecordStoreError.notFound) { try await storage.originalURL(for: capture) }
@@ -524,7 +526,7 @@ struct RecordStorageTests {
         nowMs: next.atMs, offsetMinutes: 540, online: true,
         preview: .init(
           capture: next, newMealID: newMeal,
-          cameraIntent: .init(mode: .join, selectedPlace: newPlace))))
+          cameraIntent: .init(mode: .join))))
     #expect(kept.preview?.mealID == meal)
     #expect(kept.preview?.place == .home)
     #expect(kept.preview?.choice == .kept)
@@ -1531,7 +1533,7 @@ struct RecordStorageTests {
         let parent = try store.read { db, _ in try store.decisionWinner(db, meal: meal.recordKey) }
         _ = try store.changeMealPlace(
           mealID: meal,
-          shownDecisionID: parent.flatMap { UUID(uuidString: $0.op) }, place: .none,
+          shownDecisionID: parent.flatMap { UUID(uuidString: $0.op) }, place: .noPlace,
           atMs: capture.atMs + 1
         ) {
           if $0 == point {

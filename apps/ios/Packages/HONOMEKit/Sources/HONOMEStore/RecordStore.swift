@@ -40,17 +40,20 @@ public struct RecordDraft: Codable, Equatable, Sendable {
   /// A salvaged original may already have been added on its old installation.
   public let suppressAutomaticRoll: Bool
   let fix: RecordDraftFix?
+  private let locationVersion: Int?
+  public var locationRevision: Int { locationVersion ?? 0 }
 
   /// Creates a protected draft with optional caller-owned preview choices.
   init(
     capture: ProtectedCapture, revision: Int = 0, preview: Data? = nil,
-    suppressAutomaticRoll: Bool = false, fix: RecordDraftFix? = nil
+    suppressAutomaticRoll: Bool = false, fix: RecordDraftFix? = nil, locationRevision: Int = 0
   ) {
     self.capture = capture
     self.revision = revision
     self.preview = preview
     self.suppressAutomaticRoll = suppressAutomaticRoll
     self.fix = fix
+    self.locationVersion = locationRevision == 0 ? nil : locationRevision
   }
 }
 
@@ -268,7 +271,8 @@ struct RecordStore: Sendable {
       }
       let next = RecordDraft(
         capture: current.capture, revision: expectedRevision + 1, preview: preview,
-        suppressAutomaticRoll: current.suppressAutomaticRoll, fix: current.fix)
+        suppressAutomaticRoll: current.suppressAutomaticRoll, fix: current.fix,
+        locationRevision: current.locationRevision)
       try db.execute(
         sql: """
           UPDATE drafts SET revision = ?, metadata = ? WHERE account_id = ? AND item_id = ?

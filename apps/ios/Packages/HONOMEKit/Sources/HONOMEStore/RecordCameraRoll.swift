@@ -18,6 +18,9 @@ public enum RecordRollOutcome: Equatable, Sendable {
   case unavailable
 }
 
+/// Photos committed the resource but did not identify the newly created asset.
+public enum RecordPhotoLibraryError: Error, Equatable { case missingIdentifier }
+
 /// An immutable handoff to Photos. The data remains valid even if the record is removed.
 public struct RecordRollPhoto: Sendable {
   public let bytes: Data
@@ -129,19 +132,40 @@ public actor RecordCameraRoll {
           localID: nil, uncertain: false, atMs: nowMs(), submitted: false)
       case .allowed: break
       }
-      guard let request = try await storage.submitRoll(photo: photo, install: install) else {
-        return .unavailable
+      let request: SubmittedRoll
+      do {
+        guard let submitted = try await storage.submitRoll(photo: photo, install: install) else {
+          return .unavailable
+        }
+        request = submitted
+      } catch RecordStoreError.invalidOriginal {
+        return try await storage.completeRoll(
+          photo: photo, install: install, state: .failed,
+          localID: nil, uncertain: false, atMs: nowMs(), submitted: false)
+      } catch let file as CocoaError
+        where [.fileReadNoSuchFile, .fileReadCorruptFile, .fileNoSuchFile].contains(file.code)
+      {
+        return try await storage.completeRoll(
+          photo: photo, install: install, state: .failed,
+          localID: nil, uncertain: false, atMs: nowMs(), submitted: false)
       }
       let result: String?
+      let uncertain: Bool
       do {
-        result = try await library.add(request.photo, placeholder: request.placeholder)
+        let id = try await library.add(request.photo, placeholder: request.placeholder)
+        result = id.isEmpty ? nil : id
+        uncertain = id.isEmpty
+      } catch RecordPhotoLibraryError.missingIdentifier {
+        result = nil
+        uncertain = true
       } catch {
         result = nil
+        uncertain = false
       }
       return try await storage.completeRoll(
         photo: photo, install: install,
         state: result == nil ? .failed : .written, localID: result,
-        uncertain: false, atMs: nowMs(), submitted: true)
+        uncertain: uncertain, atMs: nowMs(), submitted: true)
     }
     files[photoID] = task
     defer { files.removeValue(forKey: photoID) }
@@ -233,7 +257,7 @@ extension RecordStore {
       }
       if state == "pending" { return existing["submitted"] as Bool ? .unavailable : .pending }
       let uncertain: Bool = existing["uncertain"]
-      if intent == .download, !restarting, draft != nil {
+      if intent == .download, !restarting, draft != nil, !uncertain {
         try db.execute(
           sql: """
             UPDATE roll_jobs SET intent = 'download', state = 'pending', submitted = 0, uncertain = 0,

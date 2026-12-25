@@ -37,7 +37,9 @@
           placeholder(id)
         }
       }
-      guard let value = identifier.withLock({ $0 }) else { throw CocoaError(.fileWriteUnknown) }
+      guard let value = identifier.withLock({ $0 }) else {
+        throw RecordPhotoLibraryError.missingIdentifier
+      }
       return value
     }
 

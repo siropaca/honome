@@ -17,6 +17,27 @@ public actor RecordStorage {
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
   private var state: DatabaseState = .ready
 
+  private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
+
+  /// Subscribes before the session starts draining tracker events.
+  func locationLifecycle() -> AsyncStream<RecordLocationLifecycle> {
+    let token = UUID()
+    let (stream, continuation) = AsyncStream.makeStream(of: RecordLocationLifecycle.self)
+    locationObservers[token] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.removeLocationObserver(token) }
+    }
+    return stream
+  }
+
+  /// Releases a stopped session's stream.
+  private func removeLocationObserver(_ token: UUID) { locationObservers[token] = nil }
+
+  /// Publishes state only after the corresponding storage write succeeds.
+  func notifyLocation(_ event: RecordLocationLifecycle) {
+    for continuation in locationObservers.values { continuation.yield(event) }
+  }
+
   /// Binds storage to the same database and session as the account layer.
   init(database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild) {
     self.database = database
@@ -53,7 +74,9 @@ public actor RecordStorage {
   public func protect(_ bytes: Data, capture: CaptureContext, preview: Data? = nil) throws
     -> RecordDraft
   {
-    try access { try $0.protect(bytes, capture: capture, preview: preview) }
+    let draft = try access { try $0.protect(bytes, capture: capture, preview: preview) }
+    notifyLocation(.protected(capture.itemID))
+    return draft
   }
 
   /// Updates one editing draft if its revision still matches.
@@ -83,6 +106,7 @@ public actor RecordStorage {
   /// Records discard intent before removing either live or isolated files.
   public func discard(capture: CaptureContext, expectedRevision: Int) throws {
     try access { try $0.discard(capture: capture, expectedRevision: expectedRevision) }
+    notifyLocation(.cancelled(capture.itemID))
   }
 
   /// Verifies the captured original on demand before the caller displays or transfers it.

@@ -12,6 +12,34 @@ extension RecordStorage {
   }
 }
 
+/// A receiving transaction scoped to the authenticated record account.
+public struct RecordReceiveTransaction {
+  let store: RecordStore
+  public let database: Database
+  public var owner: String { store.owner }
+
+  /// Applies adoption alongside the caller's receipts and cursor updates.
+  public func adoptCompetingSave(_ accepted: SaveRecordBody, atMs: Int64) throws {
+    try store.adoptCompetingSave(database, accepted: accepted, atMs: atMs)
+  }
+
+  /// Drops unused place and shop data after the caller removes completed outbound work.
+  public func pruneUnusedPlaces() throws {
+    try store.pruneUnusedPlaces(database)
+  }
+}
+
+extension RecordStorage {
+  /// Batches receiving work and its cursor changes under one authenticated write transaction.
+  public func writeReceiving<T: Sendable>(
+    _ body: @Sendable (RecordReceiveTransaction) throws -> T
+  ) throws -> T {
+    try access { store in
+      try store.write { db, _ in try body(.init(store: store, database: db)) }
+    }
+  }
+}
+
 extension RecordStore {
   /// Adopts the first save while isolating a competing choice made for a different meal.
   func adoptCompetingSave(_ db: Database, accepted: SaveRecordBody, atMs: Int64) throws {
@@ -64,9 +92,7 @@ extension RecordStore {
           db, body: standalone, op: id, kind: old.kind, save: nil, meal: meal, atMs: atMs,
           items: liveItemKeys(db, meal: meal) + (previous.membership.mealId == meal ? [] : [item]))
       } else {
-        try db.execute(
-          sql: "DELETE FROM place_decisions WHERE account_id = ? AND decision_id = ?",
-          arguments: [owner, id])
+        try dropSupersededDecision(db, id: id, moving: item)
       }
     }
     try db.execute(
@@ -96,6 +122,19 @@ extension RecordStore {
     try db.execute(
       sql: "UPDATE local_photos SET needs_upload = 0 WHERE account_id = ? AND photo_id = ?",
       arguments: [owner, accepted.photo.photoId])
+  }
+
+  /// Drops only a superseded decision with no surviving item or ancestry reference.
+  private func dropSupersededDecision(_ db: Database, id: String, moving item: String) throws {
+    try db.execute(
+      sql: """
+        DELETE FROM place_decisions AS d WHERE account_id = ? AND decision_id = ?
+        AND NOT EXISTS (SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+          WHERE m.account_id = d.account_id AND m.item_id <> ?
+            AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id))
+        AND NOT EXISTS (SELECT 1 FROM place_decisions child WHERE child.account_id = d.account_id
+          AND child.previous_id = d.decision_id)
+        """, arguments: [owner, id, item])
   }
 
   /// Preserves the viewed decision without claiming that this arrival selected it again.
@@ -166,9 +205,7 @@ extension RecordStore {
         let old = try APICodec.decoder().decode(LocateRecordBody.self, from: data)
         if let id = old.pairedPlaceId {
           try archiveCompetingOperation(db, op: id, item: item, adopted: accepted.saveId)
-          try db.execute(
-            sql: "DELETE FROM place_decisions WHERE account_id = ? AND decision_id = ?",
-            arguments: [owner, id])
+          try dropSupersededDecision(db, id: id, moving: item)
         }
         if !resolved {
           let value = old.location
@@ -201,6 +238,19 @@ extension RecordStore {
           meal: accepted.membership.mealId, atMs: atMs, items: [item])
       }
     }
+    if !resolved, previous.location.state == .fixed, let p = previous.location.position {
+      let fix = try RecordDraftFix(
+        state: .fixed,
+        position: .init(
+          point: .init(lat: p.lat, lon: p.lon, accuracyM: p.accuracyM),
+          measuredAtMs: p.measuredAt.map(recordMilliseconds),
+          source: p.source == .device ? .device : .photo,
+          reduced: p.reduced), region: previous.location.region,
+        atMs: previous.location.resolvedAt.map(recordMilliseconds) ?? atMs)
+      try insertLateFix(
+        db, item: item, save: accepted.saveId, meal: accepted.membership.mealId, fix: fix)
+      resolved = true
+    }
     if resolved {
       try db.execute(
         sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
@@ -210,12 +260,12 @@ extension RecordStore {
 }
 
 /// Detaches a place from a superseded item while preserving decision identity and ancestry.
-func standalonePlace(_ body: PlaceRecordBody) -> PlaceRecordBody {
+func standalonePlace(_ body: PlaceRecordBody, op newID: String? = nil) -> PlaceRecordBody {
   let d = body.decision
   return .init(
-    owner: body.owner, op: body.op, changedAt: body.changedAt, saveId: nil,
+    owner: body.owner, op: newID ?? body.op, changedAt: body.changedAt, saveId: nil,
     decision: .init(
-      decisionId: d.decisionId, mealId: d.mealId, saveId: nil, kind: d.kind,
+      decisionId: newID ?? d.decisionId, mealId: d.mealId, saveId: nil, kind: d.kind,
       shopId: d.shopId, region: d.region, origin: d.origin, surface: d.surface,
       selectedAt: d.selectedAt, previousId: d.previousId, depth: d.depth), shop: body.shop)
 }

@@ -17,7 +17,9 @@ enum RecordMutationBoundary: Codable, CaseIterable, Sendable {
 extension RecordStorage {
   /// Removes the selected item and returns the next band state from the committed transaction.
   public func removeItem(_ itemID: UUID, request: RecordReadRequest) throws -> RecordRemoval {
-    try access { try $0.removeItem(itemID, request: request) }
+    let removal = try access { try $0.removeItem(itemID, request: request) }
+    notifyLocation(.cancelled(itemID))
+    return removal
   }
 }
 
@@ -51,6 +53,13 @@ extension RecordStore {
           sql: """
             SELECT photo_id FROM item_photos WHERE account_id = ? AND item_id = ? ORDER BY ordinal
             """, arguments: [owner, item])
+        let inFlight =
+          try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT EXISTS(SELECT 1 FROM transfers t JOIN item_photos p USING (account_id, photo_id)
+                WHERE t.account_id = ? AND p.item_id = ? AND t.direction = 'upload')
+              """, arguments: [owner, item]) == true
         try db.execute(
           sql: "DELETE FROM item_photos WHERE account_id = ? AND item_id = ?",
           arguments: [owner, item])
@@ -76,7 +85,7 @@ extension RecordStore {
           sql: """
             INSERT INTO removed_items (account_id, item_id, op, removed_at, photo_id) VALUES (?, ?, ?, ?, ?)
             """, arguments: [owner, item, op, request.nowMs, body.photoId])
-        try dropItemWork(db, item: item)
+        try dropItemWork(db, item: item, inFlight: inFlight, atMs: request.nowMs)
         try purgeRemovedInbox(db, item: item, photos: photos)
         for table in [
           "pending_fixes", "drafts", "memberships", "item_locations", "superseded", "items",
@@ -88,6 +97,7 @@ extension RecordStore {
         try enqueue(
           db, body: body, op: op, kind: body.kind, save: nil, meal: nil, atMs: request.nowMs,
           items: [item])
+        try pruneUnusedPlaces(db)
         try probe(.beforeCommit)
       }
       let snapshot = try snapshot(db, request: request)
@@ -144,11 +154,11 @@ extension RecordStore {
   }
 
   /// Leaves the meal's decisions intact and separates their pending work from the removed item.
-  private func dropItemWork(_ db: Database, item: String) throws {
+  private func dropItemWork(_ db: Database, item: String, inFlight: Bool, atMs: Int64) throws {
     let pending = try Row.fetchAll(
       db,
       sql: """
-        SELECT b.op, b.kind, b.body FROM outbox b JOIN outbox_items x USING (account_id, op)
+        SELECT b.op, b.kind, b.body, b.attempts, b.accepted_seq FROM outbox b JOIN outbox_items x USING (account_id, op)
         WHERE b.account_id = ? AND x.item_id = ? AND b.kind IN ('save', 'locate', 'roll')
         """, arguments: [owner, item])
     for row in pending {
@@ -163,7 +173,9 @@ extension RecordStore {
           (try? APICodec.decoder().decode(LocateRecordBody.self, from: bytes))?.pairedPlaceId
       default: placeID = nil
       }
-      if let placeID { try detachQueuedPlace(db, id: placeID) }
+      if let placeID, !inFlight, row["attempts"] as Int == 0, row["accepted_seq"] as Int64? == nil {
+        try detachQueuedPlace(db, id: placeID, atMs: atMs)
+      }
       try db.execute(
         sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, row["op"]])
     }
@@ -173,22 +185,84 @@ extension RecordStore {
         """, arguments: [owner, item])
   }
 
-  /// Rehomes a local decision as a standalone command when the item command is withdrawn.
-  private func detachQueuedPlace(_ db: Database, id: String) throws {
+  /// Gives an unsent standalone decision a new identity without modifying any attempted body.
+  private func detachQueuedPlace(_ db: Database, id: String, atMs: Int64) throws {
     guard
       let bytes = try Data.fetchOne(
         db,
         sql: """
-          SELECT body FROM outbox WHERE account_id = ? AND op = ? AND accepted_seq IS NULL AND kind = 'place'
+          SELECT body FROM outbox WHERE account_id = ? AND op = ? AND kind = 'place'
+          AND attempts = 0 AND accepted_seq IS NULL
           """, arguments: [owner, id]),
       let value = try? APICodec.decoder().decode(PlaceRecordBody.self, from: bytes)
     else { return }
+    let newID = try UUID.recordID(atMs: atMs).recordKey
+    let replacement = standalonePlace(value, op: newID)
     try db.execute(
-      sql: "UPDATE place_decisions SET save_id = NULL WHERE account_id = ? AND decision_id = ?",
-      arguments: [owner, id])
+      sql: """
+        INSERT INTO place_decisions
+        SELECT account_id, ?, meal_id, NULL, kind, shop_id, dataset_year, area_code, level,
+          original_name, label, dictionary_version, origin, surface, selected_at, previous_id,
+          depth, NULL, local_order
+        FROM place_decisions WHERE account_id = ? AND decision_id = ?
+        """, arguments: [newID, owner, id])
+    try enqueue(
+      db, body: replacement, op: newID, kind: replacement.kind,
+      save: nil, meal: replacement.decision.mealId, atMs: atMs,
+      items: liveItemKeys(db, meal: replacement.decision.mealId))
     try db.execute(
-      sql: "UPDATE outbox SET save_id = NULL, body = ? WHERE account_id = ? AND op = ?",
-      arguments: [try APICodec.encoder().encode(standalonePlace(value)), owner, id])
+      sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, id])
+    // Keep the original choice when another body's published ancestry or shown decision names it.
+    try db.execute(
+      sql: """
+        DELETE FROM place_decisions AS d WHERE account_id = ? AND decision_id = ?
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = d.account_id
+          AND m.shown_decision_id = d.decision_id)
+        AND NOT EXISTS (SELECT 1 FROM place_decisions child WHERE child.account_id = d.account_id
+          AND child.previous_id = d.decision_id)
+        """, arguments: [owner, id])
+  }
+
+  /// Removes empty meal history only after all pending consumers have released it.
+  func pruneUnusedPlaces(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        WITH RECURSIVE needed(decision_id) AS (
+          SELECT d.decision_id FROM place_decisions d WHERE d.account_id = ? AND (
+            EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = d.account_id
+              AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id))
+            OR EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = d.account_id
+              AND (b.meal_id = d.meal_id OR b.op = d.decision_id))
+          )
+          UNION
+          SELECT d.previous_id FROM place_decisions d JOIN needed n USING (decision_id)
+          WHERE d.account_id = ? AND d.previous_id IS NOT NULL
+        )
+        DELETE FROM place_decisions WHERE account_id = ?
+          AND decision_id NOT IN (SELECT decision_id FROM needed)
+        """, arguments: [owner, owner, owner])
+    try db.execute(
+      sql: """
+        UPDATE inbox AS b SET raw = NULL, reason = NULL WHERE account_id = ? AND kind = 'place' AND applied = 1
+        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = b.account_id AND d.decision_id = b.op)
+        AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = b.account_id AND o.op = b.op)
+        """, arguments: [owner])
+    try db.execute(
+      sql: """
+        DELETE FROM shops AS s WHERE account_id = ?
+        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = s.account_id AND d.shop_id = s.shop_id)
+        AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id AND b.kind IN ('save', 'place')
+          AND CASE WHEN json_valid(CAST(b.body AS TEXT)) THEN coalesce(
+            json_extract(CAST(b.body AS TEXT), '$.shop.shopId'),
+            json_extract(CAST(b.body AS TEXT), '$.shownShop.shopId')) = s.shop_id ELSE 0 END)
+        """, arguments: [owner])
+    try db.execute(
+      sql: """
+        DELETE FROM meals AS q WHERE account_id = ?
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id)
+        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = q.account_id AND d.meal_id = q.meal_id)
+        AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = q.account_id AND b.meal_id = q.meal_id)
+        """, arguments: [owner])
   }
 
   /// Drops received record bytes without removing their cursor position or unrelated place history.

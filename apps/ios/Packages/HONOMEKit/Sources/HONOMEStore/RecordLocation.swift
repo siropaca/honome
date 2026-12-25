@@ -18,19 +18,37 @@ public struct RecordLocationJob: Equatable, Sendable {
   public let window: FixWindow
 }
 
+/// Describes whether a location event reached its item.
+public enum RecordLocationWrite: Equatable, Sendable {
+  case applied
+  case awaitingProtection
+  case ignored(Reason)
+
+  public enum Reason: Equatable, Sendable {
+    case noLongerPending, invalidMeasurement, nonterminalState
+  }
+}
+
+enum RecordLocationLifecycle: Sendable {
+  case protected(UUID)
+  case cancelled(UUID)
+}
+
 extension RecordStorage {
   /// Persists the tracker checkpoint for an extant draft or a saved pending item.
-  public func checkpointLocation(itemID: UUID, window: FixWindow) throws {
+  @discardableResult
+  public func checkpointLocation(itemID: UUID, window: FixWindow) throws -> RecordLocationWrite {
     try access { store in
       try store.write { db, _ in
-        guard let target = try store.fixTarget(db, item: itemID.recordKey),
-          recordMilliseconds(window.capturedAt) == target.atMs
-        else { return }
+        guard let target = try store.fixTarget(db, item: itemID.recordKey) else {
+          return try store.unavailableFix(db, item: itemID.recordKey)
+        }
         let previous = try store.fixWindow(db, item: itemID.recordKey)
         try store.persistFixWindow(db, item: itemID.recordKey, window: window)
         if let draft = target.draft, previous?.best != window.best {
           try store.writeDraftFix(db, draft: draft, fix: nil)
         }
+        return .applied
       }
     }
   }
@@ -58,7 +76,10 @@ extension RecordStorage {
   }
 
   /// Applies one terminal result before or after save, ignoring results for removed records.
-  public func finishLocation(itemID: UUID, status: LocationStatus, atMs: Int64) throws {
+  @discardableResult
+  public func finishLocation(itemID: UUID, status: LocationStatus, atMs: Int64) throws
+    -> RecordLocationWrite
+  {
     try access { try $0.finishLocation(item: itemID.recordKey, status: status, atMs: atMs) }
   }
 }
@@ -68,12 +89,14 @@ extension RecordStorage {
 public final class RecordLocationSession {
   private enum Event: Sendable {
     case checkpoint(UUID, FixWindow?)
-    case state(UUID, LocationStatus)
+    case state(UUID, LocationStatus, Int64)
+    case lifecycle(RecordLocationLifecycle)
   }
 
   public let tracker: LocationTracker
   private let storage: RecordStorage
   private let events: Task<Void, Never>
+  private let continuation: AsyncStream<Event>.Continuation
 
   /// Bridges the existing tracker and injectable region resolver to the account's storage.
   public init(
@@ -85,39 +108,85 @@ public final class RecordLocationSession {
   ) {
     self.storage = storage
     let (stream, continuation) = AsyncStream.makeStream(of: Event.self)
-    self.tracker = LocationTracker(
+    self.continuation = continuation
+    let tracker = LocationTracker(
       driver: driver, resolver: resolver, time: time,
       onState: { id, state in
-        continuation.yield(.state(id, state))
+        continuation.yield(.state(id, state, recordMilliseconds(time().wall)))
         onState(id, state)
       },
       onCheckpoint: { id, window in continuation.yield(.checkpoint(id, window)) },
       onFinderLocation: onFinderLocation)
+    self.tracker = tracker
     self.events = Task {
+      let lifecycle = await storage.locationLifecycle()
+      let forward = Task {
+        for await event in lifecycle { continuation.yield(.lifecycle(event)) }
+      }
+      defer { forward.cancel() }
       var denied: Set<UUID> = []
+      var windows: [UUID: FixWindow] = [:]
+      var results: [UUID: (LocationStatus, Int64)] = [:]
+      var cancelled: Set<UUID> = []
       for await event in stream {
         do {
           switch event {
+          case .lifecycle(.cancelled(let id)):
+            cancelled.insert(id)
+            tracker.cancel(id: id)
+            windows[id] = nil
+            results[id] = nil
+            denied.remove(id)
+          case .lifecycle(.protected(let id)):
+            if let window = windows.removeValue(forKey: id) {
+              try await storage.checkpointLocation(itemID: id, window: window)
+            }
+            if let (status, atMs) = results.removeValue(forKey: id) {
+              try await storage.finishLocation(itemID: id, status: status, atMs: atMs)
+            }
           case .checkpoint(let id, .some(let window)):
-            try await storage.checkpointLocation(itemID: id, window: window)
+            guard !cancelled.contains(id) else { continue }
+            let disposition = try await storage.checkpointLocation(itemID: id, window: window)
+            windows[id] = disposition == .awaitingProtection ? window : nil
+            if disposition == .ignored(.noLongerPending) { tracker.cancel(id: id) }
           case .checkpoint(let id, nil):
             if denied.remove(id) != nil {
-              try await storage.finishLocation(
-                itemID: id, status: .denied, atMs: recordMilliseconds(time().wall))
+              let atMs = recordMilliseconds(time().wall)
+              if try await storage.finishLocation(itemID: id, status: .denied, atMs: atMs)
+                == .awaitingProtection
+              {
+                results[id] = (.denied, atMs)
+              }
             }
-          case .state(let id, .pending): denied.remove(id)
-          case .state(let id, .denied): denied.insert(id)
-          case .state(let id, let status):
+          case .state(let id, .pending, _): denied.remove(id)
+          case .state(let id, .denied, _):
+            if !cancelled.contains(id) { denied.insert(id) }
+          case .state(let id, let status, let atMs):
+            guard !cancelled.contains(id) else { continue }
             denied.remove(id)
-            try await storage.finishLocation(
-              itemID: id, status: status, atMs: recordMilliseconds(time().wall))
+            if let window = windows[id] {
+              let disposition = try await storage.checkpointLocation(itemID: id, window: window)
+              if disposition != .awaitingProtection { windows[id] = nil }
+            }
+            let disposition = try await storage.finishLocation(
+              itemID: id, status: status, atMs: atMs)
+            if disposition == .awaitingProtection { results[id] = (status, atMs) }
+            if disposition == .ignored(.noLongerPending) { tracker.cancel(id: id) }
           }
         } catch { onError(error) }
       }
     }
   }
 
-  deinit { events.cancel() }
+  deinit {
+    continuation.finish()
+    events.cancel()
+  }
+
+  /// Ends a shutter that will not become a protected record.
+  public func cancel(itemID: UUID) {
+    continuation.yield(.lifecycle(.cancelled(itemID)))
+  }
 
   /// Continues the original windows on account recovery. The screen controls foreground and permission.
   public func resume(atMs: Int64) async throws {
@@ -183,6 +252,19 @@ extension RecordStore {
           """, arguments: [owner, item])
     else { return nil }
     return .init(atMs: row["at"], draft: nil, save: row["save_id"], meal: row["meal_id"])
+  }
+
+  /// Distinguishes an unpublished shutter from an item that ended or was removed.
+  func unavailableFix(_ db: Database, item: String) throws -> RecordLocationWrite {
+    let exists =
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS(SELECT 1 FROM drafts WHERE account_id = ? AND item_id = ?
+            UNION ALL SELECT 1 FROM items WHERE account_id = ? AND item_id = ?
+            UNION ALL SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
+          """, arguments: [owner, item, owner, item, owner, item]) == true
+    return exists ? .ignored(.noLongerPending) : .awaitingProtection
   }
 
   /// Creates a recoverable wait at the time the original becomes protected.
@@ -263,11 +345,16 @@ extension RecordStore {
   }
 
   /// Finalizes a measurement and any automatic region in the same database write.
-  func finishLocation(item: String, status: LocationStatus, atMs: Int64) throws {
+  func finishLocation(item: String, status: LocationStatus, atMs: Int64) throws
+    -> RecordLocationWrite
+  {
     try write { db, _ in
-      guard let target = try fixTarget(db, item: item),
-        let fix = try terminalFix(db, item: item, target: target, status: status, atMs: atMs)
-      else { return }
+      guard let target = try fixTarget(db, item: item) else {
+        return try unavailableFix(db, item: item)
+      }
+      guard let fix = try terminalFix(db, item: item, status: status, atMs: atMs) else {
+        return .ignored(status == .pending ? .nonterminalState : .invalidMeasurement)
+      }
       if let draft = target.draft {
         try writeDraftFix(db, draft: draft, fix: fix)
       } else if let save = target.save, let meal = target.meal {
@@ -276,15 +363,17 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
         arguments: [owner, item])
+      return .applied
     }
   }
 
-  /// Advances the shown revision when a location change can change the displayed selection.
+  /// Advances only the location revision when a measurement changes.
   func writeDraftFix(_ db: Database, draft: RecordDraft, fix: RecordDraftFix?) throws {
-    guard draft.revision < Int.max else { throw RecordStoreError.staleRevision }
+    guard draft.locationRevision < Int.max else { throw RecordStoreError.staleRevision }
     let revised = RecordDraft(
-      capture: draft.capture, revision: draft.revision + 1,
-      preview: draft.preview, suppressAutomaticRoll: draft.suppressAutomaticRoll, fix: fix)
+      capture: draft.capture, revision: draft.revision,
+      preview: draft.preview, suppressAutomaticRoll: draft.suppressAutomaticRoll, fix: fix,
+      locationRevision: draft.locationRevision + 1)
     try db.execute(
       sql: "UPDATE drafts SET revision = ?, metadata = ? WHERE account_id = ? AND item_id = ?",
       arguments: [
@@ -294,7 +383,7 @@ extension RecordStore {
 
   /// Accepts a resolved candidate only if the tracker acquired it within the persisted window.
   private func terminalFix(
-    _ db: Database, item: String, target: FixTarget, status: LocationStatus, atMs: Int64
+    _ db: Database, item: String, status: LocationStatus, atMs: Int64
   ) throws -> RecordDraftFix? {
     switch status {
     case .pending: return nil
@@ -302,9 +391,9 @@ extension RecordStore {
     case .unavailable: return .init(state: .unavailable, position: nil, region: nil, atMs: atMs)
     case .located(let location, let region):
       let window = try fixWindow(db, item: item)
-      guard window?.isResolving == true, window?.best == location,
+      guard let window, window.isResolving, window.best == location,
         location.measuredAt <= recordDate(atMs),
-        location.measuredAt <= recordDate(target.atMs).addingTimeInterval(120)
+        location.measuredAt <= window.deadline
       else { return nil }
       return .init(
         state: .fixed, position: location.recordPosition, region: region?.recordRegion, atMs: atMs)

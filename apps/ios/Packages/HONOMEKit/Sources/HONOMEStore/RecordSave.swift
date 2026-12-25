@@ -9,7 +9,12 @@ public enum RecordPlace: Codable, Equatable, Sendable {
   case newShop(id: UUID, name: String)
   case home
   case region(PlaceRecordBodyDecisionRegion)
-  case none
+  case noPlace
+
+  private enum CodingKeys: String, CodingKey {
+    case shop, newShop, home, region
+    case noPlace = "none"
+  }
 }
 
 /// The complete selection drawn by a preview. A tap must use this exact value.
@@ -25,13 +30,14 @@ public struct RecordSaveView: Equatable, Sendable {
   public let shownDecisionID: UUID?
   public let choice: SaveRecordBodyMembershipChoice
   public let surface: PlaceRecordBodyDecisionSurface
+  public let locationRevision: Int?
 
   /// Captures the meal and place the user saw at the point of saving.
   public init(
     itemID: UUID, revision: Int, mealID: UUID, action: SaveRecordBodyMembershipAction,
     basis: SaveRecordBodyMembershipBasis, count: Int, place: RecordPlace?,
     shownDecisionID: UUID?, choice: SaveRecordBodyMembershipChoice,
-    surface: PlaceRecordBodyDecisionSurface = .preview
+    surface: PlaceRecordBodyDecisionSurface = .preview, locationRevision: Int? = nil
   ) {
     self.itemID = itemID
     self.revision = revision
@@ -44,6 +50,7 @@ public struct RecordSaveView: Equatable, Sendable {
     self.shownDecisionID = shownDecisionID
     self.choice = choice
     self.surface = surface
+    self.locationRevision = locationRevision
   }
 }
 
@@ -167,6 +174,21 @@ extension RecordStore {
       let existingItems = try liveItemKeys(db, meal: meal)
       guard shown.action == .new ? existingItems.isEmpty : !existingItems.isEmpty else {
         throw RecordStoreError.staleRevision
+      }
+      guard existingItems.count + 1 == shown.count else { throw RecordStoreError.staleRevision }
+      if shown.action == .add {
+        let winner = try decisionWinner(db, meal: meal)
+        guard winner?.op == shown.shownDecisionID?.recordKey else {
+          throw RecordStoreError.staleRevision
+        }
+      }
+      if let shownLocation = shown.locationRevision, shownLocation != draft.locationRevision {
+        guard
+          let latest = try previewView(
+            db, request: .init(capture: context, newMealID: shown.mealID))?.view,
+          latest.action == shown.action, latest.mealID == shown.mealID,
+          latest.place == shown.place, latest.count == shown.count
+        else { throw RecordStoreError.staleRevision }
       }
       try db.execute(
         sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
@@ -322,6 +344,15 @@ extension RecordStore {
       let state = RollRecordBodyState(rawValue: job["state"]),
       let finished: Int64 = job["finished_at"]
     {
+      if state != .written, !(job["uncertain"] as Bool) {
+        try db.execute(
+          sql: """
+            UPDATE roll_jobs SET intent = 'save', state = 'pending', submitted = 0,
+              local_id = NULL, finished_at = NULL
+            WHERE account_id = ? AND photo_id = ? AND install_id = ?
+            """, arguments: [owner, photo, install])
+        return
+      }
       try enqueueRollResult(
         db, photo: photo, install: install, save: save, meal: meal,
         state: state, localID: state == .written ? job["local_id"] : nil,
