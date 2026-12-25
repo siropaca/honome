@@ -1,0 +1,50 @@
+{
+  "function": "showsUnsent",
+  "cases": [
+    {
+      "name": "offline immediately",
+      "input": {
+        "firstPendingAtMs": 1000,
+        "nowMs": 1000,
+        "online": false
+      },
+      "expected": true
+    },
+    {
+      "name": "no pending item offline",
+      "input": {
+        "firstPendingAtMs": null,
+        "nowMs": 20000,
+        "online": false
+      },
+      "expected": false
+    },
+    {
+      "name": "online one millisecond early",
+      "input": {
+        "firstPendingAtMs": 1000,
+        "nowMs": 8999,
+        "online": true
+      },
+      "expected": false
+    },
+    {
+      "name": "online after exactly eight seconds",
+      "input": {
+        "firstPendingAtMs": 1000,
+        "nowMs": 9000,
+        "online": true
+      },
+      "expected": true
+    },
+    {
+      "name": "clock moved backwards",
+      "input": {
+        "firstPendingAtMs": 1000,
+        "nowMs": 999,
+        "online": true
+      },
+      "expected": false
+    }
+  ]
+}

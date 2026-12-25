@@ -199,7 +199,8 @@ struct RecordStorageTests {
   }
 
   /// Recovers the original and the full pending save without changing IDs or outbound bytes.
-  @Test func readableQueueRecovery() throws {
+  @Test(arguments: ["healthy", "badPhoto", "missingMeal"])
+  func readableQueueRecovery(oldDatabase: String) throws {
     let folder = try Self.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let (files, db) = try Self.create(folder)
@@ -240,12 +241,32 @@ struct RecordStorageTests {
         sql: "INSERT INTO outbox_items VALUES (?, ?, ?)",
         arguments: [owner, save, capture.name.item])
     }
+    if oldDatabase == "badPhoto" {
+      try db.queue.write {
+        try $0.execute(
+          sql: "UPDATE photos SET sha256 = ?", arguments: [String(repeating: "b", count: 64)])
+      }
+    } else if oldDatabase == "missingMeal" {
+      try db.queue.writeWithoutTransaction { sql in
+        try sql.execute(sql: "PRAGMA foreign_keys=OFF")
+        try sql.execute(sql: "DELETE FROM meals")
+      }
+    }
     try db.queue.close()
     try files.quarantine(at: .now)
     let (_, replacement) = try Self.create(folder)
     let next = try replacement.records(ticket: Self.ticket)
     let batch = try #require(next.recoveryBatches().first)
     try Self.completeReceive(next)
+    if oldDatabase != "healthy" {
+      let result = try next.reconcile(batch)
+      #expect(result.damagedPhotoIDs.isEmpty)
+      #expect(result.drafts.map(\.capture.context.itemID) == [capture.itemID])
+      #expect(try Data(contentsOf: next.originalURL(for: capture)) == bytes)
+      #expect(
+        try next.read { sql, _ in try Int.fetchOne(sql, sql: "SELECT count(*) FROM items") } == 0)
+      return
+    }
     #expect(try next.reconcile(batch).drafts.isEmpty)
     try Self.completeReceive(next)
     #expect(try next.reconcile(batch).drafts.isEmpty)
@@ -417,7 +438,8 @@ struct RecordStorageTests {
       return
     }
     let (_, replacement) = try Self.create(folder)
-    let next = try replacement.records(ticket: Self.ticket)
+    let next = try replacement.records(
+      ticket: Self.ticket, build: RecordBuild(version: "2.3", number: 999))
     let batch = try #require(next.recoveryBatches().first)
     try Self.completeReceive(next)
     let draft = try #require(next.reconcile(batch).drafts.first)
@@ -426,8 +448,473 @@ struct RecordStorageTests {
     #expect(draft.capture.context.clockSource == .file)
     #expect(draft.capture.context.offsetMinutes == nil)
     #expect(draft.suppressAutomaticRoll)
+    #expect(draft.capture.context.recoveredWithoutSidecar == true)
+    #expect(draft.capture.context.appVersion == "2.3")
+    #expect(draft.capture.context.build == 999)
+    #expect(
+      draft.capture.context.installID?.uuidString.lowercased()
+        == (try replacement.queue.read {
+          try String.fetchOne($0, sql: "SELECT install_id FROM install")
+        }))
     #expect(try Data(contentsOf: next.originalURL(for: capture)) == bytes)
   }
+
+  /// A damaged original releases the editing slot while keeping any remaining bytes.
+  @Test(arguments: [true, false])
+  func damagedDraftReleasesEditingSlot(missing: Bool) throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let bytes = try Self.jpeg()
+    _ = try store.protect(bytes, capture: capture)
+    let url = try store.originalURL(for: capture)
+    let damage = Data([0, 1, 2])
+    if missing { try FileManager.default.removeItem(at: url) } else { try damage.write(to: url) }
+    let result = try store.recoverOnLaunch()
+    #expect(result.drafts.isEmpty)
+    #expect(result.damagedPhotoIDs == [capture.photoID])
+    #expect(
+      try store.read { db, _ in try store.draftRow(db, name: capture.name)?.status } == "damaged")
+    let replacement = try Self.capture()
+    #expect(try store.protect(bytes, capture: replacement).capture.context == replacement)
+    if !missing { #expect(try Data(contentsOf: url) == damage) }
+    #expect(FileManager.default.fileExists(atPath: capture.name.sidecar(in: store.captures).path))
+  }
+
+  /// SQLite knows enough to recreate a missing sidecar without dropping preview choices.
+  @Test func missingSidecarUsesDraft() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let bytes = try Self.jpeg()
+    let draft = try store.protect(bytes, capture: capture, preview: Data([9]))
+    let sidecar = capture.name.sidecar(in: store.captures)
+    try FileManager.default.removeItem(at: sidecar)
+    let result = try store.recoverOnLaunch()
+    #expect(result.drafts == [draft])
+    #expect(result.damagedPhotoIDs.isEmpty)
+    #expect(try store.readSidecar(capture.name, in: store.captures) == draft.capture)
+  }
+
+  /// An isolated original is usable even if its old draft metadata cannot decode.
+  @Test func unreadableArchivedDraftUsesOriginal() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (files, db) = try Self.create(folder)
+    let old = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let bytes = try Self.jpeg()
+    _ = try old.protect(bytes, capture: capture)
+    try db.queue.write { try $0.execute(sql: "UPDATE drafts SET metadata = X'00'") }
+    try db.queue.close()
+    try files.quarantine(at: .now)
+    let (_, replacement) = try Self.create(folder)
+    let next = try replacement.records(ticket: Self.ticket)
+    try Self.completeReceive(next)
+    let batch = try #require(next.recoveryBatches().first)
+    let result = try next.reconcile(batch)
+    #expect(result.damagedPhotoIDs.isEmpty)
+    #expect(result.drafts.map(\.capture.context.itemID) == [capture.itemID])
+    #expect(try Data(contentsOf: next.originalURL(for: capture)) == bytes)
+  }
+
+  /// A malformed live draft does not prevent a healthy recovered draft from opening.
+  @Test func unreadableLiveDraftDoesNotBlockOtherDrafts() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let bytes = try Self.jpeg()
+    _ = try store.protect(bytes, capture: capture)
+    try db.queue.write {
+      try $0.execute(sql: "UPDATE drafts SET metadata = X'00', status = 'recovered'")
+    }
+    let replacement = try Self.capture()
+    _ = try store.protect(bytes, capture: replacement)
+    let result = try store.recoverOnLaunch()
+    #expect(result.drafts.map(\.capture.context.itemID) == [replacement.itemID])
+    #expect(result.damagedPhotoIDs == [capture.photoID])
+  }
+
+  /// A conflicting saved association releases the old draft's editing slot.
+  @Test func savedItemWithAnotherPhotoKeepsOldDraftOutOfEditing() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let old = try Self.capture()
+    let bytes = try Self.jpeg()
+    let draft = try store.protect(bytes, capture: old)
+    let another = CaptureContext(
+      itemID: old.itemID, photoID: try Self.recordID(), atMs: old.atMs,
+      offsetMinutes: old.offsetMinutes, timeZone: old.timeZone, position: old.position,
+      appVersion: old.appVersion, build: old.build, installID: old.installID)
+    let save = try Self.recordID()
+    try store.write { sql, owner in
+      let saved = RecordDraft(
+        capture: .init(
+          version: 1, ownerID: Self.owner, context: another, photo: draft.capture.photo,
+          savedID: save))
+      try Self.savedRows(sql, owner: owner, draft: saved, saveID: save)
+    }
+    #expect(try store.recoverOnLaunch().damagedPhotoIDs == [old.photoID])
+    #expect(try store.read { db, _ in try store.draftRow(db, name: old.name)?.status } == "damaged")
+    let next = try Self.capture()
+    #expect(try store.protect(bytes, capture: next).capture.context.itemID == next.itemID)
+  }
+
+  /// Retaking after an interrupted draft commit discards both durable files.
+  @Test(arguments: [false, true])
+  func discardBeforeDraftIsCommitted(noSpaceForDiscard: Bool) throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let capture = try Self.capture()
+    let store = try db.records(ticket: Self.ticket) { point in
+      if point == .beforeDraftCommit { throw POSIXError(.ENOSPC) }
+    }
+    #expect(throws: POSIXError(.ENOSPC)) {
+      try store.protect(Self.jpeg(), capture: capture)
+    }
+    let restarted = try db.records(ticket: Self.ticket) { point in
+      if noSpaceForDiscard && point == .beforeDiscardCommit { throw POSIXError(.ENOSPC) }
+    }
+    try restarted.discard(capture: capture, expectedRevision: 0)
+    #expect(try restarted.recoverOnLaunch().drafts.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: capture.name.sidecar(in: store.captures).path))
+  }
+
+  /// Corrupt only the drafts root page so the account tables can still be read.
+  @Test func damagedRecordTableIsDetectedAtOpen() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (files, db) = try Self.create(folder)
+    let start = try db.queue.read { sql -> UInt64 in
+      let page = try #require(
+        try Int.fetchOne(sql, sql: "SELECT rootpage FROM sqlite_schema WHERE name = 'drafts'"))
+      let size = try #require(try Int.fetchOne(sql, sql: "PRAGMA page_size"))
+      return UInt64((page - 1) * size)
+    }
+    try db.queue.close()
+    let handle = try FileHandle(forWritingTo: files.file)
+    try handle.seek(toOffset: start)
+    try handle.write(contentsOf: Data([0]))
+    try handle.close()
+    guard case .unreadable("corruptDatabase") = try files.openExisting() else {
+      Issue.record("A corrupt records page must enter quarantine")
+      return
+    }
+  }
+
+  /// Startup does not decode saved originals, which will be checked on demand.
+  @Test func startupDefersSavedOriginalVerification() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let save = try Self.recordID()
+    _ = try store.protect(Self.jpeg(), capture: capture)
+    _ = try store.commitProtectedDraft(capture: capture, expectedRevision: 0, saveID: save) {
+      try Self.savedRows($0, owner: $1, draft: $2, saveID: save)
+    }
+    try Data([0]).write(to: store.originalURL(for: capture))
+    #expect(try store.recoverOnLaunch().damagedPhotoIDs.isEmpty)
+  }
+
+  /// Reopened, zero-length SQLite files are recoverable as corrupted databases.
+  @Test func emptyDatabaseIsRecoverable() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = SQLiteAccountFiles(folder: folder)
+    try Data().write(to: files.file)
+    guard case .unreadable("corruptDatabase") = try files.openExisting() else {
+      Issue.record("A zero-length database must enter quarantine")
+      return
+    }
+  }
+
+  /// An unowned sidecar left before the original rename is cleaned up by startup.
+  @Test func interruptedSidecarDoesNotRemain() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let capture = try Self.capture()
+    let bytes = try Self.jpeg()
+    let store = try db.records(ticket: Self.ticket) { point in
+      if point == .beforeOriginalWrite { throw POSIXError(.ENOSPC) }
+    }
+    #expect(throws: POSIXError(.ENOSPC)) { try store.protect(bytes, capture: capture) }
+    let sidecar = capture.name.sidecar(in: store.captures)
+    #expect(FileManager.default.fileExists(atPath: sidecar.path))
+    #expect(try store.recoverOnLaunch().drafts.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: sidecar.path))
+  }
+
+  /// Discarding a recovered photo also removes a duplicate left by an interrupted reconciliation.
+  @Test func discardRemovesIsolatedDuplicate() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (files, db) = try Self.create(folder)
+    let capture = try Self.capture()
+    let old = try db.records(ticket: Self.ticket)
+    let bytes = try Self.jpeg()
+    let draft = try old.protect(bytes, capture: capture)
+    try db.queue.close()
+    try files.quarantine(at: .now)
+    let (_, replacement) = try Self.create(folder)
+    let store = try replacement.records(ticket: Self.ticket)
+    try Self.completeReceive(store)
+    let batch = try #require(store.recoveryBatches().first)
+    // The new copy was published before the app was killed, but the old copy remains.
+    try store.publishCapture(draft.capture, bytes: bytes, in: store.captures)
+    let reopened = try #require(store.recoverOnLaunch().drafts.first)
+    try store.discard(capture: capture, expectedRevision: reopened.revision)
+    #expect(try store.reconcile(batch).drafts.isEmpty)
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: capture.name.original(in: store.captureFolder(in: batch.tree)).path))
+  }
+
+  /// Optional metadata failures do not reject good image bytes.
+  @Test func invalidOptionalCaptureMetadata() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let base = try Self.capture()
+    let invalid = CaptureContext(
+      itemID: base.itemID, photoID: base.photoID, atMs: base.atMs, offsetMinutes: -841,
+      timeZone: "Invalid/Zone",
+      position: .init(
+        point: .init(lat: 91, lon: 0, accuracyM: nil), measuredAtMs: nil,
+        source: .device, reduced: false),
+      appVersion: base.appVersion, build: base.build, installID: base.installID)
+    let draft = try store.protect(Self.jpeg(), capture: invalid)
+    #expect(draft.capture.context.offsetMinutes == nil)
+    #expect(draft.capture.context.timeZone == nil)
+    #expect(draft.capture.context.position == nil)
+  }
+
+  /// JPEG and HEIC with intact headers can still be missing the end of their data.
+  @Test(arguments: ["public.jpeg", "public.heic"])
+  func truncatedContainer(type: String) throws {
+    let data = try Self.image(type: type)
+    #expect(throws: Never.self) { try CaptureImage(data, decode: true) }
+    #expect(throws: RecordStoreError.invalidOriginal) {
+      try CaptureImage(Data(data.dropLast(8)), decode: true)
+    }
+  }
+
+  /// Operations use the background actor and isolate a database found corrupt in use.
+  @MainActor
+  @Test func runtimeCorruptionQuarantinesTheDatabase() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (files, db) = try Self.create(folder)
+    let storage = db.recordStorage(ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let onMain = try await storage.read { _, _ in Thread.isMainThread }
+    #expect(!onMain)
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    await #expect(throws: RecordStoreError.databaseQuarantined) {
+      try await storage.write { _, _ -> Void in
+        throw DatabaseError(resultCode: .SQLITE_CORRUPT)
+      }
+    }
+    guard case .unreadable("interruptedRecovery") = try files.openExisting() else {
+      Issue.record("The runtime failure must leave an isolated database for account launch")
+      return
+    }
+    let (_, replacement) = try Self.create(folder)
+    let new = try replacement.records(ticket: Self.ticket)
+    #expect(try new.recoveryBatches().count == 1)
+  }
+
+  /// The newest orphan receives the single editing slot, independent of filename order.
+  @Test func orphanEditingSlotUsesCaptureOrder() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let bytes = try Self.jpeg()
+    let photo = try CaptureImage(bytes, decode: false).photo
+    let ids = try [Self.recordID(), Self.recordID()].sorted { $0.uuidString < $1.uuidString }
+    let earlier = CaptureContext(
+      itemID: ids[0], photoID: try Self.recordID(), atMs: 1000,
+      offsetMinutes: nil, timeZone: nil, position: nil, appVersion: "1", build: 478,
+      installID: UUID())
+    let later = CaptureContext(
+      itemID: ids[1], photoID: try Self.recordID(), atMs: 2000,
+      offsetMinutes: nil, timeZone: nil, position: nil, appVersion: "1", build: 478,
+      installID: UUID())
+    for capture in [earlier, later] {
+      try store.publishCapture(
+        .init(version: 1, ownerID: Self.owner, context: capture, photo: photo, savedID: nil),
+        bytes: bytes, in: store.captures)
+    }
+    #expect(
+      try store.recoverOnLaunch().drafts.map(\.capture.context.itemID) == [
+        later.itemID, earlier.itemID,
+      ])
+    #expect(
+      try store.read { db, _ in try store.draftRow(db, name: later.name)?.status } == "editing")
+  }
+
+  /// One save can own several items, while received enums stay out of the SQLite schema.
+  @Test func sharedSaveAndEvolvingReceivedValues() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let save = try Self.recordID()
+    let draft = try store.protect(Self.jpeg(), capture: capture)
+    let item = try Self.recordID().uuidString.lowercased()
+    let meal = try Self.recordID().uuidString.lowercased()
+    try store.write { sql, owner in
+      try Self.savedRows(sql, owner: owner, draft: draft, saveID: save)
+      try sql.execute(
+        sql: """
+          INSERT INTO items SELECT account_id, ?, save_id, at, offset_min, zone, 'user', wall_time,
+            saved_at, method, platform, app_version, build, install_id FROM items
+          WHERE account_id = ? AND item_id = ?
+          """, arguments: [item, owner, capture.name.item])
+      try sql.execute(
+        sql: "INSERT INTO item_photos VALUES (?, ?, ?, 0, ?)",
+        arguments: [owner, item, capture.name.photo, save.uuidString.lowercased()])
+      try sql.execute(sql: "UPDATE photos SET clock_source = 'user'")
+      try sql.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, meal])
+      try sql.execute(
+        sql: """
+          INSERT INTO place_decisions (account_id, decision_id, meal_id, kind, origin, surface, selected_at, depth, area_code)
+          VALUES (?, ?, ?, 'futureKind', 'user', 'sheet', 0, 0, '012')
+          """, arguments: [owner, item, meal])
+    }
+    #expect(
+      try store.read { sql, _ in try Int.fetchOne(sql, sql: "SELECT count(*) FROM item_photos") }
+        == 2)
+  }
+
+  /// Rendering or transferring a saved original checks the stored digest after the fast startup.
+  @Test func verifiesSavedOriginalOnDemand() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let raw = try db.records(ticket: Self.ticket)
+    let storage = db.recordStorage(ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    let save = try Self.recordID()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    _ = try await storage.commitProtectedDraft(capture: capture, expectedRevision: 0, saveID: save)
+    {
+      try Self.savedRows($0, owner: $1, draft: $2, saveID: save)
+    }
+    #expect(try await storage.originalURL(for: capture) == raw.originalURL(for: capture))
+    try Data([0]).write(to: raw.originalURL(for: capture))
+    #expect(try await storage.recoverOnLaunch().damagedPhotoIDs.isEmpty)
+    await #expect(throws: RecordStoreError.invalidOriginal) {
+      try await storage.originalURL(for: capture)
+    }
+  }
+
+  /// A tombstone also clears a sidecar left after the original was already unlinked.
+  @Test func startupFinishesTombstoneCleanupWithoutOriginal() throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, db) = try Self.create(folder)
+    let store = try db.records(ticket: Self.ticket)
+    let capture = try Self.capture()
+    let save = try Self.recordID()
+    _ = try store.protect(Self.jpeg(), capture: capture)
+    _ = try store.commitProtectedDraft(capture: capture, expectedRevision: 0, saveID: save) {
+      try Self.savedRows($0, owner: $1, draft: $2, saveID: save)
+    }
+    try store.write { sql, owner in
+      try sql.execute(
+        sql: "INSERT INTO removed_items VALUES (?, ?, ?, 1, NULL, ?)",
+        arguments: [owner, capture.name.item, save.uuidString.lowercased(), capture.name.photo])
+    }
+    try FileManager.default.removeItem(at: store.originalURL(for: capture))
+    #expect(try store.recoverOnLaunch().drafts.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: capture.name.sidecar(in: store.captures).path))
+    #expect(
+      try store.read { sql, _ in try Int.fetchOne(sql, sql: "SELECT count(*) FROM local_photos") }
+        == 0)
+  }
+
+  /// Measures whether a full decode exposes interior damage and verifies the digest rejects it.
+  @Test(arguments: ["public.jpeg", "public.heic"])
+  func interiorImageDamage(type: String) throws {
+    let bytes = try Self.image(type: type, width: 512, height: 384, patterned: true)
+    let manifest = try CaptureImage(bytes, decode: true).photo
+    var modified = bytes
+    let start = bytes.count / 2
+    modified.replaceSubrange(
+      start..<(start + bytes.count / 20), with: Data(count: bytes.count / 20))
+    #expect(!manifest.matches(modified))
+    let detected = (try? CaptureImage(modified, decode: true)) == nil
+    print(
+      "Interior damage, \(type): \(detected ? "detected by decode" : "detected by digest only")")
+  }
+
+  #if os(macOS)
+    /// Times account database opening and startup reconciliation with 300 originals on disk.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HONOME_STORE_BENCHMARK"] == "1"))
+    func startupWith300Originals() throws {
+      let folder = try Self.folder()
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let (files, db) = try Self.create(folder)
+      let store = try db.records(ticket: Self.ticket)
+      let bytes = try Self.image(type: "public.jpeg", width: 1920, height: 1440, patterned: true)
+      let knownPhoto = try CaptureImage(bytes, decode: false).photo
+      let exemplar = folder.appending(path: "fixture.jpeg")
+      try bytes.write(to: exemplar)
+      let editing = try Self.capture()
+      _ = try store.protect(bytes, capture: editing)
+      for _ in 0..<299 {
+        let capture = try Self.capture()
+        let save = try Self.recordID()
+        let manifest = ProtectedCapture(
+          version: 1, ownerID: Self.owner, context: capture, photo: knownPhoto, savedID: save)
+        try FileManager.default.copyItem(
+          at: exemplar, to: capture.name.original(in: store.captures))
+        try JSONEncoder().encode(manifest).write(to: capture.name.sidecar(in: store.captures))
+        try store.write { sql, owner in
+          try Self.savedRows(sql, owner: owner, draft: .init(capture: manifest), saveID: save)
+        }
+      }
+      try db.queue.close()
+
+      var scans: [Double] = []
+      var totals: [Double] = []
+      for _ in 0..<5 {
+        let start = DispatchTime.now().uptimeNanoseconds
+        guard case .ready(let account) = try files.openExisting() else {
+          Issue.record("Expected a readable benchmark database")
+          return
+        }
+        let reopened = try #require(account as? SQLiteAccountDatabase)
+        let active = try reopened.records(ticket: Self.ticket)
+        let scan = DispatchTime.now().uptimeNanoseconds
+        let result = try active.recoverOnLaunch()
+        let end = DispatchTime.now().uptimeNanoseconds
+        #expect(result.drafts.map(\.capture.context.itemID) == [editing.itemID])
+        #expect(result.damagedPhotoIDs.isEmpty)
+        scans.append(Double(end - scan) / 1_000_000)
+        totals.append(Double(end - start) / 1_000_000)
+        try reopened.queue.close()
+      }
+      print(
+        "Mac capture benchmark: 300 × \(bytes.count) bytes; scan ms \(scans); open and scan ms \(totals)"
+      )
+    }
+  #endif
 
   /// Verifies a file-system space failure leaves the original retryable in memory.
   @Test func fullFileSystem() throws {
@@ -587,15 +1074,42 @@ struct RecordStorageTests {
   }
 
   /// Encodes a real JPEG for decoding, hashing and byte comparison.
-  private static func jpeg() throws -> Data {
-    let context = try #require(
-      CGContext(
-        data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 32,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+  private static func jpeg() throws -> Data { try image(type: "public.jpeg") }
+
+  /// Encodes an image in either supported original format.
+  private static func image(
+    type: String, width: Int = 8, height: Int = 6, patterned: Bool = false
+  ) throws -> Data {
+    let image: CGImage
+    let colors = CGColorSpaceCreateDeviceRGB()
+    if patterned {
+      var pixels = Data(count: width * height * 4)
+      pixels.withUnsafeMutableBytes { raw in
+        let values = raw.bindMemory(to: UInt32.self)
+        var state: UInt32 = 7
+        for i in values.indices {
+          state = state &* 1_664_525 &+ 1_013_904_223
+          values[i] = state
+        }
+      }
+      let provider = try #require(CGDataProvider(data: pixels as CFData))
+      image = try #require(
+        CGImage(
+          width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+          bytesPerRow: width * 4,
+          space: colors, bitmapInfo: .init(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+          provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    } else {
+      let context = try #require(
+        CGContext(
+          data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+          space: colors, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      image = try #require(context.makeImage())
+    }
     let bytes = NSMutableData()
     let encoder = try #require(
-      CGImageDestinationCreateWithData(bytes, "public.jpeg" as CFString, 1, nil))
-    try CGImageDestinationAddImage(encoder, #require(context.makeImage()), nil)
+      CGImageDestinationCreateWithData(bytes, type as CFString, 1, nil))
+    CGImageDestinationAddImage(encoder, image, nil)
     #expect(CGImageDestinationFinalize(encoder))
     return bytes as Data
   }

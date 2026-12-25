@@ -1,3 +1,4 @@
+import CoreGraphics
 import CryptoKit
 import Foundation
 import HONOMEDomain
@@ -40,12 +41,14 @@ public struct CaptureContext: Codable, Equatable, Sendable {
   public let installID: UUID?
   public let clockSource: ClockSource
   public let wallTime: String?
+  public let recoveredWithoutSidecar: Bool?
 
-  /// Creates shutter metadata. Recovery may leave provenance unknown when its sidecar is lost.
+  /// Creates shutter metadata or identifies a recovered image where capture provenance was lost.
   public init(
     itemID: UUID, photoID: UUID, atMs: Int64, offsetMinutes: Int?, timeZone: String?,
     position: CapturePosition?, appVersion: String?, build: Int?, installID: UUID?,
-    clockSource: ClockSource = .capture, wallTime: String? = nil
+    clockSource: ClockSource = .capture, wallTime: String? = nil,
+    recoveredWithoutSidecar: Bool? = nil
   ) {
     self.itemID = itemID
     self.photoID = photoID
@@ -58,6 +61,7 @@ public struct CaptureContext: Codable, Equatable, Sendable {
     self.installID = installID
     self.clockSource = clockSource
     self.wallTime = wallTime
+    self.recoveredWithoutSidecar = recoveredWithoutSidecar
   }
 
   var name: CaptureFileName { .init(itemID: itemID, photoID: photoID) }
@@ -65,6 +69,27 @@ public struct CaptureContext: Codable, Equatable, Sendable {
     (offsetMinutes.map { (-840...840).contains($0) } ?? true) && (position?.isValid ?? true)
       && (timeZone.map { TimeZone(identifier: $0) != nil } ?? true)
   }
+
+  /// Drops invalid optional observations without rejecting the original.
+  func sanitized() -> Self {
+    let offset = offsetMinutes.flatMap { (-840...840).contains($0) ? $0 : nil }
+    let zone = timeZone.flatMap { TimeZone(identifier: $0) == nil ? nil : $0 }
+    let point = position.flatMap { position -> CapturePosition? in
+      guard (-90...90).contains(position.point.lat), (-180...180).contains(position.point.lon),
+        position.source != .device || position.measuredAtMs != nil
+      else { return nil }
+      let accuracy = position.point.accuracyM.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+      return .init(
+        point: .init(lat: position.point.lat, lon: position.point.lon, accuracyM: accuracy),
+        measuredAtMs: position.measuredAtMs, source: position.source, reduced: position.reduced)
+    }
+    return Self(
+      itemID: itemID, photoID: photoID, atMs: atMs, offsetMinutes: offset, timeZone: zone,
+      position: point, appVersion: appVersion, build: build, installID: installID,
+      clockSource: clockSource, wallTime: wallTime, recoveredWithoutSidecar: recoveredWithoutSidecar
+    )
+  }
+
 }
 
 /// Attributes of the original bytes, before applying EXIF orientation.
@@ -157,10 +182,21 @@ struct CaptureImage {
     let orientation = fields[kCGImagePropertyOrientation] as? Int ?? 1
     guard (1...8).contains(orientation) else { throw RecordStoreError.invalidOriginal }
     if decode {
+      guard Self.hasCompleteContainer(bytes, mediaType: mediaType) else {
+        throw RecordStoreError.invalidOriginal
+      }
       let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-      guard CGImageSourceCreateImageAtIndex(image, 0, options) != nil,
-        CGImageSourceGetStatusAtIndex(image, 0) == .statusComplete
+      guard let decoded = CGImageSourceCreateImageAtIndex(image, 0, options),
+        let surface = CGContext(
+          data: nil, width: decoded.width, height: decoded.height, bitsPerComponent: 8,
+          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
       else { throw RecordStoreError.invalidOriginal }
+      surface.draw(decoded, in: CGRect(x: 0, y: 0, width: decoded.width, height: decoded.height))
+      surface.flush()
+      guard CGImageSourceGetStatusAtIndex(image, 0) == .statusComplete else {
+        throw RecordStoreError.invalidOriginal
+      }
     }
     properties = fields
     photo = OriginalPhoto(
@@ -168,8 +204,40 @@ struct CaptureImage {
       pixelWidth: width, pixelHeight: height, orientation: orientation)
   }
 
+  /// Finds definitively truncated containers even when ImageIO renders a partial image.
+  private static func hasCompleteContainer(_ bytes: Data, mediaType: String) -> Bool {
+    if mediaType == "image/jpeg" {
+      // Some valid JPEGs include additional data after the primary image.
+      return bytes.range(of: Data([0xFF, 0xD9]), options: .backwards) != nil
+    }
+    return bytes.withUnsafeBytes { buffer in
+      var offset = 0
+      while offset < buffer.count {
+        let remaining = buffer.count - offset
+        guard remaining >= 8 else { return false }
+        let prefix = buffer[offset..<(offset + 4)].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        switch prefix {
+        case 0: return true  // This box extends to EOF.
+        case 1:
+          guard remaining >= 16 else { return false }
+          let size = buffer[(offset + 8)..<(offset + 16)].reduce(UInt64(0)) {
+            ($0 << 8) | UInt64($1)
+          }
+          guard (16...UInt64(remaining)).contains(size) else { return false }
+          offset += Int(size)
+        default:
+          guard (8...UInt64(remaining)).contains(prefix) else { return false }
+          offset += Int(prefix)
+        }
+      }
+      return true
+    }
+  }
+
   /// Recovers the observed EXIF wall time and offset, using file time when no UTC instant is known.
-  func context(for name: CaptureFileName, modifiedAt: Date) -> CaptureContext {
+  func context(for name: CaptureFileName, modifiedAt: Date, build: RecordBuild, installID: UUID)
+    -> CaptureContext
+  {
     let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -187,8 +255,9 @@ struct CaptureImage {
       itemID: name.itemID, photoID: name.photoID,
       atMs: Int64(((instant ?? modifiedAt).timeIntervalSince1970 * 1000).rounded()),
       offsetMinutes: instant == nil ? nil : offset, timeZone: nil, position: position,
-      appVersion: nil, build: nil, installID: nil, clockSource: instant == nil ? .file : .exif,
-      wallTime: wall.map { formatter.string(from: $0) })
+      appVersion: build.version, build: build.number, installID: installID,
+      clockSource: instant == nil ? .file : .exif,
+      wallTime: wall.map { formatter.string(from: $0) }, recoveredWithoutSidecar: true)
   }
 
   /// Parses an EXIF offset without guessing the current device's region.

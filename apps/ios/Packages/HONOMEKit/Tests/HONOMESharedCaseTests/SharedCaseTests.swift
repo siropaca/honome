@@ -9,6 +9,17 @@ import Testing
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "showsUnsent": { input in
+    struct Input: Decodable {
+      let firstPendingAtMs: Int64?
+      let nowMs: Int64
+      let online: Bool
+    }
+    let value = try input.read(Input.self)
+    return .bool(
+      showsUnsent(
+        firstPendingAtMs: value.firstPendingAtMs, nowMs: value.nowMs, online: value.online))
+  },
   "offeredShops": { input in
     struct Input: Decodable {
       let shops: [RecordShop]

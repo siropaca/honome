@@ -68,6 +68,22 @@
         "m": 12,
         "d": 26
       }
+    },
+    {
+      "name": "offset -841 is outside the supported range",
+      "input": {
+        "atMs": 1800000000000,
+        "offsetMinutes": -841
+      },
+      "expected": null
+    },
+    {
+      "name": "offset 841 is outside the supported range",
+      "input": {
+        "atMs": 1800000000000,
+        "offsetMinutes": 841
+      },
+      "expected": null
     }
   ]
 }

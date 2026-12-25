@@ -54,6 +54,21 @@ public protocol AccountDatabaseFiles: Sendable {
 public enum StoreError: Error {
   case protectedData, unsupportedSchema, invalidGeneration, migrationFailed
 
+  /// Identifies structural SQLite damage without treating I/O failures as corruption.
+  static func isCorrupt(_ error: any Error) -> Bool {
+    guard let error = error as? DatabaseError else { return false }
+    return error.resultCode == .SQLITE_CORRUPT || error.resultCode == .SQLITE_NOTADB
+  }
+
+  /// Detects capacity exhaustion on either side of the SQLite and file boundary.
+  static func isOutOfSpace(_ error: any Error) -> Bool {
+    if let error = error as? DatabaseError { return error.resultCode == .SQLITE_FULL }
+    let error = error as NSError
+    return (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC))
+      || (error.domain == NSCocoaErrorDomain
+        && error.code == CocoaError.fileWriteOutOfSpace.rawValue)
+  }
+
   /// Storage can become available again while leaving the existing files intact.
   public static func shouldRetryOpening(_ error: any Error) -> Bool {
     if case StoreError.protectedData = error { return true }
@@ -306,17 +321,21 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
       try manager.removeItem(at: pendingRecovery)
     }
     do {
+      let attributes = try manager.attributesOfItem(atPath: file.path)
+      if (attributes[.size] as? NSNumber)?.int64Value == 0 {
+        return .unreadable("corruptDatabase")
+      }
       try protectFolder()
       try protect(file)
       let queue = try SQLiteAccountDatabase.connect(path: file.path)
       try SQLiteAccountDatabase.migrate(queue)
+      guard try queue.read({ try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }) == "ok"
+      else { return .unreadable("corruptDatabase") }
       let database = SQLiteAccountDatabase(
         queue: queue, recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
       _ = try database.snapshot()
       return .ready(database)
-    } catch let error as DatabaseError
-      where error.resultCode == .SQLITE_CORRUPT || error.resultCode == .SQLITE_NOTADB
-    {
+    } catch let error where StoreError.isCorrupt(error) {
       return .unreadable("corruptDatabase")
     }
   }

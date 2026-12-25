@@ -1,0 +1,131 @@
+import Foundation
+import GRDB
+import HONOMEDomain
+
+extension SQLiteAccountDatabase {
+  /// Creates the record entry point for a signed-in session and the running app build.
+  public func recordStorage(ticket: SessionTicket, build: RecordBuild) -> RecordStorage {
+    RecordStorage(database: self, ticket: ticket, build: build)
+  }
+}
+
+/// Runs record database and file work off the main actor, one operation at a time.
+public actor RecordStorage {
+  private let database: SQLiteAccountDatabase
+  private let ticket: SessionTicket
+  private let build: RecordBuild
+  private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
+  private var state: DatabaseState = .ready
+
+  /// Binds storage to the same database and session as the account layer.
+  init(database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild) {
+    self.database = database
+    self.ticket = ticket
+    self.build = build
+  }
+
+  /// Verifies and reopens active drafts before starting network work.
+  public func recoverOnLaunch() throws -> RecordRecovery {
+    try access { try $0.recoverOnLaunch() }
+  }
+
+  /// Lists isolated trees for this account.
+  public func recoveryBatches() throws -> [RecordRecoveryBatch] {
+    try access { try $0.recoveryBatches() }
+  }
+
+  /// Reads isolated tombstones that must be replayed before adoption.
+  public func recoveryRemovals(in batch: RecordRecoveryBatch) throws -> [RecoveredRemoval] {
+    try access { try $0.recoveryRemovals(in: batch) }
+  }
+
+  /// Reconciles isolated originals after an authoritative receive.
+  public func reconcile(_ batch: RecordRecoveryBatch) throws -> RecordRecovery {
+    try access { try $0.reconcile(batch) }
+  }
+
+  /// Checks admission before capture using the current available space and recent originals.
+  public func requireCaptureSpace() throws {
+    try access { try $0.requireCaptureSpace() }
+  }
+
+  /// Durable capture entry point, retaining the original bytes unchanged.
+  public func protect(_ bytes: Data, capture: CaptureContext, preview: Data? = nil) throws
+    -> RecordDraft
+  {
+    try access { try $0.protect(bytes, capture: capture, preview: preview) }
+  }
+
+  /// Updates one editing draft if its revision still matches.
+  public func updateDraft(itemID: UUID, expectedRevision: Int, preview: Data?) throws -> RecordDraft
+  {
+    try access {
+      try $0.updateDraft(itemID: itemID, expectedRevision: expectedRevision, preview: preview)
+    }
+  }
+
+  /// Moves a recovered draft to the editing slot.
+  public func openRecoveredDraft(itemID: UUID) throws -> RecordDraft {
+    try access { try $0.openRecoveredDraft(itemID: itemID) }
+  }
+
+  /// Commits save rows and the draft transition as one transaction.
+  public func commitProtectedDraft(
+    capture: CaptureContext, expectedRevision: Int, saveID: UUID,
+    rows: @Sendable (Database, String, RecordDraft) throws -> Void
+  ) throws -> UUID {
+    try access {
+      try $0.commitProtectedDraft(
+        capture: capture, expectedRevision: expectedRevision, saveID: saveID, rows: rows)
+    }
+  }
+
+  /// Records discard intent before removing either live or isolated files.
+  public func discard(capture: CaptureContext, expectedRevision: Int) throws {
+    try access { try $0.discard(capture: capture, expectedRevision: expectedRevision) }
+  }
+
+  /// Verifies the captured original on demand before the caller displays or transfers it.
+  public func originalURL(for capture: CaptureContext) throws -> URL {
+    try access { try $0.checkedOriginalURL(for: capture) }
+  }
+
+  /// Returns the separate destination path for an original being retrieved.
+  public func receivedOriginalURL(photoID: UUID) throws -> URL {
+    try access { try $0.receivedOriginalURL(photoID: photoID) }
+  }
+
+  /// Reads projected rows. The closure must scope queries to the supplied owner.
+  public func read<T: Sendable>(_ body: @Sendable (Database, String) throws -> T) throws -> T {
+    try access { try $0.read(body) }
+  }
+
+  /// Applies received rows. The closure must scope writes to the supplied owner.
+  public func write<T: Sendable>(_ body: @Sendable (Database, String) throws -> T) throws -> T {
+    try access { try $0.write(body) }
+  }
+
+  /// Quarantines a database found damaged in use and requires a fresh account launch.
+  private func access<T>(_ body: (RecordStore) throws -> T) throws -> T {
+    return try database.recordsLock.withLock {
+      if state == .ready {
+        do {
+          return try body(database.records(ticket: ticket, build: build))
+        } catch let error where StoreError.isCorrupt(error) {
+          state = .closePending
+        }
+      }
+      if state == .closePending {
+        try database.queue.close()
+        state = .isolationPending
+      }
+      if state == .isolationPending {
+        guard let folder = database.recordsFolder?.deletingLastPathComponent()
+        else { throw RecordStoreError.unavailable }
+        try SQLiteAccountFiles(folder: folder).quarantine(at: .now)
+        state = .quarantined
+      }
+      throw RecordStoreError.databaseQuarantined
+    }
+  }
+}

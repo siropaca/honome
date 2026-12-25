@@ -6,6 +6,19 @@ import HONOMEDomain
 public enum RecordStoreError: Error, Equatable {
   case wrongSession, unavailable, invalidOriginal, invalidCapture, conflictingCapture
   case draftBusy, staleRevision, notFound, insufficientSpace, invalidSave, recoveryNotReady
+  case databaseQuarantined
+}
+
+/// Version and build of the application performing recovery.
+public struct RecordBuild: Sendable {
+  public let version: String
+  public let number: Int
+
+  /// Identifies the running application for recovery when the original build is unknown.
+  public init(version: String, number: Int) {
+    self.version = version
+    self.number = number
+  }
 }
 
 /// Boundaries used by the local failure tests to terminate an in-progress write.
@@ -47,30 +60,33 @@ public struct RecordRecovery: Sendable {
 
 extension SQLiteAccountDatabase {
   /// Begins access to record files for an authenticated session in this database.
-  public func records(ticket: SessionTicket) throws -> RecordStore {
-    try records(ticket: ticket, probe: { _ in })
+  func records(ticket: SessionTicket, build: RecordBuild? = nil) throws -> RecordStore {
+    try records(ticket: ticket, build: build, probe: { _ in })
   }
 
   /// Builds the same storage used by the app, with observable write boundaries for tests.
   func records(
-    ticket: SessionTicket, probe: @escaping @Sendable (CaptureWritePoint) throws -> Void
+    ticket: SessionTicket, build: RecordBuild? = nil,
+    probe: @escaping @Sendable (CaptureWritePoint) throws -> Void
   ) throws -> RecordStore {
     guard let recordsFolder, let owner = UUID(uuidString: ticket.accountId),
       owner.uuidString.lowercased() == ticket.accountId
     else { throw RecordStoreError.unavailable }
     let store = RecordStore(
-      database: self, root: recordsFolder, ownerID: owner, ticket: ticket, probe: probe)
+      database: self, root: recordsFolder, ownerID: owner, ticket: ticket, build: build,
+      probe: probe)
     try store.read { _, _ in () }
     return store
   }
 }
 
 /// Serializes original and draft changes on the same SQLite connection as account state.
-public struct RecordStore: Sendable {
+struct RecordStore: Sendable {
   let database: SQLiteAccountDatabase
   let root: URL
   let ownerID: UUID
   let ticket: SessionTicket
+  let build: RecordBuild?
   let probe: @Sendable (CaptureWritePoint) throws -> Void
 
   var owner: String { ticket.accountId }
@@ -83,12 +99,39 @@ public struct RecordStore: Sendable {
   }
 
   /// Returns the capture path associated with an unchanged pair of record IDs.
-  public func originalURL(for capture: CaptureContext) throws -> URL {
+  func originalURL(for capture: CaptureContext) throws -> URL {
     try read { _, _ in capture.name.original(in: captures) }
   }
 
+  /// Verifies the bytes for an active draft or saved item without relying on its sidecar.
+  func checkedOriginalURL(for capture: CaptureContext) throws -> URL {
+    let name = capture.name
+    let url = name.original(in: captures)
+    let expectation = try read { db, _ -> (sha256: String, byteCount: Int) in
+      guard try !removed(db, name: name) else { throw RecordStoreError.notFound }
+      if try savedID(db, name: name) != nil,
+        let row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT sha256, byte_count FROM photos WHERE account_id = ? AND photo_id = ?
+            """, arguments: [owner, name.photo])
+      {
+        return (row["sha256"], row["byte_count"])
+      }
+      if let row = try draftRow(db, name: name), ["editing", "recovered"].contains(row.status) {
+        return (row.draft.capture.photo.sha256, row.draft.capture.photo.byteCount)
+      }
+      throw RecordStoreError.notFound
+    }
+    let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+    guard bytes.count == expectation.byteCount, OriginalPhoto.digest(bytes) == expectation.sha256
+    else { throw RecordStoreError.invalidOriginal }
+    _ = try CaptureImage(bytes, decode: true)
+    return url
+  }
+
   /// Returns a separate local path for an original retrieved from the server.
-  public func receivedOriginalURL(photoID: UUID) throws -> URL {
+  func receivedOriginalURL(photoID: UUID) throws -> URL {
     try read { _, _ in
       root.appending(path: "received", directoryHint: .isDirectory)
         .appending(path: owner, directoryHint: .isDirectory)
@@ -97,7 +140,7 @@ public struct RecordStore: Sendable {
   }
 
   /// Reads in the authenticated account's transaction. Scope every query to the supplied owner.
-  public func read<T>(_ body: (Database, String) throws -> T) throws -> T {
+  func read<T>(_ body: (Database, String) throws -> T) throws -> T {
     try database.queue.read { db in
       try authenticate(db)
       return try body(db, owner)
@@ -105,7 +148,7 @@ public struct RecordStore: Sendable {
   }
 
   /// Writes in the authenticated account's transaction. Scope every write to the supplied owner.
-  public func write<T>(_ body: (Database, String) throws -> T) throws -> T {
+  func write<T>(_ body: (Database, String) throws -> T) throws -> T {
     try database.recordsLock.withLock { try authenticatedWrite(body) }
   }
 
@@ -133,14 +176,14 @@ public struct RecordStore: Sendable {
   }
 
   /// Gives the capture caller a conservative estimate for two writes and SQLite overhead.
-  public static func requiredCaptureCapacity(recentOriginalSizes: [Int64]) -> Int64 {
+  static func requiredCaptureCapacity(recentOriginalSizes: [Int64]) -> Int64 {
     let photo = min(
       (Int64.max - 32 * 1024 * 1024) / 2, max(24 * 1024 * 1024, recentOriginalSizes.max() ?? 0))
     return photo * 2 + 32 * 1024 * 1024
   }
 
   /// Reads the preferred disk capacity, with the regular capacity as a fallback.
-  public func availableCaptureCapacity() throws -> Int64? {
+  func availableCaptureCapacity() throws -> Int64? {
     try read { _, _ in () }
     let folder = root.deletingLastPathComponent()
     if let values = try? folder.resourceValues(forKeys: [
@@ -155,7 +198,7 @@ public struct RecordStore: Sendable {
   }
 
   /// Estimates admission from the most recent originals available on this installation.
-  public func requireCaptureSpace() throws {
+  func requireCaptureSpace() throws {
     let recent = try read { db, _ in
       try Int64.fetchAll(
         db,
@@ -173,12 +216,13 @@ public struct RecordStore: Sendable {
   }
 
   /// Flushes immutable capture metadata and original bytes before committing the draft row.
-  public func protect(
+  func protect(
     _ bytes: Data, capture: CaptureContext, preview: Data? = nil
   ) throws -> RecordDraft {
     try database.recordsLock.withLock {
+      let capture = capture.sanitized()
       let name = capture.name
-      guard capture.isValid, name.isVersionSeven, capture.appVersion?.isEmpty == false,
+      guard name.isVersionSeven, capture.appVersion?.isEmpty == false,
         let build = capture.build, build > 0, capture.installID != nil
       else { throw RecordStoreError.invalidCapture }
       let image = try CaptureImage(bytes, decode: false)
@@ -206,8 +250,7 @@ public struct RecordStore: Sendable {
   }
 
   /// Increments the revision only when it still matches the caller's observed preview.
-  public func updateDraft(itemID: UUID, expectedRevision: Int, preview: Data?) throws -> RecordDraft
-  {
+  func updateDraft(itemID: UUID, expectedRevision: Int, preview: Data?) throws -> RecordDraft {
     try write { db, _ in
       let item = itemID.uuidString.lowercased()
       guard
@@ -233,7 +276,7 @@ public struct RecordStore: Sendable {
   }
 
   /// Selects the next recovered photo for editing after the current draft leaves.
-  public func openRecoveredDraft(itemID: UUID) throws -> RecordDraft {
+  func openRecoveredDraft(itemID: UUID) throws -> RecordDraft {
     try write { db, _ in
       guard try !hasEditingDraft(db) else { throw RecordStoreError.draftBusy }
       let item = itemID.uuidString.lowercased()
@@ -256,7 +299,7 @@ public struct RecordStore: Sendable {
   /// Commits the caller's record rows and the draft transition in the same transaction.
   /// The callback must write the item and its original link, and should enqueue any paired work.
   /// A retry after commit returns the original save ID without rerunning the callback.
-  public func commitProtectedDraft(
+  func commitProtectedDraft(
     capture: CaptureContext, expectedRevision: Int, saveID: UUID,
     rows: (Database, String, RecordDraft) throws -> Void
   ) throws -> UUID {
@@ -298,19 +341,52 @@ public struct RecordStore: Sendable {
   }
 
   /// Marks a draft discarded before removing either file, allowing startup to finish the work.
-  public func discard(capture: CaptureContext, expectedRevision: Int) throws {
+  func discard(capture: CaptureContext, expectedRevision: Int) throws {
     try database.recordsLock.withLock {
       let name = capture.name
-      let marked = try write { db, _ in
-        guard let row = try draftRow(db, name: name) else { return false }
-        if row.status == "discarded" { return true }
-        guard row.draft.revision == expectedRevision else { throw RecordStoreError.staleRevision }
-        try db.execute(
-          sql: """
-            UPDATE drafts SET status = 'discarded' WHERE account_id = ? AND item_id = ?
-            """, arguments: [owner, name.item])
-        try probe(.beforeDiscardCommit)
-        return true
+      let marked: Bool
+      do {
+        marked = try write { db, _ in
+          let row = try Row.fetchOne(
+            db,
+            sql:
+              "SELECT photo_id, revision, status FROM drafts WHERE account_id = ? AND item_id = ?",
+            arguments: [owner, name.item])
+          if let row {
+            guard row["photo_id"] as String == name.photo else {
+              throw RecordStoreError.conflictingCapture
+            }
+            if row["status"] as String == "discarded" { return true }
+            guard row["revision"] as Int == expectedRevision else {
+              throw RecordStoreError.staleRevision
+            }
+            try db.execute(
+              sql: "UPDATE drafts SET status = 'discarded' WHERE account_id = ? AND item_id = ?",
+              arguments: [owner, name.item])
+          } else {
+            guard try savedID(db, name: name) == nil else { return false }
+            guard expectedRevision == 0 else { throw RecordStoreError.staleRevision }
+            // Even without a draft, commit the discard intent before touching either durable file.
+            try db.execute(
+              sql: "INSERT INTO drafts VALUES (?, ?, ?, 0, X'', 'discarded')",
+              arguments: [owner, name.item, name.photo])
+          }
+          try probe(.beforeDiscardCommit)
+          return true
+        }
+      } catch let error where StoreError.isOutOfSpace(error) {
+        // Without a committed row, removing the files lets a retake free space even
+        // when SQLite cannot allocate a page for the discard marker.
+        let untracked = try read { db, _ in
+          if try savedID(db, name: name) != nil { return false }
+          return try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT NOT EXISTS (SELECT 1 FROM drafts WHERE account_id = ? AND item_id = ?)
+              """, arguments: [owner, name.item]) == true
+        }
+        guard expectedRevision == 0, untracked else { throw error }
+        marked = true
       }
       if marked {
         try probe(.afterDiscardCommit)
@@ -472,14 +548,20 @@ public struct RecordStore: Sendable {
           SELECT photo_id, revision, metadata, status FROM drafts WHERE account_id = ? AND item_id = ?
           """, arguments: [owner, name.item])
     else { return nil }
-    guard row["photo_id"] as String == name.photo else { throw RecordStoreError.conflictingCapture }
-    return (try decodeDraft(row), row["status"])
+    guard try row.decode(forColumn: "photo_id") as String == name.photo else {
+      throw RecordStoreError.conflictingCapture
+    }
+    let draft = try decodeDraft(row)
+    guard draft.capture.context.name == name else { throw RecordStoreError.invalidCapture }
+    return (draft, row["status"])
   }
 
   /// Checks the duplicated draft revision used for conditional writes.
   func decodeDraft(_ row: Row) throws -> RecordDraft {
-    let draft = try JSONDecoder().decode(RecordDraft.self, from: row["metadata"])
-    guard draft.revision == row["revision"] as Int, draft.capture.ownerID == ownerID else {
+    let data: Data = try row.decode(forColumn: "metadata")
+    let revision: Int = try row.decode(forColumn: "revision")
+    let draft = try JSONDecoder().decode(RecordDraft.self, from: data)
+    guard draft.revision == revision, draft.capture.ownerID == ownerID else {
       throw RecordStoreError.invalidCapture
     }
     return draft
@@ -500,6 +582,15 @@ public struct RecordStore: Sendable {
           """, arguments: [owner, name.photo, name.item]) == true
     }
     if !shared {
+      // Remove isolated duplicates first so losing power between deletes cannot revive one.
+      for tree in try isolatedTrees() {
+        let isolated = captureFolder(in: tree)
+        try DurableRecordFiles.remove(name.original(in: isolated))
+        try DurableRecordFiles.remove(name.sidecar(in: isolated))
+        if FileManager.default.fileExists(atPath: isolated.path) {
+          try DurableRecordFiles.syncDirectory(isolated)
+        }
+      }
       try DurableRecordFiles.remove(name.original(in: folder))
       try probe(.afterDiscardOriginal)
       try DurableRecordFiles.remove(name.sidecar(in: folder))
@@ -521,9 +612,8 @@ public struct RecordStore: Sendable {
           DELETE FROM roll_jobs WHERE account_id = ? AND photo_id = ? AND submitted = 0
           """, arguments: [owner, name.photo])
       try db.execute(
-        sql: """
-          DELETE FROM local_photos WHERE account_id = ? AND photo_id = ?
-          """, arguments: [owner, name.photo])
+        sql: "DELETE FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, name.photo])
       try probe(.beforeDiscardCleanupCommit)
     }
     try probe(.afterDiscardCleanupCommit)

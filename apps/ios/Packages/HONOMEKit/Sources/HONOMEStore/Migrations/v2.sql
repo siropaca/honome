@@ -5,7 +5,7 @@ CREATE TABLE items (
   at INTEGER NOT NULL,
   offset_min INTEGER CHECK (offset_min BETWEEN -840 AND 840),
   zone TEXT,
-  clock_source TEXT NOT NULL CHECK (clock_source IN ('capture', 'exif', 'file')),
+  clock_source TEXT NOT NULL,
   wall_time TEXT,
   saved_at INTEGER NOT NULL,
   method TEXT NOT NULL,
@@ -13,8 +13,7 @@ CREATE TABLE items (
   app_version TEXT NOT NULL,
   build INTEGER NOT NULL,
   install_id TEXT NOT NULL,
-  PRIMARY KEY (account_id, item_id),
-  UNIQUE (account_id, save_id)
+  PRIMARY KEY (account_id, item_id)
 ) STRICT;
 CREATE TABLE photos (
   account_id TEXT NOT NULL,
@@ -22,7 +21,7 @@ CREATE TABLE photos (
   at INTEGER NOT NULL,
   offset_min INTEGER CHECK (offset_min BETWEEN -840 AND 840),
   zone TEXT,
-  clock_source TEXT NOT NULL CHECK (clock_source IN ('capture', 'exif', 'file')),
+  clock_source TEXT NOT NULL,
   wall_time TEXT,
   sha256 TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
   byte_count INTEGER NOT NULL CHECK (byte_count > 0),
@@ -86,18 +85,11 @@ CREATE TABLE item_locations (
   resolved_at INTEGER,
   PRIMARY KEY (account_id, item_id, op),
   FOREIGN KEY (account_id, item_id) REFERENCES items (account_id, item_id),
-  CHECK (state <> 'fixed' OR lat IS NOT NULL),
   CHECK (
     (lat IS NULL AND lon IS NULL AND accuracy_m IS NULL AND measured_at IS NULL
       AND source IS NULL AND reduced IS NULL)
     OR (lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND reduced IS NOT NULL
       AND (source <> 'device' OR measured_at IS NOT NULL))
-  ),
-  CHECK (
-    (area_code IS NULL AND dataset_year IS NULL AND level IS NULL AND original_name IS NULL
-      AND label IS NULL AND dictionary_version IS NULL)
-    OR (area_code IS NOT NULL AND dataset_year IS NOT NULL AND level IS NOT NULL
-      AND original_name IS NOT NULL AND label IS NOT NULL AND dictionary_version IS NOT NULL)
   )
 ) STRICT;
 CREATE TABLE shops (
@@ -143,15 +135,7 @@ CREATE TABLE place_decisions (
   local_order INTEGER CHECK (local_order > 0),
   PRIMARY KEY (account_id, decision_id),
   FOREIGN KEY (account_id, meal_id) REFERENCES meals (account_id, meal_id),
-  FOREIGN KEY (account_id, shop_id) REFERENCES shops (account_id, shop_id),
-  CHECK ((kind = 'shop') = (shop_id IS NOT NULL)),
-  CHECK ((kind = 'region') = (area_code IS NOT NULL)),
-  CHECK (
-    (area_code IS NULL AND dataset_year IS NULL AND level IS NULL AND original_name IS NULL
-      AND label IS NULL AND dictionary_version IS NULL)
-    OR (area_code IS NOT NULL AND dataset_year IS NOT NULL AND level IS NOT NULL
-      AND original_name IS NOT NULL AND label IS NOT NULL AND dictionary_version IS NOT NULL)
-  )
+  FOREIGN KEY (account_id, shop_id) REFERENCES shops (account_id, shop_id)
 ) STRICT;
 CREATE TABLE removed_items (
   account_id TEXT NOT NULL,
@@ -192,7 +176,7 @@ CREATE TABLE drafts (
   photo_id TEXT NOT NULL,
   revision INTEGER NOT NULL CHECK (revision >= 0),
   metadata BLOB NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('editing', 'recovered', 'discarded')),
+  status TEXT NOT NULL CHECK (status IN ('editing', 'recovered', 'damaged', 'discarded')),
   PRIMARY KEY (account_id, item_id),
   UNIQUE (account_id, photo_id)
 ) STRICT;
@@ -294,3 +278,4 @@ CREATE INDEX items_by_capture ON items (account_id, at DESC, item_id);
 CREATE INDEX item_photos_by_photo ON item_photos (account_id, photo_id, item_id);
 CREATE INDEX place_decisions_by_meal ON place_decisions (account_id, meal_id, origin, depth, seq);
 CREATE INDEX place_decisions_by_shop ON place_decisions (account_id, shop_id);
+CREATE INDEX items_by_save ON items (account_id, save_id);

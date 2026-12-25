@@ -17,6 +17,7 @@ import {
   mealCandidate,
   offeredShops,
   shopName,
+  showsUnsent,
   unsentItems,
   winningPlace,
 } from './recordRules.ts'
@@ -53,6 +54,14 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  showsUnsent: (input) => {
+    const value = input as {
+      firstPendingAtMs: number | null
+      nowMs: number
+      online: boolean
+    }
+    return showsUnsent(value.firstPendingAtMs, value.nowMs, value.online)
+  },
   offeredShops: (input) =>
     offeredShops(input as Parameters<typeof offeredShops>[0]),
   dayOf: (input) => {

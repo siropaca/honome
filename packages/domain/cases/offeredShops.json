@@ -242,6 +242,134 @@
         "ids": ["b", "a"],
         "exactId": null
       }
+    },
+    {
+      "name": "unknown precision uses 250 metres including the boundary",
+      "input": {
+        "shops": [
+          {
+            "id": "inside",
+            "name": "Cafe",
+            "lastAtMs": 5,
+            "registered": {
+              "lat": 0,
+              "lon": 0.0022483040147968265,
+              "accuracyM": null
+            },
+            "lastPosition": null
+          },
+          {
+            "id": "outside",
+            "name": "Cafe",
+            "lastAtMs": 6,
+            "registered": {
+              "lat": 0,
+              "lon": 0.0022483130080128855,
+              "accuracyM": null
+            },
+            "lastPosition": null
+          }
+        ],
+        "position": {
+          "lat": 0,
+          "lon": 0.0,
+          "accuracyM": 800
+        },
+        "query": "Cafe"
+      },
+      "expected": {
+        "ids": ["inside"],
+        "exactId": "inside"
+      }
+    },
+    {
+      "name": "combined precision is capped at 1000 metres including the boundary",
+      "input": {
+        "shops": [
+          {
+            "id": "inside",
+            "name": "Cafe",
+            "lastAtMs": 5,
+            "registered": {
+              "lat": 0,
+              "lon": 0.008993216059187306,
+              "accuracyM": 800
+            },
+            "lastPosition": null
+          },
+          {
+            "id": "outside",
+            "name": "Cafe",
+            "lastAtMs": 6,
+            "registered": {
+              "lat": 0,
+              "lon": 0.008993225052403365,
+              "accuracyM": 800
+            },
+            "lastPosition": null
+          }
+        ],
+        "position": {
+          "lat": 0,
+          "lon": 0.0,
+          "accuracyM": 800
+        },
+        "query": "Cafe"
+      },
+      "expected": {
+        "ids": ["inside"],
+        "exactId": "inside"
+      }
+    },
+    {
+      "name": "equal distances use recency then the ID",
+      "input": {
+        "shops": [
+          {
+            "id": "b",
+            "name": "Cafe",
+            "lastAtMs": 10,
+            "registered": {
+              "lat": 0,
+              "lon": 0.0004496608029593653,
+              "accuracyM": 1
+            },
+            "lastPosition": null
+          },
+          {
+            "id": "a",
+            "name": "Cafe",
+            "lastAtMs": 10,
+            "registered": {
+              "lat": 0,
+              "lon": 0.0004496608029593653,
+              "accuracyM": 1
+            },
+            "lastPosition": null
+          },
+          {
+            "id": "newest",
+            "name": "Cafe",
+            "lastAtMs": 11,
+            "registered": {
+              "lat": 0,
+              "lon": 0.0004496608029593653,
+              "accuracyM": 1
+            },
+            "lastPosition": null
+          }
+        ],
+        "position": {
+          "lat": 0,
+          "lon": 0.0,
+          "accuracyM": null
+        },
+        "query": "Cafe"
+      },
+      "expected": {
+        "ids": ["newest", "a", "b"],
+        "exactId": "newest"
+      }
     }
   ]
 }
