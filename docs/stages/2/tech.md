@@ -245,7 +245,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 ## 写真の受け渡しと消去
 
-**写真用 Worker が [R2 に直書き](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)**。[署名付き URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) は発行後も期限まで使えるため `server.md` から変更を提案。署名鍵・追加依存・MD5 も不要。
+**写真用 Worker が [R2 に直書き](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)**。[署名付き URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) は発行後も期限まで使え、途中で止められないので使わない。署名鍵・追加依存・MD5 も不要。
 
 Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf` の Headers・`etagDoesNotMatch:"*"` とも 8 並行で 1 勝、重複は null、SHA-256 相違は例外で未作成。AWS CLI 同梱 SDK の署名でも 1 勝 7 件 412、条件欠落 403、内容違い 400。双方再取得で SHA-256 一致。[S3 の原子性](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) と実際のバインディングは別に検証する。
 
@@ -263,7 +263,7 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 - 外す確定で自端末、ほかの端末は受信時に表示・転送を止め、最後の対応が外れた原本・縮小版・付随情報を消す。中断時は再起動で再開。カメラロールと端末バックアップは対象外。
 - サーバーは受理時に品、位置、対応、追加結果、不要な店・空の食事の履歴、該当する同期本文を消す。受信原文も端末で同様。残る食事の決定と共有写真は保つ。最後の参照なら同時に retired、再リンク・新規取得を即時拒否。既に流れたバイトは回収できない。
-- **R2 からは受理後 30 日以内に消去** (問いの推し)。DB 復元に備えて 29 日待ち、残り 1 日で再試行。本人の操作は取り消せない。毎日の DB の写しは 31 日で消え、事業者の物理消去期限は未確認。
+- **R2 からは受理後 30 日以内に消去** (作り手の判断、2026-12-25)。DB 復元に備えて 29 日待ち、残り 1 日で再試行。本人の操作は取り消せない。毎日の DB の写しは 31 日で消え、事業者の物理消去期限は未確認。
 - 期限順に 100 件ずつ、10 分で打ち切る。予約・確定・対応変更と同じく `photo_objects` を FOR UPDATE。参照ゼロで 29 日経過の retired か期限切れ reserved だけ erasing にし、転送を止める。
 - erasing は転送上限を過ぎた次の回に参照ゼロを再確認し、[R2 から消して不在確認](https://developers.cloudflare.com/r2/reference/consistency/) 後 erased。corrupt は消去用が独立に再読し、一致なら live、不一致だけ消し、不在なら missing。どちらも処理前に `expires_at` で 20 分確保 ([実行上限](https://developers.cloudflare.com/workers/platform/limits/#duration) 超)。R2 操作はロック外、状態・期限一致時だけ結果を反映。中断は次回再開。不明物は消さず、期限切れ予約だけ再予約可。
 
@@ -276,7 +276,7 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 ### サーバーを過去に戻したら
 
-[戻す手順](../../tech/server.md#戻す手順) の「自動では書き戻さない」を **iPhone の控えからの不足分の再送だけ変える提案**。照合を待つ間の端末紛失に備える。監査ログは作らない。
+[戻す手順](../../tech/server.md#戻す手順) の再開後に、**iPhone の控えから不足分を自動で送り直す** (作り手の判断、2026-12-25)。照合を待つ間の端末紛失に備える。監査ログは作らない。
 
 1. API・転送・定時処理を止め、終了後に別 DB へ戻す。全セッションを失効し epoch を更新。切り戻しも同じ。古い予約は期限を外し、行のない物も消さない。消去期限の近い順に確認。
 2. **再開前**に作り手承認の `db-restore` で、復元先にない本人を旧 DB かその写しから戻す。元 ID と Google `sub` の対応、同意一式と参照文書の版・ハッシュを確認し、競合がなければ `accounts → account_identities → consent_events` を元の ID で一括コピー。`consent_seq` と連番を照合。鍵は移さない。既存ログインを使い、専用表は作らない。証拠不足・別 ID と競合なら結ばない。`account_not_found` なら従来どおり「ようこそ」へ。旧記録は隔離し、新アカウントには見せず送らない (仕様書の同期 9 の例外)。
@@ -337,7 +337,7 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 ## 作り手に決めてほしいこと
 
-技術の OK を 1 として、2 は本人の端末からの再送、3 は写真を 30 日以内に消去。両方とも [a を推す](stage.json)。作り手の判断待ち。
+技術は OK。サーバーを戻したあとは、外した品の記録を先に送ってから、足りない記録を iPhone から自動で送り直す。使わなくなった写真は 30 日以内に消す (どちらも作り手の判断、2026-12-25。[答え](stage.json))。
 
 ## 前の決めごととのずれ
 
