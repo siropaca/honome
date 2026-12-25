@@ -292,7 +292,7 @@ R2 で原本が失われ、端末がその事実をまだ知らない間は、�
 3. `anchor` (最後に読んだ番号の操作 ID、本文消去後も不変) と連番を確認。ページごとに原文、適用、番号と anchor を一緒に書く。欠番・壊れた外枠は再取得。未知の種類や壊れた本文は個別に原文と理由を保留して進む。依存先到着時・解読版更新時に再適用し、削除を常に優先する。未知欄を失う全件上書きはしない。外した品への解読済みの変更が依存先を待っていた場合は保留を終え、同じ一覧では削除を取り消したときの再取得に必要な番号を残す。
 4. 通常は削除、保存と対、単独の場所、後着、原本再送の順。一覧障害中も送れる。復元時は後述。`op,digest` 一致の返事で `accepted_seq` を設定 (cursor 不変)。返事の前後を問わず一覧から `inbox` に原文を書く時に送信行を消す。削除は品 ID 一致で解消、場所は維持。`purged` は原文も破棄。
 5. 通信失敗、5xx、想定外は 2、5、15、30、60 秒、以降 5 分間隔 (±20%)。400、403、404、409、413、422 は 1 分、5 分、以後 15 分。429 は `Retry-After` 以降。401 は `SessionManager.authorized(ticket:)` で 1 度更新、失効なら本人待ち。古い版は停止。sync_reset は復元手順、retired は削除を受信して解決。時計後退で最大間隔を超えたら補正。更新と再接続時もサーバー指定待ち以外は再試行。
-6. 写真 2 枚まで並行、メタデータは直列。低電力でも前面は即時。保存・送信前に [実行延長](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time) を取り、`URLSession` の ephemeral とファイル PUT で裏でも確定まで続ける。期限で新規着手を止め、作業 ID を残して中断。全経路で延長を返し、次の前面で照合・再開。[background セッション](https://developer.apple.com/documentation/foundation/downloading-files-in-the-background)は転送先変更を断れず期限とログアウトの制御にも不向き。
+6. 写真 2 枚まで並行、メタデータは直列。低電力でも前面は即時。保存・送信前に [実行延長](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time) を取り、`URLSession` の ephemeral とファイル PUT で裏でも確定まで続ける。期限で新規着手を止め、作業 ID を残して中断。全経路で延長を返す。確定の応答待ちで中断したときも、その組で始めた転送行を片付け、次の前面で受信と再送から照合・再開する。[background セッション](https://developer.apple.com/documentation/foundation/downloading-files-in-the-background)は転送先変更を断れず期限とログアウトの制御にも不向き。
 
 **品数**は `outbox.accepted_seq` が null の操作の `outbox_items` と原本再送対象の和集合。場所だけなら全対象、削除待ちは全体にだけ数える。下書き、使い方、受信待ちは対象外。帯・シートはその食事の現存品に限り、最初の未確定からオンライン 8 秒、圏外なら即時。再試行で時計を戻さない。ログアウトは全件を即時に数える。
 

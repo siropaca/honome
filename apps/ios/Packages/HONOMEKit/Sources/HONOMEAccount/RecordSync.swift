@@ -400,27 +400,47 @@ public actor RecordSync {
         for await result in group { finished.append(result) }
         return finished.sorted { $0.0 < $1.0 }.map(\.1)
       }
-      for work in ordered {
-        do {
-          try Task.checkCancellation()
-          if let error = work.transferError { try propagateSyncStop(error) }
-          try await storage.checkSyncCommit(work.request)
-          let response = try await authorized { [remote] token in
-            try await remote.commitRecords(work.request, accessToken: token)
-          }
-          try await storage.acceptSyncCommit(response, request: work.request, atMs: nowMs)
-          if response.results.contains(where: { $0.result == .needPhoto }) {
-            try await deferSync(work, for: work.transferError, fallback: "needPhoto")
-          }
-          sent = true
-        } catch RecordSyncError.sessionChanged {
-          // A local removal can invalidate a selected batch while its original is in flight.
-        } catch {
-          try propagateSyncStop(error)
-          try await deferSync(work, for: error, fallback: "network")
-        }
-        if let lease = work.work { try? await storage.endSyncPhotoWork(lease) }
+      do {
+        let committed = try await commitPrepared(ordered)
+        sent = committed || sent
+      } catch {
+        await endUploadWork(ordered)
+        throw error
       }
+      await endUploadWork(ordered)
+    }
+  }
+
+  /// Applies receipts in queue order after the parallel uploads finish.
+  private func commitPrepared(_ ordered: [Prepared]) async throws -> Bool {
+    var sent = false
+    for work in ordered {
+      do {
+        try Task.checkCancellation()
+        if let error = work.transferError { try propagateSyncStop(error) }
+        try await storage.checkSyncCommit(work.request)
+        let response = try await authorized { [remote] token in
+          try await remote.commitRecords(work.request, accessToken: token)
+        }
+        try await storage.acceptSyncCommit(response, request: work.request, atMs: nowMs)
+        if response.results.contains(where: { $0.result == .needPhoto }) {
+          try await deferSync(work, for: work.transferError, fallback: "needPhoto")
+        }
+        sent = true
+      } catch RecordSyncError.sessionChanged {
+        // A local removal can invalidate a selected batch while its original is in flight.
+      } catch {
+        try propagateSyncStop(error)
+        try await deferSync(work, for: error, fallback: "network")
+      }
+    }
+    return sent
+  }
+
+  /// Releases every upload lease, including work whose commit was never reached.
+  private func endUploadWork(_ ordered: [Prepared]) async {
+    for work in ordered.compactMap(\.work) {
+      try? await storage.endSyncPhotoWork(work)
     }
   }
 

@@ -732,6 +732,59 @@
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
     }
+    /// Cuts off an accepted commit while a second photo from the same batch holds its lease.
+    @Test func cancelledCommitClosesEveryUploadLease() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-commit-cut")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let first = try await shoot(device.storage, at: at, tone: 28)
+      let second = try await shoot(device.storage, at: at + 20_000_000, tone: 29)
+      let (arrivals, arrival) = AsyncStream.makeStream(of: Int.self)
+      let storage = device.storage
+      await device.hooks.set { (index, call, after) async throws in
+        if call.hasPrefix("commit:save"), after {
+          let count = try await storage.read { db, owner in
+            try Int.fetchOne(
+              db, sql: "SELECT count(*) FROM transfers WHERE account_id = ?",
+              arguments: [owner]) ?? 0
+          }
+          arrival.yield(count)
+          try await Task.sleep(for: .seconds(10))
+        }
+      }
+      let pass = Task {
+        defer { arrival.finish() }
+        try await device.sync.synchronize()
+      }
+      var events = arrivals.makeAsyncIterator()
+      let active = await events.next()
+      pass.cancel()
+      _ = await pass.result
+      #expect(active == 2)
+      let left = try await storage.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM transfers WHERE account_id = ?",
+          arguments: [owner])
+      }
+      #expect(left == 0)
+
+      await device.hooks.set(nil)
+      try await clearRollForRetention(storage)
+      await device.sync.useTestRetentionBudget(0)
+      try await device.sync.synchronize()
+      try await device.sync.synchronize()
+      #expect(try await retentionStates(storage) == ["evicted", "evicted"])
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.synchronize()
+      for shot in [first, second] {
+        let file = try await receiver.storage.syncOriginalURL(photoID: shot.photo)
+        #expect(try Data(contentsOf: file) == shot.bytes)
+      }
+    }
+
     /// Protects a known local copy until an unchanged-epoch head reports the cloud loss.
     @Test func headReportsLossBeforeEviction() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
