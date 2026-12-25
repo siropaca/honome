@@ -74,6 +74,7 @@ export function BottomSheet({
   height,
   dim = true,
   footer,
+  over,
   children,
 }: {
   /** What it is, as read out. */
@@ -85,6 +86,8 @@ export function BottomSheet({
   /** Dim the page above it. Off over a photo that is still being looked at. */
   readonly dim?: boolean
   readonly footer?: ReactNode
+  /** The stretch it comes up over, in place of the content area; the Duo's spread keeps its page. */
+  readonly over?: Span
   readonly children: ReactNode
 }) {
   const screen = useScreen()
@@ -102,7 +105,7 @@ export function BottomSheet({
     }).start()
   }, [rise, reduceMotion])
   const page = bookPages(screen)?.right
-  const span: Span = page ?? { left: 0, width: contentWidth(screen) }
+  const span: Span = page ?? over ?? { left: 0, width: contentWidth(screen) }
   const tallest = screen.height - screen.top - sheetGap
   const fixed =
     height === undefined ? undefined : Math.min(tallest, screen.height * height)

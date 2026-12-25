@@ -782,28 +782,6 @@
         }
       }
     },
-    "meal.join" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "いまの食事に足す"
-          }
-        }
-      }
-    },
-    "meal.joinEarlier" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前の食事に足す"
-          }
-        }
-      }
-    },
     "meal.latest" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1123,28 +1101,6 @@
         }
       }
     },
-    "place.all" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべての品にする"
-          }
-        }
-      }
-    },
-    "place.aloneNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この品から新しい食事になります。"
-          }
-        }
-      }
-    },
     "place.areaHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1317,17 +1273,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "現在地が分かりませんでした"
-          }
-        }
-      }
-    },
-    "place.onlyThis" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この品だけにする"
           }
         }
       }

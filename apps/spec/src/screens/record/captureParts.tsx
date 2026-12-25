@@ -1,61 +1,49 @@
 import { copy } from '@honome/copy'
-import { quietMotion, screenMargin } from '@honome/design'
-import { type ReactNode, useEffect, useRef } from 'react'
-import { Animated, Easing, Pressable, ScrollView, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import { screenMargin } from '@honome/design'
+import type { ReactNode } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
 import { PrimaryButton } from '../../components/Buttons'
 import { Glass } from '../../components/Glass'
-import { cornersPath } from '../../components/PhotoCorners'
+import { Icon } from '../../components/Icon'
+import { Spinner } from '../../components/Spinner'
 import { Text } from '../../components/Text'
+import type { Meal, Place, Position } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
-import { type CaptureLayout, shutterSize } from './captureLayout'
+import { type CaptureLayout, placeHeight } from './captureLayout'
+import { mealKind, placeName } from './placeWords'
 
-/** The finder's corner marks: how long, and how far in from its edges. */
-const cornerArm = 22
-const cornerInset = 14
+/** The dark over what is not recorded. */
+const outsideShade = 'rgba(14, 12, 10, 0.62)'
 
-/** The four corner marks of the finder, like the paper corners that hold a print in an album. */
-export function FinderCorners({ layout }: { readonly layout: CaptureLayout }) {
-  const { colors, reduceMotion } = useTheme()
-  const v = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
-  useEffect(() => {
-    Animated.timing(v, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : quietMotion.enterMs,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start()
-  }, [v, reduceMotion])
-  const { width, height } = layout.finder
+/**
+ * What is not recorded is dark from before the shutter, as in the camera of iOS, so that nothing
+ * changes as it is pressed (作り手の指摘、2026-12-25).
+ */
+export function OutsideShade({ layout }: { readonly layout: CaptureLayout }) {
+  const { frame, finder } = layout
   return (
-    <Animated.View
+    <View
       pointerEvents="none"
       aria-hidden
-      style={{ position: 'absolute', top: 0, left: 0, opacity: v }}
-    >
-      <Svg width={width} height={height}>
-        <Path
-          d={cornersPath(width, height, cornerArm, {
-            top: layout.cornerTop,
-            side: cornerInset,
-          })}
-          stroke={colors.ink}
-          strokeOpacity={0.85}
-          strokeWidth={1.5}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </Animated.View>
+      style={{
+        position: 'absolute',
+        top: frame.top - finder.top,
+        left: frame.left - finder.left,
+        width: frame.width,
+        height: frame.height,
+        boxShadow: `0 0 0 ${finder.height}px ${outsideShade}`,
+      }}
+    />
   )
 }
 
 /** The shutter: a ring and a disc in the light ink. The disc sinks while held. */
 export function Shutter({
+  size,
   disabled,
   onPress,
 }: {
+  readonly size: number
   readonly disabled: boolean
   readonly onPress: () => void
 }) {
@@ -68,22 +56,23 @@ export function Shutter({
       accessibilityLabel={copy.camera.shutter}
       accessibilityState={{ disabled }}
       style={{
-        width: shutterSize,
-        height: shutterSize,
-        borderRadius: shutterSize / 2,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
         borderWidth: 3.5,
         borderColor: colors.ink,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: disabled ? 0.3 : 1,
+        boxShadow: '0 1px 10px rgba(0, 0, 0, 0.35)',
       }}
     >
       {({ pressed }) => (
         <View
           style={{
-            width: shutterSize - 16,
-            height: shutterSize - 16,
-            borderRadius: shutterSize / 2,
+            width: size - 16,
+            height: size - 16,
+            borderRadius: size / 2,
             backgroundColor: colors.ink,
             transform: [{ scale: pressed ? 0.86 : 1 }],
           }}
@@ -93,36 +82,207 @@ export function Shutter({
   )
 }
 
-/** Which meal the shot goes into, in words on glass, at one place before and after the shutter. */
-export function MealPill({
+/** Words on glass over any photo: deeper than the bars' glass, so that they read on a white plate. */
+const deepGlass = 'rgba(22, 19, 15, 0.62)'
+
+/** One side of the switch of the meal. */
+function MealSide({
   label,
-  detail,
+  count,
+  chosen,
+  onPress,
 }: {
   readonly label: string
-  readonly detail?: string
+  /** Which dish of it the shot is (3品目). */
+  readonly count?: string
+  readonly chosen: boolean
+  readonly onPress: () => void
 }) {
-  const s = useSpace()
+  const { textSize } = useTheme()
+  // Larger text takes the count's room; it is still read out.
+  const counted = count && ['xs', 's', 'm', 'l'].includes(textSize)
   return (
-    <Glass
-      accessible
-      accessibilityLabel={detail ? `${label}、${detail}` : label}
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
+      accessibilityRole="button"
+      accessibilityLabel={count ? `${label}、${count}` : label}
+      accessibilityState={{ selected: chosen }}
       style={{
-        minHeight: 40,
-        maxWidth: '100%',
-        borderRadius: 20,
-        paddingHorizontal: s('space4'),
+        height: 36,
+        borderRadius: 18,
+        paddingHorizontal: 11,
         justifyContent: 'center',
+        backgroundColor: chosen ? 'rgba(242, 237, 228, 0.24)' : 'transparent',
       }}
     >
-      <Text variant="footnote" maxScale={1.4} numberOfLines={1}>
-        <Text variant="footnote" maxScale={1.4} style={{ fontWeight: '600' }}>
-          {label}
+      <Text
+        variant="footnote"
+        maxScale={1.35}
+        numberOfLines={1}
+        color={chosen ? 'ink' : 'inkSecondary'}
+        style={{ fontWeight: chosen ? '700' : '500' }}
+      >
+        {counted ? `${label} ${count}` : label}
+      </Text>
+    </Pressable>
+  )
+}
+
+/**
+ * Which meal the shot goes into, at the top over the photo, the same before and after the
+ * shutter: a switch between the meal that can be joined and a new one, or 新しい食事 alone when
+ * there is none to join (recording.md "どの食事に入るか").
+ */
+export function MealSwitch({
+  meal,
+  joined,
+  onChange,
+}: {
+  /** The meal that can be joined. */
+  readonly meal: Meal | null
+  /** Whether the shot joins it. */
+  readonly joined: boolean
+  /** Told whether the shot starts a new meal. */
+  readonly onChange: (alone: boolean) => void
+}) {
+  if (!meal)
+    return (
+      <Glass
+        accessible
+        accessibilityLabel={copy.meal.fresh}
+        style={{
+          minHeight: 44,
+          borderRadius: 22,
+          paddingHorizontal: 16,
+          justifyContent: 'center',
+          backgroundColor: deepGlass,
+        }}
+      >
+        <Text
+          variant="footnote"
+          maxScale={1.35}
+          numberOfLines={1}
+          style={{ fontWeight: '600' }}
+        >
+          {copy.meal.fresh}
         </Text>
-        {detail ? (
-          <Text variant="footnote" maxScale={1.4} color="inkSecondary">
-            {`  ${detail}`}
-          </Text>
-        ) : null}
+      </Glass>
+    )
+  return (
+    <Glass
+      style={{
+        height: 44,
+        borderRadius: 22,
+        paddingHorizontal: 4,
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: deepGlass,
+      }}
+    >
+      <MealSide
+        label={mealKind(meal)}
+        count={`${meal.dishes.length + 1}${copy.meal.dishOrder}`}
+        chosen={joined}
+        onPress={() => onChange(false)}
+      />
+      <MealSide
+        label={copy.meal.fresh}
+        chosen={!joined}
+        onPress={() => onChange(true)}
+      />
+    </Glass>
+  )
+}
+
+/**
+ * The place, on glass over the shutter: its name and ⌄, one button that opens 場所を変更 (place.md
+ * "場所のボタン"). While the position is being found it says so, and the shutter and 保存 work
+ * meanwhile.
+ */
+export function PlaceButton({
+  place,
+  position,
+  onPress,
+}: {
+  readonly place: Place
+  readonly position: Position
+  readonly onPress: () => void
+}) {
+  const locating = place.type === 'none' && position === 'locating'
+  const name = locating ? copy.place.locating : placeName(place)
+  return (
+    <Glass
+      accessibilityLiveRegion="polite"
+      style={{
+        height: placeHeight,
+        maxWidth: '100%',
+        borderRadius: placeHeight / 2,
+        backgroundColor: deepGlass,
+      }}
+    >
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityHint={copy.place.change}
+        style={({ pressed }) => ({
+          flex: 1,
+          minWidth: 0,
+          paddingHorizontal: 16,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 7,
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <View style={{ flexShrink: 0 }}>
+          {locating ? (
+            <Spinner size={16} />
+          ) : (
+            <Icon name="pin" size={18} color="gold" />
+          )}
+        </View>
+        <Text
+          variant={locating ? 'subhead' : 'name'}
+          color={place.type === 'none' ? 'inkSecondary' : 'ink'}
+          maxScale={1.35}
+          numberOfLines={1}
+          style={{ flexShrink: 1, minWidth: 0 }}
+        >
+          {name}
+        </Text>
+        <View style={{ flexShrink: 0 }}>
+          <Icon name="down" size={16} />
+        </View>
+      </Pressable>
+    </Glass>
+  )
+}
+
+/**
+ * Where the place will stand, before iOS has been asked for the position (はじめての 1 枚): an
+ * invitation, and what allowing it is for, as it is asked right after the shot.
+ */
+export function FirstShotNote({ fresh }: { readonly fresh: boolean }) {
+  return (
+    <Glass
+      style={{
+        maxWidth: '100%',
+        borderRadius: 20,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        alignItems: 'center',
+        backgroundColor: deepGlass,
+      }}
+    >
+      {fresh ? (
+        <Text variant="name" align="center" maxScale={1.35}>
+          {copy.camera.first}
+        </Text>
+      ) : null}
+      <Text variant="caption" align="center" maxScale={1.35}>
+        {copy.camera.firstNote}
       </Text>
     </Glass>
   )
@@ -230,10 +390,10 @@ export function FinderMessage({
     <View
       style={{
         position: 'absolute',
-        top: layout.cornerTop,
-        bottom: 0,
-        left: 0,
-        right: 0,
+        top: layout.clearTop,
+        left: layout.frame.left,
+        width: layout.frame.width,
+        height: layout.frame.top + layout.frame.height - layout.clearTop,
         paddingHorizontal: screenMargin * 2,
         justifyContent: 'center',
         gap: s('space3'),

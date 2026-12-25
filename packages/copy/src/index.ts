@@ -73,10 +73,6 @@ export const copy = {
     earlier: '前の食事',
     /** The next shot starts a meal. */
     fresh: '新しい食事',
-    /** The next shot joins the meal; followed by which dish of it the shot is (2品目). */
-    join: 'いまの食事に足す',
-    /** The shot, opened again after the app closed, joins the meal that has ended since. */
-    joinEarlier: '前の食事に足す',
     today: '今日',
     yesterday: '昨日',
     /** After the numbers of a day before yesterday (11月25日). */
@@ -175,7 +171,7 @@ export const copy = {
     keepFailedNote:
       'iPhone の空き容量が足りません。写真は消えていません。空きを作ってから、もう一度お試しください。',
   },
-  /** Where the meal is (place.md): the line under the photo, and the sheet that changes it. */
+  /** Where the meal is (place.md): the button over the shutter, and the sheet that changes it. */
   place: {
     home: '家',
     none: '場所なし',
@@ -203,11 +199,6 @@ export const copy = {
     wholeBefore: '選んだ場所が、',
     wholeOf: 'の',
     wholeAfter: '品すべての場所になります。',
-    /** The shot was parted from the meal by hand: under its place in the preview. */
-    aloneNote: 'この品から新しい食事になります。',
-    /** Beside those words: keep the shop to this dish, and give it to all of them after all. */
-    onlyThis: 'この品だけにする',
-    all: 'すべての品にする',
     /** 場所を変更 on the meal's sheet: the number of its dishes goes between the two. */
     mealBefore: 'いまの食事の',
     mealAfter: '品すべての場所が変わります。',

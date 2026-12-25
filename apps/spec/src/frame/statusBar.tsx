@@ -10,9 +10,10 @@ import {
 /**
  * The color of the OS's marks over the screen (the status bar, the home indicator), as iOS
  * lets a screen ask for: following the paper, dark marks for a light ground, or light marks for
- * a dark ground (a photo, the home screen's wallpaper).
+ * a dark ground (a photo, the home screen's wallpaper). 'hidden' takes the clock away, where a
+ * photo comes under it.
  */
-export type StatusBarStyle = 'auto' | 'darkContent' | 'lightContent'
+export type StatusBarStyle = 'auto' | 'darkContent' | 'lightContent' | 'hidden'
 
 /** The style asked for, and the way to ask for one. */
 interface StatusBarStyleState {
@@ -69,6 +70,6 @@ export function useStatusBarStyle(style: StatusBarStyle): void {
  */
 export function statusInk(style: StatusBarStyle, ink: string): string {
   if (style === 'darkContent') return '#000000'
-  if (style === 'lightContent') return '#FFFFFF'
+  if (style === 'lightContent' || style === 'hidden') return '#FFFFFF'
   return ink
 }

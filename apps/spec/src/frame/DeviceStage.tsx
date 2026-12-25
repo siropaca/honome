@@ -126,7 +126,8 @@ function DeviceScreen({
   readonly children: ReactNode
 }) {
   const { colors } = useTheme()
-  const ink = statusInk(useStatusBarStyleValue(), colors.ink)
+  const style = useStatusBarStyleValue()
+  const ink = statusInk(style, colors.ink)
   return (
     <ScreenContext.Provider value={layout}>
       <View
@@ -141,7 +142,7 @@ function DeviceScreen({
       >
         <PaperGrain />
         {children}
-        {model ? (
+        {model && style !== 'hidden' ? (
           model.band ? (
             <BandStatusStandIn
               band={model.band}

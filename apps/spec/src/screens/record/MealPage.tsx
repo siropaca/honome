@@ -11,7 +11,7 @@ import {
   useRecords,
 } from '../../mock/records'
 import { useSpace } from '../../theme/theme'
-import { type CaptureLayout, saveHalf } from './captureLayout'
+import type { CaptureLayout } from './captureLayout'
 import { cellAt, cellSize, PastingBoard } from './MealBoard'
 import { isLocating, mealLine, placeName } from './placeWords'
 
@@ -26,7 +26,7 @@ export function MealPage({
   nextCell,
 }: {
   readonly layout: CaptureLayout
-  /** Height of the shutter, or of the place's line and 保存, at the foot of the page. */
+  /** From the bottom of the screen to the top of the place's button over the shutter. */
   readonly foot: number
   /** Told where the next print goes, for the shot to fly there. */
   readonly nextCell: RefObject<Box | null>
@@ -44,15 +44,8 @@ export function MealPage({
   const size = cellSize(width)
   /** Room for the page above what stands at its foot. */
   const roomOver = (height: number) =>
-    answers.top +
-    answers.height -
-    top -
-    head -
-    layout.thumb -
-    height +
-    saveHalf -
-    12
-  // Once the shot is on the page, its foot (the place after it) is in view over the place's line.
+    answers.top + answers.height - top - head - height - 12
+  // Once the shot is on the page, its foot (the place after it) is in view over the place's button.
   const scrolled = Math.max(
     0,
     cellAt(count + 1, width).top + size - roomOver(foot),
@@ -65,7 +58,7 @@ export function MealPage({
     height: size,
   }
   const place = meal?.place ?? shotPlace(state)
-  // The place's line under the photo says the same.
+  // The place's button says the same.
   const finding =
     place.type === 'none' &&
     (meal ? isLocating(meal) : state.position === 'locating')

@@ -301,7 +301,17 @@
           {
             "id": "camera-joining",
             "path": "/camera/joining",
-            "caption": "カメラ (いまの食事)"
+            "caption": "カメラ (いまの食事の3品目)"
+          },
+          {
+            "id": "camera-alone",
+            "path": "/camera/alone",
+            "caption": "カメラ (「新しい食事」に切り替えたとき)"
+          },
+          {
+            "id": "camera-long",
+            "path": "/camera/long",
+            "caption": "カメラ (長い店の名前)"
           },
           {
             "id": "camera-locating",
@@ -323,7 +333,7 @@
           {
             "id": "preview-joining",
             "path": "/preview/joining",
-            "caption": "プレビュー (いまの食事に足す)"
+            "caption": "プレビュー (いまの食事の3品目)"
           },
           {
             "id": "preview-home",
@@ -366,7 +376,7 @@
           {
             "id": "camera-place",
             "path": "/camera/place",
-            "caption": "撮る前に「場所を変更」を押したとき"
+            "caption": "撮る前に、場所を押したとき"
           },
           {
             "id": "camera-whole",
@@ -423,7 +433,7 @@
           {
             "id": "preview-whole-alone",
             "path": "/preview/whole-alone",
-            "caption": "「この品だけにする」を押したあと"
+            "caption": "「新しい食事」に切り替えたあと"
           }
         ]
       },
@@ -596,57 +606,51 @@
             "tags": ["大きな文字"]
           },
           {
-            "id": "strip-now-ax5",
-            "path": "/strip/now?text=ax5",
-            "caption": "いちばん大きな文字の帯",
+            "id": "preview-joining-xxxl",
+            "path": "/preview/joining?text=xxxl",
+            "caption": "大きな文字のプレビュー",
             "tags": ["大きな文字"]
           },
           {
-            "id": "preview-joining-ax3",
-            "path": "/preview/joining?text=ax3",
-            "caption": "とても大きな文字のプレビュー",
+            "id": "camera-first-xxxl",
+            "path": "/camera/first?text=xxxl",
+            "caption": "大きな文字の、はじめての 1 枚の前",
             "tags": ["大きな文字"]
           },
           {
-            "id": "camera-first-ax3",
-            "path": "/camera/first?text=ax3",
-            "caption": "とても大きな文字の、はじめての 1 枚の前",
+            "id": "camera-joining-xxxl",
+            "path": "/camera/joining?text=xxxl",
+            "caption": "大きな文字のカメラ",
             "tags": ["大きな文字"]
           },
           {
-            "id": "camera-joining-ax3",
-            "path": "/camera/joining?text=ax3",
-            "caption": "とても大きな文字のカメラ",
+            "id": "preview-whole-xxxl",
+            "path": "/preview/whole?text=xxxl",
+            "caption": "大きな文字の、店を選んだあとのプレビュー",
             "tags": ["大きな文字"]
           },
           {
-            "id": "preview-whole-ax3",
-            "path": "/preview/whole?text=ax3",
-            "caption": "とても大きな文字の、店を選んだあとのプレビュー",
+            "id": "place-recorded-xxxl",
+            "path": "/place/recorded?text=xxxl",
+            "caption": "大きな文字の場所を変更",
             "tags": ["大きな文字"]
           },
           {
-            "id": "place-recorded-ax3",
-            "path": "/place/recorded?text=ax3",
-            "caption": "とても大きな文字の場所を変更",
+            "id": "meal-two-xxxl",
+            "path": "/meal/two?text=xxxl",
+            "caption": "大きな文字のシート",
             "tags": ["大きな文字"]
           },
           {
-            "id": "meal-two-ax3",
-            "path": "/meal/two?text=ax3",
-            "caption": "とても大きな文字のシート",
+            "id": "meal-ten-xxxl",
+            "path": "/meal/ten?text=xxxl",
+            "caption": "大きな文字のシート",
             "tags": ["大きな文字"]
           },
           {
-            "id": "meal-ten-ax5",
-            "path": "/meal/ten?text=ax5",
-            "caption": "いちばん大きな文字のシート",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "meal-two-se-ax5",
-            "path": "/meal/two?device=se&text=ax5",
-            "caption": "SE で、いちばん大きな文字のシート",
+            "id": "meal-two-se-xxxl",
+            "path": "/meal/two?device=se&text=xxxl",
+            "caption": "SE で、大きな文字のシート",
             "tags": ["SE", "大きな文字"],
             "device": "se"
           },
@@ -696,6 +700,13 @@
             "id": "strip-long-duo-outer",
             "path": "/strip/long?device=duo-outer",
             "caption": "Duo の外の画面の長い店の名前",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "camera-joining-duo-outer",
+            "path": "/camera/joining?device=duo-outer",
+            "caption": "いまの食事に足すカメラ。閉じた Duo の外の画面",
             "tags": ["Duo"],
             "device": "duo-outer"
           },

@@ -101,7 +101,7 @@ export interface Draft {
 /**
  * What is chosen for the next shot: before the shutter, or for the shot thrown away (撮り直す).
  */
-export type Carried = Pick<Draft, 'place' | 'alone'>
+export type Carried = Pick<Draft, 'place' | 'alone' | 'chosen'>
 
 /** What is said over the photo of the preview, of that photo only. */
 export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
@@ -135,7 +135,10 @@ export interface Box {
 /** A shot on its way from the preview to its place as a print. */
 export interface Flight {
   readonly photo: SamplePhoto
+  /** What is recorded of the view. */
   readonly from: Box
+  /** The whole image under it, cut at the view's edges. */
+  readonly image: Box
   readonly to: Box
   /** Lay the camera's dark ground under it, fading, as the page under comes back. */
   readonly ground: boolean
@@ -377,20 +380,6 @@ export function shotPlace(state: Records): Place {
 }
 
 /**
- * Whether the shot names the first shop (or home) of a meal not decided until now, which then
- * holds for the whole meal unless the shot is parted from it (place.md "店が決まっていない食事").
- * @param state - The state.
- * @returns True when it does.
- */
-export function changesWhole(state: Records): boolean {
-  const shot = state.draft ?? state.carried
-  const meal = openMeal(state)
-  return Boolean(
-    meal && shot && isDecided(shot.place) && !isDecided(meal.place),
-  )
-}
-
-/**
  * How many dishes of a meal are marked 未送信: on this iPhone only, and not just on their way.
  * @param meal - The meal.
  * @returns The number.
@@ -445,7 +434,7 @@ function locate(): void {
   clearTimeout(positionTimer)
   updateRecords({ position: 'locating' })
   positionTimer = setTimeout(() => {
-    const { draft, meal, past } = records
+    const { draft, carried, meal, past } = records
     const area: Place = { type: 'area', name: records.area }
     updateRecords({
       position: 'known',
@@ -453,6 +442,10 @@ function locate(): void {
         draft && !draft.chosen && draft.place.type === 'none'
           ? { ...draft, place: area }
           : draft,
+      carried:
+        carried && !carried.chosen && carried.place.type === 'none'
+          ? { ...carried, place: area }
+          : carried,
       meal: meal && placeFound(meal, area),
       past: past.map((m) => placeFound(m, area)),
     })
@@ -500,7 +493,7 @@ export function shoot(): void {
       time: records.clock,
       day: 'today',
       place: shotPlace(records),
-      chosen: carried !== null,
+      chosen: carried?.chosen ?? false,
       alone: carried?.alone ?? false,
       resumed: false,
       earlier: false,
@@ -529,7 +522,7 @@ export function retake(): void {
     draft: null,
     carried:
       draft && (draft.chosen || draft.alone)
-        ? { place: draft.place, alone: draft.alone }
+        ? { place: draft.place, alone: draft.alone, chosen: draft.chosen }
         : null,
     trouble: null,
     photoSaid: null,
@@ -642,26 +635,32 @@ export function offeredShops(state: Records): readonly string[] {
 
 /**
  * Chooses the place of the draft, or before the shutter of the next shot. Another place than the
- * meal's decided one starts another meal.
+ * meal's decided one starts another meal; a shot already set to start one still does.
  * @param place - The place.
  */
 export function choosePlace(place: Place): void {
-  const { draft } = records
+  const { draft, carried } = records
   updateRecords(
     draft
-      ? { draft: { ...draft, place, chosen: true, alone: false } }
-      : { carried: { place, alone: false } },
+      ? { draft: { ...draft, place, chosen: true } }
+      : { carried: { place, chosen: true, alone: carried?.alone ?? false } },
   )
 }
 
 /**
- * Has the shot start another meal, or join the meal after all (この品だけ).
+ * The switch of the meal (いまの食事 / 新しい食事): has the shot start another meal, or join the one
+ * there is. A meal has one place, so joining one already decided takes its place back.
  * @param alone - Whether it starts another.
  */
 export function setAlone(alone: boolean): void {
   const { draft, carried } = records
-  if (draft) updateRecords({ draft: { ...draft, alone } })
-  else if (carried) updateRecords({ carried: { ...carried, alone } })
+  const shot = draft ??
+    carried ?? { place: shotPlace(records), chosen: false, alone: false }
+  const meal = openMeal(records)
+  const place =
+    !alone && meal && isDecided(meal.place) ? meal.place : shot.place
+  if (draft) updateRecords({ draft: { ...draft, place, alone } })
+  else updateRecords({ carried: { place, chosen: shot.chosen, alone } })
 }
 
 /**

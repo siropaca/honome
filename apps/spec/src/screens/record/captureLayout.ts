@@ -4,102 +4,198 @@ import { contentWidth, type ScreenLayout, type Span } from '../../frame/screen'
 import type { Box } from '../../mock/records'
 
 /**
- * Where the camera and the preview put their parts on each screen. The two share one frame for
- * the photo, so that the shot does not move as the preview takes over, and one place for the
- * thumb: 保存 comes where the shutter was.
+ * Where the camera and the preview put their parts on each screen. The view fills the screen and
+ * everything floats on it, so nothing that comes or goes can change its size (作り手の指摘、
+ * 2026-12-24). The two share every place, so that nothing moves as the shutter is pressed: 保存
+ * comes where the shutter was.
  */
+
+/** How much the buttons draw in on the closed Duo, both sides alike, to clear the camera's hole. */
+const holeAside = 16
 
 /** Height of the row of buttons over the photo. */
 const barHeight = 52
 
-/** Room between that row and a 3:4 finder under it. */
-const barGap = 8
+/** Height of the button of the place, over the shutter. */
+export const placeHeight = 44
 
-/** Size of the shutter. */
-export const shutterSize = 78
+/** Height of 保存. */
+const saveHeight = 52
 
-/** Room under the shutter, above the bottom edge. */
-const shutterRoom = 20
+/**
+ * The thumb's part, under what is recorded: the room over the place, between the place and 保存,
+ * and under 保存. Even, so that the two stand balanced in the dark after the shutter (作り手の指摘、
+ * 2026-12-25).
+ */
+interface Thumb {
+  readonly over: number
+  readonly between: number
+  readonly under: number
+  readonly shutter: number
+  /** How far the shutter's middle is under 保存's: it is taller, and keeps clear of the place. */
+  readonly drop: number
+}
 
-/** Height of the line for the place: right under the photo it belongs to, away from 保存. */
-const placeHeight = 56
+/** Least of the even room, so that 保存 is not pressed for the place. */
+const evenMin = space[pressGap]
 
-/** Half of 保存, whose middle stands on the shutter's. */
-export const saveHalf = 26
+/** On a short screen, where the 3:4 frame would otherwise run under the buttons. */
+const tightThumb: Thumb = {
+  over: 14,
+  between: 20,
+  under: 8,
+  shutter: 64,
+  drop: 0,
+}
 
-/** Least room between the photo and what stands under it. */
-const answersGap = 12
+/**
+ * The thumb's part with the same room everywhere.
+ * @param room - That room.
+ * @returns Its measures.
+ */
+function evenThumb(room: number): Thumb {
+  return { over: room, between: room, under: room, shutter: 72, drop: 6 }
+}
 
 /** The camera's places on a screen. */
 export interface CaptureLayout {
-  /** The finder, and the photo of the preview. */
+  /** The view, and the photo of the preview: the whole screen of a phone. */
   readonly finder: Box
-  /** Where the top corner marks go: under the row of buttons on the photo. */
-  readonly cornerTop: number
+  /** What is recorded of it (3:4): the rest is under the dark. */
+  readonly frame: Box
+  /** Where the room under the row of buttons starts. */
+  readonly clearTop: number
   /** The row of buttons over the photo. */
   readonly bar: Span & { readonly top: number }
-  /** The page of what is answered: under the finder, or facing it on the Duo opened. */
+  /** What the thumb reaches: over the photo, or on the page facing it on the Duo opened. */
   readonly answers: Box
-  /** From the bottom of the screen to the middle of the shutter and of 保存. */
-  readonly thumb: number
+  /** Size of the shutter. */
+  readonly shutter: number
+  /** From the bottom of the screen to the foot of the shutter. */
+  readonly shutterFoot: number
+  /** From the bottom of the screen to the foot of 保存. */
+  readonly saveFoot: number
+  /** From the bottom of the screen to the foot of the button of the place. */
+  readonly placeFoot: number
   /** The Duo opened: the page of answers also shows the meal being taken down. */
   readonly spread: boolean
 }
 
 /**
- * Lays the camera out. On a phone the finder is as wide as the screen, from its top to where a
- * 3:4 finder under the buttons would end; on a short screen its foot moves up, to leave the
- * thumb its room (layouts.md). On the iPhone Duo opened, what is looked at and what is answered
- * face each other over the fold: left and right as a book, above and below held upright.
+ * Places the thumb's part from the bottom of the screen.
  * @param screen - The screen.
- * @param need - Height of the place's line and 保存 where large text makes them taller than the
- *   room kept for them: the photo gives way.
+ * @param part - Its measures.
+ * @returns The feet of the shutter, 保存 and the place, from the bottom.
+ */
+function thumbPlaces(
+  screen: ScreenLayout,
+  part: Thumb,
+): Pick<CaptureLayout, 'shutter' | 'shutterFoot' | 'saveFoot' | 'placeFoot'> {
+  const saveFoot = Math.max(screen.bottom, bottomEdgeMin) + part.under
+  return {
+    shutter: part.shutter,
+    shutterFoot: saveFoot + saveHeight / 2 - part.drop - part.shutter / 2,
+    saveFoot,
+    placeFoot: saveFoot + saveHeight + part.between,
+  }
+}
+
+/**
+ * Lays the camera out. On a phone the view is the whole screen; what is recorded is 3:4 as wide
+ * as the screen, from under the clock down to the place. On a short screen the thumb's part draws
+ * together. On the iPhone Duo opened, what is
+ * looked at and what is answered face each other over the fold: left and right as a book, above
+ * and below held upright.
+ * @param screen - The screen.
  * @returns The places.
  */
-export function captureLayout(screen: ScreenLayout, need = 0): CaptureLayout {
-  const edge = Math.max(screen.bottom, bottomEdgeMin)
-  const thumb = edge + shutterRoom + shutterSize / 2
-  const cornerTop = screen.top + barHeight + 10
+export function captureLayout(screen: ScreenLayout): CaptureLayout {
+  const clearTop = screen.top + barHeight + 4
+  const roomy = thumbPlaces(screen, evenThumb(space.space6))
   const book = bookPages(screen)
   if (book) {
+    const height = book.left.width / photo.photoCapture
+    const top = Math.max(0, screen.height - space.space3 - height)
     return {
+      ...roomy,
       finder: { ...book.left, top: 0, height: screen.height },
-      cornerTop,
+      frame: { ...book.left, top, height },
+      clearTop,
       bar: { ...book.left, top: screen.top },
       answers: { ...book.right, top: 0, height: screen.height },
-      thumb,
       spread: true,
     }
   }
-  const page: Span = { left: 0, width: contentWidth(screen) }
+  // On the closed Duo the photo stands in the middle, as in the camera of iOS there.
+  const page: Span = {
+    left: (screen.width - contentWidth(screen)) / 2,
+    width: contentWidth(screen),
+  }
   if (screen.fold) {
     const height = screen.fold.start
     const width = Math.round(height * photo.photoCapture)
     const start = screen.fold.start + screen.fold.width
+    const finder = { left: (page.width - width) / 2, top: 0, width, height }
     return {
-      finder: { left: (page.width - width) / 2, top: 0, width, height },
-      cornerTop,
+      ...roomy,
+      finder,
+      frame: finder,
+      clearTop,
       bar: { ...page, top: screen.top },
       answers: { ...page, top: start, height: screen.height - start },
-      thumb,
       spread: true,
     }
   }
-  const whole = page.width / photo.photoCapture
-  const foot = Math.max(
-    thumb + saveHalf + space[pressGap] + placeHeight,
-    need > 0 ? thumb - saveHalf + need + answersGap : 0,
+  const height = page.width / photo.photoCapture
+  // Right under the clock, with the buttons on the photo, as the camera of iOS has it. What is
+  // left under it is shared among the rooms over and under the place and 保存.
+  const left =
+    screen.height -
+    Math.max(screen.bottom, bottomEdgeMin) -
+    screen.top -
+    height -
+    placeHeight -
+    saveHeight
+  const even = Math.floor(left / 3)
+  const measures = even >= evenMin ? evenThumb(even) : tightThumb
+  const part = thumbPlaces(screen, measures)
+  const top = Math.max(
+    0,
+    Math.round(
+      screen.height - part.placeFoot - placeHeight - measures.over - height,
+    ),
   )
-  const height = Math.min(
-    screen.top + barHeight + barGap + whole,
-    screen.height - foot,
-  )
+  // Clear of the hole of the camera, at the top right of the closed Duo.
+  const aside = screen.band ? holeAside : 0
+  const whole = { ...page, top: 0, height: screen.height }
   return {
-    finder: { ...page, top: 0, height },
-    cornerTop,
-    bar: { ...page, top: screen.top },
-    answers: { ...page, top: height, height: screen.height - height },
-    thumb,
+    ...part,
+    finder: whole,
+    frame: { ...page, top, height },
+    clearTop,
+    bar: {
+      left: page.left + aside,
+      width: page.width - aside * 2,
+      top: screen.top,
+    },
+    answers: whole,
     spread: false,
+  }
+}
+
+/**
+ * Where the whole 3:4 image stands as it covers the view, cut at the view's edges: the kept shot
+ * flies from there, so that it does not jump as it leaves.
+ * @param finder - The view.
+ * @returns The image's box.
+ */
+export function imageOver(finder: Box): Box {
+  const width = Math.max(finder.width, finder.height * photo.photoCapture)
+  const height = width / photo.photoCapture
+  return {
+    left: finder.left + (finder.width - width) / 2,
+    top: finder.top + (finder.height - height) / 2,
+    width,
+    height,
   }
 }

@@ -1,11 +1,5 @@
 import { copy } from '@honome/copy'
-import {
-  controlMaxWidth,
-  pressGap,
-  quietMotion,
-  screenMargin,
-  space,
-} from '@honome/design'
+import { controlMaxWidth, quietMotion, screenMargin } from '@honome/design'
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, PanResponder, View } from 'react-native'
@@ -15,23 +9,19 @@ import { Menu } from '../../components/Menu'
 import { navInset } from '../../components/NavButtons'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton } from '../../components/RoundButton'
-import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
   type Box,
-  changesWhole,
   closeCamera,
   download,
   downloadAgain,
   isPlaceUnasked,
   joinedMeal,
   keep,
-  type Place,
-  type Position,
+  openMeal,
   photoInSight,
-  type Records,
   retake,
   setAlone,
   shoot,
@@ -42,17 +32,18 @@ import {
 } from '../../mock/records'
 import { stripPrintBox } from '../../shell/StripMeal'
 import { OnPaper, useTheme } from '../../theme/theme'
-import { captureLayout, saveHalf, shutterSize } from './captureLayout'
+import { captureLayout, imageOver, placeHeight } from './captureLayout'
 import {
-  FinderCorners,
   FinderMessage,
-  MealPill,
+  FirstShotNote,
+  MealSwitch,
+  OutsideShade,
   PhotoNotice,
+  PlaceButton,
   Shutter,
   TroubleNote,
 } from './captureParts'
 import { MealPage } from './MealPage'
-import { PlaceLine } from './PlaceLine'
 import { PlaceSheet } from './PlaceSheet'
 import { dayWord } from './placeWords'
 
@@ -136,206 +127,19 @@ function Blink() {
   )
 }
 
-/**
- * What the pill at the top says: which meal the shot goes into, the same before and after the
- * shutter. The place is on its own line under the photo.
- * @param state - The state.
- * @returns Its words.
- */
-function pillWords(state: Records): {
-  readonly label: string
-  readonly detail?: string
-} {
-  const meal = joinedMeal(state)
-  if (!meal) return { label: copy.meal.fresh }
-  return {
-    label: meal.now ? copy.meal.join : copy.meal.joinEarlier,
-    detail: `${meal.dishes.length + 1}${copy.meal.dishOrder}`,
-  }
-}
-
-/**
- * Whether the shot is parted from the meal by hand (この品だけにする).
- * @param state - The state.
- * @returns True when it is.
- */
-function isAlone(state: Records): boolean {
-  return (state.draft ?? state.carried)?.alone ?? false
-}
-
-/**
- * What the shop chosen does to the dishes kept before, under its name, before 保存 does it.
- * @param state - The state.
- * @returns The words, or nothing when it does nothing to them.
- */
-function wholeNote(state: Records): string | undefined {
-  if (!changesWhole(state) || !state.meal) return undefined
-  return isAlone(state)
-    ? copy.place.aloneNote
-    : `${state.meal.dishes.length + 1}${copy.place.wholeAfter}`
-}
-
-/**
- * Where the line for the place will stand, before iOS has been asked for the position (はじめての
- * 1 枚): an invitation, and what allowing it is for, as it is asked right after the shot.
- */
-function FirstShotNote({ fresh }: { readonly fresh: boolean }) {
-  return (
-    <View style={{ alignItems: 'center', gap: space.space1 }}>
-      {fresh ? (
-        <Text variant="name" style={{ textAlign: 'center' }}>
-          {copy.camera.first}
-        </Text>
-      ) : null}
-      <Text
-        variant="caption"
-        color="inkSecondary"
-        style={{ textAlign: 'center' }}
-      >
-        {copy.camera.firstNote}
-      </Text>
-    </View>
-  )
-}
-
-/**
- * The line for the place, and 保存 under it. The camera has the same line at the same height, so
- * that nothing moves as the shutter is pressed: there 保存 only keeps its room, the shutter over it.
- */
-function PlaceAndSave({
-  place,
-  position,
-  state,
-  taken,
-  measured = false,
-  stacked,
-  onPlace,
-  onKeep,
-  onHeight,
-}: {
-  readonly place: Place
-  readonly position: Position
-  readonly state: Records
-  /** Whether the photo is taken: before it, 保存 is not seen. */
-  readonly taken: boolean
-  /** Only measured, unseen: the line as it will be once the place is asked for. */
-  readonly measured?: boolean
-  readonly stacked: boolean
-  readonly onPlace?: () => void
-  readonly onKeep?: () => void
-  readonly onHeight: (height: number) => void
-}) {
-  const unwritten = state.trouble === 'unwritten'
-  const note = wholeNote(state)
-  const alone = isAlone(state)
-  return (
-    <View
-      pointerEvents="box-none"
-      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
-      style={{ width: '100%', maxWidth: controlMaxWidth, gap: space[pressGap] }}
-    >
-      {isPlaceUnasked(state) && !measured ? (
-        <FirstShotNote fresh={!state.meal && state.past.length === 0} />
-      ) : (
-        <PlaceLine
-          place={place}
-          position={position}
-          taken={taken}
-          stacked={stacked}
-          note={note}
-          noteAction={
-            note
-              ? {
-                  label: alone ? copy.place.all : copy.place.onlyThis,
-                  onPress: () => setAlone(!alone),
-                }
-              : undefined
-          }
-          onChange={onPlace}
-        />
-      )}
-      <View
-        aria-hidden={!taken}
-        {...inertProps(!taken)}
-        style={{ opacity: taken ? 1 : 0 }}
-      >
-        <PrimaryButton
-          label={unwritten ? copy.preview.retry : copy.preview.save}
-          onPress={unwritten ? writeAgain : onKeep}
-        />
-      </View>
-    </View>
-  )
-}
-
-/**
- * The preview's answers measured before the shutter, unseen: large text makes them taller than
- * the room under the photo, and the frame must not change size as the shot is taken.
- */
-function AnswersToCome({
-  state,
-  locating,
-  width,
-  onHeight,
-}: {
-  readonly state: Records
-  /** Measure the line while the place is being found, or the one with its name. */
-  readonly locating: boolean
-  readonly width: number
-  readonly onHeight: (height: number) => void
-}) {
-  const denied = state.permissions.location === 'denied'
-  const found: Place =
-    denied || locating ? { type: 'none' } : { type: 'area', name: state.area }
-  return (
-    <View
-      pointerEvents="none"
-      aria-hidden
-      {...inertProps(true)}
-      style={{
-        position: 'absolute',
-        width,
-        paddingHorizontal: screenMargin,
-        alignItems: 'center',
-        opacity: 0,
-      }}
-    >
-      <PlaceAndSave
-        taken={false}
-        measured
-        place={state.carried?.place ?? joinedMeal(state)?.place ?? found}
-        position={denied ? 'denied' : locating ? 'locating' : 'known'}
-        state={state}
-        stacked
-        onHeight={onHeight}
-      />
-    </View>
-  )
-}
-
 /** The camera and the preview, drawn on the dark paper. */
 function Capture({ start }: { readonly start: CaptureStart }) {
   const router = useRouter()
   const screen = useScreen()
-  const { colors, textSize } = useTheme()
+  const { colors } = useTheme()
   const state = useRecords()
   const { draft, permissions, storageFull, trouble, asking, photoSaid } = state
-  const large = !['xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'].includes(textSize)
-  const [foundHeight, setFoundHeight] = useState(0)
-  const [locatingHeight, setLocatingHeight] = useState(0)
-  const [need, setNeed] = useState(0)
-  const [noteHeight, setNoteHeight] = useState(0)
   const denied = permissions.camera === 'denied'
   const blocked = denied || storageFull
   // The place, or before the first shot the note in its stead, is there from before the shutter.
   const placed = draft !== null || !blocked
   const unasked = isPlaceUnasked(state)
-  const toCome = Math.max(foundHeight, locatingHeight, noteHeight)
-  // Nothing can be shot: the words why take the room kept for the answers.
-  const layout = captureLayout(
-    screen,
-    Math.max(blocked && !draft ? 0 : toCome, placed ? need : 0),
-  )
+  const layout = captureLayout(screen)
   const [flash, setFlash] = useState(false)
   const [menu, setMenu] = useState(start.menu ?? false)
   const [choosing, setChoosing] = useState(start.place ?? false)
@@ -366,7 +170,8 @@ function Capture({ start }: { readonly start: CaptureStart }) {
     keep(
       to && {
         photo: draft.photo,
-        from: layout.finder,
+        from: layout.frame,
+        image: imageOver(layout.finder),
         to,
         ground: !layout.spread,
       },
@@ -374,7 +179,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
     if (!layout.spread) leave()
   }
   const ready = permissions.camera === 'allowed'
-  const pill = pillWords(state)
   const notice = photoSaid
     ? copy.preview[photoSaid]
     : draft?.resumed
@@ -385,9 +189,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
     draft?.resumed && !photoSaid
       ? `${dayWord(draft.day)} ${draft.time} ${copy.preview.takenAt}`
       : undefined
-  // On the Duo opened as a book the photo runs to the bottom edge.
-  const troubleFoot =
-    layout.finder.height === screen.height ? layout.thumb - 40 : 12
   const over = choosing || asking !== null
   // Across the fold the photo stays in full view beside the sheet: no button on it takes a press.
   const bare = choosing && layout.spread
@@ -418,12 +219,12 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             />
           ) : null}
           {draft ? <Blink key={state.taken} /> : null}
-          {draft || blocked ? null : <FinderCorners layout={layout} />}
+          {draft || !blocked ? <OutsideShade layout={layout} /> : null}
         </Animated.View>
         {!draft && blocked ? (
           <View
             pointerEvents="box-none"
-            style={{ position: 'absolute', ...layout.finder }}
+            style={{ position: 'absolute', top: 0, right: 0, left: 0 }}
           >
             <FinderMessage
               layout={layout}
@@ -475,10 +276,14 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               />
             )}
             <View
-              pointerEvents="none"
+              pointerEvents="box-none"
               style={{ flex: 1, paddingHorizontal: 8, alignItems: 'center' }}
             >
-              <MealPill label={pill.label} detail={pill.detail} />
+              <MealSwitch
+                meal={openMeal(state)}
+                joined={joinedMeal(state) !== null}
+                onChange={setAlone}
+              />
             </View>
             {bare ? null : draft ? (
               <RoundButton
@@ -530,9 +335,8 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               position: 'absolute',
               left: layout.bar.left,
               width: layout.bar.width,
-              bottom: screen.height - layout.finder.top - layout.finder.height,
+              bottom: screen.height - layout.frame.top - layout.frame.height,
               padding: 12,
-              paddingBottom: troubleFoot,
               alignItems: 'center',
             }}
           >
@@ -541,10 +345,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
                 title={copy.preview[trouble]}
                 note={copy.preview[`${trouble}Note`]}
                 maxHeight={
-                  layout.finder.top +
-                  layout.finder.height -
-                  troubleFoot -
-                  layout.cornerTop
+                  layout.frame.top + layout.frame.height - 12 - layout.clearTop
                 }
               />
             </View>
@@ -554,9 +355,39 @@ function Capture({ start }: { readonly start: CaptureStart }) {
         {layout.spread ? (
           <MealPage
             layout={layout}
-            foot={placed ? Math.max(need, 112) : shutterSize}
+            foot={
+              placed
+                ? layout.placeFoot + placeHeight + (unasked ? 32 : 0)
+                : layout.shutterFoot + layout.shutter
+            }
             nextCell={nextCell}
           />
+        ) : null}
+        {placed ? (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              left: layout.answers.left,
+              width: layout.answers.width,
+              // The note is taller than the button: it stands nearer the shutter.
+              bottom: unasked
+                ? layout.shutterFoot + layout.shutter + 10
+                : layout.placeFoot,
+              paddingHorizontal: unasked ? 12 : screenMargin,
+              alignItems: 'center',
+            }}
+          >
+            {unasked ? (
+              <FirstShotNote fresh={!state.meal && state.past.length === 0} />
+            ) : (
+              <PlaceButton
+                place={shotPlace(state)}
+                position={state.position}
+                onPress={guarded(() => setChoosing(true))}
+              />
+            )}
+          </View>
         ) : null}
         <View
           pointerEvents="box-none"
@@ -564,58 +395,30 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             position: 'absolute',
             left: layout.answers.left,
             width: layout.answers.width,
-            bottom: 0,
+            bottom: draft ? layout.saveFoot : layout.shutterFoot,
             paddingHorizontal: screenMargin,
-            paddingBottom: layout.thumb - saveHalf,
             alignItems: 'center',
           }}
         >
-          {placed ? (
-            <PlaceAndSave
-              taken={draft !== null}
-              place={shotPlace(state)}
-              position={state.position}
-              state={state}
-              stacked={large}
-              onPlace={guarded(() => setChoosing(true))}
-              onKeep={guarded(save)}
-              onHeight={(height) => {
-                setNeed(height)
-                if (unasked) setNoteHeight(height)
-              }}
+          {draft ? (
+            <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
+              <PrimaryButton
+                label={
+                  trouble === 'unwritten'
+                    ? copy.preview.retry
+                    : copy.preview.save
+                }
+                onPress={guarded(trouble === 'unwritten' ? writeAgain : save)}
+              />
+            </View>
+          ) : (
+            <Shutter
+              size={layout.shutter}
+              disabled={!ready || storageFull}
+              onPress={shoot}
             />
-          ) : null}
+          )}
         </View>
-        {draft ? null : (
-          <View
-            pointerEvents="box-none"
-            style={{
-              position: 'absolute',
-              left: layout.answers.left,
-              width: layout.answers.width,
-              bottom: layout.thumb - shutterSize / 2,
-              alignItems: 'center',
-            }}
-          >
-            <Shutter disabled={!ready || storageFull} onPress={shoot} />
-          </View>
-        )}
-        {large && !draft ? (
-          <>
-            <AnswersToCome
-              state={state}
-              locating={false}
-              width={layout.answers.width}
-              onHeight={setFoundHeight}
-            />
-            <AnswersToCome
-              state={state}
-              locating
-              width={layout.answers.width}
-              onHeight={setLocatingHeight}
-            />
-          </>
-        ) : null}
       </View>
       {menu && draft ? (
         <Menu
@@ -638,7 +441,11 @@ function Capture({ start }: { readonly start: CaptureStart }) {
         />
       ) : null}
       {choosing ? (
-        <PlaceSheet typed={start.typed} onClose={() => setChoosing(false)} />
+        <PlaceSheet
+          typed={start.typed}
+          over={layout.spread ? undefined : layout.finder}
+          onClose={() => setChoosing(false)}
+        />
       ) : null}
     </View>
   )
@@ -646,7 +453,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
 
 /**
  * The camera, and after the shutter the preview (recording.md): one screen on the dark paper on
- * either paper, the photo in one frame throughout. 保存 keeps the dish and goes back to where the
+ * either paper, the photo at one place throughout and everything floating on it. 保存 keeps the dish and goes back to where the
  * camera was opened, the shot flying to the strip; on the iPhone Duo opened it goes onto the
  * meal's page facing it, and the camera takes the next one.
  */
@@ -655,7 +462,9 @@ export function CaptureScreen({
 }: {
   readonly start?: CaptureStart
 }) {
-  useStatusBarStyle('lightContent')
+  const { band, fold } = useScreen()
+  // The photo comes under the clock on the closed Duo.
+  useStatusBarStyle(band && !fold ? 'hidden' : 'lightContent')
   return (
     <OnPaper appearance="dark">
       <Capture start={start} />

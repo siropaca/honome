@@ -1,9 +1,9 @@
-import { paletteFor, radius } from '@honome/design'
+import { paletteFor, radius, photo as ratio } from '@honome/design'
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, View } from 'react-native'
 import { PhotoFill } from '../components/Print'
 import { useScreen } from '../frame/screen'
-import { type Flight, land, useRecords } from '../mock/records'
+import { type Box, type Flight, land, useRecords } from '../mock/records'
 import { useTheme } from '../theme/theme'
 
 /** How long a shot takes from the preview to its place as a print. */
@@ -34,7 +34,24 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
     return () => run.stop()
   }, [v, reduceMotion])
   if (reduceMotion) return null
-  const { from, to } = flight
+  const { from, to, image } = flight
+  // The print shows the whole width of the image, and cuts it to a square.
+  const printed: Box = {
+    left: 0,
+    top: (to.height - to.width / ratio.photoCapture) / 2,
+    width: to.width,
+    height: to.width / ratio.photoCapture,
+  }
+  const placed: Box = {
+    ...image,
+    left: image.left - from.left,
+    top: image.top - from.top,
+  }
+  const imageAt = (key: keyof Box) =>
+    v.interpolate({
+      inputRange: [0, 1],
+      outputRange: [placed[key], printed[key]],
+    })
   const between = (key: 'left' | 'top' | 'width' | 'height') =>
     v.interpolate({ inputRange: [0, 1], outputRange: [from[key], to[key]] })
   return (
@@ -82,7 +99,17 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
           boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
         }}
       >
-        <PhotoFill photo={flight.photo} style={{ flex: 1 }} />
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: imageAt('left'),
+            top: imageAt('top'),
+            width: imageAt('width'),
+            height: imageAt('height'),
+          }}
+        >
+          <PhotoFill photo={flight.photo} style={{ flex: 1 }} />
+        </Animated.View>
       </Animated.View>
     </View>
   )

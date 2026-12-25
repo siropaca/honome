@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
+import type { Span } from '../../frame/screen'
 import {
   changeMealPlace,
   choosePlace,
@@ -40,7 +41,9 @@ function noticeOf(state: Records, of: 'draft' | 'meal'): string | undefined {
     return meal && meal.dishes.length > 1
       ? `${copy.place.mealBefore}${meal.dishes.length}${copy.place.mealAfter}`
       : undefined
-  const joined = openMeal(state)
+  // Set to start a new meal: choosing touches no other dish.
+  const alone = (draft ?? state.carried)?.alone ?? false
+  const joined = alone ? null : openMeal(state)
   if (joined && isDecided(joined.place))
     return `${mealKind(joined)}${copy.place.ladderBefore}${placeName(joined.place)}${copy.place.ladderAfter}`
   if (joined)
@@ -303,12 +306,15 @@ function PlaceRow({
 export function PlaceSheet({
   of = 'draft',
   typed = '',
+  over,
   onClose,
 }: {
   /** Whose place it changes. */
   readonly of?: 'draft' | 'meal'
   /** What is typed as it opens, the keyboard up (the pattern typing). */
   readonly typed?: string
+  /** The stretch of the photo it comes up over. */
+  readonly over?: Span
   readonly onClose: () => void
 }) {
   const state = useRecords()
@@ -338,6 +344,7 @@ export function PlaceSheet({
         onClose={onClose}
         height={wide ? 1 : sheetShare}
         dim={of === 'meal'}
+        over={over}
       >
         <View style={{ gap: s('space4') }}>
           {notice ? (

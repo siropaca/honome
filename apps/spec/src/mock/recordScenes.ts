@@ -167,6 +167,12 @@ export const signOutScenes = {
 export const cameraScenes = {
   fresh: {},
   joining: { meal: morningMeal(shop), taken: 2 },
+  alone: {
+    meal: morningMeal(shop),
+    taken: 2,
+    carried: { place: shop, chosen: false, alone: true },
+  },
+  long: { meal: morningMeal(longShop), taken: 3 },
   twelve: { meal: glassesMeal, clock: '23:58' },
   ask: {
     asking: 'camera',
@@ -179,7 +185,7 @@ export const cameraScenes = {
   whole: {
     meal: morningMeal(area),
     taken: 2,
-    carried: { place: shop, alone: false },
+    carried: { place: shop, chosen: true, alone: false },
     shops: ['喫茶 ゆげ'],
   },
   denied: { permissions: { ...allowed, camera: 'denied' } },
