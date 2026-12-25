@@ -10,13 +10,9 @@ extension RecordStorage {
         let position = try store.syncPosition(db)
         guard position.cursor == through else { throw RecordSyncError.invalidPage }
         if position.mode == .compare {
-          let pending = try Bool.fetchOne(
-            db,
-            sql: """
-              SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ?
-                AND kind = 'remove' AND receipt_epoch IS NULL)
-              """, arguments: [store.owner])
-          guard pending == false else { throw RecordSyncError.missingDependency }
+          guard try !store.hasDueSyncRemovals(db, atMs: atMs) else {
+            throw RecordSyncError.missingDependency
+          }
           try store.activateSyncReplay(db, atMs: atMs)
         } else if position.mode == .replay {
           try db.execute(
@@ -184,10 +180,14 @@ extension RecordStore {
     }
     try db.execute(
       sql: """
-        UPDATE outbox SET accepted_seq = NULL,
+        UPDATE outbox AS o SET accepted_seq = NULL,
+          repair = CASE WHEN repair = 1 AND NOT EXISTS (
+            SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op
+              AND i.kind = 'save' AND i.applied = 1
+          ) THEN 0 ELSE repair END,
           enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
-          next_at = CASE WHEN last_code = 'retryAfter' THEN max(next_at, ?) ELSE ? END,
-          last_code = CASE WHEN last_code = 'retryAfter' THEN last_code ELSE NULL END
+          next_at = CASE WHEN kind = 'remove' OR last_code = 'retryAfter' THEN max(next_at, ?) ELSE ? END,
+          last_code = CASE WHEN kind = 'remove' OR last_code = 'retryAfter' THEN last_code ELSE NULL END
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
         """, arguments: [atMs, atMs, atMs, owner])
     try db.execute(

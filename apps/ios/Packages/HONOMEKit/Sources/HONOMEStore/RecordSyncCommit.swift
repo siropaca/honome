@@ -6,8 +6,8 @@ extension RecordStorage {
   /// Applies a complete receipt without advancing the change cursor.
   public func acceptSyncCommit(
     _ response: RecordsCommitResponse, request: RecordsCommitRequest, atMs: Int64
-  ) throws {
-    try access { store in
+  ) async throws {
+    let recoverable = try access { store in
       let (removed, recoverable) = try store.write { db, _ in
         try store.acceptSyncCommit(db, response: response, request: request, atMs: atMs)
       }
@@ -15,13 +15,11 @@ extension RecordStorage {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
       }
       for item in removed.items { notifyLocation(.cancelled(item)) }
-      for photo in recoverable {
-        if let file = try? store.syncLocalOriginal(photo) {
-          try? DurableRecordFiles.excludeSyncBackup(file, excluded: true)
-        }
-      }
+      return recoverable
     }
+    try await excludeConfirmedSyncOriginals(recoverable)
   }
+
 }
 
 extension RecordStore {
@@ -66,6 +64,7 @@ extension RecordStore {
         try markSyncCommit(db, op: op, seq: entry.seq, epoch: response.epoch)
         if case .save(let value) = sent {
           try confirmSyncOriginal(db, value.photo.photoId, recoverable: &recoverable)
+          try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: atMs)
         }
       case .needPhoto:
         guard entry == nil, let photo = receipt.photoId, syncID(photo) else {
@@ -107,6 +106,8 @@ extension RecordStore {
           try itemForSyncReceipt(db, sent: sent) == deletion.itemId
         else { throw RecordSyncError.invalidReply }
         try receiveSyncRemoval(db, deletion, removals: &removed)
+        try keepSyncRemovalReceipt(
+          db, entry: entry, deletion: deletion, epoch: response.epoch, atMs: atMs)
       case .alreadySaved:
         if index > 0, case .place = sent, alreadySaved == receipt.entry { continue }
         guard let entry, entry.kind == "save", case .save(let old) = sent,
@@ -117,19 +118,47 @@ extension RecordStore {
         guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
         try receiveSyncSave(db, found)
         try confirmSyncOriginal(db, found.photo.photoId, recoverable: &recoverable)
+        try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
         guard entry == nil, case .place = sent else { throw RecordSyncError.invalidReply }
         try db.execute(
           sql: """
             UPDATE outbox SET last_code = 'emptyMeal', next_at = ?
             WHERE account_id = ? AND op = ? AND body = ?
-            """, arguments: [atMs + 2_000, owner, op.op, Data(op.body.utf8)])
+            """, arguments: [atMs + 60_000, owner, op.op, Data(op.body.utf8)])
       case .unknown:
         throw RecordSyncError.invalidReply
       }
     }
     try pruneUnusedPlaces(db)
     return (removed, recoverable)
+  }
+
+  /// Lets a now-established meal's deferred place proceed immediately.
+  func releaseSyncMealPlaces(_ db: Database, meal: String, atMs: Int64) throws {
+    try db.execute(
+      sql: """
+        UPDATE outbox SET next_at = ?, last_code = NULL WHERE account_id = ? AND meal_id = ?
+        AND kind = 'place' AND last_code = 'emptyMeal'
+        """, arguments: [atMs, owner, meal])
+  }
+
+  /// Keeps the winning deletion's exact receipt until its stream entry is written.
+  private func keepSyncRemovalReceipt(
+    _ db: Database, entry: ReceivedRecord, deletion: RemoveRecordBody, epoch: String, atMs: Int64
+  ) throws {
+    guard let body = entry.body,
+      try Bool.fetchOne(
+        db,
+        sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND applied = 1)",
+        arguments: [owner, entry.op]) == false
+    else { return }
+    try enqueue(
+      db, bytes: Data(body.utf8), op: entry.op, kind: "remove", save: nil, meal: nil,
+      atMs: atMs, items: [deletion.itemId])
+    try db.execute(
+      sql: "UPDATE outbox SET accepted_seq = ?, receipt_epoch = ? WHERE account_id = ? AND op = ?",
+      arguments: [entry.seq, epoch, owner, entry.op])
   }
 
   /// Reads an authenticated receipt body only if its digest and identity match its envelope.

@@ -251,9 +251,7 @@ extension RecordStore {
           AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id)
           WHERE d.account_id = s.account_id AND d.shop_id = s.shop_id)
         AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id AND b.kind IN ('save', 'place')
-          AND CASE WHEN json_valid(CAST(b.body AS TEXT)) THEN coalesce(
-            json_extract(CAST(b.body AS TEXT), '$.shop.shopId'),
-            json_extract(CAST(b.body AS TEXT), '$.shownShop.shopId')) = s.shop_id ELSE 0 END)
+          AND b.shop_id = s.shop_id)
         RETURNING shop_id
         """, arguments: [owner, draftKeys])
     guard !redacted.isEmpty else { return }
@@ -261,10 +259,7 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE inbox AS b SET raw = NULL WHERE account_id = ? AND kind = 'place' AND applied = 1
-        AND CASE WHEN json_valid(CAST(b.raw AS TEXT)) THEN
-          json_extract(CAST(b.raw AS TEXT), '$.shop.shopId') IN (SELECT value FROM json_each(?))
-          AND json_extract(CAST(b.raw AS TEXT), '$.shop.position') IS NOT NULL
-        ELSE 0 END
+        AND b.precise_shop_id IN (SELECT value FROM json_each(?))
         """, arguments: [owner, redactedKeys])
   }
 
@@ -273,16 +268,13 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE inbox SET raw = NULL, reason = NULL WHERE account_id = ?
-        AND kind IN ('save', 'locate') AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-          coalesce(json_extract(CAST(raw AS TEXT), '$.item.itemId'), json_extract(CAST(raw AS TEXT), '$.itemId'))
-          = ? ELSE 0 END
+        AND kind IN ('save', 'locate') AND item_id = ?
         """, arguments: [owner, item])
     for photo in photos {
       try db.execute(
         sql: """
           UPDATE inbox SET raw = NULL, reason = NULL WHERE account_id = ? AND kind = 'roll'
-          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-            json_extract(CAST(raw AS TEXT), '$.photoId') = ? ELSE 0 END
+          AND photo_id = ?
           """, arguments: [owner, photo.recordKey])
     }
   }

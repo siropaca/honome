@@ -49,8 +49,7 @@ extension RecordStore {
         sql: """
           UPDATE inbox SET applied = 0, reason = 'dependency'
           WHERE account_id = ? AND kind = 'save' AND raw IS NOT NULL
-          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-            json_extract(CAST(raw AS TEXT), '$.item.itemId') = ? ELSE 0 END
+          AND item_id = ?
           """, arguments: [owner, value.itemId])
     }
   }
@@ -114,6 +113,7 @@ extension RecordStore {
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value)
     }
+    try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: recordMilliseconds(.now))
     try db.execute(
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
@@ -310,13 +310,12 @@ extension RecordStore {
         owner, item, value.op, recordMilliseconds(value.removedAt), now,
         retired.first?.recordKey ?? value.photoId,
       ])
-    try dropItemWork(db, item: item, inFlight: true, atMs: now)
     try db.execute(
       sql: """
         DELETE FROM outbox WHERE account_id = ? AND kind = 'remove'
-        AND CASE WHEN json_valid(CAST(body AS TEXT)) THEN
-          json_extract(CAST(body AS TEXT), '$.itemId') = ? ELSE 0 END
-        """, arguments: [owner, item])
+        AND op IN (SELECT op FROM outbox_items WHERE account_id = ? AND item_id = ?)
+        """, arguments: [owner, owner, item])
+    try dropItemWork(db, item: item, inFlight: true, atMs: now)
     try purgeRemovedInbox(db, item: item, photos: retired)
     for table in [
       "pending_fixes", "drafts", "memberships", "item_locations", "superseded", "items",

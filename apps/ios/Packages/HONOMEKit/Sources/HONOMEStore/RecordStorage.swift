@@ -15,6 +15,7 @@ public actor RecordStorage {
   private let database: SQLiteAccountDatabase
   private let ticket: SessionTicket
   private let build: RecordBuild
+  let setSyncBackupExclusion: @Sendable (URL, Bool) throws -> Void
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
   private var state: DatabaseState = .ready
 
@@ -40,10 +41,16 @@ public actor RecordStorage {
   }
 
   /// Binds storage to the same database and session as the account layer.
-  init(database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild) {
+  init(
+    database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild,
+    setSyncBackupExclusion: @escaping @Sendable (URL, Bool) throws -> Void = {
+      try DurableRecordFiles.excludeSyncBackup($0, excluded: $1)
+    }
+  ) {
     self.database = database
     self.ticket = ticket
     self.build = build
+    self.setSyncBackupExclusion = setSyncBackupExclusion
   }
 
   /// Verifies and reopens active drafts before starting network work.

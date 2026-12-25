@@ -860,6 +860,9 @@ extension RecordStore {
     var fields = Dictionary(uniqueKeysWithValues: zip(row.columnNames, row.databaseValues))
     guard fields["account_id"] == owner.databaseValue else { throw RecordStoreError.wrongSession }
     if table == "outbox" {
+      // SQLite derives these fields again from the exact queued body.
+      fields.removeValue(forKey: "paired_place_id")
+      fields.removeValue(forKey: "shop_id")
       if fields["replay_order"] == .null { fields["replay_order"] = fields["accepted_seq"] }
       fields["accepted_seq"] = .null
       fields["receipt_epoch"] = .null

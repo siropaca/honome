@@ -20,6 +20,11 @@ public struct RecordSyncPhotoWork: Equatable, Sendable {
 }
 
 extension RecordStorage {
+  /// Reads the free space of the same volume that stores the protected originals.
+  public func syncDownloadCapacity() throws -> Int64? {
+    try access { try $0.availableCaptureCapacity() }
+  }
+
   /// Gets visible missing originals newest first.
   public func syncDownloadCandidates(preferred: Set<UUID> = []) throws -> [RecordSyncPhoto] {
     try access { store in
@@ -60,17 +65,20 @@ extension RecordStorage {
 
   /// Verifies the live lease, transfer headers, hash and full image before publishing bytes.
   public func finishSyncDownload(_ work: RecordSyncPhotoWork, photo received: DownloadedRecordPhoto)
-    throws
+    async throws
   {
+    let photo = work.photo
+    guard !work.upload, let photoID = UUID(uuidString: photo.id),
+      received.owner == work.owner, received.epoch == work.epoch, received.photoID == photo.id,
+      received.mediaType == photo.original.mediaType,
+      received.byteCount == photo.original.byteCount
+    else { throw RecordStoreError.invalidOriginal }
+    let validImage = await Task.detached {
+      (try? CaptureImage(received.bytes, decode: true).photo) == photo.original
+    }.value
+    guard validImage else { throw RecordStoreError.invalidOriginal }
+    try Task.checkCancellation()
     try access { store in
-      let photo = work.photo
-      guard !work.upload, let photoID = UUID(uuidString: photo.id),
-        received.owner == work.owner, received.epoch == work.epoch, received.photoID == photo.id,
-        received.mediaType == photo.original.mediaType,
-        received.byteCount == photo.original.byteCount,
-        photo.original.matches(received.bytes),
-        try CaptureImage(received.bytes, decode: true).photo == photo.original
-      else { throw RecordStoreError.invalidOriginal }
       let url = try store.receivedOriginalURL(photoID: photoID)
       try store.write { db, owner in
         try store.checkSyncPhotoWork(db, work: work)
@@ -95,7 +103,7 @@ extension RecordStorage {
             """, arguments: ["received/\(owner)/\(photo.id).original", now, now, owner, photo.id])
         try store.endSyncPhotoWork(db, work: work)
       }
-      try? DurableRecordFiles.excludeSyncBackup(url, excluded: true)
+      try? setSyncBackupExclusion(url, true)
     }
   }
 
@@ -107,28 +115,65 @@ extension RecordStorage {
   }
 
   /// Reads and verifies the original that may be shown or copied to the camera roll.
-  public func syncOriginalURL(photoID: UUID) throws -> URL {
-    try access { store in
-      let photo = try store.read { db, _ in
+  public func syncOriginalURL(photoID: UUID) async throws -> URL {
+    let photo = try access { store in
+      try store.read { db, _ in
         guard let photo = try store.syncPhoto(db, id: photoID.recordKey) else {
           throw RecordStoreError.notFound
         }
         return photo
       }
-      do {
-        return try store.syncLocalOriginal(photo)
-      } catch {
-        try store.write { db, owner in
+    }
+    let file = try await verifiedSyncOriginal(photo)
+    // A removal, repair, or session change could have occurred during verification.
+    return try access { store in
+      let live = try store.write { db, owner in
+        guard try store.syncPhoto(db, id: photo.id) == photo else { return false }
+        if file == nil {
           try db.execute(
             sql: """
               UPDATE local_photos SET state = 'corrupt'
               WHERE account_id = ? AND photo_id = ? AND state = 'available'
               """, arguments: [owner, photo.id])
         }
-        throw error
+        return true
+      }
+      guard live, let file else { throw RecordStoreError.invalidOriginal }
+      return file
+    }
+  }
+
+  /// Snapshots the authorized file paths, then decodes and hashes originals off the storage actor.
+  func verifiedSyncOriginal(_ photo: RecordSyncPhoto) async throws -> URL? {
+    let paths = try access { store in try store.syncOriginalPaths(photo) }
+    return await Task.detached {
+      paths.first { url in
+        guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        return (try? CaptureImage(bytes, decode: true).photo) == photo.original
+      }
+    }.value
+  }
+
+  /// Marks a verified file only if it is still live and eligible after verification.
+  func excludeConfirmedSyncOriginals(_ photos: [RecordSyncPhoto]) async throws {
+    for photo in photos {
+      guard let file = try await verifiedSyncOriginal(photo) else { continue }
+      try Task.checkCancellation()
+      try access { store in
+        let eligible = try store.read { db, owner in
+          try store.syncPhoto(db, id: photo.id) == photo
+            && Bool.fetchOne(
+              db,
+              sql: """
+                SELECT EXISTS (SELECT 1 FROM local_photos WHERE account_id = ? AND photo_id = ?
+                  AND needs_upload = 0 AND state = 'available')
+                """, arguments: [owner, photo.id]) == true
+        }
+        if eligible { try? setSyncBackupExclusion(file, true) }
       }
     }
   }
+
 }
 
 extension RecordStore {
@@ -152,28 +197,21 @@ extension RecordStore {
     return RecordSyncPhoto(id: id, itemID: item, saveID: save, original: original)
   }
 
-  /// Reads a canonical local path and checks that its complete content matches the photo row.
-  func syncLocalOriginal(_ photo: RecordSyncPhoto) throws -> URL {
+  /// Snapshots only canonical file paths belonging to the live association.
+  func syncOriginalPaths(_ photo: RecordSyncPhoto) throws -> [URL] {
     let paths = try read { db, _ in
-      try String.fetchAll(
+      guard try syncPhoto(db, id: photo.id) == photo else { return [String]() }
+      return try String.fetchAll(
         db,
         sql:
           "SELECT item_id FROM item_photos WHERE account_id = ? AND photo_id = ? ORDER BY item_id",
         arguments: [owner, photo.id])
     }
-    guard let photoID = UUID(uuidString: photo.id) else { throw RecordStoreError.invalidOriginal }
+    guard !paths.isEmpty, let photoID = UUID(uuidString: photo.id) else { return [] }
     let received = try receivedOriginalURL(photoID: photoID)
-    let capturePaths = paths.compactMap(UUID.init(uuidString:)).map {
+    return paths.compactMap(UUID.init(uuidString:)).map {
       CaptureFileName(itemID: $0, photoID: photoID).original(in: captures)
-    }
-    for url in capturePaths + [received] {
-      guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-        photo.original.matches(data),
-        try CaptureImage(data, decode: true).photo == photo.original
-      else { continue }
-      return url
-    }
-    throw RecordStoreError.invalidOriginal
+    } + [received]
   }
 
   /// Stores a new lease, superseding an interrupted transfer's former process.

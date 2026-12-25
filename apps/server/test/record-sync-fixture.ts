@@ -72,11 +72,13 @@ async function createLane() {
 
 /** Runs independent restore cases on the same reserved loopback port. */
 async function start() {
+  const port = Number(process.env.HONOME_RECORD_PORT ?? 8795)
   const lanes = new Map<string, ReturnType<typeof createLane>>()
   const server = createServer(async (incoming, outgoing) => {
     try {
-      const url = new URL(incoming.url ?? '/', 'http://127.0.0.1:8795')
-      const prefix = /^\/seed[0-3](?=\/|$)/.exec(url.pathname)?.[0] ?? ''
+      const url = new URL(incoming.url ?? '/', `http://127.0.0.1:${port}`)
+      const prefix =
+        /^\/(?:seed[0-3]|review|loss)(?=\/|$)/.exec(url.pathname)?.[0] ?? ''
       url.pathname = url.pathname.slice(prefix.length) || '/'
       let lane = lanes.get(prefix)
       if (!lane) {
@@ -112,9 +114,12 @@ async function start() {
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(8795, '127.0.0.1', resolve)
+    server.listen(port, '127.0.0.1', resolve)
   })
-  console.log('記録同期の検証サーバーを起動しました (8795)')
+  const address = server.address()
+  if (!address || typeof address === 'string')
+    throw new Error('Expected a loopback port')
+  console.log(`READY ${address.port}`)
   const stop = () => {
     server.close(() => {
       void Promise.allSettled(

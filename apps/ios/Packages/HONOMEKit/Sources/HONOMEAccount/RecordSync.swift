@@ -16,7 +16,7 @@ public actor RecordSync {
   var foreground = false
   var pendingWake = false
   var releaseWait = false
-  var readAttempts = 0
+  var readFailures = SyncFailureCounts()
   var preferred: Set<UUID> = []
   var runner: Task<Void, Never>?
   var runID: UUID?
@@ -24,24 +24,44 @@ public actor RecordSync {
   var timer: Task<Void, Never>?
   var recoveredLocal = false
   var readWaitUntil: Int64?
+  var readWaitWindow: Int64?
+  let downloadCapacity: @Sendable () async throws -> Int64?
   var photoWaits: [String: PhotoWait] = [:]
 
   struct PhotoWait: Sendable {
-    let attempts: Int
+    let failures: SyncFailureCounts
+    let window: Int64
     let until: Int64
     let serverDirected: Bool
+  }
+
+  struct SyncFailureCounts: Sendable {
+    var transient = 0
+    var rejected = 0
+
+    /// Advances the schedule for this failure category only.
+    mutating func advance(_ error: any Error) -> Int {
+      if RecordSyncRetry.isRejection(error) {
+        rejected = min(rejected + 1, 1_000)
+        return rejected
+      }
+      transient = min(transient + 1, 1_000)
+      return transient
+    }
   }
 
   /// Binds synchronization to the session that owns the supplied local storage.
   public init(
     storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
-    remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock()
+    remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock(),
+    downloadCapacity: (@Sendable () async throws -> Int64?)? = nil
   ) {
     self.storage = storage
     self.ticket = ticket
     self.sessions = sessions
     self.remote = remote
     self.clock = clock
+    self.downloadCapacity = downloadCapacity ?? { try await storage.syncDownloadCapacity() }
   }
 
   deinit {
@@ -88,6 +108,9 @@ public actor RecordSync {
 
   /// Reads before sending whenever possible, allowing safe outbound work during read failures.
   private func exchange(preferredPhotos: Set<UUID>) async throws {
+    if let deadline = readWaitUntil, let window = readWaitWindow {
+      readWaitUntil = min(deadline, nowMs + window)
+    }
     if let blocked = readWaitUntil, blocked > nowMs {
       let position = try await storage.syncPosition()
       if position.mode == .normal, let epoch = position.epoch {
@@ -96,6 +119,7 @@ public actor RecordSync {
       return
     }
     readWaitUntil = nil
+    readWaitWindow = nil
     let isolated = try await storage.recoveryBatches()
     var readFailure: (any Error)?
     do {
@@ -104,7 +128,7 @@ public actor RecordSync {
       for batch in isolated { try await storage.stageSyncRecoveryRemovals(batch, atMs: nowMs) }
       if position.mode == .compare || !isolated.isEmpty {
         _ = try await drain(epoch: head.epoch, onlyRemovals: true)
-        guard try await !storage.syncHasCompareRemovals() else { return }
+        guard try await !storage.syncHasDueRemovals(atMs: nowMs) else { return }
         head = try await fetchHead()
         position = try await storage.syncPosition()
       }
@@ -154,7 +178,11 @@ public actor RecordSync {
   ) async throws -> Value {
     do { return try await authorized(request) } catch {
       let wait = RecordSyncRetry.schedule(attempt: 1, error: error, now: clock.now(), jitter: 0)
-      if wait.serverDirected { readWaitUntil = syncDeadline(after: wait.seconds) }
+      if wait.serverDirected {
+        let window = syncInterval(wait.seconds)
+        readWaitUntil = nowMs + window
+        readWaitWindow = window
+      }
       throw error
     }
   }
@@ -210,8 +238,15 @@ public actor RecordSync {
       guard let first = batches.first, !onlyRemovals || first.operations[0].kind == .remove else {
         return sent
       }
-      let going =
-        first.prepare == nil ? [first] : Array(batches.prefix(2).prefix { $0.prepare != nil })
+      var going = [first]
+      if first.prepare != nil {
+        let afterFirst = attempted.union(first.operations.map(\.op))
+        if let second = try await storage.syncOutbound(atMs: nowMs, excluding: afterFirst).first,
+          second.prepare != nil
+        {
+          going.append(second)
+        }
+      }
       var prepared: [Prepared] = []
       for batch in going {
         attempted.formUnion(batch.operations.map(\.op))
@@ -291,11 +326,21 @@ public actor RecordSync {
     let waiting = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
     let wanted = Set(waiting.map(\.id))
     photoWaits = photoWaits.filter { wanted.contains($0.key) }
+    for (id, wait) in photoWaits where wait.until > nowMs + wait.window {
+      photoWaits[id] = .init(
+        failures: wait.failures, window: wait.window, until: nowMs + wait.window,
+        serverDirected: wait.serverDirected)
+    }
     let candidates = waiting.filter { (photoWaits[$0.id]?.until ?? 0) <= nowMs }
+    let reserve = Int64(512 * 1024 * 1024)
     for index in stride(from: 0, to: candidates.count, by: 2) {
       try Task.checkCancellation()
+      if pendingWake { return }
+      let chunk = candidates[index..<min(index + 2, candidates.count)]
+      let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
+      guard let available = try await downloadCapacity(), available >= required else { return }
       try await withThrowingTaskGroup(of: Void.self) { group in
-        for photo in candidates[index..<min(index + 2, candidates.count)] {
+        for photo in chunk {
           group.addTask { try await self.download(photo, epoch: epoch) }
         }
         try await group.waitForAll()
@@ -318,11 +363,13 @@ public actor RecordSync {
     } catch {
       try? await storage.endSyncPhotoWork(work)
       try propagateSyncStop(error)
-      let attempts = min((photoWaits[photo.id]?.attempts ?? 0) + 1, 1_000)
+      var failures = photoWaits[photo.id]?.failures ?? .init()
+      let attempt = failures.advance(error)
       let delay = RecordSyncRetry.schedule(
-        attempt: attempts, error: error, now: clock.now(), jitter: Double.random(in: -0.2...0.2))
+        attempt: attempt, error: error, now: clock.now(), jitter: Double.random(in: -0.2...0.2))
       photoWaits[photo.id] = .init(
-        attempts: attempts, until: syncDeadline(after: delay.seconds),
+        failures: failures, window: syncInterval(delay.seconds),
+        until: syncDeadline(after: delay.seconds),
         serverDirected: delay.serverDirected)
       if let error = error as? RecordStoreError, error == .invalidOriginal {
         let input = PhotosPrepareRequest(
@@ -360,11 +407,14 @@ public actor RecordSync {
     async throws
   {
     let failure = error as? HTTPFailure
+    let rejected = RecordSyncRetry.isRejection(error)
+    let failures = rejected ? attempt.batch.rejectionFailures : attempt.batch.transientFailures
     let wait = RecordSyncRetry.schedule(
-      attempt: attempt.batch.attempt, error: error, now: clock.now(),
+      attempt: failures + 1, error: error, now: clock.now(),
       jitter: Double.random(in: -0.2...0.2))
     let code = wait.serverDirected ? "retryAfter" : failure.map { "http\($0.status)" } ?? fallback
     try await storage.deferSyncCommit(
-      attempt.request, until: syncDeadline(after: wait.seconds), code: code)
+      attempt.request, until: syncDeadline(after: wait.seconds), code: code,
+      rejected: rejected, retryWindowMs: wait.serverDirected ? syncInterval(wait.seconds) : nil)
   }
 }

@@ -14,11 +14,17 @@
     "Record sync over local HTTP",
     .enabled(if: ProcessInfo.processInfo.environment["HONOME_RECORD_LOCAL"] == "1"))
   struct RecordSyncLocalTests {
+    /// Uses the loopback port assigned to this test process.
+    static var fixtureEndpoint: URL {
+      let port = ProcessInfo.processInfo.environment["HONOME_RECORD_PORT"] ?? "8795"
+      return URL(string: "http://127.0.0.1:\(port)")!
+    }
+
     /// Signs in twice, sends a paired capture, retrieves its bytes and applies a remote removal.
     @Test func transfersAndRemovesAcrossTwoSessions() async throws {
       let client = try #require(
         HTTPClient(
-          testLoopback: URL(string: "http://127.0.0.1:8795")!, build: 478))
+          testLoopback: Self.fixtureEndpoint, build: 478))
       let subject = "transfer-" + UUID().uuidString.lowercased()
       let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -69,14 +75,17 @@
       #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    typealias FixtureDevice = (
+      storage: RecordStorage, sync: RecordSync, ticket: SessionTicket, manager: SessionManager
+    )
+
     /// Builds a test device with the genuine account flow and a separate SQLite store.
     func device(
       root: URL, subject: String, api: HTTPClient,
       syncClock: any AccountClock = SystemAccountClock(),
-      transport: (any RecordWriteAPI)? = nil
-    ) async throws -> (
-      storage: RecordStorage, sync: RecordSync, ticket: SessionTicket, manager: SessionManager
-    ) {
+      transport: (any RecordWriteAPI)? = nil,
+      downloadCapacity: (@Sendable () async throws -> Int64?)? = nil
+    ) async throws -> FixtureDevice {
       let manager = SessionManager(
         files: SQLiteAccountFiles(folder: root), secure: InMemorySecureStore(), api: api,
         google: LocalGoogle(subject: subject), build: 478, channel: .direct)
@@ -90,7 +99,7 @@
         storage,
         .init(
           storage: storage, ticket: ticket, sessions: manager, remote: transport ?? api,
-          clock: syncClock),
+          clock: syncClock, downloadCapacity: downloadCapacity),
         ticket, manager
       )
     }

@@ -53,8 +53,29 @@ extension RecordStorage {
     }
   }
 
-  /// Commits the raw page, its projections and cursor together, then removes retired files.
-  public func receiveSyncPage(_ page: RecordsChangesResponse, through: Int) throws {
+  /// Validates the whole page before committing small, restartable cursor steps.
+  public func receiveSyncPage(_ page: RecordsChangesResponse, through: Int) async throws {
+    try access { store in
+      try store.read { db, _ in try store.validateSyncPage(db, page: page, through: through) }
+    }
+    // Corrections in the same page must precede saves they can revive.
+    let size = page.entries.contains { $0.kind == "voidRemove" } ? max(1, page.entries.count) : 16
+    for start in stride(from: 0, to: page.entries.count, by: size) {
+      try Task.checkCancellation()
+      let batch = Array(page.entries[start..<min(start + size, page.entries.count)])
+      let partial = RecordsChangesResponse(
+        owner: page.owner, epoch: page.epoch, high: page.high, entries: batch,
+        more: (batch.last?.seq ?? 0) < through)
+      let confirmed = try receiveSyncChunk(partial, through: through)
+      await Task.yield()
+      try await excludeConfirmedSyncOriginals(confirmed)
+    }
+  }
+
+  /// Commits a chunk and its cursor together, then releases retired files before yielding.
+  private func receiveSyncChunk(_ page: RecordsChangesResponse, through: Int) throws
+    -> [RecordSyncPhoto]
+  {
     try access { store in
       let removed = try store.write { db, _ in
         try store.receiveSyncPage(db, page: page, through: through)
@@ -63,7 +84,7 @@ extension RecordStorage {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
       }
       for item in removed.items { notifyLocation(.cancelled(item)) }
-      let confirmed = try store.read { db, owner in
+      return try store.read { db, owner in
         try page.entries.filter { $0.kind == "save" }.compactMap { entry -> RecordSyncPhoto? in
           guard let raw = entry.body.map({ Data($0.utf8) }),
             let decoded = try? SyncRecordBody(kind: "save", op: entry.op, body: raw, owner: owner),
@@ -78,11 +99,6 @@ extension RecordStorage {
                 """, arguments: [owner, entry.op, value.photo.photoId]) == true
           else { return nil }
           return try store.syncPhoto(db, id: value.photo.photoId)
-        }
-      }
-      for photo in confirmed {
-        if let file = try? store.syncLocalOriginal(photo) {
-          try? DurableRecordFiles.excludeSyncBackup(file, excluded: true)
         }
       }
     }
@@ -156,9 +172,7 @@ extension RecordStore {
   }
 
   /// Checks the complete envelope before any entry from a page becomes visible.
-  func receiveSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int) throws
-    -> SyncRemovals
-  {
+  func validateSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int) throws {
     let position = try syncPosition(db)
     guard page.owner == owner, syncID(page.epoch, version: 4),
       (0...syncMaxNumber).contains(page.high), through >= position.cursor
@@ -173,17 +187,24 @@ extension RecordStore {
         Self.validSyncEnvelope(entry)
       else { throw RecordSyncError.invalidPage }
       cursor = entry.seq
+      guard
+        try Bool.fetchOne(
+          db, sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?)",
+          arguments: [owner, entry.op]) == false
+      else { throw RecordSyncError.invalidPage }
     }
     guard page.more == (cursor < through), !page.more || !page.entries.isEmpty else {
       throw RecordSyncError.invalidPage
     }
+  }
+
+  /// Applies a contiguous chunk in the same database transaction as its cursor movement.
+  func receiveSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int) throws
+    -> SyncRemovals
+  {
+    try validateSyncPage(db, page: page, through: through)
+    let position = try syncPosition(db)
     for entry in page.entries {
-      let exists = try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?)
-          """, arguments: [owner, entry.op])
-      guard exists == false else { throw RecordSyncError.invalidPage }
       let confirmed = try Row.fetchOne(
         db,
         sql: """
@@ -210,7 +231,9 @@ extension RecordStore {
     let removed = try applySyncInbox(db, retryUnreadable: false)
     try db.execute(
       sql: "UPDATE sync_state SET cursor = ?, anchor = ? WHERE account_id = ?",
-      arguments: [cursor, page.entries.last?.op ?? position.anchor, owner])
+      arguments: [
+        page.entries.last?.seq ?? position.cursor, page.entries.last?.op ?? position.anchor, owner,
+      ])
     return removed
   }
 

@@ -4,6 +4,7 @@
   import GRDB
   import HONOMEAPI
   import HONOMEDomain
+  import HONOMELocation
   import HONOMEStore
   import Synchronization
   import Testing
@@ -20,7 +21,7 @@
     }
   }
 
-  private final class SeedClock: AccountClock {
+  final class SeedClock: AccountClock {
     let value: Mutex<Date>
 
     /// Starts the test's network retry clock independently of the authentication clock.
@@ -146,7 +147,7 @@
     @Test func syncDiscardsHeadAfterAccountSwitch() async throws {
       let client = try #require(
         HTTPClient(
-          testLoopback: URL(string: "http://127.0.0.1:8795")!, build: 478))
+          testLoopback: Self.fixtureEndpoint, build: 478))
       let unique = UUID().uuidString.lowercased()
       let root = Self.repository.appending(path: "scratchpad").appending(path: "switch-" + unique)
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -177,7 +178,7 @@
     /// Repairs a missing original and then restores the save when only the server still has its bytes.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HONOME_SYNC_LOSS_TEST"] == "1"))
     func repairsMissingOriginalWithoutANewRecord() async throws {
-      let url = try #require(URL(string: "http://127.0.0.1:8795"))
+      let url = Self.fixtureEndpoint.appending(path: "loss")
       let client = try #require(HTTPClient(testLoopback: url, build: 478))
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = Self.repository.appending(path: "scratchpad").appending(path: subject)
@@ -202,7 +203,8 @@
       let photoId = capture.photoID.uuidString.lowercased()
       let photo = PhotosReadRequest(
         owner: owner, epoch: try #require(before.epoch), photoId: photoId)
-      _ = try await control("losePhoto", owner: owner, subject: subject, photoId: photoId)
+      _ = try await control(
+        "losePhoto", owner: owner, subject: subject, lane: "loss", photoId: photoId)
       do {
         _ = try await local.manager.authorized(ticket: local.ticket) {
           try await client.readRecordPhoto(photo, accessToken: $0)
@@ -220,7 +222,7 @@
       #expect(downloaded.bytes == bytes)
       let file = try await local.storage.syncOriginalURL(photoID: capture.photoID)
       try FileManager.default.removeItem(at: file)
-      _ = try await control("rewind", owner: owner, subject: subject, through: 0)
+      _ = try await control("rewind", owner: owner, subject: subject, lane: "loss", through: 0)
       try await local.sync.synchronize()
       let restored = try await local.storage.syncPosition()
       #expect(restored.cursor == 1)
@@ -230,14 +232,14 @@
       let received = try await local.storage.syncOriginalURL(photoID: capture.photoID)
       #expect(try Data(contentsOf: received) == bytes)
       #expect(try await local.storage.syncStatus().unsentCount == 0)
-      _ = try await control("finished", owner: owner, subject: subject)
+      _ = try await control("finished", owner: owner, subject: subject, lane: "loss")
     }
 
     /// A valid reservation cannot publish a save after another session removes its item.
     @Test func latePutCannotResurrectRemovedCapture() async throws {
       let client = try #require(
         HTTPClient(
-          testLoopback: URL(string: "http://127.0.0.1:8795")!, build: 478))
+          testLoopback: Self.fixtureEndpoint, build: 478))
       let subject = "late-put-" + UUID().uuidString.lowercased()
       let root = Self.repository.appending(path: "scratchpad").appending(path: subject)
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -299,12 +301,153 @@
       #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    /// Exercises the five mandatory interactions, even when the seed's random choices omit them.
+    private func exerciseSeedRequirements(
+      seed: UInt64, left: FixtureDevice, right: FixtureDevice, fault: SeedFaults,
+      client: HTTPClient, clock: SeedClock, owner: String, subject: String, lane: String, at: Int64
+    ) async throws -> [UUID: (UUID, Data)] {
+      let fixtureName = "Fixture"
+      let region = Region(
+        datasetYear: 2025, areaCode: "00000", level: .municipality, originalName: fixtureName,
+        label: fixtureName, dictionaryVersion: "fixture")
+      let capture = try CaptureContext(
+        itemID: id(at), photoID: id(at), atMs: at, offsetMinutes: 0, timeZone: nil, position: nil,
+        appVersion: "1", build: 478, installID: UUID())
+      let bytes = try jpeg(tone: Int(seed) * 256 + 170)
+      let leftMeal = try id(at)
+      let leftSave = try await seedCapture(left.storage, capture, bytes, leftMeal, region: region)
+      let rightSave = try await seedCapture(right.storage, capture, bytes, id(at), region: nil)
+      try await left.sync.synchronize()
+      try await right.sync.synchronize()
+      let adopted = try await right.storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
+          arguments: [owner, capture.itemID.uuidString.lowercased()])
+      }
+      let first = try await control("projection", owner: owner, subject: subject, lane: lane)
+      let competingSaves =
+        leftSave != rightSave && adopted == leftSave.uuidString.lowercased() ? 1 : 0
+      let autoRegions = first.decisions.filter {
+        $0.meal == leftMeal.uuidString.lowercased() && $0.kind == "region"
+          && $0.origin == "auto" && $0.depth == 0
+      }.count
+
+      let choiceAt = at + 5_000
+      let original = try #require(
+        first.decisions.first { $0.meal == leftMeal.uuidString.lowercased() })
+      let parent = UUID(uuidString: original.id)
+      let home = try await left.storage.changeMealPlace(
+        mealID: leftMeal, shownDecisionID: parent, place: .home, atMs: choiceAt)
+      let none = try await right.storage.changeMealPlace(
+        mealID: leftMeal, shownDecisionID: parent, place: .noPlace, atMs: choiceAt)
+      try await left.sync.synchronize()
+      try await right.sync.synchronize()
+      let choices = try await control("projection", owner: owner, subject: subject, lane: lane)
+      let homeKey = home.uuidString.lowercased()
+      let noneKey = none.uuidString.lowercased()
+      let competingPlaces = choices.decisions.filter { $0.id == homeKey || $0.id == noneKey }.count
+
+      let isolatedAt = at + 10_800_001
+      let extra = try CaptureContext(
+        itemID: id(isolatedAt), photoID: id(isolatedAt), atMs: isolatedAt, offsetMinutes: 0,
+        timeZone: nil, position: nil, appVersion: "1", build: 478, installID: UUID())
+      let extraBytes = try jpeg(tone: Int(seed) * 256 + 171)
+      let meal = try id(isolatedAt)
+      _ = try await seedCapture(left.storage, extra, extraBytes, meal, region: nil)
+      try await left.sync.synchronize()
+      let beforePlace = try await left.storage.syncPosition().cursor
+      let redacted = try await left.storage.changeMealPlace(
+        mealID: meal, shownDecisionID: nil, place: .home, atMs: isolatedAt + 1)
+      try await left.sync.synchronize()
+      let redactedKey = redacted.uuidString.lowercased()
+      try await left.storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE inbox SET raw = NULL WHERE account_id = ? AND op = ?",
+          arguments: [owner, redactedKey])
+      }
+      _ = try await control(
+        "rewind", owner: owner, subject: subject, lane: lane, through: beforePlace)
+      try await left.sync.synchronize()
+      try await left.sync.synchronize()
+      let repaired = try await control("projection", owner: owner, subject: subject, lane: lane)
+      let restoredPlaces = repaired.decisions.filter {
+        $0.meal == meal.uuidString.lowercased() && $0.kind == "home" && $0.id != redactedKey
+      }.count
+
+      let photoKey = capture.photoID.uuidString.lowercased()
+      _ = try await control(
+        "losePhoto", owner: owner, subject: subject, lane: lane, photoId: photoKey)
+      let epoch = try #require(try await left.storage.syncPosition().epoch)
+      do {
+        _ = try await left.manager.authorized(ticket: left.ticket) {
+          try await client.readRecordPhoto(
+            .init(owner: owner, epoch: epoch, photoId: photoKey), accessToken: $0)
+        }
+      } catch let failure as HTTPFailure {
+        try #require(failure.problem?.code == .photoMissing)
+      }
+      await fault.inject(.put(500))
+      try await left.sync.synchronize()
+      await fault.inject(nil)
+      let repairs = try await left.storage.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM outbox WHERE account_id = ? AND repair = 1",
+          arguments: [owner]) ?? 0
+      }
+      _ = try await control("rewind", owner: owner, subject: subject, lane: lane, through: 0)
+      clock.advance(1_000)
+      try await left.sync.synchronize()
+      try await right.sync.synchronize()
+      let restored = try await control("projection", owner: owner, subject: subject, lane: lane)
+      let rebuilt = restored.items.contains { $0.photo == photoKey } ? 1 : 0
+      let counts = [
+        competingSaves, repairs * rebuilt, restoredPlaces, competingPlaces, autoRegions,
+      ]
+      let report =
+        "seed=\(seed) competingSaves=\(counts[0]) repairRestore=\(counts[1]) restoredPlaces=\(counts[2]) competingPlaces=\(counts[3]) autoRegions=\(counts[4])"
+      print(report)
+      #expect(counts.allSatisfy { $0 > 0 }, Comment(rawValue: report))
+      #expect(competingPlaces == 2)
+      return [capture.itemID: (capture.photoID, bytes), extra.itemID: (extra.photoID, extraBytes)]
+    }
+
+    /// Creates a fresh save without changing the capture identity or original bytes.
+    private func seedCapture(
+      _ storage: RecordStorage, _ capture: CaptureContext, _ bytes: Data, _ meal: UUID,
+      region: Region?
+    ) async throws -> UUID {
+      _ = try await storage.protect(
+        bytes, capture: capture, intent: .init(mode: .new, selectedPlace: nil), finderRegion: region
+      )
+      if let region {
+        let timestamp = Date(timeIntervalSince1970: Double(capture.atMs) / 1000)
+        let location = try #require(
+          CaptureLocation(
+            latitude: 0, longitude: 0, accuracy: 5, measuredAt: timestamp))
+        var window = FixWindow(capturedAt: timestamp, recent: [])
+        window.resume(at: timestamp)
+        window.offer(location, receivedAt: timestamp)
+        window.beginResolving(at: timestamp)
+        try #require(
+          try await storage.checkpointLocation(itemID: capture.itemID, window: window) == .applied)
+        try #require(
+          try await storage.finishLocation(
+            itemID: capture.itemID, status: .located(location, region), atMs: capture.atMs + 1)
+            == .applied)
+      }
+      let request = RecordReadRequest(
+        nowMs: capture.atMs, offsetMinutes: 0, online: false,
+        preview: .init(capture: capture, newMealID: meal))
+      let shown = try #require(try await storage.recordSnapshot(request).preview)
+      return try await storage.save(capture: capture, shown: shown, atMs: capture.atMs)
+    }
+
     /// Replays 60 actions with two independent databases and the real development server.
     @Test(arguments: seedBatch)
     func seededRecordRecovery(_ seed: UInt64) async throws {
       try #require(Self.seedBatch.count <= 4)
       let lane = "seed\(seed % 4)"
-      let endpoint = try #require(URL(string: "http://127.0.0.1:8795/\(lane)"))
+      let endpoint = Self.fixtureEndpoint.appending(path: lane)
       let client = try #require(HTTPClient(testLoopback: endpoint, build: 478))
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = Self.repository.appending(path: "scratchpad").appending(path: subject)
@@ -323,7 +466,9 @@
       #expect(right.ticket.accountId == owner)
       let base = Int64(Date.now.timeIntervalSince1970 * 1000) - 30_000_000
       var choices = SeedRandom(state: seed)
-      var expected: [UUID: (UUID, Data)] = [:]
+      var expected = try await exerciseSeedRequirements(
+        seed: seed, left: left, right: right, fault: faults[0], client: client, clock: clock,
+        owner: owner, subject: subject, lane: lane, at: base - 22_000_000)
       var removed: Set<UUID> = []
       var changed = false
       let failureCodes = [400, 403, 404, 409, 413, 422, 429, 500, 503]
@@ -500,7 +645,7 @@
       }
     }
 
-    private struct Projection: Codable, Equatable {
+    struct Projection: Codable, Equatable {
       struct Item: Codable, Equatable { let item, photo, meal: String }
       struct Decision: Codable, Equatable {
         let id, meal, kind, origin: String
@@ -592,7 +737,7 @@
     }
 
     /// Requests a fixture-only operation for the exact synthetic account.
-    private func control(
+    func control(
       _ action: String, owner: String, subject: String, lane: String = "", through: Int = 0,
       photoId: String? = nil
     ) async throws -> Projection {
@@ -603,7 +748,7 @@
         let through: Int
         let photoId: String?
       }
-      let endpoint = try #require(URL(string: "http://127.0.0.1:8795"))
+      let endpoint = Self.fixtureEndpoint
       let url = (lane.isEmpty ? endpoint : endpoint.appending(path: lane))
         .appending(path: "__record_sync_fixture")
       var request = URLRequest(url: url)
@@ -612,7 +757,8 @@
       request.httpBody = try JSONEncoder().encode(
         Request(action: action, owner: owner, subject: subject, through: through, photoId: photoId))
       let (data, response) = try await URLSession.shared.data(for: request)
-      try #require((response as? HTTPURLResponse)?.statusCode == 200)
+      try #require(
+        (response as? HTTPURLResponse)?.statusCode == 200, "action=\(action), lane=\(lane)")
       return try JSONDecoder().decode(Projection.self, from: data)
     }
 

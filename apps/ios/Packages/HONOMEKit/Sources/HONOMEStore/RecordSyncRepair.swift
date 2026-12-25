@@ -6,16 +6,20 @@ extension RecordStorage {
   /// Checks the original locally and starts an upload lease before offering its file.
   public func beginSyncUpload(
     _ input: PhotosPrepareRequest, atMs: Int64
-  ) throws -> (RecordSyncPhotoWork, URL?)? {
-    try access { store in
-      let photo = try store.read { db, _ in try store.syncPhoto(db, id: input.photoId) }
-      guard let photo, photo.original.sha256 == input.sha256,
-        photo.original.byteCount == input.byteCount,
-        photo.original.mediaType == input.mediaType.rawValue
-      else { return nil }
-      let file = try? store.syncLocalOriginal(photo)
+  ) async throws -> (RecordSyncPhotoWork, URL?)? {
+    let candidate = try access { store in
+      try store.read { db, _ in try store.syncPhoto(db, id: input.photoId) }
+    }
+    guard let photo = candidate, photo.original.sha256 == input.sha256,
+      photo.original.byteCount == input.byteCount,
+      photo.original.mediaType == input.mediaType.rawValue
+    else { return nil }
+    let file = try await verifiedSyncOriginal(photo)
+    try Task.checkCancellation()
+    return try access { store in
       let lease = try store.write { db, owner -> RecordSyncPhotoWork? in
         guard input.owner == owner, try store.syncPosition(db).epoch == input.epoch,
+          try store.syncPhoto(db, id: input.photoId) == photo,
           try !store.isSyncRemoved(db, item: input.itemId)
         else { return nil }
         return try store.startSyncPhotoWork(
@@ -31,15 +35,21 @@ extension RecordStorage {
   }
 
   /// Queues a confirmed original for repair without minting another save or modifying its bytes.
-  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) throws {
-    try access { store in
-      for id in ids where syncID(id) {
-        guard let photo = try store.read({ db, _ in try store.syncPhoto(db, id: id) }),
-          let file = try? store.syncLocalOriginal(photo)
-        else { continue }
-        // Make the last available copy eligible for backup before marking it for repair.
-        try? DurableRecordFiles.excludeSyncBackup(file, excluded: false)
+  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws {
+    let epoch = try syncPosition().epoch
+    for id in ids where syncID(id) {
+      let candidate = try access { store in
+        try store.read { db, _ in try store.syncPhoto(db, id: id) }
+      }
+      guard let photo = candidate, let file = try await verifiedSyncOriginal(photo) else {
+        continue
+      }
+      try Task.checkCancellation()
+      try access { store in
         try store.write { db, owner in
+          guard try store.syncPosition(db).epoch == epoch,
+            try store.syncPhoto(db, id: id) == photo
+          else { return }
           guard
             let row = try Row.fetchOne(
               db,
@@ -51,6 +61,8 @@ extension RecordStorage {
                   AND p.photo_id = ? ORDER BY i.seq LIMIT 1
                 """, arguments: [owner, id])
           else { return }
+          // Restore backup eligibility before publishing the repair state.
+          try? setSyncBackupExclusion(file, false)
           let op: String = row["op"]
           let raw: Data = row["raw"]
           let present =

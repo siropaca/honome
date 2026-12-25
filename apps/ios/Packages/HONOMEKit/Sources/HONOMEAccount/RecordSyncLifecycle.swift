@@ -102,6 +102,7 @@ extension RecordSync {
     preferred = []
     photoWaits = [:]
     readWaitUntil = nil
+    readWaitWindow = nil
     pendingWake = false
   }
 
@@ -134,7 +135,7 @@ extension RecordSync {
       }
       try await storage.adjustSyncRetry(atMs: nowMs, release: release)
       try await synchronize(preferredPhotos: photos)
-      readAttempts = 0
+      readFailures = .init()
     } catch is CancellationError {
       // SQLite state and original bytes are available for the next pass.
     } catch {
@@ -143,9 +144,9 @@ extension RecordSync {
       } else if let failure = error as? HTTPFailure, failure.problem?.code == .ownerMismatch {
         stop()
       } else {
-        readAttempts = min(readAttempts + 1, 1_000)
+        let attempt = readFailures.advance(error)
         let delay = RecordSyncRetry.schedule(
-          attempt: readAttempts, error: error, now: clock.now(),
+          attempt: attempt, error: error, now: clock.now(),
           jitter: Double.random(in: -0.2...0.2))
         wakeAt = syncDeadline(after: delay.seconds)
       }
@@ -193,7 +194,11 @@ extension RecordSync {
 
   /// Avoids overflow when converting an otherwise valid server delay to a durable deadline.
   func syncDeadline(after seconds: Double) -> Int64 {
-    let capped = min(Double(Int64.max / 2), (seconds * 1000).rounded(.up))
-    return nowMs + Int64(capped)
+    nowMs + syncInterval(seconds)
+  }
+
+  /// Bounds a duration in milliseconds before adding it to the current wall clock.
+  func syncInterval(_ seconds: Double) -> Int64 {
+    Int64(min(Double(Int64.max / 2), (seconds * 1000).rounded(.up)))
   }
 }

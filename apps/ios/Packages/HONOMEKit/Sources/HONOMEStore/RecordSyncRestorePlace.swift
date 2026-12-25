@@ -52,9 +52,7 @@ extension RecordStore {
         sql: """
           SELECT d.*, d.seq IS NOT NULL OR EXISTS (
             SELECT 1 FROM inbox i WHERE i.account_id = d.account_id AND i.kind = 'save' AND i.applied = 1
-              AND CASE WHEN json_valid(CAST(i.raw AS TEXT)) THEN
-                json_extract(CAST(i.raw AS TEXT), '$.shownDecision.decisionId') = d.decision_id
-              ELSE 0 END
+              AND i.shown_decision_id = d.decision_id
           ) AS confirmed
           FROM place_decisions d WHERE d.account_id = ? AND d.meal_id = ?
           """, arguments: [owner, meal])

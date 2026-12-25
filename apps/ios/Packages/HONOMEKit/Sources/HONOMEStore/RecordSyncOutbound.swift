@@ -6,14 +6,16 @@ import HONOMEAPI
 public struct RecordSyncBatch: Sendable {
   public let operations: [RecordsCommitRequestOperationsItem]
   public let prepare: PhotosPrepareRequest?
-  public let attempt: Int
+  public let transientFailures: Int
+  public let rejectionFailures: Int
 }
 
 private struct QueuedSyncOperation {
   let wire: RecordsCommitRequestOperationsItem
   let body: SyncRecordBody
   let nextAt: Int64
-  let attempts: Int
+  let transientFailures: Int
+  let rejectionFailures: Int
   let repair: Bool
 
   /// Translates the durable operation without normalizing any on-wire bytes.
@@ -28,7 +30,8 @@ private struct QueuedSyncOperation {
     wire = .init(
       op: op, kind: .init(rawValue: kind), body: text, digest: OriginalPhoto.digest(data))
     nextAt = row["next_at"]
-    attempts = row["attempts"]
+    transientFailures = row["transient_failures"]
+    rejectionFailures = row["rejection_failures"]
     repair = row["repair"]
   }
 
@@ -80,7 +83,8 @@ extension RecordStorage {
 
   /// Moves a failed operation's deadline without losing its original request.
   public func deferSyncCommit(
-    _ request: RecordsCommitRequest, until: Int64, code: String
+    _ request: RecordsCommitRequest, until: Int64, code: String,
+    rejected: Bool, retryWindowMs: Int64?
   ) throws {
     try access { store in
       try store.write { db, _ in
@@ -88,25 +92,23 @@ extension RecordStorage {
         for operation in request.operations {
           try db.execute(
             sql: """
-              UPDATE outbox SET next_at = ?, last_code = ?
+              UPDATE outbox SET next_at = ?, last_code = ?, retry_window_ms = ?,
+                transient_failures = min(transient_failures + ?, 1000),
+                rejection_failures = min(rejection_failures + ?, 1000)
               WHERE account_id = ? AND op = ? AND body = ? AND receipt_epoch IS NULL
-              """, arguments: [until, code, store.owner, operation.op, Data(operation.body.utf8)])
+              """,
+            arguments: [
+              until, code, retryWindowMs, !rejected && retryWindowMs == nil ? 1 : 0,
+              rejected ? 1 : 0, store.owner, operation.op, Data(operation.body.utf8),
+            ])
         }
       }
     }
   }
 
-  /// True while the compare phase still owes a deletion to the current generation.
-  public func syncHasCompareRemovals() throws -> Bool {
-    try access { store in
-      try store.read { db, owner in
-        try Bool.fetchOne(
-          db,
-          sql: """
-            SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND kind = 'remove' AND receipt_epoch IS NULL)
-            """, arguments: [owner]) == true
-      }
-    }
+  /// Checks whether a deletion without backoff still has to be tried before comparison.
+  public func syncHasDueRemovals(atMs: Int64) throws -> Bool {
+    try access { store in try store.read { db, _ in try store.hasDueSyncRemovals(db, atMs: atMs) } }
   }
 
   /// Drops empty-meal send work only after a complete read and with no pending capture to establish it.
@@ -129,6 +131,16 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  /// A failed deletion leaves its local tombstone in effect while other work advances.
+  func hasDueSyncRemovals(_ db: Database, atMs: Int64) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND kind = 'remove'
+          AND receipt_epoch IS NULL AND next_at <= ?)
+        """, arguments: [owner, atMs]) == true
+  }
+
   /// Plans paired operations from their unchanged original bodies and due times.
   func syncOutbound(_ db: Database, atMs: Int64, excluding: Set<String>) throws -> [RecordSyncBatch]
   {
@@ -141,41 +153,78 @@ extension RecordStore {
           AND last_code = 'retryAfter' AND next_at > ?)
         """, arguments: [owner, atMs])
     guard rateLimited == false else { return [] }
-    let rows = try Row.fetchAll(
+    var ignored = excluding
+    var operation: QueuedSyncOperation?
+    while let row = try nextSyncOutboundRow(
+      db, atMs: atMs, compare: position.mode == .compare, excluding: ignored)
+    {
+      if let readable = QueuedSyncOperation(row, owner: owner) {
+        operation = readable
+        break
+      }
+      // A damaged local operation stays available for recovery and cannot stall other items.
+      ignored.insert(row["op"])
+    }
+    guard let operation else { return [] }
+    var wires = [operation.wire]
+    if let paired = operation.pairedID, !operation.repair,
+      let row = try Row.fetchOne(
+        db,
+        sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
+        arguments: [owner, paired]), let place = QueuedSyncOperation(row, owner: owner)
+    {
+      wires.append(place.wire)
+    }
+    var prepare: PhotosPrepareRequest?
+    if case .save(let save) = operation.body {
+      prepare = .init(
+        owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
+        itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
+        mediaType: .init(rawValue: save.photo.mediaType.rawValue))
+    }
+    return [
+      .init(
+        operations: wires, prepare: prepare, transientFailures: operation.transientFailures,
+        rejectionFailures: operation.rejectionFailures)
+    ]
+  }
+
+  /// Selects a single eligible root operation without decoding the rest of the queue.
+  private func nextSyncOutboundRow(
+    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>
+  ) throws -> Row? {
+    let ignored = String(decoding: try JSONEncoder().encode(Array(excluding)), as: UTF8.self)
+    return try Row.fetchOne(
       db,
       sql: """
-        SELECT * FROM outbox WHERE account_id = ? AND receipt_epoch IS NULL
-        AND (accepted_seq IS NULL OR (? AND kind = 'remove'))
-        AND (NOT ? OR kind = 'remove')
-        ORDER BY CASE WHEN kind = 'remove' THEN 0 WHEN repair = 1 THEN 3
-          WHEN replay_order IS NOT NULL THEN 1 ELSE 2 END,
-          replay_order, CASE kind WHEN 'save' THEN 0 WHEN 'place' THEN 1 ELSE 2 END, enqueued_at, op
-        """, arguments: [owner, position.mode == .compare, position.mode == .compare])
-    let queue = rows.compactMap { QueuedSyncOperation($0, owner: owner) }
-    let byID = Dictionary(uniqueKeysWithValues: queue.map { ($0.wire.op, $0) })
-    let paired = Set(queue.compactMap { $0.repair ? nil : $0.pairedID })
-    var batches: [RecordSyncBatch] = []
-    for operation in queue {
-      guard operation.nextAt <= atMs, !paired.contains(operation.wire.op),
-        !excluding.contains(operation.wire.op)
-      else { continue }
-      var wires = [operation.wire]
-      if let id = operation.pairedID, !operation.repair {
-        if let place = byID[id] {
-          guard place.nextAt <= atMs, !excluding.contains(id) else { continue }
-          wires.append(place.wire)
-        }
-      }
-      var prepare: PhotosPrepareRequest?
-      if case .save(let save) = operation.body {
-        prepare = .init(
-          owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
-          itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
-          mediaType: .init(rawValue: save.photo.mediaType.rawValue))
-      }
-      batches.append(.init(operations: wires, prepare: prepare, attempt: operation.attempts + 1))
-    }
-    return batches
+        WITH ignored AS (SELECT value FROM json_each(:ignored))
+        SELECT q.* FROM outbox q
+        WHERE q.account_id = :owner AND q.receipt_epoch IS NULL AND q.next_at <= :at
+        AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
+        AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
+        AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
+          SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
+            AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
+        ))
+        AND (q.kind <> 'place' OR (
+          NOT EXISTS (SELECT 1 FROM outbox primary_op
+            WHERE primary_op.account_id = q.account_id AND primary_op.paired_place_id = q.op
+              AND primary_op.receipt_epoch IS NULL AND primary_op.repair = 0)
+          AND (NOT EXISTS (SELECT 1 FROM memberships m
+              WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id)
+            OR EXISTS (SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+              WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id AND NOT EXISTS (
+                SELECT 1 FROM outbox s WHERE s.account_id = i.account_id AND s.op = i.save_id
+                  AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL)))))
+        AND (q.repair = 1 OR q.paired_place_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM outbox p WHERE p.account_id = q.account_id AND p.op = q.paired_place_id
+            AND p.receipt_epoch IS NULL AND (p.next_at > :at OR p.op IN ignored)
+        ))
+        ORDER BY CASE WHEN q.kind = 'remove' THEN 0 WHEN q.repair = 1 THEN 3
+          WHEN q.replay_order IS NOT NULL THEN 1 ELSE 2 END,
+          q.replay_order, CASE q.kind WHEN 'save' THEN 0 WHEN 'place' THEN 1 ELSE 2 END,
+          q.enqueued_at, q.op LIMIT 1
+        """, arguments: ["ignored": ignored, "owner": owner, "at": atMs, "compare": compare])
   }
 
   /// Rejects work invalidated by a new session, reset, local deletion, or a competing receipt.

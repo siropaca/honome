@@ -224,10 +224,22 @@ CREATE TABLE outbox (
   next_at INTEGER NOT NULL,
   build INTEGER NOT NULL,
   last_code TEXT,
+  transient_failures INTEGER NOT NULL DEFAULT 0,
+  rejection_failures INTEGER NOT NULL DEFAULT 0,
+  retry_window_ms INTEGER,
   accepted_seq INTEGER CHECK (accepted_seq > 0),
   replay_order INTEGER,
   receipt_epoch TEXT,
   repair INTEGER NOT NULL DEFAULT 0 CHECK (repair IN (0, 1)),
+  paired_place_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(body AS TEXT))
+      THEN json_extract(CAST(body AS TEXT), '$.pairedPlaceId') END
+  ) STORED,
+  shop_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(body AS TEXT)) THEN coalesce(
+      json_extract(CAST(body AS TEXT), '$.shop.shopId'),
+      json_extract(CAST(body AS TEXT), '$.shownShop.shopId')) END
+  ) STORED,
   PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE TABLE outbox_items (
@@ -257,6 +269,23 @@ CREATE TABLE inbox (
   digest TEXT,
   reason TEXT,
   applied INTEGER NOT NULL CHECK (applied IN (0, 1)),
+  item_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(raw AS TEXT)) THEN coalesce(
+      json_extract(CAST(raw AS TEXT), '$.item.itemId'), json_extract(CAST(raw AS TEXT), '$.itemId')) END
+  ) STORED,
+  photo_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(raw AS TEXT))
+      THEN json_extract(CAST(raw AS TEXT), '$.photoId') END
+  ) STORED,
+  shown_decision_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(raw AS TEXT))
+      THEN json_extract(CAST(raw AS TEXT), '$.shownDecision.decisionId') END
+  ) STORED,
+  precise_shop_id TEXT GENERATED ALWAYS AS (
+    CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
+      CASE WHEN json_extract(CAST(raw AS TEXT), '$.shop.position') IS NOT NULL
+        THEN json_extract(CAST(raw AS TEXT), '$.shop.shopId') END END
+  ) STORED,
   PRIMARY KEY (account_id, seq),
   UNIQUE (account_id, op)
 ) STRICT;
@@ -298,3 +327,18 @@ CREATE INDEX item_photos_by_photo ON item_photos (account_id, photo_id, item_id)
 CREATE INDEX place_decisions_by_meal ON place_decisions (account_id, meal_id, origin, depth, seq);
 CREATE INDEX place_decisions_by_shop ON place_decisions (account_id, shop_id);
 CREATE INDEX items_by_save ON items (account_id, save_id);
+
+CREATE INDEX outbox_items_by_item ON outbox_items (account_id, item_id, op);
+CREATE INDEX outbox_by_pair ON outbox (account_id, paired_place_id)
+  WHERE receipt_epoch IS NULL AND repair = 0 AND paired_place_id IS NOT NULL;
+CREATE INDEX outbox_by_receipt ON outbox (account_id, receipt_epoch, accepted_seq)
+  WHERE receipt_epoch IS NOT NULL;
+CREATE INDEX outbox_by_meal ON outbox (account_id, meal_id, kind);
+CREATE INDEX outbox_by_shop ON outbox (account_id, shop_id);
+CREATE INDEX inbox_by_item ON inbox (account_id, item_id) WHERE item_id IS NOT NULL;
+CREATE INDEX inbox_by_photo ON inbox (account_id, photo_id) WHERE photo_id IS NOT NULL;
+CREATE INDEX inbox_by_precise_shop ON inbox (account_id, precise_shop_id)
+  WHERE precise_shop_id IS NOT NULL;
+CREATE INDEX inbox_by_shown_decision ON inbox (account_id, shown_decision_id)
+  WHERE shown_decision_id IS NOT NULL;
+CREATE INDEX inbox_unapplied ON inbox (account_id, seq) WHERE applied = 0;
