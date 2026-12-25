@@ -88,6 +88,33 @@ final class RecordFlowTests: XCTestCase {
     _ = try await first.band.storage.originalURL(for: draft.capture.context)
   }
 
+  /// Repeated recovery failure leaves the finder closed and explains the failed action.
+  func testRecoveryFailureHasAnAccessibleNotice() async throws {
+    let flow = try fixture { operation in
+      if operation == .recover { throw RecordStoreError.unavailable }
+    }
+    await flow.openCamera()
+    XCTAssertFalse(flow.showingCamera)
+    XCTAssertEqual(flow.band.notice, .recoveryFailed)
+  }
+
+  /// An edit failure is independent of saving and disappears when a subsequent edit succeeds.
+  func testEditFailureDoesNotLookLikeSaveFailure() async throws {
+    var fail = true
+    let flow = try fixture { operation in
+      if operation == .edit, fail { throw RecordStoreError.unavailable }
+    }
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    flow.selectPlace(.home)
+    await until { flow.changeFailed }
+    XCTAssertFalse(flow.saveFailed)
+    fail = false
+    flow.selectPlace(.home)
+    await until { flow.shownForSave?.place == .home }
+    XCTAssertFalse(flow.changeFailed)
+  }
+
   /// The old camera can finish an outstanding write after the cover has been dismissed.
   func testLateProtectionCanBeReopened() async throws {
     let gate = WriteGate()
@@ -296,6 +323,47 @@ final class RecordFlowTests: XCTestCase {
     await until { flow.band.notice == .rollFailed }
   }
 
+  /// The old photo's downloaded notice cannot block the new photo's download.
+  func testReplacementCanDownloadWhilePreviousNoticeIsAlive() async throws {
+    let library = DownloadLibrary()
+    let flow = try fixture(library: library)
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    flow.download()
+    await until { flow.libraryNotice == .downloaded }
+    flow.retake()
+    await ready(camera)
+    _ = try await take(camera, in: flow)
+    flow.download()
+    await until { flow.libraryNotice == .downloaded }
+    let count = await library.additions
+    XCTAssertEqual(count, 2)
+  }
+
+  /// A deferred system permission request starts only after the next finder disappears.
+  func testAutomaticPhotosPermissionWaitsForCameraToClose() async throws {
+    let library = PermissionLibrary()
+    let flow = try fixture(library: library)
+    flow.setScene(.active)
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    await flow.openCamera()
+    XCTAssertTrue(flow.showingCamera)
+    await library.releaseAuthorization()
+    try await Task.sleep(for: .milliseconds(100))
+    let during = await library.requests
+    XCTAssertEqual(during, 0)
+    flow.closeFinder()
+    flow.cameraDismissed()
+    let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+    while await library.requests == 0, .now < deadline {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    let after = await library.requests
+    XCTAssertEqual(after, 1)
+  }
+
   /// Records the elapsed tap guard and the drag thresholds independently of the screen.
   func testPreviewPressDelayAndPullThresholds() async {
     var elapsed: Duration?
@@ -409,6 +477,55 @@ final class RecordFlowTests: XCTestCase {
     func release() {
       waiting?.resume()
       waiting = nil
+    }
+  }
+
+  private actor PermissionLibrary: RecordPhotoLibrary {
+    private var released = false
+    private var reading: CheckedContinuation<Void, Never>?
+    private(set) var requests = 0
+
+    /// Holds the first authorization reply until the next finder is visible.
+    func authorization() async -> RecordRollAuthorization {
+      if !released { await withCheckedContinuation { reading = $0 } }
+      return requests == 0 ? .notDetermined : .denied
+    }
+
+    /// Counts permission prompts without invoking the OS.
+    func requestAuthorization() async -> RecordRollAuthorization {
+      requests += 1
+      return .denied
+    }
+
+    /// Rejects a write because the test never grants permission.
+    func add(
+      _ photo: RecordRollPhoto, placeholder: @escaping @Sendable (String) -> Void
+    ) async throws -> String { throw RecordStoreError.unavailable }
+
+    /// Lets the flow learn that permission is required.
+    func releaseAuthorization() {
+      released = true
+      reading?.resume()
+      reading = nil
+    }
+  }
+
+  private actor DownloadLibrary: RecordPhotoLibrary {
+    private(set) var additions = 0
+
+    /// Models an authorized library without touching the system's photo collection.
+    func authorization() async -> RecordRollAuthorization { .allowed }
+    /// Returns the test authorization without an OS question.
+    func requestAuthorization() async -> RecordRollAuthorization { .allowed }
+
+    /// Completes each explicit request under a different stub asset ID.
+    func add(
+      _ photo: RecordRollPhoto, placeholder: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+      additions += 1
+      let identifier = UUID().uuidString
+      placeholder(identifier)
+      return identifier
     }
   }
 

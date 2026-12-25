@@ -18,12 +18,17 @@ final class ReadOutTests: XCTestCase {
     }
   }
 
-  func testAddButtonIsReadAndDoesNothing() {
+  /// Reads the recording button and its sole menu action before any camera is presented.
+  func testAddButtonReadsTheRecordMenu() {
     let app = HONOMEApp.launch()
-    let add = app.buttons[String(localized: .stripAdd)]
+    let add = app.buttons["record.add"]
     XCTAssertTrue(add.waitForExistence(timeout: 10))
+    XCTAssertEqual(add.label, String(localized: .stripAdd))
     add.tap()
-    XCTAssertTrue(add.isHittable, "something covered the ＋ after a tap")
+    let shoot = app.buttons["record.shoot"]
+    XCTAssertTrue(shoot.waitForExistence(timeout: 5))
+    XCTAssertEqual(shoot.label, String(localized: .recordShoot))
+    XCTAssertFalse(app.buttons["camera.close"].exists)
     XCTAssertFalse(app.sheets.firstMatch.exists)
   }
 
