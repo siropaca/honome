@@ -160,9 +160,14 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       return value
     },
   }
+  const probeCalls: { photoId: string; reread?: boolean }[] = []
   const { a, b, app, owner, post, head } = await recordClient(wrapped, {
     photos: {
       ...store,
+      inspect: async (target, reread) => {
+        probeCalls.push({ photoId: target.photoId, reread })
+        return store.inspect(target)
+      },
       put: async (...args) => {
         if (inFlight) {
           inFlight.entered.resolve()
@@ -956,6 +961,42 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
         }),
         'photo_corrupt',
       )
+    },
+  )
+  await t.test(
+    'prepare only certifies a linked live original after a full reread',
+    async () => {
+      const value = capture(owner)
+      await upload(value)
+      /** Probes the same capture without relying on a commit receipt. */
+      async function prepare() {
+        const response = await post(routes['photos-prepare'].path, {
+          owner,
+          epoch,
+          itemId: value.item.itemId,
+          saveId: value.saveId,
+          photoId: value.photo.photoId,
+          sha256,
+          mediaType: value.photo.mediaType,
+          byteCount: value.photo.byteCount,
+        })
+        assert.equal(response.status, 200)
+        return response.json()
+      }
+      const reserved = await prepare()
+      assert.equal(reserved.state, 'ready')
+      assert.notEqual(reserved.verifiedLive, true)
+      assert.equal(
+        (await result(await commit(command(value)))).results[0].result,
+        'committed',
+      )
+      probeCalls.length = 0
+      const live = await prepare()
+      assert.equal(live.state, 'ready')
+      assert.equal(live.verifiedLive, true)
+      assert.deepEqual(probeCalls, [
+        { photoId: value.photo.photoId, reread: true },
+      ])
     },
   )
 }

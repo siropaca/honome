@@ -74,7 +74,12 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
         requireWritable(after.state)
         if (await photoRemoved(sql, input, input.itemId)) fail('retired')
         if (actual && matchesPhoto(input, actual))
-          return { ...state, state: 'ready' as const }
+          return {
+            ...state,
+            state: 'ready' as const,
+            verifiedLive:
+              before.state === 'live' && before.linked && after.linked,
+          }
         if (
           after.state === 'live' ||
           (after.state === 'missing' && after.linked && actual)
@@ -104,7 +109,15 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
     )
     if ('problem' in result && result.problem) fail(result.problem)
     const { owner, epoch, high, state } = result
-    return c.json({ owner, epoch, high, state })
+    return c.json({
+      owner,
+      epoch,
+      high,
+      state,
+      ...('verifiedLive' in result
+        ? { verifiedLive: result.verifiedLive }
+        : {}),
+    })
   })
 
   app.put(routes['photos-content'].path, async (c) => {

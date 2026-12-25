@@ -181,6 +181,7 @@ export const photosPrepareRequest = z.strictObject({
 export const photosPrepareResponse = z.looseObject({
   ...snapshot,
   state: z.enum(['ready', 'upload']),
+  verifiedLive: z.boolean().optional(),
 })
 export const photosReadRequest = z.strictObject({ ...common, photoId: uuid7 })
 

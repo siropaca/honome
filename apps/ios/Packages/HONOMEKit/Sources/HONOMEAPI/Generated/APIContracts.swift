@@ -1112,17 +1112,50 @@ public struct PhotosPrepareResponse: Codable, Equatable, Sendable {
   public let `epoch`: String
   public let `high`: Int
   public let `state`: PhotosPrepareResponseState
+  public let `verifiedLive`: Bool?
 
   public init(
     `owner`: String,
     `epoch`: String,
     `high`: Int,
-    `state`: PhotosPrepareResponseState
+    `state`: PhotosPrepareResponseState,
+    `verifiedLive`: Bool? = nil
   ) {
     self.owner = owner
     self.epoch = epoch
     self.high = high
     self.state = state
+    self.verifiedLive = verifiedLive
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `high`
+    case `state`
+    case `verifiedLive`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    epoch = try container.decode(String.self, forKey: .epoch)
+    high = try container.decode(Int.self, forKey: .high)
+    state = try container.decode(PhotosPrepareResponseState.self, forKey: .state)
+    if container.contains(.verifiedLive) {
+      verifiedLive = try container.decode(Bool.self, forKey: .verifiedLive)
+    } else {
+      verifiedLive = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(epoch, forKey: .epoch)
+    try container.encode(high, forKey: .high)
+    try container.encode(state, forKey: .state)
+    try container.encodeIfPresent(verifiedLive, forKey: .verifiedLive)
   }
 }
 
