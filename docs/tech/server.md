@@ -73,7 +73,7 @@ create index on diagnostic_reports (received_at);
 
 次の鍵がまだ使われていないリフレッシュトークンは消さない。答えが届かなかったときの送り直しに要るため。鍵が端末に届かなかったセッション (ログインの途中で閉じたなど) は、使われないまま 365 日で切れる。
 
-**ロールと権限** ([`roles.sql`](../../infra/db/roles.sql)): 役ごとに分け、鍵を盗まれたり、操作を誤ったりしたときに、触れられる範囲を狭くする。`pg_dump` はロールを持たないので、このファイルを正にし、戻すときにも当てる。どれもログインできないグループで、つなぐためのロールとパスワードは環境ごとに別に作る。
+**ロールと権限** ([`roles.sql`](../../infra/db/roles.sql)): 役ごとに分け、鍵を盗まれたり、操作を誤ったりしたときに、触れられる範囲を狭くする。`pg_dump` はロールを持たないので、このファイルを段 2 を含む権限の正にする。移行や復元で表をそろえたあとに流す。移行 SQL は表を作り、ロールの有無で権限を変えない。どれもログインできないグループで、つなぐためのロールとパスワードは環境ごとに別に作る。
 
 | ロール            | できること                                                                                                                                                                                                        |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ create index on diagnostic_reports (received_at);
 ### 移し替えの仕組み
 
 - **サーバー**: `apps/server/migrations/NNNN_<名前>.sql` を番号の順に流し、`schema_migrations` にファイルの SHA-256 と一緒に記録する。同時に動いても順になるよう、トランザクションの単位のアドバイザリーロックを取る。移し替えの道具は、Hyperdrive を通さずに Postgres に直接つなぐ
-- 一度コミットした移し替えのファイルは書き換えない。`migrations.lock.json` と合わないとテストが落ちる
+- 適用済みの移し替えのファイルは書き換えない。段 2 の 0002〜0004 は未適用の間に、権限の置き場と `items.build` の型を整理した。`migrations.lock.json` と合わないとテストが落ちる
 - 変更は「足す → 新しいコードを出す → 古い列を消す」の 3 回に分け、出ている 1 つ前のコードが、新しい形のデータベースでも動くようにする。コードだけを前に戻せるようにするため
 - **端末**: [`ios-account.md`](ios-account.md) の「移し替えの仕組み」
 - **API**: 下の「API のバージョンと契約」
@@ -116,7 +116,7 @@ create index on diagnostic_reports (received_at);
 
 - Cloudflare に触れるのは [`workers.ts`](../../apps/server/src/workers.ts) だけにし、[`app.ts`](../../apps/server/src/app.ts) は Web の標準 (`Request`、`Response`、`fetch`、Web Crypto) と、渡された `Deps` だけを使う。テストと手元のサーバーは Node で動かす。ほかの置き場へ移すときに、入口を 1 つ足すだけで済むようにするため
 - Postgres へは Hyperdrive (データベースへのつなぎを束ねる Cloudflare の仕組み) を通し、問い合わせのキャッシュは切る。既定では読み出しを 60 秒キャッシュするので、ログインの判断が古い答えで動いてしまうため ([Hyperdrive のドキュメント](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/))。Hyperdrive はトランザクションの間だけつなぎを貸す形なので、ロックはトランザクションの中のものだけを使う
-- Worker は、東京のデータベースの近くで動くよう、置き場所を指定する ([`wrangler.jsonc`](../../apps/server/wrangler.jsonc) の `placement`)
+- Worker は、東京のデータベースの近くで動くよう、置き場所を指定する （本番は [wrangler.jsonc](../../apps/server/wrangler.jsonc)、開発は [development-config.ts](../../apps/server/scripts/development-config.ts) の `placement`）
 - 待つ上限は、端末の上限より短くする。端末が待つのは、ログインが 15 秒、`/v1/app/status` が 10 秒、ほかが 30 秒。サーバーは要求の全体を 12 秒、`/v1/app/status` を 8 秒で打ち切り、503 `unavailable` を返す。端末が先に諦めると、サーバーの答えが分からなくなるため
 - データベースのつなぎが切れるか、期限を超えたら、そのつなぎを捨てる。確定 (commit) の途中で切れたときは成否が分からないので、同じ試みの送り直しで確かめる
 - 速さの制限: `/v1/auth/*` と `/v1/app/status` は IP ごとに 1 分 20 回、`/v1/diagnostics/*` はアカウントごとに 1 分 10 回。超えたら 429 `rate_limited`
@@ -599,7 +599,7 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 2. PlanetScale で開発用の組織を作り、New database で `honome-dev` を作る。Postgres 17、AWS Tokyo (`ap-northeast`)、PS-5 の Single node を選ぶ。料金の見積もりを契約画面で確認する。Connect の管理者接続を使い、開発 DB にだけプロジェクトの[ロールの SQL](../../infra/db/roles.sql)を流す。マイグレーション用のログインには `migrator`、API 専用のログインには `app_development` を付与する。どちらも PostgreSQL の直接ポート 5432 を選ぶ。マイグレーション用は `SET ROLE migrator` 相当の接続設定 (`options=-c role=migrator` の URL エンコード) で、作った表の持ち主をロールにそろえる。初回の移行後は、ブートストラップを行う管理者にも一時的に `migrator` の継承を許可し、表を所有するロールの権限でアプリに権限を渡す。初回の移行と権限の設定は[サーバーの手順](../../apps/server/README.md#開発環境の配備)を使う。Node 用接続文字列は `sslmode=verify-full` を指定し、`sslrootcert=system` は外して Node の信頼ストアを使う。 [リージョン](https://planetscale.com/docs/plans/regions)、[Postgres の料金](https://planetscale.com/docs/postgres/pricing)、[ロール](https://planetscale.com/docs/postgres/connecting/roles)
 3. Cloudflare の Hyperdrive で `honome-dev-db` を作る。API 専用の接続を登録し、クエリキャッシュを無効にする。Hyperdrive の ID を控える。API の日次処理は UTC 19 時。写真の消去は開発では手動で、担当 9 の本番用の cron は `17 * * * *` を使う。 [Hyperdrive の設定](https://developers.cloudflare.com/hyperdrive/get-started/)、[クエリキャッシュ](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)、[cron の時刻](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 4. Google Cloud の Billing で支払い用のアカウントを用意し、既存の開発プロジェクトに結び付ける。Budgets & alerts で対象をそのプロジェクトに絞り、毎月 1,000 円の通知を作る。通知の予算は課金を止めない。既存の開発用 OAuth クライアント ID を控える。 [請求の紐付け](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
-5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB、写真用 Worker、API の順に配備する。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB、写真用 Worker、API の順に配備する。移行前と各 Worker の配備直前に main の先頭を確認し、進んでいれば残りを見送る。配備を有効にした状態で設定が欠けていれば、配備設定の確認で止まる。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | 設定するもの                                  | 置き場と名前                                                                                                                                        | 使う権限                                                                                                                 |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

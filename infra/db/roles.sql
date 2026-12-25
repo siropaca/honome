@@ -37,6 +37,29 @@ begin
   grant select, insert, update on remote_config to config_writer;
   grant insert on remote_config_history to config_writer;
 
+  if to_regclass('public.sync_heads') is not null then
+    grant select on restore_state, sync_heads, record_changes, photo_objects to app;
+    grant insert on sync_heads, record_changes, photo_objects to app;
+    grant update (high) on sync_heads to app;
+    grant update (kind, body, digest) on record_changes to app;
+    grant update (save_id, state, expires_at, verified_at, retired_at) on photo_objects to app;
+    grant select on photo_objects to photo_eraser;
+    grant update (state, expires_at, erased_at) on photo_objects to photo_eraser;
+    grant select, update (epoch) on restore_state to restore_operator;
+  end if;
+
+  if to_regclass('public.items') is not null then
+    grant select, insert, delete on items, photos, item_photos to app;
+    grant select, insert on removed_items to app;
+    grant select on item_photos to photo_eraser;
+  end if;
+
+  if to_regclass('public.place_decisions') is not null then
+    grant select, insert, delete on meals, memberships, item_locations, shops, place_decisions, roll_results to app;
+    grant select on current_meal_places to app;
+    grant update (seq) on place_decisions to app;
+  end if;
+
   grant select on all tables in schema public to backup_reader;
 end $$;
 commit;

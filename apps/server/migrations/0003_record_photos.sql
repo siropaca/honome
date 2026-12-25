@@ -11,7 +11,7 @@ create table items (
   method text not null check (method = 'camera'),
   platform text not null check (platform = 'ios'),
   app_version text not null,
-  build text not null,
+  build bigint not null,
   install_id uuid not null,
   primary key (account_id, item_id)
 );
@@ -57,17 +57,3 @@ create table removed_items (
   photo_id uuid,
   primary key (account_id, item_id)
 );
-
-do $$
-begin
-  if exists (select 1 from pg_roles where rolname = 'app') then
-    grant select, insert, delete on items, photos, item_photos to app;
-    grant select, insert on removed_items to app;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'photo_eraser') then
-    grant select on item_photos to photo_eraser;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
-    grant select on items, photos, item_photos, removed_items to backup_reader;
-  end if;
-end $$;

@@ -51,24 +51,3 @@ create index photo_objects_expiry on photo_objects(state, expires_at);
 create index photo_objects_retired on photo_objects(state, retired_at);
 create index photo_objects_head on photo_objects(account_id, photo_id) where state in ('missing', 'corrupt');
 create index photo_objects_item on photo_objects(account_id, item_id);
-
-do $$
-begin
-  if exists (select 1 from pg_roles where rolname = 'app') then
-    grant select on restore_state, sync_heads, record_changes, photo_objects to app;
-    grant insert on sync_heads, record_changes, photo_objects to app;
-    grant update (high) on sync_heads to app;
-    grant update (kind, body, digest) on record_changes to app;
-    grant update (save_id, state, expires_at, verified_at, retired_at) on photo_objects to app;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'photo_eraser') then
-    grant select on photo_objects to photo_eraser;
-    grant update (state, expires_at, erased_at) on photo_objects to photo_eraser;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'restore_operator') then
-    grant select, update (epoch) on restore_state to restore_operator;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
-    grant select on restore_state, sync_heads, record_changes, photo_objects to backup_reader;
-  end if;
-end $$;

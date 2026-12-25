@@ -1,4 +1,3 @@
-alter table items alter column build type bigint using build::bigint;
 create index record_changes_save on record_changes(account_id, save_id);
 create index removed_items_photo on removed_items(account_id, photo_id);
 
@@ -108,15 +107,3 @@ create table roll_results (
   foreign key (account_id, photo_id) references photos(account_id, photo_id)
 );
 create index roll_results_save on roll_results(account_id, save_id);
-
-do $$
-begin
-  if exists (select 1 from pg_roles where rolname = 'app') then
-    grant select, insert, delete on meals, memberships, item_locations, shops, place_decisions, roll_results to app;
-    grant select on current_meal_places to app;
-    grant update (seq) on place_decisions to app;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'backup_reader') then
-    grant select on meals, memberships, item_locations, shops, place_decisions, roll_results to backup_reader;
-  end if;
-end $$;
