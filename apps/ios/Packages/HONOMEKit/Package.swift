@@ -28,6 +28,7 @@ let package = Package(
     .library(name: "HONOMEDomain", targets: ["HONOMEDomain"]),
     .library(name: "HONOMEShell", targets: ["HONOMEShell"]),
     .library(name: "HONOMEDiagnostics", targets: ["HONOMEDiagnostics"]),
+    .library(name: "HONOMECamera", targets: ["HONOMECamera"]),
     .library(name: "HONOMEInternal", targets: ["HONOMEInternal"]),
   ],
   dependencies: [
@@ -35,6 +36,8 @@ let package = Package(
   ],
   targets: [
     .target(name: "HONOMEAPI"),
+    .target(name: "HONOMECamera"),
+    .testTarget(name: "HONOMECameraTests", dependencies: ["HONOMECamera"]),
     .target(
       name: "HONOMEStore",
       dependencies: ["HONOMEDomain", .product(name: "GRDB", package: "GRDB.swift")],

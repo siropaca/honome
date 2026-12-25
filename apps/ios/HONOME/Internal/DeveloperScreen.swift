@@ -43,6 +43,8 @@ extension View {
     @Environment(\.dismiss) private var dismiss
     var model: AppModel?
     @State private var crashAsked = false
+    @State private var cameraShown = false
+    @State private var cameraAutoOpened = false
     private let build = BuildRecorder.current
 
     var body: some View {
@@ -65,6 +67,11 @@ extension View {
             Text(.Development.build)
           }
           Section {
+            Button {
+              cameraShown = true
+            } label: {
+              Text(.recordShoot)
+            }
             NavigationLink {
               BuildHistoryList()
             } label: {
@@ -86,6 +93,12 @@ extension View {
               Text(.Development.crash)
             }
           }
+        }
+        .fullScreenCover(isPresented: $cameraShown) { DeveloperCamera() }
+        .onAppear {
+          guard !cameraAutoOpened else { return }
+          cameraAutoOpened = true
+          cameraShown = ProcessInfo.processInfo.arguments.contains("-s2-camera")
         }
         .navigationTitle(Text(.Development.title))
         .navigationBarTitleDisplayMode(.inline)

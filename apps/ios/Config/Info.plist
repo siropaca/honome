@@ -18,6 +18,10 @@
 	<string>$(HONOME_UI_TESTING)</string>
 	<key>HONOMEDevAdminToken</key>
 	<string>$(HONOME_INCLUDED_DEV_ADMIN_TOKEN)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>$(HONOME_CAMERA_USAGE)</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>$(HONOME_PHOTOS_ADD_USAGE)</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

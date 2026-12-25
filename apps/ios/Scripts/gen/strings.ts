@@ -74,7 +74,7 @@ function setting(name: string, value: string): string {
 }
 
 /**
- * Writes the names under the icons and how they are read out, per destination, as build
+ * Writes permission reasons and the names under the icons and how they are read out, per destination, as build
  * settings (Config/Generated/AppNames.xcconfig). Base.xcconfig includes the file, and the
  * destination's xcconfig sets HONOME_DISPLAY_NAME and HONOME_SPOKEN_NAME from them.
  * @param folder - Where to put it.
@@ -91,6 +91,9 @@ export function writeAppNames(folder: string): void {
       'HONOME_SPOKEN_NAME_DEVELOPMENT',
       developmentCopyTable.appNameSpoken,
     ),
+    '',
+    setting('HONOME_CAMERA_USAGE', copyTable['permission.camera']),
+    setting('HONOME_PHOTOS_ADD_USAGE', copyTable['permission.photos']),
     '',
   ]
   writeOut(join(folder, 'AppNames.xcconfig'), lines.join('\n'))

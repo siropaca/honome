@@ -11,6 +11,7 @@
 		1A0B0C0D0E0F000000000075 /* HONOMEDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000072 /* HONOMEDomain */; };
 		1A0B0C0D0E0F000000000076 /* HONOMEShell in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000073 /* HONOMEShell */; };
 		1A0B0C0D0E0F000000000078 /* HONOMEDiagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000077 /* HONOMEDiagnostics */; };
+		1A0B0C0D0E0F000000000092 /* HONOMECamera in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000091 /* HONOMECamera */; };
 		1A0B0C0D0E0F00000000007A /* HONOMEInternal in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000079 /* HONOMEInternal */; };
 		1A0B0C0D0E0F00000000007C /* HONOMEAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007B /* HONOMEAPI */; };
 		1A0B0C0D0E0F00000000007E /* HONOMEAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007D /* HONOMEAccount */; };
@@ -84,6 +85,7 @@
 				1A0B0C0D0E0F0000000000D2 /* HONOMEStore in Frameworks */,
 				1A0B0C0D0E0F00000000007E /* HONOMEAccount in Frameworks */,
 				1A0B0C0D0E0F00000000007C /* HONOMEAPI in Frameworks */,
+				1A0B0C0D0E0F000000000092 /* HONOMECamera in Frameworks */,
 				1A0B0C0D0E0F00000000007A /* HONOMEInternal in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -174,6 +176,7 @@
 				1A0B0C0D0E0F0000000000D1 /* HONOMEStore */,
 				1A0B0C0D0E0F00000000007D /* HONOMEAccount */,
 				1A0B0C0D0E0F00000000007B /* HONOMEAPI */,
+				1A0B0C0D0E0F000000000091 /* HONOMECamera */,
 				1A0B0C0D0E0F000000000079 /* HONOMEInternal */,
 			);
 			productName = HONOME;
@@ -465,6 +468,10 @@
 		1A0B0C0D0E0F000000000077 /* HONOMEDiagnostics */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HONOMEDiagnostics;
+		};
+		1A0B0C0D0E0F000000000091 /* HONOMECamera */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HONOMECamera;
 		};
 		1A0B0C0D0E0F000000000079 /* HONOMEInternal */ = {
 			isa = XCSwiftPackageProductDependency;
