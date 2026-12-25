@@ -10,6 +10,10 @@ import Testing
 
 @testable import HONOMEStore
 
+#if os(iOS)
+  import Photos
+#endif
+
 @Suite("Record storage")
 struct RecordStorageTests {
   private static let owner = UUID(uuid: (0, 0, 0, 0, 0, 0, 64, 0, 128, 0, 0, 0, 0, 0, 0, 1))
@@ -46,11 +50,15 @@ struct RecordStorageTests {
     #expect(place.decision.kind == .home)
     #expect(body.changedAt.timeIntervalSince1970 == Double(capture.atMs + 1) / 1000)
     #expect(try await storage.recoverOnLaunch().drafts.isEmpty)
-    if let directory = ProcessInfo.processInfo.environment["HONOME_WIRE_TEST_OUTPUT"] {
-      for (kind, bytes) in bodies {
-        try bytes.write(to: URL(filePath: directory).appending(path: kind + ".json"))
-      }
+    for (kind, bytes) in bodies { try Self.exportWire(bytes, fixture: kind) }
+  }
+
+  /// Exposes exact queued bytes for the TypeScript contract verifier when requested.
+  private static func exportWire(_ bytes: Data, fixture: String) throws {
+    guard let directory = ProcessInfo.processInfo.environment["HONOME_WIRE_TEST_OUTPUT"] else {
+      return
     }
+    try bytes.write(to: URL(filePath: directory).appending(path: fixture + ".json"))
   }
 
   /// Projects a draft and its updates using capture day, the latest meal and one database snapshot.
@@ -208,6 +216,15 @@ struct RecordStorageTests {
         db, sql: "SELECT kind FROM outbox WHERE account_id = ? ORDER BY kind", arguments: [owner])
     }
     #expect(kinds == ["locate", "place", "save"])
+    let paired = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db,
+        sql: "SELECT kind, body FROM outbox WHERE account_id = ? AND kind IN ('locate', 'place')",
+        arguments: [owner]
+      ).reduce(into: [String: Data]()) { $0[$1["kind"]] = $1["body"] }
+    }
+    for (kind, bytes) in paired { try Self.exportWire(bytes, fixture: "late-" + kind) }
+
   }
 
   /// Keeps an earlier meal's place when the same draft's competing save chose another shop.
@@ -334,7 +351,188 @@ struct RecordStorageTests {
     #expect(remove.photoId == capture.photoID.recordKey)
     #expect(place.saveId == nil)
     #expect(place.decision.kind == .home)
+    for (kind, bytes) in bodies { try Self.exportWire(bytes, fixture: "removal-" + kind) }
     await #expect(throws: RecordStoreError.notFound) { try await storage.originalURL(for: capture) }
+  }
+
+  /// Keeps an explicit preview download and the automatic addition in the same installation job.
+  @Test func downloadedDraftIsNotAddedAgainAndSendsRollOnlyAfterSave() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    let library = TestRollLibrary()
+    let roll = RecordCameraRoll(
+      storage: storage, installID: try #require(capture.installID),
+      library: library, nowMs: { capture.atMs + 1 })
+    let first = try await roll.add(photoID: capture.photoID, intent: .download)
+    #expect(first == .written(localID: "fixture-photo"))
+    #expect(
+      try await storage.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM outbox WHERE account_id = ?", arguments: [owner])
+      } == 0)
+    _ = try await storage.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID, revision: 0,
+        mealID: Self.recordID(), action: .new, basis: .automatic, count: 1,
+        place: nil, shownDecisionID: nil, choice: .automatic), atMs: capture.atMs + 2)
+    let second = try await roll.add(photoID: capture.photoID, intent: .automatic)
+    #expect(second == first)
+    #expect(await library.additions == 1)
+    let payload = try await storage.read { db, owner in
+      try Data.fetchOne(
+        db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'roll'",
+        arguments: [owner])
+    }
+    #expect(
+      try APICodec.decoder().decode(RollRecordBody.self, from: #require(payload)).localId
+        == "fixture-photo")
+    try Self.exportWire(#require(payload), fixture: "roll")
+  }
+
+  /// Immediate fake uses the same change-block placeholder callback as PhotoKit.
+  private actor TestRollLibrary: RecordPhotoLibrary {
+    var additions = 0
+
+    /// Reports preauthorized additions.
+    func authorization() async -> RecordRollAuthorization { .allowed }
+    /// Grants an explicit simulated authorization request.
+    func requestAuthorization() async -> RecordRollAuthorization { .allowed }
+    /// Returns a successful mock addition after delivering its placeholder.
+    func add(_ photo: RecordRollPhoto, placeholder: @escaping @Sendable (String) -> Void)
+      async throws -> String
+    {
+      additions += 1
+      placeholder("fixture-photo")
+      return "fixture-photo"
+    }
+  }
+
+  #if targetEnvironment(simulator)
+    /// Reads the real simulator asset back after a write through the add-only adapter.
+    /// Run in a hosted XCTest process with the add and read permissions granted by simctl.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HONOME_REAL_PHOTO_TEST"] == "1"))
+    func photoKitWritesTheCaptureDateAndPosition() async throws {
+      let folder = try Self.folder()
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let (_, database) = try Self.create(folder)
+      let storage = database.recordStorage(
+        ticket: Self.ticket, build: .init(version: "1", number: 478))
+      let base = try Self.capture()
+      let capture = CaptureContext(
+        itemID: base.itemID, photoID: base.photoID, atMs: base.atMs,
+        offsetMinutes: 540, timeZone: "Asia/Tokyo",
+        position: .init(
+          point: .init(lat: 1.25, lon: 2.5, accuracyM: 5), measuredAtMs: base.atMs,
+          source: .device, reduced: false), appVersion: base.appVersion, build: base.build,
+        installID: base.installID)
+      _ = try await storage.protect(Self.jpeg(), capture: capture)
+      let library = PhotoKitRecordLibrary()
+      print("PhotoKit host: \(Bundle.main.bundleIdentifier ?? "unknown")")
+      #expect(await library.authorization() == .allowed)
+      let coordinator = RecordCameraRoll(
+        storage: storage, installID: try #require(capture.installID),
+        library: library, nowMs: { capture.atMs + 1 })
+      guard
+        case .written(let identifier) = try await coordinator.add(
+          photoID: capture.photoID, intent: .download)
+      else {
+        Issue.record("The simulator must grant Photos add access before running this test")
+        return
+      }
+      #expect(PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized)
+      let assets = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
+      let asset = try #require(assets.firstObject)
+      #expect(asset.creationDate == recordDate(capture.atMs))
+      #expect(asset.location?.coordinate.latitude == 1.25)
+      #expect(asset.location?.coordinate.longitude == 2.5)
+    }
+  #endif
+
+  /// Leaves both records and Photos results alone if a removal wins while the OS write completes.
+  @Test func cameraRollCompletionAfterRemovalDoesNotRequeueThePhoto() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    let install = try #require(capture.installID)
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    _ = try await storage.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID, revision: 0,
+        mealID: Self.recordID(), action: .new, basis: .automatic, count: 1,
+        place: nil, shownDecisionID: nil, choice: .automatic), atMs: capture.atMs)
+    let submission = try #require(
+      try await storage.submitRoll(photo: capture.photoID.recordKey, install: install.recordKey))
+    submission.placeholder("fixture-placeholder")
+    _ = try await storage.removeItem(
+      capture.itemID,
+      request: .init(nowMs: capture.atMs + 1, offsetMinutes: 540, online: false))
+    #expect(
+      try await storage.completeRoll(
+        photo: capture.photoID.recordKey, install: install.recordKey,
+        state: .written, localID: "fixture-placeholder", uncertain: false, atMs: capture.atMs + 2,
+        submitted: true) == .unavailable)
+    #expect(
+      try await storage.read { db, owner in
+        try String.fetchAll(
+          db, sql: "SELECT kind FROM outbox WHERE account_id = ?", arguments: [owner])
+      } == ["remove"])
+  }
+
+  /// Splits for a different place, still offers joining, and restores the decided home on join.
+  @Test func previewSwitchKeepsTheJoinOptionAndRestoresTheMealsChosenPlace() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let first = try Self.capture()
+    let meal = try Self.recordID()
+    _ = try await storage.protect(Self.jpeg(), capture: first)
+    _ = try await storage.save(
+      capture: first,
+      shown: .init(
+        itemID: first.itemID, revision: 0,
+        mealID: meal, action: .new, basis: .automatic, count: 1, place: .home,
+        shownDecisionID: nil, choice: .selected), atMs: first.atMs)
+    let next = try CaptureContext(
+      itemID: Self.recordID(), photoID: Self.recordID(), atMs: first.atMs + 1000,
+      offsetMinutes: first.offsetMinutes, timeZone: nil, position: nil, appVersion: "1", build: 478,
+      installID: first.installID)
+    let newMeal = try Self.recordID()
+    let newPlace = try RecordPlace.newShop(id: Self.recordID(), name: "Fixture")
+    let split = try await storage.recordSnapshot(
+      .init(
+        nowMs: next.atMs, offsetMinutes: 540, online: true,
+        preview: .init(
+          capture: next, newMealID: newMeal, cameraIntent: .init(selectedPlace: newPlace))))
+    #expect(split.preview?.mealID == newMeal)
+    #expect(split.preview?.basis == .otherPlace)
+    #expect(split.joinOption?.mealID == meal)
+    #expect(split.joinOption?.count == 2)
+    let kept = try await storage.recordSnapshot(
+      .init(
+        nowMs: next.atMs, offsetMinutes: 540, online: true,
+        preview: .init(
+          capture: next, newMealID: newMeal,
+          cameraIntent: .init(mode: .join, selectedPlace: newPlace))))
+    #expect(kept.preview?.mealID == meal)
+    #expect(kept.preview?.place == .home)
+    #expect(kept.preview?.choice == .kept)
+    #expect(kept.meal?.unsentCount == 1)
+    #expect(kept.meal?.showsUnsent == false)
+    let waiting = try await storage.recordSnapshot(
+      .init(nowMs: first.atMs + 8000, offsetMinutes: 540, online: true))
+    #expect(waiting.meal?.showsUnsent == true)
   }
 
   /// Verifies per-connection durability, foreign keys, and the released schema.
@@ -1262,8 +1460,8 @@ struct RecordStorageTests {
 
   #if os(macOS)
     /// Verifies that process death on either side of removal never revives a committed tombstone.
-    @Test(arguments: RecordRemovalBoundary.allCases)
-    func removalProcessDeath(point: RecordRemovalBoundary) async throws {
+    @Test(arguments: RecordMutationBoundary.allCases)
+    func removalProcessDeath(point: RecordMutationBoundary) async throws {
       let folder: URL = try Self.folder()
       defer { try? FileManager.default.removeItem(at: folder) }
       let capture: CaptureContext = try Self.capture()
@@ -1305,6 +1503,132 @@ struct RecordStorageTests {
       #expect(tombstone == (point == .afterCommit))
       let original = try store.originalURL(for: capture)
       #expect(FileManager.default.fileExists(atPath: original.path) == (point == .beforeCommit))
+    }
+
+    /// Crashing at the place transaction boundary keeps the old place or the complete new decision.
+    @Test(arguments: RecordMutationBoundary.allCases)
+    func placeChangeProcessDeath(point: RecordMutationBoundary) async throws {
+      let folder: URL = try Self.folder()
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let capture: CaptureContext = try Self.capture()
+      let bytes: Data = try Self.jpeg()
+      let meal: UUID = try Self.recordID()
+      try await #require(processExitsWith: .signal(SIGKILL)) {
+        [
+          folder = folder as URL, bytes = bytes as Data, capture = capture as CaptureContext,
+          meal = meal as UUID, point
+        ] in
+        let (_, database) = try RecordStorageTests.create(folder)
+        let store = try database.records(
+          ticket: RecordStorageTests.ticket, build: .init(version: "1", number: 478))
+        _ = try store.protect(bytes, capture: capture)
+        _ = try store.save(
+          capture: capture,
+          shown: .init(
+            itemID: capture.itemID, revision: 0,
+            mealID: meal, action: .new, basis: .automatic, count: 1, place: .home,
+            shownDecisionID: nil, choice: .selected), atMs: capture.atMs)
+        let parent = try store.read { db, _ in try store.decisionWinner(db, meal: meal.recordKey) }
+        _ = try store.changeMealPlace(
+          mealID: meal,
+          shownDecisionID: parent.flatMap { UUID(uuidString: $0.op) }, place: .none,
+          atMs: capture.atMs + 1
+        ) {
+          if $0 == point {
+            kill(getpid(), SIGKILL)
+            while true { pause() }
+          }
+        }
+      }
+      guard case .ready(let account) = try SQLiteAccountFiles(folder: folder).openExisting() else {
+        Issue.record("Expected a readable database after SIGKILL")
+        return
+      }
+      let store = try #require(account as? SQLiteAccountDatabase).records(ticket: Self.ticket)
+      let choice = try store.read { db, _ in try store.decisionWinner(db, meal: meal.recordKey) }
+      #expect(
+        choice?.decision.kind == (point == .afterCommit ? PlaceRecordBodyDecisionKind.none : .home))
+      #expect(choice?.decision.depth == (point == .afterCommit ? 2 : 1))
+      #expect(
+        try store.read { db, owner in
+          try Int.fetchOne(
+            db, sql: "SELECT count(*) FROM outbox WHERE account_id = ? AND kind = 'place'",
+            arguments: [owner])
+        } == (point == .afterCommit ? 2 : 1))
+    }
+
+    /// A process loss before asking leaves the download pending; after Photos it is uncertain.
+    @Test(arguments: [false, true])
+    func cameraRollProcessDeath(afterAdding: Bool) async throws {
+      let folder: URL = try Self.folder()
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let capture: CaptureContext = try Self.capture()
+      let bytes: Data = try Self.jpeg()
+      let install: UUID = try #require(capture.installID)
+      try await #require(processExitsWith: .signal(SIGKILL)) {
+        [
+          folder = folder as URL, bytes = bytes as Data, capture = capture as CaptureContext,
+          install = install as UUID, afterAdding
+        ] in
+        let (_, database) = try RecordStorageTests.create(folder)
+        let storage = database.recordStorage(
+          ticket: RecordStorageTests.ticket, build: .init(version: "1", number: 478))
+        _ = try await storage.protect(bytes, capture: capture)
+        let library = InterruptedRollLibrary(afterAdding: afterAdding)
+        let roll = RecordCameraRoll(storage: storage, installID: install, library: library)
+        _ = try await roll.add(photoID: capture.photoID, intent: .download)
+        if !afterAdding { _ = await roll.requestPermission() }
+      }
+      guard case .ready(let account) = try SQLiteAccountFiles(folder: folder).openExisting() else {
+        Issue.record("Expected a readable database after SIGKILL")
+        return
+      }
+      let db = try #require(account as? SQLiteAccountDatabase)
+      let storage = db.recordStorage(ticket: Self.ticket, build: .init(version: "1", number: 478))
+      let library = TestRollLibrary()
+      let roll = RecordCameraRoll(storage: storage, installID: install, library: library)
+      _ = try await roll.resume()
+      let status = try await storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT state FROM roll_jobs WHERE account_id = ?", arguments: [owner])
+      }
+      #expect(status == (afterAdding ? "failed" : "written"))
+      #expect(await library.additions == (afterAdding ? 0 : 1))
+      if afterAdding {
+        let local = try await storage.read { db, owner in
+          try Row.fetchOne(
+            db, sql: "SELECT uncertain, local_id FROM roll_jobs WHERE account_id = ?",
+            arguments: [owner]
+          ).map { ($0["uncertain"] as Bool, $0["local_id"] as String?) }
+        }
+        #expect(local?.0 == true)
+        #expect(local?.1 == "interrupted-asset")
+      }
+    }
+
+    /// Simulates termination inside either the authorization prompt or a completed Photos change.
+    private struct InterruptedRollLibrary: RecordPhotoLibrary {
+      let afterAdding: Bool
+
+      /// Enters the correct interruption phase.
+      func authorization() async -> RecordRollAuthorization {
+        afterAdding ? .allowed : .notDetermined
+      }
+
+      /// Stops before any authorization decision can be returned.
+      func requestAuthorization() async -> RecordRollAuthorization {
+        kill(getpid(), SIGKILL)
+        return .denied
+      }
+
+      /// Records an OS placeholder and stops between the addition and the database result.
+      func add(_ photo: RecordRollPhoto, placeholder: @escaping @Sendable (String) -> Void)
+        async throws -> String
+      {
+        placeholder("interrupted-asset")
+        kill(getpid(), SIGKILL)
+        return "interrupted-asset"
+      }
     }
 
     /// Stops a separate test process without running any defer, closing, or rollback handlers.

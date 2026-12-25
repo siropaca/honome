@@ -201,29 +201,38 @@ extension RecordStorage {
   public func changeMealPlace(
     mealID: UUID, shownDecisionID: UUID?, place: RecordPlace, atMs: Int64
   ) throws -> UUID {
-    try access { store in
-      try store.write { db, _ in
-        let meal = mealID.recordKey
-        let items = try store.recordItems(db, meal: meal)
-        guard !items.isEmpty else { throw RecordStoreError.notFound }
-        let parent = try shownDecisionID.map {
-          try store.readDecision(db, id: $0.recordKey, meal: meal)
-        }
-        let body = try store.writePlace(
-          db, place: place, meal: meal, save: nil,
-          parent: parent?.decision, automatic: false, surface: .sheet,
-          position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
-        try store.enqueue(
-          db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
-          atMs: atMs, items: items.map { $0.id.recordKey })
-        guard let id = UUID(uuidString: body.op) else { throw RecordStoreError.invalidSave }
-        return id
-      }
+    try access {
+      try $0.changeMealPlace(
+        mealID: mealID, shownDecisionID: shownDecisionID, place: place, atMs: atMs)
     }
   }
 }
 
 extension RecordStore {
+  /// Commits one meal-wide decision and its immutable outbound body before returning.
+  func changeMealPlace(
+    mealID: UUID, shownDecisionID: UUID?, place: RecordPlace, atMs: Int64,
+    probe: (RecordMutationBoundary) throws -> Void = { _ in }
+  ) throws -> UUID {
+    let id = try write { db, _ in
+      let meal = mealID.recordKey
+      let items = try recordItems(db, meal: meal)
+      guard !items.isEmpty else { throw RecordStoreError.notFound }
+      let parent = try shownDecisionID.map { try readDecision(db, id: $0.recordKey, meal: meal) }
+      let body = try writePlace(
+        db, place: place, meal: meal, save: nil, parent: parent?.decision, automatic: false,
+        surface: .sheet, position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
+      try enqueue(
+        db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
+        atMs: atMs, items: items.map { $0.id.recordKey })
+      guard let id = UUID(uuidString: body.op) else { throw RecordStoreError.invalidSave }
+      try probe(.beforeCommit)
+      return id
+    }
+    try probe(.afterCommit)
+    return id
+  }
+
   /// Offers only shops currently selected by a meal with at least one live item.
   func shopOffers(_ db: Database, search: RecordShopSearch, query: String) throws
     -> RecordShopOffers
@@ -287,7 +296,11 @@ extension RecordStore {
             SELECT metadata, revision FROM drafts WHERE account_id = ? AND item_id = ? AND status = 'editing'
             """, arguments: [owner, id.recordKey])
       else { return nil }
-      point = try decodeDraft(row).fix?.position
+      let draft = try decodeDraft(row)
+      point =
+        draft.fix?.position
+        ?? (draft.capture.context.position?.source == .photo
+          ? draft.capture.context.position : nil)
     }
     return point?.reduced == false ? point?.point : nil
   }

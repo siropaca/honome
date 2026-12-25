@@ -613,7 +613,7 @@ struct RecordStore: Sendable {
       guard !shared else { return }
       try db.execute(
         sql: """
-          DELETE FROM roll_jobs WHERE account_id = ? AND photo_id = ? AND submitted = 0
+          DELETE FROM roll_jobs WHERE account_id = ? AND photo_id = ?
           """, arguments: [owner, name.photo])
       try db.execute(
         sql: "DELETE FROM local_photos WHERE account_id = ? AND photo_id = ?",

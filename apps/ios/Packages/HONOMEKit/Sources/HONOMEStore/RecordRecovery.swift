@@ -25,12 +25,14 @@ extension RecordStore {
     try database.recordsLock.withLock {
       let cleanup = try removeReceivedTombstones()
       let result = try scanActive()
-      try write { db, owner in
-        for photo in cleanup {
-          try db.execute(
-            sql:
-              "DELETE FROM local_photos WHERE account_id = ? AND photo_id = ? AND state = 'cleanup'",
-            arguments: [owner, photo])
+      if !cleanup.isEmpty {
+        try write { db, owner in
+          for photo in cleanup {
+            try db.execute(
+              sql:
+                "DELETE FROM local_photos WHERE account_id = ? AND photo_id = ? AND state = 'cleanup'",
+              arguments: [owner, photo])
+          }
         }
       }
       return result

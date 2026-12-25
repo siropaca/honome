@@ -71,6 +71,13 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
 }
 
 extension RecordStorage {
+  /// Protects the first shutter with the explicit choices already made in the camera.
+  public func protect(_ bytes: Data, capture: CaptureContext, intent: RecordPreviewIntent) throws
+    -> RecordDraft
+  {
+    try protect(bytes, capture: capture, preview: JSONEncoder().encode(intent))
+  }
+
   /// Stores only explicit preview choices under the revision drawn by the caller.
   public func updatePreview(
     itemID: UUID, revision: Int, intent: RecordPreviewIntent
@@ -110,7 +117,8 @@ extension UUID {
 
   /// Creates a new operation identifier with the capture record's ID format.
   static func recordID(atMs: Int64) throws -> UUID {
-    let random = withUnsafeBytes(of: UUID().uuid) { Array($0.suffix(10)) }
+    var generator = SystemRandomNumberGenerator()
+    let random = (0..<10).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
     return try uuidV7(timestampMs: atMs, randomBytes: random)
   }
 }
@@ -205,7 +213,8 @@ extension RecordStore {
           db, body: place, op: place.op, kind: place.kind, save: save, meal: meal,
           atMs: atMs, items: existingItems + [name.item])
       }
-      try saveRollJob(db, draft: draft, install: install.recordKey)
+      try saveRollJob(
+        db, draft: draft, install: install.recordKey, save: save, meal: meal, atMs: atMs)
     }
   }
 
@@ -305,7 +314,20 @@ extension RecordStore {
   }
 
   /// Enqueues one per-installation camera roll job unless the original could already be there.
-  func saveRollJob(_ db: Database, draft: RecordDraft, install: String) throws {
+  func saveRollJob(
+    _ db: Database, draft: RecordDraft, install: String, save: String, meal: String, atMs: Int64
+  ) throws {
+    let photo = draft.capture.context.name.photo
+    if let job = try rollJob(db, photo: photo, install: install),
+      let state = RollRecordBodyState(rawValue: job["state"]),
+      let finished: Int64 = job["finished_at"]
+    {
+      try enqueueRollResult(
+        db, photo: photo, install: install, save: save, meal: meal,
+        state: state, localID: state == .written ? job["local_id"] : nil,
+        atMs: finished, enqueuedAtMs: atMs)
+      return
+    }
     guard !draft.suppressAutomaticRoll else { return }
     try db.execute(
       sql: """

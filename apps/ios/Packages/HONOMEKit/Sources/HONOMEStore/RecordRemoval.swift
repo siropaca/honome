@@ -10,7 +10,7 @@ public struct RecordRemoval: Sendable {
   public let cancelledTransfers: [UUID]
 }
 
-enum RecordRemovalBoundary: Codable, CaseIterable, Sendable {
+enum RecordMutationBoundary: Codable, CaseIterable, Sendable {
   case beforeCommit, afterCommit
 }
 
@@ -25,7 +25,7 @@ extension RecordStore {
   /// Commits the tombstone and unlink before cleaning any original files.
   func removeItem(
     _ itemID: UUID, request: RecordReadRequest,
-    probe: (RecordRemovalBoundary) throws -> Void = { _ in }
+    probe: (RecordMutationBoundary) throws -> Void = { _ in }
   ) throws -> RecordRemoval {
     let item = itemID.recordKey
     let (result, photos) = try write { db, _ -> (RecordRemoval, [UUID]) in

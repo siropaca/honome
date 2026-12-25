@@ -2,18 +2,26 @@ import Foundation
 import GRDB
 import HONOMEAPI
 import HONOMEDomain
+import HONOMELocation
 
 /// Input for a camera or protected preview. The caller keeps the new meal ID stable while drawing it.
 public struct RecordPreviewRequest: Sendable {
   public let capture: CaptureContext
   public let newMealID: UUID
   public let cameraIntent: RecordPreviewIntent?
+  public let finderRegion: Region?
+  public let finderLocating: Bool
 
   /// A camera intent is supplied before the shutter; a preview otherwise reads its stored intent.
-  public init(capture: CaptureContext, newMealID: UUID, cameraIntent: RecordPreviewIntent? = nil) {
+  public init(
+    capture: CaptureContext, newMealID: UUID, cameraIntent: RecordPreviewIntent? = nil,
+    finderRegion: Region? = nil, finderLocating: Bool = false
+  ) {
     self.capture = capture
     self.newMealID = newMealID
     self.cameraIntent = cameraIntent
+    self.finderRegion = finderRegion
+    self.finderLocating = finderLocating
   }
 }
 
@@ -66,6 +74,7 @@ public struct RecordItemView: Equatable, Sendable {
   public let offsetMinutes: Int?
   public let position: CapturePosition?
   public let locating: Bool
+  public let isInCameraRoll: Bool
 }
 
 /// Visible meal and its unsent state. Items are newest first.
@@ -77,6 +86,13 @@ public struct RecordMealView: Equatable, Sendable {
   public let showsUnsent: Bool
 }
 
+/// The existing-meal switch target, present even while the preview is set to a new meal.
+public struct RecordJoinOption: Equatable, Sendable {
+  public let mealID: UUID
+  public let count: Int
+  public let earlier: Bool
+}
+
 /// One read transaction supplies the band, requested sheet, preview and sign-out count.
 public struct RecordSnapshot: Equatable, Sendable {
   public let band: RecordBand
@@ -84,6 +100,7 @@ public struct RecordSnapshot: Equatable, Sendable {
   public let sheet: RecordMealView?
   public let today: DayKey?
   public let preview: RecordSaveView?
+  public let joinOption: RecordJoinOption?
   public let previewUsesEarlierMeal: Bool
   public let previewLocating: Bool
   public let accountUnsentCount: Int
@@ -116,7 +133,10 @@ extension RecordStore {
       db,
       sql: """
         SELECT i.item_id, p.photo_id, i.at, i.offset_min, l.state,
-          l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced
+          l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
+          EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
+            AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
+            AS in_camera_roll
         FROM memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
@@ -132,7 +152,7 @@ extension RecordStore {
       return try .init(
         id: id, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
-        locating: (row["state"] as String?) == "pending")
+        locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"])
     }
   }
 
@@ -220,7 +240,7 @@ extension RecordStore {
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.
   private func previewView(_ db: Database, request: RecordPreviewRequest) throws
-    -> (view: RecordSaveView, locating: Bool)?
+    -> (view: RecordSaveView, locating: Bool, joinID: UUID?, joinCount: Int)?
   {
     let context: CaptureContext
     let intent: RecordPreviewIntent
@@ -258,7 +278,8 @@ extension RecordStore {
       choice.action == .add && intent.mode == .join
       && isLockedPlace(previousPlace) && intent.selectedPlace != previousPlace
     let explicit = restoringLockedPlace ? nil : intent.selectedPlace
-    let automatic: RecordPlace? = try fix?.region.map { .region(try recordWireCopy($0)) }
+    let region = request.cameraIntent == nil ? fix?.region : request.finderRegion?.recordRegion
+    let automatic: RecordPlace? = try region.map { .region(try recordWireCopy($0)) }
     let place = explicit ?? inherited ?? automatic
     let origin: SaveRecordBodyMembershipChoice
     if explicit != nil || (choice.action == .new && inherited != nil) {
@@ -275,7 +296,13 @@ extension RecordStore {
       place: place,
       shownDecisionID: existing == nil ? nil : previous.flatMap { UUID(uuidString: $0.op) },
       choice: origin, surface: intent.surface)
-    return (view, place == nil && fix == nil)
+    let locating =
+      request.cameraIntent == nil
+      ? fix == nil && position?.source != .photo : request.finderLocating
+    return (
+      view, place == nil && locating,
+      selection.flatMap(UUID.init(uuidString:)), items.count + 1
+    )
   }
 
   /// Supplies the domain meal rule with the bounded local query's candidates.
@@ -335,11 +362,18 @@ extension RecordStore {
     }
     let projected = try request.preview.flatMap { try previewView(db, request: $0) }
     let preview = projected?.view
+    let join = projected.flatMap { projection in
+      projection.joinID.map {
+        RecordJoinOption(
+          mealID: $0, count: projection.joinCount, earlier: band != .current || $0 != meal?.id)
+      }
+    }
     let visibleIDs = (meal?.items ?? []) + (sheet?.items ?? [])
     let firstPending = visibleIDs.compactMap { pending[$0.id.recordKey] }.min()
     return .init(
       band: band, meal: meal, sheet: sheet,
       today: dayOf(atMs: request.nowMs, offsetMinutes: request.offsetMinutes), preview: preview,
+      joinOption: join,
       previewUsesEarlierMeal: preview?.action == .add
         && (band != .current || preview?.mealID != meal?.id),
       previewLocating: projected?.locating ?? false,
