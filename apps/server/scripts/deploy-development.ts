@@ -6,6 +6,7 @@ import { deploymentReady, developmentConfigs } from './development-config.ts'
 
 const dryRun = process.argv[2] === '--dry-run'
 const env = process.env
+let stage = '配備設定の確認'
 
 /** Runs deployment commands without forwarding tool errors that may contain resource identifiers. */
 function run(command: string, args: string[], dry = false) {
@@ -17,16 +18,42 @@ function run(command: string, args: string[], dry = false) {
   if (result.status !== 0) throw new Error('Deployment command failed')
 }
 
+/** Skips obsolete jobs using the remote ref at the deployment boundary. */
+function currentMain() {
+  stage = 'main の先頭の確認'
+  const sha = env.GITHUB_SHA ?? ''
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Missing GitHub revision')
+  const remote = spawnSync(
+    'git',
+    ['ls-remote', '--exit-code', 'origin', 'refs/heads/main'],
+    {
+      env: { PATH: env.PATH, HOME: env.HOME, GIT_TERMINAL_PROMPT: '0' },
+      encoding: 'utf8',
+      timeout: 15_000,
+    },
+  )
+  if (remote.status !== 0) throw new Error('Could not read main')
+  if (remote.stdout.trim() === `${sha}\trefs/heads/main`) return true
+  console.log('main の先頭が進んだため、開発環境の配備を見送ります。')
+  return false
+}
+
 /** Validates the locked inputs or deploys the configured development resources in order. */
 async function deploy() {
-  if (!dryRun && !deploymentReady(env)) {
+  if (!dryRun && env.DEV_DEPLOY_ENABLED !== 'true') {
     console.log('開発環境の設定がそろうまで配備を見送ります。')
     return
   }
+  if (!dryRun && !deploymentReady(env))
+    throw new Error('Incomplete development settings')
+  if (!dryRun && !currentMain()) return
+  stage = '配備設定の確認'
   const configs = developmentConfigs(
     dryRun ? '0'.repeat(32) : (env.DEV_HYPERDRIVE_ID ?? ''),
   )
+  stage = 'マイグレーションのロックの確認'
   await readMigrations()
+  stage = '一時ファイルの準備'
   const directory = await mkdtemp('node_modules/.honome-deploy-')
   try {
     const secretsPath = join(directory, 'worker-secrets.json')
@@ -41,10 +68,14 @@ async function deploy() {
         }),
         { mode: 0o600 },
       )
+      stage = 'DB のマイグレーション'
       run('node', ['scripts/migrate.ts'])
+      stage = '同意文書の登録'
       run('node', ['scripts/register-documents.ts'])
     }
-    for (const [worker, config] of Object.entries(configs)) {
+    for (const [worker, config] of configs) {
+      if (!dryRun && !currentMain()) return
+      stage = worker === 'photos' ? '写真用 Worker の配備' : 'API Worker の配備'
       const file = join(directory, `${worker}.json`)
       await writeFile(file, JSON.stringify(config))
       run(
@@ -77,6 +108,6 @@ async function deploy() {
 try {
   await deploy()
 } catch {
-  console.error('開発環境の配備処理に失敗しました。')
+  console.error(`開発環境の配備処理が「${stage}」で止まりました。`)
   process.exitCode = 1
 }

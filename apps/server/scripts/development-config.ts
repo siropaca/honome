@@ -20,39 +20,45 @@ export function developmentConfigs(hyperdriveId: string) {
     compatibility_flags: ['nodejs_compat'],
     observability: { logs: { enabled: true, invocation_logs: false } },
   }
-  return {
-    api: {
-      ...common,
-      name: 'honome-api',
-      main: '../../src/workers.ts',
-      workers_dev: true,
-      preview_urls: false,
-      placement: { mode: 'targeted', region: 'aws:ap-northeast-1' },
-      vars: { ENVIRONMENT: 'development' },
-      hyperdrive: [{ binding: 'DATABASE', id: hyperdriveId }],
-      services: [{ binding: 'PHOTO_WORKER', service: 'honome-photos-dev' }],
-      ratelimits: [
-        ['AUTH_LIMIT', '101', 20],
-        ['DIAGNOSTICS_LIMIT', '102', 10],
-        ['RECORD_READ_LIMIT', '103', 240],
-        ['RECORD_WRITE_LIMIT', '104', 240],
-        ['PHOTO_TRANSFER_LIMIT', '105', 120],
-        ['USAGE_LIMIT', '106', 10],
-      ].map(([name, namespace_id, limit]) => ({
-        name,
-        namespace_id,
-        simple: { limit, period: 60 },
-      })),
-      triggers: { crons: ['0 19 * * *'] },
-    },
-    photos: {
-      ...common,
-      name: 'honome-photos-dev',
-      main: '../../src/photo-worker.ts',
-      workers_dev: false,
-      preview_urls: false,
-      r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'honome-dev-photos' }],
-      triggers: { crons: [] },
-    },
-  }
+  return [
+    [
+      'photos',
+      {
+        ...common,
+        name: 'honome-photos-dev',
+        main: '../../src/photo-worker.ts',
+        workers_dev: false,
+        preview_urls: false,
+        r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'honome-dev-photos' }],
+        triggers: { crons: [] },
+      },
+    ],
+    [
+      'api',
+      {
+        ...common,
+        name: 'honome-api',
+        main: '../../src/workers.ts',
+        workers_dev: true,
+        preview_urls: false,
+        placement: { mode: 'targeted', region: 'aws:ap-northeast-1' },
+        vars: { ENVIRONMENT: 'development' },
+        hyperdrive: [{ binding: 'DATABASE', id: hyperdriveId }],
+        services: [{ binding: 'PHOTO_WORKER', service: 'honome-photos-dev' }],
+        ratelimits: [
+          ['AUTH_LIMIT', '101', 20],
+          ['DIAGNOSTICS_LIMIT', '102', 10],
+          ['RECORD_READ_LIMIT', '103', 240],
+          ['RECORD_WRITE_LIMIT', '104', 240],
+          ['PHOTO_TRANSFER_LIMIT', '105', 120],
+          ['USAGE_LIMIT', '106', 10],
+        ].map(([name, namespace_id, limit]) => ({
+          name,
+          namespace_id,
+          simple: { limit, period: 60 },
+        })),
+        triggers: { crons: ['0 19 * * *'] },
+      },
+    ],
+  ] as const
 }
