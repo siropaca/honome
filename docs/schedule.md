@@ -11,7 +11,7 @@
 
 ## いま
 
-- 段 1 (ログインとアカウント) は、2026-12-24 に作り手の OK が出て閉じた ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、記録は [`records/stages/1/`](records/stages/1/index.html))。いまは段 2 (撮って保存する) のデザインの工程 (範囲は 2026-12-24 に OK。[段 2 のカルテ](https://claude.ai/artifact/LrWC4dmCJeDM9nNJEHpJab))。段 0 (骨組み) は 2026-12-18 に閉じた ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、記録は [`records/stages/0/`](records/stages/0/index.html))
+- 段 1 (ログインとアカウント) は、2026-12-24 に作り手の OK が出て閉じた ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、記録は [`records/stages/1/`](records/stages/1/index.html))。いまは段 2 (撮って保存する) の技術の工程 (範囲は 2026-12-24、デザインは 2026-12-25 に OK。[段 2 のカルテ](https://claude.ai/artifact/LrWC4dmCJeDM9nNJEHpJab))。段 0 (骨組み) は 2026-12-18 に閉じた ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、記録は [`records/stages/0/`](records/stages/0/index.html))
 - 段 1 から段 2 へ送ったもの: 本物のサーバー (開発と本番)、バックアップと戻す練習、障害の知らせ、同期と写真の置き場の試作。いまのアプリは、手元の Mac のサーバーにつないでいる。中身と期限は、段 2 の節の「段 1 から送ったもの」
 - 段 0 で始めた裏の試しは続ける (段 0 の節の「技術 (段 0 で始める試し)」。答えを出す期限は、それぞれ使う段のデザインの OK まで)
 - 次の段の実機の工程で、あわせて確かめる: 色付きとクリアのアイコンの見え方、無料の枠でもケーブルなしで入れられるか ([`tech/ios.md`](tech/ios.md) の「パターンを id で開く方法」「作り手の iPhone に入れる道」)

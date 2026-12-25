@@ -2,7 +2,7 @@
   "stage": 2,
   "title": "撮って保存する",
   "goal": "食べたもの、飲んだものをその場で撮って、保存できるようになります。ふだんの記録は、この段から本番のサーバーに入り、公開の版までそのまま使えます。",
-  "phase": "mock",
+  "phase": "tech",
   "note": "",
   "artifact": "https://claude.ai/artifact/LrWC4dmCJeDM9nNJEHpJab",
   "scope": {
@@ -138,8 +138,8 @@
     ]
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-25",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
     "commit": "3ecc9e0",
@@ -837,7 +837,7 @@
     "requests": []
   },
   "tech": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "asks": [],
     "requests": []
