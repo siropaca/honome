@@ -166,7 +166,7 @@ extension RecordStore {
   }
 
   /// Finds only the latest eligible item across all meals before looking up its meal.
-  private func latestMealKey(_ db: Database, through atMs: Int64) throws -> String? {
+  func latestMealKey(_ db: Database, through atMs: Int64) throws -> String? {
     try String.fetchOne(
       db,
       sql: """

@@ -197,8 +197,9 @@ CREATE TABLE local_photos (
   hash_checked_at INTEGER,
   needs_upload INTEGER NOT NULL CHECK (needs_upload IN (0, 1)),
   last_use INTEGER NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('protecting', 'awaiting', 'available', 'corrupt', 'cleanup')),
+  state TEXT NOT NULL CHECK (state IN ('protecting', 'awaiting', 'available', 'corrupt', 'cleanup', 'evicted')),
   publication_version INTEGER NOT NULL DEFAULT 0,
+  confirmed_epoch TEXT,
   backup_excluded INTEGER NOT NULL DEFAULT 0 CHECK (backup_excluded IN (0, 1)),
   PRIMARY KEY (account_id, photo_id)
 ) STRICT;

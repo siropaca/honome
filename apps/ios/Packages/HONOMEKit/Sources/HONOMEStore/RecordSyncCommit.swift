@@ -116,8 +116,8 @@ extension RecordStore {
         else { throw RecordSyncError.invalidReply }
         alreadySaved = receipt.entry
         guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
-        try receiveSyncSave(db, found)
-        try confirmSyncOriginal(db, found.photo.photoId, recoverable: &recoverable)
+        try receiveSyncSave(db, found, confirmsOriginal: false)
+        if let photo = try syncPhoto(db, id: found.photo.photoId) { recoverable.append(photo) }
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
         guard entry == nil, case .place = sent else { throw RecordSyncError.invalidReply }
@@ -211,8 +211,12 @@ extension RecordStore {
   ) throws {
     guard let photo = try syncPhoto(db, id: id) else { return }
     try db.execute(
-      sql: "UPDATE local_photos SET needs_upload = 0 WHERE account_id = ? AND photo_id = ?",
-      arguments: [owner, id])
+      sql: """
+        UPDATE local_photos SET needs_upload = 0,
+          confirmed_epoch = (SELECT epoch FROM sync_state WHERE account_id = ?)
+        WHERE account_id = ? AND photo_id = ?
+        """,
+      arguments: [owner, owner, id])
     recoverable.append(photo)
   }
 }

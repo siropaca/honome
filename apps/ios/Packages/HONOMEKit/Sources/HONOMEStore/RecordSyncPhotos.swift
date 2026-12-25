@@ -28,17 +28,21 @@ extension RecordStorage {
   /// Gets visible missing originals newest first.
   public func syncDownloadCandidates(preferred: Set<UUID> = []) throws -> [RecordSyncPhoto] {
     try access { store in
+      let keys = Set(preferred.map(\.recordKey)).union(visibleOriginals)
+      let wanted = String(decoding: try JSONEncoder().encode(keys.sorted()), as: UTF8.self)
       let candidates = try store.read { db, owner in
         try String.fetchAll(
           db,
           sql: """
             SELECT f.photo_id FROM photos f JOIN local_photos l USING (account_id, photo_id)
-            WHERE f.account_id = ? AND l.state IN ('awaiting', 'corrupt')
+            WHERE f.account_id = ? AND (
+              l.state IN ('awaiting', 'corrupt') OR
+              (l.state = 'evicted' AND f.photo_id IN (SELECT value FROM json_each(?)))
+            )
             ORDER BY f.at DESC, f.photo_id DESC
-            """, arguments: [owner]
+            """, arguments: [owner, wanted]
         ).compactMap { try store.syncPhoto(db, id: $0) }
       }
-      let keys = Set(preferred.map(\.recordKey))
       return candidates.filter { keys.contains($0.id) }
         + candidates.filter { !keys.contains($0.id) }
     }
@@ -56,7 +60,7 @@ extension RecordStorage {
         let state = try String.fetchOne(
           db, sql: "SELECT state FROM local_photos WHERE account_id = ? AND photo_id = ?",
           arguments: [store.owner, photo.id])
-        guard state == "awaiting" || state == "corrupt" else { return nil }
+        guard state == "awaiting" || state == "corrupt" || state == "evicted" else { return nil }
         return try store.startSyncPhotoWork(
           db, photo: photo, epoch: epoch, atMs: atMs, upload: false)
       }
@@ -99,9 +103,13 @@ extension RecordStorage {
         try db.execute(
           sql: """
             UPDATE local_photos SET state = 'available', path = ?, hash_checked_at = ?, last_use = ?,
-              publication_version = publication_version + 1, backup_excluded = 0
+              publication_version = publication_version + 1, backup_excluded = 0,
+              confirmed_epoch = ?
             WHERE account_id = ? AND photo_id = ?
-            """, arguments: ["received/\(owner)/\(photo.id).original", now, now, owner, photo.id])
+            """,
+          arguments: [
+            "received/\(owner)/\(photo.id).original", now, now, work.epoch, owner, photo.id,
+          ])
         try store.endSyncPhotoWork(db, work: work)
       }
       try excludeSyncOriginal(store, photo: photo, file: url)
@@ -140,6 +148,10 @@ extension RecordStorage {
                 UPDATE local_photos SET state = 'corrupt'
                 WHERE account_id = ? AND photo_id = ? AND state = 'available'
                 """, arguments: [owner, photo.id])
+          } else {
+            try db.execute(
+              sql: "UPDATE local_photos SET last_use = ? WHERE account_id = ? AND photo_id = ?",
+              arguments: [recordMilliseconds(.now), owner, photo.id])
           }
           return true
         }

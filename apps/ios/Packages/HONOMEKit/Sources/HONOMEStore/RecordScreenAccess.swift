@@ -51,24 +51,23 @@ extension RecordStorage {
   }
 
   /// Supplies the original of a live item to the thumbnail decoder.
-  public func recordPhotoURL(itemID: UUID, photoID: UUID) throws -> URL? {
-    try access { store in
-      let item = try store.read { db, owner in
-        try Row.fetchOne(
-          db,
-          sql: """
-            SELECT i.at, i.offset_min, i.zone
-            FROM item_photos p JOIN items i USING (account_id, item_id)
+  public func recordPhotoURL(itemID: UUID, photoID: UUID) async throws -> URL? {
+    guard try hasLiveRecordPhoto(itemID: itemID, photoID: photoID) else { return nil }
+    let url = try? await syncOriginalURL(photoID: photoID)
+    return try hasLiveRecordPhoto(itemID: itemID, photoID: photoID) ? url : nil
+  }
+
+  /// Confirms the photo still belongs to the requested item after verification yields the actor.
+  private func hasLiveRecordPhoto(itemID: UUID, photoID: UUID) throws -> Bool {
+    try read { db, owner in
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM item_photos p
             WHERE p.account_id = ? AND p.item_id = ? AND p.photo_id = ?
               AND NOT EXISTS (SELECT 1 FROM removed_items r
-                WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
-            """, arguments: [owner, itemID.recordKey, photoID.recordKey])
-      }
-      guard let item else { return nil }
-      let capture = CaptureContext(
-        itemID: itemID, photoID: photoID, atMs: item["at"], offsetMinutes: item["offset_min"],
-        timeZone: item["zone"], position: nil, appVersion: nil, build: nil, installID: nil)
-      return try store.checkedOriginalURL(for: capture)
+                WHERE r.account_id = p.account_id AND r.item_id = p.item_id))
+          """, arguments: [owner, itemID.recordKey, photoID.recordKey]) == true
     }
   }
 

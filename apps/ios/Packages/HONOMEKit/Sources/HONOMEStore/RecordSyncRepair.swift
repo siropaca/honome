@@ -38,6 +38,12 @@ extension RecordStorage {
   public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws {
     let epoch = try syncPosition().epoch
     for id in ids where syncID(id) {
+      try write { db, owner in
+        try db.execute(
+          sql:
+            "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, id])
+      }
       let candidate = try access { store in
         try store.read { db, _ in try store.syncPhoto(db, id: id) }
       }

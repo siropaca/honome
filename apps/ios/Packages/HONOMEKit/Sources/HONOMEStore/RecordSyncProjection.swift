@@ -90,7 +90,9 @@ extension RecordStore {
   }
 
   /// Installs a first save and reuses the local competing-save transaction when applicable.
-  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody) throws {
+  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody, confirmsOriginal: Bool = true)
+    throws
+  {
     let item = value.item.itemId
     let photo = value.photo
     if let prior = try Row.fetchOne(
@@ -133,15 +135,19 @@ extension RecordStore {
     try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: recordMilliseconds(.now))
     try db.execute(
       sql: """
-        INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
-        VALUES (?, ?, 0, ?, 'awaiting')
+        INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state, confirmed_epoch)
+        VALUES (?, ?, 0, ?, 'awaiting', (SELECT epoch FROM sync_state WHERE account_id = ? AND ?))
         ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0,
+          confirmed_epoch = coalesce(excluded.confirmed_epoch, local_photos.confirmed_epoch),
           state = CASE WHEN state = 'cleanup' THEN 'awaiting' ELSE state END
         WHERE NOT EXISTS (
           SELECT 1 FROM outbox o WHERE o.account_id = excluded.account_id AND o.op = ?
           AND o.repair = 1 AND o.receipt_epoch IS NULL
         )
-        """, arguments: [owner, photo.photoId, recordMilliseconds(value.item.at), value.op])
+        """,
+      arguments: [
+        owner, photo.photoId, recordMilliseconds(value.item.at), owner, confirmsOriginal, value.op,
+      ])
   }
 
   /// Checks immutable decision and shop identities before updating a known decision's sequence.

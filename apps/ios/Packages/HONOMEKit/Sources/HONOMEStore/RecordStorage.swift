@@ -18,6 +18,8 @@ public actor RecordStorage {
   let verifySyncOriginalFiles: @Sendable ([URL], OriginalPhoto) async -> URL?
   let setSyncBackupExclusion: @Sendable (URL, Bool) throws -> Void
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
+  var visibleOriginals: Set<String> = []
+  private var retentionTask: Task<Void, Never>?
   private var state: DatabaseState = .ready
 
   private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
@@ -60,7 +62,23 @@ public actor RecordStorage {
 
   /// Verifies and reopens active drafts before starting network work.
   public func recoverOnLaunch() throws -> RecordRecovery {
-    try access { try $0.recoverOnLaunch() }
+    let recovery = try access { try $0.recoverOnLaunch() }
+    requestOriginalRetention()
+    return recovery
+  }
+
+  /// Schedules local retention even when no network pass can run.
+  public func requestOriginalRetention() {
+    guard retentionTask == nil else { return }
+    retentionTask = Task(priority: .utility) { [weak self] in
+      await self?.runOriginalRetention()
+    }
+  }
+
+  /// Releases the scheduling slot regardless of storage or capacity errors.
+  private func runOriginalRetention() async {
+    defer { retentionTask = nil }
+    _ = try? await trimConfirmedOriginals()
   }
 
   /// Lists isolated trees for this account.

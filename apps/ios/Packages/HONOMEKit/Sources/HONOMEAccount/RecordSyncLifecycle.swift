@@ -84,6 +84,13 @@ extension RecordSync {
     launchPendingPass()
   }
 
+  /// Updates the durable-worker view of visible originals and wakes demand-only downloads.
+  public func setVisiblePhotos(_ photos: Set<UUID>) async {
+    guard !stopped else { return }
+    try? await storage.setVisibleOriginals(photos)
+    if !photos.isEmpty { wake(.sheetOpened) }
+  }
+
   /// Cancels in-flight network work after removal has invalidated any of its photo leases.
   public func cancelTransfers(_ workIDs: [UUID]) {
     guard !workIDs.isEmpty else { return }

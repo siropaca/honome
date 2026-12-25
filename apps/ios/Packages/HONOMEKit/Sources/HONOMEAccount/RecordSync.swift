@@ -161,7 +161,9 @@ public actor RecordSync {
       try await storage.finishSyncEmptyMeals()
       try await storage.restoreSyncPlaces(atMs: nowMs)
     }
+    _ = try? await storage.trimConfirmedOriginals()
     try await download(preferredPhotos: preferredPhotos)
+    _ = try? await storage.trimConfirmedOriginals()
   }
 
   /// Binds a head to the authenticated owner and the cursor used to request it.
