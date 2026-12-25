@@ -67,6 +67,7 @@ extension RecordSync {
     online = connected
     if resumed { wake(.connectivityRestored) }
     if !online {
+      retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
       timer = nil
@@ -79,6 +80,7 @@ extension RecordSync {
     foreground = active
     if resumed { wake(.foreground) }
     if !foreground {
+      retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
       timer = nil
@@ -96,6 +98,7 @@ extension RecordSync {
     }
     preferred.formUnion(preferredPhotos)
     pendingWake = true
+    retentionProbe?.cancel()
     launchPendingPass()
   }
 
@@ -124,6 +127,7 @@ extension RecordSync {
     sessionObserver = nil
     preferred = []
     photoWaits = [:]
+    retentionWaits = [:]
     readWaitUntil = nil
     readWaitWindow = nil
     pendingWake = false
@@ -189,7 +193,8 @@ extension RecordSync {
       await usage?.scheduleIdleUpload()
     }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
-    let photo = photoWaits.values.map(\.until).filter { $0 > nowMs }.min()
+    let photo = (Array(photoWaits.values) + Array(retentionWaits.values))
+      .map(\.until).filter { $0 > nowMs }.min()
     let next = min(wakeAt ?? .max, read ?? .max, outgoing ?? .max, photo ?? .max, nowMs + 60_000)
     schedulePass(at: next)
   }

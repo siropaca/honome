@@ -54,7 +54,7 @@
 - `local_photos(photo_id)`　`path, hash_checked_at?, needs_upload, last_use, state, confirmed_epoch?`。保護中、取得待ち、手元にあり、破損、片付け待ち、解放済みを区別。下書きから同じ原本を指す。原本を解放できる確認は世代別に持つ。
 - `roll_jobs(photo_id,install_id)`　`intent=download/save, state=pending/written/denied/failed, submitted, uncertain, local_id?, finished_at?`。下書きでも持つ。他端末での成功はこの表を更新しない。
 - `outbox(op)`　`kind, save_id?, meal_id?, body, enqueued_at, attempts, next_at, build, last_code?, accepted_seq?, replay_order?`。送る UTF-8 の原文を BLOB で固定。`outbox_items(op,item_id)` は未送信の対象集合。外す操作は品の行に依存しない。
-- `sync_state` (持ち主ごと)　`epoch?, cursor, anchor?, mode, decoder_version, initial_done, missing_check_id?, missing_checked_epoch?`。`mode=normal/compare/replay`。初期値は番号 0、anchor は null。不足の確認は開始時に完了を消し、最後のページの適用後に同じ確認 ID と世代で完了を確定する。照合を始めると両方を消す。
+- `sync_state` (持ち主ごと)　`epoch?, cursor, anchor?, mode, decoder_version, initial_done, missing_check_id?, missing_checked_epoch?`。`mode=normal/compare/replay`。初期値は番号 0、anchor は null。不足の確認は同じ世代の前回完了を問い合わせ中も保持する。不足がある head を受理したときに完了を消し、最後のページの適用後に同じ確認 ID と世代で完了を確定する。世代や末尾の食い違いで照合を始めると両方を消す。
 - `inbox(seq)`　`op, kind, raw?, reason?, applied`。操作 ID も一意。未読の内容を失わないため原文を保持。消去後は ID と番号だけ。
 - `transfers(photo_id)` は方向、作業 ID、セッション世代、開始時刻。`superseded(op)` は同じ品の後発の保存・場所の本文と採用先 ID。送信対象外、品を外したら消す。
 
@@ -213,7 +213,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 [重要な書き込みに使える容量](https://developer.apple.com/documentation/foundation/urlresourcevalues/volumeavailablecapacityforimportantusage)を開く時、撮り直し、再試行、前面復帰で読み、押した時はその値を使う。押してから読むと、待つ間に画面を離れて写真を失い、止めたコマと撮れる写真もずれるため。読んだ後に足りなくなれば、保護の失敗として受ける。初期の 1 枚の見積もりは `max(24 MiB, 直近 20 枚の最大長)`。これの 2 倍と DB 等の 32 MiB、合計初期 80 MiB 未満で `camera-full`。縮小版を先に片付けて再判定。不明なら通常の空き容量でも試し、不明を 0 と扱わず実書き込みの失敗を受ける。`PrivacyInfo.xcprivacy` の [DiskSpace 理由 E174.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) を宣言し、容量・派生値を送らない。
 
-表示用は長辺 256 と 1024 px、拡大は原本から画面解像度へ必要な分だけデコード。`Caches` に合計 256 MiB、超過時は最近使っていない順に 192 MiB まで。メモリ 48 MiB、警告で解放。キャッシュは再生成できる。**保存時に `needs_upload` を立て、一致する保存の確定応答か受信で解除**。未確認・下書き・再送対象・転送中・写真追加中・保留中は原本を守る。解放は現在の世代で R2 の長さと SHA-256 を照合した保存確定の応答か、サーバーと端末で照合を終えた原本取得があり、不足一覧の最後まで適用したことが条件。変更一覧や不足一覧に載らないことだけでは原本の確認に使わない。解放できる原本は最近の 1 GiB を目安に残し、空き 512 MiB 未満なら古い順に解放。最新の食事分は最後にする。欠けた時は見える写真を先に再取得し、破損したバイトで表示しない。
+表示用は長辺 256 と 1024 px、拡大は原本から画面解像度へ必要な分だけデコード。`Caches` に合計 256 MiB、超過時は最近使っていない順に 192 MiB まで。メモリ 48 MiB、警告で解放。キャッシュは再生成できる。**保存時に `needs_upload` を立て、一致する保存の確定応答か受信で解除**。未確認・下書き・再送対象・転送中・写真追加中・保留中は原本を守る。解放は現在の世代で R2 の長さと SHA-256 を照合した保存確定、原本取得、または `photos/prepare` の `verifiedLive=true` の応答があり、不足一覧の最後まで適用したことが条件。変更一覧や不足一覧に載らないことだけでは原本の確認に使わない。最近の 1 GiB を目安に残し、空き 512 MiB 未満なら古い順に解放。最新の食事分は最後にする。解放候補の根拠が古いか未取得なら、必要な容量に当たる分だけ、記録の送受信と写真の取得の後に 1 回の同期で 2 枚まで再確認する。新しい記録の同期や表示の要求が来れば再確認を中断する。再確認待ちの古い原本を飛ばして新しい原本を解放しない。失敗は写真ごとに再試行の間隔を空け、`upload` は同じ原本・保存 ID の再送に回す。欠けた時は見える写真を先に再取得し、破損したバイトで表示しない。
 
 ### カメラロール
 
@@ -243,7 +243,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 - `records/head`　`cursor, anchor, afterPhotoId?` → 末尾と `needPhotoIds, more` (本人の missing・corrupt、写真 ID 昇順で指定 ID より後の 64 件)。
 - `records/changes`　`after, anchor, through` → `entries[], more`。開始時の high まで昇順、応答 512 KiB 以内で改ページ。空のページは `more=false`。
 - `records/commit`　`operations[]` (1〜2 件) → 要求と同じ件数・順で操作ごとの結果を返す。`op` は重複させず、2 件なら `save` または `locate` と対になる `place` に限る。
-- `photos/prepare`　`itemId, saveId, photoId, sha256, byteCount, mediaType` → `ready/upload`。
+- `photos/prepare`　`itemId, saveId, photoId, sha256, byteCount, mediaType` → `ready/upload`。現存する対応がある `live` の場合に限り、R2 の全バイトを読み直して照合できた `ready` に `verifiedLive=true` を付ける。
 - `PUT photos/content` は写真 ID・保存 ID と原本、`POST photos/read` は写真 ID → 原本。PUT は `X-HONOME-Owner/Epoch/Photo-Id/Save-Id` (各名に接頭辞)、原本応答も同じヘッダ。PUT と原本応答は `Content-Type` と `Content-Length` も検査する。PUT は予約した原本を保存操作の確定前に送れる。転送先変更禁止。
 - `usage/events`　最大 50 件 → `accepted, rejected` の ID 配列。
 

@@ -724,5 +724,255 @@
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
     }
+    /// Keeps previous proof while a new head is in flight or fails before yielding a result.
+    @Test(arguments: [false, true])
+    func failedHeadKeepsRetentionProof(duringRequest: Bool) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-head")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 21)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      let storage = device.storage
+      await device.hooks.set { _, call, after in
+        if call == "head", !after {
+          if duringRequest {
+            #expect(
+              try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == shot.bytes.count)
+          }
+          throw URLError(.notConnectedToInternet)
+        }
+      }
+      await #expect(throws: URLError.self) { try await device.sync.synchronize() }
+      if !duringRequest {
+        #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == shot.bytes.count)
+      }
+    }
+
+    /// Older originals regain proof under pressure after restore, receipt loss or isolation.
+    @Test(arguments: ["restore", "lostReceipt", "isolation"])
+    func refreshesOnlyDueRetentionProofs(_ scenario: String) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-proofs")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      var device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      var photos: [UUID] = []
+      var sizes: [Int64] = []
+      for index in 0..<3 {
+        let shot = try await shoot(
+          device.storage, at: at + Int64(index) * 20_000_000, tone: 31 + index)
+        photos.append(shot.photo)
+        sizes.append(Int64(shot.bytes.count))
+      }
+      if scenario == "lostReceipt" {
+        await device.hooks.set { _, call, after in
+          if call.hasPrefix("commit:save"), after { throw URLError(.networkConnectionLost) }
+        }
+      }
+      try await device.sync.synchronize()
+      await device.hooks.set(nil)
+      clock.advance(4)
+      try await device.sync.synchronize()
+      let through = try await device.storage.syncPosition().cursor
+      if scenario == "restore" {
+        _ = try await shared.control(
+          "rewind", owner: device.ticket.accountId, subject: subject, lane: "review",
+          through: through)
+      } else if scenario == "isolation" {
+        try SQLiteAccountFiles(folder: root).quarantine(at: clock.now())
+        device = try await bench(root, subject, clock)
+      }
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      let ready = try await retentionStates(device.storage)
+      #expect(ready == Array(repeating: "available", count: 3))
+      await device.hooks.set(nil)
+      try await device.sync.synchronize()
+      #expect(await !device.hooks.log.contains("prepare"))
+
+      let firstPassTarget = scenario == "restore" ? sizes.dropFirst().reduce(0, +) : 0
+      let firstPassCount = scenario == "restore" ? 1 : 2
+      await device.sync.useTestRetentionBudget(firstPassTarget)
+      await device.hooks.set(nil)
+      try await device.sync.synchronize()
+      #expect(await device.hooks.log.filter { $0 == "prepare" }.count == firstPassCount)
+      let partial = try await retentionStates(device.storage)
+      #expect(
+        partial == Array(repeating: "evicted", count: firstPassCount)
+          + Array(repeating: "available", count: 3 - firstPassCount))
+      await device.sync.useTestRetentionBudget(0)
+      await device.hooks.set(nil)
+      try await device.sync.synchronize()
+      #expect(await device.hooks.log.filter { $0 == "prepare" }.count == 3 - firstPassCount)
+      let final = try await retentionStates(device.storage)
+      #expect(final == Array(repeating: "evicted", count: 3))
+      #expect(try await device.storage.syncDownloadCandidates().isEmpty)
+      #expect(try await device.storage.syncDownloadCandidates(preferred: Set(photos)).count == 3)
+    }
+
+    /// If the probe finds no object, repair sends the same bytes before retention may release them.
+    @Test func retentionProbeQueuesRepairWithoutReleasing() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-repair")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let source = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(source.storage, at: at, tone: 71)
+      await source.hooks.set { _, call, after in
+        if call.hasPrefix("commit:save"), after { throw URLError(.networkConnectionLost) }
+      }
+      try await source.sync.synchronize()
+      await source.hooks.set(nil)
+      try await source.sync.synchronize()
+      try await clearRollForRetention(source.storage)
+      _ = try await shared.control(
+        "losePhoto", owner: source.ticket.accountId, subject: subject, lane: "review",
+        photoId: shot.photo.uuidString.lowercased())
+      await source.sync.useTestRetentionBudget(0)
+      await source.hooks.set { _, call, after in
+        if call == "prepare", !after { throw HTTPFailure(status: 503) }
+      }
+      try await source.sync.synchronize()
+      try await source.sync.synchronize()
+      #expect(await source.hooks.log.filter { $0 == "prepare" }.count == 1)
+      #expect(
+        try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
+      clock.advance(4)
+      await source.hooks.set(nil)
+      try await source.sync.synchronize()
+      #expect(
+        try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
+      #expect(try await queue(source.storage).contains { $0.hasPrefix("save") })
+      try await source.sync.synchronize()
+      #expect(await source.hooks.log.contains("put"))
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.synchronize()
+      #expect(
+        try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
+    }
+
+    /// New record work interrupts a reread and leaves the original in place.
+    @Test func recordWakeInterruptsRetentionProbe() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-yield")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 20)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      try await device.storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ?",
+          arguments: [owner])
+      }
+      let (requests, started) = AsyncStream.makeStream(of: Void.self)
+      let cancelled = Mutex(false)
+      await device.hooks.set { _, call, after in
+        guard call == "prepare", !after else { return }
+        started.yield(())
+        do { try await Task.sleep(for: .seconds(3)) } catch {
+          cancelled.withLock { $0 = true }
+          throw error
+        }
+      }
+      await device.sync.useTestRetentionBudget(0)
+      let pass = Task { try await device.sync.synchronize() }
+      var iterator = requests.makeAsyncIterator()
+      await iterator.next()
+      await device.sync.wake(.committed)
+      try await pass.value
+      #expect(cancelled.withLock { $0 })
+      #expect(
+        try Data(contentsOf: await device.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
+    }
+
+    /// A late save can carry the chosen place back to an empty meal without resending its history.
+    @Test func lateSaveKeepsOldPlaceHistoryWithSameCurrentChoice() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("late-place-history")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let first = try await bench(root.appending(path: "first"), subject, clock)
+      let second = try await bench(root.appending(path: "second"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let original = try await shoot(first.storage, at: at, place: .home, tone: 14)
+      let request = RecordReadRequest(nowMs: at + 10_000, offsetMinutes: 0, online: false)
+      var current: UUID?
+      var older: Set<String> = []
+      for (index, place) in [RecordPlace.noPlace, .home, .noPlace, .home].enumerated() {
+        let meal = try #require(try await first.storage.recordSnapshot(request).meal)
+        if case .decided(let old, _) = meal.place { older.insert(old.decisionId) }
+        current = try await first.storage.changeMealPlace(
+          shown: meal, place: place, atMs: at + Int64(index + 1))
+      }
+      let currentID = try #require(current).uuidString.lowercased()
+      try await first.sync.synchronize()
+      try await second.sync.synchronize()
+      let next = try await shoot(second.storage, at: at + 5_000, tone: 15)
+      let localMeal = try #require(try await second.storage.recordSnapshot(request).meal)
+      #expect(localMeal.items.contains { $0.id == original.item && $0.id != next.item })
+      _ = try await first.storage.removeItem(original.item, request: request)
+      try await first.sync.synchronize()
+      try await second.sync.synchronize()
+      try await first.sync.synchronize()
+
+      let server = try await shared.control(
+        "projection", owner: first.ticket.accountId, subject: subject, lane: "review")
+      #expect(server.items.map(\.item) == [next.item.uuidString.lowercased()])
+      #expect(server.decisions.map(\.id) == [currentID])
+      for device in [first, second] {
+        let meal = try #require(try await device.storage.recordSnapshot(request).meal)
+        guard case .decided(let value, _) = meal.place else {
+          Issue.record("The late item has no chosen place")
+          continue
+        }
+        #expect(value.decisionId == currentID)
+        let ids = try await device.storage.read { db, owner in
+          try String.fetchAll(
+            db, sql: "SELECT decision_id FROM place_decisions WHERE account_id = ? AND meal_id = ?",
+            arguments: [owner, meal.id.uuidString.lowercased()])
+        }
+        #expect(older.count == 4)
+        #expect(Set(ids).subtracting(server.decisions.map(\.id)) == older)
+      }
+    }
+
+    /// Reads filename-independent state in capture-time order.
+    private func retentionStates(_ storage: RecordStorage) async throws -> [String] {
+      try await storage.read { db, owner in
+        try String.fetchAll(
+          db,
+          sql: """
+            SELECT l.state FROM local_photos l JOIN photos p USING (account_id, photo_id)
+            WHERE l.account_id = ? ORDER BY p.at
+            """, arguments: [owner])
+      }
+    }
+
+    /// The regression isolates retention from the OS camera-roll queue.
+    private func clearRollForRetention(_ storage: RecordStorage) async throws {
+      try await storage.write { db, owner in
+        try db.execute(sql: "DELETE FROM roll_jobs WHERE account_id = ?", arguments: [owner])
+      }
+    }
+  }
+  extension RecordSync {
+    /// Exercises pressure with small fixture originals.
+    fileprivate func useTestRetentionBudget(_ budget: Int64) {
+      retentionBudget = budget
+      retentionReserve = 0
+    }
   }
 #endif

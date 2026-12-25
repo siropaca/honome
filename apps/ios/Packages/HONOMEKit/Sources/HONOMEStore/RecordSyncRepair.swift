@@ -34,7 +34,7 @@ extension RecordStorage {
     try access { store in try store.read { db, _ in try store.checkSyncPhotoWork(db, work: work) } }
   }
 
-  /// Closes the retention gate before requesting the first missing-photo page.
+  /// Starts a refresh without invalidating any completed check for this epoch.
   package func beginSyncMissingPhotoCheck() throws -> UUID {
     try Task.checkCancellation()
     let check = UUID()
@@ -43,7 +43,7 @@ extension RecordStorage {
         sql: """
           INSERT INTO sync_state (account_id, decoder_version, missing_check_id) VALUES (?, ?, ?)
           ON CONFLICT (account_id) DO UPDATE SET
-            missing_check_id = excluded.missing_check_id, missing_checked_epoch = NULL
+            missing_check_id = excluded.missing_check_id
           """, arguments: [owner, syncDecoderVersion, check.recordKey])
     }
     return check

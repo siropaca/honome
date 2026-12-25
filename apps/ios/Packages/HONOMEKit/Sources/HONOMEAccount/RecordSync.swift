@@ -28,6 +28,10 @@ public actor RecordSync {
   var readWaitWindow: Int64?
   let downloadCapacity: @Sendable () async throws -> Int64?
   var photoWaits: [String: PhotoWait] = [:]
+  var retentionWaits: [String: PhotoWait] = [:]
+  var retentionProbe: Task<Bool, any Error>?
+  var retentionBudget: Int64 = 1 << 30
+  var retentionReserve: Int64 = 512 << 20
 
   struct PhotoWait: Sendable {
     let failures: SyncFailureCounts
@@ -96,9 +100,11 @@ public actor RecordSync {
     guard !running else { return }
     running = true
     defer { running = false }
+    var remainingRetentionChecks = 2
     for _ in 0..<3 {
       do {
-        try await exchange(preferredPhotos: preferredPhotos)
+        try await exchange(
+          preferredPhotos: preferredPhotos, retentionChecks: &remainingRetentionChecks)
         return
       } catch let failure as HTTPFailure where failure.syncReset != nil {
         if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
@@ -110,7 +116,7 @@ public actor RecordSync {
   }
 
   /// Reads before sending whenever possible, allowing safe outbound work during read failures.
-  private func exchange(preferredPhotos: Set<UUID>) async throws {
+  private func exchange(preferredPhotos: Set<UUID>, retentionChecks: inout Int) async throws {
     if let deadline = readWaitUntil, let window = readWaitWindow {
       readWaitUntil = min(deadline, nowMs + window)
     }
@@ -167,9 +173,95 @@ public actor RecordSync {
       try await storage.finishSyncEmptyMeals()
       try await storage.restoreSyncPlaces(atMs: nowMs)
     }
-    _ = try? await storage.trimConfirmedOriginals()
+    _ = try? await storage.trimConfirmedOriginals(
+      budget: retentionBudget, reserve: retentionReserve)
     try await download(preferredPhotos: preferredPhotos)
-    _ = try? await storage.trimConfirmedOriginals()
+    try await verifyRetentionCandidates(epoch: epoch, limit: &retentionChecks)
+    _ = try? await storage.trimConfirmedOriginals(
+      budget: retentionBudget, reserve: retentionReserve)
+  }
+
+  /// Probes only the space deficit after record traffic and visible downloads have finished.
+  private func verifyRetentionCandidates(epoch: String, limit: inout Int) async throws {
+    guard !pendingWake, limit > 0 else { return }
+    for (id, wait) in retentionWaits where wait.until > nowMs + wait.window {
+      retentionWaits[id] = .init(
+        failures: wait.failures, window: wait.window, until: nowMs + wait.window,
+        serverDirected: wait.serverDirected)
+    }
+    let waiting = Set(retentionWaits.filter { $0.value.until > nowMs }.keys)
+    guard
+      let photos = try? await storage.retentionChecks(
+        budget: retentionBudget, reserve: retentionReserve, limit: limit, waiting: waiting)
+    else { return }
+    for photo in photos {
+      try Task.checkCancellation()
+      guard !pendingWake, limit > 0 else { return }
+      guard let work = try? await storage.beginRetentionCheck(photo, epoch: epoch, atMs: nowMs)
+      else { continue }
+      limit -= 1
+      do {
+        let needsRepair = try await runRetentionProbe(work)
+        try await storage.endSyncPhotoWork(work)
+        if needsRepair { try await storage.markSyncOriginalsMissing([photo.id], atMs: nowMs) }
+        retentionWaits[photo.id] = nil
+      } catch {
+        try? await storage.endSyncPhotoWork(work)
+        if error is CancellationError {
+          try Task.checkCancellation()
+          return
+        }
+        if case RecordSyncError.sessionChanged = error { continue }
+        try propagateSyncStop(error)
+        var failures = retentionWaits[photo.id]?.failures ?? .init()
+        let attempt = failures.advance(error)
+        let delay = RecordSyncRetry.schedule(
+          attempt: attempt, error: error, now: clock.now(), jitter: 0)
+        retentionWaits[photo.id] = .init(
+          failures: failures, window: syncInterval(delay.seconds),
+          until: syncDeadline(after: delay.seconds), serverDirected: delay.serverDirected)
+      }
+    }
+  }
+
+  /// Lets incoming record work interrupt the optional reread without cancelling the whole pass.
+  private func runRetentionProbe(_ work: RecordSyncPhotoWork) async throws -> Bool {
+    let task = Task(priority: .utility) { try await self.verifyRetentionCandidate(work) }
+    retentionProbe = task
+    defer { retentionProbe = nil }
+    return try await withTaskCancellationHandler {
+      try await task.value
+    } onCancel: {
+      task.cancel()
+    }
+  }
+
+  /// Trusts a ready response only when it attests that a linked live object was fully read.
+  private func verifyRetentionCandidate(_ work: RecordSyncPhotoWork) async throws -> Bool {
+    let photo = work.photo
+    let input = PhotosPrepareRequest(
+      owner: ticket.accountId, epoch: work.epoch, photoId: photo.id, saveId: photo.saveID,
+      itemId: photo.itemID, sha256: photo.original.sha256, byteCount: photo.original.byteCount,
+      mediaType: .init(rawValue: photo.original.mediaType))
+    let reply = try await authorized { [remote] token in
+      try await remote.prepareRecordPhoto(input, accessToken: token)
+    }
+    guard reply.owner == input.owner, reply.epoch == input.epoch,
+      (0...9_007_199_254_740_991).contains(reply.high)
+    else { throw RecordSyncError.invalidReply }
+    if reply.high < (try await storage.syncPosition()).cursor {
+      throw RecordSyncError.reset(reply.epoch)
+    }
+    switch reply.state {
+    case .ready where reply.verifiedLive == true:
+      try await storage.acceptRetentionProof(work)
+      return false
+    case .upload:
+      try await storage.checkSyncPhotoWork(work)
+      return true
+    default:
+      throw RecordSyncError.invalidReply
+    }
   }
 
   /// Binds a head to the authenticated owner and the cursor used to request it.

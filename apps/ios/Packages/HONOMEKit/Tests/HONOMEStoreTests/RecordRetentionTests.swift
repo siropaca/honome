@@ -52,6 +52,10 @@ struct RecordRetentionTests: RecordReviewFixture {
     let size = try Data(contentsOf: file).count
     let gate = try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) {
       _ = try await storage.beginSyncMissingPhotoCheck()
+      try await storage.acceptSyncHead(
+        .init(
+          owner: ticket.accountId, epoch: epoch, high: 1, needPhotoIds: [photo.recordKey],
+          more: false))
     }
     #expect(gate == 0)
     let reopened = try await storage.access { store in
@@ -205,6 +209,27 @@ struct RecordRetentionTests: RecordReviewFixture {
     #expect(try await storage.trimConfirmedOriginals(budget: Int64(size), reserve: 0) == size)
     #expect(!FileManager.default.fileExists(atPath: oldFile.path))
     #expect(FileManager.default.fileExists(atPath: newFile.path))
+  }
+
+  /// Waits for an older original's proof before using the newest meal to meet the budget.
+  @Test func oldProofDoesNotDisplaceNewlyConfirmedOriginal() async throws {
+    let storage = try openStorage()
+    let older = try cap()
+    let latest = try cap(fixtureTime + 20_000_000)
+    for capture in [older, latest] { _ = try await take(storage, capture) }
+    let newestURL = try await storage.originalURL(for: latest)
+    let budget = Int64(try Data(contentsOf: newestURL).count)
+    _ = try await confirmSaves(storage)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "UPDATE local_photos SET confirmed_epoch = ? WHERE account_id = ? AND photo_id = ?",
+        arguments: [UUID().recordKey, owner, older.photoID.recordKey])
+    }
+    #expect(try await storage.trimConfirmedOriginals(budget: budget, reserve: 0) == 0)
+    #expect(FileManager.default.fileExists(atPath: newestURL.path))
+    let checks = try await storage.retentionChecks(
+      budget: budget, reserve: 0, limit: 2, waiting: [])
+    #expect(checks.map(\.id) == [older.photoID.recordKey])
   }
 
   /// Checks the disk high/low marks and that a warning releases decoded frames.

@@ -31,7 +31,7 @@ extension RecordStorage {
 
   /// Accepts the initial generation or verifies a head for the current cursor.
   public func acceptSyncHead(_ head: RecordsHeadResponse) throws {
-    try access { store in
+    let mustReset = try access { store in
       try store.write { db, _ in
         let position = try store.syncPosition(db)
         guard head.owner == position.owner, syncID(head.epoch, version: 4),
@@ -43,14 +43,23 @@ extension RecordStorage {
             sql: """
               SELECT max(accepted_seq) FROM outbox WHERE account_id = ? AND receipt_epoch = ?
               """, arguments: [position.owner, position.epoch]) ?? 0
-        if let epoch = position.epoch,
-          epoch != head.epoch || head.high < max(position.cursor, highestReceipt)
-        {
-          throw RecordSyncError.reset(head.epoch)
+        let reset =
+          position.epoch.map {
+            $0 != head.epoch || head.high < max(position.cursor, highestReceipt)
+          } ?? false
+        if reset || head.more || !head.needPhotoIds.isEmpty {
+          try db.execute(
+            sql: """
+              UPDATE sync_state SET missing_checked_epoch = NULL,
+                missing_check_id = CASE WHEN ? THEN NULL ELSE missing_check_id END
+              WHERE account_id = ?
+              """, arguments: [reset, position.owner])
         }
-        try store.ensureSyncState(db, epoch: head.epoch)
+        if !reset { try store.ensureSyncState(db, epoch: head.epoch) }
+        return reset
       }
     }
+    if mustReset { throw RecordSyncError.reset(head.epoch) }
   }
 
   /// Validates the whole page before committing small, restartable cursor steps.
