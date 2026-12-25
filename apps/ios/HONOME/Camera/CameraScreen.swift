@@ -128,8 +128,10 @@ struct CameraScreen<Meal: View, Place: View>: View {
   @ViewBuilder
   private func placeControl(in layout: CameraLayout) -> some View {
     if showsFirstShotNote {
+      let noteOverPhoto =
+        layout.posture == .innerSideways || (layout.posture == .phone && layout.hidesStatusBar)
       let foot =
-        layout.posture == .innerSideways
+        noteOverPhoto
         ? layout.placeCenter.y + 22 : layout.shutterCenter.y - 36 - 10
       let top = layout.closeCenter.y + 26
       let room = max(0, foot - top)

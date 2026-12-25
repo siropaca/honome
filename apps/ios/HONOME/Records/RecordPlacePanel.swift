@@ -230,7 +230,9 @@ struct RecordPlaceSurface<Content: View>: View {
   var body: some View {
     GeometryReader { screen in
       let cap = min(screen.size.height, keyboardTop ?? screen.size.height)
-      let top = max(10, layout.closeCenter.y - 26 + 10)
+      let legacyStatusBar: CGFloat =
+        layout.posture == .phone && layout.hidesStatusBar ? 20 : 0
+      let top = max(legacyStatusBar, layout.closeCenter.y - 26) + 10
       let height = max(0, min(cap - top, screen.size.height * (expanded ? 1 : 0.66)))
       Color.clear.contentShape(.rect)
         .onTapGesture(perform: close)
