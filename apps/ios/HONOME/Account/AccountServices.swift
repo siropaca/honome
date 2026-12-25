@@ -3,12 +3,14 @@ import HONOMEAPI
 import HONOMEAccount
 import HONOMEStore
 import Network
+import Observation
 import UIKit
 
 /// The app-level account entry points shared by windows. Views can observe the manager's updates.
 final class AccountServices {
   private static let reachabilityQueueLabel = "honome.account.reachability"
   let manager: SessionManager
+  let recordReachability = RecordReachability()
   #if INTERNAL
     let developer: DeveloperAccount?
   #endif
@@ -82,6 +84,7 @@ final class AccountServices {
         guard let self else { return }
         let previouslyConnected = self.connected
         self.connected = reachable
+        self.recordReachability.online = self.effectiveConnectivity ?? reachable
         await self.manager.updateConnectivity(self.effectiveConnectivity ?? reachable)
         if reachable, previouslyConnected == false { await self.flush() }
       }
@@ -150,9 +153,16 @@ final class AccountServices {
   #if INTERNAL
     func setDeveloperOffline(_ offline: Bool) async {
       developer?.setOffline(offline)
+      recordReachability.online = effectiveConnectivity ?? true
       await manager.updateConnectivity(effectiveConnectivity ?? true)
       if !offline { await activate() }
     }
   #endif
 
+}
+
+/// Publishes the effective account connection to interested screens.
+@MainActor @Observable
+final class RecordReachability {
+  var online = true
 }

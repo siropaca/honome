@@ -11,6 +11,9 @@ struct MainTabs: View {
   @Binding var settingsPath: [SettingsDestination]
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
+  @State private var recordClockChange = 0
+  @State private var recordBand: RecordBandModel?
+  @Environment(\.scenePhase) private var scenePhase
 
   init(
     model: ShellModel, account: AppModel? = nil,
@@ -49,8 +52,37 @@ struct MainTabs: View {
       wide = $0
     }
     .tabViewBottomAccessory(isEnabled: showsStrip) {
-      NowStrip(email: account?.noticeEmail, created: account?.signInCreated ?? false)
+      NowStrip(
+        email: account?.noticeEmail, created: account?.signInCreated ?? false, records: recordBand)
     }
+    .task(id: account?.generation) {
+      guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
+      recordBand = RecordBandModel(storage: storage)
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+    ) { _ in
+      recordClockChange += 1
+    }
+    .task(id: observationKey) {
+      guard scenePhase == .active, let recordBand else { return }
+      await recordBand.observe(online: account?.recordsOnline ?? true)
+    }
+  }
+
+  /// Reissues the band observation when its storage, foreground or connection changes.
+  private var observationKey: BandObservationKey {
+    BandObservationKey(
+      storage: recordBand.map { ObjectIdentifier($0) },
+      active: scenePhase == .active, online: account?.recordsOnline ?? true,
+      clock: recordClockChange)
+  }
+
+  private struct BandObservationKey: Equatable {
+    let storage: ObjectIdentifier?
+    let active: Bool
+    let online: Bool
+    let clock: Int
   }
 
   private var showsStrip: Bool {

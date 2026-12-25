@@ -2,6 +2,7 @@ import HONOMEAPI
 import HONOMEAccount
 import HONOMEDomain
 import HONOMEInternal
+import HONOMEStore
 import Observation
 import SwiftUI
 
@@ -104,6 +105,26 @@ final class AppModel {
     for await state in await service.manager.updates() {
       apply(state)
     }
+  }
+
+  /// Uses the signed-in session's database for the record flow.
+  func openRecordStorage() async -> RecordStorage? {
+    #if INTERNAL && targetEnvironment(simulator)
+      if let id = RecordTestStorage.id { return await RecordTestStorage.open(id) }
+    #endif
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    return await connectedService?.manager.recordStorage(version: version ?? "")
+  }
+
+  /// Exposes the account service's reachability to the band projection.
+  var recordsOnline: Bool {
+    #if INTERNAL && targetEnvironment(simulator)
+      if RecordTestStorage.id != nil, ProcessInfo.processInfo.arguments.contains("-record-offline")
+      {
+        return false
+      }
+    #endif
+    return connectedService?.recordReachability.online ?? true
   }
 
   func activate() async { await connectedService?.activate() }

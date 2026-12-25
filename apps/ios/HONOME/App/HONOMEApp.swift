@@ -13,7 +13,11 @@ struct HONOMEApp: App {
   init() {
     let start = LaunchOptions.start
     let pattern = start.isPattern && !start.showsDeveloperScreen
-    let account = pattern ? nil : AccountServices()
+    #if INTERNAL && targetEnvironment(simulator)
+      let account = pattern || RecordTestStorage.id != nil ? nil : AccountServices()
+    #else
+      let account = pattern ? nil : AccountServices()
+    #endif
     let route = pattern ? LaunchOptions.route : nil
     _model = State(initialValue: AppModel(services: account, route: route))
     diagnostics = DiagnosticReceiver(store: AppFiles.diagnostics) { [weak account] in

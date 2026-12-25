@@ -10,6 +10,7 @@ import SwiftUI
 struct NowStrip: View {
   var email: String?
   var created = false
+  var records: RecordBandModel?
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
   private static let leading: CGFloat = 1.3
@@ -31,18 +32,23 @@ struct NowStrip: View {
   var body: some View {
     GeometryReader { strip in
       HStack(spacing: Self.gap) {
-        (email.map { Text(verbatim: signInText(email: noticeEmail($0), created: created)) }
-          ?? Text(.stripEmpty))
-          .textStyle(
-            Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
-            leading: Self.leading
-          )
-          .foregroundStyle(.inkSecondary)
-          .lineLimit(2)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityIdentifier("account.stripNotice")
-          .accessibilityHidden(hidesNoticeFromAccessibility)
-        AddButton(stripHeight: strip.size.height)
+        if let records, email == nil {
+          RecordBandContents(model: records, records: records.snapshot)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+          (email.map { Text(verbatim: signInText(email: noticeEmail($0), created: created)) }
+            ?? Text(.stripEmpty))
+            .textStyle(
+              Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
+              leading: Self.leading
+            )
+            .foregroundStyle(.inkSecondary)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("account.stripNotice")
+            .accessibilityHidden(hidesNoticeFromAccessibility)
+        }
+        AddButton(stripHeight: strip.size.height, shoot: records?.startCamera)
       }
       .padding(.leading, Tokens.Layout.CapsuleInset.regular)
       .padding(.trailing, Self.trailing)
@@ -82,6 +88,7 @@ struct AddButton: View {
 
   /// The height the OS gives the strip the ＋ sits in.
   let stripHeight: CGFloat
+  var shoot: (() -> Void)?
 
   @Environment(\.self) private var environment
 
@@ -96,28 +103,43 @@ struct AddButton: View {
   }
 
   var body: some View {
-    Button {
-      // Opens the ways to record from 段 2.
-    } label: {
-      plus
-        .frame(width: size, height: size)
-        .background {
-          Circle()
-            .fill(.gold)
-            .shadow(color: shadowInk, radius: Self.shadowRadius, y: Self.shadowDrop)
+    Group {
+      if let shoot {
+        Menu {
+          Button(action: shoot) { Label(.recordShoot, systemImage: "camera") }
+            .accessibilityIdentifier("record.shoot")
+        } label: {
+          control
         }
-        .overlay {
-          Circle().strokeBorder(.white.opacity(Self.edgeOpacity), lineWidth: Self.edgeWidth)
+        .buttonStyle(.plain)
+      } else {
+        Button {
+        } label: {
+          control
         }
-        .contentShape(.circle.inset(by: -max(Self.minTarget - size, 0) / 2))
+        .buttonStyle(StillButtonStyle())
+      }
     }
-    .buttonStyle(StillButtonStyle())
+    .accessibilityIdentifier("record.add")
     .accessibilityLabel(Text(.stripAdd))
     .accessibilityHint(Text(.stripAddHint))
     .accessibilityShowsLargeContentViewer {
       Image(systemName: "plus")
       Text(.stripAdd)
     }
+  }
+
+  /// The same circle is used for the live menu and the account-stage fixture.
+  private var control: some View {
+    plus
+      .frame(width: size, height: size)
+      .background {
+        Circle().fill(.gold).shadow(color: shadowInk, radius: Self.shadowRadius, y: Self.shadowDrop)
+      }
+      .overlay {
+        Circle().strokeBorder(.white.opacity(Self.edgeOpacity), lineWidth: Self.edgeWidth)
+      }
+      .contentShape(.circle.inset(by: -max(Self.minTarget - size, 0) / 2))
   }
 
   /// The point size of the plus, drawing it as wide as the spec mock's.

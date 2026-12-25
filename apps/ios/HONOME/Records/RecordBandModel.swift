@@ -1,0 +1,114 @@
+import Foundation
+import HONOMEDomain
+import HONOMEStore
+import Observation
+import SwiftUI
+
+/// Reads the authenticated band and reissues the read at the store's next clock boundary.
+@MainActor @Observable
+final class RecordBandModel {
+  let storage: RecordStorage
+  var snapshot: RecordSnapshot?
+  var notice: Notice?
+  var startCamera: (() -> Void)?
+  var printFrame: CGRect = .zero
+  var inFlight: Set<UUID> = []
+  private var expiry: Task<Void, Never>?
+
+  enum Notice: Equatable {
+    case kept, removed, removedInRoll, rollFailed
+
+    /// Returns the shared copy used in the accessory.
+    var resource: LocalizedStringResource {
+      switch self {
+      case .kept: .stripKept
+      case .removed, .removedInRoll: .stripRemoved
+      case .rollFailed: .stripRollFailed
+      }
+    }
+  }
+
+  /// Associates the accessory with the active signed-in storage.
+  init(storage: RecordStorage) { self.storage = storage }
+
+  /// Reads the current meal even when the camera has never been opened.
+  func observe(online: Bool) async {
+    while !Task.isCancelled {
+      let request = RecordReadRequest(
+        nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: online)
+      do {
+        let observation = try await storage.observeRecords(request)
+        let (updates, sink) = AsyncStream.makeStream(of: RecordSnapshot.self)
+        let producer = Task {
+          defer { sink.finish() }
+          for try await value in observation {
+            guard !Task.isCancelled else { return }
+            sink.yield(value)
+          }
+        }
+        var deadline: Task<Void, Never>?
+        for await value in updates {
+          guard !Task.isCancelled else { break }
+          snapshot = value
+          deadline?.cancel()
+          if let at = value.refreshAtMs {
+            deadline = Task {
+              let delay = max(1, at - RecordClock.milliseconds())
+              do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+              sink.finish()
+            }
+          }
+        }
+        producer.cancel()
+        deadline?.cancel()
+      } catch {
+        if Task.isCancelled { break }
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+
+  /// Announces and displays a transient notice without shifting the accessory.
+  func say(_ notice: Notice, untilPermission: Bool = false) {
+    expiry?.cancel()
+    self.notice = notice
+    AccessibilityNotification.Announcement(String(localized: notice.resource)).post()
+    if !untilPermission { expireNotice() }
+  }
+
+  /// Starts the four-second lifetime after the system permission prompt leaves.
+  func expireNotice() {
+    expiry?.cancel()
+    let current = notice
+    expiry = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(4)) } catch { return }
+      guard let self, notice == current else { return }
+      notice = nil
+    }
+  }
+
+  /// Ends a notice when the user leaves the accessory for another action.
+  func clearNotice() {
+    expiry?.cancel()
+    notice = nil
+  }
+
+  /// Exposes the completed removal event to the later meal sheet.
+  func didRemove(photoIsInRoll: Bool) {
+    say(photoIsInRoll ? .removedInRoll : .removed)
+  }
+}
+
+/// Supplies stable clock and UUID values without deciding membership in the screen layer.
+enum RecordClock {
+  /// Returns the same millisecond rounding used by storage.
+  nonisolated static func milliseconds(_ date: Date = .now) -> Int64 {
+    Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+
+  /// Allocates a record identifier once at the originating operation.
+  nonisolated static func id(at time: Int64 = milliseconds()) -> UUID {
+    UUID.screenRecordID(atMs: time)
+  }
+}
