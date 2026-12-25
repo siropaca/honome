@@ -75,6 +75,8 @@ mise exec -- task film:ios -- --self-test "$(mktemp -d)"
 
 リポジトリのルートで `task regions:ios` を流す。Python 3 の標準ライブラリと Xcode の Clang が要る。e-Stat の ZIP 47 件は初回に取得して `apps/ios/Scripts/regions/.build/archives/` に置く。原本が手元にあれば、`01.zip` から `47.zip` を入れたフォルダを `task regions:ios -- --archives <フォルダ>` で渡せる。1 県の取得と照合だけを行う例は `task regions:ios -- --fetch-only --prefecture 04`。
 
+同梱先の辞書が固定した SHA-256 と一致する場合、`task regions:ios` はその辞書を使う。原本から照合し直す場合は `task regions:ios -- --rebuild` を流す。CI では SHA-256 ごとに完成した辞書をキャッシュし、辞書の道具を変えたときと手動実行時に再生成を検査する。
+
 完成した辞書は `apps/ios/Regions/regions.hnr` に置く。原本、作業ファイル、辞書は git の対象外。ビルド時に辞書の SHA-256 を照合してアプリに入れる。辞書が欠けるか照合に失敗すると、Debug は地域辞書を省いてビルドでき、Release と `task ios:install` は停止する。`--commit` を使う場合は、指定したコミットの辞書を実行元に置く。
 
 全国の性能と判定差を測る場合は、配布用と同じ簡略化版、簡略化前の版、比較点を手元に用意する。以下の例では取得済みの原本を再利用する。

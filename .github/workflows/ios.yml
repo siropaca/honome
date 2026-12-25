@@ -5,6 +5,7 @@
 name: iOS
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -54,6 +55,8 @@ jobs:
       DUO: platform=iOS Simulator,name=iPhone Duo,OS=27.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Select the Xcode of .xcode-version
         run: |
@@ -97,8 +100,28 @@ jobs:
         run: task build:ios:tests
       - name: Check the region dictionary tools
         run: task test:ios:regions:tools
-      - name: Build the pinned region dictionary for the release configurations
-        run: task regions:ios
+      - name: Cache the pinned region dictionary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: apps/ios/Regions/regions.hnr
+          key: honome-regions-${{ hashFiles('apps/ios/Scripts/regions/dictionary.sha256') }}
+      - name: Prepare and verify the pinned region dictionary
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            task regions:ios -- --rebuild
+          elif [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            changes=$(git diff --name-only "$BASE_SHA" HEAD -- apps/ios/Scripts/regions/)
+            if [ -n "$changes" ]; then
+              task regions:ios -- --rebuild
+            else
+              task regions:ios
+            fi
+          else
+            task regions:ios
+          fi
       - name: Build the release configurations for the simulator, unsigned
         run: task build:ios CONFIGURATIONS="Release-Development Release-Production"
 
