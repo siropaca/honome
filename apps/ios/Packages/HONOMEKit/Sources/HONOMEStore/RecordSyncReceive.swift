@@ -1,0 +1,288 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+
+/// Synchronization errors which do not make a local record invalid.
+public enum RecordSyncError: Error, Equatable {
+  case invalidPage, invalidReply, invalidBody, missingDependency, sessionChanged
+  case reset(String)
+}
+
+/// The persisted position and phase of the authenticated account's change stream.
+public struct RecordSyncPosition: Equatable, Sendable {
+  public enum Mode: String, Sendable { case normal, compare, replay }
+
+  public let owner: String
+  public let epoch: String?
+  public let cursor: Int
+  public let anchor: String?
+  public let mode: Mode
+  public let initialDone: Bool
+}
+
+/// An operation in the change stream, before decoding its body.
+typealias ReceivedRecord = RecordsChangesResponseEntriesItem
+
+extension RecordStorage {
+  /// Reads the durable cursor without making an unauthenticated request.
+  public func syncPosition() throws -> RecordSyncPosition {
+    try access { store in try store.read { db, _ in try store.syncPosition(db) } }
+  }
+
+  /// Accepts the initial generation or verifies a head for the current cursor.
+  public func acceptSyncHead(_ head: RecordsHeadResponse) throws {
+    try access { store in
+      try store.write { db, _ in
+        let position = try store.syncPosition(db)
+        guard head.owner == position.owner, syncID(head.epoch, version: 4),
+          (0...syncMaxNumber).contains(head.high)
+        else { throw RecordSyncError.invalidReply }
+        let highestReceipt =
+          try Int.fetchOne(
+            db,
+            sql: """
+              SELECT max(accepted_seq) FROM outbox WHERE account_id = ? AND receipt_epoch = ?
+              """, arguments: [position.owner, position.epoch]) ?? 0
+        if let epoch = position.epoch,
+          epoch != head.epoch || head.high < max(position.cursor, highestReceipt)
+        {
+          throw RecordSyncError.reset(head.epoch)
+        }
+        try store.ensureSyncState(db, epoch: head.epoch)
+      }
+    }
+  }
+
+  /// Commits the raw page, its projections and cursor together, then removes retired files.
+  public func receiveSyncPage(_ page: RecordsChangesResponse, through: Int) throws {
+    try access { store in
+      let removed = try store.write { db, _ in
+        try store.receiveSyncPage(db, page: page, through: through)
+      }
+      for pair in removed.files {
+        try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
+      }
+      for item in removed.items { notifyLocation(.cancelled(item)) }
+    }
+  }
+
+  /// Restarts comparison, preserving the former stream's outbox bodies and local projections.
+  public func resetSync(epoch: String) throws {
+    try access { store in try store.write { db, _ in try store.resetSync(db, epoch: epoch) } }
+  }
+
+  /// Retries holds made by an older decoder even at an unchanged server head.
+  public func retryUpdatedSyncDecoder() throws {
+    try access { store in
+      let removed = try store.write { db, _ -> SyncRemovals in
+        let version = try Int.fetchOne(
+          db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?",
+          arguments: [store.owner])
+        guard let version, version < syncDecoderVersion else { return .init() }
+        let removals = try store.applySyncInbox(db, retryUnreadable: true)
+        try db.execute(
+          sql: "UPDATE sync_state SET decoder_version = ? WHERE account_id = ?",
+          arguments: [syncDecoderVersion, store.owner])
+        return removals
+      }
+      for pair in removed.files {
+        try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
+      }
+      for item in removed.items { notifyLocation(.cancelled(item)) }
+    }
+  }
+}
+
+let syncMaxNumber = 9_007_199_254_740_991
+private let syncDecoderVersion = 1
+
+/// Checks the canonical wire spelling, version and variant of a record identifier.
+func syncID(_ key: String, version: Int = 7) -> Bool {
+  guard let id = UUID(uuidString: key) else { return false }
+  return id.recordKey == key && Int(id.uuid.6 >> 4) == version && id.uuid.8 >> 6 == 2
+}
+
+/// Checks the canonical spelling of a wire SHA-256 checksum.
+func syncDigest(_ value: String) -> Bool {
+  value.utf8.count == 64
+    && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+}
+
+struct SyncRemovals {
+  var items: [UUID] = []
+  var files: [CaptureFileName] = []
+}
+
+extension RecordStore {
+  /// Projects persisted state, using the uninitialized cursor for a newly signed-in account.
+  func syncPosition(_ db: Database) throws -> RecordSyncPosition {
+    let row = try Row.fetchOne(
+      db, sql: "SELECT * FROM sync_state WHERE account_id = ?", arguments: [owner])
+    let mode = row.flatMap { RecordSyncPosition.Mode(rawValue: $0["mode"]) } ?? .normal
+    return .init(
+      owner: owner, epoch: row?["epoch"], cursor: row?["cursor"] ?? 0,
+      anchor: row?["anchor"], mode: mode, initialDone: row?["initial_done"] ?? false)
+  }
+
+  /// Persists the first known generation without changing an established cursor.
+  func ensureSyncState(_ db: Database, epoch: String) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO sync_state (account_id, epoch, decoder_version) VALUES (?, ?, ?)
+        ON CONFLICT (account_id) DO UPDATE SET epoch = excluded.epoch WHERE sync_state.epoch IS NULL
+        """, arguments: [owner, epoch, syncDecoderVersion])
+  }
+
+  /// Checks the complete envelope before any entry from a page becomes visible.
+  func receiveSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int) throws
+    -> SyncRemovals
+  {
+    let position = try syncPosition(db)
+    guard page.owner == owner, syncID(page.epoch, version: 4),
+      (0...syncMaxNumber).contains(page.high), through >= position.cursor
+    else { throw RecordSyncError.invalidPage }
+    guard page.epoch == position.epoch, through <= page.high else {
+      throw RecordSyncError.reset(page.epoch)
+    }
+    var cursor = position.cursor
+    var seen: Set<String> = []
+    for entry in page.entries {
+      guard entry.seq == cursor + 1, entry.seq <= through, seen.insert(entry.op).inserted,
+        Self.validSyncEnvelope(entry)
+      else { throw RecordSyncError.invalidPage }
+      cursor = entry.seq
+    }
+    guard page.more == (cursor < through), !page.more || !page.entries.isEmpty else {
+      throw RecordSyncError.invalidPage
+    }
+    for entry in page.entries {
+      let exists = try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?)
+          """, arguments: [owner, entry.op])
+      guard exists == false else { throw RecordSyncError.invalidPage }
+      let confirmed = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT op, body FROM outbox WHERE account_id = ? AND receipt_epoch = ? AND accepted_seq = ?
+          """, arguments: [owner, page.epoch, entry.seq])
+      if let confirmed {
+        let body: Data = confirmed["body"]
+        guard confirmed["op"] as String == entry.op,
+          entry.kind == "purged" || OriginalPhoto.digest(body) == entry.digest
+        else { throw RecordSyncError.reset(page.epoch) }
+      }
+      try db.execute(
+        sql: """
+          INSERT INTO inbox (account_id, seq, op, kind, raw, digest, applied)
+          VALUES (?, ?, ?, ?, ?, ?, 0)
+          """,
+        arguments: [
+          owner, entry.seq, entry.op, entry.kind, entry.body.map { Data($0.utf8) }, entry.digest,
+        ])
+      try db.execute(
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?",
+        arguments: [owner, entry.op])
+    }
+    let removed = try applySyncInbox(db, retryUnreadable: false)
+    try db.execute(
+      sql: "UPDATE sync_state SET cursor = ?, anchor = ? WHERE account_id = ?",
+      arguments: [cursor, page.entries.last?.op ?? position.anchor, owner])
+    return removed
+  }
+
+  /// Separates an invalid envelope from a structurally valid but undecodable body.
+  static func validSyncEnvelope(_ entry: ReceivedRecord) -> Bool {
+    guard (1...syncMaxNumber).contains(entry.seq), syncID(entry.op), !entry.kind.isEmpty,
+      !entry.kind.utf8.contains(0)
+    else { return false }
+    if entry.kind == "purged" { return entry.body == nil && entry.digest == nil }
+    return entry.body != nil && entry.digest.map(syncDigest) == true
+  }
+
+  /// Applies independently readable entries and retries dependencies after their arrival.
+  func applySyncInbox(_ db: Database, retryUnreadable: Bool) throws -> SyncRemovals {
+    var removed = SyncRemovals()
+    var progressed: Bool
+    var retry = retryUnreadable
+    repeat {
+      progressed = false
+      let rows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT seq, op, kind, raw, digest FROM inbox WHERE account_id = ? AND applied = 0
+          AND (? OR reason IS NULL OR reason = 'dependency') ORDER BY seq
+          """, arguments: [owner, retry])
+      retry = false
+      for row in rows {
+        let bytes: Data? = row["raw"]
+        let entry = ReceivedRecord(
+          seq: row["seq"], op: row["op"], kind: row["kind"],
+          body: bytes.flatMap { String(data: $0, encoding: .utf8) }, digest: row["digest"])
+        let result = try applySyncEntry(db, entry: entry, removals: &removed)
+        try db.execute(
+          sql: "UPDATE inbox SET applied = ?, reason = ? WHERE account_id = ? AND seq = ?",
+          arguments: [result == nil, result, owner, entry.seq])
+        if result == nil { progressed = true }
+      }
+    } while progressed
+    try pruneUnusedPlaces(db)
+    return removed
+  }
+
+  /// Isolates semantic validation of each entry while letting storage errors roll back the page.
+  private func applySyncEntry(
+    _ db: Database, entry: ReceivedRecord, removals: inout SyncRemovals
+  ) throws -> String? {
+    if entry.kind == "purged" {
+      try forgetPurgedSyncOperation(db, op: entry.op)
+      return nil
+    }
+    let body: SyncRecordBody
+    do {
+      guard let raw = entry.body.map({ Data($0.utf8) }), OriginalPhoto.digest(raw) == entry.digest
+      else { return "digest" }
+      body = try SyncRecordBody(kind: entry.kind, op: entry.op, body: raw, owner: owner)
+    } catch SyncRecordBody.ReadError.unknownKind {
+      return "unknown_kind"
+    } catch {
+      return "invalid_body"
+    }
+    do {
+      var appliedRemoval = SyncRemovals()
+      try db.inSavepoint {
+        try materializeSyncRecord(db, body: body, seq: entry.seq, removals: &appliedRemoval)
+        try matchSyncReceipt(db, entry: entry)
+        return .commit
+      }
+      removals.items += appliedRemoval.items
+      removals.files += appliedRemoval.files
+      return nil
+    } catch RecordSyncError.missingDependency {
+      return "dependency"
+    } catch RecordSyncError.invalidBody {
+      return "invalid_body"
+    } catch RecordStoreError.invalidOriginal {
+      return "original_mismatch"
+    } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
+      return "invalid_relation"
+    }
+  }
+
+  /// Clears a sender only on a byte-identical stream entry.
+  private func matchSyncReceipt(_ db: Database, entry: ReceivedRecord) throws {
+    guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
+    try db.execute(
+      sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?",
+      arguments: [owner, entry.op, entry.kind, raw])
+  }
+
+  /// Removes purged bytes without changing the numbered placeholder.
+  private func forgetPurgedSyncOperation(_ db: Database, op: String) throws {
+    for table in ["outbox", "superseded", "retained_changes"] {
+      try db.execute(
+        sql: "DELETE FROM \(table) WHERE account_id = ? AND op = ?", arguments: [owner, op])
+    }
+  }
+}

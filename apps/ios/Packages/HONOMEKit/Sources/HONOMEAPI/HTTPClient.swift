@@ -96,7 +96,7 @@ public struct HTTPClient: AccountAPI {
   private let base: URL
   private let build: Int
   private let channel: Distribution
-  private let session: URLSession
+  let session: URLSession
   private let requestId: @Sendable () -> UUID
 
   public init?(
@@ -147,7 +147,8 @@ public struct HTTPClient: AccountAPI {
     try await json(.diagnosticsReports, body: request, token: accessToken)
   }
 
-  private func json<Output: Decodable>(
+  /// Decodes the JSON success body for an established route.
+  func json<Output: Decodable>(
     _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
   ) async throws -> Output {
     let data = try await send(route, body: body, token: token)
@@ -159,6 +160,20 @@ public struct HTTPClient: AccountAPI {
   private func send(
     _ route: APIRoute, body: (any Encodable & Sendable)?, token: String? = nil
   ) async throws -> Data {
+    let request = try makeRequest(route, body: body, token: token)
+    let (data, response) = try await boundedRequest(route) { try await session.data(for: request) }
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    guard http.statusCode == route.request.status else { throw failure(http, data: data) }
+    if route == .recordsChanges, data.count > RecordLimits.pageBytes {
+      throw URLError(.dataLengthExceedsMaximum)
+    }
+    return data
+  }
+
+  /// Constructs an ephemeral request on the configured origin with the common API headers.
+  func makeRequest(
+    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
+  ) throws -> URLRequest {
     let endpoint = route.request
     var request = URLRequest(
       url: base.appending(path: endpoint.path), cachePolicy: .reloadIgnoringLocalCacheData,
@@ -176,24 +191,28 @@ public struct HTTPClient: AccountAPI {
       request.httpBody = try APICodec.encoder().encode(body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
+    return request
+  }
 
-    let outgoing = request
-    let (data, response) = try await withThrowingTaskGroup(of: (Data, URLResponse).self) { tasks in
-      tasks.addTask { try await session.data(for: outgoing) }
+  /// Bounds total request time even if bytes continue to arrive.
+  func boundedRequest<Value: Sendable>(
+    _ route: APIRoute, operation: @escaping @Sendable () async throws -> Value
+  ) async throws -> Value {
+    let timeout = route.request.timeout
+    return try await withThrowingTaskGroup(of: Value.self) { tasks in
+      tasks.addTask(operation: operation)
       tasks.addTask {
-        try await Task.sleep(for: .seconds(endpoint.timeout))
+        try await Task.sleep(for: .seconds(timeout))
         throw URLError(.timedOut)
       }
       defer { tasks.cancelAll() }
       guard let first = try await tasks.next() else { throw CancellationError() }
       return first
     }
-    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    guard http.statusCode == endpoint.status else { throw failure(http, data: data) }
-    return data
   }
 
-  private func failure(_ response: HTTPURLResponse, data: Data) -> HTTPFailure {
+  /// Decodes an error only when its media type, status and problem identity agree.
+  func failure(_ response: HTTPURLResponse, data: Data) -> HTTPFailure {
     let decoder = APICodec.decoder()
     let status = response.statusCode
     let media = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first

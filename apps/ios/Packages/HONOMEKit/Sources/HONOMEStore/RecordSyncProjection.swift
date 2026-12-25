@@ -1,0 +1,309 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+
+extension RecordStore {
+  /// Applies a validated body without changing either the cursor or the raw body.
+  func materializeSyncRecord(
+    _ db: Database, body: SyncRecordBody, seq: Int, removals: inout SyncRemovals
+  ) throws {
+    switch body {
+    case .save(let value):
+      guard try !isSyncRemoved(db, item: value.item.itemId) else {
+        try purgeRemovedInbox(db, item: value.item.itemId, photos: [])
+        return
+      }
+      try requirePairedSyncDecision(
+        db, pair: value.pairedPlaceId, save: value.saveId,
+        meal: value.membership.mealId)
+      try receiveSyncSave(db, value)
+    case .place(let value):
+      try receiveSyncPlace(db, value, seq: seq)
+    case .locate(let value):
+      guard try !isSyncRemoved(db, item: value.itemId) else {
+        try purgeRemovedInbox(db, item: value.itemId, photos: [])
+        return
+      }
+      guard
+        let meal = try String.fetchOne(
+          db,
+          sql:
+            "SELECT meal_id FROM memberships WHERE account_id = ? AND item_id = ? AND save_id = ?",
+          arguments: [owner, value.itemId, value.saveId])
+      else { throw RecordSyncError.missingDependency }
+      try requirePairedSyncDecision(db, pair: value.pairedPlaceId, save: value.saveId, meal: meal)
+      let exists = try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM item_locations WHERE account_id = ? AND item_id = ? AND op = ?)
+          """, arguments: [owner, value.itemId, value.op])
+      if exists == false {
+        try insertLocation(db, recordWireCopy(value.location, as: SaveRecordBodyLocation.self))
+      }
+      try db.execute(
+        sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
+        arguments: [owner, value.itemId])
+    case .roll(let value):
+      try receiveSyncRoll(db, value)
+    case .remove(let value):
+      try receiveSyncRemoval(db, value, removals: &removals)
+    case .voidRemove(let value):
+      try db.execute(
+        sql: "DELETE FROM removed_items WHERE account_id = ? AND item_id = ? AND op = ?",
+        arguments: [owner, value.itemId, value.op])
+      try db.execute(
+        sql: "DELETE FROM outbox WHERE account_id = ? AND kind = 'remove' AND op = ?",
+        arguments: [owner, value.op])
+      // A corrected restore has the save at a lower sequence than the correction.
+      try db.execute(
+        sql: """
+          UPDATE inbox SET applied = 0, reason = 'dependency'
+          WHERE account_id = ? AND kind = 'save' AND raw IS NOT NULL
+          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
+            json_extract(CAST(raw AS TEXT), '$.item.itemId') = ? ELSE 0 END
+          """, arguments: [owner, value.itemId])
+    }
+  }
+
+  /// Defers a primary operation until its paired choice is in the same local transaction.
+  private func requirePairedSyncDecision(
+    _ db: Database, pair: String?, save: String, meal: String
+  ) throws {
+    guard let pair else { return }
+    guard
+      let row = try Row.fetchOne(
+        db, sql: "SELECT kind, raw, digest FROM inbox WHERE account_id = ? AND op = ?",
+        arguments: [owner, pair])
+    else { throw RecordSyncError.missingDependency }
+    if row["kind"] as String == "purged" { return }
+    guard let raw: Data = row["raw"], OriginalPhoto.digest(raw) == row["digest"] as String?,
+      let decoded = try? SyncRecordBody(kind: row["kind"], op: pair, body: raw, owner: owner),
+      case .place(let place) = decoded,
+      place.saveId == save, place.decision.mealId == meal
+    else { throw RecordSyncError.missingDependency }
+    try validateSyncPlace(db, place)
+  }
+
+  /// Installs a first save and reuses the local competing-save transaction when applicable.
+  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody) throws {
+    let item = value.item.itemId
+    let photo = value.photo
+    if let prior = try Row.fetchOne(
+      db, sql: "SELECT * FROM photos WHERE account_id = ? AND photo_id = ?",
+      arguments: [owner, photo.photoId])
+    {
+      guard prior["sha256"] as String == photo.sha256,
+        prior["byte_count"] as Int == photo.byteCount,
+        prior["media_type"] as String == photo.mediaType.rawValue,
+        prior["pixel_w"] as Int == photo.pixelW, prior["pixel_h"] as Int == photo.pixelH,
+        prior["orientation"] as Int == photo.orientation
+      else { throw RecordSyncError.invalidBody }
+    }
+    let priorSave = try String.fetchOne(
+      db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
+      arguments: [owner, item])
+    if let priorSave {
+      if priorSave != value.saveId {
+        try adoptCompetingSave(db, accepted: value, atMs: recordMilliseconds(.now))
+      }
+      let canonical = try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (
+            SELECT 1 FROM items i JOIN item_photos p USING (account_id, item_id)
+            JOIN memberships m USING (account_id, item_id)
+            WHERE i.account_id = ? AND i.item_id = ? AND i.save_id = ?
+              AND p.photo_id = ? AND m.meal_id = ?
+          )
+          """, arguments: [owner, item, value.saveId, photo.photoId, value.membership.mealId])
+      guard canonical == true else { throw RecordSyncError.invalidBody }
+    } else {
+      try db.execute(
+        sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING",
+        arguments: [owner, value.membership.mealId])
+      try preserveShownPlace(db, accepted: value)
+      try insertSave(db, body: value)
+    }
+    try db.execute(
+      sql: """
+        INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
+        VALUES (?, ?, 0, ?, 'awaiting')
+        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0
+        WHERE NOT EXISTS (
+          SELECT 1 FROM transfers t WHERE t.account_id = excluded.account_id
+          AND t.photo_id = excluded.photo_id AND t.direction = 'upload'
+        )
+        """, arguments: [owner, photo.photoId, recordMilliseconds(value.item.at)])
+  }
+
+  /// Checks immutable decision and shop identities before updating a known decision's sequence.
+  private func validateSyncPlace(_ db: Database, _ value: PlaceRecordBody) throws {
+    let meal = value.decision.mealId
+    if let stored = try String.fetchOne(
+      db, sql: "SELECT meal_id FROM place_decisions WHERE account_id = ? AND decision_id = ?",
+      arguments: [owner, value.op])
+    {
+      guard stored == meal,
+        try readDecision(db, id: value.op, meal: meal).decision == value.decision
+      else { throw RecordSyncError.invalidBody }
+    }
+    if let shop = value.shop,
+      try Bool.fetchOne(
+        db, sql: "SELECT EXISTS (SELECT 1 FROM shops WHERE account_id = ? AND shop_id = ?)",
+        arguments: [owner, shop.shopId]) == true
+    {
+      let stored = try readShop(db, id: shop.shopId)
+      guard stored.name == shop.name, stored.createdOp == shop.createdOp,
+        stored.saveId == shop.saveId, stored.createdAt == shop.createdAt
+      else { throw RecordSyncError.invalidBody }
+    }
+  }
+
+  /// Assigns the server order and uses the same column representation as the save's viewed choice.
+  private func receiveSyncPlace(_ db: Database, _ value: PlaceRecordBody, seq: Int) throws {
+    try validateSyncPlace(db, value)
+    let d = value.decision
+    let r = d.region
+    try db.execute(
+      sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, d.mealId])
+    if let shop = value.shop {
+      let p = shop.position
+      try db.execute(
+        sql: """
+          INSERT INTO shops VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (account_id, shop_id) DO UPDATE SET
+            lat = excluded.lat, lon = excluded.lon, accuracy_m = excluded.accuracy_m,
+            measured_at = excluded.measured_at, source = excluded.source, reduced = excluded.reduced
+          WHERE shops.lat IS NULL AND excluded.lat IS NOT NULL
+          """,
+        arguments: [
+          owner, shop.shopId, shop.name, recordMilliseconds(shop.createdAt), shop.createdOp,
+          shop.saveId, p?.lat, p?.lon, p?.accuracyM, p?.measuredAt.map(recordMilliseconds),
+          p?.source.rawValue, p?.reduced,
+        ])
+    }
+    try db.execute(
+      sql: """
+        INSERT INTO place_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (account_id, decision_id) DO UPDATE SET seq = excluded.seq
+        """,
+      arguments: [
+        owner, d.decisionId, d.mealId, d.saveId, d.kind.rawValue, d.shopId,
+        r?.datasetYear, r?.areaCode, r?.level.rawValue, r?.originalName, r?.label,
+        r?.dictionaryVersion, d.origin.rawValue, d.surface.rawValue,
+        recordMilliseconds(d.selectedAt),
+        d.previousId, d.depth, seq,
+      ])
+  }
+
+  /// Applies a camera-roll receipt without modifying this installation's write job.
+  private func receiveSyncRoll(_ db: Database, _ value: RollRecordBody) throws {
+    let link = try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ? AND save_id = ?)
+        """, arguments: [owner, value.photoId, value.saveId])
+    if link == false {
+      let removed = try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND photo_id = ?)
+          OR EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'purged')
+          """, arguments: [owner, value.photoId, owner, value.saveId])
+      guard removed == true else { throw RecordSyncError.missingDependency }
+      try db.execute(
+        sql: "UPDATE inbox SET raw = NULL, digest = NULL WHERE account_id = ? AND op = ?",
+        arguments: [owner, value.op])
+      return
+    }
+    try db.execute(
+      sql: "INSERT INTO roll_results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+      arguments: [
+        owner, value.photoId, value.installId, value.op, value.saveId, value.state.rawValue,
+        value.localId, value.cloudId, recordMilliseconds(value.finishedAt),
+      ])
+  }
+
+  /// Checks the local deletion record before any projection can reopen a deleted item.
+  func isSyncRemoved(_ db: Database, item: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
+        """, arguments: [owner, item]) == true
+  }
+
+  /// Commits the authoritative deletion, then lets the caller clean up unlinked files.
+  func receiveSyncRemoval(
+    _ db: Database, _ value: RemoveRecordBody, removals: inout SyncRemovals
+  ) throws {
+    let item = value.itemId
+    guard let itemID = UUID(uuidString: item) else { throw RecordSyncError.invalidBody }
+    let visible =
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ? AND item_id = ?)
+            OR EXISTS (SELECT 1 FROM drafts WHERE account_id = ? AND item_id = ?)
+          """, arguments: [owner, item, owner, item]) == true
+    let saved = try String.fetchOne(
+      db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
+      arguments: [owner, item])
+    let keys = try String.fetchAll(
+      db,
+      sql: """
+        SELECT photo_id FROM item_photos WHERE account_id = ? AND item_id = ?
+        UNION SELECT photo_id FROM drafts WHERE account_id = ? AND item_id = ?
+        """, arguments: [owner, item, owner, item])
+    try db.execute(
+      sql: "DELETE FROM item_photos WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
+    var retired: [UUID] = []
+    for key in keys {
+      let shared = try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ?)
+            OR EXISTS (SELECT 1 FROM drafts WHERE account_id = ? AND photo_id = ? AND item_id <> ?)
+          """, arguments: [owner, key, owner, key, item])
+      if shared == false, let photo = UUID(uuidString: key) {
+        _ = try retireLocalPhoto(db, key: key)
+        retired.append(photo)
+        removals.files.append(.init(itemID: itemID, photoID: photo))
+      }
+    }
+    let now = recordMilliseconds(.now)
+    try db.execute(
+      sql: """
+        INSERT INTO removed_items VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, item_id) DO UPDATE SET
+          op = excluded.op, removed_at = excluded.removed_at,
+          accepted_at = coalesce(removed_items.accepted_at, excluded.accepted_at),
+          photo_id = coalesce(excluded.photo_id, removed_items.photo_id)
+        """,
+      arguments: [
+        owner, item, value.op, recordMilliseconds(value.removedAt), now,
+        retired.first?.recordKey ?? value.photoId,
+      ])
+    try dropItemWork(db, item: item, inFlight: true, atMs: now)
+    try db.execute(
+      sql: """
+        DELETE FROM outbox WHERE account_id = ? AND kind = 'remove'
+        AND CASE WHEN json_valid(CAST(body AS TEXT)) THEN
+          json_extract(CAST(body AS TEXT), '$.itemId') = ? ELSE 0 END
+        """, arguments: [owner, item])
+    try purgeRemovedInbox(db, item: item, photos: retired)
+    for table in [
+      "pending_fixes", "drafts", "memberships", "item_locations", "superseded", "items",
+    ] {
+      try db.execute(
+        sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?",
+        arguments: [owner, item])
+    }
+    if let saved {
+      try db.execute(
+        sql: "DELETE FROM roll_results WHERE account_id = ? AND save_id = ?",
+        arguments: [owner, saved])
+    }
+    if visible { removals.items.append(itemID) }
+  }
+}

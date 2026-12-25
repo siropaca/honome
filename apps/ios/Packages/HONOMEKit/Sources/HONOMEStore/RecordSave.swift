@@ -275,7 +275,7 @@ extension RecordStore {
         location: location, pairedPlaceId: place?.op,
         shownDecision: try kept.map { try recordWireCopy($0.decision) },
         shownShop: try kept?.shop.map { try recordWireCopy($0) })
-      try insertSave(db, body: body, capture: context)
+      try insertSave(db, body: body)
       try enqueue(
         db, body: body, op: save, kind: body.kind, save: save, meal: meal, atMs: atMs,
         items: [name.item])
@@ -303,7 +303,7 @@ extension RecordStore {
   }
 
   /// Writes the normalized rows represented by a save body.
-  private func insertSave(_ db: Database, body: SaveRecordBody, capture: CaptureContext) throws {
+  func insertSave(_ db: Database, body: SaveRecordBody) throws {
     let item = body.item
     let photo = body.photo
     let membership = body.membership
@@ -314,7 +314,7 @@ extension RecordStore {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
-        owner, item.itemId, item.saveId, capture.atMs, item.offsetMin, item.zone,
+        owner, item.itemId, item.saveId, recordMilliseconds(item.at), item.offsetMin, item.zone,
         item.clockSource.rawValue, item.wallTime, recordMilliseconds(item.savedAt),
         item.method, item.platform, item.appVersion, item.build, item.installId,
       ])
@@ -323,9 +323,10 @@ extension RecordStore {
         INSERT INTO photos (account_id, photo_id, at, offset_min, zone, clock_source,
           wall_time, sha256, byte_count, media_type, pixel_w, pixel_h, orientation)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, photo_id) DO NOTHING
         """,
       arguments: [
-        owner, photo.photoId, capture.atMs, photo.offsetMin, photo.zone,
+        owner, photo.photoId, recordMilliseconds(photo.at), photo.offsetMin, photo.zone,
         photo.clockSource.rawValue, photo.wallTime, photo.sha256, photo.byteCount,
         photo.mediaType.rawValue, photo.pixelW, photo.pixelH, photo.orientation,
       ])
@@ -341,7 +342,8 @@ extension RecordStore {
       arguments: [
         owner, item.itemId, body.op, membership.mealId, body.saveId,
         membership.action.rawValue, membership.basis.rawValue, membership.rule, membership.dayKey,
-        membership.shownDecisionId, membership.choice.rawValue, recordMilliseconds(body.changedAt),
+        membership.shownDecisionId, membership.choice.rawValue,
+        recordMilliseconds(membership.decidedAt),
       ])
     try insertLocation(db, body.location)
   }

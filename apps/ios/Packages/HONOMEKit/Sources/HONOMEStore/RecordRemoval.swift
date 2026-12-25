@@ -132,7 +132,7 @@ extension RecordStore {
   }
 
   /// Marks file cleanup and removes all work that can restore a now-unshared photo.
-  private func retireLocalPhoto(_ db: Database, key: String) throws -> UUID? {
+  func retireLocalPhoto(_ db: Database, key: String) throws -> UUID? {
     let work = try String.fetchOne(
       db,
       sql: """
@@ -154,7 +154,7 @@ extension RecordStore {
   }
 
   /// Leaves the meal's decisions intact and separates their pending work from the removed item.
-  private func dropItemWork(_ db: Database, item: String, inFlight: Bool, atMs: Int64) throws {
+  func dropItemWork(_ db: Database, item: String, inFlight: Bool, atMs: Int64) throws {
     let pending = try Row.fetchAll(
       db,
       sql: """
@@ -269,7 +269,7 @@ extension RecordStore {
   }
 
   /// Drops received record bytes without removing their cursor position or unrelated place history.
-  private func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
+  func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
     try db.execute(
       sql: """
         UPDATE inbox SET raw = NULL, reason = NULL WHERE account_id = ?
@@ -288,7 +288,7 @@ extension RecordStore {
   }
 
   /// Deletes file copies only after the database released its final reference.
-  private func finishRemovedPhoto(item: UUID, photo: UUID) throws {
+  func finishRemovedPhoto(item: UUID, photo: UUID) throws {
     try removeReceivedPhoto(photo)
     try finishDiscard(.init(itemID: item, photoID: photo), in: captures)
   }

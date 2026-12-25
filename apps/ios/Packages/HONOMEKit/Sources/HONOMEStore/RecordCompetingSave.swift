@@ -134,7 +134,7 @@ extension RecordStore {
   }
 
   /// Preserves the viewed decision without claiming that this arrival selected it again.
-  private func preserveShownPlace(_ db: Database, accepted: SaveRecordBody) throws {
+  func preserveShownPlace(_ db: Database, accepted: SaveRecordBody) throws {
     if let value = accepted.shownShop {
       let p = value.position
       try db.execute(

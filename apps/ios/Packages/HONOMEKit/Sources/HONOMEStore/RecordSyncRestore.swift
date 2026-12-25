@@ -1,0 +1,186 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+
+extension RecordStorage {
+  /// Marks a fully read head and exposes only the missing operations when comparison ends.
+  public func finishSyncRead(through: Int, atMs: Int64) throws {
+    try access { store in
+      try store.write { db, _ in
+        let position = try store.syncPosition(db)
+        guard position.cursor == through else { throw RecordSyncError.invalidPage }
+        if position.mode == .compare {
+          try store.activateSyncReplay(db, atMs: atMs)
+        } else if position.mode == .replay {
+          try db.execute(
+            sql: """
+              UPDATE sync_state SET mode = 'normal' WHERE account_id = ?
+              AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND replay_order IS NOT NULL)
+              """, arguments: [store.owner, store.owner])
+        }
+        try db.execute(
+          sql: "UPDATE sync_state SET initial_done = 1 WHERE account_id = ?",
+          arguments: [store.owner])
+      }
+    }
+  }
+}
+
+extension RecordStore {
+  /// Freezes former confirmations ahead of older replay work and leaves unsent operations intact.
+  func resetSync(_ db: Database, epoch: String) throws {
+    guard syncID(epoch, version: 4) else { throw RecordSyncError.invalidReply }
+    let previous = try syncPosition(db)
+    try ensureSyncState(db, epoch: epoch)
+    // Confirmations from the current server rank before any remaining previous-generation work.
+    let ranked = try String.fetchAll(
+      db,
+      sql: """
+        SELECT op FROM outbox WHERE account_id = ? AND replay_order IS NOT NULL
+        AND (receipt_epoch IS NULL OR receipt_epoch <> ?) ORDER BY replay_order
+        """, arguments: [owner, previous.epoch])
+    let receipts = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, kind, raw, digest, reason, applied, seq FROM inbox WHERE account_id = ?
+        UNION ALL
+        SELECT o.op, o.kind, o.body, NULL, NULL, 1, o.accepted_seq FROM outbox o
+        WHERE o.account_id = ? AND o.receipt_epoch = ? AND o.accepted_seq IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op)
+        ORDER BY seq
+        """, arguments: [owner, owner, previous.epoch])
+    var order = 0
+    var confirmed: Set<String> = []
+    for row in receipts {
+      let op: String = row["op"]
+      let kind: String = row["kind"]
+      if kind == "purged" || kind == "voidRemove" {
+        try db.execute(
+          sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, op])
+        continue
+      }
+      guard let raw: Data = row["raw"] else { continue }
+      let seq: Int = row["seq"]
+      let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner)
+      let applied: Bool = row["applied"]
+      guard applied, let body else {
+        try db.execute(
+          sql: """
+            INSERT INTO retained_changes VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (account_id, op) DO NOTHING
+            """,
+          arguments: [
+            owner, op, kind, raw, row["digest"], (row["reason"] as String?) ?? "dependency",
+          ])
+        continue
+      }
+      if case .remove(let removal) = body {
+        let active = try String.fetchOne(
+          db, sql: "SELECT op FROM removed_items WHERE account_id = ? AND item_id = ?",
+          arguments: [owner, removal.itemId])
+        guard active == op else { continue }
+      } else if let item = body.directItem, try isSyncRemoved(db, item: item) {
+        continue
+      }
+      let meal = try syncReplayMeal(db, body: body)
+      let time = recordMilliseconds(.now)
+      order += 1
+      confirmed.insert(op)
+      try db.execute(
+        sql: """
+          INSERT INTO outbox (account_id, op, kind, save_id, meal_id, body, enqueued_at,
+            attempts, next_at, build, accepted_seq, replay_order)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+          ON CONFLICT (account_id, op) DO UPDATE SET
+            accepted_seq = excluded.accepted_seq, replay_order = excluded.replay_order
+          WHERE outbox.body = excluded.body
+          """,
+        arguments: [
+          owner, op, kind, body.saveID, meal, raw, time, time,
+          build?.number ?? 1, seq, order,
+        ])
+      if let item = body.directItem {
+        try db.execute(
+          sql: "INSERT INTO outbox_items VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+          arguments: [owner, op, item])
+      }
+    }
+    for op in ranked where !confirmed.contains(op) {
+      order += 1
+      try db.execute(
+        sql: "UPDATE outbox SET replay_order = ? WHERE account_id = ? AND op = ?",
+        arguments: [order, owner, op])
+    }
+    for table in ["inbox", "transfers"] {
+      try db.execute(sql: "DELETE FROM \(table) WHERE account_id = ?", arguments: [owner])
+    }
+    try db.execute(
+      sql: "UPDATE place_decisions SET seq = NULL WHERE account_id = ?", arguments: [owner])
+    try db.execute(
+      sql: """
+        UPDATE outbox SET receipt_epoch = NULL,
+          next_at = CASE WHEN replay_order IS NOT NULL THEN 0 ELSE next_at END
+        WHERE account_id = ?
+        """, arguments: [owner])
+    try db.execute(
+      sql: """
+        UPDATE sync_state SET epoch = ?, cursor = 0, anchor = NULL, mode = 'compare'
+        WHERE account_id = ?
+        """, arguments: [epoch, owner])
+  }
+
+  /// Gets the stable meal identity from the original body or the live record it names.
+  private func syncReplayMeal(_ db: Database, body: SyncRecordBody) throws -> String? {
+    switch body {
+    case .save(let save): return save.membership.mealId
+    case .place(let place): return place.decision.mealId
+    case .locate(let locate):
+      return try String.fetchOne(
+        db,
+        sql: "SELECT meal_id FROM memberships WHERE account_id = ? AND item_id = ? AND save_id = ?",
+        arguments: [owner, locate.itemId, locate.saveId])
+    default: return nil
+    }
+  }
+
+  /// Restores affected item sets and restarts their visible pending time at comparison completion.
+  func activateSyncReplay(_ db: Database, atMs: Int64) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, kind, meal_id, save_id FROM outbox
+        WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
+        """, arguments: [owner])
+    for row in rows {
+      let op: String = row["op"]
+      switch row["kind"] as String {
+      case "place":
+        if let meal: String = row["meal_id"] {
+          for item in try liveItemKeys(db, meal: meal) {
+            try db.execute(
+              sql: "INSERT INTO outbox_items VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+              arguments: [owner, op, item])
+          }
+        }
+      case "roll":
+        if let save: String = row["save_id"] {
+          try db.execute(
+            sql: """
+              INSERT INTO outbox_items SELECT account_id, ?, item_id FROM items
+              WHERE account_id = ? AND save_id = ? ON CONFLICT DO NOTHING
+              """, arguments: [op, owner, save])
+        }
+      default: break
+      }
+    }
+    try db.execute(
+      sql: """
+        UPDATE outbox SET accepted_seq = NULL,
+          enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
+          next_at = ?, last_code = NULL
+        WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
+        """, arguments: [atMs, atMs, owner])
+    try db.execute(
+      sql: "UPDATE sync_state SET mode = 'replay' WHERE account_id = ?", arguments: [owner])
+  }
+}

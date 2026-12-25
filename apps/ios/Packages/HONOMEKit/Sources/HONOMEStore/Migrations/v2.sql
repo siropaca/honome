@@ -226,6 +226,7 @@ CREATE TABLE outbox (
   last_code TEXT,
   accepted_seq INTEGER CHECK (accepted_seq > 0),
   replay_order INTEGER,
+  receipt_epoch TEXT,
   PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE TABLE outbox_items (
@@ -251,10 +252,20 @@ CREATE TABLE inbox (
   op TEXT NOT NULL,
   kind TEXT NOT NULL,
   raw BLOB,
+  digest TEXT,
   reason TEXT,
   applied INTEGER NOT NULL CHECK (applied IN (0, 1)),
   PRIMARY KEY (account_id, seq),
   UNIQUE (account_id, op)
+) STRICT;
+CREATE TABLE retained_changes (
+  account_id TEXT NOT NULL,
+  op TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  raw BLOB NOT NULL,
+  digest TEXT,
+  reason TEXT NOT NULL,
+  PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE TABLE transfers (
   account_id TEXT NOT NULL,
