@@ -39,16 +39,18 @@ public struct RecordDraft: Codable, Equatable, Sendable {
   public let preview: Data?
   /// A salvaged original may already have been added on its old installation.
   public let suppressAutomaticRoll: Bool
+  let fix: RecordDraftFix?
 
   /// Creates a protected draft with optional caller-owned preview choices.
   init(
     capture: ProtectedCapture, revision: Int = 0, preview: Data? = nil,
-    suppressAutomaticRoll: Bool = false
+    suppressAutomaticRoll: Bool = false, fix: RecordDraftFix? = nil
   ) {
     self.capture = capture
     self.revision = revision
     self.preview = preview
     self.suppressAutomaticRoll = suppressAutomaticRoll
+    self.fix = fix
   }
 }
 
@@ -266,7 +268,7 @@ struct RecordStore: Sendable {
       }
       let next = RecordDraft(
         capture: current.capture, revision: expectedRevision + 1, preview: preview,
-        suppressAutomaticRoll: current.suppressAutomaticRoll)
+        suppressAutomaticRoll: current.suppressAutomaticRoll, fix: current.fix)
       try db.execute(
         sql: """
           UPDATE drafts SET revision = ?, metadata = ? WHERE account_id = ? AND item_id = ?
@@ -292,6 +294,7 @@ struct RecordStore: Sendable {
         sql: """
           UPDATE drafts SET status = 'editing' WHERE account_id = ? AND item_id = ?
           """, arguments: [owner, item])
+      if try fixWindow(db, item: item) == nil { try seedLocation(db, draft: draft) }
       return draft
     }
   }
@@ -472,6 +475,7 @@ struct RecordStore: Sendable {
       if try draftRow(db, name: name) != nil { return }
       try insertDraft(draft, status: status, in: db)
       try trackOriginal(name, atMs: draft.capture.context.atMs, in: db)
+      try seedLocation(db, draft: draft)
       try probe(.beforeDraftCommit)
     }
     try probe(.afterDraftCommit)

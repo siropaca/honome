@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import HONOMEAPI
 import HONOMEDomain
+import HONOMELocation
 import ImageIO
 import Testing
 
@@ -158,6 +159,135 @@ struct RecordStorageTests {
   private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
     let time = start.duration(to: .now).components
     return Double(time.seconds) * 1000 + Double(time.attoseconds) / 1e15
+  }
+
+  /// Finishes a saved pending fix, applies a region only once, and preserves the meal membership.
+  @Test func lateFixPairsAnAutomaticPlaceWithoutMovingTheItem() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    let meal = try Self.recordID()
+    let shown = RecordSaveView(
+      itemID: capture.itemID, revision: 0, mealID: meal, action: .new,
+      basis: .automatic, count: 1, place: nil, shownDecisionID: nil, choice: .automatic)
+    _ = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs)
+    let measured = try #require(
+      CaptureLocation(
+        latitude: 1, longitude: 2, accuracy: 5, measuredAt: recordDate(capture.atMs + 1000)))
+    var window = FixWindow(capturedAt: recordDate(capture.atMs), recent: [])
+    window.resume(at: recordDate(capture.atMs))
+    window.offer(measured, receivedAt: measured.measuredAt)
+    window.beginResolving(at: measured.measuredAt)
+    try await storage.checkpointLocation(itemID: capture.itemID, window: window)
+    let fixtureName = "Fixture"
+    let region = Region(
+      datasetYear: 2025, areaCode: "0001", level: .groupedTown,
+      originalName: fixtureName, label: fixtureName, dictionaryVersion: "1")
+    try await storage.finishLocation(
+      itemID: capture.itemID, status: .located(measured, region),
+      atMs: capture.atMs + 121_000)
+    try await storage.finishLocation(
+      itemID: capture.itemID, status: .located(measured, region),
+      atMs: capture.atMs + 122_000)
+    let snapshot = try await storage.recordSnapshot(
+      .init(nowMs: capture.atMs + 121_000, offsetMinutes: 540, online: true))
+    #expect(snapshot.meal?.id == meal)
+    #expect(snapshot.meal?.items.first?.position?.point.lat == 1)
+    guard case .decided(let decision, _) = snapshot.meal?.place else {
+      Issue.record("Expected the automatic region")
+      return
+    }
+    #expect(decision.origin == .auto)
+    #expect(decision.region?.level == .group)
+    let kinds = try await storage.read { db, owner in
+      try String.fetchAll(
+        db, sql: "SELECT kind FROM outbox WHERE account_id = ? ORDER BY kind", arguments: [owner])
+    }
+    #expect(kinds == ["locate", "place", "save"])
+  }
+
+  /// Keeps an earlier meal's place when the same draft's competing save chose another shop.
+  @Test func competingSaveInAnotherMealOnlyKeepsTheLaterShopAsAnArchivedOperation() async throws {
+    let firstFolder = try Self.folder()
+    let secondFolder = try Self.folder()
+    defer {
+      try? FileManager.default.removeItem(at: firstFolder)
+      try? FileManager.default.removeItem(at: secondFolder)
+    }
+    let (_, firstDB) = try Self.create(firstFolder)
+    let (_, secondDB) = try Self.create(secondFolder)
+    let build = RecordBuild(version: "1", number: 478)
+    let first = firstDB.recordStorage(ticket: Self.ticket, build: build)
+    let second = secondDB.recordStorage(ticket: Self.ticket, build: build)
+    let capture = try Self.capture()
+    let firstMeal = try Self.recordID()
+    let secondMeal = try Self.recordID()
+    let bytes = try Self.jpeg()
+    _ = try await first.protect(bytes, capture: capture)
+    _ = try await second.protect(bytes, capture: capture)
+    _ = try await first.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID,
+        revision: 0, mealID: firstMeal, action: .new, basis: .automatic, count: 1,
+        place: .home, shownDecisionID: nil, choice: .selected), atMs: capture.atMs)
+    _ = try await second.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID,
+        revision: 0, mealID: secondMeal, action: .new, basis: .switchNew, count: 1,
+        place: .newShop(id: Self.recordID(), name: "Fixture Shop"), shownDecisionID: nil,
+        choice: .selected), atMs: capture.atMs + 1)
+    let acceptedBytes = try await first.read { db, owner in
+      try Data.fetchOne(
+        db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'save'",
+        arguments: [owner])
+    }
+    let accepted = try APICodec.decoder().decode(SaveRecordBody.self, from: #require(acceptedBytes))
+    try await second.adoptCompetingSave(accepted, atMs: capture.atMs + 2)
+    let latest = try await second.recordSnapshot(
+      .init(nowMs: capture.atMs + 2, offsetMinutes: 540, online: false))
+    #expect(latest.meal?.id == firstMeal)
+    #expect(
+      try await second.read { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM superseded WHERE account_id = ?", arguments: [owner])
+      } == 2)
+    let offers = try await second.previousShops(search: .sheet(firstMeal), query: "Fixture")
+    #expect(offers.shops.isEmpty)
+  }
+
+  /// Charges only active time before restart and rejects a position acquired outside the shutter deadline.
+  @Test func locationRestartKeepsRemainingTimeAndRejectsExpiredMeasurement() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Self.create(folder)
+    let storage = database.recordStorage(
+      ticket: Self.ticket, build: .init(version: "1", number: 478))
+    let capture = try Self.capture()
+    _ = try await storage.protect(Self.jpeg(), capture: capture)
+    let start = recordDate(capture.atMs)
+    var window = FixWindow(capturedAt: start, recent: [])
+    window.resume(at: start)
+    try await storage.checkpointLocation(itemID: capture.itemID, window: window)
+    let resumed = try #require(try await storage.locationJobs(atMs: capture.atMs + 7000).first)
+    #expect(resumed.window.remaining(at: start.addingTimeInterval(7)) == 8)
+    let late = try #require(
+      CaptureLocation(
+        latitude: 1, longitude: 2, accuracy: 5,
+        measuredAt: start.addingTimeInterval(121)))
+    try await storage.finishLocation(
+      itemID: capture.itemID, status: .located(late, nil),
+      atMs: capture.atMs + 121_000)
+    #expect(try await storage.locationJobs(atMs: capture.atMs + 121_000).count == 1)
+    try await storage.finishLocation(
+      itemID: capture.itemID, status: .unavailable,
+      atMs: capture.atMs + 121_000)
+    #expect(try await storage.locationJobs(atMs: capture.atMs + 121_000).isEmpty)
   }
 
   /// Verifies per-connection durability, foreign keys, and the released schema.
@@ -541,8 +671,11 @@ struct RecordStorageTests {
       itemID: capture.itemID, expectedRevision: 0, preview: Data([7, 8]))
     try store.write { db, owner in
       try db.execute(
-        sql: "INSERT INTO pending_fixes VALUES (?, ?, ?, 8000, ?, NULL)",
-        arguments: [owner, capture.name.item, capture.atMs + 120000, capture.atMs + 2000])
+        sql: """
+          UPDATE pending_fixes SET deadline_at = ?, remaining_ms = 8000, started_at = ?, candidate = NULL
+          WHERE account_id = ? AND item_id = ?
+          """,
+        arguments: [capture.atMs + 120000, capture.atMs + 2000, owner, capture.name.item])
       try db.execute(
         sql: "INSERT INTO roll_jobs VALUES (?, ?, ?, 'download', 'pending', 1, 0, NULL, NULL)",
         arguments: [owner, capture.name.photo, capture.installID?.uuidString.lowercased()])

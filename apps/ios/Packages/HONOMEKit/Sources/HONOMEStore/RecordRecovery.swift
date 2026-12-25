@@ -143,7 +143,8 @@ extension RecordStore {
                 let draft = RecordDraft(
                   capture: manifest, revision: sameBytes ? preserved?.revision ?? 0 : 0,
                   preview: sameBytes ? preserved?.preview : nil,
-                  suppressAutomaticRoll: !sameBytes || (preserved?.suppressAutomaticRoll ?? false))
+                  suppressAutomaticRoll: !sameBytes || (preserved?.suppressAutomaticRoll ?? false),
+                  fix: sameBytes ? preserved?.fix : nil)
                 try insertDraft(draft, status: "recovered", in: db)
                 for (table, rows) in auxiliary {
                   for row in rows { try importRow(row, table: table, in: db) }

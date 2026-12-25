@@ -85,6 +85,7 @@ public struct RecordSnapshot: Equatable, Sendable {
   public let today: DayKey?
   public let preview: RecordSaveView?
   public let previewUsesEarlierMeal: Bool
+  public let previewLocating: Bool
   public let accountUnsentCount: Int
   public let refreshAtMs: Int64?
 }
@@ -218,27 +219,34 @@ extension RecordStore {
   }
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.
-  private func previewView(_ db: Database, request: RecordPreviewRequest) throws -> RecordSaveView?
+  private func previewView(_ db: Database, request: RecordPreviewRequest) throws
+    -> (view: RecordSaveView, locating: Bool)?
   {
     let context: CaptureContext
     let intent: RecordPreviewIntent
     let revision: Int
+    let position: CapturePosition?
+    let fix: RecordDraftFix?
     if let cameraIntent = request.cameraIntent {
       intent = cameraIntent
       context = request.capture
       revision = 0
+      position = context.position
+      fix = nil
     } else {
       guard let entry = try draftRow(db, name: request.capture.name), entry.status == "editing"
       else { return nil }
       context = entry.draft.capture.context
       intent = try entry.draft.previewIntent()
       revision = entry.draft.revision
+      position = try draftPosition(db, draft: entry.draft)
+      fix = entry.draft.fix
     }
     let candidateKey = try latestMealKey(db, through: context.atMs)
     let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
     let captured = RecordCapture(
       atMs: context.atMs, offsetMinutes: context.offsetMinutes,
-      position: context.position?.point)
+      position: position?.point)
     let selection = mealCandidate(capture: captured, items: domainItems(items, meal: candidateKey))
     let previous = try selection.flatMap { try decisionWinner(db, meal: $0) }
     let previousPlace =
@@ -250,9 +258,10 @@ extension RecordStore {
       choice.action == .add && intent.mode == .join
       && isLockedPlace(previousPlace) && intent.selectedPlace != previousPlace
     let explicit = restoringLockedPlace ? nil : intent.selectedPlace
-    let place = explicit ?? inherited
+    let automatic: RecordPlace? = try fix?.region.map { .region(try recordWireCopy($0)) }
+    let place = explicit ?? inherited ?? automatic
     let origin: SaveRecordBodyMembershipChoice
-    if explicit != nil || (choice.action == .new && place != nil) {
+    if explicit != nil || (choice.action == .new && inherited != nil) {
       origin = .selected
     } else if choice.action == .add && previous != nil {
       origin = .kept
@@ -260,12 +269,13 @@ extension RecordStore {
       origin = .automatic
     }
     let existing = choice.action == .add ? selection.flatMap(UUID.init(uuidString:)) : nil
-    return .init(
+    let view = RecordSaveView(
       itemID: context.itemID, revision: revision, mealID: existing ?? request.newMealID,
       action: choice.action, basis: choice.basis, count: existing == nil ? 1 : items.count + 1,
       place: place,
       shownDecisionID: existing == nil ? nil : previous.flatMap { UUID(uuidString: $0.op) },
       choice: origin, surface: intent.surface)
+    return (view, place == nil && fix == nil)
   }
 
   /// Supplies the domain meal rule with the bounded local query's candidates.
@@ -323,7 +333,8 @@ extension RecordStore {
         db, key: id.recordKey, items: recordItems(db, meal: id.recordKey),
         pending: pending, request: request)
     }
-    let preview = try request.preview.flatMap { try previewView(db, request: $0) }
+    let projected = try request.preview.flatMap { try previewView(db, request: $0) }
+    let preview = projected?.view
     let visibleIDs = (meal?.items ?? []) + (sheet?.items ?? [])
     let firstPending = visibleIDs.compactMap { pending[$0.id.recordKey] }.min()
     return .init(
@@ -331,6 +342,7 @@ extension RecordStore {
       today: dayOf(atMs: request.nowMs, offsetMinutes: request.offsetMinutes), preview: preview,
       previewUsesEarlierMeal: preview?.action == .add
         && (band != .current || preview?.mealID != meal?.id),
+      previewLocating: projected?.locating ?? false,
       accountUnsentCount: pending.count,
       refreshAtMs: refreshBoundary(request, latest: items.first, firstPending: firstPending))
   }

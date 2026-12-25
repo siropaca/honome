@@ -168,3 +168,127 @@ private func nextRecordOrder<T: FixedWidthInteger>(_ value: T) throws -> T {
   guard !result.overflow else { throw RecordStoreError.invalidSave }
   return result.partialValue
 }
+
+/// The search location belongs to the record being edited or the camera at its current position.
+public enum RecordShopSearch: Sendable {
+  case preview(UUID)
+  case sheet(UUID)
+  case camera(CapturePosition?)
+}
+
+/// A list projected through the same matching rule used for completion.
+public struct RecordShopOffers: Sendable {
+  public let shops: [PlaceRecordBodyShop]
+  public let exactMatch: UUID?
+  public let newName: String?
+
+  /// Resolves completion or the add row to a stable existing or caller-allocated shop ID.
+  public func complete(newID: UUID) -> RecordPlace? {
+    if let exactMatch { return .shop(exactMatch) }
+    return newName.map { .newShop(id: newID, name: $0) }
+  }
+}
+
+extension RecordStorage {
+  /// Queries live shops and applies the domain's distance, recency, and exact-match rules.
+  public func previousShops(search: RecordShopSearch, query: String) throws -> RecordShopOffers {
+    try access { store in
+      try store.read { db, _ in try store.shopOffers(db, search: search, query: query) }
+    }
+  }
+
+  /// Changes a shown meal immediately while keeping its memberships intact.
+  public func changeMealPlace(
+    mealID: UUID, shownDecisionID: UUID?, place: RecordPlace, atMs: Int64
+  ) throws -> UUID {
+    try access { store in
+      try store.write { db, _ in
+        let meal = mealID.recordKey
+        let items = try store.recordItems(db, meal: meal)
+        guard !items.isEmpty else { throw RecordStoreError.notFound }
+        let parent = try shownDecisionID.map {
+          try store.readDecision(db, id: $0.recordKey, meal: meal)
+        }
+        let body = try store.writePlace(
+          db, place: place, meal: meal, save: nil,
+          parent: parent?.decision, automatic: false, surface: .sheet,
+          position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
+        try store.enqueue(
+          db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
+          atMs: atMs, items: items.map { $0.id.recordKey })
+        guard let id = UUID(uuidString: body.op) else { throw RecordStoreError.invalidSave }
+        return id
+      }
+    }
+  }
+}
+
+extension RecordStore {
+  /// Offers only shops currently selected by a meal with at least one live item.
+  func shopOffers(_ db: Database, search: RecordShopSearch, query: String) throws
+    -> RecordShopOffers
+  {
+    let searchPosition = try shopSearchPosition(db, search: search)
+    let mealKeys = try String.fetchAll(
+      db,
+      sql: """
+        SELECT DISTINCT d.meal_id FROM place_decisions d
+        WHERE d.account_id = ? AND d.shop_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+          WHERE m.account_id = d.account_id AND m.meal_id = d.meal_id AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
+          )
+        )
+        """, arguments: [owner])
+    var visits: [String: (shop: PlaceRecordBodyShop, recent: Int64, known: RecordItemView?)] = [:]
+    for meal in mealKeys {
+      guard let shop = try decisionWinner(db, meal: meal)?.shop else { continue }
+      let items = try recordItems(db, meal: meal)
+      guard let latest = items.first else { continue }
+      let older = visits[shop.shopId]
+      let known = items.first { $0.position != nil }
+      let lastKnown: RecordItemView?
+      if let known, let old = older?.known {
+        lastKnown = (known.atMs, known.id.recordKey) > (old.atMs, old.id.recordKey) ? known : old
+      } else {
+        lastKnown = known ?? older?.known
+      }
+      visits[shop.shopId] = (shop, max(latest.atMs, older?.recent ?? .min), lastKnown)
+    }
+    let projections = visits.values.map { visit in
+      let registered = visit.shop.position.map {
+        RecordPosition(lat: $0.lat, lon: $0.lon, accuracyM: $0.accuracyM)
+      }
+      return RecordShop(
+        id: visit.shop.shopId, name: visit.shop.name, lastAtMs: visit.recent,
+        registered: registered, lastPosition: visit.known?.position?.point)
+    }
+    let result = offeredShops(shops: projections, position: searchPosition, query: query)
+    return .init(
+      shops: result.ids.compactMap { visits[$0]?.shop },
+      exactMatch: result.exactId.flatMap(UUID.init(uuidString:)),
+      newName: result.exactId == nil ? shopName(query) : nil)
+  }
+
+  /// Uses known precise location, with no distance filtering during a pending measurement.
+  private func shopSearchPosition(_ db: Database, search: RecordShopSearch) throws
+    -> RecordPosition?
+  {
+    let point: CapturePosition?
+    switch search {
+    case .camera(let position): point = position
+    case .sheet(let id):
+      point = try recordItems(db, meal: id.recordKey).compactMap(\.position).first
+    case .preview(let id):
+      guard
+        let row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT metadata, revision FROM drafts WHERE account_id = ? AND item_id = ? AND status = 'editing'
+            """, arguments: [owner, id.recordKey])
+      else { return nil }
+      point = try decodeDraft(row).fix?.position
+    }
+    return point?.reduced == false ? point?.point : nil
+  }
+}

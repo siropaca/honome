@@ -168,7 +168,7 @@ extension RecordStore {
       let save = saveID.recordKey
       let now = recordDate(atMs)
       let name = context.name
-      let location = try initialLocation(db, context: context, save: save)
+      let location = try initialLocation(db, draft: draft, save: save)
       let place = try pairedSavePlace(
         db, shown: shown, viewed: viewed, position: location.position,
         meal: meal, save: save, atMs: atMs)
@@ -220,17 +220,6 @@ extension RecordStore {
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY m.item_id
         """, arguments: [owner, meal])
-  }
-
-  /// Converts the protected shooting observation into the initial location row.
-  func initialLocation(_ db: Database, context: CaptureContext, save: String) throws
-    -> SaveRecordBodyLocation
-  {
-    .init(
-      itemId: context.name.item, op: save, saveId: save,
-      state: context.position == nil ? .pending : .fixed,
-      position: context.position?.wirePosition, region: nil,
-      resolvedAt: context.position.map { recordDate($0.measuredAtMs ?? context.atMs) })
   }
 
   /// Writes the normalized rows represented by a save body.
