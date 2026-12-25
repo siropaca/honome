@@ -10,9 +10,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { effectiveConsent } from './consent.ts'
-import { minuteOfDay } from './dates.ts'
+import { dayOf, minuteOfDay } from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { launchDecision } from './launchDecision.ts'
+import {
+  mealCandidate,
+  offeredShops,
+  shopName,
+  unsentItems,
+  winningPlace,
+} from './recordRules.ts'
 import { signInOutcome } from './signInOutcome.ts'
 import { uuidV7 } from './uuidV7.ts'
 
@@ -46,6 +53,19 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  offeredShops: (input) =>
+    offeredShops(input as Parameters<typeof offeredShops>[0]),
+  dayOf: (input) => {
+    const value = input as { atMs: number; offsetMinutes: number | null }
+    return dayOf(new Date(value.atMs), value.offsetMinutes)
+  },
+  mealCandidate: (input) =>
+    mealCandidate(input as Parameters<typeof mealCandidate>[0]),
+  winningPlace: (input) =>
+    winningPlace(input as Parameters<typeof winningPlace>[0]),
+  unsentItems: (input) =>
+    unsentItems(input as Parameters<typeof unsentItems>[0]),
+  shopName: (input) => shopName(input as string),
   effectiveConsent: (input) => {
     const { purpose, events } = input as {
       purpose: Parameters<typeof effectiveConsent>[0]

@@ -24,16 +24,32 @@ export interface DayKey {
 }
 
 /**
- * Finds the day a moment belongs to, with the day starting at 5:00.
- * @param at - The moment.
- * @returns The day key.
+ * Returns the capture day at a recorded UTC offset. The one-argument form serves legacy mocks.
+ * @param at - The instant.
+ * @param offsetMinutes - Recorded offset, or null if unknown.
  */
-export function dayOf(at: Date): DayKey {
-  const shifted = new Date(at.getTime() - dayStartHour * 60 * 60 * 1000)
+export function dayOf(at: Date): DayKey
+export function dayOf(at: Date, offsetMinutes: number | null): DayKey | null
+export function dayOf(at: Date, offsetMinutes?: number | null): DayKey | null {
+  if (offsetMinutes === null) return null
+  if (offsetMinutes === undefined) {
+    const shifted = new Date(at.getTime() - dayStartHour * 3600000)
+    return {
+      y: shifted.getFullYear(),
+      m: shifted.getMonth() + 1,
+      d: shifted.getDate(),
+    }
+  }
+  if (!Number.isInteger(offsetMinutes) || Math.abs(offsetMinutes) > 840)
+    return null
+  const shifted = new Date(
+    at.getTime() + (offsetMinutes - dayStartHour * 60) * 60000,
+  )
+  if (!Number.isFinite(shifted.getTime())) return null
   return {
-    y: shifted.getFullYear(),
-    m: shifted.getMonth() + 1,
-    d: shifted.getDate(),
+    y: shifted.getUTCFullYear(),
+    m: shifted.getUTCMonth() + 1,
+    d: shifted.getUTCDate(),
   }
 }
 

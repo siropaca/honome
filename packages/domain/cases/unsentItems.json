@@ -1,0 +1,55 @@
+{
+  "function": "unsentItems",
+  "cases": [
+    {
+      "name": "deduplicates and includes removal outside the meal",
+      "input": {
+        "operations": [
+          {
+            "itemIds": ["a", "b"],
+            "acceptedSeq": null
+          },
+          {
+            "itemIds": ["a", "removed"],
+            "acceptedSeq": null
+          },
+          {
+            "itemIds": ["c"],
+            "acceptedSeq": 9
+          }
+        ],
+        "reuploadItemIds": ["b", "d"],
+        "visibleItemIds": null
+      },
+      "expected": ["a", "b", "d", "removed"]
+    },
+    {
+      "name": "meal excludes removed items",
+      "input": {
+        "operations": [
+          {
+            "itemIds": ["a", "removed"],
+            "acceptedSeq": null
+          }
+        ],
+        "reuploadItemIds": ["b"],
+        "visibleItemIds": ["b", "a"]
+      },
+      "expected": ["a", "b"]
+    },
+    {
+      "name": "receipt already confirms the operation",
+      "input": {
+        "operations": [
+          {
+            "itemIds": ["a"],
+            "acceptedSeq": 4
+          }
+        ],
+        "reuploadItemIds": [],
+        "visibleItemIds": null
+      },
+      "expected": []
+    }
+  ]
+}

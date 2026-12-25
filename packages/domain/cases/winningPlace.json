@@ -1,0 +1,402 @@
+{
+  "function": "winningPlace",
+  "cases": [
+    {
+      "name": "clock ahead and later arrival loses",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798221600000
+          },
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "a"
+    },
+    {
+      "name": "the clock-ahead edit wins if committed first",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798221600000
+          }
+        ]
+      },
+      "expected": "b"
+    },
+    {
+      "name": "a later selection based on the winner takes precedence",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798221600000
+          },
+          {
+            "id": "c",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 2,
+            "seq": 3,
+            "previousId": "a",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "c"
+    },
+    {
+      "name": "confirmed wins at equal depth",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": 1,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798221600000
+          }
+        ]
+      },
+      "expected": "b"
+    },
+    {
+      "name": "unconfirmed local edits use local order",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": 2,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": 1,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "b"
+    },
+    {
+      "name": "copies sort by ID",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "a"
+    },
+    {
+      "name": "missing parent permits provisional display",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "c",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 3,
+            "seq": null,
+            "previousId": "missing",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "c"
+    },
+    {
+      "name": "wrong parent meal is excluded",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "n",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "c",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 2,
+            "seq": null,
+            "previousId": "b",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "a"
+    },
+    {
+      "name": "wrong parent depth is excluded",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "c",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 3,
+            "seq": null,
+            "previousId": "a",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "a"
+    },
+    {
+      "name": "descendant of invalid parent is excluded",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 3,
+            "seq": null,
+            "previousId": "a",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "c",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 4,
+            "seq": null,
+            "previousId": "b",
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "a"
+    },
+    {
+      "name": "user choice always wins",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "auto",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "user",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "user"
+    },
+    {
+      "name": "first confirmed automatic choice persists",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 4,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 3,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": "b"
+    },
+    {
+      "name": "no applicable decision",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "a",
+            "mealId": "n",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": null,
+            "localOrder": null,
+            "selectedAtMs": 1798200000000
+          }
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

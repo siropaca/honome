@@ -1,0 +1,50 @@
+{
+  "function": "shopName",
+  "cases": [
+    {
+      "name": "ECMAScript trim",
+      "input": "﻿　Ａ  a ",
+      "expected": "Ａ  a"
+    },
+    {
+      "name": "keeps U+0085",
+      "input": "a",
+      "expected": "a"
+    },
+    {
+      "name": "only space",
+      "input": " 　",
+      "expected": null
+    },
+    {
+      "name": "embedded newline",
+      "input": "a\nb",
+      "expected": null
+    },
+    {
+      "name": "leading newline is invalid",
+      "input": "\na",
+      "expected": null
+    },
+    {
+      "name": "embedded Unicode line separator",
+      "input": "a b",
+      "expected": null
+    },
+    {
+      "name": "embedded null",
+      "input": "a\u0000b",
+      "expected": null
+    },
+    {
+      "name": "256 UTF-16 units",
+      "input": "🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽",
+      "expected": "🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽"
+    },
+    {
+      "name": "257 UTF-16 units",
+      "input": "x🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽🍽",
+      "expected": null
+    }
+  ]
+}

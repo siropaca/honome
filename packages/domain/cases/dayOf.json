@@ -1,0 +1,73 @@
+{
+  "function": "dayOf",
+  "cases": [
+    {
+      "name": "one millisecond before five",
+      "input": {
+        "atMs": 1798228799999,
+        "offsetMinutes": 540
+      },
+      "expected": {
+        "y": 2026,
+        "m": 12,
+        "d": 25
+      }
+    },
+    {
+      "name": "five starts a new day",
+      "input": {
+        "atMs": 1798228800000,
+        "offsetMinutes": 540
+      },
+      "expected": {
+        "y": 2026,
+        "m": 12,
+        "d": 26
+      }
+    },
+    {
+      "name": "summer offset at capture",
+      "input": {
+        "atMs": 1782898200000,
+        "offsetMinutes": -240
+      },
+      "expected": {
+        "y": 2026,
+        "m": 7,
+        "d": 1
+      }
+    },
+    {
+      "name": "winter offset at capture",
+      "input": {
+        "atMs": 1767259800000,
+        "offsetMinutes": -300
+      },
+      "expected": {
+        "y": 2025,
+        "m": 12,
+        "d": 31
+      }
+    },
+    {
+      "name": "unknown offset",
+      "input": {
+        "atMs": 1798228800000,
+        "offsetMinutes": null
+      },
+      "expected": null
+    },
+    {
+      "name": "positive date line",
+      "input": {
+        "atMs": 1798210800000,
+        "offsetMinutes": 840
+      },
+      "expected": {
+        "y": 2026,
+        "m": 12,
+        "d": 26
+      }
+    }
+  ]
+}

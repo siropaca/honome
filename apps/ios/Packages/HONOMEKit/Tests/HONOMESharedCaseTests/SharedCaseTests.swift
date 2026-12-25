@@ -9,6 +9,59 @@ import Testing
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "offeredShops": { input in
+    struct Input: Decodable {
+      let shops: [RecordShop]
+      let position: RecordPosition?
+      let query: String
+    }
+    let value = try input.read(Input.self)
+    let result = offeredShops(shops: value.shops, position: value.position, query: value.query)
+    return .object([
+      "ids": .array(result.ids.map(JSONValue.string)),
+      "exactId": result.exactId.map(JSONValue.string) ?? .null,
+    ])
+  },
+  "dayOf": { input in
+    struct Input: Decodable {
+      let atMs: Int64
+      let offsetMinutes: Int?
+    }
+    let value = try input.read(Input.self)
+    return try .write(dayOf(atMs: value.atMs, offsetMinutes: value.offsetMinutes))
+  },
+  "mealCandidate": { input in
+    struct Input: Decodable {
+      let capture: RecordCapture
+      let items: [MealItem]
+      let band: Bool
+    }
+    let value = try input.read(Input.self)
+    return try .write(mealCandidate(capture: value.capture, items: value.items, band: value.band))
+  },
+  "winningPlace": { input in
+    struct Input: Decodable {
+      let mealId: String
+      let decisions: [RecordPlaceDecision]
+    }
+    let value = try input.read(Input.self)
+    return try .write(winningPlace(mealID: value.mealId, decisions: value.decisions))
+  },
+  "shopName": { input in
+    try .write(shopName(input.read(String.self)))
+  },
+  "unsentItems": { input in
+    struct Input: Decodable {
+      let operations: [PendingRecordOperation]
+      let reuploadItemIds: [String]
+      let visibleItemIds: [String]?
+    }
+    let value = try input.read(Input.self)
+    return try .write(
+      unsentItems(
+        operations: value.operations, reuploadItemIDs: value.reuploadItemIds,
+        visibleItemIDs: value.visibleItemIds))
+  },
   "minuteOfDay": { input in
     .number(Double(minuteOfDay(hour: try input.int("hour"), minute: try input.int("minute"))))
   },

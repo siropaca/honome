@@ -1,0 +1,691 @@
+{
+  "function": "mealCandidate",
+  "cases": [
+    {
+      "name": "three hours minus one",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798189200001,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "three hours exactly",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798189200000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "three hours plus one",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798189199999,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "same instant picks the greatest item ID",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "b",
+            "mealId": "n",
+            "removed": false
+          },
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "n"
+    },
+    {
+      "name": "future item and removed meal do not mask earlier item",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798200600000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "b",
+            "mealId": "n",
+            "removed": false
+          },
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "c",
+            "mealId": "o",
+            "removed": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "intervening meal wins over future item",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798200600000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "b",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199700000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "c",
+            "mealId": "n",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "n"
+    },
+    {
+      "name": "five boundary despite one millisecond separation",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": -420,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": -420,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "uncertain draft day",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": -420,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": null,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "unknown day on the latest item",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": null,
+            "position": null,
+            "id": "b",
+            "mealId": "n",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "positions missing",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "known position without accuracy",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": null
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "distance uses first surviving item even when latest is close",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "id": "b",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "removed first item is ignored",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": true
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "id": "b",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "strip disregards distance",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0022572972308560137,
+            "accuracyM": 25
+          }
+        },
+        "band": true
+      },
+      "expected": "m"
+    },
+    {
+      "name": "75 m -0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006744822112229887,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "75 m +0.000 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006744912044390479,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "75 m +0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006745001976551071,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "135 m -0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 67.5
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.001214075174774227,
+            "accuracyM": 67.5
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "135 m +0.000 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 67.5
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0012140841679902862,
+            "accuracyM": 67.5
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "135 m +0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 67.5
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0012140931612063454,
+            "accuracyM": 67.5
+          }
+        },
+        "band": false
+      },
+      "expected": null
+    },
+    {
+      "name": "250 m -0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 200
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.002248295021580767,
+            "accuracyM": 200
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "250 m +0.000 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 200
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.002248304014796826,
+            "accuracyM": 200
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
+    },
+    {
+      "name": "250 m +0.001 m",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 200
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0022483130080128855,
+            "accuracyM": 200
+          }
+        },
+        "band": false
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "function": "offeredShops",
+  "cases": [
+    {
+      "name": "nearby uses registration first and excludes historical places",
+      "input": {
+        "position": { "lat": 0, "lon": 0, "accuracyM": 25 },
+        "shops": [
+          {
+            "id": "b",
+            "name": "Cafe",
+            "lastAtMs": 2,
+            "registered": null,
+            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+          },
+          {
+            "id": "a",
+            "name": "Cafe",
+            "lastAtMs": 1,
+            "registered": null,
+            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+          },
+          {
+            "id": "old",
+            "name": "Cafe",
+            "lastAtMs": null,
+            "registered": null,
+            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+          },
+          {
+            "id": "far",
+            "name": "Cafe",
+            "lastAtMs": 5,
+            "registered": { "lat": 0, "lon": 1, "accuracyM": 25 },
+            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+          }
+        ],
+        "query": "Cafe"
+      },
+      "expected": { "ids": ["b", "a"], "exactId": "b" }
+    },
+    {
+      "name": "unknown position shows all live shops without normalizing names",
+      "input": {
+        "position": null,
+        "shops": [
+          {
+            "id": "b",
+            "name": "é",
+            "lastAtMs": 2,
+            "registered": null,
+            "lastPosition": null
+          },
+          {
+            "id": "a",
+            "name": "étoile",
+            "lastAtMs": 1,
+            "registered": null,
+            "lastPosition": null
+          }
+        ],
+        "query": "é"
+      },
+      "expected": { "ids": ["a"], "exactId": null }
+    }
+  ]
+}
