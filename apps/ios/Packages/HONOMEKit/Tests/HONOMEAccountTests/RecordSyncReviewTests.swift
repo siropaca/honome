@@ -4,11 +4,11 @@
   import HONOMEAPI
   import HONOMEDomain
   import HONOMELocation
-  import HONOMEStore
   import Synchronization
   import Testing
 
   @testable import HONOMEAccount
+  @testable import HONOMEStore
 
   /// Hooks every call by index, before and after the real request.
   actor Hooked: RecordWriteAPI {
@@ -48,7 +48,8 @@
     func recordsHead(_ i: RecordsHeadRequest, accessToken: String) async throws
       -> RecordsHeadResponse
     {
-      try await run("head") { [client] in try await client.recordsHead(i, accessToken: accessToken)
+      try await run(i.afterPhotoId == nil ? "head" : "head:missing") { [client] in
+        try await client.recordsHead(i, accessToken: accessToken)
       }
     }
     /// Loads real change pages through the request hook.
@@ -676,6 +677,49 @@
       let file = try await device.storage.syncOriginalURL(photoID: shot.photo)
       #expect(try Data(contentsOf: file) == shot.bytes)
       #expect(try await device.storage.syncStatus().unsentCount == 0)
+    }
+    /// Exercises the real paginated missing list across a restore and an interrupted pass.
+    @Test(arguments: [false, true])
+    func retainsRestoredOriginalBeforeLastMissingPage(interrupt: Bool) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("missing-page")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 64)
+      try await device.sync.synchronize()
+      let through = try await device.storage.syncPosition().cursor
+      let owner = device.ticket.accountId
+      _ = try await shared.control(
+        "rewind", owner: owner, subject: subject, lane: "review", through: through)
+      _ = try await shared.control(
+        "losePhotoOnLastPage", owner: owner, subject: subject, lane: "review",
+        photoId: shot.photo.uuidString.lowercased())
+      let storage = device.storage
+      await device.hooks.set { _, call, after in
+        if call == "head:missing", !after {
+          #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+          #expect(
+            try Data(contentsOf: await storage.syncOriginalURL(photoID: shot.photo)) == shot.bytes)
+          if interrupt { throw URLError(.networkConnectionLost) }
+        }
+      }
+      if interrupt {
+        await #expect(throws: URLError.self) { try await device.sync.synchronize() }
+        _ = try await storage.recoverOnLaunch()
+        #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+      } else {
+        try await device.sync.synchronize()
+      }
+      #expect(await device.hooks.log.contains("head:missing"))
+      await device.hooks.set(nil)
+      try await device.sync.synchronize()
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.synchronize()
+      #expect(
+        try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
     }
   }
 #endif

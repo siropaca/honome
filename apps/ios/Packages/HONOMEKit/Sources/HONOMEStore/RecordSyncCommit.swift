@@ -63,7 +63,7 @@ extension RecordStore {
         guard stillQueued else { continue }
         try markSyncCommit(db, op: op, seq: entry.seq, epoch: response.epoch)
         if case .save(let value) = sent {
-          try confirmSyncOriginal(db, value.photo.photoId, recoverable: &recoverable)
+          try confirmSyncOriginal(db, value, recoverable: &recoverable)
           try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: atMs)
         }
       case .needPhoto:
@@ -85,6 +85,10 @@ extension RecordStore {
         guard case .save(let value) = save, value.photo.photoId == photo else {
           throw RecordSyncError.invalidReply
         }
+        try db.execute(
+          sql:
+            "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, photo])
       case .purged:
         guard let entry, entry.op == op.op, entry.kind == "purged" else {
           throw RecordSyncError.invalidReply
@@ -116,7 +120,7 @@ extension RecordStore {
         else { throw RecordSyncError.invalidReply }
         alreadySaved = receipt.entry
         guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
-        try receiveSyncSave(db, found, confirmsOriginal: false)
+        try receiveSyncSave(db, found)
         if let photo = try syncPhoto(db, id: found.photo.photoId) { recoverable.append(photo) }
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
@@ -207,9 +211,13 @@ extension RecordStore {
 
   /// Makes a confirmed and still linked original eligible for backup exclusion.
   private func confirmSyncOriginal(
-    _ db: Database, _ id: String, recoverable: inout [RecordSyncPhoto]
+    _ db: Database, _ save: SaveRecordBody, recoverable: inout [RecordSyncPhoto]
   ) throws {
-    guard let photo = try syncPhoto(db, id: id) else { return }
+    let id = save.photo.photoId
+    guard let photo = try syncPhoto(db, id: id),
+      photo.itemID == save.item.itemId, photo.saveID == save.saveId,
+      photo.original.sha256 == save.photo.sha256, photo.original.byteCount == save.photo.byteCount
+    else { return }
     try db.execute(
       sql: """
         UPDATE local_photos SET needs_upload = 0,

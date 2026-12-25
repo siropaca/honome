@@ -233,7 +233,8 @@ extension RecordStore {
         """, arguments: [owner])
     try db.execute(
       sql: """
-        UPDATE sync_state SET epoch = ?, cursor = 0, anchor = NULL, mode = 'compare'
+        UPDATE sync_state SET epoch = ?, cursor = 0, anchor = NULL, mode = 'compare',
+          missing_check_id = NULL, missing_checked_epoch = NULL
         WHERE account_id = ?
         """, arguments: [epoch, owner])
   }

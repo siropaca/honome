@@ -279,6 +279,8 @@ CREATE TABLE sync_state (
   mode TEXT NOT NULL DEFAULT 'normal' CHECK (mode IN ('normal', 'compare', 'replay')),
   decoder_version INTEGER NOT NULL,
   retry_build INTEGER,
+  missing_check_id TEXT,
+  missing_checked_epoch TEXT,
   initial_done INTEGER NOT NULL DEFAULT 0 CHECK (initial_done IN (0, 1)),
   CHECK ((cursor = 0) = (anchor IS NULL))
 ) STRICT;

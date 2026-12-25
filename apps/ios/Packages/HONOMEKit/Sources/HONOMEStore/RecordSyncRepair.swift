@@ -34,10 +34,39 @@ extension RecordStorage {
     try access { store in try store.read { db, _ in try store.checkSyncPhotoWork(db, work: work) } }
   }
 
+  /// Closes the retention gate before requesting the first missing-photo page.
+  package func beginSyncMissingPhotoCheck() throws -> UUID {
+    try Task.checkCancellation()
+    let check = UUID()
+    try write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO sync_state (account_id, decoder_version, missing_check_id) VALUES (?, ?, ?)
+          ON CONFLICT (account_id) DO UPDATE SET
+            missing_check_id = excluded.missing_check_id, missing_checked_epoch = NULL
+          """, arguments: [owner, syncDecoderVersion, check.recordKey])
+    }
+    return check
+  }
+
+  /// Opens retention only after the last page has been applied by the same live check.
+  package func finishSyncMissingPhotoCheck(_ check: UUID, epoch: String) throws {
+    try Task.checkCancellation()
+    try write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE sync_state SET missing_checked_epoch = epoch, missing_check_id = NULL
+          WHERE account_id = ? AND epoch = ? AND missing_check_id = ?
+          """, arguments: [owner, epoch, check.recordKey])
+      guard db.changesCount == 1 else { throw RecordSyncError.sessionChanged }
+    }
+  }
+
   /// Queues a confirmed original for repair without minting another save or modifying its bytes.
   public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws {
     let epoch = try syncPosition().epoch
-    for id in ids where syncID(id) {
+    guard ids.allSatisfy({ syncID($0) }) else { throw RecordSyncError.invalidReply }
+    for id in ids {
       try write { db, owner in
         try db.execute(
           sql:

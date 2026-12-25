@@ -6,7 +6,7 @@ import {
 } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { voidRemoveRecordBody } from '@honome/api'
+import { recordLimits, voidRemoveRecordBody } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
 import { localAudience, localKey } from '../scripts/test-issuer.ts'
@@ -253,6 +253,29 @@ async function control(
         [owner, input.photoId],
       )
       if (!photo) return new Response(null, { status: 404 })
+      photos.objects.delete(photoKey({ owner, photoId: photo.photoId }))
+      return Response.json({ items: [], decisions: [], shops: [], removed: [] })
+    }
+    if (
+      action === 'losePhotoOnLastPage' &&
+      input.photoId &&
+      recordId.test(input.photoId)
+    ) {
+      const [photo] = await sql.query<{ photoId: string }>(
+        `update photo_objects set state='missing', expires_at=null
+          where account_id=$1 and photo_id=$2 and state='live'
+          returning photo_id as "photoId"`,
+        [owner, input.photoId],
+      )
+      if (!photo) return new Response(null, { status: 404 })
+      // Use smaller valid IDs so the real missing listing reaches the target on the second page.
+      await sql.query(
+        `insert into photo_objects (account_id, photo_id, item_id, object_key, state)
+          select $1::uuid, id, id, 'photos/' || $1::uuid::text || '/' || id::text, 'missing'
+          from (select ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid as id
+                from generate_series(1, $2::int) i) as earlier`,
+        [owner, recordLimits.photosPerHead],
+      )
       photos.objects.delete(photoKey({ owner, photoId: photo.photoId }))
       return Response.json({ items: [], decisions: [], shops: [], removed: [] })
     }

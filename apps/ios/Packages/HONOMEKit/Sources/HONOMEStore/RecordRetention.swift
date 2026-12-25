@@ -75,7 +75,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT EXISTS (SELECT 1 FROM sync_state WHERE account_id = ?
-          AND mode = 'normal' AND initial_done = 1)
+          AND mode = 'normal' AND initial_done = 1 AND missing_checked_epoch = epoch)
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND applied = 0)
         AND NOT EXISTS (SELECT 1 FROM retained_changes WHERE account_id = ?)
         """, arguments: [owner, owner, owner]) == true

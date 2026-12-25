@@ -35,9 +35,65 @@ struct RecordRetentionTests: RecordReviewFixture {
     #expect(try await storage.syncDownloadCandidates().isEmpty)
   }
 
+  /// A complete head and change list do not prove that R2 inspected these bytes.
+  @Test func listAloneCannotReleaseOriginal() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let file = try await storage.originalURL(for: capture)
+    _ = try await confirmSaves(storage, receipt: false)
+    #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+    #expect(FileManager.default.fileExists(atPath: file.path))
+  }
+
+  /// A sweep already planned cannot overtake a paginated check or a restart before its last page.
+  @Test func interruptedMissingCheckClosesRetentionAcrossReopen() async throws {
+    let (storage, photo, file, epoch) = try await confirmedOriginal()
+    let size = try Data(contentsOf: file).count
+    let gate = try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) {
+      _ = try await storage.beginSyncMissingPhotoCheck()
+    }
+    #expect(gate == 0)
+    let reopened = try await storage.access { store in
+      let directory = store.root.deletingLastPathComponent()
+      let files = SQLiteAccountFiles(folder: directory)
+      guard case .ready(let opened) = try files.openExisting(),
+        let db = opened as? SQLiteAccountDatabase
+      else { throw RecordStoreError.unavailable }
+      return db.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
+    }
+    _ = try await reopened.recoverOnLaunch()
+    #expect(try await reopened.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+
+    let check = try await reopened.beginSyncMissingPhotoCheck()
+    try await reopened.finishSyncMissingPhotoCheck(check, epoch: epoch)
+    #expect(try await reopened.trimConfirmedOriginals(budget: 0, reserve: 0) == size)
+    #expect(try await reopened.syncDownloadCandidates(preferred: [photo]).count == 1)
+  }
+
+  /// A checked epoch and its in-flight scan are discarded even when a reset retains the epoch ID.
+  @Test(arguments: [false, true]) func missingCheckCannotSurviveReset(reuseEpoch: Bool) async throws
+  {
+    let (storage, _, _, epoch) = try await confirmedOriginal()
+    let next = reuseEpoch ? epoch : UUID().recordKey
+    try await storage.resetSync(epoch: next)
+    let cleared = try await storage.read { db, owner in
+      try String.fetchOne(
+        db, sql: "SELECT missing_checked_epoch FROM sync_state WHERE account_id = ?",
+        arguments: [owner])
+    }
+    #expect(cleared == nil)
+    let check = try await storage.beginSyncMissingPhotoCheck()
+    try await storage.resetSync(epoch: next)
+    await #expect(throws: RecordSyncError.sessionChanged) {
+      try await storage.finishSyncMissingPhotoCheck(check, epoch: next)
+    }
+  }
+
   enum Protection: CaseIterable, Sendable {
-    case unconfirmed, repair, transfer, roll, hold, comparison, zoom, draft, outboxItem, outboxSave,
-      isolated
+    case unconfirmed, previousEpoch, repair, transfer, roll, hold, comparison, zoom, draft,
+      outboxItem, outboxSave,
+      isolated, initial, retained, unavailable, removed
   }
 
   /// Installs a new protection after the sweep finds a candidate and before it can remove bytes.
@@ -61,6 +117,10 @@ struct RecordRetentionTests: RecordReviewFixture {
             try db.execute(
               sql: "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ?",
               arguments: [owner])
+          case .previousEpoch:
+            try db.execute(
+              sql: "UPDATE local_photos SET confirmed_epoch = ? WHERE account_id = ?",
+              arguments: [UUID().recordKey, owner])
           case .repair:
             try db.execute(
               sql: "UPDATE local_photos SET needs_upload = 1 WHERE account_id = ?",
@@ -103,6 +163,24 @@ struct RecordRetentionTests: RecordReviewFixture {
                   WHERE account_id = ?
                   """, arguments: [owner])
             }
+          case .initial:
+            try db.execute(
+              sql: "UPDATE sync_state SET initial_done = 0 WHERE account_id = ?", arguments: [owner]
+            )
+          case .retained:
+            try db.execute(
+              sql: "INSERT INTO retained_changes VALUES (?, ?, 'future', ?, NULL, 'dependency')",
+              arguments: [owner, try rid().recordKey, Data()])
+          case .unavailable:
+            try db.execute(
+              sql: "UPDATE local_photos SET state = 'corrupt' WHERE account_id = ?",
+              arguments: [owner])
+          case .removed:
+            try db.execute(
+              sql: """
+                INSERT INTO removed_items (account_id, item_id, op, removed_at, photo_id)
+                SELECT account_id, item_id, ?, ?, photo_id FROM item_photos WHERE account_id = ?
+                """, arguments: [try rid().recordKey, fixtureTime, owner])
           case .zoom, .isolated: break
           }
         }
@@ -172,7 +250,7 @@ struct RecordRetentionTests: RecordReviewFixture {
   }
 
   /// Uses full receive pages to establish confirmation, including synchronizing the head.
-  private func confirmSaves(_ storage: RecordStorage) async throws -> String {
+  private func confirmSaves(_ storage: RecordStorage, receipt: Bool = true) async throws -> String {
     let entries = try await storage.write { db, owner in
       let rows = try Row.fetchAll(
         db,
@@ -188,11 +266,29 @@ struct RecordRetentionTests: RecordReviewFixture {
     try await storage.acceptSyncHead(
       .init(
         owner: ticket.accountId, epoch: epoch, high: entries.count, needPhotoIds: [], more: false))
+    if receipt {
+      for entry in entries {
+        let body = try #require(entry.body)
+        let digest = try #require(entry.digest)
+        let wire = RecordsCommitRequestOperationsItem(
+          op: entry.op, kind: .save, body: body, digest: digest)
+        let accepted = RecordsCommitResponseResultsItemEntry(
+          seq: entry.seq, op: entry.op, kind: entry.kind, body: body, digest: digest)
+        try await storage.acceptSyncCommit(
+          .init(
+            owner: ticket.accountId, epoch: epoch, high: entries.count,
+            results: [.init(op: entry.op, result: .committed, entry: accepted, photoId: nil)]),
+          request: .init(owner: ticket.accountId, epoch: epoch, operations: [wire]),
+          atMs: fixtureTime)
+      }
+    }
     try await storage.receiveSyncPage(
       .init(
         owner: ticket.accountId, epoch: epoch, high: entries.count, entries: entries, more: false),
       through: entries.count)
     try await storage.finishSyncRead(through: entries.count, atMs: fixtureTime)
+    let check = try await storage.beginSyncMissingPhotoCheck()
+    try await storage.finishSyncMissingPhotoCheck(check, epoch: epoch)
     return epoch
   }
 }

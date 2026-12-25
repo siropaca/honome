@@ -126,6 +126,7 @@ public actor RecordSync {
     let isolated = try await storage.recoveryBatches()
     var readFailure: (any Error)?
     do {
+      let missingCheck = try await storage.beginSyncMissingPhotoCheck()
       var head = try await fetchHead()
       var position = try await storage.syncPosition()
       for batch in isolated { try await storage.stageSyncRecoveryRemovals(batch, atMs: nowMs) }
@@ -144,7 +145,7 @@ public actor RecordSync {
           // A delayed deletion keeps the isolated batch, while unrelated records can still sync.
         }
       }
-      try await checkMissingPhotos(head)
+      try await checkMissingPhotos(head, check: missingCheck)
       try await storage.restoreSyncPlaces(atMs: nowMs)
     } catch {
       try propagateSyncStop(error)
@@ -159,8 +160,10 @@ public actor RecordSync {
     let sent = try await drain(epoch: epoch, onlyRemovals: false)
     if let readFailure { throw readFailure }
     if sent {
+      let missingCheck = try await storage.beginSyncMissingPhotoCheck()
       let head = try await fetchHead()
       try await pull(head: head, from: storage.syncPosition())
+      try await checkMissingPhotos(head, check: missingCheck)
       try await storage.finishSyncEmptyMeals()
       try await storage.restoreSyncPlaces(atMs: nowMs)
     }
@@ -221,7 +224,7 @@ public actor RecordSync {
   }
 
   /// Reads missing photos even when the change cursor has not advanced.
-  private func checkMissingPhotos(_ initial: RecordsHeadResponse) async throws {
+  private func checkMissingPhotos(_ initial: RecordsHeadResponse, check: UUID) async throws {
     var head = initial
     var after: String?
     while true {
@@ -232,7 +235,10 @@ public actor RecordSync {
         !head.more || ids.count == RecordLimits.photosPerHead
       else { throw RecordSyncError.invalidReply }
       try await storage.markSyncOriginalsMissing(ids, atMs: nowMs)
-      guard head.more, let last = ids.last else { return }
+      guard head.more, let last = ids.last else {
+        try await storage.finishSyncMissingPhotoCheck(check, epoch: initial.epoch)
+        return
+      }
       after = last
       head = try await fetchHead(afterPhoto: last)
     }
