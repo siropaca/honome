@@ -41,7 +41,7 @@
 - `item_locations(item_id, op)`　`save_id, state=pending/fixed/denied/unavailable, 位置?, 地域?, resolved_at?`。`fixed` は位置必須、地域不明可。検索中は位置既知でも `pending`。保存と後着 1 回を別行にする。
 - `shops(shop_id)`　`name, created_at, created_op, save_id?, 位置?`。打った名前とその時の位置を不変にする。既存店の再選択で元の値を替えない。実際の店への対応は段 10 に別表。
 - `place_decisions(decision_id)`　`meal_id, save_id?, kind=shop/home/region/none, shop_id?, 地域?, origin=user/auto, surface=camera/preview/sheet/location, selected_at, previous_id?, depth, seq?`。`decision_id` は場所操作の `op`。店なら店 ID だけ、地域なら地域だけ必須。家、場所なしに付加値なし。食事と店を参照。
-- `removed_items(item_id)`　`op, removed_at, accepted_at?, photo_id?`。対象が届く前にも作れる。品への外部キーは張らない。最初の印を採り、最後の対応が外れた写真 ID も保持。
+- `removed_items(item_id)`　`op, removed_at, accepted_at?, photo_id?`。対象が届く前にも作れる。品への外部キーは張らない。最初の削除を採用し、最後の対応が外れた写真 ID も保持。
 - `roll_results(photo_id, install_id, op)`　`save_id, state=written/denied/failed, local_id?, cloud_id?, finished_at`。行なしは未確定。済みのときに得た `PHAsset.localIdentifier` を持つ。`cloud_id` は予約列で取得しない。
 - `usage_events(event_id)`　`name, occurred_at, detail?, answer?, build`。端末は送り待ちだけ、サーバーには `received_at` も持つ。記録とは結ばない。
 
@@ -54,7 +54,7 @@
 - `local_photos(photo_id)`　`path, hash_checked_at?, needs_upload, last_use, state`。保護中、取得待ち、手元にあり、破損、片付け待ちを区別。下書きから同じ原本を指す。
 - `roll_jobs(photo_id,install_id)`　`intent=download/save, state=pending/written/denied/failed, submitted, uncertain, local_id?, finished_at?`。下書きでも持つ。他端末での成功はこの表を更新しない。
 - `outbox(op)`　`kind, save_id?, meal_id?, body, enqueued_at, attempts, next_at, build, last_code?, accepted_seq?, replay_order?`。送る UTF-8 の原文を BLOB で固定。`outbox_items(op,item_id)` は未送信の対象集合。外す操作は品の行に依存しない。
-- `sync_state` (持ち主ごと)　`epoch?, cursor, anchor?, mode, decoder_version, initial_done`。`mode=normal/compare/replay`。最初は番号 0、印なし。
+- `sync_state` (持ち主ごと)　`epoch?, cursor, anchor?, mode, decoder_version, initial_done`。`mode=normal/compare/replay`。初期値は番号 0、anchor は null。
 - `inbox(seq)`　`op, kind, raw?, reason?, applied`。操作 ID も一意。未読の内容を失わないため原文を保持。消去後は ID と番号だけ。
 - `transfers(photo_id)` は方向、作業 ID、セッション世代、開始時刻。`superseded(op)` は同じ品の後発の保存・場所の本文と採用先 ID。送信対象外、品を外したら消す。
 
@@ -166,10 +166,10 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 1. `Application Support` に環境・本人別、撮影と受信別に品・写真 ID で保存。DB と原本は `completeUntilFirstUserAuthentication`。まず撮影情報 (ID、時刻、時差、その時点の位置、写真属性) を付随ファイルに、次に原本を書く。同一ボリュームで一時名→長さ・SHA-256・写真のデコード確認→`F_FULLFSYNC` (非対応だけ `fsync`、実機で記録)→閉じて最終名へ原子的に移す。縮小版は対象外。
 2. DB は `foreign_keys=ON, synchronous=FULL, fullfsync=ON` を接続ごとに確認。[SQLite](https://www.sqlite.org/pragma.html#pragma_fullfsync) と [電源断の限界](https://developer.apple.com/documentation/xcode/reducing-disk-writes) に注意。両ファイルと `drafts` の確定で保護済み。失敗時はメモリに保ち再試行は下書きまで。場所・切り替え・後着は `drafts` だけに版を上げて書く。
-3. 保存は原本を再照合し、版を条件に品・写真・対応・所属・場所と店・位置・`roll_jobs`・送信列と対象・下書き削除を一括確定。再押下は同じ結果。次に付随ファイルへ保存済み印を追記 (原子的置換)、中断時は起動時に DB から補う。撮り直しは `drafts.status=discarded` を確定して両ファイルを消し、最後に行を消す。
-4. **起動のたび**、本人の削除印・破棄中を先に処理し、撮影原本を品・写真 ID で照合。品・下書き・削除印がない健全な原本は付随情報から同じ ID の下書きに戻す。原本の改名直後に落ちても拾う。受信分・一時名は除く。通信前に下書きを開く。
-5. **DB 破損・消失時**は旧一式を隔離。旧撮影フォルダを改名後に新 DB を開く。破損時は段 1 の `openLocal` で鍵から本人を戻し、**圏外でも撮影・保存**。鍵なし・DB 消失はログイン後。再起動でもこの分は 4 の対象外。新規分を上書きせず、つながれば読める旧削除印を先に送り、本人の全件を受け直す。
-6. 旧分は削除・破棄優先、既着なら照合した原本だけ結び直す。完全な送信列・下書きは元 ID で復帰。品も印もなく原本だけ健全なら**保存済み印があっても同じ品・写真 ID の下書き**へ。場所の選択と食事は復元できず、写真追加も再実行しない。時刻・時差は付随情報→EXIF→更新日時と時差不明。救出順は編集中の次から新しい順に 1 枚ずつ。新 DB 確定後に移動を完了し、中断時は同じ ID を照合。削除印も失い消し残した写真は下書きに戻りうる。
+3. 保存は原本を再照合し、版を条件に品・写真・対応・所属・場所と店・位置・`roll_jobs`・送信列と対象・下書き削除を一括確定。再押下は同じ結果。次に付随ファイルへ保存済みの記載を追記 (原子的置換)、中断時は起動時に DB から補う。撮り直しは `drafts.status=discarded` を確定して両ファイルを消し、最後に行を消す。
+4. **起動のたび**、本人の削除記録・破棄中を先に処理し、撮影原本を品・写真 ID で照合。品・下書き・削除記録がない健全な原本は付随情報から同じ ID の下書きに戻す。原本の改名直後に落ちても拾う。受信分・一時名は除く。通信前に下書きを開く。
+5. **DB 破損・消失時**は旧一式を隔離。旧撮影フォルダを改名後に新 DB を開く。破損時は段 1 の `openLocal` で鍵から本人を戻し、**圏外でも撮影・保存**。鍵なし・DB 消失はログイン後。再起動でもこの分は 4 の対象外。新規分を上書きせず、つながれば読める旧 DB の削除記録を先に送り、本人の全件を受け直す。
+6. 旧分は削除・破棄優先、既着なら照合した原本だけ結び直す。完全な送信列・下書きは元 ID で復帰。品も削除記録もなく原本だけ健全なら**保存済みの記載があっても同じ品・写真 ID の下書き**へ。場所の選択と食事は復元できず、写真追加も再実行しない。時刻・時差は付随情報→EXIF→更新日時と時差不明。救出順は編集中の次から新しい順に 1 枚ずつ。新 DB 確定後に移動を完了し、中断時は同じ ID を照合。削除記録も失い消し残した写真は下書きに戻りうる。
 
 ### 空きと端末の保管量
 
@@ -187,7 +187,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 ## 同期とサーバー
 
-原本の先行保護、同じ ID の再送、持ち主別の確定順、原文、削除の印は試作から採る。場所は `place` に独立させ、巻き戻す `undo` は廃止。監査ログと DB のレプリカは作らない。
+原本の先行保護、同じ ID の再送、持ち主別の確定順、原文、削除記録は試作から採る。場所は `place` に独立させ、巻き戻す `undo` は廃止。監査ログと DB のレプリカは作らない。
 
 ### サーバーにだけ置く表
 
@@ -196,7 +196,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 - `record_changes(account_id,seq)` に `op, kind, save_id?, item_id?, meal_id?, photo_id?, body?, digest?, committed_at`。`(account_id,op)` 一意。本文は bytea。
 - `photo_objects(account_id,photo_id)` に `item_id, save_id?, object_key, sha256?, byte_count?, state, expires_at?, verified_at?, retired_at?, erased_at?`。`reserved/live/missing/corrupt/retired/erasing/erased`。キー一意。状態と期限、本人・状態・写真 ID に索引。
 
-`app` は段 2 の全表に SELECT、`restore_state` 以外に INSERT。UPDATE は `sync_heads.high`、`record_changes(kind,body,digest)`、`photo_objects(save_id,state,expires_at,verified_at,retired_at)`、`place_decisions.seq` のみ。DELETE は共有表のうち削除印・使い方以外だけ。消去専用ロールは写真の対応と `photo_objects` の参照、後者の状態・期限・消去時刻の更新だけ、期限処理は使い方の削除、`backup_reader` は参照。復元表の更新は復旧担当だけ。実ロールで許可・拒否を試験。
+`app` は段 2 の全表に SELECT、`restore_state` 以外に INSERT。UPDATE は `sync_heads.high`、`record_changes(kind,body,digest)`、`photo_objects(save_id,state,expires_at,verified_at,retired_at)`、`place_decisions.seq` のみ。DELETE は共有表のうち削除記録・使い方以外だけ。消去専用ロールは写真の対応と `photo_objects` の参照、後者の状態・期限・消去時刻の更新だけ、期限処理は使い方の削除、`backup_reader` は参照。復元表の更新は復旧担当だけ。実ロールで許可・拒否を試験。
 
 ### 通信の契約
 
@@ -211,7 +211,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 **応答**
 
-- commit の 200 は確定 (削除印・`purged`・`voidRemove`・`alreadySaved` を含む) または未確定の `needPhoto` (写真 ID)・`emptyMeal`。PUT は 201 成功、412 既存。どちらも commit で確認。
+- commit の 200 は確定 (削除記録・`purged`・`voidRemove`・`alreadySaved` を含む) または未確定の `needPhoto` (写真 ID)・`emptyMeal`。PUT は 201 成功、412 既存。どちらも commit で確認。
 - 409 は `sync_reset` (新 epoch)、`request_mismatch`、`retired`、`busy` (予約・破損確認・消去中)。400 形式、404 対応なし・他人、413 上限、422 内容不一致。401・403・429・503 は共通。
 
 `RateLimiter` に本人別の毎分枠を追加。head・changes 合計 240、commit・prepare 240、写真転送 120、使い方 10。429 は `Retry-After` を返す。
@@ -226,17 +226,17 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 **確定。** `save/locate` と同時の `place` は別 ID、同じ書き込み・送信で両側とも一括確定。ページをまたげば両方そろって表示。シートの変更は単独。全品に効く変更は対象集合に全品を入れる。`locate, roll` は保存後。後続品は決定の控えから店と食事を先に作れ、再選択扱いにしない。
 
-写真はロック外で照合。停止中に DB を切り替えるため epoch は SELECT ([FOR SHARE は UPDATE が必要](https://www.postgresql.org/docs/17/sql-select.html))。本人の head、対象の `photo_objects` の順で FOR UPDATE し認証・世代・予約・照合値を再確認。**無効な remove に voidRemove → 削除印 → 消去済み op に purged → 同じ op の本文比較** (同値は前の結果、相違は request_mismatch) → 新規の順。業務表・操作と `high+1` を同時確定する。
+写真はロック外で照合。停止中に DB を切り替えるため epoch は SELECT ([FOR SHARE は UPDATE が必要](https://www.postgresql.org/docs/17/sql-select.html))。本人の head、対象の `photo_objects` の順で FOR UPDATE し認証・世代・予約・照合値を再確認。**無効な remove に voidRemove → 削除記録 → 消去済み op に purged → 同じ op の本文比較** (同値は前の結果、相違は request_mismatch) → 新規の順。業務表・操作と `high+1` を同時確定する。
 
 **同じ下書きを別々に保存。** 同じ品・写真・ハッシュの別保存は他方の予約が有効なら busy、確定後は後発の保存も場所も受理せず `alreadySaved` と先着の保存を返す。別原本は不一致で保留。返事・受信のどちらでも後発の保存と対の場所を送信列から `superseded` へ移し、所属を先着にそろえ、写真追加結果・未解決の位置を採用 ID に結び直す。**食事 ID が同じ時だけ**後発の手選択を単独の `place` (`saveId=null`) として一度積む。元の決定 ID・親・深さを保ち通常の勝敗に従う。食事 ID が違えば控えだけ。後発の仮表示も解く。以上を一括確定。
 
-**外す。** 両側で印、非表示、対応解除と送信待ちか確定番号を一括確定。保存前でも受け、印はアカウント削除まで保存・測位・写真追加に優先。品の送信と未開始の写真追加を止め、転送中は中断を試みる。食事の `place` は単独で送る。現存品なしの `emptyMeal` は手元の未送信品を送り再試行。なければ全件受信後に片付ける。別端末の品が後着すれば同封の控えから戻せる選択だけ戻す。
+**外す。** 両側で削除記録、非表示、対応解除と送信待ちか確定番号を一括確定。保存前でも受け、削除記録はアカウント削除まで保存・測位・写真追加に優先。品の送信と未開始の写真追加を止め、転送中は中断を試みる。食事の `place` は単独で送る。現存品なしの `emptyMeal` は手元の未送信品を送り再試行。なければ全件受信後に片付ける。別端末の品が後着すれば同封の控えから戻せる選択だけ戻す。
 
 ### 読み取り、再試行、未送信
 
 1. 起動・再ログイン・前面/通信復帰・端末確定・シート表示と前面中 60 秒ごとに同期。処理中の要求は次回にまとめる。
 2. `head` で復元を検査。空の端末は `strip-restoring`。番号順で through まで受けてから手元の新規分と統合。写真だけ新しい順に見えるものから取り、長さと SHA-256 一致後に移す。
-3. `anchor` (最後に読んだ番号の操作 ID、本文消去後も不変) と連番を確認。ページごとに原文、適用、番号と印を一緒に書く。欠番・壊れた外枠は再取得。未知の種類や壊れた本文は個別に原文と理由を保留して進む。依存先到着時・解読版更新時に再適用し、削除を常に優先する。未知欄を失う全件上書きはしない。
+3. `anchor` (最後に読んだ番号の操作 ID、本文消去後も不変) と連番を確認。ページごとに原文、適用、番号と anchor を一緒に書く。欠番・壊れた外枠は再取得。未知の種類や壊れた本文は個別に原文と理由を保留して進む。依存先到着時・解読版更新時に再適用し、削除を常に優先する。未知欄を失う全件上書きはしない。
 4. 通常は削除、保存と対、単独の場所、後着、原本再送の順。一覧障害中も送れる。復元時は後述。`op,digest` 一致の返事で `accepted_seq` を設定 (cursor 不変)。返事の前後を問わず一覧から `inbox` に原文を書く時に送信行を消す。削除は品 ID 一致で解消、場所は維持。`purged` は原文も破棄。
 5. 通信失敗、5xx、想定外は 2、5、15、30、60 秒、以降 5 分間隔 (±20%)。400、403、404、409、413、422 は 1 分、5 分、以後 15 分。429 は `Retry-After` 以降。401 は `SessionManager.authorized(ticket:)` で 1 度更新、失効なら本人待ち。古い版は停止。sync_reset は復元手順、retired は削除を受信して解決。時計後退で最大間隔を超えたら補正。更新と再接続時もサーバー指定待ち以外は再試行。
 6. 写真 2 枚まで並行、メタデータは直列。低電力でも前面は即時。保存・送信前に [実行延長](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time) を取り、`URLSession` の ephemeral とファイル PUT で裏でも確定まで続ける。期限で新規着手を止め、作業 ID を残して中断。全経路で延長を返し、次の前面で照合・再開。[background セッション](https://developer.apple.com/documentation/foundation/downloading-files-in-the-background)は転送先変更を断れず期限とログアウトの制御にも不向き。
@@ -271,8 +271,8 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 - 起動は段 1 の `launchDecision`。撮影中の失効・旧版判明は通信を止め、保存か撮り直し後に表示。設定・別アカウントからのログアウトは全未送信と下書きの有無 4 通りで確認し、止めない。
 - `SessionTicket` の account・session・generation を各 await 前後と DB 適用時に照合。ログアウトで観測・転送を中止、写真と候補を画面とメモリから外す。直前の PUT は元の予約に限定。遅い返事を捨て再ログイン後に照合。全端末の全件消去は本人の削除依頼受理時だけ (段 20)。
-- [iCloud バックアップ](https://support.apple.com/ja-jp/108770)には DB、下書き、未送信の原本を含める。再取得できる原本と縮小版は[除外](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)。別端末に鍵は移さず再ログイン後に削除印と受理 ID を照合。端末専用の印と DB が違えば新規分から `install_id` を更新。写真追加は再実行しない。写真と行がそろった下書き・未送信を戻し、欠けた原本は再取得できなければ保留。実復元は未確認。
-- チーム変更は別アプリ。旧版の全端末・本人別に下書きを保存か破棄。撮影を止め、未送信・受信保留 0 と末尾一致を確認。新版と本人・全品 ID・食事・決定・削除印・原本 SHA-256 が一致するまで旧版を保つ。手元用アカウントは移さない。
+- [iCloud バックアップ](https://support.apple.com/ja-jp/108770)には DB、下書き、未送信の原本を含める。再取得できる原本と縮小版は[除外](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)。別端末に鍵は移さず再ログイン後に削除記録と受理 ID を照合。端末専用の ID と DB の値が違えば新規分から `install_id` を更新。写真追加は再実行しない。写真と行がそろった下書き・未送信を戻し、欠けた原本は再取得できなければ保留。実復元は未確認。
+- チーム変更は別アプリ。旧版の全端末・本人別に下書きを保存か破棄。撮影を止め、未送信・受信保留 0 と末尾一致を確認。新版と本人・全品 ID・食事・決定・削除記録・原本 SHA-256 が一致するまで旧版を保つ。手元用アカウントは移さない。
 
 ### サーバーを過去に戻したら
 
@@ -280,11 +280,11 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 1. API・転送・定時処理を止め、終了後に別 DB へ戻す。全セッションを失効し epoch を更新。切り戻しも同じ。古い予約は期限を外し、行のない物も消さない。消去期限の近い順に確認。
 2. **再開前**に作り手承認の `db-restore` で、復元先にない本人を旧 DB かその写しから戻す。元 ID と Google `sub` の対応、同意一式と参照文書の版・ハッシュを確認し、競合がなければ `accounts → account_identities → consent_events` を元の ID で一括コピー。`consent_seq` と連番を照合。鍵は移さない。既存ログインを使い、専用表は作らない。証拠不足・別 ID と競合なら結ばない。`account_not_found` なら従来どおり「ようこそ」へ。旧記録は隔離し、新アカウントには見せず送らない (仕様書の同期 9 の例外)。
-3. 運用の誤削除だけは誤りの前に戻し、作り手が確証を得て指定した本人・品・削除 op を移行から除く。復旧担当が同じ op で `record_changes` に `voidRemove` (品 ID 付き、再復元でも継承) を確定。端末からの新規作成は禁止。再送にもこの行を返し、端末では一致する印だけ解除し全件から品を再適用。本人の別の削除は必ず有効。
-4. **旧 DB を読めれば再開前に有効な削除印を移す**。不足分を元 op で再採番し、元の受理・使用終了時刻を継ぐ。旧 DB やその写しで元の受理時刻が分からなければ再受理から 30 日とし運用に通知。端末時計に遡らない。印や時刻を失うと元の期限は保証できない。
+3. 運用の誤削除だけは誤りの前に戻し、作り手が確証を得て指定した本人・品・削除 op を移行から除く。復旧担当が同じ op で `record_changes` に `voidRemove` (品 ID 付き、再復元でも継承) を確定。端末からの新規作成は禁止。再送にもこの行を返し、端末では一致する削除記録だけ解除し全件から品を再適用。本人の別の削除は必ず有効。
+4. **旧 DB を読めれば再開前に有効な削除記録を移す**。不足分を元 op で再採番し、元の受理・使用終了時刻を継ぐ。旧 DB やその写しで元の受理時刻が分からなければ再受理から 30 日とし運用に通知。端末時計に遡らない。削除記録や時刻を失うと元の期限は保証できない。
 5. 本人の再ログイン後、epoch 相違・anchor 不一致・末尾後退で古い応答を捨て、表示・撮影を維持。一括で `compare` にし inbox の原文を元 op で outbox に合流。旧 seq は `accepted_seq` と `replay_order` に保持し、返事だけ届いた分も同様。新 epoch を記録し、inbox・cursor・anchor を初期化。古い seq を勝敗には使わない。破棄・消去・無効化済みは再送しない。
-6. **各端末が手元の削除印を最初に再送** (受信分も元 op・本文)。写真 ID は既存対応と照合し、品がなくても使用終了を再建。その後全件受信し既着・削除済みを引く。照合中は帯・シート・ログアウトとも元の未送信と新規分だけ数える。完了時に不足分だけ対象集合を再建し、`accepted_seq` を空にして一括で数に加え `replay` へ。帯の 8 秒は不足判明から。
-7. 不足分を **旧番号順** に元 ID・原文で送り直し、保存と場所などの対は一括。写真は prepare で照合。未採番はその後に通常順。削除は常に先、未知は保留。`emptyMeal` は保存後に再試行。末尾まで受信して通常に戻る。中断後は各段階から再開。再復元時は直前の確定分、残る旧番号順、未採番の順に保つ。旧 DB が読めず古い端末だけつながると、印を持つ端末が来るまで外した品が戻りうる。
+6. **各端末が手元の削除記録を最初に再送** (受信分も元 op・本文)。写真 ID は既存対応と照合し、品がなくても使用終了を再建。その後全件受信し既着・削除済みを引く。照合中は帯・シート・ログアウトとも元の未送信と新規分だけ数える。完了時に不足分だけ対象集合を再建し、`accepted_seq` を空にして一括で数に加え `replay` へ。帯の 8 秒は不足判明から。
+7. 不足分を **旧番号順** に元 ID・原文で送り直し、保存と場所などの対は一括。写真は prepare で照合。未採番はその後に通常順。削除は常に先、未知は保留。`emptyMeal` は保存後に再試行。末尾まで受信して通常に戻る。中断後は各段階から再開。再復元時は直前の確定分、残る旧番号順、未採番の順に保つ。旧 DB が読めず古い端末だけつながると、削除記録を持つ端末が来るまで外した品が戻りうる。
 
 ## 本番の用意と費用
 
@@ -327,9 +327,9 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 開発版の `-route /developer` の「撮影と保存」「同期」で次の 1 回だけ失敗させる。端末の差し替えと開発の `X-HONOME-Fault` を分け、本番から除く。
 
 - 仕様書の失敗表全件、撮影中断・位置遅着・拒否・空き不足・写真追加失敗。原本と保存・削除・場所変更の DB 書き込み前後で例外と強制終了。
-- 400/403/404/409/413/422/429/500、壊れた本文、返事消失、認証切替、番号飛び、未知の変更、削除中の遅い PUT、複数回の復元。合格は再接続後の品・写真の全バイト・所属・決定・店・外した印の一致、重複 0、未送信 0。確定返事直後の復元、R2 にだけ原本あり、印の先着・後着、purged の再送、元アカウント消失も試す。
-- 送信列が読めない DB 破損・圏外で新規保存し再起動。接続後、保存済み印だけの旧原本が下書きに戻り、新規分・既着分・外した品が混ざらない。原本改名直後の終了も試す。測位期限の内外、写真追加直後の終了は残り時間と帯の有無を検査。
-- 同じ下書きの後発が別の食事で店を選んでも先着の 3 品の店は不変。同じ食事なら元の親で競合。復元は削除印→旧番号順 (保存の後に店を変えた例)、照合前後の品数、無効な印の再送と別の正当な削除、予約の引き継ぎを試す。
+- 400/403/404/409/413/422/429/500、壊れた本文、返事消失、認証切替、番号飛び、未知の変更、削除中の遅い PUT、複数回の復元。合格は再接続後の品・写真の全バイト・所属・決定・店・削除記録の一致、重複 0、未送信 0。確定返事直後の復元、R2 にだけ原本あり、削除記録の先着・後着、purged の再送、元アカウント消失も試す。
+- 送信列が読めない DB 破損・圏外で新規保存し再起動。接続後、保存済みの記載だけの旧原本が下書きに戻り、新規分・既着分・外した品が混ざらない。原本改名直後の終了も試す。測位期限の内外、写真追加直後の終了は残り時間と帯の有無を検査。
+- 同じ下書きの後発が別の食事で店を選んでも先着の 3 品の店は不変。同じ食事なら元の親で競合。復元は削除記録→旧番号順 (保存の後に店を変えた例)、照合前後の品数、無効な削除記録の再送と別の正当な削除、予約の引き継ぎを試す。
 - R2 の欠落・同長破損で別端末から再送し全バイト一致。健全な原本なしなら品は維持。確定前の端末原本を解放せず、通信断・虚偽の申告で消さず、共有中や 29 日未満は期限消去せず、中断後も 30 日内に不在を確認。
 - `INTERNAL` の `LaunchRoute` に `/strip, /camera, /preview, /place, /meal, /settings/sign-out` を追加。`mock.groups` 全 106 件を `recordScenes.ts` と同じ path・固定値で描画。実通信・タイマー・書き込みなし。描画後 `PatternShown.txt` を出し `task stage:shoot-ios -- 2` で比較。許可は見本と実機で試す。
 - 16 Pro と Duo、低電力の有無、初回許可の待ちを分け、100 回で中央値・p95・最大を記す。撮影を選ぶ→押せる、シャッター→静止プレビュー、→保護、保存→確定、→帯の着地、撮り直しの × → 撮れるまでの p95 目標は順に 1 秒、250 ms、1.5 秒、200 ms、750 ms、500 ms。未実測。遅ければセッション構成を再利用し、プレビュー中は止める。発熱、電池、容量、撮影失敗数も記録。一皿、定食の盆、2 人分の卓で標準カメラの 1 倍と枠の四辺を同じ位置から見比べる。読み上げ、文字の小さい 3 段から 1.35 倍、開閉時の入力と写真も確認する。
