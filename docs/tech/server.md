@@ -573,7 +573,7 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 
 要るときに、その段のカルテで 1 つずつお願いする。契約は、どれも運用の Google のアカウントで、作り手の個人の名義。鍵はチャットに貼らない。
 
-1. (早めに) Cloudflare に無料で登録し、最初のアカウントを「HONOME 開発」にする。登録から 7 日たたないと、本番用の 2 つ目のアカウントを作れないため ([ドキュメント](https://developers.cloudflare.com/fundamentals/account/create-account/))
+1. (済み、2026-12-25。本番用は 2027-01-01 から作れる) Cloudflare に無料で登録し、最初のアカウントを「HONOME 開発」にする。登録から 7 日たたないと、本番用の 2 つ目のアカウントを作れないため ([ドキュメント](https://developers.cloudflare.com/fundamentals/account/create-account/))
 2. (開発の環境を作る前) 「HONOME 開発」を Workers の有料のプラン (月 $5) にし、PlanetScale に組織と、東京の開発のデータベース (月 $5) を作る。Google Cloud に支払いのアカウントを作り、開発のプロジェクトに、月 1,000 円の予算の知らせを付ける
 3. (開発の環境を作る前) 開発の鍵を、エンジニアが指定する git に入らないファイルと、GitHub の `development` の環境に置く。Mac の道具には、本番に触れるアカウントでログインしない
 4. (本番へ出す前) Cloudflare の「HONOME」、Google Cloud の本番のプロジェクト、PlanetScale の本番のデータベース (月 $5。毎日のバックアップを 30 日) を作り、エンジニアが渡すスクリプトを Cloud Shell で流し、毎日使うアプリの Google のログインの設定を作る
