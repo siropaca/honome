@@ -1,0 +1,305 @@
+import Foundation
+import HONOMEAPI
+import HONOMEDomain
+import HONOMEStore
+
+/// Runs record synchronization for exactly one authenticated account and generation.
+public actor RecordSync {
+  let storage: RecordStorage
+  let ticket: SessionTicket
+  let sessions: SessionManager
+  let remote: any RecordWriteAPI
+  let clock: any AccountClock
+  var running = false
+
+  /// Binds synchronization to the session that owns the supplied local storage.
+  public init(
+    storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
+    remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock()
+  ) {
+    self.storage = storage
+    self.ticket = ticket
+    self.sessions = sessions
+    self.remote = remote
+    self.clock = clock
+  }
+
+  var nowMs: Int64 { Int64((clock.now().timeIntervalSince1970 * 1000).rounded()) }
+
+  /// Checks and refreshes authorization using the account layer's single-refresh policy.
+  func authorized<Value: Sendable>(
+    _ request: @escaping @Sendable (String) async throws -> Value
+  ) async throws -> Value {
+    try Task.checkCancellation()
+    let value = try await sessions.authorized(ticket: ticket, request: request)
+    try Task.checkCancellation()
+    return value
+  }
+
+  /// Runs a bounded exchange. A reset restarts comparison against the newly observed epoch.
+  public func synchronize(preferredPhotos: Set<UUID> = []) async throws {
+    guard !running else { return }
+    running = true
+    defer { running = false }
+    for _ in 0..<3 {
+      do {
+        try await exchange(preferredPhotos: preferredPhotos)
+        return
+      } catch let failure as HTTPFailure where failure.syncReset != nil {
+        if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
+      } catch RecordSyncError.reset(let epoch) {
+        try await storage.resetSync(epoch: epoch)
+      }
+    }
+    throw RecordSyncError.invalidReply
+  }
+
+  /// Reads before sending whenever possible, allowing safe outbound work during read failures.
+  private func exchange(preferredPhotos: Set<UUID>) async throws {
+    let isolated = try await storage.recoveryBatches()
+    var readFailure: (any Error)?
+    do {
+      var head = try await fetchHead()
+      var position = try await storage.syncPosition()
+      for batch in isolated { try await storage.stageSyncRecoveryRemovals(batch, atMs: nowMs) }
+      if position.mode == .compare || !isolated.isEmpty {
+        _ = try await drain(epoch: head.epoch, onlyRemovals: true)
+        guard try await !storage.syncHasCompareRemovals() else { return }
+        head = try await fetchHead()
+        position = try await storage.syncPosition()
+      }
+      try await pull(head: head, from: position)
+      try await storage.retryUpdatedSyncDecoder()
+      for batch in isolated { _ = try await storage.reconcile(batch) }
+      try await checkMissingPhotos(head)
+      try await storage.restoreSyncPlaces(atMs: nowMs)
+    } catch {
+      try propagateSyncStop(error)
+      if !isolated.isEmpty { throw error }
+      readFailure = error
+    }
+    let position = try await storage.syncPosition()
+    guard let epoch = position.epoch, position.mode != .compare else {
+      if let readFailure { throw readFailure }
+      return
+    }
+    let sent = try await drain(epoch: epoch, onlyRemovals: false)
+    if let readFailure { throw readFailure }
+    if sent {
+      let head = try await fetchHead()
+      try await pull(head: head, from: storage.syncPosition())
+      try await storage.finishSyncEmptyMeals()
+      try await storage.restoreSyncPlaces(atMs: nowMs)
+    }
+    try await download(preferredPhotos: preferredPhotos)
+  }
+
+  /// Binds a head to the authenticated owner and the cursor used to request it.
+  private func fetchHead(afterPhoto: String? = nil) async throws -> RecordsHeadResponse {
+    let position = try await storage.syncPosition()
+    let input = RecordsHeadRequest(
+      owner: ticket.accountId, epoch: position.epoch, cursor: position.cursor,
+      anchor: position.anchor,
+      afterPhotoId: afterPhoto)
+    let head = try await authorized { [remote] token in
+      try await remote.recordsHead(input, accessToken: token)
+    }
+    try await storage.acceptSyncHead(head)
+    return head
+  }
+
+  /// Reads exactly through the high-water mark captured by the head.
+  private func pull(head: RecordsHeadResponse, from initial: RecordSyncPosition) async throws {
+    var position = initial
+    while position.cursor < head.high {
+      let input = RecordsChangesRequest(
+        owner: ticket.accountId, epoch: head.epoch, after: position.cursor, anchor: position.anchor,
+        through: head.high)
+      let page = try await authorized { [remote] token in
+        try await remote.recordsChanges(input, accessToken: token)
+      }
+      try await storage.receiveSyncPage(page, through: head.high)
+      position = try await storage.syncPosition()
+    }
+    try await storage.finishSyncRead(through: head.high, atMs: nowMs)
+  }
+
+  /// Reads missing photos even when the change cursor has not advanced.
+  private func checkMissingPhotos(_ initial: RecordsHeadResponse) async throws {
+    var head = initial
+    var after: String?
+    while true {
+      let ids = head.needPhotoIds
+      guard ids.count <= RecordLimits.photosPerHead,
+        ids == Array(Set(ids)).sorted(),
+        after.map({ prior in ids.allSatisfy { $0 > prior } }) != false,
+        !head.more || ids.count == RecordLimits.photosPerHead
+      else { throw RecordSyncError.invalidReply }
+      try await storage.markSyncOriginalsMissing(ids, atMs: nowMs)
+      guard head.more, let last = ids.last else { return }
+      after = last
+      head = try await fetchHead(afterPhoto: last)
+    }
+  }
+
+  private struct Prepared: Sendable {
+    let batch: RecordSyncBatch
+    let request: RecordsCommitRequest
+    let work: RecordSyncPhotoWork?
+    let transferError: (any Error)?
+  }
+
+  /// Reserves and uploads at most two originals before committing in the queue's sequence.
+  private func drain(epoch: String, onlyRemovals: Bool) async throws -> Bool {
+    var attempted: Set<String> = []
+    var sent = false
+    while true {
+      try Task.checkCancellation()
+      let batches = try await storage.syncOutbound(atMs: nowMs, excluding: attempted)
+      guard let first = batches.first, !onlyRemovals || first.operations[0].kind == .remove else {
+        return sent
+      }
+      let going =
+        first.prepare == nil ? [first] : Array(batches.prefix(2).prefix { $0.prepare != nil })
+      var prepared: [Prepared] = []
+      for batch in going {
+        attempted.formUnion(batch.operations.map(\.op))
+        do {
+          let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
+          prepared.append(.init(batch: batch, request: request, work: nil, transferError: nil))
+        } catch RecordSyncError.sessionChanged { continue }
+      }
+      let ordered = await withTaskGroup(of: (Int, Prepared).self) { group in
+        for (index, work) in prepared.enumerated() {
+          group.addTask { (index, await self.prepare(work)) }
+        }
+        var finished: [(Int, Prepared)] = []
+        for await result in group { finished.append(result) }
+        return finished.sorted { $0.0 < $1.0 }.map(\.1)
+      }
+      for work in ordered {
+        do {
+          try Task.checkCancellation()
+          if let error = work.transferError { try propagateSyncStop(error) }
+          try await storage.checkSyncCommit(work.request)
+          let response = try await authorized { [remote] token in
+            try await remote.commitRecords(work.request, accessToken: token)
+          }
+          try await storage.acceptSyncCommit(response, request: work.request, atMs: nowMs)
+          if response.results.contains(where: { $0.result == .needPhoto }) {
+            try await deferSync(work, for: work.transferError, fallback: "needPhoto")
+          }
+          sent = true
+        } catch RecordSyncError.sessionChanged {
+          // A local removal can invalidate a selected batch while its original is in flight.
+        } catch {
+          try propagateSyncStop(error)
+          try await deferSync(work, for: error, fallback: "network")
+        }
+        if let lease = work.work { try? await storage.endSyncPhotoWork(lease) }
+      }
+    }
+  }
+
+  /// Gives the commit a chance to reconcile an interrupted PUT or a competing save.
+  private func prepare(_ work: Prepared) async -> Prepared {
+    guard let input = work.batch.prepare else { return work }
+    var lease: RecordSyncPhotoWork?
+    do {
+      guard let (registered, url) = try await storage.beginSyncUpload(input, atMs: nowMs) else {
+        throw RecordSyncError.sessionChanged
+      }
+      lease = registered
+      let reply = try await authorized { [remote] token in
+        try await remote.prepareRecordPhoto(input, accessToken: token)
+      }
+      guard reply.owner == input.owner, reply.epoch == input.epoch, reply.high >= 0 else {
+        throw RecordSyncError.invalidReply
+      }
+      switch reply.state {
+      case .ready: break
+      case .upload:
+        guard let url else { throw RecordStoreError.invalidOriginal }
+        try await storage.checkSyncPhotoWork(registered)
+        try await authorized { [remote] token in
+          try await remote.putRecordPhoto(input, file: url, accessToken: token)
+        }
+      case .unknown:
+        throw RecordSyncError.invalidReply
+      }
+      return .init(batch: work.batch, request: work.request, work: lease, transferError: nil)
+    } catch {
+      return .init(batch: work.batch, request: work.request, work: lease, transferError: error)
+    }
+  }
+
+  /// Retrieves the most visible missing originals first, with a two-photo limit.
+  private func download(preferredPhotos: Set<UUID>) async throws {
+    let position = try await storage.syncPosition()
+    guard let epoch = position.epoch else { return }
+    let candidates = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
+    for index in stride(from: 0, to: candidates.count, by: 2) {
+      try Task.checkCancellation()
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        for photo in candidates[index..<min(index + 2, candidates.count)] {
+          group.addTask { try await self.download(photo, epoch: epoch) }
+        }
+        try await group.waitForAll()
+      }
+    }
+  }
+
+  /// A stale download cannot republish an original after removal or sign-out.
+  private func download(_ photo: RecordSyncPhoto, epoch: String) async throws {
+    guard let work = try await storage.beginSyncDownload(photo, epoch: epoch, atMs: nowMs) else {
+      return
+    }
+    do {
+      let input = PhotosReadRequest(owner: ticket.accountId, epoch: epoch, photoId: photo.id)
+      let received = try await authorized { [remote] token in
+        try await remote.readRecordPhoto(input, accessToken: token)
+      }
+      try await storage.finishSyncDownload(work, photo: received)
+    } catch {
+      try? await storage.endSyncPhotoWork(work)
+      try propagateSyncStop(error)
+      if let error = error as? RecordStoreError, error == .invalidOriginal {
+        let input = PhotosPrepareRequest(
+          owner: ticket.accountId, epoch: epoch, photoId: photo.id, saveId: photo.saveID,
+          itemId: photo.itemID, sha256: photo.original.sha256, byteCount: photo.original.byteCount,
+          mediaType: .init(rawValue: photo.original.mediaType))
+        do {
+          _ = try await authorized { [remote] token in
+            try await remote.prepareRecordPhoto(input, accessToken: token)
+          }
+        } catch { try propagateSyncStop(error) }
+      }
+    }
+  }
+
+  /// Escalates authentication changes and restore responses instead of resending in the old generation.
+  private func propagateSyncStop(_ error: any Error) throws {
+    if error is CancellationError || error is AccountOperationError { throw error }
+    if case RecordSyncError.reset = error { throw error }
+    if let failure = error as? HTTPFailure,
+      failure.syncReset != nil || failure.update != nil || failure.status == 401
+        || failure.problem?.code == .ownerMismatch
+    {
+      throw failure
+    }
+    if let error = error as? RecordStoreError,
+      [.wrongSession, .databaseQuarantined].contains(error)
+    {
+      throw error
+    }
+  }
+
+  /// Persists a retry boundary without changing the original operation.
+  private func deferSync(_ attempt: Prepared, for error: (any Error)?, fallback: String)
+    async throws
+  {
+    let failure = error as? HTTPFailure
+    let code = failure?.problem?.code.rawValue ?? fallback
+    try await storage.deferSyncCommit(attempt.request, until: nowMs + 2_000, code: code)
+  }
+}

@@ -104,7 +104,28 @@ public struct HTTPClient: AccountAPI {
     configuration: URLSessionConfiguration = .ephemeral,
     requestId: @escaping @Sendable () -> UUID = { UUID() }
   ) {
-    guard base.scheme == "https", base.host != nil, base.user == nil, base.password == nil,
+    self.init(
+      base: base, build: build, channel: channel, configuration: configuration,
+      requestId: requestId, permitsTestLoopback: false)
+  }
+
+  #if DEBUG
+    /// Connects package integration tests to their isolated Node process.
+    package init?(testLoopback base: URL, build: Int) {
+      self.init(
+        base: base, build: build, channel: .direct, configuration: .ephemeral,
+        requestId: { UUID() }, permitsTestLoopback: true)
+    }
+  #endif
+
+  /// Sets up a transport confined to a single validated origin.
+  private init?(
+    base: URL, build: Int, channel: Distribution, configuration: URLSessionConfiguration,
+    requestId: @escaping @Sendable () -> UUID, permitsTestLoopback: Bool
+  ) {
+    let loopback = permitsTestLoopback && base.scheme == "http" && base.host == "127.0.0.1"
+    guard base.scheme == "https" || loopback, base.host != nil, base.user == nil,
+      base.password == nil,
       base.query == nil, base.fragment == nil, build > 0
     else { return nil }
     configuration.urlCache = nil

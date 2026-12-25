@@ -1,0 +1,189 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+
+extension RecordStorage {
+  /// Applies a complete receipt without advancing the change cursor.
+  public func acceptSyncCommit(
+    _ response: RecordsCommitResponse, request: RecordsCommitRequest, atMs: Int64
+  ) throws {
+    try access { store in
+      let (removed, recoverable) = try store.write { db, _ in
+        try store.acceptSyncCommit(db, response: response, request: request, atMs: atMs)
+      }
+      for pair in removed.files {
+        try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
+      }
+      for item in removed.items { notifyLocation(.cancelled(item)) }
+      for photo in recoverable {
+        if let file = try? store.syncLocalOriginal(photo) {
+          try? DurableRecordFiles.excludeSyncBackup(file, excluded: true)
+        }
+      }
+    }
+  }
+}
+
+extension RecordStore {
+  /// Verifies result cardinality, position and each operation-specific claim in one transaction.
+  func acceptSyncCommit(
+    _ db: Database, response: RecordsCommitResponse, request: RecordsCommitRequest, atMs: Int64
+  ) throws -> (SyncRemovals, [RecordSyncPhoto]) {
+    guard response.owner == owner, request.owner == owner, response.epoch == request.epoch,
+      (0...syncMaxNumber).contains(response.high),
+      response.results.count == request.operations.count, !response.results.isEmpty
+    else { throw RecordSyncError.invalidReply }
+    let position = try syncPosition(db)
+    guard position.epoch == request.epoch else { throw RecordSyncError.sessionChanged }
+    guard response.high >= position.cursor else { throw RecordSyncError.reset(response.epoch) }
+    var removed = SyncRemovals()
+    var recoverable: [RecordSyncPhoto] = []
+    let primary = request.operations[0]
+    var alreadySaved: RecordsCommitResponseResultsItemEntry?
+    for (index, pair) in zip(request.operations, response.results).enumerated() {
+      let (op, receipt) = pair
+      guard receipt.op == op.op else { throw RecordSyncError.invalidReply }
+      let sent = try SyncRecordBody(
+        kind: op.kind.rawValue, op: op.op, body: Data(op.body.utf8), owner: owner)
+      let entry = receipt.entry.map {
+        ReceivedRecord(seq: $0.seq, op: $0.op, kind: $0.kind, body: $0.body, digest: $0.digest)
+      }
+      guard entry.map({ Self.validSyncEnvelope($0) && $0.seq <= response.high }) != false,
+        receipt.result == .needPhoto || receipt.photoId == nil
+      else { throw RecordSyncError.invalidReply }
+      let stillQueued =
+        try Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND op = ? AND body = ?)
+            """, arguments: [owner, op.op, Data(op.body.utf8)]) == true
+      switch receipt.result {
+      case .committed:
+        guard let entry, entry.op == op.op, entry.kind == op.kind.rawValue,
+          entry.digest == op.digest, entry.body.map({ Data($0.utf8) }) == Data(op.body.utf8)
+        else { throw RecordSyncError.invalidReply }
+        guard stillQueued else { continue }
+        try markSyncCommit(db, op: op, seq: entry.seq, epoch: response.epoch)
+        if case .save(let value) = sent {
+          try confirmSyncOriginal(db, value.photo.photoId, recoverable: &recoverable)
+        }
+      case .needPhoto:
+        guard entry == nil, let photo = receipt.photoId, syncID(photo) else {
+          throw RecordSyncError.invalidReply
+        }
+        let save: SyncRecordBody
+        if index == 0 {
+          save = sent
+        } else {
+          guard response.results[0].result == .needPhoto, response.results[0].photoId == photo
+          else {
+            throw RecordSyncError.invalidReply
+          }
+          save = try SyncRecordBody(
+            kind: primary.kind.rawValue, op: primary.op, body: Data(primary.body.utf8), owner: owner
+          )
+        }
+        guard case .save(let value) = save, value.photo.photoId == photo else {
+          throw RecordSyncError.invalidReply
+        }
+      case .purged:
+        guard let entry, entry.op == op.op, entry.kind == "purged" else {
+          throw RecordSyncError.invalidReply
+        }
+        try db.execute(
+          sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND body = ?",
+          arguments: [owner, op.op, Data(op.body.utf8)])
+      case .voidRemove:
+        guard let entry, entry.op == op.op, entry.kind == "voidRemove",
+          case .remove(let local) = sent,
+          case .voidRemove(let correction) = try checkedSyncBody(entry),
+          local.itemId == correction.itemId
+        else { throw RecordSyncError.invalidReply }
+        try materializeSyncRecord(
+          db, body: .voidRemove(correction), seq: entry.seq, removals: &removed)
+      case .removed:
+        guard let entry, entry.kind == "remove",
+          case .remove(let deletion) = try checkedSyncBody(entry),
+          try itemForSyncReceipt(db, sent: sent) == deletion.itemId
+        else { throw RecordSyncError.invalidReply }
+        try receiveSyncRemoval(db, deletion, removals: &removed)
+      case .alreadySaved:
+        if index > 0, case .place = sent, alreadySaved == receipt.entry { continue }
+        guard let entry, entry.kind == "save", case .save(let old) = sent,
+          case .save(let found) = try checkedSyncBody(entry),
+          old.item.itemId == found.item.itemId, old.photo == found.photo, found.op != old.op
+        else { throw RecordSyncError.invalidReply }
+        alreadySaved = receipt.entry
+        guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
+        try receiveSyncSave(db, found)
+        try confirmSyncOriginal(db, found.photo.photoId, recoverable: &recoverable)
+      case .emptyMeal:
+        guard entry == nil, case .place = sent else { throw RecordSyncError.invalidReply }
+        try db.execute(
+          sql: """
+            UPDATE outbox SET last_code = 'emptyMeal', next_at = ?
+            WHERE account_id = ? AND op = ? AND body = ?
+            """, arguments: [atMs + 2_000, owner, op.op, Data(op.body.utf8)])
+      case .unknown:
+        throw RecordSyncError.invalidReply
+      }
+    }
+    try pruneUnusedPlaces(db)
+    return (removed, recoverable)
+  }
+
+  /// Reads an authenticated receipt body only if its digest and identity match its envelope.
+  private func checkedSyncBody(_ entry: ReceivedRecord) throws -> SyncRecordBody {
+    guard let raw = entry.body.map({ Data($0.utf8) }), OriginalPhoto.digest(raw) == entry.digest
+    else {
+      throw RecordSyncError.invalidReply
+    }
+    do {
+      return try SyncRecordBody(kind: entry.kind, op: entry.op, body: raw, owner: owner)
+    } catch {
+      throw RecordSyncError.invalidReply
+    }
+  }
+
+  /// Finds the precise item for outcomes whose wire body only names a photo.
+  private func itemForSyncReceipt(_ db: Database, sent: SyncRecordBody) throws -> String? {
+    if case .roll(let roll) = sent {
+      return try String.fetchOne(
+        db,
+        sql: """
+          SELECT item_id FROM item_photos WHERE account_id = ? AND photo_id = ? AND save_id = ?
+          UNION ALL SELECT item_id FROM removed_items WHERE account_id = ? AND photo_id = ? LIMIT 1
+          """, arguments: [owner, roll.photoId, roll.saveId, owner, roll.photoId])
+    }
+    return sent.directItem
+  }
+
+  /// Keeps the receipt until the stream writes the matching operation into the inbox.
+  private func markSyncCommit(
+    _ db: Database, op: RecordsCommitRequestOperationsItem, seq: Int, epoch: String
+  ) throws {
+    try db.execute(
+      sql: """
+        UPDATE outbox SET accepted_seq = ?, receipt_epoch = ?, last_code = NULL
+        WHERE account_id = ? AND op = ? AND body = ?
+        """, arguments: [seq, epoch, owner, op.op, Data(op.body.utf8)])
+    // Repair commits can confirm an entry that this device already read before its bytes were lost.
+    try db.execute(
+      sql: """
+        DELETE FROM outbox AS o WHERE o.account_id = ? AND o.op = ?
+        AND EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = o.account_id
+          AND i.seq = ? AND i.op = o.op AND i.raw = o.body AND i.applied = 1)
+        """, arguments: [owner, op.op, seq])
+  }
+
+  /// Makes a confirmed and still linked original eligible for backup exclusion.
+  private func confirmSyncOriginal(
+    _ db: Database, _ id: String, recoverable: inout [RecordSyncPhoto]
+  ) throws {
+    guard let photo = try syncPhoto(db, id: id) else { return }
+    try db.execute(
+      sql: "UPDATE local_photos SET needs_upload = 0 WHERE account_id = ? AND photo_id = ?",
+      arguments: [owner, id])
+    recoverable.append(photo)
+  }
+}

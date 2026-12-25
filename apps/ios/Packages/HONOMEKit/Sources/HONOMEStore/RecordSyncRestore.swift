@@ -32,6 +32,7 @@ extension RecordStore {
     guard syncID(epoch, version: 4) else { throw RecordSyncError.invalidReply }
     let previous = try syncPosition(db)
     try ensureSyncState(db, epoch: epoch)
+    try freezeRedactedSyncPlaces(db)
     // Confirmations from the current server rank before any remaining previous-generation work.
     let ranked = try String.fetchAll(
       db,

@@ -17,7 +17,7 @@ import Testing
 @Suite("Record storage")
 struct RecordStorageTests {
   private static let owner = UUID(uuid: (0, 0, 0, 0, 0, 0, 64, 0, 128, 0, 0, 0, 0, 0, 0, 1))
-  private static let ticket = SessionTicket(
+  static let ticket = SessionTicket(
     accountId: owner.uuidString.lowercased(), sessionId: "fixture-session", generation: 1)
 
   /// Saves the displayed meal exactly once and queues an unchanged wire body.
@@ -1812,7 +1812,7 @@ struct RecordStorageTests {
   }
 
   /// Creates a remembered account and opens its ordinary application database.
-  private static func create(_ folder: URL) throws -> (SQLiteAccountFiles, SQLiteAccountDatabase) {
+  static func create(_ folder: URL) throws -> (SQLiteAccountFiles, SQLiteAccountDatabase) {
     let files = SQLiteAccountFiles(folder: folder)
     let db = try files.create(
       build: 478, at: .now,
@@ -1823,27 +1823,27 @@ struct RecordStorageTests {
   }
 
   /// Allocates an isolated fixture directory.
-  private static func folder() throws -> URL {
+  static func folder() throws -> URL {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder
   }
 
   /// Creates a capture input without reading device state.
-  private static func capture() throws -> CaptureContext {
+  static func capture() throws -> CaptureContext {
     try CaptureContext(
       itemID: recordID(), photoID: recordID(), atMs: 1_800_000_000_000, offsetMinutes: 540,
       timeZone: nil, position: nil, appVersion: "1", build: 478, installID: UUID())
   }
 
   /// Generates a valid record identifier for the fixtures.
-  private static func recordID() throws -> UUID {
+  static func recordID() throws -> UUID {
     let random = withUnsafeBytes(of: UUID().uuid) { Array($0.prefix(10)) }
     return try uuidV7(timestampMs: 1_800_000_000_000, randomBytes: random)
   }
 
   /// Encodes a real JPEG for decoding, hashing and byte comparison.
-  private static func jpeg() throws -> Data { try image(type: "public.jpeg") }
+  static func jpeg() throws -> Data { try image(type: "public.jpeg") }
 
   /// Encodes an image in either supported original format.
   private static func image(
@@ -1881,172 +1881,5 @@ struct RecordStorageTests {
     CGImageDestinationAddImage(encoder, image, nil)
     #expect(CGImageDestinationFinalize(encoder))
     return bytes as Data
-  }
-}
-
-extension RecordStorageTests {
-  /// Holds unreadable entries, rolls back a gap, and advances with a valid tombstone.
-  @Test func receivesContiguousPagesAndPreservesUnreadableBytes() async throws {
-    let folder = try Self.folder()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let (_, database) = try Self.create(folder)
-    let storage = database.recordStorage(
-      ticket: Self.ticket, build: .init(version: "1", number: 478))
-    let owner = Self.ticket.accountId
-    let epoch = UUID().recordKey
-    let first = try Self.recordID().recordKey
-    let second = try Self.recordID().recordKey
-    let third = try Self.recordID().recordKey
-    let item = try Self.recordID().recordKey
-    let now = recordDate(1_800_000_000_000)
-    let remove = RemoveRecordBody(
-      owner: owner, op: third, changedAt: now, itemId: item, removedAt: now, photoId: nil)
-    let raw = String(decoding: try APICodec.encoder().encode(remove), as: UTF8.self)
-    let entries = [
-      Self.syncEntry(1, first, "future", "{}"),
-      Self.syncEntry(2, second, "save", "{"),
-      Self.syncEntry(3, third, "remove", raw),
-    ]
-    try await storage.acceptSyncHead(
-      .init(
-        owner: owner, epoch: epoch, high: 3, needPhotoIds: [], more: false))
-    await #expect(throws: RecordSyncError.invalidPage) {
-      try await storage.receiveSyncPage(
-        .init(owner: owner, epoch: epoch, high: 3, entries: [entries[0], entries[2]], more: false),
-        through: 3)
-    }
-    #expect(try await storage.syncPosition().cursor == 0)
-    try await storage.receiveSyncPage(
-      .init(owner: owner, epoch: epoch, high: 3, entries: entries, more: false), through: 3)
-    let position = try await storage.syncPosition()
-    #expect(position.cursor == 3)
-    #expect(position.anchor == third)
-    let held = try await storage.read { db, owner in
-      try Data.fetchAll(
-        db, sql: "SELECT raw FROM inbox WHERE account_id = ? AND applied = 0 ORDER BY seq",
-        arguments: [owner])
-    }
-    #expect(held == [Data("{}".utf8), Data("{".utf8)])
-    let removed = try await storage.read { db, owner in
-      try String.fetchOne(
-        db, sql: "SELECT op FROM removed_items WHERE account_id = ?", arguments: [owner])
-    }
-    #expect(removed == third)
-  }
-
-  /// Preserves the prior confirmed operations when consecutive restores interrupt comparison.
-  @Test func repeatedlyResetSyncPreservesOriginalOperationAndSequence() async throws {
-    let folder = try Self.folder()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let (_, database) = try Self.create(folder)
-    let storage = database.recordStorage(
-      ticket: Self.ticket, build: .init(version: "1", number: 478))
-    let owner = Self.ticket.accountId
-    let epoch = UUID().recordKey
-    let removeID = try Self.recordID().recordKey
-    let item = try Self.recordID().recordKey
-    let now = recordDate(1_800_000_000_000)
-    let removal = RemoveRecordBody(
-      owner: owner, op: removeID, changedAt: now, itemId: item, removedAt: now, photoId: nil)
-    let bytes = try APICodec.encoder().encode(removal)
-    try await storage.acceptSyncHead(
-      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
-    try await storage.receiveSyncPage(
-      .init(
-        owner: owner, epoch: epoch, high: 1,
-        entries: [Self.syncEntry(1, removeID, "remove", String(decoding: bytes, as: UTF8.self))],
-        more: false), through: 1)
-    try await storage.resetSync(epoch: epoch)
-    let next = UUID().recordKey
-    try await storage.resetSync(epoch: next)
-    let position = try await storage.syncPosition()
-    #expect(position.mode == .compare)
-    #expect(position.epoch == next)
-    #expect(position.cursor == 0)
-    #expect(position.anchor == nil)
-    let saved = try await storage.read { db, owner in
-      try Row.fetchOne(
-        db, sql: "SELECT body, replay_order FROM outbox WHERE account_id = ? AND op = ?",
-        arguments: [owner, removeID]
-      )
-      .map { ($0["body"] as Data, $0["replay_order"] as Int) }
-    }
-    #expect(saved?.0 == bytes)
-    #expect(saved?.1 == 1)
-  }
-
-  /// Builds a wire entry without normalizing its JSON body.
-  private static func syncEntry(
-    _ seq: Int, _ op: String, _ kind: String, _ body: String
-  ) -> RecordsChangesResponseEntriesItem {
-    .init(seq: seq, op: op, kind: kind, body: body, digest: OriginalPhoto.digest(Data(body.utf8)))
-  }
-}
-
-extension RecordStorageTests {
-  /// Retrieves only a fully matching original and rejects a reply for another epoch.
-  @Test func syncOriginalRequiresHeadersAndMatchingBytes() async throws {
-    let source = try Self.folder()
-    let target = try Self.folder()
-    defer {
-      try? FileManager.default.removeItem(at: source)
-      try? FileManager.default.removeItem(at: target)
-    }
-    let (_, sourceDB) = try Self.create(source)
-    let (_, targetDB) = try Self.create(target)
-    let ref = RecordBuild(version: "1", number: 478)
-    let local = sourceDB.recordStorage(ticket: Self.ticket, build: ref)
-    let incoming = targetDB.recordStorage(ticket: Self.ticket, build: ref)
-    let bytes = try Self.jpeg()
-    let capture = try Self.capture()
-    _ = try await local.protect(bytes, capture: capture)
-    let snapshot = try await local.recordSnapshot(
-      .init(
-        nowMs: capture.atMs, offsetMinutes: capture.offsetMinutes, online: false,
-        preview: .init(capture: capture, newMealID: Self.recordID())))
-    let shown = try #require(snapshot.preview)
-    let save = try await local.save(capture: capture, shown: shown, atMs: capture.atMs)
-    let raw = try await local.read { db, owner in
-      try Data.fetchOne(
-        db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'save'",
-        arguments: [owner])
-    }
-    let epoch = UUID().recordKey
-    let owner = Self.ticket.accountId
-    try await incoming.acceptSyncHead(
-      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
-    try await incoming.receiveSyncPage(
-      .init(
-        owner: owner, epoch: epoch, high: 1,
-        entries: [
-          Self.syncEntry(
-            1, save.recordKey, "save", String(decoding: try #require(raw), as: UTF8.self))
-        ],
-        more: false), through: 1)
-    let original = try #require(try await incoming.syncDownloadCandidates().first)
-    let corrupt = Data(repeating: 0, count: bytes.count)
-    for (replyEpoch, content) in [(UUID().recordKey, bytes), (epoch, corrupt)] {
-      let work = try #require(
-        try await incoming.beginSyncDownload(original, epoch: epoch, atMs: capture.atMs))
-      await #expect(throws: RecordStoreError.invalidOriginal) {
-        try await incoming.finishSyncDownload(
-          work,
-          photo: .init(
-            owner: owner, epoch: replyEpoch, photoID: capture.photoID.recordKey,
-            saveID: save.recordKey, mediaType: "image/jpeg", byteCount: bytes.count, bytes: content)
-        )
-      }
-      try await incoming.endSyncPhotoWork(work)
-    }
-    let work = try #require(
-      try await incoming.beginSyncDownload(original, epoch: epoch, atMs: capture.atMs))
-    try await incoming.finishSyncDownload(
-      work,
-      photo: .init(
-        owner: owner, epoch: epoch, photoID: capture.photoID.recordKey,
-        saveID: save.recordKey, mediaType: "image/jpeg", byteCount: bytes.count, bytes: bytes))
-    let url = try await incoming.syncOriginalURL(photoID: capture.photoID)
-    #expect(try Data(contentsOf: url) == bytes)
-    #expect(try await incoming.syncDownloadCandidates().isEmpty)
   }
 }

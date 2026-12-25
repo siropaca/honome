@@ -130,10 +130,10 @@ extension RecordStore {
         VALUES (?, ?, 0, ?, 'awaiting')
         ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0
         WHERE NOT EXISTS (
-          SELECT 1 FROM transfers t WHERE t.account_id = excluded.account_id
-          AND t.photo_id = excluded.photo_id AND t.direction = 'upload'
+          SELECT 1 FROM outbox o WHERE o.account_id = excluded.account_id AND o.op = ?
+          AND o.repair = 1 AND o.receipt_epoch IS NULL
         )
-        """, arguments: [owner, photo.photoId, recordMilliseconds(value.item.at)])
+        """, arguments: [owner, photo.photoId, recordMilliseconds(value.item.at), value.op])
   }
 
   /// Checks immutable decision and shop identities before updating a known decision's sequence.
@@ -184,7 +184,10 @@ extension RecordStore {
     }
     try db.execute(
       sql: """
-        INSERT INTO place_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        INSERT INTO place_decisions (account_id, decision_id, meal_id, save_id, kind, shop_id,
+          dataset_year, area_code, level, original_name, label, dictionary_version,
+          origin, surface, selected_at, previous_id, depth, seq)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (account_id, decision_id) DO UPDATE SET seq = excluded.seq
         """,
       arguments: [

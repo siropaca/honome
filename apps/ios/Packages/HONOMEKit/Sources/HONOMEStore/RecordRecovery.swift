@@ -862,6 +862,7 @@ extension RecordStore {
     if table == "outbox" {
       if fields["replay_order"] == .null { fields["replay_order"] = fields["accepted_seq"] }
       fields["accepted_seq"] = .null
+      fields["receipt_epoch"] = .null
     }
     if table == "place_decisions" { fields["seq"] = .null }
     let columns = fields.keys.sorted()

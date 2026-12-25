@@ -1,0 +1,111 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+
+extension RecordStorage {
+  /// Checks the original locally and starts an upload lease before offering its file.
+  public func beginSyncUpload(
+    _ input: PhotosPrepareRequest, atMs: Int64
+  ) throws -> (RecordSyncPhotoWork, URL?)? {
+    try access { store in
+      let photo = try store.read { db, _ in try store.syncPhoto(db, id: input.photoId) }
+      guard let photo, photo.original.sha256 == input.sha256,
+        photo.original.byteCount == input.byteCount,
+        photo.original.mediaType == input.mediaType.rawValue
+      else { return nil }
+      let file = try? store.syncLocalOriginal(photo)
+      let lease = try store.write { db, owner -> RecordSyncPhotoWork? in
+        guard input.owner == owner, try store.syncPosition(db).epoch == input.epoch,
+          try !store.isSyncRemoved(db, item: input.itemId)
+        else { return nil }
+        return try store.startSyncPhotoWork(
+          db, photo: photo, epoch: input.epoch, atMs: atMs, upload: true)
+      }
+      return lease.map { ($0, file) }
+    }
+  }
+
+  /// Verifies that a photo attempt remains current before starting its binary transfer.
+  public func checkSyncPhotoWork(_ work: RecordSyncPhotoWork) throws {
+    try access { store in try store.read { db, _ in try store.checkSyncPhotoWork(db, work: work) } }
+  }
+
+  /// Queues a confirmed original for repair without minting another save or modifying its bytes.
+  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) throws {
+    try access { store in
+      for id in ids where syncID(id) {
+        guard let photo = try store.read({ db, _ in try store.syncPhoto(db, id: id) }),
+          let file = try? store.syncLocalOriginal(photo)
+        else { continue }
+        // Make the last available copy eligible for backup before marking it for repair.
+        try? DurableRecordFiles.excludeSyncBackup(file, excluded: false)
+        try store.write { db, owner in
+          guard
+            let row = try Row.fetchOne(
+              db,
+              sql: """
+                SELECT i.op, i.raw, p.item_id, m.meal_id FROM inbox i
+                JOIN item_photos p ON p.account_id = i.account_id AND p.save_id = i.op
+                JOIN memberships m ON m.account_id = p.account_id AND m.item_id = p.item_id
+                WHERE i.account_id = ? AND i.kind = 'save' AND i.applied = 1 AND i.raw IS NOT NULL
+                  AND p.photo_id = ? ORDER BY i.seq LIMIT 1
+                """, arguments: [owner, id])
+          else { return }
+          let op: String = row["op"]
+          let raw: Data = row["raw"]
+          let present =
+            try Bool.fetchOne(
+              db,
+              sql: """
+                SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND op = ?)
+                """, arguments: [owner, op]) == true
+          if !present {
+            try store.enqueue(
+              db, bytes: raw, op: op, kind: "save", save: op, meal: row["meal_id"], atMs: atMs,
+              items: [row["item_id"]])
+            try db.execute(
+              sql: "UPDATE outbox SET repair = 1 WHERE account_id = ? AND op = ?",
+              arguments: [owner, op])
+          }
+          try db.execute(
+            sql: """
+              UPDATE local_photos SET needs_upload = 1,
+                last_use = CASE WHEN needs_upload = 0 THEN ? ELSE last_use END
+              WHERE account_id = ? AND photo_id = ?
+              """, arguments: [atMs, owner, id])
+        }
+      }
+    }
+  }
+
+  /// Stages recoverable deletion records before asking the server for an isolated account's history.
+  public func stageSyncRecoveryRemovals(_ batch: RecordRecoveryBatch, atMs: Int64) throws {
+    try access { store in
+      let recovered = try store.recoveryRemovals(in: batch)
+      for removal in recovered {
+        try store.write { db, owner in
+          let exists = try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
+                OR EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'voidRemove')
+              """, arguments: [owner, removal.itemID, owner, removal.operationID])
+          guard exists == false, syncID(removal.itemID), syncID(removal.operationID) else { return }
+          let value = RemoveRecordBody(
+            owner: owner, op: removal.operationID, changedAt: recordDate(removal.removedAtMs),
+            itemId: removal.itemID, removedAt: recordDate(removal.removedAtMs),
+            photoId: removal.photoID)
+          let bytes = try removal.raw ?? APICodec.encoder().encode(value)
+          guard
+            let read = try? SyncRecordBody(
+              kind: "remove", op: removal.operationID, body: bytes, owner: owner),
+            case .remove(let tombstone) = read, tombstone.itemId == removal.itemID
+          else { return }
+          try store.enqueue(
+            db, bytes: bytes, op: removal.operationID, kind: "remove",
+            save: nil, meal: nil, atMs: atMs, items: [removal.itemID])
+        }
+      }
+    }
+  }
+}

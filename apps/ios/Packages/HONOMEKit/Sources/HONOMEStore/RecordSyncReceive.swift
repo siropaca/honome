@@ -63,6 +63,28 @@ extension RecordStorage {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
       }
       for item in removed.items { notifyLocation(.cancelled(item)) }
+      let confirmed = try store.read { db, owner in
+        try page.entries.filter { $0.kind == "save" }.compactMap { entry -> RecordSyncPhoto? in
+          guard let raw = entry.body.map({ Data($0.utf8) }),
+            let decoded = try? SyncRecordBody(kind: "save", op: entry.op, body: raw, owner: owner),
+            case .save(let value) = decoded,
+            try Bool.fetchOne(
+              db,
+              sql: """
+                SELECT EXISTS (
+                  SELECT 1 FROM inbox i JOIN local_photos l ON l.account_id = i.account_id
+                  WHERE i.account_id = ? AND i.op = ? AND i.applied = 1
+                    AND l.photo_id = ? AND l.needs_upload = 0 AND l.state = 'available')
+                """, arguments: [owner, entry.op, value.photo.photoId]) == true
+          else { return nil }
+          return try store.syncPhoto(db, id: value.photo.photoId)
+        }
+      }
+      for photo in confirmed {
+        if let file = try? store.syncLocalOriginal(photo) {
+          try? DurableRecordFiles.excludeSyncBackup(file, excluded: true)
+        }
+      }
     }
   }
 
@@ -274,7 +296,10 @@ extension RecordStore {
   private func matchSyncReceipt(_ db: Database, entry: ReceivedRecord) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
     try db.execute(
-      sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?",
+      sql: """
+        DELETE FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?
+        AND (repair = 0 OR receipt_epoch IS NOT NULL)
+        """,
       arguments: [owner, entry.op, entry.kind, raw])
   }
 

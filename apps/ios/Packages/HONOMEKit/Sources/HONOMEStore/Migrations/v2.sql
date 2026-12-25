@@ -227,6 +227,7 @@ CREATE TABLE outbox (
   accepted_seq INTEGER CHECK (accepted_seq > 0),
   replay_order INTEGER,
   receipt_epoch TEXT,
+  repair INTEGER NOT NULL DEFAULT 0 CHECK (repair IN (0, 1)),
   PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE TABLE outbox_items (
@@ -266,6 +267,12 @@ CREATE TABLE retained_changes (
   digest TEXT,
   reason TEXT NOT NULL,
   PRIMARY KEY (account_id, op)
+) STRICT;
+CREATE TABLE restore_places (
+  account_id TEXT NOT NULL,
+  meal_id TEXT NOT NULL,
+  decision_id TEXT NOT NULL,
+  PRIMARY KEY (account_id, meal_id)
 ) STRICT;
 CREATE TABLE transfers (
   account_id TEXT NOT NULL,
