@@ -12,10 +12,16 @@ export const errorStatuses = {
   client_too_old: 403,
   attempt_unknown: 404,
   account_not_found: 404,
+  record_not_found: 404,
   other_account: 409,
   request_mismatch: 409,
+  sync_reset: 409,
+  retired: 409,
+  busy: 409,
   attempt_expired: 410,
+  payload_too_large: 413,
   unknown_document: 422,
+  content_mismatch: 422,
   rate_limited: 429,
   server_error: 500,
   unavailable: 503,
@@ -54,6 +60,7 @@ export const problemEnvelope = z.looseObject({
 export const problemExtensions = {
   client_too_old: z.looseObject({ minBuild: buildNumber, updateUrl }),
   other_account: z.looseObject({ chosenEmail: email }),
+  sync_reset: z.looseObject({ epoch: z.uuidv4() }),
 } as const
 
 /** The server's known problems; the envelope is also available to older readers. */
@@ -75,7 +82,11 @@ export const problem = problemEnvelope
         message: 'Status must match code',
       })
     }
-    if (value.code === 'client_too_old' || value.code === 'other_account') {
+    if (
+      value.code === 'client_too_old' ||
+      value.code === 'other_account' ||
+      value.code === 'sync_reset'
+    ) {
       const result = problemExtensions[value.code].safeParse(value)
       if (!result.success) {
         for (const issue of result.error.issues) {

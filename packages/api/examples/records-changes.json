@@ -1,0 +1,67 @@
+[
+  {
+    "name": "unknown changes surround a known change",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "after": 0,
+      "anchor": null,
+      "through": 3
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 3,
+      "entries": [
+        {
+          "op": "00000000-0000-7000-8000-000000000001",
+          "kind": "futureBefore",
+          "body": " { \"futureField\" : [true] } ",
+          "digest": "dce298bb9d608ebe3a44fad84d9b13c84ba9d26399256cd232f89c2eae748c68",
+          "seq": 1,
+          "futureEnvelope": 7
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000002",
+          "kind": "remove",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000002\",\"kind\":\"remove\",\"changedAt\":\"2026-12-25T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000005\",\"removedAt\":\"2026-12-25T10:00:00.000Z\",\"photoId\":null,\"futureKey\":{\"arbitrary\":true}}",
+          "digest": "d77984abbfd6fe9eba182615aa885abfeaa6d0612e22678d30ffe3759cd9798d",
+          "seq": 2
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000003",
+          "kind": "futureAfter",
+          "body": "{\"anotherField\":42}",
+          "digest": "2df7492efbaf2706cdaf89fa5d45992f3a7b814135a52ee843dc13d1af288fb4",
+          "seq": 3
+        }
+      ],
+      "more": false
+    }
+  },
+  {
+    "name": "purged change has no payload",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "after": 2,
+      "anchor": "00000000-0000-7000-8000-000000000002",
+      "through": 3
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 3,
+      "entries": [
+        {
+          "seq": 3,
+          "op": "00000000-0000-7000-8000-000000000003",
+          "kind": "purged",
+          "body": null,
+          "digest": null
+        }
+      ],
+      "more": false
+    }
+  }
+]

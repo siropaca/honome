@@ -10,7 +10,7 @@ test('unsupported API shapes stop generation before writing output', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'honome-schema-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const shapes = [
-    { type: 'number' },
+    { type: 'number', multipleOf: 2 },
     { type: 'object', additionalProperties: { type: 'string' } },
     { type: 'array', items: { $ref: '#/definitions/example' } },
     {

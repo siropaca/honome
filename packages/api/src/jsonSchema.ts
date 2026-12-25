@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import {
+  binaryTransfer,
   clientHeaders,
   developmentPaths,
   headers,
@@ -17,6 +18,8 @@ import {
   problemMediaType,
 } from './errors.ts'
 
+import { recordBodies, recordLimits } from './records.ts'
+
 /** Writes the transport shape, including strict request objects and extensible response objects. */
 function schema(value: z.ZodType | null): z.core.JSONSchema.JSONSchema | null {
   return value === null ? null : z.toJSONSchema(value, { io: 'input' })
@@ -30,6 +33,11 @@ export function apiJsonSchema() {
     clientHeaders: schema(clientHeaders),
     developmentPaths,
     diagnosticLimits,
+    binaryTransfer,
+    recordLimits,
+    recordBodies: Object.fromEntries(
+      Object.entries(recordBodies).map(([key, value]) => [key, schema(value)]),
+    ),
     remoteConfig: Object.fromEntries(
       Object.entries(remoteConfig).map(([key, value]) => [key, schema(value)]),
     ),

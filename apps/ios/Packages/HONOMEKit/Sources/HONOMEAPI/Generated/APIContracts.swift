@@ -556,6 +556,3173 @@ public struct DiagnosticsReportsResponse: Codable, Equatable, Sendable {
   }
 }
 
+public struct RecordsHeadRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String?
+  public let `cursor`: Int
+  public let `anchor`: String?
+  public let `afterPhotoId`: String?
+
+  public init(
+    `owner`: String,
+    `epoch`: String? = nil,
+    `cursor`: Int,
+    `anchor`: String?,
+    `afterPhotoId`: String? = nil
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.cursor = cursor
+    self.anchor = anchor
+    self.afterPhotoId = afterPhotoId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `cursor`
+    case `anchor`
+    case `afterPhotoId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    if container.contains(.epoch) {
+      epoch = try container.decode(String.self, forKey: .epoch)
+    } else {
+      epoch = nil
+    }
+    cursor = try container.decode(Int.self, forKey: .cursor)
+    if try container.decodeNil(forKey: .anchor) {
+      anchor = nil
+    } else {
+      anchor = try container.decode(String.self, forKey: .anchor)
+    }
+    if container.contains(.afterPhotoId) {
+      afterPhotoId = try container.decode(String.self, forKey: .afterPhotoId)
+    } else {
+      afterPhotoId = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encodeIfPresent(epoch, forKey: .epoch)
+    try container.encode(cursor, forKey: .cursor)
+    try container.encode(anchor, forKey: .anchor)
+    try container.encodeIfPresent(afterPhotoId, forKey: .afterPhotoId)
+  }
+}
+
+public struct RecordsHeadResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `high`: Int
+  public let `needPhotoIds`: [String]
+  public let `more`: Bool
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `high`: Int,
+    `needPhotoIds`: [String],
+    `more`: Bool
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.high = high
+    self.needPhotoIds = needPhotoIds
+    self.more = more
+  }
+}
+
+public struct RecordsChangesRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `after`: Int
+  public let `anchor`: String?
+  public let `through`: Int
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `after`: Int,
+    `anchor`: String?,
+    `through`: Int
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.after = after
+    self.anchor = anchor
+    self.through = through
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `after`
+    case `anchor`
+    case `through`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    epoch = try container.decode(String.self, forKey: .epoch)
+    after = try container.decode(Int.self, forKey: .after)
+    if try container.decodeNil(forKey: .anchor) {
+      anchor = nil
+    } else {
+      anchor = try container.decode(String.self, forKey: .anchor)
+    }
+    through = try container.decode(Int.self, forKey: .through)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(epoch, forKey: .epoch)
+    try container.encode(after, forKey: .after)
+    try container.encode(anchor, forKey: .anchor)
+    try container.encode(through, forKey: .through)
+  }
+}
+
+public struct RecordsChangesResponseEntriesItem: Codable, Equatable, Sendable {
+  public let `seq`: Int
+  public let `op`: String
+  public let `kind`: String
+  public let `body`: String?
+  public let `digest`: String?
+
+  public init(
+    `seq`: Int,
+    `op`: String,
+    `kind`: String,
+    `body`: String?,
+    `digest`: String?
+  ) {
+    self.seq = seq
+    self.op = op
+    self.kind = kind
+    self.body = body
+    self.digest = digest
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `seq`
+    case `op`
+    case `kind`
+    case `body`
+    case `digest`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    seq = try container.decode(Int.self, forKey: .seq)
+    op = try container.decode(String.self, forKey: .op)
+    kind = try container.decode(String.self, forKey: .kind)
+    if try container.decodeNil(forKey: .body) {
+      body = nil
+    } else {
+      body = try container.decode(String.self, forKey: .body)
+    }
+    if try container.decodeNil(forKey: .digest) {
+      digest = nil
+    } else {
+      digest = try container.decode(String.self, forKey: .digest)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(seq, forKey: .seq)
+    try container.encode(op, forKey: .op)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(body, forKey: .body)
+    try container.encode(digest, forKey: .digest)
+  }
+}
+
+public struct RecordsChangesResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `high`: Int
+  public let `entries`: [RecordsChangesResponseEntriesItem]
+  public let `more`: Bool
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `high`: Int,
+    `entries`: [RecordsChangesResponseEntriesItem],
+    `more`: Bool
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.high = high
+    self.entries = entries
+    self.more = more
+  }
+}
+
+public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable {
+  case `save`
+  case `place`
+  case `locate`
+  case `roll`
+  case `remove`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "save": .save
+    case "place": .place
+    case "locate": .locate
+    case "roll": .roll
+    case "remove": .remove
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .save: "save"
+    case .place: "place"
+    case .locate: "locate"
+    case .roll: "roll"
+    case .remove: "remove"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct RecordsCommitRequestOperationsItem: Codable, Equatable, Sendable {
+  public let `op`: String
+  public let `kind`: RecordsCommitRequestOperationsItemKind
+  public let `body`: String
+  public let `digest`: String
+
+  public init(
+    `op`: String,
+    `kind`: RecordsCommitRequestOperationsItemKind,
+    `body`: String,
+    `digest`: String
+  ) {
+    self.op = op
+    self.kind = kind
+    self.body = body
+    self.digest = digest
+  }
+}
+
+public struct RecordsCommitRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `operations`: [RecordsCommitRequestOperationsItem]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `operations`: [RecordsCommitRequestOperationsItem]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.operations = operations
+  }
+}
+
+public enum RecordsCommitResponseResultsItemResult: Codable, Equatable, Sendable {
+  case `committed`
+  case `purged`
+  case `voidRemove`
+  case `alreadySaved`
+  case `needPhoto`
+  case `emptyMeal`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "committed": .committed
+    case "purged": .purged
+    case "voidRemove": .voidRemove
+    case "alreadySaved": .alreadySaved
+    case "needPhoto": .needPhoto
+    case "emptyMeal": .emptyMeal
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .committed: "committed"
+    case .purged: "purged"
+    case .voidRemove: "voidRemove"
+    case .alreadySaved: "alreadySaved"
+    case .needPhoto: "needPhoto"
+    case .emptyMeal: "emptyMeal"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct RecordsCommitResponseResultsItemEntry: Codable, Equatable, Sendable {
+  public let `seq`: Int
+  public let `op`: String
+  public let `kind`: String
+  public let `body`: String?
+  public let `digest`: String?
+
+  public init(
+    `seq`: Int,
+    `op`: String,
+    `kind`: String,
+    `body`: String?,
+    `digest`: String?
+  ) {
+    self.seq = seq
+    self.op = op
+    self.kind = kind
+    self.body = body
+    self.digest = digest
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `seq`
+    case `op`
+    case `kind`
+    case `body`
+    case `digest`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    seq = try container.decode(Int.self, forKey: .seq)
+    op = try container.decode(String.self, forKey: .op)
+    kind = try container.decode(String.self, forKey: .kind)
+    if try container.decodeNil(forKey: .body) {
+      body = nil
+    } else {
+      body = try container.decode(String.self, forKey: .body)
+    }
+    if try container.decodeNil(forKey: .digest) {
+      digest = nil
+    } else {
+      digest = try container.decode(String.self, forKey: .digest)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(seq, forKey: .seq)
+    try container.encode(op, forKey: .op)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(body, forKey: .body)
+    try container.encode(digest, forKey: .digest)
+  }
+}
+
+public struct RecordsCommitResponseResultsItem: Codable, Equatable, Sendable {
+  public let `op`: String
+  public let `result`: RecordsCommitResponseResultsItemResult
+  public let `entry`: RecordsCommitResponseResultsItemEntry?
+  public let `photoId`: String?
+
+  public init(
+    `op`: String,
+    `result`: RecordsCommitResponseResultsItemResult,
+    `entry`: RecordsCommitResponseResultsItemEntry?,
+    `photoId`: String?
+  ) {
+    self.op = op
+    self.result = result
+    self.entry = entry
+    self.photoId = photoId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `op`
+    case `result`
+    case `entry`
+    case `photoId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    op = try container.decode(String.self, forKey: .op)
+    result = try container.decode(RecordsCommitResponseResultsItemResult.self, forKey: .result)
+    if try container.decodeNil(forKey: .entry) {
+      entry = nil
+    } else {
+      entry = try container.decode(RecordsCommitResponseResultsItemEntry.self, forKey: .entry)
+    }
+    if try container.decodeNil(forKey: .photoId) {
+      photoId = nil
+    } else {
+      photoId = try container.decode(String.self, forKey: .photoId)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(op, forKey: .op)
+    try container.encode(result, forKey: .result)
+    try container.encode(entry, forKey: .entry)
+    try container.encode(photoId, forKey: .photoId)
+  }
+}
+
+public struct RecordsCommitResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `high`: Int
+  public let `results`: [RecordsCommitResponseResultsItem]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `high`: Int,
+    `results`: [RecordsCommitResponseResultsItem]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.high = high
+    self.results = results
+  }
+}
+
+public enum PhotosPrepareRequestMediaType: Codable, Equatable, Sendable {
+  case `imageHeic`
+  case `imageJpeg`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "image/heic": .imageHeic
+    case "image/jpeg": .imageJpeg
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .imageHeic: "image/heic"
+    case .imageJpeg: "image/jpeg"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct PhotosPrepareRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `photoId`: String
+  public let `saveId`: String
+  public let `itemId`: String
+  public let `sha256`: String
+  public let `byteCount`: Int
+  public let `mediaType`: PhotosPrepareRequestMediaType
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `photoId`: String,
+    `saveId`: String,
+    `itemId`: String,
+    `sha256`: String,
+    `byteCount`: Int,
+    `mediaType`: PhotosPrepareRequestMediaType
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.photoId = photoId
+    self.saveId = saveId
+    self.itemId = itemId
+    self.sha256 = sha256
+    self.byteCount = byteCount
+    self.mediaType = mediaType
+  }
+}
+
+public enum PhotosPrepareResponseState: Codable, Equatable, Sendable {
+  case `ready`
+  case `upload`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "ready": .ready
+    case "upload": .upload
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .ready: "ready"
+    case .upload: "upload"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct PhotosPrepareResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `high`: Int
+  public let `state`: PhotosPrepareResponseState
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `high`: Int,
+    `state`: PhotosPrepareResponseState
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.high = high
+    self.state = state
+  }
+}
+
+public struct PhotosReadRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `photoId`: String
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `photoId`: String
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.photoId = photoId
+  }
+}
+
+public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
+  case `appOpen`
+  case `cameraOpen`
+  case `shutter`
+  case `save`
+  case `retake`
+  case `placeChange`
+  case `remove`
+  case `download`
+  case `permission`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "appOpen": .appOpen
+    case "cameraOpen": .cameraOpen
+    case "shutter": .shutter
+    case "save": .save
+    case "retake": .retake
+    case "placeChange": .placeChange
+    case "remove": .remove
+    case "download": .download
+    case "permission": .permission
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .appOpen: "appOpen"
+    case .cameraOpen: "cameraOpen"
+    case .shutter: "shutter"
+    case .save: "save"
+    case .retake: "retake"
+    case .placeChange: "placeChange"
+    case .remove: "remove"
+    case .download: "download"
+    case .permission: "permission"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
+  case `shop`
+  case `home`
+  case `region`
+  case `camera`
+  case `location`
+  case `photoLibraryAdd`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "shop": .shop
+    case "home": .home
+    case "region": .region
+    case "camera": .camera
+    case "location": .location
+    case "photoLibraryAdd": .photoLibraryAdd
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .shop: "shop"
+    case .home: "home"
+    case .region: "region"
+    case .camera: "camera"
+    case .location: "location"
+    case .photoLibraryAdd: "photoLibraryAdd"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum UsageEventsRequestEventsItemAnswer: Codable, Equatable, Sendable {
+  case `allowed`
+  case `denied`
+  case `restricted`
+  case `reduced`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "allowed": .allowed
+    case "denied": .denied
+    case "restricted": .restricted
+    case "reduced": .reduced
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .allowed: "allowed"
+    case .denied: "denied"
+    case .restricted: "restricted"
+    case .reduced: "reduced"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct UsageEventsRequestEventsItem: Codable, Equatable, Sendable {
+  public let `eventId`: String
+  public let `name`: UsageEventsRequestEventsItemName
+  public let `occurredAt`: Date
+  public let `detail`: UsageEventsRequestEventsItemDetail?
+  public let `answer`: UsageEventsRequestEventsItemAnswer?
+  public let `build`: Int
+
+  public init(
+    `eventId`: String,
+    `name`: UsageEventsRequestEventsItemName,
+    `occurredAt`: Date,
+    `detail`: UsageEventsRequestEventsItemDetail?,
+    `answer`: UsageEventsRequestEventsItemAnswer?,
+    `build`: Int
+  ) {
+    self.eventId = eventId
+    self.name = name
+    self.occurredAt = occurredAt
+    self.detail = detail
+    self.answer = answer
+    self.build = build
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `eventId`
+    case `name`
+    case `occurredAt`
+    case `detail`
+    case `answer`
+    case `build`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    eventId = try container.decode(String.self, forKey: .eventId)
+    name = try container.decode(UsageEventsRequestEventsItemName.self, forKey: .name)
+    occurredAt = try container.decode(Date.self, forKey: .occurredAt)
+    if try container.decodeNil(forKey: .detail) {
+      detail = nil
+    } else {
+      detail = try container.decode(UsageEventsRequestEventsItemDetail.self, forKey: .detail)
+    }
+    if try container.decodeNil(forKey: .answer) {
+      answer = nil
+    } else {
+      answer = try container.decode(UsageEventsRequestEventsItemAnswer.self, forKey: .answer)
+    }
+    build = try container.decode(Int.self, forKey: .build)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(eventId, forKey: .eventId)
+    try container.encode(name, forKey: .name)
+    try container.encode(occurredAt, forKey: .occurredAt)
+    try container.encode(detail, forKey: .detail)
+    try container.encode(answer, forKey: .answer)
+    try container.encode(build, forKey: .build)
+  }
+}
+
+public struct UsageEventsRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `events`: [UsageEventsRequestEventsItem]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `events`: [UsageEventsRequestEventsItem]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.events = events
+  }
+}
+
+public struct UsageEventsResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `high`: Int
+  public let `accepted`: [String]
+  public let `rejected`: [String]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `high`: Int,
+    `accepted`: [String],
+    `rejected`: [String]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.high = high
+    self.accepted = accepted
+    self.rejected = rejected
+  }
+}
+
+public enum SaveRecordBodyItemClockSource: Codable, Equatable, Sendable {
+  case `capture`
+  case `exif`
+  case `file`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "capture": .capture
+    case "exif": .exif
+    case "file": .file
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .capture: "capture"
+    case .exif: "exif"
+    case .file: "file"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyItem: Codable, Equatable, Sendable {
+  public let `at`: Date
+  public let `offsetMin`: Int?
+  public let `zone`: String?
+  public let `clockSource`: SaveRecordBodyItemClockSource
+  public let `wallTime`: String?
+  public let `itemId`: String
+  public let `saveId`: String
+  public let `savedAt`: Date
+  public let `method`: String
+  public let `platform`: String
+  public let `appVersion`: String
+  public let `build`: Int
+  public let `installId`: String
+
+  public init(
+    `at`: Date,
+    `offsetMin`: Int?,
+    `zone`: String?,
+    `clockSource`: SaveRecordBodyItemClockSource,
+    `wallTime`: String?,
+    `itemId`: String,
+    `saveId`: String,
+    `savedAt`: Date,
+    `appVersion`: String,
+    `build`: Int,
+    `installId`: String
+  ) {
+    self.at = at
+    self.offsetMin = offsetMin
+    self.zone = zone
+    self.clockSource = clockSource
+    self.wallTime = wallTime
+    self.itemId = itemId
+    self.saveId = saveId
+    self.savedAt = savedAt
+    self.method = "camera"
+    self.platform = "ios"
+    self.appVersion = appVersion
+    self.build = build
+    self.installId = installId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `at`
+    case `offsetMin`
+    case `zone`
+    case `clockSource`
+    case `wallTime`
+    case `itemId`
+    case `saveId`
+    case `savedAt`
+    case `method`
+    case `platform`
+    case `appVersion`
+    case `build`
+    case `installId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    at = try container.decode(Date.self, forKey: .at)
+    if try container.decodeNil(forKey: .offsetMin) {
+      offsetMin = nil
+    } else {
+      offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    }
+    if try container.decodeNil(forKey: .zone) {
+      zone = nil
+    } else {
+      zone = try container.decode(String.self, forKey: .zone)
+    }
+    clockSource = try container.decode(SaveRecordBodyItemClockSource.self, forKey: .clockSource)
+    if try container.decodeNil(forKey: .wallTime) {
+      wallTime = nil
+    } else {
+      wallTime = try container.decode(String.self, forKey: .wallTime)
+    }
+    itemId = try container.decode(String.self, forKey: .itemId)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    savedAt = try container.decode(Date.self, forKey: .savedAt)
+    method = try container.decode(String.self, forKey: .method)
+    guard method == "camera" else {
+      throw DecodingError.dataCorruptedError(forKey: .method, in: container, debugDescription: "Unexpected literal")
+    }
+    platform = try container.decode(String.self, forKey: .platform)
+    guard platform == "ios" else {
+      throw DecodingError.dataCorruptedError(forKey: .platform, in: container, debugDescription: "Unexpected literal")
+    }
+    appVersion = try container.decode(String.self, forKey: .appVersion)
+    build = try container.decode(Int.self, forKey: .build)
+    installId = try container.decode(String.self, forKey: .installId)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(at, forKey: .at)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encode(zone, forKey: .zone)
+    try container.encode(clockSource, forKey: .clockSource)
+    try container.encode(wallTime, forKey: .wallTime)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(savedAt, forKey: .savedAt)
+    try container.encode(method, forKey: .method)
+    try container.encode(platform, forKey: .platform)
+    try container.encode(appVersion, forKey: .appVersion)
+    try container.encode(build, forKey: .build)
+    try container.encode(installId, forKey: .installId)
+  }
+}
+
+public enum SaveRecordBodyPhotoClockSource: Codable, Equatable, Sendable {
+  case `capture`
+  case `exif`
+  case `file`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "capture": .capture
+    case "exif": .exif
+    case "file": .file
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .capture: "capture"
+    case .exif: "exif"
+    case .file: "file"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyPhotoMediaType: Codable, Equatable, Sendable {
+  case `imageHeic`
+  case `imageJpeg`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "image/heic": .imageHeic
+    case "image/jpeg": .imageJpeg
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .imageHeic: "image/heic"
+    case .imageJpeg: "image/jpeg"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyPhoto: Codable, Equatable, Sendable {
+  public let `at`: Date
+  public let `offsetMin`: Int?
+  public let `zone`: String?
+  public let `clockSource`: SaveRecordBodyPhotoClockSource
+  public let `wallTime`: String?
+  public let `photoId`: String
+  public let `sha256`: String
+  public let `byteCount`: Int
+  public let `mediaType`: SaveRecordBodyPhotoMediaType
+  public let `pixelW`: Int
+  public let `pixelH`: Int
+  public let `orientation`: Int
+
+  public init(
+    `at`: Date,
+    `offsetMin`: Int?,
+    `zone`: String?,
+    `clockSource`: SaveRecordBodyPhotoClockSource,
+    `wallTime`: String?,
+    `photoId`: String,
+    `sha256`: String,
+    `byteCount`: Int,
+    `mediaType`: SaveRecordBodyPhotoMediaType,
+    `pixelW`: Int,
+    `pixelH`: Int,
+    `orientation`: Int
+  ) {
+    self.at = at
+    self.offsetMin = offsetMin
+    self.zone = zone
+    self.clockSource = clockSource
+    self.wallTime = wallTime
+    self.photoId = photoId
+    self.sha256 = sha256
+    self.byteCount = byteCount
+    self.mediaType = mediaType
+    self.pixelW = pixelW
+    self.pixelH = pixelH
+    self.orientation = orientation
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `at`
+    case `offsetMin`
+    case `zone`
+    case `clockSource`
+    case `wallTime`
+    case `photoId`
+    case `sha256`
+    case `byteCount`
+    case `mediaType`
+    case `pixelW`
+    case `pixelH`
+    case `orientation`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    at = try container.decode(Date.self, forKey: .at)
+    if try container.decodeNil(forKey: .offsetMin) {
+      offsetMin = nil
+    } else {
+      offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    }
+    if try container.decodeNil(forKey: .zone) {
+      zone = nil
+    } else {
+      zone = try container.decode(String.self, forKey: .zone)
+    }
+    clockSource = try container.decode(SaveRecordBodyPhotoClockSource.self, forKey: .clockSource)
+    if try container.decodeNil(forKey: .wallTime) {
+      wallTime = nil
+    } else {
+      wallTime = try container.decode(String.self, forKey: .wallTime)
+    }
+    photoId = try container.decode(String.self, forKey: .photoId)
+    sha256 = try container.decode(String.self, forKey: .sha256)
+    byteCount = try container.decode(Int.self, forKey: .byteCount)
+    mediaType = try container.decode(SaveRecordBodyPhotoMediaType.self, forKey: .mediaType)
+    pixelW = try container.decode(Int.self, forKey: .pixelW)
+    pixelH = try container.decode(Int.self, forKey: .pixelH)
+    orientation = try container.decode(Int.self, forKey: .orientation)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(at, forKey: .at)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encode(zone, forKey: .zone)
+    try container.encode(clockSource, forKey: .clockSource)
+    try container.encode(wallTime, forKey: .wallTime)
+    try container.encode(photoId, forKey: .photoId)
+    try container.encode(sha256, forKey: .sha256)
+    try container.encode(byteCount, forKey: .byteCount)
+    try container.encode(mediaType, forKey: .mediaType)
+    try container.encode(pixelW, forKey: .pixelW)
+    try container.encode(pixelH, forKey: .pixelH)
+    try container.encode(orientation, forKey: .orientation)
+  }
+}
+
+public struct SaveRecordBodyLink: Codable, Equatable, Sendable {
+  public let `itemId`: String
+  public let `photoId`: String
+  public let `saveId`: String
+  public let `ordinal`: Int
+
+  public init(
+    `itemId`: String,
+    `photoId`: String,
+    `saveId`: String,
+    `ordinal`: Int
+  ) {
+    self.itemId = itemId
+    self.photoId = photoId
+    self.saveId = saveId
+    self.ordinal = ordinal
+  }
+}
+
+public enum SaveRecordBodyMembershipAction: Codable, Equatable, Sendable {
+  case `new`
+  case `add`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "new": .new
+    case "add": .add
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .new: "new"
+    case .add: "add"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyMembershipBasis: Codable, Equatable, Sendable {
+  case `automatic`
+  case `switchNew`
+  case `switchJoin`
+  case `otherPlace`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "automatic": .automatic
+    case "switchNew": .switchNew
+    case "switchJoin": .switchJoin
+    case "otherPlace": .otherPlace
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .automatic: "automatic"
+    case .switchNew: "switchNew"
+    case .switchJoin: "switchJoin"
+    case .otherPlace: "otherPlace"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyMembershipChoice: Codable, Equatable, Sendable {
+  case `selected`
+  case `automatic`
+  case `kept`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "selected": .selected
+    case "automatic": .automatic
+    case "kept": .kept
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .selected: "selected"
+    case .automatic: "automatic"
+    case .kept: "kept"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyMembership: Codable, Equatable, Sendable {
+  public let `itemId`: String
+  public let `op`: String
+  public let `mealId`: String
+  public let `saveId`: String
+  public let `action`: SaveRecordBodyMembershipAction
+  public let `basis`: SaveRecordBodyMembershipBasis
+  public let `rule`: Int
+  public let `dayKey`: String?
+  public let `shownDecisionId`: String?
+  public let `choice`: SaveRecordBodyMembershipChoice
+  public let `decidedAt`: Date
+
+  public init(
+    `itemId`: String,
+    `op`: String,
+    `mealId`: String,
+    `saveId`: String,
+    `action`: SaveRecordBodyMembershipAction,
+    `basis`: SaveRecordBodyMembershipBasis,
+    `rule`: Int,
+    `dayKey`: String?,
+    `shownDecisionId`: String?,
+    `choice`: SaveRecordBodyMembershipChoice,
+    `decidedAt`: Date
+  ) {
+    self.itemId = itemId
+    self.op = op
+    self.mealId = mealId
+    self.saveId = saveId
+    self.action = action
+    self.basis = basis
+    self.rule = rule
+    self.dayKey = dayKey
+    self.shownDecisionId = shownDecisionId
+    self.choice = choice
+    self.decidedAt = decidedAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `itemId`
+    case `op`
+    case `mealId`
+    case `saveId`
+    case `action`
+    case `basis`
+    case `rule`
+    case `dayKey`
+    case `shownDecisionId`
+    case `choice`
+    case `decidedAt`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    op = try container.decode(String.self, forKey: .op)
+    mealId = try container.decode(String.self, forKey: .mealId)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    action = try container.decode(SaveRecordBodyMembershipAction.self, forKey: .action)
+    basis = try container.decode(SaveRecordBodyMembershipBasis.self, forKey: .basis)
+    rule = try container.decode(Int.self, forKey: .rule)
+    if try container.decodeNil(forKey: .dayKey) {
+      dayKey = nil
+    } else {
+      dayKey = try container.decode(String.self, forKey: .dayKey)
+    }
+    if try container.decodeNil(forKey: .shownDecisionId) {
+      shownDecisionId = nil
+    } else {
+      shownDecisionId = try container.decode(String.self, forKey: .shownDecisionId)
+    }
+    choice = try container.decode(SaveRecordBodyMembershipChoice.self, forKey: .choice)
+    decidedAt = try container.decode(Date.self, forKey: .decidedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(op, forKey: .op)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(action, forKey: .action)
+    try container.encode(basis, forKey: .basis)
+    try container.encode(rule, forKey: .rule)
+    try container.encode(dayKey, forKey: .dayKey)
+    try container.encode(shownDecisionId, forKey: .shownDecisionId)
+    try container.encode(choice, forKey: .choice)
+    try container.encode(decidedAt, forKey: .decidedAt)
+  }
+}
+
+public enum SaveRecordBodyLocationState: Codable, Equatable, Sendable {
+  case `pending`
+  case `fixed`
+  case `denied`
+  case `unavailable`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "pending": .pending
+    case "fixed": .fixed
+    case "denied": .denied
+    case "unavailable": .unavailable
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .pending: "pending"
+    case .fixed: "fixed"
+    case .denied: "denied"
+    case .unavailable: "unavailable"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyLocationPositionSource: Codable, Equatable, Sendable {
+  case `device`
+  case `photo`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "device": .device
+    case "photo": .photo
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .device: "device"
+    case .photo: "photo"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyLocationPosition: Codable, Equatable, Sendable {
+  public let `lat`: Double
+  public let `lon`: Double
+  public let `accuracyM`: Double?
+  public let `measuredAt`: Date?
+  public let `source`: SaveRecordBodyLocationPositionSource
+  public let `reduced`: Bool
+
+  public init(
+    `lat`: Double,
+    `lon`: Double,
+    `accuracyM`: Double?,
+    `measuredAt`: Date?,
+    `source`: SaveRecordBodyLocationPositionSource,
+    `reduced`: Bool
+  ) {
+    self.lat = lat
+    self.lon = lon
+    self.accuracyM = accuracyM
+    self.measuredAt = measuredAt
+    self.source = source
+    self.reduced = reduced
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `lat`
+    case `lon`
+    case `accuracyM`
+    case `measuredAt`
+    case `source`
+    case `reduced`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    lat = try container.decode(Double.self, forKey: .lat)
+    lon = try container.decode(Double.self, forKey: .lon)
+    if try container.decodeNil(forKey: .accuracyM) {
+      accuracyM = nil
+    } else {
+      accuracyM = try container.decode(Double.self, forKey: .accuracyM)
+    }
+    if try container.decodeNil(forKey: .measuredAt) {
+      measuredAt = nil
+    } else {
+      measuredAt = try container.decode(Date.self, forKey: .measuredAt)
+    }
+    source = try container.decode(SaveRecordBodyLocationPositionSource.self, forKey: .source)
+    reduced = try container.decode(Bool.self, forKey: .reduced)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(lat, forKey: .lat)
+    try container.encode(lon, forKey: .lon)
+    try container.encode(accuracyM, forKey: .accuracyM)
+    try container.encode(measuredAt, forKey: .measuredAt)
+    try container.encode(source, forKey: .source)
+    try container.encode(reduced, forKey: .reduced)
+  }
+}
+
+public enum SaveRecordBodyLocationRegionLevel: Codable, Equatable, Sendable {
+  case `town`
+  case `group`
+  case `municipality`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "town": .town
+    case "group": .group
+    case "municipality": .municipality
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .town: "town"
+    case .group: "group"
+    case .municipality: "municipality"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyLocationRegion: Codable, Equatable, Sendable {
+  public let `datasetYear`: Int
+  public let `areaCode`: String
+  public let `level`: SaveRecordBodyLocationRegionLevel
+  public let `originalName`: String
+  public let `label`: String
+  public let `dictionaryVersion`: String
+
+  public init(
+    `datasetYear`: Int,
+    `areaCode`: String,
+    `level`: SaveRecordBodyLocationRegionLevel,
+    `originalName`: String,
+    `label`: String,
+    `dictionaryVersion`: String
+  ) {
+    self.datasetYear = datasetYear
+    self.areaCode = areaCode
+    self.level = level
+    self.originalName = originalName
+    self.label = label
+    self.dictionaryVersion = dictionaryVersion
+  }
+}
+
+public struct SaveRecordBodyLocation: Codable, Equatable, Sendable {
+  public let `itemId`: String
+  public let `op`: String
+  public let `saveId`: String
+  public let `state`: SaveRecordBodyLocationState
+  public let `position`: SaveRecordBodyLocationPosition?
+  public let `region`: SaveRecordBodyLocationRegion?
+  public let `resolvedAt`: Date?
+
+  public init(
+    `itemId`: String,
+    `op`: String,
+    `saveId`: String,
+    `state`: SaveRecordBodyLocationState,
+    `position`: SaveRecordBodyLocationPosition?,
+    `region`: SaveRecordBodyLocationRegion?,
+    `resolvedAt`: Date?
+  ) {
+    self.itemId = itemId
+    self.op = op
+    self.saveId = saveId
+    self.state = state
+    self.position = position
+    self.region = region
+    self.resolvedAt = resolvedAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `itemId`
+    case `op`
+    case `saveId`
+    case `state`
+    case `position`
+    case `region`
+    case `resolvedAt`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    op = try container.decode(String.self, forKey: .op)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    state = try container.decode(SaveRecordBodyLocationState.self, forKey: .state)
+    if try container.decodeNil(forKey: .position) {
+      position = nil
+    } else {
+      position = try container.decode(SaveRecordBodyLocationPosition.self, forKey: .position)
+    }
+    if try container.decodeNil(forKey: .region) {
+      region = nil
+    } else {
+      region = try container.decode(SaveRecordBodyLocationRegion.self, forKey: .region)
+    }
+    if try container.decodeNil(forKey: .resolvedAt) {
+      resolvedAt = nil
+    } else {
+      resolvedAt = try container.decode(Date.self, forKey: .resolvedAt)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(op, forKey: .op)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(state, forKey: .state)
+    try container.encode(position, forKey: .position)
+    try container.encode(region, forKey: .region)
+    try container.encode(resolvedAt, forKey: .resolvedAt)
+  }
+}
+
+public enum SaveRecordBodyShownDecisionKind: Codable, Equatable, Sendable {
+  case `shop`
+  case `home`
+  case `region`
+  case `none`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "shop": .shop
+    case "home": .home
+    case "region": .region
+    case "none": .none
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .shop: "shop"
+    case .home: "home"
+    case .region: "region"
+    case .none: "none"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyShownDecisionRegionLevel: Codable, Equatable, Sendable {
+  case `town`
+  case `group`
+  case `municipality`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "town": .town
+    case "group": .group
+    case "municipality": .municipality
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .town: "town"
+    case .group: "group"
+    case .municipality: "municipality"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyShownDecisionRegion: Codable, Equatable, Sendable {
+  public let `datasetYear`: Int
+  public let `areaCode`: String
+  public let `level`: SaveRecordBodyShownDecisionRegionLevel
+  public let `originalName`: String
+  public let `label`: String
+  public let `dictionaryVersion`: String
+
+  public init(
+    `datasetYear`: Int,
+    `areaCode`: String,
+    `level`: SaveRecordBodyShownDecisionRegionLevel,
+    `originalName`: String,
+    `label`: String,
+    `dictionaryVersion`: String
+  ) {
+    self.datasetYear = datasetYear
+    self.areaCode = areaCode
+    self.level = level
+    self.originalName = originalName
+    self.label = label
+    self.dictionaryVersion = dictionaryVersion
+  }
+}
+
+public enum SaveRecordBodyShownDecisionOrigin: Codable, Equatable, Sendable {
+  case `user`
+  case `auto`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "user": .user
+    case "auto": .auto
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .user: "user"
+    case .auto: "auto"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum SaveRecordBodyShownDecisionSurface: Codable, Equatable, Sendable {
+  case `camera`
+  case `preview`
+  case `sheet`
+  case `location`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "camera": .camera
+    case "preview": .preview
+    case "sheet": .sheet
+    case "location": .location
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .camera: "camera"
+    case .preview: "preview"
+    case .sheet: "sheet"
+    case .location: "location"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
+  public let `decisionId`: String
+  public let `mealId`: String
+  public let `saveId`: String?
+  public let `kind`: SaveRecordBodyShownDecisionKind
+  public let `shopId`: String?
+  public let `region`: SaveRecordBodyShownDecisionRegion?
+  public let `origin`: SaveRecordBodyShownDecisionOrigin
+  public let `surface`: SaveRecordBodyShownDecisionSurface
+  public let `selectedAt`: Date
+  public let `previousId`: String?
+  public let `depth`: Int
+  public let `seq`: Int?
+
+  public init(
+    `decisionId`: String,
+    `mealId`: String,
+    `saveId`: String?,
+    `kind`: SaveRecordBodyShownDecisionKind,
+    `shopId`: String?,
+    `region`: SaveRecordBodyShownDecisionRegion?,
+    `origin`: SaveRecordBodyShownDecisionOrigin,
+    `surface`: SaveRecordBodyShownDecisionSurface,
+    `selectedAt`: Date,
+    `previousId`: String?,
+    `depth`: Int,
+    `seq`: Int?
+  ) {
+    self.decisionId = decisionId
+    self.mealId = mealId
+    self.saveId = saveId
+    self.kind = kind
+    self.shopId = shopId
+    self.region = region
+    self.origin = origin
+    self.surface = surface
+    self.selectedAt = selectedAt
+    self.previousId = previousId
+    self.depth = depth
+    self.seq = seq
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `decisionId`
+    case `mealId`
+    case `saveId`
+    case `kind`
+    case `shopId`
+    case `region`
+    case `origin`
+    case `surface`
+    case `selectedAt`
+    case `previousId`
+    case `depth`
+    case `seq`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    decisionId = try container.decode(String.self, forKey: .decisionId)
+    mealId = try container.decode(String.self, forKey: .mealId)
+    if try container.decodeNil(forKey: .saveId) {
+      saveId = nil
+    } else {
+      saveId = try container.decode(String.self, forKey: .saveId)
+    }
+    kind = try container.decode(SaveRecordBodyShownDecisionKind.self, forKey: .kind)
+    if try container.decodeNil(forKey: .shopId) {
+      shopId = nil
+    } else {
+      shopId = try container.decode(String.self, forKey: .shopId)
+    }
+    if try container.decodeNil(forKey: .region) {
+      region = nil
+    } else {
+      region = try container.decode(SaveRecordBodyShownDecisionRegion.self, forKey: .region)
+    }
+    origin = try container.decode(SaveRecordBodyShownDecisionOrigin.self, forKey: .origin)
+    surface = try container.decode(SaveRecordBodyShownDecisionSurface.self, forKey: .surface)
+    selectedAt = try container.decode(Date.self, forKey: .selectedAt)
+    if try container.decodeNil(forKey: .previousId) {
+      previousId = nil
+    } else {
+      previousId = try container.decode(String.self, forKey: .previousId)
+    }
+    depth = try container.decode(Int.self, forKey: .depth)
+    if try container.decodeNil(forKey: .seq) {
+      seq = nil
+    } else {
+      seq = try container.decode(Int.self, forKey: .seq)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(decisionId, forKey: .decisionId)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(shopId, forKey: .shopId)
+    try container.encode(region, forKey: .region)
+    try container.encode(origin, forKey: .origin)
+    try container.encode(surface, forKey: .surface)
+    try container.encode(selectedAt, forKey: .selectedAt)
+    try container.encode(previousId, forKey: .previousId)
+    try container.encode(depth, forKey: .depth)
+    try container.encode(seq, forKey: .seq)
+  }
+}
+
+public enum SaveRecordBodyShownShopPositionSource: Codable, Equatable, Sendable {
+  case `device`
+  case `photo`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "device": .device
+    case "photo": .photo
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .device: "device"
+    case .photo: "photo"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct SaveRecordBodyShownShopPosition: Codable, Equatable, Sendable {
+  public let `lat`: Double
+  public let `lon`: Double
+  public let `accuracyM`: Double?
+  public let `measuredAt`: Date?
+  public let `source`: SaveRecordBodyShownShopPositionSource
+  public let `reduced`: Bool
+
+  public init(
+    `lat`: Double,
+    `lon`: Double,
+    `accuracyM`: Double?,
+    `measuredAt`: Date?,
+    `source`: SaveRecordBodyShownShopPositionSource,
+    `reduced`: Bool
+  ) {
+    self.lat = lat
+    self.lon = lon
+    self.accuracyM = accuracyM
+    self.measuredAt = measuredAt
+    self.source = source
+    self.reduced = reduced
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `lat`
+    case `lon`
+    case `accuracyM`
+    case `measuredAt`
+    case `source`
+    case `reduced`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    lat = try container.decode(Double.self, forKey: .lat)
+    lon = try container.decode(Double.self, forKey: .lon)
+    if try container.decodeNil(forKey: .accuracyM) {
+      accuracyM = nil
+    } else {
+      accuracyM = try container.decode(Double.self, forKey: .accuracyM)
+    }
+    if try container.decodeNil(forKey: .measuredAt) {
+      measuredAt = nil
+    } else {
+      measuredAt = try container.decode(Date.self, forKey: .measuredAt)
+    }
+    source = try container.decode(SaveRecordBodyShownShopPositionSource.self, forKey: .source)
+    reduced = try container.decode(Bool.self, forKey: .reduced)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(lat, forKey: .lat)
+    try container.encode(lon, forKey: .lon)
+    try container.encode(accuracyM, forKey: .accuracyM)
+    try container.encode(measuredAt, forKey: .measuredAt)
+    try container.encode(source, forKey: .source)
+    try container.encode(reduced, forKey: .reduced)
+  }
+}
+
+public struct SaveRecordBodyShownShop: Codable, Equatable, Sendable {
+  public let `shopId`: String
+  public let `name`: String
+  public let `createdAt`: Date
+  public let `createdOp`: String
+  public let `saveId`: String?
+  public let `position`: SaveRecordBodyShownShopPosition?
+
+  public init(
+    `shopId`: String,
+    `name`: String,
+    `createdAt`: Date,
+    `createdOp`: String,
+    `saveId`: String?,
+    `position`: SaveRecordBodyShownShopPosition?
+  ) {
+    self.shopId = shopId
+    self.name = name
+    self.createdAt = createdAt
+    self.createdOp = createdOp
+    self.saveId = saveId
+    self.position = position
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `shopId`
+    case `name`
+    case `createdAt`
+    case `createdOp`
+    case `saveId`
+    case `position`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    shopId = try container.decode(String.self, forKey: .shopId)
+    name = try container.decode(String.self, forKey: .name)
+    createdAt = try container.decode(Date.self, forKey: .createdAt)
+    createdOp = try container.decode(String.self, forKey: .createdOp)
+    if try container.decodeNil(forKey: .saveId) {
+      saveId = nil
+    } else {
+      saveId = try container.decode(String.self, forKey: .saveId)
+    }
+    if try container.decodeNil(forKey: .position) {
+      position = nil
+    } else {
+      position = try container.decode(SaveRecordBodyShownShopPosition.self, forKey: .position)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(shopId, forKey: .shopId)
+    try container.encode(name, forKey: .name)
+    try container.encode(createdAt, forKey: .createdAt)
+    try container.encode(createdOp, forKey: .createdOp)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(position, forKey: .position)
+  }
+}
+
+public struct SaveRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `saveId`: String
+  public let `item`: SaveRecordBodyItem
+  public let `photo`: SaveRecordBodyPhoto
+  public let `link`: SaveRecordBodyLink
+  public let `membership`: SaveRecordBodyMembership
+  public let `location`: SaveRecordBodyLocation
+  public let `pairedPlaceId`: String?
+  public let `shownDecision`: SaveRecordBodyShownDecision?
+  public let `shownShop`: SaveRecordBodyShownShop?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `saveId`: String,
+    `item`: SaveRecordBodyItem,
+    `photo`: SaveRecordBodyPhoto,
+    `link`: SaveRecordBodyLink,
+    `membership`: SaveRecordBodyMembership,
+    `location`: SaveRecordBodyLocation,
+    `pairedPlaceId`: String?,
+    `shownDecision`: SaveRecordBodyShownDecision?,
+    `shownShop`: SaveRecordBodyShownShop?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "save"
+    self.saveId = saveId
+    self.item = item
+    self.photo = photo
+    self.link = link
+    self.membership = membership
+    self.location = location
+    self.pairedPlaceId = pairedPlaceId
+    self.shownDecision = shownDecision
+    self.shownShop = shownShop
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `saveId`
+    case `item`
+    case `photo`
+    case `link`
+    case `membership`
+    case `location`
+    case `pairedPlaceId`
+    case `shownDecision`
+    case `shownShop`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "save" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    saveId = try container.decode(String.self, forKey: .saveId)
+    item = try container.decode(SaveRecordBodyItem.self, forKey: .item)
+    photo = try container.decode(SaveRecordBodyPhoto.self, forKey: .photo)
+    link = try container.decode(SaveRecordBodyLink.self, forKey: .link)
+    membership = try container.decode(SaveRecordBodyMembership.self, forKey: .membership)
+    location = try container.decode(SaveRecordBodyLocation.self, forKey: .location)
+    if try container.decodeNil(forKey: .pairedPlaceId) {
+      pairedPlaceId = nil
+    } else {
+      pairedPlaceId = try container.decode(String.self, forKey: .pairedPlaceId)
+    }
+    if try container.decodeNil(forKey: .shownDecision) {
+      shownDecision = nil
+    } else {
+      shownDecision = try container.decode(SaveRecordBodyShownDecision.self, forKey: .shownDecision)
+    }
+    if try container.decodeNil(forKey: .shownShop) {
+      shownShop = nil
+    } else {
+      shownShop = try container.decode(SaveRecordBodyShownShop.self, forKey: .shownShop)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(item, forKey: .item)
+    try container.encode(photo, forKey: .photo)
+    try container.encode(link, forKey: .link)
+    try container.encode(membership, forKey: .membership)
+    try container.encode(location, forKey: .location)
+    try container.encode(pairedPlaceId, forKey: .pairedPlaceId)
+    try container.encode(shownDecision, forKey: .shownDecision)
+    try container.encode(shownShop, forKey: .shownShop)
+  }
+}
+
+public enum PlaceRecordBodyDecisionKind: Codable, Equatable, Sendable {
+  case `shop`
+  case `home`
+  case `region`
+  case `none`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "shop": .shop
+    case "home": .home
+    case "region": .region
+    case "none": .none
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .shop: "shop"
+    case .home: "home"
+    case .region: "region"
+    case .none: "none"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum PlaceRecordBodyDecisionRegionLevel: Codable, Equatable, Sendable {
+  case `town`
+  case `group`
+  case `municipality`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "town": .town
+    case "group": .group
+    case "municipality": .municipality
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .town: "town"
+    case .group: "group"
+    case .municipality: "municipality"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct PlaceRecordBodyDecisionRegion: Codable, Equatable, Sendable {
+  public let `datasetYear`: Int
+  public let `areaCode`: String
+  public let `level`: PlaceRecordBodyDecisionRegionLevel
+  public let `originalName`: String
+  public let `label`: String
+  public let `dictionaryVersion`: String
+
+  public init(
+    `datasetYear`: Int,
+    `areaCode`: String,
+    `level`: PlaceRecordBodyDecisionRegionLevel,
+    `originalName`: String,
+    `label`: String,
+    `dictionaryVersion`: String
+  ) {
+    self.datasetYear = datasetYear
+    self.areaCode = areaCode
+    self.level = level
+    self.originalName = originalName
+    self.label = label
+    self.dictionaryVersion = dictionaryVersion
+  }
+}
+
+public enum PlaceRecordBodyDecisionOrigin: Codable, Equatable, Sendable {
+  case `user`
+  case `auto`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "user": .user
+    case "auto": .auto
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .user: "user"
+    case .auto: "auto"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum PlaceRecordBodyDecisionSurface: Codable, Equatable, Sendable {
+  case `camera`
+  case `preview`
+  case `sheet`
+  case `location`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "camera": .camera
+    case "preview": .preview
+    case "sheet": .sheet
+    case "location": .location
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .camera: "camera"
+    case .preview: "preview"
+    case .sheet: "sheet"
+    case .location: "location"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
+  public let `decisionId`: String
+  public let `mealId`: String
+  public let `saveId`: String?
+  public let `kind`: PlaceRecordBodyDecisionKind
+  public let `shopId`: String?
+  public let `region`: PlaceRecordBodyDecisionRegion?
+  public let `origin`: PlaceRecordBodyDecisionOrigin
+  public let `surface`: PlaceRecordBodyDecisionSurface
+  public let `selectedAt`: Date
+  public let `previousId`: String?
+  public let `depth`: Int
+  public let `seq`: Int?
+
+  public init(
+    `decisionId`: String,
+    `mealId`: String,
+    `saveId`: String?,
+    `kind`: PlaceRecordBodyDecisionKind,
+    `shopId`: String?,
+    `region`: PlaceRecordBodyDecisionRegion?,
+    `origin`: PlaceRecordBodyDecisionOrigin,
+    `surface`: PlaceRecordBodyDecisionSurface,
+    `selectedAt`: Date,
+    `previousId`: String?,
+    `depth`: Int,
+    `seq`: Int?
+  ) {
+    self.decisionId = decisionId
+    self.mealId = mealId
+    self.saveId = saveId
+    self.kind = kind
+    self.shopId = shopId
+    self.region = region
+    self.origin = origin
+    self.surface = surface
+    self.selectedAt = selectedAt
+    self.previousId = previousId
+    self.depth = depth
+    self.seq = seq
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `decisionId`
+    case `mealId`
+    case `saveId`
+    case `kind`
+    case `shopId`
+    case `region`
+    case `origin`
+    case `surface`
+    case `selectedAt`
+    case `previousId`
+    case `depth`
+    case `seq`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    decisionId = try container.decode(String.self, forKey: .decisionId)
+    mealId = try container.decode(String.self, forKey: .mealId)
+    if try container.decodeNil(forKey: .saveId) {
+      saveId = nil
+    } else {
+      saveId = try container.decode(String.self, forKey: .saveId)
+    }
+    kind = try container.decode(PlaceRecordBodyDecisionKind.self, forKey: .kind)
+    if try container.decodeNil(forKey: .shopId) {
+      shopId = nil
+    } else {
+      shopId = try container.decode(String.self, forKey: .shopId)
+    }
+    if try container.decodeNil(forKey: .region) {
+      region = nil
+    } else {
+      region = try container.decode(PlaceRecordBodyDecisionRegion.self, forKey: .region)
+    }
+    origin = try container.decode(PlaceRecordBodyDecisionOrigin.self, forKey: .origin)
+    surface = try container.decode(PlaceRecordBodyDecisionSurface.self, forKey: .surface)
+    selectedAt = try container.decode(Date.self, forKey: .selectedAt)
+    if try container.decodeNil(forKey: .previousId) {
+      previousId = nil
+    } else {
+      previousId = try container.decode(String.self, forKey: .previousId)
+    }
+    depth = try container.decode(Int.self, forKey: .depth)
+    if try container.decodeNil(forKey: .seq) {
+      seq = nil
+    } else {
+      seq = try container.decode(Int.self, forKey: .seq)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(decisionId, forKey: .decisionId)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(shopId, forKey: .shopId)
+    try container.encode(region, forKey: .region)
+    try container.encode(origin, forKey: .origin)
+    try container.encode(surface, forKey: .surface)
+    try container.encode(selectedAt, forKey: .selectedAt)
+    try container.encode(previousId, forKey: .previousId)
+    try container.encode(depth, forKey: .depth)
+    try container.encode(seq, forKey: .seq)
+  }
+}
+
+public enum PlaceRecordBodyShopPositionSource: Codable, Equatable, Sendable {
+  case `device`
+  case `photo`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "device": .device
+    case "photo": .photo
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .device: "device"
+    case .photo: "photo"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct PlaceRecordBodyShopPosition: Codable, Equatable, Sendable {
+  public let `lat`: Double
+  public let `lon`: Double
+  public let `accuracyM`: Double?
+  public let `measuredAt`: Date?
+  public let `source`: PlaceRecordBodyShopPositionSource
+  public let `reduced`: Bool
+
+  public init(
+    `lat`: Double,
+    `lon`: Double,
+    `accuracyM`: Double?,
+    `measuredAt`: Date?,
+    `source`: PlaceRecordBodyShopPositionSource,
+    `reduced`: Bool
+  ) {
+    self.lat = lat
+    self.lon = lon
+    self.accuracyM = accuracyM
+    self.measuredAt = measuredAt
+    self.source = source
+    self.reduced = reduced
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `lat`
+    case `lon`
+    case `accuracyM`
+    case `measuredAt`
+    case `source`
+    case `reduced`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    lat = try container.decode(Double.self, forKey: .lat)
+    lon = try container.decode(Double.self, forKey: .lon)
+    if try container.decodeNil(forKey: .accuracyM) {
+      accuracyM = nil
+    } else {
+      accuracyM = try container.decode(Double.self, forKey: .accuracyM)
+    }
+    if try container.decodeNil(forKey: .measuredAt) {
+      measuredAt = nil
+    } else {
+      measuredAt = try container.decode(Date.self, forKey: .measuredAt)
+    }
+    source = try container.decode(PlaceRecordBodyShopPositionSource.self, forKey: .source)
+    reduced = try container.decode(Bool.self, forKey: .reduced)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(lat, forKey: .lat)
+    try container.encode(lon, forKey: .lon)
+    try container.encode(accuracyM, forKey: .accuracyM)
+    try container.encode(measuredAt, forKey: .measuredAt)
+    try container.encode(source, forKey: .source)
+    try container.encode(reduced, forKey: .reduced)
+  }
+}
+
+public struct PlaceRecordBodyShop: Codable, Equatable, Sendable {
+  public let `shopId`: String
+  public let `name`: String
+  public let `createdAt`: Date
+  public let `createdOp`: String
+  public let `saveId`: String?
+  public let `position`: PlaceRecordBodyShopPosition?
+
+  public init(
+    `shopId`: String,
+    `name`: String,
+    `createdAt`: Date,
+    `createdOp`: String,
+    `saveId`: String?,
+    `position`: PlaceRecordBodyShopPosition?
+  ) {
+    self.shopId = shopId
+    self.name = name
+    self.createdAt = createdAt
+    self.createdOp = createdOp
+    self.saveId = saveId
+    self.position = position
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `shopId`
+    case `name`
+    case `createdAt`
+    case `createdOp`
+    case `saveId`
+    case `position`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    shopId = try container.decode(String.self, forKey: .shopId)
+    name = try container.decode(String.self, forKey: .name)
+    createdAt = try container.decode(Date.self, forKey: .createdAt)
+    createdOp = try container.decode(String.self, forKey: .createdOp)
+    if try container.decodeNil(forKey: .saveId) {
+      saveId = nil
+    } else {
+      saveId = try container.decode(String.self, forKey: .saveId)
+    }
+    if try container.decodeNil(forKey: .position) {
+      position = nil
+    } else {
+      position = try container.decode(PlaceRecordBodyShopPosition.self, forKey: .position)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(shopId, forKey: .shopId)
+    try container.encode(name, forKey: .name)
+    try container.encode(createdAt, forKey: .createdAt)
+    try container.encode(createdOp, forKey: .createdOp)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(position, forKey: .position)
+  }
+}
+
+public struct PlaceRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `saveId`: String?
+  public let `decision`: PlaceRecordBodyDecision
+  public let `shop`: PlaceRecordBodyShop?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `saveId`: String?,
+    `decision`: PlaceRecordBodyDecision,
+    `shop`: PlaceRecordBodyShop?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "place"
+    self.saveId = saveId
+    self.decision = decision
+    self.shop = shop
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `saveId`
+    case `decision`
+    case `shop`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "place" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    if try container.decodeNil(forKey: .saveId) {
+      saveId = nil
+    } else {
+      saveId = try container.decode(String.self, forKey: .saveId)
+    }
+    decision = try container.decode(PlaceRecordBodyDecision.self, forKey: .decision)
+    if try container.decodeNil(forKey: .shop) {
+      shop = nil
+    } else {
+      shop = try container.decode(PlaceRecordBodyShop.self, forKey: .shop)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(decision, forKey: .decision)
+    try container.encode(shop, forKey: .shop)
+  }
+}
+
+public enum LocateRecordBodyLocationState: Codable, Equatable, Sendable {
+  case `pending`
+  case `fixed`
+  case `denied`
+  case `unavailable`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "pending": .pending
+    case "fixed": .fixed
+    case "denied": .denied
+    case "unavailable": .unavailable
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .pending: "pending"
+    case .fixed: "fixed"
+    case .denied: "denied"
+    case .unavailable: "unavailable"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public enum LocateRecordBodyLocationPositionSource: Codable, Equatable, Sendable {
+  case `device`
+  case `photo`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "device": .device
+    case "photo": .photo
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .device: "device"
+    case .photo: "photo"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct LocateRecordBodyLocationPosition: Codable, Equatable, Sendable {
+  public let `lat`: Double
+  public let `lon`: Double
+  public let `accuracyM`: Double?
+  public let `measuredAt`: Date?
+  public let `source`: LocateRecordBodyLocationPositionSource
+  public let `reduced`: Bool
+
+  public init(
+    `lat`: Double,
+    `lon`: Double,
+    `accuracyM`: Double?,
+    `measuredAt`: Date?,
+    `source`: LocateRecordBodyLocationPositionSource,
+    `reduced`: Bool
+  ) {
+    self.lat = lat
+    self.lon = lon
+    self.accuracyM = accuracyM
+    self.measuredAt = measuredAt
+    self.source = source
+    self.reduced = reduced
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `lat`
+    case `lon`
+    case `accuracyM`
+    case `measuredAt`
+    case `source`
+    case `reduced`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    lat = try container.decode(Double.self, forKey: .lat)
+    lon = try container.decode(Double.self, forKey: .lon)
+    if try container.decodeNil(forKey: .accuracyM) {
+      accuracyM = nil
+    } else {
+      accuracyM = try container.decode(Double.self, forKey: .accuracyM)
+    }
+    if try container.decodeNil(forKey: .measuredAt) {
+      measuredAt = nil
+    } else {
+      measuredAt = try container.decode(Date.self, forKey: .measuredAt)
+    }
+    source = try container.decode(LocateRecordBodyLocationPositionSource.self, forKey: .source)
+    reduced = try container.decode(Bool.self, forKey: .reduced)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(lat, forKey: .lat)
+    try container.encode(lon, forKey: .lon)
+    try container.encode(accuracyM, forKey: .accuracyM)
+    try container.encode(measuredAt, forKey: .measuredAt)
+    try container.encode(source, forKey: .source)
+    try container.encode(reduced, forKey: .reduced)
+  }
+}
+
+public enum LocateRecordBodyLocationRegionLevel: Codable, Equatable, Sendable {
+  case `town`
+  case `group`
+  case `municipality`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "town": .town
+    case "group": .group
+    case "municipality": .municipality
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .town: "town"
+    case .group: "group"
+    case .municipality: "municipality"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct LocateRecordBodyLocationRegion: Codable, Equatable, Sendable {
+  public let `datasetYear`: Int
+  public let `areaCode`: String
+  public let `level`: LocateRecordBodyLocationRegionLevel
+  public let `originalName`: String
+  public let `label`: String
+  public let `dictionaryVersion`: String
+
+  public init(
+    `datasetYear`: Int,
+    `areaCode`: String,
+    `level`: LocateRecordBodyLocationRegionLevel,
+    `originalName`: String,
+    `label`: String,
+    `dictionaryVersion`: String
+  ) {
+    self.datasetYear = datasetYear
+    self.areaCode = areaCode
+    self.level = level
+    self.originalName = originalName
+    self.label = label
+    self.dictionaryVersion = dictionaryVersion
+  }
+}
+
+public struct LocateRecordBodyLocation: Codable, Equatable, Sendable {
+  public let `itemId`: String
+  public let `op`: String
+  public let `saveId`: String
+  public let `state`: LocateRecordBodyLocationState
+  public let `position`: LocateRecordBodyLocationPosition?
+  public let `region`: LocateRecordBodyLocationRegion?
+  public let `resolvedAt`: Date?
+
+  public init(
+    `itemId`: String,
+    `op`: String,
+    `saveId`: String,
+    `state`: LocateRecordBodyLocationState,
+    `position`: LocateRecordBodyLocationPosition?,
+    `region`: LocateRecordBodyLocationRegion?,
+    `resolvedAt`: Date?
+  ) {
+    self.itemId = itemId
+    self.op = op
+    self.saveId = saveId
+    self.state = state
+    self.position = position
+    self.region = region
+    self.resolvedAt = resolvedAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `itemId`
+    case `op`
+    case `saveId`
+    case `state`
+    case `position`
+    case `region`
+    case `resolvedAt`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    op = try container.decode(String.self, forKey: .op)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    state = try container.decode(LocateRecordBodyLocationState.self, forKey: .state)
+    if try container.decodeNil(forKey: .position) {
+      position = nil
+    } else {
+      position = try container.decode(LocateRecordBodyLocationPosition.self, forKey: .position)
+    }
+    if try container.decodeNil(forKey: .region) {
+      region = nil
+    } else {
+      region = try container.decode(LocateRecordBodyLocationRegion.self, forKey: .region)
+    }
+    if try container.decodeNil(forKey: .resolvedAt) {
+      resolvedAt = nil
+    } else {
+      resolvedAt = try container.decode(Date.self, forKey: .resolvedAt)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(op, forKey: .op)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(state, forKey: .state)
+    try container.encode(position, forKey: .position)
+    try container.encode(region, forKey: .region)
+    try container.encode(resolvedAt, forKey: .resolvedAt)
+  }
+}
+
+public struct LocateRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `itemId`: String
+  public let `saveId`: String
+  public let `location`: LocateRecordBodyLocation
+  public let `pairedPlaceId`: String?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `itemId`: String,
+    `saveId`: String,
+    `location`: LocateRecordBodyLocation,
+    `pairedPlaceId`: String?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "locate"
+    self.itemId = itemId
+    self.saveId = saveId
+    self.location = location
+    self.pairedPlaceId = pairedPlaceId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `itemId`
+    case `saveId`
+    case `location`
+    case `pairedPlaceId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "locate" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    itemId = try container.decode(String.self, forKey: .itemId)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    location = try container.decode(LocateRecordBodyLocation.self, forKey: .location)
+    if try container.decodeNil(forKey: .pairedPlaceId) {
+      pairedPlaceId = nil
+    } else {
+      pairedPlaceId = try container.decode(String.self, forKey: .pairedPlaceId)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(location, forKey: .location)
+    try container.encode(pairedPlaceId, forKey: .pairedPlaceId)
+  }
+}
+
+public enum RollRecordBodyState: Codable, Equatable, Sendable {
+  case `written`
+  case `denied`
+  case `failed`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "written": .written
+    case "denied": .denied
+    case "failed": .failed
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .written: "written"
+    case .denied: "denied"
+    case .failed: "failed"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct RollRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `photoId`: String
+  public let `saveId`: String
+  public let `installId`: String
+  public let `state`: RollRecordBodyState
+  public let `localId`: String?
+  public let `cloudId`: String?
+  public let `finishedAt`: Date
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `photoId`: String,
+    `saveId`: String,
+    `installId`: String,
+    `state`: RollRecordBodyState,
+    `localId`: String?,
+    `cloudId`: String?,
+    `finishedAt`: Date
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "roll"
+    self.photoId = photoId
+    self.saveId = saveId
+    self.installId = installId
+    self.state = state
+    self.localId = localId
+    self.cloudId = cloudId
+    self.finishedAt = finishedAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `photoId`
+    case `saveId`
+    case `installId`
+    case `state`
+    case `localId`
+    case `cloudId`
+    case `finishedAt`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "roll" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    photoId = try container.decode(String.self, forKey: .photoId)
+    saveId = try container.decode(String.self, forKey: .saveId)
+    installId = try container.decode(String.self, forKey: .installId)
+    state = try container.decode(RollRecordBodyState.self, forKey: .state)
+    if try container.decodeNil(forKey: .localId) {
+      localId = nil
+    } else {
+      localId = try container.decode(String.self, forKey: .localId)
+    }
+    if try container.decodeNil(forKey: .cloudId) {
+      cloudId = nil
+    } else {
+      cloudId = try container.decode(String.self, forKey: .cloudId)
+    }
+    finishedAt = try container.decode(Date.self, forKey: .finishedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(photoId, forKey: .photoId)
+    try container.encode(saveId, forKey: .saveId)
+    try container.encode(installId, forKey: .installId)
+    try container.encode(state, forKey: .state)
+    try container.encode(localId, forKey: .localId)
+    try container.encode(cloudId, forKey: .cloudId)
+    try container.encode(finishedAt, forKey: .finishedAt)
+  }
+}
+
+public struct RemoveRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `itemId`: String
+  public let `removedAt`: Date
+  public let `photoId`: String?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `itemId`: String,
+    `removedAt`: Date,
+    `photoId`: String?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "remove"
+    self.itemId = itemId
+    self.removedAt = removedAt
+    self.photoId = photoId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `itemId`
+    case `removedAt`
+    case `photoId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "remove" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    itemId = try container.decode(String.self, forKey: .itemId)
+    removedAt = try container.decode(Date.self, forKey: .removedAt)
+    if try container.decodeNil(forKey: .photoId) {
+      photoId = nil
+    } else {
+      photoId = try container.decode(String.self, forKey: .photoId)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(removedAt, forKey: .removedAt)
+    try container.encode(photoId, forKey: .photoId)
+  }
+}
+
 public enum APIProblemCode: Codable, Equatable, Sendable {
   case `invalidRequest`
   case `accessTokenInvalid`
@@ -567,10 +3734,16 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
   case `clientTooOld`
   case `attemptUnknown`
   case `accountNotFound`
+  case `recordNotFound`
   case `otherAccount`
   case `requestMismatch`
+  case `syncReset`
+  case `retired`
+  case `busy`
   case `attemptExpired`
+  case `payloadTooLarge`
   case `unknownDocument`
+  case `contentMismatch`
   case `rateLimited`
   case `serverError`
   case `unavailable`
@@ -588,10 +3761,16 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case "client_too_old": .clientTooOld
     case "attempt_unknown": .attemptUnknown
     case "account_not_found": .accountNotFound
+    case "record_not_found": .recordNotFound
     case "other_account": .otherAccount
     case "request_mismatch": .requestMismatch
+    case "sync_reset": .syncReset
+    case "retired": .retired
+    case "busy": .busy
     case "attempt_expired": .attemptExpired
+    case "payload_too_large": .payloadTooLarge
     case "unknown_document": .unknownDocument
+    case "content_mismatch": .contentMismatch
     case "rate_limited": .rateLimited
     case "server_error": .serverError
     case "unavailable": .unavailable
@@ -611,10 +3790,16 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case .clientTooOld: "client_too_old"
     case .attemptUnknown: "attempt_unknown"
     case .accountNotFound: "account_not_found"
+    case .recordNotFound: "record_not_found"
     case .otherAccount: "other_account"
     case .requestMismatch: "request_mismatch"
+    case .syncReset: "sync_reset"
+    case .retired: "retired"
+    case .busy: "busy"
     case .attemptExpired: "attempt_expired"
+    case .payloadTooLarge: "payload_too_large"
     case .unknownDocument: "unknown_document"
+    case .contentMismatch: "content_mismatch"
     case .rateLimited: "rate_limited"
     case .serverError: "server_error"
     case .unavailable: "unavailable"
@@ -699,6 +3884,16 @@ public struct OtherAccountProblem: Codable, Equatable, Sendable {
   }
 }
 
+public struct SyncResetProblem: Codable, Equatable, Sendable {
+  public let `epoch`: UUID
+
+  public init(
+    `epoch`: UUID
+  ) {
+    self.epoch = epoch
+  }
+}
+
 enum APIRoute {
   case health
   case appStatus
@@ -708,6 +3903,13 @@ enum APIRoute {
   case authRevoke
   case me
   case diagnosticsReports
+  case recordsHead
+  case recordsChanges
+  case recordsCommit
+  case photosPrepare
+  case photosContent
+  case photosRead
+  case usageEvents
 
   var request: (method: String, path: String, timeout: TimeInterval, status: Int) {
     switch self {
@@ -719,6 +3921,13 @@ enum APIRoute {
     case .authRevoke: ("POST", "/v1/auth/revoke", 30, 204)
     case .me: ("GET", "/v1/me", 30, 200)
     case .diagnosticsReports: ("POST", "/v1/diagnostics/reports", 30, 200)
+    case .recordsHead: ("POST", "/v1/records/head", 30, 200)
+    case .recordsChanges: ("POST", "/v1/records/changes", 30, 200)
+    case .recordsCommit: ("POST", "/v1/records/commit", 30, 200)
+    case .photosPrepare: ("POST", "/v1/photos/prepare", 30, 200)
+    case .photosContent: ("PUT", "/v1/photos/content", 630, 201)
+    case .photosRead: ("POST", "/v1/photos/read", 630, 200)
+    case .usageEvents: ("POST", "/v1/usage/events", 30, 200)
     }
   }
 }
@@ -729,12 +3938,34 @@ enum APIHeader {
   static let channel = "X-HONOME-Channel"
   static let requestId = "X-Request-Id"
   static let authorization = "Authorization"
+  static let owner = "X-HONOME-Owner"
+  static let epoch = "X-HONOME-Epoch"
+  static let photoId = "X-HONOME-Photo-Id"
+  static let saveId = "X-HONOME-Save-Id"
   static let retryAfter = "Retry-After"
   static let developmentFault = "X-HONOME-Fault"
 }
 
 enum APIMediaType {
   static let problem = "application/problem+json"
+}
+
+public enum RecordLimits {
+  public static let operationBytes = 65536
+  public static let pageBytes = 524288
+  public static let photosPerHead = 64
+  public static let operationsPerCommit = 2
+  public static let photoBytes = 100000000
+  public static let usageEventsPerRequest = 50
+}
+
+public enum RecordTransferContract {
+  public static let ownerHeader = "X-HONOME-Owner"
+  public static let epochHeader = "X-HONOME-Epoch"
+  public static let photoIdHeader = "X-HONOME-Photo-Id"
+  public static let saveIdHeader = "X-HONOME-Save-Id"
+  public static let mediaTypes = ["image/heic", "image/jpeg"]
+  public static let alreadyPresentStatus = 412
 }
 
 public enum DiagnosticLimits {

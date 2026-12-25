@@ -20,3 +20,9 @@
 ## 経緯
 
 - 2026-12-22　段 1 の実装で、共有契約、通信の見本、配布後の互換性を検査する仕組みを作った。
+
+## 段 2 の同期
+
+`records/changes` は一覧の外枠と本文を分けて読む。受信側は `entry.body` の UTF-8 を保ち、`readRecordBody` または Swift の各 `*RecordBody` で 1 件ずつ解読する。確定時には持ち主・操作 ID・本文のハッシュと、関連する操作を照合する。
+
+写真の PUT と取得の原本はバイナリで渡す。`binaryTransfer` が原本のヘッダと PUT の既存応答を示す。見本の `null` は JSON の欄を使わないことを表す。使い方の受付は `usageEventsEnvelope` で外枠を読み、各行を `usageEvent` で検査する。

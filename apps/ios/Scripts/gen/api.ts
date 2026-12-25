@@ -42,7 +42,8 @@ function keys(node: Node, allowed: string[]): void {
 /** Emits a forward-compatible string enumeration. */
 function enumeration(type: string, values: string[]): string {
   const cases = values.map(
-    (value) => [name(value, false), swiftString(value)] as const,
+    (value) =>
+      [name(value.replaceAll('/', '-'), false), swiftString(value)] as const,
   )
   if (
     new Set(cases.map(([id]) => id)).size !== cases.length ||
@@ -169,6 +170,17 @@ function structure(type: string, fields: Field[]): string {
 
 /** Accepts the contract's explicit null union and no other field unions. */
 function nullable(node: Node): Node | undefined {
+  if (Array.isArray(node.type)) {
+    const types = list(node.type)
+    const nonNull = types.filter((type) => type !== 'null')
+    if (
+      types.length !== 2 ||
+      nonNull.length !== 1 ||
+      typeof nonNull[0] !== 'string'
+    )
+      throw new Error('Unsupported nullable type array')
+    return { ...node, type: nonNull[0] }
+  }
   if (node.anyOf === undefined) return undefined
   keys(node, ['anyOf'])
   const members = list(node.anyOf).map(object)
@@ -262,12 +274,16 @@ function emit(
         case 'date-time':
           return 'Date'
         case undefined:
+        case 'date':
         case 'email':
         case 'uri':
           return 'String'
         default:
           throw new Error(`Unsupported format: ${String(node.format)}`)
       }
+    case 'number':
+      keys(node, ['type', 'minimum', 'maximum'])
+      return 'Double'
     case 'integer':
       keys(node, ['type', 'minimum', 'maximum'])
       return 'Int'
@@ -336,6 +352,8 @@ ${variants.map(([intent]) => `    case .${name(intent, false)}(let request): try
     if (definition.response !== null)
       add(`${name(route, true)}Response`, definition.response)
   }
+  for (const [kind, schema] of Object.entries(contract.recordBodies))
+    add(`${name(kind, true)}RecordBody`, schema)
   add('APIProblem', contract.error.body)
   for (const [key, schema] of Object.entries(contract.remoteConfig))
     add(`${name(key.replace('.', '-'), true)}ConfigValue`, schema)
@@ -365,6 +383,25 @@ ${variants.map(([intent]) => `    case .${name(intent, false)}(let request): try
     '',
     'enum APIMediaType {',
     `  static let problem = ${swiftString(contract.error.mediaType)}`,
+    '}',
+    '',
+    'public enum RecordLimits {',
+    ...Object.entries(contract.recordLimits).map(
+      ([key, value]) => `  public static let ${name(key, false)} = ${value}`,
+    ),
+    '}',
+    '',
+    'public enum RecordTransferContract {',
+    ...Object.entries(contract.headers)
+      .filter(([, value]) =>
+        contract.binaryTransfer.headers.some((header) => header === value),
+      )
+      .map(
+        ([key, value]) =>
+          `  public static let ${name(key, false)}Header = ${swiftString(value)}`,
+      ),
+    `  public static let mediaTypes = [${contract.binaryTransfer.mediaTypes.map(swiftString).join(', ')}]`,
+    `  public static let alreadyPresentStatus = ${contract.binaryTransfer.upload.alreadyPresentStatus}`,
     '}',
     '',
     'public enum DiagnosticLimits {',

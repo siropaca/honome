@@ -5,6 +5,19 @@ import {
   diagnosticReportsResponse,
 } from './diagnostics.ts'
 import { buildNumber, email, updateUrl } from './errors.ts'
+import {
+  photosPrepareRequest,
+  photosPrepareResponse,
+  photosReadRequest,
+  recordsChangesRequest,
+  recordsChangesResponse,
+  recordsCommitRequest,
+  recordsCommitResponse,
+  recordsHeadRequest,
+  recordsHeadResponse,
+  usageEventsRequest,
+  usageEventsResponse,
+} from './records.ts'
 
 export const headers = {
   platform: 'X-HONOME-Platform',
@@ -12,6 +25,10 @@ export const headers = {
   channel: 'X-HONOME-Channel',
   requestId: 'X-Request-Id',
   authorization: 'Authorization',
+  owner: 'X-HONOME-Owner',
+  epoch: 'X-HONOME-Epoch',
+  photoId: 'X-HONOME-Photo-Id',
+  saveId: 'X-HONOME-Save-Id',
   retryAfter: 'Retry-After',
   developmentFault: 'X-HONOME-Fault',
 } as const
@@ -95,12 +112,12 @@ export const meResponse = z.looseObject({
 })
 
 interface Route {
-  readonly method: 'GET' | 'POST'
+  readonly method: 'GET' | 'POST' | 'PUT'
   readonly path: `/v1/${string}`
   readonly auth: 'none' | 'accessToken' | 'attemptSecret'
   readonly minimumBuild: boolean
   readonly timeoutSeconds: number
-  readonly status: 200 | 204
+  readonly status: 200 | 201 | 204
   readonly request: z.ZodType | null
   readonly response: z.ZodType | null
 }
@@ -187,6 +204,76 @@ export const routes = {
     request: diagnosticReportsRequest,
     response: diagnosticReportsResponse,
   },
+  'records-head': {
+    method: 'POST',
+    path: '/v1/records/head',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: recordsHeadRequest,
+    response: recordsHeadResponse,
+  },
+  'records-changes': {
+    method: 'POST',
+    path: '/v1/records/changes',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: recordsChangesRequest,
+    response: recordsChangesResponse,
+  },
+  'records-commit': {
+    method: 'POST',
+    path: '/v1/records/commit',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: recordsCommitRequest,
+    response: recordsCommitResponse,
+  },
+  'photos-prepare': {
+    method: 'POST',
+    path: '/v1/photos/prepare',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: photosPrepareRequest,
+    response: photosPrepareResponse,
+  },
+  'photos-content': {
+    method: 'PUT',
+    path: '/v1/photos/content',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 630,
+    status: 201,
+    request: null,
+    response: null,
+  },
+  'photos-read': {
+    method: 'POST',
+    path: '/v1/photos/read',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 630,
+    status: 200,
+    request: photosReadRequest,
+    response: null,
+  },
+  'usage-events': {
+    method: 'POST',
+    path: '/v1/usage/events',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: usageEventsRequest,
+    response: usageEventsResponse,
+  },
 } as const satisfies Record<string, Route>
 
 export type RouteName = keyof typeof routes
@@ -200,4 +287,17 @@ export const developmentPaths = {
   revokeCurrentSession: '/v1/dev/sessions/current/revoke',
   currentEmail: '/v1/dev/accounts/current/email',
   lab: '/v1/lab/*',
+} as const
+
+/** Binary transport metadata. A null JSON schema does not imply an absent binary body. */
+export const binaryTransfer = {
+  headers: [headers.owner, headers.epoch, headers.photoId, headers.saveId],
+  mediaTypes: ['image/heic', 'image/jpeg'],
+  upload: {
+    route: 'photos-content',
+    alreadyPresentStatus: 412,
+  },
+  download: {
+    route: 'photos-read',
+  },
 } as const

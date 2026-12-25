@@ -8,6 +8,8 @@ struct ContractTests {
   @Test(arguments: [
     "health", "app-status", "auth-attempts", "auth-google", "auth-refresh",
     "auth-revoke", "me", "diagnostics-reports", "problems",
+    "records-head", "records-changes", "records-commit", "photos-prepare", "photos-content",
+    "photos-read", "usage-events",
   ])
   func examples(route: String) throws {
     let folder = try Self.apiFolder().appending(path: "examples")
@@ -41,6 +43,23 @@ struct ContractTests {
     }
   }
 
+  /// Verifies that a future operation and extra fields cannot block the surrounding entries.
+  @Test func forwardCompatibleRecordPage() throws {
+    let folder = try Self.apiFolder().appending(path: "examples/records-changes.json")
+    let bytes = try Data(contentsOf: folder)
+    let examples = try #require(JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
+    let response = try #require(examples.first?["response"])
+    let page = try APICodec.decoder().decode(
+      RecordsChangesResponse.self, from: JSONSerialization.data(withJSONObject: response))
+    #expect(page.entries.map(\.kind) == ["futureBefore", "remove", "futureAfter"])
+    #expect(page.entries.first?.body == " { \"futureField\" : [true] } ")
+    #expect(page.entries.last?.seq == 3)
+    let known = try #require(page.entries[1].body)
+    let record = try APICodec.decoder().decode(RemoveRecordBody.self, from: Data(known.utf8))
+    #expect(record.op == page.entries[1].op)
+    #expect(record.owner == page.owner)
+  }
+
   private static func apiFolder() throws -> URL {
     var folder = URL(filePath: #filePath).deletingLastPathComponent()
     while folder.path != "/" {
@@ -63,6 +82,7 @@ struct ContractTests {
         switch example["code"] as? String {
         case "client_too_old": try roundTrip(ClientTooOldProblem.self, example)
         case "other_account": try roundTrip(OtherAccountProblem.self, example)
+        case "sync_reset": try roundTrip(SyncResetProblem.self, example)
         default: break
         }
         continue
@@ -88,6 +108,27 @@ struct ContractTests {
       case "diagnostics-reports":
         try roundTrip(DiagnosticsReportsRequest.self, request)
         try roundTrip(DiagnosticsReportsResponse.self, response)
+      case "records-head":
+        try roundTrip(RecordsHeadRequest.self, request)
+        try roundTrip(RecordsHeadResponse.self, response)
+      case "records-changes":
+        try roundTrip(RecordsChangesRequest.self, request)
+        try roundTrip(RecordsChangesResponse.self, response)
+      case "records-commit":
+        try roundTrip(RecordsCommitRequest.self, request)
+        try roundTrip(RecordsCommitResponse.self, response)
+      case "photos-prepare":
+        try roundTrip(PhotosPrepareRequest.self, request)
+        try roundTrip(PhotosPrepareResponse.self, response)
+      case "photos-content":
+        #expect(request is NSNull)
+        #expect(response is NSNull)
+      case "photos-read":
+        try roundTrip(PhotosReadRequest.self, request)
+        #expect(response is NSNull)
+      case "usage-events":
+        try roundTrip(UsageEventsRequest.self, request)
+        try roundTrip(UsageEventsResponse.self, response)
       default: Issue.record("Generated reader missing for \(route)")
       }
     }

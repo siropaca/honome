@@ -103,5 +103,42 @@
     "title": "Unavailable",
     "status": 503,
     "code": "unavailable"
+  },
+  {
+    "type": "urn:honome:error:record_not_found",
+    "title": "record not found",
+    "status": 404,
+    "code": "record_not_found"
+  },
+  {
+    "type": "urn:honome:error:sync_reset",
+    "title": "sync reset",
+    "status": 409,
+    "code": "sync_reset",
+    "epoch": "00000000-0000-4000-8000-000000000002"
+  },
+  {
+    "type": "urn:honome:error:retired",
+    "title": "retired",
+    "status": 409,
+    "code": "retired"
+  },
+  {
+    "type": "urn:honome:error:busy",
+    "title": "busy",
+    "status": 409,
+    "code": "busy"
+  },
+  {
+    "type": "urn:honome:error:payload_too_large",
+    "title": "payload too large",
+    "status": 413,
+    "code": "payload_too_large"
+  },
+  {
+    "type": "urn:honome:error:content_mismatch",
+    "title": "content mismatch",
+    "status": 422,
+    "code": "content_mismatch"
   }
 ]
