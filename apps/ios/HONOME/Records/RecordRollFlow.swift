@@ -2,6 +2,18 @@ import Foundation
 import HONOMEStore
 import Observation
 
+/// The account's durable Photos jobs, independent of when the UI can ask permission.
+protocol RecordRollManaging: Sendable {
+  /// Enqueues or replays the job for this photo.
+  func add(photoID: UUID, intent: RecordRollIntent) async throws -> RecordRollOutcome
+  /// Resumes persisted additions.
+  func resume() async throws -> [UUID: RecordRollOutcome]
+  /// Requests the system's add-only authorization.
+  func requestPermission() async -> RecordRollAuthorization
+}
+
+extension RecordCameraRoll: RecordRollManaging {}
+
 /// Coordinates Photos for the capture preview and the strip.
 @MainActor @Observable
 final class RecordRollFlow {
@@ -10,7 +22,7 @@ final class RecordRollFlow {
   private let band: RecordBandModel
   private let library: any RecordPhotoLibrary
   private let failureDelay: Duration
-  private var roll: RecordCameraRoll?
+  private var roll: (any RecordRollManaging)?
   private var foreground = false
   private var cameraPresented = false
   private var needsResume = false
@@ -23,10 +35,14 @@ final class RecordRollFlow {
   private(set) var notice: Notice?
 
   /// Uses the same account-scoped camera-roll service for every recording surface.
-  init(band: RecordBandModel, library: any RecordPhotoLibrary, failureDelay: Duration) {
+  init(
+    band: RecordBandModel, library: any RecordPhotoLibrary, failureDelay: Duration,
+    roll: (any RecordRollManaging)? = nil
+  ) {
     self.band = band
     self.library = library
     self.failureDelay = failureDelay
+    self.roll = roll
   }
 
   /// Prepares persisted additions without asking the OS for authorization.
@@ -134,7 +150,7 @@ final class RecordRollFlow {
   }
 
   /// Serializes the system's add-only permission question.
-  private func requestPermission(_ roll: RecordCameraRoll) async {
+  private func requestPermission(_ roll: any RecordRollManaging) async {
     askingPermission = true
     _ = await roll.requestPermission()
     askingPermission = false
@@ -142,7 +158,7 @@ final class RecordRollFlow {
 
   /// Starts the notice lifetime on the visible strip.
   private func publishFailureIfPossible() {
-    guard deferredFailure, !cameraPresented else { return }
+    guard deferredFailure, foreground, !cameraPresented else { return }
     deferredFailure = false
     band.say(.rollFailed)
   }

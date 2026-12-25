@@ -43,6 +43,55 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(second)
   }
 
+  /// A still-visible failed original also blocks replacement.
+  func testReplacementRejectsVisibleFailure() async throws {
+    let flow = try fixture { if $0 == .protect { throw RecordStoreError.unavailable } }
+    let camera = try await open(flow)
+    camera.take()
+    await until { camera.phase == .protectionFailed }
+    let prepared = await flow.prepareForReplacement()
+    XCTAssertFalse(prepared)
+    XCTAssertTrue(flow.showingCamera)
+  }
+
+  /// An interrupted reopen leaves the durable draft available after cancellation.
+  func testReplacementWaitsForOpening() async throws {
+    let gate = WriteGate()
+    var hold = true
+    let flow = try fixture { if $0 == .reopen && hold { await gate.wait() } }
+    let camera = try await open(flow)
+    let context = try await take(camera, in: flow)
+    flow.closeFinder()
+    flow.cameraDismissed()
+    let opening = Task { await flow.openCamera() }
+    await until { gate.continuation != nil }
+    var result: Bool?
+    let replacement = Task { result = await flow.prepareForReplacement() }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertNil(result)
+    hold = false
+    gate.continuation?.resume()
+    await opening.value
+    await replacement.value
+    XCTAssertEqual(result, true)
+    XCTAssertFalse(flow.showingCamera)
+    flow.cancelReplacement()
+    await flow.openCamera()
+    XCTAssertEqual(flow.draft?.capture.context.itemID, context.itemID)
+  }
+
+  /// Cancelling replacement restores both the enabled shutter and its capture.
+  func testCancelReplacementRestoresShutter() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    let prepared = await flow.prepareForReplacement()
+    XCTAssertTrue(prepared)
+    XCTAssertFalse(camera.canShoot)
+    flow.cancelReplacement()
+    XCTAssertTrue(camera.canShoot)
+    _ = try await take(camera, in: flow)
+  }
+
   /// A retry cannot race the discard requested by the preview's close button.
   func testRetryDoesNotInterruptDiscard() async throws {
     let gate = WriteGate()
@@ -433,6 +482,7 @@ final class RecordFlowTests: XCTestCase {
   func testRollFailureWaitsForFinderDismissal() async throws {
     let library = FailingLibrary()
     let flow = try fixture(library: library)
+    flow.setScene(.active)
     let camera = try await open(flow)
     _ = try await take(camera, in: flow)
     await until { flow.shownForSave != nil }
@@ -446,6 +496,9 @@ final class RecordFlowTests: XCTestCase {
     while !(await library.failed), .now < deadline {
       try await Task.sleep(for: .milliseconds(5))
     }
+    await until { flow.band.notice != .kept }
+    // The failure is published from a separate task after the kept notice has been cleared.
+    try await Task.sleep(for: .milliseconds(100))
     XCTAssertTrue(flow.showingCamera)
     XCTAssertNil(flow.band.notice)
     flow.closeFinder()
@@ -506,6 +559,140 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(CameraPull.completes(.init(width: 0, height: 100)))
     XCTAssertFalse(CameraPull.completes(.init(width: 80, height: 120)))
     XCTAssertTrue(CameraPull.completes(.init(width: 80, height: 121)))
+  }
+
+  /// Keeps the last drawn switch available while each new selection is being resolved.
+  func testSelectionKeepsDrawnMealUntilProjectionArrives() async throws {
+    let gate = WriteGate()
+    gate.enabled = false
+    let flow = try fixture { if $0 == .protect, gate.enabled { await gate.wait() } }
+    let first = try await open(flow)
+    _ = try await take(first, in: flow)
+    try await keep(flow)
+    let camera = try await open(flow)
+    await until { flow.projection?.joinOption?.count == 2 }
+    gate.enabled = true
+    camera.take()
+    XCTAssertEqual(flow.displayedProjection?.joinOption?.count, 2)
+    XCTAssertFalse(flow.canChangeMeal)
+    await until { gate.continuation != nil && flow.shownForSave != nil }
+    flow.selectMeal(new: true)
+    XCTAssertEqual(flow.displayedProjection?.joinOption?.count, 2)
+    XCTAssertFalse(flow.canChangeMeal)
+    await until { flow.shownForSave?.action == .new }
+    gate.continuation?.resume()
+    await until { camera.phase == .finished && flow.shownForSave != nil }
+    flow.selectMeal(new: false)
+    XCTAssertEqual(flow.displayedProjection?.joinOption?.count, 2)
+    XCTAssertFalse(flow.canChangeMeal)
+    await until { flow.shownForSave?.action == .add }
+    flow.selectPlace(.home)
+    XCTAssertEqual(flow.displayedProjection?.joinOption?.count, 2)
+    XCTAssertFalse(flow.canChangeMeal)
+    await until { flow.shownForSave?.place == .home }
+  }
+
+  /// A retained failure still allows a new exposure after discarding or retrying.
+  func testRetainedFailureAllowsShutterAfterRetake() async throws {
+    for retry in [false, true] {
+      let gate = WriteGate()
+      let flow = try fixture {
+        if $0 == .protect, gate.enabled {
+          await gate.wait()
+          throw RecordStoreError.unavailable
+        }
+      }
+      let camera = try await open(flow)
+      camera.take()
+      await until { gate.continuation != nil }
+      flow.closeFinder()
+      flow.cameraDismissed()
+      camera.setActive(false)
+      gate.continuation?.resume()
+      await until { camera.phase == .protectionFailed }
+      await flow.openCamera()
+      if !flow.showingCamera { await until { flow.showingCamera } }
+      XCTAssertTrue(flow.camera === camera)
+      camera.setActive(true)
+      gate.enabled = false
+      if retry {
+        flow.retryProtection()
+        await until { camera.phase == .finished && flow.shownForSave != nil }
+      }
+      flow.retake()
+      await ready(camera)
+      _ = try await take(camera, in: flow)
+      XCTAssertNotNil(flow.draft)
+    }
+  }
+
+  /// Keeps late Photos failures queued while the app is in the background.
+  func testRollFailureWaitsForForeground() async throws {
+    let library = FailingLibrary()
+    let flow = try fixture(library: library)
+    flow.setScene(.active)
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    flow.setScene(.background)
+    await library.complete()
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertNotEqual(flow.band.notice, .rollFailed)
+    flow.setScene(.active)
+    await until { flow.band.notice == .rollFailed }
+  }
+
+  /// A repeated download does not call the Photos job while the same item is in flight.
+  func testDownloadCoalescesSameItem() async throws {
+    let source = try fixture()
+    let service = RollFixture(authorization: .allowed)
+    let flow = RecordRollFlow(
+      band: source.band, library: DeniedLibrary(), failureDelay: .zero, roll: service)
+    let id = UUID()
+    await service.holdNextAdd()
+    flow.download(id)
+    await service.waitForHeldAdd()
+    flow.download(id)
+    try await Task.sleep(for: .milliseconds(100))
+    let count = await service.additions
+    XCTAssertEqual(count, 1)
+    await service.releaseAdd()
+    await until { flow.notice == .downloaded }
+  }
+
+  /// Another photo's download cannot open a second permission question.
+  func testDownloadsShareOutstandingPermissionQuestion() async throws {
+    let source = try fixture()
+    let service = RollFixture(authorization: .notDetermined)
+    let flow = RecordRollFlow(
+      band: source.band, library: DeniedLibrary(), failureDelay: .zero, roll: service)
+    flow.download(UUID())
+    await until { flow.askingPermission }
+    flow.download(UUID())
+    try await Task.sleep(for: .milliseconds(100))
+    let counts = await (service.additions, service.requests)
+    XCTAssertEqual(counts.0, 2)
+    XCTAssertEqual(counts.1, 1)
+    await service.releasePermission()
+    await until { !flow.askingPermission }
+  }
+
+  /// An automatic addition cannot prompt while the app is outside the foreground.
+  func testAutomaticPhotosPermissionWaitsForForeground() async throws {
+    let source = try fixture()
+    let service = RollFixture(authorization: .notDetermined)
+    let flow = RecordRollFlow(
+      band: source.band, library: DeniedLibrary(), failureDelay: .zero, roll: service)
+    flow.setContext(foreground: false, cameraPresented: false)
+    flow.savedAndLanded(UUID())
+    try await Task.sleep(for: .milliseconds(100))
+    let counts = await (service.additions, service.requests)
+    XCTAssertEqual(counts.0, 1)
+    XCTAssertEqual(counts.1, 0)
+    flow.setContext(foreground: true, cameraPresented: false)
+    await until { flow.askingPermission }
+    await service.releasePermission()
+    await until { !flow.askingPermission }
   }
 
   /// Takes one fixed frame and returns its durable identity.
@@ -659,6 +846,69 @@ final class RecordFlowTests: XCTestCase {
     }
   }
 
+  private actor RollFixture: RecordRollManaging {
+    private var authorization: RecordRollAuthorization
+    private var lastID: UUID?
+    private var holdAdd = false
+    private var adding: CheckedContinuation<Void, Never>?
+    private var awaitingAdd: CheckedContinuation<Void, Never>?
+    private var prompts: [CheckedContinuation<Void, Never>] = []
+    private(set) var additions = 0
+    private(set) var requests = 0
+
+    /// Sets the permission state before any job.
+    init(authorization: RecordRollAuthorization) { self.authorization = authorization }
+
+    /// Returns permission state without the real service's storage deduplication.
+    func add(photoID: UUID, intent: RecordRollIntent) async throws -> RecordRollOutcome {
+      additions += 1
+      lastID = photoID
+      if holdAdd {
+        holdAdd = false
+        await withCheckedContinuation {
+          adding = $0
+          awaitingAdd?.resume()
+          awaitingAdd = nil
+        }
+      }
+      return authorization == .allowed ? .written(localID: "fixture") : .permissionNeeded
+    }
+
+    /// Replays the last pending automatic job.
+    func resume() async throws -> [UUID: RecordRollOutcome] {
+      guard let lastID else { return [:] }
+      return [lastID: try await add(photoID: lastID, intent: .automatic)]
+    }
+
+    /// Holds each prompt open so concurrent requests are observable.
+    func requestPermission() async -> RecordRollAuthorization {
+      requests += 1
+      await withCheckedContinuation { prompts.append($0) }
+      return authorization
+    }
+
+    /// Suspends the next add independently of other requests.
+    func holdNextAdd() { holdAdd = true }
+
+    /// Observes that the first call reached the fake service.
+    func waitForHeldAdd() async {
+      if adding == nil { await withCheckedContinuation { awaitingAdd = $0 } }
+    }
+
+    /// Releases the add after the test has attempted a duplicate.
+    func releaseAdd() {
+      adding?.resume()
+      adding = nil
+    }
+
+    /// Grants authorization and releases every recorded prompt.
+    func releasePermission() {
+      authorization = .allowed
+      for prompt in prompts { prompt.resume() }
+      prompts.removeAll()
+    }
+  }
+
   private struct DeniedLibrary: RecordPhotoLibrary {
     /// Avoids live Photos access in all tests other than the explicit roll failure.
     func authorization() async -> RecordRollAuthorization { .denied }
@@ -699,6 +949,7 @@ final class RecordFlowTests: XCTestCase {
 
   @MainActor
   private final class WriteGate {
+    var enabled = true
     var continuation: CheckedContinuation<Void, Never>?
 
     /// Suspends a write until the test releases it.

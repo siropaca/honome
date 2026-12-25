@@ -235,6 +235,7 @@ final class RecordFlow {
     if let retained = drainingCamera, retained.phase == .protectionFailed {
       drainingCamera = nil
       camera = retained
+      retained.allowShutter(true)
       showingCamera = true
       return
     }
@@ -385,7 +386,7 @@ final class RecordFlow {
 
   /// Quiesces the recorder before authentication replaces its owner or invalidates storage.
   /// While this returns false, keep this RecordFlow, its camera and its account storage.
-  /// The person may retry protection or continue the session by cancelling replacement.
+  /// Call cancelReplacement() before retrying protection or continuing the session.
   @discardableResult
   func prepareForReplacement() async -> Bool {
     replacementPaused = true
@@ -608,8 +609,6 @@ final class RecordFlow {
     let context = captureContext(stamp, position: nil)
     draftContext = context
     shutterFinderFix = finderFix
-    previousProjection = projection
-    projection = nil
     tracker?.shutter(id: context.itemID, at: stamp.date)
     if let fix = tracker?.bestPosition(for: context.itemID) {
       draftContext = captureContext(
@@ -702,10 +701,16 @@ final class RecordFlow {
     locationSession?.cancel(itemID: context.itemID)
   }
 
-  /// Updates choice rendering under the actual shutter identity before the draft is readable.
+  /// Keeps the last drawing visible while disabling actions that need a fresh projection.
+  private func invalidateProjection() {
+    previousProjection = projection ?? previousProjection
+    projection = nil
+  }
+
+  /// Updates choice rendering before the draft is readable.
   private func refreshUnprotectedProjection() {
+    invalidateProjection()
     if let draftContext {
-      projection = nil
       project(capture: draftContext, editing: false)
     } else {
       updateFinderProjection()
@@ -768,7 +773,7 @@ final class RecordFlow {
           return
         } catch {
           guard !Task.isCancelled else { return }
-          self?.projection = nil
+          self?.invalidateProjection()
           do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
       }
@@ -781,7 +786,8 @@ final class RecordFlow {
   ) {
     guard !blocked, !replacementPaused, let draft else { return }
     blocked = true
-    projection = nil
+    projectionTask?.cancel()
+    invalidateProjection()
     runWrite { [self] in
       let context = draft.capture.context
       do {
