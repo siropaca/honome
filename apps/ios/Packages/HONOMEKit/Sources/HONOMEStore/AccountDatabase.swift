@@ -57,6 +57,7 @@ public enum StoreError: Error {
   /// Storage can become available again while leaving the existing files intact.
   public static func shouldRetryOpening(_ error: any Error) -> Bool {
     if case StoreError.protectedData = error { return true }
+    if case StoreError.migrationFailed = error { return true }
     if let error = error as? DatabaseError {
       switch error.resultCode {
       case .SQLITE_CANTOPEN, .SQLITE_IOERR, .SQLITE_AUTH, .SQLITE_PERM, .SQLITE_FULL,
@@ -81,8 +82,25 @@ public enum StoreError: Error {
 public struct SQLiteAccountDatabase: AccountDatabase {
   let queue: DatabaseQueue
   var recovered = false
+  var recordsFolder: URL?
+  let recordsLock = NSRecursiveLock()
 
-  static let migrations = ["v1"]
+  static let migrations = ["v1", "v2"]
+
+  /// Opens SQLite with the durability settings shared by account and record writes.
+  static func connect(path: String? = nil) throws -> DatabaseQueue {
+    var configuration = Configuration()
+    configuration.foreignKeysEnabled = true
+    configuration.prepareDatabase { db in
+      try db.execute(sql: "PRAGMA synchronous = FULL; PRAGMA fullfsync = ON")
+      guard try Int.fetchOne(db, sql: "PRAGMA foreign_keys") == 1,
+        try Int.fetchOne(db, sql: "PRAGMA synchronous") == 2,
+        try Int.fetchOne(db, sql: "PRAGMA fullfsync") == 1
+      else { throw StoreError.migrationFailed }
+    }
+    if let path { return try DatabaseQueue(path: path, configuration: configuration) }
+    return try DatabaseQueue(configuration: configuration)
+  }
 
   static func sql(named name: String) throws -> String {
     guard
@@ -99,6 +117,15 @@ public struct SQLiteAccountDatabase: AccountDatabase {
       migrator.registerMigration(name) { db in try db.execute(sql: sql) }
     }
     try queue.read { db in
+      if try !db.tableExists("grdb_migrations"),
+        try Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%')
+            """) == true
+      {
+        throw StoreError.migrationFailed
+      }
       guard try !migrator.hasBeenSuperseded(db) else { throw StoreError.unsupportedSchema }
     }
     do {
@@ -119,7 +146,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   public static func inMemory(
     build: Int = 1, at: Date = .now, restoring: RememberedAccount? = nil
   ) throws -> Self {
-    try make(queue: DatabaseQueue(), build: build, at: at, restoring: restoring)
+    try make(queue: connect(), build: build, at: at, restoring: restoring)
   }
 
   static func make(
@@ -251,27 +278,42 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
   private var manager: FileManager { .default }
   private let sidecars = ["-journal", "-wal", "-shm"]
 
+  private var pendingRecovery: URL { folder.appending(path: "record-recovery.pending") }
+  private var recordsDirectory: URL {
+    folder.appending(path: "record-files", directoryHint: .isDirectory)
+  }
+
+  /// Opens and migrates a database, preserving files and keys on transient failures.
   public func openExisting() throws -> DatabaseAccess {
+    let pending = try pendingDatabase()
     do {
       try ensureExists(file)
-    } catch CocoaError.fileReadNoSuchFile {
-      if try quarantinedDatabase() != nil { return .unreadable("interruptedRecovery") }
+    } catch let error as CocoaError
+      where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+    {
+      if pending != nil { return .unreadable("interruptedRecovery") }
+      // A missing database must still go through the existing signed-out launch path.
+      let label = "honome.lost-\(UUID().uuidString.lowercased())"
+      let archive = folder.appending(path: label + ".records", directoryHint: .isDirectory)
+      try isolateRecords(as: archive)
+      try isolateMissingDatabaseSidecars(in: archive)
       return .missing
-    } catch CocoaError.fileNoSuchFile {
-      if try quarantinedDatabase() != nil { return .unreadable("interruptedRecovery") }
-      return .missing
+    }
+    if let pending {
+      guard manager.fileExists(atPath: pending.path) else {
+        return .unreadable("interruptedRecovery")
+      }
+      try manager.removeItem(at: pendingRecovery)
     }
     do {
       try protectFolder()
       try protect(file)
-      let queue = try DatabaseQueue(path: file.path)
+      let queue = try SQLiteAccountDatabase.connect(path: file.path)
       try SQLiteAccountDatabase.migrate(queue)
       let database = SQLiteAccountDatabase(
-        queue: queue, recovered: try quarantinedDatabase() != nil)
+        queue: queue, recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
       _ = try database.snapshot()
       return .ready(database)
-    } catch StoreError.migrationFailed {
-      return .unreadable("migrationFailed")
     } catch let error as DatabaseError
       where error.resultCode == .SQLITE_CORRUPT || error.resultCode == .SQLITE_NOTADB
     {
@@ -279,41 +321,90 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
     }
   }
 
+  /// Creates and publishes a fully migrated database before returning it to account launch.
   public func create(
     build: Int, at: Date, restoring: RememberedAccount?
   ) throws -> any AccountDatabase {
     try protectFolder()
+    let pending = try pendingDatabase()
+    if pending != nil { try quarantine(at: at) }
     let temporary = folder.appending(path: ".creating-\(UUID().uuidString).sqlite")
     defer { try? manager.removeItem(at: temporary) }
     do {
-      let queue = try DatabaseQueue(path: temporary.path)
+      let queue = try SQLiteAccountDatabase.connect(path: temporary.path)
       try protect(temporary)
       _ = try SQLiteAccountDatabase.make(queue: queue, build: build, at: at, restoring: restoring)
       try queue.close()
     }
     try manager.moveItem(at: temporary, to: file)
+    try DurableRecordFiles.syncDirectory(folder)
+    if pending != nil { try manager.removeItem(at: pendingRecovery) }
     return SQLiteAccountDatabase(
-      queue: try DatabaseQueue(path: file.path), recovered: try quarantinedDatabase() != nil)
+      queue: try SQLiteAccountDatabase.connect(path: file.path),
+      recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
   }
 
+  /// Isolates the photo tree, database and its sidecars before a replacement can open.
   public func quarantine(at: Date) throws {
     let destination: URL
-    if manager.fileExists(atPath: file.path) {
-      let stamp = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-      destination = folder.appending(path: "honome.unreadable-\(stamp)-\(UUID().uuidString).sqlite")
-      try manager.moveItem(at: file, to: destination)
-    } else if let saved = try quarantinedDatabase() {
-      destination = saved
+    if let pending = try pendingDatabase() {
+      destination = pending
     } else {
-      throw CocoaError(.fileNoSuchFile)
+      try ensureExists(file)
+      let stamp = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        .replacingOccurrences(of: ":", with: "")
+      let name = "honome.unreadable-\(stamp)-\(UUID().uuidString.lowercased()).sqlite"
+      try DurableRecordFiles.replace(Data(name.utf8), at: pendingRecovery)
+      destination = folder.appending(path: name)
     }
-    // Keep the sidecars with their database, including when resuming an interrupted move.
+    let archive = destination.appendingPathExtension("records")
+    try isolateRecords(as: archive)
+    try DurableRecordFiles.directory(archive)
+    if !manager.fileExists(atPath: destination.path) {
+      try manager.moveItem(at: file, to: destination)
+    }
     for suffix in sidecars {
       let sidecar = folder.appending(path: file.lastPathComponent + suffix)
       if manager.fileExists(atPath: sidecar.path) {
         try manager.moveItem(
           at: sidecar, to: folder.appending(path: destination.lastPathComponent + suffix))
       }
+    }
+    try DurableRecordFiles.syncDirectory(folder)
+  }
+
+  /// Reads a pending quarantine target without accepting paths outside the account directory.
+  private func pendingDatabase() throws -> URL? {
+    let name: String
+    do { name = try String(contentsOf: pendingRecovery, encoding: .utf8) } catch let error
+      as CocoaError
+      where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+    { return nil }
+    guard name.hasPrefix("honome.unreadable-"), name.hasSuffix(".sqlite"), !name.contains("/")
+    else { throw StoreError.unsupportedSchema }
+    return folder.appending(path: name)
+  }
+
+  /// Moves all accounts' recording files out of the active path in one rename.
+  private func isolateRecords(as destination: URL) throws {
+    do { try ensureExists(recordsDirectory) } catch let error as CocoaError
+      where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+    { return }
+    try manager.moveItem(at: recordsDirectory, to: destination)
+    try DurableRecordFiles.syncDirectory(folder)
+  }
+
+  /// Keeps old SQLite journals from being associated with a replacement database.
+  private func isolateMissingDatabaseSidecars(in archive: URL) throws {
+    for suffix in sidecars {
+      let source = folder.appending(path: file.lastPathComponent + suffix)
+      do { try ensureExists(source) } catch let error as CocoaError
+        where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+      { continue }
+      try DurableRecordFiles.directory(archive)
+      try manager.moveItem(at: source, to: archive.appending(path: source.lastPathComponent))
+      try DurableRecordFiles.syncDirectory(archive)
+      try DurableRecordFiles.syncDirectory(folder)
     }
   }
 

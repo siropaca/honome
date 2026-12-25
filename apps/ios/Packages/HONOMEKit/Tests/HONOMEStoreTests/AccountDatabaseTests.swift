@@ -41,7 +41,7 @@ struct AccountDatabaseTests {
     try queue.write { db in
       try db.execute(sql: "INSERT INTO install VALUES (1, 'install', ?, 478)", arguments: [now])
       try db.execute(sql: "INSERT INTO auth_state VALUES (1, 1)")
-      guard target == "v1" else { throw StoreError.unsupportedSchema }
+      try db.execute(sql: "INSERT INTO app_status VALUES (1, 478, 'ok', NULL, ?)", arguments: [now])
       try db.execute(
         sql: "INSERT INTO signed_in_account VALUES (1, ?, ?, 'google', ?, ?, ?)",
         arguments: [
@@ -54,6 +54,12 @@ struct AccountDatabaseTests {
     }
     try SQLiteAccountDatabase.migrate(database.queue)
     #expect(try database.snapshot().account == account)
+    #expect(try database.snapshot().status?.build == 478)
+    #expect(
+      try queue.read { db in
+        try String.fetchOne(db, sql: "SELECT install_id FROM install") == "install"
+          && db.tableExists("items") && db.tableExists("inbox") && db.tableExists("roll_jobs")
+      })
     try database.saveSignOut(generation: 2, at: now.addingTimeInterval(1))
     #expect(try database.snapshot().account == nil)
     #expect(try database.signInPeriods().first?.endedAt == now.addingTimeInterval(1))
@@ -73,7 +79,7 @@ struct AccountDatabaseTests {
     let files = SQLiteAccountFiles(folder: folder)
     let db = try #require(
       try files.create(build: 478, at: now, restoring: nil) as? SQLiteAccountDatabase)
-    try db.queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations VALUES ('v2')") }
+    try db.queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations VALUES ('v999')") }
     let before = try Data(contentsOf: files.file)
     do {
       _ = try files.openExisting()
@@ -83,7 +89,8 @@ struct AccountDatabaseTests {
     #expect(try Data(contentsOf: files.file) == before)
   }
 
-  @Test func conflictingMigrationIsUnreadable() throws {
+  /// A migration conflict must leave the old database available for a corrected build.
+  @Test func conflictingMigrationPreservesFile() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -91,10 +98,10 @@ struct AccountDatabaseTests {
     let queue = try DatabaseQueue(path: files.file.path)
     try queue.write { try $0.execute(sql: "CREATE TABLE install (id INTEGER)") }
     try queue.close()
-    guard case .unreadable("migrationFailed") = try files.openExisting() else {
-      Issue.record("Expected the failed migration to be reported")
-      return
-    }
+    let before = try Data(contentsOf: files.file)
+    #expect(throws: StoreError.migrationFailed) { try files.openExisting() }
+    #expect(try Data(contentsOf: files.file) == before)
+    #expect(StoreError.shouldRetryOpening(StoreError.migrationFailed))
   }
 
   @Test func quarantineAndReopen() throws {
@@ -122,7 +129,9 @@ struct AccountDatabaseTests {
     let saved = try #require(
       FileManager.default.contentsOfDirectory(
         at: folder, includingPropertiesForKeys: nil
-      ).first { $0.lastPathComponent.hasPrefix("honome.unreadable-") })
+      ).first {
+        $0.lastPathComponent.hasPrefix("honome.unreadable-") && $0.pathExtension == "sqlite"
+      })
     #expect(try Data(contentsOf: saved) == corrupt)
   }
 }
