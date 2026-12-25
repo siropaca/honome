@@ -2,6 +2,14 @@
   {
     "name": "original bytes are outside JSON",
     "request": null,
-    "response": null
+    "response": null,
+    "requestHeaders": {
+      "X-HONOME-Owner": "00000000-0000-4000-8000-000000000001",
+      "X-HONOME-Epoch": "00000000-0000-4000-8000-000000000002",
+      "X-HONOME-Photo-Id": "00000000-0000-7000-8000-000000000006",
+      "X-HONOME-Save-Id": "00000000-0000-7000-8000-000000000007",
+      "Content-Type": "image/jpeg",
+      "Content-Length": "1500"
+    }
   }
 ]

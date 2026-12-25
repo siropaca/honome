@@ -202,7 +202,10 @@ export function offeredShops(input: {
     if (shop.lastAtMs === null || !shop.name.includes(query)) return []
     if (!input.position) return [{ shop, last: shop.lastAtMs, distance: 0 }]
     const target = shop.registered ?? shop.lastPosition
-    if (!target) return []
+    if (!target)
+      return query
+        ? [{ shop, last: shop.lastAtMs, distance: Number.MAX_SAFE_INTEGER }]
+        : []
     const distance = distanceMm(input.position, target)
     const a = input.position.accuracyM
     const b = target.accuracyM

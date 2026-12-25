@@ -93,7 +93,7 @@
 - 同じ親から A と B が選び、時計が 6 時間進む A が遅く届いても B を奪わない。A が先着すれば A。互いに見ていない選択の実際の新旧は分からない。受信後の選び直しは必ず勝つ。復元後も端末時計で順を補わない。
 - 手の決定がない場合だけ最初に確定した自動の地域を使う。なければ現存品の測定中は調べている表示、終了後は場所なし。品を外す前に確定した食事の場所は自動でも保つ。
 - 店名は Unicode の前後の空白だけを外して原形で保存。内部の空白、全半角、大小、かなを変えない。空、NUL、改行を許さない。入力は確定済みの UTF-16 で最大 256 単位、変換中を切らず、超過入力は受けずに直前の確定値を保つ。TS と Swift で同じ空白集合 (`String.trim`) とコード単位の比較を試す。
-- 以前の店は、**現存する品の食事で今その店を指すもの**だけ。現在の撮影位置 (シートでは食事の最新の既知位置) があれば、店の登録位置、なければその店で最後に位置が分かった品を使い、`max(250, min(1000, 精度の和))` m 以内を近い順。同距離は最近順、次は ID。精度不明は基準の 250 m。位置なし・測定中・おおよその位置だけなら全店を最近順。過去の手選択の履歴そのものを候補にしない。
+- 以前の店は、**現存する品の食事で今その店を指すもの**だけ。現在の撮影位置 (シートでは食事の最新の既知位置) があれば、店の登録位置、なければその店で最後に位置が分かった品を使い、`max(250, min(1000, 精度の和))` m 以内を近い順。同距離は最近順、次は ID。精度不明は基準の 250 m。現在の位置が分かるとき、位置が一度も分からない店は、文字を入れたときに部分一致するものを近い店の後に最近順で出し、完全一致の対象にもする。位置が分かる遠い店は候補から外す。現在の位置なし・測定中・おおよその位置だけなら全店を最近順。過去の手選択の履歴そのものを候補にしない。
 - 上の集合を部分一致で絞り、完全一致がなければ追加行を出す。候補を選べば既存の ID。完了は表示中に完全一致があれば先頭の一致、なければ新規。離れた同名店は新規 ID。シートから追加する時は食事の位置を使い、今いる別の場所を測らない。選ばずに閉じた文字は持たない。
 
 ## 位置と地域名
@@ -203,26 +203,28 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 [共通のヘッダと認証](../../tech/server.md#共通のヘッダと答え)、`/v1/`、原則 POST。本人・最低ビルド・`owner` と `epoch` (初回 head のみ省略) を検査。成功 JSON は `200, owner, epoch, high` と以下。`packages/api` の routes、errors、Schema、例、Swift 生成を同時更新。
 
 - `records/head`　`cursor, anchor, afterPhotoId?` → 末尾と `needPhotoIds, more` (本人の missing・corrupt、写真 ID 昇順で指定 ID より後の 64 件)。
-- `records/changes`　`after, anchor, through` → `entries[], more`。開始時の high まで昇順、応答 512 KiB 以内で改ページ。
-- `records/commit`　`operations[]` (1〜2 件) → 操作ごとの `entry`。
+- `records/changes`　`after, anchor, through` → `entries[], more`。開始時の high まで昇順、応答 512 KiB 以内で改ページ。空のページは `more=false`。
+- `records/commit`　`operations[]` (1〜2 件) → 要求と同じ件数・順で操作ごとの結果を返す。`op` は重複させず、2 件なら `save` または `locate` と対になる `place` に限る。
 - `photos/prepare`　`itemId, saveId, photoId, sha256, byteCount, mediaType` → `ready/upload`。
-- `PUT photos/content` は写真 ID・保存 ID と原本、`POST photos/read` は写真 ID → 原本。PUT は `X-HONOME-Owner/Epoch/Photo-Id/Save-Id` (各名に接頭辞)、原本応答も同じヘッダ。転送先変更禁止。
+- `PUT photos/content` は写真 ID・保存 ID と原本、`POST photos/read` は写真 ID → 原本。PUT は `X-HONOME-Owner/Epoch/Photo-Id/Save-Id` (各名に接頭辞)、原本応答も同じヘッダ。PUT と原本応答は `Content-Type` と `Content-Length` も検査する。PUT は予約した原本を保存操作の確定前に送れる。転送先変更禁止。
 - `usage/events`　最大 50 件 → `accepted, rejected` の ID 配列。
 
 **応答**
 
-- commit の 200 は確定 (削除記録・`purged`・`voidRemove`・`alreadySaved` を含む) または未確定の `needPhoto` (写真 ID)・`emptyMeal`。PUT は 201 成功、412 既存。どちらも commit で確認。
-- 409 は `sync_reset` (新 epoch)、`request_mismatch`、`retired`、`busy` (予約・破損確認・消去中)。400 形式、404 対応なし・他人、413 上限、422 内容不一致。401・403・429・503 は共通。
+- commit の 200 は確定 (`committed`・`purged`・`voidRemove`・`alreadySaved`・`removed`) または未確定の `needPhoto` (写真 ID)・`emptyMeal`。`removed` は先に確定した削除記録を返し、要求と別の `entry.op` でも要求の送信行を解決する。`purged` と `voidRemove` の `entry.kind` は結果と同じ、`alreadySaved` は `save`、`removed` は `remove`。PUT は 201 成功、412 既存 (本文は空)。どちらも commit で確認。
+- 409 は `sync_reset`、`request_mismatch`、`retired`、`busy` (予約・破損確認・消去中)。`sync_reset` は現在の小文字の `epoch` を返す。世代の違い、`anchor` の不一致、末尾の後退、`through > high` が対象で、同じ `epoch` が返っても照合に入る。操作に起因する commit の 409 と 422 は該当の `op` を添える。
+- 400 は形式、403 の `owner_mismatch` はログイン中の本人と要求の持ち主の不一致、404 の `record_not_found` は対応なし・他人の記録、413 の `payload_too_large` は上限、422 の `content_mismatch` は内容不一致。写真の取得は、本人の写真の欠落を `photo_missing` (404)、破損を `photo_corrupt` (409)、消去済みを `photo_erased` (410) で返す。401・その他の 403・429・503 は共通。
 
 `RateLimiter` に本人別の毎分枠を追加。head・changes 合計 240、commit・prepare 240、写真転送 120、使い方 10。429 は `Retry-After` を返す。
 
-`entry={seq,op,kind,body,digest}`。本文は持ち主、`op, kind, changedAt, saveId?` と下記の値 (列名を lowerCamelCase) の JSON 文字列。UTF-8 で最大 64 KiB、`digest` はその SHA-256。型・重複キー・範囲・本人・対応を検査。再送は原文のまま。消去後は `purged`、本文と digest は null。
+`entry={seq,op,kind,body,digest}`。本文は持ち主、`op, kind, changedAt, saveId?` と下記の値 (列名を lowerCamelCase) の JSON 文字列。UTF-8 で最大 64 KiB、`digest` はその SHA-256。型・重複キー・範囲・本人・対応を検査し、本文の文字列やキーに NUL や対にならないサロゲートがあれば断る。受信した本文に未知の列挙値があれば、その 1 件を原文とともに保留する。本文に `seq` を入れず、確定順は外側の `entry.seq` に持つ。再送は原文のまま。消去後は `purged`、本文と digest は null。
 
-- `save`　`item, photo, link, membership, location, pairedPlaceId?`。各表のキーと属性。見ていた場所を引き継ぐ場合はその決定と店の控えを同封。初めて見た食事にも追加できる。
+- `save`　`item, photo, link, membership, location, pairedPlaceId?`。各表のキーと属性。`choice=kept` で見ていた決定 ID があれば、その決定と必要な店の控えを同封。初めて見た食事にも追加できる。
 - `place`　`decision, shop?`。同じ ID の店なら同じ登録時の値を渡す。新規、選び直し、後着の決定は各 1 件。保存と同時なら共通の `saveId`、シートからは null。品が外れてもこの操作を取り消さない。
 - `locate`　`itemId, saveId, location, pairedPlaceId?`。保存時の pending を終える。品の位置はこれだけで、食事を自動で補う時は別の `place` を対にする。
 - `roll`　`photoId, saveId, installId, state, localId?, cloudId?, finishedAt`。記録済みの本人の写真だけ。
 - `remove`　`itemId, removedAt, photoId?`。食事全体を対象にしない。元の保存 ID も写真本体も不要。
+- `voidRemove`　`owner, op, kind, changedAt, itemId`。運用の誤削除を無効にする受信専用の本文。
 
 **確定。** `save/locate` と同時の `place` は別 ID、同じ書き込み・送信で両側とも一括確定。ページをまたげば両方そろって表示。シートの変更は単独。全品に効く変更は対象集合に全品を入れる。`locate, roll` は保存後。後続品は決定の控えから店と食事を先に作れ、再選択扱いにしない。
 

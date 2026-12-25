@@ -60,6 +60,54 @@ struct ContractTests {
     #expect(record.owner == page.owner)
   }
 
+  /// Confirms that changing a body enum does not affect the rest of a decoded page.
+  @Test func unknownRecordBodyEnum() throws {
+    let sample = Data(
+      #"{"owner":"00000000-0000-4000-8000-000000000001","op":"00000000-0000-7000-8000-000000000001","kind":"roll","changedAt":"2026-12-25T10:00:00.001Z","photoId":"00000000-0000-7000-8000-000000000002","saveId":"00000000-0000-7000-8000-000000000003","installId":"00000000-0000-4000-8000-000000000001","state":"future","localId":null,"cloudId":null,"finishedAt":"2026-12-25T10:00:00.999Z"}"#
+        .utf8)
+    #expect(throws: DecodingError.self) {
+      try APICodec.decoder().decode(RollRecordBody.self, from: sample)
+    }
+  }
+
+  /// Verifies exact UTC milliseconds on both sides of a second boundary.
+  @Test(arguments: [
+    "1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.001Z",
+    "2026-12-25T23:59:59.999Z", "2026-12-26T00:00:00.001Z",
+  ])
+  func wireMilliseconds(text: String) throws {
+    let encoded = try JSONEncoder().encode(text)
+    let date = try APICodec.decoder().decode(Date.self, from: encoded)
+    #expect(try APICodec.encoder().encode(date) == encoded)
+  }
+
+  /// Checks all known bodies independently and verifies the reset token can be sent back unchanged.
+  @Test func knownRecordBodiesAndResetEpoch() throws {
+    let folder = try Self.apiFolder().appending(path: "examples")
+    let bytes = try Data(contentsOf: folder.appending(path: "records-changes.json"))
+    let examples = try #require(JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
+    let sample = try #require(examples.last?["response"])
+    let page = try APICodec.decoder().decode(
+      RecordsChangesResponse.self, from: JSONSerialization.data(withJSONObject: sample))
+    let types: [String: any Decodable.Type] = [
+      "save": SaveRecordBody.self, "place": PlaceRecordBody.self, "locate": LocateRecordBody.self,
+      "roll": RollRecordBody.self, "voidRemove": VoidRemoveRecordBody.self,
+    ]
+    #expect(Set(page.entries.map(\.kind)) == Set(types.keys))
+    for entry in page.entries {
+      let type = try #require(types[entry.kind])
+      let body = try #require(entry.body)
+      _ = try APICodec.decoder().decode(type, from: Data(body.utf8))
+    }
+    let text = "abcdef01-0000-4000-8000-000000000002"
+    let reset = try APICodec.decoder().decode(
+      SyncResetProblem.self, from: JSONEncoder().encode(["epoch": text]))
+    let request = RecordsHeadRequest(owner: page.owner, epoch: reset.epoch, cursor: 0, anchor: nil)
+    let wire = try JSONDecoder().decode(
+      RecordsHeadRequest.self, from: APICodec.encoder().encode(request))
+    #expect(wire.epoch == text)
+  }
+
   private static func apiFolder() throws -> URL {
     var folder = URL(filePath: #filePath).deletingLastPathComponent()
     while folder.path != "/" {

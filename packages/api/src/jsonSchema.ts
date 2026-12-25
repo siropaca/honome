@@ -4,6 +4,7 @@ import {
   clientHeaders,
   developmentPaths,
   headers,
+  photoTransferHeaders,
   reauthAttemptRequest,
   remoteConfig,
   routes,
@@ -16,6 +17,7 @@ import {
   problem,
   problemExtensions,
   problemMediaType,
+  recordOperationProblem,
 } from './errors.ts'
 
 import { recordBodies, recordLimits } from './records.ts'
@@ -34,6 +36,7 @@ export function apiJsonSchema() {
     developmentPaths,
     diagnosticLimits,
     binaryTransfer,
+    photoTransferHeaders: schema(photoTransferHeaders),
     recordLimits,
     recordBodies: Object.fromEntries(
       Object.entries(recordBodies).map(([key, value]) => [key, schema(value)]),
@@ -46,6 +49,7 @@ export function apiJsonSchema() {
       statuses: errorStatuses,
       code: schema(errorCode),
       body: schema(problem),
+      recordOperation: schema(recordOperationProblem),
       extensions: Object.fromEntries(
         Object.entries(problemExtensions).map(([key, value]) => [
           key,

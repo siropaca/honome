@@ -195,6 +195,7 @@ function emit(
   node: Node,
   type: string,
   declarations: Map<string, string>,
+  strictEnums: boolean,
 ): string {
   const add = (source: string) => {
     const previous = declarations.get(type)
@@ -236,7 +237,12 @@ function emit(
           throw new Error(`Unsupported literal property: ${key}`)
         return {
           key,
-          type: emit(inner ?? field, type + name(key, true), declarations),
+          type: emit(
+            inner ?? field,
+            type + name(key, true),
+            declarations,
+            strictEnums,
+          ),
           optional,
           nullable: inner !== undefined,
           literal,
@@ -248,7 +254,7 @@ function emit(
       keys(node, ['type', 'items', 'minItems', 'maxItems'])
       const item = object(node.items)
       const inner = nullable(item)
-      return `[${emit(inner ?? item, `${type}Item`, declarations)}${inner ? '?' : ''}]`
+      return `[${emit(inner ?? item, `${type}Item`, declarations, strictEnums)}${inner ? '?' : ''}]`
     }
     case 'string':
       keys(node, [
@@ -266,6 +272,10 @@ function emit(
           !values.every((value): value is string => typeof value === 'string')
         )
           throw new Error('Unsupported non-string enum')
+        if (strictEnums)
+          return add(`public enum ${type}: String, Codable, Equatable, Sendable {
+${values.map((value) => `  case \`${name(value.replaceAll('/', '-'), false)}\` = ${swiftString(value)}`).join('\n')}
+}`)
         return add(enumeration(type, values))
       }
       switch (node.format) {
@@ -300,8 +310,8 @@ function emit(
 /** Writes the v1 contract and route metadata consumed by the HTTP client. */
 export function writeAPI(folder: string, contract = apiJsonSchema()): void {
   const declarations = new Map<string, string>()
-  const add = (type: string, schema: unknown) => {
-    const result = emit(object(schema), type, declarations)
+  const add = (type: string, schema: unknown, strictEnums = false) => {
+    const result = emit(object(schema), type, declarations, strictEnums)
     if (result !== type)
       declarations.set(type, `public typealias ${type} = ${result}`)
   }
@@ -353,8 +363,9 @@ ${variants.map(([intent]) => `    case .${name(intent, false)}(let request): try
       add(`${name(route, true)}Response`, definition.response)
   }
   for (const [kind, schema] of Object.entries(contract.recordBodies))
-    add(`${name(kind, true)}RecordBody`, schema)
+    add(`${name(kind, true)}RecordBody`, schema, true)
   add('APIProblem', contract.error.body)
+  add('RecordOperationProblem', contract.error.recordOperation, true)
   for (const [key, schema] of Object.entries(contract.remoteConfig))
     add(`${name(key.replace('.', '-'), true)}ConfigValue`, schema)
   for (const [code, schema] of Object.entries(contract.error.extensions))

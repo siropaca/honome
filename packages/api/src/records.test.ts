@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apiJsonSchema, headers, readRecordBody, routes } from './index.ts'
+import { examplesDirectory, readExamples } from './examples.ts'
+import {
+  apiJsonSchema,
+  headers,
+  matchesCommitResults,
+  problem,
+  readPhotosPrepareRequest,
+  readPhotoTransferHeaders,
+  readRecordBody,
+  readRecordsCommitRequest,
+  recordBodies,
+  recordOperationProblem,
+  routes,
+} from './index.ts'
 
 const owner = '00000000-0000-4000-8000-000000000001'
 const epoch = '00000000-0000-4000-8000-000000000002'
@@ -108,9 +121,12 @@ test('one body validates identity and duplicate keys without rewriting unknown f
   }
   const body = JSON.stringify(fields)
   const envelope = { op: operation, kind: 'remove', body }
-  assert.deepEqual(readRecordBody(envelope, owner), fields)
-  assert.equal(readRecordBody(envelope, epoch), undefined)
-  assert.equal(
+  assert.deepEqual(readRecordBody(envelope, owner), { ok: true, value: fields })
+  assert.deepEqual(readRecordBody(envelope, epoch), {
+    ok: false,
+    reason: 'owner_mismatch',
+  })
+  assert.deepEqual(
     readRecordBody(
       {
         ...envelope,
@@ -118,11 +134,317 @@ test('one body validates identity and duplicate keys without rewriting unknown f
       },
       owner,
     ),
-    undefined,
+    { ok: false, reason: 'invalid_body' },
   )
-  assert.equal(readRecordBody({ ...envelope, body: '{' }, owner), undefined)
+  assert.deepEqual(readRecordBody({ ...envelope, body: '{' }, owner), {
+    ok: false,
+    reason: 'invalid_body',
+  })
+  assert.deepEqual(readRecordBody({ ...envelope, kind: 'future' }, owner), {
+    ok: false,
+    reason: 'unknown_kind',
+  })
+})
+
+test('removed receipts can refer to a different operation, and result kinds agree', () => {
+  const oldOp = '00000000-0000-7000-8000-000000000099'
+  const entry = {
+    seq: 1,
+    op: oldOp,
+    kind: 'remove',
+    body: '{}',
+    digest: 'a'.repeat(64),
+  }
+  const response = (result: string, change: typeof entry) =>
+    routes['records-commit'].response.safeParse({
+      owner,
+      epoch,
+      high: 1,
+      results: [{ op: operation, result, entry: change, photoId: null }],
+    }).success
+  assert.equal(response('removed', entry), true)
+  assert.equal(response('removed', { ...entry, kind: 'save' }), false)
+  assert.equal(response('purged', { ...entry, op: operation }), false)
+})
+
+test('an empty page cannot claim more entries', () => {
   assert.equal(
-    readRecordBody({ ...envelope, kind: 'future' }, owner),
-    undefined,
+    routes['records-changes'].response.safeParse({
+      owner,
+      epoch,
+      high: 4,
+      entries: [],
+      more: true,
+    }).success,
+    false,
   )
+})
+
+test('body failures distinguish unsafe text, owner, unknown kinds and size', () => {
+  const at = '2026-12-25T10:00:00.000Z'
+  const fields = {
+    owner,
+    op: operation,
+    kind: 'voidRemove',
+    changedAt: at,
+    itemId: operation,
+  }
+  const envelope = {
+    op: operation,
+    kind: fields.kind,
+    body: JSON.stringify(fields),
+  }
+  assert.deepEqual(readRecordBody(envelope, owner), { ok: true, value: fields })
+  assert.deepEqual(readRecordBody(envelope, epoch), {
+    ok: false,
+    reason: 'owner_mismatch',
+  })
+  assert.deepEqual(readRecordBody({ ...envelope, kind: 'future' }, owner), {
+    ok: false,
+    reason: 'unknown_kind',
+  })
+  assert.deepEqual(
+    readRecordBody({ ...envelope, body: ' '.repeat(65537) }, owner),
+    { ok: false, reason: 'payload_too_large' },
+  )
+  for (const invalid of ['\u0000', '\ud800', '\udfff']) {
+    assert.deepEqual(
+      readRecordBody(
+        {
+          ...envelope,
+          body: JSON.stringify({ ...fields, extra: { [invalid]: [invalid] } }),
+        },
+        owner,
+      ),
+      { ok: false, reason: 'invalid_body' },
+    )
+    assert.deepEqual(
+      readRecordBody(
+        {
+          ...envelope,
+          body: JSON.stringify({ ...fields, extra: [invalid] }),
+        },
+        owner,
+      ),
+      { ok: false, reason: 'invalid_body' },
+    )
+  }
+})
+
+test('commit fixtures cover every known payload and outcome', () => {
+  const bodies = new Set<string>()
+  const outcomes = new Set<string>()
+  for (const sample of readExamples(examplesDirectory, 'records-commit')) {
+    const request = readRecordsCommitRequest(sample.request)
+    assert.ok(request.ok, sample.name)
+    const response = routes['records-commit'].response.parse(sample.response)
+    assert.ok(matchesCommitResults(request.value, response), sample.name)
+    for (const result of response.results) {
+      outcomes.add(result.result)
+      if (result.entry && result.entry.body !== null) {
+        assert.ok(readRecordBody(result.entry, response.owner).ok, sample.name)
+        bodies.add(result.entry.kind)
+      }
+    }
+  }
+  assert.deepEqual([...bodies].sort(), Object.keys(recordBodies).sort())
+  assert.deepEqual([...outcomes].sort(), [
+    'alreadySaved',
+    'committed',
+    'emptyMeal',
+    'needPhoto',
+    'purged',
+    'removed',
+    'voidRemove',
+  ])
+})
+
+test('paired commit checks operation identity, relationship and receipt order', () => {
+  const sample = readExamples(examplesDirectory, 'records-commit').find(
+    (candidate) => candidate.name === 'save and place commit together',
+  )
+  assert.ok(sample)
+  const request = routes['records-commit'].request.parse(sample.request)
+  const response = routes['records-commit'].response.parse(sample.response)
+  const [first, second] = request.operations
+  assert.ok(first && second)
+  const parse = (operations: unknown[]) =>
+    readRecordsCommitRequest({ ...request, operations })
+  assert.deepEqual(parse([first, first]), {
+    ok: false,
+    code: 'invalid_request',
+  })
+  assert.deepEqual(parse([first, { ...second, kind: 'save' }]), {
+    ok: false,
+    code: 'invalid_request',
+  })
+  assert.deepEqual(parse([first]), {
+    ok: false,
+    code: 'content_mismatch',
+    op: first.op,
+  })
+  assert.deepEqual(parse([second]), {
+    ok: false,
+    code: 'content_mismatch',
+    op: second.op,
+  })
+  assert.equal(
+    matchesCommitResults(request, {
+      ...response,
+      results: [...response.results].reverse(),
+    }),
+    false,
+  )
+  assert.equal(
+    matchesCommitResults(request, {
+      ...response,
+      results: response.results.slice(1),
+    }),
+    false,
+  )
+  assert.equal(
+    routes['records-commit'].request.safeParse({
+      ...request,
+      operations: [{ ...first, kind: 'voidRemove' }],
+    }).success,
+    false,
+  )
+})
+
+test('body validation rejects sequence numbers, bad wall dates and missing kept decisions', () => {
+  const sample = readExamples(examplesDirectory, 'records-commit').find(
+    (candidate) => candidate.name === 'save and place commit together',
+  )
+  assert.ok(sample)
+  const request = routes['records-commit'].request.parse(sample.request)
+  const [save, place] = request.operations
+  assert.ok(save && place)
+  const change = (entry: typeof save, body: unknown) =>
+    readRecordBody({ ...entry, body: JSON.stringify(body) }, request.owner)
+  const saved = readRecordBody(save, request.owner)
+  const placed = readRecordBody(place, request.owner)
+  assert.ok(
+    saved.ok &&
+      saved.value.kind === 'save' &&
+      placed.ok &&
+      placed.value.kind === 'place',
+  )
+  assert.deepEqual(
+    change(place, {
+      ...placed.value,
+      decision: { ...placed.value.decision, seq: 7 },
+    }),
+    { ok: false, reason: 'invalid_body' },
+  )
+  assert.deepEqual(
+    change(save, {
+      ...saved.value,
+      item: { ...saved.value.item, wallTime: '2026-02-29T01:02:03' },
+    }),
+    { ok: false, reason: 'invalid_body' },
+  )
+  assert.deepEqual(
+    change(save, {
+      ...saved.value,
+      item: { ...saved.value.item, clockSource: 'future' },
+    }),
+    { ok: false, reason: 'invalid_body' },
+  )
+  assert.deepEqual(
+    change(save, {
+      ...saved.value,
+      membership: {
+        ...saved.value.membership,
+        choice: 'kept',
+        shownDecisionId: placed.value.op,
+      },
+    }),
+    { ok: false, reason: 'invalid_body' },
+  )
+  assert.deepEqual(
+    change(save, {
+      ...saved.value,
+      photo: { ...saved.value.photo, byteCount: 100_000_001 },
+    }),
+    { ok: false, reason: 'payload_too_large' },
+  )
+})
+
+test('request validators distinguish 413 from malformed requests or headers', () => {
+  const [prepare] = readExamples(examplesDirectory, 'photos-prepare')
+  const request = routes['photos-prepare'].request.parse(prepare?.request)
+  assert.equal(
+    readPhotosPrepareRequest({ ...request, byteCount: 100_000_000 }).ok,
+    true,
+  )
+  assert.deepEqual(
+    readPhotosPrepareRequest({ ...request, byteCount: 100_000_001 }),
+    { ok: false, code: 'payload_too_large' },
+  )
+  assert.deepEqual(readPhotosPrepareRequest({ ...request, byteCount: 'bad' }), {
+    ok: false,
+    code: 'invalid_request',
+  })
+  const [commit] = readExamples(examplesDirectory, 'records-commit')
+  const cmd = routes['records-commit'].request.parse(commit?.request)
+  assert.deepEqual(
+    readRecordsCommitRequest({
+      ...cmd,
+      operations: cmd.operations.map((operation) => ({
+        ...operation,
+        body: '🐟'.repeat(16385),
+      })),
+    }),
+    { ok: false, code: 'payload_too_large' },
+  )
+  const [upload] = readExamples(examplesDirectory, 'photos-content')
+  const fields = new Headers(upload?.requestHeaders)
+  assert.equal(readPhotoTransferHeaders(fields).ok, true)
+  fields.set('content-length', '100000001')
+  assert.deepEqual(readPhotoTransferHeaders(fields), {
+    ok: false,
+    code: 'payload_too_large',
+  })
+  fields.set('content-length', '4')
+  fields.delete('x-honome-save-id')
+  assert.deepEqual(readPhotoTransferHeaders(fields), {
+    ok: false,
+    code: 'invalid_request',
+  })
+})
+
+test('reset needs a canonical epoch and an operation problem needs an operation ID', () => {
+  const reset = {
+    code: 'sync_reset',
+    status: 409,
+    title: 'sync reset',
+    type: 'urn:honome:error:sync_reset',
+  }
+  assert.equal(problem.safeParse(reset).success, false)
+  assert.equal(
+    problem.safeParse({
+      ...reset,
+      epoch: 'abcdef01-0000-4000-8000-000000000002',
+    }).success,
+    true,
+  )
+  assert.equal(
+    problem.safeParse({
+      ...reset,
+      epoch: 'ABCDEF01-0000-4000-8000-000000000002',
+    }).success,
+    false,
+  )
+  const conflict = {
+    code: 'request_mismatch',
+    status: 409,
+    title: 'request mismatch',
+    type: 'urn:honome:error:request_mismatch',
+  }
+  assert.equal(recordOperationProblem.safeParse(conflict).success, false)
+  assert.equal(
+    recordOperationProblem.safeParse({ ...conflict, op: operation }).success,
+    true,
+  )
+  assert.equal(problem.safeParse(conflict).success, true)
 })

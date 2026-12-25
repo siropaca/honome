@@ -19,12 +19,22 @@ public enum APICodec {
     return decoder
   }
 
+  /// Encodes UTC dates at millisecond precision without truncating floating-point error.
   public static func encoder() -> JSONEncoder {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = .custom { date, encoder in
       var value = encoder.singleValueContainer()
-      try value.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+      guard let milliseconds = Int64(exactly: (date.timeIntervalSince1970 * 1000).rounded()) else {
+        throw EncodingError.invalidValue(
+          date, .init(codingPath: encoder.codingPath, debugDescription: "Expected a finite date"))
+      }
+      let remainder = milliseconds % 1000
+      let seconds = milliseconds / 1000 - (remainder < 0 ? 1 : 0)
+      let fraction = remainder < 0 ? remainder + 1000 : remainder
+      let whole = Date(timeIntervalSince1970: Double(seconds)).formatted(.iso8601)
+      let suffix = String(format: "%03d", Int(fraction))
+      try value.encode("\(whole.dropLast()).\(suffix)Z")
     }
     return encoder
   }
@@ -37,17 +47,23 @@ public struct HTTPFailure: Error, Sendable {
   public let problem: APIProblem?
   public let update: ClientTooOldProblem?
   public let otherAccount: OtherAccountProblem?
+  public let syncReset: SyncResetProblem?
+  public let recordOperation: RecordOperationProblem?
   public let retryAfter: String?
   public let requestId: UUID?
 
   public init(
     status: Int, problem: APIProblem? = nil, update: ClientTooOldProblem? = nil,
-    otherAccount: OtherAccountProblem? = nil, retryAfter: String? = nil, requestId: UUID? = nil
+    otherAccount: OtherAccountProblem? = nil, syncReset: SyncResetProblem? = nil,
+    recordOperation: RecordOperationProblem? = nil, retryAfter: String? = nil,
+    requestId: UUID? = nil
   ) {
     self.status = status
     self.problem = problem
     self.update = update
     self.otherAccount = otherAccount
+    self.syncReset = syncReset
+    self.recordOperation = recordOperation
     self.retryAfter = retryAfter
     self.requestId = requestId
   }
@@ -194,6 +210,10 @@ public struct HTTPClient: AccountAPI {
         ? try? decoder.decode(ClientTooOldProblem.self, from: data) : nil,
       otherAccount: status == 409 && problem?.code == .otherAccount
         ? try? decoder.decode(OtherAccountProblem.self, from: data) : nil,
+      syncReset: status == 409 && problem?.code == .syncReset
+        ? try? decoder.decode(SyncResetProblem.self, from: data) : nil,
+      recordOperation: problem != nil && (status == 409 || status == 422)
+        ? try? decoder.decode(RecordOperationProblem.self, from: data) : nil,
       retryAfter: response.value(forHTTPHeaderField: APIHeader.retryAfter),
       requestId: response.value(forHTTPHeaderField: APIHeader.requestId).flatMap(
         UUID.init(uuidString:)))

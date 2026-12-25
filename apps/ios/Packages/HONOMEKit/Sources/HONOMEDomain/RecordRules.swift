@@ -219,7 +219,9 @@ public func offeredShops(
       query.isEmpty || shop.name.range(of: query, options: .literal) != nil
     else { return nil }
     guard let position else { return (shop, last, 0) }
-    guard let target = shop.registered ?? shop.lastPosition else { return nil }
+    guard let target = shop.registered ?? shop.lastPosition else {
+      return query.isEmpty ? nil : (shop, last, .max)
+    }
     let distance = distanceMm(position, target)
     let limit =
       if let a = position.accuracyM, let b = target.accuracyM { max(250, min(1000, a + b)) } else {

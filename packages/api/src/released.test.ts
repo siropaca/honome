@@ -120,3 +120,29 @@ test('changing the method or path of a released route fails the check', (context
     /478.*incompatible route me/,
   )
 })
+
+test('a record snapshot must keep payload shapes, transfer headers, limits and statuses', (context) => {
+  const { root, build, contract } = snapshot(context)
+  const changes = [
+    { recordBodies: { ...contract.recordBodies, remove: { type: 'boolean' } } },
+    { recordBodies: { ...contract.recordBodies, remove: undefined } },
+    { headers: { ...contract.headers, owner: 'X-Old-Owner' } },
+    { recordLimits: { ...contract.recordLimits, operationBytes: 1 } },
+    {
+      binaryTransfer: {
+        ...contract.binaryTransfer,
+        upload: {
+          ...contract.binaryTransfer.upload,
+          alreadyPresentStatus: 200,
+        },
+      },
+    },
+  ]
+  for (const change of changes) {
+    writeFileSync(
+      new URL('contract.json', build),
+      JSON.stringify({ ...contract, ...change }),
+    )
+    assert.throws(() => checkReleasedContracts(478, root))
+  }
+})

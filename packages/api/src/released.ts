@@ -1,8 +1,30 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
-import { type RouteName, routes } from './contract.ts'
+import {
+  binaryTransfer,
+  headers,
+  photoTransferHeaders,
+  type RouteName,
+  routes,
+} from './contract.ts'
 import { buildNumber } from './errors.ts'
-import { type ApiExample, readExamples, routeNames } from './examples.ts'
+import {
+  type ApiExample,
+  examplesDirectory,
+  readExamples,
+  routeNames,
+} from './examples.ts'
+import { apiJsonSchema } from './jsonSchema.ts'
+import {
+  matchesCommitResults,
+  readRecordBody,
+  readRecordsCommitRequest,
+  recordBodies,
+  recordEntry,
+  recordLimits,
+  recordsCommitResponse,
+} from './records.ts'
 
 const schemaObject = z.record(z.string(), z.json())
 type SchemaObject = z.infer<typeof schemaObject>
@@ -16,6 +38,11 @@ const routeContract = z.object({
 })
 const snapshot = z.object({
   version: z.literal('v1'),
+  headers: z.record(z.string(), z.string()).optional(),
+  binaryTransfer: schemaObject.optional(),
+  photoTransferHeaders: schemaObject.optional(),
+  recordLimits: schemaObject.optional(),
+  recordBodies: z.record(z.string(), schemaObject).optional(),
   routes: z.record(z.string(), routeContract),
   error: z.object({
     body: schemaObject,
@@ -30,6 +57,7 @@ interface ReleasedRoute {
 export interface ReleasedBuild {
   readonly build: number
   readonly routes: ReadonlyMap<RouteName, ReleasedRoute>
+  readonly recordBodies: ReadonlyMap<string, z.ZodType>
   readonly problem: z.ZodType
   readonly problemExtensions: ReadonlyMap<string, z.ZodType>
 }
@@ -67,6 +95,128 @@ function snapshotReader(
   return z.fromJSONSchema(schema as z.core.JSONSchema.JSONSchema)
 }
 
+const commitEntries = z.object({
+  owner: z.string(),
+  results: z.array(z.object({ entry: recordEntry.nullable() })),
+})
+const changeEntries = z.object({
+  owner: z.string(),
+  entries: z.array(recordEntry),
+})
+
+/** Collects record entries independently of forward-compatible result codes. */
+function responseEntries(route: RouteName, response: unknown) {
+  if (route === 'records-commit') {
+    const page = commitEntries.parse(response)
+    return {
+      owner: page.owner,
+      entries: page.results.flatMap((result) => result.entry ?? []),
+    }
+  }
+  if (route === 'records-changes') return changeEntries.parse(response)
+  return null
+}
+
+/** Checks known payloads without widening enum values within the raw body. */
+function assertRecordBodies(
+  readers: ReadonlyMap<string, z.ZodType>,
+  route: RouteName,
+  response: unknown,
+  savedExample = false,
+): void {
+  const page = responseEntries(route, response)
+  if (!page) return
+  for (const entry of page.entries) {
+    const saved = readers.get(entry.kind)
+    if (!saved && !savedExample) continue
+    const decoded = readRecordBody(entry, page.owner)
+    if (savedExample && !saved && decoded.ok)
+      throw new Error(`Missing released body schema for ${entry.kind}`)
+    if (!saved) continue
+    if (!decoded.ok || entry.body === null)
+      throw new Error(`Invalid record body for ${entry.kind}`)
+    saved.parse(JSON.parse(entry.body))
+  }
+}
+
+/** Checks the wire metadata that is outside JSON request and response bodies. */
+function recordReaders(saved: z.infer<typeof snapshot>, build: number) {
+  const hasRecords = [
+    'records-head',
+    'records-changes',
+    'records-commit',
+    'photos-prepare',
+    'photos-content',
+    'photos-read',
+    'usage-events',
+  ].some((route) => Object.hasOwn(saved.routes, route))
+  if (
+    hasRecords &&
+    (!isDeepStrictEqual(saved.binaryTransfer, binaryTransfer) ||
+      !isDeepStrictEqual(
+        saved.photoTransferHeaders,
+        apiJsonSchema().photoTransferHeaders,
+      ) ||
+      !isDeepStrictEqual(saved.recordLimits, recordLimits) ||
+      !saved.recordBodies ||
+      ['owner', 'epoch', 'photoId', 'saveId'].some(
+        (key) => !Object.hasOwn(saved.headers ?? {}, key),
+      ))
+  )
+    throw new Error(`Build ${build}: incompatible record transport`)
+  for (const [key, value] of Object.entries(saved.headers ?? {})) {
+    if (
+      !Object.hasOwn(headers, key) ||
+      headers[key as keyof typeof headers] !== value
+    )
+      throw new Error(`Build ${build}: incompatible header ${key}`)
+  }
+  for (const kind of Object.keys(saved.recordBodies ?? {})) {
+    if (!Object.hasOwn(recordBodies, kind))
+      throw new Error(`Build ${build}: unknown released body ${kind}`)
+  }
+  return new Map(
+    Object.entries(saved.recordBodies ?? {}).map(([kind, shape]) => [
+      kind,
+      snapshotReader(shape),
+    ]),
+  )
+}
+
+/** Checks the request and response headers carried by each binary example. */
+export function assertPhotoExampleHeaders(
+  route: RouteName,
+  example: ApiExample,
+): void {
+  if (route === binaryTransfer.upload.route)
+    photoTransferHeaders.parse(example.requestHeaders)
+  if (route === binaryTransfer.download.route)
+    photoTransferHeaders.parse(example.responseHeaders)
+}
+
+/** Verifies archived outgoing commands against both the archived body shapes and today's API. */
+function assertReleasedCommands(
+  example: ApiExample,
+  readers: ReadonlyMap<string, z.ZodType>,
+) {
+  const request = readRecordsCommitRequest(example.request)
+  if (!request.ok)
+    throw new Error(`Invalid released commit request: ${request.code}`)
+  for (const command of request.value.operations) {
+    const reader = readers.get(command.kind)
+    if (!reader)
+      throw new Error(`Missing released body schema for ${command.kind}`)
+    reader.parse(JSON.parse(command.body))
+  }
+  if (
+    !matchesCommitResults(
+      request.value,
+      recordsCommitResponse.parse(example.response),
+    )
+  )
+    throw new Error('Released commit results do not match the request')
+}
+
 /**
  * Loads active snapshots and checks their saved examples and routes. Also validates each
  * released request against the current contract. Supply the configured minimum build to
@@ -93,6 +243,7 @@ export function checkReleasedContracts(
       readFileSync(new URL('contract.json', folder), 'utf8'),
     )
     const saved = snapshot.parse(contract)
+    const bodyReaders = recordReaders(saved, build)
     const readers = new Map<RouteName, ReleasedRoute>()
 
     for (const [name, route] of Object.entries(saved.routes)) {
@@ -119,6 +270,19 @@ export function checkReleasedContracts(
         savedRequest.parse(example.request)
         savedResponse.parse(example.response)
         currentRequest.parse(example.request)
+        assertPhotoExampleHeaders(routeName, example)
+        assertRecordBodies(bodyReaders, routeName, example.response, true)
+        if (routeName === 'records-commit')
+          assertReleasedCommands(example, bodyReaders)
+      }
+      if (routeName === 'records-changes' || routeName === 'records-commit') {
+        for (const currentExample of readExamples(
+          examplesDirectory,
+          routeName,
+        )) {
+          compatibleResponse.parse(currentExample.response)
+          assertRecordBodies(bodyReaders, routeName, currentExample.response)
+        }
       }
       readers.set(routeName, { examples, response: compatibleResponse })
     }
@@ -126,6 +290,7 @@ export function checkReleasedContracts(
     active.push({
       build,
       routes: readers,
+      recordBodies: bodyReaders,
       problem: snapshotReader(saved.error.body, true),
       problemExtensions: new Map(
         Object.entries(saved.error.extensions).map(([code, value]) => [
@@ -154,6 +319,7 @@ export function assertReleasedResponse(
         { cause: result.error },
       )
     }
+    assertRecordBodies(release.recordBodies, route, response)
   }
 }
 

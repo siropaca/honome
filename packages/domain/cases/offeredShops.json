@@ -4,40 +4,81 @@
     {
       "name": "nearby uses registration first and excludes historical places",
       "input": {
-        "position": { "lat": 0, "lon": 0, "accuracyM": 25 },
+        "position": {
+          "lat": 0,
+          "lon": 0,
+          "accuracyM": 25
+        },
         "shops": [
           {
             "id": "b",
             "name": "Cafe",
             "lastAtMs": 2,
             "registered": null,
-            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
           },
           {
             "id": "a",
             "name": "Cafe",
             "lastAtMs": 1,
             "registered": null,
-            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
           },
           {
             "id": "old",
             "name": "Cafe",
             "lastAtMs": null,
             "registered": null,
-            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
           },
           {
             "id": "far",
             "name": "Cafe",
             "lastAtMs": 5,
-            "registered": { "lat": 0, "lon": 1, "accuracyM": 25 },
-            "lastPosition": { "lat": 0, "lon": 0, "accuracyM": 25 }
+            "registered": {
+              "lat": 0,
+              "lon": 1,
+              "accuracyM": 25
+            },
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "unknown-later",
+            "name": "Cafe privé",
+            "lastAtMs": 40,
+            "registered": null,
+            "lastPosition": null
+          },
+          {
+            "id": "unknown-exact",
+            "name": "Cafe",
+            "lastAtMs": 30,
+            "registered": null,
+            "lastPosition": null
           }
         ],
         "query": "Cafe"
       },
-      "expected": { "ids": ["b", "a"], "exactId": "b" }
+      "expected": {
+        "ids": ["b", "a", "unknown-later", "unknown-exact"],
+        "exactId": "b"
+      }
     },
     {
       "name": "unknown position shows all live shops without normalizing names",
@@ -61,7 +102,146 @@
         ],
         "query": "é"
       },
-      "expected": { "ids": ["a"], "exactId": null }
+      "expected": {
+        "ids": ["a"],
+        "exactId": null
+      }
+    },
+    {
+      "name": "finds an exact shop with unknown position without taking a distant one",
+      "input": {
+        "position": {
+          "lat": 0,
+          "lon": 0,
+          "accuracyM": 25
+        },
+        "shops": [
+          {
+            "id": "old",
+            "name": "Cafe",
+            "lastAtMs": null,
+            "registered": null,
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "far",
+            "name": "Cafe",
+            "lastAtMs": 5,
+            "registered": {
+              "lat": 0,
+              "lon": 1,
+              "accuracyM": 25
+            },
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "unknown-later",
+            "name": "Cafe privé",
+            "lastAtMs": 40,
+            "registered": null,
+            "lastPosition": null
+          },
+          {
+            "id": "unknown-exact",
+            "name": "Cafe",
+            "lastAtMs": 30,
+            "registered": null,
+            "lastPosition": null
+          }
+        ],
+        "query": "Cafe"
+      },
+      "expected": {
+        "ids": ["unknown-later", "unknown-exact"],
+        "exactId": "unknown-exact"
+      }
+    },
+    {
+      "name": "does not show unknown shop positions until typing",
+      "input": {
+        "position": {
+          "lat": 0,
+          "lon": 0,
+          "accuracyM": 25
+        },
+        "shops": [
+          {
+            "id": "b",
+            "name": "Cafe",
+            "lastAtMs": 2,
+            "registered": null,
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "name": "Cafe",
+            "lastAtMs": 1,
+            "registered": null,
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "old",
+            "name": "Cafe",
+            "lastAtMs": null,
+            "registered": null,
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "far",
+            "name": "Cafe",
+            "lastAtMs": 5,
+            "registered": {
+              "lat": 0,
+              "lon": 1,
+              "accuracyM": 25
+            },
+            "lastPosition": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "unknown-later",
+            "name": "Cafe privé",
+            "lastAtMs": 40,
+            "registered": null,
+            "lastPosition": null
+          },
+          {
+            "id": "unknown-exact",
+            "name": "Cafe",
+            "lastAtMs": 30,
+            "registered": null,
+            "lastPosition": null
+          }
+        ],
+        "query": "　"
+      },
+      "expected": {
+        "ids": ["b", "a"],
+        "exactId": null
+      }
     }
   ]
 }

@@ -140,5 +140,29 @@
     "title": "content mismatch",
     "status": 422,
     "code": "content_mismatch"
+  },
+  {
+    "type": "urn:honome:error:owner_mismatch",
+    "title": "owner mismatch",
+    "status": 403,
+    "code": "owner_mismatch"
+  },
+  {
+    "type": "urn:honome:error:photo_missing",
+    "title": "photo missing",
+    "status": 404,
+    "code": "photo_missing"
+  },
+  {
+    "type": "urn:honome:error:photo_corrupt",
+    "title": "photo corrupt",
+    "status": 409,
+    "code": "photo_corrupt"
+  },
+  {
+    "type": "urn:honome:error:photo_erased",
+    "title": "photo erased",
+    "status": 410,
+    "code": "photo_erased"
   }
 ]

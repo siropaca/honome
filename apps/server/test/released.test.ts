@@ -31,6 +31,7 @@ async function sendExample(
   name: RouteName,
   body: unknown,
   build: number,
+  requestHeaders?: Readonly<Record<string, string>>,
 ) {
   const clock = fakeClock()
   const route = routes[name]
@@ -89,11 +90,27 @@ async function sendExample(
     build,
     body: body ?? undefined,
     bearer,
+    extraHeaders: requestHeaders ? { ...requestHeaders } : undefined,
   })
 }
 
+/** These contract routes have not been installed in the current server yet. */
+const pendingRoutes: ReadonlySet<RouteName> = new Set([
+  'records-head',
+  'records-changes',
+  'records-commit',
+  'photos-prepare',
+  'photos-content',
+  'photos-read',
+  'usage-events',
+])
+
 /** Replays all published request examples against the current app and all active readers. */
-async function replay(db: Db, builds: readonly ReleasedBuild[]) {
+async function replay(
+  db: Db,
+  builds: readonly ReleasedBuild[],
+  pending: ReadonlySet<RouteName> = new Set(),
+) {
   for (const release of builds) {
     for (const [name, saved] of release.routes) {
       for (const example of saved.examples) {
@@ -103,7 +120,13 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
           name,
           example.request,
           release.build,
+          example.requestHeaders,
         )
+        if (pending.has(name)) {
+          assert.equal(response.status, 404, name)
+          assert.equal(await response.text(), '', name)
+          continue
+        }
         assert.equal(
           response.status,
           routes[name].status,
@@ -148,7 +171,7 @@ test('active released API snapshots are replayed through the current server', as
     )
     const builds = checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`))
     assert.equal(builds.length, 1)
-    await replay(engine.db, builds)
+    await replay(engine.db, builds, pendingRoutes)
     assert.throws(() => assertReleasedResponse(builds, 'me', { account: null }))
     await reset(engine.db)
     const t = harness(engine.db)

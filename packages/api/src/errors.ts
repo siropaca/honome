@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { recordUUID4, recordUUID7 } from './recordIds.ts'
 
 /** Response status for each v1 problem code. Server failures may use any 5xx status. */
 export const errorStatuses = {
@@ -10,15 +11,19 @@ export const errorStatuses = {
   email_not_verified: 403,
   entitlement_required: 403,
   client_too_old: 403,
+  owner_mismatch: 403,
   attempt_unknown: 404,
   account_not_found: 404,
   record_not_found: 404,
+  photo_missing: 404,
   other_account: 409,
   request_mismatch: 409,
   sync_reset: 409,
+  photo_corrupt: 409,
   retired: 409,
   busy: 409,
   attempt_expired: 410,
+  photo_erased: 410,
   payload_too_large: 413,
   unknown_document: 422,
   content_mismatch: 422,
@@ -60,7 +65,7 @@ export const problemEnvelope = z.looseObject({
 export const problemExtensions = {
   client_too_old: z.looseObject({ minBuild: buildNumber, updateUrl }),
   other_account: z.looseObject({ chosenEmail: email }),
-  sync_reset: z.looseObject({ epoch: z.uuidv4() }),
+  sync_reset: z.looseObject({ epoch: recordUUID4 }),
 } as const
 
 /** The server's known problems; the envelope is also available to older readers. */
@@ -100,4 +105,12 @@ export const problem = problemEnvelope
     }
   })
 
+/** A conflict or content failure attributable to one operation in a commit. */
+export const recordOperationProblem = problem.safeExtend({
+  code: z.enum(['request_mismatch', 'retired', 'busy', 'content_mismatch']),
+  op: recordUUID7,
+})
+
 export type ApiProblem = z.infer<typeof problem>
+
+export type RecordOperationProblem = z.infer<typeof recordOperationProblem>

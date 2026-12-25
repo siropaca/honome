@@ -5,10 +5,13 @@ import {
   diagnosticReportsResponse,
 } from './diagnostics.ts'
 import { buildNumber, email, updateUrl } from './errors.ts'
+import { recordUUID4, recordUUID7 } from './recordIds.ts'
 import {
+  photoMediaType,
   photosPrepareRequest,
   photosPrepareResponse,
   photosReadRequest,
+  recordLimits,
   recordsChangesRequest,
   recordsChangesResponse,
   recordsCommitRequest,
@@ -289,13 +292,42 @@ export const developmentPaths = {
   lab: '/v1/lab/*',
 } as const
 
+const photoLength = z.string().regex(/^[1-9][0-9]*$/)
+
+/** Canonical headers for a reserved upload and for a successful original response. */
+export const photoTransferHeaders = z.object({
+  [headers.owner]: recordUUID4,
+  [headers.epoch]: recordUUID4,
+  [headers.photoId]: recordUUID7,
+  [headers.saveId]: recordUUID7,
+  'Content-Type': photoMediaType,
+  'Content-Length': photoLength.refine(
+    (value) => Number(value) <= recordLimits.photoBytes,
+  ),
+})
+
+/** Reads standard HTTP casing through Headers and distinguishes invalid metadata from size limits. */
+export function readPhotoTransferHeaders(input: Headers) {
+  const size = photoLength.safeParse(input.get('Content-Length'))
+  if (size.success && Number(size.data) > recordLimits.photoBytes)
+    return { ok: false, code: 'payload_too_large' } as const
+  const values = Object.fromEntries(
+    Object.keys(photoTransferHeaders.shape).map((key) => [key, input.get(key)]),
+  )
+  const parsed = photoTransferHeaders.safeParse(values)
+  return parsed.success
+    ? ({ ok: true, value: parsed.data } as const)
+    : ({ ok: false, code: 'invalid_request' } as const)
+}
+
 /** Binary transport metadata. A null JSON schema does not imply an absent binary body. */
 export const binaryTransfer = {
   headers: [headers.owner, headers.epoch, headers.photoId, headers.saveId],
-  mediaTypes: ['image/heic', 'image/jpeg'],
+  mediaTypes: photoMediaType.options,
   upload: {
     route: 'photos-content',
     alreadyPresentStatus: 412,
+    alreadyPresentBody: null,
   },
   download: {
     route: 'photos-read',

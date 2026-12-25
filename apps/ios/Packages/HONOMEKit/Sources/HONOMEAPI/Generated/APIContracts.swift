@@ -848,6 +848,7 @@ public enum RecordsCommitResponseResultsItemResult: Codable, Equatable, Sendable
   case `purged`
   case `voidRemove`
   case `alreadySaved`
+  case `removed`
   case `needPhoto`
   case `emptyMeal`
   case unknown(String)
@@ -858,6 +859,7 @@ public enum RecordsCommitResponseResultsItemResult: Codable, Equatable, Sendable
     case "purged": .purged
     case "voidRemove": .voidRemove
     case "alreadySaved": .alreadySaved
+    case "removed": .removed
     case "needPhoto": .needPhoto
     case "emptyMeal": .emptyMeal
     default: .unknown(rawValue)
@@ -870,6 +872,7 @@ public enum RecordsCommitResponseResultsItemResult: Codable, Equatable, Sendable
     case .purged: "purged"
     case .voidRemove: "voidRemove"
     case .alreadySaved: "alreadySaved"
+    case .removed: "removed"
     case .needPhoto: "needPhoto"
     case .emptyMeal: "emptyMeal"
     case .unknown(let value): value
@@ -1371,38 +1374,10 @@ public struct UsageEventsResponse: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyItemClockSource: Codable, Equatable, Sendable {
-  case `capture`
-  case `exif`
-  case `file`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "capture": .capture
-    case "exif": .exif
-    case "file": .file
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .capture: "capture"
-    case .exif: "exif"
-    case .file: "file"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyItemClockSource: String, Codable, Equatable, Sendable {
+  case `capture` = "capture"
+  case `exif` = "exif"
+  case `file` = "file"
 }
 
 public struct SaveRecordBodyItem: Codable, Equatable, Sendable {
@@ -1517,69 +1492,15 @@ public struct SaveRecordBodyItem: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyPhotoClockSource: Codable, Equatable, Sendable {
-  case `capture`
-  case `exif`
-  case `file`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "capture": .capture
-    case "exif": .exif
-    case "file": .file
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .capture: "capture"
-    case .exif: "exif"
-    case .file: "file"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyPhotoClockSource: String, Codable, Equatable, Sendable {
+  case `capture` = "capture"
+  case `exif` = "exif"
+  case `file` = "file"
 }
 
-public enum SaveRecordBodyPhotoMediaType: Codable, Equatable, Sendable {
-  case `imageHeic`
-  case `imageJpeg`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "image/heic": .imageHeic
-    case "image/jpeg": .imageJpeg
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .imageHeic: "image/heic"
-    case .imageJpeg: "image/jpeg"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyPhotoMediaType: String, Codable, Equatable, Sendable {
+  case `imageHeic` = "image/heic"
+  case `imageJpeg` = "image/jpeg"
 }
 
 public struct SaveRecordBodyPhoto: Codable, Equatable, Sendable {
@@ -1703,106 +1624,22 @@ public struct SaveRecordBodyLink: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyMembershipAction: Codable, Equatable, Sendable {
-  case `new`
-  case `add`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "new": .new
-    case "add": .add
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .new: "new"
-    case .add: "add"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyMembershipAction: String, Codable, Equatable, Sendable {
+  case `new` = "new"
+  case `add` = "add"
 }
 
-public enum SaveRecordBodyMembershipBasis: Codable, Equatable, Sendable {
-  case `automatic`
-  case `switchNew`
-  case `switchJoin`
-  case `otherPlace`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "automatic": .automatic
-    case "switchNew": .switchNew
-    case "switchJoin": .switchJoin
-    case "otherPlace": .otherPlace
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .automatic: "automatic"
-    case .switchNew: "switchNew"
-    case .switchJoin: "switchJoin"
-    case .otherPlace: "otherPlace"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyMembershipBasis: String, Codable, Equatable, Sendable {
+  case `automatic` = "automatic"
+  case `switchNew` = "switchNew"
+  case `switchJoin` = "switchJoin"
+  case `otherPlace` = "otherPlace"
 }
 
-public enum SaveRecordBodyMembershipChoice: Codable, Equatable, Sendable {
-  case `selected`
-  case `automatic`
-  case `kept`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "selected": .selected
-    case "automatic": .automatic
-    case "kept": .kept
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .selected: "selected"
-    case .automatic: "automatic"
-    case .kept: "kept"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyMembershipChoice: String, Codable, Equatable, Sendable {
+  case `selected` = "selected"
+  case `automatic` = "automatic"
+  case `kept` = "kept"
 }
 
 public struct SaveRecordBodyMembership: Codable, Equatable, Sendable {
@@ -1897,72 +1734,16 @@ public struct SaveRecordBodyMembership: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyLocationState: Codable, Equatable, Sendable {
-  case `pending`
-  case `fixed`
-  case `denied`
-  case `unavailable`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "pending": .pending
-    case "fixed": .fixed
-    case "denied": .denied
-    case "unavailable": .unavailable
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .pending: "pending"
-    case .fixed: "fixed"
-    case .denied: "denied"
-    case .unavailable: "unavailable"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyLocationState: String, Codable, Equatable, Sendable {
+  case `pending` = "pending"
+  case `fixed` = "fixed"
+  case `denied` = "denied"
+  case `unavailable` = "unavailable"
 }
 
-public enum SaveRecordBodyLocationPositionSource: Codable, Equatable, Sendable {
-  case `device`
-  case `photo`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "device": .device
-    case "photo": .photo
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .device: "device"
-    case .photo: "photo"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyLocationPositionSource: String, Codable, Equatable, Sendable {
+  case `device` = "device"
+  case `photo` = "photo"
 }
 
 public struct SaveRecordBodyLocationPosition: Codable, Equatable, Sendable {
@@ -2027,38 +1808,10 @@ public struct SaveRecordBodyLocationPosition: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyLocationRegionLevel: Codable, Equatable, Sendable {
-  case `town`
-  case `group`
-  case `municipality`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "town": .town
-    case "group": .group
-    case "municipality": .municipality
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .town: "town"
-    case .group: "group"
-    case .municipality: "municipality"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyLocationRegionLevel: String, Codable, Equatable, Sendable {
+  case `town` = "town"
+  case `group` = "group"
+  case `municipality` = "municipality"
 }
 
 public struct SaveRecordBodyLocationRegion: Codable, Equatable, Sendable {
@@ -2158,75 +1911,17 @@ public struct SaveRecordBodyLocation: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyShownDecisionKind: Codable, Equatable, Sendable {
-  case `shop`
-  case `home`
-  case `region`
-  case `none`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "shop": .shop
-    case "home": .home
-    case "region": .region
-    case "none": .none
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .shop: "shop"
-    case .home: "home"
-    case .region: "region"
-    case .none: "none"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyShownDecisionKind: String, Codable, Equatable, Sendable {
+  case `shop` = "shop"
+  case `home` = "home"
+  case `region` = "region"
+  case `none` = "none"
 }
 
-public enum SaveRecordBodyShownDecisionRegionLevel: Codable, Equatable, Sendable {
-  case `town`
-  case `group`
-  case `municipality`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "town": .town
-    case "group": .group
-    case "municipality": .municipality
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .town: "town"
-    case .group: "group"
-    case .municipality: "municipality"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyShownDecisionRegionLevel: String, Codable, Equatable, Sendable {
+  case `town` = "town"
+  case `group` = "group"
+  case `municipality` = "municipality"
 }
 
 public struct SaveRecordBodyShownDecisionRegion: Codable, Equatable, Sendable {
@@ -2254,72 +1949,16 @@ public struct SaveRecordBodyShownDecisionRegion: Codable, Equatable, Sendable {
   }
 }
 
-public enum SaveRecordBodyShownDecisionOrigin: Codable, Equatable, Sendable {
-  case `user`
-  case `auto`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "user": .user
-    case "auto": .auto
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .user: "user"
-    case .auto: "auto"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyShownDecisionOrigin: String, Codable, Equatable, Sendable {
+  case `user` = "user"
+  case `auto` = "auto"
 }
 
-public enum SaveRecordBodyShownDecisionSurface: Codable, Equatable, Sendable {
-  case `camera`
-  case `preview`
-  case `sheet`
-  case `location`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "camera": .camera
-    case "preview": .preview
-    case "sheet": .sheet
-    case "location": .location
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .camera: "camera"
-    case .preview: "preview"
-    case .sheet: "sheet"
-    case .location: "location"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyShownDecisionSurface: String, Codable, Equatable, Sendable {
+  case `camera` = "camera"
+  case `preview` = "preview"
+  case `sheet` = "sheet"
+  case `location` = "location"
 }
 
 public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
@@ -2334,7 +1973,6 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
   public let `selectedAt`: Date
   public let `previousId`: String?
   public let `depth`: Int
-  public let `seq`: Int?
 
   public init(
     `decisionId`: String,
@@ -2347,8 +1985,7 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
     `surface`: SaveRecordBodyShownDecisionSurface,
     `selectedAt`: Date,
     `previousId`: String?,
-    `depth`: Int,
-    `seq`: Int?
+    `depth`: Int
   ) {
     self.decisionId = decisionId
     self.mealId = mealId
@@ -2361,7 +1998,6 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
     self.selectedAt = selectedAt
     self.previousId = previousId
     self.depth = depth
-    self.seq = seq
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -2376,7 +2012,6 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
     case `selectedAt`
     case `previousId`
     case `depth`
-    case `seq`
   }
 
   public init(from decoder: any Decoder) throws {
@@ -2408,11 +2043,6 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
       previousId = try container.decode(String.self, forKey: .previousId)
     }
     depth = try container.decode(Int.self, forKey: .depth)
-    if try container.decodeNil(forKey: .seq) {
-      seq = nil
-    } else {
-      seq = try container.decode(Int.self, forKey: .seq)
-    }
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2428,39 +2058,12 @@ public struct SaveRecordBodyShownDecision: Codable, Equatable, Sendable {
     try container.encode(selectedAt, forKey: .selectedAt)
     try container.encode(previousId, forKey: .previousId)
     try container.encode(depth, forKey: .depth)
-    try container.encode(seq, forKey: .seq)
   }
 }
 
-public enum SaveRecordBodyShownShopPositionSource: Codable, Equatable, Sendable {
-  case `device`
-  case `photo`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "device": .device
-    case "photo": .photo
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .device: "device"
-    case .photo: "photo"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum SaveRecordBodyShownShopPositionSource: String, Codable, Equatable, Sendable {
+  case `device` = "device"
+  case `photo` = "photo"
 }
 
 public struct SaveRecordBodyShownShopPosition: Codable, Equatable, Sendable {
@@ -2697,75 +2300,17 @@ public struct SaveRecordBody: Codable, Equatable, Sendable {
   }
 }
 
-public enum PlaceRecordBodyDecisionKind: Codable, Equatable, Sendable {
-  case `shop`
-  case `home`
-  case `region`
-  case `none`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "shop": .shop
-    case "home": .home
-    case "region": .region
-    case "none": .none
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .shop: "shop"
-    case .home: "home"
-    case .region: "region"
-    case .none: "none"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum PlaceRecordBodyDecisionKind: String, Codable, Equatable, Sendable {
+  case `shop` = "shop"
+  case `home` = "home"
+  case `region` = "region"
+  case `none` = "none"
 }
 
-public enum PlaceRecordBodyDecisionRegionLevel: Codable, Equatable, Sendable {
-  case `town`
-  case `group`
-  case `municipality`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "town": .town
-    case "group": .group
-    case "municipality": .municipality
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .town: "town"
-    case .group: "group"
-    case .municipality: "municipality"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum PlaceRecordBodyDecisionRegionLevel: String, Codable, Equatable, Sendable {
+  case `town` = "town"
+  case `group` = "group"
+  case `municipality` = "municipality"
 }
 
 public struct PlaceRecordBodyDecisionRegion: Codable, Equatable, Sendable {
@@ -2793,72 +2338,16 @@ public struct PlaceRecordBodyDecisionRegion: Codable, Equatable, Sendable {
   }
 }
 
-public enum PlaceRecordBodyDecisionOrigin: Codable, Equatable, Sendable {
-  case `user`
-  case `auto`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "user": .user
-    case "auto": .auto
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .user: "user"
-    case .auto: "auto"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum PlaceRecordBodyDecisionOrigin: String, Codable, Equatable, Sendable {
+  case `user` = "user"
+  case `auto` = "auto"
 }
 
-public enum PlaceRecordBodyDecisionSurface: Codable, Equatable, Sendable {
-  case `camera`
-  case `preview`
-  case `sheet`
-  case `location`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "camera": .camera
-    case "preview": .preview
-    case "sheet": .sheet
-    case "location": .location
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .camera: "camera"
-    case .preview: "preview"
-    case .sheet: "sheet"
-    case .location: "location"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum PlaceRecordBodyDecisionSurface: String, Codable, Equatable, Sendable {
+  case `camera` = "camera"
+  case `preview` = "preview"
+  case `sheet` = "sheet"
+  case `location` = "location"
 }
 
 public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
@@ -2873,7 +2362,6 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
   public let `selectedAt`: Date
   public let `previousId`: String?
   public let `depth`: Int
-  public let `seq`: Int?
 
   public init(
     `decisionId`: String,
@@ -2886,8 +2374,7 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
     `surface`: PlaceRecordBodyDecisionSurface,
     `selectedAt`: Date,
     `previousId`: String?,
-    `depth`: Int,
-    `seq`: Int?
+    `depth`: Int
   ) {
     self.decisionId = decisionId
     self.mealId = mealId
@@ -2900,7 +2387,6 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
     self.selectedAt = selectedAt
     self.previousId = previousId
     self.depth = depth
-    self.seq = seq
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -2915,7 +2401,6 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
     case `selectedAt`
     case `previousId`
     case `depth`
-    case `seq`
   }
 
   public init(from decoder: any Decoder) throws {
@@ -2947,11 +2432,6 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
       previousId = try container.decode(String.self, forKey: .previousId)
     }
     depth = try container.decode(Int.self, forKey: .depth)
-    if try container.decodeNil(forKey: .seq) {
-      seq = nil
-    } else {
-      seq = try container.decode(Int.self, forKey: .seq)
-    }
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2967,39 +2447,12 @@ public struct PlaceRecordBodyDecision: Codable, Equatable, Sendable {
     try container.encode(selectedAt, forKey: .selectedAt)
     try container.encode(previousId, forKey: .previousId)
     try container.encode(depth, forKey: .depth)
-    try container.encode(seq, forKey: .seq)
   }
 }
 
-public enum PlaceRecordBodyShopPositionSource: Codable, Equatable, Sendable {
-  case `device`
-  case `photo`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "device": .device
-    case "photo": .photo
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .device: "device"
-    case .photo: "photo"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum PlaceRecordBodyShopPositionSource: String, Codable, Equatable, Sendable {
+  case `device` = "device"
+  case `photo` = "photo"
 }
 
 public struct PlaceRecordBodyShopPosition: Codable, Equatable, Sendable {
@@ -3196,72 +2649,16 @@ public struct PlaceRecordBody: Codable, Equatable, Sendable {
   }
 }
 
-public enum LocateRecordBodyLocationState: Codable, Equatable, Sendable {
-  case `pending`
-  case `fixed`
-  case `denied`
-  case `unavailable`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "pending": .pending
-    case "fixed": .fixed
-    case "denied": .denied
-    case "unavailable": .unavailable
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .pending: "pending"
-    case .fixed: "fixed"
-    case .denied: "denied"
-    case .unavailable: "unavailable"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum LocateRecordBodyLocationState: String, Codable, Equatable, Sendable {
+  case `pending` = "pending"
+  case `fixed` = "fixed"
+  case `denied` = "denied"
+  case `unavailable` = "unavailable"
 }
 
-public enum LocateRecordBodyLocationPositionSource: Codable, Equatable, Sendable {
-  case `device`
-  case `photo`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "device": .device
-    case "photo": .photo
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .device: "device"
-    case .photo: "photo"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum LocateRecordBodyLocationPositionSource: String, Codable, Equatable, Sendable {
+  case `device` = "device"
+  case `photo` = "photo"
 }
 
 public struct LocateRecordBodyLocationPosition: Codable, Equatable, Sendable {
@@ -3326,38 +2723,10 @@ public struct LocateRecordBodyLocationPosition: Codable, Equatable, Sendable {
   }
 }
 
-public enum LocateRecordBodyLocationRegionLevel: Codable, Equatable, Sendable {
-  case `town`
-  case `group`
-  case `municipality`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "town": .town
-    case "group": .group
-    case "municipality": .municipality
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .town: "town"
-    case .group: "group"
-    case .municipality: "municipality"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum LocateRecordBodyLocationRegionLevel: String, Codable, Equatable, Sendable {
+  case `town` = "town"
+  case `group` = "group"
+  case `municipality` = "municipality"
 }
 
 public struct LocateRecordBodyLocationRegion: Codable, Equatable, Sendable {
@@ -3529,38 +2898,10 @@ public struct LocateRecordBody: Codable, Equatable, Sendable {
   }
 }
 
-public enum RollRecordBodyState: Codable, Equatable, Sendable {
-  case `written`
-  case `denied`
-  case `failed`
-  case unknown(String)
-
-  public init(rawValue: String) {
-    self = switch rawValue {
-    case "written": .written
-    case "denied": .denied
-    case "failed": .failed
-    default: .unknown(rawValue)
-    }
-  }
-
-  public var rawValue: String {
-    switch self {
-    case .written: "written"
-    case .denied: "denied"
-    case .failed: "failed"
-    case .unknown(let value): value
-    }
-  }
-
-  public init(from decoder: any Decoder) throws {
-    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
+public enum RollRecordBodyState: String, Codable, Equatable, Sendable {
+  case `written` = "written"
+  case `denied` = "denied"
+  case `failed` = "failed"
 }
 
 public struct RollRecordBody: Codable, Equatable, Sendable {
@@ -3723,6 +3064,56 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
   }
 }
 
+public struct VoidRemoveRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `itemId`: String
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `itemId`: String
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "voidRemove"
+    self.itemId = itemId
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `itemId`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "voidRemove" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    itemId = try container.decode(String.self, forKey: .itemId)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(itemId, forKey: .itemId)
+  }
+}
+
 public enum APIProblemCode: Codable, Equatable, Sendable {
   case `invalidRequest`
   case `accessTokenInvalid`
@@ -3732,15 +3123,19 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
   case `emailNotVerified`
   case `entitlementRequired`
   case `clientTooOld`
+  case `ownerMismatch`
   case `attemptUnknown`
   case `accountNotFound`
   case `recordNotFound`
+  case `photoMissing`
   case `otherAccount`
   case `requestMismatch`
   case `syncReset`
+  case `photoCorrupt`
   case `retired`
   case `busy`
   case `attemptExpired`
+  case `photoErased`
   case `payloadTooLarge`
   case `unknownDocument`
   case `contentMismatch`
@@ -3759,15 +3154,19 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case "email_not_verified": .emailNotVerified
     case "entitlement_required": .entitlementRequired
     case "client_too_old": .clientTooOld
+    case "owner_mismatch": .ownerMismatch
     case "attempt_unknown": .attemptUnknown
     case "account_not_found": .accountNotFound
     case "record_not_found": .recordNotFound
+    case "photo_missing": .photoMissing
     case "other_account": .otherAccount
     case "request_mismatch": .requestMismatch
     case "sync_reset": .syncReset
+    case "photo_corrupt": .photoCorrupt
     case "retired": .retired
     case "busy": .busy
     case "attempt_expired": .attemptExpired
+    case "photo_erased": .photoErased
     case "payload_too_large": .payloadTooLarge
     case "unknown_document": .unknownDocument
     case "content_mismatch": .contentMismatch
@@ -3788,15 +3187,19 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case .emailNotVerified: "email_not_verified"
     case .entitlementRequired: "entitlement_required"
     case .clientTooOld: "client_too_old"
+    case .ownerMismatch: "owner_mismatch"
     case .attemptUnknown: "attempt_unknown"
     case .accountNotFound: "account_not_found"
     case .recordNotFound: "record_not_found"
+    case .photoMissing: "photo_missing"
     case .otherAccount: "other_account"
     case .requestMismatch: "request_mismatch"
     case .syncReset: "sync_reset"
+    case .photoCorrupt: "photo_corrupt"
     case .retired: "retired"
     case .busy: "busy"
     case .attemptExpired: "attempt_expired"
+    case .photoErased: "photo_erased"
     case .payloadTooLarge: "payload_too_large"
     case .unknownDocument: "unknown_document"
     case .contentMismatch: "content_mismatch"
@@ -3833,6 +3236,35 @@ public struct APIProblem: Codable, Equatable, Sendable {
     self.title = title
     self.status = status
     self.code = code
+  }
+}
+
+public enum RecordOperationProblemCode: String, Codable, Equatable, Sendable {
+  case `requestMismatch` = "request_mismatch"
+  case `retired` = "retired"
+  case `busy` = "busy"
+  case `contentMismatch` = "content_mismatch"
+}
+
+public struct RecordOperationProblem: Codable, Equatable, Sendable {
+  public let `type`: String
+  public let `title`: String
+  public let `status`: Int
+  public let `code`: RecordOperationProblemCode
+  public let `op`: String
+
+  public init(
+    `type`: String,
+    `title`: String,
+    `status`: Int,
+    `code`: RecordOperationProblemCode,
+    `op`: String
+  ) {
+    self.type = type
+    self.title = title
+    self.status = status
+    self.code = code
+    self.op = op
   }
 }
 
@@ -3885,10 +3317,10 @@ public struct OtherAccountProblem: Codable, Equatable, Sendable {
 }
 
 public struct SyncResetProblem: Codable, Equatable, Sendable {
-  public let `epoch`: UUID
+  public let `epoch`: String
 
   public init(
-    `epoch`: UUID
+    `epoch`: String
   ) {
     self.epoch = epoch
   }

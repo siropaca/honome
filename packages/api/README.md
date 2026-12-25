@@ -17,12 +17,14 @@
 
 保存済みのビルドの写しは書き換えない。サーバーのテストでは、`@honome/api/released` の `checkReleasedContracts(minBuild)` で、止めていないビルドの要求を現在の Zod が読めるかを確かめる。返された各経路の `examples` をサーバーにも送り、完了時の本文とエラーを `assertReleasedResponse` と `assertReleasedProblem` に渡す。古いアプリが知らない応答のキーと列挙値も読めることを含めて確かめる。
 
+## 段 2 の同期
+
+`records/changes` は一覧の外枠と本文を分けて読む。受信側は `entry.body` の UTF-8 を保ち、`readRecordBody` または Swift の各 `*RecordBody` で 1 件ずつ解読する。確定時には持ち主・操作 ID・本文のハッシュと、関連する操作を照合する。記録に足す欄は `body` の内側に置く。旧版で読み取れない列挙値のある本文は、原文ごと 1 件ずつ保留する。外枠の追加欄は旧版で読み飛ばす。
+
+配布後の互換検査では、記録の本文を控えと現在の型で読み、転送ヘッダ・上限・412 の契約も照合する。
+
+写真の PUT と取得の原本はバイナリで渡す。`binaryTransfer` が原本のヘッダと PUT の既存応答を示す。見本の `null` は JSON の欄を使わないことを表す。使い方の受付は `usageEventsEnvelope` で外枠を読み、各行を `usageEvent` で検査する。
+
 ## 経緯
 
 - 2026-12-22　段 1 の実装で、共有契約、通信の見本、配布後の互換性を検査する仕組みを作った。
-
-## 段 2 の同期
-
-`records/changes` は一覧の外枠と本文を分けて読む。受信側は `entry.body` の UTF-8 を保ち、`readRecordBody` または Swift の各 `*RecordBody` で 1 件ずつ解読する。確定時には持ち主・操作 ID・本文のハッシュと、関連する操作を照合する。
-
-写真の PUT と取得の原本はバイナリで渡す。`binaryTransfer` が原本のヘッダと PUT の既存応答を示す。見本の `null` は JSON の欄を使わないことを表す。使い方の受付は `usageEventsEnvelope` で外枠を読み、各行を `usageEvent` で検査する。

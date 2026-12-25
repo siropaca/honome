@@ -8,6 +8,8 @@ const examples = z
       name: z.string().min(1),
       request: z.json(),
       response: z.json(),
+      requestHeaders: z.record(z.string(), z.string()).optional(),
+      responseHeaders: z.record(z.string(), z.string()).optional(),
     }),
   )
   .min(1)

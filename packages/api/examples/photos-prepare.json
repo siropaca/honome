@@ -17,5 +17,24 @@
       "high": 3,
       "state": "upload"
     }
+  },
+  {
+    "name": "original already verified",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "itemId": "00000000-0000-7000-8000-000000000005",
+      "saveId": "00000000-0000-7000-8000-000000000007",
+      "photoId": "00000000-0000-7000-8000-000000000006",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "byteCount": 1500,
+      "mediaType": "image/jpeg"
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 3,
+      "state": "ready"
+    }
   }
 ]

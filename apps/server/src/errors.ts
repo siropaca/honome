@@ -1,9 +1,21 @@
-import { type ErrorCode, errorStatuses, problemMediaType } from '@honome/api'
+import {
+  type ErrorCode,
+  errorStatuses,
+  problemMediaType,
+  type RecordOperationProblem,
+} from '@honome/api'
 
 type ProblemDetail =
   | { code: 'client_too_old'; minBuild: number; updateUrl: string | null }
   | { code: 'other_account'; chosenEmail: string }
-  | { code: Exclude<ErrorCode, 'client_too_old' | 'other_account'> }
+  | { code: 'sync_reset'; epoch: string }
+  | Pick<RecordOperationProblem, 'code' | 'op'>
+  | {
+      code: Exclude<
+        ErrorCode,
+        'client_too_old' | 'other_account' | 'sync_reset'
+      >
+    }
 
 export class ApiError extends Error {
   readonly detail: ProblemDetail
@@ -16,9 +28,20 @@ export class ApiError extends Error {
 
 /** Fails with a public code that needs no problem extensions. */
 export function fail(
-  code: Exclude<ProblemDetail['code'], 'client_too_old' | 'other_account'>,
+  code: Exclude<
+    ProblemDetail['code'],
+    'client_too_old' | 'other_account' | 'sync_reset'
+  >,
 ): never {
   throw new ApiError({ code })
+}
+
+/** Fails an individual commit operation and identifies the original request. */
+export function failRecordOperation(
+  code: RecordOperationProblem['code'],
+  op: string,
+): never {
+  throw new ApiError({ code, op })
 }
 
 /** Reads a database or network error code without exposing its other fields. */

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { buildNumber } from './errors.ts'
+import { recordUUID4 as uuid4, recordUUID7 as uuid7 } from './recordIds.ts'
 
 /** Transport limits shared by the endpoint and its clients. */
 export const recordLimits = {
@@ -11,21 +12,10 @@ export const recordLimits = {
   usageEventsPerRequest: 50,
 } as const
 
-// Keep canonical wire IDs as strings on Swift too, since UUID encodes in uppercase.
-const uuid4 = z
-  .string()
-  .regex(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-  )
-const uuid7 = z
-  .string()
-  .regex(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-  )
 const sequence = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
 const bytes = z.int().min(1).max(recordLimits.photoBytes)
-const mediaType = z.enum(['image/heic', 'image/jpeg'])
+export const photoMediaType = z.enum(['image/heic', 'image/jpeg'])
 const instant = z.iso
   .datetime({ precision: 3 })
   .refine((value) => !value.startsWith('0000-'))
@@ -81,33 +71,54 @@ export const recordEntry = z
       ? value.body === null && value.digest === null
       : value.body !== null && value.digest !== null,
   )
-export const recordsChangesResponse = z.looseObject({
-  ...snapshot,
-  entries: z.array(recordEntry),
-  more: z.boolean(),
-})
+export const recordsChangesResponse = z
+  .looseObject({
+    ...snapshot,
+    entries: z.array(recordEntry),
+    more: z.boolean(),
+  })
+  .refine(({ entries, more }) => !more || entries.length > 0)
 
-const kinds = ['save', 'place', 'locate', 'roll', 'remove'] as const
+export const outboundRecordKinds = [
+  'save',
+  'place',
+  'locate',
+  'roll',
+  'remove',
+] as const
+const encoder = new TextEncoder()
 /** A command with the exact UTF-8 body that must also appear in the change log. */
 export const recordOperationRequest = z.strictObject({
   op: uuid7,
-  kind: z.enum(kinds),
+  kind: z.enum(outboundRecordKinds),
   body: z
     .string()
     .min(1)
     .refine(
-      (value) =>
-        new TextEncoder().encode(value).length <= recordLimits.operationBytes,
+      (value) => encoder.encode(value).length <= recordLimits.operationBytes,
     ),
   digest,
 })
-export const recordsCommitRequest = z.strictObject({
-  ...common,
-  operations: z
-    .array(recordOperationRequest)
-    .min(1)
-    .max(recordLimits.operationsPerCommit),
-})
+export const recordsCommitRequest = z
+  .strictObject({
+    ...common,
+    operations: z
+      .array(recordOperationRequest)
+      .min(1)
+      .max(recordLimits.operationsPerCommit),
+  })
+  .refine(({ operations }) => {
+    const [first, second] = operations
+    return (
+      !first ||
+      !second ||
+      (first.op !== second.op &&
+        ((first.kind === 'place' &&
+          (second.kind === 'save' || second.kind === 'locate')) ||
+          (second.kind === 'place' &&
+            (first.kind === 'save' || first.kind === 'locate'))))
+    )
+  })
 
 /** Receipt for one operation, including recoverable outcomes that consume no sequence. */
 export const recordCommitResult = z
@@ -118,6 +129,7 @@ export const recordCommitResult = z
       'purged',
       'voidRemove',
       'alreadySaved',
+      'removed',
       'needPhoto',
       'emptyMeal',
     ]),
@@ -132,11 +144,21 @@ export const recordCommitResult = z
         return value.entry === null && value.photoId === null
       case 'alreadySaved':
         return value.entry?.kind === 'save' && value.photoId === null
-      default:
+      case 'removed':
+        return value.entry?.kind === 'remove' && value.photoId === null
+      case 'purged':
+      case 'voidRemove':
+        return (
+          value.entry?.kind === value.result &&
+          value.entry.op === value.op &&
+          value.photoId === null
+        )
+      case 'committed':
         return (
           value.entry !== null &&
           value.entry.op === value.op &&
-          value.photoId === null
+          value.photoId === null &&
+          outboundRecordKinds.some((kind) => kind === value.entry?.kind)
         )
     }
   })
@@ -154,7 +176,7 @@ export const photosPrepareRequest = z.strictObject({
   itemId: uuid7,
   sha256: digest,
   byteCount: bytes,
-  mediaType,
+  mediaType: photoMediaType,
 })
 export const photosPrepareResponse = z.looseObject({
   ...snapshot,
@@ -219,6 +241,7 @@ export const usageEventsResponse = z.looseObject({
   rejected: z.array(uuid7).max(recordLimits.usageEventsPerRequest),
 })
 
+const localTime = z.iso.datetime({ local: true })
 const capture = {
   at: instant,
   offsetMin: offset,
@@ -227,6 +250,10 @@ const capture = {
   wallTime: z
     .string()
     .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?$/)
+    .refine(
+      (value) =>
+        !value.startsWith('0000-') && localTime.safeParse(value).success,
+    )
     .nullable(),
 }
 const position = z
@@ -263,7 +290,7 @@ const photo = z.looseObject({
   photoId: uuid7,
   sha256: digest,
   byteCount: bytes,
-  mediaType,
+  mediaType: photoMediaType,
   pixelW: z.int().min(1),
   pixelH: z.int().min(1),
   orientation: z.int().min(1).max(8),
@@ -328,10 +355,10 @@ const decision = z
     selectedAt: instant,
     previousId: uuid7.nullable(),
     depth: z.int().nonnegative(),
-    seq: sequence.min(1).nullable(),
   })
   .refine(
     (value) =>
+      !Object.hasOwn(value, 'seq') &&
       (value.kind === 'shop') === (value.shopId !== null) &&
       (value.kind === 'region') === (value.region !== null) &&
       (value.origin === 'auto'
@@ -374,7 +401,9 @@ export const saveRecordBody = z
       value.membership.op === value.op &&
       value.link.photoId === value.photo.photoId &&
       (value.shownDecision === null
-        ? value.shownShop === null
+        ? value.shownShop === null &&
+          (value.membership.choice !== 'kept' ||
+            value.membership.shownDecisionId === null)
         : value.shownDecision.mealId === value.membership.mealId &&
           value.shownDecision.decisionId === value.membership.shownDecisionId &&
           value.shownDecision.shopId === (value.shownShop?.shopId ?? null)),
@@ -433,6 +462,13 @@ export const removeRecordBody = z.looseObject({
   photoId: uuid7.nullable(),
 })
 
+/** Server-authored correction. It is intentionally absent from outboundRecordKinds. */
+export const voidRemoveRecordBody = z.looseObject({
+  ...recordBody,
+  kind: z.literal('voidRemove'),
+  itemId: uuid7,
+})
+
 /** Decoders for individual known changes, independently from the surrounding page. */
 export const recordBodies = {
   save: saveRecordBody,
@@ -440,6 +476,7 @@ export const recordBodies = {
   locate: locateRecordBody,
   roll: rollRecordBody,
   remove: removeRecordBody,
+  voidRemove: voidRemoveRecordBody,
 } as const
 export type RecordEntry = z.infer<typeof recordEntry>
 export type RecordOperationRequest = z.infer<typeof recordOperationRequest>
@@ -465,32 +502,164 @@ function uniqueKeys(text: string): boolean {
   return true
 }
 
-/** Reads one operation without rewriting its original bytes. Undefined means it stays pending. */
+/** Checks every decoded key and string, including future fields retained as raw JSON. */
+function validText(value: unknown): boolean {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const item = pending.pop()
+    if (typeof item === 'string') {
+      if (item.includes(String.fromCharCode(0)) || /\p{Surrogate}/u.test(item))
+        return false
+    } else if (Array.isArray(item)) {
+      for (const child of item) pending.push(child)
+    } else if (item !== null && typeof item === 'object') {
+      for (const [key, child] of Object.entries(item)) pending.push(key, child)
+    }
+  }
+  return true
+}
+
+export type RecordBodyFailure =
+  | 'unknown_kind'
+  | 'invalid_body'
+  | 'owner_mismatch'
+  | 'payload_too_large'
+export type RecordBodyRead =
+  | { readonly ok: true; readonly value: RecordBody }
+  | { readonly ok: false; readonly reason: RecordBodyFailure }
+
+const savePhotoSize = z.object({
+  photo: z.object({ byteCount: z.int().min(1) }),
+})
+
+/** Reads one operation without rewriting its original bytes, giving a reason for each hold. */
 export function readRecordBody(
   envelope: Pick<RecordEntry, 'op' | 'kind' | 'body'>,
   owner: string,
-): RecordBody | undefined {
+): RecordBodyRead {
   const { kind, body } = envelope
   if (
-    body === null ||
-    !Object.hasOwn(recordBodies, kind) ||
-    new TextEncoder().encode(body).length > recordLimits.operationBytes
+    body !== null &&
+    encoder.encode(body).length > recordLimits.operationBytes
   )
-    return undefined
+    return { ok: false, reason: 'payload_too_large' }
+  if (!Object.hasOwn(recordBodies, kind))
+    return { ok: false, reason: 'unknown_kind' }
+  if (body === null) return { ok: false, reason: 'invalid_body' }
   try {
     const value: unknown = JSON.parse(body)
-    if (!uniqueKeys(body)) return undefined
+    if (!uniqueKeys(body) || !validText(value))
+      return { ok: false, reason: 'invalid_body' }
+    if (kind === 'save') {
+      const size = savePhotoSize.safeParse(value)
+      if (size.success && size.data.photo.byteCount > recordLimits.photoBytes)
+        return { ok: false, reason: 'payload_too_large' }
+    }
     const decoded =
       recordBodies[kind as keyof typeof recordBodies].safeParse(value)
-    if (
-      !decoded.success ||
-      decoded.data.op !== envelope.op ||
-      decoded.data.owner !== owner
-    )
-      return undefined
-    return decoded.data
+    if (!decoded.success || decoded.data.op !== envelope.op)
+      return { ok: false, reason: 'invalid_body' }
+    return decoded.data.owner === owner
+      ? { ok: true, value: decoded.data }
+      : { ok: false, reason: 'owner_mismatch' }
   } catch (error) {
-    if (error instanceof SyntaxError) return undefined
+    if (error instanceof SyntaxError)
+      return { ok: false, reason: 'invalid_body' }
     throw error
   }
+}
+
+type RequestRead<T> =
+  | { readonly ok: true; readonly value: T }
+  | {
+      readonly ok: false
+      readonly code: 'invalid_request' | 'owner_mismatch' | 'payload_too_large'
+    }
+  | {
+      readonly ok: false
+      readonly code: 'content_mismatch'
+      readonly op: string
+    }
+
+const commitEnvelope = z.object({
+  operations: z
+    .array(z.object({ body: z.string() }))
+    .max(recordLimits.operationsPerCommit),
+})
+
+/** Reads a commit request, distinguishing size failures from malformed or unrelated operations. */
+export function readRecordsCommitRequest(
+  input: unknown,
+): RequestRead<z.infer<typeof recordsCommitRequest>> {
+  const envelope = commitEnvelope.safeParse(input)
+  if (
+    envelope.success &&
+    envelope.data.operations.some(
+      ({ body }) => encoder.encode(body).length > recordLimits.operationBytes,
+    )
+  )
+    return { ok: false, code: 'payload_too_large' }
+  const parsed = recordsCommitRequest.safeParse(input)
+  if (!parsed.success) return { ok: false, code: 'invalid_request' }
+  const commandBodies: RecordBody[] = []
+  for (const command of parsed.data.operations) {
+    const body = readRecordBody(command, parsed.data.owner)
+    if (!body.ok) {
+      if (
+        body.reason === 'owner_mismatch' ||
+        body.reason === 'payload_too_large'
+      )
+        return { ok: false, code: body.reason }
+      return { ok: false, code: 'content_mismatch', op: command.op }
+    }
+    commandBodies.push(body.value)
+  }
+  const anchor = commandBodies.find(
+    (body) => body.kind === 'save' || body.kind === 'locate',
+  )
+  const place = commandBodies.find((body) => body.kind === 'place')
+  if (!anchor && place && place.saveId !== null)
+    return { ok: false, code: 'content_mismatch', op: place.op }
+  if (
+    anchor &&
+    (anchor.pairedPlaceId !== (place?.op ?? null) ||
+      (place &&
+        (place.saveId !== anchor.saveId ||
+          (anchor.kind === 'save' &&
+            place.decision.mealId !== anchor.membership.mealId))))
+  )
+    return { ok: false, code: 'content_mismatch', op: anchor.op }
+  return { ok: true, value: parsed.data }
+}
+
+/** Checks one result per request operation, in request order. */
+export function matchesCommitResults(
+  request: z.infer<typeof recordsCommitRequest>,
+  response: z.infer<typeof recordsCommitResponse>,
+): boolean {
+  return (
+    request.operations.length === response.results.length &&
+    request.operations.every((operation, index) => {
+      const result = response.results[index]
+      return (
+        result?.op === operation.op &&
+        (result.result !== 'committed' || result.entry?.kind === operation.kind)
+      )
+    })
+  )
+}
+
+const prepareSize = z.object({ byteCount: z.int().min(1) })
+
+/** Classifies a photo size violation before ordinary validation of its metadata. */
+export function readPhotosPrepareRequest(
+  input: unknown,
+): RequestRead<z.infer<typeof photosPrepareRequest>> {
+  const size = prepareSize.safeParse(input)
+  if (size.success && size.data.byteCount > recordLimits.photoBytes)
+    return { ok: false, code: 'payload_too_large' }
+  const parsed = photosPrepareRequest.safeParse(input)
+  return parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, code: 'invalid_request' }
 }
