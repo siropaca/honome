@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readMigrations } from '../src/db/migrate.ts'
+import { databaseSteps } from './database-steps.ts'
 import { deploymentReady, developmentConfigs } from './development-config.ts'
 
 const dryRun = process.argv[2] === '--dry-run'
@@ -69,12 +70,10 @@ async function deploy() {
         }),
         { mode: 0o600 },
       )
-      stage = 'DB のマイグレーション'
-      run('node', ['scripts/migrate.ts'])
-      stage = 'DB の表への権限付与'
-      run('node', ['scripts/grant-database.ts'])
-      stage = '同意文書の登録'
-      run('node', ['scripts/register-documents.ts'])
+      for (const step of databaseSteps) {
+        stage = step.stage
+        run('node', [step.script])
+      }
     }
     for (const [worker, config] of configs) {
       if (!dryRun && !currentMain()) return

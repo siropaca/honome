@@ -1,12 +1,4 @@
-import { readFile } from 'node:fs/promises'
 import { databaseCommand } from './database.ts'
+import { grantTables } from './database-steps.ts'
 
-await databaseCommand(async (db) => {
-  const grants = await readFile(
-    new URL('../../../infra/db/grants.sql', import.meta.url),
-    'utf8',
-  )
-  await db.transaction(async (sql) => {
-    await sql.query(grants)
-  })
-}, '表の権限を確認しました。')
+await databaseCommand(grantTables, '表の権限を確認しました。')

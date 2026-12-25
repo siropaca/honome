@@ -61,6 +61,12 @@ tasks:
     cmds:
       - pnpm --filter @honome/server dev-config {{.CLI_ARGS}}
 
+  server:setup-dev:
+    desc: 開発環境の DB・Hyperdrive・GitHub の鍵を端末から設定する
+    silent: true
+    cmds:
+      - env -u NODE_DEBUG -u NODE_DEBUG_NATIVE pnpm --silent --filter @honome/server exec node scripts/setup-development.ts
+
   test:server:postgres:
     desc: PostgreSQL 17 でサーバーの競合を確かめる
     cmds:

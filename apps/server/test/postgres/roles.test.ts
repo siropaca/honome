@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import pg from 'pg'
+import { setupDatabase } from '../../scripts/setup-development-db.ts'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate, readMigrations } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
@@ -11,6 +12,91 @@ import {
   erasePhotos,
 } from '../../src/records/photo-erasure.ts'
 import { expireUsage } from '../../src/usage/expiry.ts'
+
+test('setup provisions and rotates bounded logins as a non-superuser CREATEROLE owner', async () => {
+  const connection = process.env.HONOME_TEST_DATABASE_URL
+  assert.ok(connection)
+  const root = new pg.Pool({ connectionString: connection, max: 1 })
+  const name = `honome_setup_${crypto.randomUUID().replaceAll('-', '')}`
+  const administrator = 'honome_setup_provisioner'
+  const url = new URL(connection)
+  url.pathname = `/${name}`
+  let admin: pg.Pool | undefined
+  try {
+    await root.query(`do $$begin
+      if not exists (select from pg_roles where rolname='${administrator}') then
+        create role ${administrator} login createrole password 'fixture-provisioner';
+      end if;
+    end$$`)
+    // Each disposable cluster may have already run the other role fixtures.
+    await root.query(`do $$declare role_name text; begin
+      foreach role_name in array array['app','app_development','migrator','config_writer','backup_reader',
+        'photo_eraser','restore_operator','honome_setup_migrator','honome_setup_api','honome_setup_photo_eraser'] loop
+        if exists (select from pg_roles where rolname=role_name) then
+          execute format('grant %I to ${administrator} with admin true, set false, inherit false', role_name);
+        end if;
+      end loop;
+    end$$`)
+    await root.query(`create database ${name} owner ${administrator}`)
+    url.username = administrator
+    url.password = 'fixture-provisioner'
+    admin = new pg.Pool({ connectionString: url.href, max: 1 })
+    admin.on('error', () => undefined)
+    const [identity] = (
+      await admin.query(
+        'select rolsuper, rolcreaterole from pg_roles where rolname=current_user',
+      )
+    ).rows
+    assert.deepEqual(identity, { rolsuper: false, rolcreaterole: true })
+    const target = {
+      admin: url,
+      administrator,
+      loginName: (role: string) => role,
+    }
+    await admin.query('create table public.other_application(id int)')
+    let stoppedAt = ''
+    await assert.rejects(
+      setupDatabase(target, (stage) => {
+        stoppedAt = stage
+      }),
+    )
+    assert.equal(stoppedAt, '開発 DB の宛先と既存の表の確認')
+    await admin.query('drop table public.other_application')
+
+    const first = await setupDatabase(target, (stage) => {
+      stoppedAt = stage
+    }).catch(() => {
+      throw new Error(`Setup stopped at ${stoppedAt}`)
+    })
+    assert.equal(first.migrator.searchParams.get('options'), '-c role=migrator')
+    // Exercise the database default role used when an edge rejects startup options.
+    await admin.query(
+      `alter role honome_setup_migrator in database ${name} set role to migrator`,
+    )
+    const second = await setupDatabase(target, (stage) => {
+      stoppedAt = stage
+    }).catch(() => {
+      throw new Error(`Setup stopped at ${stoppedAt}`)
+    })
+    assert.equal(second.migrator.searchParams.has('options'), false)
+    for (const kind of ['api', 'migrator', 'eraser'] as const) {
+      assert.notEqual(first[kind].password, second[kind].password)
+      const obsolete = new pg.Pool({ connectionString: first[kind].href })
+      try {
+        await assert.rejects(obsolete.query('select 1'), { code: '28P01' })
+      } finally {
+        await obsolete.end()
+      }
+    }
+  } finally {
+    await admin?.end()
+    try {
+      await root.query(`drop database if exists ${name}`)
+    } finally {
+      await root.end()
+    }
+  }
+})
 
 for (const method of ['upgrade', 'restore'] as const) {
   test(`the deployment grant step covers a stage 2 ${method} as migrator`, async () => {
