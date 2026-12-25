@@ -143,7 +143,11 @@ extension RecordStore {
       let p = value.position
       try db.execute(
         sql: """
-          INSERT INTO shops VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+          INSERT INTO shops VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (account_id, shop_id) DO UPDATE SET
+            lat = excluded.lat, lon = excluded.lon, accuracy_m = excluded.accuracy_m,
+            measured_at = excluded.measured_at, source = excluded.source, reduced = excluded.reduced
+          WHERE shops.lat IS NULL AND excluded.lat IS NOT NULL
           """,
         arguments: [
           owner, value.shopId, value.name, recordMilliseconds(value.createdAt),

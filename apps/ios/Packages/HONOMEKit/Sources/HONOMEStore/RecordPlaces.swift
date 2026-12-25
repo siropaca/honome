@@ -90,7 +90,8 @@ extension RecordStore {
     guard shown.choice != .kept else { return nil }
     let place: RecordPlace?
     if shown.choice == .automatic {
-      place = try resolvedRegion.map { .region(try recordWireCopy($0)) }
+      guard let resolvedRegion, try decisionWinner(db, meal: meal) == nil else { return nil }
+      place = .region(try recordWireCopy(resolvedRegion))
     } else {
       place = shown.place
     }

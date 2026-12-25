@@ -232,7 +232,9 @@ extension RecordStore {
       guard existingItems.count + 1 == shown.count else { throw RecordStoreError.staleRevision }
       if shown.action == .add {
         let winner = try decisionWinner(db, meal: meal)
-        guard winner?.op == shown.shownDecisionID?.recordKey else {
+        let firstAutomaticDecision =
+          shown.shownDecisionID == nil && winner?.decision.origin == .auto
+        guard winner?.op == shown.shownDecisionID?.recordKey || firstAutomaticDecision else {
           throw RecordStoreError.staleRevision
         }
       }
