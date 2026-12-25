@@ -95,15 +95,10 @@ struct RecordCameraPage: View {
       Button {
         if let shown { flow.save(shown: shown) }
       } label: {
-        Text(.previewSave)
-          .textStyle(Tokens.Typography.body).fontWeight(.semibold)
-          .foregroundStyle(.paper)
-          .frame(maxWidth: .infinity).frame(height: 52)
-          .background(.ink, in: Capsule())
+        RecordPrimaryLabel(title: .previewSave)
       }
       .buttonStyle(.plain)
-      .frame(width: layout.recordActionWidth)
-      .position(layout.saveCenter)
+      .recordPrimaryPosition(in: layout)
       .disabled(shown == nil || flow.blocked || flow.showingPlace)
       .opacity(shown == nil || flow.blocked ? 0.45 : 1)
       .accessibilitySortPriority(7)
@@ -186,16 +181,44 @@ struct RecordProtectionFailure: View {
   var body: some View {
     RecordTroubleCard(title: .previewUnwritten, note: .previewUnwrittenNote, layout: layout)
     Button(action: retry) {
-      Text(.previewRetry)
-        .textStyle(Tokens.Typography.body).fontWeight(.semibold)
-        .foregroundStyle(.paper)
-        .frame(width: layout.recordActionWidth, height: 52)
-        .background(.ink, in: Capsule())
+      RecordPrimaryLabel(title: .previewRetry)
     }
     .buttonStyle(.plain)
-    .position(layout.saveCenter)
+    .recordPrimaryPosition(in: layout)
     .accessibilityIdentifier("camera.retry")
     .accessibilitySortPriority(7)
+  }
+}
+
+/// Draws the same filled button for saving or retrying a protected photo.
+struct RecordPrimaryLabel: View {
+  let title: LocalizedStringResource
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var body: some View {
+    Text(title).textStyle(Tokens.Typography.body).fontWeight(.semibold)
+      .foregroundStyle(.paper)
+      .frame(maxWidth: .infinity)
+      .frame(height: Self.height(at: textSize))
+      .background(.ink, in: .rect(cornerRadius: 26))
+  }
+
+  /// Fits the scaled line and the mock’s two 12 pt insets above the 52 pt minimum.
+  static func height(at size: DynamicTypeSize) -> CGFloat {
+    let token = Tokens.Typography.body
+    return max(52, token.lineHeight * token.scale(at: size) + 24)
+  }
+}
+
+/// Places the action by its lower edge while its lettering grows.
+private struct RecordPrimaryPosition: ViewModifier {
+  let layout: CameraLayout
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  func body(content: Content) -> some View {
+    let height = RecordPrimaryLabel.height(at: textSize)
+    return content.frame(width: layout.recordActionWidth)
+      .position(x: layout.saveCenter.x, y: layout.saveCenter.y + (52 - height) / 2)
   }
 }
 
@@ -248,6 +271,11 @@ extension CameraLayout {
 }
 
 extension View {
+  /// Positions the shared primary action in the finder’s save slot.
+  func recordPrimaryPosition(in layout: CameraLayout) -> some View {
+    modifier(RecordPrimaryPosition(layout: layout))
+  }
+
   /// The dark capsule shared by the controls on the photo.
   func recordGlass(radius: CGFloat = 22, tint: Color = .paper, opacity: Double = 0.62)
     -> some View

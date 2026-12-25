@@ -315,10 +315,7 @@
       if pattern == .previewUnwritten {
         RecordProtectionFailure(layout: layout, retry: {})
       } else {
-        Text(.previewSave).textStyle(Tokens.Typography.body).fontWeight(.semibold)
-          .foregroundStyle(.paper)
-          .frame(width: layout.recordActionWidth, height: 52).background(.ink, in: Capsule())
-          .position(layout.saveCenter)
+        RecordPrimaryLabel(title: .previewSave).recordPrimaryPosition(in: layout)
       }
       Image(systemName: "ellipsis").frame(width: 44, height: 44).recordGlass().position(
         layout.flashCenter)
