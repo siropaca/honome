@@ -56,14 +56,21 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
     const before = await withRecordLock(deps, input, authorization, (sql) =>
       reserve(sql, input, deps.clock.now()),
     )
-    let actual = await store.inspect(input, before.state === 'live')
+    let readingFullObject = before.state === 'live'
+    /** Extends prepare before the storage adapter starts a full read. */
+    function beforeReread() {
+      readingFullObject = true
+      c.env?.extendForPhotoReread?.()
+    }
+    let actual = await store.inspect(input, readingFullObject, beforeReread)
     if (
+      !readingFullObject &&
       before.state === 'missing' &&
       before.linked &&
       actual &&
       !matchesPhoto(input, actual)
     )
-      actual = await store.inspect(input, true)
+      actual = await store.inspect(input, true, beforeReread)
     const result = await withRecordLock(
       deps,
       input,

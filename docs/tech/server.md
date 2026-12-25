@@ -117,7 +117,7 @@ create index on diagnostic_reports (received_at);
 - Cloudflare に触れるのは [`workers.ts`](../../apps/server/src/workers.ts) だけにし、[`app.ts`](../../apps/server/src/app.ts) は Web の標準 (`Request`、`Response`、`fetch`、Web Crypto) と、渡された `Deps` だけを使う。テストと手元のサーバーは Node で動かす。ほかの置き場へ移すときに、入口を 1 つ足すだけで済むようにするため
 - Postgres へは Hyperdrive (データベースへのつなぎを束ねる Cloudflare の仕組み) を通し、問い合わせのキャッシュは切る。既定では読み出しを 60 秒キャッシュするので、ログインの判断が古い答えで動いてしまうため ([Hyperdrive のドキュメント](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/))。Hyperdrive はトランザクションの間だけつなぎを貸す形なので、ロックはトランザクションの中のものだけを使う
 - Worker は、東京のデータベースの近くで動くよう、置き場所を指定する （本番は [wrangler.jsonc](../../apps/server/wrangler.jsonc)、開発は [development-config.ts](../../apps/server/scripts/development-config.ts) の `placement`）
-- 待つ上限は、端末の上限より短くする。端末が待つのは、ログインが 15 秒、`/v1/app/status` が 10 秒、ほかが 30 秒。サーバーは要求の全体を 12 秒、`/v1/app/status` を 8 秒で打ち切り、503 `unavailable` を返す。端末が先に諦めると、サーバーの答えが分からなくなるため
+- 待つ上限は、端末の上限より短くする。端末が待つのは、ログインが 15 秒、`/v1/app/status` が 10 秒、ほかが 30 秒。サーバーは要求の全体を 12 秒、`/v1/app/status` を 8 秒で打ち切り、503 `unavailable` を返す。写真の要求の例外は[段 2 の技術](../stages/2/tech.md#写真の受け渡しと消去)に従う。端末が先に諦めると、サーバーの答えが分からなくなるため
 - データベースのつなぎが切れるか、期限を超えたら、そのつなぎを捨てる。確定 (commit) の途中で切れたときは成否が分からないので、同じ試みの送り直しで確かめる
 - 速さの制限: `/v1/auth/*` と `/v1/app/status` は IP ごとに 1 分 20 回、`/v1/diagnostics/*` はアカウントごとに 1 分 10 回。超えたら 429 `rate_limited`
 - 要求の本文は 1 MB まで、落ちたときの記録は 1 回 512 KB まで。超えたら 400 `invalid_request`

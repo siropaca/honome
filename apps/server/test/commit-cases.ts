@@ -161,10 +161,14 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
     },
   }
   const probeCalls: { photoId: string; reread?: boolean }[] = []
+  let withoutPhotoChecksum: string | undefined
   const { a, b, app, owner, post, head } = await recordClient(wrapped, {
     photos: {
       ...store,
-      inspect: async (target, reread) => {
+      inspect: async (target, reread, beforeReread) => {
+        if (target.photoId === withoutPhotoChecksum && !reread) {
+          beforeReread?.()
+        }
         probeCalls.push({ photoId: target.photoId, reread })
         return store.inspect(target)
       },
@@ -997,6 +1001,45 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       assert.deepEqual(probeCalls, [
         { photoId: value.photo.photoId, reread: true },
       ])
+    },
+  )
+  await t.test(
+    'prepare reads a corrupt linked object without metadata only once',
+    async () => {
+      const value = capture(owner)
+      const { photoId, byteCount, mediaType } = value.photo
+      await upload(value)
+      assert.equal(
+        (await result(await commit(command(value)))).results[0].result,
+        'committed',
+      )
+      await db.query(
+        "update photo_objects set state='missing' where account_id=$1 and photo_id=$2",
+        [owner, photoId],
+      )
+      store.objects.set(
+        `photos/${owner}/${photoId}`,
+        Buffer.alloc(bytes.length),
+      )
+      withoutPhotoChecksum = photoId
+      probeCalls.length = 0
+      await expectProblem(
+        await post(routes['photos-prepare'].path, {
+          owner,
+          epoch,
+          itemId: value.item.itemId,
+          saveId: value.saveId,
+          photoId,
+          sha256,
+          mediaType,
+          byteCount,
+        }),
+        'busy',
+      )
+      assert.deepEqual(
+        probeCalls.map((probe) => probe.photoId),
+        [photoId],
+      )
     },
   )
 }

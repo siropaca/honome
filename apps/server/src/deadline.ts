@@ -17,3 +17,26 @@ export async function withinDeadline<T>(
     signal.removeEventListener('abort', stop)
   }
 }
+
+/** Starts prepare with the metadata deadline and allows an authenticated full reread to extend it. */
+export function prepareDeadline(connection: AbortSignal, faultDelayMs: number) {
+  const abort = new AbortController()
+  const start = performance.now()
+  const signal = AbortSignal.any([connection, abort.signal])
+  const expire = () => abort.abort()
+  let timer = setTimeout(expire, 12_000 + faultDelayMs)
+  return {
+    signal,
+    extendForReread() {
+      if (signal.aborted) return
+      clearTimeout(timer)
+      timer = setTimeout(
+        expire,
+        Math.max(0, 225_000 + faultDelayMs - (performance.now() - start)),
+      )
+    },
+    close() {
+      clearTimeout(timer)
+    },
+  }
+}

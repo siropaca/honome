@@ -1,5 +1,11 @@
 import { fail } from '../errors.ts'
-import type { PhotoStore, PhotoTarget } from './photo-store.ts'
+import {
+  deferPhotoBody,
+  type PhotoStore,
+  type PhotoTarget,
+  photoBodyRequired,
+  verifyPhotoBody,
+} from './photo-store.ts'
 
 declare const FixedLengthStream: new (
   length: number,
@@ -34,11 +40,21 @@ export function boundPhotoStore(
     return response
   }
   return {
-    inspect: async (target, reread) => {
-      const res = await send(target, {
-        method: 'HEAD',
-        headers: reread ? { 'X-Verify-Body': '1' } : {},
-      })
+    inspect: async (target, reread, beforeReread) => {
+      let res: Response | undefined
+      if (!reread) {
+        res = await send(target, {
+          method: 'HEAD',
+          headers: beforeReread ? { [deferPhotoBody]: '1' } : {},
+        })
+      }
+      if (!res || res.status === photoBodyRequired) {
+        beforeReread?.()
+        res = await send(target, {
+          method: 'HEAD',
+          headers: { [verifyPhotoBody]: '1' },
+        })
+      }
       if (res.status === 404) return null
       const byteCount = Number(res.headers.get('X-Object-Length') ?? NaN)
       const sha256 = res.headers.get('X-Checksum-Sha256') ?? ''

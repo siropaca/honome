@@ -1,6 +1,11 @@
 import { photoTransferHeaders, recordLimits } from '@honome/api'
 import { originalChecksum } from './records/photo-checksum.ts'
-import { photoKey } from './records/photo-store.ts'
+import {
+  deferPhotoBody,
+  photoBodyRequired,
+  photoKey,
+  verifyPhotoBody,
+} from './records/photo-store.ts'
 
 interface ObjectHead {
   size: number
@@ -100,12 +105,12 @@ export default {
           if (!head) return new Response(null, { status: 404 })
           let digest: string
           let length = head.size
-          if (
-            head.checksums.sha256 &&
-            request.headers.get('X-Verify-Body') !== '1'
-          ) {
+          const verify = request.headers.get(verifyPhotoBody) === '1'
+          if (head.checksums.sha256 && !verify) {
             digest = Buffer.from(head.checksums.sha256).toString('hex')
           } else {
+            if (!verify && request.headers.get(deferPhotoBody) === '1')
+              return new Response(null, { status: photoBodyRequired })
             const obj = await env.PHOTOS.get(key)
             if (!obj) return new Response(null, { status: 404 })
             const original = await originalChecksum(obj, request.signal)

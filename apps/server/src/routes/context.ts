@@ -10,6 +10,7 @@ export interface Metadata {
   ip?: string
   colo?: string
   deadline?: AbortSignal
+  extendForPhotoReread?: () => void
 }
 
 export type Environment = {

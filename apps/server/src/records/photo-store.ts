@@ -8,9 +8,18 @@ export interface PhotoTarget {
   photoId: string
 }
 
+// Private binding protocol for callers that give a full body read its own deadline.
+export const deferPhotoBody = 'X-Defer-Photo-Body'
+export const verifyPhotoBody = 'X-Verify-Body'
+export const photoBodyRequired = 202
+
 export interface PhotoStore {
   /** Checks stored bytes or trusted storage checksums without opening a DB lease. */
-  inspect(target: PhotoTarget, reread?: boolean): Promise<PhotoChecksum | null>
+  inspect(
+    target: PhotoTarget,
+    reread?: boolean,
+    beforeReread?: () => void,
+  ): Promise<PhotoChecksum | null>
   /** Conditionally creates an immutable original after checking length and SHA-256. */
   put(
     target: PhotoTarget,

@@ -10,6 +10,7 @@ import {
 } from './auth/google.ts'
 import { cleanup } from './db/cleanup.ts'
 import { pgDb } from './db/client.ts'
+import { prepareDeadline } from './deadline.ts'
 import {
   type Db,
   type Deps,
@@ -171,17 +172,25 @@ export default {
       const injected = development
         ? faultDelay(request.headers.get(headers.developmentFault))
         : 0
-      const deadline = AbortSignal.any([
-        request.signal,
-        AbortSignal.timeout(limit + injected),
-      ])
-      return await requestDeadline.run(deadline, () =>
-        app.fetch(request, {
-          ip: request.headers.get('CF-Connecting-IP') ?? undefined,
-          colo: request.cf?.colo,
-          deadline,
-        }),
-      )
+      const prepare =
+        request.method === 'POST' && pathname === routes['photos-prepare'].path
+          ? prepareDeadline(request.signal, injected)
+          : undefined
+      const deadline =
+        prepare?.signal ??
+        AbortSignal.any([request.signal, AbortSignal.timeout(limit + injected)])
+      try {
+        return await requestDeadline.run(deadline, () =>
+          app.fetch(request, {
+            ip: request.headers.get('CF-Connecting-IP') ?? undefined,
+            colo: request.cf?.colo,
+            deadline,
+            extendForPhotoReread: prepare?.extendForReread,
+          }),
+        )
+      } finally {
+        prepare?.close()
+      }
     } catch (error) {
       const requestId = systemRandom.uuid()
       const { detail } = publicError(error)

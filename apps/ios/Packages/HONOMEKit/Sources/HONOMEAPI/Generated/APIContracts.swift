@@ -3389,7 +3389,7 @@ enum APIRoute {
     case .recordsHead: ("POST", "/v1/records/head", 30, 200)
     case .recordsChanges: ("POST", "/v1/records/changes", 30, 200)
     case .recordsCommit: ("POST", "/v1/records/commit", 30, 200)
-    case .photosPrepare: ("POST", "/v1/photos/prepare", 30, 200)
+    case .photosPrepare: ("POST", "/v1/photos/prepare", 255, 200)
     case .photosContent: ("PUT", "/v1/photos/content", 630, 201)
     case .photosRead: ("POST", "/v1/photos/read", 630, 200)
     case .usageEvents: ("POST", "/v1/usage/events", 30, 200)
