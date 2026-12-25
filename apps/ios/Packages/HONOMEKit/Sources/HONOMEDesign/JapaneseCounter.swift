@@ -22,7 +22,7 @@ public enum JapaneseCounter {
       var previous = text.startIndex
       for index in text.characters.indices {
         if text.characters[index] == "\u{2060}", previous != index {
-          text[previous..<index].kern = -pointSize / 8
+          text[previous..<index].kern = -pointSize / 16
         }
         previous = index
       }
