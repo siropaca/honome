@@ -191,7 +191,7 @@ task test:ios:regions:national
 
 - CI (`.github/workflows/ios.yml`) は、`apps/ios/` や `packages/` が変わったときに、GitHub Actions の macOS で流す。流すもの、流す条件、ランナーのシミュレータのための手当てと理由は、[`docs/tech/ios.md`](../../docs/tech/ios.md) の「CI」
   - Xcode は `.xcode-version` の版を使う。手元の Xcode より古いことがあり、その版で組めない書き方をしたら、CI だけ落ちる。手元では `task build:ios:tests` で、その版で組んで確かめる
-  - UI テストが落ちたら、結果 (スクショとログ) が `ui-tests` の成果物に 14 日残る
+  - UI テストは端末と試験の組ごとに同時に流し、最後の `iOS` ジョブで全組の結果を確かめる。落ちた組の結果 (スクショとログ) は `ui-tests-*` の成果物に 14 日残る
   - Duo の開け閉め (`XCUIDevice.hinge`) を使うコードは、`#if canImport(XCUIAutomation, _version: 25517)` の中だけで組む (`HONOMEUITests/Hinge.swift`)。CI の Xcode が 27.3 より古いと、ヒンジのテストは「needs Xcode 27.3 or later」で飛ぶ
   - TypeScript の側 (`.github/workflows/ci.yml`) は、push と pull request のたびに `task check`、`task typecheck`、`task test` を流す
 - コミット前のフック (`lefthook.yml`) は、stage した Swift のファイル (`HONOME/`、`HONOMEUITests/`、`Packages/`) を `swift format lint --strict` と直書きの検査で、書き出しの元 (`packages/copy`、`packages/design`、`pnpm-lock.yaml`)、書き出しの道具 (`Scripts/gen-ios.ts`、`Scripts/gen/`、`Scripts/symbols.swift`、`Scripts/symbol-weights.json`)、書き出したフォルダ、アイコンを stage したときは書き出しのずれ (`gen-ios.ts --check`) を確かめる。どれも書き直さず、落とすだけ。書き出しのずれで落ちたら、`task gen:ios` で書き出し直し、書き出したものを stage する

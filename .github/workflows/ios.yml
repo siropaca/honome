@@ -42,17 +42,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ios:
-    name: iOS
-    # macOS 27 on Apple silicon, with Xcode 27.0 to 27.2 (the runner image's readme:
-    # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+  checks:
+    name: iOS checks and release builds
     runs-on: xcode-27
-    timeout-minutes: 90
-    env:
-      # The simulators of the runner image for the Xcode of .xcode-version. Their names differ
-      # from the maker's Mac, which has iOS 27.3 and the HONOME simulators.
-      IPHONE: platform=iOS Simulator,name=iPhone 17,OS=27.2
-      DUO: platform=iOS Simulator,name=iPhone Duo,OS=27.2
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,24 +56,6 @@ jobs:
           sudo xcode-select --switch "/Applications/Xcode_$(cat .xcode-version).app"
           xcodebuild -version
           swift format --version
-
-      # The runner image has the tvOS and watchOS simulators twice, as disk images and as
-      # cryptexes. Every ten minutes the system unmounts the copies it does not prefer, and the
-      # process that launches the apps of every simulator (SimLaunchHost) has crashed on it in
-      # the middle of the UI tests ("Test crashed with signal term", "does not have a process
-      # ID"). Only the iOS simulators are used here.
-      - name: Delete the simulator runtimes other than iOS
-        run: |
-          xcrun simctl runtime list -j | python3 -c '
-          import json, sys
-          for key, runtime in json.load(sys.stdin).items():
-              if runtime.get("platformIdentifier") != "com.apple.platform.iphonesimulator":
-                  print(key)
-          ' | while read -r runtime; do
-            xcrun simctl runtime delete "$runtime" ||
-              echo "::warning::The simulator runtime $runtime could not be deleted"
-          done
-          xcrun simctl runtime list
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: pnpm install --frozen-lockfile --filter "@honome/ios..." --filter "@honome/api..." --filter "@honome/fixtures..."
@@ -93,11 +68,6 @@ jobs:
         run: task check:ios:format
       - name: Tests of the Swift package (HONOMEKit)
         run: task test:ios
-      # The Debug configurations of both schemes, with the UI tests, which run below without
-      # building again.
-      - name: Build the UI tests of both schemes for the simulator, unsigned
-        id: build-tests
-        run: task build:ios:tests
       - name: Check the region dictionary tools
         run: task test:ios:regions:tools
       - name: Cache the pinned region dictionary
@@ -125,90 +95,156 @@ jobs:
       - name: Build the release configurations for the simulator, unsigned
         run: task build:ios CONFIGURATIONS="Release-Development Release-Production"
 
-      # Boots both simulators and waits until each has finished booting. Left to the UI tests, a
-      # simulator of the runner was booted cold right before them and was still starting up: the
-      # test runner gave up waiting for its accessibility ("loading Accessibility", 70 s) and
-      # crashed before any test ran ("crashed while preparing to run tests").
-      - name: Boot the iPhone and the iPhone Duo, and wait until they are ready
-        id: boot
-        if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
+  ui:
+    name: UI (${{ matrix.device.simulator }}, ${{ matrix.group.name }})
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Allow one Mac for the checks job while the matrix runs.
+      max-parallel: 4
+      matrix:
+        group:
+          - name: development readout
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/ReadOutTests -skip-testing:HONOMEUITests/ReadOutTests/testVoiceOverSpeech
+          - name: development speech
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/ReadOutTests/testVoiceOverSpeech
+            first_attempt: ReadOutTests/testVoiceOverSpeech()
+          - name: development place
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/PlaceTests
+          - name: development UI
+            scheme: HONOME Dev
+            filters: -skip-testing:HONOMEUITests/PlaceTests -skip-testing:HONOMEUITests/ReadOutTests
+            first_attempt: AccountTests/testExpiredUsesRememberedAddressAndCanSignInAgain()
+          - name: daily place
+            scheme: HONOME
+            filters: -only-testing:HONOMEUITests/PlaceTests
+        device:
+          - simulator: iPhone 17
+            os: "27.2"
+          - simulator: iPhone Duo
+            os: "27.2"
+    env:
+      DESTINATION: platform=iOS Simulator,name=${{ matrix.device.simulator }},OS=${{ matrix.device.os }}
+      SCHEME: ${{ matrix.group.scheme }}
+      TEST_FILTERS: ${{ matrix.group.filters }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select the Xcode of .xcode-version
         run: |
-          udids=$(python3 - "$IPHONE" "$DUO" <<'PY'
+          sudo xcode-select --switch "/Applications/Xcode_$(cat .xcode-version).app"
+          xcodebuild -version
+          swift format --version
+
+      # The runner image has the tvOS and watchOS simulators twice, as disk images and as
+      # cryptexes. Every ten minutes the system unmounts the copies it does not prefer, and the
+      # process that launches the apps of every simulator (SimLaunchHost) has crashed on it in
+      # the middle of the UI tests ("Test crashed with signal term", "does not have a process
+      # ID"). Only the iOS simulators are used here.
+      - name: Delete the simulator runtimes other than iOS
+        run: |
+          xcrun simctl runtime list -j | python3 -c '
+          import json, sys
+          for key, runtime in json.load(sys.stdin).items():
+              if runtime.get("platformIdentifier") != "com.apple.platform.iphonesimulator":
+                  print(key)
+          ' | while read -r runtime; do
+            xcrun simctl runtime delete "$runtime" ||
+              echo "::warning::The simulator runtime $runtime could not be deleted"
+          done
+          xcrun simctl runtime list
+
+      - name: Build the selected Debug scheme for the simulator, unsigned
+        working-directory: apps/ios
+        run: >-
+          xcodebuild build-for-testing -quiet -project HONOME.xcodeproj -scheme "$SCHEME"
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
+
+      - name: Wait for the selected simulator to boot
+        run: |
+          udid=$(python3 - "$DESTINATION" <<'PY'
           import json, subprocess, sys
 
           def listed(kind):
+              """Read the requested simulator inventory."""
               out = subprocess.check_output(["xcrun", "simctl", "list", "-j", kind])
               return json.loads(out)[kind]
 
           versions = {r["identifier"]: r["version"] for r in listed("runtimes")}
           devices = listed("devices")
-          for destination in sys.argv[1:]:
-              wanted = dict(part.split("=", 1) for part in destination.split(","))
-              found = [
-                  device["udid"]
-                  for runtime, ones in devices.items()
-                  for device in ones
-                  if device["name"] == wanted["name"]
-                  and device.get("isAvailable")
-                  and (versions.get(runtime) == wanted["OS"]
-                       or versions.get(runtime, "").startswith(wanted["OS"] + "."))
-              ]
-              if len(found) != 1:
-                  sys.exit(f"{destination}: {len(found)} simulators match")
-              print(found[0])
+          destination = sys.argv[1]
+          wanted = dict(part.split("=", 1) for part in destination.split(","))
+          found = [
+              device["udid"]
+              for runtime, ones in devices.items()
+              for device in ones
+              if device["name"] == wanted["name"]
+              and device.get("isAvailable")
+              and (versions.get(runtime) == wanted["OS"]
+                   or versions.get(runtime, "").startswith(wanted["OS"] + "."))
+          ]
+          if len(found) != 1:
+              sys.exit(f"{destination}: {len(found)} simulators match")
+          print(found[0])
           PY
           )
-          for udid in $udids; do
-            echo "Booting $udid"
-            xcrun simctl bootstatus "$udid" -b
-          done
+          xcrun simctl bootstatus "$udid" -b
 
-      # One iPhone and the iPhone Duo, one after the other. A test that fails is run once more:
-      # the simulators of the runner have failed on their own (a launch that never came), and the
-      # results bundle keeps both tries. Both run once the UI tests are built, whatever came of
-      # the steps between.
-      - name: The place coming back in the development build on the iPhone and the iPhone Duo
-        if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
+      - name: Run the selected UI tests
         working-directory: apps/ios
-        run: >-
-          xcodebuild test-without-building -project HONOME.xcodeproj -scheme "HONOME Dev"
-          -destination "$IPHONE" -destination "$DUO"
-          -maximum-concurrent-test-simulator-destinations 1
-          -only-testing:HONOMEUITests/PlaceTests
-          -retry-tests-on-failure -test-iterations 2
-          -resultBundlePath "$RUNNER_TEMP/ui-tests-dev-place.xcresult"
-          CODE_SIGNING_ALLOWED=NO
-      - name: UI tests of the development build on the iPhone and the iPhone Duo
-        if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
-        working-directory: apps/ios
-        run: >-
-          xcodebuild test-without-building -project HONOME.xcodeproj -scheme "HONOME Dev"
-          -destination "$IPHONE" -destination "$DUO"
-          -maximum-concurrent-test-simulator-destinations 1
-          -skip-testing:HONOMEUITests/PlaceTests
-          -retry-tests-on-failure -test-iterations 2
-          -resultBundlePath "$RUNNER_TEMP/ui-tests-dev.xcresult"
-          CODE_SIGNING_ALLOWED=NO
-      - name: The place coming back in the app of every day on the iPhone and the iPhone Duo
-        if: ${{ !cancelled() && steps.build-tests.outcome == 'success' }}
-        working-directory: apps/ios
-        run: >-
-          xcodebuild test-without-building -project HONOME.xcodeproj -scheme HONOME
-          -destination "$IPHONE" -destination "$DUO"
-          -maximum-concurrent-test-simulator-destinations 1
-          -only-testing:HONOMEUITests/PlaceTests
-          -retry-tests-on-failure -test-iterations 2
-          -resultBundlePath "$RUNNER_TEMP/ui-tests-daily.xcresult"
-          CODE_SIGNING_ALLOWED=NO
+        run: |
+          read -r -a filters <<< "$TEST_FILTERS"
+          xcodebuild test-without-building -project HONOME.xcodeproj -scheme "$SCHEME" \
+            -destination "$DESTINATION" -maximum-concurrent-test-simulator-destinations 1 \
+            "${filters[@]}" -retry-tests-on-failure -test-iterations 2 \
+            -resultBundlePath "$RUNNER_TEMP/ui-tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
 
-      - name: Keep the UI tests' results (screenshots and logs) when they fail
+      - name: Reject a first failure in either reviewed test
+        if: ${{ matrix.group.first_attempt != '' }}
+        shell: bash
+        env:
+          TEST_ID: ${{ matrix.group.first_attempt }}
+        run: |
+          xcrun xcresulttool get test-results test-details \
+            --path "$RUNNER_TEMP/ui-tests.xcresult" --test-id "$TEST_ID" |
+            python3 -c '
+          import json, sys
+
+          def failed(node):
+              """Check a result and its individual attempts for failure."""
+              return node.get("result") == "Failed" or any(failed(child) for child in node.get("children", []))
+
+          runs = json.load(sys.stdin)["testRuns"]
+          if not runs or any(failed(run) for run in runs):
+              sys.exit("The reviewed test failed. See the first attempt in the result bundle.")
+          '
+
+      - name: Keep the UI test results when they fail
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-tests
-          path: |
-            ${{ runner.temp }}/ui-tests-dev.xcresult
-            ${{ runner.temp }}/ui-tests-dev-place.xcresult
-            ${{ runner.temp }}/ui-tests-daily.xcresult
+          name: ui-tests-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ui-tests.xcresult
           if-no-files-found: ignore
           retention-days: 14
+
+  result:
+    name: iOS
+    if: ${{ always() }}
+    needs: [checks, ui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHECKS: ${{ needs.checks.result }}
+      UI: ${{ needs.ui.result }}
+    steps:
+      - name: Require all iOS jobs to pass
+        run: |
+          printf 'Checks: %s\nUI matrix: %s\n' "$CHECKS" "$UI"
+          test "$CHECKS" = success && test "$UI" = success

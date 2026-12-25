@@ -122,7 +122,7 @@ tasks:
         -only-testing:HONOMEUITests/PlaceTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
 
   build:ios:tests:
-    desc: UI テストのターゲットまでを、開発用の版と毎日使う版のスキームで、.xcode-version の Xcode (/Applications/Xcode_<版>.app) で組む (流さない。CI はこのあと test-without-building で流す)。手元と CI の Xcode のずれで、テストのコンパイルの誤りに CI で初めて気づかないため。その Xcode が手元になければ、いまの Xcode で組み、その旨を出す
+    desc: UI テストのターゲットまでを、開発用の版と毎日使う版のスキームで、.xcode-version の Xcode (/Applications/Xcode_<版>.app) で組む (流さない。CI は各 UI ジョブで使うスキームを組み、test-without-building で流す)。手元と CI の Xcode のずれで、テストのコンパイルの誤りに CI で初めて気づかないため。その Xcode が手元になければ、いまの Xcode で組み、その旨を出す
     dir: apps/ios
     cmds:
       - |
