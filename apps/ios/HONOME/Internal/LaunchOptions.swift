@@ -24,6 +24,12 @@ enum LaunchOptions {
 
   static let start = route?.windowStart ?? WindowStart.asLeft
 
+  /// The recording pattern, when the app was launched to show frozen sample values.
+  static var recordPattern: RecordPattern? {
+    if case .record(let pattern)? = route?.screen { return pattern }
+    return nil
+  }
+
   #if INTERNAL
     /// The path given to `-route`, as it is written, or nil: the mark of the pattern shown holds
     /// it (PatternMarker).

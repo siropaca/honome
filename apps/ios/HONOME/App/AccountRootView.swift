@@ -33,7 +33,9 @@ struct AccountRootView: View {
     .onChange(of: horizontalSizeClass, initial: true) { _, _ in Orientation.update() }
     .onChange(of: verticalSizeClass, initial: true) { _, _ in Orientation.update() }
     .developerScreen(shownAtLaunch: start.showsDeveloperScreen, model: model)
-    .marksPatternShown(when: model.underlying != .welcome || isUpdating)
+    .marksPatternShown(
+      when: LaunchOptions.recordPattern == nil && (model.underlying != .welcome || isUpdating)
+    )
     .overlay(alignment: .bottomLeading) {
       #if targetEnvironment(simulator)
         if UITestAccount.active { UITestNetworkIndicator() }
@@ -57,6 +59,19 @@ struct AccountRootView: View {
 
   @ViewBuilder
   private var content: some View {
+    #if INTERNAL
+      if let pattern = LaunchOptions.recordPattern {
+        RecordPatternPage(pattern: pattern)
+      } else {
+        accountContent
+      }
+    #else
+      accountContent
+    #endif
+  }
+
+  @ViewBuilder
+  private var accountContent: some View {
     if start.screen == .launchScreen {
       LaunchScreen()
     } else {

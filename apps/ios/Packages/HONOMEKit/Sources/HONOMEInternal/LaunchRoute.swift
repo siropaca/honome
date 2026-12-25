@@ -16,6 +16,7 @@ public struct LaunchRoute: Equatable, Sendable {
     /// stage; it lets an agent open the screen on the simulator without the icon's quick action.
     case developer
     case account(AccountPattern)
+    case record(RecordPattern)
   }
 
   /// What is wrong with a route.
@@ -67,6 +68,10 @@ public struct LaunchRoute: Equatable, Sendable {
     "/search": .tab(.search),
     "/launch": .launch,
     "/developer": .developer,
+    "/strip": .record(.stripNow),
+    "/camera": .record(.cameraFresh),
+    "/preview": .record(.previewFresh),
+    "/place": .record(.placeFirst),
   ]
 
   /// Reads a path written as in `stage.json`.
@@ -77,7 +82,10 @@ public struct LaunchRoute: Equatable, Sendable {
   public static func parse(_ text: String) throws(ParseError) -> LaunchRoute {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
-    guard let screen = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account) else {
+    guard
+      let screen = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account)
+        ?? RecordPattern(rawValue: path).map(Screen.record)
+    else {
       throw .unknownPath(text)
     }
     var route = LaunchRoute(screen: screen)
@@ -128,7 +136,7 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
-    case .account: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
+    case .account, .record: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)
     }

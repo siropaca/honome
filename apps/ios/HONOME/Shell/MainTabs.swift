@@ -8,6 +8,7 @@ import SwiftUI
 struct MainTabs: View {
   @Bindable var model: ShellModel
   var account: AppModel?
+  var patternStrip: AnyView?
   @Binding var settingsPath: [SettingsDestination]
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
@@ -19,10 +20,12 @@ struct MainTabs: View {
 
   init(
     model: ShellModel, account: AppModel? = nil,
-    settingsPath: Binding<[SettingsDestination]> = .constant([])
+    settingsPath: Binding<[SettingsDestination]> = .constant([]),
+    patternStrip: AnyView? = nil
   ) {
     self.model = model
     self.account = account
+    self.patternStrip = patternStrip
     self._settingsPath = settingsPath
   }
 
@@ -54,8 +57,13 @@ struct MainTabs: View {
       wide = $0
     }
     .tabViewBottomAccessory(isEnabled: showsStrip) {
-      NowStrip(
-        email: account?.noticeEmail, created: account?.signInCreated ?? false, records: recordBand)
+      if let patternStrip {
+        patternStrip
+      } else {
+        NowStrip(
+          email: account?.noticeEmail, created: account?.signInCreated ?? false, records: recordBand
+        )
+      }
     }
     .task(id: account?.generation) {
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }

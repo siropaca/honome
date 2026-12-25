@@ -88,3 +88,12 @@ struct LaunchRouteTests {
     }
   }
 }
+
+/// Accepts every stage 2 recording pose through the same parser as the screenshot tool.
+@Test func recordingPatternRoutes() throws {
+  for pattern in RecordPattern.allCases {
+    let route = try LaunchRoute.parse(pattern.rawValue + "?theme=dark&text=xxxl&device=duo-book")
+    #expect(route.screen == .record(pattern))
+  }
+  #expect(throws: LaunchRoute.ParseError.self) { try LaunchRoute.parse("/preview/unknown") }
+}
