@@ -13,8 +13,10 @@ import type { Box } from '../../mock/records'
 /** How much the button at the right draws in on the closed Duo, to clear the camera's hole. */
 const holeAside = 16
 
-/** Height of the row of buttons over the photo. */
+/** The row of buttons: its height, the foot of the round buttons in it, and the room under them. */
 const barHeight = 52
+const barFoot = 48
+const barGap = 12
 
 /** Height of the button of the place, over the shutter. */
 export const placeHeight = 44
@@ -24,8 +26,7 @@ const saveHeight = 52
 
 /**
  * The thumb's part, under what is recorded: the room over the place, between the place and 保存,
- * and under 保存. Even, so that the two stand balanced in the dark after the shutter (作り手の指摘、
- * 2026-12-25).
+ * and under 保存 down to the home indicator's.
  */
 interface Thumb {
   readonly over: number
@@ -36,8 +37,8 @@ interface Thumb {
   readonly drop: number
 }
 
-/** Least of the even room, so that 保存 is not pressed for the place. */
-const evenMin = space[pressGap]
+/** Least room between the place and 保存, on a screen tall enough for the buttons over the photo. */
+const betweenMin = 24
 
 /** On a short screen, where the 3:4 frame would otherwise run under the buttons. */
 const tightThumb: Thumb = {
@@ -49,12 +50,21 @@ const tightThumb: Thumb = {
 }
 
 /**
- * The thumb's part with the same room everywhere.
- * @param room - That room.
+ * The thumb's part sharing out a height: as much over the place as under it, so that it stands
+ * balanced in the dark (作り手の指摘、2026-12-25), and half of that under 保存, where the home
+ * indicator has room of its own.
+ * @param left - What is left of the height beside the place and 保存.
  * @returns Its measures.
  */
-function evenThumb(room: number): Thumb {
-  return { over: room, between: room, under: room, shutter: 72, drop: 6 }
+function sharedThumb(left: number): Thumb {
+  const room = Math.floor(left * 0.4)
+  return {
+    over: room,
+    between: room,
+    under: left - room * 2,
+    shutter: 72,
+    drop: 4,
+  }
 }
 
 /** The camera's places on a screen. */
@@ -104,8 +114,8 @@ function thumbPlaces(
 
 /**
  * Lays the camera out. On a phone the view is the whole screen; what is recorded is 3:4 as wide
- * as the screen, from under the clock down to the place. On a short screen the thumb's part draws
- * together. On the iPhone Duo opened, what is
+ * as the screen, from under the row of buttons down to the place. On a short screen the thumb's part
+ * draws together and the buttons go on the photo. On the iPhone Duo opened, what is
  * looked at and what is answered face each other over the fold: left and right as a book, above
  * and below held upright.
  * @param screen - The screen.
@@ -113,7 +123,7 @@ function thumbPlaces(
  */
 export function captureLayout(screen: ScreenLayout): CaptureLayout {
   const clearTop = screen.top + barHeight + 4
-  const roomy = thumbPlaces(screen, evenThumb(space.space6))
+  const roomy = thumbPlaces(screen, sharedThumb(space[pressGap] * 2.5))
   const book = bookPages(screen)
   if (book) {
     const height = book.left.width / photo.photoCapture
@@ -151,17 +161,18 @@ export function captureLayout(screen: ScreenLayout): CaptureLayout {
     }
   }
   const height = page.width / photo.photoCapture
-  // Right under the clock, with the buttons on the photo, as the camera of iOS has it. What is
-  // left under it is shared among the rooms over and under the place and 保存.
-  const left =
+  // The buttons stand in the dark over the photo, as in the camera of iOS at 4:3 (作り手の指摘、
+  // 2026-12-25). Where the screen is too short for that, they go on the photo.
+  const start = screen.top + barFoot + barGap
+  const shared = sharedThumb(
     screen.height -
-    Math.max(screen.bottom, bottomEdgeMin) -
-    screen.top -
-    height -
-    placeHeight -
-    saveHeight
-  const even = Math.floor(left / 3)
-  const measures = even >= evenMin ? evenThumb(even) : tightThumb
+      Math.max(screen.bottom, bottomEdgeMin) -
+      start -
+      height -
+      placeHeight -
+      saveHeight,
+  )
+  const measures = shared.between >= betweenMin ? shared : tightThumb
   const part = thumbPlaces(screen, measures)
   const top = Math.max(
     0,

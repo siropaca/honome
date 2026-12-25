@@ -250,7 +250,8 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             left: layout.bar.left,
             width: layout.bar.width,
             paddingHorizontal: navInset,
-            gap: 12,
+            // What is told under the buttons stands on the photo, off its edge.
+            gap: 20,
           }}
         >
           <View

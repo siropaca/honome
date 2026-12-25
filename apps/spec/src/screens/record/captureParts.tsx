@@ -13,7 +13,7 @@ import { type CaptureLayout, placeHeight } from './captureLayout'
 import { mealKind, placeName } from './placeWords'
 
 /** The dark over what is not recorded. */
-const outsideShade = 'rgba(14, 12, 10, 0.62)'
+const outsideShade = 'rgba(14, 12, 10, 0.86)'
 
 /**
  * What is not recorded is dark from before the shutter, as in the camera of iOS, so that nothing
