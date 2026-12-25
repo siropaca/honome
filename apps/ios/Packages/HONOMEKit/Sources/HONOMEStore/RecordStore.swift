@@ -171,6 +171,11 @@ struct RecordStore: Sendable {
 
   /// Disallows stale generations and all use after sign-out.
   func authenticate(_ db: Database) throws {
+    try Self.authenticate(db, ticket: ticket)
+  }
+
+  /// Verifies the same session for reads that do not require an original-file folder.
+  static func authenticate(_ db: Database, ticket: SessionTicket) throws {
     guard
       try Bool.fetchOne(
         db,
@@ -179,7 +184,7 @@ struct RecordStore: Sendable {
             SELECT 1 FROM signed_in_account JOIN auth_state USING (id)
             WHERE account_id = ? AND session_id = ? AND generation = ?
           )
-          """, arguments: [owner, ticket.sessionId, ticket.generation]
+          """, arguments: [ticket.accountId, ticket.sessionId, ticket.generation]
       ) == true
     else { throw RecordStoreError.wrongSession }
   }

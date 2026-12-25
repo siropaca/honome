@@ -211,10 +211,25 @@ public actor RecordStorage {
 
   /// Quarantines a database found damaged in use and requires a fresh account launch.
   func access<T>(_ body: (RecordStore) throws -> T) throws -> T {
+    try guarded { try body(database.records(ticket: ticket, build: build)) }
+  }
+
+  /// Performs account-scoped queries that only need SQLite rows.
+  func readRecordRows<T>(_ body: (Database, String) throws -> T) throws -> T {
+    try guarded {
+      try database.queue.read { db in
+        try RecordStore.authenticate(db, ticket: ticket)
+        return try body(db, ticket.accountId)
+      }
+    }
+  }
+
+  /// Keeps database-only and original-file access under the same failure boundary.
+  private func guarded<T>(_ body: () throws -> T) throws -> T {
     return try database.recordsLock.withLock {
       if state == .ready {
         do {
-          return try body(database.records(ticket: ticket, build: build))
+          return try body()
         } catch let error where StoreError.isCorrupt(error) {
           state = .closePending
         }

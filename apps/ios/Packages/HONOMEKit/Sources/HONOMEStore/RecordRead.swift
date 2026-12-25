@@ -218,6 +218,11 @@ extension RecordStore {
 
   /// Counts distinct unsent items and preserves the first outstanding time across retries.
   func pendingTimes(_ db: Database) throws -> [String: Int64] {
+    try Self.pendingTimes(db, owner: owner)
+  }
+
+  /// Shares the pending-item projection with the local logout summary.
+  static func pendingTimes(_ db: Database, owner: String) throws -> [String: Int64] {
     let rows = try Row.fetchAll(
       db,
       sql: """

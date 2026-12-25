@@ -10,17 +10,16 @@ public struct RecordSignOutSummary: Equatable, Sendable {
 extension RecordStorage {
   /// Counts pending operations and usable drafts in one authenticated local read.
   public func recordSignOutSummary() throws -> RecordSignOutSummary {
-    try access { store in
-      try store.read { db, owner in
-        let hasDraft =
-          try Bool.fetchOne(
-            db,
-            sql: """
-              SELECT EXISTS (SELECT 1 FROM drafts
-                WHERE account_id = ? AND status IN ('editing', 'recovered'))
-              """, arguments: [owner]) ?? false
-        return .init(unsentCount: try store.pendingTimes(db).count, hasDraft: hasDraft)
-      }
+    try readRecordRows { db, owner in
+      let hasDraft =
+        try Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS (SELECT 1 FROM drafts
+              WHERE account_id = ? AND status IN ('editing', 'recovered'))
+            """, arguments: [owner]) ?? false
+      return .init(
+        unsentCount: try RecordStore.pendingTimes(db, owner: owner).count, hasDraft: hasDraft)
     }
   }
 

@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import HONOMEAPI
+import HONOMEDomain
 import HONOMELocation
 import Synchronization
 import Testing
@@ -42,6 +43,21 @@ struct RecordSyncStoreTests {
 }
 
 extension RecordSyncStoreTests {
+  /// Reads logout counts without requiring a photo folder, while enforcing the same session.
+  @Test func signOutSummaryCanReadRowsWithoutAnOriginalFolder() async throws {
+    let ticket = Fixture.ticket
+    let account = RememberedAccount(
+      ticket: ticket, subject: "fixture", email: "fixture@example.invalid", signedInAt: .now)
+    let database = try SQLiteAccountDatabase.inMemory(restoring: account)
+    let storage = database.recordStorage(ticket: ticket, build: .init(version: "1", number: 1))
+    let summary = try await storage.recordSignOutSummary()
+    #expect(summary.unsentCount == 0 && !summary.hasDraft)
+    try database.saveSignOut(generation: ticket.generation + 1, at: .now)
+    await #expect(throws: RecordStoreError.wrongSession) {
+      try await storage.recordSignOutSummary()
+    }
+  }
+
   /// Holds unreadable entries, rolls back a gap, and advances with a valid tombstone.
   @Test func receivesContiguousPagesAndPreservesUnreadableBytes() async throws {
     let folder = try Fixture.folder()
