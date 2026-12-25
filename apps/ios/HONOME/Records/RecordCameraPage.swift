@@ -15,6 +15,7 @@ struct RecordCameraPage: View {
     CameraScreen(
       model: model, close: close,
       preview: { AnyView(actions($0)) },
+      extra: { AnyView(placeOverlay($0)) },
       frameChanged: flow.updateOrigin,
       retakeGesture: retake,
       magic: {
@@ -110,6 +111,7 @@ struct RecordCameraPage: View {
       .multilineTextAlignment(.center).recordGlass()
     } else {
       Button {
+        flow.showingPlace = true
       } label: {
         HStack(spacing: 6) {
           Image(systemName: "location").foregroundStyle(.gold)
@@ -125,7 +127,7 @@ struct RecordCameraPage: View {
       .accessibilityHint(Text(.placeChange))
       .accessibilityIdentifier("record.place")
       .accessibilityFocused($placeFocused)
-      .disabled(true)
+      .disabled(flow.blocked || model.phase == .protecting)
     }
   }
 
@@ -181,6 +183,14 @@ struct RecordCameraPage: View {
         .frame(maxWidth: min(layout.frame.width - 32, 460))
         .position(x: layout.frame.midX, y: max(layout.closeCenter.y + 54, layout.frame.minY + 29))
       }
+    }
+  }
+
+  /// Keeps the location editor above the photo and the rest of the capture UI inert.
+  @ViewBuilder
+  private func placeOverlay(_ layout: CameraLayout) -> some View {
+    if flow.showingPlace {
+      RecordPlacePanel(flow: flow, layout: layout)
     }
   }
 

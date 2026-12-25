@@ -21,6 +21,33 @@ final class RecordScreenTests: XCTestCase {
     save(app)
   }
 
+  /// Edits the place on a retake, then verifies it survives a terminated preview.
+  func testPlaceRetakeAndDraftRecovery() {
+    let id = UUID().uuidString
+    let app = launch(id: id)
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    let place = app.buttons["record.place"]
+    XCTAssertTrue(place.waitForExistence(timeout: 6))
+    place.tap()
+    let home = app.buttons["record.place.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 6))
+    let homeName = home.label
+    home.tap()
+    waitForLabel(homeName, on: place)
+    let retake = app.buttons["camera.close"]
+    XCTAssertTrue(retake.waitForExistence(timeout: 6))
+    retake.tap()
+    take(app)
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 10))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+    waitForLabel(homeName, on: place)
+    save(app)
+  }
+
   /// Keeps the protected capture until a retake has a replacement or the finder is closed.
   func testRelaunchBeforeReplacement() {
     let app = launch()
@@ -34,6 +61,40 @@ final class RecordScreenTests: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+    save(app)
+  }
+
+  /// Retains a typed shop name and a protected preview when switching Duo displays.
+  func testDuoKeepsTypedShopAcrossPostures() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.closed)
+    XCUIDevice.shared.orientation = .portrait
+    defer {
+      XCUIDevice.shared.orientation = .portrait
+      try? Hinge.setAngle(Hinge.open)
+    }
+    let app = launch()
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    let place = app.buttons["record.place"]
+    XCTAssertTrue(place.waitForExistence(timeout: 6))
+    place.tap()
+    let field = app.textFields["record.shop.search"]
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    field.tap()
+    let name = "Cafe Fixture"
+    field.typeText(name)
+    try Hinge.setAngle(Hinge.open)
+    XCUIDevice.shared.orientation = .landscapeLeft
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertEqual(field.value as? String, name)
+    XCUIDevice.shared.orientation = .portrait
+    try Hinge.setAngle(Hinge.closed)
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertEqual(field.value as? String, name)
+    app.buttons["record.shop.add"].tap()
+    waitForLabel(name, on: place)
     save(app)
   }
 
@@ -54,6 +115,13 @@ final class RecordScreenTests: XCTestCase {
     let shutter = full.buttons["camera.shutter"]
     XCTAssertTrue(!shutter.exists || !shutter.isEnabled)
     XCTAssertTrue(full.buttons["camera.retry"].waitForExistence(timeout: 6))
+  }
+
+  /// Waits for the stored place to replace the previous accessible label.
+  private func waitForLabel(_ label: String, on button: XCUIElement) {
+    let match = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label == %@", label), object: button)
+    XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 8), .completed)
   }
 
   /// Launches a fresh database, or reuses only the ID explicitly supplied by this case.
