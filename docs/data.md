@@ -53,6 +53,8 @@
 
 - 量は年ごとに積み上がる。撮ったままを 5 年続けると、5 年目は 1 人年 $1.5〜3 になる
 - R2 は 1 GB・1 か月 $0.015 (あまり読まない保存は $0.01)、外への転送は無料。S3 の東京は $0.025
+- 2027 年から R2 は 1 GB・1 か月 $0.0185 になり、上の額は約 1.2 倍になる (新しい申し込みは 1 月 1 日、前からの申し込みは 3 月 15 日から)
+- 写真はバックアップを取らないので、費用は R2 の分だけ (作り手の判断、2026-12-25。[`tech/server.md`](tech/server.md) の「バックアップと戻し方」)
 - 縮めた版の量は推定で、測っていない
 
 出典: [Google フォトの画質](https://support.google.com/photos/answer/6220791)、[iCloud の写真](https://support.apple.com/105061)、[Day One の写真](https://dayoneapp.com/guides/tips-and-tutorials/photo-optimization/)、[Cloudflare R2 の料金](https://developers.cloudflare.com/r2/pricing/)
