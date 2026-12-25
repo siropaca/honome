@@ -12,6 +12,7 @@ public actor RecordSync {
   let remote: any RecordWriteAPI
   let clock: any AccountClock
   var running = false
+  private var clearedAbandonedPhotoWork = false
   var stopped = false
   var online = false
   var foreground = false
@@ -100,6 +101,10 @@ public actor RecordSync {
     guard !running else { return }
     running = true
     defer { running = false }
+    if !clearedAbandonedPhotoWork {
+      try await storage.clearAbandonedPhotoWork()
+      clearedAbandonedPhotoWork = true
+    }
     var remainingRetentionChecks = 2
     for _ in 0..<3 {
       do {
@@ -110,6 +115,10 @@ public actor RecordSync {
         if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
       } catch RecordSyncError.reset(let epoch) {
         try await storage.resetSync(epoch: epoch)
+      } catch {
+        _ = try? await storage.trimConfirmedOriginals(
+          budget: retentionBudget, reserve: retentionReserve)
+        throw error
       }
     }
     throw RecordSyncError.invalidReply
@@ -202,10 +211,16 @@ public actor RecordSync {
       limit -= 1
       do {
         let needsRepair = try await runRetentionProbe(work)
+        if needsRepair {
+          let queued = try await storage.markSyncOriginalsMissing([photo.id], atMs: nowMs)
+          guard queued.contains(photo.id) else { throw RecordStoreError.invalidOriginal }
+        }
         try await storage.endSyncPhotoWork(work)
-        if needsRepair { try await storage.markSyncOriginalsMissing([photo.id], atMs: nowMs) }
         retentionWaits[photo.id] = nil
       } catch {
+        if !(error is CancellationError), !Task.isCancelled {
+          try? await storage.noteRetentionFailure(work)
+        }
         try? await storage.endSyncPhotoWork(work)
         if error is CancellationError {
           try Task.checkCancellation()
@@ -271,11 +286,18 @@ public actor RecordSync {
       owner: ticket.accountId, epoch: position.epoch, cursor: position.cursor,
       anchor: position.anchor,
       afterPhotoId: afterPhoto)
-    let head = try await authorizedRead { [remote] token in
-      try await remote.recordsHead(input, accessToken: token)
+    let request = await storage.beginSyncHeadRequest()
+    do {
+      let head = try await authorizedRead { [remote] token in
+        try await remote.recordsHead(input, accessToken: token)
+      }
+      try await storage.acceptSyncHead(head)
+      await storage.endSyncHeadRequest(request)
+      return head
+    } catch {
+      await storage.endSyncHeadRequest(request, reset: (error as? HTTPFailure)?.syncReset != nil)
+      throw error
     }
-    try await storage.acceptSyncHead(head)
-    return head
   }
 
   /// Honors a read endpoint's deadline even when a foreground or sheet wakeup arrives meanwhile.

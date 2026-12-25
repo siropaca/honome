@@ -131,7 +131,8 @@ struct RecordRetentionTests: RecordReviewFixture {
               arguments: [owner])
           case .transfer:
             try db.execute(
-              sql: "INSERT INTO transfers VALUES (?, ?, 'upload', ?, 1, ?)",
+              sql:
+                "INSERT INTO transfers (account_id, photo_id, direction, work_id, generation, started_at) VALUES (?, ?, 'upload', ?, 1, ?)",
               arguments: [owner, key, UUID().recordKey, fixtureTime])
           case .roll:
             try db.execute(
@@ -230,6 +231,131 @@ struct RecordRetentionTests: RecordReviewFixture {
     let checks = try await storage.retentionChecks(
       budget: budget, reserve: 0, limit: 2, waiting: [])
     #expect(checks.map(\.id) == [older.photoID.recordKey])
+  }
+
+  /// A durable lease left by a previous launch can't block this original indefinitely.
+  @Test(arguments: ["upload", "download"], [false, true])
+  func abandonedPhotoWorkDoesNotBlockRetention(direction: String, previousSession: Bool)
+    async throws
+  {
+    let (storage, photo, _, _) = try await confirmedOriginal()
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO transfers (account_id, photo_id, direction, work_id, generation, started_at, process_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          """,
+        arguments: [
+          owner, photo.recordKey, direction, UUID().recordKey,
+          previousSession ? ticket.generation - 1 : ticket.generation, fixtureTime,
+          previousSession ? RecordStore.photoWorkProcess : UUID().recordKey,
+        ])
+    }
+    _ = try await storage.recoverOnLaunch()
+    #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) > 0)
+  }
+
+  /// Launch cleanup cannot remove a lease already started in this process and session.
+  @Test func launchRecoveryPreservesAnActiveLease() async throws {
+    let (storage, photo, _, epoch) = try await confirmedOriginal()
+    let work = try await storage.access { store in
+      try store.write { db, _ in
+        let original = try #require(try store.syncPhoto(db, id: photo.recordKey))
+        return try store.startSyncPhotoWork(
+          db, photo: original, epoch: epoch, atMs: fixtureTime, upload: true)
+      }
+    }
+    _ = try await storage.recoverOnLaunch()
+    try await storage.checkSyncPhotoWork(work)
+    #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+    try await storage.endSyncPhotoWork(work)
+    #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) > 0)
+  }
+
+  /// Persistent failures contribute no space and cannot use up the entire probe budget.
+  @Test func failedPhotosYieldToUntriedProofAfterReopen() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap()
+    let third = try cap()
+    for capture in [first, second, third] {
+      _ = try await take(storage, capture)
+    }
+    let bytes = try Data(contentsOf: await storage.originalURL(for: third)).count
+    let epoch = try await confirmSaves(storage)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ?",
+        arguments: [owner])
+      for (index, capture) in [first, second, third].enumerated() {
+        try db.execute(
+          sql: """
+            UPDATE local_photos SET last_use = ?, retention_failed_epoch = ?
+            WHERE account_id = ? AND photo_id = ?
+            """, arguments: [index, index == 2 ? nil : epoch, owner, capture.photoID.recordKey])
+      }
+    }
+    let reopened = try await storage.access { store in
+      let files = SQLiteAccountFiles(folder: store.root.deletingLastPathComponent())
+      guard case .ready(let opened) = try files.openExisting(),
+        let db = opened as? SQLiteAccountDatabase
+      else { throw RecordStoreError.unavailable }
+      return db.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
+    }
+    let budget = Int64(2 * bytes)
+    let waiting: Set<String> = [first.photoID.recordKey, second.photoID.recordKey]
+    for waits in [waiting, []] {
+      let selected = try await reopened.retentionChecks(
+        budget: budget, reserve: 0, limit: 1, waiting: waits)
+      #expect(selected.map(\.id) == [third.photoID.recordKey])
+    }
+    let selected = try #require(
+      try await reopened.retentionChecks(budget: budget, reserve: 0, limit: 1, waiting: []).first)
+    let work = try #require(
+      try await reopened.beginRetentionCheck(selected, epoch: epoch, atMs: fixtureTime))
+    try await reopened.acceptRetentionProof(work)
+    try await reopened.endSyncPhotoWork(work)
+    #expect(try await reopened.trimConfirmedOriginals(budget: budget, reserve: 0) == bytes)
+  }
+
+  /// Redacting a decoded dependency after deletion resolves its hold in either inbox generation.
+  @Test(arguments: [false, true])
+  func deletionResolvesHeldLocation(afterRestore: Bool) async throws {
+    let storage = try openStorage()
+    let owner = ticket.accountId
+    let item = try rid().recordKey
+    let save = try rid().recordKey
+    let op = try rid().recordKey
+    let now = recordDate(fixtureTime)
+    let locate = LocateRecordBody(
+      owner: owner, op: op, changedAt: now, itemId: item, saveId: save,
+      location: .init(
+        itemId: item, op: op, saveId: save, state: .unavailable,
+        position: nil, region: nil, resolvedAt: now), pairedPlaceId: nil)
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 2, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(
+        owner: owner, epoch: epoch, high: 2,
+        entries: [
+          RecordSyncPerformanceTests.entry(1, op, "locate", try APICodec.encoder().encode(locate))
+        ], more: true), through: 2)
+    #expect(try await storage.syncStatus().heldCount == 1)
+    let current = afterRestore ? UUID().recordKey : epoch
+    if afterRestore { try await storage.resetSync(epoch: current) }
+    let removeID = try rid().recordKey
+    let remove = RemoveRecordBody(
+      owner: owner, op: removeID, changedAt: now, itemId: item, removedAt: now, photoId: nil)
+    let seq = afterRestore ? 1 : 2
+    try await storage.receiveSyncPage(
+      .init(
+        owner: owner, epoch: current, high: seq,
+        entries: [
+          RecordSyncPerformanceTests.entry(
+            seq, removeID, "remove", try APICodec.encoder().encode(remove))
+        ], more: false), through: seq)
+    #expect(try await storage.syncStatus().heldCount == 0)
   }
 
   /// Checks the disk high/low marks and that a warning releases decoded frames.

@@ -246,14 +246,26 @@ async function control(
       }
       return Response.json({ items: [], decisions: [], shops: [], removed: [] })
     }
-    if (action === 'losePhoto' && typeof input.photoId === 'string') {
+    if (
+      (action === 'losePhoto' || action === 'corruptPhoto') &&
+      typeof input.photoId === 'string'
+    ) {
       const [photo] = await sql.query<{ photoId: string }>(
         `select photo_id as "photoId" from photo_objects
           where account_id=$1 and photo_id=$2 and state='live'`,
         [owner, input.photoId],
       )
       if (!photo) return new Response(null, { status: 404 })
-      photos.objects.delete(photoKey({ owner, photoId: photo.photoId }))
+      const key = photoKey({ owner, photoId: photo.photoId })
+      if (action === 'corruptPhoto') {
+        const original = photos.objects.get(key)
+        if (!original) return new Response(null, { status: 404 })
+        const damaged = Buffer.from(original)
+        damaged[0] = (damaged[0] ?? 0) ^ 1
+        photos.objects.set(key, damaged)
+      } else {
+        photos.objects.delete(key)
+      }
       return Response.json({ items: [], decisions: [], shops: [], removed: [] })
     }
     if (

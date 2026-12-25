@@ -278,7 +278,8 @@ extension RecordStore {
           body: bytes.flatMap { String(data: $0, encoding: .utf8) }, digest: row["digest"])
         let result = try applySyncEntry(db, entry: entry, removals: &removed)
         try db.execute(
-          sql: "UPDATE inbox SET applied = ?, reason = ? WHERE account_id = ? AND seq = ?",
+          sql:
+            "UPDATE inbox SET applied = ?, reason = ? WHERE account_id = ? AND seq = ? AND applied = 0",
           arguments: [result == nil, result, owner, entry.seq])
         if result == nil { progressed = true }
       }

@@ -240,7 +240,24 @@ extension RecordStorage {
 
 }
 
+extension RecordStorage {
+  /// Removes prior process and session leases without changing the photo or outbox.
+  package func clearAbandonedPhotoWork() throws {
+    try access { store in
+      try store.write { db, owner in
+        try db.execute(
+          sql:
+            "DELETE FROM transfers WHERE account_id = ? AND (process_id IS NOT ? OR generation <> ?)",
+          arguments: [owner, RecordStore.photoWorkProcess, store.ticket.generation])
+      }
+    }
+  }
+}
+
 extension RecordStore {
+  /// Distinguishes current leases from jobs left on disk by a previous launch.
+  static let photoWorkProcess = UUID().recordKey
+
   /// Identifies the local file publication associated with an off-actor verification.
   func syncOriginalVersion(_ db: Database, photo: String) throws -> Int64? {
     try Int64.fetchOne(
@@ -292,14 +309,15 @@ extension RecordStore {
     let id = UUID()
     try db.execute(
       sql: """
-        INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO transfers (account_id, photo_id, direction, work_id, generation, started_at, process_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (account_id, photo_id) DO UPDATE SET
           direction = excluded.direction, work_id = excluded.work_id,
-          generation = excluded.generation, started_at = excluded.started_at
+          generation = excluded.generation, started_at = excluded.started_at, process_id = excluded.process_id
         """,
       arguments: [
         owner, photo.id, upload ? "upload" : "download", id.recordKey,
-        ticket.generation, atMs,
+        ticket.generation, atMs, Self.photoWorkProcess,
       ])
     return .init(id: id, owner: owner, epoch: epoch, photo: photo, upload: upload)
   }
@@ -312,17 +330,24 @@ extension RecordStore {
         db,
         sql: """
           SELECT EXISTS (SELECT 1 FROM transfers WHERE account_id = ? AND photo_id = ?
-            AND work_id = ? AND generation = ?)
-          """, arguments: [owner, work.photo.id, work.id.recordKey, ticket.generation]) == true
+            AND work_id = ? AND generation = ? AND process_id = ?)
+          """,
+        arguments: [
+          owner, work.photo.id, work.id.recordKey, ticket.generation, Self.photoWorkProcess,
+        ]) == true
     else { throw RecordSyncError.sessionChanged }
   }
 
   /// Deletes a completed lease without affecting any replacement work.
   func endSyncPhotoWork(_ db: Database, work: RecordSyncPhotoWork) throws {
     try db.execute(
-      sql:
-        "DELETE FROM transfers WHERE account_id = ? AND photo_id = ? AND work_id = ? AND generation = ?",
-      arguments: [owner, work.photo.id, work.id.recordKey, ticket.generation])
+      sql: """
+        DELETE FROM transfers WHERE account_id = ? AND photo_id = ?
+          AND work_id = ? AND generation = ? AND process_id = ?
+        """,
+      arguments: [
+        owner, work.photo.id, work.id.recordKey, ticket.generation, Self.photoWorkProcess,
+      ])
   }
 }
 

@@ -63,7 +63,9 @@ extension RecordStorage {
   }
 
   /// Queues a confirmed original for repair without minting another save or modifying its bytes.
-  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws {
+  @discardableResult
+  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws -> Set<String> {
+    var queued: Set<String> = []
     let epoch = try syncPosition().epoch
     guard ids.allSatisfy({ syncID($0) }) else { throw RecordSyncError.invalidReply }
     for id in ids {
@@ -80,11 +82,11 @@ extension RecordStorage {
         continue
       }
       try Task.checkCancellation()
-      try access { store in
+      let prepared = try access { store in
         try store.write { db, owner in
           guard try store.syncPosition(db).epoch == epoch,
             try store.syncPhoto(db, id: id) == photo
-          else { return }
+          else { return false }
           guard
             let row = try Row.fetchOne(
               db,
@@ -95,7 +97,7 @@ extension RecordStorage {
                 WHERE i.account_id = ? AND i.kind = 'save' AND i.applied = 1 AND i.raw IS NOT NULL
                   AND p.photo_id = ? ORDER BY i.seq LIMIT 1
                 """, arguments: [owner, id])
-          else { return }
+          else { return false }
           // Restore backup eligibility before publishing the repair state.
           try? setSyncBackupExclusion(file, false)
           let op: String = row["op"]
@@ -120,9 +122,12 @@ extension RecordStorage {
                 last_use = CASE WHEN needs_upload = 0 THEN ? ELSE last_use END
               WHERE account_id = ? AND photo_id = ?
               """, arguments: [atMs, owner, id])
+          return true
         }
       }
+      if prepared { queued.insert(id) }
     }
+    return queued
   }
 
   /// Stages recoverable deletion records before asking the server for an isolated account's history.

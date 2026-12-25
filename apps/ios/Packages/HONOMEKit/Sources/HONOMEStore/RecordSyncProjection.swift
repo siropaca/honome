@@ -343,6 +343,7 @@ extension RecordStore {
         retired.first?.recordKey ?? value.photoId,
       ])
     if confirmed {
+      try dropRetainedRemovedDependencies(db, item: item)
       try db.execute(
         sql: """
           DELETE FROM outbox WHERE account_id = ? AND kind = 'remove'

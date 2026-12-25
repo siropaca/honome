@@ -2,6 +2,12 @@ import Foundation
 import GRDB
 import HONOMEAPI
 import HONOMEDomain
+import Synchronization
+
+/// Tracks pending heads across storage actors using the same database.
+final class RecordHeadRequests: Sendable {
+  let owners = Mutex<[UUID: String]>([:])
+}
 
 extension SQLiteAccountDatabase {
   /// Creates the record entry point for a signed-in session and the running app build.
@@ -62,9 +68,35 @@ public actor RecordStorage {
 
   /// Verifies and reopens active drafts before starting network work.
   public func recoverOnLaunch() throws -> RecordRecovery {
+    try clearAbandonedPhotoWork()
     let recovery = try access { try $0.recoverOnLaunch() }
     requestOriginalRetention()
     return recovery
+  }
+
+  /// Keeps local sweeps out while a head can still report lost server originals.
+  package func beginSyncHeadRequest() -> UUID {
+    database.recordsLock.withLock {
+      let request = UUID()
+      database.headRequests.owners.withLock { $0[request] = ticket.accountId }
+      return request
+    }
+  }
+
+  /// Releases a settled request, invalidating old proof first if the reply requested a reset.
+  package func endSyncHeadRequest(_ request: UUID, reset: Bool = false) {
+    database.recordsLock.withLock {
+      if reset {
+        try? write { db, owner in
+          try db.execute(
+            sql: """
+              UPDATE sync_state SET missing_checked_epoch = NULL, missing_check_id = NULL
+              WHERE account_id = ?
+              """, arguments: [owner])
+        }
+      }
+      database.headRequests.owners.withLock { $0[request] = nil }
+    }
   }
 
   /// Schedules local retention even when no network pass can run.

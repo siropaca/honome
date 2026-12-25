@@ -395,7 +395,8 @@ struct RecordStorageTests {
     let transfer = try Self.recordID()
     try await storage.write { db, owner in
       try db.execute(
-        sql: "INSERT INTO transfers VALUES (?, ?, 'upload', ?, 1, ?)",
+        sql:
+          "INSERT INTO transfers (account_id, photo_id, direction, work_id, generation, started_at) VALUES (?, ?, 'upload', ?, 1, ?)",
         arguments: [owner, capture.photoID.recordKey, transfer.recordKey, capture.atMs])
     }
     let result = try await storage.removeItem(

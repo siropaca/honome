@@ -51,12 +51,12 @@
 
 - `drafts(item_id)`　`photo_id, revision, metadata, status`。復帰用。撮影情報、写真属性、手で選んだ場所と出どころ、見ていた食事、切り替え、保護状態。本人ごとに編集中 1 枚。救出待ち、破損で編集から外した分、破棄中は別。
 - `pending_fixes(item_id)` は未測位の下書き・品の撮影後の期限、残り時間、計測開始時刻と最良の候補。保存をまたいで保ち、測位終了・破棄・削除時に消す。
-- `local_photos(photo_id)`　`path, hash_checked_at?, needs_upload, last_use, state, confirmed_epoch?`。保護中、取得待ち、手元にあり、破損、片付け待ち、解放済みを区別。下書きから同じ原本を指す。原本を解放できる確認は世代別に持つ。
+- `local_photos(photo_id)`　`path, hash_checked_at?, needs_upload, last_use, state, confirmed_epoch?, retention_failed_epoch?`。保護中、取得待ち、手元にあり、破損、片付け待ち、解放済みを区別。下書きから同じ原本を指す。原本を解放できる確認と、再確認に失敗した世代を別々に持つ。
 - `roll_jobs(photo_id,install_id)`　`intent=download/save, state=pending/written/denied/failed, submitted, uncertain, local_id?, finished_at?`。下書きでも持つ。他端末での成功はこの表を更新しない。
 - `outbox(op)`　`kind, save_id?, meal_id?, body, enqueued_at, attempts, next_at, build, last_code?, accepted_seq?, replay_order?`。送る UTF-8 の原文を BLOB で固定。`outbox_items(op,item_id)` は未送信の対象集合。外す操作は品の行に依存しない。
 - `sync_state` (持ち主ごと)　`epoch?, cursor, anchor?, mode, decoder_version, initial_done, missing_check_id?, missing_checked_epoch?`。`mode=normal/compare/replay`。初期値は番号 0、anchor は null。不足の確認は同じ世代の前回完了を問い合わせ中も保持する。不足がある head を受理したときに完了を消し、最後のページの適用後に同じ確認 ID と世代で完了を確定する。世代や末尾の食い違いで照合を始めると両方を消す。
 - `inbox(seq)`　`op, kind, raw?, reason?, applied`。操作 ID も一意。未読の内容を失わないため原文を保持。消去後は ID と番号だけ。
-- `transfers(photo_id)` は方向、作業 ID、セッション世代、開始時刻。`superseded(op)` は同じ品の後発の保存・場所の本文と採用先 ID。送信対象外、品を外したら消す。
+- `transfers(photo_id)` は方向、作業 ID、セッション世代、開始時刻、プロセス ID。最初の同期前に前の起動やセッションの作業を片付ける。`superseded(op)` は同じ品の後発の保存・場所の本文と採用先 ID。送信対象外、品を外したら消す。
 
 `v1.sql`・検査値・既存 5 表は不変。`HONOMEStore/Migrations/v2.sql` を `SQLiteAccountDatabase.migrations` と `migrations.lock.json` に追記。起動時に `DatabaseMigrator` で記録表と索引を一括追加。受信で書く表の列挙値と種類ごとの付加値は、本文の解読で検査する。初回同期で `sync_state` を作る。旧版は新 DB を開かない。
 
@@ -213,7 +213,11 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 [重要な書き込みに使える容量](https://developer.apple.com/documentation/foundation/urlresourcevalues/volumeavailablecapacityforimportantusage)を開く時、撮り直し、再試行、前面復帰で読み、押した時はその値を使う。押してから読むと、待つ間に画面を離れて写真を失い、止めたコマと撮れる写真もずれるため。読んだ後に足りなくなれば、保護の失敗として受ける。初期の 1 枚の見積もりは `max(24 MiB, 直近 20 枚の最大長)`。これの 2 倍と DB 等の 32 MiB、合計初期 80 MiB 未満で `camera-full`。縮小版を先に片付けて再判定。不明なら通常の空き容量でも試し、不明を 0 と扱わず実書き込みの失敗を受ける。`PrivacyInfo.xcprivacy` の [DiskSpace 理由 E174.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) を宣言し、容量・派生値を送らない。
 
-表示用は長辺 256 と 1024 px、拡大は原本から画面解像度へ必要な分だけデコード。`Caches` に合計 256 MiB、超過時は最近使っていない順に 192 MiB まで。メモリ 48 MiB、警告で解放。キャッシュは再生成できる。**保存時に `needs_upload` を立て、一致する保存の確定応答か受信で解除**。未確認・下書き・再送対象・転送中・写真追加中・保留中は原本を守る。解放は現在の世代で R2 の長さと SHA-256 を照合した保存確定、原本取得、または `photos/prepare` の `verifiedLive=true` の応答があり、不足一覧の最後まで適用したことが条件。変更一覧や不足一覧に載らないことだけでは原本の確認に使わない。最近の 1 GiB を目安に残し、空き 512 MiB 未満なら古い順に解放。最新の食事分は最後にする。解放候補の根拠が古いか未取得なら、必要な容量に当たる分だけ、記録の送受信と写真の取得の後に 1 回の同期で 2 枚まで再確認する。新しい記録の同期や表示の要求が来れば再確認を中断する。再確認待ちの古い原本を飛ばして新しい原本を解放しない。失敗は写真ごとに再試行の間隔を空け、`upload` は同じ原本・保存 ID の再送に回す。欠けた時は見える写真を先に再取得し、破損したバイトで表示しない。
+表示用は長辺 256 と 1024 px、拡大は原本から画面解像度へ必要な分だけデコード。`Caches` に合計 256 MiB、超過時は最近使っていない順に 192 MiB まで。メモリ 48 MiB、警告で解放。キャッシュは再生成できる。**保存時に `needs_upload` を立て、一致する保存の確定応答か受信で解除**。未確認・下書き・再送対象・転送中・写真追加中・保留中は原本を守る。解放は現在の世代で R2 の長さと SHA-256 を照合した保存確定、原本取得、または `photos/prepare` の `verifiedLive=true` の応答があり、不足一覧の最後まで適用したことが条件。変更一覧や不足一覧に載らないことだけでは原本の確認に使わない。最近の 1 GiB を目安に残し、空き 512 MiB 未満なら古い順に解放。最新の食事分は最後にする。解放候補の根拠が古いか未取得なら、必要な容量に当たる分だけ、記録の送受信と写真の取得の後に 1 回の同期で 2 枚まで再確認する。新しい記録の同期や表示の要求が来れば再確認を中断する。未確認の古い原本は最初の再確認を待つ。再確認に失敗した原本は保持し、空けられる容量には数えず次へ進む。未試行を再試行より先に選び、再試行は写真ごとに間隔を空ける。`upload` は同じ原本・保存 ID の再送に回し、回せなければ再確認の失敗として扱う。欠けた時は見える写真を先に再取得し、破損したバイトで表示しない。
+
+`records/head` の問い合わせ中は、答えを DB に反映するか通信失敗が決まるまで解放を待つ。失敗後は、現在の世代で一度完了した不足確認が有効なら解放を続ける。
+
+R2 で原本が失われ、端末がその事実をまだ知らない間は、直前までの確認に基づいて端末の原本を解放しうる。
 
 ### カメラロール
 
@@ -285,7 +289,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 1. 起動・再ログイン・前面/通信復帰・端末確定・シート表示と前面中 60 秒ごとに同期。処理中の要求は次回にまとめる。
 2. `head` で復元を検査。空の端末は `strip-restoring`。番号順で through まで受けてから手元の新規分と統合。写真だけ新しい順に見えるものから取り、長さと SHA-256 一致後に移す。
-3. `anchor` (最後に読んだ番号の操作 ID、本文消去後も不変) と連番を確認。ページごとに原文、適用、番号と anchor を一緒に書く。欠番・壊れた外枠は再取得。未知の種類や壊れた本文は個別に原文と理由を保留して進む。依存先到着時・解読版更新時に再適用し、削除を常に優先する。未知欄を失う全件上書きはしない。
+3. `anchor` (最後に読んだ番号の操作 ID、本文消去後も不変) と連番を確認。ページごとに原文、適用、番号と anchor を一緒に書く。欠番・壊れた外枠は再取得。未知の種類や壊れた本文は個別に原文と理由を保留して進む。依存先到着時・解読版更新時に再適用し、削除を常に優先する。未知欄を失う全件上書きはしない。外した品への解読済みの変更が依存先を待っていた場合は保留を終え、同じ一覧では削除を取り消したときの再取得に必要な番号を残す。
 4. 通常は削除、保存と対、単独の場所、後着、原本再送の順。一覧障害中も送れる。復元時は後述。`op,digest` 一致の返事で `accepted_seq` を設定 (cursor 不変)。返事の前後を問わず一覧から `inbox` に原文を書く時に送信行を消す。削除は品 ID 一致で解消、場所は維持。`purged` は原文も破棄。
 5. 通信失敗、5xx、想定外は 2、5、15、30、60 秒、以降 5 分間隔 (±20%)。400、403、404、409、413、422 は 1 分、5 分、以後 15 分。429 は `Retry-After` 以降。401 は `SessionManager.authorized(ticket:)` で 1 度更新、失効なら本人待ち。古い版は停止。sync_reset は復元手順、retired は削除を受信して解決。時計後退で最大間隔を超えたら補正。更新と再接続時もサーバー指定待ち以外は再試行。
 6. 写真 2 枚まで並行、メタデータは直列。低電力でも前面は即時。保存・送信前に [実行延長](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time) を取り、`URLSession` の ephemeral とファイル PUT で裏でも確定まで続ける。期限で新規着手を止め、作業 ID を残して中断。全経路で延長を返し、次の前面で照合・再開。[background セッション](https://developer.apple.com/documentation/foundation/downloading-files-in-the-background)は転送先変更を断れず期限とログアウトの制御にも不向き。

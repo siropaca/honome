@@ -20,6 +20,7 @@
     var photoReads: [String] = []
     var changeReads: [RecordsChangesRequest] = []
     var oneChangePerPage = false
+    var omitsLiveProof = false
     /// Stores the real HTTP client behind the test transport.
     init(_ client: HTTPClient) { self.client = client }
     /// Resets the request log and controls the next failures.
@@ -32,6 +33,9 @@
     }
     /// Requests small pages while using the real change endpoint.
     func splitChanges() { oneChangePerPage = true }
+
+    /// Simulates a ready response sent without its full-read attestation.
+    func omitLiveProof() { omitsLiveProof = true }
 
     /// Injects a fault before or after the recorded HTTP exchange.
     func run<T: Sendable>(_ name: String, _ body: @Sendable () async throws -> T) async throws -> T
@@ -83,9 +87,11 @@
     func prepareRecordPhoto(_ i: PhotosPrepareRequest, accessToken: String) async throws
       -> PhotosPrepareResponse
     {
-      try await run("prepare") { [client] in
+      let reply = try await run("prepare") { [client] in
         try await client.prepareRecordPhoto(i, accessToken: accessToken)
       }
+      guard omitsLiveProof else { return reply }
+      return .init(owner: reply.owner, epoch: reply.epoch, high: reply.high, state: reply.state)
     }
     /// Uploads the actual file through the request hook.
     func putRecordPhoto(_ i: PhotosPrepareRequest, file: URL, accessToken: String) async throws {
@@ -724,6 +730,42 @@
         try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
     }
+    /// Protects a known local copy until an unchanged-epoch head reports the cloud loss.
+    @Test func headReportsLossBeforeEviction() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-head-loss")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 24)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      let position = try await device.storage.syncPosition()
+      _ = try await shared.control(
+        "losePhotoOnLastPage", owner: device.ticket.accountId, subject: subject, lane: "review",
+        photoId: shot.photo.uuidString.lowercased())
+      let storage = device.storage
+      await device.hooks.set { (index, call, after) async throws in
+        if index == 0 && call == "head" {
+          #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+          if after {
+            #expect(
+              try Data(contentsOf: await storage.syncOriginalURL(photoID: shot.photo)) == shot.bytes
+            )
+          }
+        }
+      }
+      try await device.sync.synchronize()
+      #expect(try await storage.syncPosition().epoch == position.epoch)
+      #expect(await device.hooks.log.contains("put"))
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      try await receiver.sync.synchronize()
+      #expect(
+        try Data(contentsOf: await receiver.storage.syncOriginalURL(photoID: shot.photo))
+          == shot.bytes)
+    }
+
     /// Keeps previous proof while a new head is in flight or fails before yielding a result.
     @Test(arguments: [false, true])
     func failedHeadKeepsRetentionProof(duringRequest: Bool) async throws {
@@ -733,7 +775,7 @@
       let clock = SeedClock(.now)
       let device = try await bench(root, subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
-      let shot = try await shoot(device.storage, at: at, tone: 21)
+      _ = try await shoot(device.storage, at: at, tone: 21)
       try await device.sync.synchronize()
       try await clearRollForRetention(device.storage)
       let storage = device.storage
@@ -741,15 +783,85 @@
         if call == "head", !after {
           if duringRequest {
             #expect(
-              try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == shot.bytes.count)
+              try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
           }
           throw URLError(.notConnectedToInternet)
         }
       }
+      await device.sync.useTestRetentionBudget(0)
       await #expect(throws: URLError.self) { try await device.sync.synchronize() }
-      if !duringRequest {
-        #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == shot.bytes.count)
+      #expect(try await retentionStates(storage) == ["evicted"])
+    }
+
+    /// An unproved oldest photo cannot obstruct release of confirmed originals.
+    @Test(arguments: [503, 409, 200])
+    func failedProofDoesNotBlockOtherOriginals(status: Int) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("failed-proof")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let older = try await shoot(device.storage, at: at, tone: 30)
+      _ = try await shoot(device.storage, at: at + 20_000_000, tone: 31)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      try await device.storage.write { db, owner in
+        try db.execute(
+          sql:
+            "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, older.photo.uuidString.lowercased()])
       }
+      if status == 200 {
+        await device.hooks.omitLiveProof()
+      } else {
+        await device.hooks.set { _, call, after in
+          if call == "prepare", !after { throw HTTPFailure(status: status) }
+        }
+      }
+      await device.sync.useTestRetentionBudget(0)
+      try await device.sync.synchronize()
+      #expect(try await retentionStates(device.storage) == ["available", "evicted"])
+      #expect(
+        try Data(contentsOf: await device.storage.syncOriginalURL(photoID: older.photo))
+          == older.bytes)
+    }
+
+    /// A lost or corrupt cloud object with an unreadable local copy leaves other proofs usable.
+    @Test(arguments: ["losePhoto", "corruptPhoto"])
+    func unavailableRepairWaitsAndKeepsLocalBytes(_ fault: String) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("retention-repair-unavailable")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 90_000_000
+      let older = try await shoot(device.storage, at: at, tone: 32)
+      _ = try await shoot(device.storage, at: at + 20_000_000, tone: 33)
+      try await device.sync.synchronize()
+      try await clearRollForRetention(device.storage)
+      let file = try await device.storage.syncOriginalURL(photoID: older.photo)
+      let damaged = Data(repeating: 0, count: older.bytes.count)
+      try damaged.write(to: file)
+      _ = try await shared.control(
+        fault, owner: device.ticket.accountId, subject: subject, lane: "review",
+        photoId: older.photo.uuidString.lowercased())
+      try await device.storage.write { db, owner in
+        try db.execute(
+          sql:
+            "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, older.photo.uuidString.lowercased()])
+      }
+      await device.hooks.set(nil)
+      await device.sync.useTestRetentionBudget(0)
+      try await device.sync.synchronize()
+      #expect(await device.hooks.log.filter { $0 == "prepare" }.count == 1)
+      #expect(await !device.hooks.log.contains("put"))
+      #expect(try await retentionStates(device.storage) == ["available", "evicted"])
+      #expect(try Data(contentsOf: file) == damaged)
+      await device.hooks.set(nil)
+      try await device.sync.synchronize()
+      #expect(await !device.hooks.log.contains("prepare"))
     }
 
     /// Older originals regain proof under pressure after restore, receipt loss or isolation.

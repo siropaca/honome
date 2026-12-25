@@ -99,6 +99,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   var recovered = false
   var recordsFolder: URL?
   let recordsLock = NSRecursiveLock()
+  let headRequests = RecordHeadRequests()
 
   static let migrations = ["v1", "v2"]
 

@@ -219,6 +219,7 @@ CREATE TABLE local_photos (
   state TEXT NOT NULL CHECK (state IN ('protecting', 'awaiting', 'available', 'corrupt', 'cleanup', 'evicted')),
   publication_version INTEGER NOT NULL DEFAULT 0,
   confirmed_epoch TEXT,
+  retention_failed_epoch TEXT,
   backup_excluded INTEGER NOT NULL DEFAULT 0 CHECK (backup_excluded IN (0, 1)),
   PRIMARY KEY (account_id, photo_id)
 ) STRICT;
@@ -338,6 +339,7 @@ CREATE TABLE transfers (
   work_id TEXT NOT NULL,
   generation INTEGER NOT NULL,
   started_at INTEGER NOT NULL,
+  process_id TEXT,
   PRIMARY KEY (account_id, photo_id)
 ) STRICT;
 CREATE TABLE superseded (

@@ -263,25 +263,52 @@ extension RecordStore {
     }
   }
 
-  /// Drops received record bytes without removing their cursor position or unrelated place history.
+  /// Drops record bytes while keeping the position needed to reread a corrected deletion.
   func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
+    let redact = """
+      raw = NULL, restore_requested = 0,
+      applied = CASE WHEN reason = 'dependency' THEN 1 ELSE applied END,
+      reason = CASE WHEN reason = 'dependency' THEN NULL ELSE reason END
+      """
     try db.execute(
       sql: """
-        UPDATE inbox SET raw = NULL, reason = NULL, restore_requested = 0
+        UPDATE inbox SET \(redact)
         WHERE account_id = ? AND suppressed_item_id = ?
         """, arguments: [owner, item])
     try db.execute(
       sql: """
-        UPDATE inbox SET raw = NULL, reason = NULL, suppressed_item_id = ?, restore_requested = 0
+        UPDATE inbox SET \(redact), suppressed_item_id = ?
         WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate')
         """, arguments: [item, owner, item])
     for photo in photos {
       try db.execute(
         sql: """
-          UPDATE inbox SET raw = NULL, digest = NULL, reason = NULL,
-            suppressed_item_id = ?, restore_requested = 0
+          UPDATE inbox SET \(redact), digest = NULL, suppressed_item_id = ?
           WHERE account_id = ? AND kind = 'roll' AND photo_id = ?
           """, arguments: [item, owner, photo.recordKey])
+    }
+  }
+
+  /// Discards decoded dependencies from an older stream once the server confirms their item is gone.
+  func dropRetainedRemovedDependencies(_ db: Database, item: String) throws {
+    let held = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, kind, raw, digest FROM retained_changes
+        WHERE account_id = ? AND reason = 'dependency' AND kind IN ('save', 'locate')
+        AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN coalesce(
+          json_extract(CAST(raw AS TEXT), '$.item.itemId'), json_extract(CAST(raw AS TEXT), '$.itemId')
+        ) END = ?
+        """, arguments: [owner, item])
+    for row in held {
+      let raw: Data = row["raw"]
+      let op: String = row["op"]
+      guard OriginalPhoto.digest(raw) == row["digest"] as String?,
+        let body = try? SyncRecordBody(kind: row["kind"], op: op, body: raw, owner: owner),
+        body.directItem == item
+      else { continue }
+      try db.execute(
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?", arguments: [owner, op])
     }
   }
 

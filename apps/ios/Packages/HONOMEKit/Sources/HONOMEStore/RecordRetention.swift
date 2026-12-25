@@ -34,8 +34,11 @@ extension RecordStorage {
     var released: Int64 = 0
     for candidate in candidates where released < target {
       try Task.checkCancellation()
-      // Leave newer photos alone while an older, otherwise eligible original awaits fresh proof.
-      guard candidate.confirmed else { break }
+      // Keep the order until an older original has had its first verification attempt.
+      guard candidate.confirmed else {
+        if candidate.failed { continue }
+        break
+      }
       if !visibleOriginals.contains(candidate.id) {
         released += try access { try $0.releaseConfirmedOriginal(candidate.id) }
       }
@@ -55,13 +58,24 @@ extension RecordStorage {
       return try store.read { db, _ in
         var covered: Int64 = 0
         var checks: [RecordSyncPhoto] = []
-        for candidate in candidates {
+        for candidate in candidates where candidate.confirmed || !candidate.failed {
           guard covered < target, checks.count < limit else { break }
           covered += candidate.bytes
           if !candidate.confirmed, !waiting.contains(candidate.id),
             let photo = try store.syncPhoto(db, id: candidate.id)
           {
             checks.append(photo)
+          }
+        }
+        // Give new candidates a turn even when several earlier failures are due again.
+        if covered < target {
+          for candidate in candidates where candidate.failed && !candidate.confirmed {
+            guard checks.count < limit else { break }
+            if !waiting.contains(candidate.id),
+              let photo = try store.syncPhoto(db, id: candidate.id)
+            {
+              checks.append(photo)
+            }
           }
         }
         return checks
@@ -73,6 +87,7 @@ extension RecordStorage {
     let id: String
     let bytes: Int64
     let confirmed: Bool
+    let failed: Bool
   }
 
   /// Estimates how much to free and orders eligible files with the newest meal last.
@@ -95,7 +110,8 @@ extension RecordStorage {
         let candidates = try Row.fetchAll(
           db,
           sql: """
-            SELECT l.photo_id, p.byte_count, coalesce(l.confirmed_epoch = s.epoch, 0) AS confirmed
+            SELECT l.photo_id, p.byte_count, coalesce(l.confirmed_epoch = s.epoch, 0) AS confirmed,
+              coalesce(l.retention_failed_epoch = s.epoch, 0) AS failed
             FROM local_photos l JOIN photos p USING (account_id, photo_id)
             JOIN sync_state s USING (account_id)
             WHERE l.account_id = ? AND \(RecordStore.retentionEligible)
@@ -109,7 +125,8 @@ extension RecordStorage {
         ).compactMap { row -> RetentionCandidate? in
           let id: String = row["photo_id"]
           guard !visibleOriginals.contains(id) else { return nil }
-          return .init(id: id, bytes: row["byte_count"], confirmed: row["confirmed"])
+          return .init(
+            id: id, bytes: row["byte_count"], confirmed: row["confirmed"], failed: row["failed"])
         }
         return (candidates, target)
       }
@@ -139,6 +156,20 @@ extension RecordStorage {
     }
   }
 
+  /// Remembers a failed verification without granting this original permission to be released.
+  package func noteRetentionFailure(_ work: RecordSyncPhotoWork) throws {
+    try access { store in
+      try store.write { db, owner in
+        try store.checkSyncPhotoWork(db, work: work)
+        guard try store.syncPhoto(db, id: work.photo.id) == work.photo else { return }
+        try db.execute(
+          sql:
+            "UPDATE local_photos SET retention_failed_epoch = ? WHERE account_id = ? AND photo_id = ?",
+          arguments: [work.epoch, owner, work.photo.id])
+      }
+    }
+  }
+
   /// Records a fresh proof only for the same association and generation.
   package func acceptRetentionProof(_ work: RecordSyncPhotoWork) throws {
     try access { store in
@@ -149,7 +180,7 @@ extension RecordStorage {
         else { return }
         try db.execute(
           sql: """
-            UPDATE local_photos SET confirmed_epoch = ?
+            UPDATE local_photos SET confirmed_epoch = ?, retention_failed_epoch = NULL
             WHERE account_id = ? AND photo_id = ? AND state = 'available' AND needs_upload = 0
             """, arguments: [work.epoch, owner, work.photo.id])
       }
@@ -176,7 +207,10 @@ extension RecordStore {
 
   /// Blocks eviction during restore and while an unprojected body could still refer to any photo.
   func retentionIsSafe(_ db: Database) throws -> Bool {
-    try Bool.fetchOne(
+    guard !database.headRequests.owners.withLock({ $0.values.contains(owner) }) else {
+      return false
+    }
+    return try Bool.fetchOne(
       db,
       sql: """
         SELECT EXISTS (SELECT 1 FROM sync_state WHERE account_id = ?
