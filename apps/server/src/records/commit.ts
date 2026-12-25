@@ -288,7 +288,7 @@ async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
   const target = { owner: body.owner, photoId: body.photo.photoId }
   const row = await photoObject(sql, target, true)
   if (!row) return false
-  if (row.state === 'retired' || row.state === 'erased')
+  if (row.state === 'retired' || (row.state === 'erased' && row.retiredAt))
     failRecordOperation('retired', body.op)
   if (row.state === 'corrupt' || row.state === 'erasing')
     failRecordOperation('busy', body.op)
@@ -304,7 +304,10 @@ async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
       failRecordOperation('busy', body.op)
     return false
   }
-  if (row.state === 'reserved' && (!row.expiresAt || row.expiresAt <= now))
+  if (
+    row.state === 'erased' ||
+    (row.state === 'reserved' && (!row.expiresAt || row.expiresAt <= now))
+  )
     return false
   if (!samePhotoObject(probe.row, row)) {
     if (

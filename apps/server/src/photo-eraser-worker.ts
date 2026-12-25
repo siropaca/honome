@@ -26,8 +26,9 @@ export default {
     pool.on('error', () => undefined)
     let counts = erasureProgress()
     try {
-      if (!env.DATABASE?.connectionString || !env.PHOTOS) counts.failed++
-      else
+      if (!env.DATABASE?.connectionString) counts.failedDb++
+      if (!env.PHOTOS) counts.failedR2++
+      if (env.DATABASE?.connectionString && env.PHOTOS)
         counts = await erasePhotos(
           pgDb(pool, deadline),
           env.PHOTOS,
@@ -39,7 +40,7 @@ export default {
         await pool.end()
       } catch {
         counts.completed = 0
-        counts.failed++
+        counts.failedDb++
       }
       console.log(JSON.stringify({ event: 'photo_erasure', ...counts }))
     }

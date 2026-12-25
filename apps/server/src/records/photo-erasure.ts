@@ -1,3 +1,4 @@
+import { recordLimits } from '@honome/api'
 import { withinDeadline } from '../deadline.ts'
 import type { Clock, Db } from '../deps.ts'
 import { originalChecksum, type PhotoBytes } from './photo-checksum.ts'
@@ -9,6 +10,8 @@ const retention = 29 * day
 const dueSoon = 30 * day - 12 * 60 * minute
 const leaseMs = 20 * minute
 const batchSize = 100
+const r2OperationMs = 30_000
+const checksumBytesPerSecond = 512 * 1024
 export const erasureBudgetMs = 10 * minute
 
 export interface ErasureBucket {
@@ -39,7 +42,10 @@ interface Claim extends Omit<Candidate, 'state'> {
 export interface ErasureProgress {
   completed: number
   interrupted: number
-  failed: number
+  failedDb: number
+  failedR2: number
+  failedKey: number
+  failedMetadata: number
   waiting: number
   erased: number
   recovered: number
@@ -54,7 +60,10 @@ export function erasureProgress(): ErasureProgress {
   return {
     completed: 0,
     interrupted: 0,
-    failed: 0,
+    failedDb: 0,
+    failedR2: 0,
+    failedKey: 0,
+    failedMetadata: 0,
     waiting: 0,
     erased: 0,
     recovered: 0,
@@ -71,6 +80,7 @@ export async function erasePhotos(
   bucket: ErasureBucket,
   clock: Pick<Clock, 'now'>,
   signal?: AbortSignal,
+  operationMs = r2OperationMs,
 ): Promise<ErasureProgress> {
   const until = clock.now() + erasureBudgetMs
   const progress = erasureProgress()
@@ -89,10 +99,19 @@ export async function erasePhotos(
           continue
         }
         try {
-          const result = await processClaim(db, bucket, claim, clock, signal)
+          const result = await processClaim(
+            db,
+            bucket,
+            claim,
+            clock,
+            signal,
+            operationMs,
+          )
           progress[result]++
-        } catch {
-          progress.failed++
+        } catch (error) {
+          if (stopped()) break
+          if (error instanceof R2Failure) progress.failedR2++
+          else progress.failedDb++
         }
       }
     }
@@ -100,11 +119,16 @@ export async function erasePhotos(
       progress.interrupted = 1
     } else {
       Object.assign(progress, await pendingRetirements(db, clock.now()))
-      progress.completed = progress.failed === 0 ? 1 : 0
+      const failures =
+        progress.failedDb +
+        progress.failedR2 +
+        progress.failedKey +
+        progress.failedMetadata
+      progress.completed = failures === 0 ? 1 : 0
     }
   } catch {
     if (stopped()) progress.interrupted = 1
-    else progress.failed++
+    else progress.failedDb++
   }
   return progress
 }
@@ -170,24 +194,67 @@ const heldClaim = `p.account_id=$1 and p.photo_id=$2 and p.state=$3 and p.expire
   and (p.state = 'corrupt' or not exists(
     select 1 from item_photos l where l.account_id=p.account_id and l.photo_id=p.photo_id))`
 
+class R2Failure extends Error {}
+
+/** Bounds one storage call independently of all other claims. */
+async function r2Call<T>(
+  parent: AbortSignal | undefined,
+  timeoutMs: number,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), timeoutMs)
+  const signal = parent
+    ? AbortSignal.any([parent, timeout.signal])
+    : timeout.signal
+  try {
+    return await withinDeadline(signal, () => work(signal))
+  } catch {
+    throw new R2Failure()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Confirms storage outside the DB lock and applies results only to the original lease. */
 async function processClaim(
   db: Db,
   bucket: ErasureBucket,
   claim: Claim,
   clock: Pick<Clock, 'now'>,
-  signal?: AbortSignal,
-): Promise<'erased' | 'recovered' | 'missing' | 'changed'> {
+  signal: AbortSignal | undefined,
+  operationMs: number,
+): Promise<
+  | 'erased'
+  | 'recovered'
+  | 'missing'
+  | 'changed'
+  | 'failedKey'
+  | 'failedMetadata'
+> {
   const parameters = [claim.owner, claim.photoId, claim.state, claim.expiresAt]
-  if (claim.key !== photoKey(claim)) throw new Error('Unknown original key')
+  if (claim.key !== photoKey(claim)) return 'failedKey'
 
   let state: 'erased' | 'live' | 'missing' = 'erased'
   let remove = claim.state === 'erasing'
   if (claim.state === 'corrupt') {
-    if (!claim.sha256 || claim.byteCount === null)
-      throw new Error('Missing original metadata')
-    const obj = await withinDeadline(signal, () => bucket.get(claim.key))
-    const actual = obj ? await originalChecksum(obj, signal) : null
+    if (!claim.sha256 || claim.byteCount === null) return 'failedMetadata'
+    const obj = await r2Call(signal, operationMs, async (deadline) => {
+      const result = await bucket.get(claim.key)
+      if (deadline.aborted) void result?.body.cancel().catch(() => undefined)
+      return result
+    })
+    const actual =
+      obj &&
+      (await r2Call(
+        signal,
+        operationMs +
+          Math.ceil(
+            (Math.min(obj.size, recordLimits.photoBytes) * 1000) /
+              checksumBytesPerSecond,
+          ),
+        (deadline) => originalChecksum(obj, deadline),
+      ))
     if (
       actual &&
       matchesPhoto({ sha256: claim.sha256, byteCount: claim.byteCount }, actual)
@@ -206,9 +273,9 @@ async function processClaim(
       parameters,
     )
     if (!held || clock.now() >= claim.expiresAt.getTime()) return 'changed'
-    await withinDeadline(signal, () => bucket.delete(claim.key))
-    if (await withinDeadline(signal, () => bucket.head(claim.key)))
-      throw new Error('Original still present')
+    await r2Call(signal, operationMs, () => bucket.delete(claim.key))
+    if (await r2Call(signal, operationMs, () => bucket.head(claim.key)))
+      throw new R2Failure()
   }
 
   const now = new Date(clock.now())

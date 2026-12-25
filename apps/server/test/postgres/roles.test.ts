@@ -77,6 +77,14 @@ for (const method of ['upgrade', 'restore'] as const) {
         }),
         { code: '42501' },
       )
+      await db.transaction(async (sql) => {
+        await sql.query('set local role migrator')
+        await sql.query('grant delete on removed_items to app')
+        await sql.query(
+          'grant update (object_key) on photo_objects to photo_eraser',
+        )
+        await sql.query('grant select on items to photo_eraser')
+      })
       run('scripts/grant-database.ts')
       run('scripts/grant-database.ts')
       run('scripts/register-documents.ts')

@@ -1,9 +1,23 @@
 -- Apply as the owner of the migrated tables, after every migration or restore.
 do $$
+declare
+  relation record;
 begin
   if to_regclass('public.accounts') is null then
     return;
   end if;
+
+  -- Reset grants on migrated relations, including obsolete column privileges.
+  for relation in
+    select relname from pg_class
+    where relnamespace = 'public'::regnamespace
+      and relowner = current_user::regrole
+      and relkind in ('r', 'p', 'v', 'm', 'f')
+  loop
+    execute format('revoke all privileges on table public.%I from
+      app, app_development, config_writer, backup_reader, photo_eraser, restore_operator',
+      relation.relname);
+  end loop;
 
   grant select on accounts, account_identities, consent_events,
     legal_documents, consent_bundles, remote_config to app;

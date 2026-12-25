@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
-import { headers, routes, saveRecordBody } from '@honome/api'
+import {
+  headers,
+  recordsCommitResponse,
+  routes,
+  saveRecordBody,
+} from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import type { Db } from '../src/deps.ts'
 import photoWorker from '../src/photo-worker.ts'
@@ -252,7 +257,8 @@ export async function erasureCases(t: TestContext, db: Db) {
           throw new Error('private details')
         },
       })
-      assert.equal(blocked.failed, 1)
+      assert.equal(blocked.failedR2, 1)
+      assert.equal(blocked.completed, 0)
       assert.equal(blocked.overdue, 1)
       assert.equal(await state(due.value), 'erasing')
       assert.equal(storage.objects.has(due.key), true)
@@ -264,7 +270,7 @@ export async function erasureCases(t: TestContext, db: Db) {
           throw new Error('private details')
         },
       })
-      assert.equal(uncertain.failed, 1)
+      assert.equal(uncertain.failedR2, 1)
       assert.equal(storage.objects.has(due.key), false)
       assert.equal(await state(due.value), 'erasing')
       clock.advance(20 * minute)
@@ -284,10 +290,16 @@ export async function erasureCases(t: TestContext, db: Db) {
       const wrong = await seed('corrupt', { linked: true })
       const gone = await seed('corrupt', { linked: true, hasBytes: false })
       const unreadable = await seed('corrupt', { linked: true })
+      const truncated = await seed('corrupt', { linked: true })
       storage.objects.set(wrong.key, Buffer.from([1, 2, 3]))
       const report = await sweep({
         ...bucket,
         get: async (key) => {
+          if (key === truncated.key) {
+            const body = new Response(Uint8Array.of(1, 2)).body
+            assert.ok(body)
+            return { size: 3, body }
+          }
           if (key !== unreadable.key) return bucket.get(key)
           return {
             size: 3,
@@ -301,11 +313,13 @@ export async function erasureCases(t: TestContext, db: Db) {
       })
       assert.equal(report.recovered, 1)
       assert.equal(report.missing, 2)
-      assert.equal(report.failed, 1)
+      assert.equal(report.failedR2, 2)
       assert.equal(await state(good.value), 'live')
       assert.equal(await state(gone.value), 'missing')
       assert.equal(await state(wrong.value), 'missing')
       assert.equal(await state(unreadable.value), 'corrupt')
+      assert.equal(await state(truncated.value), 'corrupt')
+      assert.equal(storage.objects.has(truncated.key), true)
       assert.ok(
         deleted.includes(wrong.key) &&
           !deleted.includes(good.key) &&
@@ -325,9 +339,18 @@ export async function erasureCases(t: TestContext, db: Db) {
       })
       await sweep()
       await expectProblem(await prepare(expired.value), 'busy')
-      clock.advance(20 * minute)
+      clock.advance(20 * minute - 1)
+      assert.equal((await sweep()).erased, 0)
+      assert.equal(await state(expired.value), 'erasing')
+      clock.advance(1)
       await sweep()
       assert.equal(await state(expired.value), 'erased')
+      const retry = await commit(expired.value)
+      assert.equal(retry.status, 200)
+      assert.equal(
+        recordsCommitResponse.parse(await retry.json()).results[0].result,
+        'needPhoto',
+      )
       await expectProblem(
         await prepare({
           ...expired.value,
@@ -337,6 +360,13 @@ export async function erasureCases(t: TestContext, db: Db) {
       )
       assert.equal((await prepare(expired.value)).status, 200)
       assert.equal((await put(expired.value)).status, 201)
+      const saved = await commit(expired.value)
+      assert.equal(saved.status, 200)
+      assert.equal(
+        recordsCommitResponse.parse(await saved.json()).results[0].result,
+        'committed',
+      )
+      await expectProblem(await commit(permanent.value), 'retired')
       await expectProblem(await prepare(permanent.value), 'retired')
     },
   )
