@@ -138,6 +138,9 @@ public final class LocationTracker {
     refresh()
   }
 
+  /// Reads the position attached to a shutter without starting another measurement.
+  public func bestPosition(for id: UUID) -> CaptureLocation? { windows[id]?.best }
+
   /// Lets the permission question appear only after the corresponding preview is visible.
   public func preview(id: UUID) {
     guard windows[id] != nil else { return }

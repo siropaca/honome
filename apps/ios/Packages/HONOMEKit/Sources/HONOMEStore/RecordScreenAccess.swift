@@ -18,17 +18,6 @@ extension RecordStorage {
     return try openRecoveredDraft(itemID: itemID)
   }
 
-  /// Applies an explicit selection across location-only revisions of the same editing draft.
-  public func changeRecordSelection(
-    itemID: UUID, from previous: RecordPreviewIntent, to next: RecordPreviewIntent
-  ) throws -> RecordDraft {
-    let current = try recordDraft(itemID: itemID)
-    guard let current, try current.previewIntent() == previous else {
-      throw RecordStoreError.staleRevision
-    }
-    return try updatePreview(itemID: itemID, revision: current.revision, intent: next)
-  }
-
   /// Discards the selected capture even if a location answer arrived since its last drawing.
   public func discardRecordSelection(capture: CaptureContext) throws {
     let current = try recordDraft(itemID: capture.itemID)
@@ -87,7 +76,8 @@ extension RecordStorage {
   public func recordAreaOption(itemID: UUID?, finderRegion: Region?) throws -> RecordPlace? {
     let region: SaveRecordBodyLocationRegion?
     if let itemID {
-      region = try recordDraft(itemID: itemID)?.fix?.region
+      let draft = try recordDraft(itemID: itemID)
+      region = draft?.fix == nil ? draft?.finderRegion : draft?.fix?.region
     } else {
       region = finderRegion?.recordRegion
     }
@@ -123,4 +113,9 @@ extension UUID {
     }
     return id
   }
+}
+
+extension RecordMealPlace {
+  /// The existing meal place to restore when switching the finder back to joining.
+  public var joiningSelection: RecordPlace? { selection }
 }

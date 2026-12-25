@@ -25,6 +25,7 @@
       let photo: Photo
       let time: String
       let sync: String
+      let movedMeal: Bool?
     }
     struct Meal: Decodable {
       let now: Bool
@@ -39,6 +40,7 @@
       let resumed: Bool
       let earlier: Bool
       let time: String
+      let day: Day
     }
     struct Carried: Decodable {
       let place: Place
@@ -74,6 +76,9 @@
     }
 
     let photo: Photo
+    let selectedMeal: String
+    let hasJoinOption: Bool
+    let firstShotNote: Bool
     let shownPlace: Place
     let area: String?
     let query: String?
@@ -108,7 +113,7 @@
       Group {
         if let values {
           if family == "strip" {
-            MainTabs(model: shell, patternStrip: AnyView(band(values)))
+            MainTabs(model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true)
               .overlay(alignment: .bottomTrailing) {
                 if pose == "menu" {
                   Label(.recordShoot, systemImage: "camera")
@@ -131,6 +136,7 @@
         keyboardTop = (event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
       }
       .marksPatternShown(when: values != nil && (family == "strip" || camera != nil))
+      .preferredColorScheme(family == "strip" ? nil : .dark)
     }
 
     /// Loads the scene and its offline thumbnails before signalling the screenshot tool.
@@ -193,8 +199,11 @@
     private func band(_ values: RecordPatternValues) -> some View {
       GeometryReader { geometry in
         HStack(spacing: 10) {
-          if let meal = values.meal {
-            let rows = Array(meal.dishes.prefix(3).enumerated().reversed())
+          if let meal = values.meal,
+            !["removed", "removedInRoll", "rollFailed"].contains(values.said)
+          {
+            let count = fittingPrints(values, width: geometry.size.width)
+            let rows = Array(meal.dishes.prefix(count).enumerated().reversed())
             ZStack(alignment: .leading) {
               ForEach(rows, id: \.offset) { index, dish in
                 Group {
@@ -212,41 +221,71 @@
             }
             .frame(width: 32 + CGFloat(max(0, rows.count - 1)) * 10, alignment: .leading)
           }
-          VStack(alignment: .leading, spacing: 0) {
-            if let said = values.said {
-              switch said {
-              case "removedInRoll":
-                Text(.stripRemoved)
-                Text(.stripRemovedInRoll).foregroundStyle(.inkSecondary)
-              case "rollFailed": Text(.stripRollFailed)
-              default: Text(.stripKept)
-              }
-            } else if let meal = values.meal {
-              HStack(spacing: 4) {
-                Text(meal.now ? .mealNow : .mealEarlier)
-                Text("\(meal.dishes.count)\(Text(.mealDishes))")
-                if meal.dishes.contains(where: { $0.sync == "waiting" }) {
-                  Image(systemName: "icloud.slash")
-                }
-              }.lineLimit(1)
-              Text(
-                verbatim: meal.locating == true
-                  ? String(localized: .placeLocating) : meal.place.label
-              )
-              .lineLimit(1).foregroundStyle(.inkSecondary)
-            } else {
-              Text(values.restoring == true ? .stripRestoring : .stripEmpty).foregroundStyle(
-                .inkSecondary)
-            }
-          }
-          .textStyle(
-            Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.22
-          )
-          .frame(maxWidth: .infinity, alignment: .leading)
+          bandWords(values)
+            .frame(maxWidth: .infinity, alignment: .leading)
           AddButton(stripHeight: geometry.size.height)
         }
         .padding(.leading, Tokens.Layout.CapsuleInset.regular).padding(.trailing, 6)
         .frame(maxHeight: .infinity)
+      }
+    }
+
+    /// Reserves room for the complete time and unsent label before stacking older prints.
+    private func fittingPrints(_ values: RecordPatternValues, width: CGFloat) -> Int {
+      guard let meal = values.meal else { return 0 }
+      let caption = stripCaption(meal)
+      let size =
+        Tokens.Typography.caption.size
+        * Tokens.Typography.caption.scale(at: textSize, placeCap: Tokens.Typography.stripTextCap)
+      let room = width - Tokens.Layout.CapsuleInset.regular - 52
+      let message = values.said == "kept" ? meal.place.label : caption
+      return min(
+        meal.dishes.count,
+        max(0, min(3, Int((room - Double(message.count) * size * 0.8 - 32) / 10) + 1)))
+    }
+
+    /// Keeps the time and the unsent state on the caption line.
+    private func stripCaption(_ meal: RecordPatternValues.Meal) -> String {
+      let day = meal.day.relative == "today" ? nil : meal.day.label
+      let time = meal.dishes.last?.time
+      let when = [day, time].compactMap { $0 }.joined(separator: " ")
+      let pending = meal.dishes.contains { $0.sync == "waiting" }
+      return [
+        String(localized: meal.now ? .mealNow : .mealEarlier), when,
+        pending ? String(localized: .mealUnsent) : "",
+      ].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Mirrors the mock’s separate meal, saved, and non-meal notice states.
+    @ViewBuilder
+    private func bandWords(_ values: RecordPatternValues) -> some View {
+      if values.said == "rollFailed" {
+        RecordStripMessage(resource: .stripRollFailed)
+      } else if values.said == "removedInRoll" {
+        RecordStripMessage(resource: .stripRemoved, detail: .stripRemovedInRoll)
+      } else if values.said == "removed" {
+        RecordStripMessage(resource: .stripRemoved)
+      } else if let meal = values.meal {
+        let place = meal.locating == true ? String(localized: .placeLocating) : meal.place.label
+        VStack(alignment: .leading, spacing: 0) {
+          if values.said == "kept" {
+            RecordStripName(text: Text(.stripKept))
+            let keptPlace = meal.dishes.count == 1 || meal.dishes.first?.movedMeal == true
+            let detail = [
+              keptPlace ? place : "",
+              meal.dishes.first?.movedMeal == true
+                ? String(meal.dishes.count) + String(localized: .mealDishes) : "",
+              meal.dishes.contains(where: { $0.sync == "waiting" })
+                ? String(localized: .mealUnsent) : "",
+            ].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !detail.isEmpty { RecordStripCaption(value: detail) }
+          } else {
+            RecordStripCaption(value: stripCaption(meal))
+            RecordStripName(text: Text(verbatim: place), muted: meal.place.type == "none")
+          }
+        }
+      } else {
+        RecordStripEmpty(restoring: values.restoring == true, staticFixture: true)
       }
     }
 
@@ -257,44 +296,20 @@
         preview: { layout in AnyView(preview(values, layout: layout)) },
         extra: { layout in AnyView(overlays(values, layout: layout)) }, staticFixture: true,
         meal: {
-          let alone = values.draft?.alone ?? values.carried?.alone ?? false
-          HStack(spacing: 2) {
-            if let meal = values.meal {
-              HStack(spacing: 4) {
-                Text(values.draft?.earlier == true ? .mealEarlier : .mealNow)
-                if textSize <= .large {
-                  Text("\(meal.dishes.count + 1)\(Text(.mealDishOrder))")
-                }
-              }
-              .padding(.horizontal, 10).frame(height: 30)
-              .background(.white.opacity(alone ? 0 : 0.18), in: Capsule())
-            }
-            Text(.mealFresh)
-              .padding(.horizontal, 10).frame(height: 30)
-              .background(.white.opacity(alone ? 0.18 : 0), in: Capsule())
-          }
-          .padding(3).recordGlass()
-          .textStyle(Tokens.Typography.caption, placeCap: 1.35)
+          RecordMealControl(
+            title: values.draft?.earlier == true ? .mealEarlier : .mealNow,
+            count: values.hasJoinOption ? values.meal.map { $0.dishes.count + 1 } : nil,
+            joins: values.selectedMeal == "join", select: { _ in })
         },
         place: {
-          if family == "camera" && pose == "first" {
-            VStack(spacing: 0) {
-              Text(.cameraFirst).textStyle(Tokens.Typography.name, placeCap: 1.35)
-              Text(.cameraFirstNote).textStyle(Tokens.Typography.caption, placeCap: 1.35)
-            }
-            .padding(8).recordGlass()
+          if values.firstShotNote {
+            RecordFirstShot(fresh: values.meal == nil)
           } else {
-            let label = values.shownPlace.label
-            HStack(spacing: 6) {
-              Image(systemName: "location").foregroundStyle(.gold)
-              Text(
-                verbatim: values.position == "locating"
-                  ? String(localized: .placeLocating)
-                  : label)
-              Image(systemName: "chevron.down")
-            }
-            .lineLimit(1).textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-            .padding(.horizontal, 14).frame(height: 44).recordGlass()
+            let empty = values.shownPlace.type == "none"
+            let locating = empty && values.position == "locating"
+            RecordPlaceLabel(
+              name: locating ? String(localized: .placeLocating) : values.shownPlace.label,
+              locating: locating, empty: empty, staticFixture: true)
           }
         })
     }
@@ -305,33 +320,35 @@
       if pattern == .previewUnwritten {
         RecordProtectionFailure(layout: layout, retry: {})
       } else {
-        Text(.previewSave).textStyle(Tokens.Typography.body, placeCap: 1.35)
+        Text(.previewSave).textStyle(Tokens.Typography.body).fontWeight(.semibold)
           .foregroundStyle(.paper)
           .frame(width: layout.recordActionWidth, height: 52).background(.ink, in: Capsule())
           .position(layout.saveCenter)
       }
       Image(systemName: "ellipsis").frame(width: 44, height: 44).recordGlass().position(
         layout.flashCenter)
-      if let notice = notice(values) {
+      if pattern == .previewKeepFailed {
+        RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
+      } else if let notice = notice(values) {
         notice
-          .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-          .multilineTextAlignment(.center).padding(10).recordGlass()
-          .frame(maxWidth: min(layout.frame.width - 32, 460))
-          .position(x: layout.frame.midX, y: max(layout.closeCenter.y + 54, layout.frame.minY + 29))
+          .frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
+          .position(x: layout.frame.midX, y: layout.closeCenter.y + 66)
       }
     }
 
-    /// Reuses the shared copy for each fixed notice.
-    private func notice(_ values: RecordPatternValues) -> Text? {
+    /// Reuses the shared copy and action placement for each fixed notice.
+    private func notice(_ values: RecordPatternValues) -> RecordPhotoNotice? {
       switch values.photoSaid {
-      case "downloaded": return Text(.previewDownloaded)
-      case "downloadDenied": return Text(.previewDownloadDenied)
-      case "downloadFailed": return Text(.previewDownloadFailed)
+      case "downloaded": return .init(title: .previewDownloaded)
+      case "downloadDenied":
+        return .init(title: .previewDownloadDenied, action: .cameraOpenSettings)
+      case "downloadFailed": return .init(title: .previewDownloadFailed, action: .previewRetry)
       default: break
       }
-      if values.draft?.resumed == true { return Text(.previewResumed) }
-      if pattern == .previewKeepFailed {
-        return Text("\(Text(.previewKeepFailed)) \(Text(.previewKeepFailedNote))")
+      if let draft = values.draft, draft.resumed {
+        return .init(
+          title: .previewResumed,
+          detail: draft.day.label + " " + draft.time + " " + String(localized: .previewTakenAt))
       }
       return nil
     }
@@ -353,6 +370,13 @@
                     .tint(.clear)
                     .autocorrectionDisabled()
                     .onAppear { typing = true }
+                  Button {
+                    typedShop = ""
+                  } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                  }
+                  .buttonStyle(.plain)
+                  .accessibilityLabel(Text(.placeClear))
                 } else {
                   Text(.placeField).foregroundStyle(.inkSecondary)
                 }
@@ -362,39 +386,34 @@
                 .surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
               if pose != "typing" {
                 HStack(spacing: 12) {
-                  sampleTile(Text(.placeHome), icon: "house")
-                  sampleTile(areaTile(values), icon: "location")
+                  RecordPlaceTileLabel(
+                    name: Text(.placeHome), icon: "house",
+                    selected: values.shownPlace.type == "home")
+                  RecordPlaceTileLabel(
+                    name: areaTile(values), icon: "mappin.circle",
+                    selected: ["area", "none"].contains(values.shownPlace.type)
+                      && values.position != "locating")
                 }
               }
               if pose == "typing" {
-                Label {
-                  VStack(alignment: .leading) {
-                    Text(verbatim: typedShop)
-                    Text(.placeAddNote).foregroundStyle(.inkSecondary)
-                  }
-                } icon: {
-                  Image(systemName: "plus")
-                }
+                RecordShopRow(name: Text(verbatim: typedShop), icon: "plus", detail: .placeAddNote)
               } else if let shops = values.recentShops ?? values.shops {
-                Text(pose == "typing" ? .placeResults : .placeRecorded)
-                  .textStyle(Tokens.Typography.footnote)
+                Text(.placeRecorded).textStyle(Tokens.Typography.footnote)
+                  .foregroundStyle(.inkSecondary).padding(.top, Tokens.Space.space4)
                 ForEach(shops, id: \.self) { name in
-                  Label {
-                    Text(verbatim: name)
-                  } icon: {
-                    Image(systemName: "clock")
-                  }
-                  .textStyle(Tokens.Typography.body, placeCap: 1.35).frame(minHeight: 56)
+                  RecordShopRow(
+                    name: Text(verbatim: name), icon: "storefront",
+                    selected: values.shownPlace.type == "shop" && values.shownPlace.name == name)
                 }
               }
               Spacer(minLength: 0)
             }
-            .textStyle(Tokens.Typography.subhead, placeCap: 1.35)
+            .textStyle(Tokens.Typography.body, placeCap: 1.35)
             .frame(maxWidth: 480)
             .padding(.horizontal, Tokens.Layout.screenMargin)
           })
       } else if pattern == .previewMenu {
-        Label(.previewDownload, systemImage: "arrow.down.to.line")
+        Label(.previewDownload, systemImage: "square.and.arrow.down")
           .textStyle(Tokens.Typography.body).padding(16).glassEffect(in: .capsule)
           .position(x: max(120, layout.flashCenter.x - 75), y: layout.flashCenter.y + 58)
       }
@@ -426,17 +445,6 @@
       return Text(.placeNone)
     }
 
-    /// Shapes the fixture choices just like the change screen.
-    private func sampleTile(_ text: Text, icon: String) -> some View {
-      VStack(spacing: 5) {
-        Image(systemName: icon).foregroundStyle(.gold)
-        text
-      }
-      .frame(maxWidth: .infinity).frame(height: 84)
-      .overlay(
-        RoundedRectangle(cornerRadius: Tokens.Radius.radiusField).strokeBorder(
-          .rule, lineWidth: 0.5))
-    }
   }
 
   private struct PatternSink: CaptureProtecting {

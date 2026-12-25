@@ -9,6 +9,7 @@ struct MainTabs: View {
   @Bindable var model: ShellModel
   var account: AppModel?
   var patternStrip: AnyView?
+  private let showsPatternSettings: Bool
   @Binding var settingsPath: [SettingsDestination]
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
@@ -21,11 +22,12 @@ struct MainTabs: View {
   init(
     model: ShellModel, account: AppModel? = nil,
     settingsPath: Binding<[SettingsDestination]> = .constant([]),
-    patternStrip: AnyView? = nil
+    patternStrip: AnyView? = nil, showsPatternSettings: Bool = false
   ) {
     self.model = model
     self.account = account
     self.patternStrip = patternStrip
+    self.showsPatternSettings = showsPatternSettings
     self._settingsPath = settingsPath
   }
 
@@ -42,7 +44,7 @@ struct MainTabs: View {
             }
           } else {
             NavigationStack(path: model.path(of: tab)) {
-              TabHomePage(tab: tab)
+              TabHomePage(tab: tab, openSettings: showsPatternSettings && tab == .days ? {} : nil)
             }
           }
         } label: {

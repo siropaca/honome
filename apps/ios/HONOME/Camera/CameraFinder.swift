@@ -12,7 +12,7 @@ struct CameraFinder: UIViewRepresentable {
 
   /// Connects the Metal surface to the rotation coordinator.
   func makeUIView(context: Context) -> CameraMetalView {
-    let view = CameraMetalView()
+    let view = CameraMetalView(matchesMockCrop: matchesMockCrop)
     model.attachLayer(view.layer)
     return view
   }
@@ -44,9 +44,14 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
   private let ground = UIColor(resource: .cameraShade)
 
   /// Uses a single Core Image context and command queue for the surface's lifetime.
-  init() {
+  init(matchesMockCrop: Bool) {
     let gpu = MTLCreateSystemDefaultDevice()
-    renderer = gpu.map { CIContext(mtlDevice: $0, options: [.cacheIntermediates: false]) }
+    var options: [CIContextOption: Any] = [.cacheIntermediates: false]
+    if matchesMockCrop, let sRGB = CGColorSpace(name: CGColorSpace.sRGB) {
+      // The web shade blends in display sRGB. Keep the camera’s working color space separate.
+      options[.workingColorSpace] = sRGB
+    }
+    renderer = gpu.map { CIContext(mtlDevice: $0, options: options) }
     commands = gpu?.makeCommandQueue()
     super.init(frame: .zero, device: gpu)
     framebufferOnly = false
@@ -88,7 +93,9 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
         x: layout.frame.minX * sx, y: size.height - layout.frame.maxY * sy,
         width: layout.frame.width * sx, height: layout.frame.height * sy)
       let sourcePosture = model.shotPosture ?? layout.posture
-      let angle = model.sourceIsFixed && sourcePosture == .innerUpright ? 90 : model.imageAngle
+      let angle =
+        !matchesMockCrop && model.sourceIsFixed && sourcePosture == .innerUpright
+        ? 90 : model.imageAngle
       let source = image.transformed(by: CGAffineTransform(rotationAngle: -angle * .pi / 180))
       let fill =
         layout.posture == .outer
@@ -97,7 +104,7 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
       let mockCoversCanvas = matchesMockCrop && !inner
       let placement = CameraLayout.imageRect(
         size: source.extent.size, in: mockCoversCanvas ? canvas : rect,
-        fill: mockCoversCanvas || fill)
+        fill: matchesMockCrop || fill)
       let scale = placement.width / source.extent.width
       let positioned =
         source

@@ -1,3 +1,4 @@
+import Foundation
 import HONOMEDesign
 import HONOMEDomain
 import HONOMEStore
@@ -12,48 +13,38 @@ struct RecordBandContents: View {
   var body: some View {
     GeometryReader { geometry in
       HStack(spacing: 10) {
-        if let meal = records?.meal, !textSize.isAccessibilitySize {
+        let message =
+          model.notice == .removed || model.notice == .removedInRoll
+          || model.notice == .rollFailed
+        if let meal = records?.meal, !textSize.isAccessibilitySize, !message {
           prints(meal, width: geometry.size.width)
         }
         VStack(alignment: .leading, spacing: 0) {
-          if let notice = model.notice {
-            HStack(spacing: 5) {
-              Text(notice.resource)
-                .textStyle(
-                  Tokens.Typography.name, placeCap: Tokens.Typography.stripTextCap, leading: 1.22
-                )
-                .lineLimit(notice == .rollFailed ? 2 : 1)
-                .accessibilityHidden(true)
-              if records?.meal?.showsUnsent == true {
-                unsentIcon
-              }
-            }
-            if notice == .removedInRoll {
-              subline(String(localized: .stripRemovedInRoll))
-            } else if notice == .kept, let meal = records?.meal, meal.items.count == 1 {
-              subline(RecordWords.place(meal.place))
-            }
+          if let notice = model.notice, message {
+            RecordStripMessage(
+              resource: notice.resource,
+              detail: notice == .removedInRoll ? .stripRemovedInRoll : nil)
+          } else if model.notice == .kept, let meal = records?.meal {
+            RecordStripName(text: Text(.stripKept))
+            let whereKept =
+              model.keptPlaceChanged || meal.items.count == 1
+              ? RecordWords.place(meal.place) : ""
+            let count =
+              model.keptPlaceChanged && meal.items.count > 1
+              ? String(meal.items.count) + String(localized: .mealDishes) : ""
+            let unsent = meal.showsUnsent ? String(localized: .mealUnsent) : ""
+            let detail = [whereKept, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else if let records, let meal = records.meal {
-            HStack(spacing: 5) {
-              subline(RecordWords.detail(meal, in: records))
-              if meal.showsUnsent {
-                unsentIcon
-              }
-            }
-            Text(verbatim: RecordWords.place(meal.place))
-              .textStyle(
-                Tokens.Typography.name, placeCap: Tokens.Typography.stripTextCap, leading: 1.22
-              )
-              .lineLimit(1)
-              .accessibilityValue(
-                Text(verbatim: "\(meal.items.count)" + String(localized: .mealDishes)))
+            let time = RecordWords.detail(meal, in: records)
+            RecordStripCaption(
+              value: meal.showsUnsent
+                ? time + " · " + String(localized: .mealUnsent) : time)
+            RecordStripName(
+              text: Text(verbatim: RecordWords.place(meal.place)),
+              muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
           } else {
-            Text(records == nil ? .stripRestoring : .stripEmpty)
-              .textStyle(
-                Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
-              )
-              .foregroundStyle(.inkSecondary).lineLimit(2)
-              .accessibilityHidden(records != nil)
+            RecordStripEmpty(restoring: records == nil)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,20 +60,6 @@ struct RecordBandContents: View {
         model.printFrame = $0
       }
     }
-  }
-
-  /// Identifies a meal whose records or originals are still waiting to upload.
-  private var unsentIcon: some View {
-    Image(systemName: "icloud.slash")
-      .foregroundStyle(.inkSecondary)
-      .accessibilityLabel(Text(.mealUnsent))
-  }
-
-  /// Styles the secondary line consistently across meal and notice states.
-  private func subline(_ value: String) -> some View {
-    Text(verbatim: value)
-      .textStyle(Tokens.Typography.caption, placeCap: Tokens.Typography.stripTextCap, leading: 1.22)
-      .foregroundStyle(.inkSecondary).lineLimit(1)
   }
 
   /// Stacks the newest prints first and supplies the leading print's landing rectangle.
@@ -131,7 +108,7 @@ private struct RecordPrint: View {
       guard let photo = item.photoID,
         let url = try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
       else { return }
-      pixels = await RecordImages.thumbnail(url, maxPixels: 128)
+      pixels = await RecordImages.thumbnail(url, maxPixels: 256)
     }
   }
 }
@@ -163,6 +140,27 @@ enum RecordWords {
     return title + " · " + label + " " + clock
   }
 
+  /// Formats the captured day and time for a preview restored from disk.
+  static func takenAt(_ capture: CaptureContext) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    let offset = capture.offsetMinutes ?? 0
+    calendar.timeZone = TimeZone(secondsFromGMT: offset * 60) ?? .gmt
+    let date = Date(timeIntervalSince1970: Double(capture.atMs) / 1000)
+    let parts = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
+    let day: String
+    if calendar.isDateInToday(date) {
+      day = String(localized: .mealToday)
+    } else if calendar.isDateInYesterday(date) {
+      day = String(localized: .mealYesterday)
+    } else {
+      day =
+        String(parts.month ?? 0) + String(localized: .mealMonth)
+        + String(parts.day ?? 0) + String(localized: .mealDay)
+    }
+    let time = "\(parts.hour ?? 0):" + String(format: "%02d", parts.minute ?? 0)
+    return day + " " + time + " " + String(localized: .previewTakenAt)
+  }
+
   /// Converts projected place values to the common labels.
   static func place(_ place: RecordMealPlace) -> String {
     switch place {
@@ -175,6 +173,54 @@ enum RecordWords {
       case .shop: shop?.name ?? String(localized: .placeNone)
       case .region: decision.region?.label ?? String(localized: .placeNone)
       }
+    }
+  }
+}
+
+/// The secondary caption in the fixed-height accessory.
+struct RecordStripCaption: View {
+  let value: String
+
+  var body: some View {
+    Text(verbatim: value)
+      .textStyle(Tokens.Typography.caption, placeCap: Tokens.Typography.stripTextCap, leading: 1.22)
+      .foregroundStyle(.inkSecondary).lineLimit(1)
+  }
+}
+
+/// Messages use the same footnote on both lines.
+struct RecordStripMessage: View {
+  let resource: LocalizedStringResource
+  var detail: LocalizedStringResource?
+
+  var body: some View {
+    let sentenceEnd = Character(Unicode.Scalar(UInt16(0x3002)) ?? ".")
+    let text = String(localized: resource)
+    let lines =
+      detail.map { text + "\n" + String(localized: $0) }
+      ?? (resource == .stripRollFailed
+        ? text.split(separator: sentenceEnd).map { String($0) + String(sentenceEnd) }
+          .joined(separator: "\n") : text)
+    Text(verbatim: lines)
+      .textStyle(Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3)
+      .lineLimit(2)
+      .minimumScaleFactor(0.8)
+  }
+}
+
+/// The empty strip uses the activity indicator only during its initial read.
+struct RecordStripEmpty: View {
+  let restoring: Bool
+  var staticFixture = false
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if restoring { RecordSpinner(staticFixture: staticFixture) }
+      Text(restoring ? .stripRestoring : .stripEmpty)
+        .textStyle(
+          Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
+        )
+        .foregroundStyle(.inkSecondary).lineLimit(2)
     }
   }
 }

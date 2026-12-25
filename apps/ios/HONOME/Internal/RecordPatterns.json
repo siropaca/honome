@@ -30,6 +30,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -62,6 +65,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -104,6 +110,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -145,6 +154,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "home"
     },
@@ -185,6 +197,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -217,6 +232,9 @@
       "locating": true
     },
     "position": "locating",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -257,6 +275,9 @@
         }
       ]
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "炭火とおでんと季節の小鉢 つきあかり 坂の上の離れ"
@@ -379,6 +400,9 @@
         }
       ]
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -504,6 +528,9 @@
         }
       ]
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -537,6 +564,9 @@
       ]
     },
     "said": "kept",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -571,6 +601,9 @@
     },
     "position": "locating",
     "said": "kept",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -612,6 +645,9 @@
       ]
     },
     "said": "kept",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -666,6 +702,9 @@
       ]
     },
     "said": "kept",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -719,6 +758,9 @@
       ]
     },
     "clock": "1:20",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "バー 灯"
@@ -772,6 +814,9 @@
       ]
     },
     "clock": "5:12",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -895,6 +940,9 @@
       ]
     },
     "said": "removedInRoll",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -938,6 +986,9 @@
       ]
     },
     "online": false,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -951,6 +1002,9 @@
   },
   "/strip/restoring": {
     "restoring": true,
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -994,6 +1048,9 @@
       ]
     },
     "open": "menu",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1012,6 +1069,9 @@
       "location": "ask",
       "photos": "allowed"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": true,
     "shownPlace": {
       "type": "none"
     },
@@ -1028,6 +1088,9 @@
       "location": "ask",
       "photos": "allowed"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": true,
     "shownPlace": {
       "type": "none"
     },
@@ -1062,6 +1125,9 @@
       "location": "ask",
       "photos": "allowed"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1099,6 +1165,9 @@
       "location": "allowed",
       "photos": "ask"
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1116,6 +1185,9 @@
       "location": "allowed",
       "photos": "allowed"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1150,6 +1222,9 @@
       "location": "denied",
       "photos": "allowed"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1183,6 +1258,9 @@
       "location": "allowed",
       "photos": "denied"
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1195,6 +1273,9 @@
     }
   },
   "/camera/fresh": {
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1238,6 +1319,9 @@
       ]
     },
     "taken": 2,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -1289,6 +1373,9 @@
       "chosen": false,
       "alone": true
     },
+    "selectedMeal": "new",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -1332,6 +1419,9 @@
       ]
     },
     "taken": 3,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "炭火とおでんと季節の小鉢 つきあかり 坂の上の離れ"
@@ -1345,6 +1435,9 @@
   },
   "/camera/locating": {
     "position": "locating",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1356,6 +1449,9 @@
   },
   "/camera/no-position": {
     "position": "missing",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1383,6 +1479,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1442,6 +1541,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -1470,6 +1572,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "home"
     },
@@ -1498,6 +1603,9 @@
       "inRoll": false
     },
     "position": "locating",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1525,6 +1633,9 @@
       "inRoll": false
     },
     "position": "missing",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1552,6 +1663,9 @@
       "inRoll": false
     },
     "position": "unnamed",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1579,6 +1693,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1609,6 +1726,9 @@
       "inRoll": true
     },
     "photoSaid": "downloaded",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1622,6 +1742,9 @@
   },
   "/camera/place": {
     "shops": ["喫茶 ゆげ", "らーめん つばめ", "バー 灯"],
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1674,6 +1797,9 @@
       "alone": false
     },
     "shops": ["喫茶 ゆげ"],
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -1703,6 +1829,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1733,6 +1862,9 @@
       "inRoll": false
     },
     "shops": ["喫茶 ゆげ", "らーめん つばめ", "バー 灯"],
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1762,6 +1894,9 @@
       "inRoll": false
     },
     "position": "locating",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1791,6 +1926,9 @@
     "position": "missing",
     "shops": ["喫茶 ゆげ"],
     "recentShops": ["酒場 つきあかり", "喫茶 ゆげ", "らーめん つばめ"],
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "none"
     },
@@ -1819,6 +1957,9 @@
       "inRoll": false
     },
     "shops": ["喫茶 ゆげ", "らーめん つばめ", "バー 灯"],
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1880,6 +2021,9 @@
       "inRoll": false
     },
     "shops": ["喫茶 ゆげ"],
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -1940,6 +2084,9 @@
       "inRoll": false
     },
     "shops": ["バー 灯", "喫茶 ゆげ"],
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "バー 灯"
@@ -2000,6 +2147,9 @@
       "inRoll": false
     },
     "shops": ["バー 灯"],
+    "selectedMeal": "new",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "バー 灯"
@@ -2060,6 +2210,9 @@
       "inRoll": false
     },
     "shops": ["喫茶 ゆげ"],
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -2120,6 +2273,9 @@
       "inRoll": false
     },
     "shops": ["喫茶 ゆげ"],
+    "selectedMeal": "new",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -2149,6 +2305,9 @@
       "earlier": false,
       "inRoll": false
     },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2209,6 +2368,9 @@
       "inRoll": false
     },
     "clock": "12:30",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "shop",
       "name": "喫茶 ゆげ"
@@ -2222,6 +2384,9 @@
   },
   "/camera/full": {
     "storageFull": true,
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2253,6 +2418,9 @@
     },
     "storageFull": true,
     "trouble": "unwritten",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2283,6 +2451,9 @@
       "inRoll": false
     },
     "trouble": "keepFailed",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2314,6 +2485,9 @@
     },
     "rollBroken": true,
     "photoSaid": "downloadFailed",
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2347,6 +2521,9 @@
       ]
     },
     "said": "rollFailed",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"
@@ -2381,6 +2558,9 @@
     },
     "said": "kept",
     "online": false,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
     "shownPlace": {
       "type": "area",
       "name": "道玄坂"

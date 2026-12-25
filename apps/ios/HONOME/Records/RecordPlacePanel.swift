@@ -8,7 +8,8 @@ struct RecordPlacePanel: View {
   let flow: RecordFlow
   let layout: CameraLayout
   @State private var query = ""
-  @State private var offers: RecordShopOffers?
+  @State private var catalog: RecordShopCatalog?
+  private var offers: RecordShopOffers? { catalog?.offers(query: query) }
   @State private var keyboardTop: CGFloat?
   @FocusState private var typing: Bool
 
@@ -31,7 +32,7 @@ struct RecordPlacePanel: View {
             Button {
               query = ""
             } label: {
-              Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+              Image(systemName: "xmark").foregroundStyle(.inkSecondary).frame(width: 44, height: 44)
             }
             .accessibilityLabel(Text(.placeClear))
           }
@@ -42,16 +43,21 @@ struct RecordPlacePanel: View {
           VStack(alignment: .leading, spacing: 12) {
             if query.isEmpty {
               HStack(spacing: 12) {
-                tile(.placeHome, icon: "house") { flow.selectPlace(.home) }.accessibilityIdentifier(
-                  "record.place.home")
+                tile(Text(.placeHome), icon: "house", place: .home) { flow.selectPlace(.home) }
+                  .accessibilityIdentifier(
+                    "record.place.home")
                 if case .region(let region)? = flow.areaOption {
-                  tile(Text(verbatim: region.label), icon: "location") {
+                  tile(Text(verbatim: region.label), icon: "mappin.circle", place: .region(region))
+                  {
                     flow.selectPlace(.region(region))
                   }
                 } else if flow.projection?.previewLocating == true {
-                  tile(.placeAreaLocating, icon: "location") {}.disabled(true)
+                  tile(Text(.placeAreaLocating), icon: "mappin.circle", place: nil) {}.disabled(
+                    true)
                 } else {
-                  tile(.placeNone, icon: "location.slash") { flow.selectPlace(.none) }
+                  tile(Text(.placeNone), icon: "mappin.circle", place: .noPlace) {
+                    flow.selectPlace(.noPlace)
+                  }
                 }
               }
             }
@@ -60,12 +66,15 @@ struct RecordPlacePanel: View {
                 Tokens.Typography.footnote)
               ForEach(offers.shops, id: \.shopId) { shop in
                 if let id = UUID(uuidString: shop.shopId) {
-                  row(Text(verbatim: shop.name), icon: "clock") { flow.selectPlace(.shop(id)) }
+                  row(
+                    Text(verbatim: shop.name), icon: "storefront",
+                    selected: flow.projection?.preview?.place == .shop(id)
+                  ) { flow.selectPlace(.shop(id)) }
                 }
               }
               if let new = offers.newName {
                 row(
-                  Text("\(Text(verbatim: new)) \(Text(.placeAddNote))"), icon: "plus",
+                  Text(verbatim: new), icon: "plus", detail: .placeAddNote,
                   action: complete
                 )
                 .accessibilityIdentifier("record.shop.add")
@@ -80,12 +89,7 @@ struct RecordPlacePanel: View {
       .frame(maxWidth: 480)
       .padding(.horizontal, Tokens.Layout.screenMargin)
     }
-    .task(id: query) {
-      let current = query
-      offers = nil
-      guard let result = try? await flow.shopOffers(current), !Task.isCancelled else { return }
-      offers = result
-    }
+    .task { catalog = try? await flow.shopCatalog() }
     .onReceive(
       NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
     ) { event in
@@ -134,38 +138,26 @@ struct RecordPlacePanel: View {
     flow.selectPlace(place)
   }
 
-  /// Draws a mutually exclusive place choice.
-  private func tile(_ label: LocalizedStringResource, icon: String, action: @escaping () -> Void)
-    -> some View
-  {
-    tile(Text(label), icon: icon, action: action)
-  }
-
-  /// Draws a projected label with the same shape as the other choices.
-  private func tile(_ label: Text, icon: String, action: @escaping () -> Void) -> some View {
+  /// Draws a place tile with the selection projected for this photo.
+  private func tile(
+    _ label: Text, icon: String, place: RecordPlace?, action: @escaping () -> Void
+  ) -> some View {
     Button(action: action) {
-      VStack(spacing: 6) {
-        Image(systemName: icon).foregroundStyle(.gold)
-        label.textStyle(Tokens.Typography.subhead, placeCap: 1.35)
-      }
-      .frame(maxWidth: .infinity).frame(minHeight: 84)
-      .overlay(
-        RoundedRectangle(cornerRadius: Tokens.Radius.radiusField).strokeBorder(
-          .rule, lineWidth: 0.5))
+      let shown = flow.projection?.preview?.place ?? .noPlace
+      RecordPlaceTileLabel(name: label, icon: icon, selected: place == shown)
     }
   }
 
-  /// Draws one previously recorded shop or the confirmed new-name row.
-  private func row(_ label: Text, icon: String, action: @escaping () -> Void) -> some View {
+  /// Draws a recorded shop or the confirmed new-name row.
+  private func row(
+    _ label: Text, icon: String, selected: Bool = false, detail: LocalizedStringResource? = nil,
+    action: @escaping () -> Void
+  ) -> some View {
     Button(action: action) {
-      HStack(spacing: 12) {
-        Image(systemName: icon).foregroundStyle(.inkSecondary)
-        label.textStyle(Tokens.Typography.body, placeCap: 1.35)
-        Spacer()
-      }.frame(minHeight: 56)
-        .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: 0.5) }
+      RecordShopRow(name: label, icon: icon, selected: selected, detail: detail)
     }
   }
+
 }
 
 enum RecordPlaceWords {

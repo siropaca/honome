@@ -61,15 +61,19 @@ struct CameraScreen<Meal: View, Place: View>: View {
             frameChanged?(frame.offsetBy(dx: screen.minX, dy: screen.minY))
           }
           if model.phase != .denied && model.phase != .full {
-            meal().frame(height: 44).position(layout.mealCenter).accessibilitySortPriority(9)
             place().frame(maxWidth: max(0, layout.placeWidth - 32)).frame(height: 44)
               .position(layout.placeCenter).accessibilitySortPriority(8)
           }
+          meal().frame(height: 44).position(layout.mealCenter).accessibilitySortPriority(9)
           closeButton.position(layout.closeCenter)
-          if model.flashAvailable && !model.frozen {
+          if !model.frozen
+            && (model.flashAvailable || model.phase == .denied || model.phase == .full)
+          {
             flashButton.position(layout.flashCenter)
           }
-          if model.phase == .ready || model.phase == .loading || model.phase == .interrupted {
+          if model.phase == .ready || model.phase == .loading || model.phase == .interrupted
+            || model.phase == .denied || model.phase == .full
+          {
             shutter.position(layout.shutterCenter)
           }
           if let preview, model.frozen {
@@ -237,14 +241,18 @@ struct CameraScreen<Meal: View, Place: View>: View {
     VStack(spacing: Tokens.Space.space3) {
       Text(title).textStyle(Tokens.Typography.title)
       Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
-      Button(action: perform) { Text(action).textStyle(Tokens.Typography.subhead) }
-        .accessibilityIdentifier("camera.retry").buttonStyle(
-          .bordered)
+      Button(action: perform) {
+        Text(action).textStyle(Tokens.Typography.body).fontWeight(.semibold)
+          .foregroundStyle(.paper)
+          .padding(.horizontal, 24).frame(minHeight: 52)
+          .background(.ink, in: Capsule())
+      }
+      .accessibilityIdentifier("camera.retry").buttonStyle(.plain)
     }
     .padding(Tokens.Space.space4)
     .multilineTextAlignment(.center)
     .frame(maxWidth: min(400, layout.frame.width - 32))
-    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
+
     .position(x: layout.frame.midX, y: layout.frame.midY)
   }
 }
