@@ -48,11 +48,15 @@ extension SessionManager {
 
 extension RecordSync {
   /// Starts the single session observer and requests the first foreground pass.
-  public func start(online: Bool, foreground: Bool = true, localRecoveryComplete: Bool = false) {
+  public func start(
+    online: Bool, foreground: Bool = true, localRecoveryComplete: Bool = false,
+    networkInterface: RecordSyncNetworkInterface? = nil
+  ) {
     guard sessionObserver == nil, !stopped else { return }
     self.online = online
     self.foreground = foreground
     if localRecoveryComplete { recoveredLocal = true }
+    if online, let networkInterface { setNetworkInterface(networkInterface) }
     sessionObserver = Task { [weak self, sessions, ticket] in
       let events = await sessions.updates()
       for await state in events {
@@ -64,6 +68,12 @@ extension RecordSync {
       }
     }
     wake(.launch)
+  }
+
+  /// Applies one path report, using the interface before admitting work on a reconnect.
+  public func updateNetwork(online: Bool, interface: RecordSyncNetworkInterface?) {
+    if online, let interface { setNetworkInterface(interface) }
+    if online != self.online { setOnline(online) }
   }
 
   /// Sets reachability when it changes and resumes work once the network is usable.

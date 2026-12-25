@@ -249,15 +249,17 @@ final class AppModel {
   }
 
   /// Exposes the account service's reachability to the band projection.
-  var recordsOnline: Bool {
+  var recordConnection: RecordConnection {
     #if INTERNAL && targetEnvironment(simulator)
       if RecordTestStorage.id != nil, ProcessInfo.processInfo.arguments.contains("-record-offline")
       {
-        return false
+        return .init(online: false, interface: nil)
       }
     #endif
-    return connectedService?.recordReachability.online ?? true
+    return connectedService?.recordReachability.value ?? .init(online: true, interface: nil)
   }
+
+  var recordsOnline: Bool { recordConnection.online }
 
   func activate() async { await connectedService?.activate() }
 

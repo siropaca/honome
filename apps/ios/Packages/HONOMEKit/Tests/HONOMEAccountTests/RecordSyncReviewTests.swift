@@ -776,18 +776,19 @@
           }
         }
       }
-      await device.sync.setNetworkInterface(.wifi)
-      await device.sync.start(online: true)
+      await device.sync.start(online: true, networkInterface: .wifi)
       var starts = entered.stream.makeAsyncIterator()
       _ = await starts.next()
-      await device.sync.setOnline(true)
-      await device.sync.setNetworkInterface(.wifi)
+      await device.sync.updateNetwork(online: true, interface: nil)
+      await device.sync.updateNetwork(online: true, interface: .wifi)
+      #expect(await device.sync.networkInterface == .wifi)
       #expect(!interrupted.withLock { $0 })
       if staysOnline {
-        await device.sync.setNetworkInterface(.cellular)
-        await device.sync.setNetworkInterface(.cellular)
+        await device.sync.updateNetwork(online: true, interface: .cellular)
+        await device.sync.updateNetwork(online: true, interface: .cellular)
       } else {
-        await device.sync.setOnline(false)
+        await device.sync.updateNetwork(online: false, interface: .cellular)
+        #expect(await device.sync.networkInterface == .wifi)
       }
       for _ in 0..<100 where !interrupted.withLock({ $0 }) {
         try await Task.sleep(for: .milliseconds(20))
@@ -804,7 +805,7 @@
       #expect(failed == 0)
       if !staysOnline {
         #expect(await device.hooks.photoWrites.count == 1)
-        await device.sync.setOnline(true)
+        await device.sync.updateNetwork(online: true, interface: .wifi)
       }
       for _ in 0..<150 {
         if try await device.storage.syncStatus().unsentCount == 0 { break }

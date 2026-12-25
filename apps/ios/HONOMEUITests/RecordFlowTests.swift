@@ -1,3 +1,4 @@
+import HONOMEAccount
 import HONOMECamera
 import HONOMEDomain
 import HONOMELocation
@@ -7,6 +8,30 @@ import XCTest
 /// Exercises the shipping record coordinator against disposable storage without a screen.
 @MainActor
 final class RecordFlowTests: XCTestCase {
+  /// Maps usable path interfaces and leaves a path with no reported interface unclassified.
+  func testRecordNetworkInterfaceMapping() {
+    XCTAssertEqual(RecordReachability.interface(for: [.wifi, .wifi]), .wifi)
+    XCTAssertEqual(RecordReachability.interface(for: [.cellular]), .cellular)
+    XCTAssertEqual(RecordReachability.interface(for: [.wiredEthernet]), .wiredEthernet)
+    XCTAssertEqual(RecordReachability.interface(for: [.other]), .other)
+    XCTAssertEqual(RecordReachability.interface(for: [.loopback]), .other)
+    XCTAssertNil(RecordReachability.interface(for: []))
+    XCTAssertNil(RecordReachability.interface(for: [.wifi, .cellular]))
+  }
+
+  /// An offline report never forwards the interface embedded in a previously usable path.
+  func testRecordNetworkStateOmitsUnusableInterface() {
+    let reachability = RecordReachability()
+    reachability.update(online: true, interface: .wifi)
+    XCTAssertEqual(reachability.value.interface, .wifi)
+    reachability.update(online: true, interface: nil)
+    XCTAssertTrue(reachability.value.online)
+    XCTAssertNil(reachability.value.interface)
+    reachability.update(online: false, interface: .wifi)
+    XCTAssertFalse(reachability.value.online)
+    XCTAssertNil(reachability.value.interface)
+  }
+
   /// A new request during cover dismissal must wait for the old callback.
   func testReopenWaitsForCoverDismissal() async throws {
     let flow = try fixture()

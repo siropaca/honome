@@ -151,14 +151,17 @@ struct MainTabs: View {
         }
       }
     #endif
-    .task(id: account?.recordsOnline) {
-      let online = account?.recordsOnline ?? true
-      recordFlow?.online = online
-      await recordWorker?.setOnline(online)
+    .task(id: account?.recordConnection) {
+      guard !Task.isCancelled, let connection = account?.recordConnection else { return }
+      recordFlow?.online = connection.online
+      await recordWorker?.updateNetwork(online: connection.online, interface: connection.interface)
     }
     .task(id: scenePhase) {
       recordFlow?.setScene(scenePhase)
-      await recordWorker?.setForeground(scenePhase == .active)
+    }
+    .task(id: recordForeground) {
+      guard !Task.isCancelled else { return }
+      await recordWorker?.setForeground(recordForeground)
     }
     .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
@@ -236,6 +239,9 @@ struct MainTabs: View {
     recordFlow?.recoveryReady == true && account?.recordsCanSync == true
   }
 
+  /// A transient inactive scene still belongs to the foreground upload session.
+  private var recordForeground: Bool { scenePhase != .background }
+
   private struct VisibleOriginals: Equatable {
     let ready: Bool
     let owner: ObjectIdentifier?
@@ -277,8 +283,10 @@ struct MainTabs: View {
       Task { await worker.stop() }
     }
     await worker.setVisiblePhotos(visibility.photos)
+    let connection = account.recordConnection
     await worker.start(
-      online: account.recordsOnline, foreground: scenePhase == .active, localRecoveryComplete: true)
+      online: connection.online, foreground: recordForeground, localRecoveryComplete: true,
+      networkInterface: connection.interface)
     if account.recordsSignedInThisLaunch { await worker.wake(.reauthenticated) }
     if mealFlow != nil { await worker.wake(.sheetOpened) }
     async let commits: Void = wakeForCommits(worker, storage: band.storage)
