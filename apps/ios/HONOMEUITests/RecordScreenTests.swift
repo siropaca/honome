@@ -170,9 +170,15 @@ final class RecordScreenTests: XCTestCase {
   private func permitSystemQuestion() {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let alert = springboard.alerts.firstMatch
-    guard alert.waitForExistence(timeout: 1) else { return }
+    guard alert.waitForExistence(timeout: 2) else { return }
     let buttons = alert.buttons
-    for text in ["Allow While Using App", "Allow", "OK"] where buttons[text].exists {
+    let positiveLabels = [
+      "アプリの使用中は許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "Appの使用中は許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "Allow While Using App", "Allow", "OK",
+    ]
+    for text in positiveLabels where buttons[text].exists {
       buttons[text].tap()
       return
     }
