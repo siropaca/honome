@@ -22,6 +22,8 @@
       }
     }
     struct Dish: Decodable {
+      let id: String?
+      let inRoll: Bool?
       let photo: Photo
       let time: String
       let sync: String
@@ -92,6 +94,11 @@
     let shops: [String]?
     let recentShops: [String]?
     let photoSaid: String?
+    let dishShown: String?
+    let dishMenu: String?
+    let removing: String?
+    let removeFailed: Bool?
+    let placeFailed: Bool?
   }
 
   /// Shows the requested fixture through the same tab accessory and camera layout as live records.
@@ -101,6 +108,9 @@
     @State private var values: RecordPatternValues?
     @State private var camera: CameraModel?
     @State private var prints: [String: CGImage] = [:]
+    @State private var originals: [String: CGImage] = [:]
+    @State private var patternPhoto: UUID?
+    @State private var patternAlert = false
     @State private var typedShop = ""
     @State private var keyboardTop: CGFloat?
     @FocusState private var typing: Bool
@@ -120,6 +130,12 @@
                     .padding(.trailing, 20).padding(.bottom, 116)
                 }
               }
+          } else if family == "meal" {
+            MainTabs(
+              model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true,
+              showsPatternMeal: true
+            )
+            .overlay { mealSheet(values) }
           } else if let camera {
             capture(values, camera: camera)
           }
@@ -133,8 +149,11 @@
       ) { event in
         keyboardTop = (event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
       }
-      .marksPatternShown(when: values != nil && (family == "strip" || camera != nil))
-      .preferredColorScheme(family == "strip" ? nil : .dark)
+      .marksPatternShown(
+        when: values != nil && (family == "strip" || family == "meal" || camera != nil)
+      )
+      .statusBarHidden(family == "meal" && (pose == "photo" || patternPhoto != nil))
+      .preferredColorScheme(family == "strip" || family == "meal" ? nil : .dark)
     }
 
     /// Loads the scene and its offline thumbnails before signalling the screenshot tool.
@@ -162,8 +181,10 @@
         }.value
         if let provided = await picture(scene.photo) { image = provided }
         if let meal = scene.meal {
-          for dish in meal.dishes.prefix(3) {
+          let dishes = family == "meal" ? Array(meal.dishes) : Array(meal.dishes.prefix(3))
+          for dish in dishes where prints[dish.photo.key] == nil {
             prints[dish.photo.key] = await picture(dish.photo, printCut: true) ?? image
+            if family == "meal" { originals[dish.photo.key] = await picture(dish.photo) ?? image }
           }
         }
         let model = CameraModel(protector: PatternSink(), fixed: fixed)
@@ -233,6 +254,81 @@
     /// Displays the same pending place as the mock after the first save.
     private func placeLabel(_ meal: RecordPatternValues.Meal) -> String {
       meal.locating == true ? String(localized: .placeLocating) : meal.place.label
+    }
+
+    /// Presents the same sheet with fixed labels, original images and per-item states from the mock.
+    @ViewBuilder
+    private func mealSheet(_ values: RecordPatternValues) -> some View {
+      if let meal = values.meal {
+        let prints = meal.dishes.enumerated().map { index, dish in
+          RecordMealPrint(
+            id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(index))),
+            time: dish.time, unsent: dish.sync == "waiting",
+            image: self.prints[dish.photo.key])
+        }
+        if pose == "place" {
+          RecordMealPlacePicker(
+            count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
+            fixedShops: values.shops ?? [], fixedAreaName: values.area ?? meal.place.label,
+            close: {}, select: { _ in })
+        } else {
+          let kind = String(localized: meal.now ? .mealNow : .mealEarlier)
+          let first = meal.dishes.last?.time ?? ""
+          let count = JapaneseCounter.join(
+            meal.dishes.count, counter: String(localized: .mealDishes))
+          let caption = [kind, meal.day.label + " " + first, count].joined(separator: " · ")
+          let menu = meal.dishes.firstIndex(where: {
+            $0.id == values.dishMenu && values.dishMenu != nil
+          })
+          let enlarged = meal.dishes.firstIndex(where: {
+            $0.id == values.dishShown && values.dishShown != nil
+          })
+          let remove = meal.dishes.first(where: {
+            $0.id == values.removing && values.removing != nil
+          })
+          RecordMealSheet(
+            title: meal.place.label, caption: caption, current: meal.now,
+            muted: meal.place.type == "none",
+            unsentCount: prints.filter(\.unsent).count, prints: prints,
+            menuItem: menu.map { prints[$0].id }, close: {}, add: {}, changePlace: {},
+            show: { patternPhoto = $0 }, remove: { _ in patternAlert = true }
+          )
+          .overlay {
+            if let index = prints.firstIndex(where: { $0.id == patternPhoto }) ?? enlarged {
+              var item: RecordMealPrint {
+                var print = prints[index]
+                print.image = originals[meal.dishes[index].photo.key]
+                return print
+              }
+              RecordMealViewer(print: item, close: { patternPhoto = nil })
+            }
+          }
+          .onAppear {
+            patternAlert =
+              remove != nil || values.removeFailed == true || values.placeFailed == true
+          }
+          .alert(
+            values.removeFailed == true
+              ? .mealRemoveFailed
+              : values.placeFailed == true ? .mealPlaceFailed : .mealRemoveAsk,
+            isPresented: $patternAlert
+          ) {
+            if remove != nil {
+              Button(.mealRemoveNo, role: .cancel) {}
+              Button(.mealRemoveYes, role: .destructive) {}
+            } else {
+              Button(.mealOk) {}.keyboardShortcut(.defaultAction)
+            }
+          } message: {
+            Text(
+              values.removeFailed == true
+                ? .mealRemoveFailedNote
+                : values.placeFailed == true
+                  ? .mealPlaceFailedNote
+                  : remove?.inRoll == true ? .mealRemoveNoteInRoll : .mealRemoveNote)
+          }
+        }
+      }
     }
 
     /// Mirrors the mock's saved detail, including the moved count and unsent state.

@@ -1,5 +1,6 @@
 import HONOMEDesign
 import HONOMEShell
+import HONOMEStore
 import SwiftUI
 
 /// The four tabs and いまの食事の帯, as the OS draws them (docs/tech/ios.md "画面"): the
@@ -10,24 +11,27 @@ struct MainTabs: View {
   var account: AppModel?
   var patternStrip: AnyView?
   private let showsPatternSettings: Bool
+  private let showsPatternMeal: Bool
   @Binding var settingsPath: [SettingsDestination]
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
   @State private var recordFlow: RecordFlow?
+  @State private var mealFlow: RecordMealFlow?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
 
   init(
     model: ShellModel, account: AppModel? = nil,
     settingsPath: Binding<[SettingsDestination]> = .constant([]),
-    patternStrip: AnyView? = nil, showsPatternSettings: Bool = false
+    patternStrip: AnyView? = nil, showsPatternSettings: Bool = false, showsPatternMeal: Bool = false
   ) {
     self.model = model
     self.account = account
     self.patternStrip = patternStrip
     self.showsPatternSettings = showsPatternSettings
+    self.showsPatternMeal = showsPatternMeal
     self._settingsPath = settingsPath
   }
 
@@ -37,14 +41,18 @@ struct MainTabs: View {
         Tab(value: tab) {
           if tab == .days, let account {
             NavigationStack(path: $settingsPath) {
-              TabHomePage(tab: tab, openSettings: { settingsPath.append(.settings) })
-                .navigationDestination(for: SettingsDestination.self) { destination in
-                  AccountSettings(model: account, path: $settingsPath, destination: destination)
-                }
+              TabHomePage(
+                tab: tab, openSettings: mealFillsBook ? nil : { settingsPath.append(.settings) }
+              )
+              .navigationDestination(for: SettingsDestination.self) { destination in
+                AccountSettings(model: account, path: $settingsPath, destination: destination)
+              }
             }
           } else {
             NavigationStack(path: model.path(of: tab)) {
-              TabHomePage(tab: tab, openSettings: showsPatternSettings && tab == .days ? {} : nil)
+              TabHomePage(
+                tab: tab,
+                openSettings: showsPatternSettings && tab == .days && !mealFillsBook ? {} : nil)
             }
           }
         } label: {
@@ -63,7 +71,9 @@ struct MainTabs: View {
         patternStrip
       } else {
         NowStrip(
-          email: account?.noticeEmail, created: account?.signInCreated ?? false, records: recordBand
+          email: account?.noticeEmail, created: account?.signInCreated ?? false,
+          records: recordBand,
+          openMeal: openMeal
         )
       }
     }
@@ -71,12 +81,14 @@ struct MainTabs: View {
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
       let band = RecordBandModel(storage: storage)
       #if INTERNAL && targetEnvironment(simulator)
-        let flow = RecordFlow(band: band, fixed: DeveloperCamera.fixture())
+        let flow = RecordFlow(
+          band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture())
       #else
-        let flow = RecordFlow(band: band)
+        let flow = RecordFlow(band: band, resolver: BundledRecordRegions.shared)
       #endif
       flow.online = account?.recordsOnline ?? true
       flow.reduceMotion = reduceMotion
+      mealFlow = nil
       recordBand = band
       recordFlow = flow
       flow.setScene(scenePhase)
@@ -90,6 +102,7 @@ struct MainTabs: View {
     ) { _ in
       recordClockChange += 1
     }
+    .accessibilityHidden(mealFlow != nil)
     .fullScreenCover(
       isPresented: Binding(
         get: { recordFlow?.showingCamera ?? false },
@@ -101,12 +114,31 @@ struct MainTabs: View {
       }
     }
     .overlay {
+      if let mealFlow {
+        RecordMealPage(
+          model: mealFlow, online: recordFlow?.online ?? true,
+          close: { self.mealFlow = nil },
+          add: {
+            self.mealFlow = nil
+            Task { await recordFlow?.openCamera() }
+          })
+      }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
     }
+    .statusBarHidden(mealFlow?.shownPhoto != nil)
     .task(id: observationKey) {
       guard scenePhase == .active, let recordBand else { return }
       await recordBand.observe(online: account?.recordsOnline ?? true)
     }
+  }
+
+  /// Opens the exact meal whose caption was tapped on the strip.
+  private func openMeal(_ snapshot: RecordSnapshot) {
+    guard let meal = snapshot.meal, let recordBand, let recordFlow else { return }
+    recordBand.clearNotice()
+    mealFlow = RecordMealFlow(
+      meal: meal, snapshot: snapshot, band: recordBand, roll: recordFlow.rollFlow,
+      resolver: BundledRecordRegions.shared)
   }
 
   /// Reissues the band observation when its storage, foreground or connection changes.
@@ -124,8 +156,13 @@ struct MainTabs: View {
     let clock: Int
   }
 
+  private var mealFillsBook: Bool {
+    wide && widthClass == .regular && (mealFlow != nil || showsPatternMeal)
+  }
+
   private var showsStrip: Bool {
-    !(wide && widthClass == .regular && model.selectedTab == .days && !settingsPath.isEmpty)
+    !mealFillsBook
+      && !(wide && widthClass == .regular && model.selectedTab == .days && !settingsPath.isEmpty)
   }
 }
 

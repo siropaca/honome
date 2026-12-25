@@ -2571,5 +2571,881 @@
       "key": "latte",
       "source": "1769775529747-107551aec610"
     }
+  },
+  "/meal/one": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/two": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/ten": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "朝の食堂 ひなた"
+      },
+      "dishes": [
+        {
+          "id": "fruit-9:36",
+          "photo": {
+            "key": "fruit",
+            "source": "1771733689250-b4c9c53f5b73"
+          },
+          "time": "9:36",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "yogurt-9:31",
+          "photo": {
+            "key": "yogurt",
+            "source": "1501959915551-4e8d30928317"
+          },
+          "time": "9:31",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:22",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:22",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "toast-9:10",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:10",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "udon-9:02",
+          "photo": {
+            "key": "udon",
+            "source": "1763905145546-60bacfea6c9f"
+          },
+          "time": "9:02",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "sashimi-8:55",
+          "photo": {
+            "key": "sashimi",
+            "source": "1743653258526-84f0245660c5"
+          },
+          "time": "8:55",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "tea-8:49",
+          "photo": {
+            "key": "tea",
+            "source": "1606377695906-236fdfcef767"
+          },
+          "time": "8:49",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "homeBreakfast-8:44",
+          "photo": {
+            "key": "homeBreakfast",
+            "source": "1623837543969-a980ab06b71e"
+          },
+          "time": "8:44",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "gyoza-8:41",
+          "photo": {
+            "key": "gyoza",
+            "source": "1588182728399-e8f2df121744"
+          },
+          "time": "8:41",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "coffee-8:38",
+          "photo": {
+            "key": "coffee",
+            "source": "1759259639356-7c6e74eed1ec"
+          },
+          "time": "8:38",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "shop",
+      "name": "朝の食堂 ひなた"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/glasses": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "バー 灯"
+      },
+      "dishes": [
+        {
+          "id": "whisky-23:52",
+          "photo": {
+            "key": "whisky",
+            "source": "1649640547107-6bf197e3a30f"
+          },
+          "time": "23:52",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "herbCocktail-23:31",
+          "photo": {
+            "key": "herbCocktail",
+            "source": "1514362545857-3bc16c4c7d1b"
+          },
+          "time": "23:31",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "pouredWine-23:10",
+          "photo": {
+            "key": "pouredWine",
+            "source": "1553361371-9b22f78e8b1d"
+          },
+          "time": "23:10",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "redWine-22:48",
+          "photo": {
+            "key": "redWine",
+            "source": "1610458034932-dc165f29499e"
+          },
+          "time": "22:48",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "whisky-22:30",
+          "photo": {
+            "key": "whisky",
+            "source": "1649640547107-6bf197e3a30f"
+          },
+          "time": "22:30",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "sour-22:11",
+          "photo": {
+            "key": "sour",
+            "source": "1609951651556-5334e2706168"
+          },
+          "time": "22:11",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "wineByLamp-21:54",
+          "photo": {
+            "key": "wineByLamp",
+            "source": "1709240450554-42021efed4fc"
+          },
+          "time": "21:54",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "spritz-21:37",
+          "photo": {
+            "key": "spritz",
+            "source": "1762883469122-c15463bbce28"
+          },
+          "time": "21:37",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "herbCocktail-21:20",
+          "photo": {
+            "key": "herbCocktail",
+            "source": "1514362545857-3bc16c4c7d1b"
+          },
+          "time": "21:20",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "redWine-21:02",
+          "photo": {
+            "key": "redWine",
+            "source": "1610458034932-dc165f29499e"
+          },
+          "time": "21:02",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "sour-20:45",
+          "photo": {
+            "key": "sour",
+            "source": "1609951651556-5334e2706168"
+          },
+          "time": "20:45",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "beer-20:26",
+          "photo": {
+            "key": "beer",
+            "source": "1785735011426-d956e6a21f78"
+          },
+          "time": "20:26",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "clock": "23:58",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "shop",
+      "name": "バー 灯"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/no-place": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "none"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "position": "missing",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "none"
+    },
+    "area": "道玄坂",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/place": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "shops": ["喫茶 ゆげ", "バー 灯"],
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/photo": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "dishShown": "latte-9:12",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/dish-menu": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "dishMenu": "latte-9:12",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/remove": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "removing": "latte-9:12",
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/earlier": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "photo": {
+            "key": "izakaya",
+            "source": "1766762462673-85a4dbfff363"
+          },
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "gyoza-21:30",
+          "photo": {
+            "key": "gyoza",
+            "source": "1588182728399-e8f2df121744"
+          },
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "ramen-21:08",
+          "photo": {
+            "key": "ramen",
+            "source": "1614563637806-1d0e645e0940"
+          },
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "yakitori-20:52",
+          "photo": {
+            "key": "yakitori",
+            "source": "1775379995350-43098b52d8ed"
+          },
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "udon-20:31",
+          "photo": {
+            "key": "udon",
+            "source": "1763905145546-60bacfea6c9f"
+          },
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "sashimi-20:14",
+          "photo": {
+            "key": "sashimi",
+            "source": "1743653258526-84f0245660c5"
+          },
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "fruit-19:58",
+          "photo": {
+            "key": "fruit",
+            "source": "1771733689250-b4c9c53f5b73"
+          },
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "photo": {
+            "key": "homeBreakfast",
+            "source": "1623837543969-a980ab06b71e"
+          },
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "tea-19:39",
+          "photo": {
+            "key": "tea",
+            "source": "1606377695906-236fdfcef767"
+          },
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "beer-19:32",
+          "photo": {
+            "key": "beer",
+            "source": "1785735011426-d956e6a21f78"
+          },
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/earlier-one": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "area",
+        "name": "渋谷"
+      },
+      "dishes": [
+        {
+          "id": "udon-13:05",
+          "photo": {
+            "key": "udon",
+            "source": "1763905145546-60bacfea6c9f"
+          },
+          "time": "13:05",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "selectedMeal": "new",
+    "hasJoinOption": false,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/remove-failed": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "removeFailed": true,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "shop",
+      "name": "喫茶 ゆげ"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/place-failed": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "道玄坂"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true
+        }
+      ]
+    },
+    "placeFailed": true,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "area",
+      "name": "道玄坂"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
+  },
+  "/meal/unsent": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "photo": {
+            "key": "toast",
+            "source": "1525351484163-7529414344d8"
+          },
+          "time": "9:24",
+          "sync": "waiting",
+          "inRoll": true
+        },
+        {
+          "id": "latte-9:12",
+          "photo": {
+            "key": "latte",
+            "source": "1769775529747-107551aec610"
+          },
+          "time": "9:12",
+          "sync": "waiting",
+          "inRoll": true
+        }
+      ]
+    },
+    "online": false,
+    "selectedMeal": "join",
+    "hasJoinOption": true,
+    "firstShotNote": false,
+    "shownPlace": {
+      "type": "shop",
+      "name": "喫茶 ゆげ"
+    },
+    "area": "道玄坂",
+    "position": "known",
+    "photo": {
+      "key": "latte",
+      "source": "1769775529747-107551aec610"
+    }
   }
 }

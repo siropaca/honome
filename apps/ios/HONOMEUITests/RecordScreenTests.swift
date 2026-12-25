@@ -22,6 +22,46 @@ final class RecordScreenTests: XCTestCase {
     save(app)
   }
 
+  /// Opens the real strip, enlarges its photo, changes its place and removes the last item.
+  func testMealSheetPhotoPlaceAndRemoval() {
+    continueAfterFailure = false
+    let app = launch()
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    save(app)
+    permitSystemQuestion()
+    let openMeal = app.buttons["record.meal.open"]
+    XCTAssertTrue(openMeal.waitForExistence(timeout: 8))
+    openMeal.tap()
+    let photo = app.buttons["record.meal.photo"].firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 6))
+    photo.tap()
+    let closePhoto = app.buttons["record.viewer.close"]
+    XCTAssertTrue(closePhoto.waitForExistence(timeout: 6))
+    closePhoto.tap()
+    app.buttons["record.meal.place"].tap()
+    let home = app.buttons["record.place.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 6))
+    let name = home.label
+    home.tap()
+    let title = app.staticTexts["record.meal.title"]
+    waitForLabel(name, on: title)
+    app.buttons["record.meal.more"].firstMatch.tap()
+    let remove = app.buttons["record.meal.remove"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 6))
+    remove.tap()
+    let confirm = app.alerts.buttons[String(localized: .mealRemoveYes)]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+    confirm.tap()
+    XCTAssertTrue(openMeal.waitForNonExistence(timeout: 8))
+    let band = app.descendants(matching: .any).matching(identifier: "record.band").firstMatch
+    let notice = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label CONTAINS %@", String(localized: .stripRemoved)),
+      object: band)
+    XCTAssertEqual(XCTWaiter.wait(for: [notice], timeout: 3), .completed)
+  }
+
   /// Edits the place on a retake, then verifies it survives a terminated preview.
   func testPlaceRetakeAndDraftRecovery() {
     let id = UUID().uuidString

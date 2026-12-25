@@ -72,6 +72,7 @@ public struct LaunchRoute: Equatable, Sendable {
     "/camera": .record(.cameraFresh),
     "/preview": .record(.previewFresh),
     "/place": .record(.placeFirst),
+    "/meal": .record(.mealTwo),
   ]
 
   /// Reads a path written as in `stage.json`.

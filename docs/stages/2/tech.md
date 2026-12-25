@@ -221,7 +221,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 1. `pending` で未依頼なら起動時に続ける。拒否は `denied`、ダウンロードだけ設定へ案内。依頼直前に `submitted=true` を確定。`PHPhotoLibrary.performChanges` 内で `PHAssetCreationRequest` に原本をコピー、`creationDate`、既知の `location`、27.3 以上の `timeZone` を設定。[仮の識別子](https://developer.apple.com/documentation/photos/phassetchangerequest/placeholderforcreatedasset) を得たら同じ変更ブロック内で `roll_jobs.local_id` に短く書き、DB ロック中に Photos を待たない。
 2. 成功の返事だけ `written`。明示的失敗は `failed`、ダウンロードなら再試行、自動なら帯で知らせる。下書き分は保存時、以後は結果と同時に `roll` を積む。成功した端末だけ「カメラロールにあります」。その後の削除は不明。
-3. `submitted=true` から結果記録までに終了したら `failed, uncertain=true`。仮 ID だけでは成否不明なので帯で知らせず、自動再追加もしない。仮 ID は端末だけに保つ。依頼直前の終了では追加が漏れうる。ダウンロードは保存前のプレビューだけ。保存後の拡大は閉じるだけで、品の「…」は「記録から外す」のみ。
+3. `submitted=true` から結果記録までに終了したら `failed, uncertain=true`。仮 ID だけでは成否不明なので帯で知らせず、自動再追加もしない。仮 ID は端末だけに保つ。依頼直前の終了では追加が漏れうる。ダウンロードは保存前のプレビューと、保存後のシートから開く写真の拡大で行う。品の「…」は「記録から外す」のみ。
 
 ## 同期とサーバー
 

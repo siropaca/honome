@@ -8,44 +8,24 @@ import SwiftUI
 struct RecordBandContents: View {
   let model: RecordBandModel
   let records: RecordSnapshot?
+  var openMeal: ((RecordSnapshot) -> Void)?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     GeometryReader { geometry in
-      HStack(spacing: 10) {
-        let message =
-          model.notice == .removed || model.notice == .removedInRoll
-          || model.notice == .rollFailed || model.notice == .recoveryFailed
-        if let records, let meal = records.meal, !message {
-          let count = RecordStripPrintLayout.count(
-            meal.items.count, width: geometry.size.width,
-            name: RecordWords.place(meal.place),
-            caption: caption(meal, in: records),
-            kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
-          if count > 0 { prints(meal, count: count) }
-        }
-        VStack(alignment: .leading, spacing: 0) {
-          if let notice = model.notice, message {
-            RecordStripMessage(
-              resource: notice.resource,
-              detail: notice == .removedInRoll ? .stripRemovedInRoll : nil)
-          } else if model.notice == .kept, let meal = records?.meal {
-            RecordStripName(text: Text(.stripKept))
-            let detail = keptDetail(meal)
-            if !detail.isEmpty { RecordStripCaption(value: detail) }
-          } else if let records, let meal = records.meal {
-            RecordStripCaption(value: caption(meal, in: records))
-            RecordStripName(
-              text: Text(verbatim: RecordWords.place(meal.place)),
-              muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
-          } else {
-            RecordStripEmpty(restoring: records == nil)
+      Group {
+        if let records, records.meal != nil, let openMeal {
+          Button {
+            openMeal(records)
+          } label: {
+            words(width: geometry.size.width)
           }
+          .buttonStyle(.plain)
+          .accessibilityHint(Text(.stripOpenHint))
+          .accessibilityIdentifier("record.meal.open")
+        } else {
+          words(width: geometry.size.width).onTapGesture { model.clearNotice() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("record.band")
-        .onTapGesture { model.clearNotice() }
       }
       .frame(maxHeight: .infinity)
       .onGeometryChange(for: CGRect.self) { geometry in
@@ -54,6 +34,44 @@ struct RecordBandContents: View {
       } action: {
         model.printFrame = $0
       }
+    }
+  }
+
+  /// Uses one accessible strip label for the meal button and the restoring state.
+  private func words(width: CGFloat) -> some View {
+    HStack(spacing: 10) {
+      let message =
+        model.notice == .removed || model.notice == .removedInRoll
+        || model.notice == .rollFailed || model.notice == .recoveryFailed
+      if let records, let meal = records.meal, !message {
+        let count = RecordStripPrintLayout.count(
+          meal.items.count, width: width,
+          name: RecordWords.place(meal.place),
+          caption: caption(meal, in: records),
+          kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
+        if count > 0 { prints(meal, count: count) }
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        if let notice = model.notice, message {
+          RecordStripMessage(
+            resource: notice.resource,
+            detail: notice == .removedInRoll ? .stripRemovedInRoll : nil)
+        } else if model.notice == .kept, let meal = records?.meal {
+          RecordStripName(text: Text(.stripKept))
+          let detail = keptDetail(meal)
+          if !detail.isEmpty { RecordStripCaption(value: detail) }
+        } else if let records, let meal = records.meal {
+          RecordStripCaption(value: caption(meal, in: records))
+          RecordStripName(
+            text: Text(verbatim: RecordWords.place(meal.place)),
+            muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
+        } else {
+          RecordStripEmpty(restoring: records == nil || model.receivingInitialRecords)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("record.band")
     }
   }
 

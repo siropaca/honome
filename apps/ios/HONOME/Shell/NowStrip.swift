@@ -1,4 +1,5 @@
 import HONOMEDesign
+import HONOMEStore
 import SwiftUI
 
 /// いまの食事の帯, before the first record (docs/ux/recording.md "いまの食事の帯"): the words that
@@ -11,6 +12,7 @@ struct NowStrip: View {
   var email: String?
   var created = false
   var records: RecordBandModel?
+  var openMeal: ((RecordSnapshot) -> Void)?
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
   private static let leading: CGFloat = 1.3
@@ -33,7 +35,7 @@ struct NowStrip: View {
     GeometryReader { strip in
       HStack(spacing: Self.gap) {
         if let records, email == nil {
-          RecordBandContents(model: records, records: records.snapshot)
+          RecordBandContents(model: records, records: records.snapshot, openMeal: openMeal)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
           (email.map { Text(verbatim: signInText(email: noticeEmail($0), created: created)) }

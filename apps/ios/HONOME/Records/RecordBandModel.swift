@@ -9,6 +9,7 @@ import SwiftUI
 final class RecordBandModel {
   let storage: RecordStorage
   var snapshot: RecordSnapshot?
+  var receivingInitialRecords = false
   var keptPlaceChanged = false
   var notice: Notice?
   var startCamera: (() -> Void)?
