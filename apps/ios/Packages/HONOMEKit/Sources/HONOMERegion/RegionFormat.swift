@@ -158,7 +158,7 @@ struct RegionBlock {
     let area = RegionArea(
       municipality: names[0], cityName: names[1], code: names[2], original: names[3],
       label: names[4], base: names[5], group: names[6])
-    let invalid = flags != 0 || names[8] != "8101" || area.label.isEmpty || area.cityName.isEmpty
+    let invalid = flags != 0 || names[8] != "8101" || area.cityName.isEmpty
     let ringCount = try reader.varint()
     guard ringCount > 0, ringCount <= reader.remaining / 3 else { throw RegionFormatError.invalid }
     var inside = false

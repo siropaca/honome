@@ -58,6 +58,14 @@ struct NationalRegionTests {
       if let result, let baseline, !compatible(result, baseline) { wrongNames += 1 }
     }
 
+    #expect(
+      candidate.region(latitude: 35.0214, longitude: 135.7556, horizontalAccuracy: 10)?.label
+        == "京都市上京区")
+    #expect(
+      candidate.region(latitude: 34.70617413, longitude: 137.72529358, horizontalAccuracy: 10)?
+        .areaCode
+        == "22130")
+
     #expect(names > 0)
     #expect(wrongNames == 0)
     print(
@@ -83,7 +91,7 @@ struct NationalRegionTests {
     let base = precise.label.replacingOccurrences(
       of: "[0-9０-９〇零一二三四五六七八九十百]+丁目$", with: "", options: .regularExpression)
     return precise.areaCode.prefix(5) == grouped.areaCode.prefix(5)
-      && (precise.label == grouped.label || base == grouped.label)
+      && (precise.label == grouped.label || base == grouped.label || base == grouped.label + "字")
   }
 
   /// Reads the deterministic nationwide sample and checks its coverage count.

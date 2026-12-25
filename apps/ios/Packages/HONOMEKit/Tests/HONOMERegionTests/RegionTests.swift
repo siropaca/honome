@@ -28,7 +28,7 @@ struct RegionTests {
     #expect(town.originalName == "青葉一丁目")
     #expect(town.areaCode == "04001000001")
     #expect(town.datasetYear == 2020)
-    #expect(town.dictionaryVersion == "1")
+    #expect(town.dictionaryVersion == "2")
     #expect(try region(4500, 500) == town)
   }
 
@@ -59,13 +59,28 @@ struct RegionTests {
   /// Treats uncovered, water and contradictory geometry as unsuitable for any name.
   @Test func rejectsHolesCoastWaterPrefecturalBoundaryAndOverlaps() throws {
     for (x, y) in [
-      (2500, 500), (2230, 500), (500, -500), (50, 500), (2980, 500), (1950, 1200), (500, 1200),
+      (2500, 500), (2230, 500), (500, -500), (50, 500), (2980, 500), (1950, 1200),
       (2600, 1200),
     ] {
       #expect(try region(x, y) == nil)
     }
     #expect(try region(3250, 500)?.label == "県境")
     #expect(try fixture().region(latitude: 51.5, longitude: -0.12, horizontalAccuracy: 10) == nil)
+  }
+
+  /// Uses the municipality when the circle covers a valid area with an unknown town name.
+  @Test func unnamedTownUsesMunicipality() throws {
+    #expect(try region(500, 1200)?.areaCode == "04001")
+    #expect(try region(500, 1200)?.level == .municipality)
+    #expect(try region(830, 1200)?.level == .municipality)
+    #expect(try region(230, 1200) == nil)
+  }
+
+  /// Keeps the rest of a self-touching ring usable while rejecting its ambiguous contact.
+  @Test func repeatedVertexStaysLocal() throws {
+    #expect(try region(2600, 3100)?.label == "双葉")
+    #expect(try region(3350, 3850)?.label == "双葉")
+    #expect(try region(2980, 3480) == nil)
   }
 
   /// Rejects absent or nonsensical measurements without inventing an accuracy.

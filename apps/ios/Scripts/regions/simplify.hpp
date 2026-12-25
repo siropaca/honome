@@ -14,7 +14,7 @@ inline void auditRings(Area& area, const std::vector<Point>& points) {
             continue;
         }
         const std::unordered_set<uint32_t> distinct(ring.vertices.begin(), ring.vertices.end());
-        if (distinct.size() != ring.vertices.size()) area.blocked = true;
+        if (distinct.size() != ring.vertices.size()) area.keepOriginal = true;
         if (!ring.hole) continue;
         const Point sample = points[ring.vertices.front()];
         if (std::none_of(area.rings.begin(), area.rings.end(), [&](const Ring& shell) {
@@ -77,10 +77,13 @@ class Topology {
         return id;
     }
 
-    /// Marks both sides of an invalid geometric edge.
-    void block(const Edge& edge) {
+    /// Retains crossed edges so local lookup sees the same gaps and overlaps as the source.
+    void retainCrossedEdge(const Edge& edge, bool substantial) {
         for (int ring : {edge.ringA, edge.ringB}) {
-            if (ring >= 0) source.areas[rings[ring]->area].blocked = true;
+            if (ring < 0) continue;
+            auto& area = source.areas[rings[ring]->area];
+            area.keepOriginal = true;
+            area.blocked |= substantial;
         }
     }
 
@@ -98,7 +101,7 @@ class Topology {
     /// Leaves coasts, water, gaps and source contradictions outside the simplification.
     bool eligible(int r) const {
         const auto& area = source.areas[rings[r]->area];
-        return remaining[r] > 3 && !area.blocked && area.names[8] == "8101";
+        return remaining[r] > 3 && !area.blocked && !area.keepOriginal && area.names[8] == "8101";
     }
 
     /// Tests the closed swept triangle, allowing contact only at the retained ends.
@@ -213,9 +216,16 @@ public:
             const auto& edge = edges[i];
             const auto a = source.vertices[edge.first], b = source.vertices[edge.last];
             visit(bounds(a, b), [&](uint32_t j, const Edge& other) {
-                if (j < i && crosses(a, b, source.vertices[other.first], source.vertices[other.last])) {
-                    block(edge);
-                    block(other);
+                if (j >= i) return false;
+                const auto c = source.vertices[other.first], d = source.vertices[other.last];
+                if (crosses(a, b, c, d)) {
+                    const double penetration = std::min({distanceBound(a, c, d), distanceBound(b, c, d),
+                                                         distanceBound(c, a, b), distanceBound(d, a, b)});
+                    // Each side can move by the rounded coordinate error. Keep shallow crossings
+                    // in place, where unmatched edges still prevent a nearby name.
+                    const bool substantial = penetration > 2 * source.roundingError + 0.0001;
+                    retainCrossedEdge(edge, substantial);
+                    retainCrossedEdge(other, substantial);
                 }
                 return false;
             });

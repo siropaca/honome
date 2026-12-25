@@ -171,8 +171,8 @@ struct RegionEvaluation {
     guard !blocked, let center = interior ?? boundary, interior == nil || boundary == nil else {
       return nil
     }
-    var exact = allowsTown
-    var grouped = allowsTown
+    var exact = allowsTown && !center.label.isEmpty
+    var grouped = allowsTown && !center.base.isEmpty && !center.group.isEmpty
     for sides in edges.values {
       guard let a = sides.forward, let b = sides.reverse,
         center.sameMunicipality(as: a), center.sameMunicipality(as: b)

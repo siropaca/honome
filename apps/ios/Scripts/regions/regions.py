@@ -22,6 +22,18 @@ WORK = HERE / ".build"
 OUTPUT = HERE.parent.parent / "Regions" / "regions.hnr"
 MANIFEST = HERE / "sources.json"
 PIN = HERE / "dictionary.sha256"
+DICTIONARY_VERSION = 2
+ADDRESS_REPLACEMENTS = {}
+KYOTO_WARDS = {f"261{ward:02}" for ward in range(1, 12)}
+HAMAMATSU_FORMER_WARDS = {f"221{ward:02}" for ward in range(31, 38)}
+# Census bases where the final character is a subdivision marker. Other bases may
+# end in the same character as part of their name (for example, Komonji).
+AZA_CHOME_BASES = {
+    "04206": {"大鷹沢三沢字"},
+    "07213": {"保原町字"},
+    "23202": {"井田町字", "稲熊町字", "梅園町字", "本町通字", "羽根東町字"},
+    "41210": {"大字神埼字"},
+}
 SOURCE_CRS = b'GEOGCS["GCS_JGD_2011",DATUM["D_JGD_2011",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]'
 FIELDS = ("KEY_CODE", "PREF", "CITY", "CITY_NAME", "S_NAME", "KIGO_E", "HCODE")
 NUMBER = r"[0-9０-９〇零一二三四五六七八九十百]+"
@@ -93,7 +105,34 @@ def town_names(raw, key):
         return "", ""
     if NUMERIC_NAME.fullmatch(normalized):
         return (exact, exact) if VERIFIED.get(key, {}).get("name") == exact else ("", "")
-    return exact, CHOME.sub("", exact).rstrip()
+    if any(char.isspace() or char in "、,，" or unicodedata.category(char) in {"Ps", "Pe", "Pi", "Pf"}
+           for char in exact):
+        return "", ""
+    base = CHOME.sub("", exact)
+    if base != exact:
+        base = base.rstrip()
+        if base in {"大字", "字"}:
+            base = ""
+        elif base in AZA_CHOME_BASES.get(key[:5], ()):
+            base = base.removesuffix("字")
+    return exact, base
+
+
+def address_names(code, municipality, city_name, original, replacements):
+    """Apply the single address override stage, keyed by the census region code.
+
+    Entries are (current municipality code, its name, town name). An empty town
+    name permits municipality-only corrections. Unmatched cities with known
+    census naming issues use their municipality fallback.
+    """
+    replacement = replacements.get(code)
+    if replacement is not None:
+        return replacement
+    if municipality in KYOTO_WARDS:
+        return municipality, city_name, ""
+    if municipality in HAMAMATSU_FORMER_WARDS:
+        return "22130", "浜松市", ""
+    return municipality, city_name, original
 
 
 def read_dbf(path):
@@ -140,19 +179,25 @@ class Area:
     kind: str
 
     @classmethod
-    def from_record(cls, row, prefecture):
+    def from_record(cls, row, prefecture, replacements=None):
         """Validate the source codes and derive the precise and grouped names."""
         code, pref, city, city_name, original, duplicate, kind = row
         if pref != prefecture or kind not in {"8101", "8154"}:
             raise ValueError(f"Unexpected prefecture or HCODE for {code}")
         municipality = pref + city
-        # Some unnamed islands have only a prefecture code in KEY_CODE. Keep them as blockers.
+        # Some unnamed islands have only a prefecture code in KEY_CODE.
         unnamed = not original and code == pref
         if kind == "8101" and not unnamed and (not re.fullmatch(r"[0-9]{5}", municipality)
                 or not code.startswith(municipality) or not re.fullmatch(r"[0-9]{9}|[0-9]{11}", code)
                 or not city_name):
             raise ValueError(f"Invalid area or municipality code: {code}")
-        label, base = town_names(original, code) if kind == "8101" else ("", "")
+        label, base = "", ""
+        if kind == "8101":
+            municipality, city_name, town = address_names(
+                code, municipality, city_name, original,
+                ADDRESS_REPLACEMENTS if replacements is None else replacements,
+            )
+            label, base = town_names(town, code)
         return cls(code, municipality, city_name, original, label, base, duplicate, kind)
 
     def fields(self, group):
@@ -187,7 +232,7 @@ def attributes(directory, prefecture):
 
 def package(blocks, output):
     """Publish a deterministic, checksummed container only after all blocks succeed."""
-    header = bytearray(struct.pack("<4sIII", b"HNR1", 2020, 1, len(blocks)))
+    header = bytearray(struct.pack("<4sIII", b"HNR1", 2020, DICTIONARY_VERSION, len(blocks)))
     offset = len(header) + 56 * len(blocks) + 32
     for block in blocks:
         with block.open("rb") as stream:
@@ -222,6 +267,12 @@ def package(blocks, output):
 
 def run(args):
     """Compile, ingest and check each prefecture from a clean, isolated directory."""
+    if (args.output == OUTPUT and not any((args.rebuild, args.fetch_only, args.archives,
+                                            args.prefecture, args.no_simplification, args.samples))
+            and args.output.is_file() and args.output.stat().st_size <= 110_000_000
+            and hash_file(args.output) == PIN.read_text().strip()):
+        print(f"{args.output.name}: existing dictionary matches pinned SHA-256")
+        return
     entries = json.loads(MANIFEST.read_text(encoding="utf-8"))
     if [e["pref"] for e in entries] != [f"{i:02}" for i in range(1, 48)]:
         raise ValueError("Expected all 47 prefectures in order")
@@ -281,6 +332,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="Use existing NN.zip archives")
     parser.add_argument("--prefecture", action="append", help="Limit the run to a two-digit code")
+    parser.add_argument("--rebuild", action="store_true", help="Rebuild and check the pin even when the existing dictionary matches")
     parser.add_argument("--fetch-only", action="store_true", help="Download and verify the original archives")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="Dictionary path (default: apps/ios/Regions/regions.hnr)")
     parser.add_argument("--no-simplification", action="store_true", help="Keep the original quantized vertices for comparison")

@@ -9,6 +9,9 @@ public struct RegionMatch: Equatable, Sendable {
   }
 
   public let datasetYear: Int
+  /// A source identifier to keep with the result. For a grouped town, its representative
+  /// code can refer to a disconnected area of the same name. Do not compare these codes
+  /// to decide whether two places are the same.
   public let areaCode: String
   public let level: Level
   public let originalName: String
@@ -17,6 +20,9 @@ public struct RegionMatch: Equatable, Sendable {
 }
 
 /// An immutable, memory-mapped boundary dictionary with independently checked regional blocks.
+///
+/// Reuse one instance per app, and perform synchronous lookups off the main thread.
+/// A background lookup when opening the camera can prepare the first regional block.
 public final class RegionDictionary: Sendable {
   private struct Entry: Sendable {
     let bounds: RegionBounds
@@ -40,7 +46,10 @@ public final class RegionDictionary: Sendable {
 
   /// Opens the container without reading its geometry blocks into heap memory.
   public convenience init?(contentsOf url: URL) {
-    guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
+    // Request mapping explicitly: with .mappedIfSafe, one cold benchmark reached p95 143 ms.
+    guard url.isFileURL, let data = try? Data(contentsOf: url, options: .alwaysMapped) else {
+      return nil
+    }
     self.init(data: data)
   }
 
@@ -53,7 +62,8 @@ public final class RegionDictionary: Sendable {
     self.version = String(directory.version)
   }
 
-  /// Returns a name only when the whole accuracy circle is inside its named extent.
+  /// Synchronously returns a name only when the whole accuracy circle is inside its named extent.
+  /// Call off the main thread, including the first lookup that verifies a block.
   public func region(
     latitude: Double, longitude: Double, horizontalAccuracy: Double?, reduced: Bool = false
   ) -> RegionMatch? {
