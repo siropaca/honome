@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { delimiter, join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
   runSetupTool,
   type SetupDependencies,
@@ -64,7 +74,10 @@ function fixture() {
           return JSON.stringify({
             loggedIn: true,
             authType: 'OAuth Token',
-            accounts: [{ id: accountId, name: 'HONOME 開発' }],
+            accounts: [
+              { id: 'b'.repeat(32), name: '対象外の試験用アカウント' },
+              { id: accountId, name: 'HONOME 開発' },
+            ],
           })
         if (args[0] === 'auth')
           return JSON.stringify({ type: 'oauth', token: oauth })
@@ -255,26 +268,74 @@ test('only accepts the public direct PlanetScale administrator URL and normalize
     assert.throws(() => parsePlanetScale(input))
 })
 
-test('requires confirmation for a differently named account and stops for a missing login', async () => {
+test('uses honome-dev and selects its exact development account without a prompt', async () => {
   const f = fixture()
-  const denied = {
-    ...f.deps,
-    run: ((tool, args, input) =>
-      tool === 'wrangler' && args[0] === 'whoami'
-        ? JSON.stringify({
-            loggedIn: true,
-            authType: 'OAuth Token',
-            accounts: [
-              { id: 'b'.repeat(32), name: '別のアカウント' },
-              { id: accountId, name: '開発の候補' },
-            ],
-          })
-        : f.deps.run(tool, args, input)) satisfies SetupDependencies['run'],
-    ask: async (prompt: string) => (prompt.includes('番号') ? '2' : 'no'),
+  const prompts: string[] = []
+  assert.equal(
+    await setupDevelopment({
+      ...f.deps,
+      ask: async (prompt) => {
+        prompts.push(prompt)
+        return f.deps.ask(prompt)
+      },
+    }),
+    true,
+  )
+  assert.equal(f.secrets.get('CLOUDFLARE_ACCOUNT_ID'), accountId)
+  assert.deepEqual(
+    f.commands.filter(([tool]) => tool === 'wrangler'),
+    [
+      ['wrangler', 'auth', 'token', '--json', '--profile', 'honome-dev'],
+      ['wrangler', 'whoami', '--json'],
+    ],
+  )
+  assert.equal(prompts.length, 2)
+  assert.doesNotMatch(f.terminal.join(' '), /対象外の試験用アカウント/)
+})
+
+test('stops before entering credentials when there is no unique exact development account', async () => {
+  for (const accounts of [
+    [],
+    [{ id: accountId, name: 'HONOME 開発 (別)' }],
+    [
+      { id: accountId, name: 'HONOME 開発' },
+      { id: 'b'.repeat(32), name: 'HONOME 開発' },
+    ],
+  ]) {
+    const f = fixture()
+    let used = 0
+    assert.equal(
+      await setupDevelopment({
+        ...f.deps,
+        run: (tool, args, input) =>
+          tool === 'wrangler' && args[0] === 'whoami'
+            ? JSON.stringify({
+                loggedIn: true,
+                authType: 'OAuth Token',
+                accounts,
+              })
+            : f.deps.run(tool, args, input),
+        ask: async () => {
+          used++
+          return ''
+        },
+        fetch: async () => {
+          used++
+          throw new Error('Unexpected request')
+        },
+      }),
+      false,
+    )
+    assert.equal(used, 0)
+    assert.equal(f.secrets.size, 0)
+    assert.match(f.terminal.join(' '), /HONOME 開発/)
+    assert.doesNotMatch(f.terminal.join(' '), /別|wrangler login/)
+    f.secretSafe()
   }
-  assert.equal(await setupDevelopment(denied), false)
-  assert.ok(f.terminal.some((message) => message.includes('開発の候補')))
-  assert.equal(f.drives.size, 0)
+})
+
+test('a missing named login only shows the command for creating honome-dev', async () => {
+  const f = fixture()
   assert.equal(
     await setupDevelopment({
       ...f.deps,
@@ -285,8 +346,85 @@ test('requires confirmation for a differently named account and stops for a miss
     }),
     false,
   )
-  assert.ok(f.terminal.some((message) => message.includes('wrangler login')))
+  assert.match(
+    f.terminal.join(' '),
+    /pnpm --filter @honome\/server exec wrangler auth create honome-dev/,
+  )
+  assert.equal(f.secrets.size, 0)
   f.secretSafe()
+})
+
+test('Wrangler with no honome-dev credential never uses an isolated default fixture', async (t) => {
+  const directory = resolve(await mkdtemp('node_modules/.setup-profile-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const config = join(directory, 'config')
+  const credentials = join(config, '.wrangler', 'config')
+  await mkdir(credentials, { recursive: true })
+  const cli = fileURLToPath(
+    new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
+  )
+  /** Invokes the actual Wrangler with a disposable credential store and no remote endpoint. */
+  function wrangler(...args: string[]) {
+    return spawnSync(process.execPath, [cli, ...args], {
+      cwd: directory,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        PATH: process.env.PATH,
+        HOME: directory,
+        XDG_CONFIG_HOME: config,
+        XDG_STATE_HOME: join(directory, 'state'),
+        XDG_CACHE_HOME: join(directory, 'cache'),
+        CLOUDFLARE_AUTH_PROFILE: 'honome-dev',
+        CLOUDFLARE_AUTH_USE_KEYRING: 'false',
+        CLOUDFLARE_API_BASE_URL: 'http://127.0.0.1:0',
+        WRANGLER_SEND_METRICS: 'false',
+        WRANGLER_WRITE_LOGS: 'false',
+        CI: 'true',
+      },
+    })
+  }
+  /** Ensures the identity command fails as unauthenticated without using any account. */
+  function assertMissing() {
+    const identity = wrangler('whoami', '--json')
+    assert.equal(identity.status, 1)
+    assert.deepEqual(JSON.parse(identity.stdout), { loggedIn: false })
+    const token = wrangler('auth', 'token', '--json', '--profile', 'honome-dev')
+    assert.equal(token.status, 1)
+    assert.doesNotMatch(token.stdout + token.stderr, /isolated-profile-fixture/)
+  }
+  assertMissing()
+  const named = join(credentials, 'honome-dev.toml')
+  await writeFile(
+    named,
+    'oauth_token = "isolated-profile-fixture"\nexpiration_time = "2099-01-01T00:00:00.000Z"\n',
+  )
+  const token = wrangler('auth', 'token', '--json', '--profile', 'honome-dev')
+  assert.equal(token.status, 0)
+  assert.deepEqual(JSON.parse(token.stdout), {
+    type: 'oauth',
+    token: 'isolated-profile-fixture',
+  })
+  await rename(named, join(credentials, 'default.toml'))
+  assertMissing()
+})
+
+test('pins the named profile in the Wrangler child environment', async (t) => {
+  const directory = resolve(await mkdtemp('node_modules/.setup-tool-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const path = process.env.PATH ?? ''
+  process.env.PATH = [directory, path].join(delimiter)
+  t.after(() => {
+    process.env.PATH = path
+  })
+  await writeFile(
+    join(directory, 'wrangler'),
+    `#!${process.execPath}
+process.stdout.write(process.env.CLOUDFLARE_AUTH_PROFILE ?? '');
+`,
+    { mode: 0o700 },
+  )
+  assert.equal(runSetupTool('wrangler', ['whoami', '--json']), 'honome-dev')
 })
 
 test('the process runner sends values only on stdin and suppresses tool errors', async (t) => {

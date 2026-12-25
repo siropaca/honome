@@ -5,6 +5,7 @@ export type RunTool = (
   args: string[],
   input?: string,
 ) => string
+export const wranglerProfile = 'honome-dev'
 const resourceId = z.string().regex(/^[a-f0-9]{32}$/)
 const account = z.object({ id: resourceId, name: z.string().min(1) })
 const environment = 'development'
@@ -51,22 +52,32 @@ export function checkRepository(run: RunTool): string {
   return repo
 }
 
-/** Reads only the account display fields from Wrangler's authenticated identity. */
+/** Reads the account list using the profile selected in the child environment. */
 export function wranglerAccounts(run: RunTool) {
   return z
     .object({
       loggedIn: z.literal(true),
       authType: z.literal('OAuth Token'),
-      accounts: z.array(account).min(1),
+      accounts: z.array(account),
     })
     .parse(JSON.parse(run('wrangler', ['whoami', '--json']))).accounts
 }
 
-/** Takes the existing Wrangler OAuth token via a captured pipe. */
+/** Takes only the named profile's OAuth token via a captured pipe. */
 export function wranglerToken(run: RunTool): string {
   return z
     .object({ type: z.literal('oauth'), token: z.string().min(1) })
-    .parse(JSON.parse(run('wrangler', ['auth', 'token', '--json']))).token
+    .parse(
+      JSON.parse(
+        run('wrangler', [
+          'auth',
+          'token',
+          '--json',
+          '--profile',
+          wranglerProfile,
+        ]),
+      ),
+    ).token
 }
 
 /** Calls the fixed Cloudflare API with credentials in the HTTPS request only. */

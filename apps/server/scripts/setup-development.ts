@@ -19,6 +19,7 @@ import {
   type RunTool,
   restrictDevelopment,
   wranglerAccounts,
+  wranglerProfile,
   wranglerToken,
   writeDevelopment,
 } from './setup-development-services.ts'
@@ -62,35 +63,29 @@ export async function setupDevelopment(
     stage('Wrangler のログイン確認')
     const identity = await Promise.resolve()
       .then(() => ({
-        accounts: wranglerAccounts(deps.run),
         oauth: wranglerToken(deps.run),
+        accounts: wranglerAccounts(deps.run),
       }))
       .catch(() => undefined)
     if (!identity) {
       deps.tell(
-        'Wrangler のログインを確認できません。wrangler login を流してください。',
+        `Wrangler の ${wranglerProfile} を確認できません。pnpm --filter @honome/server exec wrangler auth create ${wranglerProfile} を流してください。`,
       )
       return false
     }
-    const display = (name: string) =>
-      name.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 100)
-    let selected = identity.accounts[0]
-    if (identity.accounts.length > 1) {
-      stage('Cloudflare の開発アカウントの選択')
-      for (const [index, item] of identity.accounts.entries())
-        deps.tell(`${index + 1}. ${display(item.name)}`)
-      const number = await deps.ask('開発に使うアカウントの番号')
-      selected = identity.accounts[Number(number) - 1]
-      if (!/^[1-9][0-9]*$/.test(number) || !selected)
-        throw new Error('Invalid selection')
+    const matches = identity.accounts.filter(
+      ({ name }) => name === developmentName,
+    )
+    const [selected] = matches
+    if (!selected) {
+      deps.tell(`${wranglerProfile} に「${developmentName}」が見つかりません。`)
+      return false
     }
-    if (selected.name !== developmentName) {
-      stage('Cloudflare の開発アカウントの確認')
-      if (
-        (await deps.ask(`「${display(selected.name)}」で続ける場合は yes`)) !==
-        'yes'
+    if (matches.length !== 1) {
+      deps.tell(
+        `${wranglerProfile} に「${developmentName}」が複数あり、接続先を決められません。`,
       )
-        throw new Error('Account declined')
+      return false
     }
     const cloud = cloudflare(deps.fetch, identity.oauth, selected.id)
     stage('開発 R2 バケットの確認')
@@ -185,6 +180,8 @@ export const runSetupTool: RunTool = (tool, args, input) => {
     WRANGLER_LOG_SANITIZE: 'true',
     WRANGLER_LOG: 'error',
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    // Wrangler 4.176 rejects --profile on whoami but honors this process-local selector.
+    ...(tool === 'wrangler' && { CLOUDFLARE_AUTH_PROFILE: wranglerProfile }),
     CI: 'true',
   }
   for (const key of [

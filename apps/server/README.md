@@ -82,6 +82,6 @@ Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive �
 
 ## 開発環境の配備
 
-作り手の端末で `task server:setup-dev` を流します。事前ログインと、画面から用意する接続文字列・鍵は [開発環境の契約と鍵を置く手順](../../docs/tech/server.md#開発環境の契約と鍵を置く手順) にあります。設定後も `DEV_DEPLOY_ENABLED` の値は維持されます。開発の設定切り替え用のトークンは手元のサーバー用の `.dev.vars` と分けて `.dev.vars.deployed-development` に保存されます。
+既定のログインを上書きしないため、`pnpm --filter @honome/server exec wrangler auth create honome-dev` で「HONOME 開発」の `honome-dev` を作ってから、端末で `task server:setup-dev` を流します。GitHub の事前ログインと、画面から用意する接続文字列・鍵は [開発環境の契約と鍵を置く手順](../../docs/tech/server.md#開発環境の契約と鍵を置く手順) にあります。設定後も `DEV_DEPLOY_ENABLED` の値は維持されます。開発の設定切り替え用のトークンは手元のサーバー用の `.dev.vars` と分けて `.dev.vars.deployed-development` に保存されます。
 
 `pnpm --filter @honome/server exec node scripts/deploy-development.ts --dry-run` で、鍵なしで移行のロックと 3 つの Worker の設定を検査できます。配備を有効にした main は DB の移行 → 表の権限 → 同意文書 → 写真用 Worker → API → 写真消去用 Worker の順に配備します。使い方の期限処理は UTC 19 時の API の日次処理で動きます。
