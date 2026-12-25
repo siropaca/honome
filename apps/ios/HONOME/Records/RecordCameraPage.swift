@@ -288,7 +288,7 @@ extension View {
 
   /// Anchors short notices under the controls, even when a second line grows.
   func recordNoticePosition(in layout: CameraLayout) -> some View {
-    let top = layout.closeCenter.y + 30
+    let top = layout.closeCenter.y + 26 + Tokens.Layout.screenMargin
     let room = max(0, layout.placeCenter.y - 34 - top)
     return frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
       .fixedSize(horizontal: false, vertical: true)
