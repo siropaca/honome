@@ -31,7 +31,11 @@
         if let position = photo.position {
           request.location = CLLocation(latitude: position.point.lat, longitude: position.point.lon)
         }
-        if #available(iOS 27.3, *), let zone = photo.timeZone { request.timeZone = zone }
+        // The time zone came with the Photos of Xcode 27.3 (module version 922.0.105). CI may
+        // build with an older Xcode (docs/tech/ios.md "CI").
+        #if canImport(Photos, _version: 922.0.105)
+          if #available(iOS 27.3, *), let zone = photo.timeZone { request.timeZone = zone }
+        #endif
         if let id = request.placeholderForCreatedAsset?.localIdentifier {
           identifier.withLock { $0 = id }
           placeholder(id)
