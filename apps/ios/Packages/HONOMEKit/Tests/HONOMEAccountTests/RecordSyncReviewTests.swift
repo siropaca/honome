@@ -159,13 +159,16 @@
     }
     @discardableResult
     /// Protects and saves one identifiable original.
-    func shoot(_ s: RecordStorage, at: Int64, place: RecordPlace? = nil, tone: Int) async throws
+    func shoot(
+      _ s: RecordStorage, at: Int64, place: RecordPlace? = nil,
+      position: CapturePosition? = nil, tone: Int
+    ) async throws
       -> (item: UUID, photo: UUID, bytes: Data, install: UUID)
     {
       let install = UUID()
       let capture = try CaptureContext(
         itemID: shared.id(at), photoID: shared.id(at), atMs: at, offsetMinutes: 0, timeZone: nil,
-        position: nil, appVersion: "1", build: 478, installID: install)
+        position: position, appVersion: "1", build: 478, installID: install)
       let bytes = try shared.jpeg(tone: tone)
       let draft = try await s.protect(bytes, capture: capture)
       if let place {
@@ -614,17 +617,31 @@
       #expect(try await recovered.storage.syncStatus().unsentCount == 0)
       #expect(try await recovered.storage.recoveryBatches().isEmpty)
     }
-    /// Fetches a suppressed save by its sequence after a correction arrives on a later page.
-    @Test func syncRefetchesCorrectedSaveFromServer() async throws {
+    /// Fetches a suppressed save, shop and roll by sequence after a correction on a later page.
+    @Test func syncRefetchesCorrectedFactsFromServer() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("corrected")
       defer { try? FileManager.default.removeItem(at: root) }
       let clock = SeedClock(.now)
       let device = try await bench(root, subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 100_000
-      let shot = try await shoot(device.storage, at: at, tone: 45)
+      let shop = try shared.id(at)
+      let position = CapturePosition(
+        point: .init(lat: 12.345, lon: 98.765, accuracyM: 5), measuredAtMs: at,
+        source: .photo, reduced: false)
+      let shot = try await shoot(
+        device.storage, at: at, place: .newShop(id: shop, name: "Fixture Shop"),
+        position: position, tone: 45)
+      try await device.sync.synchronize()
+      let cameraRoll = RecordCameraRoll(
+        storage: device.storage, installID: shot.install, library: RecordedFixturePhoto())
+      #expect(
+        try await cameraRoll.add(photoID: shot.photo, intent: .automatic)
+          == .written(localID: "fixture-photo"))
+      clock.advance(1_000)
       try await device.sync.synchronize()
       let through = try await device.storage.syncPosition().cursor
+      try #require(through == 3)
       let request = RecordReadRequest(nowMs: at + 1, offsetMinutes: 0, online: false)
       _ = try await device.storage.removeItem(shot.item, request: request)
       let removal = try #require(
@@ -642,8 +659,19 @@
       }
       try await device.sync.synchronize()
       let reads = await device.hooks.changeReads
-      #expect(reads.map(\.after) == [0, 1, 0])
-      #expect(reads.map(\.through) == [2, 2, 1])
+      #expect(reads.map(\.after) == [0, 1, 2, 3, 0, 1, 2])
+      #expect(reads.map(\.through) == [4, 4, 4, 4, 1, 2, 3])
+      let facts = try await device.storage.read { db, owner in
+        let coordinates = try Row.fetchOne(
+          db, sql: "SELECT lat, lon FROM shops WHERE account_id = ? AND shop_id = ?",
+          arguments: [owner, shop.uuidString.lowercased()])
+        let receipts = try String.fetchAll(
+          db, sql: "SELECT local_id FROM roll_results WHERE account_id = ?", arguments: [owner])
+        return (coordinates?["lat"] as Double?, coordinates?["lon"] as Double?, receipts)
+      }
+      #expect(facts.0 == position.point.lat)
+      #expect(facts.1 == position.point.lon)
+      #expect(facts.2 == ["fixture-photo"])
       #expect(try await device.storage.recordSnapshot(request).meal?.items.map(\.id) == [shot.item])
       let file = try await device.storage.syncOriginalURL(photoID: shot.photo)
       #expect(try Data(contentsOf: file) == shot.bytes)

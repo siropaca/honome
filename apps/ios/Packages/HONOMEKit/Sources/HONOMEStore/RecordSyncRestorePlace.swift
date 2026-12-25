@@ -13,6 +13,39 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  /// Requests redacted coordinates only after a save has made the shop relevant again.
+  func requestRedactedSyncShops(_ db: Database, meal: String, item: String) throws {
+    try db.execute(
+      sql: """
+        UPDATE inbox SET restore_requested = 1
+        WHERE account_id = ? AND redacted_shop_id IS NOT NULL AND redacted_shop_id IN (
+          SELECT d.shop_id FROM place_decisions d JOIN shops s USING (account_id, shop_id)
+          WHERE d.account_id = ? AND d.meal_id = ? AND s.lat IS NULL
+          UNION
+          SELECT d.shop_id FROM memberships m JOIN place_decisions d
+            ON d.account_id = m.account_id AND d.decision_id = m.shown_decision_id
+          JOIN shops s ON s.account_id = d.account_id AND s.shop_id = d.shop_id
+          WHERE m.account_id = ? AND m.item_id = ? AND s.lat IS NULL
+        )
+        """, arguments: [owner, owner, meal, owner, item])
+  }
+
+  /// Rejects a late reply if the last live reference was removed while it was in flight.
+  func hasLiveSyncShopReference(_ db: Database, shop: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM place_decisions d JOIN memberships m USING (account_id, meal_id)
+          WHERE d.account_id = ? AND d.shop_id = ?
+          UNION ALL
+          SELECT 1 FROM place_decisions d JOIN memberships m
+            ON m.account_id = d.account_id AND m.shown_decision_id = d.decision_id
+          WHERE d.account_id = ? AND d.shop_id = ?
+        )
+        """, arguments: [owner, shop, owner, shop]) == true
+  }
+
   /// Remembers the previously visible decision whose coordinates removed its replayable body.
   func freezeRedactedSyncPlaces(_ db: Database) throws {
     let candidates = try Row.fetchAll(

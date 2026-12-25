@@ -66,7 +66,7 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  /// Verifies the original stream identity and applies the refetched body only to its live item.
+  /// Verifies the original stream identity and applies the body only to a live item or used shop.
   func applySyncCorrectionRead(
     _ db: Database, page: RecordsChangesResponse, request: RecordsChangesRequest
   ) throws -> SyncRemovals {
@@ -81,29 +81,57 @@ extension RecordStore {
       let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT op, kind, digest, suppressed_item_id FROM inbox
+          SELECT op, kind, digest, suppressed_item_id, redacted_shop_id FROM inbox
           WHERE account_id = ? AND seq = ? AND restore_requested = 1
           """, arguments: [owner, entry.seq])
     else { return .init() }
+    let kind: String = row["kind"]
+    let digest: String? = row["digest"]
+    let erasedRoll = kind == "roll" && digest == nil
     guard entry.op == row["op"] as String,
-      entry.kind == "purged"
-        || (entry.kind == row["kind"] as String && entry.digest == row["digest"] as String?)
+      entry.kind == "purged" || (entry.kind == kind && (erasedRoll || entry.digest == digest))
     else { throw RecordSyncError.invalidPage }
-    let item: String = row["suppressed_item_id"]
-    guard try !isSyncRemoved(db, item: item) else {
+    let item: String? = row["suppressed_item_id"]
+    let shop: String? = row["redacted_shop_id"]
+    let stillNeeded: Bool
+    if let item {
+      stillNeeded = try !isSyncRemoved(db, item: item)
+    } else if let shop {
+      stillNeeded = try hasLiveSyncShopReference(db, shop: shop)
+    } else {
+      throw RecordSyncError.invalidPage
+    }
+    guard stillNeeded else {
       try db.execute(
         sql: "UPDATE inbox SET restore_requested = 0 WHERE account_id = ? AND seq = ?",
         arguments: [owner, entry.seq])
       return .init()
     }
+    if erasedRoll, entry.kind == "roll", let item {
+      try validateCorrectedRoll(db, entry: entry, item: item)
+    }
     try db.execute(
       sql: """
         UPDATE inbox SET kind = ?, raw = ?, digest = ?, applied = 0, reason = NULL,
-          suppressed_item_id = NULL, restore_requested = 0
+          suppressed_item_id = NULL, redacted_shop_id = NULL, restore_requested = 0
         WHERE account_id = ? AND seq = ?
         """,
       arguments: [entry.kind, entry.body.map { Data($0.utf8) }, entry.digest, owner, entry.seq])
     return try applySyncInbox(db, retryUnreadable: false)
+  }
+
+  /// Checks the refetched checksum and binds a redacted receipt to the restored item's exact save.
+  private func validateCorrectedRoll(_ db: Database, entry: ReceivedRecord, item: String) throws {
+    guard let raw = entry.body.map({ Data($0.utf8) }), OriginalPhoto.digest(raw) == entry.digest,
+      let decoded = try? SyncRecordBody(kind: entry.kind, op: entry.op, body: raw, owner: owner),
+      case .roll(let value) = decoded,
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM item_photos
+            WHERE account_id = ? AND item_id = ? AND photo_id = ? AND save_id = ?)
+          """, arguments: [owner, item, value.photoId, value.saveId]) == true
+    else { throw RecordSyncError.invalidPage }
   }
 
   /// Freezes former confirmations ahead of older replay work and leaves unsent operations intact.

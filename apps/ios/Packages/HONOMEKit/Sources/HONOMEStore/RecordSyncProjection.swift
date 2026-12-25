@@ -129,6 +129,7 @@ extension RecordStore {
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value)
     }
+    try requestRedactedSyncShops(db, meal: value.membership.mealId, item: item)
     try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: recordMilliseconds(.now))
     try db.execute(
       sql: """
@@ -247,16 +248,26 @@ extension RecordStore {
         SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ? AND save_id = ?)
         """, arguments: [owner, value.photoId, value.saveId])
     if link == false {
-      let removed = try Bool.fetchOne(
+      let item = try String.fetchOne(
         db,
         sql: """
-          SELECT EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND photo_id = ?)
-          OR EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND kind = 'purged')
-          """, arguments: [owner, value.photoId, owner, value.saveId])
-      guard removed == true else { throw RecordSyncError.missingDependency }
+          SELECT r.item_id FROM inbox i JOIN removed_items r
+            ON r.account_id = i.account_id AND r.item_id = i.suppressed_item_id
+          WHERE i.account_id = ? AND i.op = ? AND i.kind = 'save'
+          UNION ALL SELECT item_id FROM removed_items WHERE account_id = ? AND photo_id = ?
+          LIMIT 1
+          """, arguments: [owner, value.saveId, owner, value.photoId])
+      if item == nil {
+        let purged = try Bool.fetchOne(
+          db, sql: "SELECT kind = 'purged' FROM inbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, value.saveId])
+        guard purged == true else { throw RecordSyncError.missingDependency }
+      }
       try db.execute(
-        sql: "UPDATE inbox SET raw = NULL, digest = NULL WHERE account_id = ? AND op = ?",
-        arguments: [owner, value.op])
+        sql: """
+          UPDATE inbox SET raw = NULL, digest = NULL, suppressed_item_id = ?, restore_requested = 0
+          WHERE account_id = ? AND op = ?
+          """, arguments: [item, owner, value.op])
       return
     }
     try db.execute(

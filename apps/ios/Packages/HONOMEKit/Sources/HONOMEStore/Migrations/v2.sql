@@ -284,6 +284,7 @@ CREATE TABLE inbox (
       THEN json_extract(CAST(raw AS TEXT), '$.shownDecision.decisionId') END
   ) STORED,
   suppressed_item_id TEXT,
+  redacted_shop_id TEXT,
   restore_requested INTEGER NOT NULL DEFAULT 0 CHECK (restore_requested IN (0, 1)),
   precise_shop_id TEXT GENERATED ALWAYS AS (
     CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
@@ -326,11 +327,15 @@ CREATE TABLE superseded (
   PRIMARY KEY (account_id, op)
 ) STRICT;
 CREATE INDEX memberships_by_meal ON memberships (account_id, meal_id, item_id);
+CREATE INDEX memberships_by_shown_decision ON memberships (account_id, shown_decision_id)
+  WHERE shown_decision_id IS NOT NULL;
 CREATE INDEX items_by_capture ON items (account_id, at DESC, item_id DESC);
 CREATE INDEX item_photos_by_photo ON item_photos (account_id, photo_id, item_id);
 CREATE INDEX place_decisions_by_meal ON place_decisions (account_id, meal_id, origin, depth, seq);
 CREATE INDEX place_decisions_by_shop ON place_decisions (account_id, shop_id);
 CREATE INDEX items_by_save ON items (account_id, save_id);
+CREATE INDEX removed_items_by_photo ON removed_items (account_id, photo_id)
+  WHERE photo_id IS NOT NULL;
 
 CREATE INDEX outbox_items_by_item ON outbox_items (account_id, item_id, op);
 CREATE INDEX outbox_by_pair ON outbox (account_id, paired_place_id)
@@ -348,6 +353,8 @@ CREATE INDEX inbox_by_shown_decision ON inbox (account_id, shown_decision_id)
 CREATE INDEX inbox_unapplied ON inbox (account_id, seq) WHERE applied = 0;
 CREATE INDEX inbox_by_suppressed_item ON inbox (account_id, suppressed_item_id)
   WHERE suppressed_item_id IS NOT NULL;
+CREATE INDEX inbox_by_redacted_shop ON inbox (account_id, redacted_shop_id)
+  WHERE redacted_shop_id IS NOT NULL;
 CREATE INDEX inbox_correction_reads ON inbox (account_id, seq) WHERE restore_requested = 1;
 CREATE INDEX local_photos_backup_pending ON local_photos (account_id, photo_id)
   WHERE needs_upload = 0 AND state = 'available' AND backup_excluded = 0;

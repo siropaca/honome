@@ -254,27 +254,32 @@ extension RecordStore {
           AND b.shop_id = s.shop_id)
         RETURNING shop_id
         """, arguments: [owner, draftKeys])
-    guard !redacted.isEmpty else { return }
-    let redactedKeys = String(decoding: try JSONEncoder().encode(redacted), as: UTF8.self)
-    try db.execute(
-      sql: """
-        UPDATE inbox AS b SET raw = NULL WHERE account_id = ? AND kind = 'place' AND applied = 1
-        AND b.precise_shop_id IN (SELECT value FROM json_each(?))
-        """, arguments: [owner, redactedKeys])
+    for shop in redacted {
+      try db.execute(
+        sql: """
+          UPDATE inbox SET raw = NULL, redacted_shop_id = ?, restore_requested = 0
+          WHERE account_id = ? AND precise_shop_id = ? AND kind = 'place' AND applied = 1
+          """, arguments: [shop, owner, shop])
+    }
   }
 
   /// Drops received record bytes without removing their cursor position or unrelated place history.
   func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
     try db.execute(
       sql: """
+        UPDATE inbox SET raw = NULL, reason = NULL, restore_requested = 0
+        WHERE account_id = ? AND suppressed_item_id = ?
+        """, arguments: [owner, item])
+    try db.execute(
+      sql: """
         UPDATE inbox SET raw = NULL, reason = NULL, suppressed_item_id = ?, restore_requested = 0
-        WHERE account_id = ? AND ((kind IN ('save', 'locate') AND item_id = ?)
-          OR suppressed_item_id = ?)
-        """, arguments: [item, owner, item, item])
+        WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate')
+        """, arguments: [item, owner, item])
     for photo in photos {
       try db.execute(
         sql: """
-          UPDATE inbox SET raw = NULL, reason = NULL, suppressed_item_id = ?, restore_requested = 0
+          UPDATE inbox SET raw = NULL, digest = NULL, reason = NULL,
+            suppressed_item_id = ?, restore_requested = 0
           WHERE account_id = ? AND kind = 'roll' AND photo_id = ?
           """, arguments: [item, owner, photo.recordKey])
     }
