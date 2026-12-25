@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   createServer,
   type IncomingMessage,
@@ -5,6 +6,7 @@ import {
 } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { voidRemoveRecordBody } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
 import { localAudience, localKey } from '../scripts/test-issuer.ts'
@@ -35,6 +37,8 @@ type Snapshot = { high: number; tables: readonly [Table, object[]][] }
 const snapshots = new Map<string, Map<number, Snapshot>>()
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const recordId =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const subjectPattern = /^sync-fixture-[0-9a-f-]+$/
 const fixtureControl = '/__record_sync_fixture'
 
@@ -206,6 +210,8 @@ async function control(
     action?: string
     through?: number
     photoId?: string
+    itemId?: string
+    operationId?: string
   }
   const { owner, subject, action, through } = input
   if (
@@ -220,12 +226,24 @@ async function control(
     if ((await fixtureSubject(sql, owner)) !== subject)
       return new Response(null, { status: 403 })
     if (
-      action === 'rewind' &&
+      (action === 'rewind' || action === 'rewindVoidRemove') &&
       typeof through === 'number' &&
       Number.isSafeInteger(through) &&
       through >= 0
     ) {
+      const { itemId, operationId } = input
+      if (
+        action === 'rewindVoidRemove' &&
+        (!itemId ||
+          !recordId.test(itemId) ||
+          !operationId ||
+          !recordId.test(operationId))
+      )
+        return new Response(null, { status: 400 })
       await rewind(sql, owner, through)
+      if (action === 'rewindVoidRemove' && itemId && operationId) {
+        await addVoidRemoval(sql, owner, itemId, operationId)
+      }
       return Response.json({ items: [], decisions: [], shops: [], removed: [] })
     }
     if (action === 'losePhoto' && typeof input.photoId === 'string') {
@@ -270,6 +288,32 @@ async function rewind(sql: Sql, owner: string, through: number) {
   }
   await sql.query(
     'update restore_state set epoch=gen_random_uuid() where singleton',
+  )
+}
+
+/** Emulates the operator's correction in the freshly restored development fixture. */
+async function addVoidRemoval(
+  sql: Sql,
+  owner: string,
+  itemId: string,
+  op: string,
+) {
+  const body = voidRemoveRecordBody.parse({
+    owner,
+    op,
+    itemId,
+    kind: 'voidRemove',
+    changedAt: new Date().toISOString(),
+  })
+  const bytes = Buffer.from(JSON.stringify(body))
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  await sql.query('update sync_heads set high=high+1 where account_id=$1', [
+    owner,
+  ])
+  await sql.query(
+    `insert into record_changes (account_id, seq, op, kind, item_id, body, digest)
+      select account_id, high, $2, 'voidRemove', $3, $4, $5 from sync_heads where account_id=$1`,
+    [owner, op, itemId, bytes, digest],
   )
 }
 

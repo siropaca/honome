@@ -17,6 +17,9 @@
     var hook: Hook?
     var count = 0
     var log: [String] = []
+    var photoReads: [String] = []
+    var changeReads: [RecordsChangesRequest] = []
+    var oneChangePerPage = false
     /// Stores the real HTTP client behind the test transport.
     init(_ client: HTTPClient) { self.client = client }
     /// Resets the request log and controls the next failures.
@@ -24,7 +27,12 @@
       self.hook = hook
       count = 0
       log = []
+      photoReads = []
+      changeReads = []
     }
+    /// Requests small pages while using the real change endpoint.
+    func splitChanges() { oneChangePerPage = true }
+
     /// Injects a fault before or after the recorded HTTP exchange.
     func run<T: Sendable>(_ name: String, _ body: @Sendable () async throws -> T) async throws -> T
     {
@@ -47,15 +55,26 @@
     func recordsChanges(_ i: RecordsChangesRequest, accessToken: String) async throws
       -> RecordsChangesResponse
     {
-      try await run("changes") { [client] in
-        try await client.recordsChanges(i, accessToken: accessToken)
+      changeReads.append(i)
+      let input =
+        oneChangePerPage && i.through > i.after + 1
+        ? RecordsChangesRequest(
+          owner: i.owner, epoch: i.epoch, after: i.after, anchor: i.anchor, through: i.after + 1)
+        : i
+      let page = try await run("changes") { [client] in
+        try await client.recordsChanges(input, accessToken: accessToken)
       }
+      guard input.through != i.through else { return page }
+      return .init(
+        owner: page.owner, epoch: page.epoch, high: page.high, entries: page.entries,
+        more: (page.entries.last?.seq ?? i.after) < i.through)
     }
     /// Retrieves verified bytes through the request hook.
     func readRecordPhoto(_ i: PhotosReadRequest, accessToken: String) async throws
       -> DownloadedRecordPhoto
     {
-      try await run("read") { [client] in
+      photoReads.append(i.photoId)
+      return try await run("read") { [client] in
         try await client.readRecordPhoto(i, accessToken: accessToken)
       }
     }
@@ -238,7 +257,7 @@
       #expect(try await a.storage.syncStatus().unsentCount == 0)
     }
 
-    /// New saves wait for the whole download backlog.
+    /// Sends new work between download batches and keeps the visible photos first.
     @Test func reviewDownloadBlocksSend() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("review-3")
@@ -248,11 +267,16 @@
       let b = try await bench(root.appending(path: "b"), subject, clock)
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let oldest = try await shoot(a.storage, at: at, tone: 10)
-      for i in 1..<8 { try await shoot(a.storage, at: at + Int64(i) * 1000, tone: 10 + i) }
+      var visible: Set<UUID> = []
+      for i in 1..<8 {
+        let shot = try await shoot(a.storage, at: at + Int64(i) * 1000, tone: 10 + i)
+        if i <= 3 { visible.insert(shot.photo) }
+      }
       try await a.sync.synchronize()
       await b.hooks.set { _, call, after in
         if call == "read", !after { try await Task.sleep(for: .seconds(2)) }
       }
+      await b.sync.wake(.sheetOpened, preferredPhotos: visible)
       await b.sync.start(online: true)
       let reading = ContinuousClock.now + .seconds(10)
       while await !b.hooks.log.contains("read"), ContinuousClock.now < reading {
@@ -268,6 +292,12 @@
         try await Task.sleep(for: .milliseconds(20))
         if begin.duration(to: .now) > .seconds(30) { break }
       }
+      let downloading = ContinuousClock.now + .seconds(10)
+      while await b.hooks.photoReads.count < 3, ContinuousClock.now < downloading {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      let firstPhotos = await b.hooks.photoReads.prefix(3)
+      #expect(Set(firstPhotos) == Set(visible.map { $0.uuidString.lowercased() }))
       let log = await b.hooks.log
       await b.sync.stop()
       let firstCommit = try #require(log.firstIndex(where: { $0.hasPrefix("commit:save") }))
@@ -528,6 +558,95 @@
       clock.advance(2)
       try await device.sync.synchronize()
       #expect(await device.hooks.log.filter { $0 == "commit:save" }.count == 2)
+      #expect(try await device.storage.syncStatus().unsentCount == 0)
+    }
+    /// Restages an isolated deletion safely after a failed send without blocking new records.
+    @Test(arguments: [500, 422])
+    func syncIsolatedRemovalSurvivesRejection(_ status: Int) async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("isolated")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let first = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 100_000
+      let removed = try await shoot(first.storage, at: at, tone: 52)
+      try await first.sync.synchronize()
+      _ = try await first.storage.removeItem(
+        removed.item, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
+      try SQLiteAccountFiles(folder: root).quarantine(at: .now)
+      let recovered = try await bench(root, subject, clock)
+      let kept = try await shoot(recovered.storage, at: at + 2_000, tone: 53)
+      #expect(try await recovered.storage.recoveryBatches().count == 1)
+      await recovered.hooks.set { _, call, after in
+        if call == "commit:remove", !after { throw HTTPFailure(status: status) }
+      }
+      for _ in 0..<3 {
+        try await recovered.sync.synchronize()
+        let revived = try await recovered.storage.read { db, owner in
+          try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ? AND item_id = ?)",
+            arguments: [owner, removed.item.uuidString.lowercased()])
+        }
+        #expect(revived == false)
+        #expect(try await recovered.storage.syncStatus().removedItemIDs == [removed.item])
+        let pending = try await recovered.storage.read { db, owner in
+          try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT EXISTS (SELECT 1 FROM removed_items r JOIN outbox o
+                ON o.account_id = r.account_id AND o.op = r.op
+                WHERE r.account_id = ? AND r.item_id = ? AND r.accepted_at IS NULL)
+              """, arguments: [owner, removed.item.uuidString.lowercased()])
+        }
+        #expect(pending == true)
+        let remote = try await shared.control(
+          "projection", owner: recovered.ticket.accountId, subject: subject, lane: "review")
+        #expect(remote.items.contains { $0.item == kept.item.uuidString.lowercased() })
+        #expect(try await recovered.storage.recoveryBatches().count == 1)
+        clock.advance(1_000)
+      }
+      await recovered.hooks.set(nil)
+      for _ in 0..<2 { try await recovered.sync.synchronize() }
+      let remote = try await shared.control(
+        "projection", owner: recovered.ticket.accountId, subject: subject, lane: "review")
+      #expect(remote.removed == [removed.item.uuidString.lowercased()])
+      #expect(remote.items.map(\.item) == [kept.item.uuidString.lowercased()])
+      #expect(try await recovered.storage.syncStatus().unsentCount == 0)
+      #expect(try await recovered.storage.recoveryBatches().isEmpty)
+    }
+    /// Fetches a suppressed save by its sequence after a correction arrives on a later page.
+    @Test func syncRefetchesCorrectedSaveFromServer() async throws {
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let root = try folder("corrected")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 100_000
+      let shot = try await shoot(device.storage, at: at, tone: 45)
+      try await device.sync.synchronize()
+      let through = try await device.storage.syncPosition().cursor
+      let request = RecordReadRequest(nowMs: at + 1, offsetMinutes: 0, online: false)
+      _ = try await device.storage.removeItem(shot.item, request: request)
+      let removal = try #require(
+        try await device.storage.read { db, owner in
+          try String.fetchOne(
+            db, sql: "SELECT op FROM outbox WHERE account_id = ? AND kind = 'remove'",
+            arguments: [owner])
+        })
+      _ = try await shared.control(
+        "rewindVoidRemove", owner: device.ticket.accountId, subject: subject, lane: "review",
+        through: through, itemId: shot.item.uuidString.lowercased(), operationId: removal)
+      await device.hooks.splitChanges()
+      await device.hooks.set { _, call, after in
+        if call == "commit:remove", !after { throw HTTPFailure(status: 500) }
+      }
+      try await device.sync.synchronize()
+      let reads = await device.hooks.changeReads
+      #expect(reads.map(\.after) == [0, 1, 0])
+      #expect(reads.map(\.through) == [2, 2, 1])
+      #expect(try await device.storage.recordSnapshot(request).meal?.items.map(\.id) == [shot.item])
+      let file = try await device.storage.syncOriginalURL(photoID: shot.photo)
+      #expect(try Data(contentsOf: file) == shot.bytes)
       #expect(try await device.storage.syncStatus().unsentCount == 0)
     }
   }

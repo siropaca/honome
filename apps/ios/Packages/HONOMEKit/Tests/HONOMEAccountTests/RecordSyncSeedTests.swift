@@ -411,6 +411,46 @@
       return [capture.itemID: (capture.photoID, bytes), extra.itemID: (extra.photoID, extraBytes)]
     }
 
+    /// Recovers a locally deleted item from an isolated database with its first deletion rejected.
+    private func exerciseIsolatedRemoval(
+      seed: UInt64, root: URL, subject: String, client: HTTPClient, clock: SeedClock, at: Int64
+    ) async throws -> UUID {
+      let first = try await device(root: root, subject: subject, api: client, syncClock: clock)
+      let capture = try CaptureContext(
+        itemID: id(at), photoID: id(at), atMs: at, offsetMinutes: 0, timeZone: nil,
+        position: nil, appVersion: "1", build: 478, installID: UUID())
+      _ = try await seedCapture(
+        first.storage, capture, jpeg(tone: Int(seed) * 256 + 172), id(at), region: nil)
+      try await first.sync.synchronize()
+      _ = try await first.storage.removeItem(
+        capture.itemID, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
+      try SQLiteAccountFiles(folder: root).quarantine(at: .now)
+      let hooks = Hooked(client)
+      let recovered = try await device(
+        root: root, subject: subject, api: client, syncClock: clock, transport: hooks)
+      let failure = seed.isMultiple(of: 2) ? 500 : 422
+      await hooks.set { _, call, after in
+        if call == "commit:remove", !after { throw HTTPFailure(status: failure) }
+      }
+      try await recovered.sync.synchronize()
+      try #require(await hooks.log.contains("commit:remove"))
+      try #require(try await recovered.storage.syncStatus().removedItemIDs.contains(capture.itemID))
+      try #require(try await recovered.storage.recoveryBatches().count == 1)
+      let revived = try await recovered.storage.read { db, owner in
+        try Bool.fetchOne(
+          db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ? AND item_id = ?)",
+          arguments: [owner, capture.itemID.uuidString.lowercased()])
+      }
+      try #require(revived == false)
+      await hooks.set(nil)
+      clock.advance(1_000)
+      try await recovered.sync.synchronize()
+      try #require(try await recovered.storage.recoveryBatches().isEmpty)
+      try #require(try await recovered.storage.syncStatus().unsentCount == 0)
+      print("seed=\(seed) isolatedRemoval=1 refusal=\(failure)")
+      return capture.itemID
+    }
+
     /// Creates a fresh save without changing the capture identity or original bytes.
     private func seedCapture(
       _ storage: RecordStorage, _ capture: CaptureContext, _ bytes: Data, _ meal: UUID,
@@ -469,7 +509,14 @@
       var expected = try await exerciseSeedRequirements(
         seed: seed, left: left, right: right, fault: faults[0], client: client, clock: clock,
         owner: owner, subject: subject, lane: lane, at: base - 22_000_000)
-      var removed: Set<UUID> = []
+      let archivedRemoval = try await exerciseIsolatedRemoval(
+        seed: seed, root: root.appending(path: "isolated"), subject: subject, client: client,
+        clock: clock, at: base - 40_000_000)
+      for device in devices {
+        try await device.sync.synchronize()
+        try #require(try await device.storage.syncStatus().removedItemIDs.contains(archivedRemoval))
+      }
+      var removed: Set<UUID> = [archivedRemoval]
       var changed = false
       let failureCodes = [400, 403, 404, 409, 413, 422, 429, 500, 503]
       for step in 0..<60 {
@@ -739,7 +786,7 @@
     /// Requests a fixture-only operation for the exact synthetic account.
     func control(
       _ action: String, owner: String, subject: String, lane: String = "", through: Int = 0,
-      photoId: String? = nil
+      photoId: String? = nil, itemId: String? = nil, operationId: String? = nil
     ) async throws -> Projection {
       struct Request: Encodable {
         let action: String
@@ -747,6 +794,8 @@
         let subject: String
         let through: Int
         let photoId: String?
+        let itemId: String?
+        let operationId: String?
       }
       let endpoint = Self.fixtureEndpoint
       let url = (lane.isEmpty ? endpoint : endpoint.appending(path: lane))
@@ -755,7 +804,9 @@
       request.httpMethod = "POST"
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(
-        Request(action: action, owner: owner, subject: subject, through: through, photoId: photoId))
+        Request(
+          action: action, owner: owner, subject: subject, through: through,
+          photoId: photoId, itemId: itemId, operationId: operationId))
       let (data, response) = try await URLSession.shared.data(for: request)
       try #require(
         (response as? HTTPURLResponse)?.statusCode == 200, "action=\(action), lane=\(lane)")

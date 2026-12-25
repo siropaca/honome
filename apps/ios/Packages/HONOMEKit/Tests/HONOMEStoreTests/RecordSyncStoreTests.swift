@@ -7,6 +7,35 @@ import Testing
 
 @testable import HONOMEStore
 
+private actor OriginalVerificationPause {
+  private var started = false
+  private var observer: CheckedContinuation<Void, Never>?
+  private var verification: CheckedContinuation<Void, Never>?
+
+  /// Waits until the first file check has captured its result.
+  func waitForVerification() async {
+    if started { return }
+    await withCheckedContinuation { observer = $0 }
+  }
+
+  /// Holds only the first result while the fixture performs a concurrent write.
+  func pauseFirstResult() async {
+    guard !started else { return }
+    started = true
+    await withCheckedContinuation { continuation in
+      verification = continuation
+      observer?.resume()
+      observer = nil
+    }
+  }
+
+  /// Releases the first result, letting that task reenter the storage actor.
+  func resume() {
+    verification?.resume()
+    verification = nil
+  }
+}
+
 @Suite("Record synchronization storage")
 struct RecordSyncStoreTests {
   typealias Fixture = RecordStorageTests
@@ -265,6 +294,97 @@ extension RecordSyncStoreTests {
     #expect(try await storage.syncPosition().cursor == 1)
   }
 
+  /// Retries backup exclusion if cancellation follows materialization and cursor advancement.
+  @Test func syncRetriesBackupExclusionAfterCancellation() async throws {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let changes = Mutex<[Bool]>([])
+    let pause = OriginalVerificationPause()
+    let storage = RecordStorage(
+      database: database, ticket: Fixture.ticket, build: .init(version: "1", number: 478),
+      verifySyncOriginalFiles: { paths, photo in
+        let result = await RecordStorage.verifyOriginalFiles(paths, original: photo)
+        await pause.pauseFirstResult()
+        return result
+      },
+      setSyncBackupExclusion: { _, excluded in changes.withLock { $0.append(excluded) } })
+    let at = try Fixture.capture().atMs
+    let saved = try await Self.queuedSyncSave(storage, at: at)
+    let owner = Fixture.ticket.accountId
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    let page = RecordsChangesResponse(
+      owner: owner, epoch: epoch, high: 1,
+      entries: [Self.syncEntry(1, saved.op, "save", saved.body)], more: false)
+    let receive = Task { try await storage.receiveSyncPage(page, through: 1) }
+    await pause.waitForVerification()
+    receive.cancel()
+    await pause.resume()
+    _ = try? await receive.value
+    #expect(try await storage.syncPosition().cursor == 1)
+    #expect(changes.withLock { $0.isEmpty })
+    try await storage.finishSyncRead(through: 1, atMs: at)
+    #expect(changes.withLock { $0 == [true] })
+  }
+
+  /// A missing-file result cannot invalidate an original published after verification began.
+  @Test func syncReadDoesNotMarkACompletedDownloadCorrupt() async throws {
+    let source = try Fixture.folder()
+    let target = try Fixture.folder()
+    defer {
+      try? FileManager.default.removeItem(at: source)
+      try? FileManager.default.removeItem(at: target)
+    }
+    let (_, sourceDB) = try Fixture.create(source)
+    let (_, targetDB) = try Fixture.create(target)
+    let ref = RecordBuild(version: "1", number: 478)
+    let local = sourceDB.recordStorage(ticket: Fixture.ticket, build: ref)
+    let pause = OriginalVerificationPause()
+    let incoming = RecordStorage(
+      database: targetDB, ticket: Fixture.ticket, build: ref,
+      verifySyncOriginalFiles: { paths, original in
+        let result = await RecordStorage.verifyOriginalFiles(paths, original: original)
+        await pause.pauseFirstResult()
+        return result
+      })
+    let at = try Fixture.capture().atMs
+    let saved = try await Self.queuedSyncSave(local, at: at)
+    let owner = Fixture.ticket.accountId
+    let epoch = UUID().recordKey
+    try await incoming.acceptSyncHead(
+      .init(owner: owner, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    try await incoming.receiveSyncPage(
+      .init(
+        owner: owner, epoch: epoch, high: 1,
+        entries: [
+          Self.syncEntry(1, saved.op, "save", saved.body)
+        ], more: false), through: 1)
+    let photo = try #require(try await incoming.syncDownloadCandidates().first)
+    let photoID = try #require(UUID(uuidString: photo.id))
+    let localFile = try await local.syncOriginalURL(photoID: photoID)
+    let bytes = try Data(contentsOf: localFile)
+    let work = try #require(try await incoming.beginSyncDownload(photo, epoch: epoch, atMs: at))
+    let read = Task { try await incoming.syncOriginalURL(photoID: photoID) }
+    await pause.waitForVerification()
+    do {
+      try await incoming.finishSyncDownload(
+        work,
+        photo: .init(
+          owner: owner, epoch: epoch, photoID: photo.id, saveID: saved.op,
+          mediaType: photo.original.mediaType, byteCount: bytes.count, bytes: bytes))
+    } catch {
+      await pause.resume()
+      _ = try? await read.value
+      throw error
+    }
+    await pause.resume()
+    let received = try await read.value
+    #expect(try Data(contentsOf: received) == bytes)
+    #expect(try await incoming.syncDownloadCandidates().isEmpty)
+  }
+
   /// Makes the wire receipt independently of the database's acknowledgment handling.
   private static func syncCommitReply(
     owner: String, epoch: String, wire: RecordsCommitRequestOperationsItem, digest: String
@@ -399,8 +519,11 @@ extension RecordSyncStoreTests {
 
 extension RecordSyncStoreTests {
   /// Replays a corrected deletion without consuming a restored save that comes first in the page.
-  @Test(arguments: [true, false])
-  func syncCorrectionRestoresOnlyTheSpecifiedRemoval(matching: Bool) async throws {
+  @Test(arguments: (0..<8))
+  func syncCorrectionRestoresOnlyTheSpecifiedRemoval(_ scenario: Int) async throws {
+    let matching = scenario & 1 == 0
+    let saveFirst = scenario & 2 == 0
+    let split = scenario & 4 != 0
     let source = try Fixture.folder()
     let target = try Fixture.folder()
     defer {
@@ -447,13 +570,47 @@ extension RecordSyncStoreTests {
     let correction = VoidRemoveRecordBody(
       owner: owner, op: correctedOp, changedAt: now, itemId: item)
     let correctedBytes = try APICodec.encoder().encode(correction)
-    let incomingEntries = [
-      Self.syncEntry(1, save.recordKey, "save", String(decoding: raw, as: UTF8.self)),
-      Self.syncEntry(
-        2, correction.op, "voidRemove", String(decoding: correctedBytes, as: UTF8.self)),
-    ]
-    try await incoming.receiveSyncPage(
-      .init(owner: owner, epoch: epoch, high: 2, entries: incomingEntries, more: false), through: 2)
+    let saved = Self.syncEntry(
+      saveFirst ? 1 : 2, save.recordKey, "save", String(decoding: raw, as: UTF8.self))
+    let voided = Self.syncEntry(
+      saveFirst ? 2 : 1, correction.op, "voidRemove",
+      String(decoding: correctedBytes, as: UTF8.self))
+    let entries = [saved, voided].sorted { $0.seq < $1.seq }
+    let pages = split ? entries.map { [$0] } : [entries]
+    for (index, page) in pages.enumerated() {
+      try await incoming.receiveSyncPage(
+        .init(owner: owner, epoch: epoch, high: 2, entries: page, more: index + 1 < pages.count),
+        through: 2)
+      if split, saveFirst, index == 0 {
+        let bytes = try await incoming.read { db, account in
+          try Data.fetchOne(
+            db, sql: "SELECT raw FROM inbox WHERE account_id = ? AND op = ?",
+            arguments: [account, saved.op])
+        }
+        #expect(bytes == nil)
+        #expect(try await incoming.recordSnapshot(request).meal == nil)
+      }
+    }
+    if matching && split && saveFirst {
+      let correctionRead = try #require(try await incoming.nextSyncCorrectionRead())
+      #expect(correctionRead.after == 0)
+      #expect(correctionRead.anchor == nil)
+      #expect(correctionRead.through == saved.seq)
+      let corrupted = Self.syncEntry(saved.seq, saved.op, "save", "{}")
+      await #expect(throws: RecordSyncError.invalidPage) {
+        try await incoming.applySyncCorrectionRead(
+          .init(owner: owner, epoch: epoch, high: 2, entries: [corrupted], more: false),
+          request: correctionRead)
+      }
+      try await incoming.applySyncCorrectionRead(
+        .init(owner: owner, epoch: epoch, high: 2, entries: [saved], more: false),
+        request: correctionRead)
+    }
+    #expect(try await incoming.nextSyncCorrectionRead() == nil)
+    #expect(try await incoming.syncPosition().cursor == 2)
+    #expect(
+      try await incoming.syncDownloadCandidates().map(\.id)
+        == (matching ? [capture.photoID.recordKey] : []))
     let status = try await incoming.syncStatus()
     #expect(status.removedItemIDs == (matching ? [] : [capture.itemID]))
     let shownItems = try await incoming.recordSnapshot(request).meal?.items.map(\.id) ?? []
