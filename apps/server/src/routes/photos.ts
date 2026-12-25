@@ -89,6 +89,16 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
           return { ...state, state: 'upload' as const, problem }
         }
         if (actual) fail('content_mismatch')
+        if (after.state === 'reserved' && after.expiresAt === null) {
+          await sql.query(
+            'update photo_objects set expires_at=$3 where account_id=$1 and photo_id=$2',
+            [
+              input.owner,
+              input.photoId,
+              new Date(deps.clock.now() + reservationMs),
+            ],
+          )
+        }
         return { ...state, state: 'upload' as const }
       },
     )
@@ -143,10 +153,14 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
     const before = await readablePhoto(deps.db, input)
     const original = await store.get(input)
     try {
-      const inspected =
-        original && original.byteCount !== before.byteCount
-          ? await store.inspect(input, true)
-          : undefined
+      const expected = { byteCount: before.byteCount, sha256: before.sha256 }
+      let inspected = original ? await store.inspect(input) : null
+      if (
+        inspected &&
+        (!matchesPhoto(expected, inspected) ||
+          original?.byteCount !== before.byteCount)
+      )
+        inspected = await store.inspect(input, true)
       const outcome = await withRecordLock(
         deps,
         input,
@@ -154,19 +168,15 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
         async (sql) => {
           const after = await readablePhoto(sql, input, true)
           if (!samePhotoObject(before, after)) fail('busy')
-          if (!original || inspected === null) {
+          if (!original || !inspected) {
             await markPhoto(sql, input, 'missing', null)
             return 'photo_missing'
           }
-          if (inspected) {
-            if (
-              after.sha256 === inspected.sha256 &&
-              after.byteCount === inspected.byteCount
-            )
-              fail('unavailable')
+          if (!matchesPhoto(expected, inspected)) {
             await markPhoto(sql, input, 'corrupt', null)
             return 'photo_corrupt'
           }
+          if (original.byteCount !== after.byteCount) fail('unavailable')
           return null
         },
       )
@@ -203,12 +213,12 @@ async function reserve(
 ): Promise<PhotoObject> {
   const current = await photoObject(sql, input, true)
   if (await photoRemoved(sql, input, input.itemId)) fail('retired')
-  const expiry = new Date(now + reservationMs)
   if (!current) {
+    // An object can outlive its database row after a restore. Arm expiry only after confirming absence.
     await sql.query(
       `insert into photo_objects(account_id, photo_id, item_id, save_id, object_key,
       sha256, byte_count, media_type, state, expires_at)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,'reserved',$9)`,
+      values ($1,$2,$3,$4,$5,$6,$7,$8,'reserved',null)`,
       [
         input.owner,
         input.photoId,
@@ -218,13 +228,12 @@ async function reserve(
         input.sha256,
         input.byteCount,
         input.mediaType,
-        expiry,
       ],
     )
     return {
       ...input,
       state: 'reserved',
-      expiresAt: expiry,
+      expiresAt: null,
       verifiedAt: null,
       retiredAt: null,
       linked: false,
@@ -248,6 +257,12 @@ async function reserve(
     if (!expired) fail('busy')
   }
   if (expired && current.state !== 'live') {
+    // Restore clears the deadline. Never re-arm it until the unlocked storage check finds no bytes.
+    const expiry =
+      (current.state === 'reserved' && current.expiresAt === null) ||
+      sweptReservation
+        ? null
+        : new Date(now + reservationMs)
     await sql.query(
       'update photo_objects set save_id = $3, expires_at = $4, state = $5 where account_id = $1 and photo_id = $2',
       [
@@ -308,13 +323,14 @@ async function readablePhoto(sql: Sql, target: PhotoTarget, lock = false) {
     fail('record_not_found')
   if (row.state === 'missing') fail('photo_missing')
   if (row.state === 'corrupt') fail('photo_corrupt')
-  if (!row.saveId || !row.mediaType || row.byteCount === null)
+  if (!row.saveId || !row.mediaType || row.byteCount === null || !row.sha256)
     fail('server_error')
   return {
     ...row,
     saveId: row.saveId,
     mediaType: row.mediaType,
     byteCount: row.byteCount,
+    sha256: row.sha256,
   }
 }
 

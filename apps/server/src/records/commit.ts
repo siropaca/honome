@@ -306,7 +306,7 @@ async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
   }
   if (
     row.state === 'erased' ||
-    (row.state === 'reserved' && (!row.expiresAt || row.expiresAt <= now))
+    (row.state === 'reserved' && row.expiresAt && row.expiresAt <= now)
   )
     return false
   if (!samePhotoObject(probe.row, row)) {

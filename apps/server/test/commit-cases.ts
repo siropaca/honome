@@ -935,4 +935,27 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       assert.equal(queries, total)
     },
   )
+  await t.test(
+    'photo read refuses different bytes of the same length',
+    async () => {
+      const value = capture(owner)
+      await upload(value)
+      assert.equal(
+        (await result(await commit(command(value)))).results[0].result,
+        'committed',
+      )
+      store.objects.set(
+        `photos/${owner}/${value.photo.photoId}`,
+        Buffer.alloc(bytes.length),
+      )
+      await expectProblem(
+        await post(routes['photos-read'].path, {
+          owner,
+          epoch,
+          photoId: value.photo.photoId,
+        }),
+        'photo_corrupt',
+      )
+    },
+  )
 }

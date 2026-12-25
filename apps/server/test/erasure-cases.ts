@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import type { TestContext } from 'node:test'
 import {
   headers,
@@ -426,4 +427,49 @@ export async function erasureCases(t: TestContext, db: Db) {
       [older.key, newer.key],
     )
   })
+  await t.test(
+    'recovered bytes survive the reservation deadline without a commit',
+    async () => {
+      for (const retainsRow of [false, true]) {
+        const fixture = await erasureFixture(db)
+        const recovered = await fixture.seed('reserved', {
+          expires: new Date(fixture.clock.now()),
+        })
+        if (retainsRow) {
+          await db.query(
+            await readFile(
+              new URL(
+                '../../../infra/db/restore-photo-reservations.sql',
+                import.meta.url,
+              ),
+              'utf8',
+            ),
+          )
+        } else {
+          await db.query(
+            'delete from photo_objects where account_id=$1 and photo_id=$2',
+            [fixture.owner, recovered.value.photo.photoId],
+          )
+        }
+        const abandoned = capture(fixture.owner)
+        assert.equal((await fixture.prepare(abandoned)).status, 200)
+        assert.equal((await fixture.put(abandoned)).status, 201)
+        const response = await fixture.prepare(recovered.value)
+        assert.equal(response.status, 200)
+        assert.equal((await response.json()).state, 'ready')
+        fixture.clock.advance(day + minute)
+        await fixture.sweep()
+        fixture.clock.advance(20 * minute)
+        await fixture.sweep()
+        assert.deepEqual(fixture.storage.objects.get(recovered.key), original)
+        assert.equal(await fixture.state(abandoned), 'erased')
+        const reply = await fixture.commit(recovered.value)
+        assert.equal(reply.status, 200)
+        assert.equal(
+          recordsCommitResponse.parse(await reply.json()).results[0].result,
+          'committed',
+        )
+      }
+    },
+  )
 }
