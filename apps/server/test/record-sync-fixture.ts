@@ -6,6 +6,7 @@ import {
 } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { recordLimits, voidRemoveRecordBody } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
@@ -81,6 +82,19 @@ async function start() {
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url ?? '/', `http://127.0.0.1:${port}`)
+      const paced =
+        /^\/transfer\/(stall|slow)\/v1\/photos\/(content|read)$/.exec(
+          url.pathname,
+        )
+      if (paced) {
+        await pacePhotoTransfer(
+          incoming,
+          outgoing,
+          paced[1] === 'stall',
+          paced[2] === 'content',
+        )
+        return
+      }
       const prefix =
         /^\/(?:seed[0-3]|review|loss)(?=\/|$)/.exec(url.pathname)?.[0] ?? ''
       url.pathname = url.pathname.slice(prefix.length) || '/'
@@ -133,6 +147,67 @@ async function start() {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+}
+
+/** Paces or stalls real TCP transfers for the client's inactivity tests. */
+async function pacePhotoTransfer(
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+  stall: boolean,
+  upload: boolean,
+) {
+  const stop = new AbortController()
+  outgoing.once('close', () => stop.abort())
+  /** Waits for the next byte window or for the client to close the request. */
+  const pause = (ms: number) => delay(ms, undefined, { signal: stop.signal })
+  try {
+    if (upload) {
+      let bytes = 0
+      for await (const chunk of incoming) {
+        if (!Buffer.isBuffer(chunk) || chunk.some((byte) => byte !== 5)) {
+          outgoing.writeHead(400).end()
+          return
+        }
+        bytes += chunk.length
+        if (stall) {
+          await pause(7000)
+          outgoing.destroy()
+          return
+        }
+        await pause(30)
+      }
+      outgoing.writeHead(bytes === 12 * 1024 * 1024 ? 201 : 400).end()
+      return
+    }
+    const wire = (await new Response(
+      Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>,
+    ).json()) as {
+      owner: string
+      epoch: string
+      photoId: string
+    }
+    outgoing.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': 12,
+      'X-HONOME-Owner': wire.owner,
+      'X-HONOME-Epoch': wire.epoch,
+      'X-HONOME-Photo-Id': wire.photoId,
+      'X-HONOME-Save-Id': '00000000-0000-7000-8000-000000000002',
+    })
+    outgoing.write(Buffer.from([5]))
+    if (stall) {
+      await pause(7000)
+      outgoing.destroy()
+      return
+    }
+    for (let index = 1; index < 12; index++) {
+      await pause(250)
+      outgoing.write(Buffer.from([5]))
+    }
+    outgoing.end()
+  } catch (error) {
+    if (!stop.signal.aborted) throw error
+  }
 }
 
 /** Preserves streaming request bodies through the same Node bridge as the development API. */

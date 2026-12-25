@@ -22,6 +22,11 @@ private final class StubHTTP: URLProtocol, @unchecked Sendable {
       status = 403
       body =
         #"{"type":"urn:honome:error:client_too_old","title":"Old build","status":403,"code":"client_too_old","minBuild":479,"updateUrl":null}"#
+    case "/v1/photos/prepare":
+      let retention = request.value(forHTTPHeaderField: "Authorization") == "Bearer retention"
+      #expect(request.timeoutInterval == (retention ? 255 : 30))
+      status = 503
+      body = ""
     case "/v1/auth/revoke":
       #expect(request.httpMethod == "POST")
       #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
@@ -69,6 +74,73 @@ struct HTTPClientTests {
       #expect(failure.problem == nil)
     }
   }
+
+  /// Normal save and download recovery requests use the short route deadline.
+  @Test func ordinaryPhotoPrepareHasThirtySecondDeadline() throws {
+    let api = try makeClient()
+    #expect(try api.makeRequest(.photosPrepare).timeoutInterval == 30)
+  }
+
+  /// Checks the actual URLRequest for both callers of the same prepare endpoint.
+  @Test(arguments: [false, true])
+  func prepareRequestUsesCallersDeadline(retention: Bool) async throws {
+    let api = try makeClient()
+    let input = PhotosPrepareRequest(
+      owner: UUID().uuidString, epoch: UUID().uuidString, photoId: "photo", saveId: "save",
+      itemId: "item", sha256: String(repeating: "a", count: 64), byteCount: 1, mediaType: .imageJpeg
+    )
+    do {
+      _ = try await api.prepareRecordPhoto(
+        input, accessToken: retention ? "retention" : "record",
+        purpose: retention ? .retention : .record)
+      Issue.record("Expected transport fixture refusal")
+    } catch let failure as HTTPFailure {
+      #expect(failure.status == 503)
+    }
+  }
+
+  #if os(macOS) && DEBUG
+    /// Proves idle and total deadlines differ using actual sockets and file transfers.
+    @Test(arguments: ["upload", "download"], ["stall", "slow"])
+    func photoTransferTimeout(_ direction: String, _ speed: String) async throws {
+      guard ProcessInfo.processInfo.environment["HONOME_RECORD_LOCAL"] == "1" else { return }
+      let port = try #require(ProcessInfo.processInfo.environment["HONOME_RECORD_PORT"])
+      let root = try #require(URL(string: "http://127.0.0.1:\(port)/transfer/\(speed)"))
+      let config = URLSessionConfiguration.ephemeral
+      config.timeoutIntervalForRequest = 2
+      let api = try #require(HTTPClient(testLoopback: root, build: 478, configuration: config))
+      let owner = UUID().uuidString.lowercased()
+      let epoch = UUID().uuidString.lowercased()
+      let photo = "00000000-0000-7000-8000-000000000001"
+      let save = "00000000-0000-7000-8000-000000000002"
+      let bytes = Data(repeating: 5, count: 12 * 1024 * 1024)
+      let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      try bytes.write(to: file)
+      defer { try? FileManager.default.removeItem(at: file) }
+      let start = ContinuousClock.now
+      do {
+        if direction == "upload" {
+          try await api.putRecordPhoto(
+            .init(
+              owner: owner, epoch: epoch, photoId: photo, saveId: save, itemId: save,
+              sha256: String(repeating: "a", count: 64), byteCount: bytes.count,
+              mediaType: .init(rawValue: "image/jpeg")),
+            file: file, accessToken: "fixture")
+        } else {
+          let reply = try await api.readRecordPhoto(
+            .init(owner: owner, epoch: epoch, photoId: photo), accessToken: "fixture")
+          #expect(reply.bytes == Data(repeating: 5, count: 12))
+          #expect(reply.saveID == save)
+        }
+        #expect(speed == "slow")
+        #expect(ContinuousClock.now - start > .seconds(2))
+      } catch {
+        #expect(speed == "stall")
+        #expect((error as? URLError)?.code == .timedOut)
+        #expect(ContinuousClock.now - start < .seconds(6))
+      }
+    }
+  #endif
 
   private func makeClient() throws -> HTTPClient {
     let config = URLSessionConfiguration.ephemeral

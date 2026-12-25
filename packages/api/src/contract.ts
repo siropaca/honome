@@ -242,7 +242,7 @@ export const routes = {
     path: '/v1/photos/prepare',
     auth: 'accessToken',
     minimumBuild: true,
-    timeoutSeconds: 255,
+    timeoutSeconds: 30,
     status: 200,
     request: photosPrepareRequest,
     response: photosPrepareResponse,

@@ -1,10 +1,16 @@
 import Foundation
 
+/// Distinguishes the ordinary record path from optional verification before eviction.
+public enum PhotoPreparePurpose: Sendable {
+  case record, retention
+}
+
 /// The authenticated record transport, including original reservation and commit.
 public protocol RecordWriteAPI: RecordReadAPI {
   /// Reserves an original or verifies that it already exists.
-  func prepareRecordPhoto(_ input: PhotosPrepareRequest, accessToken: String) async throws
-    -> PhotosPrepareResponse
+  func prepareRecordPhoto(
+    _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
+  ) async throws -> PhotosPrepareResponse
   /// Uploads an unchanged original file to the same API origin.
   func putRecordPhoto(_ input: PhotosPrepareRequest, file: URL, accessToken: String) async throws
   /// Sends one operation or a primary operation and its paired place.
@@ -13,11 +19,12 @@ public protocol RecordWriteAPI: RecordReadAPI {
 }
 
 extension HTTPClient: RecordWriteAPI {
-  /// Reserves a photo for an unchanged save.
+  /// Reserves the same save or allows the optional retention probe to wait for a full reread.
   public func prepareRecordPhoto(
-    _ input: PhotosPrepareRequest, accessToken: String
+    _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose = .record
   ) async throws -> PhotosPrepareResponse {
-    try await json(.photosPrepare, body: input, token: accessToken)
+    let timeout: TimeInterval? = purpose == .retention ? 255 : nil
+    return try await json(.photosPrepare, body: input, token: accessToken, timeout: timeout)
   }
 
   /// Uses a file PUT and accepts both a newly created original and an existing one.

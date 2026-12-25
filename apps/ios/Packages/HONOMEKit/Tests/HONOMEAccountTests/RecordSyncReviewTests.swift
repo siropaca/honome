@@ -84,11 +84,13 @@
       }
     }
     /// Reserves the transfer through the request hook.
-    func prepareRecordPhoto(_ i: PhotosPrepareRequest, accessToken: String) async throws
+    func prepareRecordPhoto(
+      _ i: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
+    ) async throws
       -> PhotosPrepareResponse
     {
       let reply = try await run("prepare") { [client] in
-        try await client.prepareRecordPhoto(i, accessToken: accessToken)
+        try await client.prepareRecordPhoto(i, accessToken: accessToken, purpose: purpose)
       }
       guard omitsLiveProof else { return reply }
       return .init(owner: reply.owner, epoch: reply.epoch, high: reply.high, state: reply.state)

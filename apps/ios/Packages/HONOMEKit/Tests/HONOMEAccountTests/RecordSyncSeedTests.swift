@@ -94,9 +94,9 @@
 
     /// Reserves the original through the real server.
     func prepareRecordPhoto(
-      _ input: PhotosPrepareRequest, accessToken: String
+      _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
     ) async throws -> PhotosPrepareResponse {
-      try await client.prepareRecordPhoto(input, accessToken: accessToken)
+      try await client.prepareRecordPhoto(input, accessToken: accessToken, purpose: purpose)
     }
 
     /// Simulates both a rejected PUT and a response lost after the original was stored.

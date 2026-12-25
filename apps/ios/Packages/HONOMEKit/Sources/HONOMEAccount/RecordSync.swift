@@ -259,7 +259,7 @@ public actor RecordSync {
       itemId: photo.itemID, sha256: photo.original.sha256, byteCount: photo.original.byteCount,
       mediaType: .init(rawValue: photo.original.mediaType))
     let reply = try await authorized { [remote] token in
-      try await remote.prepareRecordPhoto(input, accessToken: token)
+      try await remote.prepareRecordPhoto(input, accessToken: token, purpose: .retention)
     }
     guard reply.owner == input.owner, reply.epoch == input.epoch,
       (0...9_007_199_254_740_991).contains(reply.high)
@@ -434,7 +434,7 @@ public actor RecordSync {
       }
       lease = registered
       let reply = try await authorized { [remote] token in
-        try await remote.prepareRecordPhoto(input, accessToken: token)
+        try await remote.prepareRecordPhoto(input, accessToken: token, purpose: .record)
       }
       guard reply.owner == input.owner, reply.epoch == input.epoch, reply.high >= 0 else {
         throw RecordSyncError.invalidReply
@@ -518,7 +518,7 @@ public actor RecordSync {
           mediaType: .init(rawValue: photo.original.mediaType))
         do {
           _ = try await authorized { [remote] token in
-            try await remote.prepareRecordPhoto(input, accessToken: token)
+            try await remote.prepareRecordPhoto(input, accessToken: token, purpose: .record)
           }
         } catch { try propagateSyncStop(error) }
       }

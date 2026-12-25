@@ -111,9 +111,11 @@ public struct HTTPClient: AccountAPI {
 
   #if DEBUG
     /// Connects package integration tests to their isolated Node process.
-    package init?(testLoopback base: URL, build: Int) {
+    package init?(
+      testLoopback base: URL, build: Int, configuration: URLSessionConfiguration = .ephemeral
+    ) {
       self.init(
-        base: base, build: build, channel: .direct, configuration: .ephemeral,
+        base: base, build: build, channel: .direct, configuration: configuration,
         requestId: { UUID() }, permitsTestLoopback: true)
     }
   #endif
@@ -177,19 +179,23 @@ public struct HTTPClient: AccountAPI {
 
   /// Decodes the JSON success body for an established route.
   func json<Output: Decodable>(
-    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
+    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil,
+    timeout: TimeInterval? = nil
   ) async throws -> Output {
-    let data = try await send(route, body: body, token: token)
+    let data = try await send(route, body: body, token: token, timeout: timeout)
     do { return try APICodec.decoder().decode(Output.self, from: data) } catch {
       throw URLError(.cannotDecodeContentData)
     }
   }
 
   private func send(
-    _ route: APIRoute, body: (any Encodable & Sendable)?, token: String? = nil
+    _ route: APIRoute, body: (any Encodable & Sendable)?, token: String? = nil,
+    timeout: TimeInterval? = nil
   ) async throws -> Data {
-    let request = try makeRequest(route, body: body, token: token)
-    let (data, response) = try await boundedRequest(route) { try await session.data(for: request) }
+    let request = try makeRequest(route, body: body, token: token, timeout: timeout)
+    let (data, response) = try await boundedRequest(route, timeout: timeout) {
+      try await session.data(for: request)
+    }
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     guard http.statusCode == route.request.status else { throw failure(http, data: data) }
     if route == .recordsChanges, data.count > RecordLimits.pageBytes {
@@ -200,12 +206,16 @@ public struct HTTPClient: AccountAPI {
 
   /// Constructs an ephemeral request on the configured origin with the common API headers.
   func makeRequest(
-    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil
+    _ route: APIRoute, body: (any Encodable & Sendable)? = nil, token: String? = nil,
+    timeout: TimeInterval? = nil
   ) throws -> URLRequest {
     let endpoint = route.request
     var request = URLRequest(
       url: base.appending(path: endpoint.path), cachePolicy: .reloadIgnoringLocalCacheData,
-      timeoutInterval: endpoint.timeout)
+      timeoutInterval: timeout ?? endpoint.timeout)
+    if route == .photosContent || route == .photosRead {
+      request.timeoutInterval = min(30, session.configuration.timeoutIntervalForRequest)
+    }
     request.httpMethod = endpoint.method
     if route == .usageEvents { request.networkServiceType = .background }
     request.setValue("ios", forHTTPHeaderField: APIHeader.platform)
@@ -225,13 +235,14 @@ public struct HTTPClient: AccountAPI {
 
   /// Bounds total request time even if bytes continue to arrive.
   func boundedRequest<Value: Sendable>(
-    _ route: APIRoute, operation: @escaping @Sendable () async throws -> Value
+    _ route: APIRoute, timeout: TimeInterval? = nil,
+    operation: @escaping @Sendable () async throws -> Value
   ) async throws -> Value {
-    let timeout = route.request.timeout
+    let limit = timeout ?? route.request.timeout
     return try await withThrowingTaskGroup(of: Value.self) { tasks in
       tasks.addTask(operation: operation)
       tasks.addTask {
-        try await Task.sleep(for: .seconds(timeout))
+        try await Task.sleep(for: .seconds(limit))
         throw URLError(.timedOut)
       }
       defer { tasks.cancelAll() }
