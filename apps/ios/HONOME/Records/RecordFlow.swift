@@ -23,6 +23,7 @@ final class RecordFlow {
   var intent = RecordPreviewIntent()
   var blocked = false
   var saveFailed = false
+  var changeFailed = false
   var resumed = false
   var locationState: LocationStatus?
   var areaOption: RecordPlace?
@@ -42,23 +43,35 @@ final class RecordFlow {
   private var previousCapture: CaptureContext?
   private var resumingRoll = false
   private var resumeRollPending = false
-  private var downloadTask: Task<Void, Never>?
+  private var downloading: Set<UUID> = []
+  private var noticeExpiry: Task<Void, Never>?
+  private var deferredRollFailure = false
+  private var askingRollPermission = false
+  private var drainingCamera: CameraModel?
+  private var queuedSave: (shown: RecordSaveView, pressedAt: TimeInterval)?
+  private var finderRegion: (fix: CaptureLocation, value: Region?)?
   private var pendingFlight: PendingFlight?
   private var opening = false
   private var cameraOpenAt: TimeInterval?
-  private var loadingRecovery = false
+  private var recoveryTask: Task<Bool, Never>?
   private var startedRecovery = false
   private var screenVisible = false
   private var active = false
-  private let driver = DeviceLocationDriver()
+  private let driver: DeviceLocationDriver?
+  private let fixed: CapturedPhoto?
+  private let photoLibrary: any RecordPhotoLibrary
+  private let rollFailureDelay: Duration
+  private let before: @MainActor (Operation) async throws -> Void
   private let resolver: any RegionResolving
   private var finderFix: CaptureLocation?
   private var locationSession: RecordLocationSession?
-  private var tracker: LocationTracker? { locationSession?.tracker }
+  var tracker: LocationTracker? { locationSession?.tracker }
   private var shutterFinderFix: CaptureLocation?
   private var locationAuthorization: LocationAuthorization = .undetermined
   private let logger = Logger(subsystem: "HONOME", category: "RecordFlow")
 
+  /// Operations whose suspension or failure can be exercised without a camera or Photos.
+  enum Operation: Equatable { case recover, reopen, project, protect, discard, edit }
   enum LibraryNotice: Equatable { case downloaded, denied, failed }
   struct FlightImage: Identifiable {
     let id: UUID
@@ -78,52 +91,99 @@ final class RecordFlow {
   var hasOpenedBefore: Bool { band.snapshot?.meal != nil }
   var locationIsUndetermined: Bool { locationAuthorization == .undetermined }
   var locationIsDenied: Bool { locationAuthorization == .denied }
+  var shownForSave: RecordSaveView? {
+    guard let view = projection?.preview, view.itemID == draftContext?.itemID,
+      view.revision == (draft?.revision ?? 0),
+      draft != nil || camera?.phase == .protecting
+    else { return nil }
+    return view
+  }
+  var areaIsLocating: Bool {
+    guard areaOption == nil, !locationIsDenied else { return false }
+    if let locationState { return locationState == .pending }
+    if let draft { return draft.isWaitingForLocation }
+    return draftContext != nil || locationAuthorization == .allowed
+  }
 
   /// Installs the regular camera entry beside the existing development camera entry.
-  init(band: RecordBandModel, resolver: any RegionResolving = FixedRegionResolver()) {
+  init(
+    band: RecordBandModel, resolver: any RegionResolving = FixedRegionResolver(),
+    fixed: CapturedPhoto? = nil, photoLibrary: any RecordPhotoLibrary = PhotoKitRecordLibrary(),
+    rollFailureDelay: Duration = .seconds(4), locationDriver: (any LocationDriving)? = nil,
+    before: @escaping @MainActor (Operation) async throws -> Void = { _ in }
+  ) {
     self.band = band
     self.resolver = resolver
+    self.fixed = fixed
+    self.photoLibrary = photoLibrary
+    self.rollFailureDelay = rollFailureDelay
+    self.before = before
+    let location: any LocationDriving
+    if let locationDriver {
+      driver = nil
+      location = locationDriver
+    } else {
+      let device = DeviceLocationDriver()
+      driver = device
+      location = device
+    }
     band.startCamera = { [weak self] in
       Task { await self?.openCamera() }
     }
     let session = RecordLocationSession(
-      storage: band.storage, driver: driver, resolver: resolver,
+      storage: band.storage, driver: location, resolver: resolver,
       onState: { [weak self] id, state in self?.receivedLocation(id, state: state) },
-      onFinderLocation: { [weak self] value in
-        self?.finderFix = value
-        self?.finderPosition = value.map(Self.position)
-        if self?.draft == nil { self?.updateFinderProjection() }
-      }, onError: { [weak self] _ in self?.logger.error("Record location write failed") })
+      onFinderLocation: { [weak self] value in self?.updateFinderLocation(value) },
+      onError: { [weak self] _ in self?.logger.error("Record location write failed") })
     self.locationSession = session
-    driver.attach(session.tracker)
+    driver?.attach(session.tracker)
   }
 
-  /// Restores durable drafts once per account window, before offering another shutter.
+  /// Applies the same finder measurement entry used by the system location driver.
+  func updateFinderLocation(_ value: CaptureLocation?) {
+    finderFix = value
+    finderPosition = value.map(Self.position)
+    if draft == nil { updateFinderProjection() }
+  }
+
+  /// Resumes a readable draft on launch without opening a finder for unreadable drafts.
   func recover() async {
-    guard !startedRecovery, !loadingRecovery, !Task.isCancelled else { return }
-    loadingRecovery = true
-    defer { loadingRecovery = false }
-    do {
-      install = try await storage.recordInstallID()
-      let result = try await storage.recoverOnLaunch()
-      guard !Task.isCancelled else { return }
-      recovered = result.drafts
-      try await locationSession?.resume(atMs: RecordClock.milliseconds())
-      roll = try? await RecordCameraRoll.current(storage: storage, library: PhotoKitRecordLibrary())
-      startedRecovery = true
-      if !recovered.isEmpty { await openCamera() }
-      resumeRollPending = roll != nil
-      resumePhotosIfPossible()
-    } catch {
-      if !Task.isCancelled { logger.error("Record recovery failed") }
+    guard !startedRecovery, !Task.isCancelled, await loadRecovery() else { return }
+    if !recovered.isEmpty { await presentCamera(allowFinder: false) }
+    resumePhotosIfPossible()
+  }
+
+  /// Shares one recovery attempt between launch and the explicit camera entry.
+  private func loadRecovery() async -> Bool {
+    if startedRecovery { return true }
+    if let recoveryTask { return await recoveryTask.value }
+    let attempt = Task { [self] in
+      do {
+        try await before(.recover)
+        install = try await storage.recordInstallID()
+        let result = try await storage.recoverOnLaunch()
+        try await locationSession?.resume(atMs: RecordClock.milliseconds())
+        recovered = result.drafts
+        roll = try? await RecordCameraRoll.current(storage: storage, library: photoLibrary)
+        startedRecovery = true
+        resumeRollPending = roll != nil
+        return true
+      } catch {
+        logger.error("Record recovery failed")
+        return false
+      }
     }
+    recoveryTask = attempt
+    let restored = await attempt.value
+    recoveryTask = nil
+    return restored
   }
 
   /// Resumes the same location windows when the scene returns.
   func setScene(_ phase: ScenePhase) {
     active = phase == .active
     if active {
-      driver.publishAuthorization()
+      driver?.publishAuthorization()
       switch CLLocationPermission.current {
       case .undetermined: locationAuthorization = .undetermined
       case .allowed: locationAuthorization = .allowed
@@ -135,48 +195,82 @@ final class RecordFlow {
     resumePhotosIfPossible()
   }
 
-  /// Opens the live finder or resumes the next protected draft.
+  /// Opens the live finder or retries the storage preparation from launch.
   func openCamera() async {
-    guard !showingCamera, !opening, startedRecovery else { return }
+    guard !showingCamera, !opening, !askingRollPermission else { return }
+    let joiningLaunch = recoveryTask != nil
+    var restored = await loadRecovery()
+    if !restored, joiningLaunch { restored = await loadRecovery() }
+    guard restored else {
+      band.say(.recoveryFailed)
+      return
+    }
+    await presentCamera(allowFinder: true)
+  }
+
+  /// Opens the first readable recovered draft, falling back to the finder only on request.
+  private func presentCamera(allowFinder: Bool) async {
+    guard !showingCamera, !opening, !askingRollPermission, !Task.isCancelled else { return }
     opening = true
     let openedAt = ProcessInfo.processInfo.systemUptime
-    defer { opening = false }
-    band.clearNotice()
+    defer {
+      opening = false
+      if !showingCamera {
+        showDeferredRollFailure()
+        resumePhotosIfPossible()
+      }
+    }
+    if let drainingCamera { await drainingCamera.finishOutstandingCapture() }
+    guard !Task.isCancelled else { return }
     draft = nil
     draftContext = nil
     projection = nil
     intent = .init()
     saveFailed = false
+    changeFailed = false
     resumed = false
     libraryNotice = nil
     locationState = nil
     areaOption = nil
     newMealID = RecordClock.id()
     let model = makeCamera()
-    camera = model
-    if let first = recovered.first {
+    while !recovered.isEmpty {
+      let candidate = recovered.removeFirst()
+      let capture = candidate.capture.context
       do {
-        let reopened = try await storage.resumeRecordSelection(itemID: first.capture.context.itemID)
-        let url = try await storage.originalURL(for: reopened.capture.context)
+        try await before(.reopen)
+        let url = try await storage.originalURL(for: capture)
         guard let pixels = await RecordImages.thumbnail(url, maxPixels: 3072) else {
           throw RecordStoreError.unavailable
         }
-        recovered.removeFirst()
+        let reopened = try await storage.resumeRecordSelection(itemID: capture.itemID)
+        intent = try reopened.previewIntent()
         draft = reopened
         draftContext = reopened.capture.context
-        intent = try reopened.previewIntent()
         resumed = true
         model.showRecoveredRecord(pixels)
-        project(capture: reopened.capture.context, editing: true)
+        break
       } catch {
+        do {
+          try await storage.keepRecordForRetake(itemID: capture.itemID)
+        } catch {
+          // The editing slot might still belong to this draft. Retry before using another one.
+          recovered.insert(candidate, at: 0)
+          return
+        }
         logger.error("Protected preview could not be reopened")
-        return
       }
+    }
+    guard resumed || allowFinder else { return }
+    band.clearNotice()
+    camera = model
+    showingCamera = true
+    if let draftContext {
+      project(capture: draftContext, editing: true)
     } else {
       updateFinderProjection()
     }
     cameraOpenAt = model.frozen ? nil : openedAt
-    showingCamera = true
   }
 
   /// Tracks the visible finder and asks location only after a protected preview can be seen.
@@ -201,31 +295,57 @@ final class RecordFlow {
   /// Records the exposure frame for the animation back to the strip.
   func updateOrigin(_ box: CGRect) { origin = box }
 
-  /// Preserves a protected draft when an external dismissal closes the camera.
+  /// Preserves a draft and lets an in-flight shutter finish across cover dismissal.
   func cameraDismissed() {
     screenVisible = false
     tracker?.setCameraOpen(false)
+    let model = camera
+    model?.allowShutter(false)
     if let context = draftContext {
-      if draft == nil {
-        locationSession?.cancel(itemID: context.itemID)
-      } else {
+      if let draft {
         tracker?.dismissPreview(id: context.itemID)
+        enqueueRecovery(draft)
+      } else if model?.hasOutstandingCapture != true {
+        locationSession?.cancel(itemID: context.itemID)
       }
-      if let draft, !recovered.contains(where: { $0.capture.context.itemID == context.itemID }) {
-        recovered.insert(draft, at: 0)
+    }
+    if let model, model.hasOutstandingCapture {
+      drainingCamera = model
+      Task {
+        await model.finishOutstandingCapture()
+        if drainingCamera === model { drainingCamera = nil }
+        if !showingCamera, draft == nil, let id = draftContext?.itemID {
+          locationSession?.cancel(itemID: id)
+        }
       }
     }
     camera = nil
+    queuedSave = nil
     projectionTask?.cancel()
-    if let pendingFlight { landOrFly(pendingFlight) }
+    if let pendingFlight {
+      landOrFly(pendingFlight)
+    } else {
+      showDeferredRollFailure()
+    }
     pendingFlight = nil
     resumePhotosIfPossible()
   }
 
-  /// Closes the finder and finalizes an explicit decision to leave the previous photo.
+  /// Keeps the current owner alive until the active exposure reaches durable storage or fails.
+  /// Call before replacing this flow or invalidating its account storage on an auth change.
+  @discardableResult
+  func prepareForReplacement() async -> Bool {
+    guard let model = camera ?? drainingCamera else { return true }
+    await model.finishOutstandingCapture()
+    return model.phase != .protectionFailed
+  }
+
+  /// Stops both shutter inputs before dismissing or discarding the previous photo.
   func closeFinder() {
-    guard !blocked else { return }
+    guard !blocked, showingCamera else { return }
+    camera?.allowShutter(false)
     guard let previousCapture else {
+      changeFailed = false
       showingCamera = false
       return
     }
@@ -233,10 +353,13 @@ final class RecordFlow {
     Task {
       defer { blocked = false }
       do {
-        try await storage.discardRecordSelection(capture: previousCapture)
+        try await discard(previousCapture)
         self.previousCapture = nil
+        changeFailed = false
         showingCamera = false
       } catch {
+        changeFailed = true
+        camera?.allowShutter(true)
         logger.error("Previous photo could not be discarded")
       }
     }
@@ -244,6 +367,7 @@ final class RecordFlow {
 
   /// Changes the explicit meal switch, always asking the store for the next displayed value.
   func selectMeal(new: Bool) {
+    guard !blocked else { return }
     let mode: RecordPreviewIntent.Switch = new ? .new : .join
     if draft != nil {
       updateSelection { storage, id, revision in
@@ -254,20 +378,24 @@ final class RecordFlow {
         projection?.joinOption?.mealID == projection?.meal?.id
         ? projection?.meal?.place.joiningSelection : nil
       intent = intent.switchingMeal(to: mode, joiningPlace: joining)
-      updateFinderProjection()
+      changeFailed = false
+      refreshUnprotectedProjection()
     }
   }
 
   /// Sends hand-picked places through the place-specific operation.
   func selectPlace(_ place: RecordPlace) {
+    guard !blocked else { return }
     if draft != nil {
       updateSelection { storage, id, revision in
         try await storage.selectPreviewPlace(
           itemID: id, revision: revision, place: place, surface: .preview)
       }
     } else {
-      intent = intent.selectingPlace(place, surface: .camera)
-      updateFinderProjection()
+      let surface: PlaceRecordBodyDecisionSurface = draftContext == nil ? .camera : .preview
+      intent = intent.selectingPlace(place, surface: surface)
+      changeFailed = false
+      refreshUnprotectedProjection()
     }
     showingPlace = false
   }
@@ -279,14 +407,23 @@ final class RecordFlow {
     return try await storage.previousShopCatalog(search: search)
   }
 
-  /// Saves the exact value drawn by the current button, without projecting it again.
+  /// Freezes the exact drawn selection while protection completes.
   func save(shown: RecordSaveView) {
-    guard !blocked, let context = draft?.capture.context, shown.itemID == context.itemID else {
-      return
-    }
+    guard !blocked, !showingPlace, shown == shownForSave else { return }
     let pressedAt = ProcessInfo.processInfo.systemUptime
     blocked = true
     saveFailed = false
+    changeFailed = false
+    if let draft {
+      commit(shown: shown, context: draft.capture.context, pressedAt: pressedAt)
+    } else {
+      projectionTask?.cancel()
+      queuedSave = (shown, pressedAt)
+    }
+  }
+
+  /// Commits the selected values, binding only the persisted draft's revision.
+  private func commit(shown: RecordSaveView, context: CaptureContext, pressedAt: TimeInterval) {
     let image = camera?.still ?? camera?.frames?.latest
     let from = origin
     let movedMeal =
@@ -325,8 +462,12 @@ final class RecordFlow {
       defer { blocked = false }
       do {
         if draft == nil {
-          try await storage.discardRecordSelection(capture: context)
+          try await discard(context)
         } else {
+          if let previousCapture {
+            try await discard(previousCapture)
+            self.previousCapture = nil
+          }
           try await storage.keepRecordForRetake(itemID: context.itemID)
           previousCapture = context
         }
@@ -337,6 +478,7 @@ final class RecordFlow {
         intent = intent.forRetake()
         resumed = false
         saveFailed = false
+        changeFailed = false
         locationState = nil
         areaOption = nil
         libraryNotice = nil
@@ -344,24 +486,27 @@ final class RecordFlow {
         camera.retakeRecord()
         updateFinderProjection()
       } catch {
-        saveFailed = true
+        changeFailed = true
       }
     }
   }
 
-  /// Adds a single preview photo to the camera roll on an explicit download action.
+  /// Allows a different photo to download even while a previous result is visible.
   func download() {
-    guard downloadTask == nil, let id = draft?.capture.context.photoID else { return }
-    downloadTask = Task {
-      defer { downloadTask = nil }
+    guard let id = draft?.capture.context.photoID, downloading.insert(id).inserted else { return }
+    Task {
+      defer { downloading.remove(id) }
       let result = await addToPhotos(id, intent: .download)
       guard draft?.capture.context.photoID == id else { return }
+      noticeExpiry?.cancel()
       switch result {
       case .written:
         libraryNotice = .downloaded
-        try? await Task.sleep(for: .seconds(3))
-        if draft?.capture.context.photoID == id, libraryNotice == .downloaded {
-          libraryNotice = nil
+        noticeExpiry = Task {
+          do { try await Task.sleep(for: .seconds(3)) } catch { return }
+          if draft?.capture.context.photoID == id, libraryNotice == .downloaded {
+            libraryNotice = nil
+          }
         }
       case .denied: libraryNotice = .denied
       case .failed, .unavailable: libraryNotice = .failed
@@ -375,11 +520,6 @@ final class RecordFlow {
   /// Creates the same AVFoundation camera used by the developer screen, with a durable sink.
   private func makeCamera() -> CameraModel {
     let storage = self.storage
-    #if INTERNAL && targetEnvironment(simulator)
-      let fixed = DeveloperCamera.fixture()
-    #else
-      let fixed: CapturedPhoto? = nil
-    #endif
     return CameraModel(
       protector: RecordCaptureSink { [weak self] photo in
         guard let self else { throw RecordStoreError.unavailable }
@@ -392,7 +532,11 @@ final class RecordFlow {
         return (try? await storage.requireCaptureSpace()) != nil
       },
       shutterPressed: { [weak self] stamp in self?.shutter(stamp) },
-      shotFailed: { [weak self] in self?.failedShutter() })
+      shotFailed: { [weak self] in self?.failedShutter() },
+      protectionFailed: { [weak self] in
+        self?.queuedSave = nil
+        self?.blocked = false
+      })
   }
 
   /// Allocates IDs and starts the location window at the camera's shutter timestamp.
@@ -400,11 +544,13 @@ final class RecordFlow {
     let context = captureContext(stamp, position: nil)
     draftContext = context
     shutterFinderFix = finderFix
+    projection = nil
     tracker?.shutter(id: context.itemID, at: stamp.date)
     if let fix = tracker?.bestPosition(for: context.itemID) {
       draftContext = captureContext(
         stamp, position: Self.position(fix), ids: (context.itemID, context.photoID))
     }
+    refreshUnprotectedProjection()
   }
 
   /// Clears a failed exposure without altering the person's camera choices.
@@ -415,27 +561,85 @@ final class RecordFlow {
     draftContext = nil
   }
 
-  /// Publishes the original and then attaches any measurement already delivered for this shutter.
+  /// Publishes immediately with a cached finder name; the shutter tracker resolves its own fix.
   private func protect(_ photo: CapturedPhoto) async throws {
     guard let context = draftContext else { throw RecordStoreError.unavailable }
-    let region: Region?
-    if let shutterFinderFix {
-      region = await resolver.region(shutterFinderFix)
-    } else {
-      region = nil
-    }
-    let protected = try await storage.protect(
-      photo.bytes, capture: context, intent: intent, finderRegion: region)
-    draft = protected
+    let region = finderRegion?.fix == shutterFinderFix ? finderRegion?.value : nil
+    let passedIntent = intent
+    try await before(.protect)
+    var protected = try await storage.protect(
+      photo.bytes, capture: context, intent: passedIntent, finderRegion: region)
+    changeFailed = false
     if let previousCapture {
       do {
-        try await storage.discardRecordSelection(capture: previousCapture)
+        try await discard(previousCapture)
         self.previousCapture = nil
       } catch {
+        changeFailed = true
         logger.error("Replaced photo could not be discarded")
       }
     }
-    project(capture: context, editing: true)
+    do {
+      // Another choice can arrive while the previous one is being written.
+      while try protected.previewIntent() != intent {
+        let latest = intent
+        try await before(.edit)
+        protected = try await storage.updatePreview(
+          itemID: context.itemID, revision: protected.revision, intent: latest)
+      }
+    } catch {
+      changeFailed = true
+      intent = (try? protected.previewIntent()) ?? passedIntent
+      queuedSave = nil
+      blocked = false
+    }
+    guard showingCamera, draftContext?.itemID == context.itemID else {
+      // The store may still regard this as editing if the release fails. Retry it on reopen.
+      do { try await storage.keepRecordForRetake(itemID: context.itemID) } catch {
+        logger.error("Protected preview could not release its editing slot")
+      }
+      tracker?.dismissPreview(id: context.itemID)
+      enqueueRecovery(protected)
+      return
+    }
+    draft = protected
+    if let queuedSave {
+      self.queuedSave = nil
+      let shown = queuedSave.shown
+      let written = RecordSaveView(
+        itemID: shown.itemID, revision: protected.revision, mealID: shown.mealID,
+        action: shown.action, basis: shown.basis, count: shown.count, place: shown.place,
+        shownDecisionID: shown.shownDecisionID, choice: shown.choice, surface: shown.surface,
+        locationRevision: shown.locationRevision)
+      commit(shown: written, context: context, pressedAt: queuedSave.pressedAt)
+    } else {
+      project(capture: context, editing: true)
+    }
+  }
+
+  /// Stores a retained draft once, including those that finish after the cover disappears.
+  private func enqueueRecovery(_ draft: RecordDraft) {
+    let id = draft.capture.context.itemID
+    recovered.removeAll { $0.capture.context.itemID == id }
+    recovered.insert(draft, at: 0)
+  }
+
+  /// Discards all copies associated with an explicitly rejected draft.
+  private func discard(_ context: CaptureContext) async throws {
+    try await before(.discard)
+    try await storage.discardRecordSelection(capture: context)
+    recovered.removeAll { $0.capture.context.itemID == context.itemID }
+    locationSession?.cancel(itemID: context.itemID)
+  }
+
+  /// Updates choice rendering under the actual shutter identity before the draft is readable.
+  private func refreshUnprotectedProjection() {
+    if let draftContext {
+      projection = nil
+      project(capture: draftContext, editing: false)
+    } else {
+      updateFinderProjection()
+    }
   }
 
   /// Refreshes the store's camera projection as the finder position or visible choice changes.
@@ -445,37 +649,56 @@ final class RecordFlow {
     project(capture: context, editing: false)
   }
 
-  /// Projects and observes the selection associated with this exact view request.
+  /// Observes the exact request, retrying a failed read until the request is replaced.
   private func project(capture: CaptureContext, editing: Bool) {
     projectionTask?.cancel()
-    let finderFix = editing ? nil : self.finderFix
+    let shutter = draftContext?.itemID == capture.itemID
+    let finderFix = editing ? nil : shutter ? shutterFinderFix : self.finderFix
     let selection = editing ? nil : intent
-    let locating = !editing && locationAuthorization == .allowed && finderFix == nil
+    let locating = !editing && locationAuthorization == .allowed
+    let cached = self.finderRegion
     let newMealID = self.newMealID
     let online = self.online
     projectionTask = Task { [weak self, resolver, storage] in
       let region: Region?
-      if let finderFix { region = await resolver.region(finderFix) } else { region = nil }
+      if let finderFix, cached?.fix == finderFix {
+        region = cached?.value
+      } else if let finderFix, !shutter {
+        region = await resolver.region(finderFix)
+      } else {
+        region = nil
+      }
       guard !Task.isCancelled else { return }
+      if let finderFix, !shutter {
+        self?.finderRegion = (finderFix, region)
+      }
       let input = RecordPreviewRequest(
         capture: capture, newMealID: newMealID, cameraIntent: selection,
-        finderRegion: region, finderLocating: locating)
+        finderRegion: region, finderLocating: locating && region == nil)
       let request = RecordReadRequest(
         nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
         online: online, preview: input)
-      do {
-        for try await value in try await storage.observeRecords(request) {
-          guard !Task.isCancelled, let self else { return }
-          let label = await label(
-            for: value.preview?.place, locating: value.previewLocating && !locationIsDenied)
-          let area = try? await storage.recordAreaOption(
-            itemID: editing ? capture.itemID : nil, finderRegion: region)
+      while !Task.isCancelled {
+        do {
+          try await self?.before(.project)
+          for try await value in try await storage.observeRecords(request) {
+            guard !Task.isCancelled, let self else { return }
+            let label = await label(
+              for: value.preview?.place, locating: value.previewLocating && !locationIsDenied)
+            let area = try? await storage.recordAreaOption(
+              itemID: editing ? capture.itemID : nil, finderRegion: region)
+            guard !Task.isCancelled else { return }
+            areaOption = area
+            projection = value
+            placeLabel = label
+          }
+          return
+        } catch {
           guard !Task.isCancelled else { return }
-          areaOption = area
-          projection = value
-          placeLabel = label
+          self?.projection = nil
+          do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
-      } catch {}
+      }
     }
   }
 
@@ -490,11 +713,13 @@ final class RecordFlow {
       defer { blocked = false }
       let context = draft.capture.context
       do {
+        try await before(.edit)
         let updated = try await edit(storage, context.itemID, draft.revision)
         self.draft = updated
         intent = try updated.previewIntent()
+        changeFailed = false
       } catch {
-        saveFailed = true
+        changeFailed = true
       }
       project(capture: context, editing: true)
     }
@@ -549,19 +774,23 @@ final class RecordFlow {
 
   /// Resumes only an already requested Photos job, away from the first-location prompt.
   private func resumePhotosIfPossible() {
-    guard resumeRollPending, !resumingRoll, active, !showingCamera, let roll else { return }
+    guard resumeRollPending, !resumingRoll, active, !showingCamera, !opening, let roll else {
+      return
+    }
     resumingRoll = true
     Task {
       defer { resumingRoll = false }
       guard var outcomes = try? await roll.resume() else { return }
       if outcomes.values.contains(.permissionNeeded) {
-        guard active, !showingCamera else { return }
+        guard active, !showingCamera, !opening, !askingRollPermission else { return }
+        askingRollPermission = true
         _ = await roll.requestPermission()
+        askingRollPermission = false
         outcomes = (try? await roll.resume()) ?? [:]
       }
       resumeRollPending = false
       if outcomes.values.contains(where: { if case .failed = $0 { true } else { false } }) {
-        band.say(.rollFailed)
+        queueRollFailure()
       }
     }
   }
@@ -572,7 +801,14 @@ final class RecordFlow {
     do {
       let first = try await roll.add(photoID: photoID, intent: intent)
       if first == .permissionNeeded {
+        if intent == .automatic, !active || showingCamera || opening || askingRollPermission {
+          resumeRollPending = true
+          return first
+        }
+        guard !askingRollPermission else { return first }
+        askingRollPermission = true
         _ = await roll.requestPermission()
+        askingRollPermission = false
         return try await roll.add(photoID: photoID, intent: intent)
       }
       return first
@@ -607,14 +843,34 @@ final class RecordFlow {
     )
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     band.say(.kept, untilPermission: true)
+    if deferredRollFailure {
+      Task { [weak self] in
+        guard let self else { return }
+        do { try await Task.sleep(for: rollFailureDelay) } catch { return }
+        showDeferredRollFailure()
+      }
+    }
     Task {
       let result = await addToPhotos(flight.photoID, intent: .automatic)
       if band.notice == .kept { band.expireNotice() }
       if case .failed = result {
-        do { try await Task.sleep(for: .seconds(4)) } catch { return }
-        band.say(.rollFailed)
+        do { try await Task.sleep(for: rollFailureDelay) } catch { return }
+        queueRollFailure()
       }
     }
+  }
+
+  /// Defers a camera-roll failure until the strip is visible.
+  private func queueRollFailure() {
+    deferredRollFailure = true
+    showDeferredRollFailure()
+  }
+
+  /// Starts the notice lifetime only after the camera's cover has left.
+  private func showDeferredRollFailure() {
+    guard deferredRollFailure, !showingCamera, !opening, camera == nil else { return }
+    deferredRollFailure = false
+    band.say(.rollFailed)
   }
 }
 
@@ -624,4 +880,20 @@ private struct RecordCaptureSink: CaptureProtecting {
 
   /// Hands the original bytes to the owner of the current capture.
   func protect(_ photo: CapturedPhoto) async throws { try await operation(photo) }
+}
+
+/// Keeps the first touch from spilling into the preview while it appears.
+@MainActor
+enum RecordPreviewPressDelay {
+  /// A cancelled appearance never enables the old preview.
+  static func wait(
+    sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) async -> Bool {
+    do {
+      try await sleep(.milliseconds(300))
+      return !Task.isCancelled
+    } catch {
+      return false
+    }
+  }
 }

@@ -38,7 +38,7 @@ struct RecordPlacePanel: View {
                   {
                     flow.selectPlace(.region(region))
                   }
-                } else if flow.projection?.previewLocating == true {
+                } else if flow.areaIsLocating {
                   tile(Text(.placeAreaLocating), icon: "mappin.circle", place: nil) {}.disabled(
                     true)
                 } else {

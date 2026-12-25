@@ -18,6 +18,10 @@
 		1A0B0C0D0E0F00000000007C /* HONOMEAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007B /* HONOMEAPI */; };
 		1A0B0C0D0E0F00000000007E /* HONOMEAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F00000000007D /* HONOMEAccount */; };
 		1A0B0C0D0E0F0000000000D2 /* HONOMEStore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F0000000000D1 /* HONOMEStore */; };
+		1A0B0C0D0E0F0000000000E0 /* HONOMEShell in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000073 /* HONOMEShell */; };
+		1A0B0C0D0E0F0000000000E1 /* HONOMELocation in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000093 /* HONOMELocation */; };
+		1A0B0C0D0E0F0000000000E2 /* HONOMEStore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F0000000000D1 /* HONOMEStore */; };
+		1A0B0C0D0E0F0000000000E3 /* HONOMEDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0B0C0D0E0F000000000072 /* HONOMEDomain */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,7 +59,11 @@
 			membershipExceptions = (
 				Camera/CameraModel.swift,
 				Camera/CameraSession.swift,
+				Records/RecordLocationPermission.swift,
 				Generated/Localizable.xcstrings,
+				Records/RecordBandModel.swift,
+				Records/RecordFlow.swift,
+				Records/RecordImages.swift,
 			);
 			target = 1A0B0C0D0E0F000000000021 /* HONOMEUITests */;
 		};
@@ -100,6 +108,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A0B0C0D0E0F000000000095 /* HONOMECamera in Frameworks */,
+				1A0B0C0D0E0F0000000000E0 /* HONOMEShell in Frameworks */,
+				1A0B0C0D0E0F0000000000E1 /* HONOMELocation in Frameworks */,
+				1A0B0C0D0E0F0000000000E2 /* HONOMEStore in Frameworks */,
+				1A0B0C0D0E0F0000000000E3 /* HONOMEDomain in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -210,6 +222,10 @@
 			name = HONOMEUITests;
 			packageProductDependencies = (
 				1A0B0C0D0E0F000000000091 /* HONOMECamera */,
+				1A0B0C0D0E0F000000000073 /* HONOMEShell */,
+				1A0B0C0D0E0F000000000093 /* HONOMELocation */,
+				1A0B0C0D0E0F0000000000D1 /* HONOMEStore */,
+				1A0B0C0D0E0F000000000072 /* HONOMEDomain */,
 			);
 			productName = HONOMEUITests;
 			productReference = 1A0B0C0D0E0F000000000011 /* HONOMEUITests.xctest */;

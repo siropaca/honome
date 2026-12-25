@@ -17,7 +17,7 @@ final class RecordBandModel {
   private var expiry: Task<Void, Never>?
 
   enum Notice: Equatable {
-    case kept, removed, removedInRoll, rollFailed
+    case kept, removed, removedInRoll, rollFailed, recoveryFailed
 
     /// Returns the shared copy used in the accessory.
     var resource: LocalizedStringResource {
@@ -25,6 +25,7 @@ final class RecordBandModel {
       case .kept: .stripKept
       case .removed, .removedInRoll: .stripRemoved
       case .rollFailed: .stripRollFailed
+      case .recoveryFailed: .cameraOpenFailed
       }
     }
   }

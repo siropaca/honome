@@ -18,13 +18,13 @@ struct RecordCameraPage: View {
       frameChanged: flow.updateOrigin,
       retakeGesture: retake,
       magic: {
-        if model.frozen, let shown = flow.projection?.preview, acceptsPreview {
+        if model.frozen, let shown = flow.shownForSave, acceptsPreview {
           flow.save(shown: shown)
         } else if !model.frozen {
           model.take()
         }
       },
-      canInteract: !model.frozen || acceptsPreview || model.phase == .protectionFailed,
+      canInteract: !model.frozen || acceptsPreview,
       showsFirstShotNote: flow.locationIsUndetermined && !model.frozen
     ) {
       mealSwitch
@@ -45,13 +45,14 @@ struct RecordCameraPage: View {
         AccessibilityNotification.Announcement(String(localized: resource)).post()
       }
     }
-    .task(id: model.frozen) {
+    .task(id: hasPreview) {
       acceptsPreview = false
-      guard model.frozen else { return }
-      do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-      acceptsPreview = true
+      guard hasPreview else { return }
+      acceptsPreview = await RecordPreviewPressDelay.wait()
     }
   }
+
+  private var hasPreview: Bool { model.frozen && model.phase != .taking }
 
   /// Sends the explicit meal choice while retaining the drawn candidate.
   private var mealSwitch: some View {
@@ -81,7 +82,7 @@ struct RecordCameraPage: View {
       .accessibilityHint(Text(.placeChange))
       .accessibilityIdentifier("record.place")
       .accessibilityFocused($placeFocused)
-      .disabled(flow.blocked || model.phase == .protecting)
+      .disabled(flow.blocked)
     }
   }
 
@@ -90,8 +91,8 @@ struct RecordCameraPage: View {
   private func actions(_ layout: CameraLayout) -> some View {
     if model.phase == .protectionFailed {
       RecordProtectionFailure(layout: layout, retry: model.retry)
-    } else if model.phase == .finished {
-      let shown = flow.projection?.preview
+    } else if model.phase == .finished || model.phase == .protecting {
+      let shown = flow.shownForSave
       Button {
         if let shown { flow.save(shown: shown) }
       } label: {
@@ -115,9 +116,10 @@ struct RecordCameraPage: View {
       .accessibilityLabel(Text(.previewMore))
       .accessibilitySortPriority(1)
       .accessibilityIdentifier("record.more")
+      .disabled(flow.draft == nil || flow.blocked)
       if flow.saveFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
-      } else if let title = announcement {
+      } else if !flow.changeFailed, let title = announcement {
         RecordPhotoNotice(
           title: title,
           detail: flow.resumed && flow.libraryNotice == nil
@@ -142,6 +144,10 @@ struct RecordCameraPage: View {
   /// Keeps the location editor above the photo and the rest of the capture UI inert.
   @ViewBuilder
   private func placeOverlay(_ layout: CameraLayout) -> some View {
+    if flow.changeFailed, !flow.saveFailed {
+      RecordPhotoNotice(title: .previewChangeFailed)
+        .recordNoticePosition(in: layout)
+    }
     if flow.showingPlace {
       RecordPlacePanel(flow: flow, layout: layout)
     }
@@ -150,6 +156,7 @@ struct RecordCameraPage: View {
   /// Chooses the first line to announce without moving VoiceOver focus.
   private var announcement: LocalizedStringResource? {
     if flow.saveFailed { return .previewKeepFailed }
+    if flow.changeFailed { return .previewChangeFailed }
     if let libraryNotice = flow.libraryNotice {
       switch libraryNotice {
       case .downloaded: return .previewDownloaded
@@ -167,7 +174,7 @@ struct RecordCameraPage: View {
 
   /// Rejects accidental presses just after switching from capture to preview.
   private func retake() {
-    if (model.phase == .finished && acceptsPreview) || model.phase == .protectionFailed {
+    if acceptsPreview && (model.phase == .finished || model.phase == .protectionFailed) {
       flow.retake()
     }
   }
@@ -242,7 +249,7 @@ struct RecordTroubleCard: View {
       ScrollView { words }.scrollIndicators(.hidden)
     }
     .frame(
-      maxWidth: min(layout.frame.width - 2 * Tokens.Space.space3, 480), alignment: .leading
+      maxWidth: min(max(0, layout.frame.width - 2 * Tokens.Space.space3), 480), alignment: .leading
     )
     .recordGlass(opacity: 0.82)
     .frame(height: room, alignment: .bottom)
@@ -265,7 +272,7 @@ extension CameraLayout {
   var recordActionWidth: CGFloat {
     switch posture {
     case .innerSideways: max(96, (saveCenter.x - frame.maxX) * 2 - 2 * Tokens.Layout.screenMargin)
-    default: min(frame.width - 2 * Tokens.Layout.screenMargin, 480)
+    default: min(max(0, frame.width - 2 * Tokens.Layout.screenMargin), 480)
     }
   }
 }
@@ -290,7 +297,7 @@ extension View {
   func recordNoticePosition(in layout: CameraLayout) -> some View {
     let top = layout.closeCenter.y + 26 + Tokens.Layout.screenMargin
     let room = max(0, layout.placeCenter.y - 34 - top)
-    return frame(maxWidth: min(layout.frame.width - 2 * Tokens.Layout.screenMargin, 480))
+    return frame(maxWidth: min(max(0, layout.frame.width - 2 * Tokens.Layout.screenMargin), 480))
       .fixedSize(horizontal: false, vertical: true)
       .frame(height: room, alignment: .top)
       .position(x: layout.frame.midX, y: top + room / 2)

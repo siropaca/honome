@@ -145,6 +145,7 @@ export const copy = {
     fullNote:
       'このまま撮ると、写真を iPhone に保存できません。使っていないアプリや写真を削除して、空きを作ってください。',
     retry: 'もう一度試す',
+    openFailed: 'カメラを開けませんでした。もう一度お試しください。',
   },
   /** The preview after the shutter (recording.md "プレビュー"). */
   preview: {
@@ -168,6 +169,7 @@ export const copy = {
     retry: 'もう一度試す',
     /** 保存 could not be written: the photo is safe on the iPhone, but it is not a record yet. */
     keepFailed: '保存できませんでした',
+    changeFailed: '変更できませんでした。もう一度お試しください。',
     keepFailedNote:
       'iPhone の空き容量が足りません。写真は消えていません。空きを作ってから、もう一度お試しください。',
   },

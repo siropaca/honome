@@ -150,12 +150,14 @@ struct CameraScreen<Meal: View, Place: View>: View {
 
   /// Moves the frozen finder with the finger and keeps it for a short pull.
   private var pullGesture: some Gesture {
-    DragGesture(minimumDistance: 12)
+    DragGesture(minimumDistance: 8)
       .updating($pull) { value, offset, _ in
-        if model.frozen && retakeGesture != nil { offset = max(0, value.translation.height) }
+        if model.frozen && retakeGesture != nil && CameraPull.isDownward(value.translation) {
+          offset = value.translation.height
+        }
       }
       .onEnded { value in
-        if model.frozen && value.translation.height > 110 { retakeGesture?() }
+        if model.frozen && CameraPull.completes(value.translation) { retakeGesture?() }
       }
   }
 

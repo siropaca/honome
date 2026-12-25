@@ -122,6 +122,17 @@
         }
       }
     },
+    "camera.openFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを開けませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
     "camera.openSettings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1350,6 +1361,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "の"
+          }
+        }
+      }
+    },
+    "preview.changeFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更できませんでした。もう一度お試しください。"
           }
         }
       }

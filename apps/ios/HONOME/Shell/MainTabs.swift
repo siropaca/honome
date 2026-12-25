@@ -70,7 +70,11 @@ struct MainTabs: View {
     .task(id: account?.generation) {
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
       let band = RecordBandModel(storage: storage)
-      let flow = RecordFlow(band: band)
+      #if INTERNAL && targetEnvironment(simulator)
+        let flow = RecordFlow(band: band, fixed: DeveloperCamera.fixture())
+      #else
+        let flow = RecordFlow(band: band)
+      #endif
       flow.online = account?.recordsOnline ?? true
       flow.reduceMotion = reduceMotion
       recordBand = band

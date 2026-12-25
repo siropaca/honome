@@ -29,6 +29,8 @@ final class CameraModel {
   private var observation: NSKeyValueObservation?
   private var session: (any CameraSessionDriving)?
   private var original: CapturedPhoto?
+  private var shutterAllowed = true
+  private var captureWaiters: [CheckedContinuation<Void, Never>] = []
   private var active = false
   private var starting = false
   private var needsRebuild = false
@@ -49,6 +51,7 @@ final class CameraModel {
   private(set) var shotPosture: CameraLayout.Posture?
   private let shutterPressed: (ShutterStamp) -> Void
   private let shotFailed: () -> Void
+  private let protectionFailed: () -> Void
   private let protected: (CapturedPhoto) -> Void
   #if INTERNAL
     private let log = Logger(subsystem: "HONOME", category: "Camera")
@@ -74,6 +77,7 @@ final class CameraModel {
       .backgroundExecution,
     shutterPressed: @escaping (ShutterStamp) -> Void = { _ in },
     shotFailed: @escaping () -> Void = {},
+    protectionFailed: @escaping () -> Void = {},
     protected: @escaping (CapturedPhoto) -> Void = { _ in }
   ) {
     self.protector = protector
@@ -89,6 +93,7 @@ final class CameraModel {
     self.checkCapacity = checkCapacity
     self.shutterPressed = shutterPressed
     self.shotFailed = shotFailed
+    self.protectionFailed = protectionFailed
     self.protected = protected
     sourceIsFixed = fixed != nil
     flashAvailable = fixed != nil
@@ -113,7 +118,25 @@ final class CameraModel {
   }
 
   /// Whether either shutter control may send a request.
-  var canShoot: Bool { active && phase == .ready }
+  var canShoot: Bool { shutterAllowed && active && phase == .ready }
+  var hasOutstandingCapture: Bool { phase == .taking || phase == .protecting }
+
+  /// Disables both shutter inputs immediately when closing.
+  func allowShutter(_ allowed: Bool) { shutterAllowed = allowed }
+
+  /// Waits for the outstanding original without interrupting AVFoundation or storage.
+  func finishOutstandingCapture() async {
+    allowShutter(false)
+    guard hasOutstandingCapture else { return }
+    await withCheckedContinuation { captureWaiters.append($0) }
+  }
+
+  /// Unblocks all callers waiting to replace the current camera or flow.
+  private func releaseCaptureWaiters() {
+    let waiters = captureWaiters
+    captureWaiters.removeAll()
+    for waiter in waiters { waiter.resume() }
+  }
 
   /// Sets the once-per-photo decode size from the actual drawable.
   func updatePreviewSize(_ size: CGSize) {
@@ -209,6 +232,7 @@ final class CameraModel {
       if !active { session?.stop() }
       shotFailed()
       captureFailed()
+      releaseCaptureWaiters()
     }
   }
 
@@ -332,8 +356,10 @@ final class CameraModel {
   /// Calls the durable-protection boundary exactly once per attempt.
   private func passToProtection(_ photo: CapturedPhoto) async {
     phase = .protecting
+    defer { releaseCaptureWaiters() }
     do {
       try await protector.protect(photo)
+      original = nil
       releaseExecution()
       phase = .finished
       protected(photo)
@@ -343,6 +369,7 @@ final class CameraModel {
     } catch {
       releaseExecution()
       phase = .protectionFailed
+      protectionFailed()
     }
   }
 
@@ -486,5 +513,18 @@ enum CameraCapacity {
         .volumeAvailableCapacity).map(Int64.init)
       return CameraPolicy.hasCapacity(available, recentLargest: recentLargest)
     }.value
+  }
+}
+
+/// The gesture shares one directional test for tracking and completion.
+enum CameraPull {
+  /// A short motion follows the finger only when it is predominantly downward.
+  static func isDownward(_ translation: CGSize) -> Bool {
+    translation.height > 8 && translation.height > 1.5 * abs(translation.width)
+  }
+
+  /// Retakes only after crossing the full vertical threshold.
+  static func completes(_ translation: CGSize) -> Bool {
+    translation.height > 100 && isDownward(translation)
   }
 }

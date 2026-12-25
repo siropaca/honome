@@ -15,7 +15,7 @@ struct RecordBandContents: View {
       HStack(spacing: 10) {
         let message =
           model.notice == .removed || model.notice == .removedInRoll
-          || model.notice == .rollFailed
+          || model.notice == .rollFailed || model.notice == .recoveryFailed
         if let records, let meal = records.meal, !message {
           let count = RecordStripPrintLayout.count(
             meal.items.count, width: geometry.size.width,
