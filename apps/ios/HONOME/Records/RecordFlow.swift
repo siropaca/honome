@@ -45,7 +45,7 @@ final class RecordFlow {
   private var downloadTask: Task<Void, Never>?
   private var pendingFlight: PendingFlight?
   private var opening = false
-  private var lastSaveAt: ContinuousClock.Instant?
+  private var cameraOpenAt: TimeInterval?
   private var loadingRecovery = false
   private var startedRecovery = false
   private var screenVisible = false
@@ -71,7 +71,7 @@ final class RecordFlow {
     let image: CIImage?
     let photoID: UUID
     let origin: CGRect
-    let savedAt: ContinuousClock.Instant
+    let pressedAt: TimeInterval
   }
 
   private var storage: RecordStorage { band.storage }
@@ -139,6 +139,7 @@ final class RecordFlow {
   func openCamera() async {
     guard !showingCamera, !opening, startedRecovery else { return }
     opening = true
+    let openedAt = ProcessInfo.processInfo.systemUptime
     defer { opening = false }
     band.clearNotice()
     draft = nil
@@ -174,6 +175,7 @@ final class RecordFlow {
     } else {
       updateFinderProjection()
     }
+    cameraOpenAt = model.frozen ? nil : openedAt
     showingCamera = true
   }
 
@@ -186,12 +188,12 @@ final class RecordFlow {
     }
     if phase == .ready {
       updateFinderProjection()
-      if let lastSaveAt {
-        let duration = lastSaveAt.duration(to: .now).components
+      if let openedAt = cameraOpenAt {
+        let readyAt = ProcessInfo.processInfo.systemUptime
         logger.notice(
-          "record_save_to_next_ready_ms=\(Double(duration.seconds) * 1000 + Double(duration.attoseconds) / 1e15)"
+          "record_camera_open_at=\(openedAt) record_camera_ready_at=\(readyAt) record_camera_open_to_ready_ms=\((readyAt - openedAt) * 1000)"
         )
-        self.lastSaveAt = nil
+        cameraOpenAt = nil
       }
     }
   }
@@ -282,6 +284,7 @@ final class RecordFlow {
     guard !blocked, let context = draft?.capture.context, shown.itemID == context.itemID else {
       return
     }
+    let pressedAt = ProcessInfo.processInfo.systemUptime
     blocked = true
     saveFailed = false
     let image = camera?.still ?? camera?.frames?.latest
@@ -294,11 +297,13 @@ final class RecordFlow {
       do {
         _ = try await storage.save(capture: context, shown: shown, atMs: RecordClock.milliseconds())
         band.keptPlaceChanged = movedMeal
-        let savedAt = ContinuousClock.now
-        lastSaveAt = savedAt
+        let committedAt = ProcessInfo.processInfo.systemUptime
+        logger.notice(
+          "record_save_pressed_at=\(pressedAt) record_save_committed_at=\(committedAt) record_save_to_commit_ms=\((committedAt - pressedAt) * 1000)"
+        )
         if !reduceMotion { band.inFlight.insert(context.photoID) }
         pendingFlight = PendingFlight(
-          image: image, photoID: context.photoID, origin: from, savedAt: savedAt)
+          image: image, photoID: context.photoID, origin: from, pressedAt: pressedAt)
         tracker?.dismissPreview(id: context.itemID)
         draft = nil
         draftContext = nil
@@ -596,9 +601,10 @@ final class RecordFlow {
   /// Shows the confirmation, queues the camera-roll addition and plays the landing haptic.
   private func landed(_ flight: PendingFlight) {
     band.inFlight.remove(flight.photoID)
-    let elapsed = flight.savedAt.duration(to: .now).components
+    let landedAt = ProcessInfo.processInfo.systemUptime
     logger.notice(
-      "record_landing_ms=\(Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15)")
+      "record_save_pressed_at=\(flight.pressedAt) record_strip_landed_at=\(landedAt) record_save_to_landing_ms=\((landedAt - flight.pressedAt) * 1000)"
+    )
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     band.say(.kept, untilPermission: true)
     Task {
