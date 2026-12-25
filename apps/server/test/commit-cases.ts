@@ -217,6 +217,260 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
     )
   }
 
+  await t.test(
+    'the original competing choice and its viewed copy work in either order',
+    async () => {
+      for (const placeFirst of [true, false]) {
+        const first = capture(owner)
+        await upload(first)
+        await result(await commit(command(first)))
+
+        const later = capture(owner, true)
+        later.item.itemId =
+          later.link.itemId =
+          later.membership.itemId =
+          later.location.itemId =
+            first.item.itemId
+        later.photo.photoId = later.link.photoId = first.photo.photoId
+        later.membership.mealId = first.membership.mealId
+        const selected = place(
+          owner,
+          later.membership.mealId,
+          later.pairedPlaceId ?? undefined,
+          later.saveId,
+        )
+        const wire = command(selected)
+        const superseded = await result(await commit(command(later), wire))
+        assert.deepEqual(
+          superseded.results.map(({ result }) => result),
+          ['alreadySaved', 'alreadySaved'],
+        )
+
+        const next = capture(owner)
+        const viewed = {
+          ...next,
+          shownDecision: selected.decision,
+          membership: {
+            ...next.membership,
+            mealId: later.membership.mealId,
+            choice: 'kept',
+            shownDecisionId: selected.op,
+          },
+        }
+        await upload(next)
+        const order = placeFirst
+          ? [wire, command(viewed)]
+          : [command(viewed), wire]
+        assert.equal(
+          (await result(await commit(order[0]))).results[0].result,
+          'committed',
+        )
+        if (!placeFirst) {
+          const different = command({
+            ...selected,
+            decision: { ...selected.decision, kind: 'none' },
+          })
+          await expectProblem(await commit(different), 'content_mismatch')
+        }
+        const reply = await result(await commit(order[1]))
+        assert.equal(reply.results[0].result, 'committed')
+        const [recorded] = await db.query<{ save_id: string; seq: string }>(
+          'select save_id, seq from place_decisions where account_id=$1 and decision_id=$2',
+          [owner, selected.op],
+        )
+        assert.equal(recorded.save_id, later.saveId)
+        assert.ok(recorded.seq)
+      }
+    },
+  )
+  await t.test(
+    'unknown zone names are kept and year zero is rejected as content',
+    async () => {
+      const value = capture(owner)
+      value.item.zone = value.photo.zone = 'Future/Unlisted_Zone'
+      await upload(value)
+      const invalid = command({
+        ...value,
+        membership: { ...value.membership, dayKey: '0000-01-01' },
+      })
+      await expectProblem(await commit(invalid), 'content_mismatch')
+      await expectProblem(
+        await commit(
+          command({ ...value, item: { ...value.item, zone: 'Invalid Zone' } }),
+        ),
+        'content_mismatch',
+      )
+      assert.equal(
+        (await result(await commit(command(value)))).results[0].result,
+        'committed',
+      )
+    },
+  )
+  await t.test(
+    'digests, reservation identity and expiry cannot publish invalid records',
+    async () => {
+      const value = capture(owner)
+      const wire = command(value)
+      await upload(value)
+      await expectProblem(
+        await commit({ ...wire, digest: '0'.repeat(64) }),
+        'content_mismatch',
+      )
+      await expectProblem(
+        await commit(
+          command({
+            ...value,
+            photo: { ...value.photo, mediaType: 'image/jpeg' },
+          }),
+        ),
+        'content_mismatch',
+      )
+      const other = id()
+      await expectProblem(
+        await commit(
+          command({
+            ...value,
+            op: other,
+            saveId: other,
+            item: { ...value.item, saveId: other },
+            membership: { ...value.membership, op: other, saveId: other },
+            link: { ...value.link, saveId: other },
+            location: { ...value.location, op: other, saveId: other },
+          }),
+        ),
+        'busy',
+      )
+      await db.query(
+        "update photo_objects set expires_at='2000-01-01' where account_id=$1 and photo_id=$2",
+        [owner, value.photo.photoId],
+      )
+      assert.equal(
+        (await result(await commit(wire))).results[0].result,
+        'needPhoto',
+      )
+      const [object] = await db.query<{ state: string }>(
+        'select state from photo_objects where account_id=$1 and photo_id=$2',
+        [owner, value.photo.photoId],
+      )
+      assert.equal(object.state, 'reserved')
+    },
+  )
+  await t.test(
+    'removing one item preserves its meal choice and shared original while purging its body',
+    async () => {
+      const first = capture(owner, true)
+      const other = capture(owner)
+      other.membership.mealId = first.membership.mealId
+      await upload(first)
+      await upload(other)
+      const choice = command(
+        place(
+          owner,
+          first.membership.mealId,
+          first.pairedPlaceId ?? undefined,
+          first.saveId,
+        ),
+      )
+      const original = command(first)
+      await result(await commit(original, choice))
+      await result(await commit(command(other)))
+      // Sharing one original across items is represented by two links in the restored data.
+      await db.query(
+        'update item_photos set photo_id=$3 where account_id=$1 and item_id=$2',
+        [owner, other.item.itemId, first.photo.photoId],
+      )
+      const removal = command({
+        owner,
+        op: id(),
+        kind: 'remove',
+        changedAt: at,
+        itemId: first.item.itemId,
+        removedAt: at,
+        photoId: first.photo.photoId,
+      })
+      await result(await commit(removal))
+      const [purged] = await db.query<{
+        kind: string
+        body: Buffer | null
+        digest: string | null
+      }>(
+        'select kind, body, digest from record_changes where account_id=$1 and op=$2',
+        [owner, original.op],
+      )
+      assert.deepEqual(purged, { kind: 'purged', body: null, digest: null })
+      const [kept] = await db.query<{ decision_id: string }>(
+        'select decision_id from current_meal_places where account_id=$1 and meal_id=$2',
+        [owner, first.membership.mealId],
+      )
+      assert.equal(kept.decision_id, choice.op)
+      assert.equal(
+        (
+          await post(routes['photos-read'].path, {
+            owner,
+            epoch,
+            photoId: first.photo.photoId,
+          })
+        ).status,
+        200,
+      )
+    },
+  )
+  await t.test(
+    'the server requires a pair for new work and allows later lone retries',
+    async () => {
+      const value = capture(owner, true)
+      await upload(value)
+      const save = command(value)
+      const choice = command(
+        place(
+          owner,
+          value.membership.mealId,
+          value.pairedPlaceId ?? undefined,
+          value.saveId,
+        ),
+      )
+      const missingPair = await expectProblem(
+        await commit(save),
+        'content_mismatch',
+      )
+      assert.equal('op' in missingPair && missingPair.op, save.op)
+      const accepted = await result(await commit(save, choice))
+      assert.deepEqual((await result(await commit(save))).results, [
+        accepted.results[0],
+      ])
+      const late = id()
+      const position = command({
+        owner,
+        op: late,
+        kind: 'locate',
+        changedAt: at,
+        itemId: value.item.itemId,
+        saveId: value.saveId,
+        pairedPlaceId: null,
+        location: {
+          ...value.location,
+          op: late,
+          state: 'denied',
+          resolvedAt: at,
+        },
+      })
+      await result(await commit(position))
+      const duplicate = id()
+      const decoded = JSON.parse(position.body)
+      const again = command({
+        ...decoded,
+        op: duplicate,
+        location: { ...decoded.location, op: duplicate },
+      })
+      const failed = await expectProblem(
+        await commit(again),
+        'content_mismatch',
+      )
+      assert.equal('op' in failed && failed.op, duplicate)
+    },
+  )
+
+  const initialHigh = (await head()).high
   const saved = capture(owner, true)
   const manual = command(
     place(
@@ -235,7 +489,7 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
         needed.results.map((entry) => entry.result),
         ['needPhoto', 'needPhoto'],
       )
-      assert.equal(needed.high, 0)
+      assert.equal(needed.high, initialHigh)
       await upload(saved)
       const corruptedKey = `photos/${owner}/${saved.photo.photoId}`
       store.objects.set(corruptedKey, Buffer.from([9, 8, 7]))
@@ -244,7 +498,7 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
         'content_mismatch',
       )
       assert.equal('op' in mismatch && mismatch.op, saved.op)
-      assert.equal((await head()).high, 0)
+      assert.equal((await head()).high, initialHigh)
       store.objects.set(corruptedKey, bytes)
       dropReceipt = true
       await expectProblem(await commit(manual, save), 'unavailable')
@@ -252,8 +506,8 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       assert.deepEqual(
         received.results.map((entry) => [entry.result, entry.entry?.seq]),
         [
-          ['committed', 2],
-          ['committed', 1],
+          ['committed', initialHigh + 2],
+          ['committed', initialHigh + 1],
         ],
       )
       assert.equal(received.results[1].entry?.body, save.body)
@@ -284,7 +538,7 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
         duplicate.results.map((entry) => entry.result),
         ['alreadySaved', 'alreadySaved'],
       )
-      assert.equal(duplicate.high, 2)
+      assert.equal(duplicate.high, initialHigh + 2)
       const read = await post(routes['photos-read'].path, {
         owner,
         epoch,

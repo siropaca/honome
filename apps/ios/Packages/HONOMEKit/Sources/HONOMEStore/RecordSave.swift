@@ -369,7 +369,17 @@ extension RecordStore {
     _ db: Database, body: T, op: String, kind: String, save: String?, meal: String?, atMs: Int64,
     items: [String]
   ) throws {
-    let bytes = try APICodec.encoder().encode(body)
+    try enqueue(
+      db, bytes: APICodec.encoder().encode(body), op: op, kind: kind, save: save,
+      meal: meal, atMs: atMs, items: items)
+  }
+
+  /// Enqueues an existing wire body without changing its bytes or operation identity.
+  func enqueue(
+    _ db: Database, bytes: Data, op: String, kind: String, save: String?, meal: String?,
+    atMs: Int64,
+    items: [String]
+  ) throws {
     guard bytes.count <= RecordLimits.operationBytes, let build, build.number > 0 else {
       throw RecordStoreError.invalidSave
     }

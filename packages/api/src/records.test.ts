@@ -278,15 +278,29 @@ test('paired commit checks operation identity, relationship and receipt order', 
     ok: false,
     code: 'invalid_request',
   })
-  assert.deepEqual(parse([first]), {
+  assert.equal(parse([first]).ok, true)
+  assert.equal(parse([second]).ok, true)
+  const body = JSON.parse(second.body)
+  const differentSave = first.op === second.op ? request.owner : second.op
+  const different = {
+    ...second,
+    body: JSON.stringify({
+      ...body,
+      saveId: differentSave,
+      decision: { ...body.decision, saveId: differentSave },
+    }),
+  }
+  assert.deepEqual(parse([first, different]), {
     ok: false,
     code: 'content_mismatch',
     op: first.op,
   })
-  assert.deepEqual(parse([second]), {
+  const save = JSON.parse(first.body)
+  save.membership.dayKey = '0000-01-01'
+  assert.deepEqual(parse([{ ...first, body: JSON.stringify(save) }]), {
     ok: false,
     code: 'content_mismatch',
-    op: second.op,
+    op: first.op,
   })
   assert.equal(
     matchesCommitResults(request, {

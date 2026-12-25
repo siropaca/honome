@@ -278,6 +278,75 @@ struct RecordStorageTests {
     #expect(offers.shops.isEmpty)
   }
 
+  /// Both outbound orders keep the exact choice referenced by the next saved item.
+  @Test(arguments: [true, false])
+  func competingSaveKeepsTheViewedPlaceBytes(placeFirst: Bool) async throws {
+    let firstFolder = try Self.folder()
+    let secondFolder = try Self.folder()
+    defer {
+      try? FileManager.default.removeItem(at: firstFolder)
+      try? FileManager.default.removeItem(at: secondFolder)
+    }
+    let (_, firstDB) = try Self.create(firstFolder)
+    let (_, secondDB) = try Self.create(secondFolder)
+    let build = RecordBuild(version: "1", number: 478)
+    let first = firstDB.recordStorage(ticket: Self.ticket, build: build)
+    let second = secondDB.recordStorage(ticket: Self.ticket, build: build)
+    let capture = try Self.capture()
+    let next = try Self.capture()
+    let meal = try Self.recordID()
+    let bytes = try Self.jpeg()
+    _ = try await first.protect(bytes, capture: capture)
+    _ = try await second.protect(bytes, capture: capture)
+    _ = try await first.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID, revision: 0, mealID: meal, action: .new, basis: .automatic,
+        count: 1, place: .home, shownDecisionID: nil, choice: .selected),
+      atMs: capture.atMs)
+    _ = try await second.save(
+      capture: capture,
+      shown: .init(
+        itemID: capture.itemID, revision: 0, mealID: meal, action: .new, basis: .automatic,
+        count: 1, place: .home, shownDecisionID: nil, choice: .selected),
+      atMs: capture.atMs + 1)
+    let original = try #require(
+      try await second.read { db, owner in
+        try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'place'",
+          arguments: [owner])
+      })
+    let choice = try APICodec.decoder().decode(PlaceRecordBody.self, from: original)
+    let acceptedBytes = try #require(
+      try await first.read { db, owner in
+        try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'save'",
+          arguments: [owner])
+      })
+    let accepted = try APICodec.decoder().decode(SaveRecordBody.self, from: acceptedBytes)
+    _ = try await second.protect(bytes, capture: next)
+    let nextTime = capture.atMs + (placeFirst ? 3 : 2)
+    _ = try await second.save(
+      capture: next,
+      shown: .init(
+        itemID: next.itemID, revision: 0, mealID: meal, action: .add, basis: .automatic,
+        count: 2, place: .home, shownDecisionID: UUID(uuidString: choice.op), choice: .kept),
+      atMs: nextTime)
+    try await second.adoptCompetingSave(accepted, atMs: capture.atMs + (placeFirst ? 2 : 3))
+    let queue = try await second.read { db, owner in
+      try Data.fetchAll(
+        db,
+        sql:
+          "SELECT body FROM outbox WHERE account_id = ? AND kind IN ('place','save') ORDER BY enqueued_at",
+        arguments: [owner])
+    }
+    try #require(queue.count == 2)
+    #expect(queue[placeFirst ? 0 : 1] == original)
+    let kept = try APICodec.decoder().decode(SaveRecordBody.self, from: queue[placeFirst ? 1 : 0])
+    #expect(kept.shownDecision?.decisionId == choice.op)
+    #expect(kept.shownDecision?.saveId == choice.saveId)
+  }
+
   /// Charges only active time before restart and rejects a position acquired outside the shutter deadline.
   @Test func locationRestartKeepsRemainingTimeAndRejectsExpiredMeasurement() async throws {
     let folder = try Self.folder()

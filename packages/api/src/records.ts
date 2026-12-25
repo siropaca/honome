@@ -245,7 +245,15 @@ const localTime = z.iso.datetime({ local: true })
 const capture = {
   at: instant,
   offsetMin: offset,
-  zone: z.string().min(1).nullable(),
+  zone: z
+    .string()
+    .min(1)
+    .refine((name) =>
+      /^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$/.test(
+        name,
+      ),
+    )
+    .nullable(),
   clockSource: z.enum(['capture', 'exif', 'file']),
   wallTime: z
     .string()
@@ -309,7 +317,10 @@ const membership = z.looseObject({
   action: z.enum(['new', 'add']),
   basis: z.enum(['automatic', 'switchNew', 'switchJoin', 'otherPlace']),
   rule: z.int().min(1),
-  dayKey: z.iso.date().nullable(),
+  dayKey: z.iso
+    .date()
+    .refine((value) => !value.startsWith('0000-'))
+    .nullable(),
   shownDecisionId: uuid7.nullable(),
   choice: z.enum(['selected', 'automatic', 'kept']),
   decidedAt: instant,
@@ -569,8 +580,8 @@ export function readRecordBody(
   }
 }
 
-type RequestRead<T> =
-  | { readonly ok: true; readonly value: T }
+type RequestRead<T, Parsed = object> =
+  | ({ readonly ok: true; readonly value: T } & Parsed)
   | {
       readonly ok: false
       readonly code: 'invalid_request' | 'owner_mismatch' | 'payload_too_large'
@@ -588,9 +599,12 @@ const commitEnvelope = z.object({
 })
 
 /** Reads a commit request, distinguishing size failures from malformed or unrelated operations. */
-export function readRecordsCommitRequest(
-  input: unknown,
-): RequestRead<z.infer<typeof recordsCommitRequest>> {
+export function readRecordsCommitRequest(input: unknown): RequestRead<
+  z.infer<typeof recordsCommitRequest>,
+  {
+    readonly bodies: Exclude<RecordBody, { kind: 'voidRemove' }>[]
+  }
+> {
   const envelope = commitEnvelope.safeParse(input)
   if (
     envelope.success &&
@@ -601,7 +615,7 @@ export function readRecordsCommitRequest(
     return { ok: false, code: 'payload_too_large' }
   const parsed = recordsCommitRequest.safeParse(input)
   if (!parsed.success) return { ok: false, code: 'invalid_request' }
-  const commandBodies: RecordBody[] = []
+  const bodies: Exclude<RecordBody, { kind: 'voidRemove' }>[] = []
   for (const command of parsed.data.operations) {
     const body = readRecordBody(command, parsed.data.owner)
     if (!body.ok) {
@@ -612,24 +626,24 @@ export function readRecordsCommitRequest(
         return { ok: false, code: body.reason }
       return { ok: false, code: 'content_mismatch', op: command.op }
     }
-    commandBodies.push(body.value)
+    if (body.value.kind === 'voidRemove')
+      return { ok: false, code: 'content_mismatch', op: command.op }
+    bodies.push(body.value)
   }
-  const anchor = commandBodies.find(
+  const anchor = bodies.find(
     (body) => body.kind === 'save' || body.kind === 'locate',
   )
-  const place = commandBodies.find((body) => body.kind === 'place')
-  if (!anchor && place && place.saveId !== null)
-    return { ok: false, code: 'content_mismatch', op: place.op }
+  const place = bodies.find((body) => body.kind === 'place')
   if (
     anchor &&
-    (anchor.pairedPlaceId !== (place?.op ?? null) ||
-      (place &&
-        (place.saveId !== anchor.saveId ||
-          (anchor.kind === 'save' &&
-            place.decision.mealId !== anchor.membership.mealId))))
+    place &&
+    (anchor.pairedPlaceId !== place.op ||
+      place.saveId !== anchor.saveId ||
+      (anchor.kind === 'save' &&
+        place.decision.mealId !== anchor.membership.mealId))
   )
     return { ok: false, code: 'content_mismatch', op: anchor.op }
-  return { ok: true, value: parsed.data }
+  return { ok: true, value: parsed.data, bodies }
 }
 
 /** Checks one result per request operation, in request order. */

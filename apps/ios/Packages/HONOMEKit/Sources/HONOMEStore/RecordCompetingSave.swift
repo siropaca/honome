@@ -84,12 +84,8 @@ extension RecordStore {
       let old = try APICodec.decoder().decode(PlaceRecordBody.self, from: data)
       try archiveCompetingOperation(db, op: id, item: item, adopted: accepted.saveId)
       if old.decision.mealId == meal && old.decision.origin == .user {
-        let standalone = standalonePlace(old)
-        try db.execute(
-          sql: "UPDATE place_decisions SET save_id = NULL WHERE account_id = ? AND decision_id = ?",
-          arguments: [owner, id])
         try enqueue(
-          db, body: standalone, op: id, kind: old.kind, save: nil, meal: meal, atMs: atMs,
+          db, bytes: data, op: id, kind: old.kind, save: old.saveId, meal: meal, atMs: atMs,
           items: liveItemKeys(db, meal: meal) + (previous.membership.mealId == meal ? [] : [item]))
       } else {
         try dropSupersededDecision(db, id: id, moving: item)
@@ -264,12 +260,12 @@ extension RecordStore {
 }
 
 /// Detaches a place from a superseded item while preserving decision identity and ancestry.
-func standalonePlace(_ body: PlaceRecordBody, op newID: String? = nil) -> PlaceRecordBody {
+func standalonePlace(_ body: PlaceRecordBody, op newID: String) -> PlaceRecordBody {
   let d = body.decision
   return .init(
-    owner: body.owner, op: newID ?? body.op, changedAt: body.changedAt, saveId: nil,
+    owner: body.owner, op: newID, changedAt: body.changedAt, saveId: nil,
     decision: .init(
-      decisionId: newID ?? d.decisionId, mealId: d.mealId, saveId: nil, kind: d.kind,
+      decisionId: newID, mealId: d.mealId, saveId: nil, kind: d.kind,
       shopId: d.shopId, region: d.region, origin: d.origin, surface: d.surface,
       selectedAt: d.selectedAt, previousId: d.previousId, depth: d.depth), shop: body.shop)
 }

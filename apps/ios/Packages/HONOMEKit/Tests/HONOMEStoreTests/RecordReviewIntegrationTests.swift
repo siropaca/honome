@@ -87,7 +87,7 @@ private struct QueuedWork: Equatable, Sendable {
         QueuedWork(kind: $0["kind"], save: $0["save_id"], count: $0["n"])
       }
     }
-    #expect(queued.contains(.init(kind: "place", save: nil, count: 2)))
+    #expect(queued.contains(.init(kind: "place", save: local.saveId, count: 2)))
     #expect(queued.contains(.init(kind: "locate", save: a.saveId, count: 1)))
     #expect(queued.contains(.init(kind: "roll", save: a.saveId, count: 1)))
 

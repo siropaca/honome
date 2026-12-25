@@ -399,7 +399,8 @@ private func synced(_ s: RecordStorage) async throws {
     #expect(restored.sheet?.place.selection == .shop(shop))
   }
 
-  @Test func n11AdoptKeepsOperationID() async throws {
+  /// Keeps the previously attempted operation ID and its exact wire body.
+  @Test func n11AdoptKeepsOperationIDAndBody() async throws {
     let one = try openStorage()
     let two = try openStorage()
     let c = try cap()
@@ -414,6 +415,6 @@ private func synced(_ s: RecordStorage) async throws {
     let x = try await two.read { db, _ in try q(db) }
     try await two.adoptCompetingSave(saveBody(one, c), atMs: reviewTime + 5)
     let y = try await two.read { db, _ in try q(db) }
-    #expect(x.0 == y.0 && x.1 != y.1)
+    #expect(x.0 == y.0 && x.1 == y.1)
   }
 }
