@@ -3,7 +3,6 @@ const required = [
   'CLOUDFLARE_API_TOKEN',
   'DEV_HYPERDRIVE_ID',
   'DEV_PHOTO_ERASER_HYPERDRIVE_ID',
-  'DEV_USAGE_ERASER_HYPERDRIVE_ID',
   'DEV_GOOGLE_CLIENT_IDS',
   'DATABASE_URL',
 ] as const
@@ -17,9 +16,8 @@ export function deploymentReady(env: NodeJS.ProcessEnv): boolean {
 export function developmentConfigs(
   hyperdriveId: string,
   eraserHyperdriveId: string,
-  usageHyperdriveId: string,
 ) {
-  const ids = [hyperdriveId, eraserHyperdriveId, usageHyperdriveId]
+  const ids = [hyperdriveId, eraserHyperdriveId]
   if (
     new Set(ids).size !== ids.length ||
     !ids.every((id) => /^[0-9a-f]{32}$/.test(id))
@@ -81,18 +79,6 @@ export function developmentConfigs(
         hyperdrive: [{ binding: 'DATABASE', id: eraserHyperdriveId }],
         r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'honome-dev-photos' }],
         triggers: { crons: [] },
-      },
-    ],
-    [
-      'usageExpiry',
-      {
-        ...common,
-        name: 'honome-usage-eraser-dev',
-        main: '../../src/usage-eraser-worker.ts',
-        workers_dev: false,
-        preview_urls: false,
-        hyperdrive: [{ binding: 'DATABASE', id: usageHyperdriveId }],
-        triggers: { crons: ['23 19 * * *'] },
       },
     ],
   ] as const

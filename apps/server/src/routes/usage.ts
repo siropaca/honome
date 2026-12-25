@@ -4,7 +4,7 @@ import {
   usageEventsEnvelope,
   usageEventsResponse,
 } from '@honome/api'
-import { legalDocuments } from '@honome/copy'
+import { type ConsentEvent, effectiveConsent } from '@honome/domain'
 import type { Hono } from 'hono'
 import * as z from 'zod'
 import { authenticate } from '../auth/sessions.ts'
@@ -17,6 +17,8 @@ import { recordAccess } from './record-access.ts'
 
 type Event = z.infer<typeof usageEvent>
 const lifetime = 365 * day
+// draft-1 is the first privacy document that describes usage collection.
+const firstUsagePrivacyOrdinal = 1
 const identifiable = z.object({
   eventId: usageEventsResponse.shape.accepted.element,
 })
@@ -33,7 +35,7 @@ export function addUsage(app: Hono<Environment>, { deps }: Services) {
     const authorization = await recordAccess(c, deps, owner, 'usage')
     return c.json(
       await deps.db.transaction(async (sql) => {
-        const access = await authenticate(deps, authorization, sql, true)
+        const access = await authenticate(deps, authorization, sql)
         if (access.accountId !== owner) fail('owner_mismatch')
         const state = await snapshot(sql, owner, epoch)
         const agreed = await allowsUsage(sql, owner)
@@ -44,6 +46,14 @@ export function addUsage(app: Hono<Environment>, { deps }: Services) {
           const key = identifiable.safeParse(item)
           if (!key.success) continue
           const { eventId } = key.data
+          if (
+            typeof item === 'object' &&
+            item !== null &&
+            Object.hasOwn(item, '__proto__')
+          ) {
+            rejected.add(eventId)
+            continue
+          }
           const parsed = usageEvent.safeParse(item)
           if (
             !agreed ||
@@ -67,16 +77,21 @@ export function addUsage(app: Hono<Environment>, { deps }: Services) {
   })
 }
 
-/** Uses the latest privacy decision and the deployed document version. */
+/** Reads the recorded privacy decisions and compares confirmed document ordinals. */
 async function allowsUsage(sql: Sql, owner: string): Promise<boolean> {
-  const [latest] = await sql.query<{ action: string; version: string }>(
-    `select action, version from consent_events where account_id=$1
-      and purpose='privacy' and doc='privacy' order by seq desc limit 1`,
+  const events = await sql.query<ConsentEvent>(
+    `select c.purpose, c.seq::float8 as seq, c.action, c.source, d.ordinal
+      from consent_events c join legal_documents d on (d.doc, d.version) = (c.doc, c.version)
+      where c.account_id=$1 and c.purpose='privacy' and c.doc='privacy'
+        and ((c.source='welcome' and c.action='agree')
+          or (c.source='settings' and c.action in ('resume', 'withdraw')))`,
     [owner],
   )
+  const { allowed, confirmedOrdinal } = effectiveConsent('privacy', events)
   return (
-    latest?.action === 'agree' &&
-    latest.version === legalDocuments.privacy.version
+    allowed &&
+    confirmedOrdinal !== null &&
+    confirmedOrdinal >= firstUsagePrivacyOrdinal
   )
 }
 
@@ -94,7 +109,7 @@ async function insertUsage(
         least(occurred_at, $2::timestamptz) + $4::bigint * interval '1 millisecond', detail, answer, build
       from jsonb_to_recordset($3::jsonb) as events (
         event_id uuid, name text, occurred_at timestamptz, detail text, answer text, build bigint
-      ) order by event_id on conflict (event_id) do nothing`,
+      ) order by event_id on conflict (account_id, event_id) do nothing`,
     [
       owner,
       new Date(now),

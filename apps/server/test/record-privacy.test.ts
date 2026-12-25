@@ -6,7 +6,8 @@ import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
-import type { Db, Sql } from '../src/deps.ts'
+import type { Db, LogEntry, Sql } from '../src/deps.ts'
+import { writeLog } from '../src/log.ts'
 import photoWorker from '../src/photo-worker.ts'
 import { capture, command } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
@@ -267,4 +268,27 @@ test('record, photo and usage routes keep private data out of logs and error res
   }
   for (const mock of [consoleLog, consoleError, consoleWarn])
     assert.equal(mock.mock.callCount(), 0)
+})
+
+test('the log sink drops an explicit account ID on private routes', () => {
+  const accountId = crypto.randomUUID()
+  const entries: LogEntry[] = []
+  const entry = {
+    time: new Date(0).toISOString(),
+    status: 200,
+    durationMs: 1,
+    accountId,
+  }
+  const paths = [
+    routes['records-head'].path,
+    routes['photos-content'].path,
+    routes['usage-events'].path,
+  ]
+  for (const route of [...paths, routes.me.path]) {
+    writeLog({ logger: (entry) => entries.push(entry) }, { ...entry, route })
+  }
+  assert.deepEqual(
+    entries.map(({ accountId }) => accountId),
+    [undefined, undefined, undefined, accountId],
+  )
 })

@@ -21,9 +21,9 @@ export async function expireUsage(
         if (!held) return null
         const [{ deleted }] = await sql.query<{ deleted: number }>(
           `with removed as (
-            delete from usage_events where event_id in (
-              select event_id from usage_events where expires_at <= $1
-              order by expires_at, event_id limit $2
+            delete from usage_events where (account_id, event_id) in (
+              select account_id, event_id from usage_events where expires_at <= $1
+              order by expires_at, account_id, event_id limit $2
             ) returning 1
           ) select count(*)::int as deleted from removed`,
           [new Date(start), batchSize],

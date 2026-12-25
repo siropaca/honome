@@ -15,7 +15,7 @@ begin
       and relkind in ('r', 'p', 'v', 'm', 'f')
   loop
     execute format('revoke all privileges on table public.%I from
-      app, app_development, config_writer, backup_reader, photo_eraser, usage_eraser, restore_operator',
+      app, app_development, config_writer, backup_reader, photo_eraser, restore_operator',
       relation.relname);
   end loop;
 
@@ -61,9 +61,9 @@ begin
   end if;
 
   if to_regclass('public.usage_events') is not null then
-    grant select, insert on usage_events to app;
+    grant insert, delete on usage_events to app;
+    grant select (account_id, event_id, expires_at) on usage_events to app;
     grant select on usage_events to backup_reader;
-    grant select (event_id, expires_at), delete on usage_events to usage_eraser;
   end if;
 
   grant select on schema_migrations, accounts, account_identities, legal_documents, consent_bundles,

@@ -95,12 +95,12 @@ for (const method of ['upgrade', 'restore'] as const) {
           'select * from sync_heads, record_changes, items, current_meal_places where false',
         ],
         ['app', 'update sync_heads set high=0 where false'],
-        ['app', 'select * from usage_events where false'],
-        ['backup_reader', 'select * from usage_events where false'],
         [
-          'usage_eraser',
-          'select event_id, expires_at from usage_events where false',
+          'app',
+          'select account_id, event_id, expires_at from usage_events where false',
         ],
+        ['app', 'delete from usage_events where false'],
+        ['backup_reader', 'select * from usage_events where false'],
         [
           'app',
           "update record_changes set kind='purged', body=null, digest=null where false",
@@ -133,20 +133,11 @@ for (const method of ['upgrade', 'restore'] as const) {
         ],
         ['photo_eraser', 'select * from items where false'],
         ['backup_reader', 'delete from record_changes where false'],
-        ['app', 'delete from usage_events where false'],
+        ['app', 'select * from usage_events where false'],
+        ['app', 'select name from usage_events where false'],
         ['app', 'update usage_events set detail=null where false'],
         ['backup_reader', 'delete from usage_events where false'],
         ['photo_eraser', 'delete from usage_events where false'],
-        [
-          'usage_eraser',
-          'select account_id, name from usage_events where false',
-        ],
-        ['usage_eraser', 'delete from photo_objects where false'],
-        ['usage_eraser', 'select * from items where false'],
-        [
-          'usage_eraser',
-          'update usage_events set expires_at=now() where false',
-        ],
         ['backup_reader', 'select * from unrelated_fixture'],
         ['app', 'select * from unrelated_fixture'],
       ]
@@ -182,12 +173,12 @@ for (const method of ['upgrade', 'restore'] as const) {
         await sql.query('set local role app')
         await sql.query(
           `insert into usage_events(event_id, account_id, name, occurred_at, received_at, expires_at, build)
-            values ($1, $2, 'save', $3, $3, $3, 478)`,
+            values ($1, $2, 'save', $3, $3, $3, 478) on conflict (account_id, event_id) do nothing`,
           [crypto.randomUUID(), account, new Date(now)],
         )
       })
       const usageOrigin = new URL(restored)
-      usageOrigin.searchParams.set('options', '-c role=usage_eraser')
+      usageOrigin.searchParams.set('options', '-c role=app')
       const usagePool = new pg.Pool({
         connectionString: usageOrigin.href,
         max: 1,

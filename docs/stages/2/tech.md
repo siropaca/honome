@@ -43,7 +43,7 @@
 - `place_decisions(decision_id)`　`meal_id, save_id?, kind=shop/home/region/none, shop_id?, 地域?, origin=user/auto, surface=camera/preview/sheet/location, selected_at, previous_id?, depth, seq?`。`decision_id` は場所操作の `op`。店なら店 ID だけ、地域なら地域だけ必須。家、場所なしに付加値なし。食事と店を参照。
 - `removed_items(item_id)`　`op, removed_at, accepted_at?, photo_id?`。対象が届く前にも作れる。品への外部キーは張らない。最初の削除を採用し、最後の対応が外れた写真 ID も保持。
 - `roll_results(photo_id, install_id, op)`　`save_id, state=written/denied/failed, local_id?, cloud_id?, finished_at`。行なしは未確定。済みのときに得た `PHAsset.localIdentifier` を持つ。`cloud_id` は予約列で取得しない。
-- `usage_events(event_id)`　`name, occurred_at, detail?, answer?, build`。端末は送り待ちだけ、サーバーには `account_id, received_at, expires_at` も持つ。品や食事の記録とは結ばない。
+- `usage_events(account_id,event_id)`　`name, occurred_at, detail?, answer?, build`。端末は送り待ちだけ、サーバーには `account_id, received_at, expires_at` も持つ。品や食事の記録とは結ばない。
 
 後着する `previous_id`、見ていた決定、場所の `save_id` に削除連鎖を付けない。保存・変更は追記、消去・同期状態は別。索引は持ち主の次に `memberships(meal_id,item_id)`、`items(at DESC,item_id)`、`item_photos(photo_id,item_id)`、`place_decisions(meal_id,origin,depth,seq)`、`place_decisions(shop_id)`。
 
@@ -234,7 +234,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 - `record_changes(account_id,seq)` に `op, kind, save_id?, item_id?, meal_id?, photo_id?, body?, digest?, committed_at`。`(account_id,op)` 一意。本文は bytea。
 - `photo_objects(account_id,photo_id)` に `item_id, save_id?, object_key, sha256?, byte_count?, media_type?, state, expires_at?, verified_at?, retired_at?, erased_at?`。`reserved/live/missing/corrupt/retired/erasing/erased`。キー一意。状態と期限、本人・状態・写真 ID に索引。
 
-`app` は段 2 の全表に SELECT、`restore_state` 以外に INSERT。UPDATE は `sync_heads.high`、`record_changes(kind,body,digest)`、`photo_objects(save_id,state,expires_at,verified_at,retired_at)`、`place_decisions.seq` のみ。DELETE は共有表のうち削除記録・使い方以外だけ。消去専用ロールは写真の対応と `photo_objects` の参照、後者の状態・期限・消去時刻の更新だけ、使い方の期限処理は専用の `usage_eraser` で ID・期限の参照と行の削除、`backup_reader` は参照。復元表の更新は復旧担当だけ。実ロールで許可・拒否を試験。
+`app` は段 2 の全表に SELECT (使い方は本人・イベント ID・期限の列だけ)、`restore_state` 以外に INSERT。UPDATE は `sync_heads.high`、`record_changes(kind,body,digest)`、`photo_objects(save_id,state,expires_at,verified_at,retired_at)`、`place_decisions.seq` のみ。DELETE は共有表のうち削除記録以外だけ。消去専用ロールは写真の対応と `photo_objects` の参照、後者の状態・期限・消去時刻の更新だけ、使い方の期限処理は API の `app` で行の削除、`backup_reader` は参照。復元表の更新は復旧担当だけ。実ロールで許可・拒否を試験。
 
 ### 通信の契約
 
@@ -343,9 +343,9 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 
 [環境と鍵から作り手へのお願いまで](../../tech/server.md#環境と鍵) の差分。開発は main から自動、本番は作り手が承認した仕事だけ。自動のテスト、エージェント、開発版は本番に触れない。
 
-- **配備。** R2・DB・接続先・Google ログインは環境別。`server-dev` は DB→写真用→API→写真消去用→使い方の期限処理用。`server-prod` は同じ成果で隔離した DB を移行して試す。失敗時は定時処理を止め Worker を戻す。
-- **使い方。** 本人確定後の `appOpen, cameraOpen, shutter, save, retake, placeChange, remove, download, permission` 限定。詳細は `shop/home/region` (場所なしは null) か許可の種類と結果。回答時、端末確定時、ダウンロード成功時に採り ID で重複排除。余分な欄 (自由入力・座標・写真・品や店の ID・URL 等) は行ごと拒否。低優先、500 件・7 日超で古い順に破棄。発生 (未来なら受信) から 365 日で失効し毎日消す。復元時も適用。期限処理は写真を扱わない独立した Worker と DB ロールで毎日動かす。受付時の同意と配備の境目は [サーバーの使い方の記録](../../tech/server.md#使い方の記録)。
-- **通知。** 定時処理の正常終了 (対象なしも含む) が 3 時間ない時、消去期限まで 12 時間で未完の時、欠落・破損の発見時に件数だけ通知。commit・prepare・転送の拒否 (通常の 412 等を除く 4xx) は同じ code が連続 3 つの 15 分枠で発生したら件数と code だけ通知。Google Cloud からメール・スマホ両方への到着を故障注入で試す。
+- **配備。** R2・DB・接続先・Google ログインは環境別。`server-dev` は DB→写真用→API→写真消去用。`server-prod` は同じ成果で隔離した DB を移行して試す。失敗時は定時処理を止め Worker を戻す。
+- **使い方。** 本人確定後の `appOpen, cameraOpen, shutter, save, retake, placeChange, remove, download, permission` 限定。詳細は `shop/home/region` (場所なしは null) か許可の種類と結果。回答時、端末確定時、ダウンロード成功時に採り ID で重複排除。余分な欄 (自由入力・座標・写真・品や店の ID・URL 等) は行ごと拒否。低優先、500 件・7 日超で古い順に破棄。発生 (未来なら受信) から 365 日で失効し毎日消す。復元時も適用。期限処理は API の日次処理に含め、ほかの片付けとは別の取引で成否も別に記録する。受付時の同意と配備の境目は [サーバーの使い方の記録](../../tech/server.md#使い方の記録)。
+- **通知。** 対象なしを含む正常終了が、写真の定時消去で 3 時間、日次の片付けと使い方の期限処理でそれぞれ 26 時間なければ知らせる。写真の消去期限まで 12 時間で未完の時と、欠落・破損の発見時は件数だけ通知。commit・prepare・転送の拒否 (通常の 412 等を除く 4xx) は同じ code が連続 3 つの 15 分枠で発生したら件数と code だけ通知。Google Cloud からメール・スマホ両方への到着を故障注入で試す。
 - **戻す練習。** 本番の架空の 2 人・同意・2 食・共有写真・外した品を時点指定と DB の毎日の写しから隔離先へ戻す。宛先は替えず鍵失効・権限・同意・連番・所属・対応・原本・削除・epoch・再送順を確認。毎週の DB 復元でも対応を検査。
 - **本物の記録の前に** PlanetScale のバックアップと Google Cloud 東京への毎日の DB の写し (各 30 日保持) を自動で 1 回通し、復元を試す。PM が [7 項目](../../tech/server.md#仮のプライバシーポリシーに足すこと) と仕様書の書き足し、消去期限と復元時の限界を明記。`legal_documents, consent_bundles` とアプリを同時改版。旧文での作成を止め、新しい同意を確認。**作り手の本番アカウント作成直後**に毎日の DB の写しを手で 1 回流し、本人対応と同意が戻せることを確かめてから使い始める。
 

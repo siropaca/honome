@@ -230,10 +230,10 @@ export const usageEventsRequest = z.strictObject({
     .min(1)
     .max(recordLimits.usageEventsPerRequest),
 })
-/** Server-side envelope lets each event be accepted or rejected independently. */
+/** Keeps each raw event intact for independent validation, including reserved keys. */
 export const usageEventsEnvelope = z.strictObject({
   ...common,
-  events: z.array(z.json()).min(1).max(recordLimits.usageEventsPerRequest),
+  events: z.array(z.unknown()).min(1).max(recordLimits.usageEventsPerRequest),
 })
 export const usageEventsResponse = z.looseObject({
   ...snapshot,

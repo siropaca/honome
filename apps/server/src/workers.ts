@@ -21,6 +21,7 @@ import { fail, problemResponse, publicError } from './errors.ts'
 import { writeLog } from './log.ts'
 import { boundPhotoStore, type PhotoBinding } from './records/photo-binding.ts'
 import { faultDelay } from './routes/dev.ts'
+import { expireUsage, usageExpiryBudgetMs } from './usage/expiry.ts'
 
 interface RateLimitBinding {
   /** Charges the native Cloudflare Rate Limiting binding. */
@@ -199,26 +200,39 @@ export default {
       return response
     }
   },
+  /** Runs the two daily cleanup jobs independently with their own transactions and reports. */
   scheduled: async (_event: unknown, env: Bindings): Promise<void> => {
-    const start = systemClock.now()
-    let code: 'server_error' | 'unavailable' | undefined
-    try {
-      await cleanup(workerDatabase(env.DATABASE), start)
-    } catch (error) {
-      code =
-        publicError(error).detail.code === 'unavailable'
-          ? 'unavailable'
-          : 'server_error'
-    }
-    writeLog(
-      { logger },
-      {
-        time: new Date(start).toISOString(),
-        route: 'cron:cleanup',
-        durationMs: systemClock.now() - start,
-        status: code === 'unavailable' ? 503 : code ? 500 : 200,
-        code,
-      },
-    )
+    const db = workerDatabase(env.DATABASE)
+    const deadline = AbortSignal.timeout(usageExpiryBudgetMs)
+    await Promise.all([
+      scheduledCleanup(db, systemClock.now()),
+      requestDeadline.run(deadline, async () => {
+        const counts = await expireUsage(db, systemClock, deadline)
+        console.log(JSON.stringify({ event: 'usage_expiry', ...counts }))
+      }),
+    ])
   },
+}
+
+/** Keeps the existing cleanup result separate from the usage expiry result. */
+async function scheduledCleanup(db: Db, start: number): Promise<void> {
+  let code: 'server_error' | 'unavailable' | undefined
+  try {
+    await cleanup(db, start)
+  } catch (error) {
+    code =
+      publicError(error).detail.code === 'unavailable'
+        ? 'unavailable'
+        : 'server_error'
+  }
+  writeLog(
+    { logger },
+    {
+      time: new Date(start).toISOString(),
+      route: 'cron:cleanup',
+      durationMs: systemClock.now() - start,
+      status: code === 'unavailable' ? 503 : code ? 500 : 200,
+      code,
+    },
+  )
 }

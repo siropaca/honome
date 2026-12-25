@@ -156,8 +156,118 @@ export async function usageCases(t: TestContext, db: Db) {
   )
 
   await t.test(
+    'rejects a prototype field without dropping neighboring events',
+    async () => {
+      const clean = event(now)
+      const tainted = { ...event(now), ['__proto__']: { fixture: true } }
+      const response = await result(await submit([clean, tainted]))
+      assert.deepEqual(response.accepted, [clean.eventId])
+      assert.deepEqual(response.rejected, [tainted.eventId])
+      assert.deepEqual(
+        await db.query('select 1 from usage_events where event_id=$1', [
+          tainted.eventId,
+        ]),
+        [],
+      )
+    },
+  )
+
+  await t.test(
+    'the same event ID can be recorded once for each account',
+    async () => {
+      const shared = event(now)
+      await result(await submit([shared]))
+      const other = await result(
+        await post(
+          route,
+          {
+            owner: b.account.id,
+            epoch,
+            events: [{ ...shared, name: 'download' }],
+          },
+          b,
+        ),
+      )
+      assert.deepEqual(other.accepted, [shared.eventId])
+      const rows = await db.query<{ name: string }>(
+        'select name from usage_events where event_id=$1 order by name',
+        [shared.eventId],
+      )
+      assert.deepEqual(rows, [{ name: 'download' }, { name: 'save' }])
+    },
+  )
+
+  await t.test(
+    'consent respects settings and the first version describing usage',
+    async () => {
+      await db.query(`insert into legal_documents (doc, version, ordinal, sha256, body)
+      values ('privacy', 'before-usage-fixture', 0, 'fixture','{}'),
+             ('privacy', 'first-usage-fixture', 1, 'fixture','{}')
+      on conflict (doc, ordinal) do nothing`)
+      await db.query(`insert into legal_documents (doc, version, ordinal, sha256, body)
+        select 'privacy', 'newer-fixture', max(ordinal) + 1, 'fixture', '{}'
+        from legal_documents where doc='privacy'`)
+      const [{ version: firstVersion }] = await db.query<{ version: string }>(
+        "select version from legal_documents where doc='privacy' and ordinal=1",
+      )
+      const cases = [
+        {
+          history: [
+            ['withdraw', 'settings', null],
+            ['agree', 'welcome', 'newer-fixture'],
+          ],
+          allowed: false,
+        },
+        {
+          history: [
+            ['withdraw', 'settings', null],
+            ['resume', 'settings', null],
+          ],
+          allowed: true,
+        },
+        {
+          history: [['agree', 'welcome', 'before-usage-fixture']],
+          allowed: false,
+        },
+        { history: [['agree', 'welcome', 'newer-fixture']], allowed: true },
+        { history: [['agree', 'welcome', firstVersion]], allowed: true },
+      ] as const
+      for (const { history, allowed } of cases) {
+        const fixture = await recordClient(db)
+        for (const [index, [action, source, version]] of history.entries()) {
+          await db.query(
+            `insert into consent_events
+          (id, account_id, seq, purpose, action, source, bundle_id, doc, version, request_id, device_time)
+          select $2, account_id, $3, purpose, $4, $5,
+            case when $5 = 'welcome' then bundle_id end, doc, coalesce($6, version), $7, device_time
+          from consent_events where account_id=$1 and purpose='privacy' order by seq limit 1`,
+            [fixture.owner, id(), index + 1000, action, source, version, id()],
+          )
+        }
+        if (history.length === 1) {
+          await db.query(
+            "delete from consent_events where account_id=$1 and purpose='privacy' and seq < 1000",
+            [fixture.owner],
+          )
+        }
+        const value = event(now)
+        const receipt = await result(
+          await fixture.post(route, {
+            owner: fixture.owner,
+            epoch,
+            events: [value],
+          }),
+        )
+        assert.deepEqual(receipt.accepted, allowed ? [value.eventId] : [])
+        assert.deepEqual(receipt.rejected, allowed ? [] : [value.eventId])
+      }
+    },
+  )
+
+  await t.test(
     'checks the owner, epoch, consent, request limit and per-account budget',
     async () => {
+      charges.length = 0
       const value = event(now)
       await expectProblem(
         await send(app, 'POST', route, {
@@ -221,9 +331,10 @@ export async function usageCases(t: TestContext, db: Db) {
         [value.eventId],
       )
       assert.deepEqual(
-        await db.query('select 1 from usage_events where account_id=$1', [
-          b.account.id,
-        ]),
+        await db.query(
+          'select 1 from usage_events where account_id=$1 and event_id=$2',
+          [b.account.id, value.eventId],
+        ),
         [],
       )
     },
