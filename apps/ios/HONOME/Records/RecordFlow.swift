@@ -25,13 +25,14 @@ final class RecordFlow {
   var saveFailed = false
   var resumed = false
   var locationState: LocationStatus?
+  var areaOption: RecordPlace?
   var libraryNotice: LibraryNotice?
   var flightImages: [UUID: FlightImage] = [:]
   var flights = RecordFlights()
   var origin: CGRect = .zero
   var online = true
   var reduceMotion = false
-  var finderPosition: CapturePosition?
+  private var finderPosition: CapturePosition?
   private var draftContext: CaptureContext?
   private var newMealID = RecordClock.id()
   private var projectionTask: Task<Void, Never>?
@@ -161,6 +162,7 @@ final class RecordFlow {
     resumed = false
     libraryNotice = nil
     locationState = nil
+    areaOption = nil
     newMealID = RecordClock.id()
     let model = makeCamera()
     camera = model
@@ -325,6 +327,7 @@ final class RecordFlow {
         resumed = false
         saveFailed = false
         locationState = nil
+        areaOption = nil
         libraryNotice = nil
         newMealID = RecordClock.id()
         camera.retakeRecord()
@@ -455,7 +458,10 @@ final class RecordFlow {
           guard !Task.isCancelled, let self else { return }
           let label = await label(
             for: value.preview?.place, locating: value.previewLocating && !locationIsDenied)
+          let area = try? await storage.recordAreaOption(
+            itemID: editing ? capture.itemID : nil, finderRegion: region)
           guard !Task.isCancelled else { return }
+          areaOption = area
           projection = value
           placeLabel = label
         }

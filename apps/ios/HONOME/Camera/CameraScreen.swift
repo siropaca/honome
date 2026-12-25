@@ -91,7 +91,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
           if let magic { magic() } else { model.take() }
         }
         .allowsHitTesting(canInteract)
-        .onChange(of: model.frozen) { _, frozen in
+        .onChange(of: model.frozen, initial: true) { _, frozen in
           if frozen { photoFocused = true }
         }
         .foregroundStyle(.ink)

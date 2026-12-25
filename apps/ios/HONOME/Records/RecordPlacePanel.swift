@@ -44,7 +44,7 @@ struct RecordPlacePanel: View {
               HStack(spacing: 12) {
                 tile(.placeHome, icon: "house") { flow.selectPlace(.home) }.accessibilityIdentifier(
                   "record.place.home")
-                if case .region(let region)? = flow.projection?.preview?.place {
+                if case .region(let region)? = flow.areaOption {
                   tile(Text(verbatim: region.label), icon: "location") {
                     flow.selectPlace(.region(region))
                   }

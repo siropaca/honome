@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import HONOMEAPI
+import HONOMELocation
 
 extension RecordStorage {
   /// Reuses the active draft after a relaunch or takes the next recovered editing slot.
@@ -80,6 +81,18 @@ extension RecordStorage {
         timeZone: item["zone"], position: nil, appVersion: nil, build: nil, installID: nil)
       return try store.checkedOriginalURL(for: capture)
     }
+  }
+
+  /// Exposes the measured area's choice independently of the displayed meal's chosen place.
+  public func recordAreaOption(itemID: UUID?, finderRegion: Region?) throws -> RecordPlace? {
+    let region: SaveRecordBodyLocationRegion?
+    if let itemID {
+      region = try recordDraft(itemID: itemID)?.fix?.region
+    } else {
+      region = finderRegion?.recordRegion
+    }
+    guard let region else { return nil }
+    return .region(try recordWireCopy(region))
   }
 
   /// Looks up the label of a selected shop by its stable ID.
