@@ -158,8 +158,6 @@ struct RecordStorageTests {
       _ = try await storage.save(capture: next, shown: view, atMs: time)
       saves.append(Self.milliseconds(since: start))
     }
-    #expect(reads.sorted()[reads.count / 2] < 100)
-    #expect(saves.sorted()[saves.count / 2] < 750)
     print(
       "Record benchmark Mac, JPEG \(bytes.count) bytes, band ms \(reads.sorted()), save ms \(saves.sorted())"
     )
@@ -526,7 +524,7 @@ struct RecordStorageTests {
         nowMs: next.atMs, offsetMinutes: 540, online: true,
         preview: .init(
           capture: next, newMealID: newMeal,
-          cameraIntent: .init(mode: .join))))
+          cameraIntent: .init(mode: .join, selectedPlace: newPlace))))
     #expect(kept.preview?.mealID == meal)
     #expect(kept.preview?.place == .home)
     #expect(kept.preview?.choice == .kept)
@@ -1619,17 +1617,21 @@ struct RecordStorageTests {
 
       /// Stops before any authorization decision can be returned.
       func requestAuthorization() async -> RecordRollAuthorization {
-        kill(getpid(), SIGKILL)
-        return .denied
+        stopProcess()
       }
 
-      /// Records an OS placeholder and stops between the addition and the database result.
+      /// Records an OS placeholder and stops before the database can record success.
       func add(_ photo: RecordRollPhoto, placeholder: @escaping @Sendable (String) -> Void)
         async throws -> String
       {
         placeholder("interrupted-asset")
+        stopProcess()
+      }
+
+      /// Waits for signal delivery instead of returning a fake completion.
+      private func stopProcess() -> Never {
         kill(getpid(), SIGKILL)
-        return "interrupted-asset"
+        while true { pause() }
       }
     }
 

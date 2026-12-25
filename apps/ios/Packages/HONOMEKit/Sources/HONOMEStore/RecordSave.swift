@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import HONOMEAPI
 import HONOMEDomain
+import HONOMELocation
 
 /// The place displayed for a meal, with a new shop ID allocated before saving.
 public enum RecordPlace: Codable, Equatable, Sendable {
@@ -71,6 +72,30 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
     self.surface = surface
   }
 
+  /// Changes the meal switch, clearing a place choice that would split an existing shop or home.
+  public func switchingMeal(to mode: Switch, joiningPlace: RecordPlace?) -> Self {
+    let place = mode == .join && conflictsWithLockedPlace(joiningPlace) ? nil : selectedPlace
+    return .init(mode: mode, selectedPlace: place, surface: surface)
+  }
+
+  /// Records a hand selection independently of the previous join switch.
+  public func selectingPlace(_ place: RecordPlace?, surface: PlaceRecordBodyDecisionSurface? = nil)
+    -> Self
+  {
+    .init(
+      mode: mode == .join ? .automatic : mode, selectedPlace: place,
+      surface: surface ?? self.surface)
+  }
+
+  /// Detects an explicit choice that would split a meal with a locked shop or home.
+  func conflictsWithLockedPlace(_ joiningPlace: RecordPlace?) -> Bool {
+    guard let selectedPlace else { return false }
+    switch joiningPlace {
+    case .shop, .home: return selectedPlace != joiningPlace
+    default: return false
+    }
+  }
+
   /// Retains the person's place and explicit new-meal switch when the IDs change.
   public func forRetake() -> Self {
     .init(mode: mode == .new ? .new : .automatic, selectedPlace: selectedPlace, surface: surface)
@@ -79,10 +104,39 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
 
 extension RecordStorage {
   /// Protects the first shutter with the explicit choices already made in the camera.
-  public func protect(_ bytes: Data, capture: CaptureContext, intent: RecordPreviewIntent) throws
-    -> RecordDraft
-  {
-    try protect(bytes, capture: capture, preview: JSONEncoder().encode(intent))
+  public func protect(
+    _ bytes: Data, capture: CaptureContext, intent: RecordPreviewIntent, finderRegion: Region? = nil
+  ) throws -> RecordDraft {
+    try protect(
+      bytes, capture: capture, preview: JSONEncoder().encode(intent),
+      finderRegion: finderRegion?.recordRegion)
+  }
+
+  /// Applies the meal switch without turning a displayed automatic place into a hand selection.
+  public func switchPreviewMeal(
+    itemID: UUID, revision: Int, mode: RecordPreviewIntent.Switch
+  ) throws -> RecordDraft {
+    try access { store in
+      try store.updateDraft(itemID: itemID, expectedRevision: revision) { db, draft in
+        let joining = try store.previewView(
+          db,
+          request: .init(
+            capture: draft.capture.context, newMealID: itemID))?.joiningPlace
+        return try JSONEncoder().encode(
+          draft.previewIntent().switchingMeal(to: mode, joiningPlace: joining))
+      }
+    }
+  }
+
+  /// Applies a hand selection and lets it split a meal even after the user previously chose to join.
+  public func selectPreviewPlace(
+    itemID: UUID, revision: Int, place: RecordPlace?, surface: PlaceRecordBodyDecisionSurface? = nil
+  ) throws -> RecordDraft {
+    try access { store in
+      try store.updateDraft(itemID: itemID, expectedRevision: revision) { _, draft in
+        try JSONEncoder().encode(draft.previewIntent().selectingPlace(place, surface: surface))
+      }
+    }
   }
 
   /// Stores only explicit preview choices under the revision drawn by the caller.
@@ -95,13 +149,13 @@ extension RecordStorage {
 
   /// Protects a replacement after the caller discards the previous draft and takes a new photo.
   public func protectRetake(
-    _ bytes: Data, capture: CaptureContext, previous: RecordDraft
+    _ bytes: Data, capture: CaptureContext, previous: RecordDraft, finderRegion: Region? = nil
   ) throws -> RecordDraft {
     guard capture.itemID != previous.capture.context.itemID,
       capture.photoID != previous.capture.context.photoID
     else { throw RecordStoreError.conflictingCapture }
     let intent = try previous.previewIntent().forRetake()
-    return try protect(bytes, capture: capture, preview: JSONEncoder().encode(intent))
+    return try protect(bytes, capture: capture, intent: intent, finderRegion: finderRegion)
   }
 
   /// Commits the displayed selection, even if the latest capture changed after drawing it.
@@ -182,14 +236,6 @@ extension RecordStore {
           throw RecordStoreError.staleRevision
         }
       }
-      if let shownLocation = shown.locationRevision, shownLocation != draft.locationRevision {
-        guard
-          let latest = try previewView(
-            db, request: .init(capture: context, newMealID: shown.mealID))?.view,
-          latest.action == shown.action, latest.mealID == shown.mealID,
-          latest.place == shown.place, latest.count == shown.count
-        else { throw RecordStoreError.staleRevision }
-      }
       try db.execute(
         sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
       let viewed = try shown.shownDecisionID.map {
@@ -201,6 +247,7 @@ extension RecordStore {
       let location = try initialLocation(db, draft: draft, save: save)
       let place = try pairedSavePlace(
         db, shown: shown, viewed: viewed, position: location.position,
+        resolvedRegion: location.region,
         meal: meal, save: save, atMs: atMs)
       let day = dayOf(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
         .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }

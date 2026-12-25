@@ -252,7 +252,10 @@ extension RecordStore {
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.
   func previewView(_ db: Database, request: RecordPreviewRequest) throws
-    -> (view: RecordSaveView, locating: Bool, joinID: UUID?, joinCount: Int)?
+    -> (
+      view: RecordSaveView, locating: Bool, joinID: UUID?, joinCount: Int,
+      joiningPlace: RecordPlace?
+    )?
   {
     let context: CaptureContext
     let intent: RecordPreviewIntent
@@ -260,6 +263,7 @@ extension RecordStore {
     let locationRevision: Int
     let position: CapturePosition?
     let fix: RecordDraftFix?
+    let finderRegion: SaveRecordBodyLocationRegion?
     if let cameraIntent = request.cameraIntent {
       intent = cameraIntent
       context = request.capture
@@ -267,6 +271,7 @@ extension RecordStore {
       locationRevision = 0
       position = context.position
       fix = nil
+      finderRegion = request.finderRegion?.recordRegion
     } else {
       guard let entry = try draftRow(db, name: request.capture.name), entry.status == "editing"
       else { return nil }
@@ -276,6 +281,7 @@ extension RecordStore {
       locationRevision = entry.draft.locationRevision
       position = try draftPosition(db, draft: entry.draft)
       fix = entry.draft.fix
+      finderRegion = entry.draft.finderRegion
     }
     let candidateKey = try latestMealKey(db, through: context.atMs)
     let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
@@ -293,8 +299,8 @@ extension RecordStore {
       case .add: previousPlace
       case .new: intent.mode == .new && isLockedPlace(previousPlace) ? previousPlace : nil
       }
-    let explicit = intent.selectedPlace
-    let region = request.cameraIntent == nil ? fix?.region : request.finderRegion?.recordRegion
+    let explicit = intent.switchingMeal(to: intent.mode, joiningPlace: previousPlace).selectedPlace
+    let region = fix == nil ? finderRegion : fix?.region
     let automatic: RecordPlace? = try region.map { .region(try recordWireCopy($0)) }
     let place = explicit ?? inherited ?? automatic
     let origin: SaveRecordBodyMembershipChoice
@@ -317,7 +323,7 @@ extension RecordStore {
       ? fix == nil && position?.source != .photo : request.finderLocating
     return (
       view, place == nil && locating,
-      selection.flatMap(UUID.init(uuidString:)), items.count + 1
+      selection.flatMap(UUID.init(uuidString:)), items.count + 1, previousPlace
     )
   }
 
@@ -339,9 +345,7 @@ extension RecordStore {
   ) -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis) {
     if intent.mode == .new { return (.new, .switchNew) }
     guard canJoin else { return (.new, .automatic) }
-    if let chosen = intent.selectedPlace, isLockedPlace(previousPlace),
-      chosen != previousPlace
-    {
+    if intent.mode != .join && intent.conflictsWithLockedPlace(previousPlace) {
       return (.new, .otherPlace)
     }
     return (.add, intent.mode == .join ? .switchJoin : .automatic)

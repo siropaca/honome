@@ -257,7 +257,7 @@ extension RecordStore {
       }
       if state == "pending" { return existing["submitted"] as Bool ? .unavailable : .pending }
       let uncertain: Bool = existing["uncertain"]
-      if intent == .download, !restarting, draft != nil, !uncertain {
+      if intent == .download, !restarting, draft != nil {
         try db.execute(
           sql: """
             UPDATE roll_jobs SET intent = 'download', state = 'pending', submitted = 0, uncertain = 0,

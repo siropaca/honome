@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 import HONOMEDomain
 
 extension SQLiteAccountDatabase {
@@ -74,7 +75,17 @@ public actor RecordStorage {
   public func protect(_ bytes: Data, capture: CaptureContext, preview: Data? = nil) throws
     -> RecordDraft
   {
-    let draft = try access { try $0.protect(bytes, capture: capture, preview: preview) }
+    try protect(bytes, capture: capture, preview: preview, finderRegion: nil)
+  }
+
+  /// Protects the original with a temporary finder label kept outside the person's choices.
+  func protect(
+    _ bytes: Data, capture: CaptureContext, preview: Data?,
+    finderRegion: SaveRecordBodyLocationRegion?
+  ) throws -> RecordDraft {
+    let draft = try access {
+      try $0.protect(bytes, capture: capture, preview: preview, finderRegion: finderRegion)
+    }
     notifyLocation(.protected(capture.itemID))
     return draft
   }

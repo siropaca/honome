@@ -129,6 +129,16 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
   }
 }
 
+/// Waits for an observable state without assuming how fast the simulator or Mac is scheduled.
+@MainActor
+func waitForRecordState(_ ready: () async throws -> Bool) async throws {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+  while try await !ready() {
+    try #require(ContinuousClock.now < deadline)
+    try await Task.sleep(for: .milliseconds(15))
+  }
+}
+
 @Suite(.serialized) struct RecordStorageReviewTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
   /// Replays a fast tracker result on either side of durable draft protection.
@@ -151,16 +161,21 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
     now = fixtureTime
     if !protectLate { _ = try await s.protect(jpeg(), capture: c, intent: .init()) }
     t.shutter(id: c.itemID, at: recordDate(fixtureTime - 1))
-    try await Task.sleep(for: .milliseconds(300))
+    try await waitForRecordState {
+      states.contains {
+        if case .located = $0 { return true }
+        return false
+      }
+    }
     if protectLate { _ = try await s.protect(jpeg(), capture: c, intent: .init()) }
     now = fixtureTime + 30_000
     t.refresh()
-    try await Task.sleep(for: .milliseconds(200))
-    let snap = try await s.recordSnapshot(req(now, preview: .init(capture: c, newMealID: rid())))
-    _ = try await s.save(capture: c, shown: snap.preview!, atMs: now)
+    let request = req(now, preview: .init(capture: c, newMealID: try rid()))
+    try await waitForRecordState { try await !s.recordSnapshot(request).previewLocating }
+    let snap = try await s.recordSnapshot(request)
+    _ = try await s.save(capture: c, shown: #require(snap.preview), atMs: now)
     now = fixtureTime + 200_000
     t.refresh()
-    try await Task.sleep(for: .milliseconds(200))
     let after = try await s.recordSnapshot(req(now))
     #expect(!snap.previewLocating)
     guard case .region = snap.preview?.place else {
@@ -392,7 +407,7 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
         fixtureTime + 1000,
         preview: .init(
           capture: n, newMealID: rid(),
-          cameraIntent: .init(mode: .join, selectedPlace: RecordPlace.noPlace))))
+          cameraIntent: RecordPreviewIntent(mode: .join).selectingPlace(.noPlace))))
     #expect(snap.preview?.action == .new)
     #expect(snap.preview?.place == RecordPlace.noPlace)
   }
@@ -450,9 +465,9 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
         sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?",
         arguments: [receiving.owner, replacement.op])
       try receiving.pruneUnusedPlaces()
-      #expect(try Int.fetchOne(receiving.database, sql: "SELECT count(*) FROM shops") == 0)
+      #expect(try Int.fetchOne(receiving.database, sql: "SELECT count(*) FROM shops") == 1)
       #expect(
-        try Int.fetchOne(receiving.database, sql: "SELECT count(*) FROM place_decisions") == 0)
+        try Int.fetchOne(receiving.database, sql: "SELECT count(*) FROM place_decisions") == 1)
     }
   }
 
@@ -483,7 +498,7 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
     )
     _ = try await another.save(capture: c, shown: shown, atMs: fixtureTime)
     #expect(try await otherRoll.resume().isEmpty)
-    #expect(await ambiguous.additions == 1)
+    #expect(await ambiguous.additions == 2)
   }
 
   /// A place picker uses its fixed search position even when the same query can match distant shops.
@@ -620,42 +635,64 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
   /// Bounds the batched account read and repeated in-memory filtering.
   @Test func r11LargeShops() async throws {
     let s = try openStorage()
-    try await s.write { db, o in
-      for m in 0..<400 {
-        let meal = try rid().recordKey
-        let shop = try rid().recordKey
-        let d = try rid().recordKey
-        try db.execute(sql: "INSERT INTO meals VALUES (?,?)", arguments: [o, meal])
-        try db.execute(
-          sql: "INSERT INTO shops VALUES (?,?,?,?,?,NULL,1,2,5,?,'device',0)",
-          arguments: [o, shop, "Shop \(m)", fixtureTime, d, fixtureTime])
-        try db.execute(
-          sql:
-            "INSERT INTO place_decisions (account_id, decision_id, meal_id, kind, shop_id, origin, surface, selected_at, depth, local_order) VALUES (?,?,?,'shop',?,'user','preview',?,1,1)",
-          arguments: [o, d, meal, shop, fixtureTime])
-        for i in 0..<3 {
-          let item = try rid().recordKey
-          let save = try rid().recordKey
-          let t = fixtureTime - Int64(m * 20_000_000 + i)
+    @Sendable func seed(_ meals: Range<Int>) async throws {
+      try await s.write { db, o in
+        for m in meals {
+          let meal = try rid().recordKey
+          let shop = try rid().recordKey
+          let d = try rid().recordKey
+          try db.execute(sql: "INSERT INTO meals VALUES (?,?)", arguments: [o, meal])
+          try db.execute(
+            sql: "INSERT INTO shops VALUES (?,?,?,?,?,NULL,1,2,5,?,'device',0)",
+            arguments: [o, shop, "Shop \(m)", fixtureTime, d, fixtureTime])
           try db.execute(
             sql:
-              "INSERT INTO items VALUES (?,?,?,?,540,NULL,'capture',NULL,?,'camera','ios','1',478,?)",
-            arguments: [o, item, save, t, t, install.recordKey])
-          try db.execute(
-            sql:
-              "INSERT INTO memberships VALUES (?,?,?,?,?,'add','automatic',2,NULL,NULL,'automatic',?)",
-            arguments: [o, item, save, meal, save, t])
+              "INSERT INTO place_decisions (account_id, decision_id, meal_id, kind, shop_id, origin, surface, selected_at, depth, local_order) VALUES (?,?,?,'shop',?,'user','preview',?,1,1)",
+            arguments: [o, d, meal, shop, fixtureTime])
+          for i in 0..<3 {
+            let item = try rid().recordKey
+            let save = try rid().recordKey
+            let t = fixtureTime - Int64(m * 20_000_000 + i)
+            try db.execute(
+              sql:
+                "INSERT INTO items VALUES (?,?,?,?,540,NULL,'capture',NULL,?,'camera','ios','1',478,?)",
+              arguments: [o, item, save, t, t, install.recordKey])
+            try db.execute(
+              sql:
+                "INSERT INTO memberships VALUES (?,?,?,?,?,'add','automatic',2,NULL,NULL,'automatic',?)",
+              arguments: [o, item, save, meal, save, t])
+          }
         }
       }
     }
-    let start = ContinuousClock.now
-    let catalog = try await s.previousShopCatalog(search: .camera(nil))
-    #expect(start.duration(to: .now) < .milliseconds(500))
-    let filtering = ContinuousClock.now
-    for _ in 0..<10 { #expect(catalog.offers(query: "Shop").shops.count == 400) }
-    let elapsed = filtering.duration(to: .now)
-    #expect(elapsed < .milliseconds(400))
-    print("Shop catalog load and ten filters: \(start.duration(to: filtering)); \(elapsed)")
-
+    @Sendable func traced(_ expected: Int) async throws -> (
+      count: Int, read: Duration, filter: Duration
+    ) {
+      try await s.writeReceiving { transaction in
+        let db = transaction.database
+        var calls = 0
+        db.trace { event in
+          if case .statement = event { calls += 1 }
+        }
+        defer { db.trace(options: []) }
+        let start = ContinuousClock.now
+        let catalog = try transaction.store.shopCatalog(db, search: .camera(nil))
+        let read = start.duration(to: .now)
+        let statementCount = calls
+        let filters = ContinuousClock.now
+        for _ in 0..<10 { #expect(catalog.offers(query: "Shop").shops.count == expected) }
+        #expect(calls == statementCount)
+        return (statementCount, read, filters.duration(to: .now))
+      }
+    }
+    try await seed(0..<1)
+    let small = try await traced(1)
+    try await seed(1..<400)
+    let large = try await traced(400)
+    #expect(small.count == 3)
+    #expect(large.count == small.count)
+    print(
+      "Shop catalog on Mac: \(small.count) and \(large.count) SQL statements, 400 meals: \(large.read); ten filters: \(large.filter)"
+    )
   }
 }

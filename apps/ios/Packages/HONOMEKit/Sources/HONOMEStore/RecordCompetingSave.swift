@@ -131,7 +131,7 @@ extension RecordStore {
         DELETE FROM place_decisions AS d WHERE account_id = ? AND decision_id = ?
         AND NOT EXISTS (SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
           WHERE m.account_id = d.account_id AND m.item_id <> ?
-            AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id))
+            AND m.shown_decision_id = d.decision_id)
         AND NOT EXISTS (SELECT 1 FROM place_decisions child WHERE child.account_id = d.account_id
           AND child.previous_id = d.decision_id)
         """, arguments: [owner, id, item])
@@ -239,7 +239,7 @@ extension RecordStore {
       }
     }
     if !resolved, previous.location.state == .fixed, let p = previous.location.position {
-      let fix = try RecordDraftFix(
+      let fix = RecordDraftFix(
         state: .fixed,
         position: .init(
           point: .init(lat: p.lat, lon: p.lon, accuracyM: p.accuracyM),

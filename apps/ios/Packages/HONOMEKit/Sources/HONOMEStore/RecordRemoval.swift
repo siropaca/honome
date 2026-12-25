@@ -223,46 +223,49 @@ extension RecordStore {
         """, arguments: [owner, id])
   }
 
-  /// Removes empty meal history only after all pending consumers have released it.
+  /// Redacts unused shop coordinates while preserving late items' decision and name history.
   func pruneUnusedPlaces(_ db: Database) throws {
-    try db.execute(
+    let drafts = try Row.fetchAll(
+      db,
       sql: """
-        WITH RECURSIVE needed(decision_id) AS (
-          SELECT d.decision_id FROM place_decisions d WHERE d.account_id = ? AND (
-            EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = d.account_id
-              AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id))
-            OR EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = d.account_id
-              AND (b.meal_id = d.meal_id OR b.op = d.decision_id))
-          )
-          UNION
-          SELECT d.previous_id FROM place_decisions d JOIN needed n USING (decision_id)
-          WHERE d.account_id = ? AND d.previous_id IS NOT NULL
-        )
-        DELETE FROM place_decisions WHERE account_id = ?
-          AND decision_id NOT IN (SELECT decision_id FROM needed)
-        """, arguments: [owner, owner, owner])
-    try db.execute(
-      sql: """
-        UPDATE inbox AS b SET raw = NULL, reason = NULL WHERE account_id = ? AND kind = 'place' AND applied = 1
-        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = b.account_id AND d.decision_id = b.op)
-        AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = b.account_id AND o.op = b.op)
+        SELECT metadata, revision FROM drafts WHERE account_id = ? AND status IN ('editing', 'recovered')
         """, arguments: [owner])
-    try db.execute(
+    var draftShops: Set<String> = []
+    for row in drafts {
+      // A draft whose choices cannot be decoded may still need a registration.
+      guard let intent = try? decodeDraft(row).previewIntent() else { return }
+      switch intent.selectedPlace {
+      case .shop(let id), .newShop(let id, _): draftShops.insert(id.recordKey)
+      default: break
+      }
+    }
+    let draftKeys = String(decoding: try JSONEncoder().encode(draftShops.sorted()), as: UTF8.self)
+    let redacted = try String.fetchAll(
+      db,
       sql: """
-        DELETE FROM shops AS s WHERE account_id = ?
-        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = s.account_id AND d.shop_id = s.shop_id)
+        UPDATE shops AS s SET lat = NULL, lon = NULL, accuracy_m = NULL, measured_at = NULL,
+          source = NULL, reduced = NULL
+        WHERE account_id = ? AND lat IS NOT NULL
+        AND shop_id NOT IN (SELECT value FROM json_each(?))
+        AND NOT EXISTS (SELECT 1 FROM place_decisions d JOIN memberships m ON m.account_id = d.account_id
+          AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id)
+          WHERE d.account_id = s.account_id AND d.shop_id = s.shop_id)
         AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id AND b.kind IN ('save', 'place')
           AND CASE WHEN json_valid(CAST(b.body AS TEXT)) THEN coalesce(
             json_extract(CAST(b.body AS TEXT), '$.shop.shopId'),
             json_extract(CAST(b.body AS TEXT), '$.shownShop.shopId')) = s.shop_id ELSE 0 END)
-        """, arguments: [owner])
+        RETURNING shop_id
+        """, arguments: [owner, draftKeys])
+    guard !redacted.isEmpty else { return }
+    let redactedKeys = String(decoding: try JSONEncoder().encode(redacted), as: UTF8.self)
     try db.execute(
       sql: """
-        DELETE FROM meals AS q WHERE account_id = ?
-        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id)
-        AND NOT EXISTS (SELECT 1 FROM place_decisions d WHERE d.account_id = q.account_id AND d.meal_id = q.meal_id)
-        AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = q.account_id AND b.meal_id = q.meal_id)
-        """, arguments: [owner])
+        UPDATE inbox AS b SET raw = NULL WHERE account_id = ? AND kind = 'place' AND applied = 1
+        AND CASE WHEN json_valid(CAST(b.raw AS TEXT)) THEN
+          json_extract(CAST(b.raw AS TEXT), '$.shop.shopId') IN (SELECT value FROM json_each(?))
+          AND json_extract(CAST(b.raw AS TEXT), '$.shop.position') IS NOT NULL
+        ELSE 0 END
+        """, arguments: [owner, redactedKeys])
   }
 
   /// Drops received record bytes without removing their cursor position or unrelated place history.

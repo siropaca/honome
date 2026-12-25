@@ -84,9 +84,17 @@ extension RecordStore {
   /// Adds a choice only when the displayed view represents an actual decision.
   func pairedSavePlace(
     _ db: Database, shown: RecordSaveView, viewed: PlaceRecordBody?,
-    position: SaveRecordBodyLocationPosition?, meal: String, save: String, atMs: Int64
+    position: SaveRecordBodyLocationPosition?, resolvedRegion: SaveRecordBodyLocationRegion?,
+    meal: String, save: String, atMs: Int64
   ) throws -> PlaceRecordBody? {
-    guard shown.choice != .kept, let place = shown.place else { return nil }
+    guard shown.choice != .kept else { return nil }
+    let place: RecordPlace?
+    if shown.choice == .automatic {
+      place = try resolvedRegion.map { .region(try recordWireCopy($0)) }
+    } else {
+      place = shown.place
+    }
+    guard let place else { return nil }
     return try writePlace(
       db, place: place, meal: meal, save: save, parent: viewed?.decision,
       automatic: shown.choice == .automatic, surface: shown.surface, position: position, atMs: atMs)

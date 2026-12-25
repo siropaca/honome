@@ -138,25 +138,27 @@ public final class RecordLocationSession {
             results[id] = nil
             denied.remove(id)
           case .lifecycle(.protected(let id)):
-            if let window = windows.removeValue(forKey: id) {
-              try await storage.checkpointLocation(itemID: id, window: window)
+            if let window = windows[id] {
+              let written = try await storage.checkpointLocation(itemID: id, window: window)
+              if written != .awaitingProtection { windows[id] = nil }
             }
-            if let (status, atMs) = results.removeValue(forKey: id) {
-              try await storage.finishLocation(itemID: id, status: status, atMs: atMs)
+            if let (status, atMs) = results[id] {
+              let written = try await storage.finishLocation(itemID: id, status: status, atMs: atMs)
+              if written != .awaitingProtection { results[id] = nil }
             }
           case .checkpoint(let id, .some(let window)):
             guard !cancelled.contains(id) else { continue }
+            windows[id] = window
             let disposition = try await storage.checkpointLocation(itemID: id, window: window)
             windows[id] = disposition == .awaitingProtection ? window : nil
             if disposition == .ignored(.noLongerPending) { tracker.cancel(id: id) }
           case .checkpoint(let id, nil):
             if denied.remove(id) != nil {
               let atMs = recordMilliseconds(time().wall)
-              if try await storage.finishLocation(itemID: id, status: .denied, atMs: atMs)
-                == .awaitingProtection
-              {
-                results[id] = (.denied, atMs)
-              }
+              results[id] = (.denied, atMs)
+              let written = try await storage.finishLocation(
+                itemID: id, status: .denied, atMs: atMs)
+              if written != .awaitingProtection { results[id] = nil }
             }
           case .state(let id, .pending, _): denied.remove(id)
           case .state(let id, .denied, _):
@@ -164,13 +166,14 @@ public final class RecordLocationSession {
           case .state(let id, let status, let atMs):
             guard !cancelled.contains(id) else { continue }
             denied.remove(id)
+            results[id] = (status, atMs)
             if let window = windows[id] {
               let disposition = try await storage.checkpointLocation(itemID: id, window: window)
               if disposition != .awaitingProtection { windows[id] = nil }
             }
             let disposition = try await storage.finishLocation(
               itemID: id, status: status, atMs: atMs)
-            if disposition == .awaitingProtection { results[id] = (status, atMs) }
+            if disposition != .awaitingProtection { results[id] = nil }
             if disposition == .ignored(.noLongerPending) { tracker.cancel(id: id) }
           }
         } catch { onError(error) }
@@ -373,7 +376,8 @@ extension RecordStore {
     let revised = RecordDraft(
       capture: draft.capture, revision: draft.revision,
       preview: draft.preview, suppressAutomaticRoll: draft.suppressAutomaticRoll, fix: fix,
-      locationRevision: draft.locationRevision + 1)
+      locationRevision: draft.locationRevision + 1,
+      finderRegion: fix == nil ? draft.finderRegion : nil)
     try db.execute(
       sql: "UPDATE drafts SET revision = ?, metadata = ? WHERE account_id = ? AND item_id = ?",
       arguments: [

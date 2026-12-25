@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 import HONOMEDomain
 
 /// Expected storage failures that can be resolved without losing an original.
@@ -40,19 +41,22 @@ public struct RecordDraft: Codable, Equatable, Sendable {
   /// A salvaged original may already have been added on its old installation.
   public let suppressAutomaticRoll: Bool
   let fix: RecordDraftFix?
+  let finderRegion: SaveRecordBodyLocationRegion?
   private let locationVersion: Int?
   public var locationRevision: Int { locationVersion ?? 0 }
 
   /// Creates a protected draft with optional caller-owned preview choices.
   init(
     capture: ProtectedCapture, revision: Int = 0, preview: Data? = nil,
-    suppressAutomaticRoll: Bool = false, fix: RecordDraftFix? = nil, locationRevision: Int = 0
+    suppressAutomaticRoll: Bool = false, fix: RecordDraftFix? = nil, locationRevision: Int = 0,
+    finderRegion: SaveRecordBodyLocationRegion? = nil
   ) {
     self.capture = capture
     self.revision = revision
     self.preview = preview
     self.suppressAutomaticRoll = suppressAutomaticRoll
     self.fix = fix
+    self.finderRegion = finderRegion
     self.locationVersion = locationRevision == 0 ? nil : locationRevision
   }
 }
@@ -222,7 +226,8 @@ struct RecordStore: Sendable {
 
   /// Flushes immutable capture metadata and original bytes before committing the draft row.
   func protect(
-    _ bytes: Data, capture: CaptureContext, preview: Data? = nil
+    _ bytes: Data, capture: CaptureContext, preview: Data? = nil,
+    finderRegion: SaveRecordBodyLocationRegion? = nil
   ) throws -> RecordDraft {
     try database.recordsLock.withLock {
       let capture = capture.sanitized()
@@ -248,7 +253,7 @@ struct RecordStore: Sendable {
       }
       try publishCapture(manifest, bytes: bytes, in: captures)
       if let existing { return existing }
-      let draft = RecordDraft(capture: manifest, preview: preview)
+      let draft = RecordDraft(capture: manifest, preview: preview, finderRegion: finderRegion)
       try insertProtectedDraft(draft, status: "editing")
       return draft
     }
@@ -256,6 +261,13 @@ struct RecordStore: Sendable {
 
   /// Increments the revision only when it still matches the caller's observed preview.
   func updateDraft(itemID: UUID, expectedRevision: Int, preview: Data?) throws -> RecordDraft {
+    try updateDraft(itemID: itemID, expectedRevision: expectedRevision) { _, _ in preview }
+  }
+
+  /// Transforms the draft choices in the same transaction that checks their revision.
+  func updateDraft(
+    itemID: UUID, expectedRevision: Int, preview: (Database, RecordDraft) throws -> Data?
+  ) throws -> RecordDraft {
     try write { db, _ in
       let item = itemID.uuidString.lowercased()
       guard
@@ -270,9 +282,9 @@ struct RecordStore: Sendable {
         throw RecordStoreError.staleRevision
       }
       let next = RecordDraft(
-        capture: current.capture, revision: expectedRevision + 1, preview: preview,
+        capture: current.capture, revision: expectedRevision + 1, preview: try preview(db, current),
         suppressAutomaticRoll: current.suppressAutomaticRoll, fix: current.fix,
-        locationRevision: current.locationRevision)
+        locationRevision: current.locationRevision, finderRegion: current.finderRegion)
       try db.execute(
         sql: """
           UPDATE drafts SET revision = ?, metadata = ? WHERE account_id = ? AND item_id = ?
