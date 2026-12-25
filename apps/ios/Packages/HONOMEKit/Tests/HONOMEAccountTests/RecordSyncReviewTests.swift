@@ -297,11 +297,14 @@
         if begin.duration(to: .now) > .seconds(30) { break }
       }
       let downloading = ContinuousClock.now + .seconds(10)
-      while await b.hooks.photoReads.count < 3, ContinuousClock.now < downloading {
+      while await b.hooks.photoReads.count < 4, ContinuousClock.now < downloading {
         try await Task.sleep(for: .milliseconds(20))
       }
-      let firstPhotos = await b.hooks.photoReads.prefix(3)
-      #expect(Set(firstPhotos) == Set(visible.map { $0.uuidString.lowercased() }))
+      // Each pair downloads concurrently, so only the order between pairs is fixed.
+      let wanted = Set(visible.map { $0.uuidString.lowercased() })
+      let firstPhotos = await b.hooks.photoReads.prefix(4)
+      #expect(Set(firstPhotos.prefix(2)).isSubset(of: wanted))
+      #expect(wanted.isSubset(of: Set(firstPhotos)))
       let log = await b.hooks.log
       await b.sync.stop()
       let firstCommit = try #require(log.firstIndex(where: { $0.hasPrefix("commit:save") }))
