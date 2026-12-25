@@ -34,6 +34,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -64,6 +66,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -104,6 +108,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -142,6 +148,8 @@
     "shownPlace": {
       "type": "home"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -180,6 +188,8 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -210,6 +220,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -250,6 +261,8 @@
       "type": "shop",
       "name": "炭火とおでんと季節の小鉢 つきあかり 坂の上の離れ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -370,6 +383,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -493,6 +508,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -524,6 +541,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -555,6 +574,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -596,6 +616,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -648,6 +670,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -699,6 +723,8 @@
       "type": "shop",
       "name": "バー 灯"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -750,6 +776,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -871,6 +899,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -912,6 +942,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -923,6 +955,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -964,6 +998,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -979,6 +1015,8 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -993,6 +1031,8 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1025,6 +1065,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1062,6 +1103,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1077,6 +1120,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1108,6 +1153,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1141,6 +1187,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1151,6 +1199,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1192,6 +1242,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -1241,6 +1293,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -1282,6 +1336,8 @@
       "type": "shop",
       "name": "炭火とおでんと季節の小鉢 つきあかり 坂の上の離れ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "tea",
       "source": "1606377695906-236fdfcef767"
@@ -1292,6 +1348,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1302,6 +1359,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1329,6 +1387,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1386,6 +1446,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -1411,6 +1473,8 @@
     "shownPlace": {
       "type": "home"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1437,6 +1501,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1463,6 +1528,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1489,6 +1555,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1516,6 +1583,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1544,6 +1613,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1555,6 +1626,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1605,6 +1678,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -1632,6 +1707,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1660,6 +1737,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1686,6 +1765,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1714,6 +1794,7 @@
     "shownPlace": {
       "type": "none"
     },
+    "area": "道玄坂",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1742,6 +1823,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "query": "おでん さざなみ",
     "photo": {
       "key": "latte",
@@ -1801,6 +1884,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1859,6 +1944,8 @@
       "type": "shop",
       "name": "バー 灯"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -1917,6 +2004,8 @@
       "type": "shop",
       "name": "バー 灯"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -1975,6 +2064,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -2033,6 +2124,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -2060,6 +2153,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2118,6 +2213,8 @@
       "type": "shop",
       "name": "喫茶 ゆげ"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "fruit",
       "source": "1771733689250-b4c9c53f5b73"
@@ -2129,6 +2226,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2158,6 +2257,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2186,6 +2287,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2215,6 +2318,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2246,6 +2351,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"
@@ -2278,6 +2385,8 @@
       "type": "area",
       "name": "道玄坂"
     },
+    "area": "道玄坂",
+    "position": "known",
     "photo": {
       "key": "latte",
       "source": "1769775529747-107551aec610"

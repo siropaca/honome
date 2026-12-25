@@ -78,7 +78,7 @@ struct RecordPlacePanel: View {
       }
       .buttonStyle(.plain)
       .frame(maxWidth: 480)
-      .padding(.horizontal, 16)
+      .padding(.horizontal, Tokens.Layout.screenMargin)
     }
     .task(id: query) {
       let current = query
@@ -101,7 +101,7 @@ struct RecordPlacePanel: View {
   @ViewBuilder
   private var explanation: some View {
     if flow.locationIsDenied {
-      Text(.placeNotAllowed)
+      Text(flow.draft == nil ? .placeNotAllowed : .placeNoPosition)
       Button(.placeOpenSettings) {
         if let url = URL(string: UIApplication.openSettingsURLString) {
           UIApplication.shared.open(url)
@@ -112,22 +112,19 @@ struct RecordPlacePanel: View {
     } else if case .located(_, nil)? = flow.locationState {
       Text(.placeUnnamed)
     }
-    if let join = flow.projection?.joinOption, let place = flow.projection?.meal?.place {
-      switch place {
-      case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
-        let label = String(localized: join.earlier ? .mealEarlier : .mealNow)
-        let message =
-          label + String(localized: .placeLadderBefore)
-          + RecordWords.place(place) + String(localized: .placeLadderAfter)
-        Text(verbatim: message).textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-      default:
-        let label = String(localized: join.earlier ? .mealEarlier : .mealNow)
-        let message =
-          String(localized: .placeWholeBefore) + label
-          + String(localized: .placeWholeOf) + String(join.count)
-          + String(localized: .placeWholeAfter)
-        Text(verbatim: message).textStyle(Tokens.Typography.footnote, placeCap: 1.35)
-      }
+    if flow.intent.mode != .new, let join = flow.projection?.joinOption,
+      let place = flow.projection?.meal?.place
+    {
+      let title = String(localized: join.earlier ? .mealEarlier : .mealNow)
+      let lockedName: String? =
+        switch place {
+        case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
+          RecordWords.place(place)
+        default: nil
+        }
+      Text(verbatim: RecordPlaceWords.effect(meal: title, count: join.count, locked: lockedName))
+        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
+        .foregroundStyle(.inkSecondary)
     }
   }
 
@@ -168,6 +165,18 @@ struct RecordPlacePanel: View {
       }.frame(minHeight: 56)
         .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: 0.5) }
     }
+  }
+}
+
+enum RecordPlaceWords {
+  /// Describes the effect of a place selection using the meal already drawn on screen.
+  static func effect(meal: String, count: Int, locked: String?) -> String {
+    if let locked {
+      return meal + String(localized: .placeLadderBefore) + locked
+        + String(localized: .placeLadderAfter)
+    }
+    return String(localized: .placeWholeBefore) + meal
+      + String(localized: .placeWholeOf) + String(count) + String(localized: .placeWholeAfter)
   }
 }
 

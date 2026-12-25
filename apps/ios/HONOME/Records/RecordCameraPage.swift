@@ -238,7 +238,9 @@ struct RecordCameraPage: View {
 
   /// Rejects accidental presses just after switching from capture to preview.
   private func retake() {
-    if acceptsPreview || model.phase == .protectionFailed { flow.retake() }
+    if (model.phase == .finished && acceptsPreview) || model.phase == .protectionFailed {
+      flow.retake()
+    }
   }
 }
 

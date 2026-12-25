@@ -75,6 +75,7 @@
 
     let photo: Photo
     let shownPlace: Place
+    let area: String?
     let query: String?
     let meal: Meal?
     let draft: Draft?
@@ -129,9 +130,7 @@
       ) { event in
         keyboardTop = (event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
       }
-      .marksPatternShown(
-        when: values != nil && (family == "strip" || camera != nil)
-          && (pattern != .placeTyping || keyboardTop != nil))
+      .marksPatternShown(when: values != nil && (family == "strip" || camera != nil))
     }
 
     /// Loads the scene and its offline thumbnails before signalling the screenshot tool.
@@ -342,14 +341,17 @@
     private func overlays(_ values: RecordPatternValues, layout: CameraLayout) -> some View {
       if family == "place" || pattern == .cameraPlace {
         RecordPlaceSurface(
-          layout: layout, expanded: pose == "typing",
+          layout: layout, expanded: pose == "typing", keyboardTop: keyboardTop,
           content: {
             VStack(alignment: .leading, spacing: 12) {
+              placeExplanation(values)
               HStack {
                 Image(systemName: "magnifyingglass")
                 if pose == "typing" {
                   TextField(.placeField, text: $typedShop)
                     .focused($typing)
+                    .tint(.clear)
+                    .autocorrectionDisabled()
                     .onAppear { typing = true }
                 } else {
                   Text(.placeField).foregroundStyle(.inkSecondary)
@@ -358,20 +360,10 @@
               }
               .padding(.horizontal, 16).frame(height: 50).background(
                 .surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
-              if pose == "denied" {
-                Text(.placeNotAllowed)
-                Text(.placeOpenSettings).foregroundStyle(.gold)
-              } else if pose == "missing" {
-                Text(.placeNoPosition)
-              }
               if pose != "typing" {
                 HStack(spacing: 12) {
                   sampleTile(Text(.placeHome), icon: "house")
-                  sampleTile(
-                    values.position == "locating"
-                      ? Text(.placeAreaLocating)
-                      : values.draft.map { Text(verbatim: $0.place.label) } ?? Text(.placeNone),
-                    icon: "location")
+                  sampleTile(areaTile(values), icon: "location")
                 }
               }
               if pose == "typing" {
@@ -399,13 +391,39 @@
             }
             .textStyle(Tokens.Typography.subhead, placeCap: 1.35)
             .frame(maxWidth: 480)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Tokens.Layout.screenMargin)
           })
       } else if pattern == .previewMenu {
         Label(.previewDownload, systemImage: "arrow.down.to.line")
           .textStyle(Tokens.Typography.body).padding(16).glassEffect(in: .capsule)
           .position(x: max(120, layout.flashCenter.x - 75), y: layout.flashCenter.y + 58)
       }
+    }
+
+    /// Describes the fixture's available measurement or the effect on its existing meal.
+    @ViewBuilder
+    private func placeExplanation(_ values: RecordPatternValues) -> some View {
+      if let meal = values.meal, meal.now, values.draft?.alone != true {
+        let locked = ["shop", "home"].contains(meal.place.type) ? meal.place.label : nil
+        Text(
+          verbatim: RecordPlaceWords.effect(
+            meal: String(localized: .mealNow), count: meal.dishes.count + 1, locked: locked)
+        )
+        .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
+        .foregroundStyle(.inkSecondary)
+      } else if pose == "denied" || pose == "missing" {
+        Text(.placeNoPosition)
+          .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
+          .foregroundStyle(.inkSecondary)
+        if pose == "denied" { Text(.placeOpenSettings).foregroundStyle(.gold) }
+      }
+    }
+
+    /// Uses the independently measured area even when the shot is assigned to a named shop.
+    private func areaTile(_ values: RecordPatternValues) -> Text {
+      if values.position == "locating" { return Text(.placeAreaLocating) }
+      if let area = values.area, values.position == "known" { return Text(verbatim: area) }
+      return Text(.placeNone)
     }
 
     /// Shapes the fixture choices just like the change screen.
