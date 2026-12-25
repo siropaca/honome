@@ -173,6 +173,33 @@ export function StatusBarStandIn({
   )
 }
 
+/**
+ * The hole of the camera at the top right of the closed Duo while its camera is on, measured on
+ * the 作り手's own (2026-12-25).
+ */
+const cameraHole = { left: 400, top: 26, width: 38, height: 77 } as const
+
+/**
+ * The camera's hole, drawn where a photo comes under it: on the paper it is lost in the band.
+ * @returns The hole.
+ */
+export function CameraHole() {
+  return (
+    <View
+      pointerEvents="none"
+      aria-hidden
+      style={{
+        position: 'absolute',
+        ...cameraHole,
+        borderRadius: cameraHole.width / 2,
+        borderWidth: 1,
+        borderColor: '#2A2A2A',
+        backgroundColor: '#000000',
+      }}
+    />
+  )
+}
+
 /** Where the status sits in the side band (iPhone Duo): under the band's top corner. */
 const bandStatusTop = 88
 

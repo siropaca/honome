@@ -257,6 +257,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             pointerEvents="box-none"
             style={{
               minHeight: 52,
+              paddingRight: layout.aside,
               flexDirection: 'row',
               alignItems: 'center',
             }}
@@ -434,7 +435,12 @@ function Capture({ start }: { readonly start: CaptureStart }) {
           ]}
           at={{
             top: layout.bar.top + 56,
-            right: screen.width - layout.bar.left - layout.bar.width + navInset,
+            right:
+              screen.width -
+              layout.bar.left -
+              layout.bar.width +
+              navInset +
+              layout.aside,
           }}
           closeLabel={copy.nav.close}
           onClose={() => setMenu(false)}

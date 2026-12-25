@@ -5,7 +5,12 @@ import { PaperGrain } from '../components/PaperGrain'
 import { useTheme } from '../theme/theme'
 import { DeskToolbar } from './DeskToolbar'
 import { type DeviceModel, devices } from './devices'
-import { BandStatusStandIn, HomeIndicator, StatusBarStandIn } from './StandIns'
+import {
+  BandStatusStandIn,
+  CameraHole,
+  HomeIndicator,
+  StatusBarStandIn,
+} from './StandIns'
 import { ScreenContext, type ScreenLayout } from './screen'
 import { useMockSettings, useSettingsInUrl } from './settings'
 import {
@@ -152,6 +157,9 @@ function DeviceScreen({
           ) : (
             <StatusBarStandIn model={model} ink={ink} />
           )
+        ) : null}
+        {model?.band && !model.fold && style === 'hidden' ? (
+          <CameraHole />
         ) : null}
         {model && !model.homeButton ? <HomeIndicator ink={ink} /> : null}
       </View>

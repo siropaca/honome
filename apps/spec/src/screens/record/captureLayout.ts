@@ -10,7 +10,7 @@ import type { Box } from '../../mock/records'
  * comes where the shutter was.
  */
 
-/** How much the buttons draw in on the closed Duo, both sides alike, to clear the camera's hole. */
+/** How much the button at the right draws in on the closed Duo, to clear the camera's hole. */
 const holeAside = 16
 
 /** Height of the row of buttons over the photo. */
@@ -67,6 +67,8 @@ export interface CaptureLayout {
   readonly clearTop: number
   /** The row of buttons over the photo. */
   readonly bar: Span & { readonly top: number }
+  /** How far the button at the right of that row draws in, for the hole of the camera. */
+  readonly aside: number
   /** What the thumb reaches: over the photo, or on the page facing it on the Duo opened. */
   readonly answers: Box
   /** Size of the shutter. */
@@ -122,6 +124,7 @@ export function captureLayout(screen: ScreenLayout): CaptureLayout {
       frame: { ...book.left, top, height },
       clearTop,
       bar: { ...book.left, top: screen.top },
+      aside: 0,
       answers: { ...book.right, top: 0, height: screen.height },
       spread: true,
     }
@@ -142,6 +145,7 @@ export function captureLayout(screen: ScreenLayout): CaptureLayout {
       frame: finder,
       clearTop,
       bar: { ...page, top: screen.top },
+      aside: 0,
       answers: { ...page, top: start, height: screen.height - start },
       spread: true,
     }
@@ -165,19 +169,14 @@ export function captureLayout(screen: ScreenLayout): CaptureLayout {
       screen.height - part.placeFoot - placeHeight - measures.over - height,
     ),
   )
-  // Clear of the hole of the camera, at the top right of the closed Duo.
-  const aside = screen.band ? holeAside : 0
   const whole = { ...page, top: 0, height: screen.height }
   return {
     ...part,
     finder: whole,
     frame: { ...page, top, height },
     clearTop,
-    bar: {
-      left: page.left + aside,
-      width: page.width - aside * 2,
-      top: screen.top,
-    },
+    bar: { ...page, top: screen.top },
+    aside: screen.band ? holeAside : 0,
     answers: whole,
     spread: false,
   }
