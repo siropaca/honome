@@ -7,6 +7,7 @@ extension RecordStorage {
   /// Pass an empty set when dismissing the last view. Use the storage paired with RecordSync.
   public func setVisibleOriginals(_ photos: Set<UUID>) throws {
     visibleOriginals = Set(photos.map(\.recordKey))
+    guard !visibleOriginals.isEmpty else { return }
     let at = recordMilliseconds(.now)
     let keys = visibleOriginals
     try write { db, owner in
