@@ -180,7 +180,7 @@ struct RecordShopField<Field: View>: View {
       let field = TextField(
         "", text: $query, prompt: Text(.placeField).foregroundStyle(.inkSecondary))
       configure(field)
-        .inputTextStyle(Tokens.Typography.body, at: textSize)
+        .inputTextStyle(Tokens.Typography.body, at: textSize, showsPlaceholder: query.isEmpty)
         .submitLabel(.done)
         .onSubmit(perform)
         .accessibilityLabel(Text(.placeField))

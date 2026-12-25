@@ -51,8 +51,12 @@
     }
 
     /// Applies a token's font to editable text while leaving caret and line placement to UIKit.
-    public func inputTextStyle(_ token: TextStyleToken, at size: DynamicTypeSize) -> some View {
-      font(token.font.font(size: token.size * token.scale(at: size)))
+    public func inputTextStyle(
+      _ token: TextStyleToken, at size: DynamicTypeSize, showsPlaceholder: Bool = false
+    ) -> some View {
+      let points = token.size * token.scale(at: size)
+      // UIKit centers the entry line, but its prompt's Japanese ink sits above that baseline.
+      return font(token.font.font(size: points)).offset(y: showsPlaceholder ? points * 0.14 : 0)
     }
 
     /// Uses digits of one width when asked to.

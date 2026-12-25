@@ -135,11 +135,18 @@ struct RecordSpinner: View {
 /// The location explanation shown before the first photo and system question.
 struct RecordFirstShot: View {
   let fresh: Bool
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     VStack(spacing: 0) {
       if fresh {
-        Text(.cameraFirst).textStyle(Tokens.Typography.name, placeCap: 1.35)
+        let token = Tokens.Typography.name
+        JapaneseCounter.display(
+          String(localized: .cameraFirst),
+          pointSize: token.size * token.scale(at: textSize, placeCap: 1.35),
+          compactInlineNumber: true
+        )
+        .textStyle(token, placeCap: 1.35)
       }
       Text(.cameraFirstNote)
         .textStyle(Tokens.Typography.caption, placeCap: 1.35)

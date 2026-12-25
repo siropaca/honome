@@ -17,7 +17,9 @@ public enum JapaneseCounter {
 #if canImport(UIKit)
   extension JapaneseCounter {
     /// Removes optical spacing at marked boundaries without tightening the Japanese letters.
-    public static func display(_ words: String, pointSize: CGFloat) -> Text {
+    public static func display(
+      _ words: String, pointSize: CGFloat, compactInlineNumber: Bool = false
+    ) -> Text {
       var text = AttributedString(words)
       var previous = text.startIndex
       for index in text.characters.indices {
@@ -26,7 +28,26 @@ public enum JapaneseCounter {
         }
         previous = index
       }
+      if compactInlineNumber {
+        for index in text.characters.indices where text.characters[index].isNumber {
+          guard index != text.startIndex else { continue }
+          let before = text.characters.index(before: index)
+          let after = text.characters.index(after: index)
+          if japanese(text.characters[before]) {
+            text[before..<index].kern = -pointSize / 16
+          }
+          if after != text.endIndex, japanese(text.characters[after]) {
+            text[index..<after].kern = -pointSize / 16
+          }
+        }
+      }
       return Text(text)
+    }
+
+    /// Recognizes the kana and ideographs adjacent to a number in Japanese copy.
+    private static func japanese(_ character: Character) -> Bool {
+      guard let scalar = character.unicodeScalars.first else { return false }
+      return (0x3040...0x30ff).contains(scalar.value) || (0x3400...0x9fff).contains(scalar.value)
     }
   }
 #endif
