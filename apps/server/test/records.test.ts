@@ -1,15 +1,74 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import { startPGlite } from '../scripts/pglite.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
+import { commitCases } from './commit-cases.ts'
 import { photoCases } from './photo-cases.ts'
 import { readCases } from './record-cases.ts'
 
 const engine = await startPGlite()
 after(engine.close)
+const provision = await readFile(
+  new URL('../../../infra/db/roles.sql', import.meta.url),
+  'utf8',
+)
+await engine.db.query(provision)
 await migrate(engine.db)
+await engine.db.query(provision)
 await registerDocuments(engine.db)
 
 test('record reads on PGlite', (t) => readCases(t, engine.db))
 
 test('photo transfer protocol', (t) => photoCases(t, engine.db))
+
+test('record operations', (t) => commitCases(t, engine.db))
+
+test('stage 2 roles enforce column permissions with actual SQL', async () => {
+  const { db } = engine
+  await db.transaction(async (sql) => {
+    await sql.query('set local role app')
+    await sql.query('select epoch from restore_state')
+    await sql.query('update sync_heads set high=0 where false')
+    await sql.query(
+      "update record_changes set kind='purged', body=null, digest=null where false",
+    )
+  })
+  for (const [role, statement] of [
+    ['app', 'update restore_state set epoch=gen_random_uuid()'],
+    ['app', 'delete from removed_items where false'],
+    ['app', 'update photo_objects set erased_at=now() where false'],
+    [
+      'photo_eraser',
+      'insert into photo_objects(account_id) values (gen_random_uuid())',
+    ],
+    ['photo_eraser', "update photo_objects set object_key='test' where false"],
+    ['backup_reader', 'delete from record_changes where false'],
+  ]) {
+    await assert.rejects(
+      db.transaction(async (sql) => {
+        await sql.query(`set local role ${role}`)
+        await sql.query(statement)
+      }),
+      { code: '42501' },
+    )
+  }
+  await db.transaction(async (sql) => {
+    await sql.query('set local role photo_eraser')
+    await sql.query('select 1 from item_photos limit 1')
+    await sql.query(
+      "update photo_objects set state='erased', expires_at=null, erased_at=now() where false",
+    )
+  })
+  await db.transaction(async (sql) => {
+    await sql.query('set local role backup_reader')
+    await sql.query('select 1 from record_changes limit 1')
+  })
+  await db.transaction(async (sql) => {
+    await sql.query('set local role restore_operator')
+    await sql.query(
+      'update restore_state set epoch=gen_random_uuid() where false',
+    )
+  })
+})

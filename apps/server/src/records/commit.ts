@@ -1,0 +1,337 @@
+import type {
+  RecordBody,
+  RecordEntry,
+  RecordOperationRequest,
+  recordCommitResult,
+} from '@honome/api'
+import type { infer as Infer } from 'zod'
+import type { Deps, Sql } from '../deps.ts'
+import { fail, failRecordOperation } from '../errors.ts'
+import {
+  type PhotoObject,
+  photoObject,
+  samePhotoObject,
+} from './photo-objects.ts'
+import { matchesPhoto, type PhotoChecksum } from './photo-store.ts'
+import {
+  type Save,
+  saveCapture,
+  saveLocation,
+  savePlace,
+  saveRoll,
+} from './record-data.ts'
+import { removeCapture } from './remove.ts'
+import { entryColumns, type RecordSnapshot } from './stream.ts'
+
+export interface Command {
+  wire: RecordOperationRequest
+  body: Exclude<RecordBody, { kind: 'voidRemove' }>
+}
+
+type Receipt = Infer<typeof recordCommitResult>
+type Probe = {
+  row?: PhotoObject
+  actual?: PhotoChecksum | null
+  error?: unknown
+}
+
+/** Inspects R2 without a DB lock, deferring failures until the operation actually needs bytes. */
+export async function inspectSave(deps: Deps, body: Save): Promise<Probe> {
+  const target = { owner: body.owner, photoId: body.photo.photoId }
+  const row = await photoObject(deps.db, target)
+  if (
+    !row ||
+    row.itemId !== body.item.itemId ||
+    row.saveId !== body.saveId ||
+    !['reserved', 'live', 'missing'].includes(row.state)
+  )
+    return { row }
+  try {
+    if (!deps.photos) fail('unavailable')
+    return { row, actual: await deps.photos.inspect(target) }
+  } catch (error) {
+    return { row, error }
+  }
+}
+
+/** Applies the primary operation before its paired place while preserving request order in the reply. */
+export async function commitCommands(
+  sql: Sql,
+  state: RecordSnapshot,
+  requests: Command[],
+  probe: Probe,
+  now: Date,
+) {
+  const primary =
+    requests.find((command) => command.body.kind !== 'place') ?? requests[0]
+  const paired = requests.find((command) => command !== primary)
+  const first = await apply(
+    sql,
+    state,
+    primary,
+    probe,
+    now,
+    paired?.body.kind === 'place' ? paired.body.decision.mealId : undefined,
+  )
+  if (!paired) return { ...state, results: [first] }
+  const second =
+    first.result === 'alreadySaved' || first.result === 'needPhoto'
+      ? { ...first, op: paired.wire.op }
+      : await apply(sql, state, paired, probe, now)
+  return {
+    ...state,
+    results: requests[0] === primary ? [first, second] : [second, first],
+  }
+}
+
+/** Uses stable entries for previously accepted and superseded commands. */
+function receipt(
+  wire: RecordOperationRequest,
+  result: Receipt['result'],
+  entry: RecordEntry | null = null,
+  photoId: string | null = null,
+): Receipt {
+  return { op: wire.op, result, entry, photoId }
+}
+
+/** Resolves the item identity for photo results, including removed captures. */
+async function relatedItem(sql: Sql, body: Command['body']) {
+  switch (body.kind) {
+    case 'place':
+      return null
+    case 'save':
+      return body.item.itemId
+    case 'locate':
+    case 'remove':
+      return body.itemId
+    case 'roll': {
+      const [row] = await sql.query<{ item_id: string | null }>(
+        `select coalesce(
+          (select item_id from record_changes where account_id=$1 and op=$2 and photo_id=$3 and kind in ('save','purged')),
+          (select item_id from photo_objects where account_id=$1 and save_id=$2 and photo_id=$3),
+          (select item_id from removed_items where account_id=$1 and photo_id=$3 order by item_id limit 1)
+        ) as item_id`,
+        [body.owner, body.saveId, body.photoId],
+      )
+      return row.item_id
+    }
+  }
+}
+
+/** Resolves retries and removals before validating changes to the current materialized rows. */
+async function apply(
+  sql: Sql,
+  state: RecordSnapshot,
+  { wire, body }: Command,
+  probe: Probe,
+  now: Date,
+  pairedMeal?: string,
+): Promise<Receipt> {
+  const { owner, op } = body
+  const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
+    `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
+    [owner, op],
+  )
+  const itemId = await relatedItem(sql, body)
+  if (body.kind === 'remove' && previous?.kind === 'voidRemove') {
+    if (previous.item_id !== body.itemId)
+      failRecordOperation('request_mismatch', op)
+    const { item_id: _itemId, ...entry } = previous
+    return receipt(wire, 'voidRemove', entry)
+  }
+  if (itemId) {
+    const [tombstone] = await sql.query<RecordEntry>(
+      `select c.seq::float8 as seq, c.op, c.kind,
+      convert_from(c.body, 'UTF8') as body, c.digest
+      from removed_items r join record_changes c on c.account_id=r.account_id and c.op=r.op
+      where r.account_id=$1 and r.item_id=$2`,
+      [owner, itemId],
+    )
+    if (tombstone && tombstone.op !== op)
+      return receipt(wire, 'removed', tombstone)
+  }
+  if (previous) {
+    const { item_id: _itemId, ...entry } = previous
+    if (entry.kind === 'purged') return receipt(wire, 'purged', entry)
+    if (entry.body !== wire.body || entry.digest !== wire.digest)
+      failRecordOperation('request_mismatch', op)
+    if (body.kind === 'save') {
+      const photo = await verifyCapture(sql, body, probe, now)
+      if (!photo) return receipt(wire, 'needPhoto', null, body.photo.photoId)
+    }
+    return receipt(wire, 'committed', entry)
+  }
+
+  if (
+    (body.kind === 'save' || body.kind === 'locate') &&
+    body.pairedPlaceId &&
+    !pairedMeal
+  )
+    failRecordOperation('content_mismatch', op)
+
+  const seq = state.high + 1
+  let mealId: string | null = null
+  let photoId: string | null = null
+  switch (body.kind) {
+    case 'save': {
+      mealId = body.membership.mealId
+      photoId = body.photo.photoId
+      const [existing] = await sql.query<{ save_id: string }>(
+        'select save_id from items where account_id=$1 and item_id=$2',
+        [owner, body.item.itemId],
+      )
+      if (existing) return alreadySaved(sql, wire, body, existing.save_id)
+      if (!(await verifyCapture(sql, body, probe, now)))
+        return receipt(wire, 'needPhoto', null, photoId)
+      await saveCapture(sql, body)
+      break
+    }
+    case 'locate': {
+      const [membership] = await sql.query<{ meal_id: string }>(
+        'select meal_id from memberships where account_id=$1 and item_id=$2 and save_id=$3',
+        [owner, body.itemId, body.saveId],
+      )
+      if (!membership) fail('record_not_found')
+      mealId = membership.meal_id
+      if (pairedMeal && pairedMeal !== mealId)
+        failRecordOperation('content_mismatch', op)
+      await saveLocation(sql, body)
+      break
+    }
+    case 'place': {
+      mealId = body.decision.mealId
+      const [present] = await sql.query(
+        'select 1 from memberships where account_id=$1 and meal_id=$2 limit 1',
+        [owner, mealId],
+      )
+      if (!present) return receipt(wire, 'emptyMeal')
+      await savePlace(sql, body, seq)
+      break
+    }
+    case 'roll': {
+      photoId = body.photoId
+      const [link] = await sql.query(
+        'select 1 from item_photos where account_id=$1 and photo_id=$2 and save_id=$3 limit 1',
+        [owner, photoId, body.saveId],
+      )
+      if (!link) fail('record_not_found')
+      await saveRoll(sql, body)
+      break
+    }
+    case 'remove': {
+      const removed = await removeCapture(sql, body, now)
+      mealId = removed.mealId
+      photoId = removed.removedPhoto
+      break
+    }
+  }
+  await sql.query(
+    `insert into record_changes(account_id, seq, op, kind, save_id,
+    item_id, meal_id, photo_id, body, digest, committed_at)
+    values($1,$2,$3,$4,$5,$6,$7,$8,convert_to($9,'UTF8'),$10,$11)`,
+    [
+      owner,
+      seq,
+      op,
+      body.kind,
+      'saveId' in body ? body.saveId : null,
+      itemId,
+      mealId,
+      photoId,
+      wire.body,
+      wire.digest,
+      now,
+    ],
+  )
+  await sql.query('update sync_heads set high=$2 where account_id=$1', [
+    owner,
+    seq,
+  ])
+  state.high = seq
+  return receipt(wire, 'committed', {
+    seq,
+    op,
+    kind: body.kind,
+    body: wire.body,
+    digest: wire.digest,
+  })
+}
+
+/** Returns the first save only when both commands name the same original. */
+async function alreadySaved(
+  sql: Sql,
+  wire: RecordOperationRequest,
+  body: Save,
+  saveId: string,
+) {
+  const [original] = await sql.query<RecordEntry>(
+    `select c.seq::float8 as seq, c.op, c.kind,
+    convert_from(c.body, 'UTF8') as body, c.digest from record_changes c
+    join photos p on p.account_id=c.account_id and p.photo_id=c.photo_id
+    where c.account_id=$1 and c.op=$2 and c.kind='save' and p.photo_id=$3
+      and p.sha256=$4 and p.byte_count=$5 and p.media_type=$6`,
+    [
+      body.owner,
+      saveId,
+      body.photo.photoId,
+      body.photo.sha256,
+      body.photo.byteCount,
+      body.photo.mediaType,
+    ],
+  )
+  if (!original) failRecordOperation('content_mismatch', body.op)
+  return receipt(wire, 'alreadySaved', original)
+}
+
+/** Checks the reserved metadata under lock and publishes only a complete original. */
+async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
+  const target = { owner: body.owner, photoId: body.photo.photoId }
+  const row = await photoObject(sql, target, true)
+  if (!row) return false
+  if (row.state === 'retired' || row.state === 'erased')
+    failRecordOperation('retired', body.op)
+  if (row.state === 'corrupt' || row.state === 'erasing')
+    failRecordOperation('busy', body.op)
+  if (
+    row.itemId !== body.item.itemId ||
+    row.sha256 !== body.photo.sha256 ||
+    row.byteCount !== body.photo.byteCount ||
+    row.mediaType !== body.photo.mediaType
+  )
+    failRecordOperation('content_mismatch', body.op)
+  if (row.saveId !== body.saveId) {
+    if (row.state === 'reserved' && row.expiresAt && row.expiresAt > now)
+      failRecordOperation('busy', body.op)
+    return false
+  }
+  if (row.state === 'reserved' && (!row.expiresAt || row.expiresAt <= now))
+    return false
+  if (!samePhotoObject(probe.row, row)) {
+    if (
+      row.state === 'live' &&
+      row.linked &&
+      probe.actual &&
+      matchesPhoto(body.photo, probe.actual)
+    )
+      return true
+    failRecordOperation('busy', body.op)
+  }
+  if (probe.error) throw probe.error
+  if (!probe.actual) {
+    if (row.state === 'live')
+      await sql.query(
+        "update photo_objects set state='missing', expires_at=null where account_id=$1 and photo_id=$2",
+        [target.owner, target.photoId],
+      )
+    return false
+  }
+  if (!matchesPhoto(body.photo, probe.actual))
+    failRecordOperation('content_mismatch', body.op)
+  if (row.state !== 'live')
+    await sql.query(
+      `update photo_objects
+      set state='live', expires_at=null, verified_at=$3 where account_id=$1 and photo_id=$2`,
+      [target.owner, target.photoId, now],
+    )
+  return true
+}

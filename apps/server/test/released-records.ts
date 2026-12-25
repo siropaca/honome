@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  headers,
+  photoTransferHeaders,
+  type RecordEntry,
+  type RouteName,
+  readRecordBody,
+  removeRecordBody,
+  routes,
+  saveRecordBody,
+  voidRemoveRecordBody,
+} from '@honome/api'
+import * as z from 'zod'
+import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { sha256Hex } from '../src/auth/tokens.ts'
+import type { Db } from '../src/deps.ts'
+import { type PhotoChecksum, photoKey } from '../src/records/photo-store.ts'
+import { type Save, saveCapture } from '../src/records/record-data.ts'
+
+type ReleasedRoute = NonNullable<
+  ReturnType<import('@honome/api/released').ReleasedBuild['routes']['get']>
+>
+type Example = ReleasedRoute['examples'][number]
+
+const savedExamples: unknown = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../packages/api/examples/records-commit.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+)
+const saveExample = z
+  .array(z.object({ request: routes['records-commit'].request }))
+  .parse(savedExamples)
+  .flatMap(({ request }) => request.operations)
+  .find(({ kind }) => kind === 'save')
+assert.ok(saveExample)
+const captured = saveRecordBody.parse(JSON.parse(saveExample.body))
+
+/** Replays example bodies verbatim by setting up their referenced server state first. */
+export function releasedRecordFixture(
+  name: RouteName,
+  example: Example,
+  db: Db,
+  now: number,
+) {
+  if (!name.startsWith('records-') && !name.startsWith('photos-'))
+    return undefined
+  const storage = memoryPhotoStore()
+  const metadata = new Map<string, PhotoChecksum>()
+  const fallback = { [headers.owner]: undefined, [headers.epoch]: undefined }
+  const transfer =
+    name === 'photos-content'
+      ? photoTransferHeaders.parse(example.requestHeaders)
+      : fallback
+  const binary =
+    name === 'photos-read'
+      ? photoTransferHeaders.parse(example.responseHeaders)
+      : transfer
+  const input = z
+    .object({ owner: z.uuid(), epoch: z.uuid().optional() })
+    .parse(
+      name === 'photos-content'
+        ? { owner: transfer[headers.owner], epoch: transfer[headers.epoch] }
+        : example.request,
+    )
+  const owner = input.owner
+  const expiry = new Date(now + 60_000)
+
+  /** Inserts a trusted fixture entry with the original source bytes. */
+  async function seedEntry(
+    entry: RecordEntry,
+    fields: { itemId?: string; photoId?: string } = {},
+  ) {
+    await db.query(
+      `insert into record_changes(account_id,seq,op,kind,body,digest,item_id,photo_id)
+        values($1,$2,$3,$4,convert_to($5,'UTF8'),$6,$7,$8)
+        on conflict (account_id,seq) do nothing`,
+      [
+        owner,
+        entry.seq,
+        entry.op,
+        entry.kind,
+        entry.body,
+        entry.digest,
+        fields.itemId,
+        fields.photoId,
+      ],
+    )
+  }
+  /** Creates a fixture original reservation without changing the example request. */
+  async function reserve(
+    photo: {
+      photoId: string
+      sha256: string
+      byteCount: number
+      mediaType: string
+    },
+    itemId: string,
+    saveId: string,
+    state = 'reserved',
+  ) {
+    const key = photoKey({ owner, photoId: photo.photoId })
+    await db.query(
+      `insert into photo_objects(account_id,photo_id,item_id,save_id,object_key,sha256,
+      byte_count,media_type,state,expires_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        owner,
+        photo.photoId,
+        itemId,
+        saveId,
+        key,
+        photo.sha256,
+        photo.byteCount,
+        photo.mediaType,
+        state,
+        expiry,
+      ],
+    )
+  }
+  /** Supplies the binary outside the JSON snapshot when testing transfers. */
+  async function prepareBinary() {
+    const wire = photoTransferHeaders.parse(binary)
+    const photoId = wire[headers.photoId]
+    const saveId = wire[headers.saveId]
+    const byteCount = Number(wire['Content-Length'])
+    const bytes = Buffer.alloc(byteCount, 'a')
+    const photo = {
+      ...captured.photo,
+      photoId,
+      byteCount,
+      mediaType: wire['Content-Type'],
+      sha256: await sha256Hex(bytes.toString('ascii')),
+    }
+    await reserve(
+      photo,
+      captured.item.itemId,
+      saveId,
+      name === 'photos-read' ? 'live' : 'reserved',
+    )
+    if (name === 'photos-read') {
+      assert.equal(saveId, captured.saveId)
+      await db.transaction((sql) =>
+        saveCapture(sql, {
+          ...captured,
+          owner,
+          photo,
+          link: { ...captured.link, photoId },
+        }),
+      )
+      storage.objects.set(photoKey({ owner, photoId }), bytes)
+    }
+    return bytes
+  }
+  /** Sets up the earlier changes needed for this successful commit example. */
+  async function prepareCommit() {
+    const { operations } = routes['records-commit'].request.parse(
+      example.request,
+    )
+    const expected = routes['records-commit'].response.parse(example.response)
+    for (const [i, operation] of operations.entries()) {
+      const decoded = readRecordBody(operation, owner)
+      assert.ok(decoded.ok)
+      const body = decoded.value
+      const result = expected.results[i]
+      const prior = result.entry
+      switch (result.result) {
+        case 'committed':
+          if (body.kind === 'save') {
+            await reserve(body.photo, body.item.itemId, body.saveId)
+            metadata.set(
+              photoKey({ owner, photoId: body.photo.photoId }),
+              body.photo,
+            )
+          } else if (body.kind === 'locate' || body.kind === 'roll') {
+            assert.equal(body.saveId, captured.saveId)
+            await db.transaction((sql) =>
+              saveCapture(sql, { ...captured, owner }),
+            )
+          }
+          break
+        case 'removed': {
+          assert.ok(prior?.body)
+          const removal = removeRecordBody.parse(JSON.parse(prior.body))
+          await seedEntry(prior, { itemId: removal.itemId })
+          await db.query(
+            'insert into removed_items(account_id,item_id,op,removed_at,photo_id) values($1,$2,$3,$4,$5)',
+            [
+              owner,
+              removal.itemId,
+              removal.op,
+              removal.removedAt,
+              removal.photoId,
+            ],
+          )
+          break
+        }
+        case 'alreadySaved': {
+          assert.ok(prior?.body)
+          const original: Save = saveRecordBody.parse(JSON.parse(prior.body))
+          await db.transaction((sql) => saveCapture(sql, original))
+          await seedEntry(prior, {
+            itemId: original.item.itemId,
+            photoId: original.photo.photoId,
+          })
+          break
+        }
+        case 'voidRemove': {
+          assert.ok(prior?.body)
+          const removal = voidRemoveRecordBody.parse(JSON.parse(prior.body))
+          await seedEntry(prior, { itemId: removal.itemId })
+          break
+        }
+        case 'purged':
+          assert.ok(prior)
+          await seedEntry(prior)
+          break
+      }
+    }
+  }
+  return {
+    owner,
+    photos: {
+      ...storage,
+      inspect: async (target: Parameters<typeof storage.inspect>[0]) =>
+        metadata.get(photoKey(target)) ?? storage.inspect(target),
+    },
+    prepare: async () => {
+      const response = z
+        .object({ epoch: z.uuid(), high: z.int() })
+        .safeParse(example.response)
+      await db.query('update restore_state set epoch=$1 where singleton', [
+        input.epoch ??
+          (response.success ? response.data.epoch : crypto.randomUUID()),
+      ])
+      if (response.success)
+        await db.query(
+          'insert into sync_heads(account_id,high) values($1,$2)',
+          [owner, response.data.high],
+        )
+      switch (name) {
+        case 'records-head': {
+          const { cursor, anchor } = routes[name].request.parse(example.request)
+          if (anchor)
+            await seedEntry({
+              seq: cursor,
+              op: anchor,
+              kind: 'purged',
+              body: null,
+              digest: null,
+            })
+          const { needPhotoIds } = routes[name].response.parse(example.response)
+          for (const photoId of needPhotoIds)
+            await reserve(
+              { ...captured.photo, photoId },
+              captured.item.itemId,
+              captured.saveId,
+              'missing',
+            )
+          break
+        }
+        case 'records-changes': {
+          const { after, anchor } = routes[name].request.parse(example.request)
+          if (anchor)
+            await seedEntry({
+              seq: after,
+              op: anchor,
+              kind: 'purged',
+              body: null,
+              digest: null,
+            })
+          for (const entry of routes[name].response.parse(example.response)
+            .entries)
+            await seedEntry(entry)
+          break
+        }
+        case 'records-commit':
+          await prepareCommit()
+          break
+        case 'photos-prepare': {
+          const { state } = routes[name].response.parse(example.response)
+          const photo = routes[name].request.parse(example.request)
+          if (state === 'ready') metadata.set(photoKey(photo), photo)
+          break
+        }
+        case 'photos-content':
+          return prepareBinary()
+        case 'photos-read':
+          await prepareBinary()
+          break
+      }
+      return undefined
+    },
+  }
+}

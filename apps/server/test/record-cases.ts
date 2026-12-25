@@ -42,7 +42,23 @@ export async function recordClient(
 
 /** Runs the same HTTP assertions on either local database. */
 export async function readCases(t: TestContext, db: Db) {
-  const { owner, post, head, b } = await recordClient(db)
+  let selects = 0
+  const measured: Db = {
+    query: (statement, parameters) => {
+      selects++
+      return db.query(statement, parameters)
+    },
+    transaction: (work) =>
+      db.transaction((sql) =>
+        work({
+          query: (statement, parameters) => {
+            selects++
+            return sql.query(statement, parameters)
+          },
+        }),
+      ),
+  }
+  const { owner, post, head, b } = await recordClient(measured)
   const snapshot = await head()
   assert.equal(snapshot.high, 0)
   await expectProblem(
@@ -76,9 +92,23 @@ export async function readCases(t: TestContext, db: Db) {
         anchor: null,
         through: ops.length,
       }
+      selects = 0
+      const one = await post(routes['records-changes'].path, {
+        ...input,
+        through: 1,
+      })
+      assert.equal(one.status, 200)
+      assert.equal(
+        routes['records-changes'].response.parse(await one.json()).entries
+          .length,
+        1,
+      )
+      const singlePageQueries = selects
+      selects = 0
       const res = await post(routes['records-changes'].path, input)
       assert.equal(res.status, 200)
       const wire = await res.text()
+      assert.equal(selects, singlePageQueries)
       assert.ok(Buffer.byteLength(wire) <= recordLimits.pageBytes)
       const page = routes['records-changes'].response.parse(JSON.parse(wire))
       assert.equal(page.more, true)

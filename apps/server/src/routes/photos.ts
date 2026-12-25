@@ -6,7 +6,6 @@ import {
 } from '@honome/api'
 import type { Hono } from 'hono'
 import * as z from 'zod'
-import { authenticate } from '../auth/sessions.ts'
 import type { Deps, Sql } from '../deps.ts'
 import { fail } from '../errors.ts'
 import {
@@ -22,28 +21,17 @@ import {
   type PhotoTarget,
   photoKey,
 } from '../records/photo-store.ts'
-import { lockHead, snapshot } from '../records/stream.ts'
+import { snapshot } from '../records/stream.ts'
 import { type Environment, parseBody, type Services } from './context.ts'
-import { recordAccess } from './record-access.ts'
+import { recordAccess, withRecordLock } from './record-access.ts'
+
+declare const FixedLengthStream: new (
+  length: number,
+) => TransformStream<Uint8Array, Uint8Array>
 
 const reservationMs = 24 * 60 * 60 * 1000
 type Prepare = z.infer<(typeof routes)['photos-prepare']['request']>
 type Target = PhotoTarget & { epoch: string }
-
-/** Locks the account and verifies the current session inside the mutation. */
-export async function withRecordLock<T>(
-  deps: Deps,
-  target: Pick<Target, 'owner' | 'epoch'>,
-  authorization: string | undefined,
-  work: (sql: Sql, state: Awaited<ReturnType<typeof lockHead>>) => Promise<T>,
-) {
-  return deps.db.transaction(async (sql) => {
-    const state = await lockHead(sql, target.owner, target.epoch)
-    const access = await authenticate(deps, authorization, sql, true)
-    if (access.accountId !== target.owner) fail('owner_mismatch')
-    return work(sql, state)
-  })
-}
 
 /** Opens photo requests only against the configured private storage adapter. */
 function photoStore(deps: Deps): PhotoStore {
@@ -87,7 +75,10 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
         if (await photoRemoved(sql, input, input.itemId)) fail('retired')
         if (actual && matchesPhoto(input, actual))
           return { ...state, state: 'ready' as const }
-        if (after.state === 'live') {
+        if (
+          after.state === 'live' ||
+          (after.state === 'missing' && after.linked && actual)
+        ) {
           const problem = actual ? ('busy' as const) : null
           await markPhoto(
             sql,
@@ -181,7 +172,12 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
       )
       if (outcome) fail(outcome)
       if (!original) fail('photo_missing')
-      return new Response(original.body, {
+      const body = downloadBody(
+        original.body,
+        before.byteCount,
+        c.env?.deadline,
+      )
+      return new Response(body, {
         headers: {
           [headers.owner]: input.owner,
           [headers.epoch]: input.epoch,
@@ -298,7 +294,12 @@ async function readablePhoto(sql: Sql, target: PhotoTarget, lock = false) {
   if (row.state === 'corrupt') fail('photo_corrupt')
   if (!row.saveId || !row.mediaType || row.byteCount === null)
     fail('server_error')
-  return { ...row, saveId: row.saveId, mediaType: row.mediaType }
+  return {
+    ...row,
+    saveId: row.saveId,
+    mediaType: row.mediaType,
+    byteCount: row.byteCount,
+  }
 }
 
 /** Records a storage failure while preserving the authoritative metadata. */
@@ -312,4 +313,19 @@ async function markPhoto(
     'update photo_objects set state = $3, expires_at = $4 where account_id = $1 and photo_id = $2',
     [target.owner, target.photoId, state, expiry],
   )
+}
+
+/** Keeps the transfer deadline active after headers while preserving length in Workers. */
+function downloadBody(
+  body: ReadableStream<Uint8Array>,
+  length: number,
+  deadline?: AbortSignal,
+) {
+  if (!deadline) return body
+  const output =
+    typeof FixedLengthStream === 'undefined'
+      ? new TransformStream<Uint8Array, Uint8Array>()
+      : new FixedLengthStream(length)
+  void body.pipeTo(output.writable, { signal: deadline }).catch(() => undefined)
+  return output.readable
 }

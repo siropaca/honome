@@ -8,6 +8,7 @@ import { ApiError, fail, problemResponse, publicError } from './errors.ts'
 import { clientIp, writeLog } from './log.ts'
 import { addAppStatus } from './routes/app.ts'
 import { addAuth } from './routes/auth.ts'
+import { addRecordCommit } from './routes/commit.ts'
 import type { Environment } from './routes/context.ts'
 import { addDevelopment, devFault } from './routes/dev.ts'
 import { addDiagnostics } from './routes/diagnostics.ts'
@@ -130,6 +131,7 @@ export function createApp(deps: Deps) {
   addDiagnostics(app, services)
   if (development) {
     addRecordReads(app, services)
+    addRecordCommit(app, services)
     addPhotoRoutes(app, services)
     addDevelopment(app, services)
   }

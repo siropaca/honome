@@ -1,12 +1,22 @@
 import { after, test } from 'node:test'
+import pg from 'pg'
+import { pgDb } from '../../src/db/client.ts'
+import { commitCases } from '../commit-cases.ts'
 import { photoCases } from '../photo-cases.ts'
 import { readCases } from '../record-cases.ts'
 import { postgresTestDatabase } from './database.ts'
 
 const engine = postgresTestDatabase()
 await engine.start()
-after(engine.close)
+const pool = new pg.Pool({ connectionString: engine.connectionString, max: 4 })
+const db = pgDb(pool)
+after(async () => {
+  await pool.end()
+  await engine.close()
+})
 
-test('record reads on PostgreSQL', (t) => readCases(t, engine.db))
+test('record reads on PostgreSQL', (t) => readCases(t, db))
 
-test('photo transfer protocol', (t) => photoCases(t, engine.db))
+test('photo transfer protocol', (t) => photoCases(t, db))
+
+test('record operations', (t) => commitCases(t, db, true))

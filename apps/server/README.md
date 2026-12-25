@@ -81,7 +81,7 @@ Worker は環境ごとに `DATABASE` (Hyperdrive) を受け取る。Hyperdrive �
 
 ## 開発環境の配備
 
-- 開発用 DB の管理者で `infra/db/roles.sql` を流してから、専用のログインを `migrator` と `app_development` に結びます。最初は `migrator` を継承する接続で `DATABASE_URL` を渡し、`pnpm --filter @honome/server migrate` と `pnpm --filter @honome/server register-documents` を流します。その後、管理者から再び `infra/db/roles.sql` を流し、権限を確認します。
+- 開発用 DB の管理者で `infra/db/roles.sql` を流してから、専用のログインを `migrator` と `app_development` に結びます。最初は `migrator` を引き受ける接続で `DATABASE_URL` を渡し、`pnpm --dir apps/server exec node --env-file=.dev.vars.migration scripts/migrate.ts` と、同じ指定で `scripts/register-documents.ts` を流します。その後、`migrator` の権限を継承する管理者から再び `infra/db/roles.sql` を流し、権限を確認します。
 - Cloudflare の開発アカウントに、非公開の Standard バケット `honome-dev-photos`（場所の希望 APAC）と Hyperdrive `honome-dev-db` を作ります。Hyperdrive は `app_development` を継承する接続で PostgreSQL の直接ポート 5432 を使い、クエリキャッシュを無効にします。
 - GitHub の `development` 環境には main からの配備だけを許可します。設定をそろえたらリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にします。変数に `DEV_HYPERDRIVE_ID`、シークレットに `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`、`DEV_MIGRATOR_DATABASE_URL`、`DEV_GOOGLE_CLIENT_IDS`、開発用の設定を切り替える場合は `DEV_ADMIN_TOKEN` を置きます。Cloudflare のトークンは開発アカウントの Workers 配備用に絞ります。写真用 Worker は Service Binding 専用で、R2 のアクセスキーは不要です。
 - `pnpm --filter @honome/server exec node scripts/deploy-development.ts --dry-run` は鍵なしで移行のロックと両 Worker の設定を検査します。CI が通った main は DB → `honome-photos-dev` → `honome-api` の順に配備します。開発の写真消去は手動、毎時 17 分の本番用設定は担当 9 で有効にします。API の日次の期限処理は UTC 19 時です。

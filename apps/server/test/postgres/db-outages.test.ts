@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import net from 'node:net'
 import { after, before, beforeEach, test } from 'node:test'
+import { routes } from '@honome/api'
 import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
 import { ApiError, publicError } from '../../src/errors.ts'
+import { id, recordClient } from '../record-cases.ts'
 import {
   begin,
   count,
@@ -14,7 +17,6 @@ import {
   reset,
   send,
 } from '../support.ts'
-
 import { postgresTestDatabase } from './database.ts'
 
 const { db, start, close, connectionString } = postgresTestDatabase()
@@ -256,3 +258,55 @@ test('the request deadline drops an active transaction without attempting rollba
     assert.equal(pool.totalCount, 0)
   })
 })
+
+for (const afterCommit of [false, true]) {
+  test(`record commit recovers when the Postgres connection is cut ${afterCommit ? 'after' : 'before'} COMMIT`, async () => {
+    const client = await recordClient(db)
+    const { owner } = client
+    const { epoch } = await client.head()
+    const op = id()
+    const changedAt = new Date(client.clock.now()).toISOString()
+    const body = JSON.stringify({
+      owner,
+      op,
+      changedAt,
+      kind: 'remove',
+      itemId: id(),
+      removedAt: changedAt,
+      photoId: null,
+    })
+    const request = {
+      owner,
+      epoch,
+      operations: [
+        {
+          op,
+          body,
+          kind: 'remove',
+          digest: createHash('sha256').update(body).digest('hex'),
+        },
+      ],
+    }
+    const route = routes['records-commit']
+    await useProxy(async (pool, proxy) => {
+      proxy.stopAt = 'COMMIT'
+      proxy.afterCommit = afterCommit
+      const interrupted = harness(pgDb(pool))
+      await expectProblem(
+        await send(interrupted.app, 'POST', route.path, {
+          bearer: client.a.session.accessToken,
+          body: request,
+        }),
+        'unavailable',
+      )
+      assert.equal(Boolean(proxy.committed), afterCommit)
+    })
+    assert.equal((await client.head()).high, afterCommit ? 1 : 0)
+    const retry = await client.post(route.path, request)
+    assert.equal(retry.status, 200, await retry.clone().text())
+    const accepted = route.response.parse(await retry.json())
+    assert.equal(accepted.results[0].entry?.op, op)
+    assert.equal(accepted.results[0].entry?.seq, 1)
+    assert.equal(await count(db, 'select count(*)::int from removed_items'), 1)
+  })
+}

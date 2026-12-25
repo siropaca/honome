@@ -423,15 +423,15 @@ GitHub のリポジトリを法人の組織へ移すと、所有者の数の ID 
 
 この節のものは、形まで決めてあり、まだ動いていない。段 1 では本物の記録が入らないので、段 2 へ送った (PM が決めた、2026-12-24。[`../schedule.md`](../schedule.md) の段 2 の「段 1 から送ったもの」)。
 
-| もの                                                                    | いつまでに                                         |
-| ----------------------------------------------------------------------- | -------------------------------------------------- |
-| 同期と写真の置き場の試作の答え                                          | 段 2 のデザインの OK まで                          |
-| 仮のプライバシーポリシーの書き足し                                      | 本番に作り手のアカウントを作る前 (段 2 の実機の前) |
-| 開発と本番の環境、配備のワークフロー、`infra/gcp`、本番の設定の切り替え | 段 2 の実機の前                                    |
-| 見張りと知らせ、毎日の写しとバックアップ、戻す練習                      | 段 2 の実機の前 (作り手の本物の記録が入る前)       |
-| 同意を止める画面、アカウントの削除、同意の聞き直し                      | 段 9、段 20、段 18                                 |
+| もの                                                                  | いつまでに                                         |
+| --------------------------------------------------------------------- | -------------------------------------------------- |
+| 同期と写真の置き場の試作の答え                                        | 段 2 のデザインの OK まで                          |
+| 仮のプライバシーポリシーの書き足し                                    | 本番に作り手のアカウントを作る前 (段 2 の実機の前) |
+| 開発と本番の契約と接続、本番の配備、`infra/gcp`、本番の設定の切り替え | 段 2 の実機の前                                    |
+| 見張りと知らせ、毎日の写しとバックアップ、戻す練習                    | 段 2 の実機の前 (作り手の本物の記録が入る前)       |
+| 同意を止める画面、アカウントの削除、同意の聞き直し                    | 段 9、段 20、段 18                                 |
 
-いまあるのは、Google Cloud の開発のプロジェクトと、開発用のビルドの Google のログインのクライアントだけ。
+Google Cloud の開発プロジェクトと開発用 Google ログインのクライアントは作成済み。開発用の配備ワークフローは、鍵なしの検査と、設定がそろった main への配備を扱う。
 
 ### 環境と鍵
 
@@ -439,7 +439,7 @@ GitHub のリポジトリを法人の組織へ移すと、所有者の数の ID 
 | ------------ | ------------------------------------------------- | ---------------------------------------------- |
 | Cloudflare   | アカウント「HONOME」。Worker `honome-api`         | アカウント「HONOME 開発」。Worker `honome-api` |
 | データベース | PlanetScale `honome-prod` (東京、PS-5 の 1 台)    | PlanetScale `honome-dev` (同じ)                |
-| R2           | 写真 (段 2)                                       | 試作 `honome-dev-lab`                          |
+| R2           | 写真 (段 2)                                       | 写真 `honome-dev-photos`                       |
 | Google Cloud | 本番のプロジェクト                                | 開発のプロジェクト (できている)                |
 | つなぐアプリ | 毎日使うアプリ (行き先が本番)                     | 開発用のビルド (行き先が開発)                  |
 | 出す人       | GitHub の `production` の環境。作り手の承認で動く | main に入ったら自動。エージェントも出せる      |
@@ -590,6 +590,41 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 6. (本番へ出す前) スマホに Google Cloud のアプリを入れ、わざと出す障害の知らせが、メールとスマホに届くことを確かめる。各サービスに、2 人目の管理者として、ふだんのアカウントを足す
 7. (段 2 の実機の前) 個人の Apple Developer Program に申し込んだら、そのアプリの Google のログインの設定を、本番のプロジェクトに足す
 8. (段 2 の実機の前) 前と違うアカウントで入ったときの確かめに使う、2 つ目の Google のアカウントを用意する
+
+### 開発環境の契約と鍵を置く手順
+
+担当 4 の準備。公式資料の確認日は 2026-12-25。エンジニアは、先に鍵なしで配備の設定を確かめる。作り手が契約と鍵の設定を終えたら、開発用の架空データで接続を確かめる。
+
+1. Cloudflare で「HONOME 開発」を開く。Workers & Pages から Workers Paid に切り替え、`workers.dev` の開発用サブドメインを設定する。R2 Object Storage で `honome-dev-photos` を作り、Standard と APAC の場所の希望を選ぶ。公開アクセスを無効にしておく。場所の希望は東京への固定を保証しない。Worker は初回配備で `honome-api` と内部用の `honome-photos-dev` ができる。 [Workers の料金](https://developers.cloudflare.com/workers/platform/pricing/)、[バケットの作り方](https://developers.cloudflare.com/r2/buckets/create-buckets/)、[R2 の場所](https://developers.cloudflare.com/r2/reference/data-location/)
+2. PlanetScale で開発用の組織を作り、New database で `honome-dev` を作る。Postgres 17、AWS Tokyo (`ap-northeast`)、PS-5 の Single node を選ぶ。料金の見積もりを契約画面で確認する。Connect の管理者接続を使い、開発 DB にだけプロジェクトの[ロールの SQL](../../infra/db/roles.sql)を流す。マイグレーション用のログインには `migrator`、API 専用のログインには `app_development` を付与する。どちらも PostgreSQL の直接ポート 5432 を選ぶ。マイグレーション用は `SET ROLE migrator` 相当の接続設定 (`options=-c role=migrator` の URL エンコード) で、作った表の持ち主をロールにそろえる。初回の移行後は、ブートストラップを行う管理者にも一時的に `migrator` の継承を許可し、表を所有するロールの権限でアプリに権限を渡す。初回の移行と権限の設定は[サーバーの手順](../../apps/server/README.md#開発環境の配備)を使う。Node 用接続文字列は `sslmode=verify-full` を指定し、`sslrootcert=system` は外して Node の信頼ストアを使う。 [リージョン](https://planetscale.com/docs/plans/regions)、[Postgres の料金](https://planetscale.com/docs/postgres/pricing)、[ロール](https://planetscale.com/docs/postgres/connecting/roles)
+3. Cloudflare の Hyperdrive で `honome-dev-db` を作る。API 専用の接続を登録し、クエリキャッシュを無効にする。Hyperdrive の ID を控える。API の日次処理は UTC 19 時。写真の消去は開発では手動で、担当 9 の本番用の cron は `17 * * * *` を使う。 [Hyperdrive の設定](https://developers.cloudflare.com/hyperdrive/get-started/)、[クエリキャッシュ](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)、[cron の時刻](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+4. Google Cloud の Billing で支払い用のアカウントを用意し、既存の開発プロジェクトに結び付ける。Budgets & alerts で対象をそのプロジェクトに絞り、毎月 1,000 円の通知を作る。通知の予算は課金を止めない。既存の開発用 OAuth クライアント ID を控える。 [請求の紐付け](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
+5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB、写真用 Worker、API の順に配備する。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+| 設定するもの                                  | 置き場と名前                                                                                                                                        | 使う権限                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 開発用 Cloudflare アカウント ID               | GitHub の環境シークレット `CLOUDFLARE_ACCOUNT_ID`                                                                                                   | 開発アカウントの識別                                                                                                     |
+| Cloudflare の配備トークン `honome-dev-deploy` | GitHub の環境シークレット `CLOUDFLARE_API_TOKEN`                                                                                                    | Account API Tokens の Edit Cloudflare Workers テンプレートを「HONOME 開発」に限定。R2 のアクセスキーと DB 管理権限は不要 |
+| 開発のマイグレーション用接続文字列            | GitHub の環境シークレット `DEV_MIGRATOR_DATABASE_URL`。初回に Mac から流す場合は git に入らない `apps/server/.dev.vars.migration` の `DATABASE_URL` | `migrator`。移行用テーブルとスキーマ、同意文書の登録。サービス管理用の PlanetScale トークンは不要                        |
+| 開発 API の DB 接続文字列                     | Cloudflare の `honome-dev-db` の接続元                                                                                                              | `app_development`。アプリの読み書きと開発設定だけ                                                                        |
+| Hyperdrive の ID                              | GitHub の環境変数 `DEV_HYPERDRIVE_ID`                                                                                                               | 作成済みの開発用の接続を参照                                                                                             |
+| Google の開発クライアント ID の一覧           | GitHub の環境シークレット `DEV_GOOGLE_CLIENT_IDS`。手元で使う場合は git に入らない `apps/server/.dev.vars` の `GOOGLE_CLIENT_IDS`                   | サーバーが受け取る開発用の ID トークンの宛先を限定。OAuth クライアントシークレットは不要                                 |
+| 開発の設定切り替え用の鍵 (使う場合)           | GitHub の環境シークレットと、手元では `apps/server/.dev.vars` の `DEV_ADMIN_TOKEN`                                                                  | 開発用の設定の切り替えだけ。検査が終われば Worker からも削除する                                                         |
+
+[Cloudflare の配備トークン](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)と[PlanetScale の細かな権限](https://planetscale.com/docs/postgres/connecting/roles)を使う。既存の Worker シークレットは配備だけでは消えない。鍵を止めるときは該当の Worker から削除し、配備トークンは発行元で失効させる。
+
+**月の費用。** 開発だけなら税別の目安は Workers Paid の $5 と PS-5 1 台の $5 から、計 $10 から。PS-5 の公開例は米国で、東京の確定額は契約画面で確認する。Google Cloud は利用分、R2 Standard は月 10 GB・書き込み系 100 万回・読み取り系 1,000 万回の無料枠があり、小規模の開発はその範囲を想定する。超過保管は月 $0.015/GB。2027-01-01 以降の新規・再契約は $0.0185/GB、既存契約も 03-15 から同額になる。 [Workers の料金](https://developers.cloudflare.com/workers/platform/pricing/)、[PlanetScale の料金](https://planetscale.com/docs/postgres/pricing)、[R2 の料金](https://developers.cloudflare.com/r2/pricing/)
+
+**費用を止める。** 配備を止めるときは `DEV_DEPLOY_ENABLED` を外し、進行中の配備があれば完了か中止を確認する。開発環境を廃止する場合は、必要な開発データを確認してから Worker と Hyperdrive を削除し、R2 を空にしてバケットを削除する。Cloudflare の Billing → Subscriptions で Workers Paid と不要な R2 の契約を取り消す。取り消しは請求期間の末に効く。PlanetScale は `honome-dev` の DB を削除して請求画面を確認する。Google Cloud は使っている開発リソースを停止し、請求が不要なら開発プロジェクトと支払いアカウントの紐付けを解除する。 [Cloudflare の契約取り消し](https://developers.cloudflare.com/billing/understand/faq/#how-do-i-cancel-a-subscription-or-plan)、[R2 の削除](https://developers.cloudflare.com/r2/buckets/delete-buckets/)、[PlanetScale の削除](https://planetscale.com/docs/cli/database)、[Google Cloud の請求停止](https://docs.cloud.google.com/billing/docs/how-to/modify-project)
+
+### 段 2 のサーバーで確かめること
+
+| 場所                    | 確かめること                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PGlite と PostgreSQL 17 | 本人と復元世代、改ページ、消去済み本文の anchor、確定の再送、原本のない保存と対の場所、同じ下書きの二重保存、先着の削除、親の後着、店の控え、取得拒否、原本の欠落からの再送、SQL 発行回数、100,000,000 バイトと上限超過                                                                                                  |
+| PostgreSQL 17           | 複数接続での確定順、COMMIT 前と DB 着信後の接続断、番号と書き込みの整合                                                                                                                                                                                                                                                  |
+| Miniflare               | Service Binding を通した非公開 Worker での不一致、二重 PUT、保存済みの SHA-256 と実データの再照合、元のバイト列の取得                                                                                                                                                                                                    |
+| 開発の R2 と Worker     | 予約長と二つの Worker 間の Content-Length と R2 の実長、条件付き PUT の原子性、最大長、途中の切断・応答喪失・削除との競合、各失敗後の R2 オブジェクト数と状態、回線を 128 kbps に絞った 2.5 MB の往復、期限切れからの再開、欠落・同長破損、Hyperdrive のキャッシュ無効と実ロールでの権限、ログに転送先と本文が出ないこと |
 
 ## 経緯
 

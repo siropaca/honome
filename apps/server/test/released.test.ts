@@ -14,7 +14,8 @@ import { startPGlite } from '../scripts/pglite.ts'
 import { decodeBase64url, sha256 } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
-import type { Db } from '../src/deps.ts'
+import { type Db, systemRandom } from '../src/deps.ts'
+import { releasedRecordFixture } from './released-records.ts'
 import {
   begin,
   expectProblem,
@@ -29,13 +30,23 @@ import {
 async function sendExample(
   db: Db,
   name: RouteName,
-  body: unknown,
+  example: Parameters<typeof releasedRecordFixture>[1],
   build: number,
-  requestHeaders?: Readonly<Record<string, string>>,
 ) {
   const clock = fakeClock()
   const route = routes[name]
-  const testApp = harness(db)
+  const { request: body, requestHeaders } = example
+  const fixture = releasedRecordFixture(name, example, db, clock.now())
+  const testApp = harness(
+    db,
+    undefined,
+    fixture
+      ? {
+          photos: fixture.photos,
+          random: { ...systemRandom, uuid: () => fixture.owner },
+        }
+      : {},
+  )
   let bearer: string | undefined
 
   if (name === 'auth-google') {
@@ -86,24 +97,18 @@ async function sendExample(
       )
     }
   }
+  const raw = await fixture?.prepare()
   return send(testApp.app, route.method, route.path, {
     build,
     body: body ?? undefined,
+    raw,
     bearer,
     extraHeaders: requestHeaders ? { ...requestHeaders } : undefined,
   })
 }
 
 /** These contract routes have not been installed in the current server yet. */
-const pendingRoutes: ReadonlySet<RouteName> = new Set([
-  'records-head',
-  'records-changes',
-  'records-commit',
-  'photos-prepare',
-  'photos-content',
-  'photos-read',
-  'usage-events',
-])
+const pendingRoutes: ReadonlySet<RouteName> = new Set(['usage-events'])
 
 /** Replays all published request examples against the current app and all active readers. */
 async function replay(
@@ -115,13 +120,7 @@ async function replay(
     for (const [name, saved] of release.routes) {
       for (const example of saved.examples) {
         await reset(db)
-        const response = await sendExample(
-          db,
-          name,
-          example.request,
-          release.build,
-          example.requestHeaders,
-        )
+        const response = await sendExample(db, name, example, release.build)
         if (pending.has(name)) {
           assert.equal(response.status, 404, name)
           assert.equal(await response.text(), '', name)
@@ -135,6 +134,30 @@ async function replay(
         const body: unknown =
           routes[name].response === null ? null : await response.json()
         assertReleasedResponse(builds, name, body)
+        if (name === 'records-commit')
+          assert.deepEqual(
+            routes[name].response
+              .parse(body)
+              .results.map((result) => result.result),
+            routes[name].response
+              .parse(example.response)
+              .results.map((result) => result.result),
+          )
+        if (name === 'photos-prepare')
+          assert.equal(
+            routes[name].response.parse(body).state,
+            routes[name].response.parse(example.response).state,
+          )
+        if (name === 'photos-read') {
+          for (const [header, value] of Object.entries(
+            example.responseHeaders ?? {},
+          ))
+            assert.equal(response.headers.get(header), value)
+          assert.equal(
+            (await response.arrayBuffer()).byteLength,
+            Number(example.responseHeaders?.['Content-Length']),
+          )
+        }
       }
     }
   }

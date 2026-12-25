@@ -232,7 +232,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 - `restore_state(singleton)` は `epoch uuid` 1 行。初期化・復元・切り戻しごとに新しい UUID v4。大小を比べない。
 - `sync_heads(account_id)` は `high bigint default 0`。初回作成。同期の確定は本人の行で直列化。
 - `record_changes(account_id,seq)` に `op, kind, save_id?, item_id?, meal_id?, photo_id?, body?, digest?, committed_at`。`(account_id,op)` 一意。本文は bytea。
-- `photo_objects(account_id,photo_id)` に `item_id, save_id?, object_key, sha256?, byte_count?, state, expires_at?, verified_at?, retired_at?, erased_at?`。`reserved/live/missing/corrupt/retired/erasing/erased`。キー一意。状態と期限、本人・状態・写真 ID に索引。
+- `photo_objects(account_id,photo_id)` に `item_id, save_id?, object_key, sha256?, byte_count?, media_type?, state, expires_at?, verified_at?, retired_at?, erased_at?`。`reserved/live/missing/corrupt/retired/erasing/erased`。キー一意。状態と期限、本人・状態・写真 ID に索引。
 
 `app` は段 2 の全表に SELECT、`restore_state` 以外に INSERT。UPDATE は `sync_heads.high`、`record_changes(kind,body,digest)`、`photo_objects(save_id,state,expires_at,verified_at,retired_at)`、`place_decisions.seq` のみ。DELETE は共有表のうち削除記録・使い方以外だけ。消去専用ロールは写真の対応と `photo_objects` の参照、後者の状態・期限・消去時刻の更新だけ、期限処理は使い方の削除、`backup_reader` は参照。復元表の更新は復旧担当だけ。実ロールで許可・拒否を試験。
 
@@ -274,7 +274,7 @@ iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.
 
 決定の親子と確定番号、店の名前は端末に残す。あとから届いた品の控えが古い決定を指していても、その食事の勝った決定と店名を戻すため。現存品、送信待ち、編集中・控えの下書きが使わなくなった店は、控えの座標を片付ける。
 
-**担当 8・10 で合わせる案。**
+### 保存と対の場所を確定する決まり
 
 - 保存と対で送った `place` は、保存が `alreadySaved` なら受理しない。保存が `removed` なら、食事に現存品があれば `place` を受理し、なければ `emptyMeal` を返す。保存が `needPhoto` なら両方とも確定しない。
 - 単独の `place` は、`saveId` が未知か外した保存を指していても、食事に現存品があれば受け、なければ `emptyMeal` を返す。送り始めた `place` は対の保存がなくても `save_id` を保ったまま単独で送る。親の決定が未着でも受け、親が届いたら食事と深さを検査し、決定の順を決め直す。
