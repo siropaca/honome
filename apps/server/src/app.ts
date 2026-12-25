@@ -5,7 +5,7 @@ import { configReader } from './config.ts'
 import { withinDeadline } from './deadline.ts'
 import type { Deps, LogEntry } from './deps.ts'
 import { ApiError, fail, problemResponse, publicError } from './errors.ts'
-import { clientIp, writeLog } from './log.ts'
+import { clientIp, isPrivateRecordPath, writeLog } from './log.ts'
 import { addAppStatus } from './routes/app.ts'
 import { addAuth } from './routes/auth.ts'
 import { addRecordCommit } from './routes/commit.ts'
@@ -16,6 +16,7 @@ import { addHealth } from './routes/health.ts'
 import { addMe } from './routes/me.ts'
 import { addPhotoRoutes } from './routes/photos.ts'
 import { addRecordReads } from './routes/records.ts'
+import { addUsage } from './routes/usage.ts'
 
 const guid = z.guid()
 const publicRoutes = new Map<string, (typeof routes)[keyof typeof routes]>(
@@ -41,12 +42,15 @@ export function createApp(deps: Deps) {
 
   app.use('*', async (c, next) => {
     const started = deps.clock.now()
-    const suppliedId = c.req.header(headers.requestId)
+    const route = publicRoutes.get(c.req.path)
+    const suppliedId =
+      route && !isPrivateRecordPath(route.path)
+        ? c.req.header(headers.requestId)
+        : undefined
     const requestId =
       guid.safeParse(suppliedId).success && suppliedId
         ? suppliedId
         : deps.random.uuid()
-    const route = publicRoutes.get(c.req.path)
     const isDevRoute = development && devRoutes.has(c.req.path)
     const ipLimit =
       c.req.path.startsWith('/v1/auth/') ||
@@ -133,6 +137,7 @@ export function createApp(deps: Deps) {
     addRecordReads(app, services)
     addRecordCommit(app, services)
     addPhotoRoutes(app, services)
+    addUsage(app, services)
     addDevelopment(app, services)
   }
   app.notFound((c) => c.body(null, 404))

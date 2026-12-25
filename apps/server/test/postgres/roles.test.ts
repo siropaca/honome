@@ -10,6 +10,7 @@ import {
   type ErasureBucket,
   erasePhotos,
 } from '../../src/records/photo-erasure.ts'
+import { expireUsage } from '../../src/usage/expiry.ts'
 
 for (const method of ['upgrade', 'restore'] as const) {
   test(`the deployment grant step covers a stage 2 ${method} as migrator`, async () => {
@@ -94,6 +95,12 @@ for (const method of ['upgrade', 'restore'] as const) {
           'select * from sync_heads, record_changes, items, current_meal_places where false',
         ],
         ['app', 'update sync_heads set high=0 where false'],
+        ['app', 'select * from usage_events where false'],
+        ['backup_reader', 'select * from usage_events where false'],
+        [
+          'usage_eraser',
+          'select event_id, expires_at from usage_events where false',
+        ],
         [
           'app',
           "update record_changes set kind='purged', body=null, digest=null where false",
@@ -126,6 +133,20 @@ for (const method of ['upgrade', 'restore'] as const) {
         ],
         ['photo_eraser', 'select * from items where false'],
         ['backup_reader', 'delete from record_changes where false'],
+        ['app', 'delete from usage_events where false'],
+        ['app', 'update usage_events set detail=null where false'],
+        ['backup_reader', 'delete from usage_events where false'],
+        ['photo_eraser', 'delete from usage_events where false'],
+        [
+          'usage_eraser',
+          'select account_id, name from usage_events where false',
+        ],
+        ['usage_eraser', 'delete from photo_objects where false'],
+        ['usage_eraser', 'select * from items where false'],
+        [
+          'usage_eraser',
+          'update usage_events set expires_at=now() where false',
+        ],
         ['backup_reader', 'select * from unrelated_fixture'],
         ['app', 'select * from unrelated_fixture'],
       ]
@@ -157,6 +178,33 @@ for (const method of ['upgrade', 'restore'] as const) {
           new Date(now - 29 * 86_400_000),
         ],
       )
+      await db.transaction(async (sql) => {
+        await sql.query('set local role app')
+        await sql.query(
+          `insert into usage_events(event_id, account_id, name, occurred_at, received_at, expires_at, build)
+            values ($1, $2, 'save', $3, $3, $3, 478)`,
+          [crypto.randomUUID(), account, new Date(now)],
+        )
+      })
+      const usageOrigin = new URL(restored)
+      usageOrigin.searchParams.set('options', '-c role=usage_eraser')
+      const usagePool = new pg.Pool({
+        connectionString: usageOrigin.href,
+        max: 1,
+      })
+      try {
+        assert.deepEqual(
+          await expireUsage(pgDb(usagePool), { now: () => now }),
+          {
+            deleted: 1,
+            completed: 1,
+            interrupted: 0,
+            failedDb: 0,
+          },
+        )
+      } finally {
+        await usagePool.end()
+      }
       const origin = new URL(restored)
       origin.searchParams.set('options', '-c role=photo_eraser')
       const eraserPool = new pg.Pool({ connectionString: origin.href, max: 1 })

@@ -25,6 +25,7 @@ test('the API can only reach photos through the private Worker', () => {
   const [[, photos], [, api]] = developmentConfigs(
     '0'.repeat(32),
     '1'.repeat(32),
+    '2'.repeat(32),
   )
   assert.deepEqual(api.hyperdrive, [
     { binding: 'DATABASE', id: '0'.repeat(32) },
@@ -44,10 +45,10 @@ test('the API can only reach photos through the private Worker', () => {
 
 test('the declared deploy sequence creates the bound Worker first', () => {
   assert.deepEqual(
-    developmentConfigs('0'.repeat(32), '1'.repeat(32)).map(
+    developmentConfigs('0'.repeat(32), '1'.repeat(32), '2'.repeat(32)).map(
       ([worker]) => worker,
     ),
-    ['photos', 'api', 'eraser'],
+    ['photos', 'api', 'eraser', 'usageExpiry'],
   )
 })
 
@@ -110,6 +111,7 @@ if (tool === 'pnpm' && step === ${JSON.stringify(options.failWorker ?? '')}) {
           CLOUDFLARE_API_TOKEN: 'fixture',
           DEV_HYPERDRIVE_ID: '0'.repeat(32),
           DEV_PHOTO_ERASER_HYPERDRIVE_ID: '1'.repeat(32),
+          DEV_USAGE_ERASER_HYPERDRIVE_ID: '2'.repeat(32),
           DEV_GOOGLE_CLIENT_IDS: 'fixture',
           DATABASE_URL: 'fixture',
         },
@@ -169,6 +171,7 @@ test('only the isolated eraser receives its database binding and development sta
   const [[, photos], [, api], [, eraser]] = developmentConfigs(
     '0'.repeat(32),
     '1'.repeat(32),
+    '2'.repeat(32),
   )
   assert.deepEqual(eraser.hyperdrive, [
     { binding: 'DATABASE', id: '1'.repeat(32) },
@@ -181,7 +184,9 @@ test('only the isolated eraser receives its database binding and development sta
     api.services.some(({ service }) => service === String(eraser.name)),
     false,
   )
-  assert.throws(() => developmentConfigs('0'.repeat(32), '0'.repeat(32)))
+  assert.throws(() =>
+    developmentConfigs('0'.repeat(32), '0'.repeat(32), '2'.repeat(32)),
+  )
   const production = JSON.parse(
     await readFile(
       new URL('../wrangler.photo-eraser.jsonc', import.meta.url),
@@ -197,6 +202,28 @@ test('the eraser deploys after both other Workers', async () => {
   assert.equal(result.status, 0)
   assert.deepEqual(
     result.steps.filter((step) => step.startsWith('pnpm')),
-    ['pnpm photos', 'pnpm api', 'pnpm eraser'],
+    ['pnpm photos', 'pnpm api', 'pnpm eraser', 'pnpm usageExpiry'],
+  )
+})
+
+test('usage expiry has only its own private database binding and a daily trigger', () => {
+  const workers = developmentConfigs(
+    '0'.repeat(32),
+    '1'.repeat(32),
+    '2'.repeat(32),
+  )
+  const [, , , [, usage]] = workers
+  for (const [, worker] of workers)
+    assert.equal(worker.observability.logs.invocation_logs, false)
+  assert.deepEqual(usage.hyperdrive, [
+    { binding: 'DATABASE', id: '2'.repeat(32) },
+  ])
+  assert.equal(usage.workers_dev, false)
+  assert.equal(usage.preview_urls, false)
+  assert.equal('r2_buckets' in usage, false)
+  assert.equal('services' in usage, false)
+  assert.deepEqual(usage.triggers.crons, ['23 19 * * *'])
+  assert.throws(() =>
+    developmentConfigs('0'.repeat(32), '1'.repeat(32), '1'.repeat(32)),
   )
 })

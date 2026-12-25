@@ -73,5 +73,6 @@ jobs:
           DEV_GOOGLE_CLIENT_IDS: ${{ secrets.DEV_GOOGLE_CLIENT_IDS }}
           DEV_ADMIN_TOKEN: ${{ secrets.DEV_ADMIN_TOKEN }}
           DEV_PHOTO_ERASER_HYPERDRIVE_ID: ${{ vars.DEV_PHOTO_ERASER_HYPERDRIVE_ID }}
+          DEV_USAGE_ERASER_HYPERDRIVE_ID: ${{ vars.DEV_USAGE_ERASER_HYPERDRIVE_ID }}
           DEV_HYPERDRIVE_ID: ${{ vars.DEV_HYPERDRIVE_ID }}
         run: pnpm --filter @honome/server exec node scripts/deploy-development.ts

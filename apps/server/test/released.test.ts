@@ -107,25 +107,13 @@ async function sendExample(
   })
 }
 
-/** These contract routes have not been installed in the current server yet. */
-const pendingRoutes: ReadonlySet<RouteName> = new Set(['usage-events'])
-
 /** Replays all published request examples against the current app and all active readers. */
-async function replay(
-  db: Db,
-  builds: readonly ReleasedBuild[],
-  pending: ReadonlySet<RouteName> = new Set(),
-) {
+async function replay(db: Db, builds: readonly ReleasedBuild[]) {
   for (const release of builds) {
     for (const [name, saved] of release.routes) {
       for (const example of saved.examples) {
         await reset(db)
         const response = await sendExample(db, name, example, release.build)
-        if (pending.has(name)) {
-          assert.equal(response.status, 404, name)
-          assert.equal(await response.text(), '', name)
-          continue
-        }
         assert.equal(
           response.status,
           routes[name].status,
@@ -147,6 +135,11 @@ async function replay(
           assert.equal(
             routes[name].response.parse(body).state,
             routes[name].response.parse(example.response).state,
+          )
+        if (name === 'usage-events')
+          assert.deepEqual(
+            routes[name].response.parse(body),
+            routes[name].response.parse(example.response),
           )
         if (name === 'photos-read') {
           for (const [header, value] of Object.entries(
@@ -194,7 +187,7 @@ test('active released API snapshots are replayed through the current server', as
     )
     const builds = checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`))
     assert.equal(builds.length, 1)
-    await replay(engine.db, builds, pendingRoutes)
+    await replay(engine.db, builds)
     assert.throws(() => assertReleasedResponse(builds, 'me', { account: null }))
     await reset(engine.db)
     const t = harness(engine.db)

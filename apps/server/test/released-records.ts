@@ -47,7 +47,11 @@ export function releasedRecordFixture(
   db: Db,
   now: number,
 ) {
-  if (!name.startsWith('records-') && !name.startsWith('photos-'))
+  if (
+    !name.startsWith('records-') &&
+    !name.startsWith('photos-') &&
+    name !== 'usage-events'
+  )
     return undefined
   const storage = memoryPhotoStore()
   const metadata = new Map<string, PhotoChecksum>()

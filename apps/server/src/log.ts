@@ -16,6 +16,13 @@ export function clientIp(value: string | null | undefined): string | undefined {
   }
 }
 
+const recordPaths = /^\/v1\/(?:records|photos|usage)\//
+
+/** Identifies routes where account and client-chosen correlation IDs are private. */
+export function isPrivateRecordPath(path: string): boolean {
+  return recordPaths.test(path)
+}
+
 /** Emits only allowlisted metadata and prevents a log sink failure from changing the response. */
 export function writeLog(deps: Pick<Deps, 'logger'>, entry: LogEntry): void {
   try {
@@ -27,7 +34,7 @@ export function writeLog(deps: Pick<Deps, 'logger'>, entry: LogEntry): void {
       status: entry.status,
       durationMs: entry.durationMs,
       code: entry.code,
-      accountId: entry.accountId,
+      accountId: isPrivateRecordPath(entry.route) ? undefined : entry.accountId,
       platform: entry.platform,
       build: entry.build,
       channel: entry.channel,

@@ -5,7 +5,7 @@ do $$
 declare
   role_name text;
 begin
-  foreach role_name in array array['app', 'app_development', 'migrator', 'config_writer', 'backup_reader', 'photo_eraser', 'restore_operator'] loop
+  foreach role_name in array array['app', 'app_development', 'migrator', 'config_writer', 'backup_reader', 'photo_eraser', 'usage_eraser', 'restore_operator'] loop
     if not exists (select 1 from pg_roles where rolname = role_name) then
       execute format('create role %I nologin', role_name);
     end if;
@@ -13,7 +13,7 @@ begin
 end $$;
 
 grant app to app_development;
-grant usage on schema public to app, migrator, config_writer, backup_reader, photo_eraser, restore_operator;
+grant usage on schema public to app, migrator, config_writer, backup_reader, photo_eraser, usage_eraser, restore_operator;
 grant create on schema public to migrator;
 
 commit;

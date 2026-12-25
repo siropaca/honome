@@ -87,7 +87,13 @@ export default {
             !/^[a-f0-9]{64}$/.test(sha)
           )
             return new Response(null, { status: 422 })
-          return createOriginal(env.PHOTOS, key, request.body, length, sha)
+          return await createOriginal(
+            env.PHOTOS,
+            key,
+            request.body,
+            length,
+            sha,
+          )
         }
         case 'HEAD': {
           const head = await env.PHOTOS.head(key)

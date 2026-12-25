@@ -126,7 +126,7 @@ create index on diagnostic_reports (received_at);
 
 ### 共通のヘッダと答え
 
-- 端末は、すべての要求に `X-HONOME-Platform`、`X-HONOME-Build` (ビルド番号)、`X-HONOME-Channel` (`direct` か `store`)、`X-Request-Id` を付ける。サーバーは、`X-Request-Id` が UUID の形でなければ振り直し、答えに返し、ログに書く
+- 端末は、すべての要求に `X-HONOME-Platform`、`X-HONOME-Build` (ビルド番号)、`X-HONOME-Channel` (`direct` か `store`)、`X-Request-Id` を付ける。サーバーは `X-Request-Id` が UUID の形なら使う。記録・写真・使い方の経路と未知の経路では、本人や写真の ID がログに紛れ込まないよう常にサーバーで振り直す。採用した ID を答えに返し、ログに書く
 - 認証は `Authorization: Bearer <アクセストークン>`
 - 時刻は、時差の付いた ISO 8601 の文字列
 - 値がないことを伝えるキーは、省かずに `null` にする (`updateUrl: null`)。あってもなくてもよいキーは省く。1 つのキーに両方を許さない
@@ -258,13 +258,16 @@ create index on diagnostic_reports (received_at);
 
 ### 使い方の記録
 
-記録を始める段 2 で、端末の送り箱、受ける道、表を一緒に作る ([`../data.md`](../data.md) の「使い方の記録」)。使う前に作っておくのは一般的でなく、段 2 で作っても初日から欠けずに入るため。決めてあるのは、アカウントと結び付けること、受ける名前を `packages/api` の並びで決めること、365 日で消すこと。
+- `POST /v1/usage/events` は記録と同じ本人・復元世代・最低ビルドを確かめ、本人ごとに毎分 10 要求まで受ける。外枠は 50 件・64 KiB まで。各行を `packages/api` の `usageEvent` で確かめ、余分な欄がある行は `rejected` にする。ID の形が合わない行は対応する ID を返せないので、ほかの行を処理してその行を捨てる。同じ ID は一度だけ返し、受理できる行があればそちらを採る。DB は `event_id` で重複を防ぎ、再送は元の行を保って `accepted` を返す。
+- `usage_events` は本人と結び、品や店とは結ばない。受付は、配備中のプライバシーポリシーへの最新の同意がある開発 API で動く。同意が確認できなければ行を `rejected` にする。同意の文と版の更新、端末での収集と本番での開始は後続の仕事。受付から記録の確定順や写真転送を変更しない。
+- 発生時刻から 365 日を期限とし、未来の時刻は受信時刻を基準にする。期限を過ぎて届いた行はその場で断る。アカウントの行が削除されたら `ON DELETE CASCADE` で一緒に消す。アカウント削除の受け付けと復元時の削除済みアカウントの扱いは段 20。
+- 削除権限を対象ごとに絞るため、使い方の期限処理は API と写真消去から分けた `honome-usage-eraser` が UTC 19:23 に実行する。専用ロール `usage_eraser` に与えるのは ID と期限の参照、`usage_events` の削除だけ。写真バケットやアカウントの表には接続しない。期限順に 500 件ずつ確定し、10 分で打ち切る。途中までの削除は確定し、次回は残りから進める。記録するのは `usage_expiry` の件数だけ。対象 0 件でも `completed=1`。復元先にも期限を適用してから利用を再開する。
 
 ### ログ
 
 - 書くのは [`log.ts`](../../apps/server/src/log.ts) の 1 つの関数だけで、許す項目だけを書く。道は型 (`/v1/auth/google`) で書き、実際の URL とクエリは書かない
 - IP アドレスは、通信元を調べるために `/v1/auth/*` と `/v1/app/status` の行にだけ書く。アカウントの ID と、いつも並べて書かないため
-- 書かないもの: 要求と答えの本文、ヘッダ、メールアドレス、名前、写真の URL、Google の ID トークンとその中身、HONOME の鍵、SQL のエラーの中身。テストで、ふつうの道と例外の道の両方に流し、出ないことを確かめる
+- 書かないもの: 要求と答えの本文、ヘッダ、メールアドレス、名前、写真とその URL、位置、店の名前、地域名、記録・写真・使い方の持ち主、Google の ID トークンとその中身、HONOME の鍵、SQL のエラーの中身。テストで、ふつうの道と例外の道の両方に流し、出ないことを確かめる
 - Workers Logs に 7 日置く ([ドキュメント](https://developers.cloudflare.com/workers/observability/logs/workers-logs/))。Cloudflare が自動で書く呼び出しの記録は切る。URL と要求のヘッダが入るため
 
 ### 足す依存
@@ -514,7 +517,7 @@ Google Cloud の開発プロジェクトと開発用 Google ログインのク�
 1. 書き込み、写真転送、定時処理を止め、実行中の仕事が終わるのを待つ。API は 503 `unavailable` を返す。ログイン済みの人のアプリはタブのまま動く
 2. 障害のあとのデータを取っておく。いまのデータベースが読めれば、そのブランチを消さずに置く。アカウント、同意、外した品の記録は、再開の前にここから移す。食事の記録の足りない分は、iPhone から送り直されるのを待つ (上の「バックアップと戻し方」)
 3. 別の場所に戻す。PlanetScale なら新しいブランチに、毎日の写しなら新しいデータベースに戻し、管理者で `roles.sql` を当てる。復元した表の持ち主を `migrator` にそろえ、そのロールで `grants.sql` を当て、ログイン用のパスワードを作り直す
-4. 段 2 の表がある復元先で、表の所有者 `migrator` として [`restore-photo-reservations.sql`](../../infra/db/restore-photo-reservations.sql) を流す。SQL の完了後に切り替える。古い `reserved` と使用終了時刻のない `erasing` を期限なしの `reserved` に戻す。使用終了時刻のある `erasing` の期限はそのままにする。切り戻し先にも同じ SQL を流す
+4. 段 2 の表がある復元先で、表の所有者 `migrator` として [`restore-photo-reservations.sql`](../../infra/db/restore-photo-reservations.sql) を流す。SQL の完了後に切り替える。古い `reserved` と使用終了時刻のない `erasing` を期限なしの `reserved` に戻す。使用終了時刻のある `erasing` の期限はそのままにする。`usage_events` がある復元先では [`restore-usage-events.sql`](../../infra/db/restore-usage-events.sql) で期限切れの行を消す。切り戻し先にも同じ SQL を流す
 5. 戻す前に生きていたセッションを、すべて取り消す (理由は `restore`)。戻したデータベースは、戻した時点よりあとのログアウトや鍵の更新を知らず、使い終えた鍵がまた通ってしまうため。みなにもう一度ログインしてもらう
 6. 確かめる (`verify-restore.ts`)。移し替えが最後まであり、ログインの手段のないアカウントが 0 件で、セッションがすべて取り消され、ロールと権限が `roles.sql` と `grants.sql` のとおり。結果は数だけを出す
 7. 切り替える。Hyperdrive の宛先と、毎日の写しの接続先を替え、書き込みを開き、作り手の iPhone でログインから書き込みまで通す。見張りと Cron が新しいほうを向いたことを見る
@@ -598,9 +601,9 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 
 1. Cloudflare で「HONOME 開発」を開く。Workers & Pages から Workers Paid に切り替え、`workers.dev` の開発用サブドメインを設定する。R2 Object Storage で `honome-dev-photos` を作り、Standard と APAC の場所の希望を選ぶ。公開アクセスを無効にしておく。場所の希望は東京への固定を保証しない。Worker は初回配備で `honome-api` と内部用の `honome-photos-dev`、消去用の `honome-photo-eraser-dev` ができる。 [Workers の料金](https://developers.cloudflare.com/workers/platform/pricing/)、[バケットの作り方](https://developers.cloudflare.com/r2/buckets/create-buckets/)、[R2 の場所](https://developers.cloudflare.com/r2/reference/data-location/)
 2. PlanetScale で開発用の組織を作り、New database で `honome-dev` を作る。Postgres 17、AWS Tokyo (`ap-northeast`)、PS-5 の Single node を選ぶ。料金の見積もりを契約画面で確認する。Connect の管理者接続を使い、開発 DB にだけプロジェクトの[ロールの SQL](../../infra/db/roles.sql)を流す。マイグレーション用のログインには `migrator`、API 専用のログインには `app_development` を付与する。どちらも PostgreSQL の直接ポート 5432 を選ぶ。マイグレーション用は `SET ROLE migrator` 相当の接続設定 (`options=-c role=migrator` の URL エンコード) で、作った表の持ち主をロールにそろえる。移行の直後に同じ `migrator` 接続で `grants.sql` を当てる。初回の移行と権限の設定は[サーバーの手順](../../apps/server/README.md#開発環境の配備)を使う。Node 用接続文字列は `sslmode=verify-full` を指定し、`sslrootcert=system` は外して Node の信頼ストアを使う。 [リージョン](https://planetscale.com/docs/plans/regions)、[Postgres の料金](https://planetscale.com/docs/postgres/pricing)、[ロール](https://planetscale.com/docs/postgres/connecting/roles)
-3. Cloudflare の Hyperdrive で `honome-dev-db` を作る。API 専用の接続を登録し、クエリキャッシュを無効にする。Hyperdrive の ID を控える。`photo_eraser` だけを継承する別の PostgreSQL ログインを作り、その接続でキャッシュを無効にした Hyperdrive `honome-dev-photo-eraser-db` を作る。Worker にはこの接続を `DATABASE`、開発用の写真バケットを `PHOTOS` として渡す。API の日次処理は UTC 19 時。開発の消去用 Worker は手元の Local Explorer から手動で起動する。本番の消去用 Worker は UTC で毎時 17 分 (`17 * * * *`) に起動する。 [Hyperdrive の設定](https://developers.cloudflare.com/hyperdrive/get-started/)、[クエリキャッシュ](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)、[cron の時刻と手元での検査](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+3. Cloudflare の Hyperdrive で `honome-dev-db` を作る。API 専用の接続を登録し、クエリキャッシュを無効にする。Hyperdrive の ID を控える。`photo_eraser` だけを継承する別の PostgreSQL ログインを作り、その接続でキャッシュを無効にした Hyperdrive `honome-dev-photo-eraser-db` を作る。Worker にはこの接続を `DATABASE`、開発用の写真バケットを `PHOTOS` として渡す。API の日次処理は UTC 19 時。開発の消去用 Worker は手元の Local Explorer から手動で起動する。`usage_eraser` だけを継承する別のログインと、キャッシュ無効の Hyperdrive `honome-dev-usage-eraser-db` を作る。使い方の期限処理は開発・本番とも UTC 19:23。既に開発 DB があれば、先に管理者が最新版の `roles.sql` を流す。本番では専用の接続を [期限処理 Worker の設定](../../apps/server/wrangler.usage-eraser.jsonc) の `DATABASE` に渡してから定時実行を有効にする。本番の写真消去用 Worker は UTC で毎時 17 分 (`17 * * * *`) に起動する。 [Hyperdrive の設定](https://developers.cloudflare.com/hyperdrive/get-started/)、[クエリキャッシュ](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)、[cron の時刻と手元での検査](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 4. Google Cloud の Billing で支払い用のアカウントを用意し、既存の開発プロジェクトに結び付ける。Budgets & alerts で対象をそのプロジェクトに絞り、毎月 1,000 円の通知を作る。通知の予算は課金を止めない。既存の開発用 OAuth クライアント ID を控える。 [請求の紐付け](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
-5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB の移行、表の権限付与、同意文書登録、写真用 Worker、API、消去用 Worker の順に配備する。移行前と各 Worker の配備直前に main の先頭を確認し、進んでいれば残りを見送る。配備を有効にした状態で設定が欠けていれば、配備設定の確認で止まる。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+5. GitHub の Settings → Environments に `development` を作り、Deployment branches and tags で main ブランチだけを許す。下の名前で変数とシークレットを追加し、最後に Settings → Secrets and variables → Actions のリポジトリ変数 `DEV_DEPLOY_ENABLED` を `true` にする。main の CI が通ったあと DB の移行、表の権限付与、同意文書登録、写真用 Worker、API、写真消去用 Worker、使い方の期限処理 Worker の順に配備する。移行前と各 Worker の配備直前に main の先頭を確認し、進んでいれば残りを見送る。配備を有効にした状態で設定が欠けていれば、配備設定の確認で止まる。 [GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | 設定するもの                                  | 置き場と名前                                                                                                                                        | 使う権限                                                                                                                 |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -611,6 +614,8 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 | Hyperdrive の ID                              | GitHub の環境変数 `DEV_HYPERDRIVE_ID`                                                                                                               | 作成済みの開発用の接続を参照                                                                                             |
 | 消去用 DB の接続文字列                        | Cloudflare の `honome-dev-photo-eraser-db` の接続元                                                                                                 | `photo_eraser`。写真と対応の参照、状態・期限・消去時刻の更新だけ                                                         |
 | 消去用 Hyperdrive の ID                       | GitHub の環境変数 `DEV_PHOTO_ERASER_HYPERDRIVE_ID`                                                                                                  | 開発の消去用 Worker に専用の接続を渡す                                                                                   |
+| 使い方の期限処理用 DB の接続文字列            | Cloudflare の `honome-dev-usage-eraser-db` の接続元                                                                                                 | `usage_eraser`。使い方の ID と期限の参照、使い方の行の削除だけ                                                           |
+| 使い方の期限処理用 Hyperdrive の ID           | GitHub の環境変数 `DEV_USAGE_ERASER_HYPERDRIVE_ID`                                                                                                  | 使い方の期限処理 Worker に専用の接続を渡す                                                                               |
 | Google の開発クライアント ID の一覧           | GitHub の環境シークレット `DEV_GOOGLE_CLIENT_IDS`。手元で使う場合は git に入らない `apps/server/.dev.vars` の `GOOGLE_CLIENT_IDS`                   | サーバーが受け取る開発用の ID トークンの宛先を限定。OAuth クライアントシークレットは不要                                 |
 | 開発の設定切り替え用の鍵 (使う場合)           | GitHub の環境シークレットと、手元では `apps/server/.dev.vars` の `DEV_ADMIN_TOKEN`                                                                  | 開発用の設定の切り替えだけ。検査が終われば Worker からも削除する                                                         |
 
