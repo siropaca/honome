@@ -17,6 +17,8 @@ INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait 
 // The destination's icon; the other destination's is left out of the build, and so are the
 // development build's own files in the app of every day.
 ASSETCATALOG_COMPILER_APPICON_NAME = $(HONOME_APP_ICON)
+// System controls inherit the generated brass token in every appearance.
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = gold
 EXCLUDED_SOURCE_FILE_NAMES = $(HONOME_OTHER_APP_ICON) $(HONOME_DEVELOPMENT_ONLY_FILES)
 
 // The app's own code runs on the main actor unless it says otherwise.

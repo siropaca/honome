@@ -124,6 +124,8 @@
 
 ### packages から Swift へ (色、言葉、記号)
 
+OS の確かめや入力部品が使うアプリ全体の強調色は、書き出した `gold` を `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` で指定する。破壊的な操作の確かめは OS の `.destructive` の色を使う。
+
 正は共有のライブラリ (`packages/`) に 1 つにし、Swift の側は書き出したものだけを持つ。書き出したファイルは手で直さず、コミットする。決まりと、2 段で書き出す理由は [`README.md`](README.md) の「共有のライブラリ」。書き出す道具は使う側に置き (`apps/ios/Scripts/gen-ios.ts`。Node 24 の型の取り除きで動かし、依存を足さない)、入口は `task gen:ios`。
 
 - **書き出す先**: 書き出したものは、専用のフォルダ (`apps/ios/HONOME/Generated/`、パッケージの `Generated/`、`apps/ios/Config/Generated/`、アイコンの層) にだけ置き、書き出すたびにフォルダを消して作り直す。消えた元の分が残らないようにするため。書き出し (`task gen:ios`) は、一時のフォルダにすべてを書いてから、専用のフォルダを入れ替える。途中で落ちても (記号を面にする Swift のスクリプトが落ちる など)、半分だけ書き出したフォルダが残らないため。数は決まった桁 (小数 4 桁) で丸め、出力が揺れないようにする

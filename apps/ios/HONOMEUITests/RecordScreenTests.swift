@@ -39,6 +39,7 @@ final class RecordScreenTests: XCTestCase {
     photo.tap()
     let closePhoto = app.buttons["record.viewer.close"]
     XCTAssertTrue(closePhoto.waitForExistence(timeout: 6))
+    XCTAssertFalse(app.buttons[String(localized: .previewDownload)].exists)
     closePhoto.tap()
     app.buttons["record.meal.place"].tap()
     let home = app.buttons["record.place.home"]

@@ -93,9 +93,11 @@ struct RecordMealSheet: View {
   private var footer: some View {
     Button(action: add) {
       let token = Tokens.Typography.body
+      let iconSize = (token.size * token.scale(at: textSize) * Tokens.Layout.iconLabelRatio)
+        .rounded()
       HStack(spacing: space(Tokens.Layout.iconLabelGap)) {
-        Image(systemName: "camera")
-          .font(.system(size: (token.size * token.scale(at: textSize)).rounded()))
+        Image(.mealCameraGlyph).resizable()
+          .frame(width: iconSize, height: iconSize)
           .accessibilityHidden(true)
         Text(.mealAdd).textStyle(token).fontWeight(.semibold)
       }
@@ -125,8 +127,9 @@ struct RecordMealSheet: View {
           .clipped()
           .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
           .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "plus.magnifyingglass")
-              .font(.system(size: 16)).foregroundStyle(.ink)
+            Image(.mealZoomGlyph).resizable()
+              .frame(width: 16, height: 16)
+              .foregroundStyle(.ink)
               .frame(width: 28, height: 28)
               .background(.paper.opacity(0.88), in: Circle())
               .padding(Tokens.Space.space2)

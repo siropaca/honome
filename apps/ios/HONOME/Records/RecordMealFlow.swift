@@ -12,7 +12,6 @@ final class RecordMealFlow {
   enum Problem { case removal, place }
 
   let id: UUID
-  let roll: RecordRollFlow
   private let band: RecordBandModel
   private let resolver: any RegionResolving
   private(set) var snapshot: RecordSnapshot
@@ -38,13 +37,12 @@ final class RecordMealFlow {
   /// Pins the sheet to the identity tapped in the strip, even if another meal becomes current.
   init(
     meal: RecordMealView, snapshot: RecordSnapshot, band: RecordBandModel,
-    roll: RecordRollFlow, resolver: any RegionResolving
+    resolver: any RegionResolving
   ) {
     id = meal.id
     self.meal = meal
     self.snapshot = snapshot
     self.band = band
-    self.roll = roll
     self.resolver = resolver
   }
 
@@ -141,22 +139,14 @@ final class RecordMealFlow {
     }
   }
 
-  /// Opens the selected original and invalidates any result from the previous viewer.
+  /// Opens the selected original.
   func showPhoto(_ itemID: UUID) {
-    roll.clearDownload()
     shownPhoto = itemID
   }
 
   /// Returns from the viewer to the same print.
   func hidePhoto() {
-    roll.clearDownload()
     shownPhoto = nil
-  }
-
-  /// Starts an explicit download of the photo associated with this live item.
-  func download(_ item: RecordItemView) {
-    guard meal.items.contains(where: { $0.id == item.id }), let photo = item.photoID else { return }
-    roll.download(photo)
   }
 
   /// Supplies both the band and the pinned sheet to a single read transaction.

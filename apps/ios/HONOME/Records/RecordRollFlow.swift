@@ -2,7 +2,7 @@ import Foundation
 import HONOMEStore
 import Observation
 
-/// Coordinates Photos for the capture preview, the strip, and a meal's photo viewer.
+/// Coordinates Photos for the capture preview and the strip.
 @MainActor @Observable
 final class RecordRollFlow {
   enum Notice: Equatable { case downloaded, denied, failed }
@@ -58,7 +58,7 @@ final class RecordRollFlow {
     }
   }
 
-  /// Associates download results with the most recent photo on either surface.
+  /// Associates download results with the most recent photo in the capture preview.
   func download(_ id: UUID) {
     guard downloads.insert(id).inserted else { return }
     clearDownload()

@@ -134,10 +134,10 @@ struct MainTabs: View {
 
   /// Opens the exact meal whose caption was tapped on the strip.
   private func openMeal(_ snapshot: RecordSnapshot) {
-    guard let meal = snapshot.meal, let recordBand, let recordFlow else { return }
+    guard let meal = snapshot.meal, let recordBand else { return }
     recordBand.clearNotice()
     mealFlow = RecordMealFlow(
-      meal: meal, snapshot: snapshot, band: recordBand, roll: recordFlow.rollFlow,
+      meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared)
   }
 

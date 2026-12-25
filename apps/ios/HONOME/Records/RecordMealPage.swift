@@ -37,7 +37,7 @@ struct RecordMealPage: View {
         .overlay {
           if let id = model.shownPhoto, let print = prints.first(where: { $0.id == id }) {
             RecordMealViewer(
-              print: print, notice: model.roll.notice, download: { download(id) },
+              print: print,
               close: {
                 model.hidePhoto()
                 lastViewed = id
@@ -73,11 +73,6 @@ struct RecordMealPage: View {
 
   private var problemPresented: Binding<Bool> {
     Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
-  }
-
-  /// Sends the chosen item back to the account's download coordinator.
-  private func download(_ id: UUID) {
-    if let item = model.meal.items.first(where: { $0.id == id }) { model.download(item) }
   }
 
   /// Builds a lazy, identity-scoped URL reader for each current print.
@@ -246,8 +241,6 @@ struct RecordMealPlacePicker: View {
 /// Opens one photo at its captured aspect ratio with a separate dismissal action.
 struct RecordMealViewer: View {
   let print: RecordMealPrint
-  var notice: RecordRollFlow.Notice?
-  var download: (() -> Void)?
   let close: () -> Void
   @State private var zoom: CGFloat = 1
   @GestureState private var magnification: CGFloat = 1
@@ -256,7 +249,6 @@ struct RecordMealViewer: View {
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
-  @Environment(\.openURL) private var openURL
 
   var body: some View {
     GeometryReader { safe in
@@ -313,36 +305,6 @@ struct RecordMealViewer: View {
           .buttonStyle(.plain).accessibilityLabel(Text(.navClose))
           .accessibilityIdentifier("record.viewer.close")
           .position(x: size.width - trailing, y: controlsY)
-          if let download {
-            Button(action: download) {
-              Image(systemName: "square.and.arrow.down").font(.system(size: 17))
-                .foregroundStyle(.white).frame(width: 44, height: 44)
-                .recordGlass()
-            }
-            .buttonStyle(.plain).accessibilityLabel(Text(.previewDownload))
-            .accessibilityIdentifier("record.viewer.download")
-            .position(x: trailing, y: controlsY)
-          }
-          if let notice {
-            let words: LocalizedStringResource =
-              switch notice {
-              case .downloaded: .previewDownloaded
-              case .denied: .previewDownloadDenied
-              case .failed: .previewDownloadFailed
-              }
-            RecordPhotoNotice(
-              title: words,
-              action: notice == .denied
-                ? .cameraOpenSettings : notice == .failed ? .previewRetry : nil
-            ) {
-              if notice == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
-                openURL(url)
-              } else {
-                download?()
-              }
-            }
-            .position(x: size.width / 2, y: controlsY + 54)
-          }
         }
         .environment(\.colorScheme, .dark)
         .clipped()
