@@ -49,3 +49,27 @@ jobs:
         env:
           HONOME_TEST_DATABASE_URL: postgresql://honome_test:honome_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/honome_test
         run: task test:server:postgres
+      - name: Validate development deployment without credentials
+        run: pnpm --filter @honome/server exec node scripts/deploy-development.ts --dry-run
+
+  server-dev:
+    name: Deploy development server
+    needs: typescript
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEV_DEPLOY_ENABLED == 'true'
+    environment: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: server-dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate and deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DEV_MIGRATOR_DATABASE_URL }}
+          DEV_GOOGLE_CLIENT_IDS: ${{ secrets.DEV_GOOGLE_CLIENT_IDS }}
+          DEV_ADMIN_TOKEN: ${{ secrets.DEV_ADMIN_TOKEN }}
+          DEV_HYPERDRIVE_ID: ${{ vars.DEV_HYPERDRIVE_ID }}
+        run: pnpm --filter @honome/server exec node scripts/deploy-development.ts
