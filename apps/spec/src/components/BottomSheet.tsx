@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { bookPages } from '../frame/pages'
-import { contentWidth, type Span, useScreen } from '../frame/screen'
+import { cameraHole, contentWidth, type Span, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
 import { useFocusOnOpen } from './Behind'
 import { controlMaxWidth } from './Buttons'
@@ -86,7 +86,7 @@ export function BottomSheet({
   /** Dim the page above it. Off over a photo that is still being looked at. */
   readonly dim?: boolean
   readonly footer?: ReactNode
-  /** The stretch it comes up over, in place of the content area; the Duo's spread keeps its page. */
+  /** The stretch it comes up over, in place of the content area and of the right page of a book. */
   readonly over?: Span
   readonly children: ReactNode
 }) {
@@ -104,9 +104,14 @@ export function BottomSheet({
       useNativeDriver: false,
     }).start()
   }, [rise, reduceMotion])
-  const page = bookPages(screen)?.right
+  const page = over ? undefined : bookPages(screen)?.right
   const span: Span = page ?? over ?? { left: 0, width: contentWidth(screen) }
-  const tallest = screen.height - screen.top - sheetGap
+  // Over the whole of the closed Duo's screen it stops under the camera's hole.
+  const clear =
+    over && screen.band && !screen.fold
+      ? cameraHole.top + cameraHole.height
+      : screen.top
+  const tallest = screen.height - clear - sheetGap
   const fixed =
     height === undefined ? undefined : Math.min(tallest, screen.height * height)
   const bottom = Math.max(screen.bottom, 12)

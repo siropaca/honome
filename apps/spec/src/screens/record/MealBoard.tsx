@@ -5,7 +5,6 @@ import { Pressable, View, type ViewInstance } from 'react-native'
 import { Icon } from '../../components/Icon'
 import { Menu } from '../../components/Menu'
 import { Overlay } from '../../components/Overlay'
-import { EmptyPlace } from '../../components/PhotoCorners'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { Print } from '../../components/Print'
 import { Text } from '../../components/Text'
@@ -21,9 +20,6 @@ import { useSpace } from '../../theme/theme'
 /** Between the prints: one step, whatever the text size, so the page stays one grid. */
 const gap = space[printGap]
 
-/** How many prints stand in a row beside the finder. */
-export const boardColumns = 4
-
 /** How many photos stand in a row of the meal's sheet, however many there are. */
 const sheetColumns = 2
 
@@ -33,32 +29,6 @@ const moreIcon = 20
 
 /** Least height of the line under a photo. */
 const lineHeight = 36
-
-/**
- * The side of a print on a page of this width.
- * @param width - Width of the page.
- * @returns Points.
- */
-export function cellSize(width: number): number {
-  return (width - gap * (boardColumns - 1)) / boardColumns
-}
-
-/**
- * Where a print stands on a page of prints only, from the page's own corner.
- * @param index - Which print, from 0.
- * @param width - Width of the page.
- * @returns Its left and top.
- */
-export function cellAt(
-  index: number,
-  width: number,
-): { readonly left: number; readonly top: number } {
-  const step = cellSize(width) + gap
-  return {
-    left: (index % boardColumns) * step,
-    top: Math.floor(index / boardColumns) * step,
-  }
-}
 
 /**
  * When a photo was taken, said as that: the line over the meal's place has a time too, when the
@@ -76,7 +46,7 @@ function takenAt(dish: Dish): string {
  * @param last - Whether it is the last one taken.
  * @returns The words.
  */
-function dishLabel(dish: Dish, last = false): string {
+function dishLabel(dish: Dish, last: boolean): string {
   const parts = [last ? copy.meal.latest : copy.meal.photo, takenAt(dish)]
   if (dish.sync === 'waiting') parts.push(copy.meal.unsent)
   return parts.join('、')
@@ -211,45 +181,6 @@ export function MealBoard({
           </View>
         )
       })}
-    </View>
-  )
-}
-
-/**
- * The page the camera's shots are pasted on, facing the finder on the iPhone Duo opened: small
- * prints in the order they were taken, then the place the next one goes into.
- */
-export function PastingBoard({
-  dishes,
-  width,
-  hideLast,
-}: {
-  /** Newest first. */
-  readonly dishes: readonly Dish[]
-  readonly width: number
-  /** The newest is still flying to its place. */
-  readonly hideLast: boolean
-}) {
-  const cell = cellSize(width)
-  const inOrder = [...dishes].reverse()
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {inOrder.map((dish, i) => (
-        <View
-          key={dish.id}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={dishLabel(dish)}
-          style={{
-            opacity: hideLast && i === inOrder.length - 1 ? 0 : 1,
-          }}
-        >
-          <Print photo={dish.photo} size={cell} />
-        </View>
-      ))}
-      <View aria-hidden>
-        <EmptyPlace size={cell} icon="photo" />
-      </View>
     </View>
   )
 }

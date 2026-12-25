@@ -173,7 +173,6 @@ export const cameraScenes = {
     carried: { place: shop, chosen: false, alone: true },
   },
   long: { meal: morningMeal(longShop), taken: 3 },
-  twelve: { meal: glassesMeal, clock: '23:58' },
   ask: {
     asking: 'camera',
     permissions: { ...allowed, camera: 'ask', location: 'ask' },

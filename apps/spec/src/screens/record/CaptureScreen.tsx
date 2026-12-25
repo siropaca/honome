@@ -13,7 +13,6 @@ import { TextButton } from '../../components/TextButton'
 import { useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
-  type Box,
   closeCamera,
   download,
   downloadAgain,
@@ -32,7 +31,7 @@ import {
 } from '../../mock/records'
 import { stripPrintBox } from '../../shell/StripMeal'
 import { OnPaper, useTheme } from '../../theme/theme'
-import { captureLayout, imageOver, placeHeight } from './captureLayout'
+import { captureLayout, imageOver } from './captureLayout'
 import {
   FinderMessage,
   FirstShotNote,
@@ -43,7 +42,6 @@ import {
   Shutter,
   TroubleNote,
 } from './captureParts'
-import { MealPage } from './MealPage'
 import { PlaceSheet } from './PlaceSheet'
 import { dayWord } from './placeWords'
 
@@ -143,7 +141,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
   const [flash, setFlash] = useState(false)
   const [menu, setMenu] = useState(start.menu ?? false)
   const [choosing, setChoosing] = useState(start.place ?? false)
-  const nextCell = useRef<Box | null>(null)
   const shownAt = useRef(0)
   const shot = draft?.photo.key
   // biome-ignore lint/correctness/useExhaustiveDependencies: guards each new preview
@@ -166,17 +163,13 @@ function Capture({ start }: { readonly start: CaptureStart }) {
   const { y, handlers } = useThrow(back)
   const save = () => {
     if (!draft) return
-    const to = layout.spread ? nextCell.current : stripPrintBox(screen)
-    keep(
-      to && {
-        photo: draft.photo,
-        from: layout.frame,
-        image: imageOver(layout.finder),
-        to,
-        ground: !layout.spread,
-      },
-    )
-    if (!layout.spread) leave()
+    keep({
+      photo: draft.photo,
+      from: layout.frame,
+      image: imageOver(layout),
+      to: stripPrintBox(screen),
+    })
+    leave()
   }
   const ready = permissions.camera === 'allowed'
   const notice = photoSaid
@@ -190,8 +183,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
       ? `${dayWord(draft.day)} ${draft.time} ${copy.preview.takenAt}`
       : undefined
   const over = choosing || asking !== null
-  // Across the fold the photo stays in full view beside the sheet: no button on it takes a press.
-  const bare = choosing && layout.spread
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
@@ -263,20 +254,18 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               alignItems: 'center',
             }}
           >
-            {bare ? null : (
-              <RoundButton
-                icon="close"
-                label={draft ? copy.preview.retake : copy.nav.close}
-                onPress={
-                  draft
-                    ? guarded(back)
-                    : () => {
-                        closeCamera()
-                        leave()
-                      }
-                }
-              />
-            )}
+            <RoundButton
+              icon="close"
+              label={draft ? copy.preview.retake : copy.nav.close}
+              onPress={
+                draft
+                  ? guarded(back)
+                  : () => {
+                      closeCamera()
+                      leave()
+                    }
+              }
+            />
             <View
               pointerEvents="box-none"
               style={{ flex: 1, paddingHorizontal: 8, alignItems: 'center' }}
@@ -287,7 +276,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
                 onChange={setAlone}
               />
             </View>
-            {bare ? null : draft ? (
+            {draft ? (
               <RoundButton
                 icon="more"
                 label={copy.preview.more}
@@ -337,7 +326,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               position: 'absolute',
               left: layout.bar.left,
               width: layout.bar.width,
-              bottom: screen.height - layout.frame.top - layout.frame.height,
+              bottom: layout.troubleFoot,
               padding: 12,
               alignItems: 'center',
             }}
@@ -347,35 +336,20 @@ function Capture({ start }: { readonly start: CaptureStart }) {
                 title={copy.preview[trouble]}
                 note={copy.preview[`${trouble}Note`]}
                 maxHeight={
-                  layout.frame.top + layout.frame.height - 12 - layout.clearTop
+                  screen.height - layout.troubleFoot - 12 - layout.clearTop
                 }
               />
             </View>
           </View>
         ) : null}
 
-        {layout.spread ? (
-          <MealPage
-            layout={layout}
-            foot={
-              placed
-                ? layout.placeFoot + placeHeight + (unasked ? 32 : 0)
-                : layout.shutterFoot + layout.shutter
-            }
-            nextCell={nextCell}
-          />
-        ) : null}
         {placed ? (
           <View
             pointerEvents="box-none"
             style={{
               position: 'absolute',
-              left: layout.answers.left,
-              width: layout.answers.width,
-              // The note is taller than the button: it stands nearer the shutter.
-              bottom: unasked
-                ? layout.shutterFoot + layout.shutter + 10
-                : layout.placeFoot,
+              ...(layout.placeSpan ?? layout.answers),
+              bottom: unasked ? layout.noteFoot : layout.placeFoot,
               paddingHorizontal: unasked ? 12 : screenMargin,
               alignItems: 'center',
             }}
@@ -450,7 +424,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
       {choosing ? (
         <PlaceSheet
           typed={start.typed}
-          over={layout.spread ? undefined : layout.finder}
+          over={layout.finder}
           onClose={() => setChoosing(false)}
         />
       ) : null}
@@ -460,18 +434,16 @@ function Capture({ start }: { readonly start: CaptureStart }) {
 
 /**
  * The camera, and after the shutter the preview (recording.md): one screen on the dark paper on
- * either paper, the photo at one place throughout and everything floating on it. 保存 keeps the dish and goes back to where the
- * camera was opened, the shot flying to the strip; on the iPhone Duo opened it goes onto the
- * meal's page facing it, and the camera takes the next one.
+ * either paper, the photo at one place throughout. 保存 keeps the dish and goes back to where the
+ * camera was opened, the shot flying to the strip.
  */
 export function CaptureScreen({
   start = {},
 }: {
   readonly start?: CaptureStart
 }) {
-  const { band, fold } = useScreen()
-  // The photo comes under the clock on the closed Duo.
-  useStatusBarStyle(band && !fold ? 'hidden' : 'lightContent')
+  const { clockHidden } = captureLayout(useScreen())
+  useStatusBarStyle(clockHidden ? 'hidden' : 'lightContent')
   return (
     <OnPaper appearance="dark">
       <Capture start={start} />

@@ -3,6 +3,7 @@ import Svg, { Path, Rect } from 'react-native-svg'
 import { useRecords } from '../mock/records'
 import { fontOf, useTheme } from '../theme/theme'
 import type { DeviceModel } from './devices'
+import { cameraHole } from './screen'
 
 /**
  * Stand-ins for what the OS draws over the app (the status bar, the Dynamic Island, the home
@@ -172,12 +173,6 @@ export function StatusBarStandIn({
     </View>
   )
 }
-
-/**
- * The hole of the camera at the top right of the closed Duo while its camera is on, measured on
- * the 作り手's own (2026-12-25).
- */
-const cameraHole = { left: 400, top: 26, width: 38, height: 77 } as const
 
 /**
  * The camera's hole, drawn where a photo comes under it: on the paper it is lost in the band.

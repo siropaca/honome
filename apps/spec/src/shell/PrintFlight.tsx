@@ -68,22 +68,20 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
         overflow: 'hidden',
       }}
     >
-      {flight.ground ? (
-        <Animated.View
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            backgroundColor: paletteFor('dark').paper,
-            opacity: v.interpolate({
-              inputRange: [0, groundGone, 1],
-              outputRange: [1, 0, 0],
-            }),
-          }}
-        />
-      ) : null}
+      <Animated.View
+        style={{
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          backgroundColor: paletteFor('dark').paper,
+          opacity: v.interpolate({
+            inputRange: [0, groundGone, 1],
+            outputRange: [1, 0, 0],
+          }),
+        }}
+      />
       <Animated.View
         style={{
           position: 'absolute',
@@ -117,7 +115,7 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
 
 /**
  * The shot kept just now, on its way from the preview to its place as a square print: the strip's
- * first print, or, on the iPhone Duo opened, the page of the meal. The camera's dark ground fades
+ * first print. The camera's dark ground fades
  * as it goes. With Reduce Motion it is at its place at once (recording.md "保存したあと").
  */
 export function PrintFlight() {

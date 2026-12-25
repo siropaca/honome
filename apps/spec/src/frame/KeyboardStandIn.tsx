@@ -15,14 +15,18 @@ const rows = [
 ] as const
 
 /** A stand-in for iOS's kana keyboard, to see what is left over it while a name is typed. */
-export function KeyboardStandIn() {
+export function KeyboardStandIn({
+  across = false,
+}: {
+  /** As wide as the screen, over the side band and both pages of a book. */
+  readonly across?: boolean
+}) {
   const screen = useScreen()
   const { platform, appearance } = useTheme()
   const dark = appearance === 'dark'
-  const page = bookPages(screen)?.right ?? {
-    left: 0,
-    width: contentWidth(screen),
-  }
+  const page = across
+    ? { left: 0, width: screen.width }
+    : (bookPages(screen)?.right ?? { left: 0, width: contentWidth(screen) })
   return (
     <View
       pointerEvents="none"

@@ -172,9 +172,8 @@ export function MealSwitch({
   return (
     <Glass
       style={{
-        height: 44,
         borderRadius: 22,
-        paddingHorizontal: 4,
+        padding: 4,
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: deepGlass,
@@ -260,6 +259,9 @@ export function PlaceButton({
   )
 }
 
+/** Lines break between phrases, not inside a word, when large text needs one more. */
+const byPhrase = { wordBreak: 'auto-phrase' } as object
+
 /**
  * Where the place will stand, before iOS has been asked for the position (はじめての 1 枚): an
  * invitation, and what allowing it is for, as it is asked right after the shot.
@@ -277,11 +279,11 @@ export function FirstShotNote({ fresh }: { readonly fresh: boolean }) {
       }}
     >
       {fresh ? (
-        <Text variant="name" align="center" maxScale={1.35}>
+        <Text variant="name" align="center" maxScale={1.35} style={byPhrase}>
           {copy.camera.first}
         </Text>
       ) : null}
-      <Text variant="caption" align="center" maxScale={1.35}>
+      <Text variant="caption" align="center" maxScale={1.35} style={byPhrase}>
         {copy.camera.firstNote}
       </Text>
     </Glass>

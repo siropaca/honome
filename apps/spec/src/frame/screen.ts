@@ -27,6 +27,9 @@ export interface Span {
   readonly width: number
 }
 
+/** The camera's hole on the closed Duo, in points, as measured on the phone. */
+export const cameraHole = { left: 400, top: 26, width: 38, height: 77 } as const
+
 /** Before a device is chosen: the 393×852 iPhone. */
 const fallback: ScreenLayout = { width: 393, height: 852, top: 59, bottom: 34 }
 

@@ -140,8 +140,6 @@ export interface Flight {
   /** The whole image under it, cut at the view's edges. */
   readonly image: Box
   readonly to: Box
-  /** Lay the camera's dark ground under it, fading, as the page under comes back. */
-  readonly ground: boolean
 }
 
 /** The whole state. */

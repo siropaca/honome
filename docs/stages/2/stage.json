@@ -732,13 +732,6 @@
             "device": "duo-open"
           },
           {
-            "id": "camera-twelve-duo-open",
-            "path": "/camera/twelve?device=duo-open",
-            "caption": "開いた Duo (縦) のカメラ (12品)",
-            "tags": ["Duo"],
-            "device": "duo-open"
-          },
-          {
             "id": "preview-joining-duo-open",
             "path": "/preview/joining?device=duo-open",
             "caption": "開いた Duo (縦) のプレビュー",

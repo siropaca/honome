@@ -437,7 +437,7 @@ export function PlaceSheet({
         ) : null}
         {keyboard ? <View style={{ height: keyboardHeight }} /> : null}
       </BottomSheet>
-      {keyboard ? <KeyboardStandIn /> : null}
+      {keyboard ? <KeyboardStandIn across={over !== undefined} /> : null}
     </>
   )
 }

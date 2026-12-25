@@ -1,6 +1,5 @@
-import { bottomEdgeMin, photo, pressGap, space } from '@honome/design'
-import { bookPages } from '../../frame/pages'
-import { contentWidth, type ScreenLayout, type Span } from '../../frame/screen'
+import { bottomEdgeMin, photo } from '@honome/design'
+import type { ScreenLayout, Span } from '../../frame/screen'
 import type { Box } from '../../mock/records'
 
 /**
@@ -10,8 +9,8 @@ import type { Box } from '../../mock/records'
  * comes where the shutter was.
  */
 
-/** How much the button at the right draws in on the closed Duo, to clear the camera's hole. */
-const holeAside = 16
+/** How far the button at the right draws in on the closed Duo, to stand clear of the camera's hole. */
+const holeAside = 58
 
 /** The row of buttons: its height, the foot of the round buttons in it, and the room under them. */
 const barHeight = 52
@@ -37,17 +36,26 @@ interface Thumb {
   readonly drop: number
 }
 
-/** Least room between the place and 保存, on a screen tall enough for the buttons over the photo. */
+/** Least room between the place and 保存 for both to stand in the dark under the photo. */
 const betweenMin = 24
 
-/** On a short screen, where the 3:4 frame would otherwise run under the buttons. */
-const tightThumb: Thumb = {
-  over: 14,
-  between: 20,
+/** Diameter of the shutter where it has the dark to itself. */
+const shutterSize = 72
+
+/** The thumb's part on the photo itself, on the closed Duo. */
+const overPhoto: Thumb = {
+  over: 0,
+  between: 28,
   under: 8,
-  shutter: 64,
-  drop: 0,
+  shutter: shutterSize,
+  drop: 4,
 }
+
+/** Where the photo starts on the Duo opened upright, as a share of the height (iOS's camera). */
+const uprightTop = 0.24
+
+/** The row of buttons on the Duo opened sideways, from the top: no clock over it. */
+const bookBarTop = 16
 
 /**
  * The thumb's part sharing out a height: as much over the place as under it, so that it stands
@@ -62,7 +70,7 @@ function sharedThumb(left: number): Thumb {
     over: room,
     between: room,
     under: left - room * 2,
-    shutter: 72,
+    shutter: shutterSize,
     drop: 4,
   }
 }
@@ -71,7 +79,10 @@ function sharedThumb(left: number): Thumb {
 export interface CaptureLayout {
   /** The view, and the photo of the preview: the whole screen of a phone. */
   readonly finder: Box
-  /** What is recorded of it (3:4): the rest is under the dark. */
+  /**
+   * What is recorded of it (3:4, or 4:3 on the Duo opened upright): the rest is under the dark. On
+   * the closed Duo the whole view; the photo is a little wider.
+   */
   readonly frame: Box
   /** Where the room under the row of buttons starts. */
   readonly clearTop: number
@@ -79,8 +90,10 @@ export interface CaptureLayout {
   readonly bar: Span & { readonly top: number }
   /** How far the button at the right of that row draws in, for the hole of the camera. */
   readonly aside: number
-  /** What the thumb reaches: over the photo, or on the page facing it on the Duo opened. */
-  readonly answers: Box
+  /** The stretch the shutter and 保存 stand in: under the photo, or beside it. */
+  readonly answers: Span
+  /** The stretch the place stands in, where it is not over the shutter. */
+  readonly placeSpan?: Span
   /** Size of the shutter. */
   readonly shutter: number
   /** From the bottom of the screen to the foot of the shutter. */
@@ -89,8 +102,12 @@ export interface CaptureLayout {
   readonly saveFoot: number
   /** From the bottom of the screen to the foot of the button of the place. */
   readonly placeFoot: number
-  /** The Duo opened: the page of answers also shows the meal being taken down. */
-  readonly spread: boolean
+  /** From the bottom of the screen to the foot of the note before the first shot, a taller one. */
+  readonly noteFoot: number
+  /** From the bottom of the screen to where what went wrong is told, over the foot of the photo. */
+  readonly troubleFoot: number
+  /** The clock gives way, as in the camera of iOS on that screen. */
+  readonly clockHidden: boolean
 }
 
 /**
@@ -102,69 +119,156 @@ export interface CaptureLayout {
 function thumbPlaces(
   screen: ScreenLayout,
   part: Thumb,
-): Pick<CaptureLayout, 'shutter' | 'shutterFoot' | 'saveFoot' | 'placeFoot'> {
+): Pick<
+  CaptureLayout,
+  'shutter' | 'shutterFoot' | 'saveFoot' | 'placeFoot' | 'noteFoot'
+> {
   const saveFoot = Math.max(screen.bottom, bottomEdgeMin) + part.under
+  const shutterFoot = saveFoot + saveHeight / 2 - part.drop - part.shutter / 2
   return {
     shutter: part.shutter,
-    shutterFoot: saveFoot + saveHeight / 2 - part.drop - part.shutter / 2,
+    shutterFoot,
     saveFoot,
     placeFoot: saveFoot + saveHeight + part.between,
+    noteFoot: shutterFoot + part.shutter + 10,
   }
 }
 
 /**
- * Lays the camera out. On a phone the view is the whole screen; what is recorded is 3:4 as wide
- * as the screen, from under the row of buttons down to the place. On a short screen the thumb's part
- * draws together and the buttons go on the photo. On the iPhone Duo opened, what is
- * looked at and what is answered face each other over the fold: left and right as a book, above
- * and below held upright.
+ * The Duo opened sideways: the photo stands upright in the middle, as tall as the screen, with the
+ * shutter in the dark at its right. Which meal and the place go on the photo, at its top and its
+ * foot (作り手の指摘、2026-12-25).
+ * @param screen - The screen.
+ * @returns The places.
+ */
+function besidePhoto(screen: ScreenLayout): CaptureLayout {
+  const { width, height } = screen
+  const photoWidth = Math.round(height * photo.photoCapture)
+  const side = Math.floor((width - photoWidth) / 2)
+  const frame = { left: side, top: 0, width: photoWidth, height }
+  const middle = height / 2
+  const shutterFoot = middle - shutterSize / 2
+  const placeFoot = Math.max(screen.bottom, bottomEdgeMin) + 12
+  return {
+    finder: frame,
+    frame,
+    clearTop: bookBarTop + barHeight + 4,
+    bar: { left: 0, width, top: bookBarTop },
+    aside: 0,
+    answers: { left: side + photoWidth, width: width - side - photoWidth },
+    placeSpan: { left: side, width: photoWidth },
+    shutter: shutterSize,
+    shutterFoot,
+    saveFoot: middle - saveHeight / 2,
+    placeFoot,
+    noteFoot: placeFoot,
+    troubleFoot: placeFoot + placeHeight,
+    clockHidden: true,
+  }
+}
+
+/**
+ * The Duo opened upright: the photo lies on its side as wide as the screen, as the sensor does not
+ * turn with it, with the buttons in the dark over and under it.
+ * @param screen - The screen.
+ * @returns The places.
+ */
+function acrossPhoto(screen: ScreenLayout): CaptureLayout {
+  const { width } = screen
+  const height = Math.round(width * photo.photoCapture)
+  const top = Math.round(screen.height * uprightTop)
+  const frame = { left: 0, top, width, height }
+  const foot = screen.height - top - height
+  const page: Span = { left: 0, width }
+  return {
+    ...thumbPlaces(
+      screen,
+      sharedThumb(
+        foot -
+          Math.max(screen.bottom, bottomEdgeMin) -
+          placeHeight -
+          saveHeight,
+      ),
+    ),
+    finder: frame,
+    frame,
+    clearTop: top,
+    bar: { ...page, top: screen.top },
+    aside: 0,
+    answers: page,
+    troubleFoot: foot,
+    clockHidden: true,
+  }
+}
+
+/**
+ * The Duo closed: the photo fills the screen, nearly as wide for its height as the photo is, and
+ * every button goes on it.
+ * @param screen - The screen.
+ * @returns The places.
+ */
+function underButtons(screen: ScreenLayout): CaptureLayout {
+  const { width, height } = screen
+  const page: Span = { left: 0, width }
+  const whole = { ...page, top: 0, height }
+  const part = thumbPlaces(screen, overPhoto)
+  return {
+    ...part,
+    finder: whole,
+    frame: whole,
+    clearTop: screen.top + barHeight + 4,
+    bar: { ...page, top: screen.top },
+    aside: holeAside,
+    answers: page,
+    troubleFoot: part.placeFoot + placeHeight,
+    clockHidden: true,
+  }
+}
+
+/**
+ * A phone with a home button: the row of buttons in the clock's place, the photo right under it
+ * and the shutter in the dark that is left, too low for the place as well, which stands on the
+ * foot of the photo as iOS's zoom does.
+ * @param screen - The screen.
+ * @param height - Height of the photo.
+ * @returns The places.
+ */
+function shortScreen(screen: ScreenLayout, height: number): CaptureLayout {
+  const page: Span = { left: 0, width: screen.width }
+  const foot = screen.height - barHeight - height
+  const placeFoot = foot + 12
+  return {
+    finder: { ...page, top: 0, height: screen.height },
+    frame: { ...page, top: barHeight, height },
+    clearTop: barHeight,
+    bar: { ...page, top: 0 },
+    aside: 0,
+    answers: page,
+    shutter: shutterSize,
+    shutterFoot: Math.round((foot - shutterSize) / 2),
+    saveFoot: Math.round((foot - saveHeight) / 2),
+    placeFoot,
+    noteFoot: placeFoot,
+    troubleFoot: placeFoot + placeHeight,
+    clockHidden: true,
+  }
+}
+
+/**
+ * Lays the camera out, on each screen as the camera of iOS stands on it at 4:3 (作り手の指摘、
+ * 2026-12-25). On a phone the view is the whole screen; what is recorded is 3:4 as wide as the
+ * screen, with the buttons in the dark over and under it.
  * @param screen - The screen.
  * @returns The places.
  */
 export function captureLayout(screen: ScreenLayout): CaptureLayout {
-  const clearTop = screen.top + barHeight + 4
-  const roomy = thumbPlaces(screen, sharedThumb(space[pressGap] * 2.5))
-  const book = bookPages(screen)
-  if (book) {
-    const height = book.left.width / photo.photoCapture
-    const top = Math.max(0, screen.height - space.space3 - height)
-    return {
-      ...roomy,
-      finder: { ...book.left, top: 0, height: screen.height },
-      frame: { ...book.left, top, height },
-      clearTop,
-      bar: { ...book.left, top: screen.top },
-      aside: 0,
-      answers: { ...book.right, top: 0, height: screen.height },
-      spread: true,
-    }
-  }
-  // On the closed Duo the photo stands in the middle, as in the camera of iOS there.
-  const page: Span = {
-    left: (screen.width - contentWidth(screen)) / 2,
-    width: contentWidth(screen),
-  }
-  if (screen.fold) {
-    const height = screen.fold.start
-    const width = Math.round(height * photo.photoCapture)
-    const start = screen.fold.start + screen.fold.width
-    const finder = { left: (page.width - width) / 2, top: 0, width, height }
-    return {
-      ...roomy,
-      finder,
-      frame: finder,
-      clearTop,
-      bar: { ...page, top: screen.top },
-      aside: 0,
-      answers: { ...page, top: start, height: screen.height - start },
-      spread: true,
-    }
-  }
+  if (screen.fold?.axis === 'vertical') return besidePhoto(screen)
+  if (screen.fold) return acrossPhoto(screen)
+  if (screen.band) return underButtons(screen)
+  const page: Span = { left: 0, width: screen.width }
   const height = page.width / photo.photoCapture
-  // The buttons stand in the dark over the photo, as in the camera of iOS at 4:3 (作り手の指摘、
-  // 2026-12-25). Where the screen is too short for that, they go on the photo.
   const start = screen.top + barFoot + barGap
-  const shared = sharedThumb(
+  const measures = sharedThumb(
     screen.height -
       Math.max(screen.bottom, bottomEdgeMin) -
       start -
@@ -172,36 +276,35 @@ export function captureLayout(screen: ScreenLayout): CaptureLayout {
       placeHeight -
       saveHeight,
   )
-  const measures = shared.between >= betweenMin ? shared : tightThumb
+  if (measures.between < betweenMin) return shortScreen(screen, height)
   const part = thumbPlaces(screen, measures)
-  const top = Math.max(
-    0,
-    Math.round(
-      screen.height - part.placeFoot - placeHeight - measures.over - height,
-    ),
+  const top = Math.round(
+    screen.height - part.placeFoot - placeHeight - measures.over - height,
   )
-  const whole = { ...page, top: 0, height: screen.height }
   return {
     ...part,
-    finder: whole,
+    finder: { ...page, top: 0, height: screen.height },
     frame: { ...page, top, height },
-    clearTop,
+    clearTop: screen.top + barHeight + 4,
     bar: { ...page, top: screen.top },
-    aside: screen.band ? holeAside : 0,
-    answers: whole,
-    spread: false,
+    aside: 0,
+    answers: page,
+    troubleFoot: screen.height - top - height,
+    clockHidden: false,
   }
 }
 
 /**
- * Where the whole 3:4 image stands as it covers the view, cut at the view's edges: the kept shot
+ * Where the whole image stands as it covers the view, cut at the view's edges: the kept shot
  * flies from there, so that it does not jump as it leaves.
- * @param finder - The view.
+ * @param layout - The camera's places.
  * @returns The image's box.
  */
-export function imageOver(finder: Box): Box {
-  const width = Math.max(finder.width, finder.height * photo.photoCapture)
-  const height = width / photo.photoCapture
+export function imageOver({ finder, frame }: CaptureLayout): Box {
+  const ratio =
+    frame.width > frame.height ? 1 / photo.photoCapture : photo.photoCapture
+  const width = Math.max(finder.width, finder.height * ratio)
+  const height = width / ratio
   return {
     left: finder.left + (finder.width - width) / 2,
     top: finder.top + (finder.height - height) / 2,
