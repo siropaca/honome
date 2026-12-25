@@ -102,7 +102,8 @@ final class RecordFlow {
     guard areaOption == nil, !locationIsDenied else { return false }
     if let locationState { return locationState == .pending }
     if let draft { return draft.isWaitingForLocation }
-    return draftContext != nil || locationAuthorization == .allowed
+    if draftContext != nil { return true }
+    return locationAuthorization == .allowed && (finderFix == nil || finderRegion?.fix != finderFix)
   }
 
   /// Installs the regular camera entry beside the existing development camera entry.
@@ -225,6 +226,7 @@ final class RecordFlow {
     draft = nil
     draftContext = nil
     projection = nil
+    placeLabel = String(localized: .placeNone)
     intent = .init()
     saveFailed = false
     changeFailed = false
@@ -655,7 +657,7 @@ final class RecordFlow {
     let shutter = draftContext?.itemID == capture.itemID
     let finderFix = editing ? nil : shutter ? shutterFinderFix : self.finderFix
     let selection = editing ? nil : intent
-    let locating = !editing && locationAuthorization == .allowed
+    let locating = !editing && locationAuthorization == .allowed && (shutter || finderFix == nil)
     let cached = self.finderRegion
     let newMealID = self.newMealID
     let online = self.online

@@ -272,9 +272,13 @@ final class RecordFlowTests: XCTestCase {
     flow.updateFinderLocation(
       .init(latitude: 10, longitude: 20, accuracy: 8, measuredAt: .now))
     await until { flow.placeLabel == name }
-    XCTAssertEqual(flow.areaOption, flow.projection?.preview?.place)
-    _ = try await take(camera, in: flow)
-    await until { flow.areaOption != nil }
+    let drawn = try XCTUnwrap(flow.areaOption)
+    XCTAssertEqual(drawn, flow.projection?.preview?.place)
+    let capture = try await take(camera, in: flow)
+    let stored = try await flow.band.storage.recordAreaOption(
+      itemID: capture.itemID, finderRegion: nil)
+    XCTAssertEqual(stored, drawn)
+    await until { flow.shownForSave?.itemID == capture.itemID }
     XCTAssertEqual(flow.placeLabel, name)
 
     let unlocated = try fixture()
