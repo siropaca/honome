@@ -56,11 +56,11 @@ struct RecordCameraPage: View {
 
   /// Sends the explicit meal choice while retaining the drawn candidate.
   private var mealSwitch: some View {
-    let join = flow.projection?.joinOption
+    let join = flow.displayedProjection?.joinOption
     return RecordMealControl(
       title: join?.earlier == true ? .mealEarlier : .mealNow, count: join?.count,
-      joins: flow.projection?.preview?.action == .add, select: flow.selectMeal(new:)
-    ).disabled(flow.blocked)
+      joins: flow.displayedProjection?.preview?.action == .add, select: flow.selectMeal(new:)
+    ).disabled(!flow.canChangeMeal)
   }
 
   /// Shows only the projected place; suggestions belong in the change panel.
@@ -90,7 +90,7 @@ struct RecordCameraPage: View {
   @ViewBuilder
   private func actions(_ layout: CameraLayout) -> some View {
     if model.phase == .protectionFailed {
-      RecordProtectionFailure(layout: layout, retry: model.retry)
+      RecordProtectionFailure(layout: layout, retry: flow.retryProtection)
     } else if model.phase == .finished || model.phase == .protecting {
       let shown = flow.shownForSave
       Button {

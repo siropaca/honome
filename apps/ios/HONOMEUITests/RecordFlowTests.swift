@@ -7,6 +7,99 @@ import XCTest
 /// Exercises the shipping record coordinator against disposable storage without a screen.
 @MainActor
 final class RecordFlowTests: XCTestCase {
+  /// A new request during cover dismissal must wait for the old callback.
+  func testReopenWaitsForCoverDismissal() async throws {
+    let flow = try fixture()
+    let old = try await open(flow)
+    flow.closeFinder()
+    await flow.openCamera()
+    XCTAssertFalse(flow.showingCamera)
+    XCTAssertTrue(flow.camera === old)
+    flow.cameraDismissed()
+    await until { flow.showingCamera }
+    XCTAssertNotNil(flow.camera)
+    XCTAssertFalse(flow.camera === old)
+  }
+
+  /// A latently failed exposure remains owned across repeated replacement requests.
+  func testReplacementRemembersFailureAfterDismissal() async throws {
+    let gate = WriteGate()
+    let flow = try fixture { operation in
+      if operation == .protect {
+        await gate.wait()
+        throw RecordStoreError.unavailable
+      }
+    }
+    let camera = try await open(flow)
+    camera.take()
+    await until { gate.continuation != nil }
+    flow.showingCamera = false
+    flow.cameraDismissed()
+    gate.continuation?.resume()
+    await until { camera.phase == .protectionFailed }
+    let first = await flow.prepareForReplacement()
+    let second = await flow.prepareForReplacement()
+    XCTAssertFalse(first)
+    XCTAssertFalse(second)
+  }
+
+  /// A retry cannot race the discard requested by the preview's close button.
+  func testRetryDoesNotInterruptDiscard() async throws {
+    let gate = WriteGate()
+    var attempts = 0
+    let flow = try fixture { operation in
+      if operation == .protect {
+        attempts += 1
+        if attempts == 1 { throw RecordStoreError.unavailable }
+      }
+      if operation == .discard { await gate.wait() }
+    }
+    let camera = try await open(flow)
+    camera.take()
+    await until { camera.phase == .protectionFailed }
+    flow.retake()
+    await until { gate.continuation != nil }
+    flow.retryProtection()
+    XCTAssertEqual(camera.phase, .protectionFailed)
+    gate.continuation?.resume()
+    await ready(camera)
+    XCTAssertEqual(attempts, 1)
+    XCTAssertNil(flow.draft)
+  }
+
+  /// Authentication cannot replace storage while a queued save is committing.
+  func testReplacementWaitsForQueuedSaveCommit() async throws {
+    let protection = WriteGate()
+    let commit = WriteGate()
+    let flow = try fixture { operation in
+      if operation == .protect { await protection.wait() }
+      if operation == .commit { await commit.wait() }
+    }
+    let camera = try await open(flow)
+    camera.take()
+    await until { protection.continuation != nil && flow.shownForSave != nil }
+    flow.save(shown: try XCTUnwrap(flow.shownForSave))
+    var finished = false
+    let barrier = Task {
+      let result = await flow.prepareForReplacement()
+      finished = true
+      return result
+    }
+    protection.continuation?.resume()
+    await until { commit.continuation != nil }
+    XCTAssertFalse(finished)
+    commit.continuation?.resume()
+    let prepared = await barrier.value
+    XCTAssertTrue(prepared)
+    XCTAssertFalse(flow.showingCamera)
+    flow.cameraDismissed()
+    await flow.openCamera()
+    XCTAssertFalse(flow.showingCamera)
+    flow.cancelReplacement()
+    await flow.openCamera()
+    XCTAssertTrue(flow.showingCamera)
+  }
+
   /// A one-time storage failure must not disable the entry point for the whole window.
   func testOpenRetriesFailedRecovery() async throws {
     var recoveries = 0
@@ -123,13 +216,18 @@ final class RecordFlowTests: XCTestCase {
     }
     let camera = try await open(flow)
     camera.take()
-    await until { gate.continuation != nil }
+    await until { gate.continuation != nil && flow.shownForSave != nil }
+    let id = try XCTUnwrap(flow.shownForSave).itemID
     flow.showingCamera = false
     flow.cameraDismissed()
     let barrier = Task { await flow.prepareForReplacement() }
     gate.continuation?.resume()
     let protected = await barrier.value
     XCTAssertTrue(protected)
+    // This storage operation requires the recovered status and a free editing slot.
+    let reopened = try await flow.band.storage.openRecoveredDraft(itemID: id)
+    XCTAssertEqual(reopened.capture.context.itemID, id)
+    flow.cancelReplacement()
     await flow.openCamera()
     XCTAssertTrue(flow.resumed)
     XCTAssertNotNil(flow.draft)
@@ -160,6 +258,34 @@ final class RecordFlowTests: XCTestCase {
     await until { camera.phase == .protectionFailed }
     flow.showingCamera = false
     flow.cameraDismissed()
+    await until { tracker.bestPosition(for: id) == nil }
+  }
+
+  /// A write that fails after dismissal must cancel the shutter's position window.
+  func testLateFailureAfterDismissalCancelsLocation() async throws {
+    let gate = WriteGate()
+    let flow = try fixture { operation in
+      if operation == .protect {
+        await gate.wait()
+        throw RecordStoreError.unavailable
+      }
+    }
+    let camera = try await open(flow)
+    let tracker = try XCTUnwrap(flow.tracker)
+    tracker.authorizationChanged(.allowed, reduced: false)
+    tracker.setForeground(true)
+    tracker.setCameraOpen(true)
+    let fix = try XCTUnwrap(
+      CaptureLocation(latitude: 10, longitude: 20, accuracy: 40, measuredAt: .now))
+    tracker.receive([fix], moving: false)
+    camera.take()
+    await until { gate.continuation != nil && flow.shownForSave != nil }
+    let id = try XCTUnwrap(flow.shownForSave).itemID
+    XCTAssertNotNil(tracker.bestPosition(for: id))
+    flow.showingCamera = false
+    flow.cameraDismissed()
+    gate.continuation?.resume()
+    await until { camera.phase == .protectionFailed }
     await until { tracker.bestPosition(for: id) == nil }
   }
 
