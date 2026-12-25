@@ -35,8 +35,8 @@ on:
 permissions:
   contents: read
 
-# One run at a time for a branch: the account has five Macs, and two runs at once left jobs
-# waiting until GitHub gave up on them ("not acquired by Runner"). A newer run of a pull
+# One run at a time for a branch, so that two runs do not wait for the same few Macs (see the
+# matrix below). A newer run of a pull
 # request stops its older run. On main the run under way goes on to the end, and only the
 # newest push waits behind it.
 concurrency:
@@ -103,8 +103,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      # Allow one Mac for the checks job while the matrix runs.
-      max-parallel: 4
+      # One at a time, beside the checks job. GitHub cancels a job that no Mac takes within about
+      # fifteen minutes ("not acquired by Runner"), and it has given this image to only two of
+      # the five jobs that asked at once.
+      max-parallel: 1
       matrix:
         group:
           - name: development readout
