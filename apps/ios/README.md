@@ -104,6 +104,14 @@ mise exec -- task film:ios -- --self-test "$(mktemp -d)"
 
 ## 開発用の版でだけ使えるもの
 
+### 段 2 のカメラと測位を確かめる
+
+- `task test:ios` は、画面の組みと撮影設定、位置の候補選び、許可・期限・取り消しを Mac で確かめる。
+- 開発版の UI テストでは `CameraModelTests` と `CameraTests/testFixedCaptureAndRetake` が通常どおり流れる。前者はアプリのカメラモデルを試験用のセッションで動かし、後者は固定画像で撮影・フラッシュ切り替え・撮り直しを確かめる。
+- Duo の `CameraTests/testDuoFrames` は、撮影用に用意した Duo で `TEST_RUNNER_HONOME_CAMERA_DUO=1` を `xcodebuild` に渡す。閉・開縦・開横と、撮影後の向きの切り替えを確かめる。
+- 許可の `CameraTests/testLocationPermissionStartsAtPreview` は、位置情報の許可が未決定の撮影用シミュレータで `TEST_RUNNER_HONOME_CAMERA_LOCATION=1` を渡す。条件付きの 2 件は、条件がなければ理由付きのスキップとして結果に出る。
+- シミュレータの開発用入口に `-s2-camera-export-fixture` を渡すと、比較に使った固定画像をアプリの一時フォルダの `s2-camera-fixture.jpg` に出す。同じ画像をモックで表示して画素を比べる。
+
 ### `-route` で画面を開く
 
 起動の引数 `-route "<道筋>"` で、仕様のモックのパターンの道筋の画面を開く。`-route` で開いたときは、前の居場所を戻さず、書きもせず、動きを止める (スクショを撮るため)。道筋が違うときと、問いに表にないキーがあるときは落ちる (違う画面を撮らないため)。

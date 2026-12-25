@@ -1,5 +1,6 @@
 import AVKit
 import HONOMECamera
+import HONOMEDesign
 import SwiftUI
 
 /// The live camera surface. The caller supplies the meal and place controls and owns the record flow.
@@ -25,7 +26,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
           reserved: regions.occlusions
         )
         ZStack {
-          CameraFinder(layout: layout, model: model)
+          CameraFinder(layout: layout, model: model, still: model.still)
             .accessibilityLabel(model.frozen ? Text(.previewPhoto) : Text(.cameraFinder))
             .accessibilityAddTraits(.isImage)
             .accessibilityAdjustableAction { direction in
@@ -105,10 +106,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
     Button {
       dismiss()
     } label: {
-      Image(systemName: "xmark")
-        .font(.system(size: 18, weight: .semibold))
-        .frame(width: 44, height: 44)
-        .background(.black.opacity(0.55), in: Circle())
+      roundControl(.cameraCloseGlyph)
     }
     .accessibilityLabel(Text(.navClose))
     .accessibilityIdentifier("camera.close")
@@ -120,14 +118,25 @@ struct CameraScreen<Meal: View, Place: View>: View {
     Button {
       model.toggleFlash()
     } label: {
-      Image(systemName: model.flash ? "bolt" : "bolt.slash")
-        .font(.system(size: 18, weight: .semibold))
-        .frame(width: 44, height: 44)
-        .background(.black.opacity(0.55), in: Circle())
+      roundControl(model.flash ? .cameraFlashGlyph : .cameraFlashOffGlyph, highlighted: model.flash)
     }
     .accessibilityLabel(Text(.cameraFlash))
     .accessibilityAddTraits(model.flash ? .isSelected : [])
     .accessibilityIdentifier("camera.flash")
+  }
+
+  /// Matches the mock's 44 pt glass control, 20 pt template and half-point rim.
+  private func roundControl(_ glyph: ImageResource, highlighted: Bool = false) -> some View {
+    Image(glyph)
+      .renderingMode(.template)
+      .resizable()
+      .frame(width: 20, height: 20)
+      .foregroundStyle(highlighted ? Color.gold : Color.ink)
+      .frame(width: 44, height: 44)
+      .background(.paper.opacity(0.62), in: Circle())
+      .glassEffect(.clear, in: .circle)
+      .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+      .contentShape(.circle)
   }
 
   /// Draws the shutter with a single accessibility and hardware capture action.
@@ -135,16 +144,13 @@ struct CameraScreen<Meal: View, Place: View>: View {
     Button {
       model.take()
     } label: {
-      Circle().fill(.ink).padding(8)
-        .overlay(Circle().strokeBorder(.ink, lineWidth: 3.5))
-        .frame(width: 72, height: 72)
-        .contentShape(.circle)
+      Circle().frame(width: 72, height: 72).contentShape(.circle)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(CameraShutterStyle())
     .accessibilityLabel(Text(.cameraShutter))
     .accessibilityIdentifier("camera.shutter")
     .disabled(!model.canShoot)
-    .opacity(model.phase == .ready ? 1 : 0.4)
+    .opacity(model.canShoot ? 1 : 0.3)
   }
 
   /// Uses the shared camera and protection messages without resizing the finder.
@@ -183,15 +189,32 @@ struct CameraScreen<Meal: View, Place: View>: View {
     _ title: LocalizedStringResource, note: LocalizedStringResource,
     action: LocalizedStringResource, layout: CameraLayout, perform: @escaping () -> Void
   ) -> some View {
-    VStack(spacing: 12) {
-      Text(title).font(.headline)
-      Text(note).font(.subheadline)
-      Button(action: perform) { Text(action) }.buttonStyle(.bordered)
+    VStack(spacing: Tokens.Space.space3) {
+      Text(title).textStyle(Tokens.Typography.title)
+      Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
+      Button(action: perform) { Text(action).textStyle(Tokens.Typography.subhead) }.buttonStyle(
+        .bordered)
     }
-    .padding(16)
+    .padding(Tokens.Space.space4)
     .multilineTextAlignment(.center)
     .frame(maxWidth: min(400, layout.frame.width - 32))
     .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
     .position(x: layout.frame.midX, y: layout.frame.midY)
+  }
+}
+
+/// Paints the mock's 3.5 pt ring, pressed disc and outer shadow.
+private struct CameraShutterStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundStyle(.clear)
+      .background {
+        ZStack {
+          Circle().strokeBorder(.ink, lineWidth: 3.5)
+          Circle().fill(.ink).padding(8).scaleEffect(configuration.isPressed ? 0.86 : 1)
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 1)
+      }
   }
 }

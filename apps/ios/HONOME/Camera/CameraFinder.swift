@@ -7,6 +7,7 @@ import SwiftUI
 struct CameraFinder: UIViewRepresentable {
   let layout: CameraLayout
   let model: CameraModel
+  let still: CIImage?
 
   /// Connects the Metal surface to the rotation coordinator.
   func makeUIView(context: Context) -> CameraMetalView {
@@ -19,6 +20,8 @@ struct CameraFinder: UIViewRepresentable {
   func updateUIView(_ view: CameraMetalView, context: Context) {
     view.layout = layout
     view.model = model
+    view.still = still
+    model.updatePreviewSize(view.drawableSize)
     let moving = model.phase == .loading || (model.phase == .ready && !model.sourceIsFixed)
     view.enableSetNeedsDisplay = !moving
     view.isPaused = !moving
@@ -31,6 +34,7 @@ struct CameraFinder: UIViewRepresentable {
 final class CameraMetalView: MTKView, MTKViewDelegate {
   var layout: CameraLayout?
   weak var model: CameraModel?
+  var still: CIImage?
   private let renderer: CIContext?
   private let commands: (any MTLCommandQueue)?
   private let space = CGColorSpace(name: CGColorSpace.sRGB)
@@ -52,8 +56,11 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
   /// This view is created in code.
   required init(coder: NSCoder) { fatalError("CameraMetalView is created in code") }
 
-  /// The draw call reads the drawable size after each display transition.
-  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+  /// Invalidates paused previews after a fold or orientation transition changes pixel dimensions.
+  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+    model?.updatePreviewSize(size)
+    if isPaused { setNeedsDisplay() }
+  }
 
   /// Draws the latest frame without queuing old frames or decoding another original.
   func draw(in view: MTKView) {
@@ -63,8 +70,11 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
     else { return }
     let size = CGSize(width: drawable.texture.width, height: drawable.texture.height)
     let canvas = CGRect(origin: .zero, size: size)
-    let base = CIImage(color: CIColor(color: ground)).cropped(to: canvas)
-    let image = model.still ?? model.frames?.latest
+    let paper = UIColor(resource: .paper).resolvedColor(with: traitCollection)
+    let surface = UIColor(resource: .surface).resolvedColor(with: traitCollection)
+    let inner = layout.posture == .innerUpright || layout.posture == .innerSideways
+    let base = CIImage(color: CIColor(color: inner ? paper : surface)).cropped(to: canvas)
+    let image = still ?? model.frames?.latest
     let visible = [.loading, .ready, .taking, .protecting, .protectionFailed, .finished].contains(
       model.phase)
     var composed = base
@@ -91,10 +101,7 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
         .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         .transformed(by: CGAffineTransform(translationX: placement.minX, y: placement.minY))
       if layout.posture == .phone {
-        let smaller = CGAffineTransform(scaleX: 0.25, y: 0.25)
-        let extensionImage = positioned.clampedToExtent().transformed(by: smaller)
-          .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 6])
-          .transformed(by: smaller.inverted()).cropped(to: canvas)
+        let extensionImage = softenedEdges(of: positioned, canvas: canvas, scale: sy)
         let darkness = CIColor(color: ground.withAlphaComponent(0.86))
         composed = CIImage(color: darkness).cropped(to: canvas).composited(over: extensionImage)
       }
@@ -106,4 +113,46 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
     command.commit()
     if visible && image != nil { model.didDrawFrame() }
   }
+
+  /// Reflects a strip of the image above and below the frame before applying the dark wash.
+  private func softenedEdges(of image: CIImage, canvas: CGRect, scale: CGFloat) -> CIImage {
+    let extent = image.extent
+    let above = image.transformed(
+      by: CGAffineTransform(
+        a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * extent.maxY))
+    let below = image.transformed(
+      by: CGAffineTransform(
+        a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * extent.minY))
+    let mirrored = above.composited(over: below).composited(over: image)
+    let smaller = CGAffineTransform(scaleX: 0.25, y: 0.25)
+    let blurWidth = 22 * scale
+    let blurred = mirrored.transformed(by: smaller)
+      .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurWidth * 0.25])
+      .transformed(by: smaller.inverted())
+    let aboveMask = edgeBlend(from: extent.maxY, to: extent.maxY + blurWidth)
+    let belowMask = edgeBlend(from: extent.minY, to: extent.minY - blurWidth)
+    let mask = aboveMask.applyingFilter(
+      "CIMaximumCompositing",
+      parameters: [
+        kCIInputBackgroundImageKey: belowMask
+      ]
+    ).cropped(to: canvas)
+    return blurred.applyingFilter(
+      "CIBlendWithMask",
+      parameters: [
+        kCIInputBackgroundImageKey: mirrored, kCIInputMaskImageKey: mask,
+      ]
+    ).cropped(to: canvas)
+  }
+
+  /// Starts the wash from matching pixels at the frame and reaches full blur in the extension.
+  private func edgeBlend(from edge: CGFloat, to blurred: CGFloat) -> CIImage {
+    CIFilter(
+      name: "CISmoothLinearGradient",
+      parameters: [
+        "inputPoint0": CIVector(x: 0, y: edge), "inputPoint1": CIVector(x: 0, y: blurred),
+        "inputColor0": CIColor.black, "inputColor1": CIColor.white,
+      ])?.outputImage ?? CIImage(color: .white)
+  }
+
 }

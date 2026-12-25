@@ -4,8 +4,7 @@ import XCTest
 @MainActor
 final class CameraTests: XCTestCase {
   /// A shutter press produces one frozen shot and retake restores the finder.
-  func testFixedCaptureAndRetake() throws {
-    try requireCameraRun()
+  func testFixedCaptureAndRetake() {
     let app = launch()
     let shutter = app.buttons["camera.shutter"]
     XCTAssertTrue(shutter.waitForExistence(timeout: 10))
@@ -25,8 +24,9 @@ final class CameraTests: XCTestCase {
 
   /// Verifies the OS asks for location after the first shutter instead of on opening.
   func testLocationPermissionStartsAtPreview() throws {
-    try requireCameraRun()
-    try XCTSkipUnless(ProcessInfo.processInfo.environment["HONOME_CAMERA_LOCATION"] == "1")
+    try XCTSkipUnless(
+      ProcessInfo.processInfo.environment["HONOME_CAMERA_LOCATION"] == "1",
+      "requires an isolated simulator with undecided location permission")
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/developer", "-s2-camera", "-s2-location"]
     app.launch()
@@ -41,8 +41,9 @@ final class CameraTests: XCTestCase {
 
   /// Exercises the three physical display modes on the isolated Duo and captures each view.
   func testDuoFrames() throws {
-    try requireCameraRun()
-    try XCTSkipUnless(ProcessInfo.processInfo.environment["HONOME_CAMERA_DUO"] == "1")
+    try XCTSkipUnless(
+      ProcessInfo.processInfo.environment["HONOME_CAMERA_DUO"] == "1",
+      "requires an isolated iPhone Duo simulator with a controllable hinge")
     XCUIDevice.shared.orientation = .portrait
     try Hinge.setAngle(Hinge.closed)
     let app = launch()
@@ -51,25 +52,27 @@ final class CameraTests: XCTestCase {
     try capture("duo-sideways", app: app, width: 951, height: 669)
     XCUIDevice.shared.orientation = .landscapeLeft
     try capture("duo-upright", app: app, width: 669, height: 951)
-  }
-
-  /// Keeps these hardware-specific tests out of the default suite.
-  private func requireCameraRun() throws {
-    try XCTSkipUnless(ProcessInfo.processInfo.environment["HONOME_CAMERA_TESTS"] == "1")
+    app.buttons["camera.shutter"].tap()
+    let retake = app.buttons["camera.retake"]
+    XCTAssertTrue(retake.waitForExistence(timeout: 10))
+    XCUIDevice.shared.orientation = .portrait
+    try capture("duo-frozen-sideways", app: app, width: 951, height: 669, control: "camera.retake")
   }
 
   /// Opens the stable in-memory capture surface on a development build.
   private func launch() -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-route", "/developer", "-s2-camera"]
+    app.launchArguments = ["-route", "/developer", "-s2-camera", "-s2-camera-export-fixture"]
     app.launch()
     return app
   }
 
   /// Waits until the requested display is in front before checking and attaching the camera.
-  private func capture(_ name: String, app: XCUIApplication, width: CGFloat, height: CGFloat) throws
-  {
-    let shutter = app.buttons["camera.shutter"]
+  private func capture(
+    _ name: String, app: XCUIApplication, width: CGFloat, height: CGFloat,
+    control: String = "camera.shutter"
+  ) throws {
+    let shutter = app.buttons[control]
     let deadline = Date.now.addingTimeInterval(12)
     let window = app.windows.firstMatch
     while Date.now < deadline

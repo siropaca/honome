@@ -15,6 +15,10 @@
       let arguments = ProcessInfo.processInfo.arguments
       #if targetEnvironment(simulator)
         let fixed = Self.fixture()
+        if arguments.contains("-s2-camera-export-fixture") {
+          let url = URL.temporaryDirectory.appending(path: "s2-camera-fixture.jpg")
+          try? fixed.bytes.write(to: url, options: .atomic)
+        }
         let probe = DeveloperCameraLocation(enabled: arguments.contains("-s2-location"))
       #else
         let fixed: CapturedPhoto? = nil
