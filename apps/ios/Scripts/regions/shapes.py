@@ -1,5 +1,6 @@
 """Test ABR representative points against unrounded Census polygons."""
 
+from math import cos, hypot, radians
 import struct
 
 
@@ -41,6 +42,10 @@ class Polygon:
         x, y = point
         if not (west < x < east and south < y < north):
             return False
+        return inside_rings(self.rings(), point)
+
+    def rings(self):
+        """Decode checked, closed rings once for containment and distance."""
         if self._rings is None:
             offsets = struct.unpack_from(f"<{self._parts}I", self._data, 44) + (self._count,)
             if offsets[0] != 0 or any(last - first < 4 for first, last in zip(offsets, offsets[1:])):
@@ -50,7 +55,31 @@ class Polygon:
             self._rings = [points[first:last - 1] for first, last in zip(offsets, offsets[1:])]
             if any(points[first] != points[last - 1] for first, last in zip(offsets, offsets[1:])):
                 raise ValueError("Open SHP ring")
-        return inside_rings(self._rings, point)
+        return self._rings
+
+    def distance_metres(self, point, limit=float("inf")):
+        """Measure distance to the actual outline, including any holes."""
+        lon, lat = point
+        x_scale, y_scale = 111_320 * cos(radians(lat)), 110_950
+        west, south, east, north = self.bounds
+        lower_bound = hypot(max(west - lon, lon - east, 0) * x_scale,
+                            max(south - lat, lat - north, 0) * y_scale)
+        if lower_bound > limit:
+            return lower_bound
+        if self.contains(point):
+            return 0.0
+        best = float("inf")
+        for ring in self.rings():
+            ax, ay = ring[-1]
+            for bx, by in ring:
+                x, y = (ax - lon) * x_scale, (ay - lat) * y_scale
+                dx, dy = (bx - ax) * x_scale, (by - ay) * y_scale
+                norm = dx * dx + dy * dy
+                fraction = max(0, min(1, -(x * dx + y * dy) / norm)) if norm else 0
+                best = min(best, hypot(x + fraction * dx, y + fraction * dy))
+                ax, ay = bx, by
+        return best
+
 
 
 def read_polygons(path):

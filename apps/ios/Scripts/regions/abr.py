@@ -12,11 +12,13 @@ import unicodedata
 from typing import NamedTuple
 
 SNAPSHOT = date(2026, 12, 25)
-VARIANTS = str.maketrans("ヶヵ髙﨑邊邉濱濵澤嶋薮龍", "ケケ高崎辺辺浜浜沢島藪竜")
+VARIANTS = str.maketrans("ヶヵ髙﨑邊邉濱濵澤嶋薮龍渕渊鴬涛", "ケケ高崎辺辺浜浜沢島藪竜淵淵鶯濤")
+DISPLAY_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
+NEARBY_METRES = 300
 DIGITS = "〇一二三四五六七八九"
 NUMERAL = re.compile(r"([〇零一二三四五六七八九十百千]+)(?=丁目|条|線|号|番|区)")
 PARENTHETICAL = re.compile(r"\([^()]*\)\s*$")
-SEPARATORS = re.compile(r"[、,\s]+")
+SEPARATORS = re.compile(r"[、,・\s]+")
 PLACEHOLDERS = {"", "字", "大字", "無番地", "地番のみ", "番地のみ", "その他", "不明", "名称なし", "町名なし", "-", "*", "."}
 HAMAMATSU = {"22131": "22138", "22132": "22138", "22133": "22138", "22134": "22138",
              "22136": "22139", "22137": "22140"}
@@ -127,6 +129,8 @@ class Address(NamedTuple):
     base: str
     reason: str
     group_key: tuple[str, str, str] | None = None
+    distance: float | None = None
+    basis: str = ""
 
 
 class AddressIndex:
@@ -141,6 +145,8 @@ class AddressIndex:
         self.subparts = defaultdict(list)
         self.parent_points = defaultdict(set)
         self.points_by_city = defaultdict(list)
+        self.figures = defaultdict(list)
+        self.expired = set()
         towns = list(towns)
         confirmed = {town.parent_key for town in towns if town.official and not town.street}
         for town in towns:
@@ -171,31 +177,55 @@ class AddressIndex:
         current = HAMAMATSU.get(old, old)
         return current, (current,)
 
-    def address_names(self, old, original, contains, bounds=None):
-        """Return display attributes plus the audit reason for one source shape."""
+    def exact_candidates(self, old, cities, key):
+        """Look up the whole formal name or apply the documented Kyoto district prefixes."""
+        candidates = self.lookup(self.exact, cities, key)
+        if candidates:
+            return candidates, "exact"
+        for school in sorted(KYOTO.get(old, "").split(), key=len, reverse=True):
+            prefix = name_key(school)
+            if key.startswith(prefix):
+                candidates.extend(self.lookup(self.exact, cities, key[len(prefix):]))
+        return candidates, "kyoto" if candidates else "exact"
+
+    def register_figure(self, old, original, polygon):
+        """Index independently named Census polygons before checking conflicting points."""
+        key = name_key(original)
+        _, cities = self.municipality(old, key)
+        candidates, _ = self.exact_candidates(old, cities, key)
+        parents = not candidates
+        if parents:
+            candidates = self.lookup(self.parents, cities, key)
+        certain = self.distinct_addresses(candidates, parents)
+        if len(certain) == 1:
+            self.figures[next(iter(certain))].append(polygon)
+        elif candidates:
+            inside = [identity for identity, towns in certain.items()
+                      if any(town.point and polygon.contains(town.point) for town in towns)]
+            if len(inside) == 1:
+                self.figures[inside[0]].append(polygon)
+
+    @staticmethod
+    def distinct_addresses(candidates, parent):
+        """Deduplicate rows for residence flags while keeping distinct official IDs."""
+        identities = defaultdict(list)
+        for town in candidates:
+            identity = town.parent_key if parent else (town.city, town.identifier, town.full)
+            identities[identity].append(town)
+        return identities
+
+    def address_names(self, old, original, contains, bounds=None, polygon=None):
+        """Resolve a formal name first, then check for spatial evidence against it."""
         key = name_key(original)
         fallback, cities = self.municipality(old, key)
 
-        def result(reason, town=None, parent=False, municipality=None):
+        def result(reason, town=None, parent=False, municipality=None, distance=None, basis=""):
             """Convert the selected address or municipality fallback to display fields."""
             city = town.city if town else municipality or fallback
             label = (town.base if parent else town.full) if town else ""
-            return Address(city, self.cities.get(city, ""), label, town.base if town else "", reason,
-                           town.parent_key if town else None)
-
-        def checked(candidates, reason, *, parent=False):
-            """Check matching points and prevent attribution of a figure that covers other towns."""
-            chosen = self.position(candidates, contains, parent=parent)
-            if isinstance(chosen, str):
-                return result(chosen)
-            possible = ("22138", "22139") if old == MIXED_WARD else cities
-            for other in self.other_towns(chosen, possible, contains, bounds):
-                if chosen.parent_key != other.parent_key:
-                    return result("competing-town", municipality="22130" if old == MIXED_WARD else None)
-                if (chosen.identifier != other.identifier and (chosen.chome or chosen.koaza)
-                        and (other.chome or other.koaza)):
-                    parent = True
-            return result("parent" if parent else reason, chosen, parent)
+            return Address(city, self.cities.get(city, ""), label.translate(DISPLAY_DIGITS),
+                           town.base.translate(DISPLAY_DIGITS) if town else "", reason,
+                           town.parent_key if town else None, distance, basis)
 
         if fallback not in self.cities:
             if re.fullmatch(r"[0-9]{5}", fallback):
@@ -204,23 +234,41 @@ class AddressIndex:
         if key in PLACEHOLDERS:
             return result("empty")
 
-        candidates = self.lookup(self.exact, cities, key)
-        reason = "exact"
-        if not candidates and old in KYOTO:
-            for school in sorted(KYOTO[old].split(), key=len, reverse=True):
-                prefix = name_key(school)
-                if key.startswith(prefix):
-                    candidates.extend(self.lookup(self.exact, cities, key[len(prefix):]))
-            if candidates:
-                reason = "kyoto"
-        if candidates:
-            return checked(candidates, reason)
-
-        # Longer keys that encode multiple named parts must resolve each part to the same parent.
-        candidates = self.parent_candidates(cities, key)
+        candidates, basis = self.exact_candidates(old, cities, key)
+        parent = not candidates
+        if parent:
+            candidates = self.lookup(self.parents, cities, key)
+            basis = "formal-parent"
+            if not candidates:
+                candidates = self.parent_candidates(cities, key)
+                basis = "subdivision"
         if not candidates:
+            if any((city, key) in self.expired for city in cities):
+                return result("retired-name")
+            if re.search(r"[字、,・（）()\s]", original.removeprefix("大字").removeprefix("字")):
+                return result("unmatched-subdivision")
             return result("no-name")
-        return checked(candidates, "parent", parent=True)
+
+        chosen, evidence, distance = self.position(candidates, contains, parent, polygon)
+        if chosen is None:
+            return result(evidence, distance=distance, basis=basis)
+        possible = ("22138", "22139") if old == MIXED_WARD else cities
+        moved_point = False
+        for other in self.other_towns(chosen, possible, contains, bounds):
+            if chosen.parent_key != other.parent_key:
+                identity = (other.city, other.identifier, other.full)
+                own_figures = self.figures.get(identity, ())
+                # A new ward is not inferred by discarding competing evidence from another ward.
+                if other.city != chosen.city or not any(figure is not polygon for figure in own_figures):
+                    return result("competing-town", municipality="22130" if old == MIXED_WARD else None,
+                                  distance=distance, basis=basis)
+                moved_point = True
+            if (chosen.parent_key == other.parent_key and chosen.identifier != other.identifier
+                    and (chosen.chome or chosen.koaza) and (other.chome or other.koaza)):
+                parent = True
+        reason = ("separate-town" if moved_point else
+                  f"exact-{evidence}" if evidence != "inside" else "parent" if parent else basis)
+        return result(reason, chosen, parent, distance=distance, basis=basis)
 
     def other_towns(self, chosen, cities, contains, bounds):
         """Yield other active addresses whose own representative point lies inside the figure."""
@@ -267,6 +315,13 @@ class AddressIndex:
         candidates = self.lookup(self.parts, cities, first)
         if not candidates and (others or stripped != key):
             candidates = self.lookup(self.parents, cities, first) + self.lookup(self.exact, cities, first)
+        if not candidates and not others:
+            prefix, marker, suffix = first.partition("字")
+            if marker and suffix and not any(
+                self.lookup(self.exact, cities, key) or self.lookup(self.parents, cities, key)
+                for key in (suffix, prefix + suffix)
+            ):
+                candidates = self.lookup(self.parents, cities, prefix)
         for part in others:
             matching = (self.lookup(self.parts, cities, part) + self.lookup(self.parents, cities, part)
                         + self.lookup(self.subparts, cities, part) + self.lookup(self.exact, cities, part))
@@ -276,23 +331,36 @@ class AddressIndex:
                 break
         return candidates
 
-    def position(self, candidates, contains, *, parent):
-        """Require one matching address ID with a representative point strictly inside."""
-        matches = {}
-        has_point = False
-        for town in candidates:
-            points = {town.point} if town.point is not None else set()
+    def position(self, candidates, contains, parent, polygon):
+        """Use position to resolve homonyms and detect clear displacement of a unique name."""
+        addresses = self.distinct_addresses(candidates, parent)
+        points = {}
+        matches = []
+        for identity, towns in addresses.items():
+            coords = {town.point for town in towns if town.point is not None}
             if parent:
-                points.update(self.parent_points.get(town.parent_key, ()))
-            has_point |= bool(points)
-            if any(contains(point) for point in points):
-                identity = town.parent_key if parent else (town.city, town.identifier, town.full)
-                matches[identity] = town
+                coords.update(self.parent_points.get(identity, ()))
+            points[identity] = coords
+            if any(contains(point) for point in coords):
+                matches.append(towns[0])
         if len(matches) == 1:
-            return next(iter(matches.values()))
-        if matches:
-            return "ambiguous"
-        return "outside" if has_point else "no-point"
+            return matches[0], "inside", 0.0
+        if len(addresses) != 1:
+            return None, "ambiguous", None
+        identity, towns = next(iter(addresses.items()))
+        coords = points[identity]
+        if not coords:
+            return towns[0], "no-point", None
+        if polygon is None:
+            return None, "outside", None
+        # Other figures are tied to the same official ID, not just a matching display label.
+        if any(figure is not polygon and figure.contains(point)
+               for figure in self.figures.get(identity, ()) for point in coords):
+            return towns[0], "same-name-figure", None
+        distance = min(polygon.distance_metres(point) for point in coords)
+        if distance <= NEARBY_METRES:
+            return towns[0], "nearby", distance
+        return None, "outside", distance
 
 
 DATES = {"efct_date", "ablt_date"}
@@ -320,9 +388,15 @@ def split_towns(directory, selected):
     with ExitStack() as stack:
         writers = {pref: csv.writer(stack.enter_context(
             (directory / f"town-{pref}.csv").open("x", encoding="utf-8", newline=""))) for pref in selected}
+        history = {pref: csv.writer(stack.enter_context(
+            (directory / f"retired-{pref}.csv").open("x", encoding="utf-8", newline=""))) for pref in selected}
         for row in read_rows(directory / "mt_town_all.csv", fields):
             pref = row["lg_code"][:2]
             kind = row["machiaza_type"]
+            if (pref in history and row["ablt_date"] and
+                    "2020-10-01" < row["ablt_date"] <= SNAPSHOT.isoformat() and row["status_flg"] == "1"):
+                city, _, _ = record_key(row)
+                history[pref].writerow((city[:5], name_key(row["oaza_cho"] + row["chome"] + row["koaza"])))
             if (pref in writers and kind in {"1", "2", "3"} and active(row)
                     and row["oaza_cho_aka_flg"] != "1"
                     and (row["status_flg"] == "1" or (kind == "3" and row["oaza_cho"]))):
@@ -348,10 +422,13 @@ def address_index(directory, pref, cities):
             raise ValueError(f"Invalid ABR point: {key}")
         positions[key].add((lon, lat))
     with (directory / f"town-{pref}.csv").open(encoding="utf-8", newline="") as stream:
-        return AddressIndex(cities, (
+        index = AddressIndex(cities, (
             Town(city[:5], identifier, parent, chome, koaza, point, status == "1", alias == "2")
             for city, identifier, residence, parent, chome, koaza, status, alias
             in csv.reader(stream, strict=True)
             if city[:5] in cities
             for point in positions.get((city, identifier, residence), (None,))
         ))
+    with (directory / f"retired-{pref}.csv").open(encoding="utf-8", newline="") as stream:
+        index.expired.update(tuple(row) for row in csv.reader(stream, strict=True))
+    return index

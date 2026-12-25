@@ -44,6 +44,17 @@ class SourceTests(unittest.TestCase):
         area = regions.Area.from_record(row, "13", AddressIndex({}, []), lambda _: True)
         self.assertEqual((area.city_name, area.label, area.reason), ("", "", "no-municipality"))
 
+    def test_confirmed_census_area_split_uses_municipality(self):
+        """A documented post-Census split can invalidate the old figure's official name."""
+        from abr import AddressIndex, Town
+
+        index = AddressIndex({"40135": "福岡市西区"}, [
+            Town("40135", "0001000", "大字徳永", "", "", None),
+        ])
+        row = ("401350410", "40", "135", "福岡市西区", "大字徳永", "", "8101")
+        area = regions.Area.from_record(row, "40", index, lambda _: False)
+        self.assertEqual((area.city_name, area.label, area.reason), ("福岡市西区", "", "changed-boundary"))
+
     def test_pinned_output_skips_source_access(self):
         """Use a verified bundle immediately and rebuild a changed file."""
         from unittest.mock import patch

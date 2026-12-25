@@ -29,7 +29,7 @@ class AddressTests(unittest.TestCase):
             Town("01234", "0002000", "緑町", "", "", (2, 2)),
         ])
         self.assertEqual(index.address_names("01234", "大字髙ケ丘二丁目", lambda point: point == (1, 1))[:5],
-                         ("01234", "見本市", "高ヶ丘２丁目", "高ヶ丘", "exact"))
+                         ("01234", "見本市", "高ヶ丘2丁目", "高ヶ丘", "exact"))
         outside = index.address_names("01234", "高ヶ丘二丁目", lambda point: point == (2, 2))
         self.assertEqual(outside[:5], ("01234", "見本市", "", "", "outside"))
 
@@ -42,10 +42,61 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(index.address_names("01234", "十二", lambda point: point == (1, 1))[2], "十二")
         self.assertEqual(
             index.address_names("01234", "青葉一丁目通り（番地）", lambda point: point == (2, 2))[2:5],
-            ("青葉１丁目通り", "青葉１丁目通り", "parent"))
+            ("青葉1丁目通り", "青葉1丁目通り", "parent"))
         for value in ("１２", "一丁目", "字", "無番地", "青葉一丁目通り、若葉町"):
             with self.subTest(value=value):
                 self.assertFalse(index.address_names("01234", value, lambda _: True)[2])
+
+    def test_unique_formal_name_without_a_point(self):
+        """Accept a single official ID without coordinates and reject unresolved homonyms."""
+        name = Town("01234", "0001001", "青葉町", "１丁目", "", None)
+        city = {"01234": "見本市"}
+        self.assertEqual(AddressIndex(city, [name]).address_names(
+            "01234", "青葉町一丁目", lambda _: False)[2:5], ("青葉町1丁目", "青葉町", "exact-no-point"))
+        self.assertFalse(AddressIndex(city, [name, Town("01234", "0002001", "青葉町", "１丁目", "", None)])
+                         .address_names("01234", "青葉町一丁目", lambda _: False).label)
+
+    def test_parent_only_listed_in_official_child_rows(self):
+        """Use the official parent field and protect the boundary of the name."""
+        index = AddressIndex({"01234": "見本市"}, [
+            Town("01234", "0001101", "大野", "", "字北", None),
+            Town("01234", "0002000", "大野原", "", "", None),
+        ])
+        self.assertEqual(index.address_names("01234", "大字大野", lambda _: False).label, "大野")
+        self.assertEqual(index.address_names("01234", "大野字南台", lambda _: False).label, "大野")
+        self.assertFalse(index.address_names("01234", "大野原新町", lambda _: False).label)
+        self.assertEqual(index.address_names("01234", "大野原", lambda _: False).label, "大野原")
+
+    def test_position_distance_and_same_town_figure(self):
+        """Accept a small displacement or a verified second figure of the same town."""
+        other = rectangle(140.01, 140.011)
+        first = rectangle(140, 140.001)
+        index = AddressIndex({"01234": "見本市"}, [
+            Town("01234", "0001000", "青葉町", "", "", (140.0105, 40.5)),
+            Town("01234", "0002000", "若葉町", "", "", (140.002, 40.5)),
+        ])
+        self.assertFalse(index.address_names("01234", "青葉町", first.contains, first.bounds, first).label)
+        index.register_figure("01234", "青葉町", other)
+        self.assertEqual(index.address_names(
+            "01234", "青葉町", first.contains, first.bounds, first).reason, "exact-same-name-figure")
+        near = index.address_names("01234", "若葉町", first.contains, first.bounds, first)
+        self.assertEqual(near.reason, "exact-nearby")
+        self.assertGreater(near.distance, 50)
+        self.assertLess(near.distance, 100)
+
+    def test_competing_point_requires_an_independent_figure(self):
+        """Keep an independently drawn rival from erasing the named Census figure."""
+        first = rectangle(140, 140.001)
+        other = rectangle(140.01, 140.011)
+        index = AddressIndex({"01234": "見本市"}, [
+            Town("01234", "0001000", "青葉町", "", "", (140.0004, 40.5)),
+            Town("01234", "0002000", "若葉町", "", "", (140.0006, 40.5)),
+        ])
+        self.assertFalse(index.address_names("01234", "青葉町", first.contains, first.bounds, first).label)
+        index.register_figure("01234", "若葉町", other)
+        self.assertEqual(index.address_names(
+            "01234", "青葉町", first.contains, first.bounds, first)[2:5],
+            ("青葉町", "青葉町", "separate-town"))
 
     def test_competing_current_towns(self):
         """Do not give an entire old Census figure either of two current towns."""
@@ -76,26 +127,26 @@ class AddressTests(unittest.TestCase):
     def test_parent_requires_one_explanation(self):
         """Only recover subdivisions when all named parts have the same verified parent."""
         index = AddressIndex({"01234": "見本市"}, [
-            Town("01234", "0001000", "富士見", "", "", (1, 1)),
-            Town("01234", "0001101", "富士見", "", "字北", (1, 1), official=False),
-            Town("01234", "0001102", "富士見", "", "字南", (1, 2), official=False),
+            Town("01234", "0001000", "青葉町", "", "", (1, 1)),
+            Town("01234", "0001101", "青葉町", "", "字北", (1, 1), official=False),
+            Town("01234", "0001102", "青葉町", "", "字南", (1, 2), official=False),
             Town("01234", "0002000", "若葉町", "", "", (2, 2)),
         ])
-        for name in ("富士見富士見", "富士見（住宅区）", "富士見字北、富士見字南", "富士見字北、南", "富士見字北"):
+        for name in ("青葉町青葉町", "青葉町（住宅区）", "青葉町字北、青葉町字南", "青葉町字北、南", "青葉町字北"):
             with self.subTest(name=name):
                 self.assertEqual(index.address_names("01234", name, lambda point: point != (2, 2))[2:5],
-                                 ("富士見", "富士見", "parent"))
-        for name in ("富士見、若葉町", "富士見浜", "富士見、未確認", "富士見（若葉町）"):
+                                 ("青葉町", "青葉町", "parent"))
+        for name in ("青葉町、若葉町", "青葉町浜", "青葉町、未確認", "青葉町（若葉町）"):
             with self.subTest(name=name):
                 self.assertFalse(index.address_names("01234", name, lambda point: point != (2, 2))[2])
 
     def test_official_koaza_is_part_of_the_address(self):
         """Keep a current legal subdivision whose own representative point agrees."""
         index = AddressIndex({"01234": "見本市"}, [
-            Town("01234", "0001101", "富士見", "", "７丁目北", (1, 1)),
+            Town("01234", "0001101", "青葉町", "", "７丁目北", (1, 1)),
         ])
-        self.assertEqual(index.address_names("01234", "富士見七丁目北", lambda point: point == (1, 1))[2:5],
-                         ("富士見７丁目北", "富士見", "exact"))
+        self.assertEqual(index.address_names("01234", "青葉町七丁目北", lambda point: point == (1, 1))[2:5],
+                         ("青葉町7丁目北", "青葉町", "exact"))
 
     def test_hamamatsu_current_wards(self):
         """Map legally whole wards and require evidence for the divided former North Ward."""
@@ -134,3 +185,14 @@ class PolygonTests(unittest.TestCase):
             self.assertTrue(inside_rings(rings, point))
         for point in ((5, 5), (0, 3), (4, 5), (0, 0), (10, 5), (11, 5)):
             self.assertFalse(inside_rings(rings, point))
+
+
+def rectangle(west, east):
+    """Encode a synthetic rectangular SHP record for the geometry tests."""
+    import struct
+    from shapes import Polygon
+
+    south, north = 40, 41
+    ring = [(west, south), (west, north), (east, north), (east, south), (west, south)]
+    return Polygon(struct.pack("<I4dIII", 5, west, south, east, north, 1, len(ring), 0) +
+                   b"".join(struct.pack("<2d", *point) for point in ring))

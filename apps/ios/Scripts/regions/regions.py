@@ -28,6 +28,9 @@ MANIFEST = HERE / "sources.json"
 PIN = HERE / "dictionary.sha256"
 DICTIONARY_VERSION = 3
 SOURCE_CRS = b'GEOGCS["GCS_JGD_2011",DATUM["D_JGD_2011",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]'
+# The 2022 Kitabaru and Tajiri changes split this Census figure between current towns.
+# https://gikai.city.fukuoka.lg.jp/wp-content/uploads/2021/12/gian257.pdf
+CHANGED_BOUNDARIES = {"401350410"}
 FIELDS = ("KEY_CODE", "PREF", "CITY", "CITY_NAME", "S_NAME", "KIGO_E", "HCODE")
 
 
@@ -129,9 +132,11 @@ class Area:
     source_city: str
     group_key: tuple[str, str, str] | None
     reason: str
+    distance: float | None
+    basis: str
 
     @classmethod
-    def from_record(cls, row, prefecture, addresses, contains, bounds=None):
+    def from_record(cls, row, prefecture, addresses, contains, bounds=None, polygon=None):
         """Validate the source codes and derive the precise and grouped names."""
         code, pref, city, city_name, original, duplicate, kind = row
         if pref != prefecture or kind not in {"8101", "8154"}:
@@ -145,12 +150,14 @@ class Area:
             raise ValueError(f"Invalid area or municipality code: {code}")
         if kind == "8101" and not city_name:
             address = abr.Address(municipality, "", "", "", "no-municipality")
+        elif kind == "8101" and code in CHANGED_BOUNDARIES:
+            address = abr.Address(municipality, addresses.cities[municipality], "", "", "changed-boundary")
         elif kind == "8101":
-            address = addresses.address_names(municipality, original, contains, bounds)
+            address = addresses.address_names(municipality, original, contains, bounds, polygon)
         else:
             address = abr.Address(municipality, city_name, "", "", "water")
         return cls(code, address.municipality, address.city_name, original, address.label,
-                   address.base, duplicate, kind, city_name, address.group_key, address.reason)
+                   address.base, duplicate, kind, city_name, address.group_key, address.reason, address.distance, address.basis)
 
     def fields(self, group):
         """Return strings in the geometry writer's attribute order."""
@@ -168,8 +175,13 @@ def attributes(directory, prefecture, addresses, audit):
     groups = {}
     identities = {}
     records = read_dbf(stem.with_suffix(".dbf"), (*FIELDS, "JINKO"))
-    for index, (record, polygon) in enumerate(zip(records, read_polygons(stem.with_suffix(".shp")), strict=True)):
-        area = Area.from_record(record[:-1], prefecture, addresses, polygon.contains, polygon.bounds)
+    shapes = list(zip(records, read_polygons(stem.with_suffix(".shp")), strict=True))
+    for record, polygon in shapes:
+        code, pref, city, city_name, original, _, kind, _ = record
+        if kind == "8101" and city_name and code not in CHANGED_BOUNDARIES:
+            addresses.register_figure(pref + city, original, polygon)
+    for index, (record, polygon) in enumerate(shapes):
+        area = Area.from_record(record[:-1], prefecture, addresses, polygon.contains, polygon.bounds, polygon)
         areas.append(area)
         if area.kind == "8101" and len(area.code) > 2:
             if area.group_key is not None:
@@ -180,7 +192,7 @@ def attributes(directory, prefecture, addresses, audit):
         if audit is not None:
             audit.writerow((prefecture, index, area.code, area.source_city, area.original,
                             max(0, int(record[-1] or 0)), area.municipality, area.city_name,
-                            area.label, area.base, area.reason))
+                            area.label, area.base, area.reason, area.distance, area.basis))
     with stem.with_suffix(".tsv").open("w", encoding="utf-8", newline="\n") as out:
         for area in areas:
             fields = area.fields(groups.get(area.group_key, ""))
@@ -290,7 +302,7 @@ def run(args):
             audit_stream = stack.enter_context(audit_path.open("x", encoding="utf-8", newline=""))
             audit = csv.writer(audit_stream)
             audit.writerow(("pref", "index", "code", "source_city", "original", "population",
-                            "municipality", "city", "label", "base", "reason"))
+                            "municipality", "city", "label", "base", "reason", "distance_m", "basis"))
         if not args.fetch_only:
             address_dir = scratch / "abr"
             cities = prepare_abr(address_entries, args, [entry["pref"] for entry in selected], address_dir)

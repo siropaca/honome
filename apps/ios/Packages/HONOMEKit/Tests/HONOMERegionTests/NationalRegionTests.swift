@@ -79,6 +79,11 @@ struct NationalRegionTests {
         latitude: 34.872645, longitude: 137.81625, horizontalAccuracy: 10, reduced: true)?
         .label == "浜松市天竜区")
 
+    let aomori = try #require(
+      candidate.region(latitude: 40.8246, longitude: 140.7400, horizontalAccuracy: 10))
+    #expect(aomori.label == "長島1丁目")
+    #expect(aomori.originalName == "長島一丁目")
+
     // The historical Census shapes contain current ABR points from several official towns.
     #expect(
       candidate.region(latitude: 34.225861, longitude: 135.167544, horizontalAccuracy: 10)?.label
