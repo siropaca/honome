@@ -208,6 +208,14 @@ task test:ios:regions:national
 
 UI テストの決まり (シミュレータだけで流す、日々のタブから始める、裏へ回すときは設定のアプリを前に出す) と理由は、[`docs/tech/ios.md`](../../docs/tech/ios.md) の「テスト」。
 
+記録の同期を通す UI テストは、開発版を `build-for-testing` で組んでから、専用のシミュレータの UUID と結果の保存先を渡す。
+
+```sh
+node apps/ios/Scripts/test-record-sync.ts --ui <開発版のxctestrun> <シミュレータのUUID> <結果のxcresult>
+```
+
+ループバックの空きポートで手元の API、PGlite、メモリ上の写真置き場を起動し、終了時に止める。Google の代わりは試験用の発行元で、HONOME のログインと記録 API は通常の経路を使う。端末ごとに試験用の保管場所を分ける。通常の UI テストでは、この組を飛ばす。
+
 - テストを書くときは、`Launching.swift` で日々のタブから始める。Duo かどうかは、シミュレータの機種 (`SIMULATOR_MODEL_IDENTIFIER`) で見る。開き具合はラジアンで渡す (閉じて 0、開いて π)
 - VoiceOver が話す言葉のテスト (`ReadOutTests.testVoiceOverSpeech`) は、最初の声を 5 分まで待つ。初めて VoiceOver を入れたシミュレータでは、待つことがある。5 分待っても話さないときだけ飛ばす
 

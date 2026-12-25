@@ -40,6 +40,11 @@ struct AccountRootView: View {
       #endif
     }
     .overlay(alignment: .bottomTrailing) {
+      #if INTERNAL && targetEnvironment(simulator)
+        if RecordSyncUITestFixture.current != nil {
+          RecordFixtureConnectivity(model: model)
+        }
+      #endif
       #if targetEnvironment(simulator)
         if UITestAccount.active
           && ProcessInfo.processInfo.arguments.contains("-uiTestBackgroundExit")
@@ -125,6 +130,22 @@ struct AccountRootView: View {
     if case .update = model.phase { true } else { false }
   }
 }
+
+#if INTERNAL && targetEnvironment(simulator)
+  /// Reports both reachability and the authenticated session to the UI test runner.
+  struct RecordFixtureConnectivity: View {
+    let model: AppModel
+
+    var body: some View {
+      Color.clear.frame(width: 1, height: 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: model.recordsOnline ? "1" : "0"))
+        .accessibilityValue(Text(verbatim: model.recordsCanSync ? "1" : "0"))
+        .accessibilityIdentifier("tests.recordConnectivity")
+        .allowsHitTesting(false)
+    }
+  }
+#endif
 
 @MainActor
 final class AccountWindow {

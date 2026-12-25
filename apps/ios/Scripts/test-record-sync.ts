@@ -36,6 +36,52 @@ async function run(
   if (code !== 0) throw new Error(`Swift tests failed (${signal ?? code})`)
 }
 
+/** Runs only the real-server app scenarios on the simulator explicitly supplied by the caller. */
+async function runUI(
+  port: string,
+  manifest: string,
+  simulator: string,
+  result: string,
+  register: (child: ChildProcess) => void,
+) {
+  const tests = [
+    'EarlierMeal',
+    'ExpiryWaitsForPreviewSave',
+    'OnlineClearsBadgeAndCountsRemoval',
+    'OtherAccountSignOutWarning',
+    'ReconnectAndAccountIsolation',
+    'SaveTiming',
+  ]
+  const child = spawn(
+    'xcodebuild',
+    [
+      'test-without-building',
+      '-xctestrun',
+      manifest,
+      '-destination',
+      `id=${simulator}`,
+      '-parallel-testing-enabled',
+      'NO',
+      '-resultBundlePath',
+      result,
+      ...tests.map(
+        (test) =>
+          `-only-testing:HONOMEUITests/RecordScreenTests/testLiveSync${test}`,
+      ),
+    ],
+    {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        TEST_RUNNER_HONOME_RECORD_UI_BASE: `http://127.0.0.1:${port}`,
+      },
+    },
+  )
+  register(child)
+  const [code, signal] = await once(child, 'exit')
+  if (code !== 0) throw new Error(`App UI tests failed (${signal ?? code})`)
+}
+
 /** Initializes independent PGlite lanes before the Swift HTTP deadlines start. */
 async function warmLanes(port: string, lanes: string[]) {
   for (let index = 0; index < lanes.length; index += 2) {
@@ -56,22 +102,38 @@ async function warmLanes(port: string, lanes: string[]) {
 /** Owns one fixture for this invocation and shuts it down on every exit path. */
 async function main() {
   const all = process.argv[2] === '--all'
-  if (process.argv.length !== (all ? 3 : 2))
-    throw new Error('Expected only --all')
+  const ui = process.argv[2] === '--ui'
+  const [, , , manifest, simulator, result] = process.argv
+  if (
+    ui
+      ? process.argv.length !== 6 ||
+        !manifest ||
+        !simulator?.match(/^[0-9a-f-]{36}$/i) ||
+        !result
+      : process.argv.length !== (all ? 3 : 2)
+  )
+    throw new Error(
+      'Expected --all or --ui <xctestrun> <simulator UUID> <xcresult>',
+    )
   const server = spawn(
     process.execPath,
     ['apps/server/test/record-sync-fixture.ts'],
     {
       stdio: ['ignore', 'pipe', 'inherit'],
-      env: { ...process.env, HONOME_RECORD_PORT: '0' },
+      env: {
+        ...process.env,
+        HONOME_RECORD_PORT: '0',
+        HONOME_RECORD_UI_TESTS: ui ? '1' : '0',
+      },
     },
   )
   const exited = once(server, 'exit')
-  const peer = all
-    ? undefined
-    : spawn('python3', ['apps/ios/Scripts/slow-photo-peer.py'], {
-        stdio: ['ignore', 'pipe', 'inherit'],
-      })
+  const peer =
+    all || ui
+      ? undefined
+      : spawn('python3', ['apps/ios/Scripts/slow-photo-peer.py'], {
+          stdio: ['ignore', 'pipe', 'inherit'],
+        })
   const peerExited = peer ? once(peer, 'exit') : undefined
   let child: ChildProcess | undefined
   /** Retains the Swift process for signal-driven cleanup. */
@@ -91,6 +153,11 @@ async function main() {
       ready(server),
       peer && ready(peer),
     ])
+    if (ui && manifest && simulator && result) {
+      await warmLanes(port, [''])
+      await runUI(port, manifest, simulator, result, register)
+      return
+    }
     if (!all) {
       await warmLanes(port, ['', '/loss', '/review', '/seed1', '/seed2'])
       await run(

@@ -1,5 +1,12 @@
 import XCTest
 
+#if INTERNAL && targetEnvironment(simulator)
+  import CoreFoundation
+  import HONOMEAPI
+  import HONOMEAccount
+  import HONOMEStore
+#endif
+
 /// Exercises the normal recording surface against isolated local storage and fixed camera bytes.
 @MainActor
 final class RecordScreenTests: XCTestCase {
@@ -269,3 +276,389 @@ final class RecordScreenTests: XCTestCase {
     }
   }
 }
+
+#if INTERNAL && targetEnvironment(simulator)
+  extension RecordScreenTests {
+    /// Exercises both account boundaries and the authenticated receiver through the normal screens.
+    func testLiveSyncReconnectAndAccountIsolation() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      setFixtureOnline(false, installation: installation, app: app)
+      openCamera(app)
+      take(app)
+      save(app)
+      permitSystemQuestion()
+      let band = app.descendants(matching: .any)["record.band"].firstMatch
+      let unsent = String(localized: .mealUnsent)
+      XCTAssertTrue(waitFor(timeout: 12) { band.exists && band.label.contains(unsent) })
+      openCamera(app)
+      take(app)
+      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+      sendFixtureEvent("dismiss-camera", installation: installation)
+      XCTAssertTrue(app.buttons["settings.open"].waitForExistence(timeout: 8))
+      showSignOut(app)
+      XCTAssertTrue(app.alerts[String(localized: .settingsUnsentQuestion)].exists)
+      XCTAssertTrue(
+        app.alerts.staticTexts.matching(
+          NSPredicate(
+            format: "label CONTAINS %@", String(localized: .settingsUnsavedMessage))
+        ).firstMatch.exists)
+      confirmSignOut(app)
+      app.terminate()
+
+      let other = launchSync(base, installation: installation, subject: syncSubject())
+      signIn(other)
+      XCTAssertFalse(other.buttons["record.meal.open"].exists)
+      openCamera(other)
+      XCTAssertTrue(other.buttons["camera.shutter"].exists)
+      XCTAssertFalse(other.buttons["record.save"].exists)
+      other.buttons["camera.close"].tap()
+      showSignOut(other)
+      confirmSignOut(other)
+      other.terminate()
+
+      let restored = launchSync(base, installation: installation, subject: subject)
+      signIn(restored)
+      let saveDraft = restored.buttons["record.save"]
+      XCTAssertTrue(saveDraft.waitForExistence(timeout: 12))
+      save(restored)
+      XCTAssertTrue(restored.buttons["record.meal.open"].waitForExistence(timeout: 12))
+      let owner = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(owner, count: 2)
+      XCTAssertEqual(meal.items.count, 2)
+      restored.terminate()
+
+      let second = UUID()
+      let received = launchSync(base, installation: second, subject: subject)
+      signIn(received)
+      let openMeal = received.buttons["record.meal.open"]
+      XCTAssertTrue(openMeal.waitForExistence(timeout: 25))
+      openMeal.tap()
+      let photos = received.buttons.matching(identifier: "record.meal.photo")
+      XCTAssertTrue(waitFor(timeout: 12) { photos.count == 2 })
+      XCTAssertTrue(waitFor(timeout: 20) { containsPicture(photos.firstMatch) })
+      photos.firstMatch.tap()
+      let closePhoto = received.buttons["record.viewer.close"]
+      XCTAssertTrue(closePhoto.waitForExistence(timeout: 8))
+      XCTAssertTrue(waitFor(timeout: 12) { containsPicture(received) })
+      closePhoto.tap()
+      setFixtureOnline(false, installation: second, app: received)
+      received.buttons["record.meal.place"].tap()
+      let home = received.buttons["record.place.home"]
+      XCTAssertTrue(home.waitForExistence(timeout: 8))
+      let homeLabel = home.label
+      home.tap()
+      let title = received.staticTexts["record.meal.title"]
+      waitForLabel(homeLabel, on: title)
+      let peerPlace = "Fixture Cafe"
+      _ = try await owner.storage.changeMealPlace(
+        shown: meal, place: .newShop(id: RecordClock.id(), name: peerPlace),
+        atMs: RecordClock.milliseconds())
+      try await publishPeerChanges(owner)
+      setFixtureOnline(true, installation: second, app: received)
+      waitForLabel(peerPlace, on: title)
+
+      received.buttons["record.meal.more"].firstMatch.tap()
+      received.buttons["record.meal.remove"].tap()
+      let confirm = received.alerts.buttons[String(localized: .mealRemoveYes)]
+      XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+      let target = try XCTUnwrap(meal.items.first?.id)
+      _ = try await owner.storage.removeItem(target, request: readRequest(mealID: meal.id))
+      try await publishPeerChanges(owner)
+      setFixtureOnline(false, installation: second, app: received)
+      setFixtureOnline(true, installation: second, app: received)
+      XCTAssertTrue(confirm.waitForNonExistence(timeout: 15))
+      XCTAssertTrue(waitFor(timeout: 12) { photos.count == 1 })
+    }
+
+    /// Receives an earlier meal and verifies that its sheet has no removal action.
+    func testLiveSyncEarlierMeal() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      let owner = try await peer(base, subject: subject)
+      let now = RecordClock.milliseconds()
+      let time = now - 4 * 60 * 60 * 1_000
+      let capture = CaptureContext(
+        itemID: RecordClock.id(at: time), photoID: RecordClock.id(at: time), atMs: time,
+        offsetMinutes: TimeZone.current.secondsFromGMT() / 60, timeZone: nil, position: nil,
+        appVersion: "1", build: 478, installID: try await owner.storage.recordInstallID())
+      let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 32))
+        .jpegData(withCompressionQuality: 0.9) { _ in }
+      _ = try await owner.storage.protect(image, capture: capture)
+      let request = RecordReadRequest(
+        nowMs: time, offsetMinutes: capture.offsetMinutes, online: false,
+        preview: .init(capture: capture, newMealID: RecordClock.id(at: time)))
+      let projected = try await owner.storage.recordSnapshot(request)
+      let shown = try XCTUnwrap(projected.preview)
+      _ = try await owner.storage.save(capture: capture, shown: shown, atMs: time)
+      try await publishPeerChanges(owner)
+
+      let app = launchSync(base, installation: UUID(), subject: subject)
+      signIn(app)
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 20))
+      XCTAssertTrue(strip.label.contains(String(localized: .mealEarlier)))
+      strip.tap()
+      XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.waitForExistence(timeout: 8))
+      XCTAssertFalse(app.buttons["record.meal.more"].exists)
+      XCTAssertFalse(app.buttons["record.meal.place"].exists)
+    }
+
+    /// Reconnects without relaunching and counts an offline deletion in the logout warning.
+    func testLiveSyncOnlineClearsBadgeAndCountsRemoval() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      setFixtureOnline(false, installation: installation, app: app)
+      openCamera(app)
+      take(app)
+      save(app)
+      permitSystemQuestion()
+      let band = app.descendants(matching: .any)["record.band"].firstMatch
+      let unsent = String(localized: .mealUnsent)
+      XCTAssertTrue(waitFor(timeout: 10) { band.exists && band.label.contains(unsent) })
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(waitFor(timeout: 15) { band.exists && !band.label.contains(unsent) })
+      let owner = try await peer(base, subject: subject)
+      _ = try await waitForPeerItems(owner, count: 1)
+      setFixtureOnline(false, installation: installation, app: app)
+      let open = app.buttons["record.meal.open"]
+      open.tap()
+      app.buttons["record.meal.more"].firstMatch.tap()
+      app.buttons["record.meal.remove"].tap()
+      app.alerts.buttons[String(localized: .mealRemoveYes)].tap()
+      XCTAssertTrue(open.waitForNonExistence(timeout: 12))
+      showSignOut(app)
+      XCTAssertTrue(
+        app.alerts[String(localized: .settingsUnsentQuestion)].waitForExistence(timeout: 8))
+      XCTAssertTrue(
+        app.alerts.staticTexts.matching(
+          NSPredicate(
+            format: "label CONTAINS %@", "1" + String(localized: .mealDishes))
+        ).firstMatch.exists)
+      confirmSignOut(app)
+    }
+
+    /// An authenticated 401 can stop transfer while the protected preview stays available to save.
+    func testLiveSyncExpiryWaitsForPreviewSave() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+      var revoke = URLRequest(url: base.appending(path: "__record_ui_expire"))
+      revoke.httpMethod = "POST"
+      revoke.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      revoke.httpBody = try JSONEncoder().encode(["subject": subject])
+      let (_, response) = try await URLSession.shared.data(for: revoke)
+      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
+      let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
+      XCTAssertTrue(waitFor(timeout: 15) { state.value as? String == "0" })
+      XCTAssertTrue(app.buttons["record.save"].exists)
+      app.buttons["record.save"].tap()
+      let expired = app.staticTexts[String(localized: .expiredTitle)]
+      XCTAssertTrue(expired.waitForExistence(timeout: 15))
+      signIn(app)
+      XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))
+    }
+
+    /// The expired account's alternate-login page warns about the previous owner's local work.
+    func testLiveSyncOtherAccountSignOutWarning() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let first = launchSync(base, installation: installation, subject: syncSubject())
+      signIn(first)
+      setFixtureOnline(false, installation: installation, app: first)
+      openCamera(first)
+      take(first)
+      save(first)
+      first.terminate()
+
+      let other = launchSync(base, installation: installation, subject: syncSubject())
+      let google = other.buttons["account.google"]
+      XCTAssertTrue(google.waitForExistence(timeout: 12))
+      google.tap()
+      let chooseAgain = other.buttons[String(localized: .expiredChooseAgain)]
+      XCTAssertTrue(chooseAgain.waitForExistence(timeout: 15))
+      other.buttons[String(localized: .expiredSignOut)].tap()
+      let warning = other.alerts[String(localized: .settingsUnsentQuestion)]
+      XCTAssertTrue(warning.waitForExistence(timeout: 8))
+      warning.buttons[String(localized: .settingsCancel)].tap()
+      XCTAssertTrue(chooseAgain.waitForExistence(timeout: 8))
+      other.buttons[String(localized: .expiredSignOut)].tap()
+      confirmSignOut(other)
+    }
+
+    /// Generates application timestamps on the same account path with and without the worker.
+    func testLiveSyncSaveTiming() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      for baseline in [true, false] {
+        let app = launchSync(base, installation: UUID(), subject: syncSubject(), baseline: baseline)
+        signIn(app)
+        for _ in 0..<4 {
+          openCamera(app)
+          take(app)
+          save(app)
+          permitSystemQuestion()
+        }
+        openCamera(app)
+        XCTAssertTrue(app.buttons["camera.shutter"].isEnabled)
+        app.terminate()
+      }
+    }
+
+    /// Keeps regular UI suites independent of the optional local HTTP fixture.
+    private func syncFixtureBase() throws -> URL {
+      guard let raw = ProcessInfo.processInfo.environment["HONOME_RECORD_UI_BASE"] else {
+        throw XCTSkip("Requires the isolated record sync HTTP fixture")
+      }
+      return try XCTUnwrap(URL(string: raw))
+    }
+
+    /// Uses the server fixture's synthetic namespace for every independent scenario.
+    private func syncSubject() -> String { "sync-fixture-" + UUID().uuidString.lowercased() }
+
+    /// Starts an isolated installation with normal app navigation and fixed simulator pixels.
+    private func launchSync(
+      _ base: URL, installation: UUID, subject: String, baseline: Bool = false
+    ) -> XCUIApplication {
+      let app = XCUIApplication()
+      app.launchArguments =
+        [
+          "-record-sync-fixture", base.absoluteString, installation.uuidString, subject,
+          "-uiTestFreshWindow",
+        ] + (baseline ? ["-record-sync-baseline"] : [])
+      app.launch()
+      return app
+    }
+
+    /// Uses the product's login button with the fixture issuer behind it.
+    private func signIn(_ app: XCUIApplication) {
+      let google = app.buttons["account.google"]
+      XCTAssertTrue(google.waitForExistence(timeout: 15))
+      google.tap()
+      XCTAssertTrue(app.buttons["record.add"].waitForExistence(timeout: 18))
+    }
+
+    /// Sends reachability to this installation and waits for the app to observe it.
+    private func setFixtureOnline(_ online: Bool, installation: UUID, app: XCUIApplication) {
+      sendFixtureEvent(online ? "online" : "offline", installation: installation)
+      let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
+      XCTAssertTrue(waitFor(timeout: 8) { state.exists && state.label == (online ? "1" : "0") })
+    }
+
+    /// Simulates a system-driven event without inserting an extra control into the product UI.
+    private func sendFixtureEvent(_ name: String, installation: UUID) {
+      let event = "dev.honome.record-fixture." + installation.uuidString + "." + name
+      CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(), .init(event as CFString), nil, nil, true)
+    }
+
+    /// Opens the actual system confirmation from Settings.
+    private func showSignOut(_ app: XCUIApplication) {
+      let settings = app.buttons["settings.open"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 10))
+      settings.tap()
+      app.buttons["settings.signOut"].tap()
+      XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 8))
+    }
+
+    /// Confirms a sign-out and waits until the previous session's UI is gone.
+    private func confirmSignOut(_ app: XCUIApplication) {
+      app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+      XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 8))
+    }
+
+    /// Detects real photo pixels in the middle of a print, clear of the zoom icon and frame.
+    private func containsPicture(_ photo: XCUIElement) -> Bool {
+      guard photo.exists, let image = photo.screenshot().image.cgImage,
+        let center = image.cropping(
+          to: CGRect(
+            x: image.width / 4, y: image.height / 4,
+            width: image.width / 2, height: image.height / 2))
+      else { return false }
+      var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
+      let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard
+          let context = CGContext(
+            data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+          )
+        else { return false }
+        context.draw(center, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        return true
+      }
+      return drawn && Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > 45
+        && Set(stride(from: 0, to: pixels.count, by: 4).map { pixels[$0] }).count > 20
+    }
+
+    private typealias SyncPeer = (storage: RecordStorage, sync: RecordSync)
+
+    /// Pumps the manual peer until the independent upload and the commit both complete.
+    private func publishPeerChanges(_ peer: SyncPeer) async throws {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+      repeat {
+        try await peer.sync.synchronize()
+        if try await peer.storage.syncStatus().unsentCount == 0 { return }
+        try await Task.sleep(for: .milliseconds(200))
+      } while .now < deadline
+      let remaining = try await peer.storage.syncStatus().unsentCount
+      XCTAssertEqual(remaining, 0, "The peer has not committed its changes")
+    }
+
+    /// Runs another authenticated installation while the first one's confirmation remains visible.
+    private func peer(_ base: URL, subject: String) async throws -> SyncPeer {
+      let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+      addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+      let api = try XCTUnwrap(HTTPClient(simulatorFixture: base, build: 478))
+      let manager = SessionManager(
+        files: SQLiteAccountFiles(folder: root), secure: InMemorySecureStore(), api: api,
+        google: RecordFixtureGoogle(base: base, subject: subject), build: 478, channel: .direct)
+      try await manager.launch()
+      await manager.signIn(connected: true)
+      let opened = await manager.recordSync(version: "1")
+      let session = try XCTUnwrap(opened)
+      return (session.storage, session.worker)
+    }
+
+    /// Confirms that the local UI save actually arrived at an independent receiver.
+    private func waitForPeerItems(_ peer: SyncPeer, count: Int) async throws -> RecordMealView {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(18))
+      while .now < deadline {
+        try await peer.sync.synchronize()
+        if let meal = try await peer.storage.recordSnapshot(readRequest()).meal,
+          meal.items.count == count
+        {
+          return meal
+        }
+        try await Task.sleep(for: .milliseconds(300))
+      }
+      let received = try await peer.storage.recordSnapshot(readRequest()).meal
+      XCTAssertEqual(received?.items.count, count, "The HTTP fixture did not deliver in time")
+      return try XCTUnwrap(received)
+    }
+
+    /// Uses the same wall-clock reading as the app when opening a meal.
+    private func readRequest(mealID: UUID? = nil) -> RecordReadRequest {
+      .init(
+        nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+        online: true, mealID: mealID)
+    }
+  }
+#endif

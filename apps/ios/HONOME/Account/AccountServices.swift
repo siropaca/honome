@@ -20,6 +20,7 @@ final class AccountServices {
   private var connected: Bool?
   private var openingSignIn = false
   private var observingUnlock: Task<Void, Never>?
+  private var fixtureConnectivity: Task<Void, Never>?
 
   init(bundle: Bundle = .main) {
     func setting(_ key: String) -> String? {
@@ -30,7 +31,10 @@ final class AccountServices {
     }
     let build = setting("CFBundleVersion").flatMap(Int.init) ?? 1
     let channel = setting("HONOMEDistribution").flatMap(Distribution.init(rawValue:)) ?? .direct
-    #if targetEnvironment(simulator)
+    #if INTERNAL && targetEnvironment(simulator)
+      let fixture = RecordSyncUITestFixture.current
+      let testing = UITestAccount.active && fixture == nil
+    #elseif targetEnvironment(simulator)
       let testing = UITestAccount.active
     #else
       let testing = false
@@ -55,6 +59,14 @@ final class AccountServices {
         fakeGoogle = UITestGoogle()
       }
     #endif
+    #if INTERNAL && targetEnvironment(simulator)
+      if let fixture {
+        api = HTTPClient(simulatorFixture: fixture.base, build: build)
+        files = SQLiteAccountFiles(folder: fixture.folder)
+        secure = InMemorySecureStore()
+        fakeGoogle = RecordFixtureGoogle(base: fixture.base, subject: fixture.subject)
+      }
+    #endif
     let recordRemote = api as? any RecordWriteAPI
     if !testing, let client = setting("HONOMEGoogleClientID"),
       let scheme = setting("HONOMEGoogleRedirectScheme"),
@@ -65,7 +77,12 @@ final class AccountServices {
       browser = nil
     }
     #if INTERNAL
-      if testing {
+      #if targetEnvironment(simulator)
+        let controlsDisabled = testing || fixture != nil
+      #else
+        let controlsDisabled = testing
+      #endif
+      if controlsDisabled {
         developer = nil
       } else {
         let controls = DeveloperAccount(
@@ -79,6 +96,23 @@ final class AccountServices {
     manager = SessionManager(
       files: files, secure: secure, api: api, google: fakeGoogle ?? browser, build: build,
       channel: channel, recordRemote: recordRemote)
+    #if INTERNAL && targetEnvironment(simulator)
+      if let fixture {
+        connected = !fixture.offline
+        recordReachability.online = !fixture.offline
+        fixtureConnectivity = Task { [weak self] in
+          for await command in fixture.events(["online", "offline"]) {
+            guard let self else { return }
+            let online = command == "online"
+            self.connected = online
+            self.recordReachability.online = online
+            await self.manager.updateConnectivity(online)
+            if online { await self.activate() }
+          }
+        }
+        return
+      }
+    #endif
     if testing { return }
     monitor.pathUpdateHandler = { [weak self] path in
       let reachable = path.status == .satisfied
@@ -103,6 +137,7 @@ final class AccountServices {
 
   deinit {
     observingUnlock?.cancel()
+    fixtureConnectivity?.cancel()
     monitor.cancel()
   }
 

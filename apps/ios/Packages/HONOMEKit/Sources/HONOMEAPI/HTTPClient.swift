@@ -120,6 +120,18 @@ public struct HTTPClient: AccountAPI {
     }
   #endif
 
+  #if targetEnvironment(simulator)
+    /// Connects an isolated development-app test to its owned loopback fixture.
+    public init?(simulatorFixture base: URL, build: Int) {
+      guard base.scheme == "http", base.host == "127.0.0.1", let port = base.port,
+        port >= 1024, ![8081, 8082, 4176, 8787, 8790].contains(port)
+      else { return nil }
+      self.init(
+        base: base, build: build, channel: .direct, configuration: .ephemeral,
+        requestId: { UUID() }, permitsTestLoopback: true)
+    }
+  #endif
+
   /// Sets up a transport confined to a single validated origin.
   private init?(
     base: URL, build: Int, channel: Distribution, configuration: URLSessionConfiguration,

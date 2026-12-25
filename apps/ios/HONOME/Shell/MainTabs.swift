@@ -106,6 +106,12 @@ struct MainTabs: View {
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
+    #if INTERNAL && targetEnvironment(simulator)
+      .task {
+        guard let fixture = RecordSyncUITestFixture.current else { return }
+        for await _ in fixture.events(["dismiss-camera"]) { recordFlow?.showingCamera = false }
+      }
+    #endif
     .task(id: account?.recordsOnline) {
       let online = account?.recordsOnline ?? true
       recordFlow?.online = online
@@ -130,6 +136,13 @@ struct MainTabs: View {
     ) {
       if let recordFlow, let camera = recordFlow.camera {
         RecordCameraPage(flow: recordFlow, model: camera)
+          .overlay(alignment: .bottomLeading) {
+            #if INTERNAL && targetEnvironment(simulator)
+              if let account, RecordSyncUITestFixture.current != nil {
+                RecordFixtureConnectivity(model: account)
+              }
+            #endif
+          }
       }
     }
     .overlay {

@@ -1,0 +1,98 @@
+#if INTERNAL && targetEnvironment(simulator)
+  import CoreFoundation
+  import Foundation
+  import HONOMEAccount
+
+  /// A separately named, loopback-only installation of the real record and account flow.
+  nonisolated struct RecordSyncUITestFixture: Sendable {
+    let base: URL
+    let installation: UUID
+    let subject: String
+    let offline: Bool
+    let baseline: Bool
+
+    static var current: Self? {
+      let args = ProcessInfo.processInfo.arguments
+      guard let start = args.firstIndex(of: "-record-sync-fixture"), start + 3 < args.count,
+        let base = URL(string: args[start + 1]), base.scheme == "http", base.host == "127.0.0.1",
+        let port = base.port, port >= 1024, ![8081, 8082, 4176, 8787, 8790].contains(port),
+        base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
+        let installation = UUID(uuidString: args[start + 2]),
+        args[start + 3].hasPrefix("sync-fixture-"),
+        UUID(uuidString: String(args[start + 3].dropFirst("sync-fixture-".count))) != nil
+      else { return nil }
+      return .init(
+        base: base, installation: installation, subject: args[start + 3],
+        offline: args.contains("-record-sync-offline"),
+        baseline: args.contains("-record-sync-baseline"))
+    }
+
+    var folder: URL {
+      URL.applicationSupportDirectory.appending(path: "RecordSyncUITests")
+        .appending(path: installation.uuidString)
+    }
+
+    private final class Events: Sendable {
+      let emitter: AsyncStream<String>.Continuation
+
+      /// Retains the stream endpoint for the duration of the Darwin observation.
+      init(_ emitter: AsyncStream<String>.Continuation) { self.emitter = emitter }
+    }
+
+    /// Receives commands sent only to this test installation.
+    func events(_ commands: [String]) -> AsyncStream<String> {
+      let (events, emitter) = AsyncStream.makeStream(
+        of: String.self, bufferingPolicy: .bufferingNewest(1))
+      let observer = Unmanaged.passRetained(Events(emitter)).toOpaque()
+      let token = Int(bitPattern: observer)
+      let center = CFNotificationCenterGetDarwinNotifyCenter()
+      for event in commands {
+        let name = "dev.honome.record-fixture." + installation.uuidString + "." + event
+        CFNotificationCenterAddObserver(
+          center, observer,
+          { _, observer, name, _, _ in
+            guard let observer, let name else { return }
+            guard let command = (name.rawValue as String).split(separator: ".").last else { return }
+            Unmanaged<Events>.fromOpaque(observer).takeUnretainedValue()
+              .emitter.yield(String(command))
+          }, name as CFString, nil, .deliverImmediately)
+      }
+      emitter.onTermination = { _ in
+        DispatchQueue.main.async {
+          guard let observer = UnsafeMutableRawPointer(bitPattern: token) else { return }
+          CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), observer)
+          Unmanaged<Events>.fromOpaque(observer).release()
+        }
+      }
+      return events
+    }
+  }
+
+  /// Substitutes the local issuer for Google's browser while keeping the real account HTTP flow.
+  nonisolated struct RecordFixtureGoogle: GoogleSignIn {
+    let base: URL
+    let subject: String
+
+    /// Requests an identity scoped to the nonce of this sign-in attempt.
+    func identity(nonce: String, selection: GoogleSelection) async throws -> GoogleIdentity {
+      struct Reply: Decodable {
+        let idToken: String
+        let subject: String
+        let email: String
+      }
+      var request = URLRequest(url: base.appending(path: "__record_ui_identity"))
+      request.httpMethod = "POST"
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONEncoder().encode(["nonce": nonce, "subject": subject])
+      let (data, response) = try await URLSession.shared.data(for: request)
+      guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw GoogleSignInError.failed
+      }
+      let reply = try JSONDecoder().decode(Reply.self, from: data)
+      return .init(
+        idToken: reply.idToken, subject: reply.subject, email: reply.email,
+        expiresAt: .now.addingTimeInterval(600))
+    }
+  }
+#endif

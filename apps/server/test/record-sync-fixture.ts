@@ -10,9 +10,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { recordLimits, voidRemoveRecordBody } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
-import { localAudience, localKey } from '../scripts/test-issuer.ts'
+import {
+  localAudience,
+  localKey,
+  mintLocalToken,
+} from '../scripts/test-issuer.ts'
 import { createApp } from '../src/app.ts'
 import { developmentVerifier, googleVerifier } from '../src/auth/google.ts'
+import { revokeSession } from '../src/auth/sessions.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { type Db, type Sql, systemClock, systemRandom } from '../src/deps.ts'
@@ -108,7 +113,15 @@ async function start() {
       const response =
         request.method === 'POST' && url.pathname === fixtureControl
           ? await control(engine.db, photos, request)
-          : await app.fetch(request, { ip: incoming.socket.remoteAddress })
+          : request.method === 'POST' &&
+              url.pathname === '/__record_ui_identity' &&
+              process.env.HONOME_RECORD_UI_TESTS === '1'
+            ? await uiIdentity(request)
+            : request.method === 'POST' &&
+                url.pathname === '/__record_ui_expire' &&
+                process.env.HONOME_RECORD_UI_TESTS === '1'
+              ? await uiExpire(engine.db, request)
+              : await app.fetch(request, { ip: incoming.socket.remoteAddress })
       if (
         request.method === 'POST' &&
         url.pathname === '/v1/records/commit' &&
@@ -208,6 +221,39 @@ async function pacePhotoTransfer(
   } catch (error) {
     if (!stop.signal.aborted) throw error
   }
+}
+
+/** Issues a token only to a synthetic account in the opted-in loopback UI fixture. */
+async function uiIdentity(request: Request): Promise<Response> {
+  const input = (await request.json()) as { nonce?: string; subject?: string }
+  if (
+    typeof input.nonce !== 'string' ||
+    !/^[A-Za-z0-9_-]{20,128}$/.test(input.nonce) ||
+    typeof input.subject !== 'string' ||
+    !subjectPattern.test(input.subject)
+  )
+    return new Response(null, { status: 400 })
+  const email = `${input.subject}@example.invalid`
+  const idToken = await mintLocalToken(input.nonce, input.subject, email)
+  return Response.json({ idToken, subject: input.subject, email })
+}
+
+/** Revokes sessions of the isolated synthetic subject using the production revocation path. */
+async function uiExpire(db: Db, request: Request): Promise<Response> {
+  const { subject } = (await request.json()) as { subject?: string }
+  if (typeof subject !== 'string' || !subjectPattern.test(subject))
+    return new Response(null, { status: 400 })
+  const count = await db.transaction(async (sql) => {
+    const sessions = await sql.query<{ id: string }>(
+      `select s.id from sessions s join account_identities a on a.id=s.identity_id
+        where a.subject=$1 and s.revoked_at is null order by s.id`,
+      [subject],
+    )
+    for (const { id } of sessions)
+      await revokeSession(sql, id, Date.now(), 'operator')
+    return sessions.length
+  })
+  return new Response(null, { status: count > 0 ? 204 : 404 })
 }
 
 /** Preserves streaming request bodies through the same Node bridge as the development API. */

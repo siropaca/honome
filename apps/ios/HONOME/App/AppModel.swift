@@ -138,6 +138,9 @@ final class AppModel {
 
   /// Obtains a worker for the current authenticated account, independently of fixture screens.
   func openRecordSync() async -> RecordSync? {
+    #if INTERNAL && targetEnvironment(simulator)
+      if RecordSyncUITestFixture.current?.baseline == true { return nil }
+    #endif
     guard let ticket = recordTicket else { return nil }
     let sync = await connectedService?.manager.recordSync(
       version: Self.recordVersion, expected: ticket)
