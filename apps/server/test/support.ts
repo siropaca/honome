@@ -252,7 +252,7 @@ export async function count(db: Db, query: string): Promise<number> {
 /** Clears only per-user data from the dedicated test database. */
 export async function reset(db: Db): Promise<void> {
   await db.query(`truncate accounts, account_identities, auth_attempts, sessions, refresh_tokens,
-    access_tokens, consent_events, diagnostic_reports, remote_config, remote_config_history`)
+    access_tokens, consent_events, diagnostic_reports, remote_config, remote_config_history, sync_heads, record_changes, photo_objects`)
 }
 
 /** Reads the crash example already maintained by the shared API. */

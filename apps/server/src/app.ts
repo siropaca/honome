@@ -13,6 +13,7 @@ import { addDevelopment, devFault } from './routes/dev.ts'
 import { addDiagnostics } from './routes/diagnostics.ts'
 import { addHealth } from './routes/health.ts'
 import { addMe } from './routes/me.ts'
+import { addRecordReads } from './routes/records.ts'
 
 const guid = z.guid()
 const publicRoutes = new Map<string, (typeof routes)[keyof typeof routes]>(
@@ -126,7 +127,10 @@ export function createApp(deps: Deps) {
   addAuth(app, services)
   addMe(app, services)
   addDiagnostics(app, services)
-  if (development) addDevelopment(app, services)
+  if (development) {
+    addRecordReads(app, services)
+    addDevelopment(app, services)
+  }
   app.notFound((c) => c.body(null, 404))
   return app
 }

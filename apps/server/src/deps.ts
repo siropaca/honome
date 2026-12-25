@@ -63,8 +63,17 @@ export interface LogEntry {
 }
 
 export interface RateLimiter {
-  /** Charges one of the two independent rate limit budgets. */
-  allow(bucket: 'auth' | 'diagnostics', key: string): Promise<boolean>
+  /** Charges the selected rate limit budget. */
+  allow(
+    bucket:
+      | 'auth'
+      | 'diagnostics'
+      | 'recordRead'
+      | 'recordWrite'
+      | 'photoTransfer'
+      | 'usage',
+    key: string,
+  ): Promise<boolean>
 }
 
 export interface Deps {

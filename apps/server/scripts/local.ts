@@ -121,7 +121,17 @@ function localRateLimiter(): Deps['rateLimiter'] {
       const id = `${bucket}:${key}`
       const used = (counts.get(id) ?? 0) + 1
       counts.set(id, used)
-      return used <= (bucket === 'auth' ? 20 : 10)
+      return (
+        used <=
+        {
+          auth: 20,
+          diagnostics: 10,
+          recordRead: 240,
+          recordWrite: 240,
+          photoTransfer: 120,
+          usage: 10,
+        }[bucket]
+      )
     },
   }
 }

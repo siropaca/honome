@@ -2,5 +2,9 @@
   {
     "version": "0001",
     "sha256": "a584e5c3ff524728b4997415caefb5a959f2e027f753ae8761e6052fc7ba4087"
+  },
+  {
+    "version": "0002",
+    "sha256": "548c934ede7a725193cf7980f902fa0672e8a4fd2f9ddecd9d7e1f5f7e1ab256"
   }
 ]

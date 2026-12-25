@@ -31,6 +31,10 @@ export interface Bindings {
   DATABASE?: { connectionString: string }
   AUTH_LIMIT: RateLimitBinding
   DIAGNOSTICS_LIMIT: RateLimitBinding
+  RECORD_READ_LIMIT?: RateLimitBinding
+  RECORD_WRITE_LIMIT?: RateLimitBinding
+  PHOTO_TRANSFER_LIMIT?: RateLimitBinding
+  USAGE_LIMIT?: RateLimitBinding
   GOOGLE_CLIENT_IDS?: string
   UPDATE_URL?: string
   DEV_ADMIN_TOKEN?: string
@@ -110,8 +114,15 @@ export function createWorkerDeps(env: Bindings): Deps {
     logger,
     rateLimiter: {
       allow: async (bucket, key) => {
-        const limiter =
-          bucket === 'auth' ? env.AUTH_LIMIT : env.DIAGNOSTICS_LIMIT
+        const limiter = {
+          auth: env.AUTH_LIMIT,
+          diagnostics: env.DIAGNOSTICS_LIMIT,
+          recordRead: env.RECORD_READ_LIMIT,
+          recordWrite: env.RECORD_WRITE_LIMIT,
+          photoTransfer: env.PHOTO_TRANSFER_LIMIT,
+          usage: env.USAGE_LIMIT,
+        }[bucket]
+        if (!limiter) fail('unavailable')
         try {
           return (await limiter.limit({ key })).success
         } catch {
