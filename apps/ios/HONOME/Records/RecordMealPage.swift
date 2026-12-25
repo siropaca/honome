@@ -33,7 +33,8 @@ struct RecordMealPage: View {
           current: model.isCurrent,
           muted: model.meal.place == .unknown
             || model.meal.place.joiningSelection == .noPlace,
-          unsentCount: model.unsentCount, prints: prints, focusPhoto: lastViewed,
+          unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
+          focusPhoto: lastViewed,
           focusBlocked: model.shownPhoto != nil || model.removing != nil,
           close: close, add: add, changePlace: { model.editingPlace = true },
           show: { id in
@@ -93,12 +94,19 @@ struct RecordMealPage: View {
   /// Builds a lazy, identity-scoped URL reader for each current print.
   private func printFor(_ item: RecordItemView) -> RecordMealPrint {
     let storage = model.storage
+    let cache = model.thumbnails
     return RecordMealPrint(
       id: item.id, time: RecordWords.dishTime(item), unsent: model.unsentItemIDs.contains(item.id),
       originalRevision: item.originalRevision,
       url: {
-        guard let photo = item.photoID, item.originalRevision != nil else { return nil }
-        return try? await storage.syncOriginalURL(photoID: photo)
+        guard let photo = item.photoID else { return nil }
+        return try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+      },
+      thumbnail: {
+        guard let photo = item.photoID else { return nil }
+        return await cache.image(photoID: photo, size: .sheet) {
+          try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        }
       })
   }
 }

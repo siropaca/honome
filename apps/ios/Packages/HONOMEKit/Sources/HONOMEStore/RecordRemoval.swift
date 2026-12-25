@@ -8,6 +8,8 @@ public struct RecordRemoval: Sendable {
   public let closedMeal: Bool
   public let wasInCameraRoll: Bool
   public let cancelledTransfers: [UUID]
+  public let committedRemoval: Bool
+  public let retiredPhotos: [UUID]
 }
 
 enum RecordMutationBoundary: Codable, CaseIterable, Sendable {
@@ -107,7 +109,7 @@ extension RecordStore {
       return (
         .init(
           snapshot: snapshot, closedMeal: closed, wasInCameraRoll: written,
-          cancelledTransfers: transfers), photos
+          cancelledTransfers: transfers, committedRemoval: !removed, retiredPhotos: photos), photos
       )
     }
     try probe(.afterCommit)

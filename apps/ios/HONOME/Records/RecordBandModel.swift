@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor @Observable
 final class RecordBandModel {
   let storage: RecordStorage
+  let thumbnails: RecordThumbnailCache
+  var visiblePhotos: Set<UUID> = []
   var snapshot: RecordSnapshot?
   var receivingInitialRecords = false
   var keptPlaceChanged = false
@@ -33,7 +35,10 @@ final class RecordBandModel {
   }
 
   /// Associates the accessory with the active signed-in storage.
-  init(storage: RecordStorage) { self.storage = storage }
+  init(storage: RecordStorage, thumbnails: RecordThumbnailCache? = nil) {
+    self.storage = storage
+    self.thumbnails = thumbnails ?? RecordThumbnailCache(account: UUID())
+  }
 
   /// Reads the current meal even when the camera has never been opened.
   func observe(online: Bool) async {

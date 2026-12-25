@@ -14,7 +14,8 @@ public enum RecordSyncWake: Sendable {
 extension SessionManager {
   /// Supplies the storage and synchronization ports for this signed-in generation.
   public func recordSync(
-    version: String, expected: SessionTicket? = nil, collectDevelopmentUsage: Bool = false
+    version: String, expected: SessionTicket? = nil, collectDevelopmentUsage: Bool = false,
+    originalBudget: Int64? = nil
   ) -> (storage: RecordStorage, worker: RecordSync)? {
     guard let ticket = sessionTicket, syncSessionIsActive(ticket),
       let storage = recordStorage(version: version, expected: expected), let remote = recordRemote
@@ -31,7 +32,9 @@ extension SessionManager {
     return (
       storage,
       RecordSync(
-        storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock, usage: usage
+        storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock,
+        usage: usage,
+        originalBudget: originalBudget
       )
     )
   }
@@ -125,7 +128,8 @@ extension RecordSync {
 
   /// Updates the durable-worker view of visible originals and wakes demand-only downloads.
   public func setVisiblePhotos(_ photos: Set<UUID>) async {
-    guard !stopped else { return }
+    guard !stopped, visiblePhotos != photos else { return }
+    visiblePhotos = photos
     try? await storage.setVisibleOriginals(photos)
     if !photos.isEmpty { wake(.sheetOpened) }
   }

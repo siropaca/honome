@@ -50,6 +50,7 @@ async function runUI(
     'OnlineClearsBadgeAndCountsRemoval',
     'OtherAccountSignOutWarning',
     'ReconnectAndAccountIsolation',
+    'ReleasedOriginalOnScreen',
     'SaveTiming',
   ]
   const child = spawn(

@@ -21,6 +21,10 @@ struct MainTabs: View {
   @State private var recordFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
+  #if INTERNAL && targetEnvironment(simulator)
+    @State private var evictedOriginal = false
+    @State private var probedOriginal = false
+  #endif
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
 
@@ -84,10 +88,19 @@ struct MainTabs: View {
         recordFlow = nil
         recordBand = nil
         mealFlow = nil
+        recordWorker = nil
         return
       }
       guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
-      let band = RecordBandModel(storage: storage)
+      #if INTERNAL && targetEnvironment(simulator)
+        if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
+          await storage.useEmptySimulatorOriginalBudget()
+        }
+      #endif
+      let worker = await account?.openRecordSync()
+      guard !Task.isCancelled else { return }
+      let band = RecordBandModel(storage: storage, thumbnails: account?.thumbnailsForRecords())
+      recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let flow = RecordFlow(
           band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture())
@@ -106,10 +119,35 @@ struct MainTabs: View {
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
+    .task(id: visibility) {
+      guard !Task.isCancelled, syncReady else { return }
+      await recordWorker?.setVisiblePhotos(visibility.photos)
+    }
     #if INTERNAL && targetEnvironment(simulator)
       .task {
         guard let fixture = RecordSyncUITestFixture.current else { return }
-        for await _ in fixture.events(["dismiss-camera"]) { recordFlow?.showingCamera = false }
+        for await event in fixture.events([
+          "dismiss-camera", "trim-originals", "probe-eviction", "probe-original",
+        ]) {
+          switch event {
+          case "dismiss-camera":
+            recordFlow?.showingCamera = false
+          case "trim-originals", "probe-eviction":
+            if fixture.zeroOriginalBudget, let band = recordBand,
+              let photo = band.snapshot?.meal?.items.first?.photoID
+            {
+              evictedOriginal =
+                (try? await band.storage.simulatorOriginalWasEvicted(
+                  photoID: photo, sweep: event == "trim-originals")) == true
+            }
+          default:
+            if fixture.zeroOriginalBudget, let band = recordBand,
+              let photo = band.snapshot?.meal?.items.first?.photoID
+            {
+              probedOriginal = (try? await band.storage.syncOriginalURL(photoID: photo)) != nil
+            }
+          }
+        }
       }
     #endif
     .task(id: account?.recordsOnline) {
@@ -140,6 +178,14 @@ struct MainTabs: View {
             #if INTERNAL && targetEnvironment(simulator)
               if let account, RecordSyncUITestFixture.current != nil {
                 RecordFixtureConnectivity(model: account)
+                if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
+                  Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: evictedOriginal ? "1" : "0"))
+                    .accessibilityIdentifier("tests.evictedOriginal")
+                    .allowsHitTesting(false)
+                    .onDisappear { evictedOriginal = false }
+                }
               }
             #endif
           }
@@ -157,6 +203,17 @@ struct MainTabs: View {
       }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
     }
+    #if INTERNAL && targetEnvironment(simulator)
+      .overlay(alignment: .bottomLeading) {
+        if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
+          Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: probedOriginal ? "1" : "0"))
+          .accessibilityIdentifier("tests.originalPresent")
+          .allowsHitTesting(false)
+        }
+      }
+    #endif
     .statusBarHidden(mealFlow?.shownPhoto != nil)
     .task(id: observationKey) {
       guard scenePhase == .active, let recordBand else { return }
@@ -171,12 +228,27 @@ struct MainTabs: View {
     mealFlow = RecordMealFlow(
       meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared)
-    let photos = Set(meal.items.compactMap(\.photoID))
-    Task { await recordWorker?.wake(.sheetOpened, preferredPhotos: photos) }
+    Task { await recordWorker?.wake(.sheetOpened) }
   }
 
   private var syncReady: Bool {
     recordFlow?.recoveryReady == true && account?.recordsCanSync == true
+  }
+
+  private struct VisibleOriginals: Equatable {
+    let ready: Bool
+    let owner: ObjectIdentifier?
+    let photos: Set<UUID>
+  }
+
+  private var visibility: VisibleOriginals {
+    let photos: Set<UUID>
+    if scenePhase == .background || recordFlow?.showingCamera == true {
+      photos = []
+    } else {
+      photos = mealFlow?.visiblePhotos ?? recordBand?.visiblePhotos ?? []
+    }
+    return .init(ready: syncReady, owner: recordWorker.map { ObjectIdentifier($0) }, photos: photos)
   }
 
   private struct SurfaceKey: Equatable {
@@ -190,29 +262,39 @@ struct MainTabs: View {
 
   /// Starts communication after recovery and binds both observations to this window's lifetime.
   private func observeRecordSync() async {
-    guard let account, let band = recordBand, let worker = await account.openRecordSync(),
-      !Task.isCancelled
-    else { return }
+    guard let account, let band = recordBand else { return }
+    let worker: RecordSync?
+    if let recordWorker { worker = recordWorker } else { worker = await account.openRecordSync() }
+    guard let worker, !Task.isCancelled else { return }
     recordWorker = worker
     band.receivingInitialRecords = true
     band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }
     defer {
-      if recordWorker === worker {
-        recordWorker = nil
-        band.cancelTransfers = nil
-      }
+      band.cancelTransfers = nil
+      if recordWorker === worker { recordWorker = nil }
       Task { await worker.stop() }
     }
+    await worker.setVisiblePhotos(visibility.photos)
     await worker.start(
       online: account.recordsOnline, foreground: scenePhase == .active, localRecoveryComplete: true)
     if account.recordsSignedInThisLaunch { await worker.wake(.reauthenticated) }
-    if let mealFlow {
-      await worker.wake(
-        .sheetOpened, preferredPhotos: Set(mealFlow.meal.items.compactMap(\.photoID)))
-    }
+    if mealFlow != nil { await worker.wake(.sheetOpened) }
     async let commits: Void = wakeForCommits(worker, storage: band.storage)
     async let receipts: Void = observeReceipts(band)
-    _ = await (commits, receipts)
+    async let removals: Void = invalidateRemovedPrints(band)
+    _ = await (commits, receipts, removals)
+  }
+
+  /// Invalidates cached prints when this or another device removes a photo.
+  private func invalidateRemovedPrints(_ band: RecordBandModel) async {
+    var seen: Set<UUID> = []
+    do {
+      for try await photos in try await band.storage.observeRemovedRecordPhotos() {
+        guard !Task.isCancelled else { return }
+        for photo in photos.subtracting(seen) { await band.thumbnails.remove(photoID: photo) }
+        seen = photos
+      }
+    } catch {}
   }
 
   /// Wakes on new durable writes, including a location result received after saving.

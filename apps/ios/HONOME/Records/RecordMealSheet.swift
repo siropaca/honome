@@ -11,6 +11,7 @@ struct RecordMealPrint: Identifiable {
   var image: CGImage?
   var originalRevision: Int64?
   var url: (@Sendable () async -> URL?)?
+  var thumbnail: (@Sendable () async -> CGImage?)?
 }
 
 /// Draws the fixed two-column grid and keeps the footer outside its scroll view.
@@ -21,6 +22,7 @@ struct RecordMealSheet: View {
   var muted = false
   var unsentCount = 0
   let prints: [RecordMealPrint]
+  var photoVisibility: ((UUID, Bool) -> Void)?
   var menuItem: UUID?
   var focusPhoto: UUID?
   var focusBlocked = false
@@ -178,6 +180,8 @@ struct RecordMealSheet: View {
       .accessibilityHint(Text(.mealShowHint))
       .accessibilityIdentifier("record.meal.photo")
       .accessibilityFocused($focused, equals: .photo(print.id))
+      .onScrollVisibilityChange(threshold: 0.01) { photoVisibility?(print.id, $0) }
+      .onDisappear { photoVisibility?(print.id, false) }
       HStack(spacing: 0) {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
@@ -262,8 +266,9 @@ struct RecordMealImage: View {
       }, initial: true
     ) { _, size in onPhotoSize?(size) }
     .task(id: print.originalRevision) {
-      loaded = nil
-      guard print.image == nil, let url = await print.url?() else { return }
+      guard print.image == nil else { return }
+      if let thumbnail = await print.thumbnail?(), !Task.isCancelled { loaded = thumbnail }
+      guard fit, !Task.isCancelled, let url = await print.url?() else { return }
       let image = await RecordImages.thumbnail(url, maxPixels: pixels)
       if !Task.isCancelled { loaded = image }
     }

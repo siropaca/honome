@@ -10,6 +10,7 @@
     let subject: String
     let offline: Bool
     let baseline: Bool
+    let zeroOriginalBudget: Bool
 
     static var current: Self? {
       let args = ProcessInfo.processInfo.arguments
@@ -24,7 +25,8 @@
       return .init(
         base: base, installation: installation, subject: args[start + 3],
         offline: args.contains("-record-sync-offline"),
-        baseline: args.contains("-record-sync-baseline"))
+        baseline: args.contains("-record-sync-baseline"),
+        zeroOriginalBudget: args.contains("-record-sync-zero-budget"))
     }
 
     var folder: URL {

@@ -55,6 +55,7 @@ final class AppModel {
   private var stripTask: Task<Void, Never>?
   private var connectedService: AccountServices?
   private var recordTicket: SessionTicket?
+  private var recordThumbnails: RecordThumbnailCache?
   @ObservationIgnored private weak var recordFlow: RecordFlow?
   @ObservationIgnored private var pendingReplacement: AccountState?
   @ObservationIgnored private var preparingReplacement = false
@@ -138,13 +139,27 @@ final class AppModel {
 
   /// Obtains a worker for the current authenticated account, independently of fixture screens.
   func openRecordSync() async -> RecordSync? {
+    let originalBudget: Int64?
     #if INTERNAL && targetEnvironment(simulator)
       if RecordSyncUITestFixture.current?.baseline == true { return nil }
+      originalBudget = RecordSyncUITestFixture.current?.zeroOriginalBudget == true ? 0 : nil
+    #else
+      originalBudget = nil
     #endif
     guard let ticket = recordTicket else { return nil }
     let sync = await connectedService?.manager.recordSync(
-      version: Self.recordVersion, expected: ticket)
+      version: Self.recordVersion, expected: ticket,
+      originalBudget: originalBudget)
     return recordTicket == ticket && recordsCanSync ? sync?.worker : nil
+  }
+
+  /// Shares one cache between the band's prints, the sheet and sign-out.
+  func thumbnailsForRecords() -> RecordThumbnailCache? {
+    guard let id = recordTicket.flatMap({ UUID(uuidString: $0.accountId) }) else { return nil }
+    if let recordThumbnails { return recordThumbnails }
+    let cache = RecordThumbnailCache(account: id)
+    recordThumbnails = cache
+    return cache
   }
 
   private static var recordVersion: String {
@@ -261,10 +276,12 @@ final class AppModel {
       await flow.resumeAfterReplacementFailure()
       return
     }
+    let thumbnails = thumbnailsForRecords()
     do {
       try await service.signOut(expected: ticket)
       flow?.releaseForAccountExit()
       recordFlow = nil
+      await thumbnails?.clear()
     } catch { flow?.cancelReplacement() }
   }
 
@@ -288,6 +305,7 @@ final class AppModel {
     if generation != state.generation {
       generation = state.generation
       lastStrip = nil
+      recordThumbnails = nil
       settingsPath.removeAll()
       asksSignOut = false
       signOutPrompt = .init()

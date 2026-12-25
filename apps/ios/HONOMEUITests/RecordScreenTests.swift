@@ -533,6 +533,73 @@ final class RecordScreenTests: XCTestCase {
       }
     }
 
+    /// Shows persisted prints after a zero-budget sweep and upgrades the offline viewer on receipt.
+    func testLiveSyncReleasedOriginalOnScreen() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject, zeroBudget: true)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      permitSystemQuestion()
+      let owner = try await peer(base, subject: subject)
+      _ = try await waitForPeerItems(owner, count: 1)
+      let open = app.buttons["record.meal.open"]
+      XCTAssertTrue(open.waitForExistence(timeout: 12))
+      XCTAssertTrue(waitFor(timeout: 12) { containsPicture(open, printOnly: true) })
+      openCamera(app)
+      waitForEvictedOriginal(app, installation: installation)
+      setFixtureOnline(false, installation: installation, app: app)
+      app.buttons["camera.close"].tap()
+      XCTAssertTrue(waitFor(timeout: 8) { containsPicture(open, printOnly: true) })
+      open.tap()
+      let print = app.buttons["record.meal.photo"].firstMatch
+      XCTAssertTrue(waitFor(timeout: 8) { containsPicture(print) })
+      print.tap()
+      let close = app.buttons["record.viewer.close"]
+      XCTAssertTrue(close.waitForExistence(timeout: 8))
+      XCTAssertTrue(waitFor(timeout: 8) { containsPicture(app) })
+      setFixtureOnline(true, installation: installation, app: app)
+      let present = app.descendants(matching: .any)["tests.originalPresent"].firstMatch
+      XCTAssertTrue(
+        waitFor(timeout: 15) {
+          sendFixtureEvent("probe-original", installation: installation)
+          return present.exists && present.label == "1"
+        })
+      XCTAssertTrue(waitFor(timeout: 12) { containsPicture(app) })
+      app.terminate()
+
+      let reopened = launchSync(
+        base, installation: installation, subject: subject, baseline: true, zeroBudget: true)
+      signIn(reopened)
+      let restored = reopened.buttons["record.meal.open"]
+      XCTAssertTrue(waitFor(timeout: 15) { containsPicture(restored, printOnly: true) })
+      openCamera(reopened)
+      waitForEvictedOriginal(reopened, installation: installation, sweep: false)
+      reopened.buttons["camera.close"].tap()
+      XCTAssertTrue(waitFor(timeout: 8) { containsPicture(restored, printOnly: true) })
+      restored.tap()
+      XCTAssertTrue(
+        waitFor(timeout: 12) {
+          containsPicture(reopened.buttons["record.meal.photo"].firstMatch)
+        })
+    }
+
+    /// Checks that a local sweep evicted the original, optionally requesting the sweep.
+    private func waitForEvictedOriginal(
+      _ app: XCUIApplication, installation: UUID, sweep: Bool = true
+    ) {
+      let released = app.descendants(matching: .any)["tests.evictedOriginal"].firstMatch
+      XCTAssertTrue(
+        waitFor(timeout: 20) {
+          sendFixtureEvent(sweep ? "trim-originals" : "probe-eviction", installation: installation)
+          return released.exists && released.label == "1"
+        })
+    }
+
     /// Keeps regular UI suites independent of the optional local HTTP fixture.
     private func syncFixtureBase() throws -> URL {
       guard let raw = ProcessInfo.processInfo.environment["HONOME_RECORD_UI_BASE"] else {
@@ -546,7 +613,8 @@ final class RecordScreenTests: XCTestCase {
 
     /// Starts an isolated installation with normal app navigation and fixed simulator pixels.
     private func launchSync(
-      _ base: URL, installation: UUID, subject: String, baseline: Bool = false
+      _ base: URL, installation: UUID, subject: String, baseline: Bool = false,
+      zeroBudget: Bool = false
     ) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments =
@@ -554,6 +622,7 @@ final class RecordScreenTests: XCTestCase {
           "-record-sync-fixture", base.absoluteString, installation.uuidString, subject,
           "-uiTestFreshWindow",
         ] + (baseline ? ["-record-sync-baseline"] : [])
+        + (zeroBudget ? ["-record-sync-zero-budget"] : [])
       app.launch()
       return app
     }
@@ -596,12 +665,13 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Detects real photo pixels in the middle of a print, clear of the zoom icon and frame.
-    private func containsPicture(_ photo: XCUIElement) -> Bool {
-      guard photo.exists, let image = photo.screenshot().image.cgImage,
+    private func containsPicture(_ photo: XCUIElement, printOnly: Bool = false) -> Bool {
+      guard photo.exists, let image = photo.screenshot().image.cgImage else { return false }
+      let edge = printOnly ? min(image.width, image.height) : image.width
+      guard
         let center = image.cropping(
           to: CGRect(
-            x: image.width / 4, y: image.height / 4,
-            width: image.width / 2, height: image.height / 2))
+            x: edge / 4, y: image.height / 4, width: edge / 2, height: image.height / 2))
       else { return false }
       var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
       let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in

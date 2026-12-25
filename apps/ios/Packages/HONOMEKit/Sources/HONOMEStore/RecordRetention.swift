@@ -21,7 +21,7 @@ extension RecordStorage {
   /// Releases only current, server-confirmed originals. Interrupted work is safe to repeat.
   @discardableResult
   public func trimConfirmedOriginals() async throws -> Int64 {
-    try await trimConfirmedOriginals(budget: 1 << 30, reserve: 512 << 20)
+    try await trimConfirmedOriginals(budget: localOriginalBudget, reserve: 512 << 20)
   }
 
   /// Plans outside the destructive transaction, then reacquires authorization for each original.

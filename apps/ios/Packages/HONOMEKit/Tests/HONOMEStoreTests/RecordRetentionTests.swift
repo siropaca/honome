@@ -14,8 +14,13 @@ struct RecordRetentionTests: RecordReviewFixture {
     let (storage, photo, file, epoch) = try await confirmedOriginal()
     let bytes = try Data(contentsOf: file)
     let size = bytes.count
+    let read = RecordReadRequest(nowMs: fixtureTime, offsetMinutes: 540, online: true)
+    let before = try #require(try await storage.recordSnapshot(read).meal?.items.first)
     #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == size)
     #expect(!FileManager.default.fileExists(atPath: file.path))
+    let evicted = try #require(try await storage.recordSnapshot(read).meal?.items.first)
+    #expect(evicted.photoID == photo)
+    #expect(evicted.originalRevision != nil && evicted.originalRevision != before.originalRevision)
     #expect(try await storage.syncDownloadCandidates().isEmpty)
     let candidate = try #require(
       try await storage.syncDownloadCandidates(preferred: [photo]).first)
@@ -388,6 +393,26 @@ struct RecordRetentionTests: RecordReviewFixture {
     #expect(await cache.image(photoID: middle, size: .band) { nil } != nil)
     await cache.clearMemory()
     #expect(await cache.image(photoID: middle, size: .band) { nil } == nil)
+  }
+
+  /// A print survives a cache instance and size change until its record is removed.
+  @Test func cachedPrintSurvivesWithoutOriginalAcrossSizesAndRelaunch() async throws {
+    let root = workspace.directory
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let folder = root.appending(path: "prints")
+    let source = root.appending(path: "source.jpg")
+    try jpeg().write(to: source)
+    let photo = try rid()
+    let first = RecordThumbnailCache(
+      directory: folder, diskHigh: .max, diskLow: 0, memoryLimit: .max)
+    #expect(await first.image(photoID: photo, size: .band) { source } != nil)
+    try FileManager.default.removeItem(at: source)
+    let reopened = RecordThumbnailCache(
+      directory: folder, diskHigh: .max, diskLow: 0, memoryLimit: .max)
+    #expect(await reopened.image(photoID: photo, size: .sheet) { nil } != nil)
+    await reopened.remove(photoID: photo)
+    #expect(await reopened.image(photoID: photo, size: .band) { nil } == nil)
+    #expect(await reopened.image(photoID: photo, size: .sheet) { nil } == nil)
   }
 
   /// Saves through the capture path and confirms through the real signed stream projection.

@@ -13,6 +13,7 @@ struct RecordBandContents: View {
 
   var body: some View {
     GeometryReader { geometry in
+      let visible = Set(printedItems(width: geometry.size.width).compactMap(\.photoID))
       Group {
         if let records, records.meal != nil, let openMeal {
           Button {
@@ -28,6 +29,8 @@ struct RecordBandContents: View {
         }
       }
       .frame(maxHeight: .infinity)
+      .onChange(of: visible, initial: true) { _, photos in model.visiblePhotos = photos }
+      .onDisappear { model.visiblePhotos = [] }
       .onGeometryChange(for: CGRect.self) { geometry in
         let frame = geometry.frame(in: .global)
         return CGRect(x: frame.minX, y: frame.midY - 16, width: 32, height: 32)
@@ -40,17 +43,8 @@ struct RecordBandContents: View {
   /// Uses one accessible strip label for the meal button and the restoring state.
   private func words(width: CGFloat) -> some View {
     HStack(spacing: 10) {
-      let message =
-        model.notice == .removed || model.notice == .removedInRoll
-        || model.notice == .rollFailed || model.notice == .recoveryFailed
-      if let records, let meal = records.meal, !message {
-        let count = RecordStripPrintLayout.count(
-          meal.items.count, width: width,
-          name: RecordWords.place(meal.place),
-          caption: caption(meal, in: records),
-          kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
-        if count > 0 { prints(meal, count: count) }
-      }
+      let items = printedItems(width: width)
+      if !items.isEmpty { prints(items) }
       VStack(alignment: .leading, spacing: 0) {
         if let notice = model.notice, message {
           RecordStripMessage(
@@ -75,6 +69,21 @@ struct RecordBandContents: View {
     }
   }
 
+  private var message: Bool {
+    model.notice == .removed || model.notice == .removedInRoll
+      || model.notice == .rollFailed || model.notice == .recoveryFailed
+  }
+
+  /// Uses the actual layout budget when telling retention which prints are visible.
+  private func printedItems(width: CGFloat) -> [RecordItemView] {
+    guard let records, let meal = records.meal, !message else { return [] }
+    let count = RecordStripPrintLayout.count(
+      meal.items.count, width: width, name: RecordWords.place(meal.place),
+      caption: caption(meal, in: records),
+      kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
+    return Array(meal.items.prefix(count))
+  }
+
   /// Formats the caption without hiding the unsent label.
   private func caption(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
     let time = RecordWords.detail(meal, in: snapshot)
@@ -93,16 +102,19 @@ struct RecordBandContents: View {
   }
 
   /// Stacks the newest prints first and leaves its position empty until the photo lands.
-  private func prints(_ meal: RecordMealView, count: Int) -> some View {
-    return ZStack(alignment: .leading) {
-      ForEach(Array(meal.items.prefix(count).enumerated().reversed()), id: \.element.id) {
+  private func prints(_ items: [RecordItemView]) -> some View {
+    ZStack(alignment: .leading) {
+      ForEach(Array(items.enumerated().reversed()), id: \.element.id) {
         index, item in
-        RecordPrint(storage: model.storage, item: item, overlaps: index < count - 1)
-          .offset(x: CGFloat(index) * 10)
-          .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
+        RecordPrint(
+          storage: model.storage, cache: model.thumbnails, item: item,
+          overlaps: index < items.count - 1
+        )
+        .offset(x: CGFloat(index) * 10)
+        .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
       }
     }
-    .frame(width: 32 + CGFloat(max(0, count - 1)) * 10, alignment: .leading)
+    .frame(width: 32 + CGFloat(max(0, items.count - 1)) * 10, alignment: .leading)
     .onGeometryChange(for: CGRect.self) { geometry in
       let frame = geometry.frame(in: .global)
       return CGRect(x: frame.minX, y: frame.midY - 16, width: 32, height: 32)
@@ -173,18 +185,21 @@ struct RecordStripPrint: View {
 
 private struct RecordPrint: View {
   let storage: RecordStorage
+  let cache: RecordThumbnailCache
   let item: RecordItemView
   let overlaps: Bool
   @State private var pixels: CGImage?
 
   var body: some View {
     RecordStripPrint(pixels: pixels, overlaps: overlaps)
-      .task(id: item.originalRevision) {
-        pixels = nil
-        guard let photo = item.photoID, item.originalRevision != nil,
-          let url = try? await storage.syncOriginalURL(photoID: photo)
-        else { return }
-        let thumbnail = await RecordImages.thumbnail(url, maxPixels: 256)
+      .task(id: item) {
+        guard let photo = item.photoID else {
+          pixels = nil
+          return
+        }
+        let thumbnail = await cache.image(photoID: photo, size: .band) {
+          try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        }
         if !Task.isCancelled { pixels = thumbnail }
       }
   }

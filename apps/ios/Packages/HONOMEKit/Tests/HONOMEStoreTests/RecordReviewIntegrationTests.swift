@@ -122,6 +122,9 @@ private struct QueuedWork: Equatable, Sendable {
     let z = try await take(s, cap(d + 1))
     #expect(z.action == .new && z.mealID != v.mealID)
     let r = try await s.removeItem(a.itemID, request: req(d + 2, sheet: v.mealID))
+    #expect(r.committedRemoval && r.retiredPhotos == [a.photoID])
+    let repeated = try await s.removeItem(a.itemID, request: req(d + 3, sheet: v.mealID))
+    #expect(!repeated.committedRemoval && repeated.retiredPhotos.isEmpty)
     #expect(!r.closedMeal && r.snapshot.sheet?.items.map(\.id) == [b.itemID])
     #expect(r.snapshot.sheet?.place.selection == .home)
   }

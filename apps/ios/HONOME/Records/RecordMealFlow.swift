@@ -16,6 +16,7 @@ final class RecordMealFlow {
   private let now: @Sendable () -> Int64
   private let beforeWrite: @MainActor () async -> Void
   private var pending: [Write] = []
+  private var visiblePrints: Set<UUID> = []
 
   private enum Write {
     case place(RecordPlace, shown: RecordMealView)
@@ -38,7 +39,18 @@ final class RecordMealFlow {
     return observed.band == .current && observed.meal?.id == id
   }
   var storage: RecordStorage { band.storage }
+  var thumbnails: RecordThumbnailCache { band.thumbnails }
+  var visiblePhotos: Set<UUID> {
+    guard !closed, !editingPlace else { return [] }
+    let visible = shownPhoto.map { Set([$0]) } ?? visiblePrints
+    return Set(meal.items.filter { visible.contains($0.id) }.compactMap(\.photoID))
+  }
   var unsentCount: Int { unsentItemIDs.count }
+
+  /// Retains the originals of the grid cells inside the scroll viewport.
+  func setPrintVisible(_ id: UUID, _ shown: Bool) {
+    if shown { visiblePrints.insert(id) } else { visiblePrints.remove(id) }
+  }
 
   /// Pins the sheet to the identity tapped in the strip, even if another meal becomes current.
   init(
@@ -161,6 +173,7 @@ final class RecordMealFlow {
         let result = try await storage.removeItem(itemID, request: request(online: online))
         apply(result.snapshot)
         band.snapshot = result.snapshot
+        for photo in result.retiredPhotos { await thumbnails.remove(photoID: photo) }
         band.cancelTransfers?(result.cancelledTransfers)
         if closed { band.didRemove(photoIsInRoll: result.wasInCameraRoll) }
       } catch { problem = .removal }

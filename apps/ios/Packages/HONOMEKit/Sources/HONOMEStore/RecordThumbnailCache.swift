@@ -28,6 +28,7 @@ public actor RecordThumbnailCache {
   private var frames: [String: Frame] = [:]
   private var accessOrder: UInt64 = 0
   private var generation: UInt64 = 0
+  private var loading: [UUID: Set<UUID>] = [:]
   private var memoryWarning: Task<Void, Never>?
 
   /// Scopes the disk cache to a signed-in account using its opaque account UUID.
@@ -69,11 +70,25 @@ public actor RecordThumbnailCache {
       touch(file)
       return image
     }
-    guard let source = try? await original() else { return nil }
-    let image = await Task.detached(priority: .utility) {
-      Self.decode(source, limit: size.rawValue)
-    }.value
-    guard let image, !Task.isCancelled, started == generation else { return nil }
+    let request = UUID()
+    loading[photoID, default: []].insert(request)
+    defer {
+      loading[photoID]?.remove(request)
+      if loading[photoID]?.isEmpty == true { loading[photoID] = nil }
+    }
+    let image: CGImage?
+    if let source = try? await original() {
+      image = await Task.detached(priority: .utility) {
+        Self.decode(source, limit: size.rawValue)
+      }.value
+    } else {
+      image = nil
+    }
+    guard !Task.isCancelled, started == generation, loading[photoID]?.contains(request) == true
+    else { return nil }
+    guard let image else {
+      return cachedFallback(photoID: photoID, size: size == .sheet ? .band : .sheet)
+    }
     remember(image, key: key)
     if let bytes = Self.jpeg(image) {
       try? DurableRecordFiles.directory(directory)
@@ -83,9 +98,21 @@ public actor RecordThumbnailCache {
     return image
   }
 
+  /// Reuses the other print size without persisting it as a higher-resolution result.
+  private func cachedFallback(photoID: UUID, size: Size) -> CGImage? {
+    let key = "\(photoID.recordKey)-\(size.rawValue).jpg"
+    let file = directory.appending(path: key)
+    let image = frames[key]?.image ?? Self.decode(file, limit: size.rawValue)
+    if let image {
+      remember(image, key: key)
+      touch(file)
+    }
+    return image
+  }
+
   /// Invalidates both thumbnail sizes and rejects in-flight decodes after a record is removed.
   public func remove(photoID: UUID) {
-    generation &+= 1
+    loading[photoID] = nil
     for size in [Size.band, .sheet] {
       let key = "\(photoID.recordKey)-\(size.rawValue).jpg"
       frames[key] = nil

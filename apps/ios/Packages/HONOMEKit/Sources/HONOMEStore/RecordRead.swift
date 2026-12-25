@@ -152,7 +152,6 @@ extension RecordStore {
         FROM memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
         LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
-          AND o.state = 'available'
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
           AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
             ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)

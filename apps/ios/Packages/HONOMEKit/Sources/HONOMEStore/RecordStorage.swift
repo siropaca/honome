@@ -25,6 +25,7 @@ public actor RecordStorage {
   let setSyncBackupExclusion: @Sendable (URL, Bool) throws -> Void
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
   var visibleOriginals: Set<String> = []
+  var localOriginalBudget: Int64 = 1 << 30
   private var retentionTask: Task<Void, Never>?
   private var state: DatabaseState = .ready
 

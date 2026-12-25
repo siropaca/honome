@@ -21,6 +21,7 @@ public actor RecordSync {
   var releaseWait = false
   var readFailures = SyncFailureCounts()
   var preferred: Set<UUID> = []
+  var visiblePhotos: Set<UUID>?
   var runner: Task<Void, Never>?
   var runID: UUID?
   var passHasExecution = false
@@ -41,7 +42,7 @@ public actor RecordSync {
   var uploadExecutionExpired = false
   var uploadLimit = 2
   var networkInterface: RecordSyncNetworkInterface?
-  var retentionBudget: Int64 = 1 << 30
+  var retentionBudget: Int64
   var retentionReserve: Int64 = 512 << 20
 
   struct PhotoWait: Sendable {
@@ -71,10 +72,11 @@ public actor RecordSync {
     storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
     remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock(),
     downloadCapacity: (@Sendable () async throws -> Int64?)? = nil,
-    usage: UsageRecorder? = nil
+    usage: UsageRecorder? = nil, originalBudget: Int64? = nil
   ) {
     self.storage = storage
     self.usage = usage
+    self.retentionBudget = max(0, originalBudget ?? (1 << 30))
     self.ticket = ticket
     self.sessions = sessions
     self.remote = remote
@@ -456,7 +458,8 @@ public actor RecordSync {
   private func download(preferredPhotos: Set<UUID>) async throws {
     let position = try await storage.syncPosition()
     guard let epoch = position.epoch else { return }
-    let waiting = try await storage.syncDownloadCandidates(preferred: preferredPhotos)
+    let requested = preferredPhotos.union(visiblePhotos ?? [])
+    let waiting = try await storage.syncDownloadCandidates(preferred: requested)
     let wanted = Set(waiting.map(\.id))
     photoWaits = photoWaits.filter { wanted.contains($0.key) }
     for (id, wait) in photoWaits where wait.until > nowMs + wait.window {
@@ -468,7 +471,7 @@ public actor RecordSync {
     let candidates = waiting.filter {
       !uploading.contains($0.id) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
     }
-    let preferredKeys = Set(preferredPhotos.map { $0.uuidString.lowercased() })
+    let preferredKeys = Set(requested.map { $0.uuidString.lowercased() })
     let boundary = candidates.firstIndex { !preferredKeys.contains($0.id) } ?? candidates.count
     let reserve = Int64(512 * 1024 * 1024)
     // Let the last visible photo finish before an ordinary photo can use the other slot.
