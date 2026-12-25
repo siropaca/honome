@@ -4,6 +4,7 @@ import Foundation
 public struct FixWindow: Codable, Equatable, Sendable {
   private static let budget: TimeInterval = 15
   private static let wallLimit: TimeInterval = 120
+  private static let stationarySampleGap: TimeInterval = 10
   public let capturedAt: Date
   public private(set) var best: CaptureLocation?
   public private(set) var startedAt: Date?
@@ -22,7 +23,10 @@ public struct FixWindow: Codable, Equatable, Sendable {
     for location in fresh { choose(location) }
     if best == nil, !moving, earlier.count >= 2, let latest = earlier.last {
       let previous = earlier[earlier.count - 2]
-      if capturedAt.timeIntervalSince(latest.measuredAt) <= 60, previous.distance(to: latest) <= 25
+      if capturedAt.timeIntervalSince(latest.measuredAt) <= 60,
+        (0...Self.stationarySampleGap).contains(
+          latest.measuredAt.timeIntervalSince(previous.measuredAt)),
+        latest.measuredAt > previous.measuredAt, previous.distance(to: latest) <= 25
       {
         anchor = latest
         best = latest

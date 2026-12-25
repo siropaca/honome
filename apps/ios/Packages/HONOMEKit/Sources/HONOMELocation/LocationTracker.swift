@@ -132,6 +132,7 @@ public final class LocationTracker {
     let window = FixWindow(capturedAt: capturedAt, recent: recent, moving: moving)
     windows[id] = window
     onCheckpoint(id, window)
+    guard windows[id] != nil else { return }
     report(.pending, for: id)
     if foreground && cameraOpen { finderFineUntil = time().wall.addingTimeInterval(6) }
     refresh()
@@ -140,13 +141,14 @@ public final class LocationTracker {
   /// Lets the permission question appear only after the corresponding preview is visible.
   public func preview(id: UUID) {
     guard windows[id] != nil else { return }
+    if currentPreview != id { closePermissionPreview() }
     currentPreview = id
     refresh()
   }
 
   /// Keeps ongoing measurement after save, while limiting settings recovery to the current preview.
   public func dismissPreview(id: UUID) {
-    if currentPreview == id { currentPreview = nil }
+    if currentPreview == id { closePermissionPreview() }
     if authorization == .denied && windows[id]?.isResolving == false {
       finish(id, status: .denied)
     }
@@ -160,6 +162,7 @@ public final class LocationTracker {
     window.pause(at: time().wall)
     windows[id] = window
     onCheckpoint(id, window)
+    guard windows[id] != nil else { return }
     report(.pending, for: id)
     refresh()
   }
@@ -270,15 +273,25 @@ public final class LocationTracker {
     let before = window
     if foreground && authorization == .allowed {
       window.resume(at: now)
-      report(.pending, for: id)
     } else {
       window.pause(at: now)
-      if authorization == .denied { report(.denied, for: id) }
     }
     if before != window {
       windows[id] = window
       onCheckpoint(id, window)
     }
+    guard windows[id] != nil else { return }
+    if foreground && authorization == .allowed {
+      report(.pending, for: id)
+    } else if authorization == .denied {
+      report(.denied, for: id)
+    }
+  }
+
+  /// Releases the prompt guard when its preview goes away without an authorization callback.
+  private func closePermissionPreview() {
+    currentPreview = nil
+    requestingPermission = false
   }
 
   /// Prevents overlapping permission prompts and repeated prompts for one preview.
@@ -345,7 +358,7 @@ public final class LocationTracker {
   /// Gives the owner the final outcome before dropping the persisted checkpoint.
   private func finish(_ id: UUID, status: LocationStatus) {
     report(status, for: id)
-    remove(id)
+    if windows[id] != nil { remove(id) }
     reported[id] = nil
   }
 
@@ -353,7 +366,7 @@ public final class LocationTracker {
   private func remove(_ id: UUID) {
     windows[id] = nil
     lookups.removeValue(forKey: id)?.cancel()
-    if currentPreview == id { currentPreview = nil }
+    if currentPreview == id { closePermissionPreview() }
     onCheckpoint(id, nil)
   }
 }

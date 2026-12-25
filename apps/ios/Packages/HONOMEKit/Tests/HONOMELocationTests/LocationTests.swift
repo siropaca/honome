@@ -135,11 +135,15 @@ private final class Scenario {
   var wall = shot
   var elapsed: TimeInterval = 0
   var states: [UUID: LocationStatus] = [:]
+  var stateChanged: ((UUID, LocationStatus) -> Void)?
   var checkpoints: [UUID: FixWindow] = [:]
   lazy var tracker = LocationTracker(
     driver: driver, resolver: FixedRegionResolver(response: nil),
     time: { [unowned self] in .init(wall: wall, uptime: elapsed) },
-    onState: { [unowned self] id, status in states[id] = status },
+    onState: { [unowned self] id, status in
+      states[id] = status
+      stateChanged?(id, status)
+    },
     onCheckpoint: { [unowned self] id, checkpoint in checkpoints[id] = checkpoint })
 
   /// Advances both clocks and runs scheduled transitions without real delays.
@@ -253,4 +257,77 @@ private final class Scenario {
   s.tracker.shutter(id: id, at: shot)
   #expect(s.checkpoints[id]?.best == best)
   #expect(s.checkpoints[id]?.isResolving == true)
+}
+
+/// A dismissed question cannot block the next preview, and waiting never extends wall time.
+@Test @MainActor func expiredQuestionCanBeAskedAgain() {
+  let s = Scenario()
+  let first = UUID()
+  let second = UUID()
+  s.tracker.setForeground(true)
+  s.tracker.shutter(id: first, at: s.wall)
+  s.tracker.preview(id: first)
+  s.advance(121)
+  #expect(s.states[first] == .unavailable)
+  #expect(s.checkpoints[first] == nil)
+  s.tracker.shutter(id: second, at: s.wall)
+  s.tracker.preview(id: second)
+  #expect(s.driver.requests == 2)
+}
+
+/// A withdrawn draft cannot be reinserted by a reentrant state callback.
+@Test @MainActor func cancelFromStateCallback() {
+  let s = Scenario()
+  let id = UUID()
+  s.tracker.setForeground(true)
+  s.tracker.authorizationChanged(.denied, reduced: false)
+  s.tracker.shutter(id: id, at: s.wall)
+  s.stateChanged = { candidate, status in
+    if candidate == id, status == .pending { s.tracker.cancel(id: id) }
+  }
+  s.tracker.authorizationChanged(.allowed, reduced: false)
+  #expect(s.checkpoints[id] == nil)
+  #expect(s.driver.modes.last ?? .off == .off)
+}
+
+/// Distant measurements in time do not establish that the device stayed put.
+@Test func stationarySamplesMustBeConsecutive() {
+  let window = FixWindow(capturedAt: shot, recent: [fix(-59, 10), fix(-25, 10)])
+  #expect(window.best == nil)
+}
+
+/// Each item retains its own elapsed budget across a shared suspension.
+@Test @MainActor func overlappingWindowsAcrossBackground() {
+  let s = Scenario()
+  let first = UUID()
+  let second = UUID()
+  s.tracker.authorizationChanged(.allowed, reduced: false)
+  s.tracker.setForeground(true)
+  s.tracker.shutter(id: first, at: s.wall)
+  s.advance(4)
+  s.tracker.shutter(id: second, at: s.wall)
+  s.advance(3)
+  s.tracker.setForeground(false)
+  s.advance(20)
+  #expect(s.checkpoints[first]?.remaining(at: s.wall) == 8)
+  #expect(s.checkpoints[second]?.remaining(at: s.wall) == 12)
+  s.tracker.setForeground(true)
+  s.advance(8)
+  #expect(s.states[first] == .unavailable)
+  #expect(s.states[second] == .pending)
+  s.advance(4)
+  #expect(s.states[second] == .unavailable)
+}
+
+/// A backward wall-clock jump ends a pending measurement on both items.
+@Test @MainActor func backwardsClock() {
+  let s = Scenario()
+  let id = UUID()
+  s.tracker.authorizationChanged(.allowed, reduced: false)
+  s.tracker.setForeground(true)
+  s.tracker.shutter(id: id, at: s.wall)
+  s.wall.addTimeInterval(-5)
+  s.tracker.refresh()
+  #expect(s.states[id] == .unavailable)
+  #expect(s.checkpoints[id] == nil)
 }
