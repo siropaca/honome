@@ -1,0 +1,315 @@
+import {
+  headers,
+  readPhotosPrepareRequest,
+  readPhotoTransferHeaders,
+  routes,
+} from '@honome/api'
+import type { Hono } from 'hono'
+import * as z from 'zod'
+import { authenticate } from '../auth/sessions.ts'
+import type { Deps, Sql } from '../deps.ts'
+import { fail } from '../errors.ts'
+import {
+  type PhotoObject,
+  photoObject,
+  photoRemoved,
+  requireWritable,
+  samePhotoObject,
+} from '../records/photo-objects.ts'
+import {
+  matchesPhoto,
+  type PhotoStore,
+  type PhotoTarget,
+  photoKey,
+} from '../records/photo-store.ts'
+import { lockHead, snapshot } from '../records/stream.ts'
+import { type Environment, parseBody, type Services } from './context.ts'
+import { recordAccess } from './record-access.ts'
+
+const reservationMs = 24 * 60 * 60 * 1000
+type Prepare = z.infer<(typeof routes)['photos-prepare']['request']>
+type Target = PhotoTarget & { epoch: string }
+
+/** Locks the account and verifies the current session inside the mutation. */
+export async function withRecordLock<T>(
+  deps: Deps,
+  target: Pick<Target, 'owner' | 'epoch'>,
+  authorization: string | undefined,
+  work: (sql: Sql, state: Awaited<ReturnType<typeof lockHead>>) => Promise<T>,
+) {
+  return deps.db.transaction(async (sql) => {
+    const state = await lockHead(sql, target.owner, target.epoch)
+    const access = await authenticate(deps, authorization, sql, true)
+    if (access.accountId !== target.owner) fail('owner_mismatch')
+    return work(sql, state)
+  })
+}
+
+/** Opens photo requests only against the configured private storage adapter. */
+function photoStore(deps: Deps): PhotoStore {
+  if (!deps.photos) fail('unavailable')
+  return deps.photos
+}
+
+/** Registers photo reservation and binary transfer endpoints. */
+export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
+  const prepare = routes['photos-prepare']
+  app.post(prepare.path, async (c) => {
+    const parsed = readPhotosPrepareRequest(await parseBody(c, z.unknown()))
+    if (!parsed.ok) fail(parsed.code)
+    const input = parsed.value
+    const authorization = await recordAccess(
+      c,
+      deps,
+      input.owner,
+      'recordWrite',
+    )
+    const store = photoStore(deps)
+    const before = await withRecordLock(deps, input, authorization, (sql) =>
+      reserve(sql, input, deps.clock.now()),
+    )
+    let actual = await store.inspect(input, before.state === 'live')
+    if (
+      before.state === 'missing' &&
+      before.linked &&
+      actual &&
+      !matchesPhoto(input, actual)
+    )
+      actual = await store.inspect(input, true)
+    const result = await withRecordLock(
+      deps,
+      input,
+      authorization,
+      async (sql, state) => {
+        const after = await photoObject(sql, input, true)
+        if (!after || !samePhotoObject(before, after)) fail('busy')
+        requireWritable(after.state)
+        if (await photoRemoved(sql, input, input.itemId)) fail('retired')
+        if (actual && matchesPhoto(input, actual))
+          return { ...state, state: 'ready' as const }
+        if (after.state === 'live') {
+          const problem = actual ? ('busy' as const) : null
+          await markPhoto(
+            sql,
+            input,
+            actual ? 'corrupt' : 'missing',
+            new Date(deps.clock.now() + reservationMs),
+          )
+          return { ...state, state: 'upload' as const, problem }
+        }
+        if (actual) fail('content_mismatch')
+        return { ...state, state: 'upload' as const }
+      },
+    )
+    if ('problem' in result && result.problem) fail(result.problem)
+    const { owner, epoch, high, state } = result
+    return c.json({ owner, epoch, high, state })
+  })
+
+  app.put(routes['photos-content'].path, async (c) => {
+    const parsed = readPhotoTransferHeaders(c.req.raw.headers)
+    if (!parsed.ok) fail(parsed.code)
+    const wire = parsed.value
+    const input = {
+      owner: wire[headers.owner],
+      epoch: wire[headers.epoch],
+      photoId: wire[headers.photoId],
+      saveId: wire[headers.saveId],
+      byteCount: Number(wire['Content-Length']),
+      mediaType: wire['Content-Type'],
+    }
+    const body = c.req.raw.body
+    if (!body) fail('invalid_request')
+    const authorization = await recordAccess(
+      c,
+      deps,
+      input.owner,
+      'photoTransfer',
+    )
+    const store = photoStore(deps)
+    const check = (sql: Sql) => uploadReservation(sql, input, deps.clock.now())
+    const before = await withRecordLock(deps, input, authorization, check)
+    const stored = await store.put(input, body, {
+      byteCount: input.byteCount,
+      sha256: before.sha256,
+    })
+    const after = await withRecordLock(deps, input, authorization, check)
+    if (!samePhotoObject(before, after)) fail('busy')
+    return c.body(null, stored === 'created' ? 201 : 412)
+  })
+
+  const read = routes['photos-read']
+  app.post(read.path, async (c) => {
+    const input = await parseBody(c, read.request)
+    const authorization = await recordAccess(
+      c,
+      deps,
+      input.owner,
+      'photoTransfer',
+    )
+    const store = photoStore(deps)
+    await snapshot(deps.db, input.owner, input.epoch)
+    const before = await readablePhoto(deps.db, input)
+    const original = await store.get(input)
+    try {
+      const inspected =
+        original && original.byteCount !== before.byteCount
+          ? await store.inspect(input, true)
+          : undefined
+      const outcome = await withRecordLock(
+        deps,
+        input,
+        authorization,
+        async (sql) => {
+          const after = await readablePhoto(sql, input, true)
+          if (!samePhotoObject(before, after)) fail('busy')
+          if (!original || inspected === null) {
+            await markPhoto(sql, input, 'missing', null)
+            return 'photo_missing'
+          }
+          if (inspected) {
+            if (
+              after.sha256 === inspected.sha256 &&
+              after.byteCount === inspected.byteCount
+            )
+              fail('unavailable')
+            await markPhoto(sql, input, 'corrupt', null)
+            return 'photo_corrupt'
+          }
+          return null
+        },
+      )
+      if (outcome) fail(outcome)
+      if (!original) fail('photo_missing')
+      return new Response(original.body, {
+        headers: {
+          [headers.owner]: input.owner,
+          [headers.epoch]: input.epoch,
+          [headers.photoId]: input.photoId,
+          [headers.saveId]: before.saveId,
+          'Content-Length': String(before.byteCount),
+          'Content-Type': before.mediaType,
+          'Cache-Control': 'no-store',
+        },
+      })
+    } catch (error) {
+      void original?.body.cancel().catch(() => undefined)
+      throw error
+    }
+  })
+}
+
+/** Inserts or renews only a reservation for the same capture and bytes. */
+async function reserve(
+  sql: Sql,
+  input: Prepare,
+  now: number,
+): Promise<PhotoObject> {
+  const current = await photoObject(sql, input, true)
+  if (await photoRemoved(sql, input, input.itemId)) fail('retired')
+  const expiry = new Date(now + reservationMs)
+  if (!current) {
+    await sql.query(
+      `insert into photo_objects(account_id, photo_id, item_id, save_id, object_key,
+      sha256, byte_count, media_type, state, expires_at)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,'reserved',$9)`,
+      [
+        input.owner,
+        input.photoId,
+        input.itemId,
+        input.saveId,
+        photoKey(input),
+        input.sha256,
+        input.byteCount,
+        input.mediaType,
+        expiry,
+      ],
+    )
+    return {
+      ...input,
+      state: 'reserved',
+      expiresAt: expiry,
+      verifiedAt: null,
+      linked: false,
+    }
+  }
+  requireWritable(current.state)
+  if (
+    current.itemId !== input.itemId ||
+    current.sha256 !== input.sha256 ||
+    current.byteCount !== input.byteCount ||
+    current.mediaType !== input.mediaType
+  )
+    fail('content_mismatch')
+  const expired = !current.expiresAt || current.expiresAt.getTime() <= now
+  if (current.saveId !== input.saveId) {
+    if (current.state !== 'reserved') fail('request_mismatch')
+    if (!expired) fail('busy')
+  }
+  if (expired && current.state !== 'live') {
+    await sql.query(
+      'update photo_objects set save_id = $3, expires_at = $4 where account_id = $1 and photo_id = $2',
+      [input.owner, input.photoId, input.saveId, expiry],
+    )
+    return { ...current, saveId: input.saveId, expiresAt: expiry }
+  }
+  return current
+}
+
+/** Checks upload rights without keeping the DB connection during transfer. */
+async function uploadReservation(
+  sql: Sql,
+  input: Target & { saveId: string; byteCount: number; mediaType: string },
+  now: number,
+) {
+  const row = await photoObject(sql, input, true)
+  if (!row) fail('record_not_found')
+  requireWritable(row.state)
+  if (await photoRemoved(sql, input, row.itemId)) fail('retired')
+  if (row.saveId !== input.saveId) fail('request_mismatch')
+  if (
+    !row.sha256 ||
+    row.byteCount !== input.byteCount ||
+    row.mediaType !== input.mediaType
+  )
+    fail('content_mismatch')
+  if (
+    (row.state !== 'reserved' && row.state !== 'missing') ||
+    !row.expiresAt ||
+    row.expiresAt.getTime() <= now
+  )
+    fail('busy')
+  return { ...row, sha256: row.sha256 }
+}
+
+/** Requires an existing association and live original before exposing any bytes. */
+async function readablePhoto(sql: Sql, target: PhotoTarget, lock = false) {
+  const row = await photoObject(sql, target, lock)
+  if (!row) fail('record_not_found')
+  if (row.state === 'erased') fail('photo_erased')
+  if (
+    !row.linked ||
+    row.state === 'retired' ||
+    row.state === 'reserved' ||
+    row.state === 'erasing'
+  )
+    fail('record_not_found')
+  if (row.state === 'missing') fail('photo_missing')
+  if (row.state === 'corrupt') fail('photo_corrupt')
+  if (!row.saveId || !row.mediaType || row.byteCount === null)
+    fail('server_error')
+  return { ...row, saveId: row.saveId, mediaType: row.mediaType }
+}
+
+/** Records a storage failure while preserving the authoritative metadata. */
+async function markPhoto(
+  sql: Sql,
+  target: PhotoTarget,
+  state: 'corrupt' | 'missing',
+  expiry: Date | null,
+) {
+  await sql.query(
+    'update photo_objects set state = $3, expires_at = $4 where account_id = $1 and photo_id = $2',
+    [target.owner, target.photoId, state, expiry],
+  )
+}

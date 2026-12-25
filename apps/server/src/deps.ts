@@ -1,4 +1,5 @@
 import type { ErrorCode } from '@honome/api'
+import type { PhotoStore } from './records/photo-store.ts'
 
 export interface Sql {
   /** Runs a parameterized statement and returns its rows. */
@@ -78,6 +79,7 @@ export interface RateLimiter {
 
 export interface Deps {
   db: Db
+  photos?: PhotoStore
   clock: Clock
   random: Random
   config: ServerConfig

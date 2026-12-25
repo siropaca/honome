@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { createApp } from '../src/app.ts'
 import {
   clientIdList,
@@ -10,6 +11,7 @@ import { minute } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { type Deps, systemClock, systemRandom } from '../src/deps.ts'
+import { memoryPhotoStore } from './memory-photos.ts'
 import { startPGlite } from './pglite.ts'
 import { localAudience, localKey } from './test-issuer.ts'
 
@@ -30,6 +32,7 @@ async function start(port: number): Promise<void> {
     const { verification } = await localKey()
     const deps: Deps = {
       db: engine.db,
+      photos: memoryPhotoStore(),
       clock: systemClock,
       random: systemRandom,
       google: developmentVerifier(
@@ -82,10 +85,22 @@ async function start(port: number): Promise<void> {
           response.status,
           Object.fromEntries(response.headers),
         )
-        outgoing.end(Buffer.from(await response.arrayBuffer()))
+        if (response.body) {
+          await pipeline(
+            Readable.fromWeb(
+              response.body as Parameters<typeof Readable.fromWeb>[0],
+            ),
+            outgoing,
+          )
+        } else {
+          outgoing.end()
+        }
       } catch {
-        outgoing.statusCode = 500
-        outgoing.end()
+        if (outgoing.headersSent) outgoing.destroy()
+        else {
+          outgoing.statusCode = 500
+          outgoing.end()
+        }
       }
     })
     await new Promise<void>((resolve, reject) => {

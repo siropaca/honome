@@ -13,6 +13,7 @@ import { addDevelopment, devFault } from './routes/dev.ts'
 import { addDiagnostics } from './routes/diagnostics.ts'
 import { addHealth } from './routes/health.ts'
 import { addMe } from './routes/me.ts'
+import { addPhotoRoutes } from './routes/photos.ts'
 import { addRecordReads } from './routes/records.ts'
 
 const guid = z.guid()
@@ -129,6 +130,7 @@ export function createApp(deps: Deps) {
   addDiagnostics(app, services)
   if (development) {
     addRecordReads(app, services)
+    addPhotoRoutes(app, services)
     addDevelopment(app, services)
   }
   app.notFound((c) => c.body(null, 404))

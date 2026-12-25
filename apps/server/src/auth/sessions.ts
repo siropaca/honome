@@ -173,19 +173,22 @@ export interface Access {
 
 /** Validates a bearer token without extending the session's idle expiration. */
 export async function authenticate(
-  deps: Deps,
+  deps: Pick<Deps, 'db' | 'clock'>,
   authorization: string | undefined,
+  sql: Sql = deps.db,
+  lock = false,
 ): Promise<Access> {
   const token = authorization?.match(/^Bearer (\S+)$/i)?.[1]
   if (!session.shape.accessToken.safeParse(token).success || !token)
     fail('access_token_invalid')
-  const [access] = await deps.db.query<Access>(
+  const [access] = await sql.query<Access>(
     `select s.account_id as "accountId", s.id as "sessionId",
             s.identity_id as "identityId", i.email
      from access_tokens t join sessions s on s.id = t.session_id
      join account_identities i on i.id = s.identity_id
      where t.token_hash = $1 and t.expires_at > $2
-     and s.revoked_at is null and s.idle_expires_at > $2`,
+     and s.revoked_at is null and s.idle_expires_at > $2
+     ${lock ? 'for share of t, s' : ''}`,
     [await sha256(token), new Date(deps.clock.now())],
   )
   if (!access) fail('access_token_invalid')

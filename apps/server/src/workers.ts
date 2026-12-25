@@ -19,6 +19,7 @@ import {
 } from './deps.ts'
 import { fail, problemResponse, publicError } from './errors.ts'
 import { writeLog } from './log.ts'
+import { boundPhotoStore, type PhotoBinding } from './records/photo-binding.ts'
 import { faultDelay } from './routes/dev.ts'
 
 interface RateLimitBinding {
@@ -29,6 +30,7 @@ interface RateLimitBinding {
 export interface Bindings {
   ENVIRONMENT?: string
   DATABASE?: { connectionString: string }
+  PHOTO_WORKER?: PhotoBinding
   AUTH_LIMIT: RateLimitBinding
   DIAGNOSTICS_LIMIT: RateLimitBinding
   RECORD_READ_LIMIT?: RateLimitBinding
@@ -100,6 +102,9 @@ export function createWorkerDeps(env: Bindings): Deps {
   })
   const deps: Deps = {
     db: workerDatabase(env.DATABASE),
+    photos: env.PHOTO_WORKER
+      ? boundPhotoStore(env.PHOTO_WORKER, () => requestDeadline.getStore())
+      : undefined,
     clock: systemClock,
     random: systemRandom,
     config,
@@ -153,24 +158,29 @@ export default {
     try {
       const { app, development } = runtime(env)
       const pathname = new URL(request.url).pathname
-      const limit = pathname === routes['app-status'].path ? 8_000 : 12_000
+      const transfer =
+        pathname === routes['photos-content'].path ||
+        pathname === routes['photos-read'].path
+      const limit = transfer
+        ? 600_000
+        : pathname === routes['app-status'].path
+          ? 8_000
+          : 12_000
       // The explicit slow fault must still be able to exercise the client's timeout.
       const injected = development
         ? faultDelay(request.headers.get(headers.developmentFault))
         : 0
-      const abort = new AbortController()
-      const timer = setTimeout(() => abort.abort(), limit + injected)
-      try {
-        return await requestDeadline.run(abort.signal, () =>
-          app.fetch(request, {
-            ip: request.headers.get('CF-Connecting-IP') ?? undefined,
-            colo: request.cf?.colo,
-            deadline: abort.signal,
-          }),
-        )
-      } finally {
-        clearTimeout(timer)
-      }
+      const deadline = AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(limit + injected),
+      ])
+      return await requestDeadline.run(deadline, () =>
+        app.fetch(request, {
+          ip: request.headers.get('CF-Connecting-IP') ?? undefined,
+          colo: request.cf?.colo,
+          deadline,
+        }),
+      )
     } catch (error) {
       const requestId = systemRandom.uuid()
       const { detail } = publicError(error)
