@@ -3,13 +3,14 @@
   import GRDB
   import HONOMEAPI
   import HONOMEStore
+  import Synchronization
   import Testing
 
   @testable import HONOMEAccount
 
   extension RecordSyncReviewTests {
-    /// Reads consent through the signed-in session and starts capture only after verification.
-    @Test func usageConsentFromMeEnablesTheRecordWorker() async throws {
+    /// Restores consent after reconnecting while record saves and synchronization remain independent.
+    @Test(.timeLimit(.minutes(1))) func usageConsentFromMeEnablesTheRecordWorker() async throws {
       let root = try folder("usage-me")
       defer { try? FileManager.default.removeItem(at: root) }
       let client = try #require(
@@ -18,7 +19,13 @@
       var accountAPI = StubAPI()
       accountAPI.onAttempt = { try await client.startAttempt($0) }
       accountAPI.onSignIn = { try await client.signIn($0) }
-      accountAPI.onMe = { try await client.me(accessToken: $0) }
+      let meStarted = Mutex(false)
+      let meReply = ReplyGate<Void>()
+      accountAPI.onMe = {
+        meStarted.withLock { $0 = true }
+        try await meReply.request()
+        return try await client.me(accessToken: $0)
+      }
       let device = try await RecordSyncLocalTests().device(
         root: root, subject: "sync-fixture-" + UUID().uuidString.lowercased(),
         api: client, accountAPI: accountAPI)
@@ -27,12 +34,35 @@
         await device.manager.recordSync(
           version: "1", expected: device.ticket, collectDevelopmentUsage: true))
       let usage = try #require(sync.worker.usage)
+      await device.manager.updateConnectivity(false)
       await sync.worker.start(online: false)
-      defer { Task { await sync.worker.stop() } }
+      defer {
+        Task {
+          await meReply.reply(.success(()))
+          await sync.worker.stop()
+        }
+      }
       await usage.save()
       #expect(try await usageCount(sync.storage) == 0)
 
-      await device.manager.checkAccount()
+      await device.manager.updateConnectivity(true)
+      for _ in 0..<100 {
+        if meStarted.withLock({ $0 }) { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      try #require(meStarted.withLock { $0 })
+      await meReply.waitForRequest()
+      #expect(await device.manager.state.usageConsent == .unknown)
+
+      let at = Int64(Date.now.timeIntervalSince1970 * 1_000) - 1_000
+      let saved = try await shoot(sync.storage, at: at, tone: 73)
+      try await device.sync.settleFixtureUploads()
+      #expect(try await sync.storage.syncStatus().unsentCount == 0)
+      #expect(
+        try await sync.storage.recordPhotoURL(itemID: saved.item, photoID: saved.photo) != nil)
+      #expect(try await usageCount(sync.storage) == 0)
+
+      await meReply.reply(.success(()))
       for _ in 0..<100 {
         if try await usageCount(sync.storage) > 0 { break }
         try await Task.sleep(for: .milliseconds(10))
@@ -40,7 +70,7 @@
       #expect(try await usageCount(sync.storage) == 1)
       await usage.save()
       #expect(try await usageCount(sync.storage) == 2)
-      await device.manager.checkAccount()
+      await device.manager.updateConnectivity(true)
       #expect(try await usageCount(sync.storage) == 2)
       await usage.flush()
       #expect(try await usageCount(sync.storage) == 0)

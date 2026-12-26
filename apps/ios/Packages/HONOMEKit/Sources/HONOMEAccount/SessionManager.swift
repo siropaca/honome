@@ -143,7 +143,13 @@ public actor SessionManager {
   private func removeObserver(_ id: UUID) { observers[id] = nil }
   private func publish() { for observer in observers.values { observer.yield(state) } }
 
-  public func updateConnectivity(_ reachable: Bool) { self.reachable = reachable }
+  /// Rechecks consent on an offline-to-online transition without delaying the reachability caller.
+  public func updateConnectivity(_ reachable: Bool) {
+    let restored = self.reachable == false && reachable
+    self.reachable = reachable
+    guard restored, let ticket = sessionTicket else { return }
+    Task { [weak self] in await self?.checkAccount(expected: ticket) }
+  }
 
   /// Resolves local state first. Protected data can be retried without opening or mutating it.
   public func launch(protectedDataAvailable: Bool = true) throws {

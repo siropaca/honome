@@ -102,14 +102,15 @@ final class AccountServices {
         connected = !fixture.offline
         connectedInterface = .other
         recordReachability.update(online: !fixture.offline, interface: connectedInterface)
-        fixtureConnectivity = Task { [weak self] in
+        fixtureConnectivity = Task { [weak self, manager] in
+          await manager.updateConnectivity(!fixture.offline)
           for await command in fixture.events(["online", "offline"]) {
             guard let self else { return }
             let online = command == "online"
             self.connected = online
             self.recordReachability.update(online: online, interface: self.connectedInterface)
             await self.manager.updateConnectivity(online)
-            if online { await self.activate() }
+            if online { await self.activate(checkingAccount: false) }
           }
         }
         return
@@ -122,13 +123,13 @@ final class AccountServices {
         for: path.availableInterfaces.map(\.type).filter { path.usesInterfaceType($0) })
       Task { @MainActor [weak self] in
         guard let self else { return }
-        let previouslyConnected = self.connected
+        let previouslyConnected = self.effectiveConnectivity
         self.connected = reachable
         self.connectedInterface = reachable ? interface : nil
-        self.recordReachability.update(
-          online: self.effectiveConnectivity ?? reachable, interface: self.connectedInterface)
-        await self.manager.updateConnectivity(self.effectiveConnectivity ?? reachable)
-        if reachable, previouslyConnected == false { await self.flush() }
+        let online = self.effectiveConnectivity ?? reachable
+        self.recordReachability.update(online: online, interface: self.connectedInterface)
+        await self.manager.updateConnectivity(online)
+        if online, previouslyConnected == false { await self.flush() }
       }
     }
     monitor.start(queue: DispatchQueue(label: Self.reachabilityQueueLabel))
@@ -147,14 +148,15 @@ final class AccountServices {
     monitor.cancel()
   }
 
-  func activate() async {
+  /// Restores the account and refreshes optional server state when the app can reach it.
+  func activate(checkingAccount: Bool = true) async {
     do {
       try await manager.launch(
         protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
     } catch { return }
     guard effectiveConnectivity != false else { return }
     async let status: Void = manager.checkStatus()
-    async let account: Void = manager.checkAccount()
+    async let account: Void = checkingAccount ? manager.checkAccount() : ()
     async let sending: Void = flush()
     _ = await (status, account, sending)
   }
@@ -203,7 +205,7 @@ final class AccountServices {
       recordReachability.update(
         online: effectiveConnectivity ?? true, interface: connectedInterface)
       await manager.updateConnectivity(effectiveConnectivity ?? true)
-      if !offline { await activate() }
+      if !offline { await activate(checkingAccount: false) }
     }
   #endif
 

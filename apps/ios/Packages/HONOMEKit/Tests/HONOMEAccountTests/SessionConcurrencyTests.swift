@@ -84,6 +84,40 @@ struct SessionConcurrencyTests {
     #expect(await manager.state.usageConsent == .denied)
   }
 
+  /// A failed check is retried on reconnection; duplicate path reports do not issue requests.
+  @Test(arguments: [false, true])
+  func reconnectChecksPrivacyConsent(previousFailure: Bool) async throws {
+    let calls = Mutex(0)
+    var api = StubAPI()
+    api.onMe = { _ in
+      let index = calls.withLock {
+        $0 += 1
+        return $0
+      }
+      if previousFailure && index == 1 { throw apiFailure(503, code: .unavailable) }
+      return .init(
+        account: .init(id: testAccountA, email: "a@example.com"),
+        session: .init(id: testSessionA), features: .init(premium: true),
+        consents: .init(privacy: .init(allowed: true, confirmedOrdinal: 2)))
+    }
+    let (manager, _) = try await liveManager(api: api)
+    let initialCalls = previousFailure ? 1 : 0
+    if previousFailure { await manager.checkAccount() }
+    await manager.updateConnectivity(false)
+    #expect(await manager.state.usageConsent == .unknown)
+    #expect(calls.withLock { $0 } == initialCalls)
+
+    await manager.updateConnectivity(true)
+    for _ in 0..<10 { await manager.updateConnectivity(true) }
+    for _ in 0..<100 {
+      if await manager.state.usageConsent == .confirmed(privacyOrdinal: 2) { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(await manager.state.usageConsent == .confirmed(privacyOrdinal: 2))
+    await manager.updateConnectivity(true)
+    #expect(calls.withLock { $0 } == initialCalls + 1)
+  }
+
   @Test(arguments: [false, true])
   func lateRefreshAfterSwitch(success: Bool) async throws {
     let gate = ReplyGate<AuthRefreshResponse>()
