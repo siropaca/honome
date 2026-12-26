@@ -368,7 +368,8 @@ test('Wrangler with no honome-dev credential never uses an isolated default fixt
     return spawnSync(process.execPath, [cli, ...args], {
       cwd: directory,
       encoding: 'utf8',
-      timeout: 10_000,
+      // Only a guard against a hang. Wrangler can take many seconds to start on a busy machine.
+      timeout: 60_000,
       env: {
         PATH: process.env.PATH,
         HOME: directory,
