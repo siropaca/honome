@@ -55,8 +55,8 @@ final class ReadOutTests: XCTestCase {
   /// which the ＋'s hint says again (the tests' own queries still find the hidden words, so only
   /// VoiceOver can tell). The heading 日々 is checked on its own line, read with the heading's
   /// trait: the tab of the same name would speak 日々 without it. The speech is attached to the
-  /// result, to read in the test report. It is skipped only when the simulator has no voice
-  /// (`firstSpeechLimit`).
+  /// result, to read in the test report. A silent app is checked against system Settings before
+  /// the test can skip for a simulator-wide speech failure.
   func testVoiceOverSpeech() throws {
     let voiceOver = XCUIDevice.shared.voiceOverService
     if voiceOver.isEnabled { try voiceOver.disable() }
@@ -67,11 +67,24 @@ final class ReadOutTests: XCTestCase {
     let app = HONOMEApp.launch(["-uiTestFreshWindow"])
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
     try enableVoiceOver(voiceOver)
-    guard let first = try Self.firstSpeech(voiceOver) else {
-      throw XCTSkip(
-        "VoiceOver spoke nothing in \(Int(Self.firstSpeechLimit)) s: this simulator has no voice."
-          + " It downloads its speech model when VoiceOver is first turned on, which needs the"
-          + " network.")
+    guard let first = try Self.firstSpeech(voiceOver, waitingForVoice: true) else {
+      let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+      settings.activate()
+      guard settings.wait(for: .runningForeground, timeout: 10),
+        settings.navigationBars.firstMatch.waitForExistence(timeout: 10)
+      else {
+        XCTFail("VoiceOver did not speak an app element and the system speech check could not run.")
+        return
+      }
+      if try Self.firstSpeech(voiceOver, waitingForVoice: false) != nil {
+        XCTFail("VoiceOver spoke in system Settings but did not speak an app element.")
+        return
+      }
+      guard settings.state == .runningForeground, voiceOver.isEnabled else {
+        XCTFail("The system speech check was interrupted.")
+        return
+      }
+      throw XCTSkip("VoiceOver spoke no screen elements in either the app or system Settings.")
     }
     let spoken = try Self.speakAll(voiceOver, from: first)
     let attachment = XCTAttachment(string: spoken.joined(separator: "\n"))
@@ -87,6 +100,14 @@ final class ReadOutTests: XCTestCase {
       spoken.contains { Self.isHeading($0, named: heading) },
       "VoiceOver did not speak \(heading) as a heading:\n\(all)")
     XCTAssertFalse(all.contains(String(localized: .stripEmpty)), "the strip's words were spoken")
+  }
+
+  /// Rejects stale enable announcements without assuming which app element speaks first.
+  func testVoiceOverStartupNoticeIsNotElementSpeech() {
+    XCTAssertNil(Self.elementUtterance("VoiceOver on"))
+    XCTAssertNil(Self.elementUtterance(" VoiceOver オン。 "))
+    XCTAssertNil(Self.elementUtterance(" "))
+    XCTAssertEqual(Self.elementUtterance("Unknown label, button"), "Unknown label, button")
   }
 
   /// Waits for the same enable request to finish if XCTest's reply times out.
@@ -122,24 +143,38 @@ final class ReadOutTests: XCTestCase {
   /// minutes later on CI. Where the model is in, VoiceOver speaks at once.
   private static let firstSpeechLimit: TimeInterval = 300
 
-  /// What VoiceOver speaks for the element it is on, waiting for its voice to come.
-  /// - Parameter voiceOver: VoiceOver, turned on.
-  /// - Returns: The line it spoke, or nil when it spoke nothing within `firstSpeechLimit`.
-  /// - Throws: When VoiceOver fails for another reason than having spoken nothing.
-  private static func firstSpeech(_ voiceOver: XCUIVoiceOverService) throws -> String? {
-    let deadline = Date.now.addingTimeInterval(firstSpeechLimit)
+  /// Treats the enable announcement as service status, independent of the element's label.
+  private static func elementUtterance(_ utterance: String) -> String? {
+    let contents = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
+    let announcement = contents.lowercased().filter {
+      !$0.isWhitespace && $0 != "." && $0 != "。"
+    }
+    guard !contents.isEmpty, announcement != "voiceoveron", announcement != "voiceoverオン"
+    else { return nil }
+    return contents
+  }
+
+  /// Waits for an element to speak. Moving focus requests fresh speech if the first result
+  /// is a cached enable announcement or the voice is still loading.
+  private static func firstSpeech(_ voiceOver: XCUIVoiceOverService, waitingForVoice: Bool) throws
+    -> String?
+  {
+    let deadline = Date.now.addingTimeInterval(waitingForVoice ? firstSpeechLimit : 30)
+    var moveFocus = !waitingForVoice
     repeat {
       do {
-        return try voiceOver.currentSpeech().utterance
+        let output = try (moveFocus ? voiceOver.moveForward() : voiceOver.currentSpeech())
+        if let utterance = elementUtterance(output.utterance) { return utterance }
       } catch let error as XCUIVoiceOverService.Error where error.code == .noSpeech {
-        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        // VoiceOver is reachable and returned no element speech.
       } catch let error as NSError
-        where error.domain == "com.apple.dt.XCTest.XCTFuture" && error.code == 1000
+        where waitingForVoice && error.domain == "com.apple.dt.XCTest.XCTFuture"
+        && error.code == 1000
       {
-        // Before the first utterance the simulator's speech service can time out while
-        // loading a voice. Keep the same bounded wait; errors during traversal still fail.
-        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        // Allow a cold start to finish. A timeout during the system check still fails.
       }
+      moveFocus = true
+      RunLoop.current.run(until: .now.addingTimeInterval(1))
     } while Date.now < deadline
     return nil
   }
