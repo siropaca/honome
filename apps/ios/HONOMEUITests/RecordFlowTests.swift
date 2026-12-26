@@ -172,15 +172,19 @@ final class RecordFlowTests: XCTestCase {
     let capture = try await take(camera, in: first)
     let storage = first.band.storage
     var reads = 0
+    let band = RecordBandModel(storage: storage)
     let restarted = RecordFlow(
-      band: .init(storage: storage), locationDriver: LocationFixture(),
-      recoverDrafts: { try await windows.recoverDrafts(in: storage) },
+      band: band, locationDriver: LocationFixture(),
+      recoverDrafts: { try await windows.recoverDrafts(in: storage, for: band) },
       before: { operation in
         if operation == .resumeLocation {
           reads += 1
           if reads == 1 { throw RecordStoreError.unavailable }
         }
       })
+    windows.attach(restarted)
+    windows.update(restarted, foreground: true, photos: [])
+    restarted.setScene(.active)
     await restarted.recover()
     XCTAssertFalse(restarted.recoveryReady)
     await restarted.openCamera()
@@ -193,7 +197,12 @@ final class RecordFlowTests: XCTestCase {
     let flow = try fixture()
     let storage = flow.band.storage
     var saved: [UUID] = []
-    flow.band.onSaved = { saved.append($0) }
+    let handoff = WriteGate()
+    flow.band.onSaved = { id, execution in
+      saved.append(id)
+      await handoff.wait()
+      execution.end()
+    }
     var snapshots: [Set<String>] = []
     let observation = Task {
       for try await ops in try await storage.observeQueuedRecordOperations(
@@ -211,7 +220,8 @@ final class RecordFlowTests: XCTestCase {
     let view = try XCTUnwrap(flow.shownForSave)
     flow.save(shown: view)
     flow.save(shown: view)
-    await until { !flow.showingCamera }
+    await until { !flow.showingCamera && handoff.continuation != nil }
+    handoff.continuation?.resume()
     XCTAssertEqual(saved.count, 1)
     let snapshot = try await storage.recordSnapshot(
       .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: true))
@@ -221,6 +231,53 @@ final class RecordFlowTests: XCTestCase {
     let key = place.uuidString.lowercased()
     await until { snapshots.last?.contains(key) == true }
     XCTAssertEqual(snapshots, [[], [key]])
+  }
+
+  /// A background requester cannot consume a durable draft while there is no foreground window.
+  func testForegroundWindowClaimsDraftAfterBackgroundRecovery() async throws {
+    let windows = RecordWindowFlows()
+    let source = try fixture()
+    let camera = try await open(source)
+    let capture = try await take(camera, in: source)
+    let storage = source.band.storage
+    let background = RecordFlow(band: .init(storage: storage), locationDriver: LocationFixture())
+    let foreground = RecordFlow(band: .init(storage: storage), locationDriver: LocationFixture())
+    windows.attach(background)
+    windows.attach(foreground)
+    windows.update(background, foreground: true, photos: [])
+    background.setScene(.inactive)
+    let early = try? await windows.recoverDrafts(in: storage, for: background.band)
+    XCTAssertTrue(early?.isEmpty ?? true)
+    windows.update(foreground, foreground: true, photos: [])
+    foreground.setScene(.active)
+    let drafts = try await windows.recoverDrafts(in: storage, for: foreground.band)
+    XCTAssertEqual(drafts.map(\.capture.context.itemID), [capture.itemID])
+    let again = try await windows.recoverDrafts(in: storage, for: foreground.band)
+    XCTAssertTrue(again.isEmpty)
+  }
+
+  /// Closing a borrowed retake discards only the photo selected in its preview.
+  func testBorrowedRetakeDiscardsOnlyItsCapture() async throws {
+    let owner = try fixture()
+    let storage = owner.band.storage
+    let camera = try await open(owner)
+    let keep = try await take(camera, in: owner)
+    owner.retake()
+    await ready(camera)
+    let original = try await storage.originalURL(for: keep)
+    let fixed = CapturedPhoto(
+      bytes: try Data(contentsOf: original), uniqueID: 2, stamp: ShutterStamp(), format: .jpeg,
+      dimensions: .init(width: 40, height: 40), rotationAngle: 0)
+    let front = RecordFlow(
+      band: .init(storage: storage), fixed: fixed, locationDriver: LocationFixture(),
+      recoverDrafts: { [] })
+    let second = try await open(front)
+    let discard = try await take(second, in: front)
+    front.retake(discardingOnClose: true)
+    await until { !front.blocked && front.draft == nil }
+    try await assertDiscarded(discard, in: front)
+    let retained = try await storage.originalURL(for: keep)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: retained.path))
   }
 
   /// Retention uses the union, including overlapping ownership, and drops closed or background windows.

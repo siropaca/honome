@@ -70,7 +70,7 @@ final class RecordFlow {
   private var recoveryTask: Task<Bool, Never>?
   private var startedRecovery = false
   private var screenVisible = false
-  private var active = false
+  private(set) var active = false
   private let driver: DeviceLocationDriver?
   private let fixed: CapturedPhoto?
   private let recoverDrafts: @MainActor () async throws -> [RecordDraft]
@@ -202,6 +202,8 @@ final class RecordFlow {
         await rollFlow.prepare(storage)
         startedRecovery = true
         return true
+      } catch is CancellationError {
+        return false
       } catch {
         logger.error("Record recovery failed")
         return false
@@ -604,13 +606,17 @@ final class RecordFlow {
       shown.action == .add && shown.choice == .selected
       && band.snapshot?.meal?.place.joiningSelection != shown.place
     runWrite { [self] in
-      defer { execution.end() }
+      var handedOff = false
+      defer { if !handedOff { execution.end() } }
       do {
         try await before(.commit)
         let save = try await storage.save(
           capture: context, shown: shown, atMs: RecordClock.milliseconds())
         let committedAt = ProcessInfo.processInfo.systemUptime
-        await band.onSaved?(save)
+        if let onSaved = band.onSaved {
+          handedOff = true
+          Task { await onSaved(save, execution) }
+        }
         band.recordUsage { await $0.save() }
         band.keptPlaceChanged = movedMeal
         logger.notice(
@@ -632,13 +638,13 @@ final class RecordFlow {
     }
   }
 
-  /// Keeps the protected photo until a replacement is safe or the finder is closed.
-  func retake() {
+  /// Keeps a normal retake's draft until replacement, but discards the borrowed preview on close.
+  func retake(discardingOnClose: Bool = false) {
     guard !blocked, !replacementPaused, let camera, let context = draftContext else { return }
     blocked = true
     runWrite { [self] in
       do {
-        if draft == nil {
+        if discardingOnClose || draft == nil {
           try await discard(context)
         } else {
           if let previousCapture {

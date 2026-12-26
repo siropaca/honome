@@ -7,6 +7,7 @@ import SwiftUI
 struct RecordCameraPage: View {
   let flow: RecordFlow
   let model: CameraModel
+  var borrowed = false
   @State private var acceptsPreview = false
   @AccessibilityFocusState private var placeFocused: Bool
 
@@ -175,7 +176,7 @@ struct RecordCameraPage: View {
   /// Rejects accidental presses just after switching from capture to preview.
   private func retake() {
     if acceptsPreview && (model.phase == .finished || model.phase == .protectionFailed) {
-      flow.retake()
+      flow.retake(discardingOnClose: borrowed)
     }
   }
 }

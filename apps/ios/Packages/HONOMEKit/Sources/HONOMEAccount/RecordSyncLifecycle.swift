@@ -83,6 +83,7 @@ extension RecordSync {
     if connected { wake(.connectivityRestored) }
     if !online {
       pendingBackgroundSave = false
+      releaseSaveHandoffs()
       interruptRunningUploads()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
@@ -136,6 +137,28 @@ extension RecordSync {
     launchPendingPass()
   }
 
+  /// Holds the save assertion through the pass's assertion decision, without waiting for the pass.
+  public func wakeAfterSave(using execution: RecordSyncExecution) {
+    if online, !stopped, foreground || !uploadExecutionExpired,
+      runner == nil || awaitingPassExecution
+    {
+      saveHandoffs.append(execution)
+    } else {
+      Task { @MainActor in execution.end() }
+    }
+    wake(.saved)
+  }
+
+  /// Returns save assertions after an admission decision, without affecting upload handoffs.
+  private func releaseSaveHandoffs() {
+    guard !saveHandoffs.isEmpty else { return }
+    let handoffs = saveHandoffs
+    saveHandoffs.removeAll()
+    Task { @MainActor in
+      for execution in handoffs { execution.end() }
+    }
+  }
+
   /// Updates the durable-worker view of visible originals and wakes demand-only downloads.
   public func setVisiblePhotos(_ photos: Set<UUID>) async {
     guard !stopped, visiblePhotos != photos else { return }
@@ -154,6 +177,7 @@ extension RecordSync {
   /// Stops all session-scoped work and drops any UI-driven photo priorities.
   public func stop() {
     stopped = true
+    releaseSaveHandoffs()
     discardUploads()
     retentionProbe?.cancel()
     if let usage { Task { await usage.stop() } }
@@ -181,6 +205,7 @@ extension RecordSync {
     timer = nil
     let id = UUID()
     runID = id
+    awaitingPassExecution = true
     runner = Task { [weak self] in await self?.runScheduledPass(id) }
   }
 
@@ -190,6 +215,8 @@ extension RecordSync {
       Task { await self?.expirePass(id) }
     }
     let granted = await execution?.isActive == true
+    awaitingPassExecution = false
+    releaseSaveHandoffs()
     let cannotRunInBackground = !foreground && (!granted || uploadExecutionExpired)
     if stopped || !online || Task.isCancelled || cannotRunInBackground {
       if cannotRunInBackground {
@@ -267,6 +294,7 @@ extension RecordSync {
   /// Leaves interrupted transfer marks intact and prevents another start until a foreground event.
   func expirePass(_ id: UUID) {
     guard id == runID, !foreground else { return }
+    releaseSaveHandoffs()
     pendingBackgroundSave = false
     uploadExecutionExpired = true
     runner?.cancel()

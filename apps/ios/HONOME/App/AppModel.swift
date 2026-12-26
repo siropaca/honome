@@ -220,10 +220,13 @@ final class AppModel {
     }
   }
 
-  /// Wakes the current worker while the camera still holds its save execution assertion.
-  func recordWasSaved(generation source: Int) async {
-    guard generation == source, recordsCanSync, let recordWorker else { return }
-    await recordWorker.wake(.saved)
+  /// Transfers the save assertion only to the worker belonging to that account generation.
+  func recordWasSaved(generation source: Int, execution: RecordSyncExecution) async {
+    guard generation == source, recordsCanSync, let recordWorker else {
+      execution.end()
+      return
+    }
+    await recordWorker.wakeAfterSave(using: execution)
   }
 
   /// Serializes updates to the worker's one retention list and one foreground state.

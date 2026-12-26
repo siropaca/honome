@@ -26,6 +26,7 @@ struct RecordMealSheet: View {
   var menuItem: UUID?
   var focusPhoto: UUID?
   var focusBlocked = false
+  var accessibilityExcluded = false
   let close: () -> Void
   let add: () -> Void
   let changePlace: () -> Void
@@ -45,7 +46,10 @@ struct RecordMealSheet: View {
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
   var body: some View {
-    RecordMealSurface(close: close, footer: current ? AnyView(footer) : nil) { width in
+    RecordMealSurface(
+      close: close, footer: current ? AnyView(footer) : nil,
+      accessibilityExcluded: accessibilityExcluded
+    ) { width in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(.bottom, space(Tokens.Space.space4))
         LazyVGrid(
@@ -287,6 +291,7 @@ struct RecordMealSurface<Content: View>: View {
   var fraction: CGFloat?
   let close: () -> Void
   var footer: AnyView?
+  var accessibilityExcluded = false
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -317,6 +322,7 @@ struct RecordMealSurface<Content: View>: View {
               Rectangle().fill(.black.opacity(0.28))
             }
             .buttonStyle(.plain).accessibilityLabel(Text(.navClose))
+            .excludingMealBackground(accessibilityExcluded)
           }
           panel(
             book: book, width: width, contentWidth: contentWidth, limit: limit,
@@ -334,6 +340,7 @@ struct RecordMealSurface<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(.navClose))
+            .excludingMealBackground(accessibilityExcluded)
             .position(x: size.width - rail / 2, y: RecordMealBandLayout.buttonCenter)
           }
         }
@@ -343,6 +350,7 @@ struct RecordMealSurface<Content: View>: View {
       .ignoresSafeArea(.container)
     }
     .accessibilityAction(.escape, close)
+    .accessibilityHidden(accessibilityExcluded)
   }
 
   /// Measures the content's ideal height and scrolls only when the sheet reaches its cap.
@@ -376,7 +384,9 @@ struct RecordMealSurface<Content: View>: View {
           .accessibilityHidden(true)
       }
       ScrollView {
+        // Keep the scroll view mounted while the enlarged photo covers its contents.
         content(contentWidth).padding(.bottom, under)
+          .excludingMealBackground(accessibilityExcluded)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {
@@ -386,8 +396,10 @@ struct RecordMealSurface<Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
+      .accessibilityHidden(accessibilityExcluded)
       if let footer {
         footer.frame(width: contentWidth)
+          .excludingMealBackground(accessibilityExcluded)
           .padding(.top, scaled(Tokens.Space.space2))
           .padding(.bottom, bottom + scaled(Tokens.Space.space1))
           .onGeometryChange(for: CGFloat.self) {

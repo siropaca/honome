@@ -36,6 +36,7 @@ struct RecordMealPage: View {
           unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
           focusPhoto: lastViewed,
           focusBlocked: model.shownPhoto != nil || model.removing != nil,
+          accessibilityExcluded: model.shownPhoto != nil,
           close: close, add: add, changePlace: { model.editingPlace = true },
           show: { id in
             lastViewed = nil
@@ -43,7 +44,6 @@ struct RecordMealPage: View {
           },
           remove: { model.removing = $0 }
         )
-        .accessibilityHidden(model.shownPhoto != nil)
         .overlay {
           if let id = model.shownPhoto, let print = prints.first(where: { $0.id == id }) {
             RecordMealViewer(

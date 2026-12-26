@@ -20,6 +20,8 @@ final class RecordWindowFlows {
   @ObservationIgnored private var preparing = false
   @ObservationIgnored private var recoveredStorage: RecordStorage?
   @ObservationIgnored private var recovery: Task<[RecordDraft], any Error>?
+  @ObservationIgnored private var recoveryRequest: UUID?
+  @ObservationIgnored private var unclaimedDrafts: [RecordDraft] = []
   @ObservationIgnored var didChange: (() -> Void)?
 
   var visiblePhotos: Set<UUID> {
@@ -46,26 +48,40 @@ final class RecordWindowFlows {
     didChange?()
   }
 
-  /// Recover disk drafts once per account storage so two finders cannot resume the same draft.
-  func recoverDrafts(in storage: RecordStorage) async throws -> [RecordDraft] {
-    if recoveredStorage === storage {
-      _ = try await recovery?.value
-      return []
+  /// Scans once and leaves the result unclaimed until a foreground recorder accepts it.
+  func recoverDrafts(in storage: RecordStorage, for band: RecordBandModel) async throws
+    -> [RecordDraft]
+  {
+    if recoveredStorage !== storage {
+      recoveredStorage = storage
+      unclaimedDrafts = []
+      recoveryRequest = UUID()
+      recovery = Task { try await storage.recoverOnLaunch().drafts }
     }
-    recoveredStorage = storage
-    let task = Task { try await storage.recoverOnLaunch().drafts }
-    recovery = task
-    do {
-      let drafts = try await task.value
-      if recoveredStorage === storage { recovery = nil }
-      return drafts
-    } catch {
-      if recoveredStorage === storage {
-        recoveredStorage = nil
-        recovery = nil
+    if let recovery, let request = recoveryRequest {
+      do {
+        let drafts = try await recovery.value
+        guard recoveredStorage === storage else { throw CancellationError() }
+        if recoveryRequest == request {
+          self.recovery = nil
+          recoveryRequest = nil
+          unclaimedDrafts = drafts
+        }
+      } catch {
+        if recoveryRequest == request {
+          recoveredStorage = nil
+          self.recovery = nil
+          recoveryRequest = nil
+        }
+        throw error
       }
-      throw error
     }
+    guard
+      windows.values.contains(where: { $0.foreground && $0.flow.active && $0.flow.band === band })
+    else { throw CancellationError() }
+    let drafts = unclaimedDrafts
+    unclaimedDrafts = []
+    return drafts
   }
 
   /// Removes a window's contribution immediately and drains any camera that outlives it.
@@ -149,7 +165,9 @@ final class RecordWindowFlows {
     rescueOwners.removeAll()
     waitingForRescue.removeAll()
     recovery = nil
+    recoveryRequest = nil
     recoveredStorage = nil
+    unclaimedDrafts = []
     holdingCaptures = false
     for flow in flows { flow.releaseForAccountExit() }
     didChange?()
@@ -176,6 +194,8 @@ final class RecordWindowFlows {
         } else if closing.isEmpty {
           recoveredStorage = nil
           recovery = nil
+          recoveryRequest = nil
+          unclaimedDrafts = []
         }
         flow.releaseForAccountExit()
       } else {

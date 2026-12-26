@@ -70,6 +70,57 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [notice], timeout: 3), .completed)
   }
 
+  /// Keeps the meal, photo and place picker separate from the tab shell in the accessibility tree.
+  func testMealSheetHidesBackgroundAccessibility() {
+    let app = launch()
+    let settings = app.buttons["settings.open"]
+    let record = app.buttons["record.add"]
+    let tab = app.tabBars.buttons[String(localized: .tabsDays)]
+    XCTAssertTrue(settings.waitForExistence(timeout: 8))
+    XCTAssertTrue(record.exists)
+    XCTAssertTrue(tab.exists)
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    save(app)
+    permitSystemQuestion()
+    let open = app.buttons["record.meal.open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 8))
+    open.tap()
+    let more = app.buttons["record.meal.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    assertMealBackgroundHidden(app)
+
+    app.buttons["record.meal.photo"].firstMatch.tap()
+    let viewerClose = app.buttons["record.viewer.close"]
+    XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
+    assertMealBackgroundHidden(app)
+    XCTAssertFalse(more.exists)
+    viewerClose.tap()
+
+    let place = app.buttons["record.meal.place"]
+    XCTAssertTrue(place.waitForExistence(timeout: 8))
+    place.tap()
+    XCTAssertTrue(app.textFields["record.shop.search"].waitForExistence(timeout: 8))
+    assertMealBackgroundHidden(app)
+    XCTAssertFalse(more.exists)
+    let close = app.buttons[String(localized: .navClose)].firstMatch
+    XCTAssertTrue(close.exists)
+    close.tap()
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    app.buttons[String(localized: .navClose)].firstMatch.tap()
+    XCTAssertTrue(settings.waitForExistence(timeout: 8))
+    XCTAssertTrue(record.exists)
+    XCTAssertTrue(tab.exists)
+  }
+
+  /// Checks the entire accessibility tree, including the native tab bar and accessory.
+  private func assertMealBackgroundHidden(_ app: XCUIApplication) {
+    XCTAssertFalse(app.buttons["settings.open"].exists)
+    XCTAssertFalse(app.buttons["record.add"].exists)
+    XCTAssertFalse(app.tabBars.buttons[String(localized: .tabsDays)].exists)
+  }
+
   /// Uses the tall inner display's safe close position ten times, including after rotation.
   func testDuoViewerCloseTenTimes() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
@@ -98,6 +149,7 @@ final class RecordScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(timeout: 10) { window.frame.width > window.frame.height })
       }
       XCTAssertTrue(photo.waitForExistence(timeout: 6), "Round \(round)")
+      if round == 1 || round == 5 { assertMealBackgroundHidden(app) }
       photo.tap()
       XCTAssertTrue(close.waitForExistence(timeout: 6), "Round \(round)")
       if round == 5 {
@@ -223,7 +275,7 @@ final class RecordScreenTests: XCTestCase {
   }
 
   /// Uses the bottom accessory's product entry.
-  private func openCamera(_ app: XCUIApplication, expectReady: Bool = true) {
+  private func openCamera(_ app: XCUIElement, expectReady: Bool = true) {
     let add = app.buttons["record.add"]
     XCTAssertTrue(add.waitForExistence(timeout: 12))
     add.tap()
@@ -234,7 +286,7 @@ final class RecordScreenTests: XCTestCase {
   }
 
   /// Waits for a usable shutter and presses it once.
-  private func take(_ app: XCUIApplication) {
+  private func take(_ app: XCUIElement) {
     let shutter = app.buttons["camera.shutter"]
     XCTAssertTrue(shutter.waitForExistence(timeout: 8))
     let ready = XCTNSPredicateExpectation(
@@ -740,6 +792,42 @@ final class RecordScreenTests: XCTestCase {
       closeSecondWindow(app, installation: installation)
     }
 
+    /// Retaking the rescued preview closes its finder and discards the selected draft.
+    func testLiveSyncWindowsRetakeDoesNotKeepBorrowedDraft() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: syncSubject(), multipleWindows: true)
+      signIn(app)
+      openSecondWindow(app, installation: installation)
+      sendFixtureEvent("fail-second", installation: installation)
+      XCTAssertTrue(waitFor(timeout: 8) { windowMarker(app, number: 2).value as? String == "1" })
+      let first = recordWindow(app, number: 1)
+      let second = recordWindow(app, number: 2)
+      openCamera(second)
+      take(second)
+      XCTAssertTrue(second.buttons["camera.retry"].waitForExistence(timeout: 8))
+      selectRecordWindow(1, app: app, installation: installation)
+      showSignOut(first)
+      first.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+      XCTAssertTrue(first.buttons["camera.retry"].waitForExistence(timeout: 8))
+      sendFixtureEvent("allow-second", installation: installation)
+      first.buttons["camera.retry"].tap()
+      let save = first.buttons["record.save"]
+      XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
+      first.buttons["camera.close"].tap()
+      XCTAssertTrue(first.buttons["settings.signOut"].waitForExistence(timeout: 12))
+      showSignOutFromSettings(first)
+      let warning = first.alerts.staticTexts.matching(
+        NSPredicate(format: "label CONTAINS %@", String(localized: .settingsUnsavedOnlyMessage)))
+      XCTAssertFalse(warning.firstMatch.exists)
+      confirmSignOut(first)
+      closeSecondWindow(app, installation: installation)
+      signIn(app)
+      XCTAssertFalse(first.buttons["record.save"].exists)
+    }
+
     /// Switches users without closing either window and recovers the old draft only for its owner.
     func testLiveSyncWindowsSwitchAccountKeepsDraftPrivate() async throws {
       continueAfterFailure = false
@@ -750,39 +838,40 @@ final class RecordScreenTests: XCTestCase {
         base, installation: installation, subject: subject, multipleWindows: true)
       signIn(app)
       openSecondWindow(app, installation: installation)
-      openCamera(app)
-      take(app)
-      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+      let first = recordWindow(app, number: 1)
+      let second = recordWindow(app, number: 2)
+      openCamera(second)
+      take(second)
+      XCTAssertTrue(second.buttons["record.save"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
       try await expireFixtureSession(base, subject: subject)
       setFixtureOnline(false, installation: installation, app: app)
       setFixtureOnline(true, installation: installation, app: app)
       XCTAssertTrue(
-        app.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+        first.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
       sendFixtureEvent("other-account", installation: installation)
-      app.buttons["account.google"].tap()
+      first.buttons["account.google"].tap()
       XCTAssertTrue(
-        app.buttons[String(localized: .expiredChooseAgain)].waitForExistence(timeout: 15))
-      app.buttons[String(localized: .expiredSignOut)].tap()
+        first.buttons[String(localized: .expiredChooseAgain)].waitForExistence(timeout: 15))
+      first.buttons[String(localized: .expiredSignOut)].tap()
       XCTAssertTrue(
-        app.alerts[String(localized: .settingsSignOutQuestion)].waitForExistence(timeout: 8))
-      confirmSignOut(app)
-      signIn(app)
+        first.alerts[String(localized: .settingsSignOutQuestion)].waitForExistence(timeout: 8))
+      confirmSignOut(first)
+      signIn(first)
       for number in [1, 2] {
         selectRecordWindow(number, app: app, installation: installation)
-        XCTAssertTrue(app.buttons["record.add"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["record.save"].exists)
+        let window = recordWindow(app, number: number)
+        XCTAssertTrue(window.buttons["record.add"].waitForExistence(timeout: 8))
+        XCTAssertFalse(window.buttons["record.save"].exists)
       }
-      showSignOut(app)
-      confirmSignOut(app)
+      showSignOut(second)
+      confirmSignOut(second)
       sendFixtureEvent("original-account", installation: installation)
-      signIn(app)
-      var recovered = 0
-      for number in [1, 2] {
-        selectRecordWindow(number, app: app, installation: installation)
-        if app.buttons["record.save"].exists { recovered += 1 }
-      }
-      XCTAssertEqual(recovered, 1)
+      signIn(second)
+      XCTAssertTrue(windowMarker(app, number: 2).exists)
+      XCTAssertTrue(second.buttons["record.save"].waitForExistence(timeout: 12))
+      selectRecordWindow(1, app: app, installation: installation)
+      XCTAssertFalse(first.buttons["record.save"].exists)
     }
 
     /// The internal fault hook must not retain a window recorder after account exit.
@@ -825,6 +914,14 @@ final class RecordScreenTests: XCTestCase {
         .matching(NSPredicate(format: "label == %@", String(number))).firstMatch
     }
 
+    /// Limits queries to the requested scene even when Duo exposes both windows.
+    private func recordWindow(_ app: XCUIApplication, number: Int) -> XCUIElement {
+      app.windows.containing(
+        NSPredicate(
+          format: "identifier == %@ AND label == %@", "tests.recordWindow", String(number))
+      ).firstMatch
+    }
+
     /// Opens a real second scene through the simulator-only entry.
     private func openSecondWindow(_ app: XCUIApplication, installation: UUID) {
       XCTAssertTrue(windowMarker(app, number: 1).waitForExistence(timeout: 8))
@@ -852,7 +949,7 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Reopens the confirmation in whichever window holds Settings.
-    private func showSignOutFromSettings(_ app: XCUIApplication) {
+    private func showSignOutFromSettings(_ app: XCUIElement) {
       let signOut = app.buttons["settings.signOut"]
       XCTAssertTrue(signOut.waitForExistence(timeout: 8))
       signOut.tap()
@@ -880,7 +977,7 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Uses the product's login button with the fixture issuer behind it.
-    private func signIn(_ app: XCUIApplication) {
+    private func signIn(_ app: XCUIElement) {
       let google = app.buttons["account.google"]
       XCTAssertTrue(google.waitForExistence(timeout: 15))
       google.tap()
@@ -902,7 +999,7 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Opens the actual system confirmation from Settings.
-    private func showSignOut(_ app: XCUIApplication) {
+    private func showSignOut(_ app: XCUIElement) {
       let settings = app.buttons["settings.open"]
       XCTAssertTrue(settings.waitForExistence(timeout: 10))
       settings.tap()
@@ -910,7 +1007,7 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Confirms a sign-out and waits until the previous session's UI is gone.
-    private func confirmSignOut(_ app: XCUIApplication) {
+    private func confirmSignOut(_ app: XCUIElement) {
       app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
       XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 8))
     }

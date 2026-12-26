@@ -48,7 +48,7 @@ struct MainTabs: View {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
           if tab == .days, let account {
-            NavigationStack(path: $settingsPath) {
+            let navigation = NavigationStack(path: $settingsPath) {
               TabHomePage(
                 tab: tab, openSettings: mealFillsBook ? nil : { settingsPath.append(.settings) }
               )
@@ -56,12 +56,14 @@ struct MainTabs: View {
                 AccountSettings(model: account, path: $settingsPath, destination: destination)
               }
             }
+            navigation.excludingMealBackground(mealFlow != nil)
           } else {
-            NavigationStack(path: model.path(of: tab)) {
+            let navigation = NavigationStack(path: model.path(of: tab)) {
               TabHomePage(
                 tab: tab,
                 openSettings: showsPatternSettings && tab == .days && !mealFillsBook ? {} : nil)
             }
+            navigation.excludingMealBackground(mealFlow != nil)
           }
         } label: {
           TabLabel(tab: tab)
@@ -83,6 +85,7 @@ struct MainTabs: View {
           records: recordBand,
           openMeal: openMeal
         )
+        .excludingMealBackground(mealFlow != nil)
       }
     }
     .task(id: surfaceKey) {
@@ -107,11 +110,17 @@ struct MainTabs: View {
       let band = RecordBandModel(storage: storage, thumbnails: account.thumbnailsForRecords())
       let windows = account.recordWindows
       let recoverDrafts: @MainActor () async throws -> [RecordDraft] = {
-        try await windows.recoverDrafts(in: storage)
+        try await windows.recoverDrafts(in: storage, for: band)
       }
       band.usage = worker?.usage
       let generation = account.generation
-      band.onSaved = { [weak account] _ in await account?.recordWasSaved(generation: generation) }
+      band.onSaved = { [weak account] _, execution in
+        guard let account else {
+          execution.end()
+          return
+        }
+        await account.recordWasSaved(generation: generation, execution: execution)
+      }
       recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let windowTest = self.windowTest
@@ -135,10 +144,21 @@ struct MainTabs: View {
       windows.update(flow, foreground: scenePhase != .background, photos: [])
       defer { windows.detach(flow) }
       flow.setScene(scenePhase)
-      await flow.recover()
       let lifetime = AsyncStream<Void>.makeStream()
       defer { lifetime.continuation.finish() }
       for await _ in lifetime.stream {}
+    }
+    .task(
+      id: ForegroundRecovery(
+        flow: recordFlow.map(ObjectIdentifier.init), active: scenePhase == .active)
+    ) {
+      if scenePhase == .active, let recordFlow {
+        account?.recordWindows.update(recordFlow, foreground: true, photos: visibility.photos)
+        if !recordFlow.active, presentedCameraFlow === recordFlow {
+          recordFlow.setScene(scenePhase)
+        }
+        await recordFlow.recover()
+      }
     }
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
@@ -193,6 +213,7 @@ struct MainTabs: View {
       recordClockChange += 1
     }
     .accessibilityHidden(mealFlow != nil)
+    .background(RecordTabAccessibility(excluded: mealFlow != nil))
     .fullScreenCover(
       isPresented: Binding(
         get: { presentedCameraFlow?.showingCamera ?? false },
@@ -204,7 +225,7 @@ struct MainTabs: View {
       }
     ) {
       if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
-        RecordCameraPage(flow: recordFlow, model: camera)
+        RecordCameraPage(flow: recordFlow, model: camera, borrowed: recordFlow !== self.recordFlow)
           .onAppear { coverFlow = recordFlow }
           #if INTERNAL && targetEnvironment(simulator)
             .overlay(alignment: .topLeading) { windowTest?.indicator }
@@ -275,6 +296,11 @@ struct MainTabs: View {
     guard let recordFlow else { return nil }
     guard let account else { return recordFlow }
     return account.recordWindows.cameraPresenter(for: recordFlow)
+  }
+
+  private struct ForegroundRecovery: Equatable {
+    let flow: ObjectIdentifier?
+    let active: Bool
   }
 
   private struct VisibleOriginals: Equatable {
@@ -369,6 +395,69 @@ struct MainTabs: View {
   private var showsStrip: Bool {
     !mealFillsBook
       && !(wide && widthClass == .regular && model.selectedTab == .days && !settingsPath.isEmpty)
+  }
+}
+
+extension View {
+  /// Replaces a covered SwiftUI subtree's accessibility representation in place.
+  @ViewBuilder
+  func excludingMealBackground(_ excluded: Bool) -> some View {
+    if excluded {
+      accessibilityRepresentation { Color.clear.accessibilityHidden(true) }
+    } else {
+      self
+    }
+  }
+}
+
+/// Excludes the native tabs under the meal without moving the visible bar.
+private struct RecordTabAccessibility: UIViewRepresentable {
+  let excluded: Bool
+
+  /// Inserts a noninteractive reader scoped to the current window.
+  func makeUIView(context: Context) -> Reader {
+    let reader = Reader()
+    reader.isUserInteractionEnabled = false
+    return reader
+  }
+
+  /// Updates accessibility after the tab controller is in the window.
+  func updateUIView(_ view: Reader, context: Context) {
+    view.update(excluded: excluded)
+  }
+
+  final class Reader: UIView {
+    private var excludesTabs = false
+    private weak var excludedView: UITabBar?
+    private var originalElements: [Any]?
+    private var originalHidden = false
+
+    /// Updates the native tab scope when the reader is attached or removed.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      update(excluded: excludesTabs)
+    }
+
+    /// Overrides the system tab container only for the duration of the overlay.
+    func update(excluded: Bool) {
+      excludesTabs = excluded
+      let tabBar = excluded ? window?.rootViewController.flatMap(findTabs(in:))?.tabBar : nil
+      if excludedView !== tabBar {
+        excludedView?.accessibilityElements = originalElements
+        excludedView?.accessibilityElementsHidden = originalHidden
+        originalElements = tabBar?.accessibilityElements
+        originalHidden = tabBar?.accessibilityElementsHidden ?? false
+        excludedView = tabBar
+      }
+      tabBar?.accessibilityElements = []
+      tabBar?.accessibilityElementsHidden = true
+    }
+
+    /// Finds the controller for the actual TabView in this window.
+    private func findTabs(in controller: UIViewController) -> UITabBarController? {
+      if let tabs = controller as? UITabBarController { return tabs }
+      return controller.children.lazy.compactMap(findTabs(in:)).first
+    }
   }
 }
 

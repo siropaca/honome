@@ -1177,9 +1177,15 @@
       try #require(try await eventually { await device.sync.runner == nil })
 
       let attempts = Mutex(0)
+      let savedExecution = await RecordSyncExecution {}
+      let heldAtPassStart = Mutex(false)
       let assertions = Mutex<[RecordSyncExecution]>([])
       await device.sync.setFixturePassExecution { onExpiration in
-        attempts.withLock { $0 += 1 }
+        let first = attempts.withLock { count in
+          count += 1
+          return count == 1
+        }
+        if first { heldAtPassStart.withLock { $0 = savedExecution.isActive } }
         guard granted else { return nil }
         let execution = RecordSyncExecution(onExpiration: onExpiration)
         assertions.withLock { $0.append(execution) }
@@ -1190,6 +1196,10 @@
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       try await shoot(device.storage, at: at, tone: 49)
       await device.sync.setOnline(false)
+      let offline = await RecordSyncExecution {}
+      await device.sync.wakeAfterSave(using: offline)
+      #expect(try await eventually { await !offline.isActive })
+      #expect(attempts.withLock { $0 } == 0)
       await device.sync.setOnline(true)
       await device.sync.setNetworkInterface(.wifi)
       await device.sync.setNetworkInterface(.cellular)
@@ -1198,8 +1208,10 @@
       #expect(attempts.withLock { $0 } == 0)
       #expect(await device.hooks.log.isEmpty)
 
-      await device.sync.wake(.saved)
+      await device.sync.wakeAfterSave(using: savedExecution)
       #expect(try await eventually { attempts.withLock { $0 } > 0 })
+      #expect(heldAtPassStart.withLock { $0 })
+      #expect(try await eventually { await !savedExecution.isActive })
       if granted {
         #expect(try await eventually { try await device.storage.syncStatus().unsentCount == 0 })
       }

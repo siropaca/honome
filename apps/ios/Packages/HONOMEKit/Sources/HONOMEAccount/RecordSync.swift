@@ -18,6 +18,8 @@ public actor RecordSync {
   var foreground = false
   var pendingWake = false
   var pendingBackgroundSave = false
+  var awaitingPassExecution = false
+  var saveHandoffs: [RecordSyncExecution] = []
   var releaseWait = false
   var readFailures = SyncFailureCounts()
   var preferred: Set<UUID> = []

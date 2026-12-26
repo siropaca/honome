@@ -36,8 +36,8 @@ final class RecordBandModel {
     }
   }
 
-  /// Reports the durable save ID across the camera's account boundary.
-  var onSaved: (@MainActor (UUID) async -> Void)?
+  /// Transfers the save assertion to the account worker after the record is durable.
+  var onSaved: (@MainActor (UUID, RecordSyncExecution) async -> Void)?
 
   /// Associates the accessory with the active signed-in storage.
   init(storage: RecordStorage, thumbnails: RecordThumbnailCache? = nil) {
