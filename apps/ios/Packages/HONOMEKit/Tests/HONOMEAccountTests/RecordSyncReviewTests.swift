@@ -1243,6 +1243,72 @@
       await device.sync.stop()
     }
 
+    /// A save cannot start a second exchange alongside a direct synchronization.
+    @Test func saveDuringDirectSyncEndsWithoutStartingAnotherPass() async throws {
+      let root = try folder("save-during-direct-sync")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let device = try await bench(
+        root, "sync-fixture-" + UUID().uuidString.lowercased(), SeedClock(.now))
+      let attempts = Mutex(0)
+      await device.sync.setFixturePassExecution { _ in
+        attempts.withLock { $0 += 1 }
+        return nil
+      }
+      let execution = await RecordSyncExecution {}
+      await device.sync.saveDuringFixtureExchange(execution)
+      #expect(try await eventually { await !execution.isActive })
+      #expect(await device.sync.runner == nil)
+      #expect(attempts.withLock { $0 } == 0)
+      await device.sync.stop()
+    }
+
+    /// Each save returns one assertion whether work can start immediately or has to wait.
+    @Test(arguments: FixtureSaveBoundary.allCases)
+    func balancesEverySaveAssertion(boundary: FixtureSaveBoundary) async throws {
+      let root = try folder("save-assertion")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let device = try await bench(
+        root, "sync-fixture-" + UUID().uuidString.lowercased(), SeedClock(.now))
+      let count = Mutex(0)
+      let releases = Mutex(0)
+      let expirations = Mutex(0)
+      let passes = Mutex(0)
+      let complete = AsyncStream<Void>.makeStream()
+      defer { complete.continuation.finish() }
+      await device.sync.prepareSaveBoundary(boundary, wait: complete.stream)
+      for _ in 0..<2 {
+        let (execution, expire) = try await MainActor.run {
+          let expiration = Mutex<(@MainActor @Sendable () -> Void)?>(nil)
+          let execution = RecordSyncExecution(
+            onExpiration: { expirations.withLock { $0 += 1 } },
+            begin: { expire in
+              count.withLock { $0 += 1 }
+              expiration.withLock { $0 = expire }
+              return { releases.withLock { $0 += 1 } }
+            })
+          return (execution, try #require(expiration.withLock { $0 }))
+        }
+        await device.sync.setFixturePassExecution { _ in
+          passes.withLock { $0 += 1 }
+          if boundary == .expiresDuringGrant { expire() }
+          return boundary == .beforeRecovery ? RecordSyncExecution {} : nil
+        }
+        await device.sync.wakeAfterSave(using: execution)
+        if boundary.startsPass {
+          try #require(try await eventually { await device.sync.runner == nil })
+        }
+        #expect(await !execution.isActive)
+        #expect(releases.withLock { $0 } == count.withLock { $0 })
+        await expire()
+        await execution.end()
+        #expect(releases.withLock { $0 } == count.withLock { $0 })
+      }
+      #expect(count.withLock { $0 } == 2)
+      #expect(expirations.withLock { $0 } == (boundary == .expiresDuringGrant ? 2 : 0))
+      if !boundary.startsPass { #expect(passes.withLock { $0 } == 0) }
+      await device.sync.stop()
+    }
+
     /// A save during a read can wake the next pass after the scene changes.
     @Test(arguments: [false, true])
     func keepsSaveWakeAcrossPhotoRead(leavesBeforeReadFinishes: Bool) async throws {
@@ -1880,7 +1946,52 @@
       }
     }
   }
+  enum FixtureSaveBoundary: String, CaseIterable, Sendable {
+    case notStarted, offline, stopped, backgroundExpired, exchange, scheduled
+    case beforeRecovery, retryWait, releasingWait, expiresDuringGrant
+
+    var startsPass: Bool {
+      switch self {
+      case .beforeRecovery, .retryWait, .releasingWait, .expiresDuringGrant: true
+      default: false
+      }
+    }
+  }
+
   extension RecordSync {
+    /// Sets up the admission boundaries using the real worker's state and wake function.
+    fileprivate func prepareSaveBoundary(_ boundary: FixtureSaveBoundary, wait: AsyncStream<Void>) {
+      online = boundary != .notStarted && boundary != .offline
+      switch boundary {
+      case .notStarted: break
+      case .offline: foreground = true
+      case .stopped: stop()
+      case .backgroundExpired: uploadExecutionExpired = true
+      case .exchange: running = true
+      case .scheduled: runner = Task { for await _ in wait {} }
+      case .beforeRecovery: foreground = true
+      case .retryWait:
+        foreground = true
+        readWaitUntil = nowMs + 60_000
+      case .releasingWait:
+        foreground = true
+        releaseWait = true
+        retentionProbe = Task {
+          for await _ in wait {}
+          return false
+        }
+      case .expiresDuringGrant:
+        foreground = true
+      }
+    }
+
+    /// Reproduces a direct exchange holding the worker while a save is reported.
+    fileprivate func saveDuringFixtureExchange(_ execution: RecordSyncExecution) async {
+      online = true
+      running = true
+      await wakeAfterSave(using: execution)
+    }
+
     /// Substitutes the OS grant for a scheduled pass without changing upload workers.
     fileprivate func setFixturePassExecution(
       _ begin:

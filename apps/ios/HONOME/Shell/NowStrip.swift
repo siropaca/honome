@@ -56,6 +56,9 @@ struct NowStrip: View {
       .padding(.trailing, Self.trailing)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    #if INTERNAL && targetEnvironment(simulator)
+      .overlay(alignment: .leading) { RecordViewIdentityProbe(name: "tests.record.bandIdentity") }
+    #endif
   }
 }
 

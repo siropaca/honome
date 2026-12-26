@@ -2,6 +2,7 @@
   import Foundation
   import HONOMEDomain
   import HONOMEStore
+  import SwiftUI
 
   /// Opens only the simulator's named fixture database, retaining it across process restarts.
   enum RecordTestStorage {
@@ -14,7 +15,7 @@
 
     /// Prepares the real record tables without connecting the account fixture to a server.
     static func open(_ id: UUID) async -> RecordStorage? {
-      await Task.detached {
+      let storage: RecordStorage? = await Task.detached {
         let folder = URL.applicationSupportDirectory.appending(path: "RecordUITests")
           .appending(path: id.uuidString)
         let files = SQLiteAccountFiles(folder: folder)
@@ -36,6 +37,61 @@
           return nil
         }
       }.value
+      let args = ProcessInfo.processInfo.arguments
+      if let storage, args.contains("-record-test-view-identity") {
+        let count = args.contains("-record-test-long-meal") ? 12 : 1
+        do { try await seedMeal(in: storage, count: count) } catch { return nil }
+      }
+      return storage
+    }
+
+    /// Provides real records for the lifecycle and scroll regressions.
+    @MainActor
+    private static func seedMeal(in storage: RecordStorage, count: Int) async throws {
+      let now = RecordClock.milliseconds()
+      guard
+        try await storage.recordSnapshot(.init(nowMs: now, offsetMinutes: nil, online: false)).meal
+          == nil
+      else { return }
+      let bytes = DeveloperCamera.fixture().bytes
+      let install = UUID()
+      let offset = TimeZone.current.secondsFromGMT() / 60
+      for index in 0..<count {
+        let at = now - Int64(count - index) * 60_000
+        let capture = CaptureContext(
+          itemID: RecordClock.id(at: at), photoID: RecordClock.id(at: at), atMs: at,
+          offsetMinutes: offset,
+          timeZone: TimeZone.current.identifier,
+          position: nil, appVersion: "1", build: 1, installID: install)
+        _ = try await storage.protect(bytes, capture: capture)
+        guard
+          let shown = try await storage.recordSnapshot(
+            .init(
+              nowMs: at, offsetMinutes: offset, online: false,
+              preview: .init(capture: capture, newMealID: RecordClock.id(at: at)))
+          ).preview
+        else { throw RecordStoreError.staleRevision }
+        _ = try await storage.save(capture: capture, shown: shown, atMs: at)
+      }
+    }
+  }
+
+  /// Reports SwiftUI state identity and appearances only for the lifecycle regression.
+  struct RecordViewIdentityProbe: View {
+    let name: String
+    @State private var identity = UUID()
+    @State private var appearances = 0
+
+    var body: some View {
+      if ProcessInfo.processInfo.arguments.contains("-record-test-view-identity") {
+        let value = "\(identity.uuidString)/\(appearances)"
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement()
+          .accessibilityLabel(Text(verbatim: value))
+          .accessibilityIdentifier(name)
+          .allowsHitTesting(false)
+          .onAppear { appearances += 1 }
+      }
     }
   }
 #endif

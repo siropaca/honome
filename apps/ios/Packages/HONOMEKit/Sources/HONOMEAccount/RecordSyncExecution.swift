@@ -7,35 +7,42 @@ import Foundation
 /// An execution assertion shared by the save caller and the synchronization worker.
 @MainActor
 public final class RecordSyncExecution {
-  #if os(iOS)
-    private var task = UIBackgroundTaskIdentifier.invalid
-    /// Reports whether the OS granted this assertion and it has not ended.
-    var isActive: Bool { task != .invalid }
-  #else
-    private(set) var isActive = true
-  #endif
+  private var finish: (() -> Void)?
+
+  /// Reports whether the OS granted this assertion and it has not ended.
+  var isActive: Bool { finish != nil }
 
   /// Starts the assertion before the caller begins a save or transmission.
-  public init(onExpiration: @escaping @MainActor @Sendable () -> Void) {
+  public convenience init(onExpiration: @escaping @MainActor @Sendable () -> Void) {
     #if os(iOS)
-      task = UIApplication.shared.beginBackgroundTask { [weak self] in
-        MainActor.assumeIsolated {
-          onExpiration()
-          self?.end()
+      self.init(onExpiration: onExpiration) { expire in
+        let task = UIApplication.shared.beginBackgroundTask {
+          MainActor.assumeIsolated { expire() }
         }
+        guard task != .invalid else { return nil }
+        return { UIApplication.shared.endBackgroundTask(task) }
       }
+    #else
+      self.init(onExpiration: onExpiration) { _ in {} }
     #endif
+  }
+
+  /// Starts an assertion with the given execution provider and adapts its expiration to a release.
+  init(
+    onExpiration: @escaping @MainActor @Sendable () -> Void,
+    begin: (@escaping @MainActor @Sendable () -> Void) -> (() -> Void)?
+  ) {
+    finish = begin { [weak self] in
+      guard let self, self.isActive else { return }
+      self.end()
+      onExpiration()
+    }
   }
 
   /// Returns the assertion once, including on cancellation and expiration.
   public func end() {
-    #if os(iOS)
-      guard task != .invalid else { return }
-      let old = task
-      task = .invalid
-      UIApplication.shared.endBackgroundTask(old)
-    #else
-      isActive = false
-    #endif
+    let finish = self.finish
+    self.finish = nil
+    finish?()
   }
 }

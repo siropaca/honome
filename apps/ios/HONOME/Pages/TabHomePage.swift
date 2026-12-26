@@ -26,6 +26,11 @@ struct TabHomePage: View {
         .padding(.horizontal, Tokens.Layout.screenMargin)
         .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: dynamicTypeSize))
     }
+    #if INTERNAL && targetEnvironment(simulator)
+      .overlay(alignment: .topLeading) {
+        RecordViewIdentityProbe(name: "tests.record.pageIdentity")
+      }
+    #endif
     .onGeometryChange(for: CGFloat.self) { proxy in
       proxy.frame(in: .global).minX
     } action: { left in

@@ -48,7 +48,7 @@ struct MainTabs: View {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
           if tab == .days, let account {
-            let navigation = NavigationStack(path: $settingsPath) {
+            NavigationStack(path: $settingsPath) {
               TabHomePage(
                 tab: tab, openSettings: mealFillsBook ? nil : { settingsPath.append(.settings) }
               )
@@ -56,14 +56,12 @@ struct MainTabs: View {
                 AccountSettings(model: account, path: $settingsPath, destination: destination)
               }
             }
-            navigation.excludingMealBackground(mealFlow != nil)
           } else {
-            let navigation = NavigationStack(path: model.path(of: tab)) {
+            NavigationStack(path: model.path(of: tab)) {
               TabHomePage(
                 tab: tab,
                 openSettings: showsPatternSettings && tab == .days && !mealFillsBook ? {} : nil)
             }
-            navigation.excludingMealBackground(mealFlow != nil)
           }
         } label: {
           TabLabel(tab: tab)
@@ -85,7 +83,6 @@ struct MainTabs: View {
           records: recordBand,
           openMeal: openMeal
         )
-        .excludingMealBackground(mealFlow != nil)
       }
     }
     .task(id: surfaceKey) {
@@ -212,7 +209,6 @@ struct MainTabs: View {
     ) { _ in
       recordClockChange += 1
     }
-    .accessibilityHidden(mealFlow != nil)
     .background(RecordTabAccessibility(excluded: mealFlow != nil))
     .fullScreenCover(
       isPresented: Binding(
@@ -398,19 +394,7 @@ struct MainTabs: View {
   }
 }
 
-extension View {
-  /// Replaces a covered SwiftUI subtree's accessibility representation in place.
-  @ViewBuilder
-  func excludingMealBackground(_ excluded: Bool) -> some View {
-    if excluded {
-      accessibilityRepresentation { Color.clear.accessibilityHidden(true) }
-    } else {
-      self
-    }
-  }
-}
-
-/// Excludes the native tabs under the meal without moving the visible bar.
+/// Excludes the native tab shell behind the meal without rebuilding its views.
 private struct RecordTabAccessibility: UIViewRepresentable {
   let excluded: Bool
 
@@ -428,7 +412,7 @@ private struct RecordTabAccessibility: UIViewRepresentable {
 
   final class Reader: UIView {
     private var excludesTabs = false
-    private weak var excludedView: UITabBar?
+    private weak var excludedView: UIView?
     private var originalElements: [Any]?
     private var originalHidden = false
 
@@ -438,19 +422,21 @@ private struct RecordTabAccessibility: UIViewRepresentable {
       update(excluded: excludesTabs)
     }
 
-    /// Overrides the system tab container only for the duration of the overlay.
+    /// Overrides the system tab shell only for the duration of the overlay.
     func update(excluded: Bool) {
       excludesTabs = excluded
-      let tabBar = excluded ? window?.rootViewController.flatMap(findTabs(in:))?.tabBar : nil
-      if excludedView !== tabBar {
+      let tabShell =
+        excluded ? window?.rootViewController.flatMap(findTabs(in:))?.viewIfLoaded : nil
+      if excludedView !== tabShell {
         excludedView?.accessibilityElements = originalElements
         excludedView?.accessibilityElementsHidden = originalHidden
-        originalElements = tabBar?.accessibilityElements
-        originalHidden = tabBar?.accessibilityElementsHidden ?? false
-        excludedView = tabBar
+        originalElements = tabShell?.accessibilityElements
+        originalHidden = tabShell?.accessibilityElementsHidden ?? false
+        excludedView = tabShell
       }
-      tabBar?.accessibilityElements = []
-      tabBar?.accessibilityElementsHidden = true
+      // An explicit empty container excludes the native navigation bar, accessory and tabs.
+      tabShell?.accessibilityElements = []
+      tabShell?.accessibilityElementsHidden = true
     }
 
     /// Finds the controller for the actual TabView in this window.

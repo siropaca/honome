@@ -62,6 +62,11 @@ struct RecordMealSheet: View {
           }
         }
       }
+      #if INTERNAL && targetEnvironment(simulator)
+        .overlay(alignment: .topLeading) {
+          RecordViewIdentityProbe(name: "tests.record.gridIdentity")
+        }
+      #endif
     }
     .onChange(of: focusPhoto, initial: true) { previous, value in
       if let value {
@@ -322,7 +327,6 @@ struct RecordMealSurface<Content: View>: View {
               Rectangle().fill(.black.opacity(0.28))
             }
             .buttonStyle(.plain).accessibilityLabel(Text(.navClose))
-            .excludingMealBackground(accessibilityExcluded)
           }
           panel(
             book: book, width: width, contentWidth: contentWidth, limit: limit,
@@ -340,7 +344,6 @@ struct RecordMealSurface<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(.navClose))
-            .excludingMealBackground(accessibilityExcluded)
             .position(x: size.width - rail / 2, y: RecordMealBandLayout.buttonCenter)
           }
         }
@@ -349,6 +352,7 @@ struct RecordMealSurface<Content: View>: View {
       }
       .ignoresSafeArea(.container)
     }
+    .accessibilityElement(children: accessibilityExcluded ? .ignore : .contain)
     .accessibilityAction(.escape, close)
     .accessibilityHidden(accessibilityExcluded)
   }
@@ -384,9 +388,7 @@ struct RecordMealSurface<Content: View>: View {
           .accessibilityHidden(true)
       }
       ScrollView {
-        // Keep the scroll view mounted while the enlarged photo covers its contents.
         content(contentWidth).padding(.bottom, under)
-          .excludingMealBackground(accessibilityExcluded)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {
@@ -396,10 +398,8 @@ struct RecordMealSurface<Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
-      .accessibilityHidden(accessibilityExcluded)
       if let footer {
         footer.frame(width: contentWidth)
-          .excludingMealBackground(accessibilityExcluded)
           .padding(.top, scaled(Tokens.Space.space2))
           .padding(.bottom, bottom + scaled(Tokens.Space.space1))
           .onGeometryChange(for: CGFloat.self) {

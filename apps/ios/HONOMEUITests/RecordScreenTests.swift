@@ -104,14 +104,76 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(app.textFields["record.shop.search"].waitForExistence(timeout: 8))
     assertMealBackgroundHidden(app)
     XCTAssertFalse(more.exists)
-    let close = app.buttons[String(localized: .navClose)].firstMatch
-    XCTAssertTrue(close.exists)
-    close.tap()
+    dismissMealViaBackdrop(app)
     XCTAssertTrue(more.waitForExistence(timeout: 8))
-    app.buttons[String(localized: .navClose)].firstMatch.tap()
+    dismissMealViaBackdrop(app)
+    XCTAssertTrue(more.waitForNonExistence(timeout: 8))
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
     XCTAssertTrue(tab.exists)
+  }
+
+  /// Opening and closing a meal does not recreate the page or accessory.
+  func testMealSheetKeepsBackgroundViewState() {
+    let app = launch(flags: ["-record-test-view-identity"])
+    let page = app.descendants(matching: .any)["tests.record.pageIdentity"].firstMatch
+    let band = app.descendants(matching: .any)["tests.record.bandIdentity"].firstMatch
+    let open = app.buttons["record.meal.open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 12))
+    XCTAssertTrue(page.exists)
+    XCTAssertTrue(band.exists)
+    let pageBefore = page.label
+    let bandBefore = band.label
+    open.tap()
+    dismissMealViaBackdrop(app)
+    XCTAssertTrue(open.waitForExistence(timeout: 8))
+    XCTAssertEqual(page.label, pageBefore)
+    XCTAssertEqual(band.label, bandBefore)
+  }
+
+  /// Returning from zoom does not recreate the grid or change the sheet's scroll position.
+  func testMealViewerKeepsGridAndScrollPosition() throws {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-long-meal", "-record-test-view-identity"])
+    let grid = app.descendants(matching: .any)["tests.record.gridIdentity"].firstMatch
+    let open = app.buttons["record.meal.open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 12))
+    open.tap()
+    XCTAssertTrue(grid.waitForExistence(timeout: 8))
+    let gridBefore = grid.label
+    let photos = app.buttons.matching(identifier: "record.meal.photo")
+    let title = app.staticTexts["record.meal.title"]
+    let initialY = title.frame.midY
+    let sheet = app.scrollViews.containing(
+      NSPredicate(format: "identifier == %@", "record.meal.photo")
+    ).firstMatch
+    sheet.swipeUp()
+    let target = try XCTUnwrap(
+      photos.allElementsBoundByIndex.first { button in
+        button.isHittable
+          && sheet.frame.insetBy(dx: 0, dy: 70).contains(
+            CGPoint(x: button.frame.midX, y: button.frame.midY))
+      })
+    let label = target.label
+    let y = target.frame.midY
+    XCTAssertTrue(!title.exists || title.frame.midY < initialY - 40)
+    target.tap()
+    let viewerClose = app.buttons["record.viewer.close"]
+    XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
+    viewerClose.tap()
+    let restored = photos.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    XCTAssertTrue(restored.waitForExistence(timeout: 8))
+    XCTAssertEqual(restored.frame.midY, y, accuracy: 2)
+    sheet.swipeDown()
+    XCTAssertTrue(grid.waitForExistence(timeout: 8))
+    XCTAssertEqual(grid.label, gridBefore)
+  }
+
+  /// Taps the visible part of the full-screen dismiss button above the sheet.
+  private func dismissMealViaBackdrop(_ app: XCUIApplication) {
+    let close = app.buttons[String(localized: .navClose)].firstMatch
+    XCTAssertTrue(close.waitForExistence(timeout: 8))
+    close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
   }
 
   /// Checks the entire accessibility tree, including the native tab bar and accessory.
