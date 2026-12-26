@@ -1,0 +1,74 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>under</title><link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+.phone{--x:20px;word-break:normal;background:#0a0806}.phone.light{background:#AFACA3}
+.logo{position:absolute;left:20px;top:72px;font:400 32px/1 "Cormorant Garamond","Hiragino Mincho ProN",serif;letter-spacing:.16em;color:var(--gold);opacity:.75}
+/* The sheet of the meal. The grain only on the light paper. */
+.sheet{position:absolute;left:0;right:0;bottom:0;top:var(--st);border-radius:38px 38px 0 0;overflow:hidden;padding:29px var(--x) 0;background-color:var(--paper)}
+.light .sheet{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.sheet::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--holder);opacity:.6}
+.sm{font-size:calc(13px*var(--t));line-height:calc(18px*var(--t));color:var(--sub)}
+.sheet h3{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(22px*var(--t));font-weight:400;white-space:nowrap}
+.sheet h3 a{font:600 calc(15px*var(--t)) -apple-system,"Hiragino Sans",sans-serif;color:var(--gold)}
+/* Three lines under every photo: when, the name, the liking. What is not written yet is its own word, in the ink of the time. */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin-top:14px}
+.dish{min-width:0}
+.dish .photo{aspect-ratio:1;border-radius:2px;position:relative}
+.zoom{position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:50%;background:rgba(243,238,230,.82);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}.zoom svg{width:16px;height:16px}
+.phone:not(.light) .zoom{background:rgba(60,53,46,.8);color:#F2EDE4;box-shadow:0 0 0 .75px rgba(255,255,255,.3)}
+.t{height:36px;display:flex;align-items:center;justify-content:space-between;font-size:calc(12px*var(--t));color:var(--sub);white-space:nowrap}.t svg{width:20px;height:20px}
+.n{font-size:calc(16px*var(--t));line-height:calc(23px*var(--t));font-weight:600;margin-top:-3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.p{height:44px;padding-top:5px;display:flex;align-items:flex-start;gap:3px;font-size:calc(13px*var(--t));line-height:calc(20px*var(--t))}
+.p svg{width:12px;height:calc(20px*var(--t));color:var(--sub)}
+.yet{color:var(--sub);font-weight:400}
+/* 好み still open is a word of the interface (gothic); a liking that is set is the maker's own word (bold mincho). */
+.p.yet{font-family:-apple-system,"Hiragino Sans",sans-serif}.p:not(.yet){font-weight:600}
+.addbtn{position:absolute;left:var(--x);right:var(--x);bottom:38px;height:52px;border-radius:26px;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;gap:8px;font-size:calc(17px*var(--t));font-weight:600}
+.foot{position:absolute;left:0;right:0;bottom:0;height:112px;background:linear-gradient(transparent,var(--paper) 18%)}
+/* The liking: one part for the card and for the sheet. Its name, the way to take it off, four square seals. */
+.like h4{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));font-weight:400;color:var(--sub)}
+.like h4 a{color:var(--gold);font-weight:600;height:44px;display:flex;align-items:center}
+.seals{display:flex;gap:8px}
+.seals b{position:relative;flex:1 1 auto;height:calc(28px + 16px*var(--t));display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper));font:600 calc(13px*var(--t)) "Hiragino Mincho ProN",serif;white-space:nowrap}
+.seals b::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+.seals b.on{background:var(--ink);color:var(--paper);box-shadow:none}.seals b.on::after{border-color:var(--paper)}
+/* Opened over its own line, as wide as two dishes. The rest steps back and does not move. */
+.dim .sm,.dim h3,.dim .addbtn,.dim .dish:not(.held){opacity:.32}.dim .held .p{opacity:0}
+.open{position:absolute;z-index:10;left:8px;right:8px;top:var(--ot);padding:0 12px 12px;border-radius:14px;background:var(--paper);box-shadow:0 0 0 .75px rgba(22,19,15,.14),0 8px 26px rgba(0,0,0,.22)}
+.open h4{height:34px}
+.menu{position:absolute;z-index:40;right:20px;top:228px;border-radius:26px;padding:8px 0;font-size:17px;background:rgba(255,253,249,.7);backdrop-filter:blur(16px) saturate(1.7);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.95),0 0 0 .5px rgba(60,48,30,.14),0 8px 26px rgba(60,48,30,.2)}
+.menu div{height:44px;display:flex;align-items:center;gap:12px;padding:0 22px 0 18px;white-space:nowrap}.menu svg{width:20px;height:20px}.menu .shu{color:var(--shu)}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const WORDS = ['大好き', '好き', 'ふつう', '合わなかった']
+const like = on => `<div class="like"><h4>好み${on ? '<a>好みを外す</a>' : ''}</h4><div class="seals">${WORDS.map(w => `<b class="${w === on ? 'on' : ''}">${w}</b>`).join('')}</div></div>`
+const dish = ([photo, time, name, pref], held) => `<div class="dish ${held ? 'held' : ''}"><div class="photo" data-print data-photo="${photo}"><div class="zoom">${ic('zoom')}</div></div>
+  <div class="t">${time}に撮影${ic('more')}</div><div class="n m ${name ? '' : 'yet'}">${name || '名前'}</div>
+  <div class="p m ${pref ? '' : 'yet'}">${pref || '好み'}${ic('down')}</div></div>`
+const sheet = ({ st, sm, place, now, dishes, held = -1, extra = '' }) => `<div class="logo">HONOME</div><div class="sheet ${held < 0 ? '' : 'dim'}" style="--st:${st}px"><div class="sm">${sm}</div>
+  <h3 class="m">${place}${now ? '<a>場所を変更</a>' : ''}</h3><div class="grid">${dishes.map((d, i) => dish(d, i === held)).join('')}</div>
+  ${now ? `<div class="foot"></div><div class="addbtn">${ic('camera')}品を足す</div>` : ''}${extra}</div>`
+const FOUR = { st: 69, sm: 'いまの食事 · 今日 9:12 · 4品', place: '喫茶 こはく', now: 1, dishes: [
+  ['toast', '9:24', '厚焼きたまごのサンド', '大好き'], ['latte', '9:20', '本日のブレンド', ''], ['fruit', '9:16', '', '好き'], ['tea', '9:12', '', '']] }
+const TWO = { st: 312, sm: 'いまの食事 · 今日 9:12 · 2品', place: '道玄坂', now: 1, dishes: [['toast', '9:24', '', ''], ['latte', '9:12', '', '']] }
+const TEN = { st: 69, sm: '前の食事 · 昨日 19:32 · 10品', place: '酒場 つきあかり', dishes: [
+  ['redWine', '21:46', 'グラスの赤', '好き'], ['sashimi', '21:30', '季節の野菜と帆立の炊き合わせ 柚子の香り', '大好き'],
+  ['ramen', '21:08', '', ''], ['whisky', '20:52', 'ハイボール', '合わなかった'], ['fruit', '20:31', '', ''], ['tea', '20:14', '', ''],
+  ['latte', '20:02', '', ''], ['toast', '19:51', '', ''], ['redWine', '19:40', '', ''], ['whisky', '19:32', '水割り', '']] }
+const open = on => `<div class="open" style="--ot:333px">${like(on)}</div>`
+const CELLS = [
+  ['1. 4品。両方、名前だけ、好みだけ、どちらもまだ', 'light', sheet(FOUR)],
+  ['2. 2品。どちらもまだ', 'light', sheet(TWO)],
+  ['3. 前の食事、10品 (6品がまだ)', 'light', sheet(TEN)],
+  ['4. 「…」のメニュー', 'light', sheet(FOUR) + `<div class="menu"><div>${ic('edit')}編集する</div><div class="shu">${ic('exclude')}記録から外す</div></div>`],
+  ['5. まだの品 (右上) の「好み」を押したところ', 'light', sheet({ ...FOUR, held: 1, extra: open('') })],
+  ['6. 付いている品 (左上) の「大好き」を押したところ', 'light', sheet({ ...FOUR, held: 0, extra: open('大好き') })],
+  ['7. 1 を暗い紙面で', '', sheet(FOUR)],
+  ['8. 3 を SE の文字 1.35 倍で', 'light se', sheet({ ...TEN, st: 30 }), '--t:1.35'],
+  ['9. 3 の 10 品をすべて', 'light', sheet(TEN), '--h:1690px'],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, cls, body, style = '']) =>
+  `<div class="cell"><div class="cap">${cap}</div><div class="phone ${cls}" style="${style}" ${cls ? 'data-paper-status' : ''}>${body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

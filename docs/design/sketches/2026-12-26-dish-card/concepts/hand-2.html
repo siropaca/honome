@@ -1,0 +1,148 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>hand-2</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* The dish in hand, second round. The head (the meal) and the thumb's place (the seals and the row of
+   small photos) stay; the photo runs like a strip of prints, and the words under it change with it. */
+.phone{--x:20px;--kb:0px;--soft:rgba(22,19,15,.06);--p:calc(352px - 66px*(var(--t) - 1));word-break:normal;text-wrap-style:pretty;background:#ABA69D}
+.phone.se{--p:calc(262px - 130px*(var(--t) - 1))}
+.phone:not(.light){background:#0a0806;--soft:rgba(242,237,228,.08)}
+.sheet{position:absolute;left:0;right:0;top:calc(var(--top) + 10px);bottom:var(--kb);background:var(--paper);border-radius:28px 28px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.sheet::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--holder);opacity:.6}
+/* The head. Done is a plain word at the top right; it only closes. */
+.head{flex:none;padding:17px var(--x) 8px}
+.head>div{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.head .l1{height:calc(12px + 16px*var(--t))}.head .l2{height:calc(16px + 24px*var(--t))}
+.head small{font-size:calc(12px*var(--t));color:var(--sub);white-space:nowrap}
+.head h2{font-size:calc(22px*var(--t));line-height:1.3;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.done{font-size:calc(17px*var(--t));font-weight:600;white-space:nowrap}
+.go{color:var(--gold);font-size:calc(15px*var(--t));font-weight:600;white-space:nowrap}
+.pick{display:inline-flex;align-items:center;gap:2px;font-size:calc(13px*var(--t));color:var(--ink);white-space:nowrap}
+.pick svg{width:calc(13px*var(--t));height:calc(13px*var(--t));color:var(--sub)}
+.head .l3{height:calc(12px + 16px*var(--t));justify-content:flex-start}
+/* The middle: the strip of prints, and the words of the one in hand. --e brings the first print to the
+   left margin and the last to the right one, so that no blank opens beside them. */
+.mid{flex:1;min-height:0;overflow:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 12px),transparent)}
+.strip{position:relative;height:var(--p)}
+.strip .photo{position:absolute;top:0;height:var(--p);width:calc(var(--p)*.75);left:calc(var(--w)/2 - var(--p)*.375 + var(--o)*(var(--p)*.75 + 10px) + var(--e)*(var(--w)/2 - var(--p)*.375 - var(--x)));border-radius:2px}
+.strip .photo:not(.now){opacity:.38}
+.zoom{position:absolute;right:10px;bottom:10px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#16130F;background:rgba(243,238,230,.82);box-shadow:0 0 0 .75px rgba(255,255,255,.7)}
+.zoom svg{width:19px;height:19px}
+.phone:not(.light) .zoom{background:rgba(60,53,46,.75);color:#F2EDE4;box-shadow:0 0 0 .75px rgba(255,255,255,.28)}
+.words{padding:0 var(--x)}
+.time{height:calc(20px + 13px*var(--t));display:flex;align-items:center;justify-content:space-between;font-size:calc(12px*var(--t));color:var(--sub);white-space:nowrap}
+.time>span{display:flex;gap:16px;align-items:center}
+.name{font-size:calc(22px*var(--t));line-height:1.4}
+.memo{font-size:calc(15px*var(--t));line-height:1.6;padding-top:4px;white-space:pre-line}
+.yet{color:var(--sub)}
+.with{display:flex;align-items:center;gap:8px;height:44px;margin-top:2px;font-size:calc(12px*var(--t));color:var(--sub);white-space:nowrap}
+.with b{font-weight:400;display:flex;align-items:center;gap:3px;height:32px;padding:0 11px 0 7px;border-radius:16px;box-shadow:inset 0 0 0 .75px var(--holder);color:var(--ink);font-size:calc(14px*var(--t))}
+.with svg{width:15px;height:15px}
+/* The four seals: the maker's own form, four separate square frames shared across the row. */
+.like{flex:none;padding:0 var(--x)}
+.like .cap1{display:flex;justify-content:space-between;align-items:center;height:calc(13px + 15px*var(--t));font-size:calc(12px*var(--t));color:var(--sub)}
+.like .cap1 .go{font-size:calc(13px*var(--t))}
+.seals{display:flex;gap:calc(11px - 3px*var(--t))}
+.seals b{flex:1 1 auto;position:relative;height:calc(28px + 16px*var(--t));display:grid;place-items:center;font:600 min(calc(14px*var(--t)),18px) "Hiragino Mincho ProN",serif;white-space:nowrap;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper))}
+.seals b::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+.seals b.on{background:var(--ink);color:var(--paper);box-shadow:none}.seals b.on::after{border-color:var(--paper);opacity:.7}
+.seals b.drying{background:color-mix(in srgb,var(--ink) 30%,var(--paper));box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper))}
+.off .seals,.off .cap1{opacity:.36}
+/* The row of small photos. The one in hand is larger; all of them keep their full ink. */
+.reel{flex:none;height:calc(70px + max(var(--bottom),10px));padding:14px var(--x) 0;display:flex;align-items:flex-end;align-content:flex-start;gap:6px;overflow:hidden}
+.reel .photo{flex:none;width:40px;height:40px;border-radius:2px;margin-bottom:max(var(--bottom),10px)}
+.reel .photo.now{width:56px;height:56px}
+.reel.more{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.alone{flex:none;height:calc(max(var(--bottom),10px) + 12px)}
+/* Writing: the row of small photos goes up and joins the photo in hand, away from the candidates. */
+.typing{--q:132px}.se .typing{--q:calc(88px - 40px*(var(--t) - 1))}
+.typing .head{padding:14px var(--x) 0}.typing .head .l1{height:44px}.typing .head h2{font-size:calc(15px*var(--t))}
+.typing .roll{display:flex;align-items:flex-end;gap:8px;padding:0 var(--x)}
+.typing .roll .photo{flex:none;width:44px;height:44px;border-radius:2px}
+.typing .roll .photo.now{height:var(--q);width:calc(var(--q)*.75)}
+.typing .like{padding-bottom:18px}
+u{text-decoration:none;background:var(--soft);box-shadow:0 1.5px 0 var(--ink)}
+.caret{display:inline-block;width:2px;height:1.15em;background:var(--gold);vertical-align:-.2em;margin-left:1px}
+.kb{position:absolute;left:0;right:0;bottom:0;height:var(--kb);background:#D3D1CD;color:#16130F;--key:#FCFBF9;--fn:#B4B1AC}
+.kb .cand{height:44px;display:flex;align-items:center;font-size:17px;overflow:hidden}.kb .cand span{padding:0 17px;border-right:.75px solid #aaa69f;white-space:nowrap}
+.kb .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:2px 6px}
+.kb .keys div{height:var(--kh,49px);border-radius:7px;background:var(--key);display:grid;place-items:center;font-size:19px}
+.kb .keys .f{background:var(--fn);font-size:14px}
+.touch{position:absolute;z-index:30;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(143,136,126,.34);box-shadow:0 0 0 1px rgba(255,255,255,.55),0 1px 6px rgba(0,0,0,.2)}
+/* The open iPhone Duo, held sideways: the print on the left page, everything pressed on the right. */
+.cell.wide{width:951px}
+.phone.duo{--w:951px;--h:669px;--top:0px;--bottom:0px;background:var(--paper);border-radius:46px}
+.duo .status{display:none}
+.duo .lp{position:absolute;left:47px;top:40px;width:390px}.duo .lp .photo{position:relative;width:390px;height:520px;border-radius:2px}
+.duo .rp{position:absolute;left:515px;top:22px;width:332px;bottom:34px;display:flex;flex-direction:column;--x:0px;--w:332px}
+.duo .rp .words{padding-top:22px;flex:1}
+.duo .side{position:absolute;right:20px;top:0;bottom:0;width:48px;font-size:15px;font-weight:600;text-align:center}
+.duo .side p{margin-top:89px}.duo .side .bat{width:24px;height:12px;border:1px solid var(--sub);border-radius:4px;margin:8px auto 0;padding:1.5px 5px 1.5px 1.5px}.duo .side .bat::after{content:"";display:block;height:100%;background:var(--ink);border-radius:2px}
+.duo .tabs{position:absolute;bottom:24px;left:0;width:48px;height:214px;border-radius:24px;background:rgba(255,255,255,.5);box-shadow:0 0 0 .75px rgba(255,255,255,.9),0 3px 14px rgba(0,0,0,.09);display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:4px 0}
+.duo .tabs div{width:40px;height:52px;border-radius:20px;display:grid;place-items:center}.duo .tabs .on{background:var(--rule);color:var(--gold)}
+</style>
+<div class="board"></div>
+<script>
+const WORDS = ['大好き', '好き', 'ふつう', '合わなかった']
+const ZOOM = '<div class="zoom"><i data-icon="zoom"></i></div>'
+const ph = (d, cls = '', style = '', inner = '') => `<div class="photo ${cls}" data-photo="${d.p}" style="${d.pos ? `background-position:${d.pos};background-size:auto 128%;` : ''}${style}">${inner}</div>`
+const head = (m, more = '') => `<div class="head"><div class="l1"><small>${m.line}</small><span class="done">完了</span></div><div class="l2"><h2 class="m">${m.place}</h2>${m.past ? '' : '<span class="go">場所を変更</span>'}</div>${more}</div>`
+const edge = (n, at) => n === 1 ? 0 : at < 1 ? at - 1 : at > n - 2 ? at - n + 2 : 0
+const strip = (m, at) => `<div class="strip" style="--e:${edge(m.dishes.length, at)}">${m.dishes.map((d, i) => Math.abs(i - at) < 2 ? ph(d, i === Math.round(at) || at % 1 ? 'now' : '', `--o:${i - at}`, i === at ? ZOOM : '') : '').join('')}</div>`
+const reel = (m, at) => m.dishes.length === 1 ? '<div class="alone"></div>' : `<div class="reel ${m.dishes.length > 7 ? 'more' : ''}">${m.dishes.map((d, i) => ph(d, `${i === at ? 'now' : ''}`, at % 1 && Math.abs(i - at) < 1 ? 'width:48px;height:48px' : '')).join('')}</div>`
+const like = (on, cls = '', drying) => `<div class="like ${cls}"><div class="cap1"><span>好み</span>${on ? '<span class="go">好みを外す</span>' : ''}</div><div class="seals">${WORDS.map(w => `<b class="${w === on ? 'on' : ''} ${w === drying ? 'drying' : ''}">${w}</b>`).join('')}</div></div>`
+const time = (d, facts, undo) => `<div class="time"><span>${facts ?? `${d.t}に撮影`}</span>${undo ? '<span class="go">元に戻す</span>' : ''}</div>`
+const text = d => `<div class="name m ${d.n ? '' : 'yet'}">${d.n ?? '名前'}</div><div class="memo ${d.memo ? '' : 'yet'}">${d.memo ?? 'メモ'}</div>`
+
+/** The card: one dish of the meal, with the way to the next one always open. */
+const card = (m, at, { on, d = m.dishes[Math.round(at)], facts, tail = '', more, shift = 0, drying, words = '', extra = '' } = {}) => `<div class="sheet">${head(m, more)}
+  <div class="mid"><div style="margin-top:${-shift}px">${strip(m, at)}<div class="words" style="${words}">${time(d, facts)}${text(d)}${tail}</div></div></div>${like(on === undefined ? d.k : on, '', drying)}${reel(m, at)}${extra}</div>`
+const KEYS = ['→', 'あ', 'か', 'さ', '⌫', '↺', 'た', 'な', 'は', '空白', 'ABC', 'ま', 'や', 'ら', '確定', '☺', '^^', 'わ', '、。?!', '']
+const keyboard = cand => `<div class="kb"><div class="cand">${cand.map(c => `<span>${c}</span>`).join('')}</div><div class="keys">${KEYS.map((k, i) => `<div class="${i % 5 === 0 || i % 5 === 4 ? 'f' : ''}">${cand[0] === 'サンド' || k !== '確定' ? k : '改行'}</div>`).join('')}</div></div>`
+const CARET = '<span class="caret"></span>'
+const typing = (m, at, body, { busy = true, cand } = {}) => `<div class="sheet typing"><div class="head"><div class="l1"><h2 class="m">${m.place}</h2><span class="done">完了</span></div></div>
+  <div class="roll">${m.dishes.map((d, i) => ph(d, `${i === at ? 'now' : ''}`)).join('')}</div>
+  <div class="words mid">${time(m.dishes[at], undefined, true)}${body}</div>${like(m.dishes[at].k, busy ? 'off' : '')}</div>${keyboard(cand)}`
+const duo = (m, at) => { const d = m.dishes[at]; return `<div class="lp">${ph(d, '', '', ZOOM)}${time(d)}</div>
+  <div class="rp">${head(m)}<div class="words">${text(d)}</div>${like(d.k)}${reel(m, at)}</div>
+  <div class="side"><p>9:41</p><div class="bat"></div><div class="tabs"><div class="on"><i data-icon="days"></i></div><div><i data-icon="library"></i></div><div><i data-icon="friends"></i></div><div><i data-icon="search"></i></div></div></div>` }
+
+const cafe = { line: 'いまの食事 · 今日 8:52 · 4品', place: '喫茶 こはく', dishes: [
+  { p: 'toast', t: '9:24', n: '厚焼きたまごのサンド', k: '大好き', memo: 'からしが少し効いている。\n次は半分の量で頼む。' },
+  { p: 'latte', t: '9:12', n: '本日のブレンド' }, { p: 'fruit', t: '9:03', k: '好き' }, { p: 'tea', t: '8:52' }] }
+/** The same meal before anything is written on the sandwich: what 1 and 3 show, on the same dish as the other plans. */
+const fresh = { ...cafe, dishes: [{ p: 'toast', t: '9:24' }, ...cafe.dishes.slice(1)] }
+const LONG = '季節の野菜と帆立の炊き合わせ 柚子の香り'
+const izakaya = [
+  { p: 'whisky', t: '21:46', n: '水割り' }, { p: 'sashimi', t: '21:30', n: LONG, k: '大好き' },
+  { p: 'ramen', t: '21:08', n: 'しめのらーめん', k: '合わなかった' }, { p: 'redWine', t: '20:52' },
+  { p: 'fruit', t: '20:40', k: 'ふつう' }, { p: 'sashimi', t: '20:31', n: 'お造り三種', k: '好き', pos: '20% 80%' }, { p: 'tea', t: '20:14' },
+  { p: 'redWine', t: '20:02', pos: '70% 30%' }, { p: 'toast', t: '19:48' }, { p: 'whisky', t: '19:32', pos: '30% 70%' }]
+const bar = { line: '前の食事 · 昨日 19:32 · 10品', place: '酒場 つきあかり', past: 1, dishes: izakaya }
+const barNow = { ...bar, line: 'いまの食事 · 今日 19:32 · 10品', past: 0 }
+const noodle = { line: 'いまの食事 · 今日 12:40 · 1品', place: '麺処 すずかけ', dishes: [{ p: 'ramen', t: '12:40', n: '特製しょうゆらーめん', k: '好き', memo: '麺はかためで頼んだ。' }] }
+const MEMO = '帆立は半生で、箸で割ると甘い香りがした。大根と里芋はだしをたっぷり吸っていて、柚子の皮が最後にふわっと来る。\n器があたたかいまま出てきたのもうれしい。冬の間だけの品だそうなので、年明けにもう一度頼みたい。\n合わせたのは、ぬる燗の純米吟醸。'
+const pick = s => `<span class="pick">${s}<i data-icon="down"></i></span>`
+const LATER = { facts: pick('12:40に撮影') + pick('ラーメン'), more: `<div class="l3">${pick('自分だけに見えます')}</div>`,
+  tail: '<div class="with">一緒に写っているもの<b><i data-icon="plus"></i>ビール</b><b><i data-icon="plus"></i>餃子</b></div>' }
+const NAMING = `<div class="name m">厚焼きたまごの<u>さんど</u>${CARET}</div><div class="memo yet">メモ</div>`
+const NOTING = `<div class="name m">本日のブレンド</div><div class="memo">苦みは軽くて、冷めてからのほうが甘い。\n2杯目は半額だった。${CARET}</div>`
+
+const CELLS = [
+  ['1. 開いた直後、名前もメモも好みもまだ', card(fresh, 0)],
+  ['2. 名前、メモ、好みがそろっている', card(cafe, 0)],
+  ['3. 名前を書いている', typing(fresh, 0, NAMING, { cand: ['サンド', 'さんど', 'サンドイッチ'] }), '', '--kb:336px'],
+  ['4. 好みを選んだ直後', card(cafe, 1, { on: '好き', extra: '<div class="touch" style="left:158px;bottom:122px"></div>' })],
+  ['5. 長い名前と長いメモ (少し上へ送ったところ)', card(barNow, 1, { d: { ...izakaya[1], memo: MEMO }, shift: 128 })],
+  ['6. 前の食事の品', card(bar, 2)],
+  ['7. あとの段で欄が増えたとき', card(noodle, 0, LATER)],
+  ['8. 2 を暗い紙面で', card(cafe, 0), 'dark'],
+  ['9. 2 を文字 1.35 倍で', card(cafe, 0), '', '--t:1.35'],
+  ['10. 3 を SE で', typing(fresh, 0, NAMING, { cand: ['サンド', 'さんど', 'サンドイッチ'] }), 'se', '--kb:260px;--kh:46px'],
+  ['11. 3 を SE の文字 1.35 倍で', typing(fresh, 0, NAMING, { cand: ['サンド', 'さんど', 'サンドイッチ'] }), 'se', '--kb:260px;--kh:46px;--t:1.35'],
+  ['12. 2 を、開いた iPhone Duo の横の画面で', duo(cafe, 0), 'duo', '', 'grid-area:4/1/auto/span 3'],
+  ['13. 次の品へ移る途中 (1品目から2品目へ)', card(cafe, .5, { on: null, d: cafe.dishes[1], drying: '大好き', words: 'opacity:.5;transform:translateX(22px)' }), '', '', 'grid-area:3/4'],
+  ['15. メモを書いている', typing({ ...cafe, dishes: [{ ...cafe.dishes[0], k: undefined }, ...cafe.dishes.slice(1)] }, 0, `<div class="name m">厚焼きたまごのサンド</div><div class="memo">からしが少し効いている。\n次は半分の量で頼む。${CARET}</div>`, { busy: false, cand: ['また', 'です', 'でも', '次は'] }), '', '--kb:336px', 'grid-area:5/1'],
+  ['14. 足した絵: SE でメモを書いている', typing(cafe, 1, NOTING, { busy: false, cand: ['また', 'です', 'でも', '次は'] }), 'se', '--kb:260px;--kh:46px', 'grid-area:4/4'],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, body, cls = '', style = '', area = '']) =>
+  `<div class="cell ${cls === 'duo' ? 'wide' : ''}" style="${area}"><div class="cap">${cap}</div><div class="phone ${cls === 'dark' ? '' : 'light'} ${cls}" ${cls === 'dark' ? '' : 'data-paper-status'} style="${style}">${body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

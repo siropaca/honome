@@ -1,0 +1,130 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>page-2</title><link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+.wide{grid-column:1 / span 3}
+.phone{--dim:#0c0a08;--chip:rgba(242,237,228,.12);--shade:rgba(0,0,0,.5);background:var(--dim);word-break:normal;text-wrap:pretty}
+.phone.light{--dim:#ACA79E;--chip:rgba(22,19,15,.06);--shade:rgba(0,0,0,.24)}
+.pale{color:var(--sub)!important}
+a{color:var(--gold);font-weight:600;font-size:calc(15px*var(--t));white-space:nowrap}
+.zoom{position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#16130F;background:rgba(243,238,230,.82)}
+.zoom svg{width:15px;height:15px}
+
+/* Behind the card: the meal sheet, only as context. The shared shape under the photos lives in under.html. */
+.meal{position:absolute;left:0;right:var(--band,0px);top:69px;bottom:0;border-radius:38px 38px 0 0;background:var(--paper);padding:28px 20px 0;overflow:hidden}
+.meal p{font-size:calc(12px*var(--t));line-height:18px;color:var(--sub)}
+.meal h3{font-weight:400;font-size:calc(22px*var(--t));height:58px;line-height:44px}
+.meal div{display:grid;grid-template-columns:1fr 1fr;gap:8px}.meal i{display:block;aspect-ratio:1;border-radius:2px}
+.shade{position:absolute;inset:0;background:var(--shade)}
+
+/* ---------- The card ---------- */
+.card{--pw:197px;--ph:263px;--bar:72px;--cap:44px;position:absolute;left:0;right:var(--band,0px);bottom:0;max-height:calc(100% - 62px);border-radius:38px 38px 0 0;background:var(--paper);overflow:hidden;display:flex;flex-direction:column}
+/* The photo gives way so that the four columns keep 44pt each. */
+.se .card{border-radius:12px 12px 0 0;max-height:calc(100% - 30px);--pw:179px;--ph:239px;--big:24px}
+.outer .card{--pw:186px;--ph:248px;--big:25px}
+.top{flex:none;height:var(--ph);position:relative}
+.top>.photo{position:absolute;left:0;top:0;width:var(--pw);height:var(--ph)}
+.done{position:absolute;right:16px;top:8px;height:44px;min-width:64px;padding:0 14px;border-radius:22px;display:grid;place-items:center;background:var(--chip);font-size:min(calc(16px*var(--t)),20px);font-weight:600;white-space:nowrap}
+/* Four words, set vertically, hung from one rule. */
+.four{position:absolute;left:var(--pw);right:20px;top:var(--bar);bottom:0;display:flex;border-top:.75px solid var(--holder)}
+.four div{flex:1;position:relative;display:flex;justify-content:center;padding-top:14px}
+.four div+div{border-left:.75px solid var(--rule)}
+.four span{writing-mode:vertical-rl;font-size:min(calc(17px*var(--t)),var(--max,24px));line-height:1;letter-spacing:.08em;white-space:nowrap}
+.four.set span{color:var(--sub)}
+.four .on span{color:var(--ink);font-size:min(calc(24px*var(--t)),var(--big,27px));font-weight:600;letter-spacing:.04em}
+.four .on::before{content:"";position:absolute;left:0;right:0;top:-.75px;height:4px;background:var(--ink)}
+.four.mid .on span{font-size:calc(21px*var(--t))}.four.mid .on::before{left:22%;right:22%}
+.four.mid .on::after{content:"";position:absolute;left:50%;top:84px;width:52px;height:52px;margin-left:-26px;border-radius:50%;background:rgba(22,19,15,.13)}
+/* Two captions side by side: one for the photo, one for the words. */
+.caps{flex:none;height:var(--cap);display:flex;align-items:center;font-size:calc(12px*var(--t));color:var(--sub);white-space:nowrap}
+.caps span:first-child{box-sizing:border-box;width:var(--pw);padding-left:20px;flex:none}.caps span:last-child{padding-left:13px}
+.caps b{font-weight:400;color:var(--gold);font-size:calc(13px*var(--t))}
+.text{flex:1 0 auto;padding:6px 20px 0;position:relative}
+.name{font-size:calc(26px*var(--t));line-height:1.36;padding-bottom:9px;border-bottom:.75px solid var(--holder)}
+.memo{font-size:calc(17px*var(--t));line-height:1.65;padding-top:10px;white-space:pre-line;min-height:calc(17px*var(--t)*1.65*3 + 10px)}
+.mark{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:5px}
+.caret{display:inline-block;width:2px;height:1.1em;background:var(--gold);vertical-align:-.16em;margin-left:1px}
+.end{flex:none;margin:14px 20px 0;padding-bottom:30px}.se .end{padding-bottom:8px}
+.r{display:flex;align-items:center;min-height:48px;border-top:.75px solid var(--rule);gap:12px;padding:6px 0}
+.r>span{flex:none;width:min(calc(80px*var(--t)),88px);font-size:calc(13px*var(--t));line-height:1.35;color:var(--sub)}
+.r>p{flex:1;font-size:calc(17px*var(--t));line-height:1.35}.r small{display:block;font:400 calc(12px*var(--t))/1.45 -apple-system,"Hiragino Sans",sans-serif;color:var(--sub)}
+.r a{min-width:44px;height:44px;margin:-4px 0;display:flex;align-items:center;justify-content:flex-end}
+
+/* Writing. The undo sits above the keyboard, 16pt clear of the candidates. */
+.kb .card{top:62px;--pw:183px;--ph:244px;--bar:68px;--cap:36px}
+.undo{position:absolute;z-index:20;right:calc(var(--band,0px) + 20px);bottom:calc(var(--key) + 16px);height:44px;display:flex;align-items:center}
+/* Short screens: the words move up beside Done, so the block needs about half the height. */
+.tight .card{top:var(--ct,30px);max-height:none;--pw:105px;--ph:140px;--bar:9px;--cap:28px;--max:17.5px;--big:19px}
+.tight .four{right:88px}.tight .four div{padding-top:12px}.tight .done{right:12px;min-width:60px;padding:0 10px}
+.tight .zoom{right:4px;bottom:4px}
+.tight .text{padding-top:4px}.tight .memo{padding-top:7px}.tight .name{padding-bottom:7px}
+.phone{--key:336px}.phone.se{--key:260px}
+.keys{position:absolute;z-index:40;left:0;right:0;bottom:0;height:var(--key);border-radius:26px 26px 0 0;background:#D3D3D6;color:#111;padding:0 6px}
+.se .keys{border-radius:0}
+.cand{height:44px;display:flex;align-items:center;font-size:17px}.cand span{padding:0 16px;white-space:nowrap}.cand span+span{border-left:1px solid #b3b3b8}
+.kg{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,46px);gap:7px 6px}
+.kg div{border-radius:8px;background:#fff;display:grid;place-items:center;font-size:21px}.kg .f{background:#B7B9C0;font-size:15px}
+
+/* ---------- iPhone Duo: a vertical band on the right holds the clock and the controls ---------- */
+.phone.book,.phone.outer{border-radius:40px}
+.book .status,.outer .status{display:none}
+.band{position:absolute;right:0;top:0;bottom:0;width:84px;color:var(--ink)}
+.band time{position:absolute;top:88px;left:0;right:0;text-align:center;font-size:15px;font-weight:600}
+.band .bt{position:absolute;top:114px;left:50%;width:24px;height:12px;margin-left:-13px;border:1px solid;border-radius:4px;background:linear-gradient(90deg,currentColor 74%,transparent 0) content-box;padding:1.5px}
+.band .tabs{position:absolute;bottom:24px;left:18px;width:48px;height:214px;border-radius:24px;background:rgba(255,255,255,.5);box-shadow:0 2px 14px rgba(0,0,0,.1);display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:4px 0}
+.phone.book{--w:951px;--h:669px;background:var(--paper)}
+.book .pic{position:absolute;left:0;top:0;width:440px;height:587px}
+.book .when{position:absolute;left:24px;top:587px;height:44px;line-height:44px;font-size:13px;color:var(--sub)}
+.book .right{position:absolute;left:511px;width:336px;top:0;bottom:0;display:flex;flex-direction:column}
+.book .four{position:relative;left:0;right:0;top:0;height:196px;margin-top:40px;flex:none}
+.book .caps{height:44px}.book .caps span:last-child{padding-left:0}
+.book .text{padding:6px 0 0}.book .end{margin:14px 0 0}
+.book .done{top:146px;right:10px}
+.phone.outer{--w:466px;--h:678px;--band:84px}
+</style>
+<div class="board"></div>
+<script>
+const LIKES = ['大好き', '好き', 'ふつう', '合わなかった']
+const four = (like, mid) => `<div class="four m ${like ? 'set' : ''} ${mid ? 'mid' : ''}">${LIKES.map(l => `<div class="${l === like ? 'on' : ''}"><span>${l}</span></div>`).join('')}</div>`
+const wordCap = like => like ? '<b>好みを外す</b>' : '好み'
+const text = ({ name, memo }) => `<div class="text"><div class="name m ${name ? '' : 'pale'}">${name || '名前'}</div><div class="memo ${memo ? '' : 'pale'}">${memo || 'メモ'}</div></div>`
+const row = (label, value, act = '変更', small = '', face = 'm') => `<div class="r"><span>${label}</span><p class="${face}">${value}${small && `<small>${small}</small>`}</p>${act && `<a>${act}</a>`}</div>`
+const place = (name, n) => row('場所', name, n ? '変更' : '', n ? `${n}品すべての場所です。` : '')
+const card = d => `<div class="meal"><p>${d.head ?? 'いまの食事 · 今日 9:10 · 4品'}</p><h3 class="m">${d.shop ?? '喫茶 こはく'}</h3><div>${(d.back ?? ['', 'latte']).map(p => p ? `<i class="photo" data-photo="${p}"></i>` : '<i style="background:var(--surface)"></i>').join('')}</div></div><div class="shade"></div>
+  <div class="card"><div class="top"><div class="photo" data-photo="${d.photo}"><div class="zoom"><i data-icon="zoom"></i></div></div>${four(d.like, d.mid)}<div class="done">完了</div></div>
+  <div class="caps"><span>${d.time}に撮影</span><span>${wordCap(!d.keys && d.like)}</span></div>${text(d)}<div class="end">${d.end}</div></div>${d.keys ? `<a class="undo">元に戻す</a>${KEYS}` : ''}`
+const KEYS = `<div class="keys"><div class="cand"><span>サンド</span><span>サンドイッチ</span><span>さんど</span><span>三度</span></div><div class="kg">
+  ${['→', 'あ', 'か', 'さ', '⌫', '↺', 'た', 'な', 'は', '空白', 'ABC', 'ま', 'や', 'ら'].map((k, i) => `<div class="${i % 5 === 0 || i % 5 === 4 ? 'f' : ''}">${k}</div>`).join('')}
+  <div class="f" style="grid-row:span 2">確定</div><div class="f">☺</div><div style="font-size:15px">小゛゜</div><div>わ</div><div style="font-size:15px">、。?!</div></div></div>`
+const KOHAKU = place('喫茶 こはく', 4)
+const blank = { photo: 'toast', time: '9:36', end: KOHAKU }
+const full = { ...blank, name: '厚焼きたまごのサンド', memo: 'からしが少しだけ効いている。\n次は半分をおみやげにしたい。', like: '大好き' }
+const writing = { ...blank, name: '厚焼きたまごの<span class="mark">さんど</span><i class="caret"></i>', keys: 1 }
+const noting = { ...full, like: undefined, memo: full.memo + '<i class="caret"></i>', keys: 1 }
+const long = { photo: 'sashimi', time: '9:40', name: '季節の野菜と帆立の炊き合わせ 柚子の香り', like: '好き', end: KOHAKU,
+  memo: '帆立は半生で、だしは薄め。柚子は皮だけでなく、最後に果汁も少し落としているそう。\nかぶがいちばんおいしかった。家で作るなら、野菜を別々に煮てから合わせる。\n器は店主が焼いたもの。冬のあいだだけの一皿なので、2月までにもう一度来たい。' }
+const before = { photo: 'redWine', time: '21:08', name: 'グラスの赤', memo: '渋みが強くて、最後まで飲めなかった。', like: '合わなかった', end: place('酒場 つきあかり'), head: '前の食事 · 昨日 19:32 · 10品', shop: '酒場 つきあかり', back: ['sashimi', 'whisky'] }
+const later = { photo: 'ramen', time: '12:24', name: '特製しょうゆ', memo: '麺はかため。', like: '好き', head: 'いまの食事 · 今日 12:20 · 2品', shop: '麺処 すずかけ', back: ['', 'tea'],
+  end: row('種類', 'ラーメン') + row('一緒に写っているもの', 'ビール、餃子', '品にする') + row('見せる人', '自分だけ') + row('時刻', '12:24', '変更', '', '') + place('麺処 すずかけ', 2) }
+const TABS = '<div class="tabs"><i data-icon="days" style="color:var(--gold)"></i><i data-icon="library"></i><i data-icon="friends"></i><i data-icon="search"></i></div>'
+const BAND = tabs => `<div class="band"><time>9:41</time><div class="bt"></div>${tabs ? TABS : ''}</div>`
+const book = d => `<div class="pic photo" data-photo="${d.photo}"><div class="zoom"><i data-icon="zoom"></i></div></div><div class="when">${d.time}に撮影</div>
+  <div class="right">${four(d.like)}<div class="caps"><span style="display:none"></span><span>${wordCap(d.like)}</span></div>${text(d)}<div class="end">${d.end}</div></div>${BAND(1)}<div class="done">完了</div>`
+const CELLS = [
+  { cap: '1. 開いた直後。名前もメモも好みもまだ', body: card(blank) },
+  { cap: '2. 名前、メモ、好みがそろっている', body: card(full) },
+  { cap: '3. 名前を書いている', cls: 'light kb', body: card(writing) },
+  { cap: '4. 好みを選んだ直後 (言葉が大きくなる途中)', body: card({ ...full, memo: '', mid: 1 }) },
+  { cap: '5. 長い名前と長いメモ', body: card(long) },
+  { cap: '6. 前の食事の品 (場所は変えられない)', body: card(before) },
+  { cap: '7. あとの段で、欄が増えたとき', body: card(later) },
+  { cap: '8. 2 を暗い紙面で', cls: '', body: card(full) },
+  { cap: '9. 2 を文字 1.35 倍で', style: '--t:1.35', body: card(full) },
+  { cap: '10. 3 を SE で', cls: 'se light kb tight', body: card(writing) },
+  { cap: '11. 3 を SE の文字 1.35 倍で', cls: 'se light kb tight', style: '--t:1.35', body: card(writing) },
+  { cap: '12. 2 を、開いた iPhone Duo の横の画面で', cell: 'wide', cls: 'light book', body: book(full) },
+  { cap: '(確かめ) 3 を、Duo の外の画面で', cls: 'light outer kb tight', style: '--ct:24px', body: card(writing) + BAND() },
+  { cap: '14. メモを書いている', cls: 'light kb', body: card(noting) },
+]
+document.querySelector('.board').innerHTML = CELLS.map((c, i) => `<div class="cell ${c.cell ?? ''}" ${i === 12 ? 'style="margin-left:-180px"' : ''}><div class="cap">${c.cap}</div>
+  <div class="phone ${c.cls ?? 'light'}" style="${c.style ?? ''}" ${c.cls === '' ? '' : 'data-paper-status'}>${c.body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

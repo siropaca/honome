@@ -1,0 +1,145 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>native</title><link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+/* Paper: the album leaf. A faint grain, the same in both schemes. */
+.phone,.sheet,.leaf{background-color:var(--paper);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.phone{--x:20px;--hint:#736B60;word-break:normal}.phone.light{--hint:#8C8579}
+/* The clock follows the brightness of the photo's top, as the OS lets an app choose. */
+.phone.bright .status{color:#16130F}.phone.se{--x:16px}
+/* Operations only: glass over the photo (clear dark) and over the paper (light or dark). */
+.pg{color:#F2EDE4}
+.lg{background:rgba(255,253,249,.66);backdrop-filter:blur(16px) saturate(1.7);-webkit-backdrop-filter:blur(16px) saturate(1.7);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.95),0 0 0 .5px rgba(60,48,30,.14),0 8px 26px rgba(60,48,30,.2)}
+.dark .lg{background:rgba(72,64,55,.58);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.17),0 8px 26px rgba(0,0,0,.5)}
+
+/* ---------- A: one dish. The photo whole, the leaf below it, the bar of four words at the foot. ---------- */
+.A{--ph:calc(var(--w)*4/3);--pt:var(--ph);--kb:0px;--barh:calc(40px + 13px*var(--t))}
+.A>.photo{position:absolute;left:0;width:var(--w);height:var(--ph);top:calc((var(--pt) - var(--ph))/2)}
+.top{position:absolute;z-index:30;top:var(--top);left:16px;right:16px;display:flex;justify-content:space-between}
+.se .top{top:28px}
+.top .done{margin-left:auto;height:44px;padding:0 18px;border-radius:22px;display:flex;align-items:center;font-size:min(calc(17px*var(--t)),21px);font-weight:600}
+.leaf{position:absolute;left:0;right:0;top:var(--pt);bottom:0;padding:16px var(--x) 0}
+.leaf.over{box-shadow:0 -1px 0 rgba(0,0,0,.1),0 -6px 18px rgba(0,0,0,.2)}
+.when{display:flex;align-items:center;height:calc(18px*var(--t));font-size:calc(13px*var(--t));color:var(--sub);white-space:nowrap}
+.when b{font-weight:600;color:var(--gold);display:flex;align-items:center;gap:2px}.when b svg{width:14px;height:14px}
+.name{margin-top:calc(6px*var(--t));font-size:calc(24px*var(--t));line-height:1.42}
+.memo{margin-top:4px;font-size:calc(16px*var(--t));line-height:1.6;min-height:1.6em}
+.hint{color:var(--hint)}
+.caret{display:inline-block;width:2px;height:1.12em;margin:0 0 -.18em 1px;background:var(--gold);border-radius:1px}
+.name u{text-decoration-thickness:1.5px;text-underline-offset:5px;text-decoration-color:var(--gold)}
+.rows{margin-top:14px;border-top:.75px solid var(--rule)}
+.row{min-height:calc(36px + 14px*var(--t));display:flex;align-items:center;gap:14px;border-bottom:.75px solid var(--rule)}
+.row:last-child{border-bottom:0}
+.row span{flex:none;font-size:calc(13px*var(--t));color:var(--sub)}
+.row div{flex:1;text-align:right;font-size:calc(16px*var(--t));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row>svg{width:14px;height:14px;color:var(--sub);margin-left:-8px;flex:none}
+.row .add{flex:none;display:flex;align-items:center;gap:5px;height:44px;font-size:calc(16px*var(--t))}.row .add svg{width:15px;height:15px;color:var(--gold)}
+/* The bar never moves with the leaf: at the foot of the screen, or on top of the keyboard. */
+.fade{position:absolute;z-index:18;left:0;right:0;bottom:var(--kb);height:calc(var(--barh) + 56px);background:linear-gradient(transparent,var(--paper) 62%)}
+.kbd~.fade{height:calc(var(--barh) + 34px)}
+.bar{position:absolute;z-index:20;left:16px;right:16px;bottom:calc(var(--kb) + 26px);height:var(--barh);padding:5px;border-radius:19px;display:flex}
+.se .bar{left:12px;right:12px;bottom:calc(var(--kb) + 12px)}.typing .bar{bottom:calc(var(--kb) + 10px)}
+.bar a{position:relative;flex:1 1 auto;display:grid;place-items:center;font-size:calc(15px*var(--t));white-space:nowrap}
+/* The chosen word: the stamp of the album, pressed. Ink ground, the word and the inner line left in paper. */
+.on::before,.ink{content:"";position:absolute;inset:0;border-radius:14px;background:var(--ink)}
+.on::after,.ink::after{content:"";position:absolute;inset:3px;border-radius:11px;box-shadow:inset 0 0 0 .75px var(--paper);opacity:.5}
+.on em{position:relative;z-index:1;color:var(--paper);font-weight:600}
+.bar em{font-style:normal}
+.ink{display:grid;place-items:center;color:var(--paper);font-weight:600;clip-path:circle(34px at 42% 78%)}
+.finger{position:absolute;z-index:3;left:42%;top:112%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(140,130,116,.38);box-shadow:0 0 0 1px rgba(255,255,255,.55)}
+/* Keyboard: a plain drawing of the kana face. */
+.kbd{position:absolute;z-index:25;left:0;right:0;bottom:0;height:var(--kb);background:#D5D3CE;border-radius:26px 26px 0 0;color:#16130F;padding:0 6px}
+.dark .kbd{background:#2b2723;color:#F2EDE4}.se .kbd{border-radius:0}
+.cand{height:44px;display:flex;align-items:center;font-size:17px;padding:0 8px}.cand span{flex:1;text-align:center}.cand span+span{border-left:.75px solid #b3afa7}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:6px;height:214px}
+.se .keys{height:206px}
+.keys k{border-radius:8px;background:#fff;display:grid;place-items:center;font-size:21px}.keys .f{background:#BDBAB3;font-size:15px}.keys .ret{grid-row:span 2}
+/* Photo alone. */
+.alone{background:#000}
+
+/* ---------- B: the sheet of the meal. ---------- */
+.B{background:#AFACA3}.B>.logo{position:absolute;left:20px;top:72px;font:400 32px/1 "Cormorant Garamond","Hiragino Mincho ProN",serif;letter-spacing:.16em;color:#6d5c24}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:var(--st);border-radius:38px 38px 0 0;overflow:hidden;padding:29px 20px 0}
+.sheet::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:#B8B1A6}
+.sheet .sm{font-size:calc(13px*var(--t));line-height:calc(18px*var(--t));color:var(--sub)}
+.sheet h3{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(22px*var(--t));font-weight:400}
+.sheet h3 a{font:600 calc(15px*var(--t)) -apple-system,"Hiragino Sans",sans-serif;color:var(--gold)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 8px;margin-top:14px}
+.dish{min-width:0;position:relative}
+.dish .photo{aspect-ratio:1;border-radius:2px;position:relative}
+.zoom{position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:50%;background:rgba(243,238,230,.82);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}.zoom svg{width:16px;height:16px}
+.t{height:36px;display:flex;align-items:center;justify-content:space-between;font-size:calc(12px*var(--t));color:var(--sub)}.t svg{width:20px;height:20px;margin-right:0}
+.n{font-size:calc(16px*var(--t));line-height:calc(24px*var(--t));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.p{height:44px;display:flex;align-items:flex-start;padding-top:5px;gap:3px;font-size:calc(13px*var(--t));line-height:calc(20px*var(--t))}
+.p .m{font-size:calc(14px*var(--t));font-weight:600}
+.p svg{width:12px;height:12px;margin-top:4px;color:var(--sub)}.p.hint svg{color:inherit}
+.addbtn{position:absolute;left:20px;right:20px;bottom:38px;height:52px;border-radius:26px;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;gap:8px;font-size:calc(17px*var(--t));font-weight:600}
+.foot{position:absolute;left:0;right:0;bottom:0;height:112px;background:linear-gradient(transparent,var(--paper) 18%)}
+.menu{position:absolute;z-index:40;border-radius:26px;padding:8px 0;font-size:calc(17px*var(--t))}
+.menu div{height:44px;display:flex;align-items:center;gap:12px;padding:0 22px 0 18px;white-space:nowrap}.menu svg{width:20px;height:20px}
+.menu .shu{color:var(--shu)}.menu hr{border:0;border-top:.75px solid rgba(60,48,30,.16);margin:6px 18px}
+.menu i.no{width:20px}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const WORDS = ['大好き', '好き', 'ふつう', '合わなかった']
+
+/* ---- B ---- */
+const dish = ([photo, time, name, pref]) => `<div class="dish"><div class="photo" data-print data-photo="${photo}"><div class="zoom">${ic('zoom')}</div></div>
+  <div class="t">${time}に撮影${ic('more')}</div>
+  <div class="n m ${name ? '' : 'hint'}">${name || '名前を書く'}</div>
+  <div class="p ${pref ? '' : 'hint'}">${pref ? `<span class="m">${pref}</span>` : '好みを付ける'}${ic('down')}</div></div>`
+const sheet = ({ st, sm, place, now, dishes, menu = '' }) => `<div class="logo">HONOME</div><div class="sheet" style="--st:${st}px"><div class="sm">${sm}</div>
+  <h3 class="m">${place}${now ? '<a>場所を変更</a>' : ''}</h3><div class="grid">${dishes.map(dish).join('')}</div>
+  ${now ? `<div class="foot"></div><div class="addbtn">${ic('camera')}品を足す</div>` : ''}</div>${menu}`
+const FOUR = { st: 69, sm: 'いまの食事 · 今日 9:12 · 4品', place: '喫茶 こはく', now: 1, dishes: [
+  ['toast', '9:24', '厚焼きたまごのサンド', '大好き'], ['latte', '9:20', '本日のブレンド', ''],
+  ['fruit', '9:16', '', '好き'], ['tea', '9:12', '', '']] }
+const TWO = { st: 312, sm: 'いまの食事 · 今日 9:12 · 2品', place: '道玄坂', now: 1, dishes: [['toast', '9:24', '', ''], ['latte', '9:12', '', '']] }
+const TEN = { st: 69, sm: '前の食事 · 昨日 19:32 · 10品', place: '酒場 つきあかり', dishes: [
+  ['redWine', '21:46', 'グラスの赤', '好き'], ['sashimi', '21:30', '季節の野菜と帆立の炊き合わせ 柚子の香り', '大好き'],
+  ['ramen', '21:08', '', ''], ['whisky', '20:52', 'ハイボール', '合わなかった'],
+  ['fruit', '20:31', '', 'ふつう'], ['tea', '20:14', '温かいお茶', '']] }
+const dishMenu = `<div class="menu lg" style="right:18px;top:228px"><div>${ic('edit')}編集する</div><div class="shu">${ic('exclude')}記録から外す</div></div>`
+const prefMenu = `<div class="menu lg" style="left:14px;top:434px">${WORDS.map((w, i) => `<div class="m">${i ? '<i class="no"></i>' : ic('check')}${w}</div>`).join('')}<hr><div><i class="no"></i>好みを外す</div></div>`
+
+/* ---- A ---- */
+const bar = (on, pressing) => `<div class="bar lg">${WORDS.map((w, i) => i === on && !pressing ? `<a class="m on"><em>${w}</em></a>`
+  : `<a class="m"><em>${w}</em>${i === on ? `<div class="ink">${w}</div><div class="finger"></div>` : ''}</a>`).join('')}</div>`
+const row = (k, v, go = 1) => `<div class="row"><span>${k}</span><div class="m">${v}</div>${go ? ic('forward') : ''}</div>`
+const kana = 'f:☆123,あ,か,さ,f:⌫,f:ABC,た,な,は,f:空白,f:あいう,ま,や,ら,f ret:確定,f:☺,^^,わ,、。'.split(',')
+const keyboard = `<div class="kbd"><div class="cand"><span>サンド</span><span>さんど</span><span>サンドイッチ</span></div><div class="keys">${kana.map(k => {
+  const [c, t] = k.includes(':') ? k.split(':') : ['', k]; return `<k class="${c}">${t}</k>` }).join('')}</div></div>`
+const page = d => `<div class="photo" data-photo="${d.photo}"></div>
+  <div class="leaf ${d.pt ? 'over' : ''}"><div class="when">${d.when}</div>
+  <div class="name m ${d.name ? '' : 'hint'}">${d.name || '名前'}</div><div class="memo ${d.memo ? '' : 'hint'}">${d.memo || 'メモ'}</div>
+  <div class="rows">${d.rows}</div></div>${d.kb ? keyboard : ''}<div class="fade"></div>${bar(d.on, d.pressing)}
+  <div class="top">${d.changed ? `<div class="round glass pg">${ic('undo')}</div>` : ''}<div class="done glass pg">完了</div></div>`
+const PLACE = row('食事の場所', '喫茶 こはく')
+const SAND = { photo: 'toast', when: '今日 9:24に撮影', name: '厚焼きたまごのサンド', memo: 'からしが少しきいている。<br>次は温かいうちに食べたい。', rows: PLACE, on: 0 }
+const EMPTY = { ...SAND, name: '', memo: '', on: -1 }
+const TYPING = { ...EMPTY, name: '厚焼きたまごの<u>さんど</u><i class="caret"></i>', kb: 1, changed: 1 }
+
+const CELLS = [
+  ['1. いまの食事。両方、名前だけ、好みだけ、どちらもまだ', 'light B', sheet(FOUR)],
+  ['2. いまの食事。撮ったばかりで、どちらの品もまだ', 'light B', sheet(TWO)],
+  ['3. 前の食事、10品。長い名前、合わなかった、まだ', 'light B', sheet(TEN)],
+  ['4. 「…」のメニューを開いたとき', 'light B', sheet({ ...FOUR, menu: dishMenu })],
+  ['5. 開いた直後。名前もメモも好みもまだ', 'light A', page(EMPTY)],
+  ['6. 名前、メモ、好みがそろっている', 'light A', page(SAND)],
+  ['7. 名前を書いている', 'light A typing', page({ ...TYPING, pt: 1 }), '--kb:320px;--pt:292px'],
+  ['8. 好みを押した瞬間 (墨が満ちる途中)', 'light A', page({ ...SAND, memo: '', pressing: 1, changed: 1 })],
+  ['9. 長い名前と長いメモ (紙を上へ送ったところ)', 'light A', page({ ...SAND, photo: 'sashimi', name: '季節の野菜と帆立の炊き合わせ 柚子の香り', on: 0, pt: 1,
+    memo: '帆立は表面だけさっと炙ってあって、中はほとんど生のまま。だしは薄いのに、野菜の甘さで最後まで飲める。<br>柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、かぶと里芋は別々に炊いて、最後に合わせる。<br>母が好きそうなので、次は一緒に来たい。' }), '--pt:300px'],
+  ['10. 前の食事の品 (場所は変えられない)', 'light A', page({ ...SAND, photo: 'redWine', when: '昨日 21:46に撮影', name: 'グラスの赤', memo: '渋みがやわらかくて、肉より煮込みに合う。', on: 1, rows: row('食事の場所', '酒場 つきあかり', 0) })],
+  ['11. あとの段で、種類、時刻、一緒に写っているもの', 'light A', page({ ...SAND, photo: 'ramen', when: `<b>今日 12:20に撮影${ic('down')}</b>`, name: '醤油ラーメン', memo: '細い麺。スープは見た目より軽い。', on: 1, pt: 1,
+    rows: row('種類', 'ラーメン') + row('食事の場所', '中華そば 葉月') + `<div class="row"><span>一緒に写っているもの</span><div></div><a class="add m">${ic('plus')}ビール</a><a class="add m">${ic('plus')}餃子</a></div>` + row('見せる人', '自分だけ') }), '--pt:420px'],
+  ['12. 6 を暗い紙面で', 'dark A', page(SAND)],
+  ['13. 6 を文字 1.35 倍で', 'light A', page(SAND), '--t:1.35'],
+  ['14. 7 を SE で', 'light A se typing', page({ ...TYPING, pt: 1 }), '--kb:260px;--pt:232px'],
+  ['補足 A. 写真の下の「大好き」を押したとき', 'light B', sheet({ ...FOUR, menu: prefMenu })],
+  ['補足 B. 5〜13 の写真を押して、写真だけにしたとき', 'dark alone', `<div class="photo" data-photo="toast" style="position:absolute;left:0;top:164px;width:393px;height:524px"></div><div class="top"><div class="done glass pg">完了</div></div>`],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, cls, body, style = '']) =>
+  `<div class="cell"><div class="cap">${cap}</div><div class="phone ${cls} ${/ A/.test(cls) && body.includes('data-photo="toast"') ? 'bright' : ''}" style="${style}" ${/ B/.test(cls) ? 'data-paper-status' : ''}>${body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

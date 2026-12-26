@@ -1,0 +1,103 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>native-2</title><link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+.phone{--x:20px;--kb:0px;--end:30px;word-break:normal}.phone.se{--x:16px;--end:16px}
+.phone.light,.light .leaf,.light .like{background-image:var(--grain);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.phone.bright .status{color:#16130F}
+/* The place of the leaf comes from the height that is left, never from what is written:
+   the time, one line of the name, two lines of the memo and the place always show above the foot. */
+.phone{--ph:calc(var(--w)*4/3);--foot:calc(88px + (28px + 16px*var(--t)) - 44px + var(--end));
+  --need:calc(44px + 34px*var(--t) + 4px + 51.2px*var(--t) + 14px + 36px + 14px*var(--t));
+  --rest:min(var(--ph),calc(var(--h) - var(--foot) - var(--need)));--pt:var(--rest)}
+.typing .rows{display:none}
+.typing{--end:16px;--ml:3;--pt:calc(var(--h) - var(--kb) - var(--foot) - 44px - 34px*var(--t) - 4px - 25.6px*var(--t)*var(--ml) - 10px)}
+.shot{position:absolute;left:0;width:var(--w);height:var(--ph);top:calc((var(--pt) - var(--ph))/2)}
+.zoom{position:absolute;z-index:4;right:12px;top:calc(var(--pt) - 44px);width:32px;height:32px;border-radius:50%;background:rgba(243,238,230,.86);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}.zoom svg{width:18px;height:18px}
+.phone:not(.light) .zoom{background:rgba(60,53,46,.86);color:#F2EDE4;box-shadow:0 0 0 .75px rgba(255,255,255,.3)}
+/* Glass tinted with the paper: the word reads the same over any photo. */
+.done{position:absolute;z-index:30;top:var(--top);right:16px;height:44px;padding:0 19px;border-radius:22px;display:flex;align-items:center;font-size:min(calc(17px*var(--t)),21px);font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--paper) 93%,transparent);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.5),0 3px 14px rgba(0,0,0,.22)}
+.phone:not(.light) .done{box-shadow:inset 0 0 0 .75px rgba(255,255,255,.26),0 3px 14px rgba(0,0,0,.3)}
+.se .done{top:28px}
+/* The leaf: one paper without boxes. */
+.leaf{position:absolute;z-index:3;left:0;right:0;top:var(--pt);bottom:calc(var(--kb) + var(--foot));padding:0 var(--x);background-color:var(--paper);overflow:hidden;display:flex;flex-direction:column}
+.leaf>*{flex:none}
+.when{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));color:var(--sub);white-space:nowrap}
+.when b{color:var(--gold);font-weight:600;display:flex;align-items:center;gap:2px}.when b svg{width:14px;height:14px}
+.when a{height:44px;display:flex;align-items:center;color:var(--gold);font-weight:600}
+.name{font-size:calc(24px*var(--t));line-height:calc(34px*var(--t))}
+.memo{margin-top:4px;font-size:calc(16px*var(--t));line-height:1.6;min-height:1.6em}
+.yet{color:var(--sub)}
+.caret{display:inline-block;width:2px;height:1.12em;margin:0 0 -.18em 1px;background:var(--gold);border-radius:1px}
+.rows{margin-top:14px;border-top:.75px solid var(--rule)}
+.row{height:calc(36px + 14px*var(--t));display:flex;align-items:center;gap:14px}.row+.row{border-top:.75px solid var(--rule)}
+.row span{flex:none;font-size:calc(13px*var(--t));color:var(--sub)}
+.row div{flex:1;text-align:right;font-size:calc(16px*var(--t));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row>svg{width:14px;height:14px;color:var(--sub);margin-left:-8px;flex:none}
+.row .add{flex:none;display:flex;align-items:center;gap:5px;height:44px;font-size:calc(16px*var(--t))}.row .add svg{width:15px;height:15px;color:var(--gold)}
+/* Room that is left belongs to the memo, so the rows and the liking stay together at the foot. */
+.leaf>.memo{flex:1 0 auto}
+/* The last line of the leaf, always at the foot: the liking. The same part opens under the photos of the sheet. */
+.like{position:absolute;z-index:5;left:0;right:0;padding:0 var(--x);bottom:var(--kb);height:var(--foot);background-color:var(--paper)}
+.like::before{content:"";position:absolute;left:var(--x);right:var(--x);top:0;border-top:.75px solid var(--rule)}
+.like h4{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));font-weight:400;color:var(--sub)}
+.like h4 a{color:var(--gold);font-weight:600;height:44px;display:flex;align-items:center}
+.seals{display:flex;gap:8px}
+.seals b{position:relative;flex:1 1 auto;height:calc(28px + 16px*var(--t));display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper));font:600 calc(13px*var(--t)) "Hiragino Mincho ProN",serif;white-space:nowrap}
+.seals b::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+.seals b.on{background:var(--ink);color:var(--paper);box-shadow:none}.seals b.on::after{border-color:var(--paper)}
+.touch{position:absolute;z-index:6;left:50%;top:100%;width:44px;height:44px;margin:-16px -22px;border-radius:50%;background:rgba(143,136,126,.36);box-shadow:0 0 0 1px rgba(255,255,255,.55),0 1px 6px rgba(0,0,0,.2)}
+/* Keyboard: a plain drawing of the kana face. */
+.kbd{position:absolute;z-index:25;left:0;right:0;bottom:0;height:var(--kb);background:#D5D3CE;border-radius:26px 26px 0 0;color:#16130F;padding:0 6px}.se .kbd{border-radius:0}
+.cand{height:44px;display:flex;align-items:center;font-size:17px;padding:0 8px}.cand span{flex:1;text-align:center}.cand span+span{border-left:.75px solid #b3afa7}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:6px;height:214px}.se .keys{height:206px}
+.keys k{border-radius:8px;background:#fff;display:grid;place-items:center;font-size:21px}.keys .f{background:#BDBAB3;font-size:15px}.keys .ret{grid-row:span 2}
+/* The open Duo, held wide: the photo is the left page, the leaf the right one, the strip keeps the clock and the button. */
+.wide{grid-column:1/-1;width:951px}
+.phone.duo{--w:951px;--h:669px;--x:0px;--ph:633px;border-radius:44px}
+.duo .page{position:absolute;left:0;top:0;width:475px;height:633px}
+.duo .zoom{left:431px;right:auto;top:589px}
+.duo .cap3{position:absolute;left:24px;top:633px;height:36px;display:flex;align-items:center;font-size:13px;color:var(--sub)}
+.duo .crease{position:absolute;left:475px;top:0;bottom:0;width:34px;background:linear-gradient(90deg,rgba(60,48,30,.16),transparent)}
+.duo .leaf{left:515px;right:104px;top:34px}.duo .like{left:515px;right:104px}
+.duo .done{top:148px;right:20px;padding:0 14px}
+.duo .status{height:140px}.duo .status .isle{display:none}.duo .status .time{left:auto;right:28px;top:88px}.duo .status .bat{right:33px;top:115px}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const WORDS = ['大好き', '好き', 'ふつう', '合わなかった']
+const like = (on, touch) => `<div class="like"><h4>好み${on ? '<a>好みを外す</a>' : ''}</h4><div class="seals">${WORDS.map(w => `<b class="${w === on ? 'on' : ''}">${w}${w === touch ? '<div class="touch"></div>' : ''}</b>`).join('')}</div></div>`
+const row = (k, v, go = 1) => `<div class="row"><span>${k}</span><div class="m">${v}</div>${go ? ic('forward') : ''}</div>`
+const kana = 'f:☆123,あ,か,さ,f:⌫,f:ABC,た,な,は,f:空白,f:あいう,ま,や,ら,f ret:改行,f:☺,^^,わ,、。'.split(',')
+const keyboard = `<div class="kbd"><div class="cand"><span>と</span><span>の</span><span>は</span></div><div class="keys">${kana.map(k => {
+  const [c, t] = k.includes(':') ? k.split(':') : ['', k]; return `<k class="${c}">${t}</k>` }).join('')}</div></div>`
+const words = d => `<div class="name m ${d.name ? '' : 'yet'}">${d.name || '名前'}</div><div class="memo ${d.memo ? '' : 'yet'}">${d.memo || 'メモ'}</div><div class="rows">${d.rows}</div>`
+const page = d => `<div class="shot photo" data-photo="${d.photo}"></div><div class="zoom">${ic('zoom')}</div>
+  <div class="leaf"><div class="when">${d.when}${d.undo ? '<a>元に戻す</a>' : ''}</div>${words(d)}</div>${like(d.on, d.touch)}${d.kb ? keyboard : ''}<div class="done">完了</div>`
+const duo = d => `<div class="page photo" data-photo="${d.photo}"></div><div class="zoom">${ic('zoom')}</div><div class="cap3">${d.when}</div><div class="crease"></div>
+  <div class="leaf">${words(d)}</div>${like(d.on)}<div class="done">完了</div>`
+const PLACE = row('食事の場所', '喫茶 こはく')
+const SAND = { photo: 'toast', when: '今日 9:24に撮影', name: '厚焼きたまごのサンド', memo: 'からしが少しきいている。<br>次は温かいうちに食べたい。', rows: PLACE, on: '大好き' }
+const EMPTY = { ...SAND, name: '', memo: '', on: '' }
+const TYPING = { ...EMPTY, name: '厚焼きたまごのサンド<i class="caret"></i>', kb: 1, undo: 1 }
+const NOTING = { ...TYPING, name: '厚焼きたまごのサンド', memo: 'からしが少しきいている。<br>次は温かいうちに食べたい。<i class="caret"></i>' }
+const CELLS = [
+  ['1. 開いた直後。名前もメモも好みもまだ', 'light', page(EMPTY)],
+  ['2. 名前、メモ、好みがそろっている', 'light', page(SAND)],
+  ['3. 名前を書いている', 'light typing', page(TYPING), '--kb:320px'],
+  ['4. 好みを選んだ直後', 'light', page({ ...SAND, memo: '', touch: '大好き' })],
+  ['5. 長い名前と長いメモ (紙を上へ送ったところ)', 'light', page({ ...SAND, photo: 'sashimi', name: '季節の野菜と帆立の炊き合わせ 柚子の香り',
+    memo: '帆立は表面だけさっと炙ってあって、中はほとんど生のまま。だしは薄いのに、野菜の甘さで最後まで飲める。<br>柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、かぶと里芋は別々に炊いて、最後に合わせる。<br>母が好きそうなので、次は一緒に来たい。' }), '--pt:369px'],
+  ['6. 前の食事の品 (場所は変えられない)', 'light', page({ ...SAND, photo: 'redWine', when: '昨日 21:46に撮影', name: 'グラスの赤', memo: '思ったより渋みが強かった。', on: '合わなかった', rows: row('食事の場所', '酒場 つきあかり', 0) })],
+  ['7. あとの段で欄が増えたとき (紙を上へ送ったところ)', 'light', page({ ...SAND, photo: 'ramen', when: `<b>今日 12:20に撮影${ic('down')}</b>`, name: '醤油ラーメン', memo: '細い麺。スープは見た目より軽い。', on: '好き',
+    rows: row('種類', 'ラーメン') + row('食事の場所', '中華そば 葉月') + `<div class="row"><span>一緒に写っているもの</span><div></div><a class="add m">${ic('plus')}ビール</a><a class="add m">${ic('plus')}餃子</a></div>` + row('見せる人', '自分だけ') }), '--pt:411px'],
+  ['8. 2 を暗い紙面で', '', page(SAND)],
+  ['9. 2 を文字 1.35 倍で', 'light', page(SAND), '--t:1.35'],
+  ['10. 3 を SE で', 'light se typing', page(TYPING), '--kb:260px'],
+  ['11. 3 を SE の文字 1.35 倍で', 'light se typing', page(TYPING), '--kb:260px;--t:1.35;--ml:2'],
+  ['12. 2 を、開いた iPhone Duo の横の画面で', 'light duo', duo(SAND)],
+  ['13. メモを書いている', 'light typing', page(NOTING), '--kb:320px'],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, cls, body, style = '']) =>
+  `<div class="cell ${/duo/.test(cls) ? 'wide' : ''}"><div class="cap">${cap}</div><div class="phone ${cls} ${body.includes('data-photo="toast"') ? 'bright' : ''}" style="${style}">${body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>
