@@ -13,7 +13,7 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `task build:ios`                        | 構成 × 行き先の 4 つを、シミュレータ向けに署名なしでビルドする。`CONFIGURATIONS="Release-Development Release-Production"` で構成を絞る                                                                        |
 | `task test:ios`                         | Swift のパッケージのテストを流す (共有の事例、居場所、窓の始まりと向き、`-route`、版の履歴と落ちたときの記録、書体、文字の拡大)                                                                               |
-| `task test:ios:ui SIM="<端末の名前>"`   | UI テストをシミュレータで流す (読み上げ、iPhone の向き、Duo の開け閉め、居場所の復元)。開発用の版ですべてを、毎日使う版で居場所の復元を流す。既定は `iPhone 17`                                               |
+| `task test:ios:ui SIM="<端末の名前>"`   | UI テストをシミュレータで流す (iPhone の向き、Duo の開け閉め、居場所の復元)。開発用の版ですべてを、毎日使う版で居場所の復元を流す。既定は `iPhone 17`                                                         |
 | `task build:ios:tests`                  | UI テストまでを、`.xcode-version` の Xcode (`/Applications/Xcode_<版>.app`) で組む (流さない)。CI の Xcode でのコンパイルの誤りに、手元で気づくため。その Xcode がなければ、いまの Xcode で組み、その旨を出す |
 | `task check:ios`                        | 下の 2 つを流す                                                                                                                                                                                               |
 | `task check:ios:format`、`task fix:ios` | Swift のコードを swift-format (`.swift-format`) で検査する、整える                                                                                                                                            |
@@ -83,9 +83,9 @@ task regions:ios -- --archives "$CENSUS_ARCHIVES" --abr-archives "$ABR_ARCHIVES"
 
 ABR の現行形式は [2027 年 1 月 27 日ごろの切替](https://www.digital.go.jp/policies/base_registry_address/csv-format-change)後に更新が止まる。配布元のファイルが変わったり提供が終わったりすると、自動取得から作り直せなくなる。配布に使った完成辞書と両方の原本 ZIP の写しを手元に保管する。
 
-同梱先の辞書が固定した SHA-256 と一致する場合、`task regions:ios` はその辞書を使う。原本から照合し直す場合は `task regions:ios -- --rebuild` を流す。CI では SHA-256 ごとに完成した辞書をキャッシュし、辞書の道具を変えたときと手動実行時に再生成を検査する。
+同梱先の辞書が固定した SHA-256 と一致する場合、`task regions:ios` はその辞書を使う。原本から照合し直す場合は `task regions:ios -- --rebuild` を流す。辞書の道具を変えたときは、コミットの前に手元で `--rebuild` を流し、固定した SHA-256 と一致することを確かめる。CI は辞書を作らない (理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「CI」)。
 
-完成した辞書は `apps/ios/Regions/regions.hnr` に置く。原本、作業ファイル、辞書は git の対象外。ビルド時に辞書の SHA-256 を照合してアプリに入れる。辞書が欠けるか照合に失敗すると、Debug は地域辞書を省いてビルドでき、Release と `task ios:install` は停止する。`--commit` を使う場合は、指定したコミットの辞書を実行元に置く。
+完成した辞書は `apps/ios/Regions/regions.hnr` に置く。原本、作業ファイル、辞書は git の対象外。ビルド時に辞書の SHA-256 を照合してアプリに入れる。辞書が欠けるか照合に失敗すると、Debug は地域辞書を省いてビルドでき、Release と `task ios:install` は停止する。CI だけは `HONOME_OMIT_REGIONS=YES` で、シミュレータ向けの Release を辞書なしで組む (実機向けには効かない)。`--commit` を使う場合は、指定したコミットの辞書を実行元に置く。
 
 全国の性能と判定差を測る場合は、配布用と同じ簡略化版、簡略化前の版、比較点を手元に用意する。以下の例では取得済みの原本を再利用する。
 
@@ -217,7 +217,6 @@ node apps/ios/Scripts/test-record-sync.ts --ui <開発版のxctestrun> <シミ�
 ループバックの空きポートで手元の API、PGlite、メモリ上の写真置き場を起動し、終了時に止める。Google の代わりは試験用の発行元で、HONOME のログインと記録 API は通常の経路を使う。端末ごとに試験用の保管場所を分ける。通常の UI テストでは、この組を飛ばす。
 
 - テストを書くときは、`Launching.swift` で日々のタブから始める。Duo かどうかは、シミュレータの機種 (`SIMULATOR_MODEL_IDENTIFIER`) で見る。開き具合はラジアンで渡す (閉じて 0、開いて π)
-- VoiceOver が話す言葉のテスト (`ReadOutTests.testVoiceOverSpeech`) は、画面の要素を話すまで 5 分待つ。初めて VoiceOver を入れたシミュレータでは、待つことがある。起動の知らせだけのときは焦点を移して発話を求める。アプリと OS の設定画面の両方で要素を一つも話さないと確かめたときだけ飛ばす
 
 ### 段 2 の記録
 
@@ -236,7 +235,7 @@ node apps/ios/Scripts/test-record-sync.ts --ui <開発版のxctestrun> <シミ�
 | `HONOME/Pages`、`HONOME/Paper`                            | タブの最初のページとロゴ、起動の画面、紙面 (紙の色と肌理)                                                                                                                                                                                                                                                                                                                                                                                          |
 | `HONOME/Diagnostics`                                      | MetricKit の報告の受け取りと、版の履歴の書き込み                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `HONOME/Internal`                                         | 開発用の版だけのもの (`-route`、アイコンの長押し、開発用の画面)                                                                                                                                                                                                                                                                                                                                                                                    |
-| `HONOMEUITests`                                           | UI テスト。読み上げは、言葉の元と同じ `Localizable.xcstrings` の記号で確かめる。`ScreenshotTools.swift` は段のスクショの道具が使う                                                                                                                                                                                                                                                                                                                 |
+| `HONOMEUITests`                                           | UI テスト。画面の言葉は、言葉の元と同じ `Localizable.xcstrings` の記号で確かめる。`ScreenshotTools.swift` は段のスクショの道具が使う                                                                                                                                                                                                                                                                                                               |
 | `Scripts/install-ios.ts`                                  | 版を作って入れる道具                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Scripts/shoot-ios.ts`、`Scripts/shoot-ios-image.swift`   | 段のスクショの道具と、撮った画像をモックの大きさの JPEG にする所 (Apple の標準の枠組みだけ)                                                                                                                                                                                                                                                                                                                                                        |
 | `Scripts/lib/`                                            | 道具が共に使う所。コマンドの実行と、止められたときの片付け (`run.ts`)、Xcode のコマンドの読み方 (`xcrun.ts`)                                                                                                                                                                                                                                                                                                                                       |

@@ -172,13 +172,17 @@ class BundleTests(unittest.TestCase):
                        TARGET_BUILD_DIR=str(root / "product"),
                        UNLOCALIZED_RESOURCES_FOLDER_PATH="App.app")
 
-            def build(config):
+            def build(config, **settings):
                 """Run the production bundle phase for the selected configuration."""
                 return subprocess.run(["sh", script], capture_output=True,
-                                      env=dict(env, CONFIGURATION=config)).returncode
+                                      env=dict(env, CONFIGURATION=config, **settings)).returncode
 
             self.assertNotEqual(build("Release-Development"), 0)
             self.assertEqual(build("Debug-Development"), 0)
+            omit = {"HONOME_OMIT_REGIONS": "YES"}
+            self.assertEqual(build("Release-Production", PLATFORM_NAME="iphonesimulator", **omit), 0)
+            self.assertNotEqual(build("Release-Production", PLATFORM_NAME="iphoneos", **omit), 0)
+            self.assertNotEqual(build("Release-Production", PLATFORM_NAME="iphonesimulator"), 0)
             (resources / "regions.hnr").write_bytes(data)
             self.assertEqual(build("Release-Production"), 0)
             self.assertEqual((dest / "regions.hnr").read_bytes(), data)

@@ -10,7 +10,7 @@
 
 - `packages/domain` と `HONOMEDomain` に日・食事・場所・未送信の純粋関数、`packages/api` と `HONOMEAPI` に契約、`HONOMEStore` の既存の `DatabaseQueue` に保存と受信。`HONOMEKit` 内の `HONOMERecords` で同期を持ち主ごとに actor で直列化し、時刻・通信・OS の入出力を差し替える。`apps/server` は `createApp` と `Deps` を広げる。
 - SwiftUI は `MainTabs` の `NowStrip` に ＋ →「写真を撮る」のメニューを足し、`tabViewBottomAccessory` と経路を保つ。`AppModel` から本人を受け、窓ごとの `@MainActor @Observable` で `idle → finder → capturing → preview → saving → idle` を管理。許可・シート・確認は 1 つずつ重ねる。開閉でも撮影担当、下書きと選択、入力とフォーカス、写真の向き、対象と知らせの ID を保つ。機微な値を `SceneStorage` に入れない。
-- 仕様書の動きと読み上げ順を守る。プレビューは 300 ms 後から押せ、保護中の保存は表示値を固定して待つ。下払いは下へ 8 pt 超かつ横の 1.5 倍超で追従、100 pt 超で成立。拡大とは排他。
+- 仕様書の動きを守る。プレビューは 300 ms 後から押せ、保護中の保存は表示値を固定して待つ。下払いは下へ 8 pt 超かつ横の 1.5 倍超で追従、100 pt 超で成立。拡大とは排他。
 - 帯の上段は時刻と未送信を守り、重ねた写真を 1 枚にし、店名を末尾省略、なお不足なら最後の写真も外す。文字は帯だけ最大 1.25 倍。保存時は窓座標で始点を控え、`fullScreenCover` を動きなしで閉じ、`MainTabs` 全体の overlay で先頭プリントの実測枠へ飛ばす。着地先なし・開閉・動きの軽減では移動を省き、着地と知らせだけ。古い完了は ID で棄却。
 - シートは撮影の新しい順に 2 列、時刻は最古の品。外す対象は品 ID で固定し、削除を受信すれば確認を閉じる。文は `packages/copy`、`AccessibilityFocusState` で復帰、知らせは 1 回。魔法のタップは撮影と保存の入口を共用。
 
@@ -164,7 +164,7 @@
 iOS 27.0 以上。Xcode 27.3 (27C47) の iPhoneOS 27.3 SDK で `AVCaptureDevice.h`、`AVCaptureSession.h`、`AVCapturePhotoOutput.h`、AVKit の `AVCaptureDeviceDirectionCoordinator.h`、`AVCaptureEventInteraction.h`、UIKit の `UIView.h` と `UIViewReservedRegion.h` を照合した。[Apple のカメラの例](https://developer.apple.com/documentation/avfoundation/avcam-building-a-camera-app)に沿って SwiftUI の画面とセッションの管理を分ける。
 
 1. 権限と空きを並行で確認。専用の直列実行環境で `AVCaptureSession` を構成・開始・停止。映像 1 入力に `AVCapturePhotoOutput` と `AVCaptureVideoDataOutput`。録音入力なし。フラッシュは開くたび off、音は OS に任せる。
-2. **近接時もピントを優先**。背面 `builtInTripleCamera → builtInDualWideCamera → builtInWideAngleCamera` の順。仮想機は構成が超広角→広角なら [切替倍率](https://developer.apple.com/documentation/avfoundation/avcapturedevice/virtualdeviceswitchovervideozoomfactors) の先頭を 1 倍の基準にし、取得不能・範囲外なら物理広角の 1。仮想機の 1 は超広角なので、入力・出力・`.photo` を確定した後に形式を読み、画素数、品質、`videoZoomFactor` の基準を設定してから開始。再構成でも反映前の映像を出さず、最初のコマから画角を試す。`.photo` の全画角、映像の安定化による切り抜きなし。連続 AF・自動露出、構成切替は自動を許し、接写時は対応機の超広角への切替を妨げない。物理広角固定だと最短距離より寄れない。ピンチは基準 × 1〜6 (機器の上限まで)、読み上げは 1 倍刻み。
+2. **近接時もピントを優先**。背面 `builtInTripleCamera → builtInDualWideCamera → builtInWideAngleCamera` の順。仮想機は構成が超広角→広角なら [切替倍率](https://developer.apple.com/documentation/avfoundation/avcapturedevice/virtualdeviceswitchovervideozoomfactors) の先頭を 1 倍の基準にし、取得不能・範囲外なら物理広角の 1。仮想機の 1 は超広角なので、入力・出力・`.photo` を確定した後に形式を読み、画素数、品質、`videoZoomFactor` の基準を設定してから開始。再構成でも反映前の映像を出さず、最初のコマから画角を試す。`.photo` の全画角、映像の安定化による切り抜きなし。連続 AF・自動露出、構成切替は自動を許し、接写時は対応機の超広角への切替を妨げない。物理広角固定だと最短距離より寄れない。ピンチは基準 × 1〜6 (機器の上限まで)。
 3. `activeFormat.supportedMaxPhotoDimensions` の 4:3、4032×3024 以下の最大を開始前の出力と毎回の [撮影設定](https://developer.apple.com/documentation/avfoundation/avcapturephotosettings/maxphotodimensions) に指定。保存は実寸。該当なしなら機種別に再検討。5712×4284 は遅延処理が要り、直後に原本を守れないので外す。
 4. HEVC 対応時は HEIC、ほかは JPEG。暗所の細部を優先し、開始前の [maxPhotoQualityPrioritization](https://developer.apple.com/documentation/avfoundation/avcapturephotooutput/maxphotoqualityprioritization) と要求を `.quality`、対応時はゼロシャッターラグ有効。押した時刻と最終フレームを固定し、`uniqueID` で結んだ `fileDataRepresentation()` を再圧縮・回転・位置付加なしで保存。同じ枠で表示。完了で停止、撮り直しで再開。撮影の要求が残る間は画面を離れても止めず、押してから保護が済むまで実行の延長を取る。中断中は暗くして押下不可、失敗・解除で再開、メディアサービス再起動で再構成。
 
@@ -393,7 +393,7 @@ Miniflare 5.20261217.1、架空の 2,500,000 バイト。内部転送で `onlyIf
 - 同じ下書きの後発が別の食事で店を選んでも先着の 3 品の店は不変。同じ食事なら元の親で競合。復元は削除記録→旧番号順 (保存の後に店を変えた例)、照合前後の品数、無効な削除記録の再送と別の正当な削除、予約の引き継ぎを試す。
 - R2 の欠落・同長破損で別端末から再送し全バイト一致。健全な原本なしなら品は維持。確定前の端末原本を解放せず、通信断・虚偽の申告で消さず、共有中や 29 日未満は期限消去せず、中断後も 30 日内に不在を確認。
 - `INTERNAL` の `LaunchRoute` に `/strip, /camera, /preview, /place, /meal, /settings/sign-out` を追加。`mock.groups` 全 106 件を `recordScenes.ts` と同じ path・固定値で描画。実通信・タイマー・書き込みなし。描画後 `PatternShown.txt` を出し `task stage:shoot-ios -- 2` で比較。許可は見本と実機で試す。
-- 16 Pro と Duo、低電力の有無、初回許可の待ちを分け、100 回で中央値・p95・最大を記す。撮影を選ぶ→押せる、シャッター→静止プレビュー、→保護、保存→確定、→帯の着地、撮り直しの × → 撮れるまでの p95 目標は順に 1 秒、250 ms、1.5 秒、200 ms、750 ms、500 ms。未実測。遅ければセッション構成を再利用し、プレビュー中は止める。発熱、電池、容量、撮影失敗数も記録。一皿、定食の盆、2 人分の卓で標準カメラの 1 倍と枠の四辺を同じ位置から見比べる。読み上げ、文字の小さい 3 段から 1.35 倍、開閉時の入力と写真も確認する。
+- 16 Pro と Duo、低電力の有無、初回許可の待ちを分け、100 回で中央値・p95・最大を記す。撮影を選ぶ→押せる、シャッター→静止プレビュー、→保護、保存→確定、→帯の着地、撮り直しの × → 撮れるまでの p95 目標は順に 1 秒、250 ms、1.5 秒、200 ms、750 ms、500 ms。未実測。遅ければセッション構成を再利用し、プレビュー中は止める。発熱、電池、容量、撮影失敗数も記録。一皿、定食の盆、2 人分の卓で標準カメラの 1 倍と枠の四辺を同じ位置から見比べる。文字の小さい 3 段から 1.35 倍、開閉時の入力と写真も確認する。
 - 作り手の 10 分の前に [段 1 の持ち越し](../../tech/ios-account.md#実機で確かめていないこと) を別枠で通す。iCloud からの復帰と実際の入れ直しは見本の状態と区別する。
 
 ## 作り手に決めてほしいこと

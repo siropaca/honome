@@ -1,5 +1,6 @@
 #!/bin/sh
 # Copy the exact release dictionary into the app, or clear an optional Debug resource.
+# HONOME_OMIT_REGIONS=YES lets CI compile Release without it, for the simulator only.
 set -eu
 source="$SRCROOT/Regions/regions.hnr"
 destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Regions"
@@ -13,6 +14,9 @@ if [ -f "$source" ]; then
   fi
 fi
 rm -f "$target"
+if [ "${HONOME_OMIT_REGIONS:-NO}" = YES ] && [ "${PLATFORM_NAME:-}" = iphonesimulator ]; then
+  exit 0
+fi
 case "$CONFIGURATION" in
   Release*)
     echo "error: Regions/regions.hnr is missing or its SHA-256 differs. Run task regions:ios." >&2

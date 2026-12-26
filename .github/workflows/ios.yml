@@ -52,8 +52,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       - name: Select the Xcode of .xcode-version
         run: |
@@ -74,31 +72,11 @@ jobs:
         run: task test:ios
       - name: Check the region dictionary tools
         run: task test:ios:regions:tools
-      - name: Cache the pinned region dictionary
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: apps/ios/Regions/regions.hnr
-          key: honome-regions-${{ hashFiles('apps/ios/Scripts/regions/dictionary.sha256') }}
-      - name: Prepare and verify the pinned region dictionary
-        # On a rebuild, verify the frozen e-Stat and ABR ZIPs before generating the dictionary.
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            task regions:ios -- --rebuild
-          elif [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            changes=$(git diff --name-only "$BASE_SHA" HEAD -- apps/ios/Scripts/regions/)
-            if [ -n "$changes" ]; then
-              task regions:ios -- --rebuild
-            else
-              task regions:ios
-            fi
-          else
-            task regions:ios
-          fi
+      # The national region dictionary is not here: e-Stat and the ABR refuse GitHub's machines (403),
+      # and the dictionary is not to be put in a public place. The Mac that installs the app checks
+      # its pinned SHA-256 (bundle.sh, install-ios.ts).
       - name: Build the release configurations for the simulator, unsigned
-        run: task build:ios CONFIGURATIONS="Release-Development Release-Production"
+        run: task build:ios CONFIGURATIONS="Release-Development Release-Production" OMIT_REGIONS=YES
 
   ui:
     name: UI (${{ matrix.device.simulator }}, ${{ matrix.group.name }})
@@ -112,19 +90,12 @@ jobs:
       max-parallel: 1
       matrix:
         group:
-          - name: development readout
-            scheme: HONOME Dev
-            filters: -only-testing:HONOMEUITests/ReadOutTests -skip-testing:HONOMEUITests/ReadOutTests/testVoiceOverSpeech
-          - name: development speech
-            scheme: HONOME Dev
-            filters: -only-testing:HONOMEUITests/ReadOutTests/testVoiceOverSpeech
-            first_attempt: ReadOutTests/testVoiceOverSpeech()
           - name: development place
             scheme: HONOME Dev
             filters: -only-testing:HONOMEUITests/PlaceTests
           - name: development UI
             scheme: HONOME Dev
-            filters: -skip-testing:HONOMEUITests/PlaceTests -skip-testing:HONOMEUITests/ReadOutTests
+            filters: -skip-testing:HONOMEUITests/PlaceTests
             first_attempt: AccountTests/testExpiredUsesRememberedAddressAndCanSignInAgain()
           - name: daily place
             scheme: HONOME
@@ -212,7 +183,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ui-tests.xcresult" \
             CODE_SIGNING_ALLOWED=NO HONOME_UI_TESTING=YES
 
-      - name: Reject a first failure in either reviewed test
+      - name: Reject a first failure in the reviewed test
         if: ${{ matrix.group.first_attempt != '' }}
         shell: bash
         env:

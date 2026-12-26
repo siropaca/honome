@@ -100,6 +100,7 @@ tasks:
     vars:
       CONFIGURATIONS: '{{.CONFIGURATIONS | default "Debug-Development Release-Development Debug-Production Release-Production"}}'
       DERIVED_DATA: '{{.DERIVED_DATA | default "../../scratchpad/ios-derived-data"}}'
+      OMIT_REGIONS: '{{.OMIT_REGIONS | default "NO"}}'
     cmds:
       - for:
           var: CONFIGURATIONS
@@ -107,10 +108,10 @@ tasks:
           xcodebuild build -quiet -project HONOME.xcodeproj -scheme HONOME
           -configuration {{.ITEM}} -destination 'generic/platform=iOS Simulator'
           -derivedDataPath "{{.DERIVED_DATA}}"
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO HONOME_OMIT_REGIONS={{.OMIT_REGIONS}}
 
   test:ios:ui:
-    desc: 本番の iOS のアプリの UI テスト (読み上げ、向き、Duo の開け閉め、居場所の復元) をシミュレータで流す。開発用の版ですべてを、毎日使う版で居場所の復元を流す (例 task test:ios:ui SIM="iPhone Duo")
+    desc: 本番の iOS のアプリの UI テスト (向き、Duo の開け閉め、居場所の復元) をシミュレータで流す。開発用の版ですべてを、毎日使う版で居場所の復元を流す (例 task test:ios:ui SIM="iPhone Duo")
     dir: apps/ios
     vars:
       SIM: '{{.SIM | default "iPhone 17"}}'

@@ -242,16 +242,16 @@ TestFlight と App Store Connect は、法人へ移したあとに法人のチ�
 
 - GitHub Actions で、push と pull request のたびに流す。リポジトリは公開なので、標準のランナー (macOS を含む) は無料 ([GitHub の料金](https://docs.github.com/en/billing/concepts/product-billing/github-actions))。非公開にすると macOS は 1 分 0.062 ドルかかり ([ランナーの料金](https://docs.github.com/en/billing/reference/actions-runner-pricing))、iOS の 1 回を 10 分、月 100 回と見ると、月 1,000 分で約 62 ドルになる (無料の枠を引く前)
   - TypeScript (`ci.yml`): `task check`、`task typecheck`、`task test` (共有の事例、iOS の Node の道具、段のカルテの道具を含む)
-  - iOS (`ios.yml`、`runs-on: xcode-27`、macOS 27 の Apple シリコン)。書き出しのずれ、Swift の直書き、整形、Swift パッケージの試験、辞書の検査、Release の 2 構成のビルドを 1 ジョブで流す。辞書は固定 SHA-256 を鍵に再利用し、辞書の道具が変わったときと手動実行時に原本から作り直す。
-  - UI テストは iPhone と Duo に分け、端末ごとに開発版の居場所の復元、開発版の一般 UI、読み上げの要素と見出し、VoiceOver の発話、毎日使う版の居場所の復元の 5 組を流す。UI ジョブは 1 つずつ流し、検査と Release のジョブと合わせて、同時に頼む Mac は 2 台までにする。GitHub は、15 分ほど Mac が割り当たらないジョブを打ち切る (「not acquired by Runner」)。同時に 5 つ頼んだ回では 2 つにしか割り当たらず、残りが打ち切られて回ごと失敗したため。Mac の各ジョブは 45 分が上限。最後の `iOS` ジョブは全組の成功を要求する。
-  - UI ジョブごとに使う Debug スキームを組み、`test-without-building` で流す。過去の 2 スキームのビルドは 2.1〜3.9 分だった。まとめて組んで成果物を配る方式では、この時間と転送時間が全組の開始前にかかる。各組でビルドする分、Mac の使用時間は増える。最も長かった iPhone の開発 UI は 42 分強で、うち発話だけで約 9 分、読み上げの要素と見出しで約 27 分だった。これらを分けると、実績にビルド、起動、準備を加えた長い組の見積もりは 35〜40 分。ランナーの割り当てと変更後の所要時間は GitHub 上で確かめる。[12 月 24 日の成功回](https://github.com/siropaca/honome/actions/runs/51510793003)
+  - iOS (`ios.yml`、`runs-on: xcode-27`、macOS 27 の Apple シリコン)。書き出しのずれ、Swift の直書き、整形、Swift パッケージの試験、辞書の検査、Release の 2 構成のビルドを 1 ジョブで流す。地域辞書は CI では作らず、Release はシミュレータ向けに辞書なしで組む (`HONOME_OMIT_REGIONS=YES`)。原本の取り寄せが GitHub のランナーからは 403 で断られ、辞書は公開の場所に置かない決まりのため。辞書の道具のテストは CI で流し、全国の辞書の作り直しと SHA-256 の照合は、版を作る Mac で行う。
+  - UI テストは iPhone と Duo に分け、端末ごとに、開発版の居場所の復元、開発版の一般 UI、毎日使う版の居場所の復元の 3 組を流す。UI ジョブは 1 つずつ流し、検査と Release のジョブと合わせて、同時に頼む Mac は 2 台までにする。GitHub は、15 分ほど Mac が割り当たらないジョブを打ち切る (「not acquired by Runner」)。同時に 5 つ頼んだ回では 2 つにしか割り当たらず、残りが打ち切られて回ごと失敗したため。Mac の各ジョブは 45 分が上限。最後の `iOS` ジョブは全組の成功を要求する。
+  - UI ジョブごとに使う Debug スキームを組み、`test-without-building` で流す。過去の 2 スキームのビルドは 2.1〜3.9 分だった。まとめて組んで成果物を配る方式では、この時間と転送時間が全組の開始前にかかる。各組でビルドする分、Mac の使用時間は増える。いちばん長い開発版の一般 UI は、ビルドと起動を含めて 28 分ほど ([12 月 26 日の回](https://github.com/siropaca/honome/actions/runs/51990285017))。
   - Mac が割り当たらずに打ち切られたジョブは、`ios-retry.yml` が自動で流し直す (main だけ、はじめの回を含めて 6 回まで)。GitHub の Mac は 2026 年 11 月から足りないことが多く、同じ報告が続いている ([報告](https://github.com/actions/runner-images/issues/15291))。動いて落ちたジョブが 1 つでもあれば流し直さない。本当の失敗を隠さないため。新しい push の回が待っているときも、その場所を取らないように流し直さない
 - ワークフローは、読むだけの権限 (`permissions: contents: read`) で流す。流し直しのジョブだけは、実行をやり直す権限 (`actions: write`) を持ち、リポジトリのコードは読み込まない。外のアクションは、タグでなくコミットの SHA で留め、版をコメントに書く。タグは後から別のコミットに付け替えられるため。UI テストが落ちたときの結果 (スクショとログ) は、成果物に 14 日だけ残す
 - Xcode の版は、リポジトリの `.xcode-version` の 1 か所で決め、CI は `xcode-select` でその版を明示して選ぶ。ランナーに入っている版に合わせるので、手元の Xcode より古いことがある ([ランナーの告知](https://blog.github.com/changelog/2026-10-16-xcode-27-runner-image-generally-available/)、[入っている版](https://raw.githubusercontent.com/actions/runner-images/main/images/macos/xcode-27-arm64-Readme.md))。いまは 27.2 にし、ランナーに 27.3 が入ったら合わせる
 - push と pull request での iOS の実行は、`paths:` で `apps/ios/**`、`packages/**`、`.xcode-version`、`.github/workflows/ios.yml`、`Taskfile.yml`、`mise.toml`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml` が変わったときだけ流し、Markdown (`**/*.md`) だけの変更では流さない
 - `concurrency` で、pull request の古い実行を止める。TypeScript の main への push は、コミットごとに別の組にして止めない。main のどのコミットにも結果を残すため。iOS の main は 1 回ずつ流す。流れている回は最後まで流し、待つのはいちばん新しい push だけにする。2 回が重なると、割り当たる Mac を取り合うため (上の「UI テストは」)。途中の push の結果は残らないが、次の回がその変更を含めて確かめる
 - 手元と CI の分け方: コミットの前のフック (lefthook) では、Biome、`swift format lint`、直書きの検査 (stage した Swift のファイルだけ)、書き出しのずれの確かめ (書き出しの元か道具、書き出したファイルを stage したとき) を流し、書き直しはしない。CI はすべてを流す。`swift format` は Xcode に入っていて、依存を足さない
-- UI テストは、CI では `.xcode-version` の Xcode で、iPhone と Duo のシミュレータで流す。Duo の開け閉め (`XCUIDevice.hinge`) は Xcode 27.3 の XCUIAutomation から入ったので、ヒンジを使うコードは `#if canImport(XCUIAutomation, _version: 25517)` (27.3 のモジュールの版) の中だけで組む。版が足りないと、ヒンジのテストは「needs Xcode 27.3 or later」で飛ばし、ほかの UI テスト (読み上げ、居場所の復元、iPhone の向き) は Duo でも流す
+- UI テストは、CI では `.xcode-version` の Xcode で、iPhone と Duo のシミュレータで流す。Duo の開け閉め (`XCUIDevice.hinge`) は Xcode 27.3 の XCUIAutomation から入ったので、ヒンジを使うコードは `#if canImport(XCUIAutomation, _version: 25517)` (27.3 のモジュールの版) の中だけで組む。版が足りないと、ヒンジのテストは「needs Xcode 27.3 or later」で飛ばし、ほかの UI テスト (居場所の復元、iPhone の向き) は Duo でも流す
 - アプリの側でも、27.3 で入った仕組みを使う行は同じ書き方で囲む。`#available` は実行時の確かめで、古い Xcode では名前がなくて組めないため。いまはカメラロールに入れる写真の時差 (`PHAssetChangeRequest.timeZone`、`canImport(Photos, _version: 922.0.105)`) が当たる。実機に入れる版は手元の 27.3 で組むので、時差も入る
   - この形にしたのは、要るモジュールの版を「以上」で見られるため。ランナーが 27.3 になれば、手を入れずにヒンジのテストも流れる。`#if compiler(>=)` では分けられない (27.2 と 27.3 の Swift はどちらも 6.4.4)。Xcode の版 (`XCODE_VERSION_ACTUAL`) はビルドの設定で、Swift の条件には使えない
   - Duo かどうかは、シミュレータの機種 (`SIMULATOR_MODEL_IDENTIFIER` が `iPhone19,4`) で見る
@@ -259,10 +259,9 @@ TestFlight と App Store Connect は、法人へ移したあとに法人のチ�
   - 手元の `task test:ios:ui` も、居場所の復元 (`PlaceTests`) を毎日使う版 (スキーム `HONOME`) でも流す
 - ランナーのシミュレータのための手当て。どれも、ランナーで落ちた UI テストの記録 (結果の束のシミュレータの診断) から決めた
   - ランナーのイメージには、tvOS と watchOS のシミュレータが、ディスクイメージと cryptex の 2 通りで入っている。システム (`simdiskimaged`) は 10 分ごとに見直して、選ばなかったほうを外し、そのたびに、どのシミュレータのアプリも起こすプロセス (`SimLaunchHost`) が、外されたイメージから読んでいたファイルを失って落ちた。テストの途中で落ちると「Test crashed with signal term」、起動の途中なら「does not have a process ID」になる。UI テストは iOS だけを使うので、UI ジョブの初めに iOS のほかのシミュレータを消す
-  - 落ちた UI テストは、もう 1 度だけ流す (`-retry-tests-on-failure -test-iterations 2`)。ランナーのシミュレータは、テストと関わりなく起動に失敗することがある。結果の束に、両方の回が残る。再ログインと VoiceOver の発話の試験は、初回の失敗もジョブの失敗にする
+  - 落ちた UI テストは、もう 1 度だけ流す (`-retry-tests-on-failure -test-iterations 2`)。ランナーのシミュレータは、テストと関わりなく起動に失敗することがある。結果の束に、両方の回が残る。再ログインの試験は、初回の失敗もジョブの失敗にする
   - UI テストの前に、各ジョブで使うシミュレータを起動し、起動しきるまで待つ (`simctl bootstatus -b`)。UI テストに起動を任せると、起動したてのシミュレータでは、テストの道具が読み上げの仕組みの読み込み (`loading Accessibility`、70 秒) を待ちきれず、テストを 1 つも流す前に落ちた (「crashed while preparing to run tests」)。シミュレータは、行き先の名前と OS の版で選ぶ。Duo は、ほかの iPhone と別の名前のランタイム (`iOS-27-2-iPhone19-4`) を使うため
-  - 再ログインの試験では、タブを調べている間に 5 秒の通知が終わることがあった。通知の文言を調べる試験では、試験用の起動引数で通知を保持し、要素と文言を一度に照合する。通常のアプリは従来の時間で閉じる。VoiceOver の試験は各回の開始時に状態を整え、有効化の応答が時間切れになったときは、同じ有効化が完了したかを確認してから発話を調べる。[12 月 24 日の試験結果](https://github.com/siropaca/honome/actions/runs/51485524882)
-  - 読み上げ (`XCUIDevice.voiceOverService`) は、VoiceOver を初めて入れたシミュレータでは声がなく、何も話さない。シミュレータは、VoiceOver を初めて入れたときに話すための模型 (アセット `com.apple.MobileAsset.TTSAXResourceModelAssets`) を落とし、それが入ってから話す。CI のシミュレータは毎回新しいので、読み上げのテストは、最初の声を 5 分まで待つ (ランナーで 2 分ほど、手元の新しいシミュレータで 1 分ほどで入った)。5 分待っても話さないときは、声のない環境 (模型を落とせない) として飛ばす。模型の入ったシミュレータでは、すぐに話すので飛ばない
+  - 再ログインの試験では、タブを調べている間に 5 秒の通知が終わることがあった。通知の文言を調べる試験では、試験用の起動引数で通知を保持し、要素と文言を一度に照合する。通常のアプリは従来の時間で閉じる。[12 月 24 日の試験結果](https://github.com/siropaca/honome/actions/runs/51485524882)
 - CI では署名せず、作り手の iPhone に入れるビルドは作り手の Mac で作る。Personal Team は Xcode にログインした Mac でしか署名できないため
 - Xcode Cloud は使わない。月 25 時間までの枠があるが ([Apple](https://developer.apple.com/xcode-cloud/get-started/))、申し込みが要り、公開のリポジトリなら GitHub Actions で足りる
 
@@ -290,7 +289,6 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
 
 - **共有の事例**: 決まりの処理の事例の形と決まりは [`README.md`](README.md) の「共有の事例」。Swift は Swift Testing の引数つきのテスト (`@Test(arguments:)`) で、`HONOMESharedCaseTests` が `HONOMEDomain` と `HONOMEDesign` を読み、`packages/*/cases` をすべて流す。テストのファイルの場所 (`#filePath`) から上へ `pnpm-workspace.yaml` のあるフォルダまでたどる関数を 1 つ持ち、そこから読む。iOS の側の `Tokens.Space.scaled` は、仕様のモックの `useSpace` と同じ `scaledSpace` の事例を通る
 - **実装のスクショ**: 上の「パターンを id で開く方法」の道具で、`stage.json` のすべての id を `shots/impl/` に撮る。モックと並べて、ちがいを `impl.notes` に書く
-- **読み上げ**: タブの名前 (記号だけのときも「日々」などが読まれるか)、＋ のラベルとヒント、ロゴの「ほのめ」、日々の見出しを、UI テストで読み上げの要素から読み出して確かめる (`ReadOutTests`。読む言葉は [`../ux/navigation.md`](../ux/navigation.md) の「タブ」「上の段のボタン」「いまの食事の帯」)。言葉は、アプリと同じ `Localizable.xcstrings` の記号で比べる。日々の見出しは、言葉が読まれるだけでなく、読み上げ (`XCUIDevice.voiceOverService`) が見出しとして読む (「日々、見出し」の 1 行で、同じ名前のタブの読み方と分ける) ことまで見る。見出しの指定 (`isHeader`) を外すとテストが落ちることを確かめた
 - **UI テストの決まり**: どのテストも、日々のタブから始める (`HONOMEUITests/Launching.swift`)。前のテストが残したタブに頼らないため。居場所の復元のテストは、いまと違うタブを選んでから裏へ回す
   - 開発用の版では、居場所の復元を先に独立して流す。同じシーンをほかの事例の起動引数で繰り返し開いたあとに流すと、シミュレータで保存済みの選択が再表示時に消えることがあった。毎日使う版でも居場所の復元を流す
   - 裏へ回すのは、ホームボタンではなく、設定のアプリを前に出して行う。Duo では、ホームボタンが内の画面に効き、外の画面のアプリは前に残ったまま `scenePhase` が裏にならず、`@SceneStorage` が書かれないため
@@ -300,6 +298,7 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
 
 ## 経緯
 
+- 2026-12-27: 読み上げのテスト (`ReadOutTests`) をやめ、CI の UI テストを端末ごとに 5 組から 3 組にした。前は、要素の名前と見出し、VoiceOver の発話も確かめていた (作り手「読み上げのアクセシビリティは実装のしなくていい」)。あわせて、CI で地域辞書を作るのをやめた。前は、キャッシュがなければ原本を取り寄せて作り直し、403 で落ちていた
 - 2026-12-24: 段 1 を閉じるのに合わせ、アカウントとようこその作りを [`ios-account.md`](ios-account.md) に分けて書き、この文書からリンクした。段 1 で決めるとしていた所 (サーバーの宛先、依存のパッケージ、ログインの戻り先、App Attest、落ちたときの記録の送り先) を、決まった形にした ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段 1 で決めるとだけ書いていた
 - 2026-12-18: 段 0 の技術仕様から、段のあとも続く決めごとを移して作った ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、技術仕様の記録 [`records/stages/0/tech.md`](../records/stages/0/tech.md))。節の名前は技術仕様と同じにし、コードのコメントは節の名前でこの文書を指す
   - 共有のライブラリを正にする決まりと、共有の事例の形は、Android にも当たるので [`README.md`](README.md) の「共有のライブラリ」に置いた
