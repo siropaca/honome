@@ -8,6 +8,7 @@ import {
   headers,
   meResponse,
 } from '@honome/api'
+import { welcomeConsentBundle } from '@honome/copy'
 import { mainAccount } from '@honome/fixtures'
 import { startPGlite } from '../scripts/pglite.ts'
 import { minute } from '../src/auth/tokens.ts'
@@ -254,7 +255,7 @@ test('out-of-range approval dates are rejected as invalid requests before storag
       await send(t.app, 'POST', '/v1/auth/attempts', {
         body: {
           ...input.body,
-          consent: { bundle: 'welcome-draft-1', agreedAt },
+          consent: { bundle: welcomeConsentBundle.id, agreedAt },
         },
       }),
       'invalid_request',

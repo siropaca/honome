@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { authAttemptsResponse, meResponse } from '@honome/api'
+import { welcomeConsentBundle } from '@honome/copy'
 import { effectiveConsent } from '@honome/domain'
 import { otherAccount } from '@honome/fixtures'
 import { startPGlite } from '../scripts/pglite.ts'
-import { day, minute, randomSecret, timeId } from '../src/auth/tokens.ts'
+import {
+  day,
+  decodeBase64url,
+  minute,
+  randomSecret,
+  sha256,
+  timeId,
+} from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { systemRandom } from '../src/deps.ts'
@@ -77,7 +85,7 @@ test('attempt resend preserves nonce and compares the secret, intent, approval a
       body: {
         ...attempt.body,
         consent: {
-          bundle: 'welcome-draft-1',
+          bundle: welcomeConsentBundle.id,
           agreedAt: new Date(t.clock.now() + 1000).toISOString(),
         },
       },
@@ -284,6 +292,7 @@ test('Google email changes without changing the account or using email as an ide
     account: { id: first.account.id, email: 'updated@example.com' },
     session: { id: first.session.id },
     features: { premium: true },
+    consents: { privacy: { allowed: true, confirmedOrdinal: 2 } },
   })
   const third = await login(t, {
     sub: 'third-subject',
@@ -291,6 +300,70 @@ test('Google email changes without changing the account or using email as an ide
   })
   assert.notEqual(third.account.id, first.account.id)
   await userCounts(2, 3, 12)
+})
+
+test('obsolete welcome requires an update, but a previously opened attempt can complete and retry', async () => {
+  const t = harness(db)
+  const { body, secret } = await attemptInput(t.clock)
+  const legacy = {
+    ...body,
+    consent: {
+      bundle: 'welcome-draft-1',
+      agreedAt: new Date(t.clock.now()).toISOString(),
+    },
+  }
+  await expectProblem(
+    await send(t.app, 'POST', `${auth}/attempts`, { body: legacy }),
+    'client_too_old',
+  )
+  assert.equal(await count(db, 'select count(*)::int from auth_attempts'), 0)
+
+  // Seed the row as written by the preceding deployment, before its reply arrived.
+  const nonce = 'previous-deployment-nonce'
+  const expiresAt = new Date(t.clock.now() + 15 * minute).toISOString()
+  await db.query(
+    `insert into auth_attempts
+      (id, secret_hash, nonce, intent, consent_bundle, agreed_at, platform,
+        app_build, created_at, expires_at)
+      values ($1, $2, $3, 'welcome', $4, $5, 'ios', 478, $5, $6)`,
+    [
+      legacy.attemptId,
+      await sha256(decodeBase64url(secret)),
+      nonce,
+      legacy.consent.bundle,
+      legacy.consent.agreedAt,
+      expiresAt,
+    ],
+  )
+  await registerDocuments(db)
+  const retry = await send(t.app, 'POST', `${auth}/attempts`, { body: legacy })
+  assert.equal(retry.status, 200)
+  assert.deepEqual(authAttemptsResponse.parse(await retry.json()), {
+    nonce,
+    expiresAt,
+  })
+  const request = {
+    attemptId: legacy.attemptId,
+    attemptSecret: secret,
+    idToken: await idToken(t.clock, { nonce }),
+  }
+  const first = await finish(t, request)
+  const second = await finish(t, request)
+  assert.equal(first.account.id, second.account.id)
+  assert.notEqual(first.session.id, second.session.id)
+  assert.deepEqual(
+    await db.query(
+      `select d.version, d.ordinal, e.bundle_id from consent_events e
+       join legal_documents d on (d.doc, d.version)=(e.doc, e.version)
+       where e.account_id=$1 order by e.seq`,
+      [first.account.id],
+    ),
+    Array.from({ length: 4 }, () => ({
+      version: 'draft-1',
+      ordinal: 1,
+      bundle_id: 'welcome-draft-1',
+    })),
+  )
 })
 
 test('unknown consent bundle is rejected and no attempt is saved', async () => {
@@ -328,8 +401,8 @@ test('welcome appends four linked documents in order and preserves a settings wi
   assert.deepEqual(
     events.map((event) => [event.seq, event.doc, event.version, event.purpose]),
     [
-      ['1', 'terms', 'draft-1', 'terms'],
-      ['2', 'privacy', 'draft-1', 'privacy'],
+      ['1', 'terms', 'draft-2', 'terms'],
+      ['2', 'privacy', 'draft-2', 'privacy'],
       ['3', 'welcome_consent', 'draft-1', 'photo_ai'],
       ['4', 'welcome_consent', 'draft-1', 'improve'],
     ],

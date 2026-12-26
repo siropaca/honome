@@ -12,6 +12,12 @@
       },
       "features": {
         "premium": true
+      },
+      "consents": {
+        "privacy": {
+          "allowed": true,
+          "confirmedOrdinal": 2
+        }
       }
     }
   }

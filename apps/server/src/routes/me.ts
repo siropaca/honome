@@ -1,5 +1,6 @@
 import { routes } from '@honome/api'
 import type { Hono, MiddlewareHandler } from 'hono'
+import { readPrivacyConsent } from '../consent/privacy.ts'
 import { fail } from '../errors.ts'
 import { currentAccess, type Environment, type Services } from './context.ts'
 
@@ -23,14 +24,19 @@ export function requireFeature(
   }
 }
 
-/** Returns the account, current session and feature availability. */
+/** Returns the account, session, feature availability and privacy consent. */
 export function addMe(app: Hono<Environment>, services: Services): void {
   app.get(routes.me.path, async (c) => {
     const access = await currentAccess(c, services.deps)
+    const [premium, privacy] = await Promise.all([
+      available(services, 'premium'),
+      readPrivacyConsent(services.deps.db, access.accountId),
+    ])
     return c.json({
       account: { id: access.accountId, email: access.email },
       session: { id: access.sessionId },
-      features: { premium: await available(services, 'premium') },
+      features: { premium },
+      consents: { privacy },
     })
   })
 }

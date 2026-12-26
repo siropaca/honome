@@ -14,6 +14,7 @@ import {
   assertReleasedProblem,
   checkReleasedContracts,
 } from '@honome/api/released'
+import { welcomeConsentBundle } from '@honome/copy'
 import { mainAccount } from '@honome/fixtures'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { createApp } from '../src/app.ts'
@@ -185,7 +186,7 @@ export async function attemptInput(clock: Clock, expectedAccountId?: string) {
         ...base,
         intent: 'welcome' as const,
         consent: {
-          bundle: 'welcome-draft-1',
+          bundle: welcomeConsentBundle.id,
           agreedAt: new Date(clock.now()).toISOString(),
         },
       }

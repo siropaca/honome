@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
-import { headers, routes, usageEventsResponse } from '@honome/api'
+import { headers, meResponse, routes, usageEventsResponse } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { day } from '../src/auth/tokens.ts'
 import type { Db } from '../src/deps.ts'
@@ -212,11 +212,17 @@ export async function usageCases(t: TestContext, db: Db) {
       )
       const cases = [
         {
+          history: [],
+          allowed: false,
+          privacy: { allowed: false, confirmedOrdinal: null },
+        },
+        {
           history: [
             ['withdraw', 'settings', null],
             ['agree', 'welcome', 'newer-fixture'],
           ],
           allowed: false,
+          privacy: { allowed: false, confirmedOrdinal: 3 },
         },
         {
           history: [
@@ -224,15 +230,25 @@ export async function usageCases(t: TestContext, db: Db) {
             ['resume', 'settings', null],
           ],
           allowed: true,
+          privacy: { allowed: true, confirmedOrdinal: 2 },
         },
         {
           history: [['agree', 'welcome', 'before-usage-fixture']],
           allowed: false,
+          privacy: { allowed: true, confirmedOrdinal: 0 },
         },
-        { history: [['agree', 'welcome', 'newer-fixture']], allowed: true },
-        { history: [['agree', 'welcome', firstVersion]], allowed: true },
+        {
+          history: [['agree', 'welcome', 'newer-fixture']],
+          allowed: true,
+          privacy: { allowed: true, confirmedOrdinal: 3 },
+        },
+        {
+          history: [['agree', 'welcome', firstVersion]],
+          allowed: true,
+          privacy: { allowed: true, confirmedOrdinal: 1 },
+        },
       ] as const
-      for (const { history, allowed } of cases) {
+      for (const { history, allowed, privacy } of cases) {
         const fixture = await recordClient(db)
         for (const [index, [action, source, version]] of history.entries()) {
           await db.query(
@@ -244,12 +260,19 @@ export async function usageCases(t: TestContext, db: Db) {
             [fixture.owner, id(), index + 1000, action, source, version, id()],
           )
         }
-        if (history.length === 1) {
+        if (history.length <= 1) {
           await db.query(
             "delete from consent_events where account_id=$1 and purpose='privacy' and seq < 1000",
             [fixture.owner],
           )
         }
+        const me = await send(fixture.app, 'GET', routes.me.path, {
+          bearer: fixture.a.session.accessToken,
+        })
+        assert.equal(me.status, 200)
+        assert.deepEqual(meResponse.parse(await me.json()).consents, {
+          privacy,
+        })
         const value = event(now)
         const receipt = await result(
           await fixture.post(route, {

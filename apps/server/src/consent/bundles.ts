@@ -1,4 +1,4 @@
-import { legalDocuments, welcomeConsentBundle } from '@honome/copy'
+import { publishedLegalDocuments, publishedWelcomeBundles } from '@honome/copy'
 import type { ConsentPurpose } from '@honome/domain'
 import { sha256Hex } from '../auth/tokens.ts'
 import type { Db, Sql } from '../deps.ts'
@@ -28,14 +28,18 @@ export async function findBundle(
 /** Registers the immutable copy, checking persisted fields on every repeated deployment. */
 export async function registerDocuments(db: Db): Promise<void> {
   const documents = await Promise.all(
-    Object.entries(legalDocuments).map(async ([doc, value]) => ({
+    publishedLegalDocuments.map(async ([doc, value]) => ({
       doc,
       ...value,
       sha256: await sha256Hex(JSON.stringify(value.body)),
     })),
   )
-  const bundle = welcomeConsentBundle
-  const bundleHash = await sha256Hex(JSON.stringify(bundle))
+  const bundles = await Promise.all(
+    publishedWelcomeBundles.map(async (bundle) => ({
+      ...bundle,
+      hash: await sha256Hex(JSON.stringify(bundle)),
+    })),
+  )
   await db.transaction(async (sql) => {
     for (const { doc, version, ordinal, body, sha256 } of documents) {
       const data = [doc, version, ordinal, JSON.stringify(body), sha256]
@@ -52,26 +56,29 @@ export async function registerDocuments(db: Db): Promise<void> {
       if (!match)
         throw new Error('Registered document differs from published copy')
     }
-    const data = [
-      bundle.id,
-      bundle.promptDoc,
-      bundle.promptVersion,
-      bundle.termsVersion,
-      bundle.privacyVersion,
-      bundle.purposes,
-      bundleHash,
-    ]
-    await sql.query(
-      `insert into consent_bundles
-         (id, prompt_doc, prompt_version, terms_version, privacy_version, purposes, sha256)
-       values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing`,
-      data,
-    )
-    const [match] = await sql.query(
-      `select 1 from consent_bundles where id = $1 and prompt_doc = $2 and prompt_version = $3
-       and terms_version = $4 and privacy_version = $5 and purposes = $6 and sha256 = $7`,
-      data,
-    )
-    if (!match) throw new Error('Registered bundle differs from published copy')
+    for (const bundle of bundles) {
+      const data = [
+        bundle.id,
+        bundle.promptDoc,
+        bundle.promptVersion,
+        bundle.termsVersion,
+        bundle.privacyVersion,
+        bundle.purposes,
+        bundle.hash,
+      ]
+      await sql.query(
+        `insert into consent_bundles
+           (id, prompt_doc, prompt_version, terms_version, privacy_version, purposes, sha256)
+         values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing`,
+        data,
+      )
+      const [match] = await sql.query(
+        `select 1 from consent_bundles where id = $1 and prompt_doc = $2 and prompt_version = $3
+         and terms_version = $4 and privacy_version = $5 and purposes = $6 and sha256 = $7`,
+        data,
+      )
+      if (!match)
+        throw new Error('Registered bundle differs from published copy')
+    }
   })
 }

@@ -374,19 +374,93 @@ public struct MeResponseFeatures: Codable, Equatable, Sendable {
   }
 }
 
+public struct MeResponseConsentsPrivacy: Codable, Equatable, Sendable {
+  public let `allowed`: Bool
+  public let `confirmedOrdinal`: Int?
+
+  public init(
+    `allowed`: Bool,
+    `confirmedOrdinal`: Int?
+  ) {
+    self.allowed = allowed
+    self.confirmedOrdinal = confirmedOrdinal
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `allowed`
+    case `confirmedOrdinal`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    allowed = try container.decode(Bool.self, forKey: .allowed)
+    if try container.decodeNil(forKey: .confirmedOrdinal) {
+      confirmedOrdinal = nil
+    } else {
+      confirmedOrdinal = try container.decode(Int.self, forKey: .confirmedOrdinal)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(allowed, forKey: .allowed)
+    try container.encode(confirmedOrdinal, forKey: .confirmedOrdinal)
+  }
+}
+
+public struct MeResponseConsents: Codable, Equatable, Sendable {
+  public let `privacy`: MeResponseConsentsPrivacy
+
+  public init(
+    `privacy`: MeResponseConsentsPrivacy
+  ) {
+    self.privacy = privacy
+  }
+}
+
 public struct MeResponse: Codable, Equatable, Sendable {
   public let `account`: MeResponseAccount
   public let `session`: MeResponseSession
   public let `features`: MeResponseFeatures
+  public let `consents`: MeResponseConsents?
 
   public init(
     `account`: MeResponseAccount,
     `session`: MeResponseSession,
-    `features`: MeResponseFeatures
+    `features`: MeResponseFeatures,
+    `consents`: MeResponseConsents? = nil
   ) {
     self.account = account
     self.session = session
     self.features = features
+    self.consents = consents
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `account`
+    case `session`
+    case `features`
+    case `consents`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    account = try container.decode(MeResponseAccount.self, forKey: .account)
+    session = try container.decode(MeResponseSession.self, forKey: .session)
+    features = try container.decode(MeResponseFeatures.self, forKey: .features)
+    if container.contains(.consents) {
+      consents = try container.decode(MeResponseConsents.self, forKey: .consents)
+    } else {
+      consents = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(account, forKey: .account)
+    try container.encode(session, forKey: .session)
+    try container.encode(features, forKey: .features)
+    try container.encodeIfPresent(consents, forKey: .consents)
   }
 }
 

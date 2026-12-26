@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { apiJsonSchema, type RouteName, routes } from '@honome/api'
 import {
+  assertReleasedProblem,
   assertReleasedResponse,
   checkReleasedContracts,
   type ReleasedBuild,
 } from '@honome/api/released'
+import { publishedWelcomeBundles, welcomeConsentBundle } from '@honome/copy'
 import { startPGlite } from '../scripts/pglite.ts'
 import { decodeBase64url, sha256 } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
@@ -114,6 +116,20 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
       for (const example of saved.examples) {
         await reset(db)
         const response = await sendExample(db, name, example, release.build)
+        if (name === 'auth-attempts') {
+          const request = routes[name].request.parse(example.request)
+          if (
+            request.intent === 'welcome' &&
+            request.consent.bundle !== welcomeConsentBundle.id &&
+            publishedWelcomeBundles.some(
+              ({ id }) => id === request.consent.bundle,
+            )
+          ) {
+            const problem = await expectProblem(response, 'client_too_old')
+            assertReleasedProblem(builds, problem)
+            continue
+          }
+        }
         assert.equal(
           response.status,
           routes[name].status,
@@ -188,6 +204,19 @@ test('active released API snapshots are replayed through the current server', as
     const builds = checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`))
     assert.equal(builds.length, 1)
     await replay(engine.db, builds)
+    const attemptsPath = join(sample, 'examples', 'auth-attempts.json')
+    const currentExamples: unknown = JSON.parse(
+      await readFile(attemptsPath, 'utf8'),
+    )
+    const oldExamples = JSON.stringify(currentExamples).replace(
+      welcomeConsentBundle.id,
+      'welcome-draft-1',
+    )
+    await writeFile(attemptsPath, oldExamples)
+    await replay(
+      engine.db,
+      checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`)),
+    )
     assert.throws(() => assertReleasedResponse(builds, 'me', { account: null }))
     await reset(engine.db)
     const t = harness(engine.db)
@@ -196,7 +225,6 @@ test('active released API snapshots are replayed through the current server', as
       body: missing.request,
     })
     const response = await expectProblem(problem, 'account_not_found')
-    const { assertReleasedProblem } = await import('@honome/api/released')
     assertReleasedProblem(builds, response)
   } finally {
     await engine.close()

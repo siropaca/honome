@@ -4,11 +4,11 @@ import {
   usageEventsEnvelope,
   usageEventsResponse,
 } from '@honome/api'
-import { type ConsentEvent, effectiveConsent } from '@honome/domain'
 import type { Hono } from 'hono'
 import * as z from 'zod'
 import { authenticate } from '../auth/sessions.ts'
 import { day } from '../auth/tokens.ts'
+import { permitsUsage, readPrivacyConsent } from '../consent/privacy.ts'
 import type { Sql } from '../deps.ts'
 import { fail } from '../errors.ts'
 import { snapshot } from '../records/stream.ts'
@@ -17,8 +17,6 @@ import { recordAccess } from './record-access.ts'
 
 type Event = z.infer<typeof usageEvent>
 const lifetime = 365 * day
-// draft-1 is the first privacy document that describes usage collection.
-const firstUsagePrivacyOrdinal = 1
 const identifiable = z.object({
   eventId: usageEventsResponse.shape.accepted.element,
 })
@@ -38,7 +36,7 @@ export function addUsage(app: Hono<Environment>, { deps }: Services) {
         const access = await authenticate(deps, authorization, sql)
         if (access.accountId !== owner) fail('owner_mismatch')
         const state = await snapshot(sql, owner, epoch)
-        const agreed = await allowsUsage(sql, owner)
+        const agreed = permitsUsage(await readPrivacyConsent(sql, owner))
         const now = deps.clock.now()
         const accepted = new Map<string, Event>()
         const rejected = new Set<string>()
@@ -75,24 +73,6 @@ export function addUsage(app: Hono<Environment>, { deps }: Services) {
       }),
     )
   })
-}
-
-/** Reads the recorded privacy decisions and compares confirmed document ordinals. */
-async function allowsUsage(sql: Sql, owner: string): Promise<boolean> {
-  const events = await sql.query<ConsentEvent>(
-    `select c.purpose, c.seq::float8 as seq, c.action, c.source, d.ordinal
-      from consent_events c join legal_documents d on (d.doc, d.version) = (c.doc, c.version)
-      where c.account_id=$1 and c.purpose='privacy' and c.doc='privacy'
-        and ((c.source='welcome' and c.action='agree')
-          or (c.source='settings' and c.action in ('resume', 'withdraw')))`,
-    [owner],
-  )
-  const { allowed, confirmedOrdinal } = effectiveConsent('privacy', events)
-  return (
-    allowed &&
-    confirmedOrdinal !== null &&
-    confirmedOrdinal >= firstUsagePrivacyOrdinal
-  )
 }
 
 /** Inserts validated fields once, in ID order to avoid overlapping batch deadlocks. */

@@ -112,6 +112,14 @@ export const meResponse = z.looseObject({
   account,
   session: z.looseObject({ id: sessionId }),
   features: z.looseObject({ premium: z.boolean() }),
+  consents: z
+    .looseObject({
+      privacy: z.looseObject({
+        allowed: z.boolean(),
+        confirmedOrdinal: z.int().nonnegative().nullable(),
+      }),
+    })
+    .optional(),
 })
 
 interface Route {

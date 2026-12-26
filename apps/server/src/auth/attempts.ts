@@ -3,6 +3,7 @@ import type {
   authGoogleRequest,
   authGoogleResponse,
 } from '@honome/api'
+import { welcomeConsentBundle } from '@honome/copy'
 import type { infer as Infer } from 'zod'
 import { findBundle } from '../consent/bundles.ts'
 import { recordWelcome } from '../consent/record.ts'
@@ -44,6 +45,7 @@ export async function createAttempt(
   deps: Deps,
   input: AttemptInput,
   build: number,
+  minBuild: number,
 ) {
   const secretHash = decodeBase64url(input.secretHash)
   const expected =
@@ -64,8 +66,15 @@ export async function createAttempt(
 
     let row = await existing()
     if (!row) {
-      if (bundle !== null && !(await findBundle(sql, bundle)))
-        fail('unknown_document')
+      if (bundle !== null) {
+        if (!(await findBundle(sql, bundle))) fail('unknown_document')
+        if (bundle !== welcomeConsentBundle.id)
+          throw new ApiError({
+            code: 'client_too_old',
+            minBuild,
+            updateUrl: deps.config.updateUrl,
+          })
+      }
       const now = deps.clock.now()
       const nonce = randomSecret(deps.random)
       const expiresAt = new Date(now + attemptLifetime)
