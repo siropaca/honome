@@ -208,7 +208,9 @@ final class AppModel {
       recordCommitObservation = Task {
         var previous: Set<String> = []
         do {
-          for try await next in try await storage.observeQueuedRecordOperations() {
+          for try await next in try await storage.observeQueuedRecordOperations(
+            excludingCameraSaves: true)
+          {
             guard !Task.isCancelled else { return }
             if !next.isSubset(of: previous) { await worker.wake(.committed) }
             previous = next
@@ -216,6 +218,12 @@ final class AppModel {
         } catch {}
       }
     }
+  }
+
+  /// Wakes the current worker while the camera still holds its save execution assertion.
+  func recordWasSaved(generation source: Int) async {
+    guard generation == source, recordsCanSync, let recordWorker else { return }
+    await recordWorker.wake(.saved)
   }
 
   /// Serializes updates to the worker's one retention list and one foreground state.
@@ -275,7 +283,7 @@ final class AppModel {
         await recordWindows.resume()
         return
       }
-      guard failures.isEmpty else {
+      guard failures.isEmpty, !recordWindows.awaitsCaptureDecision else {
         await recordWindows.resume(failures: failures, keepHolding: true)
         return
       }

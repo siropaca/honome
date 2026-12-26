@@ -36,6 +36,9 @@ final class RecordBandModel {
     }
   }
 
+  /// Reports the durable save ID across the camera's account boundary.
+  var onSaved: (@MainActor (UUID) async -> Void)?
+
   /// Associates the accessory with the active signed-in storage.
   init(storage: RecordStorage, thumbnails: RecordThumbnailCache? = nil) {
     self.storage = storage

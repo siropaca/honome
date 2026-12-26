@@ -15,6 +15,7 @@ final class RecordWindowFlows {
   private var closing: [ObjectIdentifier: RecordFlow] = [:]
   @ObservationIgnored private var drains: [ObjectIdentifier: Task<Void, Never>] = [:]
   private var rescueOwners: [ObjectIdentifier: ObjectIdentifier] = [:]
+  private var waitingForRescue: Set<ObjectIdentifier> = []
   @ObservationIgnored private var holdingCaptures = false
   @ObservationIgnored private var preparing = false
   @ObservationIgnored private var recoveredStorage: RecordStorage?
@@ -30,8 +31,9 @@ final class RecordWindowFlows {
   var hasForeground: Bool { windows.values.contains(where: \.foreground) }
   var hasFlows: Bool { !windows.isEmpty || !closing.isEmpty }
   var awaitsCaptureDecision: Bool {
-    windows.values.contains { $0.flow.awaitsCaptureDecision }
-      || rescueOwners.values.contains { closing[$0]?.awaitsCaptureDecision == true }
+    windows.values.contains {
+      $0.foreground && cameraPresenter(for: $0.flow)?.awaitsCaptureDecision == true
+    }
   }
 
   /// Registers a window before its finder can accept input.
@@ -39,10 +41,7 @@ final class RecordWindowFlows {
     windows[ObjectIdentifier(flow)] = Window(flow: flow)
     if holdingCaptures { flow.holdNewCaptures(true) }
     flow.captureDecisionFinished = { [weak self, weak flow] in
-      if let flow, self?.closing[ObjectIdentifier(flow)] != nil, !flow.awaitsCaptureDecision {
-        self?.drain(flow)
-      }
-      self?.didChange?()
+      if let flow { self?.captureDecisionFinished(in: flow) }
     }
     didChange?()
   }
@@ -73,11 +72,10 @@ final class RecordWindowFlows {
   func detach(_ flow: RecordFlow) {
     let id = ObjectIdentifier(flow)
     guard windows.removeValue(forKey: id) != nil else { return }
-    let rescue = rescueOwners.removeValue(forKey: id).flatMap { closing[$0] }
+    unhostRescue(in: id)
     closing[id] = flow
-    drain(flow)
-    if let rescue { drain(rescue) }
-    offerDetachedFailures()
+    if !rescueOwners.values.contains(id) { drain(flow) }
+    offerFailures()
     didChange?()
   }
 
@@ -90,13 +88,20 @@ final class RecordWindowFlows {
     window.foreground = foreground
     window.photos = photos
     windows[id] = window
-    offerDetachedFailures()
+    if !foreground { unhostRescue(in: id) }
+    offerFailures()
     didChange?()
   }
 
-  /// Supplies a closed window's retained exposure to a remaining window.
+  /// Supplies another window's retained exposure to the window displaying the failure.
   func rescue(for flow: RecordFlow) -> RecordFlow? {
-    rescueOwners[ObjectIdentifier(flow)].flatMap { closing[$0] }
+    rescueOwners[ObjectIdentifier(flow)].flatMap { recorder($0) }
+  }
+
+  /// Prevents an exposure borrowed by a foreground window from appearing in two covers.
+  func cameraPresenter(for flow: RecordFlow) -> RecordFlow? {
+    if let rescue = rescue(for: flow) { return rescue }
+    return rescueOwners.values.contains(ObjectIdentifier(flow)) ? nil : flow
   }
 
   /// Prevents new exposures everywhere while leaving existing previews available for a decision.
@@ -127,10 +132,8 @@ final class RecordWindowFlows {
       flow.holdNewCaptures(keepHolding || closing[ObjectIdentifier(flow)] != nil)
       flow.cancelReplacement()
     }
-    for flow in failures where windows[ObjectIdentifier(flow)] != nil {
-      await flow.resumeAfterReplacementFailure()
-    }
-    offerDetachedFailures()
+    waitingForRescue.formUnion(failures.map(ObjectIdentifier.init))
+    offerFailures()
     if !keepHolding {
       for window in Array(windows.values) where !window.flow.recoveryReady {
         await window.flow.recover()
@@ -144,6 +147,7 @@ final class RecordWindowFlows {
     windows.removeAll()
     closing.removeAll()
     rescueOwners.removeAll()
+    waitingForRescue.removeAll()
     recovery = nil
     recoveredStorage = nil
     holdingCaptures = false
@@ -165,6 +169,7 @@ final class RecordWindowFlows {
       guard let self else { return }
       if ready {
         closing[id] = nil
+        waitingForRescue.remove(id)
         rescueOwners = rescueOwners.filter { $0.value != id }
         if let recipient = windows.values.first {
           flow.handOffParkedDrafts(to: recipient.flow)
@@ -173,24 +178,75 @@ final class RecordWindowFlows {
           recovery = nil
         }
         flow.releaseForAccountExit()
+      } else {
+        waitingForRescue.insert(id)
       }
       drains[id] = nil
-      offerDetachedFailures()
+      offerFailures()
       didChange?()
     }
   }
 
-  /// Moves a retained failure's existing preview to an available foreground window.
-  private func offerDetachedFailures() {
+  /// Finds the recorder whether its original window is still open or draining.
+  private func recorder(_ id: ObjectIdentifier) -> RecordFlow? {
+    windows[id]?.flow ?? closing[id]
+  }
+
+  /// Ends or relocates a rescue whose host is no longer foreground.
+  private func unhostRescue(in host: ObjectIdentifier) {
+    guard let id = rescueOwners.removeValue(forKey: host), let flow = recorder(id) else { return }
+    flow.holdNewCaptures(holdingCaptures || closing[id] != nil)
+    if flow.hasProtectionFailure {
+      waitingForRescue.insert(id)
+    } else if closing[id] != nil {
+      drain(flow)
+    }
+  }
+
+  /// Dismisses the borrowed cover after save or retake and leaves the owning window usable.
+  private func captureDecisionFinished(in flow: RecordFlow) {
+    let id = ObjectIdentifier(flow)
+    if !flow.awaitsCaptureDecision {
+      if let host = rescueOwners.first(where: { $0.value == id })?.key {
+        if flow.showingCamera {
+          flow.showingCamera = false
+        } else if flow.camera == nil {
+          unhostRescue(in: host)
+        }
+      }
+      if closing[id] != nil, !flow.showingCamera { drain(flow) }
+    }
+    offerFailures()
+    didChange?()
+  }
+
+  /// Presents failures locally when possible, otherwise loans the existing preview to a front window.
+  private func offerFailures() {
     guard !preparing else { return }
-    let assigned = Set(rescueOwners.values)
-    var available = windows.filter { id, window in
-      window.foreground && rescueOwners[id] == nil && !window.flow.showingCamera
-    }.map(\.key)
-    for (id, flow) in closing where drains[id] == nil && !assigned.contains(id) {
-      guard let window = available.popLast() else { return }
-      if flow.showingCamera || flow.showRetainedProtectionFailure() {
-        rescueOwners[window] = id
+    for id in Array(waitingForRescue) where drains[id] == nil {
+      guard let flow = recorder(id), flow.hasProtectionFailure else {
+        waitingForRescue.remove(id)
+        continue
+      }
+      if rescueOwners.values.contains(id) {
+        waitingForRescue.remove(id)
+      } else if windows[id]?.foreground == true, rescueOwners[id] == nil {
+        if flow.showingCamera || flow.showRetainedProtectionFailure() {
+          waitingForRescue.remove(id)
+        }
+      } else if let host = windows.first(where: { key, window in
+        window.foreground && rescueOwners[key] == nil && !rescueOwners.values.contains(key)
+          && !window.flow.awaitsCaptureDecision
+      }) {
+        if host.value.flow.camera != nil {
+          host.value.flow.showingCamera = false
+          continue
+        }
+        if flow.showingCamera || flow.showRetainedProtectionFailure() {
+          flow.holdNewCaptures(true)
+          rescueOwners[host.key] = id
+          waitingForRescue.remove(id)
+        }
       }
     }
   }

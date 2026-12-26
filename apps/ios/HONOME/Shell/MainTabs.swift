@@ -19,6 +19,7 @@ struct MainTabs: View {
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
   @State private var recordFlow: RecordFlow?
+  @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   #if INTERNAL && targetEnvironment(simulator)
@@ -109,14 +110,18 @@ struct MainTabs: View {
         try await windows.recoverDrafts(in: storage)
       }
       band.usage = worker?.usage
+      let generation = account.generation
+      band.onSaved = { [weak account] _ in await account?.recordWasSaved(generation: generation) }
       recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
+        let windowTest = self.windowTest
         let flow = RecordFlow(
           band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture(),
           recoverDrafts: recoverDrafts,
           before: { operation in
             if operation == .protect { try windowTest?.checkProtection() }
           })
+        windowTest?.track(flow)
       #else
         let flow = RecordFlow(
           band: band, resolver: BundledRecordRegions.shared, recoverDrafts: recoverDrafts)
@@ -151,7 +156,7 @@ struct MainTabs: View {
         ]) {
           switch event {
           case "dismiss-camera":
-            recordFlow?.showingCamera = false
+            presentedCameraFlow?.showingCamera = false
           case "trim-originals", "probe-eviction":
             if fixture.zeroOriginalBudget, let band = recordBand,
               let photo = band.snapshot?.meal?.items.first?.photoID
@@ -176,11 +181,10 @@ struct MainTabs: View {
       await recordWorker?.updateNetwork(online: connection.online, interface: connection.interface)
     }
     .task(id: scenePhase) {
-      recordFlow?.setScene(scenePhase)
-      if presentedCameraFlow !== recordFlow { presentedCameraFlow?.setScene(scenePhase) }
+      presentedCameraFlow?.setScene(scenePhase)
     }
     .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {
-      if presentedCameraFlow !== recordFlow { presentedCameraFlow?.setScene(scenePhase) }
+      presentedCameraFlow?.setScene(scenePhase)
     }
     .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
@@ -193,10 +197,15 @@ struct MainTabs: View {
       isPresented: Binding(
         get: { presentedCameraFlow?.showingCamera ?? false },
         set: { presentedCameraFlow?.showingCamera = $0 }),
-      onDismiss: { presentedCameraFlow?.cameraDismissed() }
+      onDismiss: {
+        let dismissed = coverFlow
+        coverFlow = nil
+        dismissed?.cameraDismissed()
+      }
     ) {
       if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
         RecordCameraPage(flow: recordFlow, model: camera)
+          .onAppear { coverFlow = recordFlow }
           #if INTERNAL && targetEnvironment(simulator)
             .overlay(alignment: .topLeading) { windowTest?.indicator }
           #endif
@@ -261,10 +270,11 @@ struct MainTabs: View {
     recordFlow?.recoveryReady == true && account?.recordsCanSync == true
   }
 
-  /// Lets a remaining window present any unwritten exposure from a closed window.
+  /// Presents a borrowed exposure only in the window that currently hosts its cover.
   private var presentedCameraFlow: RecordFlow? {
     guard let recordFlow else { return nil }
-    return account?.recordWindows.rescue(for: recordFlow) ?? recordFlow
+    guard let account else { return recordFlow }
+    return account.recordWindows.cameraPresenter(for: recordFlow)
   }
 
   private struct VisibleOriginals: Equatable {

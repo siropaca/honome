@@ -47,6 +47,7 @@ final class RecordFlow {
   private(set) var recoveryReady = false
   /// A visible exposure still belongs to the current UI until it is saved or retaken.
   var awaitsCaptureDecision: Bool { showingCamera && draftContext != nil }
+  var hasProtectionFailure: Bool { (camera ?? drainingCamera)?.phase == .protectionFailed }
   private var finderPosition: CapturePosition?
   private var draftContext: CaptureContext?
   private var newMealID = RecordClock.id()
@@ -83,7 +84,9 @@ final class RecordFlow {
   private let logger = Logger(subsystem: "HONOME", category: "RecordFlow")
 
   /// Operations whose suspension or failure can be exercised without a camera or Photos.
-  enum Operation: Equatable { case recover, reopen, project, protect, discard, edit, commit }
+  enum Operation: Equatable {
+    case recover, resumeLocation, reopen, project, protect, discard, edit, commit
+  }
   struct FlightImage: Identifiable {
     let id: UUID
     let image: CIImage
@@ -192,8 +195,10 @@ final class RecordFlow {
         try await before(.recover)
         install = try await storage.recordInstallID()
         let drafts = try await recoverDrafts()
+        let parked = Set(recovered.map { $0.capture.context.itemID })
+        recovered += drafts.filter { !parked.contains($0.capture.context.itemID) }
+        try await before(.resumeLocation)
         try await locationSession?.resume(atMs: RecordClock.milliseconds())
-        recovered = drafts
         await rollFlow.prepare(storage)
         startedRecovery = true
         return true
@@ -453,12 +458,6 @@ final class RecordFlow {
       && drainingCamera?.phase != .protectionFailed
   }
 
-  /// Shows the retained photo and the existing protection failure after an unsafe exit.
-  func resumeAfterReplacementFailure() async {
-    cancelReplacement()
-    if !showingCamera, !showRetainedProtectionFailure() { await openCamera() }
-  }
-
   /// Returns the retained recorder to the current account when replacement is abandoned.
   func cancelReplacement() {
     replacementPaused = false
@@ -608,10 +607,12 @@ final class RecordFlow {
       defer { execution.end() }
       do {
         try await before(.commit)
-        _ = try await storage.save(capture: context, shown: shown, atMs: RecordClock.milliseconds())
+        let save = try await storage.save(
+          capture: context, shown: shown, atMs: RecordClock.milliseconds())
+        let committedAt = ProcessInfo.processInfo.systemUptime
+        await band.onSaved?(save)
         band.recordUsage { await $0.save() }
         band.keptPlaceChanged = movedMeal
-        let committedAt = ProcessInfo.processInfo.systemUptime
         logger.notice(
           "record_save_pressed_at=\(pressedAt) record_save_committed_at=\(committedAt) record_save_to_commit_ms=\((committedAt - pressedAt) * 1000)"
         )

@@ -72,8 +72,11 @@ final class RecordFlowTests: XCTestCase {
       let camera = try await open(recorders[index])
       camera.take()
       await until { gate.continuation != nil }
+      windows.update(recorders[index], foreground: true, photos: [])
       windows.pauseNewCaptures()
       XCTAssertTrue(windows.awaitsCaptureDecision)
+      windows.update(recorders[index], foreground: false, photos: [])
+      XCTAssertFalse(windows.awaitsCaptureDecision)
       windows.update(recorders[1 - index], foreground: true, photos: [])
       windows.detach(recorders[index])
       XCTAssertFalse(windows.awaitsCaptureDecision)
@@ -129,6 +132,95 @@ final class RecordFlowTests: XCTestCase {
     await windows.resume()
     await second.openCamera()
     XCTAssertNotNil(second.draft)
+  }
+
+  /// Recovery must not replace a draft handed off while the disk read is suspended.
+  func testRecoveryKeepsHandoffWrittenDuringDiskRead() async throws {
+    let recovery = WriteGate()
+    let protection = WriteGate()
+    let windows = RecordWindowFlows()
+    let first = try fixture { operation in
+      if operation == .protect { await protection.wait() }
+    }
+    let second = RecordFlow(
+      band: .init(storage: first.band.storage), locationDriver: LocationFixture(),
+      recoverDrafts: {
+        await recovery.wait()
+        return []
+      })
+    windows.attach(first)
+    windows.attach(second)
+    let task = Task { await second.recover() }
+    await until { recovery.continuation != nil }
+    let camera = try await open(first)
+    camera.take()
+    await until { protection.continuation != nil }
+    windows.detach(first)
+    protection.continuation?.resume()
+    await until { first.tracker == nil }
+    recovery.continuation?.resume()
+    await task.value
+    if !second.showingCamera { await second.openCamera() }
+    XCTAssertNotNil(second.draft)
+  }
+
+  /// A failed location-job read leaves the already delivered draft available on the next add.
+  func testRecoveryRetriesLocationReadWithoutLosingTheDraft() async throws {
+    let windows = RecordWindowFlows()
+    let first = try fixture()
+    let camera = try await open(first)
+    let capture = try await take(camera, in: first)
+    let storage = first.band.storage
+    var reads = 0
+    let restarted = RecordFlow(
+      band: .init(storage: storage), locationDriver: LocationFixture(),
+      recoverDrafts: { try await windows.recoverDrafts(in: storage) },
+      before: { operation in
+        if operation == .resumeLocation {
+          reads += 1
+          if reads == 1 { throw RecordStoreError.unavailable }
+        }
+      })
+    await restarted.recover()
+    XCTAssertFalse(restarted.recoveryReady)
+    await restarted.openCamera()
+    XCTAssertEqual(reads, 2)
+    XCTAssertEqual(restarted.draft?.capture.context, capture)
+  }
+
+  /// Durable saves signal once, while their paired place stays out of the ordinary commit stream.
+  func testSaveSignalsOnceAndLeavesPlaceEditsInCommitStream() async throws {
+    let flow = try fixture()
+    let storage = flow.band.storage
+    var saved: [UUID] = []
+    flow.band.onSaved = { saved.append($0) }
+    var snapshots: [Set<String>] = []
+    let observation = Task {
+      for try await ops in try await storage.observeQueuedRecordOperations(
+        excludingCameraSaves: true)
+      {
+        snapshots.append(ops)
+      }
+    }
+    defer { observation.cancel() }
+    await until { snapshots == [[]] }
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    flow.selectPlace(.home)
+    await until { flow.shownForSave?.place == .home }
+    let view = try XCTUnwrap(flow.shownForSave)
+    flow.save(shown: view)
+    flow.save(shown: view)
+    await until { !flow.showingCamera }
+    XCTAssertEqual(saved.count, 1)
+    let snapshot = try await storage.recordSnapshot(
+      .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: true))
+    let meal = try XCTUnwrap(snapshot.meal)
+    let place = try await storage.changeMealPlace(
+      shown: meal, place: .noPlace, atMs: RecordClock.milliseconds())
+    let key = place.uuidString.lowercased()
+    await until { snapshots.last?.contains(key) == true }
+    XCTAssertEqual(snapshots, [[], [key]])
   }
 
   /// Retention uses the union, including overlapping ownership, and drops closed or background windows.
@@ -245,7 +337,7 @@ final class RecordFlowTests: XCTestCase {
     let prepared = await flow.prepareForReplacement(retryUnwritten: true)
     XCTAssertFalse(prepared)
     XCTAssertEqual(attempts, 2)
-    await flow.resumeAfterReplacementFailure()
+    XCTAssertTrue(flow.showRetainedProtectionFailure())
     XCTAssertTrue(flow.showingCamera)
     XCTAssertTrue(flow.camera === camera)
     XCTAssertEqual(camera.phase, .protectionFailed)

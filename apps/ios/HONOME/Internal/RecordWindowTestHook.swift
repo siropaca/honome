@@ -8,6 +8,13 @@
   final class RecordWindowTestHook {
     private static var windows: [RecordWindowTestHook] = []
     private static var auxiliaryWindow: UIWindow?
+
+    private struct RecorderRef {
+      weak var value: RecordFlow?
+    }
+
+    private static var recorders: [RecorderRef] = []
+    private var liveCount: Int?
     private(set) var number: Int?
     private(set) var failsProtection = false
     private(set) var selected = true
@@ -29,18 +36,33 @@
       if failsProtection { throw RecordStoreError.unavailable }
     }
 
+    /// Observes lifetime without introducing another owner for the recorder.
+    func track(_ flow: RecordFlow) {
+      guard Self.enabled else { return }
+      Self.recorders.removeAll { $0.value == nil }
+      Self.recorders.append(.init(value: flow))
+    }
+
     /// Listens in the first scene so an event can create only one additional scene.
     func listen(model: AppModel, start: WindowStart) async {
       guard Self.enabled, number == 1, let fixture = RecordSyncUITestFixture.current else { return }
       for await command in fixture.events([
         "open-window", "first-window", "second-window", "fail-first", "fail-second",
-        "allow-first", "allow-second", "close-second",
+        "allow-first", "allow-second", "close-second", "count-recorders", "other-account",
+        "original-account",
       ]) {
         switch command {
         case "open-window":
           openSecondWindow(model: model, start: start)
         case "first-window", "second-window":
           Self.select(index: command == "first-window" ? 0 : 1)
+        case "count-recorders":
+          Self.recorders.removeAll { $0.value == nil }
+          liveCount = Self.recorders.count
+        case "other-account":
+          RecordSyncUITestFixture.alternateIdentity = UUID()
+        case "original-account":
+          RecordSyncUITestFixture.alternateIdentity = nil
         case "close-second":
           if let auxiliary = Self.auxiliaryWindow {
             Self.select(index: 0)
@@ -62,6 +84,13 @@
 
     /// Makes the ready state and identity queryable without drawing test controls.
     @ViewBuilder var indicator: some View {
+      if selected, let liveCount {
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: String(liveCount)))
+          .accessibilityIdentifier("tests.liveRecorders")
+          .allowsHitTesting(false)
+      }
       if selected, let number {
         Color.clear.frame(width: 1, height: 1)
           .accessibilityElement(children: .ignore)

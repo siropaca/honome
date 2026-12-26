@@ -12,6 +12,9 @@
     let baseline: Bool
     let zeroOriginalBudget: Bool
 
+    /// Lets the two-window fixture choose another loopback identity without relaunching the app.
+    @MainActor static var alternateIdentity: UUID?
+
     static var current: Self? {
       let args = ProcessInfo.processInfo.arguments
       guard let start = args.firstIndex(of: "-record-sync-fixture"), start + 3 < args.count,
@@ -86,7 +89,11 @@
       var request = URLRequest(url: base.appending(path: "__record_ui_identity"))
       request.httpMethod = "POST"
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.httpBody = try JSONEncoder().encode(["nonce": nonce, "subject": subject])
+      let chosen =
+        await RecordSyncUITestFixture.alternateIdentity.map {
+          "sync-fixture-" + $0.uuidString.lowercased()
+        } ?? subject
+      request.httpBody = try JSONEncoder().encode(["nonce": nonce, "subject": chosen])
       let (data, response) = try await URLSession.shared.data(for: request)
       guard (response as? HTTPURLResponse)?.statusCode == 200 else {
         throw GoogleSignInError.failed

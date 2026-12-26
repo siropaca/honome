@@ -56,14 +56,27 @@ extension RecordStorage {
     }
   #endif
 
-  /// Watches operation identity so new local commits wake sync without reacting to its receipts.
-  public func observeQueuedRecordOperations() throws -> AsyncValueObservation<Set<String>> {
+  /// Watches new local operations. The app reports a camera save and its paired place together.
+  public func observeQueuedRecordOperations(excludingCameraSaves: Bool = false) throws
+    -> AsyncValueObservation<Set<String>>
+  {
     try access { store in
       ValueObservation.tracking { db in
         try store.authenticate(db)
         return Set(
           try String.fetchAll(
-            db, sql: "SELECT op FROM outbox WHERE account_id = ?", arguments: [store.owner]))
+            db,
+            sql: """
+              SELECT operation.op FROM outbox AS operation WHERE operation.account_id = ?
+              AND (NOT ? OR (operation.kind <> 'save' AND NOT (
+                operation.kind = 'place' AND EXISTS (
+                  SELECT 1 FROM place_decisions AS place
+                  WHERE place.account_id = operation.account_id
+                    AND place.decision_id = operation.op
+                    AND place.save_id IS NOT NULL AND place.surface IN ('camera', 'preview')
+                )
+              )))
+              """, arguments: [store.owner, excludingCameraSaves]))
       }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
   }
