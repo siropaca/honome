@@ -376,6 +376,10 @@ export const icons = {
     sf: 'info.circle',
     elements: [c(12, 12, 8), p('M12 11v5'), fc(12, 8, 0.9)],
   },
+  caution: {
+    sf: 'exclamationmark.circle',
+    elements: [c(12, 12, 8), p('M12 8v5'), fc(12, 16, 0.9)],
+  },
   mail: { sf: 'envelope', elements: [r(3.5, 6, 17, 12, 2), p('M4 7l8 6 8-6')] },
   album: {
     sf: 'book',

@@ -176,10 +176,10 @@ export interface Records {
     readonly writing?: 'name' | 'memo'
     /** Sent up to its end. */
     readonly scrolled?: boolean
-    /** What was written before it opened, where 元に戻す goes back to. */
+    /** What was written before it opened, which キャンセル goes back to. */
     readonly before?: Written
-    /** What 元に戻す has just taken away, which やり直す brings back. */
-    readonly undone?: Written
+    /** キャンセル has been pressed after a change: it asks before it drops it. */
+    readonly discarding?: boolean
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null
@@ -865,7 +865,8 @@ export function removeDish(id: string): void {
 }
 
 /**
- * Writes the name, the memo or the 好み of a dish, as it is written: there is no 保存 to press.
+ * Writes the name, the memo or the 好み of a dish. From its card nothing is kept until 完了: the
+ * mock writes it here at once, and dropWritten puts it back.
  * @param id - The dish.
  * @param written - What changes; an empty name or memo is none.
  */
@@ -878,6 +879,31 @@ export function writeDish(id: string, written: Written): void {
       dishes: meal.dishes.map((d) => (d.id === id ? { ...d, ...written } : d)),
     },
   })
+}
+
+/** What a dish's card can change, as it was when the card opened. */
+export interface CardOpened {
+  readonly written: Written
+  readonly place: Place
+  readonly shops: Records['shops']
+  readonly recentShops: Records['recentShops']
+}
+
+/**
+ * Drops what was changed on a dish's card, the place of its meal too.
+ * @param id - The dish.
+ * @param opened - What it was when the card opened.
+ */
+export function dropWritten(id: string, opened: CardOpened): void {
+  const { written, place, shops, recentShops } = opened
+  writeDish(id, {
+    name: written.name,
+    memo: written.memo,
+    feeling: written.feeling,
+  })
+  const { meal } = records
+  if (!meal || samePlace(meal.place, place)) return
+  updateRecords({ meal: { ...meal, place }, shops, recentShops })
 }
 
 /**

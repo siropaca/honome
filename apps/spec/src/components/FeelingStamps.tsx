@@ -81,14 +81,18 @@ function FeelingStamp({
 }
 
 /**
- * 好み: its name, 好みを外す once one is chosen, and the four words as square seals over the whole
- * width. The one part for the card and for under the photos, so both are pressed alike.
+ * 好み: the question while none is chosen, or its name and 好みを外す, in shu as it takes away what
+ * was recorded, and the four words as square seals over the whole width. The one part for the card
+ * and for under the photos, so both are pressed alike.
  */
 export function FeelingStamps({
   feeling,
+  question,
   onChoose,
 }: {
   readonly feeling: Feeling | undefined
+  /** Asked over the words, in place of their name and 好みを外す. */
+  readonly question?: { readonly about?: string; readonly ask: string }
   /** Given nothing by 好みを外す. */
   readonly onChoose: (feeling: Feeling | undefined) => void
 }) {
@@ -107,12 +111,36 @@ export function FeelingStamps({
           gap: s('space4'),
         }}
       >
-        <Text variant="footnote" color="inkSecondary">
-          {copy.dish.feeling}
-        </Text>
-        {feeling ? (
+        {question ? (
+          // A long name gives way, so that the question is always read to its end.
+          <View
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={`${question.about ?? ''}${question.ask}`}
+            style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}
+          >
+            {question.about ? (
+              <Text
+                variant="subhead"
+                numberOfLines={1}
+                style={{ flexShrink: 1, minWidth: 0 }}
+              >
+                {question.about}
+              </Text>
+            ) : null}
+            <Text variant="subhead" numberOfLines={1} style={{ flexShrink: 0 }}>
+              {question.ask}
+            </Text>
+          </View>
+        ) : (
+          <Text variant="footnote" color="inkSecondary">
+            {copy.dish.feeling}
+          </Text>
+        )}
+        {feeling && !question ? (
           <TextButton
             label={copy.dish.feelingClear}
+            color="shu"
             onPress={() => onChoose(undefined)}
           />
         ) : null}

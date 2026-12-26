@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { BottomSheet } from '../../components/BottomSheet'
 import { PrimaryButton } from '../../components/Buttons'
+import { Caution } from '../../components/Caution'
 import { OsAlert } from '../../components/OsAlert'
 import { Overlay } from '../../components/Overlay'
 import { Text } from '../../components/Text'
@@ -76,13 +77,12 @@ function MealContent({
           ) : null}
         </View>
         {unsent > 0 ? (
-          <Text
-            variant="footnote"
-            color="inkSecondary"
-            style={{ paddingTop: s('space1') }}
-          >
-            {`${unsent}${copy.meal.dishes}${copy.meal.unsentNote}`}
-          </Text>
+          <View style={{ paddingTop: s('space2') }}>
+            <Caution
+              title={copy.meal.unsentTitle}
+              note={`${unsent}${copy.meal.dishes}${copy.meal.unsentNote}`}
+            />
+          </View>
         ) : null}
       </View>
       <MealBoard meal={meal} width={width} />

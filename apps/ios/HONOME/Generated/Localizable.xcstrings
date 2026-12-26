@@ -166,13 +166,57 @@
         }
       }
     },
-    "dish.again" : {
+    "dish.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "やり直す"
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "dish.discardAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集した内容を破棄しますか？"
+          }
+        }
+      }
+    },
+    "dish.discardNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集を続ける"
+          }
+        }
+      }
+    },
+    "dish.discardNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄した内容は、元に戻せません。"
+          }
+        }
+      }
+    },
+    "dish.discardYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄する"
           }
         }
       }
@@ -276,6 +320,50 @@
         }
       }
     },
+    "dish.feelingAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みを付ける"
+          }
+        }
+      }
+    },
+    "dish.feelingAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いかがでしたか？"
+          }
+        }
+      }
+    },
+    "dish.feelingAskAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "は、いかがでしたか？"
+          }
+        }
+      }
+    },
+    "dish.feelingAskThis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この品"
+          }
+        }
+      }
+    },
     "dish.feelingClear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -364,6 +452,17 @@
         }
       }
     },
+    "dish.memoAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモを追加"
+          }
+        }
+      }
+    },
     "dish.name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371,6 +470,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名前"
+          }
+        }
+      }
+    },
+    "dish.nameAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を追加"
           }
         }
       }
@@ -393,17 +503,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "食事の場所"
-          }
-        }
-      }
-    },
-    "dish.revert" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "元に戻す"
           }
         }
       }
@@ -1382,7 +1481,18 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。"
+            "value" : "は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。"
+          }
+        }
+      }
+    },
+    "meal.unsentTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを削除しないでください"
           }
         }
       }

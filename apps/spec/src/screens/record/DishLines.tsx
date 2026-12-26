@@ -28,10 +28,11 @@ const feelingLineHeight = 44
 const nameReach = 28
 
 /**
- * The two lines under a photo after when it was taken: its name, and its 好み. What is not there
- * yet is said by its own word (名前, 好み) in the ink of the time, so a dish with neither is of
- * the same shape as one with both. Pressing the name opens the card to write it; pressing the
- * 好み opens the four words there.
+ * The two lines under a photo after when it was taken: its name, and its 好み. In the place of
+ * what is not there yet stands what pressing it does (名前を追加, 好みを付ける), in the letters of
+ * the controls and not of what was recorded, so that neither is taken for a name or for 好き
+ * (作り手の指摘、2026-12-27); a dish with neither is of the same height as one with both. Pressing
+ * the name opens the card to write it; pressing the 好み opens the four words there.
  */
 export function DishLines({
   dish,
@@ -58,7 +59,7 @@ export function DishLines({
           updateRecords({ editing: dish.id, cardStart: { writing: 'name' } })
         }
         accessibilityRole="button"
-        accessibilityLabel={`${label}、${dish.name ?? copy.dish.name}`}
+        accessibilityLabel={`${label}、${dish.name ?? copy.dish.nameAdd}`}
         accessibilityHint={copy.dish.nameHint}
         // It takes a press on the line of the time over it too (HIG: 44pt).
         style={({ pressed }) => ({
@@ -67,23 +68,34 @@ export function DishLines({
           opacity: pressed ? 0.6 : 1,
         })}
       >
-        <Text
-          variant="name"
-          color={dish.name ? 'ink' : 'inkSecondary'}
-          numberOfLines={2}
-          style={dish.name ? { fontWeight: '600' } : undefined}
-        >
-          {dish.name ?? copy.dish.name}
-        </Text>
+        {dish.name ? (
+          <Text variant="name" numberOfLines={2} style={{ fontWeight: '600' }}>
+            {dish.name}
+          </Text>
+        ) : (
+          <View
+            style={{
+              height:
+                textStyles.name.lineHeight *
+                tokenScale(textStyles.name, textSize),
+              justifyContent: 'center',
+            }}
+          >
+            <Text variant="footnote" color="inkSecondary">
+              {copy.dish.nameAdd}
+            </Text>
+          </View>
+        )}
       </Pressable>
       <Pressable
         ref={line}
         {...({ dataSet: { feelingOf: dish.id } } as object)}
         onPress={() => updateRecords({ feelingOpen: dish.id })}
         accessibilityRole="button"
-        accessibilityLabel={[label, copy.dish.feeling, word]
-          .filter(Boolean)
-          .join('、')}
+        accessibilityLabel={[
+          label,
+          ...(word ? [copy.dish.feeling, word] : [copy.dish.feelingAdd]),
+        ].join('、')}
         accessibilityHint={copy.dish.feelingHint}
         style={({ pressed }) => ({
           minHeight: feelingLineHeight,
@@ -108,9 +120,9 @@ export function DishLines({
             variant={word ? 'nameSmall' : 'footnote'}
             color={word ? 'ink' : 'inkSecondary'}
           >
-            {word ?? copy.dish.feeling}
+            {word ?? copy.dish.feelingAdd}
           </Text>
-          <Icon name="down" size={12} color="inkSecondary" />
+          {word ? <Icon name="down" size={12} color="inkSecondary" /> : null}
         </View>
       </Pressable>
       {feelingOpen === dish.id ? (

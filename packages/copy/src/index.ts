@@ -108,9 +108,13 @@ export const copy = {
     takenAt: 'に撮影',
     /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
     unsent: '未送信',
-    /** After the number of dishes on this iPhone only (3品は、まだ…). */
+    /**
+     * The caution over the photos while a dish is on this iPhone only: what not to do, and under
+     * it why, after the number of those dishes (3品は、まだ…).
+     */
+    unsentTitle: 'アプリを削除しないでください',
     unsentNote:
-      'は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。',
+      'は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。',
     removeFailed: '記録から外せませんでした',
     removeFailedNote:
       'iPhone の空き容量が足りません。記録はそのままです。空きを作ってから、もう一度お試しください。',
@@ -127,25 +131,39 @@ export const copy = {
   dish: {
     /** In the menu of 「…」 under a photo: opens the dish's card. */
     edit: '編集する',
-    /** The fields, and what stands in their place while they are empty. */
+    /** The fields, as read out, and the 好み over its four words once one is chosen. */
     name: '名前',
     memo: 'メモ',
     feeling: '好み',
+    /**
+     * In the place of what is not there yet: what pressing it does, not the bare name of the
+     * field, which reads as if the dish were called 「名前」, and 「好み」 as 「好き」
+     * (作り手の指摘、2026-12-27).
+     */
+    nameAdd: '名前を追加',
+    memoAdd: 'メモを追加',
+    feelingAdd: '好みを付ける',
+    /**
+     * Over the four words while none is chosen, as 日々 asks it (compare.md): after the dish's
+     * name, or this dish while it has none. On its card the name stands right over it.
+     */
+    feelingAskThis: 'この品',
+    feelingAskAfter: 'は、いかがでしたか？',
+    feelingAsk: 'いかがでしたか？',
     feelingClear: '好みを外す',
     /** Read out after which dish it is, where its name or 好み is not there yet. */
     nameHint: '名前とメモを書けます。',
     feelingHint: '好みを選べます。',
     /** The place is the whole meal's, not of this dish alone. */
     place: '食事の場所',
-    /** Closes the card: what was written is kept already. */
+    /** Keeps what was written, and closes the card. */
     done: '完了',
-    /**
-     * Takes the name, the memo and the 好み back to what they were when the card opened. The place
-     * stays: it is of every dish of the meal.
-     */
-    revert: '元に戻す',
-    /** In its place once it is pressed: brings back what it took away. */
-    again: 'やり直す',
+    /** Closes the card without it: asks first when something was changed. */
+    cancel: 'キャンセル',
+    discardAsk: '編集した内容を破棄しますか？',
+    discardNote: '破棄した内容は、元に戻せません。',
+    discardNo: '編集を続ける',
+    discardYes: '破棄する',
     /** What was written could not be kept on the iPhone. */
     failed: '保存できませんでした',
     failedNote:

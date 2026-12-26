@@ -27,27 +27,33 @@ import {
 } from '../../components/FeelingStamps'
 import { Icon } from '../../components/Icon'
 import { MoreBelow, useMoreBelow } from '../../components/MoreBelow'
-import { BandButtons, TopButtons } from '../../components/NavButtons'
+import {
+  BandButtons,
+  navRowHeight,
+  TopButtons,
+} from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
+import { RoundButton } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
-import { TextButton } from '../../components/TextButton'
 import { ZoomMark } from '../../components/ZoomMark'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
+  type CardOpened,
   type Dish,
+  dropWritten,
   type Meal,
   type Records,
   removeDish,
+  samePlace,
   sendWritten,
   updateRecords,
   useRecords,
-  type Written,
   writeDish,
 } from '../../mock/records'
 import { tokenScale } from '../../theme/textSize'
@@ -55,7 +61,7 @@ import { useSpace, useTheme } from '../../theme/theme'
 import { mealDay, mealPlaceName } from './placeWords'
 import { WritingField } from './WritingField'
 
-/** The line of when the photo was taken, which takes 元に戻す (HIG: 44pt). */
+/** The line of when the photo was taken. */
 const whenRow = 44
 
 /** Between the name, its line, and the memo. */
@@ -81,6 +87,10 @@ const squeezeLines = 2.5
 
 /** A screen lower than this shows fewer lines of the memo while the words are large. */
 const lowScreen = 700
+
+/** Over how much of the way the top fills with the paper, and how it ends under the buttons. */
+const topFill = 16
+const topFade = 14
 
 /** Photos light at their top, where the clock then stands in black. */
 const lightPhotos: ReadonlySet<string> = new Set(['toast'])
@@ -150,8 +160,20 @@ function useCardLayout(
   }
 }
 
-/** 完了, in glass tinted with the paper, so that the word reads the same over any photo. */
-function DoneButton({ onPress }: { readonly onPress: () => void }) {
+/**
+ * キャンセル or 完了, in glass tinted with the paper, so that the word reads the same over any
+ * photo.
+ */
+function CardButton({
+  label,
+  strong = false,
+  onPress,
+}: {
+  readonly label: string
+  /** The one that keeps what was written. */
+  readonly strong?: boolean
+  readonly onPress: () => void
+}) {
   const { colors } = useTheme()
   return (
     <Pressable
@@ -172,8 +194,13 @@ function DoneButton({ onPress }: { readonly onPress: () => void }) {
         { backdropFilter: 'blur(14px)' } as object,
       ]}
     >
-      <Text variant="body" maxScale={1.25} style={{ fontWeight: '600' }}>
-        {copy.dish.done}
+      <Text
+        variant="body"
+        maxScale={1.25}
+        numberOfLines={1}
+        style={{ fontWeight: strong ? '600' : '400' }}
+      >
+        {label}
       </Text>
     </Pressable>
   )
@@ -367,7 +394,7 @@ function Words({
           ref={name}
           variant="title"
           value={dish.name ?? ''}
-          placeholder={copy.dish.name}
+          placeholder={copy.dish.nameAdd}
           accessibilityLabel={copy.dish.name}
           onHeight={(height) => onHeight('name', height)}
           onChangeText={(text) => {
@@ -387,7 +414,7 @@ function Words({
           ref={memo}
           variant="body"
           value={dish.memo ?? ''}
-          placeholder={copy.dish.memo}
+          placeholder={copy.dish.memoAdd}
           accessibilityLabel={copy.dish.memo}
           minHeight={memoHeight}
           onHeight={(height) => onHeight('memo', height)}
@@ -413,7 +440,8 @@ function Words({
 /**
  * The card of one dish (編集する): its photo over the width of the screen and, under it, the
  * paper with its name over a line, the memo, the meal's place, and its 好み always at the foot.
- * What is written is kept as it is written: 完了 only closes it, and nothing is asked. Longer
+ * 完了 keeps what was written; キャンセル closes it without, and asks first when something was
+ * changed (作り手の指摘、2026-12-27). Longer
  * words draw the paper up over the photo. On the iPhone Duo opened like a book, the photo is the
  * left page and the paper the right one.
  */
@@ -429,14 +457,18 @@ export function DishCard({
 }) {
   const { colors, reduceMotion } = useTheme()
   const [writing, setWriting] = useState(start.writing !== undefined)
-  const [opened] = useState<Written>(
-    start.before ?? {
+  const { shops, recentShops } = useRecords()
+  const [opened] = useState<CardOpened>({
+    written: start.before ?? {
       name: dish.name,
       memo: dish.memo,
       feeling: dish.feeling,
     },
-  )
-  const [undone, setUndone] = useState<Written | undefined>(start.undone)
+    place: meal.place,
+    shops,
+    recentShops,
+  })
+  const [asking, setAsking] = useState(start.discarding ?? false)
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
@@ -467,42 +499,41 @@ export function DishCard({
     if (start.scrolled) paper.current?.scrollToEnd({ animated: false })
   }, [rise, reduceMotion, start.scrolled])
   const changed =
-    dish.name !== opened.name ||
-    dish.memo !== opened.memo ||
-    dish.feeling !== opened.feeling
+    (dish.name ?? '') !== (opened.written.name ?? '') ||
+    (dish.memo ?? '') !== (opened.written.memo ?? '') ||
+    dish.feeling !== opened.written.feeling ||
+    !samePlace(meal.place, opened.place)
   const leave = () =>
     updateRecords({ editing: null, cardStart: undefined, cardTrouble: null })
-  const close = () => {
+  const keep = () => {
     if (changed) sendWritten(dish.id)
     leave()
   }
-  /** Writes all three over, none where there was none. */
-  const writeAll = (written: Written | undefined) =>
-    writeDish(dish.id, {
-      name: written?.name,
-      memo: written?.memo,
-      feeling: written?.feeling,
-    })
-  const revert = () => {
-    setUndone(
-      changed
-        ? { name: dish.name, memo: dish.memo, feeling: dish.feeling }
-        : undefined,
-    )
-    writeAll(changed ? opened : undone)
+  const drop = () => {
+    dropWritten(dish.id, opened)
+    leave()
   }
-  // Pulled down, the keyboard goes first, and then the card.
+  const cancel = () => {
+    if (changed) setAsking(true)
+    else leave()
+  }
+  // Pulled down, the keyboard goes first, and then the card, as with キャンセル.
+  const pulledAt = useRef(0)
   const pull = usePull(() => {
+    pulledAt.current = Date.now()
+    if (writing || changed) pull.y.setValue(0)
     if (!writing) {
-      close()
+      cancel()
       return
     }
-    pull.y.setValue(0)
     const field = document.activeElement
     if (field instanceof HTMLElement) field.blur()
   })
+  // Words drawn up under the buttons at the top would lie half behind キャンセル.
+  const topRow = screen.top + navRowHeight
+  const topFrom = Math.max(0, photo - topRow)
   const taken = `${mealDay(meal)} ${dish.time}${copy.meal.takenAt}`
-  const done = <DoneButton onPress={close} />
+  const done = <CardButton label={copy.dish.done} strong onPress={keep} />
   const margin = book ? 24 : screenMargin
   return (
     <Animated.View
@@ -594,7 +625,7 @@ export function DishCard({
               below.watch.onScroll(event)
               const { y } = event.nativeEvent.contentOffset
               scroll.setValue(Math.max(0, y))
-              setCovered(y > photo - screen.top / 2)
+              setCovered(y > topFrom + topFill / 2)
             }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -607,7 +638,9 @@ export function DishCard({
                   // While writing, the photo is too thin for a second button: a press puts the
                   // keyboard away and brings the photo back.
                   onPress={() => {
-                    if (!writing) setLarge(true)
+                    // Let go after a pull is not a press.
+                    if (!writing && Date.now() - pulledAt.current > 300)
+                      setLarge(true)
                   }}
                   accessibilityRole="imagebutton"
                   accessibilityLabel={`${copy.meal.photo}、${taken}`}
@@ -634,24 +667,10 @@ export function DishCard({
                   flexGrow: 1,
                 }}
               >
-                <View
-                  style={{
-                    // 元に戻す comes after the time, clear of 完了 when the paper is drawn up.
-                    height: whenRow,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 18,
-                  }}
-                >
+                <View style={{ height: whenRow, justifyContent: 'center' }}>
                   <Text variant="footnote" color="inkSecondary">
                     {taken}
                   </Text>
-                  {changed || undone ? (
-                    <TextButton
-                      label={changed ? copy.dish.revert : copy.dish.again}
-                      onPress={revert}
-                    />
-                  ) : null}
                 </View>
                 <Words
                   dish={dish}
@@ -694,6 +713,9 @@ export function DishCard({
           >
             <FeelingStamps
               feeling={dish.feeling}
+              question={
+                dish.feeling ? undefined : { ask: copy.dish.feelingAsk }
+              }
               onChoose={(feeling) => {
                 writeDish(dish.id, { feeling })
               }}
@@ -701,10 +723,40 @@ export function DishCard({
           </View>
         </View>
       </View>
+      {screen.band ? null : (
+        <Animated.View
+          aria-hidden
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              left: page.left,
+              top: 0,
+              width: page.width,
+              height: topRow + topFade,
+              opacity: scroll.interpolate({
+                inputRange: [topFrom, topFrom + topFill],
+                outputRange: [0, 1],
+                extrapolate: 'clamp',
+              }),
+            },
+            {
+              backgroundImage: `linear-gradient(to bottom, ${colors.paper} ${topRow}px, ${withAlpha(colors.paper, 0)})`,
+            } as object,
+          ]}
+        />
+      )}
       {screen.band ? (
-        <BandButtons>{done}</BandButtons>
+        // The band is too narrow for the word: × says it there, as the OS draws it.
+        <BandButtons>
+          <RoundButton icon="close" label={copy.dish.cancel} onPress={cancel} />
+          {done}
+        </BandButtons>
       ) : (
-        <TopButtons right={done} />
+        <TopButtons
+          left={<CardButton label={copy.dish.cancel} onPress={cancel} />}
+          right={done}
+        />
       )}
       {writing ? <KeyboardStandIn across /> : null}
       {large ? (
@@ -723,11 +775,22 @@ export function DishCard({
           // It was not taken away here: nothing to tell.
           updateRecords({ said: null })
         }}
-        onDrop={() => {
-          writeAll(opened)
-          leave()
-        }}
+        onDrop={drop}
       />
+      {asking ? (
+        <OsAlert
+          title={copy.dish.discardAsk}
+          message={copy.dish.discardNote}
+          actions={[
+            { label: copy.dish.discardNo, onPress: () => setAsking(false) },
+            {
+              label: copy.dish.discardYes,
+              destructive: true,
+              onPress: drop,
+            },
+          ]}
+        />
+      ) : null}
     </Animated.View>
   )
 }

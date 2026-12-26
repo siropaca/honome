@@ -1,6 +1,6 @@
 import { copy } from '@honome/copy'
 import { screenMargin, textStyles, withAlpha } from '@honome/design'
-import { type RefObject, useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { useAnchor } from '../../components/anchor'
 import { useFocusOnOpen } from '../../components/Behind'
@@ -59,6 +59,8 @@ export function FeelingPanel({
   const { layer, box } = useAnchor(line)
   const panel = useFocusOnOpen()
   const openedAt = useRef(Date.now())
+  // Asked until it closes: the words over it do not change under the finger that answers.
+  const [asked] = useState(dish.feeling === undefined)
   // Closed, it hands the focus back to the line it was opened from.
   useEffect(() => {
     const from = line.current
@@ -124,6 +126,14 @@ export function FeelingPanel({
         >
           <FeelingStamps
             feeling={dish.feeling}
+            question={
+              asked
+                ? {
+                    about: dish.name ?? copy.dish.feelingAskThis,
+                    ask: copy.dish.feelingAskAfter,
+                  }
+                : undefined
+            }
             onChoose={(feeling) => {
               if (Date.now() - openedAt.current > settleMs) onChoose(feeling)
             }}

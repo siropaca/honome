@@ -209,10 +209,10 @@ export const dishScenes = {
     editing: bareId,
     cardStart: { writing: 'memo', before: {} },
   },
-  reverted: {
-    meal: bareMeal,
+  discard: {
+    meal: newestWritten({ ...sandwichWords, feeling: 'love' }),
     editing: bareId,
-    cardStart: { undone: { ...sandwichWords, feeling: 'love' } },
+    cardStart: { before: {}, discarding: true },
   },
   'only-feeling': {
     meal: newestWritten({ feeling: 'okay' }),
