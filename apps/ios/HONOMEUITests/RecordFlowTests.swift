@@ -135,6 +135,34 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNotNil(second.draft)
   }
 
+  /// Resuming the account while a closed recorder writes leaves its draft available to another window.
+  func testResumingAccountDoesNotInterruptClosedWindowHandoff() async throws {
+    let gate = WriteGate()
+    let windows = RecordWindowFlows()
+    let closed = try fixture { operation in
+      if operation == .protect { await gate.wait() }
+    }
+    let survivor = RecordFlow(
+      band: .init(storage: closed.band.storage), locationDriver: LocationFixture(),
+      recoverDrafts: { [] })
+    windows.attach(closed)
+    windows.attach(survivor)
+    windows.update(survivor, foreground: true, photos: [])
+    survivor.setScene(.active)
+    let camera = try await open(closed)
+    camera.take()
+    await until { gate.continuation != nil }
+
+    windows.detach(closed)
+    await until { closed.camera == nil }
+    await windows.resume()
+    gate.continuation?.resume()
+
+    await until { closed.tracker == nil }
+    await survivor.openCamera()
+    XCTAssertNotNil(survivor.draft)
+  }
+
   /// Recovery must not replace a draft handed off while the disk read is suspended.
   func testRecoveryKeepsHandoffWrittenDuringDiskRead() async throws {
     let recovery = WriteGate()
@@ -194,6 +222,65 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertEqual(reads, 2)
     XCTAssertTrue(restarted.syncRecoveryReady)
     XCTAssertEqual(restarted.draft?.capture.context, capture)
+  }
+
+  /// A returning foreground task can join a load just as the inactive window's claim is refused.
+  func testForegroundRecoveryRetriesRefusedDraftClaim() async throws {
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    let storage = source.band.storage
+    let windows = RecordWindowFlows()
+    let band = RecordBandModel(storage: storage)
+    weak var recorder: RecordFlow?
+    var foregroundTask: Task<Void, Never>?
+    var reads = 0
+    let flow = RecordFlow(
+      band: band, locationDriver: LocationFixture(),
+      recoverDrafts: {
+        do {
+          return try await windows.recoverDrafts(in: storage, for: band)
+        } catch {
+          if foregroundTask == nil {
+            recorder?.setScene(.active)
+            foregroundTask = Task { await recorder?.recover() }
+            await Task.yield()
+          }
+          throw error
+        }
+      },
+      before: { operation in
+        if operation == .recover {
+          reads += 1
+          if reads == 1 { recorder?.setScene(.inactive) }
+        }
+      })
+    recorder = flow
+    windows.attach(flow)
+    windows.update(flow, foreground: true, photos: [])
+    flow.setScene(.active)
+
+    await flow.recover()
+    await foregroundTask?.value
+
+    XCTAssertEqual(reads, 2)
+    XCTAssertTrue(flow.syncRecoveryReady)
+    XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID)
+  }
+
+  /// Two refused reads leave the window available for a later recovery event.
+  func testForegroundRecoveryStopsAfterSecondRefusal() async throws {
+    var reads = 0
+    let flow = try fixture { operation in
+      if operation == .recover {
+        reads += 1
+        if reads <= 2 { throw CancellationError() }
+      }
+    }
+    flow.setScene(.active)
+    await flow.recover()
+    XCTAssertEqual(reads, 2)
+    XCTAssertFalse(flow.syncRecoveryReady)
+    XCTAssertFalse(flow.showingCamera)
   }
 
   /// Foreground recovery can retry both the shared load and an interrupted original read.

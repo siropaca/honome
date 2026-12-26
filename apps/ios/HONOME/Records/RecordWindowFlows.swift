@@ -159,8 +159,10 @@ final class RecordWindowFlows {
   func resume(failures: [RecordFlow] = [], keepHolding: Bool = false) async {
     holdingCaptures = keepHolding
     for flow in allFlows {
-      flow.holdNewCaptures(keepHolding || closing[ObjectIdentifier(flow)] != nil)
-      flow.cancelReplacement()
+      let id = ObjectIdentifier(flow)
+      flow.holdNewCaptures(keepHolding || closing[id] != nil)
+      // A closed window still needs its replacement barrier until accepted writes finish.
+      if drains[id] == nil { flow.cancelReplacement() }
     }
     waitingForRescue.formUnion(failures.map(ObjectIdentifier.init))
     offerFailures()

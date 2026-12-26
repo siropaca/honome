@@ -70,7 +70,7 @@ final class RecordFlow {
   private var pendingFlight: PendingFlight?
   private var opening = false
   private var cameraOpenAt: TimeInterval?
-  private var recoveryTask: Task<Bool, Never>?
+  private var recoveryTask: Task<RecoveryLoad, Never>?
   private var startedRecovery = false
   private var screenVisible = false
   private(set) var active = false
@@ -93,6 +93,10 @@ final class RecordFlow {
 
   private enum RecoveryPresentation {
     case finished, retry, interrupted
+  }
+
+  private enum RecoveryLoad: Equatable {
+    case ready, interrupted, failed
   }
   struct FlightImage: Identifiable {
     let id: UUID
@@ -184,7 +188,7 @@ final class RecordFlow {
   /// Keeps the launch presentation pending until a preview appears or no readable draft remains.
   func recover() async {
     guard !recoveryReady, !presentationInterrupted(allowFinder: false),
-      await loadRecovery()
+      await loadRecoveryForPresentation(allowFinder: false)
     else { return }
     // A new foreground task can arrive before the cancelled presentation parks its draft.
     while opening && !Task.isCancelled {
@@ -199,11 +203,23 @@ final class RecordFlow {
     updateRollContext()
   }
 
-  /// Shares one recovery attempt between launch and the explicit camera entry.
-  private func loadRecovery() async -> Bool {
-    if startedRecovery { return true }
+  /// Gives an interrupted foreground claim or a joined failure one fresh attempt.
+  private func loadRecoveryForPresentation(allowFinder: Bool) async -> Bool {
+    let joined = recoveryTask != nil
+    let result = await loadRecovery()
+    if result == .ready { return true }
+    guard joined || (!allowFinder && result == .interrupted),
+      !presentationInterrupted(allowFinder: allowFinder)
+    else { return false }
+    return await loadRecovery() == .ready
+  }
+
+  /// Shares a recovery read and retires its task before any caller can retry it.
+  private func loadRecovery() async -> RecoveryLoad {
+    if startedRecovery { return .ready }
     if let recoveryTask { return await recoveryTask.value }
-    let attempt = Task { [self] in
+    let attempt = Task { [self] () -> RecoveryLoad in
+      defer { recoveryTask = nil }
       do {
         try await before(.recover)
         install = try await storage.recordInstallID()
@@ -214,18 +230,16 @@ final class RecordFlow {
         try await locationSession?.resume(atMs: RecordClock.milliseconds())
         await rollFlow.prepare(storage)
         startedRecovery = true
-        return true
+        return .ready
       } catch is CancellationError {
-        return false
+        return .interrupted
       } catch {
         logger.error("Record recovery failed")
-        return false
+        return .failed
       }
     }
     recoveryTask = attempt
-    let restored = await attempt.value
-    recoveryTask = nil
-    return restored
+    return await attempt.value
   }
 
   /// Resumes the same location windows when the scene returns.
@@ -253,10 +267,7 @@ final class RecordFlow {
       reopenRequested = true
       return
     }
-    let joiningLaunch = recoveryTask != nil
-    var restored = await loadRecovery()
-    if !restored, joiningLaunch { restored = await loadRecovery() }
-    guard restored else {
+    guard await loadRecoveryForPresentation(allowFinder: true) else {
       band.say(.recoveryFailed)
       return
     }
