@@ -134,11 +134,11 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "",
+    "commit": "3c4481cc",
     "groups": [
       {
         "title": "写真の下の名前と好み",
@@ -221,6 +221,11 @@
             "tags": []
           },
           {
+            "id": "card-reverted",
+            "caption": "「元に戻す」を押したあと。「やり直す」で書いた文が戻る",
+            "path": "/dish/reverted"
+          },
+          {
             "id": "card-filled",
             "path": "/dish/filled",
             "caption": "名前、メモ、好みがそろっている",
@@ -255,6 +260,11 @@
             "path": "/dish/long",
             "caption": "長い名前と長いメモ",
             "tags": []
+          },
+          {
+            "id": "card-long-writing",
+            "caption": "長いメモの続きを書いているとき",
+            "path": "/dish/long-writing"
           },
           {
             "id": "card-long-end",
