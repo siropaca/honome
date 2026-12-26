@@ -2,12 +2,14 @@
   import HONOMEShell
   import HONOMEStore
   import SwiftUI
+  import os
 
   /// Opens and selects independent scenes only for the authenticated simulator fixture.
   @MainActor @Observable
   final class RecordWindowTestHook {
     private static var windows: [RecordWindowTestHook] = []
     private static var auxiliaryWindow: UIWindow?
+    private static let logger = Logger(subsystem: "HONOME", category: "RecordWindowFixture")
 
     private struct RecorderRef {
       weak var value: RecordFlow?
@@ -15,6 +17,8 @@
 
     private static var recorders: [RecorderRef] = []
     private var liveCount: Int?
+    private var registeredCount: Int?
+    private var closedAuxiliaryWindow = false
     private(set) var number: Int?
     private(set) var failsProtection = false
     private(set) var selected = true
@@ -58,6 +62,8 @@
           Self.select(index: command == "first-window" ? 0 : 1)
         case "count-recorders":
           Self.recorders.removeAll { $0.value == nil }
+          let registered = model.recordWindows.fixtureRecorderCounts
+          registeredCount = registered.open + registered.closing
           liveCount = Self.recorders.count
         case "other-account":
           RecordSyncUITestFixture.alternateIdentity = UUID()
@@ -65,15 +71,14 @@
           RecordSyncUITestFixture.alternateIdentity = nil
         case "close-second":
           if let auxiliary = Self.auxiliaryWindow {
-            Self.select(index: 0)
-            auxiliary.isHidden = true
-            auxiliary.rootViewController = nil
-            Self.auxiliaryWindow = nil
-            Self.windows.removeAll { $0.window === auxiliary }
-            fixturePhase = nil
-            window?.windowLevel = .normal
+            Self.closeAuxiliaryWindow(auxiliary)
           } else if let session = Self.windows.dropFirst().first?.window?.windowScene?.session {
-            UIApplication.shared.requestSceneSessionDestruction(session, options: nil)
+            UIApplication.shared.requestSceneSessionDestruction(session, options: nil) { error in
+              Self.logger.error(
+                "Scene destruction rejected: \(error.localizedDescription, privacy: .public)")
+            }
+          } else {
+            Self.logger.error("No scene session to destroy")
           }
         default:
           let index = command.hasSuffix("first") ? 0 : 1
@@ -84,10 +89,17 @@
 
     /// Makes the ready state and identity queryable without drawing test controls.
     @ViewBuilder var indicator: some View {
-      if selected, let liveCount {
+      if selected, closedAuxiliaryWindow {
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement(children: .ignore)
+          .accessibilityIdentifier("tests.recordWindowClosed")
+          .allowsHitTesting(false)
+      }
+      if selected, let liveCount, let registeredCount {
         Color.clear.frame(width: 1, height: 1)
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Text(verbatim: String(liveCount)))
+          .accessibilityValue(Text(verbatim: String(registeredCount)))
           .accessibilityIdentifier("tests.liveRecorders")
           .allowsHitTesting(false)
       }
@@ -101,10 +113,12 @@
       }
     }
 
-    /// Opens a separate UIKit window on simulator models without multiple scene sessions.
+    /// Uses a UIKit window for tests that must close it, since Duo 27.2 rejects scene destruction.
     private func openSecondWindow(model: AppModel, start: WindowStart) {
       guard Self.windows.count == 1 else { return }
-      if UIApplication.shared.supportsMultipleScenes {
+      let needsClosableWindow = ProcessInfo.processInfo.arguments.contains(
+        "-record-sync-close-window")
+      if UIApplication.shared.supportsMultipleScenes && !needsClosableWindow {
         UIApplication.shared.activateSceneSession(for: .init(role: .windowApplication)) { _ in
           self.openAuxiliaryWindow(model: model, start: start)
         }
@@ -116,11 +130,31 @@
     /// Hosts a second independent recording surface without hiding or replacing the first one.
     private func openAuxiliaryWindow(model: AppModel, start: WindowStart) {
       guard Self.auxiliaryWindow == nil, let scene = window?.windowScene else { return }
+      closedAuxiliaryWindow = false
       let auxiliary = UIWindow(windowScene: scene)
       Self.auxiliaryWindow = auxiliary
       auxiliary.rootViewController = UIHostingController(
-        rootView: AccountRootView(model: model, start: start))
+        rootView: AnyView(AccountRootView(model: model, start: start)))
       auxiliary.makeKeyAndVisible()
+    }
+
+    /// Unmounts the SwiftUI scene before releasing the test window from UIKit.
+    private static func closeAuxiliaryWindow(_ auxiliary: UIWindow) {
+      guard let host = auxiliary.rootViewController as? UIHostingController<AnyView> else { return }
+      select(index: 0)
+      host.rootView = AnyView(
+        Color.clear.onAppear { [weak auxiliary] in
+          Task { @MainActor in
+            guard let auxiliary, auxiliaryWindow === auxiliary else { return }
+            auxiliary.isHidden = true
+            auxiliary.rootViewController = nil
+            auxiliaryWindow = nil
+            windows.removeAll { $0.window === auxiliary }
+            windows.first?.fixturePhase = nil
+            windows.first?.window?.windowLevel = .normal
+            windows.first?.closedAuxiliaryWindow = true
+          }
+        })
     }
 
     /// Activates the selected scene, or raises its UIKit window and keeps the covered tree unreadable.

@@ -43,6 +43,9 @@ final class RecordWindowFlows {
 
   var hasForeground: Bool { windows.values.contains(where: \.foreground) }
   var hasFlows: Bool { !windows.isEmpty || !closing.isEmpty }
+  #if INTERNAL && targetEnvironment(simulator)
+    var fixtureRecorderCounts: (open: Int, closing: Int) { (windows.count, closing.count) }
+  #endif
   var awaitsCaptureDecision: Bool {
     windows.values.contains {
       $0.foreground && cameraPresenter(for: $0.flow)?.awaitsCaptureDecision == true

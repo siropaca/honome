@@ -615,8 +615,7 @@ final class RecordScreenTests: XCTestCase {
       try await expireFixtureSession(base, subject: subject)
       setFixtureOnline(false, installation: installation, app: app)
       setFixtureOnline(true, installation: installation, app: app)
-      let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
-      XCTAssertTrue(waitFor(timeout: 15) { state.value as? String == "0" })
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
       XCTAssertTrue(app.buttons["record.save"].exists)
       app.buttons["record.save"].tap()
       let expired = app.staticTexts[String(localized: .expiredTitle)]
@@ -754,37 +753,44 @@ final class RecordScreenTests: XCTestCase {
       for failed in [1, 2] {
         let installation = UUID()
         let app = launchSync(
-          base, installation: installation, subject: syncSubject(), multipleWindows: true)
+          base, installation: installation, subject: syncSubject(), multipleWindows: true,
+          closesWindow: true)
         signIn(app)
         openSecondWindow(app, installation: installation)
+        let recording = recordWindow(app, number: failed)
         let name = failed == 1 ? "first" : "second"
         selectRecordWindow(failed, app: app, installation: installation)
         sendFixtureEvent("fail-" + name, installation: installation)
         XCTAssertTrue(
-          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "1" })
-        openCamera(app)
-        take(app)
-        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+          waitFor(timeout: 8) { windowProtectionFailure(true, number: failed, in: app) })
+        openCamera(recording)
+        take(recording)
+        XCTAssertTrue(recording.buttons["camera.retry"].waitForExistence(timeout: 8))
 
         let settingsWindow = 1
-        if failed == settingsWindow { dismissFailedWindowCamera(app, installation: installation) }
+        let settings = recordWindow(app, number: settingsWindow)
+        if failed == settingsWindow {
+          dismissFailedWindowCamera(recording, installation: installation)
+        }
         selectRecordWindow(settingsWindow, app: app, installation: installation)
-        showSignOut(app)
-        app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        showSignOut(settings)
+        settings.alerts.element.buttons[String(localized: .settingsSignOut)].tap()
+        XCTAssertTrue(settings.alerts.element.waitForNonExistence(timeout: 8))
         selectRecordWindow(failed, app: app, installation: installation)
-        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+        XCTAssertTrue(recording.buttons["camera.retry"].waitForExistence(timeout: 8))
 
         sendFixtureEvent("allow-" + name, installation: installation)
         XCTAssertTrue(
-          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "0" })
-        if failed == settingsWindow { dismissFailedWindowCamera(app, installation: installation) }
+          waitFor(timeout: 8) { windowProtectionFailure(false, number: failed, in: app) })
+        if failed == settingsWindow {
+          dismissFailedWindowCamera(recording, installation: installation)
+        }
         selectRecordWindow(settingsWindow, app: app, installation: installation)
-        showSignOutFromSettings(app)
-        confirmSignOut(app)
+        showSignOutFromSettings(settings)
+        confirmSignOut(settings)
         closeSecondWindow(app, installation: installation)
-        signIn(app)
-        XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+        signIn(settings)
+        XCTAssertTrue(settings.buttons["record.save"].waitForExistence(timeout: 12))
         app.terminate()
       }
     }
@@ -797,33 +803,37 @@ final class RecordScreenTests: XCTestCase {
         let installation = UUID()
         let subject = syncSubject()
         let app = launchSync(
-          base, installation: installation, subject: subject, multipleWindows: true)
+          base, installation: installation, subject: subject, multipleWindows: true,
+          closesWindow: true)
         signIn(app)
         openSecondWindow(app, installation: installation)
+        let recording = recordWindow(app, number: failed)
+        let foreground = recordWindow(app, number: 3 - failed)
         let name = failed == 1 ? "first" : "second"
         selectRecordWindow(failed, app: app, installation: installation)
         sendFixtureEvent("fail-" + name, installation: installation)
         XCTAssertTrue(
-          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "1" })
-        openCamera(app)
-        take(app)
-        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+          waitFor(timeout: 8) { windowProtectionFailure(true, number: failed, in: app) })
+        openCamera(recording)
+        take(recording)
+        XCTAssertTrue(recording.buttons["camera.retry"].waitForExistence(timeout: 8))
 
         try await expireFixtureSession(base, subject: subject)
         selectRecordWindow(3 - failed, app: app, installation: installation)
-        setFixtureOnline(false, installation: installation, app: app)
-        setFixtureOnline(true, installation: installation, app: app)
-        let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
-        XCTAssertTrue(waitFor(timeout: 15) { state.value as? String == "0" })
-        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
-        XCTAssertTrue(windowMarker(app, number: 3 - failed).exists)
+        setFixtureOnline(false, installation: installation, app: foreground)
+        setFixtureOnline(true, installation: installation, app: foreground)
+        XCTAssertTrue(
+          waitFor(timeout: 15) { fixtureConnectivity(in: foreground, allowsSync: false) })
+        let retry = foreground.buttons["camera.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertTrue(windowMarkers(app, number: 3 - failed).count > 0)
         sendFixtureEvent("allow-" + name, installation: installation)
-        app.buttons["camera.retry"].tap()
-        let save = app.buttons["record.save"]
+        retry.tap()
+        let save = foreground.buttons["record.save"]
         XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
         save.tap()
         XCTAssertTrue(
-          app.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+          foreground.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
         closeSecondWindow(app, installation: installation)
         app.terminate()
       }
@@ -836,21 +846,24 @@ final class RecordScreenTests: XCTestCase {
       let installation = UUID()
       let subject = syncSubject()
       let app = launchSync(
-        base, installation: installation, subject: subject, multipleWindows: true)
+        base, installation: installation, subject: subject, multipleWindows: true,
+        closesWindow: true)
       signIn(app)
       openSecondWindow(app, installation: installation)
-      openCamera(app)
-      take(app)
-      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+      let first = recordWindow(app, number: 1)
+      let second = recordWindow(app, number: 2)
+      openCamera(second)
+      take(second)
+      XCTAssertTrue(second.buttons["record.save"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
       try await expireFixtureSession(base, subject: subject)
-      setFixtureOnline(false, installation: installation, app: app)
-      setFixtureOnline(true, installation: installation, app: app)
+      setFixtureOnline(false, installation: installation, app: first)
+      setFixtureOnline(true, installation: installation, app: first)
       XCTAssertTrue(
-        app.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+        first.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
       closeSecondWindow(app, installation: installation)
-      signIn(app)
-      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+      signIn(first)
+      XCTAssertTrue(first.buttons["record.save"].waitForExistence(timeout: 12))
     }
 
     /// Refuses logout and displays the background window's unwritten photo in the active window.
@@ -859,28 +872,32 @@ final class RecordScreenTests: XCTestCase {
       let base = try syncFixtureBase()
       let installation = UUID()
       let app = launchSync(
-        base, installation: installation, subject: syncSubject(), multipleWindows: true)
+        base, installation: installation, subject: syncSubject(), multipleWindows: true,
+        closesWindow: true)
       signIn(app)
       openSecondWindow(app, installation: installation)
+      let first = recordWindow(app, number: 1)
+      let second = recordWindow(app, number: 2)
       sendFixtureEvent("fail-second", installation: installation)
-      XCTAssertTrue(waitFor(timeout: 8) { windowMarker(app, number: 2).value as? String == "1" })
-      openCamera(app)
-      take(app)
-      XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+      XCTAssertTrue(waitFor(timeout: 8) { windowProtectionFailure(true, number: 2, in: app) })
+      openCamera(second)
+      take(second)
+      XCTAssertTrue(second.buttons["camera.retry"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
-      showSignOut(app)
-      app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
-      XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
-      XCTAssertTrue(windowMarker(app, number: 1).exists)
+      showSignOut(first)
+      first.alerts.element.buttons[String(localized: .settingsSignOut)].tap()
+      let retry = first.buttons["camera.retry"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 8))
+      XCTAssertTrue(windowMarkers(app, number: 1).count > 0)
       sendFixtureEvent("allow-second", installation: installation)
-      app.buttons["camera.retry"].tap()
-      let save = app.buttons["record.save"]
+      retry.tap()
+      let save = first.buttons["record.save"]
       XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
       save.tap()
       permitSystemQuestion()
-      XCTAssertTrue(app.buttons["settings.signOut"].waitForExistence(timeout: 12))
-      showSignOutFromSettings(app)
-      confirmSignOut(app)
+      XCTAssertTrue(first.buttons["settings.signOut"].waitForExistence(timeout: 12))
+      showSignOutFromSettings(first)
+      confirmSignOut(first)
       closeSecondWindow(app, installation: installation)
     }
 
@@ -890,11 +907,12 @@ final class RecordScreenTests: XCTestCase {
       let base = try syncFixtureBase()
       let installation = UUID()
       let app = launchSync(
-        base, installation: installation, subject: syncSubject(), multipleWindows: true)
+        base, installation: installation, subject: syncSubject(), multipleWindows: true,
+        closesWindow: true)
       signIn(app)
       openSecondWindow(app, installation: installation)
       sendFixtureEvent("fail-second", installation: installation)
-      XCTAssertTrue(waitFor(timeout: 8) { windowMarker(app, number: 2).value as? String == "1" })
+      XCTAssertTrue(waitFor(timeout: 8) { windowProtectionFailure(true, number: 2, in: app) })
       let first = recordWindow(app, number: 1)
       let second = recordWindow(app, number: 2)
       openCamera(second)
@@ -916,6 +934,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertFalse(warning.firstMatch.exists)
       confirmSignOut(first)
       closeSecondWindow(app, installation: installation)
+      assertRecorderCount(0, in: first, installation: installation, registered: true)
       signIn(app)
       XCTAssertFalse(first.buttons["record.save"].exists)
     }
@@ -937,8 +956,8 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(second.buttons["record.save"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
       try await expireFixtureSession(base, subject: subject)
-      setFixtureOnline(false, installation: installation, app: app)
-      setFixtureOnline(true, installation: installation, app: app)
+      setFixtureOnline(false, installation: installation, app: first)
+      setFixtureOnline(true, installation: installation, app: first)
       XCTAssertTrue(
         first.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
       sendFixtureEvent("other-account", installation: installation)
@@ -960,7 +979,7 @@ final class RecordScreenTests: XCTestCase {
       confirmSignOut(second)
       sendFixtureEvent("original-account", installation: installation)
       signIn(second)
-      XCTAssertTrue(windowMarker(app, number: 2).exists)
+      XCTAssertTrue(windowMarkers(app, number: 2).count > 0)
       XCTAssertTrue(second.buttons["record.save"].waitForExistence(timeout: 12))
       selectRecordWindow(1, app: app, installation: installation)
       XCTAssertFalse(first.buttons["record.save"].exists)
@@ -974,19 +993,11 @@ final class RecordScreenTests: XCTestCase {
       let app = launchSync(
         base, installation: installation, subject: syncSubject(), multipleWindows: true)
       signIn(app)
-      let count = app.descendants(matching: .any)["tests.liveRecorders"].firstMatch
-      XCTAssertTrue(
-        waitFor(timeout: 8) {
-          sendFixtureEvent("count-recorders", installation: installation)
-          return count.exists && count.label == "1"
-        })
-      showSignOut(app)
-      confirmSignOut(app)
-      XCTAssertTrue(
-        waitFor(timeout: 10) {
-          sendFixtureEvent("count-recorders", installation: installation)
-          return count.exists && count.label == "0"
-        })
+      let first = recordWindow(app, number: 1)
+      assertRecorderCount(1, in: first, installation: installation)
+      showSignOut(first)
+      confirmSignOut(first)
+      assertRecorderCount(0, in: first, installation: installation)
     }
 
     /// Requests expiry from the test server while two windows share the same session.
@@ -1000,10 +1011,18 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Identifies the foreground system window without relying on window ordering in XCTest.
-    private func windowMarker(_ app: XCUIApplication, number: Int) -> XCUIElement {
+    private func windowMarkers(_ app: XCUIApplication, number: Int) -> XCUIElementQuery {
       app.descendants(matching: .any)
         .matching(identifier: "tests.recordWindow")
-        .matching(NSPredicate(format: "label == %@", String(number))).firstMatch
+        .matching(NSPredicate(format: "label == %@", String(number)))
+    }
+
+    /// Waits for any transient copy of the marker under a cover to report the same state.
+    private func windowProtectionFailure(
+      _ failing: Bool, number: Int, in app: XCUIApplication
+    ) -> Bool {
+      let markers = windowMarkers(app, number: number).allElementsBoundByIndex
+      return !markers.isEmpty && markers.allSatisfy { $0.value as? String == (failing ? "1" : "0") }
     }
 
     /// Limits queries to the requested scene even when Duo exposes both windows.
@@ -1011,33 +1030,61 @@ final class RecordScreenTests: XCTestCase {
       app.windows.containing(
         NSPredicate(
           format: "identifier == %@ AND label == %@", "tests.recordWindow", String(number))
-      ).firstMatch
+      ).element
     }
 
     /// Opens a real second scene through the simulator-only entry.
     private func openSecondWindow(_ app: XCUIApplication, installation: UUID) {
-      XCTAssertTrue(windowMarker(app, number: 1).waitForExistence(timeout: 8))
+      XCTAssertTrue(waitFor(timeout: 8) { windowMarkers(app, number: 1).count > 0 })
       sendFixtureEvent("open-window", installation: installation)
-      XCTAssertTrue(windowMarker(app, number: 2).waitForExistence(timeout: 15))
+      XCTAssertTrue(waitFor(timeout: 15) { windowMarkers(app, number: 2).count > 0 })
     }
 
     /// Waits for system scene activation before sending any touches.
     private func selectRecordWindow(_ number: Int, app: XCUIApplication, installation: UUID) {
       sendFixtureEvent(number == 1 ? "first-window" : "second-window", installation: installation)
-      XCTAssertTrue(windowMarker(app, number: number).waitForExistence(timeout: 10))
+      XCTAssertTrue(waitFor(timeout: 10) { windowMarkers(app, number: number).count > 0 })
     }
 
     /// Leaves only the original scene before the next fixture installation.
     private func closeSecondWindow(_ app: XCUIApplication, installation: UUID) {
       selectRecordWindow(1, app: app, installation: installation)
       sendFixtureEvent("close-second", installation: installation)
-      XCTAssertTrue(windowMarker(app, number: 2).waitForNonExistence(timeout: 10))
+      let closed = recordWindow(app, number: 1).descendants(matching: .any)
+        .matching(identifier: "tests.recordWindowClosed")
+      let removed = waitFor(timeout: 10) {
+        closed.count > 0 && windowMarkers(app, number: 2).count == 0
+      }
+      if !removed {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTFail("The second window is still in the accessibility tree")
+      }
+    }
+
+    /// Checks live references or the recorders still participating in the account.
+    private func assertRecorderCount(
+      _ expected: Int, in window: XCUIElement, installation: UUID, registered: Bool = false
+    ) {
+      let count = window.descendants(matching: .any)
+        .matching(identifier: "tests.liveRecorders").element
+      let readCount = { registered ? count.value as? String : count.label }
+      let released = waitFor(timeout: 10) {
+        sendFixtureEvent("count-recorders", installation: installation)
+        return count.exists && readCount() == String(expected)
+      }
+      let actual = count.exists ? readCount() ?? "?" : "?"
+      XCTAssertTrue(released, "Expected \(expected) recorders, found \(actual)")
     }
 
     /// Simulates a window-driven dismissal without the preview's explicit retake action.
-    private func dismissFailedWindowCamera(_ app: XCUIApplication, installation: UUID) {
+    private func dismissFailedWindowCamera(_ window: XCUIElement, installation: UUID) {
       sendFixtureEvent("dismiss-camera", installation: installation)
-      XCTAssertTrue(app.buttons["camera.close"].waitForNonExistence(timeout: 8))
+      XCTAssertTrue(window.buttons["camera.close"].waitForNonExistence(timeout: 8))
     }
 
     /// Reopens the confirmation in whichever window holds Settings.
@@ -1054,7 +1101,7 @@ final class RecordScreenTests: XCTestCase {
     /// Starts an isolated installation with normal app navigation and fixed simulator pixels.
     private func launchSync(
       _ base: URL, installation: UUID, subject: String, baseline: Bool = false,
-      zeroBudget: Bool = false, multipleWindows: Bool = false
+      zeroBudget: Bool = false, multipleWindows: Bool = false, closesWindow: Bool = false
     ) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments =
@@ -1064,6 +1111,7 @@ final class RecordScreenTests: XCTestCase {
         ] + (baseline ? ["-record-sync-baseline"] : [])
         + (zeroBudget ? ["-record-sync-zero-budget"] : [])
         + (multipleWindows ? ["-record-sync-windows"] : [])
+        + (closesWindow ? ["-record-sync-close-window"] : [])
       app.launch()
       return app
     }
@@ -1077,10 +1125,23 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Sends reachability to this installation and waits for the app to observe it.
-    private func setFixtureOnline(_ online: Bool, installation: UUID, app: XCUIApplication) {
+    private func setFixtureOnline(_ online: Bool, installation: UUID, app: XCUIElement) {
       sendFixtureEvent(online ? "online" : "offline", installation: installation)
-      let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
-      XCTAssertTrue(waitFor(timeout: 8) { state.exists && state.label == (online ? "1" : "0") })
+      XCTAssertTrue(waitFor(timeout: 8) { fixtureConnectivity(in: app, online: online) })
+    }
+
+    /// Verifies every copy of the account probe in the requested window, including during a cover.
+    private func fixtureConnectivity(
+      in window: XCUIElement, online: Bool? = nil, allowsSync: Bool? = nil
+    ) -> Bool {
+      let probes = window.descendants(matching: .any)
+        .matching(identifier: "tests.recordConnectivity").allElementsBoundByIndex
+      return !probes.isEmpty
+        && probes.allSatisfy { probe in
+          let reportsOnline = online.map { probe.label == ($0 ? "1" : "0") } ?? true
+          let reportsSync = allowsSync.map { probe.value as? String == ($0 ? "1" : "0") } ?? true
+          return reportsOnline && reportsSync
+        }
     }
 
     /// Simulates a system-driven event without inserting an extra control into the product UI.
