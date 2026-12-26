@@ -80,10 +80,13 @@ extension RecordSync {
     guard interface != networkInterface else { return }
     let hadInterface = networkInterface != nil
     networkInterface = interface
-    if hadInterface { interruptPuts() }
+    if hadInterface {
+      uploadLimit = 2
+      interruptPuts()
+    }
   }
 
-  /// Stops starting work in the background. The current pass holds its OS execution assertion.
+  /// Pauses idle work while the OS can still grant time to finish sending records.
   public func setForeground(_ active: Bool) {
     let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
@@ -149,7 +152,9 @@ extension RecordSync {
 
   /// Starts only a single pass and leaves additional triggers pending until it returns.
   private func launchPendingPass() {
-    guard runner == nil, pendingWake, online, foreground, !stopped else { return }
+    guard runner == nil, pendingWake, online, !stopped, foreground || hasUploadHandoff else {
+      return
+    }
     timer?.cancel()
     timer = nil
     let id = UUID()
@@ -159,14 +164,25 @@ extension RecordSync {
 
   /// Grants execution time and installs a new wakeup after a complete or interrupted pass.
   private func runScheduledPass(_ id: UUID) async {
+    let execution = await RecordSyncExecution { [weak self] in
+      Task { await self?.expirePass(id) }
+    }
+    let granted = await execution.isActive
+    if !foreground && (!granted || uploadExecutionExpired) {
+      uploadExecutionExpired = true
+      await execution.end()
+      runner = nil
+      runID = nil
+      launchPendingPass()
+      return
+    }
+    passHasExecution = granted
     pendingWake = false
     let photos = preferred
     preferred = []
     let release = releaseWait
     releaseWait = false
-    let execution = await RecordSyncExecution { [weak self] in
-      Task { await self?.expirePass(id) }
-    }
+    if granted { await endUploadHandoffs() }
     var wakeAt: Int64?
     await usage?.pauseUpload()
     do {
@@ -197,15 +213,17 @@ extension RecordSync {
         wakeAt = syncDeadline(after: delay.seconds)
       }
     }
+    passHasExecution = false
     await execution.end()
     guard runID == id else { return }
     runner = nil
     runID = nil
-    guard !stopped, online, foreground else { return }
+    guard !stopped, online else { return }
     if pendingWake {
       launchPendingPass()
       return
     }
+    guard foreground else { return }
     let outgoing = try? await storage.nextSyncRetry(after: nowMs)
     if uploads.isEmpty, wakeAt == nil, (outgoing ?? .max) > nowMs,
       runner == nil, !pendingWake, foreground, online
@@ -223,6 +241,7 @@ extension RecordSync {
   private func expirePass(_ id: UUID) {
     guard id == runID else { return }
     foreground = false
+    uploadExecutionExpired = true
     runner?.cancel()
   }
 

@@ -9,6 +9,10 @@ import Foundation
 public final class RecordSyncExecution {
   #if os(iOS)
     private var task = UIBackgroundTaskIdentifier.invalid
+    /// Reports whether the OS granted this assertion and it has not ended.
+    var isActive: Bool { task != .invalid }
+  #else
+    private(set) var isActive = true
   #endif
 
   /// Starts the assertion before the caller begins a save or transmission.
@@ -30,6 +34,8 @@ public final class RecordSyncExecution {
       let old = task
       task = .invalid
       UIApplication.shared.endBackgroundTask(old)
+    #else
+      isActive = false
     #endif
   }
 }

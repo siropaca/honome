@@ -22,6 +22,7 @@ public actor RecordSync {
   var preferred: Set<UUID> = []
   var runner: Task<Void, Never>?
   var runID: UUID?
+  var passHasExecution = false
   var sessionObserver: Task<Void, Never>?
   var timer: Task<Void, Never>?
   var recoveredLocal = false
@@ -33,6 +34,7 @@ public actor RecordSync {
   var retentionProbe: Task<Bool, any Error>?
   var uploads: [String: UploadJob] = [:]
   var uploadExecutionExpired = false
+  var uploadLimit = 2
   var networkInterface: RecordSyncNetworkInterface?
   var retentionBudget: Int64 = 1 << 30
   var retentionReserve: Int64 = 512 << 20
@@ -374,7 +376,7 @@ public actor RecordSync {
     while true {
       try Task.checkCancellation()
       if sessionObserver != nil && !online { return sent }
-      let canStart = allowsUploadStarts && uploads.count < 2
+      let canStart = hasUploadSlot && (replay || uploads.count < Self.uploadWindow)
       let readySaves =
         replay || canStart
         ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
@@ -390,15 +392,21 @@ public actor RecordSync {
           if let job = uploads[input.saveId], job.task == nil {
             guard !waitingForReplay else { return sent }
             uploads[input.saveId] = nil
+            defer {
+              // A worker finishing during this pass can retain its assertion through commit.
+              if let execution = job.execution { Task { await execution.end() } }
+            }
             let committed = try await commit(
               batch, request: job.request, transferError: job.failure)
             sent = committed || sent
           } else {
             // Parallel replay may prepare consecutive saves, but cannot commit across a gap.
-            if replay && !canStart { return sent }
-            if canStart, uploads[input.saveId] == nil, allowsUploadStarts {
+            if replay && (!canStart || (waitingForReplay && uploads.count >= Self.uploadWindow)) {
+              return sent
+            }
+            if canStart, uploads[input.saveId] == nil {
               let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
-              if allowsUploadStarts { launchUpload(input, request: request) }
+              await launchUpload(input, request: request)
             }
             waitingForReplay = replay
           }
