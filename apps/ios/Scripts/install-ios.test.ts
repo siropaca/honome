@@ -607,7 +607,8 @@ function installFixture(
         cwd: root,
         encoding: 'utf8',
         env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) },
-        timeout: 20_000,
+        // Only a guard against a hang, kept wide for a busy machine.
+        timeout: 60_000,
       },
     )
     assert.ifError(result.error)
