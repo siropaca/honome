@@ -14,6 +14,10 @@ export const feelingHead = 44
 const outerInk = 0.62
 const innerInk = 0.45
 
+/** Words larger than this stand in seals set closer together. */
+const largeWord = 1.2
+const tightGap = 4
+
 /**
  * Height of a stamp: 44pt at the default text size, growing with its word.
  * @param scale - The multiplier of its word.
@@ -39,7 +43,7 @@ function FeelingStamp({
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityState={{ checked: chosen }}
+      aria-checked={chosen}
       accessibilityLabel={feelingLabel[feeling]}
       style={({ pressed }) => ({
         flexGrow: 1,
@@ -89,6 +93,9 @@ export function FeelingStamps({
   readonly onChoose: (feeling: Feeling | undefined) => void
 }) {
   const s = useSpace()
+  const { textSize } = useTheme()
+  // Larger words take their room from between the seals.
+  const large = tokenScale(textStyles.nameSmall, textSize) > largeWord
   return (
     <View>
       <View
@@ -113,7 +120,10 @@ export function FeelingStamps({
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={copy.dish.feeling}
-        style={{ flexDirection: 'row', gap: feelingStamp.gap }}
+        style={{
+          flexDirection: 'row',
+          gap: large ? tightGap : feelingStamp.gap,
+        }}
       >
         {feelingOrder.map((f) => (
           <FeelingStamp

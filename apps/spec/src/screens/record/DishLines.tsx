@@ -1,4 +1,5 @@
 import { copy } from '@honome/copy'
+import { textStyles } from '@honome/design'
 import { feelingLabel } from '@honome/domain'
 import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
@@ -6,13 +7,15 @@ import { Icon } from '../../components/Icon'
 import { Overlay } from '../../components/Overlay'
 import { Text } from '../../components/Text'
 import {
+  closeFeeling,
   type Dish,
   sendWritten,
   updateRecords,
   useRecords,
   writeDish,
 } from '../../mock/records'
-import { useSpace } from '../../theme/theme'
+import { tokenScale } from '../../theme/textSize'
+import { useSpace, useTheme } from '../../theme/theme'
 import { FeelingPanel } from './FeelingPanel'
 
 /** How long a chosen word is seen filled before the panel closes by itself. */
@@ -20,6 +23,9 @@ const chosenMs = 260
 
 /** The place the 好み takes a press in (HIG: 44pt), its word at the top of it. */
 const feelingLineHeight = 44
+
+/** How far over the name a press still opens it. */
+const nameReach = 28
 
 /**
  * The two lines under a photo after when it was taken: its name, and its 好み. What is not there
@@ -37,12 +43,13 @@ export function DishLines({
 }) {
   const { feelingOpen } = useRecords()
   const s = useSpace()
+  const { textSize } = useTheme()
   const line = useRef<ViewInstance>(null)
   const word = dish.feeling && feelingLabel[dish.feeling]
   const choose = (feeling: Dish['feeling']) => {
     writeDish(dish.id, { feeling })
     sendWritten(dish.id)
-    setTimeout(() => updateRecords({ feelingOpen: null }), chosenMs)
+    setTimeout(() => closeFeeling(dish.id), chosenMs)
   }
   return (
     <>
@@ -53,7 +60,12 @@ export function DishLines({
         accessibilityRole="button"
         accessibilityLabel={`${label}、${dish.name ?? copy.dish.name}`}
         accessibilityHint={copy.dish.nameHint}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        // It takes a press on the line of the time over it too (HIG: 44pt).
+        style={({ pressed }) => ({
+          marginTop: -nameReach,
+          paddingTop: nameReach,
+          opacity: pressed ? 0.6 : 1,
+        })}
       >
         <Text
           variant="name"
@@ -81,7 +93,17 @@ export function DishLines({
           opacity: pressed ? 0.6 : 1,
         })}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        <View
+          style={{
+            // The same height for both words, so that they stand on one line side by side.
+            height:
+              textStyles.nameSmall.lineHeight *
+              tokenScale(textStyles.nameSmall, textSize),
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 3,
+          }}
+        >
           <Text
             variant={word ? 'nameSmall' : 'footnote'}
             color={word ? 'ink' : 'inkSecondary'}

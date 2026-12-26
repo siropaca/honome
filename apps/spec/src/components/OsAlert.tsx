@@ -61,9 +61,11 @@ export function OsAlert({
     actions.length > 2 ||
     large ||
     (actions.length > 1 && actions.some((a) => a.label.length > besideLetters))
-  const ordered = stacked
-    ? [...actions].sort((a, b) => rank(b) - rank(a))
-    : actions
+  // Three stand in the order they are given.
+  const ordered =
+    stacked && actions.length < 3
+      ? [...actions].sort((a, b) => rank(b) - rank(a))
+      : actions
   return (
     <Overlay>
       <View

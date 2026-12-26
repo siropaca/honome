@@ -1,7 +1,9 @@
+import { copy } from '@honome/copy'
 import { screenMargin, textStyles, withAlpha } from '@honome/design'
-import type { RefObject } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { useAnchor } from '../../components/anchor'
+import { useFocusOnOpen } from '../../components/Behind'
 import { controlMaxWidth } from '../../components/Buttons'
 import {
   FeelingStamps,
@@ -17,6 +19,9 @@ import { useTheme } from '../../theme/theme'
 /** The panel's own margin, and its corner. */
 const inset = 12
 const corner = 14
+
+/** A second press this soon is of the finger that opened it, not of a word. */
+const settleMs = 300
 
 /** Marks the line of a dish's 好み, so that a press on another one while this is open finds it. */
 const feelingLine = 'data-feeling-of'
@@ -52,6 +57,13 @@ export function FeelingPanel({
   const screen = useScreen()
   const { colors, textSize } = useTheme()
   const { layer, box } = useAnchor(line)
+  const panel = useFocusOnOpen()
+  const openedAt = useRef(Date.now())
+  // Closed, it hands the focus back to the line it was opened from.
+  useEffect(() => {
+    const from = line.current
+    return () => from?.focus()
+  }, [line])
   const page = bookPages(screen)?.right ?? {
     left: 0,
     width: contentWidth(screen),
@@ -87,7 +99,18 @@ export function FeelingPanel({
       />
       {box ? (
         <View
+          ref={panel}
+          role="dialog"
+          aria-modal
+          aria-label={copy.dish.feeling}
+          tabIndex={-1}
+          {...({
+            onKeyDown: (event: KeyboardEvent) => {
+              if (event.key === 'Escape') updateRecords({ feelingOpen: null })
+            },
+          } as object)}
           style={{
+            outlineWidth: 0,
             position: 'absolute',
             left: page.left + (page.width - width) / 2,
             width,
@@ -99,7 +122,12 @@ export function FeelingPanel({
             boxShadow: `0 0 0 0.75px ${withAlpha(colors.ink, 0.14)}, 0 8px 26px rgba(0, 0, 0, 0.22)`,
           }}
         >
-          <FeelingStamps feeling={dish.feeling} onChoose={onChoose} />
+          <FeelingStamps
+            feeling={dish.feeling}
+            onChoose={(feeling) => {
+              if (Date.now() - openedAt.current > settleMs) onChoose(feeling)
+            }}
+          />
         </View>
       ) : null}
     </View>

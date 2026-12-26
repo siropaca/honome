@@ -186,7 +186,9 @@ export function MealBoard({
               />
             ) : null}
             <View
+              pointerEvents="box-none"
               style={{
+                zIndex: 1,
                 minHeight: lineHeight,
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -194,6 +196,7 @@ export function MealBoard({
             >
               <View
                 aria-hidden
+                pointerEvents="none"
                 style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap' }}
               >
                 {words.map((word) => (

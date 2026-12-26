@@ -178,6 +178,8 @@ export interface Records {
     readonly scrolled?: boolean
     /** What was written before it opened, where 元に戻す goes back to. */
     readonly before?: Written
+    /** What 元に戻す has just taken away, which やり直す brings back. */
+    readonly undone?: Written
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null
@@ -879,7 +881,16 @@ export function writeDish(id: string, written: Written): void {
 }
 
 /**
- * Has a dish that was written on go to the server again.
+ * Closes the 好み under a photo, unless another dish's was opened in the meantime.
+ * @param id - The dish it was opened for.
+ */
+export function closeFeeling(id: string): void {
+  if (records.feelingOpen === id) updateRecords({ feelingOpen: null })
+}
+
+/**
+ * Has a dish that was written on go to the server again; a name or a memo of nothing but spaces is
+ * none.
  * @param id - The dish.
  */
 export function sendWritten(id: string): void {
@@ -889,7 +900,14 @@ export function sendWritten(id: string): void {
     meal: {
       ...meal,
       dishes: meal.dishes.map((d) =>
-        d.id === id ? { ...d, sync: online ? 'sending' : 'waiting' } : d,
+        d.id === id
+          ? {
+              ...d,
+              name: d.name?.trim() || undefined,
+              memo: d.memo?.trim() || undefined,
+              sync: online ? 'sending' : 'waiting',
+            }
+          : d,
       ),
     },
   })

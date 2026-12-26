@@ -155,7 +155,8 @@ export function MealSheet() {
         onClose={() => updateRecords({ open: null })}
         footer={
           meal.now ? (
-            <View style={{ opacity: feelingOpen ? steppedBack : 1 }}>
+            // The words opened in the last row would lie half over it.
+            <View style={{ opacity: feelingOpen ? 0 : 1 }}>
               <PrimaryButton
                 label={copy.meal.add}
                 icon="camera"

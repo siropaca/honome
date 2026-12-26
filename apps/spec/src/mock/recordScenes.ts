@@ -209,6 +209,11 @@ export const dishScenes = {
     editing: bareId,
     cardStart: { writing: 'memo', before: {} },
   },
+  reverted: {
+    meal: bareMeal,
+    editing: bareId,
+    cardStart: { undone: { ...sandwichWords, feeling: 'love' } },
+  },
   'only-feeling': {
     meal: newestWritten({ feeling: 'okay' }),
     editing: bareId,
@@ -218,6 +223,11 @@ export const dishScenes = {
     meal: writtenNight,
     editing: writtenNight.dishes[5]?.id ?? null,
     cardStart: { scrolled: true },
+  },
+  'long-writing': {
+    meal: writtenNight,
+    editing: writtenNight.dishes[5]?.id ?? null,
+    cardStart: { writing: 'memo', before: {} },
   },
   earlier: { meal: writtenNight, editing: writtenNight.dishes[0]?.id ?? null },
   'no-place': {
@@ -235,11 +245,13 @@ export const dishScenes = {
   failed: {
     meal: newestWritten(sandwichWords),
     editing: bareId,
+    cardStart: { before: {} },
     cardTrouble: 'failed',
   },
   gone: {
     meal: newestWritten(sandwichWords),
     editing: bareId,
+    cardStart: { before: {} },
     cardTrouble: 'gone',
   },
 } as const satisfies Readonly<Record<string, Partial<Records>>>

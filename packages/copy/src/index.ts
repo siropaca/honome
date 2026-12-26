@@ -144,16 +144,23 @@ export const copy = {
      * stays: it is of every dish of the meal.
      */
     revert: '元に戻す',
+    /** In its place once it is pressed: brings back what it took away. */
+    again: 'やり直す',
     /** What was written could not be kept on the iPhone. */
     failed: '保存できませんでした',
     failedNote:
-      'iPhone の空き容量が足りません。書いた文は、まだこの画面にだけあります。空きを作ってから、もう一度お試しください。',
+      'iPhone の空き容量が足りません。書いた文は、まだこの画面にだけあります。空きを作る前に、コピーしておくと安心です。',
+    /** With only the 好み changed there is nothing to copy. */
+    failedNoteFeeling:
+      'iPhone の空き容量が足りません。空きを作ってから、もう一度お試しください。',
     failedAgain: 'もう一度保存する',
+    failedCopy: 'コピーして閉じる',
     failedClose: '保存せずに閉じる',
     /** The dish was taken away on another phone while its card was open here. */
-    gone: 'ほかの端末で、この品が記録から外されました',
+    gone: '記録から外されました',
     goneNote:
-      '書いた文は保存できません。必要なら、コピーしてから閉じてください。',
+      'ほかの端末で、この品が記録から外されました。書いた文は保存できません。必要なら、コピーしてから閉じてください。',
+    goneNoteFeeling: 'ほかの端末で、この品が記録から外されました。',
     goneCopy: 'コピーして閉じる',
     goneClose: '閉じる',
   },

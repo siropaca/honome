@@ -13,6 +13,7 @@ import { cameraHole, contentWidth, type Span, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
 import { useFocusOnOpen } from './Behind'
 import { controlMaxWidth } from './Buttons'
+import { MoreBelow, useMoreBelow } from './MoreBelow'
 import { BandButtons } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
 import { RoundButton } from './RoundButton'
@@ -99,6 +100,7 @@ export function BottomSheet({
   const { colors, appearance, reduceMotion } = useTheme()
   const s = useSpace()
   const sheet = useFocusOnOpen()
+  const below = useMoreBelow()
   const { y, handlers } = usePull(onClose)
   const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
   useEffect(() => {
@@ -211,20 +213,25 @@ export function BottomSheet({
             />
           </View>
         )}
-        <ScrollView
-          style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}
-          contentContainerStyle={{
-            paddingHorizontal: screenMargin,
-            paddingBottom: under,
-            alignItems: 'center',
-          }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
-            {children}
-          </View>
-        </ScrollView>
+        <View style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}>
+          <ScrollView
+            {...below.watch}
+            scrollEventThrottle={16}
+            style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}
+            contentContainerStyle={{
+              paddingHorizontal: screenMargin,
+              paddingBottom: under,
+              alignItems: 'center',
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
+              {children}
+            </View>
+          </ScrollView>
+          {footer && below.more ? <MoreBelow /> : null}
+        </View>
         {footer ? (
           <View
             style={{

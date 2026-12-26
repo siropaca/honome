@@ -35,6 +35,7 @@ export function WritingField({
   placeholder,
   variant,
   minHeight,
+  onHeight,
   ...rest
 }: Pick<
   TextInputProps,
@@ -45,12 +46,17 @@ export function WritingField({
   readonly placeholder: string
   readonly variant: TextStyleName
   readonly minHeight?: number
+  /** Told how tall it is with what is written in it. */
+  readonly onHeight?: (height: number) => void
 }) {
   const { colors, textSize, platform } = useTheme()
   const token = textStyles[variant]
   const scale = tokenScale(token, textSize)
   return (
-    <View style={{ minHeight }}>
+    <View
+      style={{ minHeight }}
+      onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
+    >
       <Text
         variant={variant}
         aria-hidden
