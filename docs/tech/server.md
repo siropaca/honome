@@ -112,7 +112,7 @@ create index on diagnostic_reports (received_at);
 
 ### 置き場と作り
 
-置き場は Cloudflare Workers、データベースは PlanetScale の Postgres (東京)。選んだ理由は「外部のサービスと月の費用」。Cloudflare に関わる所 (Hyperdrive、置き場所の指定、速さの制限、毎日の片付けを動かす Cron、Workers Logs) は、コードと設定まで書いてあり、Workers の上ではまだ動かしていない。
+置き場は Cloudflare Workers、データベースは PlanetScale の Postgres (東京)。選んだ理由は「外部のサービスと月の費用」。Cloudflare に関わる所 (Hyperdrive、置き場所の指定、速さの制限、毎日の片付けを動かす Cron、Workers Logs) のうち、開発環境は Workers の上で動いている。本番の配備と、Cron・Workers Logs の確かめはまだ。
 
 - Cloudflare に触れるのは [`workers.ts`](../../apps/server/src/workers.ts) だけにし、[`app.ts`](../../apps/server/src/app.ts) は Web の標準 (`Request`、`Response`、`fetch`、Web Crypto) と、渡された `Deps` だけを使う。テストと手元のサーバーは Node で動かす。ほかの置き場へ移すときに、入口を 1 つ足すだけで済むようにするため
 - Postgres へは Hyperdrive (データベースへのつなぎを束ねる Cloudflare の仕組み) を通し、問い合わせのキャッシュは切る。既定では読み出しを 60 秒キャッシュするので、ログインの判断が古い答えで動いてしまうため ([Hyperdrive のドキュメント](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/))。Hyperdrive はトランザクションの間だけつなぎを貸す形なので、ロックはトランザクションの中のものだけを使う
@@ -604,7 +604,7 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 2. リポジトリのルートを端末で開く。GitHub CLI には対象リポジトリの管理権限があるアカウントで `gh auth login` を流す。既定のログインを上書きしないため、Wrangler は `pnpm --filter @honome/server exec wrangler auth create honome-dev` で `honome-dev` を作り、「HONOME 開発」を選んで認証する。開発アカウントに限定して、Cloudflare の Account API Tokens の Edit Cloudflare Workers テンプレートで配備トークンを作る。 [Wrangler のプロファイル](https://developers.cloudflare.com/workers/wrangler/profiles/)、[配備トークンの作り方](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
 3. `task server:setup-dev` を流す。道具は `honome-dev` の「HONOME 開発」だけを使う。見つからなければそこで止まる。PlanetScale の `honome-dev` の main ブランチで Connect を開き、既定の管理者ロール (postgres)・データベース `postgres`・直接接続 (5432) の URI を、表示されない入力欄に貼る。次の入力欄に Cloudflare の開発用配備トークンを貼る。`apps/server/.dev.vars` に `GOOGLE_CLIENT_IDS` がなければ、Google Cloud の開発プロジェクトの OAuth クライアント ID を最後の入力欄に貼る。Google のクライアントシークレットは使わない。 [PlanetScale のロール](https://planetscale.com/docs/postgres/connecting/roles)、[GitHub 環境の設定](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 4. 道具は専用の 3 ログインを作り、`migrator` が表を所有する接続で移行・権限付与・同意文書登録を行う。接続時の `options` で所有者を合わせられなければ、DB 側のログイン時設定で合わせて再確認する。`honome-dev-db` と `honome-dev-photo-eraser-db` は、クエリキャッシュを切り、公式 HTTPS API のリクエスト本文で接続を登録する。GitHub は `development` を main ブランチだけに制限したことを読み直してから鍵を登録する。途中で止まったら表示された段階を確認し、同じコマンドを流す。再実行は DB のパスワードと管理用トークンを作り直し、配った先も更新する。 [Hyperdrive の作成](https://developers.cloudflare.com/api/hyperdrive/methods/create/)、[Hyperdrive の更新](https://developers.cloudflare.com/api/hyperdrive/methods/replace/)、[GitHub のブランチ制限](https://docs.github.com/en/rest/deployments/branch-policies?apiVersion=2022-11-28)
-5. 成功の表示を確認する。`DEV_DEPLOY_ENABLED` の設定はそのままなので、配備を始めるときに GitHub のリポジトリ変数を `true` にし、main の CI から配備して架空のデータで接続を確かめる。Google Cloud の開発プロジェクトへ支払いを結び、月 1,000 円の予算通知も設定する。 [Google Cloud の請求](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
+5. 成功の表示を確認する。道具は `DEV_DEPLOY_ENABLED` を変えない。GitHub のリポジトリ変数を `true` にすると、main への push のたびに CI が配備する (いまは `true`)。架空のアカウントで確かめるときは、テスト用の公開鍵だけを開発の Worker の `TEST_GOOGLE_JWKS` に置き、署名する側の鍵は手元の git に入らない `apps/server/.wrangler/` から出さない。段 2 の確かめが終わったら、`TEST_GOOGLE_JWKS` と `TEST_GOOGLE_CLIENT_IDS` を Worker から外す。Google Cloud の開発プロジェクトへ支払いを結び、月 1,000 円の予算通知も設定する。 [Google Cloud の請求](https://docs.cloud.google.com/billing/docs/how-to/modify-project)、[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)
 
 | 設定するもの                          | 置き場                                                                                                                              | 権限                                                 |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -638,6 +638,9 @@ Google のページに出るアプリの名前は、ブランドの確認を通�
 
 ## 経緯
 
+- 2026-12-26: 開発環境を契約し、main から自動で配備するようにした (作り手「登録してよい」、架空のアカウント用の公開鍵について)
+  - 本物の Workers・Hyperdrive・R2 で通ったもの: ログイン、記録の確定と再送、記録から外したあとの遅い再送、写真の往復、長さと中身の不一致の拒否、途中で切れた送信のあとの送り直し、同じ写真の同時の送信、100,000,000 バイトの原本、2.5 MB を 128 kbps ほどに絞った送信 (約 158 秒)、別のアカウントからの読み取りの拒否、鍵の取り消し
+  - まだ確かめていないもの: 応答だけが失われた送信、削除との競合、期限切れからの再開、R2 側での欠落と破損、消去用 Worker、ログに出る中身
 - 2026-12-25: 段 2 の技術の OK に合わせ、写真の送り方を、署名付きの URL から、写真用の Worker が R2 に書く形に替えた。署名付きの URL は、発行したあとも期限まで使えるため。使わなくなった写真は 30 日以内に消すと決めた。データベースを戻したあと、iPhone に控えがある食事の記録は、iPhone から自動で送り直すことにした。前は、どの変更も自動では書き戻さないとしていた ([段 2 のカルテ](https://claude.ai/artifact/LrWC4dmCJeDM9nNJEHpJab) の技術の答え)
 - 2026-12-25: 写真のバックアップを取らないことにした。前は、届いた写真を別の会社 (GCS) にも写すとしていた。データベースの毎日の写しは変えない (作り手「写真はバックアップとらなくていい」)
 - 2026-12-24: 段 1 を閉じるのに合わせ、段 1 の技術仕様から、サーバーとデータの続く決めごとを移して作った ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段のフォルダの技術仕様で引いていた。節の名前は、できるだけ技術仕様と同じにした
