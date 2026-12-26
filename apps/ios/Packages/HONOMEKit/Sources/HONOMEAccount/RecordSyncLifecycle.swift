@@ -112,7 +112,7 @@ extension RecordSync {
     guard !stopped else { return }
     switch reason {
     case .saved:
-      if !foreground, online, !uploadExecutionExpired { pendingBackgroundSave = true }
+      if online, !uploadExecutionExpired { pendingBackgroundSave = true }
     case .connectivityRestored, .reauthenticated:
       releaseWait = true
       photoWaits = photoWaits.filter { $0.value.serverDirected }

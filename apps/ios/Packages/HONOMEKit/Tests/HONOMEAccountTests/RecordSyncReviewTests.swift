@@ -1230,6 +1230,62 @@
       await device.sync.stop()
     }
 
+    /// A save during a read can wake the next pass after the scene changes.
+    @Test(arguments: [false, true])
+    func keepsSaveWakeAcrossPhotoRead(leavesBeforeReadFinishes: Bool) async throws {
+      let root = try folder("save-wake-during-photo-read")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let device = try await bench(root, subject, clock, capacity: { 2 << 30 })
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      let visible = try await shoot(device.storage, at: at, tone: 50)
+      try await device.sync.settleFixtureUploads()
+      try await clearRollForRetention(device.storage)
+      _ = try await device.storage.trimConfirmedOriginals(budget: 0, reserve: 0)
+
+      let readStarted = Mutex(false)
+      let readGate = AsyncStream.makeStream(of: Void.self)
+      defer { readGate.continuation.finish() }
+      await device.hooks.set { _, call, after in
+        if call == "read", !after {
+          readStarted.withLock { $0 = true }
+          for await _ in readGate.stream { break }
+          try Task.checkCancellation()
+        }
+      }
+      await device.sync.start(online: true)
+      await device.sync.setVisiblePhotos([visible.photo])
+      do {
+        try #require(try await eventually { readStarted.withLock { $0 } })
+        try await shoot(device.storage, at: at + 100, tone: 51)
+        await device.sync.wake(.saved)
+        #expect(try await device.storage.syncStatus().unsentCount == 1)
+        if leavesBeforeReadFinishes { await device.sync.setForeground(false) }
+        readGate.continuation.finish()
+
+        try #require(
+          try await eventually {
+            guard await device.sync.runner == nil else { return false }
+            return try await device.storage.syncStatus().unsentCount == 0
+          })
+        let server = try await shared.control(
+          "projection", owner: device.ticket.accountId, subject: subject, lane: "review")
+        #expect(server.items.count == 2)
+        #expect(await device.sync.foreground == !leavesBeforeReadFinishes)
+
+        await device.hooks.set(nil)
+        if !leavesBeforeReadFinishes { await device.sync.setForeground(false) }
+        await device.sync.wake(.timer)
+        #expect(await device.sync.runner == nil)
+        #expect(await device.hooks.log.isEmpty)
+      } catch {
+        await device.sync.stop()
+        throw error
+      }
+      await device.sync.stop()
+    }
+
     /// Continues from an in-flight PUT through the last commit without a foreground wake.
     @Test(arguments: [1, 5])
     func commitsUploadsInBackground(count: Int) async throws {
