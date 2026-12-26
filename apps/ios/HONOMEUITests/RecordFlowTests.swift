@@ -121,6 +121,7 @@ final class RecordFlowTests: XCTestCase {
       recoverDrafts: { [] })
     windows.attach(first)
     windows.attach(second)
+    second.setScene(.active)
     await second.recover()
     let camera = try await open(first)
     camera.take()
@@ -150,6 +151,7 @@ final class RecordFlowTests: XCTestCase {
       })
     windows.attach(first)
     windows.attach(second)
+    second.setScene(.active)
     let task = Task { await second.recover() }
     await until { recovery.continuation != nil }
     let camera = try await open(first)
@@ -187,9 +189,164 @@ final class RecordFlowTests: XCTestCase {
     restarted.setScene(.active)
     await restarted.recover()
     XCTAssertFalse(restarted.recoveryReady)
+    XCTAssertFalse(restarted.syncRecoveryReady)
     await restarted.openCamera()
     XCTAssertEqual(reads, 2)
+    XCTAssertTrue(restarted.syncRecoveryReady)
     XCTAssertEqual(restarted.draft?.capture.context, capture)
+  }
+
+  /// Foreground recovery can retry both the shared load and an interrupted original read.
+  func testInactiveDuringRecoveryRetriesOnActivation() async throws {
+    for suspended in [RecordFlow.Operation.resumeLocation, .reopen] {
+      let source = try fixture()
+      let capture = try await take(open(source), in: source)
+      let gate = WriteGate()
+      var loads = 0
+      var interrupted = false
+      let flow = RecordFlow(
+        band: .init(storage: source.band.storage), locationDriver: LocationFixture(),
+        before: { operation in
+          if operation == .recover { loads += 1 }
+          if operation == suspended, !interrupted {
+            interrupted = true
+            await gate.wait()
+            try Task.checkCancellation()
+          }
+        })
+      flow.setScene(.active)
+      let first = Task { await flow.recover() }
+      await until { gate.continuation != nil }
+      flow.setScene(.inactive)
+      first.cancel()
+      XCTAssertFalse(flow.showingCamera)
+      if suspended == .resumeLocation {
+        // Loading finishes while the scene is inactive.
+        gate.continuation?.resume()
+        await first.value
+        XCTAssertFalse(flow.showingCamera)
+        XCTAssertFalse(flow.recoveryReady)
+        XCTAssertFalse(flow.syncRecoveryReady)
+        flow.setScene(.active)
+        await flow.recover()
+      } else {
+        // The new task can arrive while the previous one is still leaving the editing slot.
+        flow.setScene(.active)
+        let resumed = Task { await flow.recover() }
+        await Task.yield()
+        gate.continuation?.resume()
+        await first.value
+        await resumed.value
+      }
+
+      XCTAssertEqual(loads, 1, "\(suspended)")
+      XCTAssertTrue(flow.recoveryReady, "\(suspended)")
+      XCTAssertTrue(flow.syncRecoveryReady, "\(suspended)")
+      XCTAssertTrue(flow.showingCamera, "\(suspended)")
+      XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID, "\(suspended)")
+      flow.closeFinder()
+      flow.cameraDismissed()
+      flow.setScene(.inactive)
+      flow.setScene(.active)
+      await flow.recover()
+      XCTAssertFalse(flow.showingCamera, "\(suspended)")
+    }
+  }
+
+  /// A draft that cannot return its editing slot never blocks synchronization of saved records.
+  func testFailedDraftParkingAllowsSyncAndKeepsPresentationPending() async throws {
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    var reopenFailures = 0
+    var parkingFailures = 0
+    let flow = RecordFlow(
+      band: .init(storage: source.band.storage), locationDriver: LocationFixture(),
+      before: { operation in
+        if operation == .reopen, reopenFailures < 2 {
+          reopenFailures += 1
+          throw RecordStoreError.unavailable
+        }
+        if operation == .parkRecovery, parkingFailures < 2 {
+          parkingFailures += 1
+          throw RecordStoreError.unavailable
+        }
+      })
+    flow.setScene(.active)
+    for attempt in 1...2 {
+      await flow.recover()
+      XCTAssertEqual(reopenFailures, attempt)
+      XCTAssertEqual(parkingFailures, attempt)
+      XCTAssertTrue(flow.syncRecoveryReady)
+      XCTAssertFalse(flow.recoveryReady)
+      XCTAssertFalse(flow.showingCamera)
+    }
+    await flow.recover()
+    XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID)
+  }
+
+  /// A closed preview gets no second automatic presentation, including after a manual opening.
+  func testManuallyOpenedDraftDoesNotReturnOnActivation() async throws {
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    let flow = RecordFlow(
+      band: .init(storage: source.band.storage), locationDriver: LocationFixture())
+    flow.setScene(.active)
+    await flow.openCamera()
+    XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID)
+    flow.closeFinder()
+    flow.cameraDismissed()
+    let prepared = await flow.prepareForReplacement()
+    XCTAssertTrue(prepared)
+    flow.cancelReplacement()
+    flow.setScene(.inactive)
+    flow.setScene(.active)
+    await flow.recover()
+    XCTAssertFalse(flow.showingCamera)
+  }
+
+  /// A host becoming active during a loan retries its own launch recovery after the loan is dismissed.
+  func testLoanEndingAllowsHostRecovery() async throws {
+    let windows = RecordWindowFlows()
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    let host = RecordFlow(
+      band: .init(storage: source.band.storage), locationDriver: LocationFixture())
+    var failProtection = true
+    let owner = try fixture { operation in
+      if failProtection, operation == .protect { throw RecordStoreError.unavailable }
+    }
+    windows.attach(owner)
+    let camera = try await open(owner)
+    camera.take()
+    await until { camera.phase == .protectionFailed }
+    windows.detach(owner)
+    let failures = await windows.prepare(retryUnwritten: false)
+    XCTAssertTrue(failures.first === owner)
+    windows.attach(host)
+    host.setScene(.inactive)
+    windows.update(host, foreground: true, photos: [])
+    await windows.resume(failures: failures)
+    XCTAssertTrue(windows.cameraPresenter(for: host) === owner)
+    XCTAssertFalse(host.recoveryReady)
+
+    let borrowing = RecordWindowFlows.ForegroundRecovery(
+      flow: host, presenter: windows.cameraPresenter(for: host), active: true)
+    XCTAssertFalse(borrowing.canRecover)
+    failProtection = false
+    owner.retryProtection()
+    await until { camera.phase == .finished && owner.draft != nil }
+    owner.retake(discardingOnClose: true)
+    await until { !owner.showingCamera }
+    owner.cameraDismissed()
+    await until { windows.cameraPresenter(for: host) === host }
+
+    let returned = RecordWindowFlows.ForegroundRecovery(
+      flow: host, presenter: windows.cameraPresenter(for: host), active: true)
+    XCTAssertNotEqual(returned, borrowing)
+    XCTAssertTrue(returned.canRecover)
+    host.setScene(.active)
+    await host.recover()
+    XCTAssertEqual(host.draft?.capture.context.itemID, capture.itemID)
   }
 
   /// Durable saves signal once, while their paired place stays out of the ordinary commit stream.
@@ -252,7 +409,8 @@ final class RecordFlowTests: XCTestCase {
     foreground.setScene(.active)
     let drafts = try await windows.recoverDrafts(in: storage, for: foreground.band)
     XCTAssertEqual(drafts.map(\.capture.context.itemID), [capture.itemID])
-    let again = try await windows.recoverDrafts(in: storage, for: foreground.band)
+    background.setScene(.active)
+    let again = try await windows.recoverDrafts(in: storage, for: background.band)
     XCTAssertTrue(again.isEmpty)
   }
 
@@ -504,6 +662,7 @@ final class RecordFlowTests: XCTestCase {
         if recoveries == 1 { throw RecordStoreError.unavailable }
       }
     }
+    flow.setScene(.active)
     await flow.recover()
     await flow.openCamera()
     XCTAssertTrue(flow.showingCamera)
@@ -570,6 +729,7 @@ final class RecordFlowTests: XCTestCase {
       before: { operation in
         if operation == .reopen { throw RecordStoreError.unavailable }
       })
+    restarted.setScene(.active)
     await restarted.recover()
     XCTAssertFalse(restarted.showingCamera)
     await restarted.openCamera()

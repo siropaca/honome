@@ -76,6 +76,32 @@
     }
   }
 
+  /// Holds launch recovery long enough for the UI test to interrupt its actual scene.
+  @MainActor @Observable
+  final class RecordRecoveryTestHook {
+    private var waiting = false
+
+    /// Suspends the shared load after it claims the stored draft.
+    func waitDuringRecovery() async throws {
+      guard ProcessInfo.processInfo.arguments.contains("-record-test-delay-recovery") else {
+        return
+      }
+      waiting = true
+      defer { waiting = false }
+      try await Task.sleep(for: .seconds(7))
+    }
+
+    /// Shows when the regression test can open Notification Center.
+    @ViewBuilder var indicator: some View {
+      if waiting {
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement(children: .ignore)
+          .accessibilityIdentifier("tests.recordRecoveryWaiting")
+          .allowsHitTesting(false)
+      }
+    }
+  }
+
   /// Reports SwiftUI state identity and appearances only for the lifecycle regression.
   struct RecordViewIdentityProbe: View {
     let name: String
