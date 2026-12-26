@@ -16,6 +16,7 @@ import { useMockSettings, useSettingsInUrl } from './settings'
 import {
   StatusBarStyleProvider,
   statusInk,
+  useHomeIndicatorStyleValue,
   useStatusBarStyleValue,
 } from './statusBar'
 
@@ -133,6 +134,7 @@ function DeviceScreen({
   const { colors } = useTheme()
   const style = useStatusBarStyleValue()
   const ink = statusInk(style, colors.ink)
+  const homeInk = statusInk(useHomeIndicatorStyleValue(), colors.ink)
   return (
     <ScreenContext.Provider value={layout}>
       <View
@@ -161,7 +163,7 @@ function DeviceScreen({
         {model?.band && !model.fold && style === 'hidden' ? (
           <CameraHole />
         ) : null}
-        {model && !model.homeButton ? <HomeIndicator ink={ink} /> : null}
+        {model && !model.homeButton ? <HomeIndicator ink={homeInk} /> : null}
       </View>
     </ScreenContext.Provider>
   )

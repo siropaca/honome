@@ -12,6 +12,9 @@ import { cameraHole } from './screen'
  * keep their size whatever the text size, as the OS's do.
  */
 
+/** The OS draws its marks over the app's sheets, cards and alerts. */
+const overApp = 90
+
 /** A top safe area below this holds a slim status row, without the Dynamic Island's height. */
 const slimStatusMax = 40
 
@@ -118,6 +121,7 @@ export function StatusBarStandIn({
           top: 0,
           left: 0,
           right: 0,
+          zIndex: overApp,
           height: model.top,
           paddingHorizontal: 6,
           flexDirection: 'row',
@@ -149,6 +153,7 @@ export function StatusBarStandIn({
         top: 0,
         left: 0,
         right: 0,
+        zIndex: overApp,
         height: slim ? model.top : island.top * 2 + island.height,
         paddingHorizontal: slim ? 24 : 0,
         flexDirection: 'row',
@@ -221,6 +226,7 @@ export function BandStatusStandIn({
       style={{
         position: 'absolute',
         top: bandStatusTop,
+        zIndex: overApp,
         left: width - band,
         width: band,
         alignItems: 'center',
@@ -250,8 +256,7 @@ export function HomeIndicator({ ink }: { readonly ink: string }) {
         left: 0,
         right: 0,
         alignItems: 'center',
-        // The OS draws it over the app's sheets and alerts.
-        zIndex: 90,
+        zIndex: overApp,
       }}
     >
       <View

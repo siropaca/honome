@@ -1,8 +1,10 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useState,
 } from 'react'
@@ -15,15 +17,25 @@ import {
  */
 export type StatusBarStyle = 'auto' | 'darkContent' | 'lightContent' | 'hidden'
 
-/** The style asked for, and the way to ask for one. */
+/** What one part of the screen asks for. */
+interface StatusBarAsk {
+  readonly id: string
+  readonly style: StatusBarStyle
+  /** The home indicator's own style, where the ground under it is another than the clock's. */
+  readonly home: StatusBarStyle
+}
+
+/** The styles asked for, and the way to ask for one. */
 interface StatusBarStyleState {
   readonly style: StatusBarStyle
-  readonly setStyle: (style: StatusBarStyle) => void
+  readonly home: StatusBarStyle
+  readonly ask: (id: string, ask: StatusBarAsk | null) => void
 }
 
 const StatusBarStyleContext = createContext<StatusBarStyleState>({
   style: 'auto',
-  setStyle: () => {},
+  home: 'auto',
+  ask: () => {},
 })
 
 /** Holds the style the screen on top asks for, for the stand-ins of the OS's marks. */
@@ -32,8 +44,20 @@ export function StatusBarStyleProvider({
 }: {
   readonly children: ReactNode
 }) {
-  const [style, setStyle] = useState<StatusBarStyle>('auto')
-  const value = useMemo(() => ({ style, setStyle }), [style])
+  const [asks, setAsks] = useState<readonly StatusBarAsk[]>([])
+  const ask = useCallback((id: string, next: StatusBarAsk | null) => {
+    setAsks((now) => {
+      if (!next) return now.filter((a) => a.id !== id)
+      return now.some((a) => a.id === id)
+        ? now.map((a) => (a.id === id ? next : a))
+        : [...now, next]
+    })
+  }, [])
+  // The part opened last is the one on top; closing it goes back to the one under it.
+  const top = asks.at(-1)
+  const style = top?.style ?? 'auto'
+  const home = top?.home ?? 'auto'
+  const value = useMemo(() => ({ style, home, ask }), [style, home, ask])
   return (
     <StatusBarStyleContext.Provider value={value}>
       {children}
@@ -50,16 +74,29 @@ export function useStatusBarStyleValue(): StatusBarStyle {
 }
 
 /**
- * Asks for a style while the calling screen is shown; leaving it goes back to following the
- * paper.
- * @param style - The style to ask for.
+ * The home indicator's style the screen on top asks for.
+ * @returns The style.
  */
-export function useStatusBarStyle(style: StatusBarStyle): void {
-  const { setStyle } = useContext(StatusBarStyleContext)
+export function useHomeIndicatorStyleValue(): StatusBarStyle {
+  return useContext(StatusBarStyleContext).home
+}
+
+/**
+ * Asks for a style while the calling screen is shown; leaving it goes back to what the screen
+ * under it asks for, or to following the paper.
+ * @param style - The style to ask for.
+ * @param home - The home indicator's, when the ground under it is another than the clock's.
+ */
+export function useStatusBarStyle(
+  style: StatusBarStyle,
+  home: StatusBarStyle = style,
+): void {
+  const id = useId()
+  const { ask } = useContext(StatusBarStyleContext)
   useEffect(() => {
-    setStyle(style)
-    return () => setStyle('auto')
-  }, [setStyle, style])
+    ask(id, { id, style, home })
+  }, [ask, id, style, home])
+  useEffect(() => () => ask(id, null), [ask, id])
 }
 
 /**

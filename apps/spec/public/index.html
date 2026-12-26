@@ -30,6 +30,10 @@
         height: 100%;
         flex: 1;
       }
+      /* A dialog takes the focus as it opens, for the screen reader; the phone draws no ring */
+      [tabindex='-1']:focus {
+        outline: none;
+      }
     </style>
   </head>
 

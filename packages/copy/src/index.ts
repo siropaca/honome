@@ -120,6 +120,43 @@ export const copy = {
       'iPhone の空き容量が足りません。場所は変更前のままです。空きを作ってから、もう一度お試しください。',
     ok: 'OK',
   },
+  /**
+   * One dish: the lines under its photo on the meal's sheet, and the card 編集する opens
+   * (recording.md "編集するカード").
+   */
+  dish: {
+    /** In the menu of 「…」 under a photo: opens the dish's card. */
+    edit: '編集する',
+    /** The fields, and what stands in their place while they are empty. */
+    name: '名前',
+    memo: 'メモ',
+    feeling: '好み',
+    feelingClear: '好みを外す',
+    /** Read out after which dish it is, where its name or 好み is not there yet. */
+    nameHint: '名前とメモを書けます。',
+    feelingHint: '好みを選べます。',
+    /** The place is the whole meal's, not of this dish alone. */
+    place: '食事の場所',
+    /** Closes the card: what was written is kept already. */
+    done: '完了',
+    /**
+     * Takes the name, the memo and the 好み back to what they were when the card opened. The place
+     * stays: it is of every dish of the meal.
+     */
+    revert: '元に戻す',
+    /** What was written could not be kept on the iPhone. */
+    failed: '保存できませんでした',
+    failedNote:
+      'iPhone の空き容量が足りません。書いた文は、まだこの画面にだけあります。空きを作ってから、もう一度お試しください。',
+    failedAgain: 'もう一度保存する',
+    failedClose: '保存せずに閉じる',
+    /** The dish was taken away on another phone while its card was open here. */
+    gone: 'ほかの端末で、この品が記録から外されました',
+    goneNote:
+      '書いた文は保存できません。必要なら、コピーしてから閉じてください。',
+    goneCopy: 'コピーして閉じる',
+    goneClose: '閉じる',
+  },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
   record: {
     shoot: '写真を撮る',

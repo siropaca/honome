@@ -26,6 +26,9 @@ const sheetGap = 10
 /** Height of the row of the grabber, which takes the pull. */
 const grabberRow = 28
 
+/** A press that moves down this far is a pull. */
+const pullSlop = 8
+
 /** Pulled down this far, or this fast (points a millisecond), it closes when let go. */
 const pullDistance = 90
 const pullSpeed = 0.5
@@ -49,6 +52,8 @@ export function usePull(onClose: () => void) {
       }).start()
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
+      // From a button in it too, once the finger moves down.
+      onMoveShouldSetPanResponder: (_, g) => g.dy > pullSlop,
       onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
         if (g.dy > pullDistance || g.vy > pullSpeed) close.current()

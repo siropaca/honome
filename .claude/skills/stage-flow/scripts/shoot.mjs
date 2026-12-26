@@ -236,6 +236,8 @@ async function main() {
     await cdp.send('Page.enable')
     await cdp.send('Network.enable')
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    // A field being written in has its caret, as on the phone.
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     for (const shot of shots) {
       const out = path.join(outDir, `${shot.id}.jpg`)
       inflight.clear()

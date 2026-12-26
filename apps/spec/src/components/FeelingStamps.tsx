@@ -1,0 +1,129 @@
+import { copy } from '@honome/copy'
+import { feelingStamp, textStyles, withAlpha } from '@honome/design'
+import { type Feeling, feelingLabel, feelingOrder } from '@honome/domain'
+import { Pressable, View } from 'react-native'
+import { tokenScale } from '../theme/textSize'
+import { useSpace, useTheme } from '../theme/theme'
+import { Text } from './Text'
+import { TextButton } from './TextButton'
+
+/** Height of the line over the stamps, which takes 好みを外す (HIG: 44pt). */
+export const feelingHead = 44
+
+/** How far the ink of the frames is thinned on the paper, the outer and the inner. */
+const outerInk = 0.62
+const innerInk = 0.45
+
+/**
+ * Height of a stamp: 44pt at the default text size, growing with its word.
+ * @param scale - The multiplier of its word.
+ * @returns Points.
+ */
+export function stampHeight(scale: number): number {
+  return Math.round(28 + 16 * scale)
+}
+
+/** One of the four words, a square seal filled with ink once chosen. */
+function FeelingStamp({
+  feeling,
+  chosen,
+  onPress,
+}: {
+  readonly feeling: Feeling
+  readonly chosen: boolean
+  readonly onPress: () => void
+}) {
+  const { colors, textSize } = useTheme()
+  const { innerInset, innerStroke, outerStroke, radius } = feelingStamp
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: chosen }}
+      accessibilityLabel={feelingLabel[feeling]}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 'auto',
+        height: stampHeight(tokenScale(textStyles.nameSmall, textSize)),
+        padding: innerInset - outerStroke,
+        borderWidth: outerStroke,
+        borderRadius: radius,
+        borderColor: chosen ? colors.ink : withAlpha(colors.ink, outerInk),
+        backgroundColor: chosen ? colors.ink : 'transparent',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <View
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: innerStroke,
+          borderRadius: radius - 1.5,
+          borderColor: chosen ? colors.paper : withAlpha(colors.ink, innerInk),
+        }}
+      >
+        <Text
+          variant="nameSmall"
+          color={chosen ? 'paper' : 'ink'}
+          numberOfLines={1}
+        >
+          {feelingLabel[feeling]}
+        </Text>
+      </View>
+    </Pressable>
+  )
+}
+
+/**
+ * 好み: its name, 好みを外す once one is chosen, and the four words as square seals over the whole
+ * width. The one part for the card and for under the photos, so both are pressed alike.
+ */
+export function FeelingStamps({
+  feeling,
+  onChoose,
+}: {
+  readonly feeling: Feeling | undefined
+  /** Given nothing by 好みを外す. */
+  readonly onChoose: (feeling: Feeling | undefined) => void
+}) {
+  const s = useSpace()
+  return (
+    <View>
+      <View
+        style={{
+          minHeight: feelingHead,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: s('space4'),
+        }}
+      >
+        <Text variant="footnote" color="inkSecondary">
+          {copy.dish.feeling}
+        </Text>
+        {feeling ? (
+          <TextButton
+            label={copy.dish.feelingClear}
+            onPress={() => onChoose(undefined)}
+          />
+        ) : null}
+      </View>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={copy.dish.feeling}
+        style={{ flexDirection: 'row', gap: feelingStamp.gap }}
+      >
+        {feelingOrder.map((f) => (
+          <FeelingStamp
+            key={f}
+            feeling={f}
+            chosen={f === feeling}
+            onPress={() => onChoose(f)}
+          />
+        ))}
+      </View>
+    </View>
+  )
+}

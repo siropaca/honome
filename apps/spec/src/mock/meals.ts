@@ -1,5 +1,5 @@
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
-import type { Dish, Meal, Place, Sync } from './records'
+import type { Dish, Meal, Place, Sync, Written } from './records'
 
 /** The sample meals of stage 2: home, cafés and an izakaya, dishes and drinks. */
 
@@ -79,6 +79,67 @@ export const nightMeal: Meal = {
     [photos.beer, '19:32'],
   ]),
 }
+
+/**
+ * A meal with some of its dishes written on.
+ * @param meal - The meal.
+ * @param words - What is written of each, newest first; nothing for one left as it is.
+ * @returns The meal.
+ */
+function written(meal: Meal, words: readonly (Written | undefined)[]): Meal {
+  return {
+    ...meal,
+    dishes: meal.dishes.map((d, i) => ({ ...d, ...words[i] })),
+  }
+}
+
+/**
+ * Four dishes this morning, each written on differently: both, the name, the 好み, neither.
+ * @param place - Where it is.
+ * @returns The meal.
+ */
+export function writtenMeal(place: Place): Meal {
+  return written(
+    {
+      now: true,
+      day: 'today',
+      place,
+      dishes: dishesOf([
+        [photos.toast, '9:24'],
+        [photos.latte, '9:20'],
+        [photos.fruit, '9:16'],
+        [photos.tea, '9:12'],
+      ]),
+    },
+    [
+      {
+        name: '厚焼きたまごのサンド',
+        memo: 'からしが少しきいている。\n次は温かいうちに食べたい。',
+        feeling: 'love',
+      },
+      { name: '本日のブレンド' },
+      { feeling: 'like' },
+    ],
+  )
+}
+
+/** The night out, five of its ten dishes written on, one at length. */
+export const writtenNight: Meal = written(nightMeal, [
+  { name: 'おまかせの小鉢', memo: '思ったより味が濃い。', feeling: 'notForMe' },
+  { name: '焼き餃子', feeling: 'like' },
+  undefined,
+  { name: '焼き鳥の盛り合わせ', feeling: 'love' },
+  undefined,
+  {
+    name: '季節の刺身と帆立の盛り合わせ 柚子の香り',
+    memo: '帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。',
+    feeling: 'love',
+  },
+  undefined,
+  undefined,
+  undefined,
+  { name: '生ビール' },
+])
 
 /** The same night weeks ago: its day is told by its date. */
 export const pastMeal: Meal = { ...nightMeal, day: { month: 11, day: 25 } }
