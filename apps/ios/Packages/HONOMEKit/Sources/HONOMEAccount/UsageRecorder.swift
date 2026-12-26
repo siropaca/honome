@@ -4,11 +4,26 @@ import HONOMEDomain
 import HONOMEStore
 
 /// A verified privacy decision for this signed-in account. Unknown state pauses collection.
-public enum UsageConsent: Sendable {
+public enum UsageConsent: Equatable, Sendable {
   case unknown, denied
   case confirmed(privacyOrdinal: Int)
 
-  fileprivate var permitsCollection: Bool {
+  /// Uses only the privacy decision and version verified for the current session.
+  init(privacy: MeResponseConsentsPrivacy?) {
+    guard let privacy else {
+      self = .unknown
+      return
+    }
+    if !privacy.allowed {
+      self = .denied
+    } else if let ordinal = privacy.confirmedOrdinal {
+      self = .confirmed(privacyOrdinal: ordinal)
+    } else {
+      self = .unknown
+    }
+  }
+
+  var permitsCollection: Bool {
     if case .confirmed(let ordinal) = self { return ordinal >= 1 }
     return false
   }

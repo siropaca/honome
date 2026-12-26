@@ -164,7 +164,11 @@ final class AccountServices {
     openingSignIn = true
     defer { openingSignIn = false }
     browser?.presentingWindow = window
+    let previous = await manager.sessionTicket
     await manager.signIn(connected: effectiveConnectivity, selection: selection, retrying: retrying)
+    if let current = await manager.sessionTicket, current != previous {
+      Task { await manager.checkAccount(expected: current) }
+    }
     Task { await flush() }
   }
 

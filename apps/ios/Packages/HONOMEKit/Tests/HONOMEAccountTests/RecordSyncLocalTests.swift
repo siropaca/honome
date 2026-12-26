@@ -81,14 +81,15 @@
 
     /// Builds a test device with the genuine account flow and a separate SQLite store.
     func device(
-      root: URL, subject: String, api: HTTPClient,
+      root: URL, subject: String, api: HTTPClient, accountAPI: (any AccountAPI)? = nil,
       syncClock: any AccountClock = SystemAccountClock(),
       transport: (any RecordWriteAPI)? = nil,
       downloadCapacity: (@Sendable () async throws -> Int64?)? = nil
     ) async throws -> FixtureDevice {
       let manager = SessionManager(
-        files: SQLiteAccountFiles(folder: root), secure: InMemorySecureStore(), api: api,
-        google: LocalGoogle(subject: subject), build: 478, channel: .direct)
+        files: SQLiteAccountFiles(folder: root), secure: InMemorySecureStore(),
+        api: accountAPI ?? api,
+        google: LocalGoogle(subject: subject), build: 478, channel: .direct, recordRemote: api)
       try await manager.launch()
       await manager.signIn(connected: true)
       let ticket = try #require(await manager.sessionTicket)

@@ -8,6 +8,44 @@
   @testable import HONOMEAccount
 
   extension RecordSyncReviewTests {
+    /// Reads consent through the signed-in session and starts capture only after verification.
+    @Test func usageConsentFromMeEnablesTheRecordWorker() async throws {
+      let root = try folder("usage-me")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let client = try #require(
+        HTTPClient(
+          testLoopback: RecordSyncLocalTests.fixtureEndpoint.appending(path: "review"), build: 478))
+      var accountAPI = StubAPI()
+      accountAPI.onAttempt = { try await client.startAttempt($0) }
+      accountAPI.onSignIn = { try await client.signIn($0) }
+      accountAPI.onMe = { try await client.me(accessToken: $0) }
+      let device = try await RecordSyncLocalTests().device(
+        root: root, subject: "sync-fixture-" + UUID().uuidString.lowercased(),
+        api: client, accountAPI: accountAPI)
+      try await device.sync.settleFixtureUploads()
+      let sync = try #require(
+        await device.manager.recordSync(
+          version: "1", expected: device.ticket, collectDevelopmentUsage: true))
+      let usage = try #require(sync.worker.usage)
+      await sync.worker.start(online: false)
+      defer { Task { await sync.worker.stop() } }
+      await usage.save()
+      #expect(try await usageCount(sync.storage) == 0)
+
+      await device.manager.checkAccount()
+      for _ in 0..<100 {
+        if try await usageCount(sync.storage) > 0 { break }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(try await usageCount(sync.storage) == 1)
+      await usage.save()
+      #expect(try await usageCount(sync.storage) == 2)
+      await device.manager.checkAccount()
+      #expect(try await usageCount(sync.storage) == 2)
+      await usage.flush()
+      #expect(try await usageCount(sync.storage) == 0)
+    }
+
     /// Unknown and withdrawn consent never collect. Every emitted row has only approved fields.
     @Test func usageUsesAllowlistedFieldsAndConsent() async throws {
       let root = try folder("usage-queue")

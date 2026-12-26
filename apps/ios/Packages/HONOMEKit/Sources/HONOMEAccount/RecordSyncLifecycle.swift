@@ -28,7 +28,7 @@ extension SessionManager {
           guard let self else { throw AccountOperationError.stale }
           return try await self.sendUsage(request, ticket: ticket)
         },
-        isActive: { [weak self] in await self?.syncSessionIsActive(ticket) == true }) : nil
+        isActive: { [weak self] in await self?.usageIsActive(ticket) == true }) : nil
     return (
       storage,
       RecordSync(
@@ -57,13 +57,23 @@ extension RecordSync {
     self.foreground = foreground
     if localRecoveryComplete { recoveredLocal = true }
     if online, let networkInterface { setNetworkInterface(networkInterface) }
-    sessionObserver = Task { [weak self, sessions, ticket] in
+    sessionObserver = Task { [weak self, sessions, ticket, usage] in
+      var previousConsent = UsageConsent.unknown
       let events = await sessions.updates()
       for await state in events {
         if Task.isCancelled { break }
         guard case .tabs = state.phase, state.account?.ticket == ticket else {
           await self?.stop()
           return
+        }
+        if let usage, previousConsent != state.usageConsent {
+          previousConsent = state.usageConsent
+          await usage.setConsent(state.usageConsent)
+          if !Task.isCancelled, state.usageConsent.permitsCollection,
+            await sessions.claimUsageOpening(ticket)
+          {
+            await usage.appOpen()
+          }
         }
       }
     }

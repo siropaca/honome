@@ -104,6 +104,7 @@ struct LegalCard: View {
           .padding(.bottom, Tokens.Space.space6)
           .frame(maxWidth: .infinity, alignment: .center)
         }
+        .accessibilityIdentifier("legal.scroll")
         .scrollIndicators(.hidden)
         .background { PaperBackground() }
         .overlay(alignment: .topTrailing) {

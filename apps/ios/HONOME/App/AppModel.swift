@@ -56,7 +56,6 @@ final class AppModel {
   private var connectedService: AccountServices?
   private var recordTicket: SessionTicket?
   private var recordThumbnails: RecordThumbnailCache?
-  private var lastUsageTicket: SessionTicket?
   let recordWindows = RecordWindowFlows()
   @ObservationIgnored private var recordWorker: RecordSync?
   @ObservationIgnored private var recordWorkerStarted = false
@@ -163,16 +162,17 @@ final class AppModel {
     #endif
     guard recordsCanSync, let ticket = recordTicket else { return nil }
     if let recordWorker { return recordWorker }
+    #if INTERNAL
+      let collectUsage = true
+    #else
+      let collectUsage = false
+    #endif
     let sync = await connectedService?.manager.recordSync(
-      version: Self.recordVersion, expected: ticket, collectDevelopmentUsage: true,
+      version: Self.recordVersion, expected: ticket, collectDevelopmentUsage: collectUsage,
       originalBudget: originalBudget)
     guard recordTicket == ticket, recordsCanSync, let worker = sync?.worker else { return nil }
     if let recordWorker { return recordWorker }
     recordWorker = worker
-    if lastUsageTicket != ticket, let usage = worker.usage {
-      lastUsageTicket = ticket
-      Task(priority: .utility) { await usage.appOpen() }
-    }
     return worker
   }
 

@@ -11,14 +11,23 @@ struct SessionConcurrencyTests {
   func lateMeAfterSwitch(success: Bool) async throws {
     let gate = ReplyGate<MeResponse>()
     var api = StubAPI()
-    api.onMe = { _ in try await gate.request() }
+    api.onMe = { token in
+      if token == "access-example" { return try await gate.request() }
+      return .init(
+        account: .init(id: testAccountB, email: "selected@example.com"),
+        session: .init(id: testSessionB), features: .init(premium: true),
+        consents: .init(privacy: .init(allowed: false, confirmedOrdinal: 2)))
+    }
     api.onSignIn = { _ in signInResponse(account: testAccountB, session: testSessionB) }
     let (app, secure) = try await liveManager(api: api)
     let pending = Task { await app.checkAccount() }
     await gate.waitForRequest()
     try await app.signOut()
     await app.signIn(connected: true)
+    #expect(await app.state.usageConsent == .unknown)
+    await app.checkAccount()
     let before = await app.state
+    #expect(before.usageConsent == .denied)
     let keys = secure.session()
     let revoke = secure.revocations()
     await gate.reply(
@@ -27,12 +36,52 @@ struct SessionConcurrencyTests {
           .init(
             account: .init(id: testAccountA, email: "late@example.com"),
             session: .init(id: testSessionA),
-            features: .init(premium: true))) : .failure(apiFailure(401, code: .accessTokenInvalid)))
+            features: .init(premium: true),
+            consents: .init(privacy: .init(allowed: true, confirmedOrdinal: 2))))
+        : .failure(apiFailure(401, code: .accessTokenInvalid)))
     await pending.value
     #expect(before.account?.ticket.accountId == testAccountB.uuidString.lowercased())
     #expect(await app.state == before)
     #expect(secure.session() == keys)
     #expect(secure.revocations() == revoke)
+  }
+
+  /// Missing consent and transient failures leave capture unverified without changing sign-in.
+  @Test func meConsentDependsOnTheVerifiedSessionAndPrivacyDecision() async throws {
+    let next = Mutex<Result<MeResponse, any Error>>(
+      .success(
+        .init(
+          account: .init(id: testAccountA, email: "a@example.com"),
+          session: .init(id: testSessionA), features: .init(premium: true))))
+    var api = StubAPI()
+    api.onMe = { _ in try next.withLock { try $0.get() } }
+    let (manager, _) = try await liveManager(api: api)
+    await manager.checkAccount()
+    #expect(await manager.state.usageConsent == .unknown)
+
+    /// Returns a chosen privacy decision and a session ID to check against the ticket.
+    func reply(_ allowed: Bool, ordinal: Int?, session: UUID = testSessionA) -> MeResponse {
+      .init(
+        account: .init(id: testAccountA, email: "a@example.com"),
+        session: .init(id: session), features: .init(premium: true),
+        consents: .init(privacy: .init(allowed: allowed, confirmedOrdinal: ordinal)))
+    }
+    next.withLock { $0 = .success(reply(true, ordinal: 2, session: testSessionB)) }
+    await manager.checkAccount()
+    #expect(await manager.state.usageConsent == .unknown)
+
+    next.withLock { $0 = .success(reply(true, ordinal: 2)) }
+    await manager.checkAccount()
+    #expect(await manager.state.usageConsent == .confirmed(privacyOrdinal: 2))
+
+    next.withLock { $0 = .failure(apiFailure(503, code: .unavailable)) }
+    await manager.checkAccount()
+    #expect(await manager.state.usageConsent == .unknown)
+    #expect(await manager.state.phase == .tabs(nil))
+
+    next.withLock { $0 = .success(reply(false, ordinal: nil)) }
+    await manager.checkAccount()
+    #expect(await manager.state.usageConsent == .denied)
   }
 
   @Test(arguments: [false, true])

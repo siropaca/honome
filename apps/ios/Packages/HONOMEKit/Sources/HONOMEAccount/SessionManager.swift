@@ -47,6 +47,7 @@ public struct AccountState: Equatable, Sendable {
   public let signInProgress: SignInProgress?
   public var signingIn: Bool { signInProgress != nil }
   public let databaseRecovery: String?
+  public let usageConsent: UsageConsent
 }
 
 public enum AccountOperationError: Error { case unavailable, stale, invalidResponse }
@@ -76,7 +77,9 @@ public actor SessionManager {
   private var revoking = false
   private var reachable: Bool?
   private var checkingStatus = false
-  private var checkingMe = false
+  private var checkingMe: SessionTicket?
+  private var checkedUsageConsent: (ticket: SessionTicket, value: UsageConsent)?
+  private var usageOpening: SessionTicket?
   var sendingDiagnostics = false
   private var revocationRetryAt: Date?
   var diagnosticsRetryAt: Date?
@@ -120,7 +123,9 @@ public actor SessionManager {
       ? .update(channel, url: status?.updateUrl) : phase
     return .init(
       phase: displayed, account: account, generation: generation,
-      underlyingPhase: phase, notice: notice, signInProgress: operation, databaseRecovery: recovery)
+      underlyingPhase: phase, notice: notice, signInProgress: operation, databaseRecovery: recovery,
+      usageConsent: checkedUsageConsent?.ticket == sessionTicket
+        ? checkedUsageConsent?.value ?? .unknown : .unknown)
   }
 
   public func updates() -> AsyncStream<AccountState> {
@@ -484,17 +489,26 @@ public actor SessionManager {
     } catch { return }
   }
 
-  public func checkAccount() async {
-    guard let api, let ticket = session?.account.ticket, !checkingMe else { return }
-    checkingMe = true
-    defer { checkingMe = false }
+  /// Checks the existing account endpoint without gating sign-in or record work on the reply.
+  public func checkAccount(expected: SessionTicket? = nil) async {
+    guard let api, let ticket = sessionTicket, expected == nil || expected == ticket,
+      checkingMe != ticket
+    else { return }
+    checkingMe = ticket
+    defer { if checkingMe == ticket { checkingMe = nil } }
+
+    let reply = try? await authorized(ticket: ticket) { try await api.me(accessToken: $0) }
+    guard var key = session, key.account.ticket == ticket else { return }
+    guard let reply,
+      reply.account.id.uuidString.lowercased() == ticket.accountId,
+      reply.session.id.uuidString.lowercased() == ticket.sessionId
+    else {
+      updateUsageConsent(.unknown, ticket: ticket)
+      return
+    }
+    updateUsageConsent(UsageConsent(privacy: reply.consents?.privacy), ticket: ticket)
+    guard account?.email != reply.account.email else { return }
     do {
-      let reply = try await authorized(ticket: ticket) { try await api.me(accessToken: $0) }
-      guard var key = session, key.account.ticket == ticket,
-        reply.account.id.uuidString.lowercased() == ticket.accountId,
-        reply.session.id.uuidString.lowercased() == ticket.sessionId,
-        account?.email != reply.account.email
-      else { return }
       let changed = RememberedAccount(
         ticket: ticket, subject: key.account.subject, email: reply.account.email,
         signedInAt: key.account.signedInAt)
@@ -507,6 +521,25 @@ public actor SessionManager {
       account = changed
       publish()
     } catch { return }
+  }
+
+  /// Publishes consent separately from email changes and only for the session that fetched it.
+  private func updateUsageConsent(_ value: UsageConsent, ticket: SessionTicket) {
+    guard state.usageConsent != value else { return }
+    checkedUsageConsent = (ticket, value)
+    publish()
+  }
+
+  /// Stops collection as soon as the current session no longer has verified permission.
+  func usageIsActive(_ ticket: SessionTicket) -> Bool {
+    syncSessionIsActive(ticket) && state.usageConsent.permitsCollection
+  }
+
+  /// Counts one opening when the account first has verified permission in this session.
+  func claimUsageOpening(_ ticket: SessionTicket) -> Bool {
+    guard usageIsActive(ticket), usageOpening != ticket else { return false }
+    usageOpening = ticket
+    return true
   }
 
   public func flushRevocations(connected: Bool? = nil) async {
@@ -554,7 +587,8 @@ public actor SessionManager {
     -> UsageEventsResponse
   {
     try Task.checkCancellation()
-    guard syncSessionIsActive(ticket), let client = api as? HTTPClient, let session,
+    guard syncSessionIsActive(ticket),
+      let client = api as? HTTPClient ?? recordRemote as? HTTPClient, let session,
       request.owner == ticket.accountId, session.accessTokenExpiresAt > clock.now()
     else { throw AccountOperationError.stale }
     return try await client.sendUsage(request, accessToken: session.accessToken)

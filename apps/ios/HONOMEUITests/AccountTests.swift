@@ -37,6 +37,7 @@ final class AccountTests: XCTestCase {
 
   /// Opens each card and scrolls to the end of its last paragraph.
   func testLegalCardsReadToTheEnd() {
+    continueAfterFailure = false
     let app = open("signedOut")
     let cards: [(LocalizedStringResource, LocalizedStringResource, [LocalizedStringResource])] = [
       (
@@ -56,18 +57,39 @@ final class AccountTests: XCTestCase {
       guard let finalParagraph = sections.last else { continue }
       let link = app.links[String(localized: title)].firstMatch
       XCTAssertTrue(link.waitForExistence(timeout: 10))
-      link.tap()
+      let termsTitle = String(localized: .legalTermsTitle)
+      let terms = app.links[termsTitle].firstMatch
+      if link.label != termsTitle, terms.exists, link.frame.intersects(terms.frame) {
+        // UIKit reports the union of the wrapped link's lines. Tap its first line's visible text.
+        let firstLineCenter = terms.frame.height / (2 * link.frame.height)
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: firstLineCenter)).tap()
+      } else {
+        link.tap()
+      }
       let close = app.buttons[String(localized: closeLabel)]
       XCTAssertTrue(close.waitForExistence(timeout: 5))
-      let scroll = app.scrollViews.firstMatch
+      let scroll = app.scrollViews["legal.scroll"].firstMatch
+      XCTAssertTrue(scroll.exists)
       for section in sections {
         let text = scroll.staticTexts[String(localized: section)].firstMatch
-        for _ in 0..<30 where !text.isHittable { scroll.swipeUp(velocity: .slow) }
-        XCTAssertTrue(text.isHittable, String(localized: section))
+        XCTAssertTrue(text.exists)
+        for _ in 0..<20 {
+          if scroll.frame.intersects(text.frame) { break }
+          scroll.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(scroll.frame.intersects(text.frame), String(localized: section))
       }
       let last = scroll.staticTexts[String(localized: finalParagraph)].firstMatch
-      for _ in 0..<3 where last.frame.maxY > scroll.frame.maxY { scroll.swipeUp() }
+      for _ in 0..<3 {
+        if last.frame.maxY <= scroll.frame.maxY + 1 { break }
+        scroll.swipeUp()
+      }
+      XCTAssertGreaterThanOrEqual(last.frame.minY, scroll.frame.minY)
       XCTAssertLessThanOrEqual(last.frame.maxY, scroll.frame.maxY + 1)
+      let screenshot = XCTAttachment(screenshot: app.screenshot())
+      screenshot.name = String(localized: title)
+      screenshot.lifetime = .keepAlways
+      add(screenshot)
       close.tap()
     }
     assertNoExternalRequests(app)
