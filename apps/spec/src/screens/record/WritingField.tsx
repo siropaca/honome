@@ -1,0 +1,101 @@
+import { type TextStyleName, textStyles } from '@honome/design'
+import type { Ref } from 'react'
+import {
+  TextInput,
+  type TextInputInstance,
+  type TextInputProps,
+  type TextStyle,
+  View,
+} from 'react-native'
+import { Text } from '../../components/Text'
+import { tokenScale } from '../../theme/textSize'
+import { fontOf, useTheme } from '../../theme/theme'
+
+/** A line of its own at the end of what is measured, as a field keeps one for the caret. */
+const caretRoom = '\u200b'
+
+/** The web's textarea made to break and look as the words under it. */
+const webField = {
+  outlineStyle: 'none',
+  resize: 'none',
+  overflow: 'hidden',
+  overflowWrap: 'anywhere',
+  lineBreak: 'strict',
+  // A picture taken of it always has the caret.
+  caretAnimation: 'manual',
+} as unknown as TextStyle
+
+/**
+ * A field without a box that is as tall as what is written in it, in a step of the type scale:
+ * the words lie under it unseen, and give it its height.
+ */
+export function WritingField({
+  ref,
+  value,
+  placeholder,
+  variant,
+  minHeight,
+  onHeight,
+  ...rest
+}: Pick<
+  TextInputProps,
+  'onChangeText' | 'onFocus' | 'onBlur' | 'onKeyPress' | 'accessibilityLabel'
+> & {
+  readonly ref?: Ref<TextInputInstance>
+  readonly value: string
+  readonly placeholder: string
+  readonly variant: TextStyleName
+  readonly minHeight?: number
+  /** Told how tall it is with what is written in it. */
+  readonly onHeight?: (height: number) => void
+}) {
+  const { colors, textSize, platform } = useTheme()
+  const token = textStyles[variant]
+  const scale = tokenScale(token, textSize)
+  return (
+    <View
+      style={{ minHeight }}
+      onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
+    >
+      <Text
+        variant={variant}
+        aria-hidden
+        style={[
+          { opacity: 0 },
+          {
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            textWrapStyle: 'auto',
+          } as unknown as TextStyle,
+        ]}
+      >
+        {`${value}${caretRoom}`}
+      </Text>
+      <TextInput
+        ref={ref}
+        multiline
+        value={value}
+        placeholder={placeholder}
+        placeholderTextColor={colors.inkSecondary}
+        {...rest}
+        style={[
+          {
+            ...fontOf(token.font, platform),
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            padding: 0,
+            fontSize: token.size * scale,
+            lineHeight: token.lineHeight * scale,
+            letterSpacing: token.letterSpacing,
+            color: colors.ink,
+            caretColor: colors.gold,
+          } as TextStyle,
+          webField,
+        ]}
+      />
+    </View>
+  )
+}

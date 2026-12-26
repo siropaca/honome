@@ -108,9 +108,13 @@ export const copy = {
     takenAt: 'に撮影',
     /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
     unsent: '未送信',
-    /** After the number of dishes on this iPhone only (3品は、まだ…). */
+    /**
+     * The caution over the photos while a dish is on this iPhone only: what not to do, and under
+     * it why, after the number of those dishes (3品は、まだ…).
+     */
+    unsentTitle: 'アプリを削除しないでください',
     unsentNote:
-      'は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。',
+      'は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。',
     removeFailed: '記録から外せませんでした',
     removeFailedNote:
       'iPhone の空き容量が足りません。記録はそのままです。空きを作ってから、もう一度お試しください。',
@@ -119,6 +123,64 @@ export const copy = {
     placeFailedNote:
       'iPhone の空き容量が足りません。場所は変更前のままです。空きを作ってから、もう一度お試しください。',
     ok: 'OK',
+  },
+  /**
+   * One dish: the lines under its photo on the meal's sheet, and the card 編集する opens
+   * (recording.md "編集するカード").
+   */
+  dish: {
+    /** In the menu of 「…」 under a photo: opens the dish's card. */
+    edit: '編集する',
+    /** The fields, as read out, and the 好み over its four words once one is chosen. */
+    name: '名前',
+    memo: 'メモ',
+    feeling: '好み',
+    /**
+     * In the place of what is not there yet: what pressing it does, not the bare name of the
+     * field, which reads as if the dish were called 「名前」, and 「好み」 as 「好き」
+     * (作り手の指摘、2026-12-27).
+     */
+    nameAdd: '名前を追加',
+    memoAdd: 'メモを追加',
+    feelingAdd: '好みを付ける',
+    /**
+     * Over the four words while none is chosen, as 日々 asks it (compare.md): after the dish's
+     * name, or this dish while it has none. On its card the name stands right over it.
+     */
+    feelingAskThis: 'この品',
+    feelingAskAfter: 'は、いかがでしたか？',
+    feelingAsk: 'いかがでしたか？',
+    feelingClear: '好みを外す',
+    /** Read out after which dish it is, where its name or 好み is not there yet. */
+    nameHint: '名前とメモを書けます。',
+    feelingHint: '好みを選べます。',
+    /** The place is the whole meal's, not of this dish alone. */
+    place: '食事の場所',
+    /** Keeps what was written, and closes the card. */
+    done: '完了',
+    /** Closes the card without it: asks first when something was changed. */
+    cancel: 'キャンセル',
+    discardAsk: '編集した内容を破棄しますか？',
+    discardNote: '破棄した内容は、元に戻せません。',
+    discardNo: '編集を続ける',
+    discardYes: '破棄する',
+    /** What was written could not be kept on the iPhone. */
+    failed: '保存できませんでした',
+    failedNote:
+      'iPhone の空き容量が足りません。書いた文は、まだこの画面にだけあります。空きを作る前に、コピーしておくと安心です。',
+    /** With only the 好み changed there is nothing to copy. */
+    failedNoteFeeling:
+      'iPhone の空き容量が足りません。空きを作ってから、もう一度お試しください。',
+    failedAgain: 'もう一度保存する',
+    failedCopy: 'コピーして閉じる',
+    failedClose: '保存せずに閉じる',
+    /** The dish was taken away on another phone while its card was open here. */
+    gone: '記録から外されました',
+    goneNote:
+      'ほかの端末で、この品が記録から外されました。書いた文は保存できません。必要なら、コピーしてから閉じてください。',
+    goneNoteFeeling: 'ほかの端末で、この品が記録から外されました。',
+    goneCopy: 'コピーして閉じる',
+    goneClose: '閉じる',
   },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
   record: {

@@ -166,6 +166,347 @@
         }
       }
     },
+    "dish.cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "dish.discardAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集した内容を破棄しますか？"
+          }
+        }
+      }
+    },
+    "dish.discardNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集を続ける"
+          }
+        }
+      }
+    },
+    "dish.discardNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄した内容は、元に戻せません。"
+          }
+        }
+      }
+    },
+    "dish.discardYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄する"
+          }
+        }
+      }
+    },
+    "dish.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
+    "dish.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集する"
+          }
+        }
+      }
+    },
+    "dish.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できませんでした"
+          }
+        }
+      }
+    },
+    "dish.failedAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度保存する"
+          }
+        }
+      }
+    },
+    "dish.failedClose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存せずに閉じる"
+          }
+        }
+      }
+    },
+    "dish.failedCopy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーして閉じる"
+          }
+        }
+      }
+    },
+    "dish.failedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone の空き容量が足りません。書いた文は、まだこの画面にだけあります。空きを作る前に、コピーしておくと安心です。"
+          }
+        }
+      }
+    },
+    "dish.failedNoteFeeling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone の空き容量が足りません。空きを作ってから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "dish.feeling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好み"
+          }
+        }
+      }
+    },
+    "dish.feelingAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みを付ける"
+          }
+        }
+      }
+    },
+    "dish.feelingAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いかがでしたか？"
+          }
+        }
+      }
+    },
+    "dish.feelingAskAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "は、いかがでしたか？"
+          }
+        }
+      }
+    },
+    "dish.feelingAskThis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この品"
+          }
+        }
+      }
+    },
+    "dish.feelingClear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みを外す"
+          }
+        }
+      }
+    },
+    "dish.feelingHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みを選べます。"
+          }
+        }
+      }
+    },
+    "dish.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録から外されました"
+          }
+        }
+      }
+    },
+    "dish.goneClose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "dish.goneCopy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーして閉じる"
+          }
+        }
+      }
+    },
+    "dish.goneNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの端末で、この品が記録から外されました。書いた文は保存できません。必要なら、コピーしてから閉じてください。"
+          }
+        }
+      }
+    },
+    "dish.goneNoteFeeling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの端末で、この品が記録から外されました。"
+          }
+        }
+      }
+    },
+    "dish.memo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモ"
+          }
+        }
+      }
+    },
+    "dish.memoAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモを追加"
+          }
+        }
+      }
+    },
+    "dish.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前"
+          }
+        }
+      }
+    },
+    "dish.nameAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を追加"
+          }
+        }
+      }
+    },
+    "dish.nameHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前とメモを書けます。"
+          }
+        }
+      }
+    },
+    "dish.place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事の場所"
+          }
+        }
+      }
+    },
     "expired.account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1140,7 +1481,18 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "は、まだこの iPhone にだけあります。インターネットにつながると自動で送るので、それまでアプリを削除しないでください。"
+            "value" : "は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。"
+          }
+        }
+      }
+    },
+    "meal.unsentTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを削除しないでください"
           }
         }
       }

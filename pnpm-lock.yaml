@@ -164,6 +164,9 @@ importers:
       '@honome/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@honome/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@honome/fixtures':
         specifier: workspace:*
         version: link:../../packages/fixtures

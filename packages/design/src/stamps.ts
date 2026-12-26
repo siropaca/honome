@@ -286,9 +286,9 @@ export function stampDate(date: Date): string {
 /** The feeling stamp: a horizontal square seal with the word in mincho. */
 export const feelingStamp = {
   fontSize: 13,
-  outerStroke: 2,
-  innerStroke: 0.8,
-  innerInset: 2.4,
+  outerStroke: 1.25,
+  innerStroke: 0.5,
+  innerInset: 3,
   radius: 3,
   paddingVertical: 10,
   paddingHorizontal: 13,

@@ -1,3 +1,4 @@
+import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
 import { cameraRoll } from './meals'
@@ -41,7 +42,7 @@ export interface PastDate {
  */
 export type Trouble = 'unwritten' | 'keepFailed'
 
-/** One dish: a photo and its time. Names and 好み come in stage 3. */
+/** One dish: a photo, its time, and what was written of it, none of which it needs. */
 export interface Dish {
   readonly id: string
   readonly photo: SamplePhoto
@@ -54,7 +55,15 @@ export interface Dish {
   readonly movedMeal?: boolean
   /** Keeping it named this shop for the first time. */
   readonly newShop?: string
+  /** The first line written of it. */
+  readonly name?: string
+  /** What is written after the first line. */
+  readonly memo?: string
+  readonly feeling?: Feeling
 }
+
+/** What is written of a dish. */
+export type Written = Pick<Dish, 'name' | 'memo' | 'feeling'>
 
 /** One meal, its dishes newest first. */
 export interface Meal {
@@ -154,6 +163,28 @@ export interface Records {
   readonly dishShown: string | null
   /** The dish whose 「…」 is open on the meal's sheet. */
   readonly dishMenu: string | null
+  /**
+   * Whether a dish can be named and given a 好み (stage 3). Off in the patterns of stage 2, whose
+   * app is still being built after them; it goes away when stage 2 is closed.
+   */
+  readonly naming: boolean
+  /** The dish whose card is open (編集する). */
+  readonly editing: string | null
+  /** What the card opens with besides the dish (the patterns). */
+  readonly cardStart?: {
+    /** The field written in, with the keyboard up. */
+    readonly writing?: 'name' | 'memo'
+    /** Sent up to its end. */
+    readonly scrolled?: boolean
+    /** What was written before it opened, which キャンセル goes back to. */
+    readonly before?: Written
+    /** キャンセル has been pressed after a change: it asks before it drops it. */
+    readonly discarding?: boolean
+  }
+  /** The dish whose 好み is open under its photo. */
+  readonly feelingOpen: string | null
+  /** What stands in the way of the card: the iPhone could not keep it, or the dish is gone. */
+  readonly cardTrouble: 'failed' | 'gone' | null
   /** The dish the sheet asks about: この品を記録から外しますか？ */
   readonly removing: string | null
   readonly open: OpenLayer
@@ -199,6 +230,10 @@ export const freshRecords: Records = {
   said: null,
   dishShown: null,
   dishMenu: null,
+  naming: true,
+  editing: null,
+  feelingOpen: null,
+  cardTrouble: null,
   removing: null,
   open: null,
   permissions: { camera: 'ask', location: 'ask', photos: 'ask' },
@@ -267,7 +302,7 @@ export function setScene(patch: Partial<Records>): void {
   clearTimeout(photoSaidTimer)
   for (const timer of sendTimers) clearTimeout(timer)
   sendTimers.clear()
-  updateRecords({ ...freshRecords, ...patch })
+  updateRecords({ ...freshRecords, cardStart: undefined, ...patch })
 }
 
 /**
@@ -827,4 +862,80 @@ export function removeDish(id: string): void {
     recentShops: recentShops.filter(kept),
   })
   say(dish.inRoll ? 'removedInRoll' : 'removed')
+}
+
+/**
+ * Writes the name, the memo or the 好み of a dish. From its card nothing is kept until 完了: the
+ * mock writes it here at once, and dropWritten puts it back.
+ * @param id - The dish.
+ * @param written - What changes; an empty name or memo is none.
+ */
+export function writeDish(id: string, written: Written): void {
+  const { meal } = records
+  if (!meal) return
+  updateRecords({
+    meal: {
+      ...meal,
+      dishes: meal.dishes.map((d) => (d.id === id ? { ...d, ...written } : d)),
+    },
+  })
+}
+
+/** What a dish's card can change, as it was when the card opened. */
+export interface CardOpened {
+  readonly written: Written
+  readonly place: Place
+  readonly shops: Records['shops']
+  readonly recentShops: Records['recentShops']
+}
+
+/**
+ * Drops what was changed on a dish's card, the place of its meal too.
+ * @param id - The dish.
+ * @param opened - What it was when the card opened.
+ */
+export function dropWritten(id: string, opened: CardOpened): void {
+  const { written, place, shops, recentShops } = opened
+  writeDish(id, {
+    name: written.name,
+    memo: written.memo,
+    feeling: written.feeling,
+  })
+  const { meal } = records
+  if (!meal || samePlace(meal.place, place)) return
+  updateRecords({ meal: { ...meal, place }, shops, recentShops })
+}
+
+/**
+ * Closes the 好み under a photo, unless another dish's was opened in the meantime.
+ * @param id - The dish it was opened for.
+ */
+export function closeFeeling(id: string): void {
+  if (records.feelingOpen === id) updateRecords({ feelingOpen: null })
+}
+
+/**
+ * Has a dish that was written on go to the server again; a name or a memo of nothing but spaces is
+ * none.
+ * @param id - The dish.
+ */
+export function sendWritten(id: string): void {
+  const { meal, online } = records
+  if (!meal) return
+  updateRecords({
+    meal: {
+      ...meal,
+      dishes: meal.dishes.map((d) =>
+        d.id === id
+          ? {
+              ...d,
+              name: d.name?.trim() || undefined,
+              memo: d.memo?.trim() || undefined,
+              sync: online ? 'sending' : 'waiting',
+            }
+          : d,
+      ),
+    },
+  })
+  if (online) send(id)
 }

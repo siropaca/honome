@@ -1,5 +1,5 @@
-import { type IconName, quietMotion, screenMargin } from '@honome/design'
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { type IconName, screenMargin } from '@honome/design'
+import type { RefObject } from 'react'
 import {
   Pressable,
   View,
@@ -8,6 +8,7 @@ import {
 } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { useSpace } from '../theme/theme'
+import { useAnchor } from './anchor'
 import { useFocusOnOpen } from './Behind'
 import { Glass } from './Glass'
 import { Icon } from './Icon'
@@ -42,37 +43,18 @@ type MenuCorner = Pick<ViewStyle, 'top' | 'bottom' | 'left' | 'right'>
  */
 function useCornerBy(button: RefObject<ViewInstance | null> | undefined) {
   const screen = useScreen()
-  const layer = useRef<ViewInstance>(null)
-  const [corner, setCorner] = useState<MenuCorner | null>(null)
-  useLayoutEffect(() => {
-    if (!button) return
-    const place = () => {
-      const from = button.current as unknown as Element | null
-      const over = layer.current as unknown as Element | null
-      if (!from || !over) return
-      const b = from.getBoundingClientRect()
-      const l = over.getBoundingClientRect()
-      // The phone is drawn smaller than it is on a low window.
-      const scale = l.width / screen.width || 1
-      const left = (b.left - l.left) / scale
-      const right = screen.width - (b.right - l.left) / scale
-      const top = (b.top - l.top) / scale
-      const bottom = (b.bottom - l.top) / scale
-      const room = screen.width - right - screenMargin
-      setCorner({
-        ...(room >= menuMinWidth
-          ? { right: Math.max(right, screenMargin) }
-          : { left: Math.min(left, screenMargin) }),
-        ...(bottom > screen.height / 2
-          ? { bottom: screen.height - top + menuGap }
-          : { top: bottom + menuGap }),
-      })
-    }
-    place()
-    // Opened together with its sheet (a scene): once more when the sheet has risen.
-    const risen = setTimeout(place, quietMotion.enterMs + 60)
-    return () => clearTimeout(risen)
-  }, [button, screen])
+  const { layer, box } = useAnchor(button)
+  if (!box) return { layer, corner: null }
+  const right = screen.width - box.right
+  const room = screen.width - right - screenMargin
+  const corner: MenuCorner = {
+    ...(room >= menuMinWidth
+      ? { right: Math.max(right, screenMargin) }
+      : { left: Math.min(box.left, screenMargin) }),
+    ...(box.bottom > screen.height / 2
+      ? { bottom: screen.height - box.top + menuGap }
+      : { top: box.bottom + menuGap }),
+  }
   return { layer, corner }
 }
 

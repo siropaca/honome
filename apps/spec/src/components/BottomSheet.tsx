@@ -13,6 +13,7 @@ import { cameraHole, contentWidth, type Span, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
 import { useFocusOnOpen } from './Behind'
 import { controlMaxWidth } from './Buttons'
+import { MoreBelow, useMoreBelow } from './MoreBelow'
 import { BandButtons } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
 import { RoundButton } from './RoundButton'
@@ -25,6 +26,9 @@ const sheetGap = 10
 
 /** Height of the row of the grabber, which takes the pull. */
 const grabberRow = 28
+
+/** A press that moves down this far is a pull. */
+const pullSlop = 8
 
 /** Pulled down this far, or this fast (points a millisecond), it closes when let go. */
 const pullDistance = 90
@@ -49,6 +53,8 @@ export function usePull(onClose: () => void) {
       }).start()
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
+      // From a button in it too, once the finger moves down.
+      onMoveShouldSetPanResponder: (_, g) => g.dy > pullSlop,
       onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
         if (g.dy > pullDistance || g.vy > pullSpeed) close.current()
@@ -94,6 +100,7 @@ export function BottomSheet({
   const { colors, appearance, reduceMotion } = useTheme()
   const s = useSpace()
   const sheet = useFocusOnOpen()
+  const below = useMoreBelow()
   const { y, handlers } = usePull(onClose)
   const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
   useEffect(() => {
@@ -206,20 +213,25 @@ export function BottomSheet({
             />
           </View>
         )}
-        <ScrollView
-          style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}
-          contentContainerStyle={{
-            paddingHorizontal: screenMargin,
-            paddingBottom: under,
-            alignItems: 'center',
-          }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
-            {children}
-          </View>
-        </ScrollView>
+        <View style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}>
+          <ScrollView
+            {...below.watch}
+            scrollEventThrottle={16}
+            style={{ flexGrow: page || fixed ? 1 : 0, flexShrink: 1 }}
+            contentContainerStyle={{
+              paddingHorizontal: screenMargin,
+              paddingBottom: under,
+              alignItems: 'center',
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
+              {children}
+            </View>
+          </ScrollView>
+          {footer && below.more ? <MoreBelow /> : null}
+        </View>
         {footer ? (
           <View
             style={{

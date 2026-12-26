@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
-import type { Span } from '../../frame/screen'
+import { type Span, useScreen } from '../../frame/screen'
 import {
   changeMealPlace,
   choosePlace,
@@ -317,6 +317,7 @@ export function PlaceSheet({
   readonly over?: Span
   readonly onClose: () => void
 }) {
+  const screen = useScreen()
   const state = useRecords()
   const { textSize } = useTheme()
   const large = textSize.startsWith('ax')
@@ -435,7 +436,7 @@ export function PlaceSheet({
             ) : null}
           </View>
         ) : null}
-        {keyboard ? <View style={{ height: keyboardHeight }} /> : null}
+        {keyboard ? <View style={{ height: keyboardHeight(screen) }} /> : null}
       </BottomSheet>
       {keyboard ? <KeyboardStandIn across={over !== undefined} /> : null}
     </>

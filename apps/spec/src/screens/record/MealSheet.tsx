@@ -4,7 +4,9 @@ import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { BottomSheet } from '../../components/BottomSheet'
 import { PrimaryButton } from '../../components/Buttons'
+import { Caution } from '../../components/Caution'
 import { OsAlert } from '../../components/OsAlert'
+import { Overlay } from '../../components/Overlay'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { bookPages } from '../../frame/pages'
@@ -18,7 +20,8 @@ import {
   useRecords,
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
-import { MealBoard } from './MealBoard'
+import { DishCard } from './DishCard'
+import { MealBoard, steppedBack } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
@@ -39,9 +42,15 @@ function MealContent({
   const page = book?.right.width ?? contentWidth(screen)
   const width = Math.min(page - screenMargin * 2, controlMaxWidth)
   const unsent = countUnsent(meal)
+  const { feelingOpen } = useRecords()
   return (
     <>
-      <View style={{ paddingBottom: s('space4') }}>
+      <View
+        style={{
+          paddingBottom: s('space4'),
+          opacity: feelingOpen ? steppedBack : 1,
+        }}
+      >
         <Text variant="caption" color="inkSecondary">
           {mealLine(meal)}
         </Text>
@@ -68,13 +77,12 @@ function MealContent({
           ) : null}
         </View>
         {unsent > 0 ? (
-          <Text
-            variant="footnote"
-            color="inkSecondary"
-            style={{ paddingTop: s('space1') }}
-          >
-            {`${unsent}${copy.meal.dishes}${copy.meal.unsentNote}`}
-          </Text>
+          <View style={{ paddingTop: s('space2') }}>
+            <Caution
+              title={copy.meal.unsentTitle}
+              note={`${unsent}${copy.meal.dishes}${copy.meal.unsentNote}`}
+            />
+          </View>
         ) : null}
       </View>
       <MealBoard meal={meal} width={width} />
@@ -130,14 +138,15 @@ function MealAlert({ meal }: { readonly meal: Meal }) {
 
 /**
  * The sheet いまの食事の帯 opens: the meal's place as its title, its photos in a grid, each with
- * its own 「…」, and 品を足す at the foot. A meal that is over (前の食事) is only looked at in this
- * stage: dishes are added to it from stage 7, taken away from stage 5.
+ * its own 「…」, and 品を足す at the foot. A meal that is over (前の食事) is looked at and written on:
+ * dishes are added to it from stage 7, taken away from stage 5. 編集する opens a dish's card over it.
  */
 export function MealSheet() {
   const router = useRouter()
-  const { meal } = useRecords()
+  const { meal, editing, cardStart, feelingOpen } = useRecords()
   const { textSize } = useTheme()
   if (!meal) return null
+  const edited = meal.dishes.find((d) => d.id === editing)
   return (
     <>
       <BottomSheet
@@ -146,20 +155,28 @@ export function MealSheet() {
         onClose={() => updateRecords({ open: null })}
         footer={
           meal.now ? (
-            <PrimaryButton
-              label={copy.meal.add}
-              icon="camera"
-              onPress={() => {
-                openCamera()
-                router.push('/camera')
-              }}
-            />
+            // The words opened in the last row would lie half over it.
+            <View style={{ opacity: feelingOpen ? 0 : 1 }}>
+              <PrimaryButton
+                label={copy.meal.add}
+                icon="camera"
+                onPress={() => {
+                  openCamera()
+                  router.push('/camera')
+                }}
+              />
+            </View>
           ) : undefined
         }
       >
         <MealContent meal={meal} stacked={textSize.startsWith('ax')} />
       </BottomSheet>
       <MealAlert meal={meal} />
+      {edited ? (
+        <Overlay>
+          <DishCard dish={edited} meal={meal} start={cardStart} />
+        </Overlay>
+      ) : null}
     </>
   )
 }

@@ -11,8 +11,16 @@ import {
   oneBowlMeal,
   pastMeal,
   withSync,
+  writtenMeal,
+  writtenNight,
 } from './meals'
-import { type Draft, type Meal, type Records, setScene } from './records'
+import {
+  type Draft,
+  type Meal,
+  type Records,
+  setScene,
+  type Written,
+} from './records'
 
 /*
  * The state each pattern of stage 2 opens with, by the last part of its path (/strip/<state>,
@@ -145,6 +153,107 @@ export const mealScenes = {
   },
   'remove-failed': { meal: morningMeal(shop), removeFailed: true },
   'place-failed': { meal: morningMeal(area), placeFailed: true },
+} as const satisfies Readonly<Record<string, Partial<Records>>>
+
+const writtenIds = writtenMeal(shop).dishes.map((d) => d.id)
+const [sandwich = '', coffee = ''] = writtenIds
+
+/** This morning's two dishes with nothing written of them. */
+const bareMeal = morningMeal(shop)
+const bareId = bareMeal.dishes[0]?.id ?? ''
+
+/**
+ * This morning's meal with one dish written on.
+ * @param written - What is written of the newest.
+ * @returns The meal.
+ */
+function newestWritten(written: Written): Meal {
+  return {
+    ...bareMeal,
+    dishes: bareMeal.dishes.map((d, i) => (i === 0 ? { ...d, ...written } : d)),
+  }
+}
+
+const sandwichWords = {
+  name: '厚焼きたまごのサンド',
+  memo: 'からしが少しきいている。\n次は温かいうちに食べたい。',
+}
+
+/** Names, memos and 好み (stage 3): the lines under the photos, and the card of a dish. */
+export const dishScenes = {
+  mixed: { meal: writtenMeal(shop) },
+  none: { meal: morningMeal(area) },
+  ten: { meal: writtenNight },
+  menu: { meal: writtenMeal(shop), dishMenu: coffee },
+  'menu-earlier': {
+    meal: writtenNight,
+    dishMenu: writtenNight.dishes[1]?.id ?? null,
+  },
+  feeling: { meal: writtenMeal(shop), feelingOpen: coffee },
+  'feeling-set': { meal: writtenMeal(shop), feelingOpen: sandwich },
+  'feeling-last': { meal: bareMeal, feelingOpen: bareId },
+  unsent: {
+    meal: withSync(writtenMeal(shop), 2, 'waiting'),
+    online: false,
+  },
+  empty: { meal: bareMeal, editing: bareId },
+  filled: { meal: writtenMeal(shop), editing: sandwich },
+  place: { meal: writtenMeal(shop), editing: sandwich },
+  name: {
+    meal: newestWritten({ name: sandwichWords.name }),
+    editing: bareId,
+    cardStart: { writing: 'name', before: {} },
+  },
+  memo: {
+    meal: newestWritten({ ...sandwichWords, feeling: 'love' }),
+    editing: bareId,
+    cardStart: { writing: 'memo', before: {} },
+  },
+  discard: {
+    meal: newestWritten({ ...sandwichWords, feeling: 'love' }),
+    editing: bareId,
+    cardStart: { before: {}, discarding: true },
+  },
+  'only-feeling': {
+    meal: newestWritten({ feeling: 'okay' }),
+    editing: bareId,
+  },
+  long: { meal: writtenNight, editing: writtenNight.dishes[5]?.id ?? null },
+  'long-end': {
+    meal: writtenNight,
+    editing: writtenNight.dishes[5]?.id ?? null,
+    cardStart: { scrolled: true },
+  },
+  'long-writing': {
+    meal: writtenNight,
+    editing: writtenNight.dishes[5]?.id ?? null,
+    cardStart: { writing: 'memo', before: {} },
+  },
+  earlier: { meal: writtenNight, editing: writtenNight.dishes[0]?.id ?? null },
+  'no-place': {
+    meal: { ...writtenMeal(shop), place: { type: 'none' } },
+    editing: sandwich,
+  },
+  both: {
+    meal: newestWritten({
+      ...sandwichWords,
+      memo: `${sandwichWords.memo}\n\n半分は持ち帰った。`,
+      feeling: 'love',
+    }),
+    editing: bareId,
+  },
+  failed: {
+    meal: newestWritten(sandwichWords),
+    editing: bareId,
+    cardStart: { before: {} },
+    cardTrouble: 'failed',
+  },
+  gone: {
+    meal: newestWritten(sandwichWords),
+    editing: bareId,
+    cardStart: { before: {} },
+    cardTrouble: 'gone',
+  },
 } as const satisfies Readonly<Record<string, Partial<Records>>>
 
 /** ログアウト with records on this iPhone only, and a photo not kept yet. */

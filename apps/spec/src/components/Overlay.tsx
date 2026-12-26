@@ -22,8 +22,11 @@ const listeners = new Set<() => void>()
  * @param node - What it draws, or null to take it away.
  */
 function setLayer(id: string, node: ReactNode | null): void {
-  const rest = layers.filter(([key]) => key !== id)
-  layers = node === null ? rest : [...rest, [id, node]]
+  // A part drawn anew keeps its place: what was opened over it stays over it.
+  if (node === null) layers = layers.filter(([key]) => key !== id)
+  else if (layers.some(([key]) => key === id))
+    layers = layers.map((layer) => (layer[0] === id ? [id, node] : layer))
+  else layers = [...layers, [id, node]]
   for (const listener of listeners) listener()
 }
 

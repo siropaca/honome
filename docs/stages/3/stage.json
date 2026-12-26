@@ -15,7 +15,7 @@
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 名前とメモは 1 つの欄に書く。1 行目が品の名前になり、2 行目からがメモになる。どちらも書かなくてよい"
+        "text": "iPhone で: 名前とメモを書く。名前で改行するとメモに移る。どちらも書かなくてよい"
       },
       {
         "kinds": ["spec", "design"],
@@ -27,7 +27,7 @@
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: うまくいかないとき。電波がなくても編集でき、あとで自動で送る。書いている途中で閉じようとしたら確かめ、アプリが閉じても書いた文は失わない。長い名前や長いメモのときと、編集している間にほかの端末でその品が外されたときの見せ方も決める"
+        "text": "iPhone で: うまくいかないとき。電波がなくても編集でき、あとで自動で送る。「完了」で保存し、途中でアプリが閉じても書いた文を失わない。やめたいときは「キャンセル」で、変えていたら破棄してよいか確かめる。長い名前や長いメモのときと、編集している間にほかの端末でその品が外されたときの見せ方も決める"
       },
       {
         "kinds": ["tech"],
@@ -134,12 +134,285 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "base": "",
-    "url": "",
-    "commit": "",
-    "groups": [],
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
+    "commit": "38877097",
+    "groups": [
+      {
+        "title": "写真の下の名前と好み",
+        "shots": [
+          {
+            "id": "sheet-mixed",
+            "path": "/dish/mixed",
+            "caption": "名前と好みが付いた品と、まだの品",
+            "tags": []
+          },
+          {
+            "id": "sheet-none",
+            "path": "/dish/none",
+            "caption": "名前も好みもまだの 2 品",
+            "tags": ["空"]
+          },
+          {
+            "id": "sheet-ten",
+            "path": "/dish/ten",
+            "caption": "前の食事の 10 品 (5 品がまだ)",
+            "tags": []
+          },
+          {
+            "id": "sheet-menu",
+            "path": "/dish/menu",
+            "caption": "「…」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "sheet-menu-earlier",
+            "path": "/dish/menu-earlier",
+            "caption": "前の食事の「…」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "sheet-feeling",
+            "path": "/dish/feeling",
+            "caption": "まだの品の「好みを付ける」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "sheet-feeling-set",
+            "path": "/dish/feeling-set",
+            "caption": "付いている品の「大好き」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "sheet-feeling-last",
+            "path": "/dish/feeling-last",
+            "caption": "いちばん下の段の品の「好みを付ける」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "sheet-unsent",
+            "path": "/dish/unsent",
+            "caption": "電波がないときに書いて、まだ送れていない",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "編集するカード",
+        "shots": [
+          {
+            "id": "card-empty",
+            "path": "/dish/empty",
+            "caption": "何も付いていない品を開いたとき",
+            "tags": ["空"]
+          },
+          {
+            "id": "card-name",
+            "path": "/dish/name",
+            "caption": "名前を書いている",
+            "tags": []
+          },
+          {
+            "id": "card-memo",
+            "path": "/dish/memo",
+            "caption": "メモを書いている",
+            "tags": []
+          },
+          {
+            "id": "card-discard",
+            "caption": "変えたあとに「キャンセル」を押したところ",
+            "path": "/dish/discard"
+          },
+          {
+            "id": "card-filled",
+            "path": "/dish/filled",
+            "caption": "名前、メモ、好みがそろっている",
+            "tags": []
+          },
+          {
+            "id": "card-only-feeling",
+            "path": "/dish/only-feeling",
+            "caption": "好みだけを付けた",
+            "tags": []
+          },
+          {
+            "id": "card-earlier",
+            "path": "/dish/earlier",
+            "caption": "前の食事の品 (場所は変えられない)",
+            "tags": []
+          },
+          {
+            "id": "card-place",
+            "path": "/dish/place",
+            "caption": "カードの「食事の場所」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "card-no-place",
+            "path": "/dish/no-place",
+            "caption": "食事の場所がわからない",
+            "tags": []
+          },
+          {
+            "id": "card-long",
+            "path": "/dish/long",
+            "caption": "長い名前と長いメモ",
+            "tags": []
+          },
+          {
+            "id": "card-long-writing",
+            "caption": "長いメモの続きを書いているとき",
+            "path": "/dish/long-writing"
+          },
+          {
+            "id": "card-long-end",
+            "path": "/dish/long-end",
+            "caption": "長いメモを下まで送ったところ",
+            "tags": []
+          },
+          {
+            "id": "card-both",
+            "path": "/dish/both",
+            "caption": "2 台で別々に書いたメモが、両方入っている",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "うまくいかないとき",
+        "shots": [
+          {
+            "id": "card-failed",
+            "path": "/dish/failed",
+            "caption": "iPhone の空き容量が足りず、書いた文を保存できない",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "card-gone",
+            "path": "/dish/gone",
+            "caption": "編集している間に、ほかの端末で記録から外された",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "sheet-dark",
+            "path": "/dish/mixed?theme=dark",
+            "caption": "写真の下の名前と好み (暗い)",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "card-dark",
+            "path": "/dish/filled?theme=dark",
+            "caption": "編集するカード (暗い)",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "sheet-text",
+            "path": "/dish/mixed?text=xxxl",
+            "caption": "写真の下の名前と好み (大きな文字)",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "card-text",
+            "path": "/dish/filled?text=xxxl",
+            "caption": "編集するカード (大きな文字)",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "sheet-se",
+            "path": "/dish/mixed?device=se",
+            "caption": "写真の下の名前と好み (SE)",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "card-se",
+            "path": "/dish/filled?device=se",
+            "caption": "編集するカード (SE)",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "card-name-se",
+            "path": "/dish/name?device=se",
+            "caption": "名前を書いている (SE)",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "card-name-se-text",
+            "path": "/dish/name?device=se&text=xxxl",
+            "caption": "名前を書いている (SE、大きな文字)",
+            "tags": ["SE", "大きな文字"],
+            "device": "se"
+          },
+          {
+            "id": "sheet-duo-outer",
+            "path": "/dish/mixed?device=duo-outer",
+            "caption": "写真の下の名前と好み (Duo の外の画面)",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "card-duo-outer",
+            "path": "/dish/filled?device=duo-outer",
+            "caption": "編集するカード (Duo の外の画面)",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "card-name-duo-outer",
+            "path": "/dish/name?device=duo-outer",
+            "caption": "名前を書いている (Duo の外の画面)",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "sheet-duo-book",
+            "path": "/dish/mixed?device=duo-book",
+            "caption": "写真の下の名前と好み (開いた Duo の横)",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "sheet-feeling-duo-book",
+            "path": "/dish/feeling?device=duo-book",
+            "caption": "「好みを付ける」を押したところ (開いた Duo の横)",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "card-duo-book",
+            "path": "/dish/filled?device=duo-book",
+            "caption": "編集するカード (開いた Duo の横)",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "card-name-duo-book",
+            "path": "/dish/name?device=duo-book",
+            "caption": "名前を書いている (開いた Duo の横)",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "card-duo-open",
+            "path": "/dish/filled?device=duo-open",
+            "caption": "編集するカード (開いた Duo の縦)",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          }
+        ]
+      }
+    ],
     "asks": [],
     "requests": []
   },

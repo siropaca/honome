@@ -7,10 +7,10 @@
 /* The place of the leaf comes from the height that is left, never from what is written:
    the time, one line of the name, two lines of the memo and the place always show above the foot. */
 .phone{--ph:calc(var(--w)*4/3);--foot:calc(88px + (28px + 16px*var(--t)) - 44px + var(--end));
-  --need:calc(44px + 34px*var(--t) + 4px + 51.2px*var(--t) + 14px + 36px + 14px*var(--t));
+  --need:calc(44px + 34px*var(--t) + 18px + 51.2px*var(--t) + 14px + 36px + 14px*var(--t));
   --rest:min(var(--ph),calc(var(--h) - var(--foot) - var(--need)));--pt:var(--rest)}
 .typing .rows{display:none}
-.typing{--end:16px;--ml:3;--pt:calc(var(--h) - var(--kb) - var(--foot) - 44px - 34px*var(--t) - 4px - 25.6px*var(--t)*var(--ml) - 10px)}
+.typing{--end:16px;--ml:3;--pt:calc(var(--h) - var(--kb) - var(--foot) - 44px - 34px*var(--t) - 18px - 25.6px*var(--t)*var(--ml) - 10px)}
 .shot{position:absolute;left:0;width:var(--w);height:var(--ph);top:calc((var(--pt) - var(--ph))/2)}
 .zoom{position:absolute;z-index:4;right:12px;top:calc(var(--pt) - 44px);width:32px;height:32px;border-radius:50%;background:rgba(243,238,230,.86);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}.zoom svg{width:18px;height:18px}
 .phone:not(.light) .zoom{background:rgba(60,53,46,.86);color:#F2EDE4;box-shadow:0 0 0 .75px rgba(255,255,255,.3)}
@@ -18,14 +18,16 @@
 .done{position:absolute;z-index:30;top:var(--top);right:16px;height:44px;padding:0 19px;border-radius:22px;display:flex;align-items:center;font-size:min(calc(17px*var(--t)),21px);font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--paper) 93%,transparent);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.5),0 3px 14px rgba(0,0,0,.22)}
 .phone:not(.light) .done{box-shadow:inset 0 0 0 .75px rgba(255,255,255,.26),0 3px 14px rgba(0,0,0,.3)}
 .se .done{top:28px}
+/* The photo is too thin for both buttons while writing, and the photo can wait. */
+.se.typing .zoom{display:none}
 /* The leaf: one paper without boxes. */
 .leaf{position:absolute;z-index:3;left:0;right:0;top:var(--pt);bottom:calc(var(--kb) + var(--foot));padding:0 var(--x);background-color:var(--paper);overflow:hidden;display:flex;flex-direction:column}
 .leaf>*{flex:none}
 .when{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));color:var(--sub);white-space:nowrap}
 .when b{color:var(--gold);font-weight:600;display:flex;align-items:center;gap:2px}.when b svg{width:14px;height:14px}
 .when a{height:44px;display:flex;align-items:center;color:var(--gold);font-weight:600}
-.name{font-size:calc(24px*var(--t));line-height:calc(34px*var(--t))}
-.memo{margin-top:4px;font-size:calc(16px*var(--t));line-height:1.6;min-height:1.6em}
+.name{font-size:calc(24px*var(--t));line-height:calc(34px*var(--t));padding-bottom:8px;border-bottom:.75px solid var(--holder)}
+.memo{margin-top:9px;font-size:calc(16px*var(--t));line-height:1.6;min-height:1.6em}
 .yet{color:var(--sub)}
 .caret{display:inline-block;width:2px;height:1.12em;margin:0 0 -.18em 1px;background:var(--gold);border-radius:1px}
 .rows{margin-top:14px;border-top:.75px solid var(--rule)}
