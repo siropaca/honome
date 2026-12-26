@@ -1132,6 +1132,104 @@
       await device.sync.stop()
     }
 
+    /// Expiration delivered after a foreground wake leaves the same pass running.
+    @Test func ignoresPassExpirationAfterReturningToForeground() async throws {
+      let root = try folder("late-pass-expiration")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, "sync-fixture-" + UUID().uuidString.lowercased(), clock)
+      let entered = Mutex(false)
+      let release = Mutex(false)
+      await device.hooks.set { _, call, after in
+        if call == "head", !after {
+          entered.withLock { $0 = true }
+          while !release.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        }
+      }
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      try await shoot(device.storage, at: at, tone: 48)
+      await device.sync.start(online: true)
+      #expect(try await eventually { entered.withLock { $0 } })
+      if let id = await device.sync.runID {
+        await device.sync.setForeground(false)
+        await device.sync.setForeground(true)
+        await device.sync.expirePass(id)
+        #expect(await device.sync.foreground)
+        #expect(await device.sync.runner?.isCancelled == false)
+      } else {
+        Issue.record("The pass ended before the expiration notice")
+      }
+      release.withLock { $0 = true }
+      #expect(try await eventually { try await device.storage.syncStatus().unsentCount == 0 })
+      await device.sync.stop()
+    }
+
+    /// Only a new local save may start a pass in the background without an upload handoff.
+    @Test(arguments: [true, false])
+    func startsBackgroundPassForNewSave(granted: Bool) async throws {
+      let root = try folder("background-save-wake")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "sync-fixture-" + UUID().uuidString.lowercased()
+      let device = try await bench(root, subject, clock)
+      await device.sync.start(online: true)
+      try #require(try await eventually { await device.sync.runner == nil })
+
+      let attempts = Mutex(0)
+      let assertions = Mutex<[RecordSyncExecution]>([])
+      await device.sync.setFixturePassExecution { onExpiration in
+        attempts.withLock { $0 += 1 }
+        guard granted else { return nil }
+        let execution = RecordSyncExecution(onExpiration: onExpiration)
+        assertions.withLock { $0.append(execution) }
+        return execution
+      }
+      await device.hooks.set(nil)
+      await device.sync.setForeground(false)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
+      try await shoot(device.storage, at: at, tone: 49)
+      await device.sync.setOnline(false)
+      await device.sync.setOnline(true)
+      await device.sync.setNetworkInterface(.wifi)
+      await device.sync.setNetworkInterface(.cellular)
+      await device.sync.wake(.committed)
+      #expect(await device.sync.runner == nil)
+      #expect(attempts.withLock { $0 } == 0)
+      #expect(await device.hooks.log.isEmpty)
+
+      await device.sync.wake(.saved)
+      #expect(try await eventually { attempts.withLock { $0 } > 0 })
+      if granted {
+        #expect(try await eventually { try await device.storage.syncStatus().unsentCount == 0 })
+      }
+      #expect(try await eventually { await device.sync.runner == nil })
+      let count = attempts.withLock { $0 }
+      for assertion in assertions.withLock({ $0 }) { #expect(await !assertion.isActive) }
+      let calls = await device.hooks.log.count
+      if !granted {
+        #expect(count == 1)
+        #expect(calls == 0)
+        #expect(try await device.storage.syncStatus().unsentCount == 1)
+      }
+      clock.advance(60)
+      await device.sync.wake(.timer)
+      await device.sync.setOnline(false)
+      await device.sync.setOnline(true)
+      #expect(await device.sync.runner == nil)
+      #expect(attempts.withLock { $0 } == count)
+      #expect(await device.hooks.log.count == calls)
+
+      if !granted {
+        await device.sync.setFixturePassExecution { RecordSyncExecution(onExpiration: $0) }
+        await device.sync.setForeground(true)
+        #expect(try await eventually { try await device.storage.syncStatus().unsentCount == 0 })
+      }
+      let server = try await shared.control(
+        "projection", owner: device.ticket.accountId, subject: subject, lane: "review")
+      #expect(server.items.count == 1)
+      await device.sync.stop()
+    }
+
     /// Continues from an in-flight PUT through the last commit without a foreground wake.
     @Test(arguments: [1, 5])
     func commitsUploadsInBackground(count: Int) async throws {
@@ -1714,6 +1812,15 @@
     }
   }
   extension RecordSync {
+    /// Substitutes the OS grant for a scheduled pass without changing upload workers.
+    fileprivate func setFixturePassExecution(
+      _ begin:
+        @escaping @MainActor @Sendable (@escaping @MainActor @Sendable () -> Void)
+        -> RecordSyncExecution?
+    ) {
+      beginPassExecution = begin
+    }
+
     /// Fires the same boundary as the upload worker's OS execution assertion.
     fileprivate func expireFixtureUpload() {
       if let (save, job) = uploads.first { expireUpload(save: save, id: job.id) }

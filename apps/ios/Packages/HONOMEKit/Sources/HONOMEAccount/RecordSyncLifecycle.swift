@@ -6,6 +6,9 @@ import HONOMEStore
 /// Reasons a record screen or scene should request another synchronization pass.
 public enum RecordSyncWake: Sendable {
   case launch, reauthenticated, foreground, connectivityRestored, committed, sheetOpened, timer
+
+  /// The device finished saving a new record and its original.
+  case saved
 }
 
 extension SessionManager {
@@ -67,6 +70,7 @@ extension RecordSync {
     online = connected
     if connected { wake(.connectivityRestored) }
     if !online {
+      pendingBackgroundSave = false
       interruptRunningUploads()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
@@ -91,6 +95,7 @@ extension RecordSync {
     let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
     if resumed {
+      pendingBackgroundSave = false
       uploadExecutionExpired = false
       wake(.foreground)
     }
@@ -106,6 +111,8 @@ extension RecordSync {
   public func wake(_ reason: RecordSyncWake, preferredPhotos: Set<UUID> = []) {
     guard !stopped else { return }
     switch reason {
+    case .saved:
+      if !foreground, online, !uploadExecutionExpired { pendingBackgroundSave = true }
     case .connectivityRestored, .reauthenticated:
       releaseWait = true
       photoWaits = photoWaits.filter { $0.value.serverDirected }
@@ -148,13 +155,15 @@ extension RecordSync {
     readWaitUntil = nil
     readWaitWindow = nil
     pendingWake = false
+    pendingBackgroundSave = false
   }
 
   /// Starts only a single pass and leaves additional triggers pending until it returns.
   private func launchPendingPass() {
-    guard runner == nil, pendingWake, online, !stopped, foreground || hasUploadHandoff else {
-      return
-    }
+    guard runner == nil, pendingWake, online, !stopped else { return }
+    guard foreground || hasUploadHandoff || (pendingBackgroundSave && !uploadExecutionExpired)
+    else { return }
+    pendingBackgroundSave = false
     timer?.cancel()
     timer = nil
     let id = UUID()
@@ -164,13 +173,17 @@ extension RecordSync {
 
   /// Grants execution time and installs a new wakeup after a complete or interrupted pass.
   private func runScheduledPass(_ id: UUID) async {
-    let execution = await RecordSyncExecution { [weak self] in
+    let execution = await beginPassExecution { [weak self] in
       Task { await self?.expirePass(id) }
     }
-    let granted = await execution.isActive
-    if !foreground && (!granted || uploadExecutionExpired) {
-      uploadExecutionExpired = true
-      await execution.end()
+    let granted = await execution?.isActive == true
+    let cannotRunInBackground = !foreground && (!granted || uploadExecutionExpired)
+    if stopped || !online || Task.isCancelled || cannotRunInBackground {
+      if cannotRunInBackground {
+        pendingBackgroundSave = false
+        uploadExecutionExpired = true
+      }
+      await execution?.end()
       runner = nil
       runID = nil
       launchPendingPass()
@@ -178,6 +191,7 @@ extension RecordSync {
     }
     passHasExecution = granted
     pendingWake = false
+    pendingBackgroundSave = false
     let photos = preferred
     preferred = []
     let release = releaseWait
@@ -214,7 +228,7 @@ extension RecordSync {
       }
     }
     passHasExecution = false
-    await execution.end()
+    await execution?.end()
     guard runID == id else { return }
     runner = nil
     runID = nil
@@ -238,9 +252,9 @@ extension RecordSync {
   }
 
   /// Leaves interrupted transfer marks intact and prevents another start until a foreground event.
-  private func expirePass(_ id: UUID) {
-    guard id == runID else { return }
-    foreground = false
+  func expirePass(_ id: UUID) {
+    guard id == runID, !foreground else { return }
+    pendingBackgroundSave = false
     uploadExecutionExpired = true
     runner?.cancel()
   }

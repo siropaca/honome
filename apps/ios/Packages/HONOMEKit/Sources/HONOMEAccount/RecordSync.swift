@@ -17,12 +17,17 @@ public actor RecordSync {
   var online = false
   var foreground = false
   var pendingWake = false
+  var pendingBackgroundSave = false
   var releaseWait = false
   var readFailures = SyncFailureCounts()
   var preferred: Set<UUID> = []
   var runner: Task<Void, Never>?
   var runID: UUID?
   var passHasExecution = false
+  var beginPassExecution:
+    @MainActor @Sendable (@escaping @MainActor @Sendable () -> Void) -> RecordSyncExecution? = {
+      RecordSyncExecution(onExpiration: $0)
+    }
   var sessionObserver: Task<Void, Never>?
   var timer: Task<Void, Never>?
   var recoveredLocal = false
