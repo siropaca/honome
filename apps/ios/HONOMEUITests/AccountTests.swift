@@ -35,6 +35,44 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  /// Opens each card and scrolls to the end of its last paragraph.
+  func testLegalCardsReadToTheEnd() {
+    let app = open("signedOut")
+    let cards: [(LocalizedStringResource, LocalizedStringResource, [LocalizedStringResource])] = [
+      (
+        .legalTermsTitle, .legalTermsClose,
+        [.legalTermsSectionsRecordsHeading, .legalTermsSectionsChangesBody]
+      ),
+      (
+        .legalPrivacyTitle, .legalPrivacyClose,
+        [
+          .legalPrivacySectionsLoginHeading, .legalPrivacySectionsRemovedHeading,
+          .legalPrivacySectionsLaterPart, .legalPrivacySectionsStoragePart,
+          .legalPrivacySectionsUsesPart, .legalPrivacySectionsDeletingBody,
+        ]
+      ),
+    ]
+    for (title, closeLabel, sections) in cards {
+      guard let finalParagraph = sections.last else { continue }
+      let link = app.links[String(localized: title)].firstMatch
+      XCTAssertTrue(link.waitForExistence(timeout: 10))
+      link.tap()
+      let close = app.buttons[String(localized: closeLabel)]
+      XCTAssertTrue(close.waitForExistence(timeout: 5))
+      let scroll = app.scrollViews.firstMatch
+      for section in sections {
+        let text = scroll.staticTexts[String(localized: section)].firstMatch
+        for _ in 0..<30 where !text.isHittable { scroll.swipeUp(velocity: .slow) }
+        XCTAssertTrue(text.isHittable, String(localized: section))
+      }
+      let last = scroll.staticTexts[String(localized: finalParagraph)].firstMatch
+      for _ in 0..<3 where last.frame.maxY > scroll.frame.maxY { scroll.swipeUp() }
+      XCTAssertLessThanOrEqual(last.frame.maxY, scroll.frame.maxY + 1)
+      close.tap()
+    }
+    assertNoExternalRequests(app)
+  }
+
   func testSignInUsesTheMockServerAndReturnsToDays() {
     let app = open("signedOut", extra: ["-uiTestKeepSignInStrip"])
     let google = app.buttons["account.google"]
