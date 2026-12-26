@@ -166,6 +166,17 @@
         }
       }
     },
+    "caution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "注意"
+          }
+        }
+      }
+    },
     "dish.cancel" : {
       "extractionState" : "manual",
       "localizations" : {

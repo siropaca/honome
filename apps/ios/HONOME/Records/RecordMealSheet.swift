@@ -125,14 +125,12 @@ struct RecordMealSheet: View {
         }
       }
       if unsentCount > 0 {
-        let token = Tokens.Typography.footnote
-        let line =
+        let note =
           JapaneseCounter.join(unsentCount, counter: String(localized: .mealDishes))
           + String(localized: .mealUnsentNote)
-        JapaneseCounter.display(line, pointSize: token.size * token.scale(at: textSize))
-          .textStyle(token)
-          .foregroundStyle(.inkSecondary)
-          .padding(.top, space(Tokens.Space.space1))
+        Caution(title: String(localized: .mealUnsentTitle), note: note)
+          .padding(.top, space(Tokens.Space.space2))
+          .accessibilityIdentifier("record.meal.unsentCaution")
       }
     }
   }

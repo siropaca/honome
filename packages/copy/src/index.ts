@@ -40,6 +40,8 @@ export const copy = {
    * letters alone do not say how to read them (AGENTS.md "アプリの中の言葉").
    */
   appNameSpoken: 'ほのめ',
+  /** Read out before the title and reason in a caution on paper (patterns.md). */
+  caution: '注意',
   /** いまの食事の帯 (recording.md "いまの食事の帯 (中身と ＋)"). */
   strip: {
     /**

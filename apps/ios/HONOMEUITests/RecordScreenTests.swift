@@ -343,6 +343,13 @@ final class RecordScreenTests: XCTestCase {
     let openMeal = app.buttons["record.meal.open"]
     let unsent = String(localized: .mealUnsent)
     XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(unsent) })
+    openMeal.tap()
+    let caution = app.descendants(matching: .any)["record.meal.unsentCaution"]
+    let reason = "1" + String(localized: .mealDishes) + String(localized: .mealUnsentNote)
+    let spoken = [
+      String(localized: .caution), String(localized: .mealUnsentTitle), reason,
+    ].joined(separator: "。")
+    XCTAssertTrue(waitFor(timeout: 6) { caution.exists && caution.label == spoken })
     app.terminate()
     let full = launch(flags: ["-record-storage-full"])
     openCamera(full, expectReady: false)
