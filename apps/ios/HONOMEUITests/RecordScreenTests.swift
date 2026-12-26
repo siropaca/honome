@@ -63,6 +63,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(confirm.waitForExistence(timeout: 6))
     confirm.tap()
     XCTAssertTrue(openMeal.waitForNonExistence(timeout: 8))
+    // With no meal left, the notice is exposed on the strip itself.
     let band = app.descendants(matching: .any).matching(identifier: "record.band").firstMatch
     let notice = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "label CONTAINS %@", String(localized: .stripRemoved)),
@@ -72,13 +73,15 @@ final class RecordScreenTests: XCTestCase {
 
   /// Keeps the meal, photo and place picker separate from the tab shell in the accessibility tree.
   func testMealSheetHidesBackgroundAccessibility() {
+    continueAfterFailure = false
     let app = launch()
     let settings = app.buttons["settings.open"]
     let record = app.buttons["record.add"]
-    let tab = app.tabBars.buttons[String(localized: .tabsDays)]
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
-    XCTAssertTrue(tab.exists)
+    for name in HONOMEApp.tabNames {
+      XCTAssertTrue(app.tabButton(name).exists, name)
+    }
     openCamera(app)
     take(app)
     permitSystemQuestion()
@@ -110,7 +113,9 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(more.waitForNonExistence(timeout: 8))
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
-    XCTAssertTrue(tab.exists)
+    for name in HONOMEApp.tabNames {
+      XCTAssertTrue(app.tabButton(name).exists, name)
+    }
   }
 
   /// Opening and closing a meal does not recreate the page or accessory.
@@ -176,11 +181,13 @@ final class RecordScreenTests: XCTestCase {
     close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
   }
 
-  /// Checks the entire accessibility tree, including the native tab bar and accessory.
+  /// Checks the entire accessibility tree, including tabs on the Duo's side rail.
   private func assertMealBackgroundHidden(_ app: XCUIApplication) {
     XCTAssertFalse(app.buttons["settings.open"].exists)
     XCTAssertFalse(app.buttons["record.add"].exists)
-    XCTAssertFalse(app.tabBars.buttons[String(localized: .tabsDays)].exists)
+    for name in HONOMEApp.tabNames {
+      XCTAssertFalse(app.tabButton(name).exists, name)
+    }
   }
 
   /// Uses the tall inner display's safe close position ten times, including after rotation.
@@ -333,9 +340,9 @@ final class RecordScreenTests: XCTestCase {
     permitSystemQuestion()
     save(app)
     permitSystemQuestion()
-    XCTAssertTrue(
-      app.otherElements.matching(identifier: "record.band").firstMatch.waitForExistence(timeout: 6)
-        || app.staticTexts.matching(identifier: "record.band").firstMatch.exists)
+    let openMeal = app.buttons["record.meal.open"]
+    let unsent = String(localized: .mealUnsent)
+    XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(unsent) })
     app.terminate()
     let full = launch(flags: ["-record-storage-full"])
     openCamera(full, expectReady: false)
@@ -429,9 +436,10 @@ final class RecordScreenTests: XCTestCase {
       take(app)
       save(app)
       permitSystemQuestion()
-      let band = app.descendants(matching: .any)["record.band"].firstMatch
+      let offlineMeal = app.buttons["record.meal.open"]
       let unsent = String(localized: .mealUnsent)
-      XCTAssertTrue(waitFor(timeout: 12) { band.exists && band.label.contains(unsent) })
+      XCTAssertTrue(
+        waitFor(timeout: 12) { offlineMeal.exists && offlineMeal.label.contains(unsent) })
       openCamera(app)
       take(app)
       XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
@@ -559,20 +567,19 @@ final class RecordScreenTests: XCTestCase {
       take(app)
       save(app)
       permitSystemQuestion()
-      let band = app.descendants(matching: .any)["record.band"].firstMatch
+      let openMeal = app.buttons["record.meal.open"]
       let unsent = String(localized: .mealUnsent)
-      XCTAssertTrue(waitFor(timeout: 10) { band.exists && band.label.contains(unsent) })
+      XCTAssertTrue(waitFor(timeout: 10) { openMeal.exists && openMeal.label.contains(unsent) })
       setFixtureOnline(true, installation: installation, app: app)
-      XCTAssertTrue(waitFor(timeout: 15) { band.exists && !band.label.contains(unsent) })
+      XCTAssertTrue(waitFor(timeout: 15) { openMeal.exists && !openMeal.label.contains(unsent) })
       let owner = try await peer(base, subject: subject)
       _ = try await waitForPeerItems(owner, count: 1)
       setFixtureOnline(false, installation: installation, app: app)
-      let open = app.buttons["record.meal.open"]
-      open.tap()
+      openMeal.tap()
       app.buttons["record.meal.more"].firstMatch.tap()
       app.buttons["record.meal.remove"].tap()
       app.alerts.buttons[String(localized: .mealRemoveYes)].tap()
-      XCTAssertTrue(open.waitForNonExistence(timeout: 12))
+      XCTAssertTrue(openMeal.waitForNonExistence(timeout: 12))
       showSignOut(app)
       XCTAssertTrue(
         app.alerts[String(localized: .settingsUnsentQuestion)].waitForExistence(timeout: 8))
