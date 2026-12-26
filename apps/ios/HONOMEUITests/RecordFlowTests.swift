@@ -32,6 +32,129 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNil(reachability.value.interface)
   }
 
+  /// Logout must retain the failing recorder regardless of its registration order.
+  func testTwoWindowsRejectLogoutFromEitherFailedRecorder() async throws {
+    for index in 0...1 {
+      let windows = RecordWindowFlows()
+      let recorders = try (0...1).map { slot in
+        try fixture { operation in
+          if slot == index, operation == .protect { throw RecordStoreError.unavailable }
+        }
+      }
+      for flow in recorders { windows.attach(flow) }
+      let camera = try await open(recorders[index])
+      camera.take()
+      await until { camera.phase == .protectionFailed }
+      windows.pauseNewCaptures()
+      let failures = await windows.prepare(retryUnwritten: true)
+      XCTAssertEqual(failures.map(ObjectIdentifier.init), [ObjectIdentifier(recorders[index])])
+      await windows.resume(failures: failures)
+      XCTAssertTrue(recorders[index].showingCamera)
+      XCTAssertTrue(recorders[index].camera === camera)
+      XCTAssertEqual(camera.phase, .protectionFailed)
+    }
+  }
+
+  /// An expired session waits for a decision in either window and retains a closed in-flight photo.
+  func testTwoWindowsWaitForCaptureAndClosingWindow() async throws {
+    for index in 0...1 {
+      let gate = WriteGate()
+      let windows = RecordWindowFlows()
+      let recorders = try (0...1).map { slot in
+        try fixture { operation in
+          if slot == index, operation == .protect {
+            await gate.wait()
+            throw RecordStoreError.unavailable
+          }
+        }
+      }
+      for flow in recorders { windows.attach(flow) }
+      let camera = try await open(recorders[index])
+      camera.take()
+      await until { gate.continuation != nil }
+      windows.pauseNewCaptures()
+      XCTAssertTrue(windows.awaitsCaptureDecision)
+      windows.update(recorders[1 - index], foreground: true, photos: [])
+      windows.detach(recorders[index])
+      XCTAssertFalse(windows.awaitsCaptureDecision)
+      gate.continuation?.resume()
+      let failures = await windows.prepare(retryUnwritten: false)
+      XCTAssertEqual(failures.map(ObjectIdentifier.init), [ObjectIdentifier(recorders[index])])
+      await windows.resume(failures: failures)
+      XCTAssertTrue(windows.rescue(for: recorders[1 - index]) === recorders[index])
+      XCTAssertEqual(camera.phase, .protectionFailed)
+    }
+  }
+
+  /// A closed window whose exposure is durable leaves the registry without losing its draft.
+  func testClosedWindowReleasesRecorderAfterProtection() async throws {
+    let gate = WriteGate()
+    let windows = RecordWindowFlows()
+    let flow = try fixture { operation in
+      if operation == .protect { await gate.wait() }
+    }
+    windows.attach(flow)
+    let camera = try await open(flow)
+    camera.take()
+    await until { gate.continuation != nil }
+    windows.detach(flow)
+    XCTAssertTrue(windows.hasFlows)
+    gate.continuation?.resume()
+    await until { !windows.hasFlows }
+    let summary = try await flow.band.storage.recordSignOutSummary()
+    XCTAssertTrue(summary.hasDraft)
+    XCTAssertNil(flow.camera)
+  }
+
+  /// The surviving window can reopen a draft that became durable while the other closed.
+  func testSurvivingWindowCanResumeParkedPhoto() async throws {
+    let gate = WriteGate()
+    let windows = RecordWindowFlows()
+    let first = try fixture { operation in
+      if operation == .protect { await gate.wait() }
+    }
+    let second = RecordFlow(
+      band: .init(storage: first.band.storage), locationDriver: LocationFixture(),
+      recoverDrafts: { [] })
+    windows.attach(first)
+    windows.attach(second)
+    await second.recover()
+    let camera = try await open(first)
+    camera.take()
+    await until { gate.continuation != nil }
+    windows.detach(first)
+    gate.continuation?.resume()
+    let failures = await windows.prepare(retryUnwritten: false)
+    XCTAssertTrue(failures.isEmpty)
+    await windows.resume()
+    await second.openCamera()
+    XCTAssertNotNil(second.draft)
+  }
+
+  /// Retention uses the union, including overlapping ownership, and drops closed or background windows.
+  func testVisibleOriginalsAreUnionedAcrossWindows() throws {
+    let windows = RecordWindowFlows()
+    let first = try fixture()
+    let second = try fixture()
+    let shared = UUID()
+    let left = UUID()
+    let right = UUID()
+    windows.attach(first)
+    windows.attach(second)
+    windows.update(first, foreground: true, photos: [shared, left])
+    windows.update(second, foreground: true, photos: [shared, right])
+    XCTAssertEqual(windows.visiblePhotos, [shared, left, right])
+    windows.update(first, foreground: false, photos: [left])
+    XCTAssertEqual(windows.visiblePhotos, [shared, right])
+    windows.update(first, foreground: true, photos: [left])
+    windows.detach(second)
+    XCTAssertEqual(windows.visiblePhotos, [left])
+    windows.update(second, foreground: true, photos: [right])
+    XCTAssertEqual(windows.visiblePhotos, [left])
+    windows.detach(first)
+    XCTAssertTrue(windows.visiblePhotos.isEmpty)
+  }
+
   /// A new request during cover dismissal must wait for the old callback.
   func testReopenWaitsForCoverDismissal() async throws {
     let flow = try fixture()
@@ -293,9 +416,11 @@ final class RecordFlowTests: XCTestCase {
     camera.take()
     await until { camera.phase == .finished }
     let draft = try XCTUnwrap(first.draft)
-    let restarted = RecordFlow(band: .init(storage: first.band.storage)) { operation in
-      if operation == .reopen { throw RecordStoreError.unavailable }
-    }
+    let restarted = RecordFlow(
+      band: .init(storage: first.band.storage),
+      before: { operation in
+        if operation == .reopen { throw RecordStoreError.unavailable }
+      })
     await restarted.recover()
     XCTAssertFalse(restarted.showingCamera)
     await restarted.openCamera()

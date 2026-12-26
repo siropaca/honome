@@ -67,6 +67,7 @@
 				Generated/Localizable.xcstrings,
 				Records/RecordBandModel.swift,
 				Records/RecordFlow.swift,
+				Records/RecordWindowFlows.swift,
 				Records/RecordImages.swift,
 				Records/RecordMealFlow.swift,
 				Records/RecordPhotoPan.swift,

@@ -59,6 +59,7 @@ final class RecordFlow {
   private var writeTask: Task<Void, Never>?
   private var reopenRequested = false
   private var replacementPaused = false
+  private var holdsNewCaptures = false
   private var openingWaiters: [CheckedContinuation<Void, Never>] = []
   private var queuedSave: (shown: RecordSaveView, pressedAt: TimeInterval)?
   private var finderRegion: (fix: CaptureLocation, value: Region?)?
@@ -71,6 +72,7 @@ final class RecordFlow {
   private var active = false
   private let driver: DeviceLocationDriver?
   private let fixed: CapturedPhoto?
+  private let recoverDrafts: @MainActor () async throws -> [RecordDraft]
   private let before: @MainActor (Operation) async throws -> Void
   private let resolver: any RegionResolving
   private var finderFix: CaptureLocation?
@@ -120,9 +122,11 @@ final class RecordFlow {
     band: RecordBandModel, resolver: any RegionResolving = FixedRegionResolver(),
     fixed: CapturedPhoto? = nil, photoLibrary: any RecordPhotoLibrary = PhotoKitRecordLibrary(),
     rollFailureDelay: Duration = .seconds(4), locationDriver: (any LocationDriving)? = nil,
+    recoverDrafts: (@MainActor () async throws -> [RecordDraft])? = nil,
     before: @escaping @MainActor (Operation) async throws -> Void = { _ in }
   ) {
     self.band = band
+    self.recoverDrafts = recoverDrafts ?? { try await band.storage.recoverOnLaunch().drafts }
     self.resolver = resolver
     self.fixed = fixed
     self.rollFlow = RecordRollFlow(
@@ -169,7 +173,9 @@ final class RecordFlow {
 
   /// Resumes a readable draft on launch without opening a finder for unreadable drafts.
   func recover() async {
-    guard !replacementPaused, !startedRecovery, !Task.isCancelled, await loadRecovery() else {
+    guard !replacementPaused, !holdsNewCaptures, !startedRecovery, !Task.isCancelled,
+      await loadRecovery()
+    else {
       return
     }
     if !recovered.isEmpty { await presentCamera(allowFinder: false) }
@@ -185,9 +191,9 @@ final class RecordFlow {
       do {
         try await before(.recover)
         install = try await storage.recordInstallID()
-        let result = try await storage.recoverOnLaunch()
+        let drafts = try await recoverDrafts()
         try await locationSession?.resume(atMs: RecordClock.milliseconds())
-        recovered = result.drafts
+        recovered = drafts
         await rollFlow.prepare(storage)
         startedRecovery = true
         return true
@@ -220,7 +226,9 @@ final class RecordFlow {
 
   /// Opens the live finder or retries the storage preparation from launch.
   func openCamera() async {
-    guard !replacementPaused, !showingCamera, !opening, !rollFlow.askingPermission else { return }
+    guard !replacementPaused, !holdsNewCaptures, !showingCamera, !opening,
+      !rollFlow.askingPermission
+    else { return }
     if camera != nil || dismissalTask != nil {
       reopenRequested = true
       return
@@ -238,7 +246,7 @@ final class RecordFlow {
 
   /// Opens the first readable recovered draft, falling back to the finder only on request.
   private func presentCamera(allowFinder: Bool) async {
-    guard !replacementPaused, camera == nil, dismissalTask == nil, !opening,
+    guard !replacementPaused, !holdsNewCaptures, camera == nil, dismissalTask == nil, !opening,
       !rollFlow.askingPermission, !Task.isCancelled
     else { return }
     opening = true
@@ -251,14 +259,7 @@ final class RecordFlow {
       for waiter in waiters { waiter.resume() }
       updateRollContext()
     }
-    if let retained = drainingCamera, retained.phase == .protectionFailed {
-      drainingCamera = nil
-      camera = retained
-      retained.allowShutter(true)
-      showingCamera = true
-      band.recordUsage { await $0.cameraOpen() }
-      return
-    }
+    if showRetainedProtectionFailure() { return }
     draft = nil
     draftContext = nil
     projection = nil
@@ -283,12 +284,12 @@ final class RecordFlow {
         guard let pixels = await RecordImages.thumbnail(url, maxPixels: 3072) else {
           throw RecordStoreError.unavailable
         }
-        if replacementPaused || Task.isCancelled {
+        if replacementPaused || holdsNewCaptures || Task.isCancelled {
           recovered.insert(candidate, at: 0)
           return
         }
         let reopened = try await storage.resumeRecordSelection(itemID: capture.itemID)
-        if replacementPaused || Task.isCancelled {
+        if replacementPaused || holdsNewCaptures || Task.isCancelled {
           try await storage.keepRecordForRetake(itemID: capture.itemID)
           enqueueRecovery(reopened)
           return
@@ -310,7 +311,7 @@ final class RecordFlow {
         logger.error("Protected preview could not be reopened")
       }
     }
-    guard !replacementPaused, resumed || allowFinder else { return }
+    guard !replacementPaused, !holdsNewCaptures, resumed || allowFinder else { return }
     band.clearNotice()
     camera = model
     showingCamera = true
@@ -407,6 +408,27 @@ final class RecordFlow {
     await openCamera()
   }
 
+  /// Prevents new exposure while still allowing the person to resolve their current preview.
+  func holdNewCaptures(_ held: Bool) {
+    holdsNewCaptures = held
+    camera?.allowShutter(showingCamera && !held && !replacementPaused)
+  }
+
+  /// Presents an existing failed exposure even while the finder is held for an account change.
+  @discardableResult
+  func showRetainedProtectionFailure() -> Bool {
+    guard !showingCamera, dismissalTask == nil, let retained = drainingCamera,
+      retained.phase == .protectionFailed
+    else { return false }
+    cancelReplacement()
+    drainingCamera = nil
+    camera = retained
+    retained.allowShutter(!holdsNewCaptures)
+    showingCamera = true
+    band.recordUsage { await $0.cameraOpen() }
+    return true
+  }
+
   /// Quiesces the recorder before authentication replaces its owner or invalidates storage.
   /// While this returns false, keep this RecordFlow, its camera and its account storage.
   /// Sign-out may make one retry while the recorder is paused.
@@ -434,13 +456,19 @@ final class RecordFlow {
   /// Shows the retained photo and the existing protection failure after an unsafe exit.
   func resumeAfterReplacementFailure() async {
     cancelReplacement()
-    if !showingCamera { await openCamera() }
+    if !showingCamera, !showRetainedProtectionFailure() { await openCamera() }
   }
 
   /// Returns the retained recorder to the current account when replacement is abandoned.
   func cancelReplacement() {
     replacementPaused = false
-    camera?.allowShutter(showingCamera)
+    camera?.allowShutter(showingCamera && !holdsNewCaptures)
+  }
+
+  /// Moves already protected drafts to another window when this one is permanently closed.
+  func handOffParkedDrafts(to recipient: RecordFlow) {
+    guard storage === recipient.storage else { return }
+    for draft in recovered { recipient.enqueueRecovery(draft) }
   }
 
   /// Drops this generation's rendered records after a successful replacement preparation.
@@ -504,7 +532,7 @@ final class RecordFlow {
         showingCamera = false
       } catch {
         changeFailed = true
-        camera?.allowShutter(true)
+        camera?.allowShutter(!holdsNewCaptures)
         logger.error("Previous photo could not be discarded")
       }
     }

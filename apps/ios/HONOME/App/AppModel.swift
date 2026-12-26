@@ -57,9 +57,15 @@ final class AppModel {
   private var recordTicket: SessionTicket?
   private var recordThumbnails: RecordThumbnailCache?
   private var lastUsageTicket: SessionTicket?
-  @ObservationIgnored private weak var recordFlow: RecordFlow?
+  let recordWindows = RecordWindowFlows()
+  @ObservationIgnored private var recordWorker: RecordSync?
+  @ObservationIgnored private var recordWorkerStarted = false
+  @ObservationIgnored private var recordCommitObservation: Task<Void, Never>?
+  @ObservationIgnored private var windowSyncUpdate: Task<Void, Never>?
+  @ObservationIgnored private var windowSyncNeedsUpdate = false
+  @ObservationIgnored private var accountObservation: Task<Void, Never>?
   @ObservationIgnored private var pendingReplacement: AccountState?
-  @ObservationIgnored private var preparingReplacement = false
+  @ObservationIgnored private var replacementTask: Task<Void, Never>?
   private(set) var recordsCanSync = false
   var signOutPrompt = RecordSignOutPrompt()
   #if INTERNAL
@@ -98,6 +104,10 @@ final class AppModel {
     #else
       version = Self.bundleVersion
     #endif
+    recordWindows.didChange = { [weak self] in
+      self?.updateRecordWindowSync()
+      self?.finishReplacementWhenReady()
+    }
     #if INTERNAL
       if let pattern {
         configure(pattern, route: route)
@@ -120,10 +130,14 @@ final class AppModel {
     return "\(marketing)（\(build)）"  // check-literals: allow version punctuation
   }
 
-  func observe() async {
-    guard let service = connectedService else { return }
-    for await state in await service.manager.updates() {
-      receive(state)
+  /// Subscribes once for the application, independently of which window opened first.
+  func observe() {
+    guard accountObservation == nil, let manager = connectedService?.manager else { return }
+    accountObservation = Task { [weak self] in
+      for await state in await manager.updates() {
+        guard let self else { return }
+        receive(state)
+      }
     }
   }
 
@@ -147,11 +161,14 @@ final class AppModel {
     #else
       originalBudget = nil
     #endif
-    guard let ticket = recordTicket else { return nil }
+    guard recordsCanSync, let ticket = recordTicket else { return nil }
+    if let recordWorker { return recordWorker }
     let sync = await connectedService?.manager.recordSync(
       version: Self.recordVersion, expected: ticket, collectDevelopmentUsage: true,
       originalBudget: originalBudget)
     guard recordTicket == ticket, recordsCanSync, let worker = sync?.worker else { return nil }
+    if let recordWorker { return recordWorker }
+    recordWorker = worker
     if lastUsageTicket != ticket, let usage = worker.usage {
       lastUsageTicket = ticket
       Task(priority: .utility) { await usage.appOpen() }
@@ -172,51 +189,99 @@ final class AppModel {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
   }
 
-  /// Keeps the active recording UI in place until its exposure can safely be left.
-  func trackRecordFlow(_ flow: RecordFlow) {
-    recordFlow = flow
-    flow.captureDecisionFinished = { [weak self] in self?.finishReplacementWhenReady() }
+  /// Starts the shared worker after a recorder completes local recovery.
+  func startRecordSync(_ worker: RecordSync, storage: RecordStorage) async {
+    guard worker === recordWorker, recordsCanSync else { return }
+    let connection = recordConnection
+    updateRecordWindowSync()
+    await windowSyncUpdate?.value
+    guard worker === recordWorker, recordsCanSync else { return }
+    await worker.start(
+      online: connection.online, foreground: recordWindows.hasForeground,
+      localRecoveryComplete: true, networkInterface: connection.interface)
+    guard worker === recordWorker, recordsCanSync else { return }
+    recordWorkerStarted = true
+    updateRecordWindowSync()
+    if recordCommitObservation == nil {
+      if recordsSignedInThisLaunch { await worker.wake(.reauthenticated) }
+      guard worker === recordWorker, recordsCanSync, recordCommitObservation == nil else { return }
+      recordCommitObservation = Task {
+        var previous: Set<String> = []
+        do {
+          for try await next in try await storage.observeQueuedRecordOperations() {
+            guard !Task.isCancelled else { return }
+            if !next.isSubset(of: previous) { await worker.wake(.committed) }
+            previous = next
+          }
+        } catch {}
+      }
+    }
   }
 
-  /// Stops network work on the new account state even when its presentation must wait.
-  private func receive(_ state: AccountState) {
-    if case .tabs = state.phase {
-      recordsCanSync = true
-    } else {
-      recordsCanSync = false
+  /// Serializes updates to the worker's one retention list and one foreground state.
+  private func updateRecordWindowSync() {
+    guard recordWorker != nil, recordsCanSync else { return }
+    windowSyncNeedsUpdate = true
+    guard windowSyncUpdate == nil else { return }
+    windowSyncUpdate = Task {
+      while windowSyncNeedsUpdate, let worker = recordWorker, recordsCanSync {
+        windowSyncNeedsUpdate = false
+        await worker.setVisiblePhotos(recordWindows.visiblePhotos)
+        guard worker === recordWorker, recordsCanSync, recordWorkerStarted else { continue }
+        await worker.setForeground(recordWindows.hasForeground)
+      }
+      windowSyncUpdate = nil
     }
-    if underlying == .tabs, state.generation == generation, recordFlow != nil, !recordsCanSync {
+  }
+
+  /// Stops account traffic even when the new account presentation must wait for an exposure.
+  private func receive(_ state: AccountState) {
+    let canSync: Bool
+    if case .tabs = state.phase { canSync = true } else { canSync = false }
+    let replacesRecorders =
+      underlying == .tabs && recordWindows.hasFlows
+      && (!canSync || state.account?.ticket != recordTicket)
+    recordsCanSync = canSync && !replacesRecorders
+    if !recordsCanSync || state.account?.ticket != recordTicket, let worker = recordWorker {
+      recordWorker = nil
+      recordWorkerStarted = false
+      recordCommitObservation?.cancel()
+      recordCommitObservation = nil
+      Task { await worker.stop() }
+    }
+    if replacesRecorders {
       pendingReplacement = state
+      recordWindows.pauseNewCaptures()
       finishReplacementWhenReady()
       return
     }
     if pendingReplacement != nil {
       pendingReplacement = nil
-      recordFlow?.cancelReplacement()
+      Task { await recordWindows.resume() }
     }
     apply(state)
   }
 
-  /// Commits the latest account presentation only after the old recorder is quiescent.
+  /// Commits the latest account presentation after every recorder is quiescent.
   private func finishReplacementWhenReady() {
-    guard pendingReplacement != nil, !preparingReplacement,
-      let flow = recordFlow, !flow.awaitsCaptureDecision
+    guard pendingReplacement != nil, replacementTask == nil, !signingOut,
+      !recordWindows.awaitsCaptureDecision
     else { return }
-    preparingReplacement = true
-    Task {
-      let ready = await flow.prepareForReplacement()
-      preparingReplacement = false
-      guard let pendingReplacement, recordFlow === flow else {
-        flow.cancelReplacement()
+    replacementTask = Task {
+      defer { replacementTask = nil }
+      let failures = await recordWindows.prepare(retryUnwritten: false)
+      guard !signingOut else { return }
+      guard let pendingReplacement else {
+        await recordWindows.resume()
         return
       }
-      guard ready else {
-        await flow.resumeAfterReplacementFailure()
+      guard failures.isEmpty else {
+        await recordWindows.resume(failures: failures, keepHolding: true)
         return
       }
       self.pendingReplacement = nil
-      recordFlow = nil
-      flow.releaseForAccountExit()
+      recordWindows.release()
+      if case .tabs = pendingReplacement.phase { recordsCanSync = true }
       apply(pendingReplacement)
     }
   }
@@ -275,22 +340,29 @@ final class AppModel {
     await service.signIn(window: window, selection: selection, retrying: retrying)
   }
 
+  /// Logs out only once all windows' accepted exposures are durable.
   func signOut() async {
     guard !signingOut, let service = connectedService, let ticket = recordTicket else { return }
     signingOut = true
-    defer { signingOut = false }
-    let flow = recordFlow
-    if let flow, await !flow.prepareForReplacement(retryUnwritten: true) {
-      await flow.resumeAfterReplacementFailure()
+    defer {
+      signingOut = false
+      finishReplacementWhenReady()
+    }
+    recordWindows.pauseNewCaptures()
+    await replacementTask?.value
+    let failures = await recordWindows.prepare(retryUnwritten: true)
+    guard failures.isEmpty else {
+      await recordWindows.resume(failures: failures, keepHolding: pendingReplacement != nil)
       return
     }
     let thumbnails = thumbnailsForRecords()
     do {
       try await service.signOut(expected: ticket)
-      flow?.releaseForAccountExit()
-      recordFlow = nil
+      recordWindows.release()
       await thumbnails?.clear()
-    } catch { flow?.cancelReplacement() }
+    } catch {
+      await recordWindows.resume(keepHolding: pendingReplacement != nil)
+    }
   }
 
   func dismissNotice() {

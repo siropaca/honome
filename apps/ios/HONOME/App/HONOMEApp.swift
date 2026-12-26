@@ -33,7 +33,7 @@ struct HONOMEApp: App {
   var body: some Scene {
     WindowGroup {
       AccountRootView(model: model, start: LaunchOptions.start)
-        .task { await model.observe() }
+        .task { model.observe() }
         .task(id: scenePhase) {
           if scenePhase == .active { await model.activate() }
         }

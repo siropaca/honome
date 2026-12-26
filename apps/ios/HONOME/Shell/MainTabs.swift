@@ -22,6 +22,7 @@ struct MainTabs: View {
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   #if INTERNAL && targetEnvironment(simulator)
+    @Environment(\.recordWindowTest) private var windowTest
     @State private var evictedOriginal = false
     @State private var probedOriginal = false
   #endif
@@ -84,45 +85,63 @@ struct MainTabs: View {
       }
     }
     .task(id: surfaceKey) {
-      guard surfaceKey.admitted else {
+      let surface = surfaceKey
+      guard surface.admitted else {
         recordFlow = nil
         recordBand = nil
         mealFlow = nil
         recordWorker = nil
         return
       }
-      guard let storage = await account?.openRecordStorage(), !Task.isCancelled else { return }
+      guard let account, let storage = await account.openRecordStorage(), !Task.isCancelled
+      else { return }
       #if INTERNAL && targetEnvironment(simulator)
         if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
           await storage.useEmptySimulatorOriginalBudget()
         }
       #endif
-      let worker = await account?.openRecordSync()
-      guard !Task.isCancelled else { return }
-      let band = RecordBandModel(storage: storage, thumbnails: account?.thumbnailsForRecords())
+      let worker = await account.openRecordSync()
+      guard !Task.isCancelled, account.generation == surface.generation, account.phase == .tabs
+      else { return }
+      let band = RecordBandModel(storage: storage, thumbnails: account.thumbnailsForRecords())
+      let windows = account.recordWindows
+      let recoverDrafts: @MainActor () async throws -> [RecordDraft] = {
+        try await windows.recoverDrafts(in: storage)
+      }
       band.usage = worker?.usage
       recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let flow = RecordFlow(
-          band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture())
+          band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture(),
+          recoverDrafts: recoverDrafts,
+          before: { operation in
+            if operation == .protect { try windowTest?.checkProtection() }
+          })
       #else
-        let flow = RecordFlow(band: band, resolver: BundledRecordRegions.shared)
+        let flow = RecordFlow(
+          band: band, resolver: BundledRecordRegions.shared, recoverDrafts: recoverDrafts)
       #endif
-      flow.online = account?.recordsOnline ?? true
+      flow.online = account.recordsOnline
       flow.reduceMotion = reduceMotion
       mealFlow = nil
       recordBand = band
       recordFlow = flow
-      account?.trackRecordFlow(flow)
+      windows.attach(flow)
+      windows.update(flow, foreground: scenePhase != .background, photos: [])
+      defer { windows.detach(flow) }
       flow.setScene(scenePhase)
       await flow.recover()
+      let lifetime = AsyncStream<Void>.makeStream()
+      defer { lifetime.continuation.finish() }
+      for await _ in lifetime.stream {}
     }
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
-    .task(id: visibility) {
-      guard !Task.isCancelled, syncReady else { return }
-      await recordWorker?.setVisiblePhotos(visibility.photos)
+    .onChange(of: visibility, initial: true) { _, next in
+      guard let recordFlow else { return }
+      account?.recordWindows.update(
+        recordFlow, foreground: next.foreground, photos: next.photos)
     }
     #if INTERNAL && targetEnvironment(simulator)
       .task {
@@ -158,10 +177,10 @@ struct MainTabs: View {
     }
     .task(id: scenePhase) {
       recordFlow?.setScene(scenePhase)
+      if presentedCameraFlow !== recordFlow { presentedCameraFlow?.setScene(scenePhase) }
     }
-    .task(id: recordForeground) {
-      guard !Task.isCancelled else { return }
-      await recordWorker?.setForeground(recordForeground)
+    .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {
+      if presentedCameraFlow !== recordFlow { presentedCameraFlow?.setScene(scenePhase) }
     }
     .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
@@ -172,12 +191,15 @@ struct MainTabs: View {
     .accessibilityHidden(mealFlow != nil)
     .fullScreenCover(
       isPresented: Binding(
-        get: { recordFlow?.showingCamera ?? false },
-        set: { recordFlow?.showingCamera = $0 }),
-      onDismiss: { recordFlow?.cameraDismissed() }
+        get: { presentedCameraFlow?.showingCamera ?? false },
+        set: { presentedCameraFlow?.showingCamera = $0 }),
+      onDismiss: { presentedCameraFlow?.cameraDismissed() }
     ) {
-      if let recordFlow, let camera = recordFlow.camera {
+      if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
         RecordCameraPage(flow: recordFlow, model: camera)
+          #if INTERNAL && targetEnvironment(simulator)
+            .overlay(alignment: .topLeading) { windowTest?.indicator }
+          #endif
           .overlay(alignment: .bottomLeading) {
             #if INTERNAL && targetEnvironment(simulator)
               if let account, RecordSyncUITestFixture.current != nil {
@@ -239,23 +261,28 @@ struct MainTabs: View {
     recordFlow?.recoveryReady == true && account?.recordsCanSync == true
   }
 
-  /// A transient inactive scene still belongs to the foreground upload session.
-  private var recordForeground: Bool { scenePhase != .background }
+  /// Lets a remaining window present any unwritten exposure from a closed window.
+  private var presentedCameraFlow: RecordFlow? {
+    guard let recordFlow else { return nil }
+    return account?.recordWindows.rescue(for: recordFlow) ?? recordFlow
+  }
 
   private struct VisibleOriginals: Equatable {
-    let ready: Bool
+    let foreground: Bool
     let owner: ObjectIdentifier?
     let photos: Set<UUID>
   }
 
   private var visibility: VisibleOriginals {
+    let foreground = scenePhase != .background
     let photos: Set<UUID>
-    if scenePhase == .background || recordFlow?.showingCamera == true {
+    if !foreground || presentedCameraFlow?.showingCamera == true {
       photos = []
     } else {
       photos = mealFlow?.visiblePhotos ?? recordBand?.visiblePhotos ?? []
     }
-    return .init(ready: syncReady, owner: recordWorker.map { ObjectIdentifier($0) }, photos: photos)
+    return .init(
+      foreground: foreground, owner: recordFlow.map(ObjectIdentifier.init), photos: photos)
   }
 
   private struct SurfaceKey: Equatable {
@@ -280,19 +307,12 @@ struct MainTabs: View {
     defer {
       band.cancelTransfers = nil
       if recordWorker === worker { recordWorker = nil }
-      Task { await worker.stop() }
     }
-    await worker.setVisiblePhotos(visibility.photos)
-    let connection = account.recordConnection
-    await worker.start(
-      online: connection.online, foreground: recordForeground, localRecoveryComplete: true,
-      networkInterface: connection.interface)
-    if account.recordsSignedInThisLaunch { await worker.wake(.reauthenticated) }
+    await account.startRecordSync(worker, storage: band.storage)
     if mealFlow != nil { await worker.wake(.sheetOpened) }
-    async let commits: Void = wakeForCommits(worker, storage: band.storage)
     async let receipts: Void = observeReceipts(band)
     async let removals: Void = invalidateRemovedPrints(band)
-    _ = await (commits, receipts, removals)
+    _ = await (receipts, removals)
   }
 
   /// Invalidates cached prints when this or another device removes a photo.
@@ -303,18 +323,6 @@ struct MainTabs: View {
         guard !Task.isCancelled else { return }
         for photo in photos.subtracting(seen) { await band.thumbnails.remove(photoID: photo) }
         seen = photos
-      }
-    } catch {}
-  }
-
-  /// Wakes on new durable writes, including a location result received after saving.
-  private func wakeForCommits(_ worker: RecordSync, storage: RecordStorage) async {
-    var previous: Set<String> = []
-    do {
-      for try await next in try await storage.observeQueuedRecordOperations() {
-        guard !Task.isCancelled else { return }
-        if !next.isSubset(of: previous) { await worker.wake(.committed) }
-        previous = next
       }
     } catch {}
   }

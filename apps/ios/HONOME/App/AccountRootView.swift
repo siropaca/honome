@@ -6,6 +6,9 @@ struct AccountRootView: View {
   let model: AppModel
   let start: WindowStart
   @State private var presentationWindow = AccountWindow()
+  #if INTERNAL && targetEnvironment(simulator)
+    @State private var windowTest = RecordWindowTestHook()
+  #endif
   @SceneStorage("account.window.place") private var windowPlace: Data?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -25,9 +28,22 @@ struct AccountRootView: View {
       }
     }
     .background {
-      AccountWindowReader { presentationWindow.window = $0 }
+      AccountWindowReader { window in
+        presentationWindow.window = window
+        #if INTERNAL && targetEnvironment(simulator)
+          windowTest.connect(window)
+        #endif
+      }
     }
     .environment(\.accountWindow, presentationWindow)
+    #if INTERNAL && targetEnvironment(simulator)
+      .environment(\.recordWindowTest, windowTest)
+      .transformEnvironment(\.scenePhase) { [phase = windowTest.fixturePhase] value in
+        if let phase { value = phase }
+      }
+      .task(id: windowTest.number) { await windowTest.listen(model: model, start: start) }
+      .overlay(alignment: .topLeading) { windowTest.indicator }
+    #endif
     .environment(\.showsPaperGrain, start.showsGrain)
     .transaction { if start.isPattern { $0.disablesAnimations = true } }
     .onChange(of: horizontalSizeClass, initial: true) { _, _ in Orientation.update() }

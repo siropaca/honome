@@ -468,12 +468,7 @@ final class RecordScreenTests: XCTestCase {
       openCamera(app)
       take(app)
       XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
-      var revoke = URLRequest(url: base.appending(path: "__record_ui_expire"))
-      revoke.httpMethod = "POST"
-      revoke.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      revoke.httpBody = try JSONEncoder().encode(["subject": subject])
-      let (_, response) = try await URLSession.shared.data(for: revoke)
-      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+      try await expireFixtureSession(base, subject: subject)
       setFixtureOnline(false, installation: installation, app: app)
       setFixtureOnline(true, installation: installation, app: app)
       let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
@@ -608,13 +603,149 @@ final class RecordScreenTests: XCTestCase {
       return try XCTUnwrap(URL(string: raw))
     }
 
+    /// Tries logout with a failed original in either window, then retries protection before exiting.
+    func testLiveSyncWindowsLogoutKeepsBothRecorders() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      for failed in [1, 2] {
+        let installation = UUID()
+        let app = launchSync(
+          base, installation: installation, subject: syncSubject(), multipleWindows: true)
+        signIn(app)
+        openSecondWindow(app, installation: installation)
+        let name = failed == 1 ? "first" : "second"
+        selectRecordWindow(failed, app: app, installation: installation)
+        sendFixtureEvent("fail-" + name, installation: installation)
+        XCTAssertTrue(
+          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "1" })
+        openCamera(app)
+        take(app)
+        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+
+        let settingsWindow = 1
+        if failed == settingsWindow { dismissFailedWindowCamera(app, installation: installation) }
+        selectRecordWindow(settingsWindow, app: app, installation: installation)
+        showSignOut(app)
+        app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        selectRecordWindow(failed, app: app, installation: installation)
+        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+
+        sendFixtureEvent("allow-" + name, installation: installation)
+        XCTAssertTrue(
+          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "0" })
+        if failed == settingsWindow { dismissFailedWindowCamera(app, installation: installation) }
+        selectRecordWindow(settingsWindow, app: app, installation: installation)
+        showSignOutFromSettings(app)
+        confirmSignOut(app)
+        closeSecondWindow(app, installation: installation)
+        signIn(app)
+        XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+        app.terminate()
+      }
+    }
+
+    /// Holds both windows on the previous account until the failed window can protect and save.
+    func testLiveSyncWindowsExpiryWaitsForEitherRecorder() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      for failed in [1, 2] {
+        let installation = UUID()
+        let subject = syncSubject()
+        let app = launchSync(
+          base, installation: installation, subject: subject, multipleWindows: true)
+        signIn(app)
+        openSecondWindow(app, installation: installation)
+        let name = failed == 1 ? "first" : "second"
+        selectRecordWindow(failed, app: app, installation: installation)
+        sendFixtureEvent("fail-" + name, installation: installation)
+        XCTAssertTrue(
+          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "1" })
+        openCamera(app)
+        take(app)
+        XCTAssertTrue(app.buttons["camera.retry"].waitForExistence(timeout: 8))
+
+        try await expireFixtureSession(base, subject: subject)
+        selectRecordWindow(3 - failed, app: app, installation: installation)
+        setFixtureOnline(false, installation: installation, app: app)
+        setFixtureOnline(true, installation: installation, app: app)
+        let state = app.descendants(matching: .any)["tests.recordConnectivity"].firstMatch
+        XCTAssertTrue(waitFor(timeout: 15) { state.value as? String == "0" })
+        XCTAssertTrue(app.buttons["record.add"].exists)
+        selectRecordWindow(failed, app: app, installation: installation)
+        XCTAssertTrue(app.buttons["camera.retry"].exists)
+        sendFixtureEvent("allow-" + name, installation: installation)
+        XCTAssertTrue(
+          waitFor(timeout: 8) { windowMarker(app, number: failed).value as? String == "0" })
+        app.buttons["camera.retry"].tap()
+        let save = app.buttons["record.save"]
+        XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
+        save.tap()
+        XCTAssertTrue(
+          app.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+        closeSecondWindow(app, installation: installation)
+        app.terminate()
+      }
+    }
+
+    /// Requests expiry from the test server while two windows share the same session.
+    private func expireFixtureSession(_ base: URL, subject: String) async throws {
+      var revoke = URLRequest(url: base.appending(path: "__record_ui_expire"))
+      revoke.httpMethod = "POST"
+      revoke.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      revoke.httpBody = try JSONEncoder().encode(["subject": subject])
+      let (_, response) = try await URLSession.shared.data(for: revoke)
+      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+    }
+
+    /// Identifies the foreground system window without relying on window ordering in XCTest.
+    private func windowMarker(_ app: XCUIApplication, number: Int) -> XCUIElement {
+      app.descendants(matching: .any)
+        .matching(identifier: "tests.recordWindow")
+        .matching(NSPredicate(format: "label == %@", String(number))).firstMatch
+    }
+
+    /// Opens a real second scene through the simulator-only entry.
+    private func openSecondWindow(_ app: XCUIApplication, installation: UUID) {
+      XCTAssertTrue(windowMarker(app, number: 1).waitForExistence(timeout: 8))
+      sendFixtureEvent("open-window", installation: installation)
+      XCTAssertTrue(windowMarker(app, number: 2).waitForExistence(timeout: 15))
+    }
+
+    /// Waits for system scene activation before sending any touches.
+    private func selectRecordWindow(_ number: Int, app: XCUIApplication, installation: UUID) {
+      sendFixtureEvent(number == 1 ? "first-window" : "second-window", installation: installation)
+      XCTAssertTrue(windowMarker(app, number: number).waitForExistence(timeout: 10))
+    }
+
+    /// Leaves only the original scene before the next fixture installation.
+    private func closeSecondWindow(_ app: XCUIApplication, installation: UUID) {
+      selectRecordWindow(1, app: app, installation: installation)
+      sendFixtureEvent("close-second", installation: installation)
+      XCTAssertTrue(windowMarker(app, number: 2).waitForNonExistence(timeout: 10))
+    }
+
+    /// Simulates a window-driven dismissal without the preview's explicit retake action.
+    private func dismissFailedWindowCamera(_ app: XCUIApplication, installation: UUID) {
+      sendFixtureEvent("dismiss-camera", installation: installation)
+      XCTAssertTrue(app.buttons["camera.close"].waitForNonExistence(timeout: 8))
+    }
+
+    /// Reopens the confirmation in whichever window holds Settings.
+    private func showSignOutFromSettings(_ app: XCUIApplication) {
+      let signOut = app.buttons["settings.signOut"]
+      XCTAssertTrue(signOut.waitForExistence(timeout: 8))
+      signOut.tap()
+      XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 8))
+    }
+
     /// Uses the server fixture's synthetic namespace for every independent scenario.
     private func syncSubject() -> String { "sync-fixture-" + UUID().uuidString.lowercased() }
 
     /// Starts an isolated installation with normal app navigation and fixed simulator pixels.
     private func launchSync(
       _ base: URL, installation: UUID, subject: String, baseline: Bool = false,
-      zeroBudget: Bool = false
+      zeroBudget: Bool = false, multipleWindows: Bool = false
     ) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments =
@@ -623,6 +754,7 @@ final class RecordScreenTests: XCTestCase {
           "-uiTestFreshWindow",
         ] + (baseline ? ["-record-sync-baseline"] : [])
         + (zeroBudget ? ["-record-sync-zero-budget"] : [])
+        + (multipleWindows ? ["-record-sync-windows"] : [])
       app.launch()
       return app
     }
@@ -654,8 +786,7 @@ final class RecordScreenTests: XCTestCase {
       let settings = app.buttons["settings.open"]
       XCTAssertTrue(settings.waitForExistence(timeout: 10))
       settings.tap()
-      app.buttons["settings.signOut"].tap()
-      XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 8))
+      showSignOutFromSettings(app)
     }
 
     /// Confirms a sign-out and waits until the previous session's UI is gone.
