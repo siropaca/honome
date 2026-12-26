@@ -11,7 +11,7 @@
 ### 画面 (SwiftUI)
 
 - **骨組み**: `TabView(selection:)` に 4 つの `Tab(value:)` を並べ、帯は `tabViewBottomAccessory` に置く (iOS 26.0 から。[Apple のドキュメント](<https://developer.apple.com/documentation/swiftui/view/tabviewbottomaccessory(content:)>))。タブバーと帯は OS の部品で作り、Duo の右の帯への移り、ガラス、選んだタブの動き、長押しの拡大は OS に任せる (作り手の判断、2026-12-16。[`../ux/navigation.md`](../ux/navigation.md) の「タブ」)。選んだタブの金は `.tint` で OS に渡す。スクロールでタブバーを縮めること (`tabBarMinimizeBehavior`) と、帯の 2 つの形 (`TabViewBottomAccessoryPlacement`) は段 4 で入れ、それまでは修飾子を付けない既定のままにする。既定では、長い一覧を下へスクロールしても、タブバーは縮まない (iPhone 17 Pro のシミュレータ)
-- **タブの名前**: どの端末でも、タブは `Label` (名前と記号) に `.labelStyle(.iconOnly)` を付けて、記号だけにする (作り手の指摘、2026-12-12。[`../ux/navigation.md`](../ux/navigation.md) の「タブ」)。読み上げは `Label` の名前を読む。シミュレータで UIKit の部品のプロパティを読んでも、読み上げの名前は取れないので、UI テストでタブのボタンの名前を読み出して確かめる
+- **タブの名前**: どの端末でも、タブは `Label` (名前と記号) に `.labelStyle(.iconOnly)` を付けて、記号だけにする (作り手の指摘、2026-12-12。[`../ux/navigation.md`](../ux/navigation.md) の「タブ」)。UI テストは、この名前でタブのボタンを探す
 - **長押しの拡大 (Large Content Viewer)**: 文字の大きさが「さらに大きな文字」(AX1〜AX5) のときだけ `iconOnly` を外し、記号の下に名前を出す (`dynamicTypeSize.isAccessibilitySize` で切り替える。作り手の判断、2026-12-16)。その大きさの人がタブを長押しすると、OS が真ん中に記号と名前を大きく出す。見た目が変わるのは、その大きさを選んだ人だけになる
   - `iconOnly` のままだと、長押しの拡大に記号だけが出て、名前が出なかった (シミュレータの AX5)。このとき OS のタブの項目 (`UITabBarItem`) の名前は空だった。`Label` の外側に `.accessibilityShowsLargeContentViewer { Label(…) }` を付けても、タブバーの中では効かなかった。`Label` のままにすると、タブバーの高さは変わらずに名前が出て、拡大にも名前が出た
   - 「さらに大きな文字」より小さい大きさ (xxxL まで) では、OS は長押しの拡大を出さない
@@ -28,16 +28,16 @@
   - タブの記号の大きさは、カスタムシンボルの描き方で、モックの大きさ (24 の方眼) に合わせる (下の「packages から Swift へ」の「記号」)
   - OS の部品なので、OS の更新でガラスの見た目や寸法が変わることがある。そのときはモックの値を OS に合わせる (下の「失敗と境目」)
 
-- **帯**: 帯の文は読み上げから外し (`accessibilityHidden`)、＋ のボタンにラベル「記録する」とヒントを付ける ([`../ux/navigation.md`](../ux/navigation.md) の「いまの食事の帯」)。＋ に何もさせない間は、触感も付けない。帯の高さは文字を大きくしても変わらない。帯の文字は、拡大を 1.25 倍で頭打ちにする決まり (モックの `stripTextCap`、[`../ux/navigation.md`](../ux/navigation.md)) を守る。`HONOMEDesign` に、`UIFontMetrics.scaledValue(for:)` で大きくした値を、元の値 × 上限 (`maxScale`) と置き場の上限 (`placeCap`) で頭打ちにする仕組み (`TextScaling.swift`、`textStyle(_:placeCap:leading:)`) を置き、帯の文字に使う。上限なしで試すと、「文字を大きく」(1.35 倍) で文が 2 行で収まり、AX5 では「…」で切れた
+- **帯**: ＋ に何もさせない間は、触感も付けない。帯の高さは文字を大きくしても変わらない。帯の文字は、拡大を 1.25 倍で頭打ちにする決まり (モックの `stripTextCap`、[`../ux/navigation.md`](../ux/navigation.md)) を守る。`HONOMEDesign` に、`UIFontMetrics.scaledValue(for:)` で大きくした値を、元の値 × 上限 (`maxScale`) と置き場の上限 (`placeCap`) で頭打ちにする仕組み (`TextScaling.swift`、`textStyle(_:placeCap:leading:)`) を置き、帯の文字に使う。上限なしで試すと、「文字を大きく」(1.35 倍) で文が 2 行で収まり、AX5 では「…」で切れた
   - ＋ の大きさは、OS が帯に与えた高さを読み (`GeometryReader`)、帯の高さ − 12pt の円にする。帯の高さは端末と置き場で変わりうるため (段 4 の小さな形など)。押せる広さは 44pt に広げる
   - ＋ の記号は SF Symbols の `plus` を Light で出す (タブバーの外のボタンの記号)。大きさは、モックの plus (24 の方眼の 5 から 19 に、丸い端) と同じ幅に描ける pt にする。SF Symbols の `plus` は pt の約 0.78 の幅に描かれ (Xcode 27.3 で測った)、モックの箱の大きさ (円の 0.52) のままだと、モックより 4 分の 1 ほど大きく出たため
   - ＋ の円は、モック (`apps/spec/src/shell/Strip.tsx`) と同じ作りにする。内側に白 30% の 0.75pt の線 (モックの `inset` の影を `strokeBorder` で)、影は明るい紙の墨 (`ink`) の 22% で、下へ 6pt、半径 8 (CSS のぼかし 16px の半分)。影の墨は、暗い紙でも明るい紙の墨にする。モックも同じで、暗い紙の墨は明るい色なので影にならないため
   - ＋ の大きさは文字の大きさで変わらないので、「さらに大きな文字」で長押しすると、記号と「記録する」を大きく出す (`accessibilityShowsLargeContentViewer`)。見た目は変わらない
-- **ロゴ**: ナビの段の左の項目 (`ToolbarItem(placement: .topBarLeading)`) に置き、ガラスの下地を外す (`sharedBackgroundVisibility(.hidden)`)。大きさは `fixedSize()` で文字の幅に合わせる。付けないと、iPhone で「H…」に切れた。ロゴの形は `packages/design/src/logo.ts` から書き出したベクターの画像にし、読み上げは「ほのめ」([`../../AGENTS.md`](../../AGENTS.md) の「アプリの中の言葉」)
+- **ロゴ**: ナビの段の左の項目 (`ToolbarItem(placement: .topBarLeading)`) に置き、ガラスの下地を外す (`sharedBackgroundVisibility(.hidden)`)。大きさは `fixedSize()` で文字の幅に合わせる。付けないと、iPhone で「H…」に切れた。ロゴの形は `packages/design/src/logo.ts` から書き出したベクターの画像にする
   - 左の端は、ページの余白 (20pt) にそろえる ([`../design/patterns.md`](../design/patterns.md))。OS はナビの段の左の項目を、iPhone では左から 16pt、Duo の 3 つの形では 20pt に置く。そこで、ロゴの箱が置かれた位置とページの左の端を測り (`onGeometryChange`)、箱の中の絵だけを、ページの余白との差の分ずらす (`offset`)。余白 (padding) で足すと項目の大きさが変わり、OS がナビの段を組み直して、測った値が落ち着かないため
   - この置き方で、Duo の外の画面、開いた縦、本の形のどれでも、ロゴは左上に残り、右の帯に移らない
   - スクロール: iPhone では、スクロールしてもロゴは残り、ページはロゴの下を流れる。Duo の外の画面では、下へスクロールすると OS がナビの段ごとロゴを上へ隠し、上へスクロールすると戻す。右の帯のボタン (歯車で試した) は残る。`tabBarMinimizeBehavior(.never)` も `toolbarVisibility(.visible, for: .navigationBar)` も効かなかった。OS に任せるか、ロゴを自前でページの上に留める作りにするかは、中身が入ってページが流れる段 4 で、作り手の Duo で見てから決める ([`../open-questions.md`](../open-questions.md) の「技術」)
-- **大きな題**: OS の大きな題 (`navigationTitle` の large) は使わず、ページの中の文字として置き、見出しの指定 (`isHeader`) を付ける。OS の大きな題にすると、Duo の外の画面で題がナビの段に入り、ロゴが右へ押し出された。日々には、読み上げだけの見出し「日々」を置く ([`../ux/navigation.md`](../ux/navigation.md) の「上の段のボタン」)
+- **大きな題**: OS の大きな題 (`navigationTitle` の large) は使わず、ページの中の文字として置く。OS の大きな題にすると、Duo の外の画面で題がナビの段に入り、ロゴが右へ押し出された。日々には置かない ([`../ux/navigation.md`](../ux/navigation.md) の「上の段のボタン」)
   - `navigationTitle` には、タブの名前を渡しておく。戻るボタンの長押しの一覧のように、OS が題を使う所のため。ナビの段には OS の題を出さない (`.navigationBarTitleDisplayMode(.inline)` で大きな題の場所を取らず、`.toolbar(removing: .title)` を、いつも付ける)
   - スクロールしてページの題が隠れたら、ナビの段の真ん中に小さな題を出す決まり ([`../design/patterns.md`](../design/patterns.md) の段の題) は、`navigationTitle` を持ったまま、ナビの段の真ん中 (`ToolbarItem(placement: .principal)`) に小さな題を置き、ページの題が見えている間は透明にする形で作る。iPhone 17 Pro では、ページの題が上へ抜けると真ん中に小さな題が出て、ロゴは左に残った。Duo の外の画面でも、上へスクロールしてナビの段が戻ると真ん中に小さな題が出て、ロゴは押し出されなかった
   - `.toolbar(removing: .title)` を、`onScrollGeometryChange` で、ページの題が見えている間だけ付ける形は使えない。スクロールの途中で付け外しが切り替わると、一覧が頭へ戻った (iPhone 17 Pro、Duo の外の画面)
@@ -298,7 +298,7 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
 
 ## 経緯
 
-- 2026-12-27: 読み上げのテスト (`ReadOutTests`) をやめ、CI の UI テストを端末ごとに 5 組から 3 組にした。前は、要素の名前と見出し、VoiceOver の発話も確かめていた (作り手「読み上げのアクセシビリティは実装のしなくていい」)。あわせて、CI で地域辞書を作るのをやめた。前は、キャッシュがなければ原本を取り寄せて作り直し、403 で落ちていた
+- 2026-12-27: 読み上げのテスト (`ReadOutTests`) をやめ、CI の UI テストを端末ごとに 5 組から 3 組にした。前は、要素の名前と見出し、VoiceOver の発話も確かめていた。読み上げのためのラベルやフォーカスも外した (作り手「読み上げのアクセシビリティは実装のしなくていい」「今までの実装とテストも削除」)。あわせて、CI で地域辞書を作るのをやめた。前は、キャッシュがなければ原本を取り寄せて作り直し、403 で落ちていた
 - 2026-12-24: 段 1 を閉じるのに合わせ、アカウントとようこその作りを [`ios-account.md`](ios-account.md) に分けて書き、この文書からリンクした。段 1 で決めるとしていた所 (サーバーの宛先、依存のパッケージ、ログインの戻り先、App Attest、落ちたときの記録の送り先) を、決まった形にした ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段 1 で決めるとだけ書いていた
 - 2026-12-18: 段 0 の技術仕様から、段のあとも続く決めごとを移して作った ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、技術仕様の記録 [`records/stages/0/tech.md`](../records/stages/0/tech.md))。節の名前は技術仕様と同じにし、コードのコメントは節の名前でこの文書を指す
   - 共有のライブラリを正にする決まりと、共有の事例の形は、Android にも当たるので [`README.md`](README.md) の「共有のライブラリ」に置いた
