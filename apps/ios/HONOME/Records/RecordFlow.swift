@@ -44,8 +44,10 @@ final class RecordFlow {
   var online = true
   var reduceMotion = false
   var captureDecisionFinished: (() -> Void)?
-  /// Allows synchronization after launch presentation has finished or the user opened the camera.
+  /// Records that the automatic preview has been presented or there is nothing to show.
   private(set) var recoveryReady = false
+  /// Allows the account worker to start after local recovery and a settled presentation attempt.
+  private(set) var syncRecoveryReady = false
   /// A visible exposure still belongs to the current UI until it is saved or retaken.
   var awaitsCaptureDecision: Bool { showingCamera && draftContext != nil }
   var hasProtectionFailure: Bool { (camera ?? drainingCamera)?.phase == .protectionFailed }
@@ -86,7 +88,11 @@ final class RecordFlow {
 
   /// Operations whose suspension or failure can be exercised without a camera or Photos.
   enum Operation: Equatable {
-    case recover, resumeLocation, reopen, project, protect, discard, edit, commit
+    case recover, resumeLocation, reopen, parkRecovery, project, protect, discard, edit, commit
+  }
+
+  private enum RecoveryPresentation {
+    case finished, retry, interrupted
   }
   struct FlightImage: Identifiable {
     let id: UUID
@@ -177,18 +183,18 @@ final class RecordFlow {
 
   /// Keeps the launch presentation pending until a preview appears or no readable draft remains.
   func recover() async {
-    guard !replacementPaused, !holdsNewCaptures, !recoveryReady, !Task.isCancelled,
+    guard !recoveryReady, !presentationInterrupted(allowFinder: false),
       await loadRecovery()
     else { return }
     // A new foreground task can arrive before the cancelled presentation parks its draft.
     while opening && !Task.isCancelled {
       await withCheckedContinuation { openingWaiters.append($0) }
     }
-    guard !replacementPaused, !holdsNewCaptures, !recoveryReady, !Task.isCancelled else { return }
+    guard !recoveryReady, !presentationInterrupted(allowFinder: false) else { return }
     if recovered.isEmpty {
-      recoveryReady = true
-    } else if await presentCamera(allowFinder: false) {
-      recoveryReady = true
+      finishRecovery(.finished)
+    } else {
+      finishRecovery(await presentCamera(allowFinder: false))
     }
     updateRollContext()
   }
@@ -254,14 +260,32 @@ final class RecordFlow {
       band.say(.recoveryFailed)
       return
     }
-    if await presentCamera(allowFinder: true) { recoveryReady = true }
+    finishRecovery(await presentCamera(allowFinder: true))
+  }
+
+  /// Leaves an unfinished preview retryable without holding back already saved records.
+  private func finishRecovery(_ presentation: RecoveryPresentation) {
+    switch presentation {
+    case .finished:
+      recoveryReady = true
+      syncRecoveryReady = true
+    case .retry:
+      syncRecoveryReady = true
+    case .interrupted:
+      break
+    }
+  }
+
+  /// Automatic presentation belongs to the active scene and may be cancelled during a read.
+  private func presentationInterrupted(allowFinder: Bool) -> Bool {
+    replacementPaused || holdsNewCaptures || Task.isCancelled || (!allowFinder && !active)
   }
 
   /// Completes presentation by opening a cover or exhausting the automatic draft candidates.
-  private func presentCamera(allowFinder: Bool) async -> Bool {
-    guard !replacementPaused, !holdsNewCaptures, camera == nil, dismissalTask == nil, !opening,
-      !rollFlow.askingPermission, !Task.isCancelled
-    else { return false }
+  private func presentCamera(allowFinder: Bool) async -> RecoveryPresentation {
+    guard !presentationInterrupted(allowFinder: allowFinder), camera == nil, dismissalTask == nil,
+      !opening, !rollFlow.askingPermission
+    else { return .interrupted }
     opening = true
     updateRollContext()
     let openedAt = ProcessInfo.processInfo.systemUptime
@@ -272,7 +296,7 @@ final class RecordFlow {
       for waiter in waiters { waiter.resume() }
       updateRollContext()
     }
-    if showRetainedProtectionFailure() { return allowFinder }
+    if showRetainedProtectionFailure() { return allowFinder ? .finished : .retry }
     draft = nil
     draftContext = nil
     projection = nil
@@ -297,15 +321,15 @@ final class RecordFlow {
         guard let pixels = await RecordImages.thumbnail(url, maxPixels: 3072) else {
           throw RecordStoreError.unavailable
         }
-        if replacementPaused || holdsNewCaptures || Task.isCancelled {
+        if presentationInterrupted(allowFinder: allowFinder) {
           enqueueRecovery(candidate)
-          return false
+          return .interrupted
         }
         let reopened = try await storage.resumeRecordSelection(itemID: capture.itemID)
-        if replacementPaused || holdsNewCaptures || Task.isCancelled {
-          try await storage.keepRecordForRetake(itemID: capture.itemID)
+        if presentationInterrupted(allowFinder: allowFinder) {
+          try await parkRecovery(itemID: capture.itemID)
           enqueueRecovery(reopened)
-          return false
+          return .interrupted
         }
         intent = try reopened.previewIntent()
         draft = reopened
@@ -313,24 +337,29 @@ final class RecordFlow {
         resumed = true
         model.showRecoveredRecord(pixels)
         break
-      } catch {
+      } catch let openError {
         do {
-          try await storage.keepRecordForRetake(itemID: capture.itemID)
+          try await parkRecovery(itemID: capture.itemID)
         } catch {
           // The editing slot might still belong to this draft. Retry before using another one.
           enqueueRecovery(candidate)
-          return false
+          if openError is CancellationError || error is CancellationError
+            || presentationInterrupted(allowFinder: allowFinder)
+          {
+            return .interrupted
+          }
+          return .retry
         }
-        if error is CancellationError || replacementPaused || holdsNewCaptures || Task.isCancelled {
+        if openError is CancellationError || presentationInterrupted(allowFinder: allowFinder) {
           enqueueRecovery(candidate)
-          return false
+          return .interrupted
         }
         logger.error("Protected preview could not be reopened")
       }
     }
     if !resumed {
-      guard !replacementPaused, !holdsNewCaptures, !Task.isCancelled else { return false }
-      guard allowFinder else { return true }
+      guard !presentationInterrupted(allowFinder: allowFinder) else { return .interrupted }
+      guard allowFinder else { return .finished }
     }
     band.clearNotice()
     camera = model
@@ -342,7 +371,13 @@ final class RecordFlow {
       updateFinderProjection()
     }
     cameraOpenAt = model.frozen ? nil : openedAt
-    return true
+    return .finished
+  }
+
+  /// Releases the draft's editing slot before trying another presentation.
+  private func parkRecovery(itemID: UUID) async throws {
+    try await before(.parkRecovery)
+    try await storage.keepRecordForRetake(itemID: itemID)
   }
 
   /// Tracks the visible finder and asks location only after a protected preview can be seen.

@@ -121,6 +121,7 @@ final class RecordFlowTests: XCTestCase {
       recoverDrafts: { [] })
     windows.attach(first)
     windows.attach(second)
+    second.setScene(.active)
     await second.recover()
     let camera = try await open(first)
     camera.take()
@@ -150,6 +151,7 @@ final class RecordFlowTests: XCTestCase {
       })
     windows.attach(first)
     windows.attach(second)
+    second.setScene(.active)
     let task = Task { await second.recover() }
     await until { recovery.continuation != nil }
     let camera = try await open(first)
@@ -187,8 +189,10 @@ final class RecordFlowTests: XCTestCase {
     restarted.setScene(.active)
     await restarted.recover()
     XCTAssertFalse(restarted.recoveryReady)
+    XCTAssertFalse(restarted.syncRecoveryReady)
     await restarted.openCamera()
     XCTAssertEqual(reads, 2)
+    XCTAssertTrue(restarted.syncRecoveryReady)
     XCTAssertEqual(restarted.draft?.capture.context, capture)
   }
 
@@ -222,6 +226,7 @@ final class RecordFlowTests: XCTestCase {
         await first.value
         XCTAssertFalse(flow.showingCamera)
         XCTAssertFalse(flow.recoveryReady)
+        XCTAssertFalse(flow.syncRecoveryReady)
         flow.setScene(.active)
         await flow.recover()
       } else {
@@ -236,6 +241,7 @@ final class RecordFlowTests: XCTestCase {
 
       XCTAssertEqual(loads, 1, "\(suspended)")
       XCTAssertTrue(flow.recoveryReady, "\(suspended)")
+      XCTAssertTrue(flow.syncRecoveryReady, "\(suspended)")
       XCTAssertTrue(flow.showingCamera, "\(suspended)")
       XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID, "\(suspended)")
       flow.closeFinder()
@@ -245,6 +251,37 @@ final class RecordFlowTests: XCTestCase {
       await flow.recover()
       XCTAssertFalse(flow.showingCamera, "\(suspended)")
     }
+  }
+
+  /// A draft that cannot return its editing slot never blocks synchronization of saved records.
+  func testFailedDraftParkingAllowsSyncAndKeepsPresentationPending() async throws {
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    var reopenFailures = 0
+    var parkingFailures = 0
+    let flow = RecordFlow(
+      band: .init(storage: source.band.storage), locationDriver: LocationFixture(),
+      before: { operation in
+        if operation == .reopen, reopenFailures < 2 {
+          reopenFailures += 1
+          throw RecordStoreError.unavailable
+        }
+        if operation == .parkRecovery, parkingFailures < 2 {
+          parkingFailures += 1
+          throw RecordStoreError.unavailable
+        }
+      })
+    flow.setScene(.active)
+    for attempt in 1...2 {
+      await flow.recover()
+      XCTAssertEqual(reopenFailures, attempt)
+      XCTAssertEqual(parkingFailures, attempt)
+      XCTAssertTrue(flow.syncRecoveryReady)
+      XCTAssertFalse(flow.recoveryReady)
+      XCTAssertFalse(flow.showingCamera)
+    }
+    await flow.recover()
+    XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID)
   }
 
   /// A closed preview gets no second automatic presentation, including after a manual opening.
@@ -625,6 +662,7 @@ final class RecordFlowTests: XCTestCase {
         if recoveries == 1 { throw RecordStoreError.unavailable }
       }
     }
+    flow.setScene(.active)
     await flow.recover()
     await flow.openCamera()
     XCTAssertTrue(flow.showingCamera)
@@ -691,6 +729,7 @@ final class RecordFlowTests: XCTestCase {
       before: { operation in
         if operation == .reopen { throw RecordStoreError.unavailable }
       })
+    restarted.setScene(.active)
     await restarted.recover()
     XCTAssertFalse(restarted.showingCamera)
     await restarted.openCamera()

@@ -285,7 +285,7 @@ struct MainTabs: View {
   }
 
   private var syncReady: Bool {
-    recordFlow?.recoveryReady == true && account?.recordsCanSync == true
+    recordFlow?.syncRecoveryReady == true && account?.recordsCanSync == true
   }
 
   /// Presents a borrowed exposure only in the window that currently hosts its cover.
