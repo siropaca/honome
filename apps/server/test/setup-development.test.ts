@@ -98,7 +98,7 @@ function fixture() {
       }
       const path = args[1]
       const method = args[args.indexOf('--method') + 1]
-      if (path.split('?')[0].endsWith('/branch-policies')) {
+      if (path.split('?')[0].endsWith('/deployment-branch-policies')) {
         if (method === 'POST') {
           rules.push({ id: 2, name: 'main', type: 'branch' })
           return '{}'
@@ -112,7 +112,7 @@ function fixture() {
           },
         ])
       }
-      if (path.endsWith('/branch-policies/1')) {
+      if (path.endsWith('/deployment-branch-policies/1')) {
         rules = rules.filter(({ id }) => id !== 1)
         return ''
       }

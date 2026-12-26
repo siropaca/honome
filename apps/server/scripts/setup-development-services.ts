@@ -242,7 +242,12 @@ export function restrictDevelopment(run: RunTool, repo: string): void {
       )
       .parse(
         JSON.parse(
-          api(`${path}/branch-policies?per_page=100`, 'GET', undefined, true),
+          api(
+            `${path}/deployment-branch-policies?per_page=100`,
+            'GET',
+            undefined,
+            true,
+          ),
         ),
       )
       .flatMap(({ branch_policies }) => branch_policies)
@@ -290,10 +295,13 @@ export function restrictDevelopment(run: RunTool, repo: string): void {
   const mainBranch = ({ name, type }: z.infer<typeof branchPolicy>) =>
     name === 'main' && type === 'branch'
   for (const rule of oldRules.filter((item) => !mainBranch(item))) {
-    api(`${path}/branch-policies/${rule.id}`, 'DELETE')
+    api(`${path}/deployment-branch-policies/${rule.id}`, 'DELETE')
   }
   if (!oldRules.some(mainBranch))
-    api(`${path}/branch-policies`, 'POST', { name: 'main', type: 'branch' })
+    api(`${path}/deployment-branch-policies`, 'POST', {
+      name: 'main',
+      type: 'branch',
+    })
   const policy = current().deployment_branch_policy
   const verified = rules()
   if (
