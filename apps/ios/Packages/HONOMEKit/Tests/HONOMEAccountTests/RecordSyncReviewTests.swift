@@ -1294,6 +1294,30 @@
       await device.sync.stop()
     }
 
+    /// Dropping an execution assertion and receiving a late expiration releases its grant once.
+    @Test @MainActor func releasesAbandonedExecutionExactlyOnce() throws {
+      for explicit in [false, true] {
+        var begins = 0
+        var ends = 0
+        var expire: (@MainActor @Sendable () -> Void)?
+        var execution: RecordSyncExecution? = RecordSyncExecution(
+          onExpiration: {},
+          begin: { notification in
+            begins += 1
+            expire = notification
+            return { ends += 1 }
+          })
+        #expect(execution?.isActive == true)
+        if explicit { execution?.end() }
+        execution = nil
+        #expect(begins == 1)
+        #expect(ends == begins)
+        let notifyExpiration = try #require(expire)
+        notifyExpiration()
+        #expect(ends == begins)
+      }
+    }
+
     /// A save cannot start a second exchange alongside a direct synchronization.
     @Test func saveDuringDirectSyncEndsWithoutStartingAnotherPass() async throws {
       let root = try folder("save-during-direct-sync")

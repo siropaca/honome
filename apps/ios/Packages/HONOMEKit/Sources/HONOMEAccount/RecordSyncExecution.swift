@@ -39,6 +39,11 @@ public final class RecordSyncExecution {
     }
   }
 
+  /// Returns a grant even if its last owner releases it without calling end.
+  isolated deinit {
+    end()
+  }
+
   /// Returns the assertion once, including on cancellation and expiration.
   public func end() {
     let finish = self.finish

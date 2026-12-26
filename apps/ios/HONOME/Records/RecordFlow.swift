@@ -44,6 +44,7 @@ final class RecordFlow {
   var online = true
   var reduceMotion = false
   var captureDecisionFinished: (() -> Void)?
+  /// Allows synchronization after launch presentation has finished or the user opened the camera.
   private(set) var recoveryReady = false
   /// A visible exposure still belongs to the current UI until it is saved or retaken.
   var awaitsCaptureDecision: Bool { showingCamera && draftContext != nil }
@@ -174,15 +175,21 @@ final class RecordFlow {
     if draft == nil { updateFinderProjection() }
   }
 
-  /// Resumes a readable draft on launch without opening a finder for unreadable drafts.
+  /// Keeps the launch presentation pending until a preview appears or no readable draft remains.
   func recover() async {
-    guard !replacementPaused, !holdsNewCaptures, !startedRecovery, !Task.isCancelled,
+    guard !replacementPaused, !holdsNewCaptures, !recoveryReady, !Task.isCancelled,
       await loadRecovery()
-    else {
-      return
+    else { return }
+    // A new foreground task can arrive before the cancelled presentation parks its draft.
+    while opening && !Task.isCancelled {
+      await withCheckedContinuation { openingWaiters.append($0) }
     }
-    if !recovered.isEmpty { await presentCamera(allowFinder: false) }
-    recoveryReady = true
+    guard !replacementPaused, !holdsNewCaptures, !recoveryReady, !Task.isCancelled else { return }
+    if recovered.isEmpty {
+      recoveryReady = true
+    } else if await presentCamera(allowFinder: false) {
+      recoveryReady = true
+    }
     updateRollContext()
   }
 
@@ -247,15 +254,14 @@ final class RecordFlow {
       band.say(.recoveryFailed)
       return
     }
-    await presentCamera(allowFinder: true)
-    recoveryReady = true
+    if await presentCamera(allowFinder: true) { recoveryReady = true }
   }
 
-  /// Opens the first readable recovered draft, falling back to the finder only on request.
-  private func presentCamera(allowFinder: Bool) async {
+  /// Completes presentation by opening a cover or exhausting the automatic draft candidates.
+  private func presentCamera(allowFinder: Bool) async -> Bool {
     guard !replacementPaused, !holdsNewCaptures, camera == nil, dismissalTask == nil, !opening,
       !rollFlow.askingPermission, !Task.isCancelled
-    else { return }
+    else { return false }
     opening = true
     updateRollContext()
     let openedAt = ProcessInfo.processInfo.systemUptime
@@ -266,7 +272,7 @@ final class RecordFlow {
       for waiter in waiters { waiter.resume() }
       updateRollContext()
     }
-    if showRetainedProtectionFailure() { return }
+    if showRetainedProtectionFailure() { return allowFinder }
     draft = nil
     draftContext = nil
     projection = nil
@@ -292,14 +298,14 @@ final class RecordFlow {
           throw RecordStoreError.unavailable
         }
         if replacementPaused || holdsNewCaptures || Task.isCancelled {
-          recovered.insert(candidate, at: 0)
-          return
+          enqueueRecovery(candidate)
+          return false
         }
         let reopened = try await storage.resumeRecordSelection(itemID: capture.itemID)
         if replacementPaused || holdsNewCaptures || Task.isCancelled {
           try await storage.keepRecordForRetake(itemID: capture.itemID)
           enqueueRecovery(reopened)
-          return
+          return false
         }
         intent = try reopened.previewIntent()
         draft = reopened
@@ -312,13 +318,20 @@ final class RecordFlow {
           try await storage.keepRecordForRetake(itemID: capture.itemID)
         } catch {
           // The editing slot might still belong to this draft. Retry before using another one.
-          recovered.insert(candidate, at: 0)
-          return
+          enqueueRecovery(candidate)
+          return false
+        }
+        if error is CancellationError || replacementPaused || holdsNewCaptures || Task.isCancelled {
+          enqueueRecovery(candidate)
+          return false
         }
         logger.error("Protected preview could not be reopened")
       }
     }
-    guard !replacementPaused, !holdsNewCaptures, resumed || allowFinder else { return }
+    if !resumed {
+      guard !replacementPaused, !holdsNewCaptures, !Task.isCancelled else { return false }
+      guard allowFinder else { return true }
+    }
     band.clearNotice()
     camera = model
     showingCamera = true
@@ -329,6 +342,7 @@ final class RecordFlow {
       updateFinderProjection()
     }
     cameraOpenAt = model.frozen ? nil : openedAt
+    return true
   }
 
   /// Tracks the visible finder and asks location only after a protected preview can be seen.

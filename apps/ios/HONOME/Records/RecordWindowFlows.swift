@@ -5,6 +5,17 @@ import Observation
 /// Owns the account's window contributions and any unwritten exposure interrupted by window closure.
 @MainActor @Observable
 final class RecordWindowFlows {
+  struct ForegroundRecovery: Equatable {
+    let flow: ObjectIdentifier?
+    let canRecover: Bool
+
+    /// Restarts recovery when this active window gets its own camera back.
+    init(flow: RecordFlow?, presenter: RecordFlow?, active: Bool) {
+      self.flow = flow.map(ObjectIdentifier.init)
+      canRecover = active && flow != nil && presenter === flow
+    }
+  }
+
   private struct Window {
     let flow: RecordFlow
     var foreground = false
@@ -151,7 +162,10 @@ final class RecordWindowFlows {
     waitingForRescue.formUnion(failures.map(ObjectIdentifier.init))
     offerFailures()
     if !keepHolding {
-      for window in Array(windows.values) where !window.flow.recoveryReady {
+      for window in Array(windows.values)
+      where window.flow.active && !window.flow.recoveryReady
+        && cameraPresenter(for: window.flow) === window.flow
+      {
         await window.flow.recover()
       }
     }

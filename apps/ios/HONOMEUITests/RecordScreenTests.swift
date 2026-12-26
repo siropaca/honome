@@ -252,6 +252,29 @@ final class RecordScreenTests: XCTestCase {
     save(app)
   }
 
+  /// A recovered preview must appear automatically after Notification Center interrupts launch.
+  func testRecoveredPreviewReturnsAfterInactiveLaunch() {
+    continueAfterFailure = false
+    let app = launch()
+    openCamera(app)
+    take(app)
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+    permitSystemQuestion()
+
+    app.terminate()
+    app.launchArguments.append("-record-test-delay-recovery")
+    app.launch()
+    let waiting = app.descendants(matching: .any)["tests.recordRecoveryWaiting"].firstMatch
+    XCTAssertTrue(waiting.waitForExistence(timeout: 12))
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let top = system.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0))
+    let center = system.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+    top.press(forDuration: 0.05, thenDragTo: center)
+    RunLoop.current.run(until: .now.addingTimeInterval(8))
+    app.activate()
+    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+  }
+
   /// Keeps the protected capture until a retake has a replacement or the finder is closed.
   func testRelaunchBeforeReplacement() {
     let app = launch()

@@ -24,6 +24,7 @@ struct MainTabs: View {
   @State private var mealFlow: RecordMealFlow?
   #if INTERNAL && targetEnvironment(simulator)
     @Environment(\.recordWindowTest) private var windowTest
+    @State private var recoveryTest = RecordRecoveryTestHook()
     @State private var evictedOriginal = false
     @State private var probedOriginal = false
   #endif
@@ -44,6 +45,8 @@ struct MainTabs: View {
   }
 
   var body: some View {
+    let recovery = RecordWindowFlows.ForegroundRecovery(
+      flow: recordFlow, presenter: presentedCameraFlow, active: scenePhase == .active)
     TabView(selection: $model.selectedTab) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
@@ -121,11 +124,13 @@ struct MainTabs: View {
       recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let windowTest = self.windowTest
+        let recoveryTest = self.recoveryTest
         let flow = RecordFlow(
           band: band, resolver: BundledRecordRegions.shared, fixed: DeveloperCamera.fixture(),
           recoverDrafts: recoverDrafts,
           before: { operation in
             if operation == .protect { try windowTest?.checkProtection() }
+            if operation == .resumeLocation { try await recoveryTest.waitDuringRecovery() }
           })
         windowTest?.track(flow)
       #else
@@ -145,17 +150,12 @@ struct MainTabs: View {
       defer { lifetime.continuation.finish() }
       for await _ in lifetime.stream {}
     }
-    .task(
-      id: ForegroundRecovery(
-        flow: recordFlow.map(ObjectIdentifier.init), active: scenePhase == .active)
-    ) {
-      if scenePhase == .active, let recordFlow {
-        account?.recordWindows.update(recordFlow, foreground: true, photos: visibility.photos)
-        if !recordFlow.active, presentedCameraFlow === recordFlow {
-          recordFlow.setScene(scenePhase)
-        }
-        await recordFlow.recover()
-      }
+    .task(id: recovery) {
+      guard recovery.canRecover, !Task.isCancelled, let recordFlow else { return }
+      account?.recordWindows.update(recordFlow, foreground: true, photos: visibility.photos)
+      guard presentedCameraFlow === recordFlow else { return }
+      if !recordFlow.active { recordFlow.setScene(.active) }
+      await recordFlow.recover()
     }
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
@@ -256,6 +256,7 @@ struct MainTabs: View {
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
     }
     #if INTERNAL && targetEnvironment(simulator)
+      .overlay(alignment: .topLeading) { recoveryTest.indicator }
       .overlay(alignment: .bottomLeading) {
         if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
           Color.clear.frame(width: 1, height: 1)
@@ -292,11 +293,6 @@ struct MainTabs: View {
     guard let recordFlow else { return nil }
     guard let account else { return recordFlow }
     return account.recordWindows.cameraPresenter(for: recordFlow)
-  }
-
-  private struct ForegroundRecovery: Equatable {
-    let flow: ObjectIdentifier?
-    let active: Bool
   }
 
   private struct VisibleOriginals: Equatable {
