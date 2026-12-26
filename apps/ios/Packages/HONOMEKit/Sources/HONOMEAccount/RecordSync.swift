@@ -481,13 +481,15 @@ public actor RecordSync {
     for tier in [0..<boundary, boundary..<candidates.count] {
       for index in stride(from: tier.lowerBound, to: tier.upperBound, by: 2) {
         try Task.checkCancellation()
+        let chunk = candidates[index..<min(index + 2, tier.upperBound)]
+        let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
+        let available = pendingWake ? nil : try await downloadCapacity()
+        // A save or a new visible photo can wake sync while capacity is being checked.
         if pendingWake {
           preferred.formUnion(preferredPhotos)
           return
         }
-        let chunk = candidates[index..<min(index + 2, tier.upperBound)]
-        let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
-        guard let available = try await downloadCapacity(), available >= required else { return }
+        guard let available, available >= required else { return }
         try await withThrowingTaskGroup(of: Void.self) { group in
           for photo in chunk {
             group.addTask { try await self.download(photo, epoch: epoch) }

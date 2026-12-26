@@ -289,13 +289,37 @@
     }
 
     /// Sends new work between download batches and keeps the visible photos first.
-    @Test func reviewDownloadBlocksSend() async throws {
+    @Test(arguments: [false, true])
+    func reviewDownloadBlocksSend(wakeDuringCapacityCheck: Bool) async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("review-3")
       defer { try? FileManager.default.removeItem(at: root) }
+      let firstBatch = AsyncStream.makeStream(of: Void.self)
+      let laterReads = AsyncStream.makeStream(of: Void.self)
+      let upload = AsyncStream.makeStream(of: Void.self)
+      defer {
+        firstBatch.continuation.finish()
+        laterReads.continuation.finish()
+        upload.continuation.finish()
+      }
+      let capacityChecks = Mutex(0)
+      let reads = Mutex(0)
+      let putStarted = Mutex(false)
       let clock = SystemAccountClock()
       let a = try await bench(root.appending(path: "a"), subject, clock)
-      let b = try await bench(root.appending(path: "b"), subject, clock)
+      let b = try await bench(
+        root.appending(path: "b"), subject, clock,
+        capacity: {
+          let count = capacityChecks.withLock { count in
+            count += 1
+            return count
+          }
+          if wakeDuringCapacityCheck, count == 2 {
+            for await _ in firstBatch.stream { break }
+            try Task.checkCancellation()
+          }
+          return 2 << 30
+        })
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let oldest = try await shoot(a.storage, at: at, tone: 10)
       var visible: Set<UUID> = []
@@ -305,39 +329,66 @@
       }
       try await a.sync.settleFixtureUploads()
       await b.hooks.set { _, call, after in
-        if call == "read", !after { try await Task.sleep(for: .seconds(2)) }
+        guard call == "read", !after else { return }
+        let count = reads.withLock { count in
+          count += 1
+          return count
+        }
+        if count == 1, !wakeDuringCapacityCheck {
+          for await _ in firstBatch.stream { break }
+        }
+        if count == 3 {
+          for await _ in laterReads.stream { break }
+        }
+        try Task.checkCancellation()
       }
+      await b.hooks.setBeforePut { _ in
+        putStarted.withLock { $0 = true }
+        for await _ in upload.stream { break }
+        try Task.checkCancellation()
+      }
+
       await b.sync.wake(.sheetOpened, preferredPhotos: visible)
       await b.sync.start(online: true)
-      let reading = ContinuousClock.now + .seconds(10)
-      while await !b.hooks.log.contains("read"), ContinuousClock.now < reading {
-        try await Task.sleep(for: .milliseconds(20))
+      do {
+        try #require(
+          try await eventually(attempts: 1_500) {
+            wakeDuringCapacityCheck
+              ? capacityChecks.withLock { $0 == 2 } : reads.withLock { $0 == 2 }
+          })
+        _ = try await b.storage.removeItem(
+          oldest.item, request: .init(nowMs: at + 60_001, offsetMinutes: 0, online: false))
+        try await shoot(b.storage, at: at + 60_000, tone: 40)
+        await b.sync.wake(.committed)
+        firstBatch.continuation.finish()
+
+        // The save must start transferring while a later read is still blocked.
+        try #require(try await eventually(attempts: 1_500) { putStarted.withLock { $0 } })
+        laterReads.continuation.finish()
+        // Reads can continue while the independent PUT is still in progress.
+        try #require(try await eventually(attempts: 1_500) { await b.hooks.photoReads.count >= 4 })
+        upload.continuation.finish()
+        try #require(
+          try await eventually(attempts: 1_500) {
+            await b.hooks.log.contains { $0.hasPrefix("commit:save") }
+          })
+
+        let log = await b.hooks.log
+        let firstCommit = try #require(log.firstIndex { $0.hasPrefix("commit:save") })
+        let removal = try #require(log.firstIndex(of: "commit:remove"))
+        let thirdRead = try #require(log.indices.filter { log[$0] == "read" }.dropFirst(2).first)
+        #expect(removal < firstCommit)
+        #expect(removal < thirdRead)
+        // Each pair downloads concurrently, so only the order between pairs is fixed.
+        let wanted = Set(visible.map { $0.uuidString.lowercased() })
+        let firstPhotos = await b.hooks.photoReads.prefix(4)
+        #expect(Set(firstPhotos.prefix(2)).isSubset(of: wanted))
+        #expect(wanted.isSubset(of: Set(firstPhotos)))
+      } catch {
+        await b.sync.stop()
+        throw error
       }
-      try #require(await b.hooks.log.contains("read"))
-      _ = try await b.storage.removeItem(
-        oldest.item, request: .init(nowMs: at + 60_001, offsetMinutes: 0, online: false))
-      try await shoot(b.storage, at: at + 60_000, tone: 40)
-      let begin = ContinuousClock.now
-      await b.sync.wake(.committed)
-      while await !b.hooks.log.contains(where: { $0.hasPrefix("commit:save") }) {
-        try await Task.sleep(for: .milliseconds(20))
-        if begin.duration(to: .now) > .seconds(30) { break }
-      }
-      let downloading = ContinuousClock.now + .seconds(10)
-      while await b.hooks.photoReads.count < 4, ContinuousClock.now < downloading {
-        try await Task.sleep(for: .milliseconds(20))
-      }
-      // Each pair downloads concurrently, so only the order between pairs is fixed.
-      let wanted = Set(visible.map { $0.uuidString.lowercased() })
-      let firstPhotos = await b.hooks.photoReads.prefix(4)
-      #expect(Set(firstPhotos.prefix(2)).isSubset(of: wanted))
-      #expect(wanted.isSubset(of: Set(firstPhotos)))
-      let log = await b.hooks.log
       await b.sync.stop()
-      let firstCommit = try #require(log.firstIndex(where: { $0.hasPrefix("commit:save") }))
-      let removal = try #require(log.firstIndex(of: "commit:remove"))
-      #expect(removal < firstCommit)
-      #expect(log[..<firstCommit].filter { $0 == "read" }.count <= 2)
     }
 
     /// A pending repair when the server is rewound.
@@ -1535,8 +1586,10 @@
     }
 
     /// Waits for an asynchronous boundary with a bounded test deadline.
-    private func eventually(_ check: () async throws -> Bool) async throws -> Bool {
-      for _ in 0..<200 {
+    private func eventually(attempts: Int = 200, _ check: () async throws -> Bool) async throws
+      -> Bool
+    {
+      for _ in 0..<attempts {
         if try await check() { return true }
         try await Task.sleep(for: .milliseconds(20))
       }
