@@ -28,6 +28,7 @@ export function Consent({
   const link = (doc: LegalDoc) => (
     <RNText
       ref={linkRef?.(doc)}
+      role="link"
       onPress={() => onOpen?.(doc)}
       style={
         {

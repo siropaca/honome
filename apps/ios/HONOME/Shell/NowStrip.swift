@@ -6,8 +6,6 @@ import SwiftUI
 /// point to the gold ＋, and the ＋. The OS sets the strip's height, which differs by device and
 /// placement, so the ＋ takes its size from the height it is given, and the words grow with the
 /// text size only up to `Tokens.Typography.stripTextCap`, set tight to fit two lines.
-/// The ＋ of
-/// the words and 記録する of the button would be heard as two things.
 struct NowStrip: View {
   var email: String?
   var created = false

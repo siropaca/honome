@@ -217,7 +217,6 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const session = useSession()
   const params = useLocalSearchParams<{
     t?: string
-    vo?: string
     nofilm?: string
   }>()
   const [state, setState] = useState<WelcomeState>(initial)

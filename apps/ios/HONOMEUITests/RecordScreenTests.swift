@@ -125,7 +125,11 @@ final class RecordScreenTests: XCTestCase {
     let pageBefore = page.identifier
     let bandBefore = band.identifier
     open.tap()
+    // The strip stays in the tree under the sheet: only the grid's going says the sheet closed.
+    let photo = app.buttons["record.meal.photo"].firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 8))
     dismissMeal(app)
+    XCTAssertTrue(photo.waitForNonExistence(timeout: 8))
     XCTAssertTrue(open.waitForExistence(timeout: 8))
     XCTAssertEqual(page.identifier, pageBefore)
     XCTAssertEqual(band.identifier, bandBefore)
@@ -160,6 +164,7 @@ final class RecordScreenTests: XCTestCase {
     let viewerClose = app.buttons["record.viewer.close"]
     XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
     viewerClose.tap()
+    XCTAssertTrue(viewerClose.waitForNonExistence(timeout: 8))
     let restored = photos.element(boundBy: target.offset)
     XCTAssertTrue(restored.waitForExistence(timeout: 8))
     XCTAssertEqual(restored.frame.midY, y, accuracy: 2)
@@ -334,6 +339,14 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(unsent) })
     openMeal.tap()
     XCTAssertTrue(app.staticTexts[String(localized: .mealUnsentTitle)].waitForExistence(timeout: 6))
+    // The count and its counter are joined by an invisible U+2060 on screen.
+    let note = "1" + String(localized: .mealDishes) + String(localized: .mealUnsentNote)
+    XCTAssertTrue(
+      waitFor(timeout: 6) {
+        app.staticTexts.allElementsBoundByIndex.contains {
+          $0.label.replacingOccurrences(of: "\u{2060}", with: "") == note
+        }
+      })
     app.terminate()
     let full = launch(flags: ["-record-storage-full"])
     openCamera(full, expectReady: false)

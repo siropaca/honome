@@ -32,7 +32,7 @@ final class PlaceTests: XCTestCase {
     RunLoop.current.run(until: .now.addingTimeInterval(2))
     // End only the background process. XCTest's terminate() asks SpringBoard to end the app
     // and can discard the scene with it, as if the user had closed it from the app switcher.
-    try endBackgroundProcess(pid)
+    XCTAssertEqual(kill(pid, SIGKILL), 0)
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
     // Bring the existing scene back as tapping the app icon would, retaining the test arguments.
     app.activate()
@@ -43,15 +43,5 @@ final class PlaceTests: XCTestCase {
         return button.exists && button.isSelected
       },
       "\(chosen) did not come back; \(app.selectedTabName() ?? "no tab") is chosen")
-  }
-
-  /// Allows a local host to verify and end the test app by PID.
-  private func endBackgroundProcess(_ pid: pid_t) throws {
-    if ProcessInfo.processInfo.environment["HONOME_HOST_END_TEST_APP"] == "1" {
-      let request = FileManager.default.temporaryDirectory.appendingPathComponent("host-exit-pid")
-      try String(pid).write(to: request, atomically: true, encoding: .utf8)
-    } else {
-      XCTAssertEqual(kill(pid, SIGKILL), 0)
-    }
   }
 }

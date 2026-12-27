@@ -21,6 +21,7 @@ final class AccountTests: XCTestCase {
   func testWelcomeOpensAndClosesTerms() {
     let app = open("signedOut")
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 10))
+    XCTAssertEqual(app.buttons["account.google"].label, String(localized: .welcomeGoogle))
     let terms = app.links[String(localized: .legalTermsTitle)].firstMatch
     XCTAssertTrue(terms.exists)
     terms.tap()
@@ -201,6 +202,7 @@ final class AccountTests: XCTestCase {
       "expired", extra: ["-uiTestServerResults", "existing", "-uiTestKeepSignInStrip"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
+    XCTAssertEqual(google.label, String(localized: .expiredGoogle))
     XCTAssertTrue(app.staticTexts[String(localized: .expiredAccount)].exists)
     XCTAssertTrue(app.staticTexts["honome-ui\u{200B}@example.com"].exists)
     google.tap()
