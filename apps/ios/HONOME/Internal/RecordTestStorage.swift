@@ -61,6 +61,9 @@
               var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(item.id))
               draft.name = "draft \(index)"
               _ = try await storage.writeItemEditDraft(draft, expectedRevision: 0, updatedAt: 1)
+              if index == 1, args.contains("-record-test-busy-newest-draft") {
+                _ = try await storage.beginUnderPhotoFeeling(itemID: item.id)
+              }
             }
           }
           if args.contains("-record-test-unreadable-draft") {

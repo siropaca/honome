@@ -717,13 +717,19 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       reportDraft(force: true)
     }
     await draftWrite?.value
+    await waitForPersistence()
+  }
+
+  /// Waits for the write, ending before dismissal animations or a new confirmation.
+  private func waitForPersistence() async {
+    while finishing, !isClosing, !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(16))
+    }
   }
 
   /// Captures the still-live input before moving the card out of its window.
   func parkAndClose(retainUnwritten: (() -> Void)? = nil) async -> Bool {
-    while finishing, !isClosing, !Task.isCancelled {
-      try? await Task.sleep(for: .milliseconds(16))
-    }
+    await waitForPersistence()
     guard !Task.isCancelled else { return false }
     if !isClosing {
       guard isViewLoaded else { return false }

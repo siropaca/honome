@@ -891,6 +891,74 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertEqual(input.value as? String, "expiry fixture")
     }
 
+    func testLiveSyncOpenFeelingCanSaveAfterSessionExpiry() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      app.buttons["record.meal.open"].tap()
+      let feeling = app.buttons["record.dish.feeling"].firstMatch
+      XCTAssertTrue(feeling.waitForExistence(timeout: 8))
+      feeling.tap()
+      let love = app.buttons["record.feeling.love"]
+      XCTAssertTrue(love.waitForExistence(timeout: 8))
+      try await expireFixtureSession(base, subject: subject)
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
+      XCTAssertTrue(love.isEnabled)
+      love.tap()
+      signIn(app)
+      app.buttons["record.meal.open"].tap()
+      XCTAssertTrue(feeling.waitForExistence(timeout: 12))
+      XCTAssertTrue(feeling.label.contains(String(localized: .feelingLove)))
+    }
+
+    func testLiveSyncOpenCardPlacePickerRebasesOnReceivedPlace() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let owner = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(owner, count: 1)
+      _ = try await owner.storage.changeMealPlace(
+        shown: meal, place: .home, atMs: RecordClock.milliseconds())
+      try await publishPeerChanges(owner)
+      setFixtureOnline(true, installation: installation, app: app)
+      openDishCard(in: app)
+      let place = app.buttons["record.dish.place"]
+      let homeLabel = String(localized: .placeHome)
+      XCTAssertTrue(waitFor(timeout: 15) { place.exists && place.label.contains(homeLabel) })
+      place.tap()
+      let home = app.buttons["record.place.home"]
+      XCTAssertTrue(home.waitForExistence(timeout: 8))
+      let latest = try await waitForPeerItems(owner, count: 1)
+      _ = try await owner.storage.changeMealPlace(
+        shown: latest, place: .noPlace, atMs: RecordClock.milliseconds())
+      try await publishPeerChanges(owner)
+      sendFixtureEvent("offline", installation: installation)
+      XCTAssertTrue(waitFor(timeout: 8) { fixtureConnectivity(in: app, online: false) })
+      sendFixtureEvent("online", installation: installation)
+      let noPlace = String(localized: .placeNone)
+      XCTAssertTrue(waitFor(timeout: 15) { place.exists && place.label.contains(noPlace) })
+      home.tap()
+      XCTAssertTrue(home.waitForNonExistence(timeout: 8))
+      app.buttons["record.dish.done"].tap()
+      let title = app.staticTexts.matching(identifier: "record.meal.title")
+        .matching(NSPredicate(format: "label == %@", homeLabel)).firstMatch
+      XCTAssertTrue(title.waitForExistence(timeout: 8))
+    }
+
     func testLiveSyncDishCardClosesAfterRemoteRemoval() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()

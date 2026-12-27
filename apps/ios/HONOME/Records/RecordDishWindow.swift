@@ -141,6 +141,7 @@ final class RecordDishWindow {
     await windows.retryDetachedEdits()
     guard canRestore, let owner, let drafts = try? await storage.itemEditDrafts() else { return }
     for row in drafts {
+      guard canRestore, !opening, !Task.isCancelled else { return }
       guard case .read(let draft) = row else { continue }
       let item = draft.payload.start.itemID
       guard !windows.cardOwns(item), !windows.defersDraft(item, revision: draft.revision) else {
@@ -152,7 +153,6 @@ final class RecordDishWindow {
       if result == .opened { return }
       restoringLease = false
       windows.releaseDraftRecovery(in: owner)
-      if result == .retry || !canRestore || Task.isCancelled { return }
     }
   }
 
@@ -178,7 +178,11 @@ final class RecordDishWindow {
       var gone = false
       let live: RecordItemEditContext?
       do {
-        live = try await waitForFeeling { try await self.storage.itemEditContext(item) }
+        if restoring {
+          live = try await storage.itemEditContext(item)
+        } else {
+          live = try await waitForFeeling { try await self.storage.itemEditContext(item) }
+        }
       } catch RecordEditError.itemGone {
         live = nil
         gone = true
@@ -216,7 +220,7 @@ final class RecordDishWindow {
         shop = nil
       }
       guard admitsEditing, !Task.isCancelled else { return .retry }
-      if restoring, windows.cameraPresenter(for: owner)?.showingCamera == true { return .retry }
+      if restoring, !canRestore { return .retry }
       let current = RecordDishSession(
         storage: storage, payload: payload, revision: revision, shop: shop)
       windows.deferDraft(item, revision: nil)
@@ -378,24 +382,21 @@ final class RecordDishWindow {
     else { return nil }
     let pickerModel = RecordMealFlow(meal: meal, snapshot: snapshot, band: band, resolver: resolver)
     let online = self.online
-    let parent: UUID?
-    let confirmed: RecordPlace?
-    if case .decided(let decision, _) = meal.place {
-      parent = UUID(uuidString: decision.decisionId)
-      confirmed = decision.origin == .user ? meal.place.joiningSelection : nil
-    } else {
-      parent = nil
-      confirmed = nil
-    }
     return { selection, select, close in
       AnyView(
         RecordMealPlacePage(
           model: pickerModel, travel: SheetTravel(), close: close,
           selection: selection.selection?.place,
-          choose: { place, shop in
-            if place == confirmed {
-              select(nil)
-              return
+          choose: { place, shop, observedPlace in
+            let parent: UUID?
+            if case .decided(let decision, _) = observedPlace {
+              if decision.origin == .user, place == observedPlace.joiningSelection {
+                select(nil)
+                return
+              }
+              parent = UUID(uuidString: decision.decisionId)
+            } else {
+              parent = nil
             }
             let label = shop ?? RecordDishSession.placeName(place)
             select(

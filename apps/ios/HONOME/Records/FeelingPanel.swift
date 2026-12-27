@@ -253,7 +253,6 @@ struct FeelingPanel: View {
   let line: CGRect
   let page: CGRect
   let safeBottom: CGFloat
-  var enabled = true
   let outside: (CGPoint) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -273,10 +272,9 @@ struct FeelingPanel: View {
         .accessibilityIdentifier("record.feeling.backdrop")
       FeelingStamps(
         feeling: session.round.visible, question: session.question,
-        pressBegan: { if enabled { model.press($0, in: session) } },
-        choose: { if enabled { model.choose($0, in: session) } }
+        pressBegan: { model.press($0, in: session) },
+        choose: { model.choose($0, in: session) }
       )
-      .disabled(!enabled)
       .padding(.horizontal, inset)
       .padding(.bottom, inset)
       .frame(width: max(0, width))

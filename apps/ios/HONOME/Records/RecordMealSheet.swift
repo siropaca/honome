@@ -116,7 +116,7 @@ struct RecordMealSheet: View {
       FeelingPanel(
         session: session, model: feelings,
         line: line.offsetBy(dx: -global.minX, dy: -global.minY),
-        page: page, safeBottom: bottom, enabled: canEditDishes
+        page: page, safeBottom: bottom
       ) { point in
         let globalPoint = CGPoint(x: point.x + global.minX, y: point.y + global.minY)
         if canEditDishes,

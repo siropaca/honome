@@ -52,6 +52,8 @@ async function runUI(
     'EarlierMeal',
     'ExpiryWaitsForPreviewSave',
     'OnlineClearsBadgeAndCountsRemoval',
+    'OpenCardPlacePickerRebasesOnReceivedPlace',
+    'OpenFeelingCanSaveAfterSessionExpiry',
     'OtherAccountSignOutWarning',
     'ReconnectAndAccountIsolation',
     'ReleasedOriginalOnScreen',

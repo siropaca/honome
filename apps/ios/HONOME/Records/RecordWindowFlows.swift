@@ -230,6 +230,7 @@ final class RecordWindowFlows {
     window.photos = photos
     windows[id] = window
     if becameInactive {
+      releaseDraftRecovery(in: flow)
       unhostRescue(in: id)
       if editors[id]?.busy() == true {
         let execution = RecordSyncExecution(onExpiration: {})

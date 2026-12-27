@@ -161,7 +161,7 @@ struct RecordMealPlacePage: View {
   let travel: SheetTravel
   let close: () -> Void
   var selection: RecordPlace?
-  var choose: ((RecordPlace, String?) -> Void)?
+  var choose: ((RecordPlace, String?, RecordMealPlace) -> Void)?
   var online = true
   @Environment(\.scenePhase) private var scenePhase
   @State private var catalog: RecordShopCatalog?
@@ -169,12 +169,13 @@ struct RecordMealPlacePage: View {
   @State private var resolvingArea = true
 
   var body: some View {
+    let observedPlace = model.meal.place
     RecordMealPlacePicker(
-      count: model.meal.items.count, selected: selection ?? model.meal.place.joiningSelection,
+      count: model.meal.items.count, selected: selection ?? observedPlace.joiningSelection,
       area: area,
       catalog: catalog,
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
-      close: close, select: select, travel: travel
+      close: close, select: { select($0, observedPlace: observedPlace) }, travel: travel
     )
     .task(id: scenePhase) {
       if choose != nil, scenePhase == .active { await model.observe(online: online) }
@@ -190,14 +191,14 @@ struct RecordMealPlacePage: View {
     }
   }
 
-  private func select(_ place: RecordPlace) {
+  private func select(_ place: RecordPlace, observedPlace: RecordMealPlace) {
     guard let choose else {
       model.changePlace(place)
       return
     }
     let name: String?
     if case .shop(let id) = place { name = catalog?.name(of: id) } else { name = nil }
-    choose(place, name)
+    choose(place, name, observedPlace)
   }
 }
 

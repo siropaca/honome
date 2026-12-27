@@ -32,6 +32,24 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNil(reachability.value.interface)
   }
 
+  func testBackgroundWindowReleasesDraftRecoveryButKeepsItsCard() async throws {
+    let windows = RecordWindowFlows()
+    let first = try fixture()
+    let second = try fixture()
+    for flow in [first, second] {
+      windows.attach(flow)
+      windows.update(flow, foreground: true, photos: [])
+    }
+    XCTAssertTrue(windows.claimDraftRecovery(in: first))
+    let item = UUID()
+    let claimed = await windows.claimCard(item, for: first, handOff: false)
+    XCTAssertTrue(claimed)
+    windows.update(first, foreground: false, photos: [])
+    XCTAssertTrue(windows.claimDraftRecovery(in: second))
+    let duplicate = await windows.claimCard(item, for: second, handOff: false)
+    XCTAssertFalse(duplicate)
+  }
+
   func testFinishedCardCannotRecreateItsDraft() async throws {
     let flow = try fixture()
     let camera = try await open(flow)

@@ -38,6 +38,13 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(older.waitForExistence(timeout: 12))
   }
 
+  func testDraftRecoverySkipsAnItemWithAnOpenFeelingRound() {
+    let app = launch(flags: ["-record-test-two-drafts", "-record-test-busy-newest-draft"])
+    let input = name(app)
+    XCTAssertTrue(input.waitForExistence(timeout: 12))
+    XCTAssertEqual(input.value as? String, "draft 0")
+  }
+
   func testEditedCardKeepsUndoAcrossBackground() {
     let app = launch(flags: ["-record-test-dish-undo"])
     openMeal(app)
