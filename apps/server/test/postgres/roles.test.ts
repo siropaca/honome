@@ -98,7 +98,7 @@ test('setup provisions and rotates bounded logins as a non-superuser CREATEROLE 
   }
 })
 
-for (const method of ['upgrade', 'restore'] as const) {
+for (const method of ['upgrade', 'restore', 'view-upgrade'] as const) {
   test(`the deployment grant step covers a stage 2 ${method} as migrator`, async () => {
     const target = process.env.HONOME_TEST_DATABASE_URL
     assert.ok(
@@ -126,19 +126,24 @@ for (const method of ['upgrade', 'restore'] as const) {
           stdio: 'pipe',
         })
       }
-      if (method === 'upgrade') {
+      if (method !== 'restore') {
         await db.query(roles)
-        const [first] = await readMigrations()
+        const previous = (await readMigrations()).slice(
+          0,
+          method === 'view-upgrade' ? 5 : 1,
+        )
         await db.transaction(async (sql) => {
           await sql.query('set local role migrator')
-          await sql.query(first.sql)
           await sql.query(`create table schema_migrations (
           version text primary key, sha256 text not null, applied_at timestamptz not null default now()
         )`)
-          await sql.query(
-            'insert into schema_migrations(version, sha256) values($1,$2)',
-            [first.version, first.sha256],
-          )
+          for (const file of previous) {
+            await sql.query(file.sql)
+            await sql.query(
+              'insert into schema_migrations(version, sha256) values($1,$2)',
+              [file.version, file.sha256],
+            )
+          }
         })
         run('scripts/grant-database.ts')
       } else {
@@ -157,13 +162,27 @@ for (const method of ['upgrade', 'restore'] as const) {
       }
       await db.query('create table unrelated_fixture(id int)')
       run('scripts/migrate.ts')
-      await assert.rejects(
-        db.transaction(async (sql) => {
-          await sql.query('set local role app')
-          await sql.query('select 1 from photo_objects')
-        }),
-        { code: '42501' },
-      )
+      if (method === 'view-upgrade') {
+        // A deployed 0005 view retains its grants and invoker mode across 0006.
+        const [view] = await db.query<{ reloptions: string[] }>(
+          "select reloptions from pg_class where oid='current_meal_places'::regclass",
+        )
+        assert.deepEqual(view.reloptions, ['security_invoker=true'])
+        for (const role of ['app', 'backup_reader']) {
+          await db.transaction(async (sql) => {
+            await sql.query(`set local role ${role}`)
+            await sql.query('select count(*) from current_meal_places')
+          })
+        }
+      } else {
+        await assert.rejects(
+          db.transaction(async (sql) => {
+            await sql.query('set local role app')
+            await sql.query('select 1 from photo_objects')
+          }),
+          { code: '42501' },
+        )
+      }
       await db.transaction(async (sql) => {
         await sql.query('set local role migrator')
         await sql.query('grant delete on removed_items to app')
@@ -187,6 +206,7 @@ for (const method of ['upgrade', 'restore'] as const) {
         ],
         ['app', 'delete from usage_events where false'],
         ['backup_reader', 'select * from usage_events where false'],
+        ['backup_reader', 'select * from current_meal_places where false'],
         [
           'app',
           "update record_changes set kind='purged', body=null, digest=null where false",
@@ -218,6 +238,8 @@ for (const method of ['upgrade', 'restore'] as const) {
           "update photo_objects set object_key='test' where false",
         ],
         ['photo_eraser', 'select * from items where false'],
+        ['photo_eraser', 'select * from current_meal_places where false'],
+        ['restore_operator', 'select * from current_meal_places where false'],
         ['backup_reader', 'delete from record_changes where false'],
         ['app', 'select * from usage_events where false'],
         ['app', 'select name from usage_events where false'],

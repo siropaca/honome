@@ -3,6 +3,7 @@ import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
 import { commitCases } from '../commit-cases.ts'
 import { photoCases } from '../photo-cases.ts'
+import { placeViewCases } from '../place-view-cases.ts'
 import { readCases } from '../record-cases.ts'
 import { postgresTestDatabase } from './database.ts'
 
@@ -20,3 +21,5 @@ test('record reads on PostgreSQL', (t) => readCases(t, db))
 test('photo transfer protocol', (t) => photoCases(t, db))
 
 test('record operations', (t) => commitCases(t, db, true))
+
+test('shared place decisions', (t) => placeViewCases(t, db))

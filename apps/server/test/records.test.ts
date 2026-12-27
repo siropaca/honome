@@ -6,6 +6,7 @@ import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { commitCases } from './commit-cases.ts'
 import { photoCases } from './photo-cases.ts'
+import { placeViewCases } from './place-view-cases.ts'
 import { readCases } from './record-cases.ts'
 
 const engine = await startPGlite()
@@ -76,3 +77,5 @@ test('stage 2 roles enforce column permissions with actual SQL', async () => {
     )
   })
 })
+
+test('shared place decisions', (t) => placeViewCases(t, engine.db))

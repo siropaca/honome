@@ -154,7 +154,8 @@
           }
         ]
       },
-      "expected": "b"
+      "expected": "b",
+      "serverExpected": "a"
     },
     {
       "name": "copies sort by ID",
@@ -397,6 +398,123 @@
         ]
       },
       "expected": null
+    },
+    {
+      "name": "a valid edge chain leading to an invalid grandparent is excluded",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "valid",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null
+          },
+          {
+            "id": "root",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 2,
+            "seq": null,
+            "previousId": null,
+            "localOrder": null
+          },
+          {
+            "id": "parent",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 3,
+            "seq": null,
+            "previousId": "root",
+            "localOrder": null
+          },
+          {
+            "id": "leaf",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 4,
+            "seq": null,
+            "previousId": "parent",
+            "localOrder": null
+          }
+        ]
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "a missing parent at depth zero is invalid",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "valid",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 2,
+            "previousId": null,
+            "localOrder": null
+          },
+          {
+            "id": "dangling",
+            "mealId": "m",
+            "origin": "auto",
+            "depth": 0,
+            "seq": 1,
+            "previousId": "missing",
+            "localOrder": null
+          }
+        ]
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "a cycle and its descendant are excluded",
+      "input": {
+        "mealId": "m",
+        "decisions": [
+          {
+            "id": "valid",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": 1,
+            "previousId": null,
+            "localOrder": null
+          },
+          {
+            "id": "a",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 2,
+            "seq": null,
+            "previousId": "b",
+            "localOrder": null
+          },
+          {
+            "id": "b",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 1,
+            "seq": null,
+            "previousId": "a",
+            "localOrder": null
+          },
+          {
+            "id": "descendant",
+            "mealId": "m",
+            "origin": "user",
+            "depth": 3,
+            "seq": null,
+            "previousId": "a",
+            "localOrder": null
+          }
+        ]
+      },
+      "expected": "valid"
     }
   ]
 }
