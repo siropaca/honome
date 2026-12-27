@@ -11,6 +11,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
   var extra: ((CameraLayout) -> AnyView)? = nil
   var frameChanged: ((CGRect) -> Void)? = nil
   var retakeGesture: (() -> Void)? = nil
+  var showsPreviewClose = false
   var canInteract = true
   var staticFixture = false
   var showsFirstShotNote = false
@@ -49,7 +50,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
             placeControl(in: layout)
           }
           meal().frame(height: 44).position(layout.mealCenter)
-          if preview == nil || !model.frozen {
+          if preview == nil || !model.frozen || showsPreviewClose {
             closeButton.position(layout.closeCenter)
           }
           if !model.frozen

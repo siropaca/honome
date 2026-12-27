@@ -12,11 +12,12 @@ struct RecordCameraPage: View {
 
   var body: some View {
     CameraScreen(
-      model: model, close: flow.closeFinder,
+      model: model, close: borrowed && model.frozen ? finishPreview : flow.closeFinder,
       preview: { AnyView(actions($0)) },
       extra: { AnyView(placeOverlay($0)) },
       frameChanged: flow.updateOrigin,
       retakeGesture: retake,
+      showsPreviewClose: borrowed,
       canInteract: !model.frozen || acceptsPreview,
       showsFirstShotNote: flow.locationIsUndetermined && !model.frozen
     ) {
@@ -141,13 +142,18 @@ struct RecordCameraPage: View {
   }
 
   private var canRetake: Bool {
-    acceptsPreview && !flow.blocked
+    !flow.blocked
       && (model.phase == .finished || model.phase == .protectionFailed)
   }
 
-  /// Rejects accidental presses just after switching from capture to preview.
-  private func retake() {
-    guard canRetake else { return }
+  private var retake: (() -> Void)? {
+    guard !borrowed else { return nil }
+    return finishPreview
+  }
+
+  /// Applies the press delay to the action without changing either button's appearance.
+  private func finishPreview() {
+    guard acceptsPreview, canRetake else { return }
     flow.retake(discardingOnClose: borrowed)
   }
 }
@@ -156,7 +162,7 @@ struct RecordCameraPage: View {
 struct RecordProtectionFailure: View {
   let layout: CameraLayout
   var canRetake = true
-  let retake: () -> Void
+  let retake: (() -> Void)?
   let retry: () -> Void
 
   var body: some View {
@@ -175,7 +181,7 @@ struct RecordShotAnswers: View {
   var canRetake = true
   var answerDisabled = false
   var answerMuted = false
-  let retake: () -> Void
+  let retake: (() -> Void)?
   let answer: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -183,20 +189,22 @@ struct RecordShotAnswers: View {
   var body: some View {
     let center = layout.saveCenter.y + (Self.minimumHeight - height) / 2
     let gap = Tokens.Space.scaled(Tokens.Layout.buttonStackGap, at: textSize)
-    if layout.posture == .innerSideways {
-      primaryButton
-        .frame(width: layout.recordActionWidth)
-        .position(x: layout.saveCenter.x, y: center)
-      retakeButton
-        .frame(width: layout.recordActionWidth)
-        .position(x: layout.saveCenter.x, y: center + height + gap)
-    } else {
+    if let retake, layout.posture != .innerSideways {
       HStack(spacing: gap) {
-        retakeButton
+        retakeButton(retake)
         primaryButton
       }
       .frame(width: layout.recordActionWidth)
       .position(x: layout.saveCenter.x, y: center)
+    } else {
+      primaryButton
+        .frame(width: layout.recordActionWidth)
+        .position(x: layout.saveCenter.x, y: center)
+      if let retake {
+        retakeButton(retake)
+          .frame(width: layout.recordActionWidth)
+          .position(x: layout.saveCenter.x, y: center + height + gap)
+      }
     }
   }
 
@@ -208,8 +216,8 @@ struct RecordShotAnswers: View {
     return max(Self.minimumHeight, token.lineHeight * token.scale(at: textSize) + 24)
   }
 
-  private var retakeButton: some View {
-    Button(action: retake) {
+  private func retakeButton(_ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
       label(.previewRetake, weight: .medium)
         .recordGlass(radius: Self.minimumHeight / 2)
     }

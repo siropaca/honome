@@ -15,6 +15,7 @@ struct MainTabs: View {
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   @Binding var settingsPath: [SettingsDestination]
+  @State private var askingSignOut: Bool
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
   @State private var recordClockChange = 0
@@ -45,6 +46,7 @@ struct MainTabs: View {
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
     self._settingsPath = settingsPath
+    self._askingSignOut = State(initialValue: account?.asksSignOut == true)
   }
 
   var body: some View {
@@ -53,20 +55,18 @@ struct MainTabs: View {
     TabView(selection: $model.selectedTab) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
-          if tab == .days, let account {
+          if tab == .days, let account, !hasBookLayout {
             NavigationStack(path: $settingsPath) {
-              TabHomePage(
-                tab: tab, openSettings: mealFillsBook ? nil : { settingsPath.append(.settings) }
-              )
-              .navigationDestination(for: SettingsDestination.self) { destination in
-                AccountSettings(model: account, path: $settingsPath, destination: destination)
-              }
+              TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
+                .navigationDestination(for: SettingsDestination.self) { destination in
+                  AccountSettings(
+                    model: account, path: $settingsPath, destination: destination,
+                    book: false, askSignOut: { askingSignOut = true })
+                }
             }
           } else {
             NavigationStack(path: model.path(of: tab)) {
-              TabHomePage(
-                tab: tab,
-                openSettings: showsPatternSettings && tab == .days && !mealFillsBook ? {} : nil)
+              TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
             }
           }
         } label: {
@@ -91,6 +91,8 @@ struct MainTabs: View {
         )
       }
     }
+    .opacity(showsBookSettings ? 0 : 1)
+    .allowsHitTesting(!showsBookSettings)
     .task(id: surfaceKey) {
       let surface = surfaceKey
       guard surface.admitted else {
@@ -261,6 +263,11 @@ struct MainTabs: View {
           })
       }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
+      if showsBookSettings, let account {
+        AccountSettings(
+          model: account, path: $settingsPath, destination: .settings,
+          book: true, askSignOut: { askingSignOut = true })
+      }
     }
     .overlay(alignment: .top) {
       TabNotice(
@@ -281,6 +288,12 @@ struct MainTabs: View {
       }
     #endif
     .statusBarHidden(mealFlow?.shownPhoto != nil)
+    .modifier(
+      AccountSettingsAlerts(account: account, visible: isShowingSettings, asking: $askingSignOut)
+    )
+    .onChange(of: isShowingSettings) { _, shown in
+      if !shown { askingSignOut = false }
+    }
     .task(id: observationKey) {
       guard scenePhase == .active, let recordBand else { return }
       await recordBand.observe(online: account?.recordsOnline ?? true)
@@ -394,7 +407,18 @@ struct MainTabs: View {
   }
 
   private var mealFillsBook: Bool {
-    wide && widthClass == .regular && (mealFlow != nil || showsPatternMeal)
+    hasBookLayout && (mealFlow != nil || showsPatternMeal)
+  }
+
+  private var hasBookLayout: Bool { wide && widthClass == .regular }
+
+  private var showsBookSettings: Bool { hasBookLayout && isShowingSettings }
+
+  /// Opens the same settings path in the navigation stack or the book overlay.
+  private func settingsEntry(for tab: TabKey) -> (() -> Void)? {
+    guard tab == .days, !mealFillsBook else { return nil }
+    if account != nil { return { settingsPath = [.settings] } }
+    return showsPatternSettings ? {} : nil
   }
 
   private var showsStrip: Bool {

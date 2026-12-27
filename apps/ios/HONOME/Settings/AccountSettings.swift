@@ -60,72 +60,63 @@ struct AccountSettings: View {
   @Bindable var model: AppModel
   @Binding var path: [SettingsDestination]
   let destination: SettingsDestination
-  @State private var asking: Bool
-  @Environment(\.accountWindow) private var accountWindow
+  let book: Bool
+  let askSignOut: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
-  init(
-    model: AppModel, path: Binding<[SettingsDestination]>, destination: SettingsDestination
-  ) {
-    self.destination = destination
-    self.model = model
-    self._path = path
-    self._asking = State(initialValue: model.asksSignOut && destination == .settings)
-  }
-
   var body: some View {
-    AccountPages { book, size, _ in
-      Group {
-        if book {
-          let spread = AccountSpread(
-            contentWidth: size.width, screenWidth: accountWindow?.window?.bounds.width)
-          HStack(spacing: AccountSpread.hingeWidth) {
-            settingsList(selected: destination == .sources ? .sources : .account)
-              .frame(width: spread.left)
-            detailPage.frame(width: spread.right)
-          }
-        } else if destination != .settings {
-          detailPage
-        } else {
-          settingsList(selected: nil)
-        }
-      }
-      .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
-      .navigationBarBackButtonHidden(book)
-      .toolbar {
-        if book {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button(role: .close) {
-              path.removeAll()
-            } label: {
-              Image(systemName: "xmark").font(.system(size: 13)).foregroundStyle(.ink)
-            }
-            .accessibilityIdentifier("settings.close")
-          }
-        }
+    Group {
+      if book {
+        bookPage
+      } else {
+        compactPage
+          .navigationBarTitleDisplayMode(.inline)
+          .toolbar(removing: .title)
       }
     }
     .background { PaperBackground() }
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar(removing: .title)
-    .recordSignOutAlert(
-      model,
-      isPresented: Binding(
-        get: { asking && model.phase == .tabs },
-        set: { if model.phase == .tabs { asking = $0 } })
-    )
-    .alert(
-      Text(.signInSignOutFailed),
-      isPresented: Binding(
-        get: { model.signOutError && path.last == destination },
-        set: { if !$0 { model.dismissNotice() } })
-    ) {
-      Button(role: .cancel) {
-      } label: {
-        Text(.settingsCancel)
-      }
-    }
     .tint(.ink)
+  }
+
+  @ViewBuilder
+  private var compactPage: some View {
+    if destination == .settings { settingsList(selected: nil) } else { detailPage }
+  }
+
+  /// Leaves the side band clear and matches the native settings close button's position.
+  private var bookPage: some View {
+    GeometryReader { safe in
+      GeometryReader { full in
+        let size = full.size
+        let spread = AccountSpread(
+          contentWidth: max(0, size.width - 84), screenWidth: size.width)
+        HStack(spacing: AccountSpread.hingeWidth) {
+          settingsList(selected: detail == .sources ? .sources : .account)
+            .frame(width: spread.left)
+          detailPage.frame(width: spread.right)
+        }
+        .padding(.top, max(safe.safeAreaInsets.top, RecordMealBandLayout.pageTop))
+        .padding(.bottom, safe.safeAreaInsets.bottom)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .overlay(alignment: .topLeading) {
+          Button(role: .close) {
+            path.removeAll()
+          } label: {
+            Image(systemName: "xmark")
+              .font(.system(size: 17))
+              .foregroundStyle(.ink)
+              .frame(width: 52, height: 52)
+              .background(.regularMaterial, in: Circle())
+              .overlay(Circle().strokeBorder(.ink.opacity(0.06), lineWidth: 0.5))
+              .contentShape(.circle)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("settings.close")
+          .position(x: size.width - 48, y: 148)
+        }
+      }
+      .ignoresSafeArea(.container)
+    }
   }
 
   /// The selection is present only when the detail is beside the list.
@@ -145,7 +136,7 @@ struct AccountSettings: View {
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
         AccountAction(title: .settingsSignOut, filled: false) {
-          Task { if await model.readSignOutPrompt() { asking = true } }
+          Task { if await model.readSignOutPrompt() { askSignOut() } }
         }
         .accessibilityIdentifier("settings.signOut")
         .disabled(model.signingOut)
@@ -158,7 +149,7 @@ struct AccountSettings: View {
     }
   }
 
-  /// Replaces the current detail so Back always returns to the settings list after folding.
+  /// Changes the detail in place in book form and retains the compact back path.
   private func openingRow<Label: View>(
     _ target: SettingsDestination, selected: SettingsDestination?, identifier: String,
     @ViewBuilder label: () -> Label
@@ -199,9 +190,11 @@ struct AccountSettings: View {
     }
   }
 
+  private var detail: SettingsDestination { book ? path.last ?? .settings : destination }
+
   @ViewBuilder
   private var detailPage: some View {
-    if destination == .sources { sourcesPage } else { accountPage }
+    if detail == .sources { sourcesPage } else { accountPage }
   }
 
   private var accountPage: some View {
@@ -252,6 +245,39 @@ struct AccountSettings: View {
       .padding(.horizontal, Tokens.Layout.screenMargin)
       .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: textSize))
       .padding(.bottom, Tokens.Space.space6)
+    }
+  }
+}
+
+/// Presents settings alerts on the window so folding does not replace the presenter.
+struct AccountSettingsAlerts: ViewModifier {
+  let account: AppModel?
+  let visible: Bool
+  @Binding var asking: Bool
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let account {
+      content
+        .recordSignOutAlert(
+          account,
+          isPresented: Binding(
+            get: { visible && asking && account.phase == .tabs },
+            set: { if account.phase == .tabs { asking = $0 } })
+        )
+        .alert(
+          Text(.signInSignOutFailed),
+          isPresented: Binding(
+            get: { visible && account.signOutError },
+            set: { if !$0 { account.dismissNotice() } })
+        ) {
+          Button(role: .cancel) {
+          } label: {
+            Text(.settingsCancel)
+          }
+        }
+    } else {
+      content
     }
   }
 }

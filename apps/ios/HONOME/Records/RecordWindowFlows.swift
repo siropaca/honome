@@ -242,7 +242,7 @@ final class RecordWindowFlows {
     }
   }
 
-  /// Dismisses the borrowed cover after save or retake and leaves the owning window usable.
+  /// Dismisses the borrowed cover after saving or discarding the photo.
   private func captureDecisionFinished(in flow: RecordFlow) {
     let id = ObjectIdentifier(flow)
     if !flow.awaitsCaptureDecision {

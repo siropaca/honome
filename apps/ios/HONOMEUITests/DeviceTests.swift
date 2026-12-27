@@ -158,7 +158,13 @@ final class DeviceTests: XCTestCase {
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(waitFor { window.frame.width > window.frame.height })
     XCTAssertTrue(close.waitForExistence(timeout: 5))
-    XCTAssertTrue(signOut.exists)
+    XCTAssertTrue(signOut.isHittable)
+    signOut.tap()
+    let prompt = app.alerts.firstMatch
+    XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+    prompt.buttons[String(localized: .settingsCancel)].tap()
+    XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(page.exists)
     close.tap()
     XCTAssertTrue(gear.waitForExistence(timeout: 5))
   }
@@ -181,21 +187,50 @@ final class DeviceTests: XCTestCase {
     let sourcesRow = app.buttons["settings.sources"]
     XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
     XCTAssertTrue(sourcesRow.isHittable)
+    let listPosition = sourcesRow.frame.origin
     sourcesRow.tap()
     XCTAssertTrue(sourcesPage.waitForExistence(timeout: 6))
+    XCTAssertTrue(accountPage.waitForNonExistence(timeout: 6))
     XCTAssertTrue(sourcesRow.isHittable)
-    XCTAssertFalse(accountPage.exists)
+    XCTAssertEqual(sourcesRow.frame.minX, listPosition.x, accuracy: 1)
+    XCTAssertEqual(sourcesRow.frame.minY, listPosition.y, accuracy: 1)
 
     let close = app.buttons["settings.close"]
     try Hinge.setAngle(Hinge.closed)
     XCTAssertTrue(close.waitForNonExistence(timeout: 6))
-    XCTAssertTrue(sourcesPage.exists)
+    XCTAssertTrue(sourcesPage.waitForExistence(timeout: 6))
     try Hinge.setAngle(Hinge.open)
     XCTAssertTrue(close.waitForExistence(timeout: 6))
     XCTAssertTrue(sourcesPage.exists)
     app.buttons["settings.account"].tap()
     XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
-    XCTAssertFalse(sourcesPage.exists)
+    XCTAssertTrue(sourcesPage.waitForNonExistence(timeout: 6))
+
+    try Hinge.setAngle(Hinge.closed)
+    XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
+    let back = app.buttons["BackButton"]
+    XCTAssertTrue(back.waitForExistence(timeout: 6))
+    back.tap()
+    XCTAssertTrue(sourcesRow.waitForExistence(timeout: 6))
+    XCTAssertTrue(accountPage.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(back.isHittable)
+    back.tap()
+    XCTAssertTrue(waitFor(timeout: 6) { gear.exists && gear.isHittable })
+    XCTAssertTrue(sourcesRow.waitForNonExistence(timeout: 6))
+
+    gear.tap()
+    XCTAssertTrue(sourcesRow.waitForExistence(timeout: 6))
+    sourcesRow.tap()
+    XCTAssertTrue(sourcesPage.waitForExistence(timeout: 6))
+    try Hinge.setAngle(Hinge.open)
+    XCTAssertTrue(close.waitForExistence(timeout: 6))
+    XCTAssertTrue(sourcesPage.exists)
+    XCTAssertFalse(gear.isHittable)
+    close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(sourcesPage.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(waitFor(timeout: 6) { gear.exists && gear.isHittable })
   }
 
   /// Keeps a screenshot of the screen in the test's result, to look at the shell on each form.

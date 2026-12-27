@@ -341,6 +341,26 @@ final class RecordScreenTests: XCTestCase {
     }
   }
 
+  /// Keeps the two preview buttons separate on the Duo's wide inner display.
+  func testDuoBookPlacesRetakeBelowSave() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.open)
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
+    let app = launch()
+    let window = app.windows.firstMatch
+    XCTAssertTrue(waitFor(timeout: 10) { window.frame.width > window.frame.height })
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    let save = app.buttons["record.save"]
+    let retake = app.buttons["record.retake"]
+    XCTAssertTrue(waitFor(timeout: 8) { save.exists && save.isEnabled && retake.exists })
+    XCTAssertEqual(save.frame.midX, retake.frame.midX, accuracy: 1)
+    XCTAssertGreaterThan(retake.frame.minY, save.frame.maxY)
+  }
+
   /// Uses the tall inner display's safe close position ten times, including after rotation.
   func testDuoViewerCloseTenTimes() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
@@ -1125,8 +1145,8 @@ final class RecordScreenTests: XCTestCase {
       closeSecondWindow(app, installation: installation)
     }
 
-    /// Retaking the rescued preview closes its finder and discards the selected draft.
-    func testLiveSyncWindowsRetakeDoesNotKeepBorrowedDraft() throws {
+    /// Closing the rescued preview discards its draft without opening a finder.
+    func testLiveSyncWindowsCloseDoesNotKeepBorrowedDraft() throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
       let installation = UUID()
@@ -1145,12 +1165,19 @@ final class RecordScreenTests: XCTestCase {
       selectRecordWindow(1, app: app, installation: installation)
       showSignOut(first)
       first.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
-      XCTAssertTrue(first.buttons["camera.retry"].waitForExistence(timeout: 8))
+      let retry = first.buttons["camera.retry"]
+      let close = first.buttons["camera.close"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 8))
+      XCTAssertTrue(close.exists)
+      XCTAssertFalse(first.buttons["record.retake"].exists)
+      let retryWidth = retry.frame.width
       sendFixtureEvent("allow-second", installation: installation)
-      first.buttons["camera.retry"].tap()
+      retry.tap()
       let save = first.buttons["record.save"]
       XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
-      first.buttons["record.retake"].tap()
+      XCTAssertEqual(save.frame.width, retryWidth, accuracy: 1)
+      XCTAssertFalse(first.buttons["record.retake"].exists)
+      close.tap()
       XCTAssertTrue(first.buttons["settings.signOut"].waitForExistence(timeout: 12))
       showSignOutFromSettings(first)
       let warning = first.alerts.staticTexts.matching(
