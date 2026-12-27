@@ -35,7 +35,7 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   @ViewBuilder var after: () -> After
 
   var body: some View {
-    AccountPages { book, size in
+    AccountPages { book, size, _ in
       if book {
         let spread = AccountSpread(
           contentWidth: size.width, screenWidth: accountWindow?.window?.bounds.width)

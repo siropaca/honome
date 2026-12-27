@@ -1,5 +1,6 @@
 import Foundation
 import HONOMEAccount
+import HONOMEDesign
 import HONOMEDomain
 import HONOMEStore
 import Observation
@@ -16,6 +17,7 @@ final class RecordBandModel {
   var receivingInitialRecords = false
   var keptPlaceChanged = false
   var notice: Notice?
+  var toast: AppNotice?
   var startCamera: (() -> Void)?
   var cancelTransfers: (([UUID]) -> Void)?
   var printFrame: CGRect = .zero
@@ -33,6 +35,13 @@ final class RecordBandModel {
       case .rollFailed: .stripRollFailed
       case .recoveryFailed: .cameraOpenFailed
       }
+    }
+
+    /// Builds the same notice for a live event or a fixed screenshot.
+    func makeToast(timed: Bool = true) -> AppNotice {
+      AppNotice(
+        message: resource, detail: self == .removedInRoll ? .stripRemovedInRoll : nil,
+        timed: timed && (self == .removed || self == .removedInRoll))
     }
   }
 
@@ -75,7 +84,12 @@ final class RecordBandModel {
   func say(_ notice: Notice, untilPermission: Bool = false) {
     expiry?.cancel()
     self.notice = notice
-    if !untilPermission { expireNotice() }
+    if notice == .kept {
+      toast = nil
+      if !untilPermission { expireNotice() }
+    } else {
+      toast = notice.makeToast()
+    }
   }
 
   /// Starts the four-second lifetime after the system permission prompt leaves.
@@ -93,6 +107,20 @@ final class RecordBandModel {
   func clearNotice() {
     expiry?.cancel()
     notice = nil
+    toast = nil
+  }
+
+  /// Opening the meal puts away its save confirmation while keeping any toast.
+  func clearSaveConfirmation() {
+    guard notice == .kept else { return }
+    expiry?.cancel()
+    notice = nil
+  }
+
+  /// Ends the visible notice without clearing a save confirmation underneath it.
+  func dismissToast() {
+    toast = nil
+    if notice != .kept { clearNotice() }
   }
 
   /// Exposes the completed removal event to the later meal sheet.

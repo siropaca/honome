@@ -11,13 +11,17 @@ struct RecordPlacePanel: View {
   @State private var catalog: RecordShopCatalog?
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
   @State private var keyboardTop: CGFloat?
+  @State private var travel = SheetTravel()
   @FocusState private var typing: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
+
+  @State private var atTop = true
 
   var body: some View {
     RecordPlaceSurface(
-      layout: layout, expanded: typing, keyboardTop: keyboardTop,
-      close: { flow.showingPlace = false }
+      layout: layout, expanded: typing, keyboardTop: keyboardTop, canPull: atTop,
+      close: { flow.showingPlace = false }, travel: travel
     ) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,20 +34,20 @@ struct RecordPlacePanel: View {
                 ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
                 : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
               columns {
-                tile(Text(.placeHome), icon: "house", place: .home) { flow.selectPlace(.home) }
+                tile(Text(.placeHome), icon: "house", place: .home) { choose(.home) }
                   .accessibilityIdentifier(
                     "record.place.home")
                 if case .region(let region)? = flow.areaOption {
                   tile(Text(verbatim: region.label), icon: "mappin.circle", place: .region(region))
                   {
-                    flow.selectPlace(.region(region))
+                    choose(.region(region))
                   }
                 } else if flow.areaIsLocating {
                   tile(Text(.placeAreaLocating), icon: "mappin.circle", place: nil) {}.disabled(
                     true)
                 } else {
                   tile(Text(.placeNone), icon: "mappin.circle", place: .noPlace) {
-                    flow.selectPlace(.noPlace)
+                    choose(.noPlace)
                   }
                 }
               }
@@ -52,6 +56,12 @@ struct RecordPlacePanel: View {
           if let offers { shopList(offers) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentOffset.y + $0.contentInsets.top <= 1
+      } action: {
+        _, value in
+        atTop = value
       }
       .scrollDismissesKeyboard(.interactively)
       .buttonStyle(.plain)
@@ -90,7 +100,7 @@ struct RecordPlacePanel: View {
             row(
               Text(verbatim: shop.name), icon: "storefront",
               selected: flow.projection?.preview?.place == .shop(id)
-            ) { flow.selectPlace(.shop(id)) }
+            ) { choose(.shop(id)) }
           }
         }
         if let new = offers.newName {
@@ -140,7 +150,13 @@ struct RecordPlacePanel: View {
   /// Completes with the exact match or newly allocated ID returned by the data layer.
   private func complete() {
     guard let place = offers?.complete(newID: RecordClock.id()) else { return }
-    flow.selectPlace(place)
+    choose(place)
+  }
+
+  /// Commits the selection once the sheet has released its visible layout.
+  private func choose(_ place: RecordPlace) {
+    guard travel.acceptsAction else { return }
+    travel.dismiss(reduced: reduced) { flow.selectPlace(place) }
   }
 
   /// Draws a place tile with the selection projected for this photo.
@@ -231,8 +247,11 @@ struct RecordPlaceSurface<Content: View>: View {
   let layout: CameraLayout
   var expanded = false
   var keyboardTop: CGFloat?
+  var canPull = true
   var close: () -> Void = {}
+  @State var travel = SheetTravel()
   @ViewBuilder let content: () -> Content
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -243,18 +262,14 @@ struct RecordPlaceSurface<Content: View>: View {
       let top = max(legacyStatusBar, layout.closeCenter.y - 26) + 10
       let height = max(0, min(cap - top, screen.size.height * (expanded ? 1 : 0.66)))
       Color.clear.contentShape(.rect)
-        .onTapGesture(perform: close)
+        .onTapGesture { travel.dismiss(reduced: reduced, close: close) }
       VStack(spacing: 0) {
         Capsule().fill(.inkPlaceholder.opacity(0.6)).frame(width: 36, height: 5)
           .padding(.top, Tokens.Space.scaled(Tokens.Space.space2, at: textSize))
           .frame(maxWidth: .infinity, alignment: .center)
           .frame(height: 28, alignment: .top)
           .contentShape(.rect)
-          .gesture(
-            DragGesture().onEnded { pull in
-              if pull.translation.height > 90 { close() }
-            }
-          )
+
         content()
         Spacer(minLength: 0)
       }
@@ -262,6 +277,10 @@ struct RecordPlaceSurface<Content: View>: View {
       .clipped()
       .background(.paper, in: .rect(topLeadingRadius: 34, topTrailingRadius: 34))
       .position(x: layout.frame.midX, y: cap - height / 2)
+      .modifier(
+        SheetTravelEffect(
+          travel: travel, distance: screen.size.height,
+          canPull: canPull, close: close))
     }
   }
 }

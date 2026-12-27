@@ -39,9 +39,10 @@ extension XCUIApplication {
     let index = HONOMEApp.tabNames.firstIndex(of: name)
     let identifier = index.map { HONOMEApp.tabIDs[$0] } ?? name
     let tab = buttons.matching(identifier: identifier).firstMatch
-    // The Duo's side rail exposes the identifier of the symbol inside the native button.
-    if TestDevice.isDuo, !tab.exists {
-      return buttons.containing(.image, identifier: "honome.\(identifier)").firstMatch
+    // SwiftUI can expose the symbol's identifier before assigning one to the native tab.
+    let symbolButton = buttons.containing(.image, identifier: "honome.\(identifier)").firstMatch
+    if !tab.exists, symbolButton.exists {
+      return symbolButton
     }
     return tab
   }

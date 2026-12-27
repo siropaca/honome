@@ -74,7 +74,7 @@ struct AccountSettings: View {
   }
 
   var body: some View {
-    AccountPages { book, size in
+    AccountPages { book, size, _ in
       Group {
         if book {
           let spread = AccountSpread(

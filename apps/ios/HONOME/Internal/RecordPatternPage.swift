@@ -104,9 +104,9 @@
   /// Shows the requested fixture through the same tab accessory and camera layout as live records.
   struct RecordPatternPage: View {
     let pattern: RecordPattern
-    var bandOnly = false
     @State private var shell = ShellModel()
     @State private var values: RecordPatternValues?
+    @State private var fixtureNotice: AppNotice?
     @State private var camera: CameraModel?
     @State private var prints: [String: CGImage] = [:]
     @State private var originals: [String: CGImage] = [:]
@@ -123,22 +123,26 @@
     var body: some View {
       Group {
         if let values {
-          if bandOnly {
-            band(values)
-          } else if family == "strip" {
-            MainTabs(model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true)
-              .overlay(alignment: .bottomTrailing) {
-                if pose == "menu" {
-                  patternMenu(.recordShoot, icon: "camera")
-                    .padding(.trailing, 20).padding(.bottom, 116)
-                }
+          if family == "strip" {
+            MainTabs(
+              model: shell, patternStrip: AnyView(band(values)), patternNotice: fixtureNotice,
+              showsPatternSettings: true
+            )
+            .overlay(alignment: .bottomTrailing) {
+              if pose == "menu" {
+                patternMenu(.recordShoot, icon: "camera")
+                  .padding(.trailing, 20).padding(.bottom, 116)
               }
+            }
           } else if family == "meal" {
             MainTabs(
-              model: shell, patternStrip: AnyView(band(values)), showsPatternSettings: true,
+              model: shell, patternStrip: AnyView(band(values)), patternNotice: fixtureNotice,
+              showsPatternSettings: true,
               showsPatternMeal: true
             )
             .overlay { mealSheet(values) }
+            // Set here only: on the whole page it would undo the camera's own.
+            .statusBarHidden(pose == "photo" || patternPhoto != nil)
           } else if let camera {
             capture(values, camera: camera)
           }
@@ -155,8 +159,7 @@
       .marksPatternShown(
         when: values != nil && (family == "strip" || family == "meal" || camera != nil)
       )
-      .statusBarHidden(!bandOnly && family == "meal" && (pose == "photo" || patternPhoto != nil))
-      .preferredColorScheme(bandOnly || family == "strip" || family == "meal" ? nil : .dark)
+      .preferredColorScheme(family == "strip" || family == "meal" ? nil : .dark)
     }
 
     /// Loads the scene and its offline thumbnails before signalling the screenshot tool.
@@ -184,14 +187,14 @@
         }.value
         if let provided = await picture(scene.photo) { image = provided }
         if let meal = scene.meal {
-          let showOriginals = family == "meal" && !bandOnly
+          let showOriginals = family == "meal"
           let dishes = showOriginals ? meal.dishes : Array(meal.dishes.prefix(3))
           for dish in dishes where prints[dish.photo.key] == nil {
             prints[dish.photo.key] = await picture(dish.photo, printCut: true) ?? image
             if showOriginals { originals[dish.photo.key] = await picture(dish.photo) ?? image }
           }
         }
-        if !bandOnly && family != "strip" && family != "meal" {
+        if family != "strip" && family != "meal" {
           let model = CameraModel(protector: PatternSink(), fixed: fixed)
           let frozen = family == "place" || family == "preview"
           let phase: CameraModel.Phase
@@ -209,6 +212,13 @@
         }
       #endif
       typedShop = scene.query ?? ""
+      switch scene.said {
+      case "removed": fixtureNotice = RecordBandModel.Notice.removed.makeToast(timed: false)
+      case "removedInRoll":
+        fixtureNotice = RecordBandModel.Notice.removedInRoll.makeToast(timed: false)
+      case "rollFailed": fixtureNotice = RecordBandModel.Notice.rollFailed.makeToast(timed: false)
+      default: fixtureNotice = nil
+      }
       values = scene
     }
 
@@ -230,9 +240,7 @@
     private func band(_ values: RecordPatternValues) -> some View {
       GeometryReader { geometry in
         HStack(spacing: 10) {
-          if let meal = values.meal,
-            !["removed", "removedInRoll", "rollFailed"].contains(values.said)
-          {
+          if let meal = values.meal {
             let count = RecordStripPrintLayout.count(
               meal.dishes.count, width: geometry.size.width, name: placeLabel(meal),
               caption: stripCaption(meal),
@@ -360,16 +368,10 @@
       ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Mirrors the mock’s separate meal, saved, and non-meal notice states.
+    /// Shows the recorded meal or save confirmation inside the band.
     @ViewBuilder
     private func bandWords(_ values: RecordPatternValues) -> some View {
-      if values.said == "rollFailed" {
-        RecordStripMessage(resource: .stripRollFailed)
-      } else if values.said == "removedInRoll" {
-        RecordStripMessage(resource: .stripRemoved, detail: .stripRemovedInRoll)
-      } else if values.said == "removed" {
-        RecordStripMessage(resource: .stripRemoved)
-      } else if let meal = values.meal {
+      if let meal = values.meal {
         VStack(alignment: .leading, spacing: 0) {
           if values.said == "kept" {
             RecordStripName(text: Text(.stripKept))

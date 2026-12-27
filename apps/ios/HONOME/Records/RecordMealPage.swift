@@ -11,6 +11,22 @@ struct RecordMealPage: View {
   let close: () -> Void
   let add: () -> Void
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @State private var travel = SheetTravel()
+  @State private var placeTravel = SheetTravel()
+  @State private var enlargement: Enlargement?
+  @State private var visibleFrames = VisibleFrames()
+
+  /// Records return destinations without invalidating the sheet as its geometry changes.
+  @MainActor private final class VisibleFrames {
+    var rectangles: [UUID: CGRect] = [:]
+  }
+
+  private struct Enlargement {
+    let print: RecordMealPrint
+    let image: CGImage?
+    let frame: CGRect
+  }
 
   private struct ObservationKey: Equatable {
     let online: Bool
@@ -19,35 +35,52 @@ struct RecordMealPage: View {
   }
 
   var body: some View {
-    Group {
+    ZStack {
+      let prints = model.meal.items.map(printFor)
+      RecordMealSheet(
+        title: RecordWords.place(model.meal.place),
+        caption: RecordWords.mealCaption(
+          model.meal, in: model.snapshot, current: model.isCurrent),
+        current: model.closed
+          ? model.snapshot.band == .current && model.snapshot.meal?.id == model.id
+          : model.isCurrent,
+        muted: model.meal.place == .unknown
+          || model.meal.place.joiningSelection == .noPlace,
+        unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
+        expandedID: enlargement?.print.id,
+        expand: { print, image, frame in
+          enlargement = Enlargement(print: print, image: image, frame: frame)
+          model.showPhoto(print.id)
+        },
+        frameChanged: { id, frame in visibleFrames.rectangles[id] = frame },
+        close: close, add: add,
+        changePlace: {
+          placeTravel = SheetTravel()
+          model.editingPlace = true
+        },
+        show: { id in
+          model.showPhoto(id)
+        },
+        remove: { model.removing = $0 },
+        travel: travel
+      )
+      .overlay {
+        if let enlargement {
+          let latest = prints.first { $0.id == enlargement.print.id }
+          RecordMealViewer(
+            print: latest ?? enlargement.print, seed: enlargement.image,
+            source: enlargement.image == nil ? nil : enlargement.frame,
+            returnFrame: { latest.flatMap { visibleFrames.rectangles[$0.id] } },
+            removed: model.closed || latest == nil,
+            close: {
+              model.hidePhoto()
+              self.enlargement = nil
+            })
+        }
+      }
       if model.editingPlace {
         RecordMealPlacePage(
-          model: model, close: { model.editingPlace = false })
-      } else {
-        let prints = model.meal.items.map(printFor)
-        RecordMealSheet(
-          title: RecordWords.place(model.meal.place),
-          caption: RecordWords.mealCaption(
-            model.meal, in: model.snapshot, current: model.isCurrent),
-          current: model.isCurrent,
-          muted: model.meal.place == .unknown
-            || model.meal.place.joiningSelection == .noPlace,
-          unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
-          close: close, add: add, changePlace: { model.editingPlace = true },
-          show: { id in
-            model.showPhoto(id)
-          },
-          remove: { model.removing = $0 }
-        )
-        .overlay {
-          if let id = model.shownPhoto, let print = prints.first(where: { $0.id == id }) {
-            RecordMealViewer(
-              print: print,
-              close: {
-                model.hidePhoto()
-              })
-          }
-        }
+          model: model, travel: placeTravel, close: { model.editingPlace = false })
       }
     }
     .task(
@@ -56,7 +89,12 @@ struct RecordMealPage: View {
       if scenePhase == .active { await model.observe(online: online) }
     }
     .onChange(of: model.isCurrent) { model.currentMealChanged() }
-    .onChange(of: model.closed) { _, closed in if closed { close() } }
+    .onChange(of: model.closed, initial: true) { _, closed in
+      if closed {
+        travel.dismiss(
+          reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
+      }
+    }
     .alert(.mealRemoveAsk, isPresented: removalPresented, presenting: removalTarget) { item in
       Button(.mealRemoveNo, role: .cancel) {}
       Button(.mealRemoveYes, role: .destructive) { model.remove(item.id, online: online) }
@@ -108,6 +146,7 @@ struct RecordMealPage: View {
 /// Applies the same meal-wide location rule from the displayed sheet.
 private struct RecordMealPlacePage: View {
   let model: RecordMealFlow
+  let travel: SheetTravel
   let close: () -> Void
   @State private var catalog: RecordShopCatalog?
   @State private var area: RecordPlace?
@@ -118,7 +157,7 @@ private struct RecordMealPlacePage: View {
       count: model.meal.items.count, selected: model.meal.place.joiningSelection, area: area,
       catalog: catalog,
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
-      close: close, select: model.changePlace
+      close: close, select: model.changePlace, travel: travel
     )
     .task(id: model.meal.items.compactMap(\.position).first) {
       resolvingArea = true
@@ -144,13 +183,18 @@ struct RecordMealPlacePicker: View {
   let close: () -> Void
   let select: (RecordPlace) -> Void
   @State private var query = ""
+  @State var travel = SheetTravel()
   @FocusState private var typing: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
 
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
 
   var body: some View {
-    RecordMealSurface(fraction: typing ? 1 : 0.66, controlID: "record.meal.place", close: close) {
+    RecordMealSurface(
+      fraction: typing ? 1 : 0.66, controlID: "record.meal.place", close: close,
+      travel: travel
+    ) {
       _ in
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
@@ -183,13 +227,13 @@ struct RecordMealPlacePicker: View {
       : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
     return layout {
       Button {
-        select(.home)
+        choose(.home)
       } label: {
         RecordPlaceTileLabel(name: Text(.placeHome), icon: "house", selected: selected == .home)
       }
       .accessibilityIdentifier("record.place.home")
       Button {
-        select(tile)
+        choose(tile)
       } label: {
         RecordPlaceTileLabel(
           name: areaWaiting ? Text(.placeAreaLocating) : Text(verbatim: name),
@@ -209,7 +253,7 @@ struct RecordMealPlacePicker: View {
         ForEach(offers.shops, id: \.shopId) { shop in
           if let id = UUID(uuidString: shop.shopId) {
             Button {
-              select(.shop(id))
+              choose(.shop(id))
             } label: {
               RecordShopRow(
                 name: Text(verbatim: shop.name), icon: "storefront", selected: selected == .shop(id)
@@ -243,7 +287,13 @@ struct RecordMealPlacePicker: View {
 
   /// Chooses the exact match or allocates the new shop before committing.
   private func complete() {
-    if let place = offers?.complete(newID: RecordClock.id()) { select(place) }
+    if let place = offers?.complete(newID: RecordClock.id()) { choose(place) }
+  }
+
+  /// Keeps the chosen row and the keyboard layout in place until the sheet leaves.
+  private func choose(_ place: RecordPlace) {
+    guard travel.acceptsAction else { return }
+    travel.dismiss(reduced: reduced) { select(place) }
   }
 
   /// Returns the persisted regional label or the common no-place copy.
@@ -259,12 +309,34 @@ struct RecordMealPlacePicker: View {
 /// Opens one photo at its captured aspect ratio with a separate dismissal action.
 struct RecordMealViewer: View {
   let print: RecordMealPrint
+  var seed: CGImage?
+  var source: CGRect?
+  var returnFrame: () -> CGRect? = { nil }
+  var removed = false
   let close: () -> Void
-  @State private var zoom: CGFloat = 1
-  @GestureState private var magnification: CGFloat = 1
-  @GestureState private var drag: CGSize = .zero
-  @State private var offset: CGSize = .zero
+  @State private var gesture = RecordPhotoGesture()
+  @GestureState private var touchingPhoto = false
   @State private var photoSize: CGSize?
+  @State private var shown = false
+  @State private var closing = false
+  @State private var closingFrame: CGRect?
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  /// Retains the viewer until its photo reaches the grid or fades out.
+  private func dismiss() {
+    guard !closing else { return }
+    closingFrame = removed ? nil : returnFrame()
+    closing = true
+    withAnimation(
+      .easeOut(
+        duration: reduced ? RecordMotionView.fade : Tokens.Motion.PhotoMotion.closeMs / 1000),
+      completionCriteria: .removed
+    ) {
+      shown = false
+    } completion: {
+      close()
+    }
+  }
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
@@ -287,47 +359,51 @@ struct RecordMealViewer: View {
           case .phone: top + 26
           }
         let frame = CGRect(x: 0, y: 0, width: width, height: width / Tokens.Photo.photoCapture)
-        let photo =
-          photoSize.map { CameraLayout.imageRect(size: $0, in: frame, fill: false).size }
-          ?? frame.size
-        let scale = min(4, max(1, zoom * magnification))
+        let imageSize = photoSize ?? seed.map { CGSize(width: $0.width, height: $0.height) }
+        let photo = imageSize.map { SurfaceMotion.fittedPhoto($0, in: frame).size } ?? frame.size
         let pan = RecordPhotoPan(
-          viewport: size, photo: photo, baseY: (top - bottom) / 2, zoom: scale)
-        let proposed = CGSize(width: offset.width + drag.width, height: offset.height + drag.height)
-        let drawn = scale > 1 ? pan.clamped(proposed) : drag
+          viewport: size, photo: photo, baseY: (top - bottom) / 2, zoom: gesture.zoom)
+        let drawn = pan.clamped(gesture.offset)
         let trailing: CGFloat = hasBand ? 42 : 36
+        let global = full.frame(in: .global)
+        let destination = CGRect(
+          x: (size.width - photo.width) / 2, y: (size.height - photo.height) / 2 + pan.baseY,
+          width: photo.width, height: photo.height)
+        let target = closing ? closingFrame : source
+        let traveling = !shown && !reduced && target?.isEmpty == false
+        let box =
+          traveling
+          ? (target ?? .zero).offsetBy(dx: -global.minX, dy: -global.minY) : destination
+        let pull = gesture.pull
+        let progress = min(1, pull / max(size.height, 1))
+
         ZStack {
-          Color.black
-          RecordMealImage(print: print, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 })
-            .frame(width: frame.width, height: frame.height)
-            .scaleEffect(scale)
-            .offset(x: drawn.width, y: drawn.height + pan.baseY)
+          Color.black.opacity(shown ? (reduced ? 1 : 1 - progress) : 0)
+          RecordMealImage(
+            print: print, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 },
+            seed: seed, fillsFrame: true
+          )
+          .frame(width: box.width, height: box.height)
+          .clipShape(.rect(cornerRadius: traveling ? Tokens.Radius.radiusPhoto : 0))
+          .scaleEffect(traveling ? 1 : gesture.zoom)
+          .scaleEffect(traveling || reduced ? 1 : 1 - progress * 0.32)
+          .offset(x: traveling ? 0 : drawn.width, y: traveling ? 0 : drawn.height)
+          .offset(y: traveling || reduced ? 0 : pull)
+          .opacity(shown || traveling ? 1 : 0)
+          .position(x: box.midX, y: box.midY)
+          Color.clear
+            .contentShape(.rect)
             .gesture(
-              MagnifyGesture().updating($magnification) { value, scale, _ in
-                scale = value.magnification
-              }.onEnded { value in
-                zoom = min(4, max(1, zoom * value.magnification))
-                offset = RecordPhotoPan(
-                  viewport: size, photo: photo, baseY: pan.baseY, zoom: zoom
-                ).clamped(offset)
-              }
-            )
-            .simultaneousGesture(
-              DragGesture().updating($drag) { value, motion, _ in
-                motion =
-                  scale > 1
-                  ? value.translation : CGSize(width: 0, height: max(0, value.translation.height))
-              }.onEnded { value in
-                if scale > 1 {
-                  offset = pan.clamped(
-                    CGSize(
-                      width: offset.width + value.translation.width,
-                      height: offset.height + value.translation.height))
-                } else if value.translation.height > 100 {
-                  close()
+              SpatialEventGesture(coordinateSpace: .global)
+                .updating($touchingPhoto) { _, touching, _ in touching = true }
+                .onChanged { events in movePhoto(events, in: pan) }
+                .onEnded { events in
+                  finishPhoto(
+                    at: events.map(\.timestamp).max(),
+                    cancelled: events.contains { $0.phase == .cancelled })
                 }
-              })
-          Button(action: close) {
+            )
+          Button(action: dismiss) {
             Image(.cameraCloseGlyph)
               .renderingMode(.template).resizable().frame(width: 20, height: 20)
               .foregroundStyle(.white).frame(width: 44, height: 44)
@@ -336,8 +412,38 @@ struct RecordMealViewer: View {
           .buttonStyle(.plain)
           .accessibilityIdentifier("record.viewer.close")
           .position(x: size.width - trailing, y: controlsY)
+          .opacity(shown ? 1 : 0)
+          .animation(
+            .easeOut(duration: RecordMotionView.fade).delay(
+              shown && !reduced ? Tokens.Motion.PhotoMotion.openMs / 2000 : 0), value: shown
+          )
+          .allowsHitTesting(shown && !closing)
         }
-        .onChange(of: pan) { _, bounds in offset = bounds.clamped(offset) }
+        .task {
+          if removed {
+            dismiss()
+          } else {
+            withAnimation(
+              .easeOut(
+                duration: reduced ? RecordMotionView.fade : Tokens.Motion.PhotoMotion.openMs / 1000)
+            ) {
+              shown = true
+            }
+          }
+        }
+        .onChange(of: removed) { _, value in if value { dismiss() } }
+        .onChange(of: touchingPhoto) { _, touching in
+          if !touching { finishPhoto(at: nil, cancelled: true) }
+        }
+        .onChange(of: pan) { _, bounds in gesture.constrain(to: bounds) }
+        #if INTERNAL && targetEnvironment(simulator)
+          .overlay(alignment: .bottomLeading) {
+            if ProcessInfo.processInfo.arguments.contains("-record-test-motion") {
+              UITestSignal("tests.photoZoomed", gesture.zoom > 1 ? "1" : "0")
+              .allowsHitTesting(false)
+            }
+          }
+        #endif
         .environment(\.colorScheme, .dark)
         .clipped()
         .background { CameraRegionReader { regions = $0 } }
@@ -345,4 +451,36 @@ struct RecordMealViewer: View {
       .ignoresSafeArea(.container)
     }
   }
+  /// Lets the pull glide back while the pinch starts from the current scale.
+  private func movePhoto(_ events: SpatialEventCollection, in pan: RecordPhotoPan) {
+    guard shown, !closing else { return }
+    let contacts = events.filter { $0.phase == .active }
+      .map { RecordPhotoGesture.Sample(point: $0.location, time: $0.timestamp) }
+    var next = gesture
+    next.move(contacts)
+    next.constrain(
+      to: RecordPhotoPan(
+        viewport: pan.viewport, photo: pan.photo, baseY: pan.baseY, zoom: next.zoom))
+    if contacts.count > 1, gesture.pull > 0 {
+      withAnimation(returnAnimation) { gesture = next }
+    } else {
+      gesture = next
+    }
+  }
+
+  /// Returns a short or cancelled pull, keeping the scale set by any preceding pinch.
+  private func finishPhoto(at time: TimeInterval?, cancelled: Bool) {
+    guard shown, !closing else { return }
+    var next = gesture
+    if next.finish(at: time, cancelled: cancelled) {
+      dismiss()
+    } else {
+      withAnimation(returnAnimation) { gesture = next }
+    }
+  }
+
+  private var returnAnimation: Animation {
+    .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.PhotoMotion.closeMs / 1000)
+  }
+
 }

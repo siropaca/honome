@@ -3,6 +3,7 @@ import Foundation
 import HONOMEAPI
 import HONOMEAccount
 import HONOMECamera
+import HONOMEDesign
 import HONOMEDomain
 import HONOMELocation
 import HONOMEShell
@@ -43,6 +44,7 @@ final class RecordFlow {
   var origin: CGRect = .zero
   var online = true
   var reduceMotion = false
+  var fadingSavedCamera = false
   var captureDecisionFinished: (() -> Void)?
   /// Records that the automatic preview has been presented or there is nothing to show.
   private(set) var recoveryReady = false
@@ -100,13 +102,14 @@ final class RecordFlow {
   }
   struct FlightImage: Identifiable {
     let id: UUID
-    let image: CIImage
+    let image: CGImage
     let from: CGRect
     let to: CGRect
+    let deadline: TimeInterval
   }
 
   private struct PendingFlight {
-    let image: CIImage?
+    let image: CGImage?
     let photoID: UUID
     let origin: CGRect
     let pressedAt: TimeInterval
@@ -263,6 +266,7 @@ final class RecordFlow {
     guard !replacementPaused, !holdsNewCaptures, !showingCamera, !opening,
       !rollFlow.askingPermission
     else { return }
+    band.clearNotice()
     if camera != nil || dismissalTask != nil {
       reopenRequested = true
       return
@@ -416,6 +420,7 @@ final class RecordFlow {
   /// Finishes the old cover before a queued open can publish another model.
   func cameraDismissed() {
     guard !showingCamera, let model = camera else { return }
+    fadingSavedCamera = false
     screenVisible = false
     tracker?.setCameraOpen(false)
     model.allowShutter(false)
@@ -619,7 +624,11 @@ final class RecordFlow {
 
   /// Sends hand-picked places through the place-specific operation.
   func selectPlace(_ place: RecordPlace) {
-    guard !blocked, !replacementPaused else { return }
+    defer { showingPlace = false }
+    guard !blocked, !replacementPaused else {
+      changeFailed = true
+      return
+    }
     if draft != nil {
       updateSelection(placeUsage: place) { storage, id, revision in
         try await storage.selectPreviewPlace(
@@ -632,7 +641,6 @@ final class RecordFlow {
       changeFailed = false
       refreshUnprotectedProjection()
     }
-    showingPlace = false
   }
 
   /// Loads the applicable catalog once for the editor's search field.
@@ -645,6 +653,7 @@ final class RecordFlow {
   /// Freezes the exact drawn selection while protection completes.
   func save(shown: RecordSaveView) {
     guard !blocked, !replacementPaused, !showingPlace, shown == shownForSave else { return }
+    band.clearNotice()
     let pressedAt = ProcessInfo.processInfo.systemUptime
     blocked = true
     saveFailed = false
@@ -683,11 +692,20 @@ final class RecordFlow {
           "record_save_pressed_at=\(pressedAt) record_save_committed_at=\(committedAt) record_save_to_commit_ms=\((committedAt - pressedAt) * 1000)"
         )
         if !reduceMotion { band.inFlight.insert(context.photoID) }
+        let rendered = reduceMotion ? nil : await Self.flightBitmap(image)
+        if rendered == nil { band.inFlight.remove(context.photoID) }
         pendingFlight = PendingFlight(
-          image: image, photoID: context.photoID, origin: from, pressedAt: pressedAt)
+          image: rendered, photoID: context.photoID, origin: from, pressedAt: pressedAt)
         tracker?.dismissPreview(id: context.itemID)
         draft = nil
         draftContext = nil
+        fadingSavedCamera = true
+        if !reduceMotion, let flight = pendingFlight, flight.image != nil, !band.printFrame.isEmpty
+        {
+          pendingFlight = nil
+          landOrFly(flight)
+        }
+        try? await Task.sleep(for: .seconds(SurfaceMotion.fadeSeconds))
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { showingCamera = false }
@@ -1043,6 +1061,16 @@ final class RecordFlow {
         || !flightImages.isEmpty)
   }
 
+  /// Makes a bounded bitmap without drawing or blocking the main actor.
+  nonisolated private static func flightBitmap(_ image: CIImage?) async -> CGImage? {
+    guard let image, !image.extent.isEmpty, !image.extent.isInfinite else { return nil }
+    return await Task.detached(priority: .userInitiated) {
+      let scale = min(1, 960 / max(image.extent.width, image.extent.height))
+      let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+      return CIContext().createCGImage(scaled, from: scaled.extent)
+    }.value
+  }
+
   /// Lands immediately under Reduce Motion, otherwise publishes a noninteractive moving print.
   private func landOrFly(_ flight: PendingFlight) {
     let id = flight.photoID
@@ -1050,9 +1078,11 @@ final class RecordFlow {
     if let image = flight.image, !target.isEmpty, !flight.origin.isEmpty,
       flights.start(id, reduceMotion: reduceMotion) == .animate
     {
-      flightImages[id] = FlightImage(id: id, image: image, from: flight.origin, to: target)
+      flightImages[id] = FlightImage(
+        id: id, image: image, from: flight.origin, to: target,
+        deadline: ProcessInfo.processInfo.systemUptime + SurfaceMotion.flightSeconds)
       Task {
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .seconds(SurfaceMotion.flightSeconds))
         guard flights.land(id) else { return }
         flightImages[id] = nil
         landed(flight)

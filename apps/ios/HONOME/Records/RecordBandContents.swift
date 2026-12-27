@@ -9,72 +9,96 @@ struct RecordBandContents: View {
   let model: RecordBandModel
   let records: RecordSnapshot?
   var openMeal: ((RecordSnapshot) -> Void)?
+  var leading: CGFloat = 0
+  var trailing: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  private var swap: Animation {
+    .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.StripMotion.swapMs / 1000)
+  }
+
+  private var wordsTransition: AnyTransition {
+    let rise = Tokens.Motion.StripMotion.rise
+    return reduced
+      ? .opacity
+      : .asymmetric(
+        insertion: .offset(y: rise).combined(with: .opacity),
+        removal: .offset(y: -rise).combined(with: .opacity))
+  }
+
+  private var meaning: String {
+    guard let meal = records?.meal else {
+      return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
+    }
+    return
+      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)"
+  }
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     GeometryReader { geometry in
       let visible = Set(printedItems(width: geometry.size.width).compactMap(\.photoID))
-      Group {
-        if let records, records.meal != nil, let openMeal {
-          Button {
-            openMeal(records)
-          } label: {
-            words(width: geometry.size.width)
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("record.meal.open")
-        } else {
-          words(width: geometry.size.width).onTapGesture { model.clearNotice() }
-        }
+      let canOpen = records?.meal != nil && openMeal != nil
+      Button {
+        if let records, canOpen { openMeal?(records) }
+      } label: {
+        hitArea(width: geometry.size.width)
       }
-      .frame(maxHeight: .infinity)
+      .buttonStyle(.plain)
+      .allowsHitTesting(canOpen)
+      .accessibilityIdentifier(canOpen ? "record.meal.open" : "record.band")
       .onChange(of: visible, initial: true) { _, photos in model.visiblePhotos = photos }
       .onDisappear { model.visiblePhotos = [] }
       .onGeometryChange(for: CGRect.self) { geometry in
         let frame = geometry.frame(in: .global)
-        return CGRect(x: frame.minX, y: frame.midY - 16, width: 32, height: 32)
+        return CGRect(x: frame.minX + leading, y: frame.midY - 16, width: 32, height: 32)
       } action: {
         model.printFrame = $0
       }
     }
   }
 
+  /// Keeps the visual insets inside the button so all of the accessory is tappable.
+  private func hitArea(width: CGFloat) -> some View {
+    words(width: width)
+      .padding(.leading, leading)
+      .padding(.trailing, trailing)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .contentShape(.rect)
+  }
+
   /// Draws the meal or the current notice in the strip.
   private func words(width: CGFloat) -> some View {
-    HStack(spacing: 10) {
-      let items = printedItems(width: width)
-      if !items.isEmpty { prints(items) }
-      VStack(alignment: .leading, spacing: 0) {
-        if let notice = model.notice, message {
-          RecordStripMessage(
-            resource: notice.resource,
-            detail: notice == .removedInRoll ? .stripRemovedInRoll : nil)
-        } else if model.notice == .kept, let meal = records?.meal {
-          RecordStripName(text: Text(.stripKept))
-          let detail = keptDetail(meal)
-          if !detail.isEmpty { RecordStripCaption(value: detail) }
-        } else if let records, let meal = records.meal {
-          RecordStripCaption(value: caption(meal, in: records))
-          RecordStripName(
-            text: Text(verbatim: RecordWords.place(meal.place)),
-            muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
-        } else {
-          RecordStripEmpty(restoring: records == nil || model.receivingInitialRecords)
+    let items = printedItems(width: width)
+    return HStack(spacing: items.isEmpty ? 0 : 10) {
+      prints(items)
+      ZStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 0) {
+          if model.notice == .kept, let meal = records?.meal {
+            RecordStripName(text: Text(.stripKept))
+            let detail = keptDetail(meal)
+            if !detail.isEmpty { RecordStripCaption(value: detail) }
+          } else if let records, let meal = records.meal {
+            RecordStripCaption(value: caption(meal, in: records))
+            RecordStripName(
+              text: Text(verbatim: RecordWords.place(meal.place)),
+              muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
+          } else {
+            RecordStripEmpty(restoring: records == nil || model.receivingInitialRecords)
+          }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .id(meaning)
+        .transition(wordsTransition)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .clipped()
+      .animation(swap, value: meaning)
       .accessibilityIdentifier("record.band")
     }
   }
 
-  private var message: Bool {
-    model.notice == .removed || model.notice == .removedInRoll
-      || model.notice == .rollFailed || model.notice == .recoveryFailed
-  }
-
   /// Uses the actual layout budget when telling retention which prints are visible.
   private func printedItems(width: CGFloat) -> [RecordItemView] {
-    guard let records, let meal = records.meal, !message else { return [] }
+    guard let records, let meal = records.meal else { return [] }
     let count = RecordStripPrintLayout.count(
       meal.items.count, width: width, name: RecordWords.place(meal.place),
       caption: caption(meal, in: records),
@@ -109,16 +133,15 @@ struct RecordBandContents: View {
           overlaps: index < items.count - 1
         )
         .offset(x: CGFloat(index) * 10)
+        .animation(reduced ? nil : swap, value: index)
+        .transition(.opacity)
         .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
       }
     }
-    .frame(width: 32 + CGFloat(max(0, items.count - 1)) * 10, alignment: .leading)
-    .onGeometryChange(for: CGRect.self) { geometry in
-      let frame = geometry.frame(in: .global)
-      return CGRect(x: frame.minX, y: frame.midY - 16, width: 32, height: 32)
-    } action: {
-      model.printFrame = $0
-    }
+    .animation(swap, value: items.map(\.id))
+    .frame(
+      width: items.isEmpty ? 0 : 32 + CGFloat(max(0, items.count - 1)) * 10, alignment: .leading
+    )
   }
 }
 
@@ -277,26 +300,6 @@ struct RecordStripCaption: View {
     JapaneseCounter.display(value, pointSize: points)
       .textStyle(token, placeCap: cap, leading: 1.22)
       .foregroundStyle(.inkSecondary).lineLimit(1)
-  }
-}
-
-/// Messages use the same footnote on both lines.
-struct RecordStripMessage: View {
-  let resource: LocalizedStringResource
-  var detail: LocalizedStringResource?
-
-  var body: some View {
-    let sentenceEnd = Character(Unicode.Scalar(UInt16(0x3002)) ?? ".")
-    let text = String(localized: resource)
-    let lines =
-      detail.map { text + "\n" + String(localized: $0) }
-      ?? (resource == .stripRollFailed
-        ? text.split(separator: sentenceEnd).map { String($0) + String(sentenceEnd) }
-          .joined(separator: "\n") : text)
-    Text(verbatim: lines)
-      .textStyle(Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3)
-      .lineLimit(2)
-      .minimumScaleFactor(0.8)
   }
 }
 

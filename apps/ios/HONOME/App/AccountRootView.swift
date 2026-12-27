@@ -71,12 +71,9 @@ struct AccountRootView: View {
     }
   }
 
-  /// Lets the recording fixture signal readiness when a settings pattern includes a meal band.
+  /// A record pattern and the sign-in page signal for themselves once their pictures are in.
   private var isAccountPatternReady: Bool {
-    #if INTERNAL
-      if model.signOutBandPattern != nil { return false }
-    #endif
-    return LaunchOptions.recordPattern == nil && (model.underlying != .welcome || isUpdating)
+    LaunchOptions.recordPattern == nil && (model.underlying != .welcome || isUpdating)
   }
 
   @ViewBuilder

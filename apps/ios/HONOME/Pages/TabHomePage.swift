@@ -29,6 +29,8 @@ struct TabHomePage: View {
           .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: dynamicTypeSize))
       }
     }
+    // With nothing in it yet, the scroll view of 日々 would take no room, and the paper with it.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) {
         RecordViewIdentityProbe(name: "tests.record.pageIdentity")

@@ -86,12 +86,13 @@ final class RecordMealFlow {
 
   /// Changes the observed meal without switching another open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
-    snapshot = value
     if value.band != .current || value.meal?.id != id { removing = nil }
     guard let next = value.sheet, !next.items.isEmpty else {
+      // The closing sheet still uses the last presented meal and caption.
       closed = true
       return
     }
+    snapshot = value
     meal = next
     if let removing, !next.items.contains(where: { $0.id == removing }) { self.removing = nil }
     if let shownPhoto, !next.items.contains(where: { $0.id == shownPhoto }) { hidePhoto() }
@@ -132,8 +133,12 @@ final class RecordMealFlow {
 
   /// Commits the shown meal and closes only the place picker.
   func changePlace(_ place: RecordPlace) {
-    guard isCurrent, !closed else { return }
-    editingPlace = false
+    defer { editingPlace = false }
+    guard !closed else { return }
+    guard isCurrent else {
+      problem = .place
+      return
+    }
     enqueue(.place(place, shown: meal))
   }
 
@@ -154,7 +159,11 @@ final class RecordMealFlow {
       while !pending.isEmpty {
         let next = pending.removeFirst()
         await beforeWrite()
-        guard isCurrent, !closed else { continue }
+        guard !closed else { continue }
+        guard isCurrent else {
+          if case .place = next { problem = .place }
+          continue
+        }
         await perform(next)
       }
     }

@@ -104,6 +104,17 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  /// A successful sign-in produces a top notice that expires without any touch.
+  func testSignInToastClosesAutomatically() {
+    let app = open("signedOut")
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 10))
+    google.tap()
+    let close = app.buttons["account.toast.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+  }
+
   /// The film is not in the repository, so a build without it has no control to look for.
   func testWelcomeFilmPlaysAgainAfterCancellingAndAfterSigningOut() throws {
     let app = open("signedOut", extra: ["-uiTestGoogleResults", "cancelled,ok"])
@@ -214,7 +225,7 @@ final class AccountTests: XCTestCase {
   /// Matches the notice and its visible wording in the same query.
   private func assertSignInStrip(_ app: XCUIApplication, ending: LocalizedStringResource) {
     let expected = "honome-ui@example.com " + String(localized: ending)
-    let strip = app.staticTexts.matching(identifier: "account.stripNotice").matching(
+    let strip = app.descendants(matching: .any)["account.toast"].staticTexts.matching(
       NSPredicate(format: "label == %@", expected)
     ).firstMatch
     XCTAssertTrue(strip.waitForExistence(timeout: 5), "Missing sign-in notice: \(expected)")

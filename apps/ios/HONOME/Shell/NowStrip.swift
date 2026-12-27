@@ -7,8 +7,6 @@ import SwiftUI
 /// placement, so the ＋ takes its size from the height it is given, and the words grow with the
 /// text size only up to `Tokens.Typography.stripTextCap`, set tight to fit two lines.
 struct NowStrip: View {
-  var email: String?
-  var created = false
   var records: RecordBandModel?
   var openMeal: ((RecordSnapshot) -> Void)?
   /// The line height of the words as a ratio of their size: the running-text leading of the
@@ -22,13 +20,14 @@ struct NowStrip: View {
 
   var body: some View {
     GeometryReader { strip in
-      HStack(spacing: Self.gap) {
-        if let records, email == nil {
-          RecordBandContents(model: records, records: records.snapshot, openMeal: openMeal)
-            .frame(maxWidth: .infinity, alignment: .leading)
+      let plus = max(strip.size.height - AddButton.inset, 0)
+      Group {
+        if let records {
+          RecordBandContents(
+            model: records, records: records.snapshot, openMeal: openMeal,
+            leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing)
         } else {
-          (email.map { Text(verbatim: signInText(email: noticeEmail($0), created: created)) }
-            ?? Text(.stripEmpty))
+          Text(.stripEmpty)
             .textStyle(
               Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
               leading: Self.leading
@@ -36,13 +35,16 @@ struct NowStrip: View {
             .foregroundStyle(.inkSecondary)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("account.stripNotice")
+            .padding(.leading, Tokens.Layout.CapsuleInset.regular)
+            .padding(.trailing, Self.gap + plus + Self.trailing)
         }
-        AddButton(stripHeight: strip.size.height, shoot: records?.startCamera)
       }
-      .padding(.leading, Tokens.Layout.CapsuleInset.regular)
-      .padding(.trailing, Self.trailing)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .overlay(alignment: .trailing) {
+        AddButton(stripHeight: strip.size.height, shoot: records?.startCamera)
+          .padding(.trailing, Self.trailing)
+      }
+
     }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .leading) { RecordViewIdentityProbe(name: "tests.record.bandIdentity") }

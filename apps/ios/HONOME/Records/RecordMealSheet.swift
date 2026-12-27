@@ -24,16 +24,21 @@ struct RecordMealSheet: View {
   let prints: [RecordMealPrint]
   var photoVisibility: ((UUID, Bool) -> Void)?
   var menuItem: UUID?
+  var expandedID: UUID?
+  var expand: ((RecordMealPrint, CGImage?, CGRect) -> Void)?
+  var frameChanged: ((UUID, CGRect?) -> Void)?
   let close: () -> Void
   let add: () -> Void
   let changePlace: () -> Void
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
+  @State var travel = SheetTravel()
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     RecordMealSurface(
-      close: close, footer: current ? AnyView(footer) : nil
+      close: close, footer: current ? AnyView(footer) : nil, travel: travel
     ) { width in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(.bottom, space(Tokens.Space.space4))
@@ -74,12 +79,14 @@ struct RecordMealSheet: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityIdentifier("record.meal.title")
         if current {
-          Button(.placeChange, action: changePlace)
-            .buttonStyle(.plain)
-            .textStyle(Tokens.Typography.subhead).fontWeight(.medium)
-            .foregroundStyle(.gold)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("record.meal.place")
+          Button(.placeChange) {
+            if travel.acceptsAction { changePlace() }
+          }
+          .buttonStyle(.plain)
+          .textStyle(Tokens.Typography.subhead).fontWeight(.medium)
+          .foregroundStyle(.gold)
+          .frame(minHeight: 44)
+          .accessibilityIdentifier("record.meal.place")
         }
       }
       if unsentCount > 0 {
@@ -95,7 +102,10 @@ struct RecordMealSheet: View {
 
   /// Fits the add button to the same width as the grid.
   private var footer: some View {
-    Button(action: add) {
+    Button {
+      guard travel.acceptsAction else { return }
+      travel.dismiss(reduced: reduced, close: add)
+    } label: {
       let token = Tokens.Typography.body
       let iconSize = (token.size * token.scale(at: textSize) * Tokens.Layout.iconLabelRatio)
         .rounded()
@@ -117,26 +127,14 @@ struct RecordMealSheet: View {
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
     let words = print.time.isEmpty ? "" : print.time + String(localized: .mealTakenAt)
     return VStack(alignment: .leading, spacing: 0) {
-      Button {
-        show(print.id)
-      } label: {
-        RecordMealImage(print: print, pixels: 700)
-          .frame(width: size, height: size)
-          .clipped()
-          .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
-          .overlay(alignment: .bottomTrailing) {
-            Image(.mealZoomGlyph).resizable()
-              .frame(width: 16, height: 16)
-              .foregroundStyle(.ink)
-              .frame(width: 28, height: 28)
-              .background(.paper.opacity(0.88), in: Circle())
-              .padding(Tokens.Space.space2)
-          }
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("record.meal.photo")
-      .onScrollVisibilityChange(threshold: 0.01) { photoVisibility?(print.id, $0) }
-      .onDisappear { photoVisibility?(print.id, false) }
+      RecordMealTile(
+        print: print, size: size, hidden: expandedID == print.id,
+        show: { image, frame in
+          guard travel.acceptsAction else { return }
+          if let expand { expand(print, image, frame) } else { show(print.id) }
+        },
+        visibility: { photoVisibility?(print.id, $0) },
+        frameChanged: { frameChanged?(print.id, $0) })
       HStack(spacing: 0) {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
@@ -144,7 +142,8 @@ struct RecordMealSheet: View {
         if current {
           Menu {
             Button(role: .destructive) {
-              remove(print.id)
+              // A native menu selection can end with a drag from its source button.
+              if travel.shown, !travel.isClosing { remove(print.id) }
             } label: {
               Label(.mealRemove, systemImage: "nosign")
             }
@@ -189,19 +188,72 @@ struct RecordMealDots: View {
   }
 }
 
+/// Measures the exact cropped print and passes its already decoded thumbnail to the viewer.
+private struct RecordMealTile: View {
+  let print: RecordMealPrint
+  let size: CGFloat
+  let hidden: Bool
+  let show: (CGImage?, CGRect) -> Void
+  let visibility: (Bool) -> Void
+  let frameChanged: (CGRect?) -> Void
+  @State private var frame: CGRect = .zero
+  @State private var visible = false
+  @State private var bitmap: CGImage?
+
+  var body: some View {
+    Button {
+      show(bitmap, frame)
+    } label: {
+      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
+        .overlay(alignment: .bottomTrailing) {
+          Image(.mealZoomGlyph).resizable()
+            .frame(width: 16, height: 16)
+            .foregroundStyle(.ink)
+            .frame(width: 28, height: 28)
+            .background(.paper.opacity(0.88), in: Circle())
+            .padding(Tokens.Space.space2)
+        }
+        .opacity(hidden ? 0 : 1)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("record.meal.photo")
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: {
+      frame = $0
+      if visible { frameChanged($0) }
+    }
+    .onScrollVisibilityChange(threshold: 0.01) {
+      visible = $0
+      visibility($0)
+      frameChanged($0 ? frame : nil)
+    }
+    .onDisappear {
+      visibility(false)
+      frameChanged(nil)
+    }
+  }
+}
+
 /// Decodes protected photos away from layout and cancels a departed print's request.
 struct RecordMealImage: View {
   let print: RecordMealPrint
   let pixels: Int
   var fit = false
   var onPhotoSize: ((CGSize?) -> Void)?
+  var onBitmap: ((CGImage?) -> Void)?
+  var seed: CGImage?
+  var fillsFrame = false
+  private var displayed: CGImage? { print.image ?? loaded ?? seed }
   @State private var loaded: CGImage?
 
   var body: some View {
     GeometryReader { geometry in
-      if let image = print.image ?? loaded {
+      if let image = displayed {
         Image(decorative: image, scale: 1)
-          .resizable().aspectRatio(contentMode: fit ? .fit : .fill)
+          .resizable().aspectRatio(contentMode: fit && !fillsFrame ? .fit : .fill)
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
       } else {
@@ -209,10 +261,13 @@ struct RecordMealImage: View {
       }
     }
     .onChange(
-      of: (print.image ?? loaded).map {
+      of: displayed.map {
         CGSize(width: $0.width, height: $0.height)
       }, initial: true
     ) { _, size in onPhotoSize?(size) }
+    .onChange(of: displayed.map(ObjectIdentifier.init), initial: true) { _, _ in
+      onBitmap?(displayed)
+    }
     .task(id: print.originalRevision) {
       guard print.image == nil else { return }
       if let thumbnail = await print.thumbnail?(), !Task.isCancelled { loaded = thumbnail }
@@ -236,6 +291,7 @@ struct RecordMealSurface<Content: View>: View {
   var controlID = "record.meal"
   let close: () -> Void
   var footer: AnyView?
+  let travel: SheetTravel
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -243,7 +299,10 @@ struct RecordMealSurface<Content: View>: View {
   @State private var regions = CameraRegions()
   @State private var contentHeight: CGFloat = 0
   @State private var footerHeight: CGFloat = 0
-  @GestureState private var pull: CGFloat = 0
+  @State private var atTop = true
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  private func dismiss() { travel.dismiss(reduced: reduced, close: close) }
 
   var body: some View {
     GeometryReader { safe in
@@ -262,8 +321,8 @@ struct RecordMealSurface<Content: View>: View {
         let limit = fraction.map { min(tallest, size.height * $0) } ?? tallest
         ZStack(alignment: .bottomLeading) {
           if !book {
-            Button(action: close) {
-              Rectangle().fill(.black.opacity(0.28))
+            Button(action: dismiss) {
+              SheetDimmer(travel: travel, opacity: 0.28)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("\(controlID).backdrop")
@@ -274,9 +333,12 @@ struct RecordMealSurface<Content: View>: View {
             top: top, bottom: bottom
           )
           .padding(.leading, x)
-          .offset(y: book ? 0 : pull)
+          .modifier(
+            SheetTravelEffect(
+              travel: travel, distance: size.height, horizontal: book, canPull: atTop, close: close)
+          )
           if book {
-            Button(action: close) {
+            Button(action: dismiss) {
               Image(.cameraCloseGlyph)
                 .renderingMode(.template).resizable().frame(width: 20, height: 20)
                 .frame(width: 44, height: 44)
@@ -314,13 +376,6 @@ struct RecordMealSurface<Content: View>: View {
           .padding(.top, scaled(Tokens.Space.space2))
           .frame(height: head, alignment: .top)
           .contentShape(.rect)
-          .gesture(
-            DragGesture()
-              .updating($pull) { value, offset, _ in offset = max(0, value.translation.height) }
-              .onEnded { value in
-                if value.translation.height > 90 || value.velocity.height > 500 { close() }
-              }
-          )
       }
       ScrollView {
         content(contentWidth).padding(.bottom, under)
@@ -329,6 +384,11 @@ struct RecordMealSurface<Content: View>: View {
           } action: {
             contentHeight = $0
           }
+      }
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        geometry.contentOffset.y + geometry.contentInsets.top <= 1
+      } action: { _, value in
+        atTop = value
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)

@@ -1272,6 +1272,105 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(sheet.working)
   }
 
+  /// A meal that became earlier rejects the edit and releases the picker.
+  func testEarlierMealPlaceSelectionReleasesPicker() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let sheet = try await mealSheet(flow)
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    sheet.editingPlace = true
+    flow.band.snapshot = try await flow.band.storage.recordSnapshot(
+      .init(nowMs: item.atMs + 10_800_001, offsetMinutes: 0, online: false))
+
+    sheet.changePlace(.home)
+
+    XCTAssertFalse(sheet.editingPlace)
+    XCTAssertEqual(sheet.problem, .place)
+    XCTAssertFalse(sheet.working)
+  }
+
+  /// A late selection releases the camera picker during either kind of write barrier.
+  func testRejectedCameraPlaceSelectionReleasesPicker() async throws {
+    let flow = try fixture()
+    _ = try await open(flow)
+    let before = flow.intent
+    flow.showingPlace = true
+    flow.blocked = true
+    flow.selectPlace(.home)
+    XCTAssertFalse(flow.showingPlace)
+    XCTAssertTrue(flow.changeFailed)
+    XCTAssertEqual(flow.intent, before)
+
+    flow.blocked = false
+    _ = await flow.prepareForReplacement()
+    flow.showingPlace = true
+    flow.changeFailed = false
+    flow.selectPlace(.home)
+    XCTAssertFalse(flow.showingPlace)
+    XCTAssertTrue(flow.changeFailed)
+    XCTAssertEqual(flow.intent, before)
+  }
+
+  /// Opening the sheet removes the save confirmation while a failure keeps its identity.
+  func testOpeningMealClearsOnlySaveConfirmation() async throws {
+    let band = try fixture().band
+    band.say(.kept)
+    band.clearSaveConfirmation()
+    XCTAssertNil(band.notice)
+    band.say(.rollFailed)
+    let failure = band.toast
+    band.clearSaveConfirmation()
+    XCTAssertNotNil(failure)
+    XCTAssertEqual(band.toast, failure)
+    XCTAssertEqual(band.notice, .rollFailed)
+  }
+
+  /// A second contact takes over an in-progress dismissal pull.
+  func testPhotoPullHandsOffToPinch() {
+    var gesture = RecordPhotoGesture()
+    gesture.move([photoContact(100, 0)])
+    gesture.move([photoContact(230, 0.2)])
+    XCTAssertEqual(gesture.pull, 130)
+    gesture.move([photoContact(230, 0.21), photoContact(330, 0.21)])
+    XCTAssertEqual(gesture.pull, 0)
+    XCTAssertEqual(gesture.zoom, 1)
+    gesture.move([photoContact(210, 0.3), photoContact(350, 0.3)])
+    XCTAssertEqual(gesture.zoom, 1.4, accuracy: 0.001)
+    XCTAssertFalse(gesture.finish(at: 0.31, cancelled: false))
+  }
+
+  /// Either finger can lift first. The remaining contact cannot resume the old pull.
+  func testPinchWaitsForBothFingersToLift() {
+    for remaining in [CGFloat(210), 350] {
+      var gesture = RecordPhotoGesture()
+      gesture.move([photoContact(200, 0), photoContact(300, 0)])
+      gesture.move([photoContact(180, 0.1), photoContact(320, 0.1)])
+      gesture.move([photoContact(remaining, 0.2)])
+      gesture.move([photoContact(remaining + 150, 0.25)])
+      XCTAssertEqual(gesture.zoom, 1.4, accuracy: 0.001)
+      XCTAssertEqual(gesture.offset, .zero)
+      XCTAssertEqual(gesture.pull, 0)
+      XCTAssertFalse(gesture.finish(at: 0.26, cancelled: false))
+    }
+
+    var gesture = RecordPhotoGesture()
+    gesture.move([photoContact(200, 0), photoContact(300, 0)])
+    gesture.move([photoContact(300, 0.2)])
+    gesture.move([photoContact(450, 0.25)])
+    XCTAssertEqual(gesture.zoom, 1)
+    XCTAssertEqual(gesture.pull, 0)
+    XCTAssertFalse(gesture.finish(at: 0.26, cancelled: false))
+    gesture.move([photoContact(100, 0.3)])
+    gesture.move([photoContact(250, 0.4)])
+    XCTAssertTrue(gesture.finish(at: 0.41, cancelled: false))
+  }
+
+  private func photoContact(_ y: CGFloat, _ time: TimeInterval) -> RecordPhotoGesture.Sample {
+    .init(point: CGPoint(x: 100, y: y), time: time)
+  }
+
   /// A closed sheet stays closed even when the band has yet to receive the removal.
   func testClosedMealCannotEnqueueRemoval() async throws {
     let flow = try fixture()
@@ -1288,10 +1387,25 @@ final class RecordFlowTests: XCTestCase {
         nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
         online: true, mealID: sheet.id))
     await until { sheet.closed }
+    XCTAssertEqual(sheet.meal.items.map(\.id), [target])
+    XCTAssertEqual(sheet.snapshot.meal?.id, sheet.id)
     XCTAssertTrue(sheet.isCurrent)
     sheet.remove(target, online: true)
     XCTAssertFalse(sheet.working)
     XCTAssertNil(sheet.problem)
+  }
+
+  /// Starting another action clears the previous persistent error as well as the strip notice.
+  func testRetryClearsOldToast() async throws {
+    let flow = try fixture()
+    flow.band.say(.recoveryFailed)
+    XCTAssertNotNil(flow.band.toast)
+    _ = try await open(flow)
+    XCTAssertNil(flow.band.toast)
+    flow.band.say(.rollFailed)
+    flow.band.say(.kept)
+    XCTAssertNil(flow.band.toast)
+    XCTAssertEqual(flow.band.notice, .kept)
   }
 
   /// With no storage writes, a pinned sheet reissues its read at the band's day boundary.

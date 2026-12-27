@@ -43,7 +43,7 @@ struct WelcomePage: View {
   private var visibleNotice: AppNotice? { showsToast ? model.notice : nil }
 
   var body: some View {
-    AccountPages { book, size in
+    AccountPages { book, size, windowTop in
       let whole = accountWindow?.window?.bounds.size ?? size
       let spread = AccountSpread(contentWidth: size.width, screenWidth: whole.width)
       let left = book ? spread.left : size.width
@@ -60,7 +60,8 @@ struct WelcomePage: View {
       ZStack {
         let page = welcomeBody(
           book: book, left: left, right: right, rightStart: rightStart,
-          height: size.height, large: large, short: short, uprightFold: fold)
+          height: size.height, large: large, short: short, uprightFold: fold,
+          windowTop: windowTop)
         page
           .allowsHitTesting(welcome.document == nil)
           .environment(\.colorScheme, .dark)
@@ -96,7 +97,9 @@ struct WelcomePage: View {
     ) { _ in
       refreshSystemReasons()
     }
-    .animation(reduceMotion || clock.isPinned ? nil : .easeOut(duration: 0.21), value: showsToast)
+    .animation(
+      clock.isPinned && !reduceMotion ? nil : .easeOut(duration: RecordMotionView.fade),
+      value: showsToast)
   }
 
   private func apply(_ reason: WelcomeFilmClock.StopReason, when active: Bool) {
@@ -121,7 +124,7 @@ struct WelcomePage: View {
 
   private func welcomeBody(
     book: Bool, left: CGFloat, right: CGFloat, rightStart: CGFloat, height: CGFloat,
-    large: Bool, short: Bool, uprightFold: Bool
+    large: Bool, short: Bool, uprightFold: Bool, windowTop: CGFloat
   ) -> some View {
     ZStack(alignment: .topLeading) {
       Color.paper.environment(\.colorScheme, .dark).ignoresSafeArea()
@@ -155,7 +158,7 @@ struct WelcomePage: View {
 
       // Keep the moving layout's measurements available when reading mode takes over.
       if !usesLargeType {
-        movingPage(book: book, short: short)
+        movingPage(book: book, short: short, windowTop: windowTop)
           .frame(width: right)
           .offset(x: rightStart)
           .opacity(large ? 0 : 1)
@@ -183,14 +186,15 @@ struct WelcomePage: View {
         AccountToast(notice: notice, close: model.dismissNotice)
           .frame(maxWidth: Tokens.Layout.controlMaxWidth)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, Tokens.Space.space2)
+          .id(notice.id)
+          .padding(.top, AccountTopInset.padding(Tokens.Space.space2, at: windowTop))
           .frame(width: right)
           .offset(x: rightStart)
       }
     }
   }
 
-  private func movingPage(book: Bool, short: Bool) -> some View {
+  private func movingPage(book: Bool, short: Bool, windowTop: CGFloat) -> some View {
     FootedPage(column: Tokens.Layout.controlMaxWidth) {
       EmptyView()
     } nearby: {
@@ -231,7 +235,10 @@ struct WelcomePage: View {
             titleFrame = $0
           }
           .opacity(showsToast ? 0 : 1)
-          .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
+          .padding(
+            .top,
+            AccountTopInset.padding(
+              book ? Tokens.Space.space6 : Tokens.Space.space2, at: windowTop))
         if !model.signingIn
           && (clock.isPlaying || clock.canPlayByHand
             || (clock.isPinned && clock.filmAvailable))

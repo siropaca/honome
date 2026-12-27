@@ -1,5 +1,6 @@
 import HONOMEAPI
 import HONOMEAccount
+import HONOMEDesign
 import HONOMEDomain
 import HONOMEInternal
 import HONOMEStore
@@ -9,12 +10,6 @@ import SwiftUI
 enum AppPhase: Equatable {
   case launching, welcome, tabs, expired
   case update(Distribution, String?)
-}
-
-struct AppNotice: Equatable, Identifiable {
-  var id = UUID()
-  let message: LocalizedStringResource
-  static func == (left: Self, right: Self) -> Bool { left.id == right.id }
 }
 
 enum LegalDocument: String, Identifiable {
@@ -43,14 +38,12 @@ final class AppModel {
   private(set) var email: String?
   private(set) var otherEmail: String?
   private(set) var notice: AppNotice?
-  private(set) var noticeEmail: String?
-  private(set) var signInCreated = false
+  private(set) var signInToast: AppNotice?
   private(set) var showsRetry = false
   private(set) var welcome: WelcomeModel?
   private(set) var signInBusy = false
   private var lastStrip: UUID?
   private var dismissedNotice: UUID?
-  private var stripTask: Task<Void, Never>?
   private var connectedService: AccountServices?
   private var recordTicket: SessionTicket?
   private var recordThumbnails: RecordThumbnailCache?
@@ -79,15 +72,6 @@ final class AppModel {
   #if INTERNAL
     private var pattern: AccountPattern?
     var isPattern: Bool { pattern != nil }
-
-    /// Supplies the same two visible dishes as the settings mock for the confirmation background.
-    var signOutBandPattern: RecordPattern? {
-      switch pattern {
-      case .signOutUnsent, .signOutUnsaved: .mealUnsent
-      case .signOutUnsavedOnly: .stripShop
-      default: nil
-      }
-    }
   #else
     var isPattern: Bool { false }
   #endif
@@ -388,6 +372,7 @@ final class AppModel {
     if generation != state.generation {
       generation = state.generation
       lastStrip = nil
+      signInToast = nil
       recordThumbnails = nil
       settingsPath.removeAll()
       asksSignOut = false
@@ -399,7 +384,9 @@ final class AppModel {
     otherEmail = presentation.otherEmail
     signOutError = presentation.notice?.kind == .signOutFailed
     notice = presentation.notice.flatMap { event in
-      noticeMessage(event.kind).map { AppNotice(id: event.id, message: $0) }
+      noticeMessage(event.kind).map {
+        AppNotice(id: event.id, message: $0, timed: event.kind == .signedOut)
+      }
     }
     switch state.underlyingPhase {
     case .launching: underlying = .launching
@@ -412,11 +399,20 @@ final class AppModel {
       let event = presentation.strip
       underlying = .tabs
       welcome = nil
-      noticeEmail = event?.email
       if let event, event.id != lastStrip {
         lastStrip = event.id
-        signInCreated = event.created
-        scheduleSignInStripDismissal(id: event.id)
+        let holdForTest: Bool
+        #if targetEnvironment(simulator)
+          holdForTest = UITestAccount.keepsSignInStrip
+        #else
+          holdForTest = false
+        #endif
+        signInToast = AppNotice(
+          id: event.id, message: .signInSignedIn,
+          text: signInText(email: noticeEmail(event.email), created: event.created),
+          timed: !holdForTest)
+      } else if event == nil {
+        signInToast = nil
       }
     case .expired:
       underlying = .expired
@@ -431,17 +427,11 @@ final class AppModel {
     }
   }
 
-  /// Dismisses a sign-in notice on the product schedule unless the UI test holds it for inspection.
-  private func scheduleSignInStripDismissal(id: UUID) {
-    stripTask?.cancel()
-    #if targetEnvironment(simulator)
-      guard !UITestAccount.keepsSignInStrip else { return }
-    #endif
-    stripTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(5))
-      guard !Task.isCancelled else { return }
-      await self?.connectedService?.manager.dismissNotice(id: id)
-    }
+  /// Dismisses the visible sign-in notice without disturbing a newer sign-in.
+  func dismissSignInToast() {
+    guard let id = signInToast?.id else { return }
+    signInToast = nil
+    Task { await connectedService?.manager.dismissNotice(id: id) }
   }
 
   private func noticeMessage(_ kind: AccountNotice.Kind) -> LocalizedStringResource? {
@@ -459,7 +449,7 @@ final class AppModel {
 
   #if INTERNAL
     private func showPatternNotice(_ kind: AccountNotice.Kind) {
-      notice = noticeMessage(kind).map { AppNotice(message: $0) }
+      notice = noticeMessage(kind).map { AppNotice(message: $0, timed: kind == .signedOut) }
       showsRetry = kind == .signIn(.lostConnection) || kind == .signIn(.serverDown)
     }
 
@@ -470,8 +460,9 @@ final class AppModel {
         .signOutUnsavedOnly, .longEmail:
         phase = .tabs
         if pattern == .signedIn {
-          noticeEmail = email
-          signInCreated = true
+          signInToast = AppNotice(
+            message: .signInCreated,
+            text: email.map { signInText(email: noticeEmail($0), created: true) })
         } else {
           settingsPath =
             pattern == .account || pattern == .longEmail ? [.settings, .account] : [.settings]

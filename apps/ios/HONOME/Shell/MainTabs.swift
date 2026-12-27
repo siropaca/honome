@@ -11,6 +11,7 @@ struct MainTabs: View {
   @Bindable var model: ShellModel
   var account: AppModel?
   var patternStrip: AnyView?
+  private let patternNotice: AppNotice?
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   @Binding var settingsPath: [SettingsDestination]
@@ -34,11 +35,13 @@ struct MainTabs: View {
   init(
     model: ShellModel, account: AppModel? = nil,
     settingsPath: Binding<[SettingsDestination]> = .constant([]),
-    patternStrip: AnyView? = nil, showsPatternSettings: Bool = false, showsPatternMeal: Bool = false
+    patternStrip: AnyView? = nil, patternNotice: AppNotice? = nil,
+    showsPatternSettings: Bool = false, showsPatternMeal: Bool = false
   ) {
     self.model = model
     self.account = account
     self.patternStrip = patternStrip
+    self.patternNotice = patternNotice
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
     self._settingsPath = settingsPath
@@ -83,7 +86,6 @@ struct MainTabs: View {
         patternStrip
       } else {
         NowStrip(
-          email: account?.noticeEmail, created: account?.signInCreated ?? false,
           records: recordBand,
           openMeal: openMeal
         )
@@ -132,6 +134,11 @@ struct MainTabs: View {
           before: { operation in
             if operation == .protect { try windowTest?.checkProtection() }
             if operation == .resumeLocation { try await recoveryTest.waitDuringRecovery() }
+            if operation == .commit,
+              ProcessInfo.processInfo.arguments.contains("-record-test-delay-save")
+            {
+              try await Task.sleep(for: .seconds(3))
+            }
           })
         windowTest?.track(flow)
       #else
@@ -222,6 +229,9 @@ struct MainTabs: View {
     ) {
       if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
         RecordCameraPage(flow: recordFlow, model: camera, borrowed: recordFlow !== self.recordFlow)
+          .opacity(recordFlow.fadingSavedCamera ? 0 : 1)
+          .animation(.easeOut(duration: RecordMotionView.fade), value: recordFlow.fadingSavedCamera)
+          .presentationBackground(.clear)
           .onAppear { coverFlow = recordFlow }
           #if INTERNAL && targetEnvironment(simulator)
             .overlay(alignment: .topLeading) { windowTest?.indicator }
@@ -252,6 +262,15 @@ struct MainTabs: View {
       }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
     }
+    .overlay(alignment: .top) {
+      TabNotice(
+        account: account, band: recordBand, patternNotice: patternNotice,
+        visible: scenePhase == .active && !isShowingSettings && coverFlow == nil
+          && presentedCameraFlow?.showingCamera != true
+          && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
+          && mealFlow?.problem == nil && account?.asksSignOut != true
+      )
+    }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) { recoveryTest.indicator }
       .overlay(alignment: .bottomLeading) {
@@ -271,7 +290,7 @@ struct MainTabs: View {
   /// Opens the exact meal whose caption was tapped on the strip.
   private func openMeal(_ snapshot: RecordSnapshot) {
     guard let meal = snapshot.meal, let recordBand else { return }
-    recordBand.clearNotice()
+    recordBand.clearSaveConfirmation()
     mealFlow = RecordMealFlow(
       meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared)
@@ -379,8 +398,70 @@ struct MainTabs: View {
   }
 
   private var showsStrip: Bool {
-    !mealFillsBook
-      && !(wide && widthClass == .regular && model.selectedTab == .days && !settingsPath.isEmpty)
+    !mealFillsBook && !isShowingSettings
+  }
+
+  private var isShowingSettings: Bool { model.selectedTab == .days && !settingsPath.isEmpty }
+}
+
+/// Observes notices without updating the tab bar or its recording menu when a toast expires.
+private struct TabNotice: View {
+  let account: AppModel?
+  let band: RecordBandModel?
+  let patternNotice: AppNotice?
+  let visible: Bool
+  @State private var dismissedPattern: UUID?
+  @Environment(\.horizontalSizeClass) private var widthClass
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  private var latest: AppNotice? {
+    [band?.toast, account?.signInToast, patternNotice].compactMap { $0 }
+      .filter { $0.id != dismissedPattern }
+      .max { $0.writtenAt < $1.writtenAt }
+  }
+
+  var body: some View {
+    GeometryReader { geometry in
+      let book = widthClass == .regular && geometry.size.width > geometry.size.height
+      let edges = geometry.safeAreaInsets
+      let spread = AccountSpread(
+        contentWidth: geometry.size.width,
+        screenWidth: geometry.size.width + edges.leading + edges.trailing)
+      ZStack(alignment: .topLeading) {
+        if visible, let toast = latest {
+          AccountToast(notice: toast) { dismiss(toast) }
+            .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+            .padding(.horizontal, Tokens.Layout.screenMargin)
+            .padding(
+              .top,
+              AccountTopInset.padding(
+                Tokens.Space.space2, at: geometry.frame(in: .global).minY)
+            )
+            // On a book it stands over the right page, as where signing in tells.
+            .frame(width: book ? spread.right : geometry.size.width)
+            .offset(x: book ? spread.rightStart : 0)
+            .id(toast.id)
+            .transition(AccountToast.transition(reduced: reduced))
+        }
+      }
+      .animation(.easeOut(duration: RecordMotionView.fade), value: visible ? latest?.id : nil)
+    }
+    .onChange(of: latest?.id) {
+      if let record = band?.toast, let login = account?.signInToast {
+        dismiss(record.writtenAt >= login.writtenAt ? login : record)
+      }
+    }
+  }
+
+  /// Clears only the event whose own close button, gesture, or timer fired.
+  private func dismiss(_ toast: AppNotice) {
+    if toast.id == account?.signInToast?.id {
+      account?.dismissSignInToast()
+    } else if toast.id == band?.toast?.id {
+      band?.dismissToast()
+    } else if toast.id == patternNotice?.id {
+      dismissedPattern = toast.id
+    }
   }
 }
 

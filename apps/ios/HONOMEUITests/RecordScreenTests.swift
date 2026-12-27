@@ -29,6 +29,102 @@ final class RecordScreenTests: XCTestCase {
     save(app)
   }
 
+  /// The whole meal strip opens the sheet; short pulls settle and long pulls dismiss it.
+  func testStripEdgeSheetPullAndSettings() {
+    continueAfterFailure = false
+    let app = launch(flags: [
+      "-record-test-long-meal", "-record-test-view-identity", "-record-test-motion",
+    ])
+    let meal = app.buttons["record.meal.open"]
+    XCTAssertTrue(meal.waitForExistence(timeout: 10))
+    meal.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
+    let title = app.staticTexts["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    let head = title.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+    let y = title.frame.midY
+    head.press(
+      forDuration: 0.1, thenDragTo: head.withOffset(CGVector(dx: 0, dy: 40)),
+      withVelocity: .slow, thenHoldForDuration: 0.3)
+    XCTAssertTrue(waitFor { title.exists && abs(title.frame.midY - y) < 2 })
+    head.press(
+      forDuration: 0.1, thenDragTo: head.withOffset(CGVector(dx: 0, dy: 145)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+    app.buttons["settings.open"].tap()
+    XCTAssertTrue(app.buttons["settings.signOut"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["record.add"].waitForNonExistence(timeout: 5))
+    let days = app.tabButton(HONOMEApp.tabNames[0])
+    days.tap()
+    XCTAssertTrue(app.buttons["record.add"].waitForExistence(timeout: 6))
+  }
+
+  /// Dragging from interactive sheet content must not activate that control.
+  func testDraggingMealControlsDoesNotTapThem() {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-view-identity", "-record-test-motion"])
+    let meal = app.buttons["record.meal.open"]
+    XCTAssertTrue(meal.waitForExistence(timeout: 10))
+    meal.tap()
+    let title = app.staticTexts["record.meal.title"]
+    let add = app.buttons["record.meal.add"]
+    XCTAssertTrue(add.waitForExistence(timeout: 8))
+    XCTAssertTrue(title.exists)
+    let footer = add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+    footer.press(
+      forDuration: 0.1, thenDragTo: footer.withOffset(CGVector(dx: 0, dy: 44)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(title.exists)
+    XCTAssertFalse(app.buttons["camera.shutter"].exists)
+
+    let more = app.descendants(matching: .any)["record.meal.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 6))
+    let menuFrame = more.frame
+    let menu = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: menuFrame.midX, dy: menuFrame.midY))
+    menu.press(
+      forDuration: 0.55, thenDragTo: menu.withOffset(CGVector(dx: 0, dy: 44)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertFalse(app.alerts[String(localized: .mealRemoveAsk)].exists)
+    if app.buttons["record.meal.remove"].exists {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.25)).tap()
+    }
+    XCTAssertTrue(title.exists)
+
+    let photo = app.buttons["record.meal.photo"]
+    XCTAssertTrue(photo.exists)
+    let image = photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    image.press(
+      forDuration: 0.1, thenDragTo: image.withOffset(CGVector(dx: 0, dy: 125)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(title.waitForNonExistence(timeout: 6))
+    XCTAssertFalse(app.buttons["record.viewer.close"].exists)
+    XCTAssertFalse(app.buttons["camera.shutter"].exists)
+  }
+
+  /// Keeps the finger down from the native menu button until it reaches Remove.
+  func testMealMenuSelectsRemovalBySliding() {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-view-identity"])
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(band.waitForExistence(timeout: 10))
+    band.tap()
+    let more = app.descendants(matching: .any)["record.meal.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    more.tap()
+    let remove = app.buttons["record.meal.remove"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 6))
+    let destination = remove.frame
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.1)).tap()
+    XCTAssertTrue(remove.waitForNonExistence(timeout: 6))
+    let start = more.frame
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    origin.withOffset(CGVector(dx: start.midX, dy: start.midY)).press(
+      forDuration: 0.75,
+      thenDragTo: origin.withOffset(CGVector(dx: destination.midX, dy: destination.midY)),
+      withVelocity: .slow, thenHoldForDuration: 0)
+    XCTAssertTrue(app.alerts[String(localized: .mealRemoveAsk)].waitForExistence(timeout: 8))
+  }
+
   /// Opens the real strip, enlarges its photo, changes its place and removes the last item.
   func testMealSheetPhotoPlaceAndRemoval() {
     continueAfterFailure = false
@@ -55,7 +151,7 @@ final class RecordScreenTests: XCTestCase {
     home.tap()
     let title = app.staticTexts["record.meal.title"]
     waitForLabel(name, on: title)
-    app.buttons["record.meal.more"].firstMatch.tap()
+    app.descendants(matching: .any)["record.meal.more"].firstMatch.tap()
     let remove = app.buttons["record.meal.remove"]
     XCTAssertTrue(remove.waitForExistence(timeout: 6))
     remove.tap()
@@ -63,12 +159,10 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(confirm.waitForExistence(timeout: 6))
     confirm.tap()
     XCTAssertTrue(openMeal.waitForNonExistence(timeout: 8))
-    // With no meal left, the notice is exposed on the strip itself.
-    let band = app.descendants(matching: .any).matching(identifier: "record.band").firstMatch
-    let notice = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "label CONTAINS %@", String(localized: .stripRemoved)),
-      object: band)
-    XCTAssertEqual(XCTWaiter.wait(for: [notice], timeout: 3), .completed)
+    let toast = app.descendants(matching: .any).matching(identifier: "account.toast").firstMatch
+    XCTAssertTrue(toast.waitForExistence(timeout: 5))
+    XCTAssertTrue(toast.staticTexts[String(localized: .stripRemoved)].exists)
+    XCTAssertTrue(title.waitForNonExistence(timeout: 4))
   }
 
   /// Opens and dismisses the meal, its photo and its place picker.
@@ -80,7 +174,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
     for name in HONOMEApp.tabNames {
-      XCTAssertTrue(app.tabButton(name).exists, name)
+      XCTAssertTrue(waitFor { app.tabButton(name).exists }, name)
     }
     openCamera(app)
     take(app)
@@ -90,7 +184,7 @@ final class RecordScreenTests: XCTestCase {
     let open = app.buttons["record.meal.open"]
     XCTAssertTrue(open.waitForExistence(timeout: 8))
     open.tap()
-    let more = app.buttons["record.meal.more"].firstMatch
+    let more = app.descendants(matching: .any)["record.meal.more"].firstMatch
     XCTAssertTrue(more.waitForExistence(timeout: 8))
 
     app.buttons["record.meal.photo"].firstMatch.tap()
@@ -109,8 +203,67 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
     for name in HONOMEApp.tabNames {
-      XCTAssertTrue(app.tabButton(name).exists, name)
+      XCTAssertTrue(waitFor { app.tabButton(name).exists }, name)
     }
+  }
+
+  /// A pull that returns must leave the viewer ready to accept a pinch and close.
+  func testViewerReturnsFromPullAndPinch() {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-view-identity", "-record-test-motion"])
+    let meal = app.buttons["record.meal.open"]
+    XCTAssertTrue(meal.waitForExistence(timeout: 10))
+    meal.tap()
+    let photo = app.buttons["record.meal.photo"]
+    XCTAssertTrue(photo.waitForExistence(timeout: 8))
+    photo.tap()
+    let close = app.buttons["record.viewer.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 6))
+    let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    center.press(
+      forDuration: 0.1, thenDragTo: center.withOffset(CGVector(dx: 0, dy: 44)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(close.exists)
+    app.pinch(withScale: 1.4, velocity: 1)
+    XCTAssertTrue(
+      app.descendants(matching: .any)["tests.photoZoomed:1"].waitForExistence(timeout: 6))
+    // XCTest starts the two pinches at different separations, so use a full contraction.
+    app.pinch(withScale: 0.2, velocity: -1)
+    XCTAssertTrue(
+      app.descendants(matching: .any)["tests.photoZoomed:0"].waitForExistence(timeout: 6))
+    XCTAssertTrue(close.exists)
+    center.press(
+      forDuration: 0.1, thenDragTo: center.withOffset(CGVector(dx: 0, dy: 145)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(photo.waitForExistence(timeout: 6))
+    XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+  }
+
+  /// A short pull over a focused search field leaves its keyboard and layout in place.
+  func testCameraPlacePullKeepsKeyboardLayout() {
+    continueAfterFailure = false
+    let app = launch()
+    openCamera(app)
+    take(app)
+    permitSystemQuestion()
+    let place = app.buttons["record.place"]
+    XCTAssertTrue(place.waitForExistence(timeout: 8))
+    place.tap()
+    let field = app.textFields["record.shop.search"]
+    XCTAssertTrue(field.waitForExistence(timeout: 8))
+    field.tap()
+    field.typeText("Fixture")
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 6))
+    let top = field.frame.minY
+    let point = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: field.frame.midX, dy: top - 14))
+    point.press(
+      forDuration: 0.1, thenDragTo: point.withOffset(CGVector(dx: 0, dy: 42)),
+      withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertTrue(waitFor { field.exists && abs(field.frame.minY - top) < 3 })
+    XCTAssertTrue(keyboard.exists)
+    XCTAssertEqual(field.value as? String, "Fixture")
   }
 
   /// Opening and closing a meal does not recreate the page or accessory.
@@ -373,7 +526,8 @@ final class RecordScreenTests: XCTestCase {
   /// Uses the bottom accessory's product entry.
   private func openCamera(_ app: XCUIElement, expectReady: Bool = true) {
     let add = app.buttons["record.add"]
-    XCTAssertTrue(add.waitForExistence(timeout: 12))
+    // It is there behind the camera too, until the camera has gone.
+    XCTAssertTrue(waitFor(timeout: 12) { add.exists && add.isHittable })
     add.tap()
     let shoot = app.buttons["record.shoot"]
     XCTAssertTrue(shoot.waitForExistence(timeout: 8))
@@ -427,6 +581,57 @@ final class RecordScreenTests: XCTestCase {
 
 #if INTERNAL && targetEnvironment(simulator)
   extension RecordScreenTests {
+    /// Removing the last item elsewhere dismisses both the place picker and the meal sheet.
+    func testPlacePickerClosesWithRemotelyRemovedMeal() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: UUID(), subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let owner = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(owner, count: 1)
+      let band = app.buttons["record.meal.open"]
+      XCTAssertTrue(band.waitForExistence(timeout: 12))
+      band.tap()
+      let place = app.buttons["record.meal.place"]
+      XCTAssertTrue(place.waitForExistence(timeout: 8))
+      place.tap()
+      let query = app.textFields["record.shop.search"]
+      XCTAssertTrue(query.waitForExistence(timeout: 8))
+
+      let item = try XCTUnwrap(meal.items.first?.id)
+      _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
+      try await publishPeerChanges(owner)
+
+      XCTAssertTrue(query.waitForNonExistence(timeout: 15))
+      XCTAssertTrue(app.staticTexts["record.meal.title"].waitForNonExistence(timeout: 6))
+      XCTAssertTrue(band.waitForNonExistence(timeout: 6))
+      XCTAssertTrue(app.buttons["record.add"].isHittable)
+    }
+
+    /// A print must become visible even if its camera goes behind another app during a save.
+    func testBandPrintSurvivesBackgroundSaveAndImmediateReopening() {
+      continueAfterFailure = false
+      let app = launch(flags: ["-record-test-delay-save"])
+      openCamera(app)
+      take(app)
+      permitSystemQuestion()
+      let save = app.buttons["record.save"]
+      XCTAssertTrue(waitFor(timeout: 8) { save.exists && save.isEnabled })
+      save.tap()
+      XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+      XCTAssertTrue(
+        waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended })
+      app.activate()
+      openCamera(app)
+      app.buttons["camera.close"].tap()
+      let band = app.buttons["record.meal.open"]
+      XCTAssertTrue(waitFor(timeout: 12) { containsPicture(band, printOnly: true) })
+    }
+
     /// Exercises both account boundaries and the authenticated receiver through the normal screens.
     func testLiveSyncReconnectAndAccountIsolation() async throws {
       continueAfterFailure = false

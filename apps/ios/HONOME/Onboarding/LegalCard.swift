@@ -45,6 +45,9 @@ struct LegalCard: View {
   let document: LegalDocument
   let book: Bool
   let close: () -> Void
+  @State private var travel = SheetTravel()
+  @State private var atTop = true
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.accountWindow) private var accountWindow
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -53,7 +56,7 @@ struct LegalCard: View {
       let spread = AccountSpread(
         contentWidth: geometry.size.width, screenWidth: accountWindow?.window?.bounds.width)
       ZStack(alignment: .topTrailing) {
-        if !book { Color.black.opacity(0.22).ignoresSafeArea() }
+        if !book { SheetDimmer(travel: travel, opacity: 0.22).ignoresSafeArea() }
         ScrollView {
           VStack(
             alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space6, at: textSize)
@@ -100,11 +103,18 @@ struct LegalCard: View {
           .padding(.bottom, Tokens.Space.space6)
           .frame(maxWidth: .infinity, alignment: .center)
         }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+          geometry.contentOffset.y + geometry.contentInsets.top <= 1
+        } action: { _, value in
+          atTop = value
+        }
         .accessibilityIdentifier("legal.scroll")
         .scrollIndicators(.hidden)
         .background { PaperBackground() }
         .overlay(alignment: .topTrailing) {
-          Button(action: close) {
+          Button {
+            travel.dismiss(reduced: reduced, close: close)
+          } label: {
             Image(systemName: "xmark")
               .font(.system(size: 14, weight: .semibold))
               .frame(width: 44, height: 44)
@@ -121,6 +131,10 @@ struct LegalCard: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .ignoresSafeArea(edges: .bottom)
         .padding(.top, book ? 0 : 10)
+        .modifier(
+          SheetTravelEffect(
+            travel: travel, distance: geometry.size.height, horizontal: book, canPull: atTop,
+            close: close))
       }
     }
   }

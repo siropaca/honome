@@ -40,7 +40,11 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
           AccountToast(notice: topNotice, close: closeNotice)
             .frame(maxWidth: column)
             .padding(.horizontal, Tokens.Layout.screenMargin)
-            .padding(.top, Tokens.Space.space2)
+            .padding(
+              .top,
+              AccountTopInset.padding(Tokens.Space.space2, at: geometry.frame(in: .global).minY)
+            )
+            .id(topNotice.id)
             .padding(.bottom, max(0, gap - paddedTop))
         }
         ScrollView {
@@ -54,7 +58,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
           }
           .frame(maxWidth: column)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, paddedTop)
+          .padding(.top, AccountTopInset.padding(paddedTop, at: geometry.frame(in: .global).minY))
           .padding(.bottom, inset)
           .frame(maxWidth: .infinity, alignment: .top)
         }
@@ -116,8 +120,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   }
 }
 
-/// A notice at the top of a page that signs in. It stays until × is pressed or it is swiped up,
-/// as the system's own banners are: it follows the finger up, and comes back when let go early.
+/// A shared top notice that follows an upward swipe and pauses its timeout during a touch.
 struct AccountToast: View {
   /// Let go with the finger heading this far up, the toast closes.
   private static let swipeDistance: CGFloat = 24
@@ -136,19 +139,22 @@ struct AccountToast: View {
     let target: CGFloat = 44
     let firstLine = token.lineHeight * token.scale(at: textSize)
     HStack(alignment: .top, spacing: 0) {
-      Text(notice.message)
-        .textStyle(token)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, inset)
-        .padding(.leading, Tokens.Space.space4)
+      VStack(alignment: .leading, spacing: 0) {
+        notice.text.map { Text(verbatim: $0) } ?? Text(notice.message)
+        if let detail = notice.detail { Text(detail) }
+      }
+      .textStyle(token)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.vertical, inset)
+      .padding(.leading, Tokens.Space.space4)
       Color.clear
         .frame(width: target + Tokens.Space.space1, height: 0)
     }
     .foregroundStyle(.ink)
     .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 22))
     .overlay(alignment: .topTrailing) {
-      Button(action: close) {
+      Button(action: dismiss) {
         Image(systemName: "xmark")
           .font(.system(size: 13))
           .foregroundStyle(.inkSecondary)
@@ -164,31 +170,48 @@ struct AccountToast: View {
     .offset(y: lift)
     // Beside the press on ×, so a swipe that starts there counts too.
     .simultaneousGesture(swipeUp)
+    .task(id: dragging) {
+      guard notice.timed, !dragging else { return }
+      let run = notice.clock.resume(at: ProcessInfo.processInfo.systemUptime)
+      defer { notice.clock.pause(run, at: ProcessInfo.processInfo.systemUptime) }
+      do { try await Task.sleep(for: .seconds(run.remaining)) } catch { return }
+      if !Task.isCancelled { dismiss() }
+    }
     .onChange(of: dragging) {
       guard !dragging, !closing else { return }
-      withAnimation(reduceMotion ? nil : .easeOut(duration: 0.21)) { lift = 0 }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: RecordMotionView.fade)) { lift = 0 }
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("account.toast")
-    .transition(reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity))
+    .transition(Self.transition(reduced: reduceMotion))
+  }
+
+  /// Slides in from just above the destination, or fades with Reduce Motion.
+  static func transition(reduced: Bool) -> AnyTransition {
+    reduced ? .opacity : .offset(y: -Tokens.Space.space2).combined(with: .opacity)
+  }
+
+  /// Ends button, gesture and timer dismissals with the same transition.
+  private func dismiss() {
+    guard !closing else { return }
+    closing = true
+    withAnimation(.easeOut(duration: RecordMotionView.fade)) { close() }
   }
 
   /// Measured on the screen, as the toast itself moves under the finger.
   private var swipeUp: some Gesture {
-    DragGesture(minimumDistance: 6, coordinateSpace: .global)
+    DragGesture(minimumDistance: 0, coordinateSpace: .global)
       .updating($dragging) { _, dragging, _ in dragging = true }
       .onChanged { drag in
         guard !closing else { return }
-        lift = min(0, drag.translation.height)
+        lift = reduceMotion ? 0 : min(0, drag.translation.height)
         movedAt = drag.time
       }
       .onEnded { drag in
         // The prediction keeps the speed of a finger that has since stopped.
         let stopped = drag.time.timeIntervalSince(movedAt) > 0.1
         let reach = stopped ? drag.translation : drag.predictedEndTranslation
-        guard !closing, lift < 0, reach.height < -Self.swipeDistance else { return }
-        closing = true
-        close()
+        if reach.height < -Self.swipeDistance { dismiss() }
       }
   }
 }
@@ -250,13 +273,16 @@ struct AccountAction: View {
 
 /// The safe area excludes the outer control band. Only a landscape inner window has two pages.
 struct AccountPages<Content: View>: View {
-  @ViewBuilder var content: (Bool, CGSize) -> Content
+  @ViewBuilder var content: (Bool, CGSize, CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var widthClass
 
   var body: some View {
     GeometryReader { geometry in
-      content(widthClass == .regular && geometry.size.width > geometry.size.height, geometry.size)
-        .environment(\.accountBottomInset, geometry.safeAreaInsets.bottom)
+      content(
+        widthClass == .regular && geometry.size.width > geometry.size.height,
+        geometry.size, geometry.frame(in: .global).minY
+      )
+      .environment(\.accountBottomInset, geometry.safeAreaInsets.bottom)
     }
   }
 }
@@ -277,5 +303,13 @@ struct AccountSpread {
     let half = max(0, (fullWidth - Self.hingeWidth) / 2)
     left = min(half, max(0, contentWidth - Self.hingeWidth))
     right = max(0, contentWidth - left - Self.hingeWidth)
+  }
+}
+
+/// Where the screen has no clock over the page (the iPhone Duo's outer screen, and the inner one on
+/// its side), the page starts as far down as beside the Duo's band, as the spec mock's does.
+enum AccountTopInset {
+  static func padding(_ usual: CGFloat, at safeTop: CGFloat) -> CGFloat {
+    usual + max(0, RecordMealBandLayout.pageTop - safeTop)
   }
 }

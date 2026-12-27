@@ -166,6 +166,22 @@ public enum Tokens {
     }
     public static let achievementBeatMs: Double = 900
     public static let reducedMotionFadeMs: Double = 200
+    /// `sheetMotion`
+    public enum SheetMotion {
+      public static let openMs: Double = 380
+      public static let closeMs: Double = 280
+    }
+    /// `photoMotion`
+    public enum PhotoMotion {
+      public static let openMs: Double = 340
+      public static let closeMs: Double = 300
+    }
+    /// `stripMotion`
+    public enum StripMotion {
+      public static let swapMs: Double = 240
+      public static let rise: Double = 6
+    }
+    public static let toastMs: Double = 5000
     /// `quietMotion`
     public enum QuietMotion {
       public static let pressScale: Double = 0.97
