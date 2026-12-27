@@ -179,8 +179,14 @@ export function releasedRecordFixture(
               photoKey({ owner, photoId: body.photo.photoId }),
               body.photo,
             )
-          } else if (body.kind === 'locate' || body.kind === 'roll') {
-            assert.equal(body.saveId, captured.saveId)
+          } else if (
+            body.kind === 'locate' ||
+            body.kind === 'roll' ||
+            body.kind === 'edit'
+          ) {
+            if (body.kind === 'edit')
+              assert.equal(body.itemId, captured.item.itemId)
+            else assert.equal(body.saveId, captured.saveId)
             await db.transaction((sql) =>
               saveCapture(sql, { ...captured, owner }),
             )

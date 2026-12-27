@@ -172,7 +172,7 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
   }
 }
 
-test('active released API snapshots are replayed through the current server', async () => {
+test('active released API snapshots are replayed through the current server', async (context) => {
   const engine = await startPGlite()
   const folder = await mkdtemp(join(tmpdir(), 'honome-released-'))
   try {
@@ -188,8 +188,10 @@ test('active released API snapshots are replayed through the current server', as
     )
     const published = checkReleasedContracts(minBuild)
     await replay(engine.db, published)
+    for (const { build } of published)
+      context.diagnostic(`Replayed released build ${build}`)
 
-    // Exercise the reader and replay even when the repository has no distributed builds yet.
+    // Also exercise the current contract and an older consent prompt.
     const sample = join(folder, '478')
     await mkdir(sample)
     await writeFile(

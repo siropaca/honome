@@ -24,7 +24,7 @@ import { commitCommands } from '../../src/records/commit.ts'
 import { photoKey } from '../../src/records/photo-store.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { lockHead, snapshot } from '../../src/records/stream.ts'
-import { capture, command } from '../commit-cases.ts'
+import { capture, command, editItem } from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import { expectProblem, harness, login, send } from '../support.ts'
 
@@ -145,6 +145,36 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
         head.high,
       ])
     })
+    const keptEdit = editItem(before.account.id, first.item.itemId)
+    const removedEdit = editItem(before.account.id, removed.item.itemId)
+    const voidedRemovalEdit = editItem(before.account.id, shared.item.itemId)
+    const archiveOnlyEdit = editItem(before.account.id, first.item.itemId)
+    /** Stages an edit in the selected copy independently of the HTTP acceptance tests. */
+    async function addEdit(sql: Db, value: ReturnType<typeof editItem>) {
+      const wire = command(value)
+      await sql.transaction(async (tx) => {
+        const head = await lockHead(tx, value.owner, initial.epoch)
+        await tx.query(
+          `insert into record_changes(account_id,seq,op,kind,item_id,body,digest)
+            values($1,$2,$3,'edit',$4,convert_to($5,'UTF8'),$6)`,
+          [
+            value.owner,
+            head.high + 1,
+            wire.op,
+            value.itemId,
+            wire.body,
+            wire.digest,
+          ],
+        )
+        await tx.query('update sync_heads set high=$2 where account_id=$1', [
+          value.owner,
+          head.high + 1,
+        ])
+      })
+    }
+    await addEdit(live.db, keptEdit)
+    await addEdit(live.db, removedEdit)
+    await addEdit(live.db, voidedRemovalEdit)
     const point = await create('point', live.name)
     const store = localBackupStorage(folder)
     const backupLogin = new URL(live.url)
@@ -205,6 +235,9 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
     )
     assert.equal(checked.accounts, 1)
     assert.equal(checked.consents, 4)
+    assert.ok('badEdits' in checked)
+    assert.equal(checked.badEdits, 0)
+    await addEdit(live.db, archiveOnlyEdit)
 
     const removals = new Map<string, string>()
     const later = await login(harness(live.db), { sub: crypto.randomUUID() })
@@ -313,7 +346,31 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
             (await snapshot(target.db, before.account.id)).epoch,
             initial.epoch,
           )
-          assert.equal((await snapshot(target.db, before.account.id)).high, 6)
+          assert.equal((await snapshot(target.db, before.account.id)).high, 9)
+          assert.equal(result.badEdits, 0)
+          const edits = await target.db.query(
+            `select op,kind,convert_from(body,'UTF8') as body,digest from record_changes
+             where account_id=$1 and op=any($2::uuid[]) order by seq`,
+            [
+              keptEdit.owner,
+              [
+                keptEdit.op,
+                removedEdit.op,
+                voidedRemovalEdit.op,
+                archiveOnlyEdit.op,
+              ],
+            ],
+          )
+          assert.deepEqual(edits, [
+            command(keptEdit),
+            { op: removedEdit.op, kind: 'purged', body: null, digest: null },
+            {
+              op: voidedRemovalEdit.op,
+              kind: 'purged',
+              body: null,
+              digest: null,
+            },
+          ])
           await expectProblem(
             await send(harness(target.db).app, 'GET', '/v1/me', {
               bearer: before.session.accessToken,
@@ -380,6 +437,26 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
       )
     }
     await t.test(
+      'snapshot verification rejects edits for missing or removed items without exposing bodies',
+      async () => {
+        for (const itemId of [id(), removed.item.itemId]) {
+          const wire = command({ ...removedEdit, itemId })
+          await assert.rejects(
+            point.db.transaction(async (sql) => {
+              await sql.query(
+                `update record_changes set kind='edit',item_id=$3,body=convert_to($4,'UTF8'),digest=$5
+               where account_id=$1 and op=$2`,
+                [removedEdit.owner, wire.op, itemId, wire.body, wire.digest],
+              )
+              await sql.query('set local role migrator')
+              await verifySnapshot(sql, true)
+            }),
+            { message: /badEdits/ },
+          )
+        }
+      },
+    )
+    await t.test(
       'only an approved mistaken removal is voided and survives a second restoration',
       async () => {
         const prior = await create('void', weekly.name)
@@ -400,11 +477,27 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
         assert.equal(firstRestore.voidsRestored, 1)
         assert.equal(firstRestore.removals, 1)
         assert.equal(firstRestore.memberships, 3)
+        assert.equal(firstRestore.badEdits, 0)
         const next = await create('revoid', weekly.name)
         const secondRestore = await restoreDatabase(next.db, next.db, prior.db)
         assert.equal(secondRestore.voidsRestored, 1)
         assert.equal(secondRestore.removals, 1)
         assert.equal(secondRestore.memberships, 3)
+        assert.equal(secondRestore.badEdits, 0)
+        for (const target of [prior, next]) {
+          assert.deepEqual(
+            await target.db.query(
+              `select op,kind,convert_from(body,'UTF8') as body,digest from record_changes
+               where account_id=$1 and item_id=$2 and op=$3`,
+              [
+                voidedRemovalEdit.owner,
+                voidedRemovalEdit.itemId,
+                voidedRemovalEdit.op,
+              ],
+            ),
+            [command(voidedRemovalEdit)],
+          )
+        }
       },
     )
     const conflicted = await create('conflict', point.name)

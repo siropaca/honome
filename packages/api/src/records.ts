@@ -19,7 +19,7 @@ export const photoMediaType = z.enum(['image/heic', 'image/jpeg'])
 const instant = z.iso
   .datetime({ precision: 3 })
   .refine((value) => !value.startsWith('0000-'))
-const offset = z.int().min(-840).max(840).nullable()
+const offsetMinutes = z.int().min(-840).max(840)
 const common = { owner: uuid4, epoch: uuid4 }
 const snapshot = { ...common, high: sequence }
 const photoKey = { photoId: uuid7, saveId: uuid7 }
@@ -85,6 +85,7 @@ export const outboundRecordKinds = [
   'locate',
   'roll',
   'remove',
+  'edit',
 ] as const
 const encoder = new TextEncoder()
 /** A command with the exact UTF-8 body that must also appear in the change log. */
@@ -197,6 +198,9 @@ const usageEventShape = {
     'remove',
     'download',
     'permission',
+    'nameSet',
+    'feelingSet',
+    'feelingCleared',
   ]),
   occurredAt: instant,
   detail: z
@@ -245,7 +249,7 @@ export const usageEventsResponse = z.looseObject({
 const localTime = z.iso.datetime({ local: true })
 const capture = {
   at: instant,
-  offsetMin: offset,
+  offsetMin: offsetMinutes.nullable(),
   zone: z
     .string()
     .min(1)
@@ -474,6 +478,55 @@ export const removeRecordBody = z.looseObject({
   photoId: uuid7.nullable(),
 })
 
+function validString(value: string): boolean {
+  return (
+    !value.includes(String.fromCharCode(0)) && !/\p{Surrogate}/u.test(value)
+  )
+}
+
+const editText = z.string().min(1).refine(validString)
+
+/** Accepts the client's canonical text without altering the synchronized bytes. */
+export const editRecordBody = z
+  .looseObject({
+    ...recordBody,
+    kind: z.literal('edit'),
+    itemId: uuid7,
+    installId: uuid4,
+    build: buildNumber,
+    offsetMin: offsetMinutes,
+    name: z
+      .looseObject({
+        value: editText
+          .refine(
+            (value) =>
+              value === value.trim() &&
+              value !== '名前なし' &&
+              !/[\n\r\u2028\u2029]/u.test(value),
+          )
+          .nullable(),
+      })
+      .optional(),
+    memo: z
+      .looseObject({
+        value: editText
+          .refine((value) => !/[\r\u2028\u2029]/u.test(value))
+          .nullable(),
+      })
+      .optional(),
+    feeling: z
+      .looseObject({
+        value: z.enum(['love', 'like', 'okay', 'notForMe']).nullable(),
+        answeredAt: instant,
+        surface: editText,
+      })
+      .optional(),
+  })
+  .refine(
+    ({ name, memo, feeling }) =>
+      name !== undefined || memo !== undefined || feeling !== undefined,
+  )
+
 /** Server-authored correction. It is intentionally absent from outboundRecordKinds. */
 export const voidRemoveRecordBody = z.looseObject({
   ...recordBody,
@@ -488,6 +541,7 @@ export const recordBodies = {
   locate: locateRecordBody,
   roll: rollRecordBody,
   remove: removeRecordBody,
+  edit: editRecordBody,
   voidRemove: voidRemoveRecordBody,
 } as const
 export type RecordEntry = z.infer<typeof recordEntry>
@@ -520,8 +574,7 @@ function validText(value: unknown): boolean {
   while (pending.length > 0) {
     const item = pending.pop()
     if (typeof item === 'string') {
-      if (item.includes(String.fromCharCode(0)) || /\p{Surrogate}/u.test(item))
-        return false
+      if (!validString(item)) return false
     } else if (Array.isArray(item)) {
       for (const child of item) pending.push(child)
     } else if (item !== null && typeof item === 'object') {

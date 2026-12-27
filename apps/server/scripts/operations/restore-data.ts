@@ -162,7 +162,7 @@ async function appendVoid(
   ])
 }
 
-/** Applies valid archived removals through the ordinary materialization and purging rules. */
+/** Replays valid removals to purge affected snapshot bodies, including item edits. */
 async function mergeRemovals(
   sql: Sql,
   epoch: string,

@@ -79,6 +79,7 @@ export async function usageCases(t: TestContext, db: Db) {
   await t.test(
     'accepts each allowed name, and rejects extra data and invalid combinations per row',
     async () => {
+      const edits = ['nameSet', 'feelingSet', 'feelingCleared']
       const good = [
         'appOpen',
         'cameraOpen',
@@ -87,6 +88,7 @@ export async function usageCases(t: TestContext, db: Db) {
         'retake',
         'remove',
         'download',
+        ...edits,
       ].map((name) => ({ ...event(now), name }))
       good.push(
         ...['shop', 'home', 'region', null].map((detail) => ({
@@ -114,6 +116,15 @@ export async function usageCases(t: TestContext, db: Db) {
         },
       )
       const bad = [
+        ...edits.flatMap((name) => [
+          { ...event(now), name, answer: 'allowed' },
+          { ...event(now), name, detail: 'shop' },
+          ...['itemId', 'surface', 'memo', 'value'].map((key) => ({
+            ...event(now),
+            name,
+            [key]: 'private fixture',
+          })),
+        ]),
         ...[
           'text',
           'coordinates',
@@ -273,7 +284,7 @@ export async function usageCases(t: TestContext, db: Db) {
         assert.deepEqual(meResponse.parse(await me.json()).consents, {
           privacy,
         })
-        const value = event(now)
+        const value = { ...event(now), name: 'feelingSet' }
         const receipt = await result(
           await fixture.post(route, {
             owner: fixture.owner,

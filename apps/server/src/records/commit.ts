@@ -94,7 +94,7 @@ function receipt(
   return { op: wire.op, result, entry, photoId }
 }
 
-/** Resolves the item identity for photo results, including removed captures. */
+/** Resolves the item identity for item operations, including removed captures. */
 async function relatedItem(sql: Sql, body: Command['body']) {
   switch (body.kind) {
     case 'place':
@@ -103,6 +103,7 @@ async function relatedItem(sql: Sql, body: Command['body']) {
       return body.item.itemId
     case 'locate':
     case 'remove':
+    case 'edit':
       return body.itemId
     case 'roll': {
       const [row] = await sql.query<{ item_id: string | null }>(
@@ -224,6 +225,15 @@ async function apply(
       photoId = removed.removedPhoto
       break
     }
+    case 'edit': {
+      const [present] = await sql.query(
+        `select 1 from items i join memberships m using(account_id,item_id,save_id)
+        where i.account_id=$1 and i.item_id=$2`,
+        [owner, body.itemId],
+      )
+      if (!present) fail('record_not_found')
+      break
+    }
   }
   await sql.query(
     `insert into record_changes(account_id, seq, op, kind, save_id,
@@ -234,7 +244,7 @@ async function apply(
       seq,
       op,
       body.kind,
-      'saveId' in body ? body.saveId : null,
+      body.kind !== 'edit' && 'saveId' in body ? body.saveId : null,
       itemId,
       mealId,
       photoId,
