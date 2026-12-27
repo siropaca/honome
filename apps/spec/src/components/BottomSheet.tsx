@@ -1,5 +1,11 @@
 import { line, quietMotion, screenMargin } from '@honome/design'
-import { type ReactNode, useEffect, useMemo, useRef } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from 'react'
 import {
   Animated,
   Easing,
@@ -16,6 +22,7 @@ import { MoreBelow, useMoreBelow } from './MoreBelow'
 import { BandButtons } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
 import { RoundButton } from './RoundButton'
+import { useSheetMotion } from './sheetMotion'
 
 /** Corner of a sheet, as iOS 26 rounds it. */
 const sheetRadius = 34
@@ -65,6 +72,11 @@ export function usePull(onClose: () => void) {
   return { y, handlers }
 }
 
+/** Sends a sheet down from what it holds, before doing what was chosen in it. */
+export interface SheetHandle {
+  readonly leave: (then?: () => void) => void
+}
+
 /**
  * A sheet from the bottom for a short errand (patterns.md "メニューとシート"): a grabber and no
  * ×; it closes when pulled down or when the dimmed page above it is pressed. It is as tall as
@@ -78,9 +90,11 @@ export function BottomSheet({
   dim = true,
   footer,
   over,
+  handle,
   children,
 }: {
   readonly onClose: () => void
+  readonly handle?: Ref<SheetHandle>
   /** A share of the screen's height, in place of as tall as its content. */
   readonly height?: number
   /** Dim the page above it. Off over a photo that is still being looked at. */
@@ -91,19 +105,12 @@ export function BottomSheet({
   readonly children: ReactNode
 }) {
   const screen = useScreen()
-  const { colors, appearance, reduceMotion } = useTheme()
+  const { colors, appearance } = useTheme()
   const s = useSpace()
   const below = useMoreBelow()
-  const { y, handlers } = usePull(onClose)
-  const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
-  useEffect(() => {
-    Animated.timing(rise, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : quietMotion.enterMs,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start()
-  }, [rise, reduceMotion])
+  const { up, travel, leave } = useSheetMotion(onClose)
+  const { y, handlers } = usePull(leave)
+  useImperativeHandle(handle, () => ({ leave }), [leave])
   const page = over ? undefined : bookPages(screen)?.right
   const span: Span = page ?? over ?? { left: 0, width: contentWidth(screen) }
   // Over the whole of the closed Duo's screen it stops under the camera's hole.
@@ -131,9 +138,7 @@ export function BottomSheet({
       pointerEvents="box-none"
     >
       {page ? null : (
-        <Pressable
-          role="button"
-          onPress={onClose}
+        <Animated.View
           style={{
             position: 'absolute',
             top: 0,
@@ -141,8 +146,15 @@ export function BottomSheet({
             bottom: 0,
             left: 0,
             backgroundColor: dim ? 'rgba(0, 0, 0, 0.28)' : 'transparent',
+            opacity: up,
           }}
-        />
+        >
+          <Pressable
+            role="button"
+            onPress={() => leave()}
+            style={{ flex: 1 }}
+          />
+        </Animated.View>
       )}
       <Animated.View
         style={{
@@ -161,16 +173,11 @@ export function BottomSheet({
           borderTopWidth: !page && appearance === 'dark' ? line.hairline : 0,
           borderTopColor: colors.rule,
           outlineWidth: 0,
-          transform: [
-            { translateY: page ? 0 : y },
-            {
-              translateY: rise.interpolate({
-                inputRange: [0, 1],
-                outputRange: [page ? 0 : 60, 0],
-              }),
-            },
-          ],
-          opacity: rise,
+          transform: page
+            ? []
+            : [{ translateY: y }, ...(travel ? [travel] : [])],
+          // A page of the book is laid, not raised.
+          opacity: page || !travel ? up : 1,
         }}
       >
         <PaperGrain />
@@ -235,7 +242,7 @@ export function BottomSheet({
       </Animated.View>
       {page ? (
         <BandButtons>
-          <RoundButton icon="close" onPress={onClose} />
+          <RoundButton icon="close" onPress={() => leave()} />
         </BandButtons>
       ) : null}
     </View>

@@ -210,7 +210,7 @@ function SettingsPageInDays({
         span={span}
         title={title}
         topRow={!screen.band}
-        bottomSpace={barsSpace(screen)}
+        bottomSpace={barsSpace(screen, false)}
       >
         {children}
       </SettingsPage>

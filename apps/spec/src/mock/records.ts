@@ -1,3 +1,4 @@
+import { toastMs } from '@honome/design'
 import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
@@ -115,7 +116,7 @@ export type Carried = Pick<Draft, 'place' | 'alone' | 'chosen'>
 /** What is said over the photo of the preview, of that photo only. */
 export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 
-/** What the strip says for a beat. */
+/** What is told for a beat: the first on the strip, the others in a toast. */
 export type Said =
   | 'kept'
   | 'removed'
@@ -738,17 +739,22 @@ function send(id: string): void {
 }
 
 /**
- * Has the strip say for a beat what just happened.
+ * Tells what just happened: 「保存しました」 on the strip for a beat, the others in a toast over the
+ * page (TabNotice). What went wrong stays until it is closed.
  * @param said - What.
  * @param then - What comes after it.
  */
 function say(said: Said, then?: () => void): void {
   clearTimeout(saidTimer)
   updateRecords({ said })
-  saidTimer = setTimeout(() => {
-    updateRecords({ said: null })
-    then?.()
-  }, saidMs)
+  if (said === 'rollFailed') return
+  saidTimer = setTimeout(
+    () => {
+      updateRecords({ said: null })
+      then?.()
+    },
+    said === 'kept' ? saidMs : toastMs,
+  )
 }
 
 /**

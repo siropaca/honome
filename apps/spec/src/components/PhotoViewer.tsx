@@ -1,10 +1,16 @@
-import { photo as photoRatio, quietMotion } from '@honome/design'
+import {
+  photoMotion,
+  photo as photoRatio,
+  radius,
+  reducedMotionFadeMs,
+} from '@honome/design'
 import type { SamplePhoto } from '@honome/fixtures'
-import { useEffect, useRef } from 'react'
-import { Animated, Easing, View } from 'react-native'
+import { type RefObject, useCallback, useEffect, useRef } from 'react'
+import { Animated, Easing, View, type ViewInstance } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { useStatusBarStyle } from '../frame/statusBar'
 import { OnPaper, useTheme } from '../theme/theme'
+import { useAnchor } from './anchor'
 import { usePull } from './BottomSheet'
 import { BandButtons, TopButtons } from './NavButtons'
 import { Overlay } from './Overlay'
@@ -13,37 +19,77 @@ import { RoundButton } from './RoundButton'
 
 /**
  * One photo, large, on black: what pressing a photo opens (days.md "食事の詳細"). Only the photo,
- * uncut, and ×, without the clock and the battery; pulling it down closes it too. It takes the whole screen of the iPhone Duo opened,
- * whose fold is not seen when flat (layouts.md).
+ * uncut, and ×, without the clock and the battery; pulling it down closes it too. It takes the
+ * whole screen of the iPhone Duo opened, whose fold is not seen when flat (layouts.md).
+ * The photo pressed is the one that grows, from where it stands, and it goes back there
+ * (作り手の指摘、2026-12-27); with Reduce Motion it only fades.
  */
 export function PhotoViewer({
   photo,
+  from,
   onClose,
 }: {
   readonly photo: SamplePhoto
+  /** The photo in the page it grows from. */
+  readonly from?: RefObject<ViewInstance | null>
   readonly onClose: () => void
 }) {
   // The clock and the battery lie under it; this is for the home indicator.
   useStatusBarStyle('lightContent')
   const screen = useScreen()
   const { reduceMotion } = useTheme()
-  const { y, handlers } = usePull(onClose)
-  const shown = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
+  const { layer, box } = useAnchor(from)
+  const shown = useRef(new Animated.Value(0)).current
+  const go = useCallback(
+    (toValue: 0 | 1, then?: () => void) =>
+      Animated.timing(shown, {
+        toValue,
+        duration: reduceMotion
+          ? reducedMotionFadeMs
+          : toValue
+            ? photoMotion.openMs
+            : photoMotion.closeMs,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: false,
+      }).start(then),
+    [shown, reduceMotion],
+  )
+  // It grows only once it is known from where.
+  const ready = from === undefined || box !== null
   useEffect(() => {
-    Animated.timing(shown, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : quietMotion.enterMs,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start()
-  }, [shown, reduceMotion])
+    if (ready) go(1)
+  }, [go, ready])
+  const leave = () => go(0, onClose)
+  const { y, handlers } = usePull(leave)
   const room = screen.height - screen.top - screen.bottom
   const width = Math.min(screen.width, room * photoRatio.photoCapture)
-  const close = <RoundButton icon="close" onPress={onClose} />
+  const height = width / photoRatio.photoCapture
+  const full = {
+    left: (screen.width - width) / 2,
+    top: screen.top + (room - height) / 2,
+    width,
+    height,
+  }
+  const grows = box !== null && !reduceMotion
+  const small = grows
+    ? {
+        left: box.left,
+        top: box.top,
+        width: box.right - box.left,
+        height: box.bottom - box.top,
+      }
+    : full
+  const between = (key: keyof typeof full) =>
+    shown.interpolate({
+      inputRange: [0, 1],
+      outputRange: [small[key], full[key]],
+    })
+  const close = <RoundButton icon="close" onPress={leave} />
   return (
     <Overlay>
       <OnPaper appearance="dark">
-        <Animated.View
+        <View
+          ref={layer}
           style={{
             position: 'absolute',
             top: 0,
@@ -52,34 +98,61 @@ export function PhotoViewer({
             height: screen.height,
             zIndex: 48,
             overflow: 'hidden',
-            backgroundColor: '#000000',
-            opacity: shown,
             outlineWidth: 0,
           }}
         >
-          <View
-            {...handlers}
+          <Animated.View
             style={{
-              flex: 1,
-              paddingTop: screen.top,
-              paddingBottom: screen.bottom,
-              alignItems: 'center',
-              justifyContent: 'center',
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundColor: '#000000',
+              opacity: shown,
             }}
-          >
-            <Animated.View style={{ transform: [{ translateY: y }] }}>
-              <PhotoFill
-                photo={photo}
-                style={{ width, height: width / photoRatio.photoCapture }}
-              />
+          />
+          <View {...handlers} style={{ flex: 1 }}>
+            <Animated.View
+              style={{
+                position: 'absolute',
+                left: between('left'),
+                top: between('top'),
+                width: between('width'),
+                height: between('height'),
+                borderRadius: shown.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [grows ? radius.radiusPhoto : 0, 0],
+                }),
+                overflow: 'hidden',
+                opacity: grows ? 1 : shown,
+                transform: [{ translateY: y }],
+              }}
+            >
+              <PhotoFill photo={photo} style={{ flex: 1 }} />
             </Animated.View>
           </View>
-          {screen.band ? (
-            <BandButtons>{close}</BandButtons>
-          ) : (
-            <TopButtons right={close} />
-          )}
-        </Animated.View>
+          <Animated.View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              opacity: shown.interpolate({
+                inputRange: [0, 0.6, 1],
+                outputRange: [0, 0, 1],
+              }),
+            }}
+          >
+            {screen.band ? (
+              <BandButtons>{close}</BandButtons>
+            ) : (
+              <TopButtons right={close} />
+            )}
+          </Animated.View>
+        </View>
       </OnPaper>
     </Overlay>
   )

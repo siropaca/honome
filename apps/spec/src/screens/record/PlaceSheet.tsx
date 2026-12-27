@@ -1,8 +1,8 @@
 import { copy } from '@honome/copy'
 import { type IconName, line, radius, space, textStyles } from '@honome/design'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, TextInput, type TextStyle, View } from 'react-native'
-import { BottomSheet } from '../../components/BottomSheet'
+import { BottomSheet, type SheetHandle } from '../../components/BottomSheet'
 import { Icon } from '../../components/Icon'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
@@ -320,16 +320,20 @@ export function PlaceSheet({
   const current: Place =
     of === 'meal' ? (meal?.place ?? { type: 'none' }) : shotPlace(state)
   const choose = (place: Place) => {
-    if (of === 'meal') changeMealPlace(place)
-    else choosePlace(place)
-    onClose()
+    sheet.current?.leave(() => {
+      if (of === 'meal') changeMealPlace(place)
+      else choosePlace(place)
+      onClose()
+    })
   }
+  const sheet = useRef<SheetHandle>(null)
   const name = text.trim()
   const found = name ? shops.filter((shop) => shop.includes(name)) : shops
   const notice = noticeOf(state, of)
   return (
     <>
       <BottomSheet
+        handle={sheet}
         onClose={onClose}
         height={wide ? 1 : sheetShare}
         dim={of === 'meal'}

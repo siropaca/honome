@@ -1,17 +1,14 @@
 import type { TabKey } from '@honome/copy'
-import { copy } from '@honome/copy'
-import { noticeEmail } from '@honome/design'
 import { View } from 'react-native'
-import { breakableEmail } from '../components/email'
 import { bookPages } from '../frame/pages'
 import { useScreen } from '../frame/screen'
-import { type Said, updateRecords, useRecords } from '../mock/records'
-import { useSession } from '../mock/session'
+import { updateRecords, useRecords } from '../mock/records'
 import { type BarFrame, stripFrame, tabBarFrame } from './barLayout'
 import { RecordLayers } from './RecordLayers'
-import { Strip, type StripNotice } from './Strip'
+import { Strip } from './Strip'
 import { StripMeal } from './StripMeal'
 import { TabBar } from './TabBar'
+import { TabNotice } from './TabNotice'
 
 /**
  * Places a capsule at its frame on the screen.
@@ -28,39 +25,24 @@ function placed(frame: BarFrame) {
   }
 }
 
-/** What the strip says in place of the meal, for a beat. */
-const tellings: Readonly<Record<Exclude<Said, 'kept'>, string>> = {
-  removed: copy.strip.removed,
-  removedInRoll: `${copy.strip.removed}${copy.strip.removedInRoll}`,
-  rollFailed: copy.strip.rollFailed,
-}
-
 /** Props of Bars. */
 export interface BarsProps {
   readonly active: TabKey
   readonly onSelect: (key: TabKey) => void
+  /** Off in 設定, which records nothing (作り手の指摘、2026-12-27). */
+  readonly withStrip?: boolean
 }
 
 /**
  * The tab bar and いまの食事の帯 where the OS puts them on this screen: stacked at the bottom (in
  * a capsule in the middle on the Duo's inner screen held upright), or, with the side band (the
  * Duo closed, or open like a book), the tab bar upright at the bottom of the band and the strip
- * at the bottom of the content area, across both pages of the book. For a beat after signing in,
- * the strip says which account was signed in with, and after a dish is taken back, that it was.
+ * at the bottom of the content area, across both pages of the book. What just happened is told
+ * over them, at the top of the page (TabNotice).
  */
-export function Bars({ active, onSelect }: BarsProps) {
+export function Bars({ active, onSelect, withStrip = true }: BarsProps) {
   const screen = useScreen()
   const { meal, open, said, flight, restoring } = useRecords()
-  const { signedInAs, created } = useSession()
-  const signed = created ? copy.signIn.created : copy.signIn.signedIn
-  const told = said && said !== 'kept' ? tellings[said] : undefined
-  const notice: StripNotice | undefined = signedInAs
-    ? {
-        text: `${breakableEmail(noticeEmail(signedInAs))} ${signed}`,
-      }
-    : told
-      ? { text: told }
-      : undefined
   const strip = stripFrame(screen)
   // Opened as a book, the meal's sheet is the right page and would cut the strip in two.
   const opened =
@@ -68,12 +50,10 @@ export function Bars({ active, onSelect }: BarsProps) {
   const tabs = tabBarFrame(screen)
   return (
     <>
-      {opened ? null : (
+      {opened || !withStrip ? null : (
         <View pointerEvents="box-none" style={placed(strip)}>
           <Strip
             height={strip.height}
-            width={strip.width}
-            notice={notice}
             restoring={restoring}
             onAdd={() => updateRecords({ open: 'menu' })}
           >
@@ -97,6 +77,7 @@ export function Bars({ active, onSelect }: BarsProps) {
         />
       </View>
       <RecordLayers />
+      <TabNotice />
     </>
   )
 }

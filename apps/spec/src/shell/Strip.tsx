@@ -1,12 +1,11 @@
 import { copy } from '@honome/copy'
-import { capsuleInset, emWidth, stripTextCap, textStyles } from '@honome/design'
+import { capsuleInset, stripTextCap } from '@honome/design'
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { Glass } from '../components/Glass'
 import { Icon } from '../components/Icon'
 import { Spinner } from '../components/Spinner'
 import { Text } from '../components/Text'
-import { type TextSize, tokenScale } from '../theme/textSize'
 import { useTheme } from '../theme/theme'
 
 /** How much shorter the gold ＋ is than the strip it sits in: it keeps 6pt to the strip's edge. */
@@ -62,50 +61,18 @@ export function AddButton({
 }
 
 /**
- * How far the words of a notice may grow: as the strip's others, but of two sentences no further
- * than each fits its line, so that the end of the second is not cut.
- * @param text - The words.
- * @param room - Width of a line.
- * @param textSize - The text size.
- * @returns The largest scale.
- */
-function noticeScale(text: string, room: number, textSize: TextSize): number {
-  const sentences = text.split(/(?<=。)/)
-  const token = textStyles.footnote
-  const scale = tokenScale(token, textSize, stripTextCap)
-  if (sentences.length < 2 || scale <= 1) return stripTextCap
-  // Half an em to spare: the letters come out a little wider than their count.
-  const widest = Math.max(
-    ...sentences.map((one) => (emWidth(one) + 0.5) * token.size),
-  )
-  return Math.max(1, Math.min(scale, room / widest))
-}
-
-/** What the strip says for a beat, in place of its words (「… でログインしました。」). */
-export interface StripNotice {
-  readonly text: string
-}
-
-/**
  * いまの食事の帯: the meal (`children`, StripMeal) and the gold ＋; before the first record, the
  * words that point to the ＋, or that the account's records are on their way. The words to the ＋
  * fill the strip and break onto a second line where it is narrow (SE, the Duo's outer screen) or
- * the text is large.
- * For a beat after something happened (signing in), the strip says so in ink in
- * place of its words (navigation.md
- * "いまの食事の帯").
+ * the text is large (navigation.md "いまの食事の帯"). Everything but the ＋ opens the meal.
  */
 export function Strip({
   height,
-  width,
-  notice,
   restoring = false,
   onAdd,
   children,
 }: {
   readonly height: number
-  readonly width: number
-  readonly notice?: StripNotice
   /** The account's records are on their way: says so in place of the words to the ＋. */
   readonly restoring?: boolean
   readonly onAdd?: () => void
@@ -113,9 +80,6 @@ export function Strip({
   readonly children?: ReactNode
 }) {
   const addSize = height - addInset
-  const { textSize } = useTheme()
-  const room = width - capsuleInset.regular - addSize - addInset / 2 - wordsGap
-  const noticeCap = notice ? noticeScale(notice.text, room, textSize) : 1
   return (
     <Glass
       style={{ height, borderRadius: height / 2, justifyContent: 'center' }}
@@ -124,30 +88,11 @@ export function Strip({
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: wordsGap,
-          paddingLeft: capsuleInset.regular,
           paddingRight: addInset / 2,
           height: '100%',
         }}
       >
-        {notice ? (
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              variant="footnote"
-              maxScale={noticeCap}
-              leading={stripLeading}
-              numberOfLines={2}
-              style={
-                // Japanese words are kept whole, so a line breaks between the address and
-                // what is said of it rather than in the middle of a word.
-                { wordBreak: 'keep-all', overflowWrap: 'anywhere' } as object
-              }
-            >
-              {notice.text}
-            </Text>
-          </View>
-        ) : (
-          (children ??
+        {children ??
           (restoring ? (
             <View
               style={{
@@ -156,6 +101,8 @@ export function Strip({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: wordsGap,
+                paddingLeft: capsuleInset.regular,
+                paddingRight: wordsGap,
               }}
             >
               <Spinner size={16} />
@@ -171,7 +118,14 @@ export function Strip({
               </Text>
             </View>
           ) : (
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                paddingLeft: capsuleInset.regular,
+                paddingRight: wordsGap,
+              }}
+            >
               <Text
                 variant="footnote"
                 color="inkSecondary"
@@ -182,8 +136,7 @@ export function Strip({
                 {copy.strip.empty}
               </Text>
             </View>
-          )))
-        )}
+          ))}
         <AddButton size={addSize} onPress={onAdd} />
       </View>
     </Glass>
