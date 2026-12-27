@@ -12,7 +12,7 @@ const titleGaps = { symbol: 9, tagline: 12 } as const
 /**
  * The title of ようこそ, still (at the larger text sizes, where the sample does not move): the
  * symbol 皿と箸, the wordmark under it and the tagline about half the wordmark's height under that
- * (docs/design/logo "添える言葉"), read out once as the page's heading. Over the films,
+ * (docs/design/logo "添える言葉"). Over the films,
  * WelcomeFilm draws it.
  */
 export function WelcomeTitle({
@@ -25,18 +25,9 @@ export function WelcomeTitle({
   readonly wordmark: number
 }) {
   return (
-    <View
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={copy.welcome.title}
-    >
+    <View>
       {/* Read once, as the heading: what it is drawn with is not read again. */}
-      <View
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ alignItems: 'center' }}
-      >
+      <View style={{ alignItems: 'center' }}>
         <SymbolMark size={symbol} />
         <View style={{ marginTop: titleGaps.symbol }}>
           <Wordmark height={wordmark} />
@@ -51,8 +42,7 @@ export function WelcomeTitle({
 
 /**
  * One moment's record in large type, under its still (the larger text sizes): the day, the time
- * and where, then what, never broken inside the day or the time. Not read by itself: the day is read as one
- * (SampleDayLarge).
+ * and where, then what, never broken inside the day or the time.
  */
 export function SampleRecordLarge({
   moment: index,
@@ -113,12 +103,7 @@ export function SampleDayLarge({
   readonly onFirstRecordLayout?: (height: number) => void
 }) {
   return (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={copy.welcome.sampleSpoken}
-      style={{ gap: dishGap }}
-    >
+    <View style={{ gap: dishGap }}>
       {sampleDay.map((moment, i) => {
         const picture = still(i)
         return (

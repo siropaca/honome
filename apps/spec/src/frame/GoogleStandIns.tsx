@@ -1,7 +1,6 @@
 import type { MockAccount } from '@honome/fixtures'
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { useFocusOnOpen } from '../components/Behind'
 import { GoogleMark } from '../components/Google'
 import { OsAlert } from '../components/OsAlert'
 import { Text } from '../components/Text'
@@ -86,7 +85,7 @@ function Avatar({ account }: { readonly account: MockAccount }) {
 /** A small lock beside the address, as the browser draws it. */
 function Lock({ color }: { readonly color: string }) {
   return (
-    <Svg width={10} height={12} viewBox="0 0 10 12" aria-hidden>
+    <Svg width={10} height={12} viewBox="0 0 10 12">
       <Path
         d="M2 5V3.5a3 3 0 0 1 6 0V5h.5A1.5 1.5 0 0 1 10 6.5v4A1.5 1.5 0 0 1 8.5 12h-7A1.5 1.5 0 0 1 0 10.5v-4A1.5 1.5 0 0 1 1.5 5zm1.3 0h3.4V3.5a1.7 1.7 0 0 0-3.4 0z"
         fill={color}
@@ -110,7 +109,6 @@ export function GooglePageStandIn({
   readonly onChoose?: (account: MockAccount) => void
   readonly onCancel?: () => void
 }) {
-  const sheet = useFocusOnOpen()
   const screen = useScreen()
   const { appearance } = useTheme()
   const g = googlePage[appearance]
@@ -133,11 +131,6 @@ export function GooglePageStandIn({
         }}
       />
       <View
-        ref={sheet}
-        role="dialog"
-        aria-modal
-        aria-label={w.title}
-        tabIndex={-1}
         style={{
           position: 'absolute',
           outlineWidth: 0,
@@ -164,7 +157,7 @@ export function GooglePageStandIn({
             borderBottomColor: g.line,
           }}
         >
-          <Pressable onPress={onCancel} accessibilityRole="button">
+          <Pressable role="button" onPress={onCancel}>
             <Text variant="body" maxScale={1.3} style={{ color: g.link }}>
               {osWords.browser.cancel}
             </Text>
@@ -206,9 +199,9 @@ export function GooglePageStandIn({
           <View>
             {accounts.map((a) => (
               <Pressable
+                role="button"
                 key={a.email}
                 onPress={() => onChoose?.(a)}
-                accessibilityRole="button"
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',

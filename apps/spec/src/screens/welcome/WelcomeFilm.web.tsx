@@ -95,7 +95,7 @@ function must<T>(node: T | null | undefined): T {
  * ようこそ's moving sample (r6-loop.md), on the web: the three moments of one day and the quiet
  * table, each a film that fills the page (a book's left page), one dissolving into the next
  * without end; the title, still, in its place from the first frame; the record set over each film
- * as it slows; the invitation on the empty table; and the pause control. Read out: the title once, then the sample as one
+ * as it slows; the invitation on the empty table; and the pause control.
  * short element, then the pause control. A finger on the films does nothing. Drawn frame by
  * frame by the sample player; laid out here.
  */
@@ -167,15 +167,9 @@ export function WelcomeFilm({
         }}
       >
         {/* Read first, once: the title. */}
-        <View
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={copy.welcome.title}
-          style={{ position: 'absolute', left: 0, top: 0, zIndex: 4 }}
-        >
+        <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 4 }}>
           {/* It gives way to a toast at the top, and comes back when the toast is closed. */}
           <div
-            aria-hidden
             style={{
               opacity: toast ? 0 : 1,
               transition: `opacity ${toast ? quietMotion.exitMs : quietMotion.enterMs}ms ease-out`,
@@ -218,9 +212,6 @@ export function WelcomeFilm({
 
         {/* Then the sample, as one short element, so one swipe passes it. */}
         <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={copy.welcome.sampleSpoken}
           style={{
             position: 'absolute',
             left: g.media.x,
@@ -324,7 +315,7 @@ export function WelcomeFilm({
         </View>
 
         {/* Each moment's record over its film: when and where on one line, what under it. */}
-        <div aria-hidden>
+        <div>
           {sampleDay.map((moment, i) => {
             const words = copy.welcome.sample[moment.words]
             const meta = {
@@ -406,7 +397,6 @@ export function WelcomeFilm({
         {/* The invitation, across the middle of the screen on the empty table. */}
         <div
           ref={inviteShade}
-          aria-hidden
           style={{
             position: 'absolute',
             left: g.invite.cx - inviteW * 0.7,
@@ -420,7 +410,6 @@ export function WelcomeFilm({
         />
         <div
           ref={invite}
-          aria-hidden
           style={{
             position: 'absolute',
             left: g.invite.cx - inviteW / 2 - 8,
@@ -467,10 +456,7 @@ export function WelcomeFilm({
           }}
         >
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              paused ? copy.welcome.playSample : copy.welcome.pauseSample
-            }
+            role="button"
             onPress={() => setPaused(player.current?.togglePause() ?? false)}
             style={{
               width: pauseHit,
@@ -491,7 +477,7 @@ export function WelcomeFilm({
                 justifyContent: 'center',
               }}
             >
-              <Svg width={10} height={10} viewBox="0 0 10 10" aria-hidden>
+              <Svg width={10} height={10} viewBox="0 0 10 10">
                 {paused ? (
                   <Path d="M2.6 1.2 L8.6 5 L2.6 8.8 Z" fill={kinari} />
                 ) : (

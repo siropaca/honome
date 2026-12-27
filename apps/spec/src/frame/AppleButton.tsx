@@ -53,9 +53,8 @@ export function AppleSignInButton({
   const words = osWords.appleButton.continue
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={words}
       style={({ pressed }) => ({
         minHeight: buttonMinHeight,
         maxWidth: controlMaxWidth,
@@ -70,10 +69,7 @@ export function AppleSignInButton({
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      <View
-        aria-hidden
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-      >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Text
           variant="body"
           maxScale={googleLabelMaxScale}

@@ -57,10 +57,9 @@ export function Bars({ active, onSelect }: BarsProps) {
   const notice: StripNotice | undefined = signedInAs
     ? {
         text: `${breakableEmail(noticeEmail(signedInAs))} ${signed}`,
-        label: `${signedInAs} ${signed}`,
       }
     : told
-      ? { text: told, label: told }
+      ? { text: told }
       : undefined
   const strip = stripFrame(screen)
   // Opened as a book, the meal's sheet is the right page and would cut the strip in two.

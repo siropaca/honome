@@ -95,16 +95,12 @@ export function FeelingPanel({
             event.nativeEvent as unknown as MouseEvent
           updateRecords({ feelingOpen: lineAt(clientX, clientY) })
         }}
-        aria-hidden
         tabIndex={-1}
         style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
       />
       {box ? (
         <View
           ref={panel}
-          role="dialog"
-          aria-modal
-          aria-label={copy.dish.feeling}
           tabIndex={-1}
           {...({
             onKeyDown: (event: KeyboardEvent) => {

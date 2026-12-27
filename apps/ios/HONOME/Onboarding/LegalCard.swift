@@ -3,7 +3,6 @@ import SwiftUI
 
 extension LegalDocument {
   var title: LocalizedStringResource { self == .terms ? .legalTermsTitle : .legalPrivacyTitle }
-  var close: LocalizedStringResource { self == .terms ? .legalTermsClose : .legalPrivacyClose }
   var lead: LocalizedStringResource { self == .terms ? .legalTermsLead : .legalPrivacyLead }
 
   var sections: [(LocalizedStringResource, LocalizedStringResource?)] {
@@ -73,7 +72,6 @@ struct LegalCard: View {
                 }
               Text(document.title)
                 .textStyle(Tokens.Typography.title)
-                .accessibilityAddTraits(.isHeader)
               Text(document.lead)
                 .textStyle(Tokens.Typography.subhead)
                 .foregroundStyle(.inkSecondary)
@@ -85,12 +83,10 @@ struct LegalCard: View {
                 Text(section.0)
                   .fontWeight(section.1 == nil ? .regular : .semibold)
                   .textStyle(section.1 == nil ? Tokens.Typography.name : Tokens.Typography.heading)
-                  .accessibilityAddTraits(.isHeader)
                 if let body = section.1 {
                   Text(body).textStyle(Tokens.Typography.body)
                 } else {
-                  Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong).accessibilityHidden(
-                    true)
+                  Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
                 }
               }
               .padding(
@@ -116,7 +112,7 @@ struct LegalCard: View {
           .buttonStyle(.plain)
           .foregroundStyle(.ink)
           .glassEffect(in: .circle)
-          .accessibilityLabel(Text(document.close))
+          .accessibilityIdentifier("legal.close")
           .padding(.trailing, Tokens.Space.space4)
           .padding(.top, Tokens.Space.space2)
         }
@@ -126,9 +122,6 @@ struct LegalCard: View {
         .ignoresSafeArea(edges: .bottom)
         .padding(.top, book ? 0 : 10)
       }
-      .accessibilityElement(children: .contain)
-      .accessibilityAddTraits(.isModal)
-      .accessibilityAction(.escape, close)
     }
   }
 }

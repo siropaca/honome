@@ -20,7 +20,6 @@ struct PaperBackground: View {
         if showsGrain {
           Image(.paperGrain)
             .resizable(resizingMode: .tile)
-            .accessibilityHidden(true)
             .blendMode(.overlay)
             .opacity(
               colorScheme == .dark
@@ -28,7 +27,6 @@ struct PaperBackground: View {
         }
       }
       .ignoresSafeArea()
-      .accessibilityHidden(true)
   }
 }
 

@@ -14,7 +14,7 @@ const fadeShare = 0.3
 /**
  * A still of the sample's film on the web (the larger text sizes): one moment, held at the frame
  * of its record, cut to its box with the moment in the middle (the honey meeting the butter, the
- * tea spreading, the bowl coming down). Decoration: the record under it is what is read out.
+ * tea spreading, the bowl coming down).
  */
 export function FilmStill({
   moment: index,
@@ -42,7 +42,6 @@ export function FilmStill({
   const fit = coverFit(moment.focus, width, height)
   return (
     <View
-      aria-hidden
       style={{
         width,
         height,

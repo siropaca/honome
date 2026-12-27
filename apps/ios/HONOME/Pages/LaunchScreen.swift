@@ -16,7 +16,6 @@ struct LaunchScreen: View {
       Image(.logoLockup)
     }
     .ignoresSafeArea()
-    .accessibilityHidden(true)
   }
 }
 

@@ -89,7 +89,7 @@ function useSlide(index: number): Animated.Value {
 /**
  * A stand-in for the iOS 26 tab bar: one glass capsule with the four tabs as symbols only, and
  * their names under the symbols at the accessibility text sizes, where a long press on a symbol
- * alone shows no name (navigation.md "タブ"). The names are what is read out. Across the bottom,
+ * alone shows no name (navigation.md "タブ"). Across the bottom,
  * or standing upright in the side band where the OS moves it on the iPhone Duo. On iOS the OS
  * draws the real bar.
  */
@@ -111,7 +111,6 @@ export function TabBar({ active, onSelect, upright = false }: TabBarProps) {
   const offset = Animated.add(Animated.multiply(position, step), pad)
   return (
     <Glass
-      accessibilityRole="tablist"
       onLayout={(e) => setLength(e.nativeEvent.layout.width)}
       style={{
         flex: 1,
@@ -141,9 +140,6 @@ export function TabBar({ active, onSelect, upright = false }: TabBarProps) {
           <Pressable
             key={t.key}
             onPress={() => onSelect(t.key)}
-            accessibilityRole="tab"
-            accessibilityLabel={copy.tabs[t.key]}
-            accessibilityState={{ selected: on }}
             style={{
               flex: upright ? undefined : 1,
               height: upright ? sideTabHeight : undefined,
@@ -160,7 +156,6 @@ export function TabBar({ active, onSelect, upright = false }: TabBarProps) {
               {named ? (
                 <Text
                   allowFontScaling={false}
-                  importantForAccessibility="no"
                   style={{
                     marginTop: 1,
                     fontSize: tabNameSize,

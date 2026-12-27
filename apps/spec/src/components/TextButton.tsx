@@ -23,22 +23,19 @@ export function TextButton({
   onPress,
   color = 'gold',
   icon,
-  hint,
 }: {
   readonly label: string
   readonly onPress?: () => void
   readonly color?: ColorName
   readonly icon?: IconName
-  readonly hint?: string
 }) {
   const { textSize } = useTheme()
   const s = useSpace()
   const token = textStyles.subhead
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityHint={hint}
       style={({ pressed }) => ({
         minHeight: minTarget,
         maxWidth: '100%',

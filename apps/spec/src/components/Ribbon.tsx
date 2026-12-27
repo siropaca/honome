@@ -19,7 +19,7 @@ const notch = 3
  * The selection ribbon (しおりの紐, a design name never shown on screen): on the left page of a
  * spread, the row the right page has open gets a thin ink cord at its fold-side end, as a
  * bookmark's ribbon lies by the binding (layouts.md "本の形"). Ink, never gold. Place it as the
- * last child of the row; VoiceOver skips it, the row says 選択中.
+ * last child of the row.
  */
 export function SelectionRibbon({
   edge = screenMargin,
@@ -31,8 +31,6 @@ export function SelectionRibbon({
   return (
     <View
       pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
       style={{
         position: 'absolute',
         top: -4,
@@ -46,7 +44,6 @@ export function SelectionRibbon({
         width={cordWidth}
         height={notch + 1}
         viewBox={`0 0 ${cordWidth} ${notch + 1}`}
-        aria-hidden
       >
         <Path
           d={`M0 0H${cordWidth}V${notch + 1}L${cordWidth / 2} 1L0 ${notch + 1}Z`}

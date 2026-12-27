@@ -41,10 +41,8 @@ export function AddButton({
   const slop = Math.max(0, Math.ceil((minTarget - size) / 2))
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={copy.strip.add}
-      accessibilityHint={copy.strip.addHint}
       hitSlop={slop}
       style={({ pressed }) => ({
         width: size,
@@ -86,17 +84,15 @@ function noticeScale(text: string, room: number, textSize: TextSize): number {
 /** What the strip says for a beat, in place of its words (「… でログインしました。」). */
 export interface StripNotice {
   readonly text: string
-  /** Read out in place of the text, when the text is shortened. */
-  readonly label: string
 }
 
 /**
  * いまの食事の帯: the meal (`children`, StripMeal) and the gold ＋; before the first record, the
  * words that point to the ＋, or that the account's records are on their way. The words to the ＋
  * fill the strip and break onto a second line where it is narrow (SE, the Duo's outer screen) or
- * the text is large. VoiceOver skips them and reads the ＋ with its hint, which says the same.
+ * the text is large.
  * For a beat after something happened (signing in), the strip says so in ink in
- * place of its words, and VoiceOver reads it out without taking the focus (navigation.md
+ * place of its words (navigation.md
  * "いまの食事の帯").
  */
 export function Strip({
@@ -135,12 +131,7 @@ export function Strip({
         }}
       >
         {notice ? (
-          <View
-            accessible
-            accessibilityLabel={notice.label}
-            accessibilityLiveRegion="polite"
-            style={{ flex: 1, minWidth: 0 }}
-          >
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text
               variant="footnote"
               maxScale={noticeCap}
@@ -159,9 +150,6 @@ export function Strip({
           (children ??
           (restoring ? (
             <View
-              accessible
-              accessibilityLabel={copy.strip.restoring}
-              accessibilityLiveRegion="polite"
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -183,12 +171,7 @@ export function Strip({
               </Text>
             </View>
           ) : (
-            <View
-              aria-hidden
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={{ flex: 1, minWidth: 0 }}
-            >
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text
                 variant="footnote"
                 color="inkSecondary"

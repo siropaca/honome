@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 import { Wordmark } from '../components/Logo'
 import { BandButtons, navInset } from '../components/NavButtons'
-import { ReadOutOnly } from '../components/ReadOutOnly'
 import { RoundButton } from '../components/RoundButton'
 import { Text } from '../components/Text'
 import { listPage, useScreen } from '../frame/screen'
@@ -26,19 +25,14 @@ const topRowHeight = 52
 function SettingsGear() {
   const router = useRouter()
   return (
-    <RoundButton
-      icon="settings"
-      label={copy.settings.open}
-      onPress={() => router.push('/settings')}
-    />
+    <RoundButton icon="settings" onPress={() => router.push('/settings')} />
   )
 }
 
 /**
  * The first page of a tab (段 0: the shell, with nothing in it yet). The logo stays at the top
  * left in the row of the buttons, the large title (ライブラリ, 友だち, 検索) is set under it and
- * moves with the page (navigation.md "上の段のボタン"). 日々 shows no title, but reads one out, so
- * VoiceOver users hear which page they are on as on the other tabs; at its right is the gear of
+ * moves with the page (navigation.md "上の段のボタン"). 日々 shows no title; at its right is the gear of
  * 設定. On the iPhone Duo opened
  * like a book, the page is the left page of the spread; the right page stays empty, since
  * nothing can be opened on it yet.
@@ -47,7 +41,7 @@ export function TabHomeScreen({ tab }: { readonly tab: TabKey }) {
   const screen = useScreen()
   const page = listPage(screen)
   const s = useSpace()
-  const title = copy.titles[tab]
+  const title = tab === 'days' ? null : copy.titles[tab]
   const shown = tab !== 'days'
   return (
     <View style={{ flex: 1 }}>
@@ -66,13 +60,7 @@ export function TabHomeScreen({ tab }: { readonly tab: TabKey }) {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {shown ? (
-          <Text variant="titleLarge" accessibilityRole="header">
-            {title}
-          </Text>
-        ) : (
-          <ReadOutOnly header>{title}</ReadOutOnly>
-        )}
+        {shown ? <Text variant="titleLarge">{title}</Text> : null}
       </ScrollView>
       <View
         style={{

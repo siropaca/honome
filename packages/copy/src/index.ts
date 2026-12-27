@@ -1,7 +1,7 @@
 import { draftOneBundle, draftOneDocuments } from './legal-draft-1.ts'
 
 /**
- * 言葉の元: every word the app shows or reads out, in one place. The spec mock (apps/spec) reads
+ * 言葉の元: every word the app shows, in one place. The spec mock (apps/spec) reads
  * it as it is, and the iOS app reads it through the String Catalogs that apps/ios/Scripts/gen-ios.ts
  * writes from `copyTable`, so both say the same words. The rules for the words are in AGENTS.md
  * ("アプリの中の言葉") and their setting in docs/design/direction.md ("組版"). The mock's own tools
@@ -11,7 +11,7 @@ import { draftOneBundle, draftOneDocuments } from './legal-draft-1.ts'
  */
 export const copy = {
   /**
-   * The tabs. The bar shows their symbols only; these names are read out, and shown under the
+   * The tabs. The bar shows their symbols only; these names are shown under the
    * symbols at the accessibility text sizes (navigation.md).
    */
   tabs: {
@@ -22,17 +22,13 @@ export const copy = {
   },
   /**
    * The titles of the tabs' first pages: large titles under the logo on ライブラリ, 友だち and
-   * 検索. 日々 shows none (its page opens on the days), but its title is still read out, so
-   * VoiceOver users hear which page they are on.
+   * 検索. 日々 shows none.
    */
   titles: {
-    days: '日々',
     library: 'ライブラリ',
     friends: '友だち',
     search: '検索',
   },
-  /** The logo at the top left of each tab's first page, as read out (its reading, AGENTS.md). */
-  logo: 'ほのめ',
   /** The app's name under its icon on the home screen (docs/design/logo/README.md). */
   appName: 'HONOME',
   /**
@@ -40,26 +36,19 @@ export const copy = {
    * letters alone do not say how to read them (AGENTS.md "アプリの中の言葉").
    */
   appNameSpoken: 'ほのめ',
-  /** Read out before the title and reason in a caution on paper (patterns.md). */
-  caution: '注意',
   /** いまの食事の帯 (recording.md "いまの食事の帯 (中身と ＋)"). */
   strip: {
     /**
-     * Before the first record: points to the gold ＋. Shown only: VoiceOver reads the ＋'s hint
-     * instead, so "プラス" and "記録する" are not heard as two things.
+     * Before the first record: points to the gold ＋.
      */
     empty: '＋から、食べたもの、飲んだものを記録できます。',
-    /** The gold ＋, as read out. */
+    /** The gold ＋ at the largest text size. */
     add: '記録する',
-    /** The gold ＋'s hint, read out after its label. */
-    addHint: '食べたもの、飲んだものを記録できます。',
     /**
      * In place of the words that point to the ＋, while the records of the account come from the
      * server (installed again, a second iPhone): they are not gone, and there may be some.
      */
     restoring: '記録を受け取っています…',
-    /** The strip with a meal in it opens the meal's sheet, as read out after its words. */
-    openHint: 'この食事の写真を見られます。',
     /** Just after 保存. */
     kept: '保存しました',
     /** The last dish of a meal was taken away; then, where the photo is in カメラロール. */
@@ -85,15 +74,7 @@ export const copy = {
     /** After a number: how many dishes (2品), and which dish it is (2品目). */
     dishes: '品',
     dishOrder: '品目',
-    /** A photo of the meal, as read out before its time. */
-    photo: '写真',
-    /** The last photo kept, as read out. */
-    latest: '最後に撮った写真',
     add: '品を足す',
-    /** Pressing a photo opens it over the whole screen: its hint, read out after its label. */
-    showHint: '大きく表示します。',
-    /** 「…」 beside the time under a photo, as read out after which photo it is. */
-    more: 'メニュー',
     /**
      * In the menu of 「…」, and what it asks before it does. Not 消す, which sounds as if the photo
      * in カメラロール went too.
@@ -133,9 +114,6 @@ export const copy = {
   dish: {
     /** In the menu of 「…」 under a photo: opens the dish's card. */
     edit: '編集する',
-    /** The fields, as read out, and the 好み over its four words once one is chosen. */
-    name: '名前',
-    memo: 'メモ',
     feeling: '好み',
     /**
      * In the place of what is not there yet: what pressing it does, not the bare name of the
@@ -153,9 +131,6 @@ export const copy = {
     feelingAskAfter: 'は、いかがでしたか？',
     feelingAsk: 'いかがでしたか？',
     feelingClear: '好みを外す',
-    /** Read out after which dish it is, where its name or 好み is not there yet. */
-    nameHint: '名前とメモを書けます。',
-    feelingHint: '好みを選べます。',
     /** The place is the whole meal's, not of this dish alone. */
     place: '食事の場所',
     /** Keeps what was written, and closes the card. */
@@ -192,9 +167,6 @@ export const copy = {
   },
   /** The camera (recording.md "カメラ"). */
   camera: {
-    shutter: '写真を撮る',
-    flash: 'フラッシュ',
-    finder: 'ファインダー',
     /**
      * Where the place will stand, before iOS has been asked for the position: the first line only
      * before the first record.
@@ -215,9 +187,7 @@ export const copy = {
   },
   /** The preview after the shutter (recording.md "プレビュー"). */
   preview: {
-    photo: '撮った写真',
     retake: '撮り直す',
-    more: 'その他',
     download: 'ダウンロード',
     downloaded: 'カメラロールに保存しました',
     downloadDenied: '写真への追加が許可されていません。',
@@ -254,7 +224,6 @@ export const copy = {
     unnamed: '地域名が分かりませんでした',
     openSettings: '位置情報の設定を開く',
     field: '店名で検索',
-    clear: '入力を消す',
     recorded: '以前記録した店',
     /** After a shop's name in the row that adds it. */
     addNote: 'この名前で店を追加します',
@@ -270,10 +239,8 @@ export const copy = {
     /** 場所を変更 on the meal's sheet: the number of its dishes goes between the two. */
     mealBefore: 'いまの食事の',
     mealAfter: '品すべての場所が変わります。',
-    areaHint: '店を選ばず、地域名で記録します。',
     /** In the tile of the area while it is being found. */
     areaLocating: '調べています…',
-    noneHint: '場所を入れずに記録します。',
   },
   /** What iOS shows under its own questions: the reason, written by the app (Info.plist). */
   permission: {
@@ -283,20 +250,11 @@ export const copy = {
   },
   /** The words set under the logo on ようこそ (docs/design/logo/README.md "添える言葉"). */
   tagline: '味の記録帳',
-  /** The round glass buttons of the rows at the top of a page, as read out. */
-  nav: {
-    back: '戻る',
-    close: '閉じる',
-    /** Read after the name of the row the right page of a book has open (layouts.md "本の形"). */
-    selected: '選択中',
-  },
   /**
    * ようこそ, the one page shown the first time the app opens (onboarding.md "ようこそ"). The
    * sample day's names are a sample shown on the page, not a record.
    */
   welcome: {
-    /** The title (the logo and the tagline), read out as one heading. */
-    title: 'ほのめ、味の記録帳',
     /**
      * The three sample records, over two days, each set over its film when it comes to rest:
      * when and where on one line, what under it (the day and the time are numbers,
@@ -310,21 +268,11 @@ export const copy = {
       night: { place: 'ビストロ ゆずりは', name: '森のきのこのポタージュ' },
     },
     /**
-     * The moving sample as read out: one element, short, so one swipe passes it. The invitation
-     * on the empty table is not read: it is part of the moving sample, and the still sample does
-     * not show it.
-     */
-    sampleSpoken:
-      '記録の見本です。12月21日の朝は家でハニートースト、昼は喫茶店でレモンのアイスティー、22日の夜はビストロできのこのポタージュを記録しました。',
-    /**
      * Set across the middle of the screen on the empty table after the last dish, before the day
      * begins again. 「一口」 is said of a dish and of a drink alike, and 「次の」 lets one begin
      * with whatever comes next, not a dish chosen for it (作り手の判断、2026-12-21).
      */
     invitation: '次の一口から、始めましょう。',
-    /** The control that stops the moving sample, and starts it again, as read out. */
-    pauseSample: '見本の映像を止める',
-    playSample: '見本の映像を再生する',
     /**
      * Google's sign-in button, in the words Google's branding guidelines allow ("Continue with
      * Google", localized). The Sign in with Apple button over it has the OS's own words.
@@ -369,8 +317,6 @@ export const copy = {
     /** Back on ようこそ after ログアウト, in the toast at the top. */
     signedOut: 'ログアウトしました。別のアカウントでもログインできます。',
     signOutFailed: 'ログアウトできませんでした。もう一度お試しください。',
-    /** × on the toast at the top of a page that signs in, as read out. */
-    closeNotice: '知らせを閉じる',
     /**
      * いまの食事の帯, for a beat after signing in, after the address signed in with
      * (「misaki@example.com でログインしました。」).
@@ -390,10 +336,6 @@ export const copy = {
   /** 設定 (the gear on 日々) and its アカウント (settings.md, onboarding.md "ログアウト"). */
   settings: {
     title: '設定',
-    /** The gear at the top right of 日々, as read out. */
-    open: '設定',
-    /** × of 設定 where it covers both pages of the iPhone Duo, as read out. */
-    close: '設定を閉じる',
     /** The section of the account on 設定. */
     accountSection: 'アカウント',
     /** The page of the account. */
@@ -471,8 +413,6 @@ export const copy = {
     draft: '仮の版',
     terms: {
       title: '利用規約',
-      /** × of the card, as read out. */
-      close: '利用規約を閉じる',
       lead: 'HONOME を使うときの約束を、短くまとめた仮の版です。初版ができたら、あらためて同意をお願いします。',
       sections: {
         app: {
@@ -499,8 +439,6 @@ export const copy = {
     },
     privacy: {
       title: 'プライバシーポリシー',
-      /** × of the card, as read out. */
-      close: 'プライバシーポリシーを閉じる',
       lead: 'HONOME が預かるものと、その使い道を、短くまとめた仮の版です。初版ができたら、あらためて同意をお願いします。',
       sections: {
         now: { part: 'いま預かるもの' },

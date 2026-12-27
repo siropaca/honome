@@ -12,24 +12,21 @@ final class AccountTests: XCTestCase {
   }
 
   private func assertNoExternalRequests(_ app: XCUIApplication) {
-    let audit = app.descendants(matching: .any)["tests.network"].firstMatch
+    let audit = app.signals("tests.network").firstMatch
     XCTAssertTrue(audit.waitForExistence(timeout: 5))
-    XCTAssertEqual(audit.label, "0")
-    XCTAssertGreaterThan(Int(audit.value as? String ?? "") ?? 0, 0)
+    XCTAssertEqual(audit.signalFields.first, "0")
+    XCTAssertGreaterThan(Int(audit.signalFields.last ?? "") ?? 0, 0)
   }
 
-  func testWelcomeAndLegalLabels() {
+  func testWelcomeOpensAndClosesTerms() {
     let app = open("signedOut")
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 10))
-    XCTAssertEqual(app.buttons["account.google"].label, String(localized: .welcomeGoogle))
-    XCTAssertTrue(app.descendants(matching: .any)[String(localized: .welcomeTitle)].exists)
-    XCTAssertTrue(app.descendants(matching: .any)[String(localized: .welcomeSampleSpoken)].exists)
     let terms = app.links[String(localized: .legalTermsTitle)].firstMatch
     XCTAssertTrue(terms.exists)
     terms.tap()
-    let close = app.buttons[String(localized: .legalTermsClose)]
+    let close = app.buttons["legal.close"]
     XCTAssertTrue(close.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["account.google"].isHittable)
+    assertSignInIsCovered(app, by: close)
     close.tap()
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 5))
     assertNoExternalRequests(app)
@@ -39,13 +36,13 @@ final class AccountTests: XCTestCase {
   func testLegalCardsReadToTheEnd() {
     continueAfterFailure = false
     let app = open("signedOut")
-    let cards: [(LocalizedStringResource, LocalizedStringResource, [LocalizedStringResource])] = [
+    let cards: [(LocalizedStringResource, [LocalizedStringResource])] = [
       (
-        .legalTermsTitle, .legalTermsClose,
+        .legalTermsTitle,
         [.legalTermsSectionsRecordsHeading, .legalTermsSectionsChangesBody]
       ),
       (
-        .legalPrivacyTitle, .legalPrivacyClose,
+        .legalPrivacyTitle,
         [
           .legalPrivacySectionsLoginHeading, .legalPrivacySectionsRemovedHeading,
           .legalPrivacySectionsLaterPart, .legalPrivacySectionsStoragePart,
@@ -53,7 +50,7 @@ final class AccountTests: XCTestCase {
         ]
       ),
     ]
-    for (title, closeLabel, sections) in cards {
+    for (title, sections) in cards {
       guard let finalParagraph = sections.last else { continue }
       let link = app.links[String(localized: title)].firstMatch
       XCTAssertTrue(link.waitForExistence(timeout: 10))
@@ -66,7 +63,7 @@ final class AccountTests: XCTestCase {
       } else {
         link.tap()
       }
-      let close = app.buttons[String(localized: closeLabel)]
+      let close = app.buttons["legal.close"]
       XCTAssertTrue(close.waitForExistence(timeout: 5))
       let scroll = app.scrollViews["legal.scroll"].firstMatch
       XCTAssertTrue(scroll.exists)
@@ -111,11 +108,11 @@ final class AccountTests: XCTestCase {
     let app = open("signedOut", extra: ["-uiTestGoogleResults", "cancelled,ok"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
-    let pause = app.buttons[String(localized: .welcomePauseSample)]
+    let pause = app.buttons["welcome.playback"]
     try XCTSkipUnless(pause.waitForExistence(timeout: 5), "This build has no welcome film")
 
     google.tap()
-    let closeNotice = app.buttons[String(localized: .signInCloseNotice)]
+    let closeNotice = app.buttons["account.toast.close"]
     XCTAssertTrue(closeNotice.waitForExistence(timeout: 5))
     closeNotice.tap()
     XCTAssertTrue(pause.waitForExistence(timeout: 5))
@@ -136,11 +133,12 @@ final class AccountTests: XCTestCase {
     let app = open("signedIn")
     let settings = app.buttons["settings.open"]
     XCTAssertTrue(settings.waitForExistence(timeout: 10))
-    XCTAssertEqual(settings.label, String(localized: .settingsOpen))
     settings.tap()
     let account = app.buttons["settings.account"].firstMatch
     XCTAssertTrue(account.waitForExistence(timeout: 5))
-    XCTAssertTrue(account.label.contains("honome-ui@example.com"))
+    XCTAssertTrue(
+      account.label.replacingOccurrences(of: "\u{200B}", with: "").contains("honome-ui@example.com")
+    )
     let signOut = app.buttons["settings.signOut"]
     XCTAssertTrue(signOut.waitForExistence(timeout: 5))
     if !TestDevice.isDuo {
@@ -160,14 +158,13 @@ final class AccountTests: XCTestCase {
     alert.buttons[String(localized: .settingsCancel)].tap()
     XCTAssertTrue(signOut.waitForExistence(timeout: 5))
     XCTAssertTrue(
-      app.descendants(matching: .any).matching(
-        NSPredicate(format: "label CONTAINS %@", "honome-ui@example.com")
-      ).firstMatch.exists)
+      account.label.replacingOccurrences(of: "\u{200B}", with: "").contains("honome-ui@example.com")
+    )
     assertNoExternalRequests(app)
     signOut.tap()
     alert.buttons[String(localized: .settingsSignOut)].tap()
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons[String(localized: .signInCloseNotice)].exists)
+    XCTAssertTrue(app.buttons["account.toast.close"].exists)
     assertNoExternalRequests(app)
   }
 
@@ -177,7 +174,7 @@ final class AccountTests: XCTestCase {
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     google.tap()
-    let closeNotice = app.buttons[String(localized: .signInCloseNotice)]
+    let closeNotice = app.buttons["account.toast.close"]
     XCTAssertTrue(closeNotice.waitForExistence(timeout: 5))
     let place = closeNotice.frame
     let words = app.staticTexts[String(localized: .signInCancelled)].firstMatch
@@ -204,16 +201,15 @@ final class AccountTests: XCTestCase {
       "expired", extra: ["-uiTestServerResults", "existing", "-uiTestKeepSignInStrip"])
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
-    XCTAssertEqual(google.label, String(localized: .expiredGoogle))
-    let remembered = String(localized: .expiredAccount) + "、honome-ui@example.com"
-    XCTAssertTrue(app.descendants(matching: .any)[remembered].exists)
+    XCTAssertTrue(app.staticTexts[String(localized: .expiredAccount)].exists)
+    XCTAssertTrue(app.staticTexts["honome-ui\u{200B}@example.com"].exists)
     google.tap()
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
     assertSignInStrip(app, ending: .signInSignedIn)
     assertNoExternalRequests(app)
   }
 
-  /// Matches the notice and its exact label in the same accessibility query.
+  /// Matches the notice and its visible wording in the same query.
   private func assertSignInStrip(_ app: XCUIApplication, ending: LocalizedStringResource) {
     let expected = "honome-ui@example.com " + String(localized: ending)
     let strip = app.staticTexts.matching(identifier: "account.stripNotice").matching(
@@ -222,26 +218,22 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(strip.waitForExistence(timeout: 5), "Missing sign-in notice: \(expected)")
   }
 
-  func testOtherAccountAndUpdateLabels() {
+  func testOtherAccountAndUpdateShowExpectedDetails() {
     let app = open("signedOut", route: "/expired/other-account")
     XCTAssertTrue(app.buttons[String(localized: .expiredChooseAgain)].waitForExistence(timeout: 10))
-    XCTAssertTrue(
-      app.descendants(matching: .any).matching(
-        NSPredicate(format: "label BEGINSWITH %@", String(localized: .expiredChosen))
-      ).firstMatch.exists)
+    XCTAssertTrue(app.staticTexts[String(localized: .expiredChosen)].exists)
     app.terminate()
     let update = open("signedOut", route: "/update")
     XCTAssertTrue(update.buttons[String(localized: .updateAppStore)].waitForExistence(timeout: 10))
     XCTAssertTrue(update.descendants(matching: .any)[String(localized: .updateTitle)].exists)
-    XCTAssertTrue(
-      update.descendants(matching: .any)[String(localized: .updateCurrent) + " 0.1（478）"].exists)
+    XCTAssertTrue(update.staticTexts[String(localized: .updateCurrent)].exists)
+    XCTAssertTrue(update.staticTexts["0.1（478）"].exists)
   }
   func testAppleButtonLeavesWelcomeAndConsentAvailable() {
     let app = open("signedOut")
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
-    let apple = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Apple"))
-      .firstMatch
+    let apple = app.buttons["account.apple"]
     XCTAssertTrue(apple.waitForExistence(timeout: 5))
     apple.tap()
     XCTAssertTrue(google.isHittable)
@@ -257,9 +249,24 @@ final class AccountTests: XCTestCase {
     app.launch()
     let update = app.descendants(matching: .any)[String(localized: .updateTitle)]
     XCTAssertTrue(update.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["account.google"].isHittable)
+    assertSignInIsCovered(app, by: update)
     XCTAssertFalse(app.buttons[String(localized: .updateAppStore)].exists)
     assertNoExternalRequests(app)
+  }
+
+  /// A covered button must not start a sign-in when its former position is tapped.
+  private func assertSignInIsCovered(_ app: XCUIApplication, by cover: XCUIElement) {
+    let google = app.buttons["account.google"]
+    guard google.exists else {
+      XCTAssertTrue(cover.exists)
+      return
+    }
+    let network = app.signals("tests.network").firstMatch
+    XCTAssertTrue(network.waitForExistence(timeout: 5))
+    let before = network.identifier
+    google.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    let started = waitFor(timeout: 2) { !cover.exists || network.identifier != before }
+    XCTAssertFalse(started)
   }
 
   func testRetryThenSignOutRestoresTheWelcomeButtonsAndConsent() {
@@ -290,7 +297,7 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(chooseAgain.waitForExistence(timeout: 5))
     chooseAgain.tap()
     XCTAssertTrue(waitFor { chooseAgain.isEnabled })
-    XCTAssertFalse(app.buttons[String(localized: .signInCloseNotice)].exists)
+    XCTAssertFalse(app.buttons["account.toast.close"].exists)
     chooseAgain.tap()
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
     assertNoExternalRequests(app)

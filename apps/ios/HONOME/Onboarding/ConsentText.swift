@@ -1,16 +1,9 @@
 import HONOMEDesign
 import SwiftUI
 
-struct ConsentFocus: Equatable {
-  let document: LegalDocument
-  let event = UUID()
-}
-
-/// TextKit gives the two inline links their own activation and focus rectangles, even when
+/// TextKit lays out and activates the two inline links, even when
 /// they wrap with the consent text at the larger Dynamic Type sizes.
 struct ConsentText: UIViewRepresentable {
-  let focus: ConsentFocus?
-  var onFocus: (UUID) -> Void = { _ in }
   let open: (LegalDocument) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -23,14 +16,11 @@ struct ConsentText: UIViewRepresentable {
     view.textContainerInset = .zero
     view.textContainer.lineFragmentPadding = 0
     view.delegate = view
-    view.isAccessibilityElement = false
     return view
   }
 
   func updateUIView(_ view: ConsentTextView, context: Context) {
     view.open = open
-    view.pendingFocus = focus
-    view.onFocus = onFocus
     let token = Tokens.Typography.footnote
     let scale = token.scale(at: textSize)
     view.setCopy(size: token.size * scale, lineHeight: token.lineHeight * scale)
@@ -51,26 +41,9 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
     let document: LegalDocument?
   }
 
-  private final class Link: UIAccessibilityElement {
-    var action: (() -> Void)?
-    override func accessibilityActivate() -> Bool {
-      guard let action else { return false }
-      action()
-      return true
-    }
-  }
-
   var open: ((LegalDocument) -> Void)?
-  var pendingFocus: ConsentFocus? {
-    didSet { if oldValue != pendingFocus { setNeedsLayout() } }
-  }
-  var onFocus: ((UUID) -> Void)?
-  private var lastFocus: UUID?
   private var pointSize: CGFloat = 0
   private var lineHeight: CGFloat = 0
-  private var elements: [(range: NSRange, document: LegalDocument?, item: UIAccessibilityElement)] =
-    []
-
   func setCopy(size: CGFloat, lineHeight: CGFloat) {
     guard size != pointSize || self.lineHeight != lineHeight else {
       return
@@ -93,58 +66,19 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
     paragraph.maximumLineHeight = lineHeight
     paragraph.lineBreakMode = .byWordWrapping
     let copy = NSMutableAttributedString()
-    elements.removeAll()
     for part in parts {
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font, .foregroundColor: ink, .paragraphStyle: paragraph,
       ]
-      let location = copy.length
-      let element: UIAccessibilityElement
       if let doc = part.document {
         attributes[.link] = URL(string: "honome-legal://\(doc.rawValue)")
-        let link = Link(accessibilityContainer: self)
-        link.accessibilityTraits = .link
-        link.action = { [weak self] in self?.open?(doc) }
-        element = link
-      } else {
-        element = UIAccessibilityElement(accessibilityContainer: self)
-        element.accessibilityTraits = .staticText
       }
-      element.accessibilityLabel = part.text
       copy.append(NSAttributedString(string: part.text, attributes: attributes))
-      elements.append(
-        (NSRange(location: location, length: copy.length - location), part.document, element))
     }
     linkTextAttributes = [
       .foregroundColor: gold, .underlineStyle: NSUnderlineStyle.single.rawValue,
     ]
     attributedText = copy
-    accessibilityElements = elements.map(\.item)
-    setNeedsLayout()
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    guard bounds.width > 0 else { return }
-    layoutManager.ensureLayout(for: textContainer)
-    for element in elements {
-      let glyphs = layoutManager.glyphRange(
-        forCharacterRange: element.range, actualCharacterRange: nil)
-      element.item.accessibilityFrameInContainerSpace = layoutManager.boundingRect(
-        forGlyphRange: glyphs, in: textContainer)
-    }
-    if let pendingFocus, lastFocus != pendingFocus.event,
-      let target = elements.first(where: { $0.document == pendingFocus.document })?.item
-    {
-      lastFocus = pendingFocus.event
-      Task { @MainActor [weak self] in
-        guard let self, self.window != nil, self.pendingFocus == pendingFocus else { return }
-        if UIAccessibility.isVoiceOverRunning {
-          UIAccessibility.post(notification: .layoutChanged, argument: target)
-        }
-        self.onFocus?(pendingFocus.event)
-      }
-    }
   }
 
   func textView(

@@ -39,7 +39,7 @@ export function WritingField({
   ...rest
 }: Pick<
   TextInputProps,
-  'onChangeText' | 'onFocus' | 'onBlur' | 'onKeyPress' | 'accessibilityLabel'
+  'onChangeText' | 'onFocus' | 'onBlur' | 'onKeyPress'
 > & {
   readonly ref?: Ref<TextInputInstance>
   readonly value: string
@@ -59,7 +59,6 @@ export function WritingField({
     >
       <Text
         variant={variant}
-        aria-hidden
         style={[
           { opacity: 0 },
           {

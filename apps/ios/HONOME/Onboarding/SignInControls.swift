@@ -20,7 +20,6 @@ struct GoogleMark: View {
       .overlay {
         if badge && discStroke { Circle().strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
       }
-      .accessibilityHidden(true)
   }
 }
 
@@ -77,6 +76,7 @@ struct GoogleButton: View {
 private struct AppleButton: UIViewRepresentable {
   func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
     let view = ASAuthorizationAppleIDButton(type: .continue, style: .white)
+    view.accessibilityIdentifier = "account.apple"
     view.cornerRadius = AccountAction.minimumHeight / 2
     return view
   }
@@ -96,9 +96,9 @@ struct SignInControls: View {
     if model.signingIn {
       HStack(spacing: 10) {
         if !model.isPattern {
-          ProgressView().accessibilityHidden(true)
+          ProgressView()
         } else {
-          Image(systemName: "progress.indicator").accessibilityHidden(true)
+          Image(systemName: "progress.indicator")
         }
         Text(.signInSigningIn).textStyle(Tokens.Typography.body)
       }
@@ -107,8 +107,6 @@ struct SignInControls: View {
           ? buttonHeight * 2 + Tokens.Layout.buttonStackGap : AccountAction.minimumHeight
       )
       .frame(maxWidth: .infinity)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(.signInSigningIn))
     } else if model.showsRetry {
       VStack(spacing: Tokens.Layout.buttonStackGap) {
         AccountAction(title: .signInRetry) {

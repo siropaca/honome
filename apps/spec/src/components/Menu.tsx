@@ -9,7 +9,6 @@ import {
 import { useScreen } from '../frame/screen'
 import { useSpace } from '../theme/theme'
 import { useAnchor } from './anchor'
-import { useFocusOnOpen } from './Behind'
 import { Glass } from './Glass'
 import { Icon } from './Icon'
 import { Text } from './Text'
@@ -67,7 +66,6 @@ export function Menu({
   items,
   at,
   from,
-  closeLabel,
   onClose,
 }: {
   readonly items: readonly MenuItem[]
@@ -75,11 +73,9 @@ export function Menu({
   readonly at?: MenuCorner
   /** Instead of `at`: the button in the page it opens from. */
   readonly from?: RefObject<ViewInstance | null>
-  readonly closeLabel: string
   readonly onClose: () => void
 }) {
   const screen = useScreen()
-  const menu = useFocusOnOpen()
   const { layer, corner } = useCornerBy(from)
   const s = useSpace()
   return (
@@ -95,15 +91,11 @@ export function Menu({
       }}
     >
       <Pressable
+        role="button"
         onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel={closeLabel}
         style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
       />
       <Glass
-        ref={menu}
-        accessibilityRole="menu"
-        tabIndex={-1}
         style={{
           position: 'absolute',
           ...(at ?? corner ?? { opacity: 0 }),
@@ -118,7 +110,6 @@ export function Menu({
           <Pressable
             key={item.label}
             onPress={item.onPress}
-            accessibilityRole="menuitem"
             style={({ pressed }) => ({
               minHeight: 46,
               paddingHorizontal: s('space5'),

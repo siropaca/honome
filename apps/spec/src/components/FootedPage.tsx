@@ -184,7 +184,6 @@ export function FootedPage({
       </ScrollView>
       {large ? (
         <Animated.View
-          aria-hidden
           pointerEvents="none"
           style={{
             position: 'absolute',

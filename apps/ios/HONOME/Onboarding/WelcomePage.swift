@@ -6,10 +6,8 @@ struct WelcomePage: View {
   @Bindable var welcome: WelcomeModel
   var covered = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.scenePhase) private var scene
-  @State private var focusedLink: ConsentFocus?
   @State private var titleFrame = CGRect.zero
   @State private var wordmarkFrame = CGRect.zero
   @State private var recordFrame = CGRect.zero
@@ -24,8 +22,8 @@ struct WelcomePage: View {
   @Environment(\.accountWindow) private var accountWindow
 
   private var stillOnly: Bool {
-    covered || scene != .active || welcome.document != nil || reduceMotion || voiceOver
-      || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .voiceOver, .largeText])
+    covered || scene != .active || welcome.document != nil || reduceMotion
+      || !clock.stopReasons.isDisjoint(with: [.reduceMotion, .largeText])
   }
 
   private var sampleButtonTop: CGFloat {
@@ -42,7 +40,7 @@ struct WelcomePage: View {
   private var usesLargeType: Bool { Tokens.Typography.body.scale(at: textSize) >= 1.5 }
   private var inactive: Bool { covered || scene != .active || welcome.document != nil }
 
-  private var readingNotice: AppNotice? { showsToast ? model.notice : nil }
+  private var visibleNotice: AppNotice? { showsToast ? model.notice : nil }
 
   var body: some View {
     AccountPages { book, size in
@@ -65,13 +63,11 @@ struct WelcomePage: View {
           height: size.height, large: large, short: short, uprightFold: fold)
         page
           .allowsHitTesting(welcome.document == nil)
-          .accessibilityHidden(welcome.document != nil)
           .environment(\.colorScheme, .dark)
 
         if let document = welcome.document {
           LegalCard(document: document, book: book) {
             welcome.document = nil
-            focusedLink = ConsentFocus(document: document)
           }
         }
       }
@@ -83,7 +79,6 @@ struct WelcomePage: View {
       Color(.welcomeFilmGround).ignoresSafeArea()
     }
     .onChange(of: reduceMotion, initial: true) { apply(.reduceMotion, when: $1) }
-    .onChange(of: voiceOver, initial: true) { apply(.voiceOver, when: $1) }
     .onChange(of: inactive, initial: true) { apply(.background, when: $1) }
     .onAppear { refreshSystemReasons() }
     .task(id: runsClock) {
@@ -165,18 +160,15 @@ struct WelcomePage: View {
           .offset(x: rightStart)
           .opacity(large ? 0 : 1)
           .allowsHitTesting(!large)
-          .accessibilityHidden(large)
         sampleOverlay(height: height, book: book, short: short, uprightFold: uprightFold)
           .frame(width: left)
           .opacity(large ? 0 : 1)
-          .accessibilityHidden(large)
       }
       if large {
         if book, let image = WelcomeFilmAssets.still(Sample.morning.rawValue) {
           welcomeStill(image, item: .morning)
             .frame(width: left)
             .ignoresSafeArea(edges: [.top, .bottom])
-            .accessibilityHidden(true)
         }
         readingPage(height: height, width: right, firstStillOnPage: !book)
           .onGeometryChange(for: CGFloat.self) {
@@ -215,7 +207,6 @@ struct WelcomePage: View {
         consent
           .opacity(model.signingIn ? 0 : 1)
           .allowsHitTesting(!model.signingIn)
-          .accessibilityHidden(model.signingIn)
       }
     }
     .background(alignment: .bottom) {
@@ -229,7 +220,6 @@ struct WelcomePage: View {
             consentHeight = $0
           }
           .hidden()
-          .accessibilityHidden(true)
       }
     }
     .overlay(alignment: .top) {
@@ -241,7 +231,6 @@ struct WelcomePage: View {
             titleFrame = $0
           }
           .opacity(showsToast ? 0 : 1)
-          .accessibilityHidden(showsToast)
           .padding(.top, book ? Tokens.Space.space6 : Tokens.Space.space2)
         if !model.signingIn
           && (clock.isPlaying || clock.canPlayByHand
@@ -257,7 +246,6 @@ struct WelcomePage: View {
                 )
                 .opacity(showsToast ? 0 : 1)
                 .allowsHitTesting(!showsToast)
-                .accessibilityHidden(showsToast)
             }
           }
         }
@@ -272,7 +260,7 @@ struct WelcomePage: View {
     let stillHeight: CGFloat = short ? 200 : 300
     let topInset = short ? Tokens.Space.space4 : 22
     return FootedPage(
-      column: Tokens.Layout.controlMaxWidth, topNotice: readingNotice,
+      column: Tokens.Layout.controlMaxWidth, topNotice: visibleNotice,
       closeNotice: model.dismissNotice, paddedTop: topInset,
       pageBottom: $stillFootTop
     ) {
@@ -298,7 +286,6 @@ struct WelcomePage: View {
                   .overlay {
                     welcomeStill(image, item: item).frame(width: width)
                   }
-                  .accessibilityHidden(true)
               }
               sample(item, large: true, short: false)
                 .onGeometryChange(for: CGFloat.self) {
@@ -309,9 +296,6 @@ struct WelcomePage: View {
             }
           }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.welcomeSampleSpoken))
-        .accessibilityAddTraits(.isImage)
       }
       .coordinateSpace(.named(ReadingSpace.content))
     } nearby: {
@@ -382,9 +366,6 @@ struct WelcomePage: View {
         .padding(.top, large ? Tokens.Space.space3 : short ? Tokens.Space.space2 : 11)
     }
     .foregroundStyle(.gold)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(.welcomeTitle))
-    .accessibilityAddTraits(.isHeader)
   }
 
   private func sampleOverlay(
@@ -429,9 +410,6 @@ struct WelcomePage: View {
     }
     .foregroundStyle(.ink)
     .allowsHitTesting(false)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(.welcomeSampleSpoken))
-    .accessibilityAddTraits(.isImage)
   }
 
   /// How far the box of the record's name reaches past the height counted for its letters.
@@ -503,13 +481,7 @@ struct WelcomePage: View {
   }
 
   private var consent: some View {
-    ConsentText(
-      focus: focusedLink,
-      onFocus: { event in
-        if focusedLink?.event == event { focusedLink = nil }
-      },
-      open: { welcome.document = $0 }
-    )
+    ConsentText { welcome.document = $0 }
   }
 
   private var playControl: some View {
@@ -526,8 +498,7 @@ struct WelcomePage: View {
     }
     .foregroundStyle(.ink)
     .buttonStyle(.plain)
-    .accessibilityLabel(
-      Text(clock.isPlaying || clock.isPinned ? .welcomePauseSample : .welcomePlaySample))
+    .accessibilityIdentifier("welcome.playback")
   }
 
   private enum Sample: Int, CaseIterable {

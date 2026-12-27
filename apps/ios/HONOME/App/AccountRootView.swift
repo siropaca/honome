@@ -16,7 +16,6 @@ struct AccountRootView: View {
   var body: some View {
     ZStack {
       content
-        .accessibilityHidden(isUpdating)
         .allowsHitTesting(!isUpdating)
       if case .update(let channel, let url) = model.phase {
         #if INTERNAL
@@ -65,11 +64,7 @@ struct AccountRootView: View {
         if UITestAccount.active
           && ProcessInfo.processInfo.arguments.contains("-uiTestBackgroundExit")
         {
-          Color.clear
-            .frame(width: 1, height: 1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "\(getpid())"))
-            .accessibilityIdentifier("tests.pid")
+          UITestSignal("tests.pid", "\(getpid())")
             .allowsHitTesting(false)
         }
       #endif
@@ -153,12 +148,11 @@ struct AccountRootView: View {
     let model: AppModel
 
     var body: some View {
-      Color.clear.frame(width: 1, height: 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: model.recordsOnline ? "1" : "0"))
-        .accessibilityValue(Text(verbatim: model.recordsCanSync ? "1" : "0"))
-        .accessibilityIdentifier("tests.recordConnectivity")
-        .allowsHitTesting(false)
+      UITestSignal(
+        "tests.recordConnectivity", model.recordsOnline ? "1" : "0",
+        model.recordsCanSync ? "1" : "0"
+      )
+      .allowsHitTesting(false)
     }
   }
 #endif
@@ -201,14 +195,29 @@ private struct AccountWindowReader: UIViewRepresentable {
   private struct UITestNetworkIndicator: View {
     var body: some View {
       TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-        Color.clear
-          .frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text(verbatim: "\(UITestHTTPProtocol.blocked)"))
-          .accessibilityValue(Text(verbatim: "\(UITestHTTPProtocol.served)"))
-          .accessibilityIdentifier("tests.network")
-          .allowsHitTesting(false)
+        UITestSignal(
+          "tests.network", "\(UITestHTTPProtocol.blocked)", "\(UITestHTTPProtocol.served)"
+        )
+        .allowsHitTesting(false)
       }
+    }
+  }
+#endif
+
+#if targetEnvironment(simulator)
+  /// Carries fixture data in an identifier without adding product copy.
+  struct UITestSignal: View {
+    let identifier: String
+
+    init(_ name: String, _ fields: String...) {
+      identifier = ([name] + fields).joined(separator: ":")
+    }
+
+    var body: some View {
+      Text(verbatim: identifier).foregroundStyle(.clear)
+        .frame(width: 1, height: 1)
+        .clipped()
+        .accessibilityIdentifier(identifier)
     }
   }
 #endif

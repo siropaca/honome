@@ -4,8 +4,7 @@ import SwiftUI
 
 /// The first page of a tab (段 0: the shell, with nothing in it yet). The logo stays at the top
 /// left in the row of the buttons, and the large title (ライブラリ, 友だち, 検索) is set under it in
-/// the page and moves with it (docs/ux/navigation.md "上の段のボタン"). 日々 shows no title but reads
-/// one out, so that VoiceOver users hear which page they are on.
+/// the page and moves with it (docs/ux/navigation.md "上の段のボタン"). 日々 shows no title.
 ///
 /// The OS's large title is not used: on the iPhone Duo's outer screen it moves into the row of the
 /// buttons and pushes the logo to the right. The tab's name is still the page's navigation title
@@ -21,10 +20,14 @@ struct TabHomePage: View {
 
   var body: some View {
     ScrollView {
-      PageTitle(tab: tab)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Tokens.Layout.screenMargin)
-        .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: dynamicTypeSize))
+      if let title = tab.pageTitle {
+        Text(title)
+          .textStyle(Tokens.Typography.titleLarge)
+          .foregroundStyle(.ink)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Tokens.Layout.screenMargin)
+          .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: dynamicTypeSize))
+      }
     }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) {
@@ -52,7 +55,6 @@ struct TabHomePage: View {
           Button(action: openSettings) {
             Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(.ink)
           }
-          .accessibilityLabel(Text(.settingsOpen))
           .accessibilityIdentifier("settings.open")
         }
       }
@@ -60,28 +62,8 @@ struct TabHomePage: View {
   }
 }
 
-/// The title of a tab's first page: shown on ライブラリ, 友だち and 検索, read out only on 日々.
-struct PageTitle: View {
-  let tab: TabKey
-
-  var body: some View {
-    if tab == .days {
-      Color.clear
-        .frame(width: 1, height: 1)
-        .accessibilityElement()
-        .accessibilityLabel(Text(tab.pageTitle))
-        .accessibilityAddTraits(.isHeader)
-    } else {
-      Text(tab.pageTitle)
-        .textStyle(Tokens.Typography.titleLarge)
-        .foregroundStyle(.ink)
-        .accessibilityAddTraits(.isHeader)
-    }
-  }
-}
-
-/// The wordmark HONOME at the left of the row of the buttons, in the gold of the paper, read out
-/// as ほのめ (AGENTS.md "アプリの中の言葉"). It sits in the navigation bar's leading item without the
+/// The wordmark HONOME at the left of the row of the buttons, in the gold of the paper.
+/// It sits in the navigation bar's leading item without the
 /// glass the OS gives an item, at its own width (without it the iPhone cut it to "H…"). Its left
 /// edge lines up with the page's margin, over the title: the OS puts the item 16pt in on the
 /// iPhone and 20pt in on the Duo, so the logo measures where the OS put it and moves by the
@@ -112,7 +94,6 @@ struct LogoMark: View {
           .resizable()
           .foregroundStyle(.gold)
           .offset(x: shift)
-          .accessibilityHidden(true)
       }
       .fixedSize()
       .onGeometryChange(for: CGFloat.self) { proxy in
@@ -120,9 +101,6 @@ struct LogoMark: View {
       } action: { left in
         placedLeft = left
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(.logo))
-      .accessibilityAddTraits(.isImage)
   }
 
   /// How far to move the logo so that its left edge is on the page's margin.

@@ -40,9 +40,7 @@ export function SectionHeading({ title }: { readonly title: string }) {
         paddingBottom: s(6),
       }}
     >
-      <Text variant="name" accessibilityRole="header">
-        {title}
-      </Text>
+      <Text variant="name">{title}</Text>
     </View>
   )
 }

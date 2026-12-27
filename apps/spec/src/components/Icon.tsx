@@ -21,13 +21,13 @@ export interface IconProps {
 
 /**
  * An icon, drawn from its SVG in packages/design (the same thin lines as the SF Symbol the iOS
- * app uses). Icons are decoration: the control around one carries the label that is read out.
+ * app uses).
  */
 export function Icon({ name, size = 22, color = 'ink', tint }: IconProps) {
   const { colors } = useTheme()
   const paintColor = tint ?? colors[color]
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       {icons[name].elements.map((e, i) => {
         const paint = e.fill
           ? { fill: paintColor }

@@ -51,12 +51,7 @@ export function EmptyPlace({
         justifyContent: 'center',
       }}
     >
-      <Svg
-        width={size}
-        height={size}
-        style={{ position: 'absolute' }}
-        aria-hidden
-      >
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Path
           d={cornersPath(size, size, Math.round(size * 0.17), {
             top: 1,

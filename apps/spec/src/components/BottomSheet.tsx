@@ -11,7 +11,6 @@ import {
 import { bookPages } from '../frame/pages'
 import { cameraHole, contentWidth, type Span, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
-import { useFocusOnOpen } from './Behind'
 import { controlMaxWidth } from './Buttons'
 import { MoreBelow, useMoreBelow } from './MoreBelow'
 import { BandButtons } from './NavButtons'
@@ -74,8 +73,6 @@ export function usePull(onClose: () => void) {
  * as the right page, with × in the side band (layouts.md "本の形").
  */
 export function BottomSheet({
-  label,
-  closeLabel,
   onClose,
   height,
   dim = true,
@@ -83,9 +80,6 @@ export function BottomSheet({
   over,
   children,
 }: {
-  /** What it is, as read out. */
-  readonly label: string
-  readonly closeLabel: string
   readonly onClose: () => void
   /** A share of the screen's height, in place of as tall as its content. */
   readonly height?: number
@@ -99,7 +93,6 @@ export function BottomSheet({
   const screen = useScreen()
   const { colors, appearance, reduceMotion } = useTheme()
   const s = useSpace()
-  const sheet = useFocusOnOpen()
   const below = useMoreBelow()
   const { y, handlers } = usePull(onClose)
   const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
@@ -139,9 +132,8 @@ export function BottomSheet({
     >
       {page ? null : (
         <Pressable
+          role="button"
           onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
           style={{
             position: 'absolute',
             top: 0,
@@ -153,12 +145,6 @@ export function BottomSheet({
         />
       )}
       <Animated.View
-        ref={sheet}
-        accessibilityViewIsModal
-        role="dialog"
-        aria-modal
-        aria-label={label}
-        tabIndex={-1}
         style={{
           position: 'absolute',
           left: span.left,
@@ -249,7 +235,7 @@ export function BottomSheet({
       </Animated.View>
       {page ? (
         <BandButtons>
-          <RoundButton icon="close" label={closeLabel} onPress={onClose} />
+          <RoundButton icon="close" onPress={onClose} />
         </BandButtons>
       ) : null}
     </View>

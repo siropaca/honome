@@ -23,7 +23,6 @@ struct WelcomeFilmView: View {
       onUnavailable: onUnavailable, onReady: onReady
     )
     .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 }
 

@@ -45,13 +45,11 @@ export function LegalSheet({
   const words = copy.legal[doc]
   const sections = Object.values(words.sections)
   return (
-    <CardSheet label={words.title} closeLabel={words.close} onClose={onClose}>
+    <CardSheet onClose={onClose}>
       <View style={{ gap: s('space6') }}>
         <View style={{ gap: s('space3') }}>
           <DraftMark />
-          <Text variant="title" accessibilityRole="header">
-            {words.title}
-          </Text>
+          <Text variant="title">{words.title}</Text>
           <Text variant="subhead" color="inkSecondary">
             {words.lead}
           </Text>
@@ -63,11 +61,7 @@ export function LegalSheet({
             </View>
           ) : (
             <View key={section.heading} style={{ gap: s('space2') }}>
-              <Text
-                variant="heading"
-                accessibilityRole="header"
-                style={{ fontWeight: '600' }}
-              >
+              <Text variant="heading" style={{ fontWeight: '600' }}>
                 {section.heading}
               </Text>
               <Text variant="body">{section.body}</Text>

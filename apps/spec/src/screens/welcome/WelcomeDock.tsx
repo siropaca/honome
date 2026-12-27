@@ -36,9 +36,6 @@ export function SigningIn() {
   const s = useSpace()
   return (
     <View
-      accessible
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={copy.signIn.signingIn}
       style={{
         alignSelf: 'stretch',
         flexDirection: 'row',

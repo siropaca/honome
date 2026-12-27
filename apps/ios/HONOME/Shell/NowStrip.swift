@@ -6,7 +6,7 @@ import SwiftUI
 /// point to the gold ＋, and the ＋. The OS sets the strip's height, which differs by device and
 /// placement, so the ＋ takes its size from the height it is given, and the words grow with the
 /// text size only up to `Tokens.Typography.stripTextCap`, set tight to fit two lines.
-/// VoiceOver passes the words over and reads the ＋ with its hint, which says the same: the ＋ of
+/// The ＋ of
 /// the words and 記録する of the button would be heard as two things.
 struct NowStrip: View {
   var email: String?
@@ -21,15 +21,6 @@ struct NowStrip: View {
   /// The space between the ＋ and the strip's right end: half of what the ＋ is shorter than
   /// the strip (AddButton.inset).
   private static let trailing: CGFloat = AddButton.inset / 2
-
-  private var hidesNoticeFromAccessibility: Bool {
-    #if targetEnvironment(simulator)
-      // The UI test reads the text while the production app announces the notice separately.
-      return email == nil || !UITestAccount.active
-    #else
-      return true
-    #endif
-  }
 
   var body: some View {
     GeometryReader { strip in
@@ -48,7 +39,6 @@ struct NowStrip: View {
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("account.stripNotice")
-            .accessibilityHidden(hidesNoticeFromAccessibility)
         }
         AddButton(stripHeight: strip.size.height, shoot: records?.startCamera)
       }
@@ -64,7 +54,7 @@ struct NowStrip: View {
 
 /// The gold ＋, where every record starts (docs/ux/recording.md). It opens the ways to record
 /// from 段 2; until then it does nothing when pressed, and gives no touch feedback either, since
-/// nothing moves. It still reads out what it is for, and shows itself in the large content
+/// nothing moves. The button shows its name in the large content
 /// viewer at the largest text sizes, since its size does not grow with the text.
 /// It is drawn as the spec mock draws it (apps/spec/src/shell/Strip.tsx): a gold circle with a
 /// thin light line just inside its edge, casting a shadow of ink.
@@ -126,8 +116,6 @@ struct AddButton: View {
       }
     }
     .accessibilityIdentifier("record.add")
-    .accessibilityLabel(Text(.stripAdd))
-    .accessibilityHint(Text(.stripAddHint))
     .accessibilityShowsLargeContentViewer {
       Image(systemName: "plus")
       Text(.stripAdd)

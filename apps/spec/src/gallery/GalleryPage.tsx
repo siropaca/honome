@@ -61,12 +61,7 @@ function Tile({
   const width = model.width * scale
   const height = model.height * scale
   return (
-    <Pressable
-      onPress={() => openPattern(shot.path)}
-      accessibilityRole="link"
-      accessibilityLabel={`${shot.caption} (${shot.id})`}
-      style={{ width, gap: 6 }}
-    >
+    <Pressable onPress={() => openPattern(shot.path)} style={{ width, gap: 6 }}>
       <View
         style={{
           width,
@@ -141,7 +136,7 @@ export function GalleryPage() {
         <ToolText color={colors.ink} size={20} weight="600">
           {labels.galleryTitle}
         </ToolText>
-        <Pressable onPress={() => router.push('/')} accessibilityRole="link">
+        <Pressable onPress={() => router.push('/')}>
           <ToolText color={colors.gold} weight="600">
             {labels.openMock}
           </ToolText>

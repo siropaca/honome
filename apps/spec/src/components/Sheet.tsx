@@ -1,10 +1,8 @@
-import { copy } from '@honome/copy'
 import { screenMargin } from '@honome/design'
 import type { ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { contentWidth, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
-import { useFocusOnOpen } from './Behind'
 import { useReadableWidth } from './measure'
 import { BandButtons, navInset, navRowHeight } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
@@ -25,27 +23,19 @@ const sheetRadius = 34
  * screen that opens it (Behind).
  */
 export function CardSheet({
-  label,
-  closeLabel = copy.nav.close,
   onClose,
   children,
 }: {
-  /** What the card is, as read out (its title). */
-  readonly label?: string
-  readonly closeLabel?: string
   readonly onClose?: () => void
   readonly children: ReactNode
 }) {
-  const sheet = useFocusOnOpen()
   const screen = useScreen()
   const { colors } = useTheme()
   const s = useSpace()
   const readable = useReadableWidth()
   const book = screen.fold?.axis === 'vertical'
   const content = contentWidth(screen)
-  const close = (
-    <RoundButton icon="close" label={closeLabel} onPress={onClose} />
-  )
+  const close = <RoundButton icon="close" onPress={onClose} />
   const frame = book
     ? {
         top: 0,
@@ -78,12 +68,6 @@ export function CardSheet({
         />
       )}
       <View
-        ref={sheet}
-        accessibilityViewIsModal
-        role="dialog"
-        aria-modal
-        aria-label={label}
-        tabIndex={-1}
         style={{
           position: 'absolute',
           outlineWidth: 0,

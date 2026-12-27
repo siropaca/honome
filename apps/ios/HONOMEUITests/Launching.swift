@@ -9,6 +9,7 @@ enum HONOMEApp {
     String(localized: .tabsDays), String(localized: .tabsLibrary),
     String(localized: .tabsFriends), String(localized: .tabsSearch),
   ]
+  static let tabIDs = ["tab.days", "tab.library", "tab.friends", "tab.search"]
 
   /// Launches the app on the first page of 日々. The development build opens where `-route`
   /// says, without the place the last run left and without writing it; the app of every day
@@ -35,7 +36,14 @@ extension XCUIApplication {
   /// - Parameter name: The tab's name.
   /// - Returns: The button.
   func tabButton(_ name: String) -> XCUIElement {
-    buttons[name].firstMatch
+    let index = HONOMEApp.tabNames.firstIndex(of: name)
+    let identifier = index.map { HONOMEApp.tabIDs[$0] } ?? name
+    let tab = buttons.matching(identifier: identifier).firstMatch
+    // The Duo's side rail exposes the identifier of the symbol inside the native button.
+    if TestDevice.isDuo, !tab.exists {
+      return buttons.containing(.image, identifier: "honome.\(identifier)").firstMatch
+    }
+    return tab
   }
 
   /// The name of the tab that is chosen.
@@ -59,5 +67,18 @@ extension XCTestCase {
       RunLoop.current.run(until: .now.addingTimeInterval(0.2))
     }
     return condition()
+  }
+}
+
+extension XCUIElement {
+  /// Finds simulator fixture probes by identifier without reading narration labels.
+  func signals(_ name: String) -> XCUIElementQuery {
+    descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH %@", name + ":"))
+  }
+
+  /// Returns the test-only fields after a fixture probe's identifier prefix.
+  var signalFields: [String] {
+    identifier.split(separator: ":").dropFirst().map(String.init)
   }
 }

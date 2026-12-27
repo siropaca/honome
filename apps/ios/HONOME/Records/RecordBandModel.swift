@@ -71,11 +71,10 @@ final class RecordBandModel {
     }
   }
 
-  /// Announces and displays a transient notice without shifting the accessory.
+  /// Displays a transient notice without shifting the accessory.
   func say(_ notice: Notice, untilPermission: Bool = false) {
     expiry?.cancel()
     self.notice = notice
-    AccessibilityNotification.Announcement(String(localized: notice.resource)).post()
     if !untilPermission { expireNotice() }
   }
 

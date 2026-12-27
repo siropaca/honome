@@ -26,8 +26,6 @@ export { controlMaxWidth }
 interface ButtonProps {
   readonly label: string
   readonly onPress?: () => void
-  /** Read out after the label, when the label alone does not say where it goes. */
-  readonly hint?: string
   /** A mark before the words (the camera of 品を足す). */
   readonly icon?: IconName
 }
@@ -36,14 +34,13 @@ interface ButtonProps {
  * The filled button: ink with words in the paper's color (patterns.md "ボタン": pressing is
  * ink; gold is kept for the ＋ of the strip).
  */
-export function PrimaryButton({ label, onPress, hint, icon }: ButtonProps) {
+export function PrimaryButton({ label, onPress, icon }: ButtonProps) {
   const { colors, textSize } = useTheme()
   const s = useSpace()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityHint={hint}
       style={({ pressed }) => ({
         minHeight: buttonMinHeight,
         maxWidth: controlMaxWidth,
@@ -82,13 +79,12 @@ export function PrimaryButton({ label, onPress, hint, icon }: ButtonProps) {
 }
 
 /** The quiet button: ink words on a hairline, for the other way under a filled button. */
-export function QuietButton({ label, onPress, hint }: ButtonProps) {
+export function QuietButton({ label, onPress }: ButtonProps) {
   const { colors } = useTheme()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityHint={hint}
       style={({ pressed }) => ({
         minHeight: buttonMinHeight,
         maxWidth: controlMaxWidth,

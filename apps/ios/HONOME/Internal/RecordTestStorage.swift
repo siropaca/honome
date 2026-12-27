@@ -94,9 +94,7 @@
     /// Shows when the regression test can open Notification Center.
     @ViewBuilder var indicator: some View {
       if waiting {
-        Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityIdentifier("tests.recordRecoveryWaiting")
+        UITestSignal("tests.recordRecoveryWaiting")
           .allowsHitTesting(false)
       }
     }
@@ -111,10 +109,7 @@
     var body: some View {
       if ProcessInfo.processInfo.arguments.contains("-record-test-view-identity") {
         let value = "\(identity.uuidString)/\(appearances)"
-        Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement()
-          .accessibilityLabel(Text(verbatim: value))
-          .accessibilityIdentifier(name)
+        UITestSignal(name, value)
           .allowsHitTesting(false)
           .onAppear { appearances += 1 }
       }

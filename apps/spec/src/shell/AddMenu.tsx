@@ -27,7 +27,6 @@ export function AddMenu({
         bottom: strip.bottom + strip.height + menuGap,
         right: screen.width - strip.left - strip.width,
       }}
-      closeLabel={copy.nav.close}
       onClose={onClose}
     />
   )

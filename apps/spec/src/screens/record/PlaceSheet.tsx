@@ -87,7 +87,6 @@ function NameField({
         onFocus={onFocus}
         placeholder={copy.place.field}
         placeholderTextColor={colors.inkSecondary}
-        accessibilityLabel={copy.place.field}
         returnKeyType="done"
         onSubmitEditing={onDone}
         style={[
@@ -105,9 +104,8 @@ function NameField({
       />
       {value ? (
         <Pressable
+          role="button"
           onPress={() => onChange('')}
-          accessibilityRole="button"
-          accessibilityLabel={copy.place.clear}
           style={{
             width: 44,
             height: 44,
@@ -129,7 +127,6 @@ function NameField({
 function PlaceTile({
   icon,
   name,
-  hint,
   chosen,
   stacked,
   waiting = false,
@@ -137,7 +134,6 @@ function PlaceTile({
 }: {
   readonly icon: IconName
   readonly name: string
-  readonly hint?: string
   readonly chosen: boolean
   /** Its name is still being found: it cannot be pressed yet. */
   readonly waiting?: boolean
@@ -153,12 +149,9 @@ function PlaceTile({
   const ink = waiting ? 'inkSecondary' : 'ink'
   return (
     <Pressable
+      role="button"
       onPress={onPress}
       disabled={waiting}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityHint={hint}
-      accessibilityState={{ selected: chosen, disabled: waiting }}
       style={({ pressed }) => ({
         flexGrow: 1,
         flexShrink: 1,
@@ -241,7 +234,6 @@ function AreaTile({
     <PlaceTile
       icon="pin"
       name={placeName(place)}
-      hint={named ? copy.place.areaHint : copy.place.noneHint}
       stacked={stacked}
       chosen={current.type === place.type}
       onPress={() => onChoose(place)}
@@ -267,10 +259,8 @@ function PlaceRow({
   const s = useSpace()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityHint={note}
-      accessibilityState={{ selected: chosen }}
       style={({ pressed }) => ({
         minHeight: 56,
         flexDirection: 'row',
@@ -340,8 +330,6 @@ export function PlaceSheet({
   return (
     <>
       <BottomSheet
-        label={copy.place.change}
-        closeLabel={copy.nav.close}
         onClose={onClose}
         height={wide ? 1 : sheetShare}
         dim={of === 'meal'}
@@ -409,11 +397,7 @@ export function PlaceSheet({
         {found.length > 0 || name ? (
           <View style={{ paddingTop: s(name ? 'space2' : 'space6') }}>
             {found.length === 0 ? null : (
-              <Text
-                variant="footnote"
-                color="inkSecondary"
-                accessibilityRole="header"
-              >
+              <Text variant="footnote" color="inkSecondary">
                 {name ? copy.place.results : copy.place.recorded}
               </Text>
             )}

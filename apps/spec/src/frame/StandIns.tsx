@@ -87,7 +87,7 @@ function SignalAndWifi({
 /** Signal bars, Wi-Fi and the battery. */
 function StatusIcons({ ink }: { readonly ink: string }) {
   return (
-    <Svg width={76} height={13} viewBox="0 0 76 13" aria-hidden>
+    <Svg width={76} height={13} viewBox="0 0 76 13">
       <SignalAndWifi ink={ink} x={0} />
       <Battery ink={ink} x={46} />
     </Svg>
@@ -115,7 +115,6 @@ export function StatusBarStandIn({
     return (
       <View
         pointerEvents="none"
-        aria-hidden
         style={{
           position: 'absolute',
           top: 0,
@@ -130,13 +129,13 @@ export function StatusBarStandIn({
         }}
       >
         <View style={{ position: 'absolute', left: 6 }}>
-          <Svg width={40} height={13} viewBox="0 0 40 13" aria-hidden>
+          <Svg width={40} height={13} viewBox="0 0 40 13">
             <SignalAndWifi ink={ink} x={0} />
           </Svg>
         </View>
         <Time ink={ink} size={12} />
         <View style={{ position: 'absolute', right: 6 }}>
-          <Svg width={27} height={13} viewBox="0 0 27 13" aria-hidden>
+          <Svg width={27} height={13} viewBox="0 0 27 13">
             <Battery ink={ink} x={0} />
           </Svg>
         </View>
@@ -147,7 +146,6 @@ export function StatusBarStandIn({
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         top: 0,
@@ -187,7 +185,6 @@ export function CameraHole() {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         ...cameraHole,
@@ -222,7 +219,6 @@ export function BandStatusStandIn({
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         top: bandStatusTop,
@@ -234,7 +230,7 @@ export function BandStatusStandIn({
       }}
     >
       <Time ink={ink} size={15} />
-      <Svg width={27} height={13} viewBox="0 0 27 13" aria-hidden>
+      <Svg width={27} height={13} viewBox="0 0 27 13">
         <Battery ink={ink} x={0} />
       </Svg>
     </View>
@@ -249,7 +245,6 @@ export function HomeIndicator({ ink }: { readonly ink: string }) {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         bottom: 8,

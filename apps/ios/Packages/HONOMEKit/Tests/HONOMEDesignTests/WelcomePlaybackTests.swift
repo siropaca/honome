@@ -21,9 +21,9 @@ struct WelcomePlaybackTests {
   }
 
   @Test(arguments: [
-    WelcomePlayback.Reason.reduceMotion, .voiceOver, .largeText, .noFilm,
+    WelcomePlayback.Reason.reduceMotion, .largeText, .noFilm,
   ])
-  func initialStillAndLatchedAccessibility(reason: WelcomePlayback.Reason) {
+  func initialStillAndLatchedPreferences(reason: WelcomePlayback.Reason) {
     var clock = WelcomePlayback(initiallyStopped: [reason])
     clock.tick(at: 100)
     clock.tick(at: 101)

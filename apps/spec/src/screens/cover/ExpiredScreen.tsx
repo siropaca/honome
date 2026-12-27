@@ -72,8 +72,6 @@ function RecordsAccount({ email }: { readonly email: string }) {
   const stacked = useStackedRows()
   return (
     <View
-      accessible
-      accessibilityLabel={`${copy.expired.otherBody} ${email}`}
       style={{
         flexDirection: stacked ? 'column' : 'row',
         alignItems: stacked ? 'flex-start' : 'center',
@@ -98,11 +96,7 @@ function RecordsAccount({ email }: { readonly email: string }) {
 /** The account chosen on Google's page, set small, as the one that is not it. */
 function ChosenAccount({ email }: { readonly email: string }) {
   return (
-    <View
-      accessible
-      accessibilityLabel={`${copy.expired.chosen}、${email}`}
-      style={{ gap: 2 }}
-    >
+    <View style={{ gap: 2 }}>
       <Text variant="footnote" color="inkSecondary">
         {copy.expired.chosen}
       </Text>

@@ -218,21 +218,8 @@ export function StripMeal({
   )
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={
-        kept
-          ? [copy.strip.kept, ...afterKeep].join('、')
-          : [
-              mealKind(meal),
-              place,
-              when,
-              `${meal.dishes.length}${copy.meal.dishes}`,
-              ...sending,
-            ].join('、')
-      }
-      accessibilityHint={copy.strip.openHint}
-      accessibilityLiveRegion="polite"
       style={({ pressed }) => ({
         flex: 1,
         minWidth: 0,

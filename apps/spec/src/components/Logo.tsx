@@ -54,8 +54,6 @@ export function Wordmark({ height = wordmarkHeight }: WordmarkProps) {
       width={(wordmarkBoxWidth / wordmarkBoxHeight) * height}
       height={height}
       viewBox={logoWordmark.viewBox}
-      accessibilityRole="image"
-      accessibilityLabel={copy.logo}
     >
       <Path
         d={logoWordmark.d}
@@ -79,7 +77,7 @@ export const lockupHeight = logoLockupHorizontal.height * lockupScale
  * paper. Its wordmark is `wordmarkHeight` tall, as at the top left of the tabs' first pages, so
  * the logo keeps its size from the launch screen to the first page. The plate is drawn from
  * shapes with the gap already cut (logoPlatePieces), as the iOS app draws it, not with the
- * mask of the logo's SVGs. Decoration: nothing is read out.
+ * mask of the logo's SVGs. Decoration.
  */
 export function Lockup() {
   const { colors } = useTheme()
@@ -90,7 +88,6 @@ export function Lockup() {
       width={lockup.width * scale}
       height={lockup.height * scale}
       viewBox={`0 0 ${lockup.width} ${lockup.height}`}
-      aria-hidden
     >
       <G transform={placed(lockup.symbol)}>
         {[...platePieces, ...logoSymbol.sticks].map((d) => (
@@ -113,7 +110,7 @@ const simpleSymbolMax = 32
 
 /**
  * The symbol 皿と箸 alone, still, in the gold of the paper or another color of it. Drawn from
- * shapes with the gap already cut, as the lockup is. Decoration: nothing is read out.
+ * shapes with the gap already cut, as the lockup is. Decoration.
  */
 export function SymbolMark({
   size,
@@ -128,7 +125,7 @@ export function SymbolMark({
   const spec = simple ? logoSymbolSimple : logoSymbol
   const tint = colors[color]
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" aria-hidden>
+    <Svg width={size} height={size} viewBox="0 0 100 100">
       {pieces.map((d) => (
         <Path key={d} d={d} fill={tint} />
       ))}

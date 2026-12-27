@@ -117,7 +117,6 @@ function GlyphOf({
       height={iconSize}
       viewBox="0 0 1024 1024"
       style={{ position: 'absolute', top: 0, left: 0 }}
-      aria-hidden
     >
       <Defs>
         <Filter
@@ -277,12 +276,7 @@ function Wallpaper({ look }: { readonly look: IconLook }) {
   const ground = lookGround[look]
   const id = `wall-${look}`
   return (
-    <Svg
-      style={{ position: 'absolute', inset: 0 }}
-      width="100%"
-      height="100%"
-      aria-hidden
-    >
+    <Svg style={{ position: 'absolute', inset: 0 }} width="100%" height="100%">
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={ground.top} />

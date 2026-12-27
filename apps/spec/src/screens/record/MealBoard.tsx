@@ -35,38 +35,14 @@ export const steppedBack = 0.32
 const lineHeight = 36
 
 /**
- * When a photo was taken, said as that: the line over the meal's place has a time too, when the
- * meal began (作り手の指摘、2026-12-24).
- * @param dish - The dish.
- * @returns The words (21:46に撮影).
- */
-function takenAt(dish: Dish): string {
-  return `${dish.time}${copy.meal.takenAt}`
-}
-
-/**
- * What a dish reads out: that it is a photo, its time, and that it is on this iPhone only.
- * @param dish - The dish.
- * @param last - Whether it is the last one taken.
- * @returns The words.
- */
-function dishLabel(dish: Dish, last: boolean): string {
-  const parts = [last ? copy.meal.latest : copy.meal.photo, takenAt(dish)]
-  if (dish.sync === 'waiting') parts.push(copy.meal.unsent)
-  return parts.join('、')
-}
-
-/**
  * 「…」 at the end of the line under a photo, and its menu: what can be done with that dish.
  * 編集する opens its card; 記録から外す is for いまの食事 only until stage 5.
  */
 function DishMore({
   dish,
-  name,
   removable,
 }: {
   readonly dish: Dish
-  readonly name: string
   readonly removable: boolean
 }) {
   const { dishMenu, naming } = useRecords()
@@ -75,10 +51,9 @@ function DishMore({
   return (
     <>
       <Pressable
+        role="button"
         ref={button}
         onPress={() => updateRecords({ dishMenu: dish.id })}
-        accessibilityRole="button"
-        accessibilityLabel={`${name}、${copy.meal.more}`}
         style={({ pressed }) => ({
           width: moreSize,
           height: moreSize,
@@ -119,7 +94,6 @@ function DishMore({
                 : []),
             ]}
             from={button}
-            closeLabel={copy.nav.close}
             onClose={close}
           />
         </Overlay>
@@ -153,8 +127,7 @@ export function MealBoard({
         rowGap: s('space3'),
       }}
     >
-      {meal.dishes.map((dish, i) => {
-        const name = dishLabel(dish, i === 0)
+      {meal.dishes.map((dish) => {
         const words = [
           dish.time,
           copy.meal.takenAt,
@@ -168,20 +141,13 @@ export function MealBoard({
               opacity: feelingOpen && feelingOpen !== dish.id ? steppedBack : 1,
             }}
           >
-            <Pressable
-              onPress={() => updateRecords({ dishShown: dish.id })}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={name}
-              accessibilityHint={copy.meal.showHint}
-            >
+            <Pressable onPress={() => updateRecords({ dishShown: dish.id })}>
               <Print photo={dish.photo} size={cell} />
               <ZoomMark />
             </Pressable>
             {dishShown === dish.id ? (
               <PhotoViewer
                 photo={dish.photo}
-                label={name}
-                closeLabel={copy.nav.close}
                 onClose={() => updateRecords({ dishShown: null })}
               />
             ) : null}
@@ -195,7 +161,6 @@ export function MealBoard({
               }}
             >
               <View
-                aria-hidden
                 pointerEvents="none"
                 style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap' }}
               >
@@ -206,10 +171,10 @@ export function MealBoard({
                 ))}
               </View>
               {meal.now || naming ? (
-                <DishMore dish={dish} name={name} removable={meal.now} />
+                <DishMore dish={dish} removable={meal.now} />
               ) : null}
             </View>
-            {naming ? <DishLines dish={dish} label={name} /> : null}
+            {naming ? <DishLines dish={dish} /> : null}
           </View>
         )
       })}

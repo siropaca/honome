@@ -13,7 +13,6 @@ struct RecordFlightLayer: View {
     }
     .ignoresSafeArea()
     .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 }
 

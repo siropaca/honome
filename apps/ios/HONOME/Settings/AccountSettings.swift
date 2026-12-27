@@ -12,7 +12,6 @@ struct AccountIdentity: View {
   let email: String
   var caption: LocalizedStringResource? = .accountGoogle
   var badgeSize: CGFloat = 44
-  var spokenCaption: LocalizedStringResource?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -40,8 +39,6 @@ struct AccountIdentity: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: spoken))
   }
 
   private func captionText(_ caption: LocalizedStringResource) -> some View {
@@ -57,10 +54,6 @@ struct AccountIdentity: View {
       .fixedSize(horizontal: false, vertical: true)
   }
 
-  var spoken: String {
-    let prefix = (spokenCaption ?? caption).map { String(localized: $0) }
-    return spokenAccountLabel([prefix, email].compactMap { $0 })
-  }
 }
 
 struct AccountSettings: View {
@@ -106,12 +99,9 @@ struct AccountSettings: View {
             } label: {
               Image(systemName: "xmark").font(.system(size: 13)).foregroundStyle(.ink)
             }
-            .accessibilityLabel(Text(.settingsClose))
+            .accessibilityIdentifier("settings.close")
           }
         }
-      }
-      .accessibilityAction(.escape) {
-        if book { path.removeAll() } else if !path.isEmpty { path.removeLast() }
       }
     }
     .background { PaperBackground() }
@@ -142,7 +132,6 @@ struct AccountSettings: View {
       VStack(alignment: .leading, spacing: 0) {
         Text(.settingsAccountSection)
           .textStyle(Tokens.Typography.name)
-          .accessibilityAddTraits(.isHeader)
           .padding(.bottom, 6)
         Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
         Button {
@@ -154,7 +143,6 @@ struct AccountSettings: View {
               Image(systemName: "chevron.forward")
                 .font(.system(size: 13))
                 .foregroundStyle(.inkSecondary)
-                .accessibilityHidden(true)
             }
           }
           .padding(.vertical, Tokens.Space.space3)
@@ -162,9 +150,6 @@ struct AccountSettings: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: accountRowLabel))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("settings.account")
         .overlay(alignment: .trailing) {
           if selected {
@@ -177,7 +162,6 @@ struct AccountSettings: View {
                   y: (geometry.size.height + 14) / 2 - 4)
             }
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
           }
         }
         Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
@@ -195,12 +179,6 @@ struct AccountSettings: View {
     }
   }
 
-  private var accountRowLabel: String {
-    spokenAccountLabel([
-      String(localized: .settingsAccount), String(localized: .accountGoogle), model.email ?? "",
-    ])
-  }
-
   private var accountPage: some View {
     page(title: .settingsAccount) {
       VStack(alignment: .leading, spacing: Tokens.Space.space3) {
@@ -209,7 +187,6 @@ struct AccountSettings: View {
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
       }
-      .accessibilityElement(children: .contain)
       .accessibilityIdentifier("account.page")
     }
   }
@@ -219,7 +196,7 @@ struct AccountSettings: View {
   ) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space6, at: textSize)) {
-        Text(title).textStyle(Tokens.Typography.titleLarge).accessibilityAddTraits(.isHeader)
+        Text(title).textStyle(Tokens.Typography.titleLarge)
         content()
       }
       .foregroundStyle(.ink)
@@ -242,10 +219,4 @@ private nonisolated struct SelectionRibbon: Shape {
       path.closeSubpath()
     }
   }
-}
-
-func spokenAccountLabel(_ parts: [String]) -> String {
-  let stop = "。"  // check-literals: allow spoken punctuation
-  return parts.map { $0.hasSuffix(stop) ? String($0.dropLast()) : $0 }
-    .joined(separator: "、")  // check-literals: allow spoken list punctuation
 }

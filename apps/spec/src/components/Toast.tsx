@@ -1,4 +1,3 @@
-import { copy } from '@honome/copy'
 import {
   quietMotion,
   reducedMotionFadeMs,
@@ -129,11 +128,10 @@ function useSwipeUp(onClose: () => void) {
  * A notice at the top of the page (トースト): what just happened to signing in, in the glass of
  * the control layer (patterns.md "操作の層と紙面の層"), just under the status bar, as wide as the
  * buttons at the foot. It does not close by itself (作り手の指摘、2026-12-21): it stays until ×
- * is pressed, it is swiped up (作り手の指摘、2026-12-24), or signing in goes on. It hides nothing that is read: the page's words move down
+ * is pressed, it is swiped up (作り手の指摘、2026-12-24), or signing in goes on. The page's words move down
  * under it (useRoomUnderToast), and over ようこそ's films the title gives way to it. It comes down
- * a little as it fades in, and only fades in with Reduce Motion. Read out once as it comes,
- * without taking focus; × is read 「知らせを閉じる」. It says only what happened, without the
- * address being signed in (作り手の指摘、2026-12-21).
+ * a little as it fades in, and only fades in with Reduce Motion.
+ * It says only what happened, without the address being signed in (作り手の指摘、2026-12-21).
  */
 export function Toast({
   text,
@@ -210,7 +208,6 @@ export function Toast({
         ]}
       >
         <View
-          accessibilityLiveRegion="polite"
           style={{
             flex: 1,
             paddingVertical: s('space3'),
@@ -220,9 +217,8 @@ export function Toast({
           <Text variant="subhead">{text}</Text>
         </View>
         <Pressable
+          role="button"
           onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={copy.signIn.closeNotice}
           style={{
             width: closeSize,
             height: closeSize,

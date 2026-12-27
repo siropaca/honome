@@ -34,14 +34,7 @@ const nameReach = 28
  * (作り手の指摘、2026-12-27); a dish with neither is of the same height as one with both. Pressing
  * the name opens the card to write it; pressing the 好み opens the four words there.
  */
-export function DishLines({
-  dish,
-  label,
-}: {
-  readonly dish: Dish
-  /** Which dish it is, as read out. */
-  readonly label: string
-}) {
+export function DishLines({ dish }: { readonly dish: Dish }) {
   const { feelingOpen } = useRecords()
   const s = useSpace()
   const { textSize } = useTheme()
@@ -55,12 +48,10 @@ export function DishLines({
   return (
     <>
       <Pressable
+        role="button"
         onPress={() =>
           updateRecords({ editing: dish.id, cardStart: { writing: 'name' } })
         }
-        accessibilityRole="button"
-        accessibilityLabel={`${label}、${dish.name ?? copy.dish.nameAdd}`}
-        accessibilityHint={copy.dish.nameHint}
         // It takes a press on the line of the time over it too (HIG: 44pt).
         style={({ pressed }) => ({
           marginTop: -nameReach,
@@ -88,15 +79,10 @@ export function DishLines({
         )}
       </Pressable>
       <Pressable
+        role="button"
         ref={line}
         {...({ dataSet: { feelingOf: dish.id } } as object)}
         onPress={() => updateRecords({ feelingOpen: dish.id })}
-        accessibilityRole="button"
-        accessibilityLabel={[
-          label,
-          ...(word ? [copy.dish.feeling, word] : [copy.dish.feelingAdd]),
-        ].join('、')}
-        accessibilityHint={copy.dish.feelingHint}
         style={({ pressed }) => ({
           minHeight: feelingLineHeight,
           paddingTop: s('space1'),

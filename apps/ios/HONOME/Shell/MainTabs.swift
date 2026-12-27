@@ -69,6 +69,7 @@ struct MainTabs: View {
         } label: {
           TabLabel(tab: tab)
         }
+        .accessibilityIdentifier("tab.\(tab.rawValue)")
       }
     }
     .tint(.gold)
@@ -209,7 +210,6 @@ struct MainTabs: View {
     ) { _ in
       recordClockChange += 1
     }
-    .background(RecordTabAccessibility(excluded: mealFlow != nil))
     .fullScreenCover(
       isPresented: Binding(
         get: { presentedCameraFlow?.showingCamera ?? false },
@@ -231,10 +231,7 @@ struct MainTabs: View {
               if let account, RecordSyncUITestFixture.current != nil {
                 RecordFixtureConnectivity(model: account)
                 if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
-                  Color.clear.frame(width: 1, height: 1)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: evictedOriginal ? "1" : "0"))
-                    .accessibilityIdentifier("tests.evictedOriginal")
+                  UITestSignal("tests.evictedOriginal", evictedOriginal ? "1" : "0")
                     .allowsHitTesting(false)
                     .onDisappear { evictedOriginal = false }
                 }
@@ -259,10 +256,7 @@ struct MainTabs: View {
       .overlay(alignment: .topLeading) { recoveryTest.indicator }
       .overlay(alignment: .bottomLeading) {
         if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
-          Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text(verbatim: probedOriginal ? "1" : "0"))
-          .accessibilityIdentifier("tests.originalPresent")
+          UITestSignal("tests.originalPresent", probedOriginal ? "1" : "0")
           .allowsHitTesting(false)
         }
       }
@@ -390,60 +384,7 @@ struct MainTabs: View {
   }
 }
 
-/// Excludes the native tab shell behind the meal without rebuilding its views.
-private struct RecordTabAccessibility: UIViewRepresentable {
-  let excluded: Bool
-
-  /// Inserts a noninteractive reader scoped to the current window.
-  func makeUIView(context: Context) -> Reader {
-    let reader = Reader()
-    reader.isUserInteractionEnabled = false
-    return reader
-  }
-
-  /// Updates accessibility after the tab controller is in the window.
-  func updateUIView(_ view: Reader, context: Context) {
-    view.update(excluded: excluded)
-  }
-
-  final class Reader: UIView {
-    private var excludesTabs = false
-    private weak var excludedView: UIView?
-    private var originalElements: [Any]?
-    private var originalHidden = false
-
-    /// Updates the native tab scope when the reader is attached or removed.
-    override func didMoveToWindow() {
-      super.didMoveToWindow()
-      update(excluded: excludesTabs)
-    }
-
-    /// Overrides the system tab shell only for the duration of the overlay.
-    func update(excluded: Bool) {
-      excludesTabs = excluded
-      let tabShell =
-        excluded ? window?.rootViewController.flatMap(findTabs(in:))?.viewIfLoaded : nil
-      if excludedView !== tabShell {
-        excludedView?.accessibilityElements = originalElements
-        excludedView?.accessibilityElementsHidden = originalHidden
-        originalElements = tabShell?.accessibilityElements
-        originalHidden = tabShell?.accessibilityElementsHidden ?? false
-        excludedView = tabShell
-      }
-      // An explicit empty container excludes the native navigation bar, accessory and tabs.
-      tabShell?.accessibilityElements = []
-      tabShell?.accessibilityElementsHidden = true
-    }
-
-    /// Finds the controller for the actual TabView in this window.
-    private func findTabs(in controller: UIViewController) -> UITabBarController? {
-      if let tabs = controller as? UITabBarController { return tabs }
-      return controller.children.lazy.compactMap(findTabs(in:)).first
-    }
-  }
-}
-
-/// A tab's symbol, and its name, which is read out (docs/ux/navigation.md "タブ"). The bar shows
+/// A tab's symbol and its name (docs/ux/navigation.md "タブ"). The bar shows
 /// the symbols alone, except at the accessibility text sizes: there the OS's long press would
 /// show a symbol alone without its name, so the names stand under the symbols instead.
 struct TabLabel: View {
@@ -468,7 +409,7 @@ struct TabLabel: View {
 }
 
 extension TabKey {
-  /// The tab's name, read out and shown under the symbol at the accessibility text sizes.
+  /// The tab's name, shown under the symbol at the accessibility text sizes.
   var name: LocalizedStringResource {
     switch self {
     case .days: .tabsDays
@@ -479,9 +420,9 @@ extension TabKey {
   }
 
   /// The title of the tab's first page.
-  var pageTitle: LocalizedStringResource {
+  var pageTitle: LocalizedStringResource? {
     switch self {
-    case .days: .titlesDays
+    case .days: nil
     case .library: .titlesLibrary
     case .friends: .titlesFriends
     case .search: .titlesSearch

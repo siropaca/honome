@@ -175,7 +175,7 @@ final class CameraModel {
   /// Switches flash for the next still, without turning on a torch.
   func toggleFlash() { if flashAvailable { flash.toggle() } }
 
-  /// Sets a pinch or accessibility zoom relative to the physical wide baseline.
+  /// Sets pinch zoom relative to the physical wide baseline.
   func setMagnification(_ value: CGFloat) {
     guard phase == .ready else { return }
     magnification = min(maximumMagnification, max(1, value))

@@ -147,7 +147,7 @@ final class DeviceTests: XCTestCase {
 
     let page = app.descendants(matching: .any)["account.page"].firstMatch
     XCTAssertTrue(page.waitForExistence(timeout: 5))
-    let close = app.buttons[String(localized: .settingsClose)]
+    let close = app.buttons["settings.close"]
     XCTAssertFalse(close.exists)
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 5))

@@ -5,7 +5,7 @@ import type { FilmGeometry } from './filmLayout'
  * - playing: from the first dish, already on screen, then the day, without end;
  * - held: drawn at one time (seconds from the start), as it is while running, and not moving on
  *   until the pause control is pressed (`?t=<ms>`, for the patterns' shots);
- * - still: the still sample, the first moment with its record (motion reduced, VoiceOver). It
+ * - still: the still sample, the first moment with its record (motion reduced). It
  *   has no pause control.
  */
 export type SampleStart =

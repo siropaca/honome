@@ -10,7 +10,6 @@ struct RecordMealPage: View {
   let clockChange: Int
   let close: () -> Void
   let add: () -> Void
-  @State private var lastViewed: UUID?
   @Environment(\.scenePhase) private var scenePhase
 
   private struct ObservationKey: Equatable {
@@ -34,12 +33,8 @@ struct RecordMealPage: View {
           muted: model.meal.place == .unknown
             || model.meal.place.joiningSelection == .noPlace,
           unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
-          focusPhoto: lastViewed,
-          focusBlocked: model.shownPhoto != nil || model.removing != nil,
-          accessibilityExcluded: model.shownPhoto != nil,
           close: close, add: add, changePlace: { model.editingPlace = true },
           show: { id in
-            lastViewed = nil
             model.showPhoto(id)
           },
           remove: { model.removing = $0 }
@@ -50,7 +45,6 @@ struct RecordMealPage: View {
               print: print,
               close: {
                 model.hidePhoto()
-                lastViewed = id
               })
           }
         }
@@ -156,7 +150,8 @@ struct RecordMealPlacePicker: View {
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
 
   var body: some View {
-    RecordMealSurface(fraction: typing ? 1 : 0.66, close: close) { _ in
+    RecordMealSurface(fraction: typing ? 1 : 0.66, controlID: "record.meal.place", close: close) {
+      _ in
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
           if count > 1 && query.isEmpty { explanation }
@@ -244,7 +239,6 @@ struct RecordMealPlacePicker: View {
   private var shopsHeading: some View {
     Text(query.isEmpty ? .placeRecorded : .placeResults)
       .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
-      .accessibilityAddTraits(.isHeader)
   }
 
   /// Chooses the exact match or allocates the new shop before committing.
@@ -271,7 +265,6 @@ struct RecordMealViewer: View {
   @GestureState private var drag: CGSize = .zero
   @State private var offset: CGSize = .zero
   @State private var photoSize: CGSize?
-  @AccessibilityFocusState(for: .voiceOver) private var readingPhoto: Bool
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
@@ -309,11 +302,6 @@ struct RecordMealViewer: View {
             .frame(width: frame.width, height: frame.height)
             .scaleEffect(scale)
             .offset(x: drawn.width, y: drawn.height + pan.baseY)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(.mealPhoto))
-            .accessibilityAddTraits(.isImage)
-            .accessibilityFocused($readingPhoto)
-            .task { readingPhoto = true }
             .gesture(
               MagnifyGesture().updating($magnification) { value, scale, _ in
                 scale = value.magnification
@@ -345,7 +333,7 @@ struct RecordMealViewer: View {
               .foregroundStyle(.white).frame(width: 44, height: 44)
               .recordGlass()
           }
-          .buttonStyle(.plain).accessibilityLabel(Text(.navClose))
+          .buttonStyle(.plain)
           .accessibilityIdentifier("record.viewer.close")
           .position(x: size.width - trailing, y: controlsY)
         }
@@ -356,6 +344,5 @@ struct RecordMealViewer: View {
       }
       .ignoresSafeArea(.container)
     }
-    .accessibilityAction(.escape, close)
   }
 }

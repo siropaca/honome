@@ -48,8 +48,6 @@ final class AppModel {
   private(set) var showsRetry = false
   private(set) var welcome: WelcomeModel?
   private(set) var signInBusy = false
-  private var lastNotice: UUID?
-  private var lastWaiting: UUID?
   private var lastStrip: UUID?
   private var dismissedNotice: UUID?
   private var stripTask: Task<Void, Never>?
@@ -315,7 +313,6 @@ final class AppModel {
     signOutError = true
     let message = LocalizedStringResource.signInSignOutFailed
     notice = AppNotice(message: message)
-    announce(String(localized: message))
     return false
   }
 
@@ -382,11 +379,6 @@ final class AppModel {
     signOutError = false
   }
 
-  private func announce(_ message: String) {
-    guard !isPattern else { return }
-    AccessibilityNotification.Announcement(message).post()
-  }
-
   private func apply(_ state: AccountState) {
     let presentation = AccountPresentation(state, dismissedNotice: dismissedNotice)
     recovery = state.databaseRecovery
@@ -403,23 +395,12 @@ final class AppModel {
     }
     signInBusy = state.signInProgress != nil
     signingIn = presentation.waitingForServer
-    if signingIn, let id = state.signInProgress?.id, lastWaiting != id {
-      lastWaiting = id
-      announce(String(localized: .signInSigningIn))
-    }
     showsRetry = presentation.showsRetry
     otherEmail = presentation.otherEmail
     signOutError = presentation.notice?.kind == .signOutFailed
     notice = presentation.notice.flatMap { event in
       noticeMessage(event.kind).map { AppNotice(id: event.id, message: $0) }
     }
-    if let notice, lastNotice != notice.id {
-      lastNotice = notice.id
-      if !signOutError || state.underlyingPhase.isExpired {
-        announce(String(localized: notice.message))
-      }
-    }
-
     switch state.underlyingPhase {
     case .launching: underlying = .launching
     case .welcome:
@@ -435,7 +416,6 @@ final class AppModel {
       if let event, event.id != lastStrip {
         lastStrip = event.id
         signInCreated = event.created
-        announce(signInText(email: event.email, created: event.created))
         scheduleSignInStripDismissal(id: event.id)
       }
     case .expired:

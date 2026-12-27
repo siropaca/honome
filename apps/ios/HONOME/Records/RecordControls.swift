@@ -55,9 +55,6 @@ struct RecordMealControl: View {
       .background(.ink.opacity(selected ? 0.24 : 0), in: Capsule())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(Text(title))
-    .accessibilityValue(count.map { Text("\($0)\(Text(.mealDishOrder))") } ?? Text(verbatim: ""))
-    .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier(new ? "record.meal.new" : "record.meal.join")
   }
 }
@@ -128,7 +125,6 @@ struct RecordSpinner: View {
       .rotationEffect(.degrees(phase * 360))
     }
     .frame(width: 16, height: 16)
-    .accessibilityHidden(true)
   }
 }
 
@@ -260,7 +256,6 @@ struct RecordPlaceTileLabel: View {
         .strokeBorder(selected ? Color.ink : .rule, lineWidth: Tokens.Line.hairline)
     )
     .contentShape(.rect)
-    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private var mark: some View {
@@ -306,7 +301,6 @@ struct RecordShopRow: View {
     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
     .contentShape(.rect)
     .overlay(alignment: .bottom) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) }
-    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
 
@@ -323,7 +317,6 @@ struct RecordPlaceGlyph: View {
           lineJoin: .round)
       )
       .frame(width: size, height: size)
-      .accessibilityHidden(true)
   }
 }
 

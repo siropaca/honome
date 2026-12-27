@@ -11,7 +11,6 @@ struct CameraScreen<Meal: View, Place: View>: View {
   var extra: ((CameraLayout) -> AnyView)? = nil
   var frameChanged: ((CGRect) -> Void)? = nil
   var retakeGesture: (() -> Void)? = nil
-  var magic: (() -> Void)? = nil
   var canInteract = true
   var staticFixture = false
   var showsFirstShotNote = false
@@ -23,7 +22,6 @@ struct CameraScreen<Meal: View, Place: View>: View {
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
   @GestureState private var pull: CGFloat = 0
-  @AccessibilityFocusState private var photoFocused: Bool
   @State private var pinchStart: CGFloat?
 
   var body: some View {
@@ -40,21 +38,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
           CameraFinder(
             layout: layout, model: model, still: model.still, matchesMockCrop: staticFixture
           )
-          .accessibilityLabel(model.frozen ? Text(.previewPhoto) : Text(.cameraFinder))
-          .accessibilityAddTraits(.isImage)
-          .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: model.setMagnification(model.magnification.rounded() + 1)
-            case .decrement: model.setMagnification(model.magnification.rounded() - 1)
-            @unknown default: break
-            }
-          }
-          .accessibilityValue(
-            Text(Double(model.magnification).formatted(.number.precision(.fractionLength(1))))
-          )
           .offset(y: pull)
-          .accessibilitySortPriority(10)
-          .accessibilityFocused($photoFocused)
           .gesture(pinch)
           .simultaneousGesture(pullGesture)
           .onChange(of: layout.frame, initial: true) { _, frame in
@@ -62,9 +46,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
             frameChanged?(frame.offsetBy(dx: screen.minX, dy: screen.minY))
           }
           if model.phase != .denied && model.phase != .full {
-            placeControl(in: layout).accessibilitySortPriority(8)
+            placeControl(in: layout)
           }
-          meal().frame(height: 44).position(layout.mealCenter).accessibilitySortPriority(9)
+          meal().frame(height: 44).position(layout.mealCenter)
           closeButton.position(layout.closeCenter)
           if !model.frozen
             && (model.flashAvailable || model.phase == .denied || model.phase == .full)
@@ -91,13 +75,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
           message(in: layout)
           extra?(layout)
         }
-        .accessibilityAction(.magicTap) {
-          if let magic { magic() } else { model.take() }
-        }
         .allowsHitTesting(canInteract)
-        .onChange(of: model.frozen, initial: true) { _, frozen in
-          if frozen { photoFocused = true }
-        }
         .foregroundStyle(.ink)
         .preferredColorScheme(.dark)
         .background {
@@ -179,22 +157,18 @@ struct CameraScreen<Meal: View, Place: View>: View {
     } label: {
       roundControl(.cameraCloseGlyph)
     }
-    .accessibilityLabel(model.frozen && close != nil ? Text(.previewRetake) : Text(.navClose))
-    .accessibilitySortPriority(2)
     .accessibilityIdentifier("camera.close")
     .disabled(model.phase == .taking || model.phase == .protecting)
   }
 
-  /// Toggles flash mode, announcing the selection without requiring another localized string.
+  /// Toggles flash mode for the next capture.
   private var flashButton: some View {
     Button {
       model.toggleFlash()
     } label: {
       roundControl(model.flash ? .cameraFlashGlyph : .cameraFlashOffGlyph, highlighted: model.flash)
     }
-    .accessibilityLabel(Text(.cameraFlash))
-    .accessibilityAddTraits(model.flash ? .isSelected : [])
-    .accessibilityIdentifier("camera.flash")
+    .accessibilityIdentifier(model.flash ? "camera.flash.on" : "camera.flash")
   }
 
   /// Matches the mock's 44 pt glass control, 20 pt template and half-point rim.
@@ -211,7 +185,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
       .contentShape(.circle)
   }
 
-  /// Draws the shutter with a single accessibility and hardware capture action.
+  /// Draws the shutter for touch and hardware capture.
   private var shutter: some View {
     Button {
       model.take()
@@ -219,7 +193,6 @@ struct CameraScreen<Meal: View, Place: View>: View {
       Circle().frame(width: 72, height: 72).contentShape(.circle)
     }
     .buttonStyle(CameraShutterStyle())
-    .accessibilityLabel(Text(.cameraShutter))
     .accessibilityIdentifier("camera.shutter")
     .disabled(!model.canShoot)
     .opacity(model.canShoot ? 1 : 0.3)
@@ -293,7 +266,7 @@ struct CameraScreen<Meal: View, Place: View>: View {
     -> some View
   {
     VStack(spacing: Tokens.Space.space3) {
-      Text(title).textStyle(Tokens.Typography.title).accessibilityAddTraits(.isHeader)
+      Text(title).textStyle(Tokens.Typography.title)
       Text(note).textStyle(Tokens.Typography.subhead).foregroundStyle(.inkSecondary)
     }
     .fixedSize(horizontal: false, vertical: true)

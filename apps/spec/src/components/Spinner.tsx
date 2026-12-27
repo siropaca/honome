@@ -37,7 +37,6 @@ export function Spinner({ size = 20 }: { readonly size?: number }) {
   const barHeight = size * 0.28
   return (
     <Animated.View
-      aria-hidden
       style={{ width: size, height: size, transform: [{ rotate }] }}
     >
       {Array.from({ length: bars }, (_, i) => (

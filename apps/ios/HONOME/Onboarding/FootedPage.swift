@@ -144,7 +144,6 @@ struct AccountToast: View {
         .padding(.leading, Tokens.Space.space4)
       Color.clear
         .frame(width: target + Tokens.Space.space1, height: 0)
-        .accessibilityHidden(true)
     }
     .foregroundStyle(.ink)
     .glassEffect(.regular.tint(.paper.opacity(0.6)), in: .rect(cornerRadius: 22))
@@ -157,7 +156,7 @@ struct AccountToast: View {
           .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(Text(.signInCloseNotice))
+      .accessibilityIdentifier("account.toast.close")
       .padding(.top, inset + (firstLine - target) / 2)
       .padding(.trailing, Tokens.Space.space1)
     }
@@ -169,6 +168,7 @@ struct AccountToast: View {
       guard !dragging, !closing else { return }
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.21)) { lift = 0 }
     }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("account.toast")
     .transition(reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity))
   }

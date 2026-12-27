@@ -69,9 +69,7 @@ export function SettingsPage({
       showsVerticalScrollIndicator={false}
     >
       <View style={{ width: '100%', maxWidth: readable, gap: s('space6') }}>
-        <Text variant="titleLarge" accessibilityRole="header">
-          {title}
-        </Text>
+        <Text variant="titleLarge">{title}</Text>
         {children}
       </View>
     </ScrollView>
@@ -121,8 +119,6 @@ export function AccountLine({
   const address = <EmailText variant="body" email={email} />
   return (
     <View
-      accessible={!part}
-      accessibilityLabel={part ? undefined : `${caption}、${email}`}
       style={
         stacked
           ? { flex: part ? 1 : undefined, gap: s('space2') }
@@ -164,7 +160,7 @@ export function AccountLine({
 /**
  * The row of 設定 that opens アカウント: the account itself (Google's G, 「Google でログイン中」
  * and the address) with the chevron, as the account sits at the head of iOS's own settings. Its
- * name アカウント is read out before it, and is the title of the page it opens. On the left page
+ * title of the page it opens is アカウント. On the left page
  * of a book, where アカウント is already open on the right, it carries the ribbon and no
  * chevron, as a list beside its page does.
  */
@@ -187,11 +183,9 @@ export function AccountRow({
       }}
     >
       <Pressable
+        role="button"
         onPress={onPress}
         disabled={selected}
-        accessibilityRole="button"
-        accessibilityLabel={`${copy.settings.account}、${copy.account.google}、${email}`}
-        accessibilityValue={selected ? { text: copy.nav.selected } : undefined}
         style={({ pressed }) => ({
           minHeight: rowMinHeight,
           paddingVertical: s('space3'),

@@ -40,9 +40,7 @@ export function CoverMessage({
       <View style={{ marginBottom: logoInset }}>
         <Lockup />
       </View>
-      <Text variant="title" accessibilityRole="header">
-        {title}
-      </Text>
+      <Text variant="title">{title}</Text>
       <Text variant="body">{body}</Text>
       {children}
     </View>

@@ -23,11 +23,7 @@ export function isUpdateState(value: string): value is UpdateState {
 /** The build's version, for asking about it, in the words of the iPhone (バージョン). */
 function Version() {
   return (
-    <View
-      accessible
-      accessibilityLabel={`${copy.update.current} ${mockVersion}`}
-      style={{ gap: 2 }}
-    >
+    <View style={{ gap: 2 }}>
       <Text variant="footnote" color="inkSecondary">
         {copy.update.current}
       </Text>

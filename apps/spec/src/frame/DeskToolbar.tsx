@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useTheme } from '../theme/theme'
-import { type DeviceKey, deviceKeys, devices } from './devices'
+import { type DeviceKey, deviceKeys } from './devices'
 import { labels, offeredTextSizes } from './labels'
 import { type TextChoice, type ThemeChoice, useMockSettings } from './settings'
 import { ToolText } from './ToolText'
@@ -11,20 +11,16 @@ function Chip({
   label,
   on,
   onPress,
-  hint,
 }: {
   readonly label: string
   readonly on: boolean
   readonly onPress: () => void
-  readonly hint?: string
 }) {
   const { colors } = useTheme()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      accessibilityHint={hint}
       style={{
         paddingHorizontal: 10,
         paddingVertical: 5,
@@ -90,7 +86,6 @@ export function DeskToolbar({ side }: DeskToolbarProps) {
           <Chip
             key={k}
             label={labels.devices[k]}
-            hint={`${devices[k].label} ${devices[k].width}×${devices[k].height}`}
             on={settings.device === k}
             onPress={() => update({ device: k })}
           />
@@ -131,7 +126,6 @@ export function DeskToolbar({ side }: DeskToolbarProps) {
       <View style={{ justifyContent: 'flex-end' }}>
         <Pressable
           onPress={() => router.push('/gallery')}
-          accessibilityRole="link"
           style={{ paddingVertical: 5 }}
         >
           <ToolText color={colors.gold} weight="600">

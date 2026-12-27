@@ -179,11 +179,7 @@ function SettingsSpread({
         <AccountContent email={email} />
       </SettingsPage>
       <BandButtons>
-        <RoundButton
-          icon="close"
-          label={copy.settings.close}
-          onPress={() => router.navigate('/')}
-        />
+        <RoundButton icon="close" onPress={() => router.navigate('/')} />
       </BandButtons>
     </View>
   )
@@ -206,11 +202,7 @@ function SettingsPageInDays({
   const screen = useScreen()
   const span: Span = { left: 0, width: contentWidth(screen) }
   const back = (
-    <RoundButton
-      icon="back"
-      label={copy.nav.back}
-      onPress={() => goBack(router, parent)}
-    />
+    <RoundButton icon="back" onPress={() => goBack(router, parent)} />
   )
   return (
     <View style={{ flex: 1 }}>

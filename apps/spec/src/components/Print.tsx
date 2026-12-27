@@ -5,7 +5,7 @@ import { useTheme } from '../theme/theme'
 
 /**
  * A photo filling its frame, cut at the edges where the frame is of another shape. It is
- * decoration: what holds it carries the words read out.
+ * decoration.
  */
 export function PhotoFill({
   photo,
@@ -24,7 +24,6 @@ export function PhotoFill({
       <Image
         source={{ uri: samplePhotoUri(photo, cut) }}
         resizeMode="cover"
-        aria-hidden
         style={{ width: '100%', height: '100%' }}
       />
     </View>

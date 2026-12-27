@@ -4,8 +4,8 @@ import { copy, copyTable, developmentCopyTable } from './index.ts'
 
 test('the flat table holds every word under its path', () => {
   assert.equal(copyTable['tabs.days'], copy.tabs.days)
-  assert.equal(copyTable['strip.addHint'], copy.strip.addHint)
-  assert.equal(copyTable.logo, copy.logo)
+  assert.equal(copyTable['strip.empty'], copy.strip.empty)
+  assert.equal(copyTable.tagline, copy.tagline)
 })
 
 test('ids are dotted lower camel case, so each turns into one Swift name', () => {

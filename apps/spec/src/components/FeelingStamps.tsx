@@ -42,9 +42,6 @@ function FeelingStamp({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      aria-checked={chosen}
-      accessibilityLabel={feelingLabel[feeling]}
       style={({ pressed }) => ({
         flexGrow: 1,
         flexShrink: 1,
@@ -113,12 +110,7 @@ export function FeelingStamps({
       >
         {question ? (
           // A long name gives way, so that the question is always read to its end.
-          <View
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={`${question.about ?? ''}${question.ask}`}
-            style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}
-          >
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
             {question.about ? (
               <Text
                 variant="subhead"
@@ -146,8 +138,6 @@ export function FeelingStamps({
         ) : null}
       </View>
       <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel={copy.dish.feeling}
         style={{
           flexDirection: 'row',
           gap: large ? tightGap : feelingStamp.gap,

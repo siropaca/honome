@@ -64,7 +64,6 @@ function MealContent({
           <Text
             variant="title"
             color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-            accessibilityRole="header"
             style={stacked ? undefined : { flex: 1, minWidth: 0 }}
           >
             {mealPlaceName(meal)}
@@ -150,8 +149,6 @@ export function MealSheet() {
   return (
     <>
       <BottomSheet
-        label={mealLine(meal)}
-        closeLabel={copy.nav.close}
         onClose={() => updateRecords({ open: null })}
         footer={
           meal.now ? (

@@ -3,7 +3,7 @@ import { Text, type TextProps } from './Text'
 
 /**
  * An address, written out in full: it breaks first before its @, and in the middle of a part
- * only when that part alone does not fit the line. Read out as written.
+ * only when that part alone does not fit the line.
  */
 export function EmailText({
   email,
@@ -12,7 +12,6 @@ export function EmailText({
   return (
     <Text
       {...props}
-      accessibilityLabel={email}
       style={[{ overflowWrap: 'anywhere' } as object, props.style]}
     >
       {breakableEmail(email)}

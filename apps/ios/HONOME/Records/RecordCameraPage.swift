@@ -9,7 +9,6 @@ struct RecordCameraPage: View {
   let model: CameraModel
   var borrowed = false
   @State private var acceptsPreview = false
-  @AccessibilityFocusState private var placeFocused: Bool
 
   var body: some View {
     CameraScreen(
@@ -18,13 +17,6 @@ struct RecordCameraPage: View {
       extra: { AnyView(placeOverlay($0)) },
       frameChanged: flow.updateOrigin,
       retakeGesture: retake,
-      magic: {
-        if model.frozen, let shown = flow.shownForSave, acceptsPreview {
-          flow.save(shown: shown)
-        } else if !model.frozen {
-          model.take()
-        }
-      },
       canInteract: !model.frozen || acceptsPreview,
       showsFirstShotNote: flow.locationIsUndetermined && !model.frozen
     ) {
@@ -33,19 +25,6 @@ struct RecordCameraPage: View {
       placeButton
     }
     .onChange(of: model.phase, initial: true) { _, phase in flow.cameraChanged(phase) }
-    .onChange(of: flow.showingPlace) { _, open in
-      if !open { placeFocused = true }
-    }
-    .onChange(of: flow.placeLabel) { before, after in
-      if before != after, !flow.showingPlace {
-        AccessibilityNotification.Announcement(after).post()
-      }
-    }
-    .onChange(of: announcement != nil) { _, hasNotice in
-      if hasNotice, let resource = announcement {
-        AccessibilityNotification.Announcement(String(localized: resource)).post()
-      }
-    }
     .task(id: hasPreview) {
       acceptsPreview = false
       guard hasPreview else { return }
@@ -80,9 +59,7 @@ struct RecordCameraPage: View {
             || flow.projection?.preview?.place == .noPlace)
       }
       .buttonStyle(.plain)
-      .accessibilityHint(Text(.placeChange))
       .accessibilityIdentifier("record.place")
-      .accessibilityFocused($placeFocused)
       .disabled(flow.blocked)
     }
   }
@@ -103,7 +80,6 @@ struct RecordCameraPage: View {
       .recordPrimaryPosition(in: layout)
       .disabled(shown == nil || flow.blocked || flow.showingPlace)
       .opacity(shown == nil || flow.blocked ? 0.45 : 1)
-      .accessibilitySortPriority(7)
       .accessibilityIdentifier("record.save")
       Menu {
         Button(action: flow.download) {
@@ -114,13 +90,11 @@ struct RecordCameraPage: View {
         RecordMoreGlyph()
       }
       .position(layout.flashCenter)
-      .accessibilityLabel(Text(.previewMore))
-      .accessibilitySortPriority(1)
       .accessibilityIdentifier("record.more")
       .disabled(flow.draft == nil || flow.blocked)
       if flow.saveFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
-      } else if !flow.changeFailed, let title = announcement {
+      } else if !flow.changeFailed, let title = noticeTitle {
         RecordPhotoNotice(
           title: title,
           detail: flow.resumed && flow.libraryNotice == nil
@@ -154,8 +128,8 @@ struct RecordCameraPage: View {
     }
   }
 
-  /// Chooses the first line to announce without moving VoiceOver focus.
-  private var announcement: LocalizedStringResource? {
+  /// Chooses the title of the visible photo notice.
+  private var noticeTitle: LocalizedStringResource? {
     if flow.saveFailed { return .previewKeepFailed }
     if flow.changeFailed { return .previewChangeFailed }
     if let libraryNotice = flow.libraryNotice {
@@ -194,7 +168,6 @@ struct RecordProtectionFailure: View {
     .buttonStyle(.plain)
     .recordPrimaryPosition(in: layout)
     .accessibilityIdentifier("camera.retry")
-    .accessibilitySortPriority(7)
   }
 }
 

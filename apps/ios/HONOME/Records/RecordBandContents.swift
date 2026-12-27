@@ -22,7 +22,6 @@ struct RecordBandContents: View {
             words(width: geometry.size.width)
           }
           .buttonStyle(.plain)
-          .accessibilityHint(Text(.stripOpenHint))
           .accessibilityIdentifier("record.meal.open")
         } else {
           words(width: geometry.size.width).onTapGesture { model.clearNotice() }
@@ -40,7 +39,7 @@ struct RecordBandContents: View {
     }
   }
 
-  /// Uses one accessible strip label for the meal button and the restoring state.
+  /// Draws the meal or the current notice in the strip.
   private func words(width: CGFloat) -> some View {
     HStack(spacing: 10) {
       let items = printedItems(width: width)
@@ -64,7 +63,6 @@ struct RecordBandContents: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityElement(children: .combine)
       .accessibilityIdentifier("record.band")
     }
   }
@@ -121,7 +119,6 @@ struct RecordBandContents: View {
     } action: {
       model.printFrame = $0
     }
-    .accessibilityHidden(true)
   }
 }
 
@@ -179,7 +176,6 @@ struct RecordStripPrint: View {
       }
     }
     .frame(width: 32, height: 32)
-    .accessibilityHidden(true)
   }
 }
 

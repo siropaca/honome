@@ -24,31 +24,16 @@ struct RecordMealSheet: View {
   let prints: [RecordMealPrint]
   var photoVisibility: ((UUID, Bool) -> Void)?
   var menuItem: UUID?
-  var focusPhoto: UUID?
-  var focusBlocked = false
-  var accessibilityExcluded = false
   let close: () -> Void
   let add: () -> Void
   let changePlace: () -> Void
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
-  private enum Focus: Hashable {
-    case heading
-    case photo(UUID)
-  }
-  private struct RemovalFocus: Equatable {
-    let removed: UUID
-    let target: Focus
-  }
-  @AccessibilityFocusState(for: .voiceOver) private var focused: Focus?
-  @State private var removalFocus: RemovalFocus?
   @Environment(\.dynamicTypeSize) private var textSize
-  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
   var body: some View {
     RecordMealSurface(
-      close: close, footer: current ? AnyView(footer) : nil,
-      accessibilityExcluded: accessibilityExcluded
+      close: close, footer: current ? AnyView(footer) : nil
     ) { width in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(.bottom, space(Tokens.Space.space4))
@@ -67,31 +52,6 @@ struct RecordMealSheet: View {
           RecordViewIdentityProbe(name: "tests.record.gridIdentity")
         }
       #endif
-    }
-    .onChange(of: focusPhoto, initial: true) { previous, value in
-      if let value {
-        focused = .photo(value)
-      } else if previous == nil {
-        focused = .heading
-      }
-    }
-    .onChange(of: prints.map(\.id)) { previous, remaining in
-      guard voiceOverEnabled, !focusBlocked,
-        let removed = previous.firstIndex(where: { !remaining.contains($0) })
-      else { return }
-      let target: Focus =
-        remaining.indices.contains(removed) ? .photo(remaining[removed]) : .heading
-      removalFocus = RemovalFocus(removed: previous[removed], target: target)
-    }
-    .onChange(of: focusBlocked) { _, blocked in
-      if blocked { removalFocus = nil }
-    }
-    .task(id: removalFocus) {
-      guard let removalFocus else { return }
-      // The system alert finishes dismissing after SwiftUI clears its binding.
-      do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-      focused = removalFocus.target
-      self.removalFocus = nil
     }
   }
 
@@ -112,9 +72,7 @@ struct RecordMealSheet: View {
           .textStyle(Tokens.Typography.title)
           .foregroundStyle(muted ? Color.inkPlaceholder : .ink)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityAddTraits(.isHeader)
           .accessibilityIdentifier("record.meal.title")
-          .accessibilityFocused($focused, equals: .heading)
         if current {
           Button(.placeChange, action: changePlace)
             .buttonStyle(.plain)
@@ -144,7 +102,6 @@ struct RecordMealSheet: View {
       HStack(spacing: space(Tokens.Layout.iconLabelGap)) {
         Image(.mealCameraGlyph).resizable()
           .frame(width: iconSize, height: iconSize)
-          .accessibilityHidden(true)
         Text(.mealAdd).textStyle(token).fontWeight(.semibold)
       }
       .foregroundStyle(.paper)
@@ -156,14 +113,9 @@ struct RecordMealSheet: View {
     .accessibilityIdentifier("record.meal.add")
   }
 
-  /// Puts the time and accessible actions under a same-sized print.
+  /// Puts the time and actions under a same-sized print.
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
     let words = print.time.isEmpty ? "" : print.time + String(localized: .mealTakenAt)
-    let parts = [
-      String(localized: print.id == prints.first?.id ? .mealLatest : .mealPhoto), words,
-      print.unsent ? String(localized: .mealUnsent) : "",
-    ].filter { !$0.isEmpty }
-    let label = ListFormatter.localizedString(byJoining: parts)
     return VStack(alignment: .leading, spacing: 0) {
       Button {
         show(print.id)
@@ -179,20 +131,15 @@ struct RecordMealSheet: View {
               .frame(width: 28, height: 28)
               .background(.paper.opacity(0.88), in: Circle())
               .padding(Tokens.Space.space2)
-              .accessibilityHidden(true)
           }
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(Text(verbatim: label))
-      .accessibilityHint(Text(.mealShowHint))
       .accessibilityIdentifier("record.meal.photo")
-      .accessibilityFocused($focused, equals: .photo(print.id))
       .onScrollVisibilityChange(threshold: 0.01) { photoVisibility?(print.id, $0) }
       .onDisappear { photoVisibility?(print.id, false) }
       HStack(spacing: 0) {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
-          .accessibilityHidden(true)
         Spacer(minLength: 0)
         if current {
           Menu {
@@ -208,11 +155,6 @@ struct RecordMealSheet: View {
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .accessibilityLabel(
-            Text(
-              verbatim: ListFormatter.localizedString(
-                byJoining: parts + [String(localized: .mealMore)]))
-          )
           .accessibilityIdentifier("record.meal.more")
           .padding(.vertical, -4)
         }
@@ -244,7 +186,6 @@ struct RecordMealDots: View {
     }
     .frame(width: 20, height: 20)
     .foregroundStyle(.inkSecondary)
-    .accessibilityHidden(true)
   }
 }
 
@@ -292,9 +233,9 @@ enum RecordMealBandLayout {
 /// Uses the reserved-region posture just as the camera does, including the Duo's right page.
 struct RecordMealSurface<Content: View>: View {
   var fraction: CGFloat?
+  var controlID = "record.meal"
   let close: () -> Void
   var footer: AnyView?
-  var accessibilityExcluded = false
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -324,7 +265,8 @@ struct RecordMealSurface<Content: View>: View {
             Button(action: close) {
               Rectangle().fill(.black.opacity(0.28))
             }
-            .buttonStyle(.plain).accessibilityLabel(Text(.navClose))
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("\(controlID).backdrop")
           }
           panel(
             book: book, width: width, contentWidth: contentWidth, limit: limit,
@@ -341,7 +283,7 @@ struct RecordMealSurface<Content: View>: View {
                 .background(.regularMaterial, in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(.navClose))
+            .accessibilityIdentifier("\(controlID).close")
             .position(x: size.width - rail / 2, y: RecordMealBandLayout.buttonCenter)
           }
         }
@@ -350,9 +292,6 @@ struct RecordMealSurface<Content: View>: View {
       }
       .ignoresSafeArea(.container)
     }
-    .accessibilityElement(children: accessibilityExcluded ? .ignore : .contain)
-    .accessibilityAction(.escape, close)
-    .accessibilityHidden(accessibilityExcluded)
   }
 
   /// Measures the content's ideal height and scrolls only when the sheet reaches its cap.
@@ -368,7 +307,6 @@ struct RecordMealSurface<Content: View>: View {
     return VStack(spacing: 0) {
       if book {
         Color.clear.frame(height: head)
-          .accessibilityHidden(true)
       } else {
         Capsule().fill(.inkPlaceholder.opacity(0.6))
           .frame(width: 36, height: 5)
@@ -383,7 +321,6 @@ struct RecordMealSurface<Content: View>: View {
                 if value.translation.height > 90 || value.velocity.height > 500 { close() }
               }
           )
-          .accessibilityHidden(true)
       }
       ScrollView {
         content(contentWidth).padding(.bottom, under)

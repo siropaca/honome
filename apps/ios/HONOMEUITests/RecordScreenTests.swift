@@ -71,8 +71,8 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [notice], timeout: 3), .completed)
   }
 
-  /// Keeps the meal, photo and place picker separate from the tab shell in the accessibility tree.
-  func testMealSheetHidesBackgroundAccessibility() {
+  /// Opens and dismisses the meal, its photo and its place picker.
+  func testMealSheetOpensPhotoAndPlacePicker() {
     continueAfterFailure = false
     let app = launch()
     let settings = app.buttons["settings.open"]
@@ -92,24 +92,19 @@ final class RecordScreenTests: XCTestCase {
     open.tap()
     let more = app.buttons["record.meal.more"].firstMatch
     XCTAssertTrue(more.waitForExistence(timeout: 8))
-    assertMealBackgroundHidden(app)
 
     app.buttons["record.meal.photo"].firstMatch.tap()
     let viewerClose = app.buttons["record.viewer.close"]
     XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
-    assertMealBackgroundHidden(app)
-    XCTAssertFalse(more.exists)
     viewerClose.tap()
 
     let place = app.buttons["record.meal.place"]
     XCTAssertTrue(place.waitForExistence(timeout: 8))
     place.tap()
     XCTAssertTrue(app.textFields["record.shop.search"].waitForExistence(timeout: 8))
-    assertMealBackgroundHidden(app)
-    XCTAssertFalse(more.exists)
-    dismissMealViaBackdrop(app)
+    dismissMeal(app, controlID: "record.meal.place")
     XCTAssertTrue(more.waitForExistence(timeout: 8))
-    dismissMealViaBackdrop(app)
+    dismissMeal(app)
     XCTAssertTrue(more.waitForNonExistence(timeout: 8))
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
@@ -121,31 +116,31 @@ final class RecordScreenTests: XCTestCase {
   /// Opening and closing a meal does not recreate the page or accessory.
   func testMealSheetKeepsBackgroundViewState() {
     let app = launch(flags: ["-record-test-view-identity"])
-    let page = app.descendants(matching: .any)["tests.record.pageIdentity"].firstMatch
-    let band = app.descendants(matching: .any)["tests.record.bandIdentity"].firstMatch
+    let page = app.signals("tests.record.pageIdentity").firstMatch
+    let band = app.signals("tests.record.bandIdentity").firstMatch
     let open = app.buttons["record.meal.open"]
     XCTAssertTrue(open.waitForExistence(timeout: 12))
     XCTAssertTrue(page.exists)
     XCTAssertTrue(band.exists)
-    let pageBefore = page.label
-    let bandBefore = band.label
+    let pageBefore = page.identifier
+    let bandBefore = band.identifier
     open.tap()
-    dismissMealViaBackdrop(app)
+    dismissMeal(app)
     XCTAssertTrue(open.waitForExistence(timeout: 8))
-    XCTAssertEqual(page.label, pageBefore)
-    XCTAssertEqual(band.label, bandBefore)
+    XCTAssertEqual(page.identifier, pageBefore)
+    XCTAssertEqual(band.identifier, bandBefore)
   }
 
   /// Returning from zoom does not recreate the grid or change the sheet's scroll position.
   func testMealViewerKeepsGridAndScrollPosition() throws {
     continueAfterFailure = false
     let app = launch(flags: ["-record-test-long-meal", "-record-test-view-identity"])
-    let grid = app.descendants(matching: .any)["tests.record.gridIdentity"].firstMatch
+    let grid = app.signals("tests.record.gridIdentity").firstMatch
     let open = app.buttons["record.meal.open"]
     XCTAssertTrue(open.waitForExistence(timeout: 12))
     open.tap()
     XCTAssertTrue(grid.waitForExistence(timeout: 8))
-    let gridBefore = grid.label
+    let gridBefore = grid.identifier
     let photos = app.buttons.matching(identifier: "record.meal.photo")
     let title = app.staticTexts["record.meal.title"]
     let initialY = title.frame.midY
@@ -154,39 +149,34 @@ final class RecordScreenTests: XCTestCase {
     ).firstMatch
     sheet.swipeUp()
     let target = try XCTUnwrap(
-      photos.allElementsBoundByIndex.first { button in
+      photos.allElementsBoundByIndex.enumerated().first { _, button in
         button.isHittable
           && sheet.frame.insetBy(dx: 0, dy: 70).contains(
             CGPoint(x: button.frame.midX, y: button.frame.midY))
       })
-    let label = target.label
-    let y = target.frame.midY
+    let y = target.element.frame.midY
     XCTAssertTrue(!title.exists || title.frame.midY < initialY - 40)
-    target.tap()
+    target.element.tap()
     let viewerClose = app.buttons["record.viewer.close"]
     XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
     viewerClose.tap()
-    let restored = photos.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    let restored = photos.element(boundBy: target.offset)
     XCTAssertTrue(restored.waitForExistence(timeout: 8))
     XCTAssertEqual(restored.frame.midY, y, accuracy: 2)
     sheet.swipeDown()
     XCTAssertTrue(grid.waitForExistence(timeout: 8))
-    XCTAssertEqual(grid.label, gridBefore)
+    XCTAssertEqual(grid.identifier, gridBefore)
   }
 
   /// Taps the visible part of the full-screen dismiss button above the sheet.
-  private func dismissMealViaBackdrop(_ app: XCUIApplication) {
-    let close = app.buttons[String(localized: .navClose)].firstMatch
-    XCTAssertTrue(close.waitForExistence(timeout: 8))
-    close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
-  }
-
-  /// Checks the entire accessibility tree, including tabs on the Duo's side rail.
-  private func assertMealBackgroundHidden(_ app: XCUIApplication) {
-    XCTAssertFalse(app.buttons["settings.open"].exists)
-    XCTAssertFalse(app.buttons["record.add"].exists)
-    for name in HONOMEApp.tabNames {
-      XCTAssertFalse(app.tabButton(name).exists, name)
+  private func dismissMeal(_ app: XCUIApplication, controlID: String = "record.meal") {
+    let backdrop = app.buttons["\(controlID).backdrop"]
+    let close = app.buttons["\(controlID).close"]
+    XCTAssertTrue(waitFor(timeout: 8) { backdrop.exists || close.exists })
+    if backdrop.exists {
+      backdrop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
+    } else {
+      close.tap()
     }
   }
 
@@ -218,7 +208,6 @@ final class RecordScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(timeout: 10) { window.frame.width > window.frame.height })
       }
       XCTAssertTrue(photo.waitForExistence(timeout: 6), "Round \(round)")
-      if round == 1 || round == 5 { assertMealBackgroundHidden(app) }
       photo.tap()
       XCTAssertTrue(close.waitForExistence(timeout: 6), "Round \(round)")
       if round == 5 {
@@ -344,12 +333,7 @@ final class RecordScreenTests: XCTestCase {
     let unsent = String(localized: .mealUnsent)
     XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(unsent) })
     openMeal.tap()
-    let caution = app.descendants(matching: .any)["record.meal.unsentCaution"]
-    let reason = "1" + String(localized: .mealDishes) + String(localized: .mealUnsentNote)
-    let spoken = [
-      String(localized: .caution), String(localized: .mealUnsentTitle), reason,
-    ].joined(separator: "。")
-    XCTAssertTrue(waitFor(timeout: 6) { caution.exists && caution.label == spoken })
+    XCTAssertTrue(app.staticTexts[String(localized: .mealUnsentTitle)].waitForExistence(timeout: 6))
     app.terminate()
     let full = launch(flags: ["-record-storage-full"])
     openCamera(full, expectReady: false)
@@ -358,7 +342,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(full.buttons["camera.retry"].waitForExistence(timeout: 6))
   }
 
-  /// Waits for the stored place to replace the previous accessible label.
+  /// Waits for the stored place to replace the previous visible text.
   private func waitForLabel(_ label: String, on button: XCUIElement) {
     let match = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "label == %@", label), object: button)
@@ -708,11 +692,11 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(close.waitForExistence(timeout: 8))
       XCTAssertTrue(waitFor(timeout: 8) { containsPicture(app) })
       setFixtureOnline(true, installation: installation, app: app)
-      let present = app.descendants(matching: .any)["tests.originalPresent"].firstMatch
+      let present = app.descendants(matching: .any)["tests.originalPresent:1"].firstMatch
       XCTAssertTrue(
         waitFor(timeout: 15) {
           sendFixtureEvent("probe-original", installation: installation)
-          return present.exists && present.label == "1"
+          return present.exists
         })
       XCTAssertTrue(waitFor(timeout: 12) { containsPicture(app) })
       app.terminate()
@@ -737,11 +721,11 @@ final class RecordScreenTests: XCTestCase {
     private func waitForEvictedOriginal(
       _ app: XCUIApplication, installation: UUID, sweep: Bool = true
     ) {
-      let released = app.descendants(matching: .any)["tests.evictedOriginal"].firstMatch
+      let released = app.descendants(matching: .any)["tests.evictedOriginal:1"].firstMatch
       XCTAssertTrue(
         waitFor(timeout: 20) {
           sendFixtureEvent(sweep ? "trim-originals" : "probe-eviction", installation: installation)
-          return released.exists && released.label == "1"
+          return released.exists
         })
     }
 
@@ -1019,9 +1003,7 @@ final class RecordScreenTests: XCTestCase {
 
     /// Identifies the foreground system window without relying on window ordering in XCTest.
     private func windowMarkers(_ app: XCUIApplication, number: Int) -> XCUIElementQuery {
-      app.descendants(matching: .any)
-        .matching(identifier: "tests.recordWindow")
-        .matching(NSPredicate(format: "label == %@", String(number)))
+      app.signals("tests.recordWindow:\(number)")
     }
 
     /// Waits for any transient copy of the marker under a cover to report the same state.
@@ -1029,14 +1011,15 @@ final class RecordScreenTests: XCTestCase {
       _ failing: Bool, number: Int, in app: XCUIApplication
     ) -> Bool {
       let markers = windowMarkers(app, number: number).allElementsBoundByIndex
-      return !markers.isEmpty && markers.allSatisfy { $0.value as? String == (failing ? "1" : "0") }
+      return !markers.isEmpty
+        && markers.allSatisfy { $0.signalFields.last == (failing ? "1" : "0") }
     }
 
     /// Limits queries to the requested scene even when Duo exposes both windows.
     private func recordWindow(_ app: XCUIApplication, number: Int) -> XCUIElement {
       app.windows.containing(
         NSPredicate(
-          format: "identifier == %@ AND label == %@", "tests.recordWindow", String(number))
+          format: "identifier BEGINSWITH %@", "tests.recordWindow:\(number):")
       ).element
     }
 
@@ -1069,7 +1052,7 @@ final class RecordScreenTests: XCTestCase {
         let hierarchy = XCTAttachment(string: app.debugDescription)
         hierarchy.lifetime = .keepAlways
         add(hierarchy)
-        XCTFail("The second window is still in the accessibility tree")
+        XCTFail("The second window is still registered")
       }
     }
 
@@ -1077,9 +1060,8 @@ final class RecordScreenTests: XCTestCase {
     private func assertRecorderCount(
       _ expected: Int, in window: XCUIElement, installation: UUID, registered: Bool = false
     ) {
-      let count = window.descendants(matching: .any)
-        .matching(identifier: "tests.liveRecorders").element
-      let readCount = { registered ? count.value as? String : count.label }
+      let count = window.signals("tests.liveRecorders").element
+      let readCount = { count.signalFields.dropFirst(registered ? 1 : 0).first }
       let released = waitFor(timeout: 10) {
         sendFixtureEvent("count-recorders", installation: installation)
         return count.exists && readCount() == String(expected)
@@ -1141,12 +1123,11 @@ final class RecordScreenTests: XCTestCase {
     private func fixtureConnectivity(
       in window: XCUIElement, online: Bool? = nil, allowsSync: Bool? = nil
     ) -> Bool {
-      let probes = window.descendants(matching: .any)
-        .matching(identifier: "tests.recordConnectivity").allElementsBoundByIndex
+      let probes = window.signals("tests.recordConnectivity").allElementsBoundByIndex
       return !probes.isEmpty
         && probes.allSatisfy { probe in
-          let reportsOnline = online.map { probe.label == ($0 ? "1" : "0") } ?? true
-          let reportsSync = allowsSync.map { probe.value as? String == ($0 ? "1" : "0") } ?? true
+          let reportsOnline = online.map { probe.signalFields.first == ($0 ? "1" : "0") } ?? true
+          let reportsSync = allowsSync.map { probe.signalFields.last == ($0 ? "1" : "0") } ?? true
           return reportsOnline && reportsSync
         }
     }

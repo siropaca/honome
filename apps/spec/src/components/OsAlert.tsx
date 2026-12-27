@@ -1,7 +1,6 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { useTheme } from '../theme/theme'
-import { useFocusOnOpen } from './Behind'
 import { Glass } from './Glass'
 import { Overlay } from './Overlay'
 import { Text } from './Text'
@@ -53,7 +52,6 @@ export function OsAlert({
   readonly message?: string
   readonly actions: readonly AlertAction[]
 }) {
-  const alert = useFocusOnOpen()
   const screen = useScreen()
   const { colors, textSize } = useTheme()
   const large = !['xs', 's', 'm', 'l', 'xl'].includes(textSize)
@@ -83,11 +81,6 @@ export function OsAlert({
         }}
       >
         <Glass
-          ref={alert}
-          role="alertdialog"
-          aria-modal
-          aria-label={title}
-          tabIndex={-1}
           style={{
             width: alertWidth,
             maxWidth: '100%',
@@ -104,12 +97,7 @@ export function OsAlert({
             style={{ flexGrow: 0, flexShrink: 1 }}
             contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}
           >
-            <Text
-              variant="body"
-              align="center"
-              style={{ fontWeight: '600' }}
-              accessibilityRole="header"
-            >
+            <Text variant="body" align="center" style={{ fontWeight: '600' }}>
               {title}
             </Text>
             {message ? (
@@ -121,9 +109,9 @@ export function OsAlert({
           <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 8 }}>
             {ordered.map((a) => (
               <Pressable
+                role="button"
                 key={a.label}
                 onPress={a.onPress}
-                accessibilityRole="button"
                 style={({ pressed }) => ({
                   flex: stacked ? undefined : 1,
                   minHeight: actionHeight,

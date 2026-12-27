@@ -42,7 +42,6 @@ export function MoreBelow() {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={[
         {
           position: 'absolute',

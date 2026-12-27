@@ -170,9 +170,6 @@ function HiddenFoot({
 }) {
   return (
     <View
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
       {...inertProps(true)}
       pointerEvents="none"
       style={{
@@ -203,13 +200,13 @@ function HiddenFoot({
  * signing in, then to the tabs; when signing in stops, the sample goes on from where it was.
  * Apple's does nothing until stage 22. After ログアウト the sample runs too, from the first dish,
  * with no opening (作り手の指摘、2026-12-23). Still from the start (no opening, no pause control)
- * with Reduce Motion and with VoiceOver (?vo=1 here, as the browser cannot tell). At the larger
+ * with Reduce Motion. At the larger
  * text sizes, and where the
  * invitation would not fit between the title and the foot, nothing moves: the title and the day's
  * three moments, each a still film with its record in large type, scroll, and only the buttons
  * stay. On the iPhone Duo opened like a book, the left page is the films' and the right page is
  * ink, with the title over the way in. While the OS's alert, Google's page or a document is
- * over it, the page under it is not read out; closing a document gives focus back to its link.
+ * over it, the page under it is inert; closing a document returns keyboard focus to its link.
  */
 export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const router = useRouter()
@@ -237,11 +234,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const [start] = useState<SampleStart>(() => {
     const at = heldTime(params.t)
     if (at !== undefined) return { kind: 'held', at }
-    if (
-      theme.reduceMotion ||
-      params.vo === '1' ||
-      signingInLooks.includes(initial)
-    )
+    if (theme.reduceMotion || signingInLooks.includes(initial))
       return { kind: 'still' }
     return { kind: 'playing' }
   })

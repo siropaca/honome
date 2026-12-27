@@ -90,25 +90,15 @@
     /// Makes the ready state and identity queryable without drawing test controls.
     @ViewBuilder var indicator: some View {
       if selected, closedAuxiliaryWindow {
-        Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityIdentifier("tests.recordWindowClosed")
+        UITestSignal("tests.recordWindowClosed")
           .allowsHitTesting(false)
       }
       if selected, let liveCount, let registeredCount {
-        Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text(verbatim: String(liveCount)))
-          .accessibilityValue(Text(verbatim: String(registeredCount)))
-          .accessibilityIdentifier("tests.liveRecorders")
+        UITestSignal("tests.liveRecorders", String(liveCount), String(registeredCount))
           .allowsHitTesting(false)
       }
       if selected, let number {
-        Color.clear.frame(width: 1, height: 1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text(verbatim: String(number)))
-          .accessibilityValue(Text(verbatim: failsProtection ? "1" : "0"))
-          .accessibilityIdentifier("tests.recordWindow")
+        UITestSignal("tests.recordWindow", String(number), failsProtection ? "1" : "0")
           .allowsHitTesting(false)
       }
     }
@@ -157,7 +147,7 @@
         })
     }
 
-    /// Activates the selected scene, or raises its UIKit window and keeps the covered tree unreadable.
+    /// Activates the selected scene, or raises its UIKit window.
     private static func select(index: Int) {
       guard let target = windows.dropFirst(index).first?.window else { return }
       if auxiliaryWindow != nil {
@@ -166,7 +156,6 @@
           hook.selected = selected
           hook.fixturePhase = selected ? .active : .background
           hook.window?.windowLevel = selected ? .normal + 1 : .normal
-          hook.window?.accessibilityElementsHidden = !selected
         }
         target.makeKey()
       } else if let session = target.windowScene?.session {

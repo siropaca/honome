@@ -11,11 +11,9 @@ struct CoverHeading: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.Space.space4) {
       Image(.logoLockup)
-        .accessibilityLabel(Text(.logo))
         .padding(.bottom, coverLogoInset)
       Text(title)
         .textStyle(Tokens.Typography.title)
-        .accessibilityAddTraits(.isHeader)
         .fixedSize(horizontal: false, vertical: true)
       Text(message)
         .textStyle(Tokens.Typography.body)
@@ -90,7 +88,7 @@ struct ExpiredPage: View {
           message: different ? .expiredOtherBody : .expiredBody)
         if different, let email = model.email {
           AccountIdentity(
-            email: email, caption: nil, badgeSize: 40, spokenCaption: .expiredOtherBody
+            email: email, caption: nil, badgeSize: 40
           )
           .padding(Tokens.Space.space4)
           .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusPhoto * 3))
@@ -151,9 +149,6 @@ struct ExpiredPage: View {
     }
     .textStyle(Tokens.Typography.footnote)
     .foregroundStyle(.inkSecondary)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      Text(verbatim: spokenAccountLabel([String(localized: .expiredChosen), address])))
   }
 }
 
@@ -175,8 +170,6 @@ struct UpdatePage: View {
           .foregroundStyle(.inkSecondary)
         Text(verbatim: version).textStyle(Tokens.Typography.body).monospacedDigit()
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: String(localized: .updateCurrent) + " " + version))
     } actions: {
       if channel == .store, let updateURL, let url = URL(string: updateURL),
         url.scheme == "https", url.host == "apps.apple.com"
@@ -186,6 +179,5 @@ struct UpdatePage: View {
     } after: {
       EmptyView()
     }
-    .accessibilityAddTraits(.isModal)
   }
 }

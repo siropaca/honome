@@ -84,7 +84,6 @@ struct RecordPlacePanel: View {
           Text(query.isEmpty ? .placeRecorded : .placeResults)
             .textStyle(Tokens.Typography.footnote)
             .foregroundStyle(.inkSecondary)
-            .accessibilityAddTraits(.isHeader)
         }
         ForEach(offers.shops, id: \.shopId) { shop in
           if let id = UUID(uuidString: shop.shopId) {
@@ -176,14 +175,13 @@ struct RecordShopField<Field: View>: View {
   var body: some View {
     HStack(spacing: Tokens.Space.scaled(Tokens.Space.space2, at: textSize)) {
       Image(systemName: "magnifyingglass").font(.system(size: 14))
-        .frame(width: 18, height: 18).foregroundStyle(.inkSecondary).accessibilityHidden(true)
+        .frame(width: 18, height: 18).foregroundStyle(.inkSecondary)
       let field = TextField(
         "", text: $query, prompt: Text(.placeField).foregroundStyle(.inkSecondary))
       configure(field)
         .inputTextStyle(Tokens.Typography.body, at: textSize, showsPlaceholder: query.isEmpty)
         .submitLabel(.done)
         .onSubmit(perform)
-        .accessibilityLabel(Text(.placeField))
         .accessibilityIdentifier("record.shop.search")
       if !query.isEmpty {
         Button {
@@ -194,7 +192,6 @@ struct RecordShopField<Field: View>: View {
             .foregroundStyle(.inkSecondary).frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(.placeClear))
       }
     }
     .padding(.leading, Tokens.Space.scaled(Tokens.Space.space4, at: textSize))
@@ -247,7 +244,6 @@ struct RecordPlaceSurface<Content: View>: View {
       let height = max(0, min(cap - top, screen.size.height * (expanded ? 1 : 0.66)))
       Color.clear.contentShape(.rect)
         .onTapGesture(perform: close)
-        .accessibilityHidden(true)
       VStack(spacing: 0) {
         Capsule().fill(.inkPlaceholder.opacity(0.6)).frame(width: 36, height: 5)
           .padding(.top, Tokens.Space.scaled(Tokens.Space.space2, at: textSize))
@@ -259,7 +255,6 @@ struct RecordPlaceSurface<Content: View>: View {
               if pull.translation.height > 90 { close() }
             }
           )
-          .accessibilityHidden(true)
         content()
         Spacer(minLength: 0)
       }
@@ -267,10 +262,6 @@ struct RecordPlaceSurface<Content: View>: View {
       .clipped()
       .background(.paper, in: .rect(topLeadingRadius: 34, topTrailingRadius: 34))
       .position(x: layout.frame.midX, y: cap - height / 2)
-      .accessibilityElement(children: .contain)
-      .accessibilityLabel(Text(.placeChange))
-      .accessibilityAddTraits(.isModal)
-      .accessibilityAction(.escape, close)
     }
   }
 }

@@ -186,12 +186,9 @@ function Capture({ start }: { readonly start: CaptureStart }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
-      <View style={{ flex: 1 }} aria-hidden={over} {...inertProps(over)}>
+      <View style={{ flex: 1 }} {...inertProps(over)}>
         <Animated.View
           {...(draft ? handlers : {})}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={draft ? copy.preview.photo : copy.camera.finder}
           style={[
             {
               position: 'absolute',
@@ -256,7 +253,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
           >
             <RoundButton
               icon="close"
-              label={draft ? copy.preview.retake : copy.nav.close}
               onPress={
                 draft
                   ? guarded(back)
@@ -277,15 +273,10 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               />
             </View>
             {draft ? (
-              <RoundButton
-                icon="more"
-                label={copy.preview.more}
-                onPress={guarded(() => setMenu(true))}
-              />
+              <RoundButton icon="more" onPress={guarded(() => setMenu(true))} />
             ) : (
               <RoundButton
                 icon={flash ? 'flash' : 'flashOff'}
-                label={copy.camera.flash}
                 on={flash}
                 onPress={() => setFlash((v) => !v)}
               />
@@ -417,7 +408,6 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               navInset +
               layout.aside,
           }}
-          closeLabel={copy.nav.close}
           onClose={() => setMenu(false)}
         />
       ) : null}

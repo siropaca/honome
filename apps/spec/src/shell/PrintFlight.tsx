@@ -57,7 +57,6 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         top: 0,

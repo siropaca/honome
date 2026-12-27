@@ -9,13 +9,12 @@ const lensSize = 16
 
 /**
  * The mark of a photo that opens large when pressed, at its bottom right (patterns.md "記号"). It
- * is no button of its own: the whole photo is, whose label says so, so the mark is not read out.
+ * is no button of its own: the whole photo takes the press.
  */
 export function ZoomMark() {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         right: space.space2,

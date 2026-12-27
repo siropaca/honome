@@ -1,7 +1,7 @@
 /// Time and pause policy shared by the welcome clock and its tests. All times are in seconds.
 public struct WelcomePlayback: Sendable {
   public enum Reason: Hashable, Sendable, CaseIterable {
-    case manual, signingIn, background, reduceMotion, voiceOver, largeText, noFilm
+    case manual, signingIn, background, reduceMotion, largeText, noFilm
     case autoplayDisabled, thermal
 
     var canOverride: Bool {
@@ -10,7 +10,7 @@ public struct WelcomePlayback: Sendable {
 
     var isLatched: Bool {
       switch self {
-      case .manual, .reduceMotion, .voiceOver, .largeText, .noFilm: true
+      case .manual, .reduceMotion, .largeText, .noFilm: true
       case .signingIn, .background, .autoplayDisabled, .thermal: false
       }
     }

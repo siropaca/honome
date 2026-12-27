@@ -56,17 +56,6 @@
         }
       }
     },
-    "camera.finder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファインダー"
-          }
-        }
-      }
-    },
     "camera.first" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85,17 +74,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "位置情報を許可すると、お店ごとに写真をまとめられます。"
-          }
-        }
-      }
-    },
-    "camera.flash" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フラッシュ"
           }
         }
       }
@@ -151,28 +129,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "もう一度試す"
-          }
-        }
-      }
-    },
-    "camera.shutter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真を撮る"
-          }
-        }
-      }
-    },
-    "caution" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "注意"
           }
         }
       }
@@ -386,17 +342,6 @@
         }
       }
     },
-    "dish.feelingHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好みを選べます。"
-          }
-        }
-      }
-    },
     "dish.gone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -452,17 +397,6 @@
         }
       }
     },
-    "dish.memo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メモ"
-          }
-        }
-      }
-    },
     "dish.memoAdd" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -474,17 +408,6 @@
         }
       }
     },
-    "dish.name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前"
-          }
-        }
-      }
-    },
     "dish.nameAdd" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -492,17 +415,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名前を追加"
-          }
-        }
-      }
-    },
-    "dish.nameHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前とメモを書けます。"
           }
         }
       }
@@ -635,17 +547,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仮の版"
-          }
-        }
-      }
-    },
-    "legal.privacy.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プライバシーポリシーを閉じる"
           }
         }
       }
@@ -1046,17 +947,6 @@
         }
       }
     },
-    "legal.terms.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "利用規約を閉じる"
-          }
-        }
-      }
-    },
     "legal.terms.lead" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1189,17 +1079,6 @@
         }
       }
     },
-    "logo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほのめ"
-          }
-        }
-      }
-    },
     "meal.add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1266,17 +1145,6 @@
         }
       }
     },
-    "meal.latest" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最後に撮った写真"
-          }
-        }
-      }
-    },
     "meal.month" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1284,17 +1152,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "月"
-          }
-        }
-      }
-    },
-    "meal.more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メニュー"
           }
         }
       }
@@ -1317,17 +1174,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
-          }
-        }
-      }
-    },
-    "meal.photo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真"
           }
         }
       }
@@ -1442,17 +1288,6 @@
         }
       }
     },
-    "meal.showHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大きく表示します。"
-          }
-        }
-      }
-    },
     "meal.takenAt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1519,39 +1354,6 @@
         }
       }
     },
-    "nav.back" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻る"
-          }
-        }
-      }
-    },
-    "nav.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "閉じる"
-          }
-        }
-      }
-    },
-    "nav.selected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選択中"
-          }
-        }
-      }
-    },
     "permission.camera" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1596,17 +1398,6 @@
         }
       }
     },
-    "place.areaHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "店を選ばず、地域名で記録します。"
-          }
-        }
-      }
-    },
     "place.areaLocating" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1625,17 +1416,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "場所を変更"
-          }
-        }
-      }
-    },
-    "place.clear" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "入力を消す"
           }
         }
       }
@@ -1724,17 +1504,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "場所なし"
-          }
-        }
-      }
-    },
-    "place.noneHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "場所を入れずに記録します。"
           }
         }
       }
@@ -1926,28 +1695,6 @@
         }
       }
     },
-    "preview.more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "その他"
-          }
-        }
-      }
-    },
-    "preview.photo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撮った写真"
-          }
-        }
-      }
-    },
     "preview.resumed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2102,28 +1849,6 @@
         }
       }
     },
-    "settings.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定を閉じる"
-          }
-        }
-      }
-    },
-    "settings.open" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定"
-          }
-        }
-      }
-    },
     "settings.signOut" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2241,17 +1966,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アカウントを選び直す"
-          }
-        }
-      }
-    },
-    "signIn.closeNotice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "知らせを閉じる"
           }
         }
       }
@@ -2377,17 +2091,6 @@
         }
       }
     },
-    "strip.addHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "食べたもの、飲んだものを記録できます。"
-          }
-        }
-      }
-    },
     "strip.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2406,17 +2109,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存しました"
-          }
-        }
-      }
-    },
-    "strip.openHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この食事の写真を見られます。"
           }
         }
       }
@@ -2516,17 +2208,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "味の記録帳"
-          }
-        }
-      }
-    },
-    "titles.days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日々"
           }
         }
       }
@@ -2674,28 +2355,6 @@
         }
       }
     },
-    "welcome.pauseSample" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "見本の映像を止める"
-          }
-        }
-      }
-    },
-    "welcome.playSample" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "見本の映像を再生する"
-          }
-        }
-      }
-    },
     "welcome.sample.morning.name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2758,28 +2417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "喫茶 こはく"
-          }
-        }
-      }
-    },
-    "welcome.sampleSpoken" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "記録の見本です。12月21日の朝は家でハニートースト、昼は喫茶店でレモンのアイスティー、22日の夜はビストロできのこのポタージュを記録しました。"
-          }
-        }
-      }
-    },
-    "welcome.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほのめ、味の記録帳"
           }
         }
       }

@@ -17,7 +17,6 @@ import {
   type TextInputInstance,
   View,
 } from 'react-native'
-import { useFocusOnOpen } from '../../components/Behind'
 import { usePull } from '../../components/BottomSheet'
 import { controlMaxWidth } from '../../components/Buttons'
 import {
@@ -177,8 +176,8 @@ function CardButton({
   const { colors } = useTheme()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
-      accessibilityRole="button"
       style={({ pressed }) => [
         {
           minHeight: 44,
@@ -218,11 +217,9 @@ function PlaceLine({
   const s = useSpace()
   return (
     <Pressable
+      role={meal.now ? 'button' : undefined}
       onPress={() => updateRecords({ open: 'mealPlace' })}
       disabled={!meal.now}
-      accessibilityRole={meal.now ? 'button' : 'text'}
-      accessibilityLabel={`${copy.dish.place}、${mealPlaceName(meal)}`}
-      accessibilityHint={meal.now ? copy.place.change : undefined}
       style={({ pressed }) => ({
         height,
         marginTop: overPlace,
@@ -395,7 +392,6 @@ function Words({
           variant="title"
           value={dish.name ?? ''}
           placeholder={copy.dish.nameAdd}
-          accessibilityLabel={copy.dish.name}
           onHeight={(height) => onHeight('name', height)}
           onChangeText={(text) => {
             const [first = '', ...rest] = text.split('\n')
@@ -415,7 +411,6 @@ function Words({
           variant="body"
           value={dish.memo ?? ''}
           placeholder={copy.dish.memoAdd}
-          accessibilityLabel={copy.dish.memo}
           minHeight={memoHeight}
           onHeight={(height) => onHeight('memo', height)}
           onChangeText={(text) =>
@@ -472,7 +467,6 @@ export function DishCard({
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
-  const card = useFocusOnOpen()
   const layout = useCardLayout(writing, tall)
   const { screen, book, page, photoPage, photo, foot, keyboard } = layout
   // On the side band the clock stands on the paper, and so it does once the paper is drawn up
@@ -530,18 +524,13 @@ export function DishCard({
     if (field instanceof HTMLElement) field.blur()
   })
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
+  const taken = `${mealDay(meal)} ${dish.time}${copy.meal.takenAt}`
   const topRow = screen.top + navRowHeight
   const topFrom = Math.max(0, photo - topRow)
-  const taken = `${mealDay(meal)} ${dish.time}${copy.meal.takenAt}`
   const done = <CardButton label={copy.dish.done} strong onPress={keep} />
   const margin = book ? 24 : screenMargin
   return (
     <Animated.View
-      ref={card}
-      role="dialog"
-      aria-modal
-      aria-label={copy.dish.edit}
-      tabIndex={-1}
       style={{
         position: 'absolute',
         top: 0,
@@ -566,7 +555,6 @@ export function DishCard({
     >
       <PaperGrain />
       <Animated.View
-        aria-hidden
         style={{
           position: 'absolute',
           left: photoPage.left,
@@ -589,9 +577,6 @@ export function DishCard({
       {book ? (
         <Pressable
           onPress={() => setLarge(true)}
-          accessibilityRole="imagebutton"
-          accessibilityLabel={`${copy.meal.photo}、${taken}`}
-          accessibilityHint={copy.meal.showHint}
           style={{
             position: 'absolute',
             left: photoPage.left,
@@ -642,9 +627,6 @@ export function DishCard({
                     if (!writing && Date.now() - pulledAt.current > 300)
                       setLarge(true)
                   }}
-                  accessibilityRole="imagebutton"
-                  accessibilityLabel={`${copy.meal.photo}、${taken}`}
-                  accessibilityHint={writing ? undefined : copy.meal.showHint}
                   style={{ height: photo }}
                 >
                   {writing ? null : <ZoomMark />}
@@ -725,7 +707,6 @@ export function DishCard({
       </View>
       {screen.band ? null : (
         <Animated.View
-          aria-hidden
           pointerEvents="none"
           style={[
             {
@@ -749,7 +730,7 @@ export function DishCard({
       {screen.band ? (
         // The band is too narrow for the word: × says it there, as the OS draws it.
         <BandButtons>
-          <RoundButton icon="close" label={copy.dish.cancel} onPress={cancel} />
+          <RoundButton icon="close" onPress={cancel} />
           {done}
         </BandButtons>
       ) : (
@@ -760,12 +741,7 @@ export function DishCard({
       )}
       {writing ? <KeyboardStandIn across /> : null}
       {large ? (
-        <PhotoViewer
-          photo={dish.photo}
-          label={`${copy.meal.photo}、${taken}`}
-          closeLabel={copy.nav.close}
-          onClose={() => setLarge(false)}
-        />
+        <PhotoViewer photo={dish.photo} onClose={() => setLarge(false)} />
       ) : null}
       <CardAlert
         dish={dish}

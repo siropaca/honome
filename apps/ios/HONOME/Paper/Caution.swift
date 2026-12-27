@@ -32,14 +32,6 @@ struct Caution: View {
     .padding(space(Tokens.Space.space3))
     .background(shu.opacity(0.08), in: shape)
     .overlay(shape.strokeBorder(shu.opacity(0.45), lineWidth: Tokens.Line.hairline))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: spoken))
-  }
-
-  /// Reads the visible copy after the warning cue, without the counter's typesetting join.
-  private var spoken: String {
-    [String(localized: .caution), title, note.replacingOccurrences(of: "\u{2060}", with: "")]
-      .joined(separator: "。")  // check-literals: allow pauses between localized phrases
   }
 
   /// Uses the same text-size spacing scale as other components on paper.

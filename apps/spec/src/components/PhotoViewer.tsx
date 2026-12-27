@@ -5,7 +5,6 @@ import { Animated, Easing, View } from 'react-native'
 import { useScreen } from '../frame/screen'
 import { useStatusBarStyle } from '../frame/statusBar'
 import { OnPaper, useTheme } from '../theme/theme'
-import { useFocusOnOpen } from './Behind'
 import { usePull } from './BottomSheet'
 import { BandButtons, TopButtons } from './NavButtons'
 import { Overlay } from './Overlay'
@@ -19,21 +18,15 @@ import { RoundButton } from './RoundButton'
  */
 export function PhotoViewer({
   photo,
-  label,
-  closeLabel,
   onClose,
 }: {
   readonly photo: SamplePhoto
-  /** Which photo it is, as read out. */
-  readonly label: string
-  readonly closeLabel: string
   readonly onClose: () => void
 }) {
   // The clock and the battery lie under it; this is for the home indicator.
   useStatusBarStyle('lightContent')
   const screen = useScreen()
   const { reduceMotion } = useTheme()
-  const viewer = useFocusOnOpen()
   const { y, handlers } = usePull(onClose)
   const shown = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
   useEffect(() => {
@@ -46,18 +39,11 @@ export function PhotoViewer({
   }, [shown, reduceMotion])
   const room = screen.height - screen.top - screen.bottom
   const width = Math.min(screen.width, room * photoRatio.photoCapture)
-  const close = (
-    <RoundButton icon="close" label={closeLabel} onPress={onClose} />
-  )
+  const close = <RoundButton icon="close" onPress={onClose} />
   return (
     <Overlay>
       <OnPaper appearance="dark">
         <Animated.View
-          ref={viewer}
-          role="dialog"
-          aria-modal
-          aria-label={label}
-          tabIndex={-1}
           style={{
             position: 'absolute',
             top: 0,
@@ -81,12 +67,7 @@ export function PhotoViewer({
               justifyContent: 'center',
             }}
           >
-            <Animated.View
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={label}
-              style={{ transform: [{ translateY: y }] }}
-            >
+            <Animated.View style={{ transform: [{ translateY: y }] }}>
               <PhotoFill
                 photo={photo}
                 style={{ width, height: width / photoRatio.photoCapture }}

@@ -19,7 +19,7 @@ final class CameraTests: XCTestCase {
     let flash = app.buttons["camera.flash"]
     XCTAssertTrue(flash.exists)
     flash.tap()
-    XCTAssertTrue(flash.isSelected)
+    XCTAssertTrue(app.buttons["camera.flash.on"].waitForExistence(timeout: 5))
   }
 
   /// Verifies the OS asks for location after the first shutter instead of on opening.

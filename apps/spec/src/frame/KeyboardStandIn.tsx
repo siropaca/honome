@@ -43,7 +43,6 @@ export function KeyboardStandIn({
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         left: page.left,

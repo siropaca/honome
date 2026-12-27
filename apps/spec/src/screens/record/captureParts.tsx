@@ -24,7 +24,6 @@ export function OutsideShade({ layout }: { readonly layout: CaptureLayout }) {
   return (
     <View
       pointerEvents="none"
-      aria-hidden
       style={{
         position: 'absolute',
         top: frame.top - finder.top,
@@ -50,11 +49,9 @@ export function Shutter({
   const { colors } = useTheme()
   return (
     <Pressable
+      role="button"
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={copy.camera.shutter}
-      accessibilityState={{ disabled }}
       style={{
         width: size,
         height: size,
@@ -99,15 +96,13 @@ function MealSide({
   readonly onPress: () => void
 }) {
   const { textSize } = useTheme()
-  // Larger text takes the count's room; it is still read out.
+  // Larger text takes the count's room.
   const counted = count && ['xs', 's', 'm', 'l'].includes(textSize)
   return (
     <Pressable
+      role="button"
       onPress={onPress}
       hitSlop={{ top: 4, bottom: 4 }}
-      accessibilityRole="button"
-      accessibilityLabel={count ? `${label}、${count}` : label}
-      accessibilityState={{ selected: chosen }}
       style={{
         height: 36,
         borderRadius: 18,
@@ -149,8 +144,6 @@ export function MealSwitch({
   if (!meal)
     return (
       <Glass
-        accessible
-        accessibilityLabel={copy.meal.fresh}
         style={{
           minHeight: 44,
           borderRadius: 22,
@@ -212,7 +205,6 @@ export function PlaceButton({
   const name = locating ? copy.place.locating : placeName(place)
   return (
     <Glass
-      accessibilityLiveRegion="polite"
       style={{
         height: placeHeight,
         maxWidth: '100%',
@@ -221,10 +213,8 @@ export function PlaceButton({
       }}
     >
       <Pressable
+        role="button"
         onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={name}
-        accessibilityHint={copy.place.change}
         style={({ pressed }) => ({
           flex: 1,
           minWidth: 0,
@@ -304,7 +294,6 @@ export function PhotoNotice({
   const s = useSpace()
   return (
     <Glass
-      accessibilityLiveRegion="polite"
       style={{
         minHeight: 40,
         maxWidth: '100%',
@@ -346,7 +335,6 @@ export function TroubleNote({
   const s = useSpace()
   return (
     <Glass
-      accessibilityRole="alert"
       style={{
         borderRadius: 22,
         paddingHorizontal: s('space4'),
@@ -406,7 +394,7 @@ export function FinderMessage({
         contentContainerStyle={{ gap: s('space3') }}
         showsVerticalScrollIndicator={false}
       >
-        <Text variant="title" align="center" accessibilityRole="header">
+        <Text variant="title" align="center">
           {title}
         </Text>
         <Text variant="subhead" align="center" color="inkSecondary">
