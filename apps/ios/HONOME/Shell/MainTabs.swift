@@ -61,7 +61,7 @@ struct MainTabs: View {
                 .navigationDestination(for: SettingsDestination.self) { destination in
                   AccountSettings(
                     model: account, path: $settingsPath, destination: destination,
-                    book: false, askSignOut: { askingSignOut = true })
+                    book: false, askSignOut: askSignOut)
                 }
             }
           } else {
@@ -266,7 +266,7 @@ struct MainTabs: View {
       if showsBookSettings, let account {
         AccountSettings(
           model: account, path: $settingsPath, destination: .settings,
-          book: true, askSignOut: { askingSignOut = true })
+          book: true, askSignOut: askSignOut)
       }
     }
     .overlay(alignment: .top) {
@@ -426,6 +426,11 @@ struct MainTabs: View {
   }
 
   private var isShowingSettings: Bool { model.selectedTab == .days && !settingsPath.isEmpty }
+
+  /// Ignores a summary that arrives after Settings has been dismissed.
+  private func askSignOut() {
+    if isShowingSettings { askingSignOut = true }
+  }
 }
 
 /// Observes notices without updating the tab bar or its recording menu when a toast expires.

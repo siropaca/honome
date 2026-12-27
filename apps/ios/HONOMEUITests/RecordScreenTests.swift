@@ -1147,6 +1147,21 @@ final class RecordScreenTests: XCTestCase {
 
     /// Closing the rescued preview discards its draft without opening a finder.
     func testLiveSyncWindowsCloseDoesNotKeepBorrowedDraft() throws {
+      try closeBorrowedDraft(inBook: false)
+    }
+
+    /// Presents the rescue over book Settings and returns to its selected detail.
+    func testLiveSyncWindowsRescueReturnsToBookSettings() throws {
+      try XCTSkipUnless(TestDevice.isDuo, "an iPhone Duo")
+      _ = try syncFixtureBase()
+      try Hinge.setAngle(Hinge.open)
+      XCUIDevice.shared.orientation = .portrait
+      addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
+      try closeBorrowedDraft(inBook: true)
+    }
+
+    /// Applies the same borrowed-photo flow to narrow or book Settings.
+    private func closeBorrowedDraft(inBook: Bool) throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
       let installation = UUID()
@@ -1163,7 +1178,18 @@ final class RecordScreenTests: XCTestCase {
       take(second)
       XCTAssertTrue(second.buttons["camera.retry"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
-      showSignOut(first)
+      let sources = first.descendants(matching: .any)["sources.page"].firstMatch
+      if inBook {
+        let gear = first.buttons["settings.open"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        gear.tap()
+        XCTAssertTrue(first.buttons["settings.close"].waitForExistence(timeout: 6))
+        first.buttons["settings.sources"].tap()
+        XCTAssertTrue(sources.waitForExistence(timeout: 6))
+        showSignOutFromSettings(first)
+      } else {
+        showSignOut(first)
+      }
       first.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
       let retry = first.buttons["camera.retry"]
       let close = first.buttons["camera.close"]
@@ -1179,6 +1205,10 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertFalse(first.buttons["record.retake"].exists)
       close.tap()
       XCTAssertTrue(first.buttons["settings.signOut"].waitForExistence(timeout: 12))
+      if inBook {
+        XCTAssertTrue(first.buttons["settings.close"].isHittable)
+        XCTAssertTrue(sources.exists)
+      }
       showSignOutFromSettings(first)
       let warning = first.alerts.staticTexts.matching(
         NSPredicate(format: "label CONTAINS %@", String(localized: .settingsUnsavedOnlyMessage)))

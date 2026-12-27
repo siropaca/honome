@@ -61,7 +61,7 @@ public enum StoreError: Error {
   }
 
   /// Detects capacity exhaustion on either side of the SQLite and file boundary.
-  static func isOutOfSpace(_ error: any Error) -> Bool {
+  public static func isOutOfSpace(_ error: any Error) -> Bool {
     if let error = error as? DatabaseError { return error.resultCode == .SQLITE_FULL }
     let error = error as NSError
     return (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC))

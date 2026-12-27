@@ -107,6 +107,9 @@ export const copy = {
     placeFailed: '場所を変更できませんでした',
     placeFailedNote:
       'iPhone の空き容量が足りません。場所は変更前のままです。空きを作ってから、もう一度お試しください。',
+    changedNote:
+      '変更している間に、この食事の内容が変わりました。いまの内容をご確認ください。',
+    tryAgainNote: 'もう一度お試しください。',
     ok: 'OK',
   },
   /**

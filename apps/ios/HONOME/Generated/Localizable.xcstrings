@@ -1101,6 +1101,17 @@
         }
       }
     },
+    "meal.changedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更している間に、この食事の内容が変わりました。いまの内容をご確認ください。"
+          }
+        }
+      }
+    },
     "meal.day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1317,6 +1328,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今日"
+          }
+        }
+      }
+    },
+    "meal.tryAgainNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度お試しください。"
           }
         }
       }

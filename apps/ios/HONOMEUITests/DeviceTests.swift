@@ -162,11 +162,55 @@ final class DeviceTests: XCTestCase {
     signOut.tap()
     let prompt = app.alerts.firstMatch
     XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+    let logout = prompt.buttons[String(localized: .settingsSignOut)]
+    try Hinge.setAngle(Hinge.closed)
+    XCTAssertTrue(waitFor(timeout: 6) { window.frame.height > window.frame.width })
+    XCTAssertTrue(logout.waitForExistence(timeout: 5))
+    try Hinge.setAngle(Hinge.open)
+    XCTAssertTrue(waitFor(timeout: 6) { window.frame.width > window.frame.height })
+    XCTAssertTrue(logout.waitForExistence(timeout: 5))
     prompt.buttons[String(localized: .settingsCancel)].tap()
     XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
     XCTAssertTrue(page.exists)
     close.tap()
     XCTAssertTrue(gear.waitForExistence(timeout: 5))
+  }
+
+  /// Restores the selected book page after the system backgrounds and relaunches the app.
+  func testDuoRestoresBookSourcesAfterRelaunch() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "an iPhone Duo")
+    try Hinge.setAngle(Hinge.open)
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-uiTestState", "signedIn", "-uiTestBackgroundExit", "-uiTestExitForRestoration",
+    ]
+    app.launch()
+    let gear = app.buttons["settings.open"]
+    let close = app.buttons["settings.close"]
+    if close.exists { close.tap() }
+    XCTAssertTrue(waitFor(timeout: 10) { gear.exists && gear.isHittable })
+    gear.tap()
+    XCTAssertTrue(close.waitForExistence(timeout: 6))
+    app.buttons["settings.sources"].tap()
+    let page = app.descendants(matching: .any)["sources.page"].firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 6))
+    let process = app.signals("tests.pid").firstMatch
+    XCTAssertTrue(process.waitForExistence(timeout: 5))
+    _ = try XCTUnwrap(pid_t(process.signalFields.first ?? "").flatMap { $0 > 1 ? $0 : nil })
+    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+    XCTAssertTrue(
+      waitFor(timeout: 6) {
+        app.state == .runningBackground || app.state == .runningBackgroundSuspended
+      })
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+    app.activate()
+    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    XCTAssertTrue(page.waitForExistence(timeout: 6))
+    close.tap()
+    XCTAssertTrue(waitFor(timeout: 6) { gear.exists && gear.isHittable })
   }
 
   /// Changes the book's detail without stacking pages and keeps it through a fold.

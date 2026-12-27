@@ -83,13 +83,14 @@ struct AccountSettings: View {
     if destination == .settings { settingsList(selected: nil) } else { detailPage }
   }
 
-  /// Leaves the side band clear and matches the native settings close button's position.
+  /// Leaves room for the same side band and close control as the book meal sheet.
   private var bookPage: some View {
     GeometryReader { safe in
       GeometryReader { full in
         let size = full.size
         let spread = AccountSpread(
-          contentWidth: max(0, size.width - 84), screenWidth: size.width)
+          contentWidth: max(0, size.width - RecordMealBandLayout.railWidth), screenWidth: size.width
+        )
         HStack(spacing: AccountSpread.hingeWidth) {
           settingsList(selected: detail == .sources ? .sources : .account)
             .frame(width: spread.left)
@@ -102,17 +103,16 @@ struct AccountSettings: View {
           Button(role: .close) {
             path.removeAll()
           } label: {
-            Image(systemName: "xmark")
-              .font(.system(size: 17))
+            Image(.cameraCloseGlyph)
+              .renderingMode(.template).resizable().frame(width: 20, height: 20)
               .foregroundStyle(.ink)
-              .frame(width: 52, height: 52)
-              .background(.regularMaterial, in: Circle())
-              .overlay(Circle().strokeBorder(.ink.opacity(0.06), lineWidth: 0.5))
+              .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
+              .recordGlass()
               .contentShape(.circle)
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("settings.close")
-          .position(x: size.width - 48, y: 148)
+          .position(RecordMealBandLayout.closePosition(in: size))
         }
       }
       .ignoresSafeArea(.container)

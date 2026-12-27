@@ -52,6 +52,16 @@ struct RootView: View {
       .onChange(of: scenePhase) { _, phase in
         if phase == .background, restoredShell { save() }
       }
+      #if INTERNAL && targetEnvironment(simulator)
+        .task(id: scenePhase) {
+          guard scenePhase == .background, UITestAccount.active,
+            ProcessInfo.processInfo.arguments.contains("-uiTestExitForRestoration")
+          else { return }
+          // Let scene storage settle, then exit without asking SpringBoard to discard the scene.
+          do { try await Task.sleep(for: .seconds(2)) } catch { return }
+          exit(0)
+        }
+      #endif
       .onChange(of: model.selectedTab) { save() }
       .onChange(of: model.paths) { old, new in
         // Navigation stacks can write their default empty paths during the first layout.

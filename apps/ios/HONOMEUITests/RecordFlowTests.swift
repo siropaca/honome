@@ -1287,8 +1287,42 @@ final class RecordFlowTests: XCTestCase {
     sheet.changePlace(.home)
 
     XCTAssertFalse(sheet.editingPlace)
-    XCTAssertEqual(sheet.problem, .place)
+    XCTAssertEqual(sheet.problem, .place(.mealChanged))
     XCTAssertFalse(sheet.working)
+  }
+
+  /// Shows a storage note only for a confirmed capacity error, in either write flow.
+  func testMealWriteFailuresDistinguishTheirReasons() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let cases: [(any Error, RecordMealFlow.Problem.Reason)] = [
+      (RecordStoreError.insufficientSpace, .outOfSpace),
+      (CocoaError(.fileWriteOutOfSpace), .outOfSpace),
+      (POSIXError(.ENOSPC), .outOfSpace),
+      (RecordStoreError.staleRevision, .mealChanged),
+      (RecordStoreError.notFound, .mealChanged),
+      (CocoaError(.fileWriteNoPermission), .other),
+    ]
+    for (error, reason) in cases {
+      let sheet = try await mealSheet(flow, beforeWrite: { throw error })
+      let item = try XCTUnwrap(sheet.meal.items.first?.id)
+      sheet.changePlace(.home)
+      await until { !sheet.working }
+      XCTAssertEqual(sheet.problem, .place(reason))
+      sheet.problem = nil
+      sheet.removing = item
+      sheet.remove(item, online: true)
+      await until { !sheet.working }
+      XCTAssertNil(sheet.removing)
+      if case RecordStoreError.notFound = error {
+        XCTAssertNil(sheet.problem)
+      } else {
+        XCTAssertEqual(sheet.problem, .removal(reason))
+      }
+      sheet.problem = nil
+    }
   }
 
   /// A late selection releases the camera picker during either kind of write barrier.
@@ -1523,7 +1557,7 @@ final class RecordFlowTests: XCTestCase {
   /// Reads a live pinned sheet from the record flow's authenticated test store.
   private func mealSheet(
     _ flow: RecordFlow, now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
-    beforeWrite: @escaping @MainActor () async -> Void = {}
+    beforeWrite: @escaping @MainActor () async throws -> Void = {}
   ) async throws -> RecordMealFlow {
     let value = try await flow.band.storage.recordSnapshot(
       .init(

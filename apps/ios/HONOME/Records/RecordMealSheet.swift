@@ -283,6 +283,13 @@ enum RecordMealBandLayout {
   // In the mock the page clears the round corner, and the 44pt button starts 148pt down.
   static let pageTop: CGFloat = 24
   static let buttonCenter: CGFloat = 170
+  static let closeSize: CGFloat = 44
+  static let railWidth: CGFloat = 84
+
+  /// Places a book close control at the center of the side band.
+  static func closePosition(in size: CGSize) -> CGPoint {
+    CGPoint(x: size.width - railWidth / 2, y: buttonCenter)
+  }
 }
 
 /// Uses the reserved-region posture just as the camera does, including the Duo's right page.
@@ -311,7 +318,7 @@ struct RecordMealSurface<Content: View>: View {
         let posture = regions.posture(
           size: size, regular: horizontal == .regular && vertical == .regular)
         let book = posture == .innerSideways
-        let rail: CGFloat = book || posture == .outer ? 84 : 0
+        let rail: CGFloat = book || posture == .outer ? RecordMealBandLayout.railWidth : 0
         let x = book ? size.width / 2 + 20 : 0
         let width = max(0, size.width - rail - x)
         let contentWidth = max(0, min(480, width - 2 * Tokens.Layout.screenMargin))
@@ -341,12 +348,14 @@ struct RecordMealSurface<Content: View>: View {
             Button(action: dismiss) {
               Image(.cameraCloseGlyph)
                 .renderingMode(.template).resizable().frame(width: 20, height: 20)
-                .frame(width: 44, height: 44)
+                .frame(
+                  width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize
+                )
                 .background(.regularMaterial, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("\(controlID).close")
-            .position(x: size.width - rail / 2, y: RecordMealBandLayout.buttonCenter)
+            .position(RecordMealBandLayout.closePosition(in: size))
           }
         }
         .frame(width: size.width, height: size.height, alignment: .bottomLeading)

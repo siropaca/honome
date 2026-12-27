@@ -8,19 +8,62 @@ import Observation
 /// Owns an observed meal and the identity of each operation opened from its grid.
 @MainActor @Observable
 final class RecordMealFlow {
-  enum Problem { case removal, place }
+  enum Problem: Equatable {
+    case removal(Reason)
+    case place(Reason)
+
+    enum Reason: Equatable {
+      case mealChanged, outOfSpace, other
+
+      /// Distinguishes a changed meal from a storage failure without inferring either from I/O alone.
+      init(error: any Error) {
+        switch error as? RecordStoreError {
+        case .staleRevision, .notFound: self = .mealChanged
+        case .insufficientSpace: self = .outOfSpace
+        default: self = StoreError.isOutOfSpace(error) ? .outOfSpace : .other
+        }
+      }
+    }
+
+    var title: LocalizedStringResource {
+      switch self {
+      case .removal: .mealRemoveFailed
+      case .place: .mealPlaceFailed
+      }
+    }
+
+    var note: LocalizedStringResource {
+      switch self {
+      case .removal(.outOfSpace): .mealRemoveFailedNote
+      case .place(.outOfSpace): .mealPlaceFailedNote
+      case .removal(.mealChanged), .place(.mealChanged): .mealChangedNote
+      case .removal(.other), .place(.other): .mealTryAgainNote
+      }
+    }
+  }
 
   let id: UUID
   private let band: RecordBandModel
   private let resolver: any RegionResolving
   private let now: @Sendable () -> Int64
-  private let beforeWrite: @MainActor () async -> Void
+  private let beforeWrite: @MainActor () async throws -> Void
   private var pending: [Write] = []
   private var visiblePrints: Set<UUID> = []
 
   private enum Write {
     case place(RecordPlace, shown: RecordMealView)
     case removal(UUID, online: Bool)
+
+    /// Maps a missing removal target to a silent dismissal.
+    func problem(for error: any Error) -> Problem? {
+      let reason = Problem.Reason(error: error)
+      switch self {
+      case .place: return .place(reason)
+      case .removal:
+        if case RecordStoreError.notFound = error { return nil }
+        return .removal(reason)
+      }
+    }
   }
   private(set) var snapshot: RecordSnapshot
   private(set) var meal: RecordMealView
@@ -57,7 +100,7 @@ final class RecordMealFlow {
     meal: RecordMealView, snapshot: RecordSnapshot, band: RecordBandModel,
     resolver: any RegionResolving,
     now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
-    beforeWrite: @escaping @MainActor () async -> Void = {}
+    beforeWrite: @escaping @MainActor () async throws -> Void = {}
   ) {
     id = meal.id
     self.meal = meal
@@ -136,7 +179,7 @@ final class RecordMealFlow {
     defer { editingPlace = false }
     guard !closed else { return }
     guard isCurrent else {
-      problem = .place
+      problem = .place(.mealChanged)
       return
     }
     enqueue(.place(place, shown: meal))
@@ -144,8 +187,12 @@ final class RecordMealFlow {
 
   /// Queues the exact item named by the confirmation, preserving Photos.
   func remove(_ itemID: UUID, online: Bool) {
-    guard isCurrent, !closed, meal.items.contains(where: { $0.id == itemID }) else { return }
     removing = nil
+    guard !closed, meal.items.contains(where: { $0.id == itemID }) else { return }
+    guard isCurrent else {
+      problem = .removal(.mealChanged)
+      return
+    }
     enqueue(.removal(itemID, online: online))
   }
 
@@ -158,36 +205,41 @@ final class RecordMealFlow {
       defer { working = false }
       while !pending.isEmpty {
         let next = pending.removeFirst()
-        await beforeWrite()
-        guard !closed else { continue }
-        guard isCurrent else {
-          if case .place = next { problem = .place }
-          continue
+        do {
+          try await beforeWrite()
+          guard !closed else { continue }
+          guard isCurrent else {
+            if case .removal(let itemID, _) = next,
+              !meal.items.contains(where: { $0.id == itemID })
+            {
+              continue
+            }
+            problem = next.problem(for: RecordStoreError.staleRevision)
+            continue
+          }
+          try await perform(next)
+        } catch {
+          if let failure = next.problem(for: error), !closed { problem = failure }
         }
-        await perform(next)
       }
     }
   }
 
   /// Applies each completed write before the queue proceeds to the next one.
-  private func perform(_ write: Write) async {
+  private func perform(_ write: Write) async throws {
     switch write {
     case .place(let place, let shown):
-      do {
-        _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
-        band.recordPlaceUsage(place)
-      } catch { problem = .place }
+      _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
+      band.recordPlaceUsage(place)
     case .removal(let itemID, let online):
       guard meal.items.contains(where: { $0.id == itemID }) else { return }
-      do {
-        let result = try await storage.removeItem(itemID, request: request(online: online))
-        if result.committedRemoval { band.recordUsage { await $0.remove() } }
-        apply(result.snapshot)
-        band.snapshot = result.snapshot
-        for photo in result.retiredPhotos { await thumbnails.remove(photoID: photo) }
-        band.cancelTransfers?(result.cancelledTransfers)
-        if closed { band.didRemove(photoIsInRoll: result.wasInCameraRoll) }
-      } catch { problem = .removal }
+      let result = try await storage.removeItem(itemID, request: request(online: online))
+      if result.committedRemoval { band.recordUsage { await $0.remove() } }
+      apply(result.snapshot)
+      band.snapshot = result.snapshot
+      for photo in result.retiredPhotos { await thumbnails.remove(photoID: photo) }
+      band.cancelTransfers?(result.cancelledTransfers)
+      if closed { band.didRemove(photoIsInRoll: result.wasInCameraRoll) }
     }
   }
 

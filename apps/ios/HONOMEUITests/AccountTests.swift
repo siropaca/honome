@@ -142,8 +142,14 @@ final class AccountTests: XCTestCase {
   }
 
   /// Opens the sources from Settings and returns using the same back button as Account.
-  func testPlaceSourcesOpensAndGoesBack() {
+  func testPlaceSourcesOpensAndGoesBack() throws {
     continueAfterFailure = false
+    if TestDevice.isDuo {
+      XCUIDevice.shared.orientation = .portrait
+      do { try Hinge.setAngle(Hinge.closed) } catch is XCTSkip {
+        // The 27.2 Duo starts on its outer display and cannot drive the hinge in a test.
+      }
+    }
     let app = open("signedIn")
     let settings = app.buttons["settings.open"]
     XCTAssertTrue(settings.waitForExistence(timeout: 10))

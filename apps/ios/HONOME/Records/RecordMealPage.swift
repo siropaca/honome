@@ -102,11 +102,12 @@ struct RecordMealPage: View {
       Text(item.isInCameraRoll ? .mealRemoveNoteInRoll : .mealRemoveNote)
     }
     .alert(
-      model.problem == .place ? .mealPlaceFailed : .mealRemoveFailed, isPresented: problemPresented
-    ) {
+      model.problem?.title ?? .mealRemoveFailed, isPresented: problemPresented,
+      presenting: model.problem
+    ) { _ in
       Button(.mealOk) {}.keyboardShortcut(.defaultAction)
-    } message: {
-      Text(model.problem == .place ? .mealPlaceFailedNote : .mealRemoveFailedNote)
+    } message: { problem in
+      Text(problem.note)
     }
   }
 
