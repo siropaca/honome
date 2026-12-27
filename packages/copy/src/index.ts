@@ -117,6 +117,8 @@ export const copy = {
     /** In the menu of 「…」 under a photo: opens the dish's card. */
     edit: '編集する',
     feeling: '好み',
+    /** In the name's place under a photo, in the letters of a name (作り手の指摘、2026-12-27). */
+    unnamed: '名前なし',
     /**
      * In the place of what is not there yet: what pressing it does, not the bare name of the
      * field, which reads as if the dish were called 「名前」, and 「好み」 as 「好き」

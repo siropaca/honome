@@ -430,6 +430,17 @@
         }
       }
     },
+    "dish.unnamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前なし"
+          }
+        }
+      }
+    },
     "expired.account" : {
       "extractionState" : "manual",
       "localizations" : {

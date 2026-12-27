@@ -55,8 +55,9 @@ begin
 
   if to_regclass('public.place_decisions') is not null then
     grant select, insert, delete on meals, memberships, item_locations, shops, place_decisions, roll_results to app;
-    grant select on current_meal_places to app;
-    grant select on meals, memberships, item_locations, shops, place_decisions, roll_results, current_meal_places to backup_reader;
+    grant select on meals, memberships, item_locations, shops, place_decisions, roll_results to backup_reader;
+    -- The invoker reads ancestry with the same base-table permissions.
+    grant select on current_meal_places to app, backup_reader;
     grant update (seq) on place_decisions to app;
   end if;
 
