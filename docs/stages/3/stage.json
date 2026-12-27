@@ -417,11 +417,19 @@
     "requests": []
   },
   "impl": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "commit": "",
-    "build": "",
-    "notes": {},
+    "commit": "f3221a3",
+    "build": "851",
+    "notes": {
+      "card-discard": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
+      "card-failed": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
+      "card-gone": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
+      "card-place": "ちがい: 地域の名前は、位置から出すので「近くのエリア」で撮った",
+      "sheet-none": "ちがい: 地域の名前は、位置から出すので「近くのエリア」で撮った",
+      "card-duo-open": "ちがい: 開いた Duo では、時計と電波の表示を避けて、ボタンが少し下がる",
+      "card-name-duo-book": "ちがい: 開いた Duo では、iPhone のキーボードが左右に分かれて出る"
+    },
     "skip": {},
     "asks": [],
     "requests": []
