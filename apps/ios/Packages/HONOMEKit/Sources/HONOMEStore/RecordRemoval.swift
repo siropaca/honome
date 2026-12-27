@@ -284,16 +284,7 @@ extension RecordStore {
         UPDATE inbox SET \(redact), suppressed_item_id = ?
         WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate', 'edit')
         """, arguments: [item, owner, item])
-    try db.execute(
-      sql: """
-        DELETE FROM retained_changes WHERE account_id = ? AND kind = 'edit'
-          AND reason IN ('dependency', 'unknown_kind')
-          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-            json_extract(CAST(raw AS TEXT), '$.owner') = account_id
-            AND json_extract(CAST(raw AS TEXT), '$.op') = op
-            AND json_extract(CAST(raw AS TEXT), '$.itemId') = ?
-          END
-        """, arguments: [owner, item])
+    try dropRetainedRemovedEdits(db, item: item)
     for photo in photos {
       try db.execute(
         sql: """
@@ -301,6 +292,34 @@ extension RecordStore {
           WHERE account_id = ? AND kind = 'roll' AND photo_id = ?
           """, arguments: [item, owner, photo.recordKey])
     }
+  }
+
+  /// Cleans older decoders' retained bytes at upgrade without touching photo or save work.
+  func suppressRemovedEdits(_ db: Database, item: String) throws {
+    try db.execute(
+      sql: """
+        UPDATE inbox SET suppressed_item_id = ?, raw = NULL, applied = 1, reason = NULL,
+          restore_requested = 0
+        WHERE account_id = ? AND kind = 'edit' AND item_id = ?
+        """, arguments: [item, owner, item])
+    try dropRetainedRemovedEdits(db, item: item)
+    try db.execute(
+      sql: "DELETE FROM item_edits WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
+    try db.execute(
+      sql: """
+        DELETE FROM outbox WHERE account_id = ? AND kind = 'edit'
+        AND op IN (SELECT op FROM outbox_items WHERE account_id = ? AND item_id = ?)
+        """, arguments: [owner, owner, item])
+  }
+
+  private func dropRetainedRemovedEdits(_ db: Database, item: String) throws {
+    try db.execute(
+      sql: """
+        DELETE FROM retained_changes WHERE account_id = ? AND kind = 'edit'
+          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
+            json_extract(CAST(raw AS TEXT), '$.itemId') = ?
+          END
+        """, arguments: [owner, item])
   }
 
   /// Discards decoded dependencies from an older stream once the server confirms their item is gone.

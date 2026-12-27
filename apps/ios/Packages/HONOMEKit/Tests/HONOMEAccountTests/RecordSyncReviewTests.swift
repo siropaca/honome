@@ -645,6 +645,117 @@
       #expect(await device.hooks.log.filter { $0 == "commit:save" }.count == 2)
       #expect(try await device.storage.syncStatus().unsentCount == 0)
     }
+    @Test func editRateLimitStopsTheCurrentSliceAndLaterPasses() async throws {
+      let root = try folder("edit-rate-limit")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, "fixture-" + UUID().uuidString, clock)
+      try await queueReviewEdits(18, device, clock: clock)
+      let attempts = Mutex(0)
+      await device.hooks.set { _, call, after in
+        guard call == "commit:edit", !after else { return }
+        let first = attempts.withLock { count in
+          count += 1
+          return count == 1
+        }
+        if first { throw HTTPFailure(status: 429, retryAfter: "60") }
+      }
+      try await device.sync.synchronize()
+      #expect(attempts.withLock { $0 } == 1)
+      #expect(await !device.sync.pendingWake)
+      clock.advance(59)
+      let beforeDeadline = Int64((clock.now().timeIntervalSince1970 * 1000).rounded())
+      #expect(
+        try await device.storage.syncOutboundEdits(
+          atMs: beforeDeadline, limit: 1, after: nil
+        ).isEmpty)
+      try await device.sync.synchronize()
+      #expect(attempts.withLock { $0 } == 1)
+      clock.advance(2)
+      await device.sync.start(online: true)
+      #expect(try await eventually { try await device.storage.syncStatus().unsentCount == 0 })
+      #expect(attempts.withLock { $0 } == 19)
+      await device.sync.stop()
+    }
+
+    @Test func editRecheckWaitsWithoutSchedulingMorePasses() async throws {
+      let root = try folder("edit-read-wait")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, "fixture-" + UUID().uuidString, clock)
+      try await queueReviewEdits(1, device, clock: clock)
+      let passes = Mutex(0)
+      await device.sync.setFixturePassExecution { _ in
+        passes.withLock { $0 += 1 }
+        return nil
+      }
+      let fixtureTitle = "fixture"
+      await device.hooks.set { _, call, after in
+        guard !after else { return }
+        if call == "head" { throw HTTPFailure(status: 429, retryAfter: "60") }
+        if call == "commit:edit" {
+          throw HTTPFailure(
+            status: 404,
+            problem: .init(type: "fixture", title: fixtureTitle, status: 404, code: .recordNotFound)
+          )
+        }
+      }
+      await device.sync.start(online: true)
+      #expect(try await eventually { try await device.storage.syncNeedsEditRecomparison() })
+      try await Task.sleep(for: .milliseconds(250))
+      #expect(passes.withLock { $0 } == 1)
+      #expect(await device.hooks.log == ["head", "commit:edit"])
+      clock.advance(61)
+      await device.hooks.set(nil)
+      await device.sync.wake(.timer)
+      #expect(
+        try await eventually {
+          try await device.storage.syncStatus().unsentCount == 0
+        })
+      #expect(await device.hooks.changeReads.contains { $0.after == 0 })
+      await device.sync.stop()
+    }
+
+    @Test func editSlicesDrainAndWorkerBecomesIdle() async throws {
+      let root = try folder("edit-slices")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let device = try await bench(root, "fixture-" + UUID().uuidString, clock)
+      try await queueReviewEdits(33, device, clock: clock)
+      let passes = Mutex(0)
+      await device.sync.setFixturePassExecution { _ in
+        passes.withLock { $0 += 1 }
+        return nil
+      }
+      await device.sync.start(online: true)
+      #expect(
+        try await eventually {
+          guard try await device.storage.syncStatus().unsentCount == 0 else { return false }
+          return await device.sync.runner == nil
+        })
+      let finished = passes.withLock { $0 }
+      try await Task.sleep(for: .milliseconds(150))
+      #expect(passes.withLock { $0 } == finished)
+      #expect((3...4).contains(finished))
+      #expect(await device.hooks.log.filter { $0 == "commit:edit" }.count == 33)
+      await device.sync.stop()
+    }
+
+    private func queueReviewEdits(_ count: Int, _ device: Bench, clock: SeedClock) async throws {
+      let now = Int64(clock.now().timeIntervalSince1970 * 1000)
+      let shot = try await shoot(device.storage, at: now - 100_000, tone: 30)
+      try await device.sync.settleFixtureUploads()
+      for index in 0..<count {
+        let start = try await device.storage.itemEditContext(shot.item)
+        let revision = try await device.storage.itemEditDraftRevision(shot.item)
+        var edit = RecordEditDraftPayload(start: start)
+        edit.memo = "fixture \(index)"
+        _ = try await device.storage.completeItemEdit(
+          edit, expectedRevision: revision, unnamedLabel: "fixture",
+          atMs: now - Int64(count - index), offsetMinutes: 0)
+      }
+    }
+
     /// Restages an isolated deletion safely after a failed send without blocking new records.
     @Test(arguments: [500, 422])
     func syncIsolatedRemovalSurvivesRejection(_ status: Int) async throws {

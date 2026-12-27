@@ -172,6 +172,22 @@ extension RecordSync {
     wake(.committed)
   }
 
+  /// Closes a feeling round before waking the sender for its final answer.
+  public func finishUnderPhotoFeeling(
+    _ round: RecordUnderPhotoFeelingRound, usage: RecordEditUsageConsent? = nil
+  ) async {
+    await storage.finishUnderPhotoFeeling(round, usage: usage)
+    wake(.committed)
+  }
+
+  /// Closes the active round when the screen no longer has its round handle.
+  public func finishUnderPhotoFeeling(
+    itemID: UUID, usage: RecordEditUsageConsent? = nil
+  ) async {
+    await storage.finishUnderPhotoFeeling(itemID: itemID, usage: usage)
+    wake(.committed)
+  }
+
   /// Stops all session-scoped work and drops any UI-driven photo priorities.
   public func stop() {
     stopped = true

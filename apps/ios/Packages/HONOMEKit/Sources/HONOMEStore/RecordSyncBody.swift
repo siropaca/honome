@@ -7,6 +7,7 @@ enum SyncRecordBody {
   enum ReadError: Error { case unknownKind, invalid }
 
   case save(SaveRecordBody)
+  case edit(EditRecordBody)
   case place(PlaceRecordBody)
   case locate(LocateRecordBody)
   case roll(RollRecordBody)
@@ -15,7 +16,7 @@ enum SyncRecordBody {
 
   /// Verifies the body binding and keeps unknown fields in the separately stored original.
   init(kind: String, op: String, body: Data, owner: String) throws {
-    guard ["save", "place", "locate", "roll", "remove", "voidRemove"].contains(kind) else {
+    guard ["save", "edit", "place", "locate", "roll", "remove", "voidRemove"].contains(kind) else {
       throw ReadError.unknownKind
     }
     guard body.count <= RecordLimits.operationBytes, let bytes = String(data: body, encoding: .utf8)
@@ -32,6 +33,29 @@ enum SyncRecordBody {
       let value = try decoder.decode(SaveRecordBody.self, from: body)
       try Self.validate(value)
       self = .save(value)
+    case "edit":
+      let value = try decoder.decode(EditRecordBody.self, from: body)
+      guard syncID(value.itemId), syncID(value.installId, version: 4),
+        (1...syncMaxNumber).contains(value.build), (-840...840).contains(value.offsetMin),
+        value.name != nil || value.memo != nil || value.feeling != nil,
+        let raw = try? decoder.decode(EditTimes.self, from: body),
+        raw.feeling.map({ Self.instant($0.answeredAt) }) != false,
+        value.feeling.map({
+          !$0.surface.isEmpty && !$0.surface.utf8.contains(0)
+            && Self.safeDate($0.answeredAt)
+        }) != false
+      else { throw ReadError.invalid }
+      if let name = value.name?.value {
+        guard let normalized = try normalizeItemName(name, unnamedLabel: editUnnamedLabel),
+          name.utf8.elementsEqual(normalized.utf8)
+        else { throw ReadError.invalid }
+      }
+      if let memo = value.memo?.value {
+        guard let normalized = try normalizeItemMemo(memo),
+          memo.utf8.elementsEqual(normalized.utf8)
+        else { throw ReadError.invalid }
+      }
+      self = .edit(value)
     case "place":
       let value = try decoder.decode(PlaceRecordBody.self, from: body)
       guard value.op == value.decision.decisionId, value.saveId == value.decision.saveId else {
@@ -71,6 +95,11 @@ enum SyncRecordBody {
       guard syncID(value.itemId) else { throw ReadError.invalid }
       self = .voidRemove(value)
     }
+  }
+
+  private struct EditTimes: Decodable {
+    struct Feeling: Decodable { let answeredAt: String }
+    let feeling: Feeling?
   }
 
   private struct Header: Decodable {
@@ -211,13 +240,14 @@ enum SyncRecordBody {
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
     case .roll(let value): value.saveId
-    case .remove, .voidRemove: nil
+    case .edit, .remove, .voidRemove: nil
     }
   }
 
   var directItem: String? {
     switch self {
     case .save(let value): value.item.itemId
+    case .edit(let value): value.itemId
     case .locate(let value): value.itemId
     case .remove(let value): value.itemId
     case .voidRemove(let value): value.itemId
@@ -304,3 +334,6 @@ private struct SyncJSONShape {
     throw SyncRecordBody.ReadError.invalid
   }
 }
+
+// The edit contract reserves this display label.
+private let editUnnamedLabel = "名前なし"  // check-literals: allow Reserved wire value

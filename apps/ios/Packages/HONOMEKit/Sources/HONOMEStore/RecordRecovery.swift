@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 
 /// An isolated tree awaiting deletion replay and a complete receive for the same account.
 public struct RecordRecoveryBatch: Equatable, Sendable {
@@ -49,7 +50,7 @@ extension RecordStore {
       if FileManager.default.fileExists(atPath: captureFolder(in: batch.tree).path) { return true }
       if try !recoveryRemovals(in: batch).isEmpty { return true }
       guard let archive = try archivedDatabase(batch) else { return false }
-      return try !archivedQueue(archive).isEmpty
+      return try !archivedQueue(archive).isEmpty || hasArchivedItemEditDrafts(archive)
     }
   }
 
@@ -177,6 +178,7 @@ extension RecordStore {
         }
       }
       let queueDone = try archive.map { try restoreRemainingQueue($0) } ?? true
+      if let archive { try restoreItemEditDrafts(archive) }
       if damaged.isEmpty, queueDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
       }
@@ -518,6 +520,59 @@ private struct ArchivedSave {
 private enum ArchivedProjectionError: Error { case unreadable }
 
 extension RecordStore {
+  /// Discovers draft-only archives without opening payload pages.
+  private func hasArchivedItemEditDrafts(_ archive: DatabaseQueue) throws -> Bool {
+    try recoverableRead(archive) { db in
+      guard try db.tableExists("edit_drafts") else { return false }
+      return try Bool.fetchOne(
+        db, sql: "SELECT EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ?)",
+        arguments: [owner]) == true
+    } ?? true
+  }
+
+  /// Finds row IDs separately so a damaged payload cannot hide the following draft.
+  private func restoreItemEditDrafts(_ archive: DatabaseQueue) throws {
+    var rowIDs: Set<Int64> = []
+    func collectRowIDs(_ db: Database, sql: String) throws {
+      let rows = try Int64.fetchCursor(db, sql: sql, arguments: [owner])
+      while let rowID = try rows.next() { rowIDs.insert(rowID) }
+    }
+    let indexed: Void? = try recoverableRead(archive) { db in
+      guard try db.tableExists("edit_drafts") else { return }
+      try collectRowIDs(
+        db,
+        sql: """
+          SELECT rowid FROM edit_drafts INDEXED BY sqlite_autoindex_edit_drafts_1
+          WHERE account_id = ?
+          """)
+    }
+    if indexed == nil {
+      _ = try recoverableRead(archive) { db in
+        try collectRowIDs(db, sql: "SELECT rowid FROM edit_drafts NOT INDEXED WHERE account_id = ?")
+      }
+    }
+    let drafts = try rowIDs.sorted().compactMap { rowID in
+      try recoverableRead(archive) { db in
+        try Row.fetchOne(
+          db,
+          sql: """
+            SELECT item_id, meal_id, payload, updated_at, revision FROM edit_drafts NOT INDEXED
+            WHERE rowid = ? AND account_id = ?
+            """, arguments: [rowID, owner])
+      } ?? nil
+    }
+    guard !drafts.isEmpty else { return }
+    try authenticatedWrite { db, _ in
+      for draft in drafts {
+        do {
+          try restoreItemEditDraft(db, row: draft)
+        } catch is RowDecodingError {
+          // Keep a malformed envelope in the isolated database.
+        }
+      }
+    }
+  }
+
   /// Reads queued commands still available in the isolated database.
   private func archivedQueue(_ archive: DatabaseQueue) throws -> [Row] {
     try recoverableRead(archive) { db in
@@ -526,7 +581,8 @@ extension RecordStore {
         db,
         sql: """
           SELECT * FROM outbox WHERE account_id = ?
-          ORDER BY coalesce(replay_order, accepted_seq) IS NULL, coalesce(replay_order, accepted_seq), enqueued_at, op
+          ORDER BY CASE WHEN kind = 'edit' THEN 1 ELSE 0 END,
+            coalesce(replay_order, accepted_seq) IS NULL, coalesce(replay_order, accepted_seq), enqueued_at, op
           """,
         arguments: [owner])
     } ?? []
@@ -590,6 +646,14 @@ extension RecordStore {
       guard existing == row["body"] as Data else { throw RecordStoreError.conflictingCapture }
       return true
     }
+    if (row["kind"] as String) == "edit" {
+      return try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?
+            AND kind = 'edit' AND raw = ? AND applied = 1)
+          """, arguments: [owner, op, row["body"] as Data]) == true
+    }
     return try Bool.fetchOne(
       db,
       sql: """
@@ -616,6 +680,26 @@ extension RecordStore {
     }
     var projected: [(table: String, rows: [Row])] = []
     switch row["kind"] as String {
+    case "edit":
+      let raw: Data = row["body"]
+      guard let decoded = try? SyncRecordBody(kind: "edit", op: op, body: raw, owner: owner),
+        case .edit(let edit) = decoded
+      else { return false }
+      if try isSyncRemoved(db, item: edit.itemId) { return true }
+      guard let meal = try liveItemMeal(db, item: edit.itemId) else { return false }
+      if try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND raw IS NOT ?)
+          """, arguments: [owner, op, raw]) == true
+      {
+        return false
+      }
+      try enqueue(
+        db, bytes: raw, op: op, kind: "edit", save: nil, meal: meal,
+        atMs: row["enqueued_at"], items: [edit.itemId])
+      try projectItemEdit(db, edit)
+      return true
     case "save":
       return try Bool.fetchOne(
         db,

@@ -117,7 +117,10 @@ struct AccountDatabaseTests {
     }
   }
 
-  @Test func upgradeRedactsEditsForRemovedItems() throws {
+  @Test(arguments: [
+    "unknown_kind", "digest", "invalid_body", "operation_mismatch", "invalid_relation",
+  ])
+  func upgradeRedactsEditsForRemovedItems(reason: String) throws {
     let queue = try SQLiteAccountDatabase.connect()
     try SQLiteAccountDatabase.migrate(queue, through: "v2")
     try queue.write { db in
@@ -129,12 +132,12 @@ struct AccountDatabaseTests {
         try db.execute(
           sql: """
             INSERT INTO inbox (account_id, seq, op, kind, raw, digest, reason, applied)
-            VALUES ('fixture', ?, ?, 'edit', ?, 'digest', 'unknown_kind', 0)
-            """, arguments: [index + 1, op, body])
+            VALUES ('fixture', ?, ?, 'edit', ?, 'digest', ?, 0)
+            """, arguments: [index + 1, op, body, reason])
         try db.execute(
           sql: """
-            INSERT INTO retained_changes VALUES ('fixture', ?, 'edit', ?, 'digest', 'unknown_kind')
-            """, arguments: [op, body])
+            INSERT INTO retained_changes VALUES ('fixture', ?, 'edit', ?, 'digest', ?)
+            """, arguments: [op, body, reason])
       }
     }
     try SQLiteAccountDatabase.migrate(queue)
