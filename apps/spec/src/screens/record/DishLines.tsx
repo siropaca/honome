@@ -24,15 +24,12 @@ const chosenMs = 260
 /** The place the 好み takes a press in (HIG: 44pt), its word at the top of it. */
 const feelingLineHeight = 44
 
-/** How far over the name a press still opens it. */
-const nameReach = 28
-
 /**
- * The two lines under a photo after when it was taken: its name, and its 好み. In the place of
- * what is not there yet stands what pressing it does (名前を追加, 好みを付ける), in the letters of
- * the controls and not of what was recorded, so that neither is taken for a name or for 好き
- * (作り手の指摘、2026-12-27); a dish with neither is of the same height as one with both. Pressing
- * the name opens the card to write it; pressing the 好み opens the four words there.
+ * The two lines under a photo after when it was taken: its name, and its 好み. The name is only
+ * read here, 名前なし in the same letters while there is none, and written from 編集する of the 「…」;
+ * the 好み opens the four words where it stands, so it carries the ⌄ chosen or not, and while none
+ * is chosen says 好みを付ける in the letters of the controls, not to be taken for 好き (作り手の指摘、
+ * 2026-12-27). A dish with neither is of the same height as one with both.
  */
 export function DishLines({ dish }: { readonly dish: Dish }) {
   const { feelingOpen } = useRecords()
@@ -47,37 +44,9 @@ export function DishLines({ dish }: { readonly dish: Dish }) {
   }
   return (
     <>
-      <Pressable
-        role="button"
-        onPress={() =>
-          updateRecords({ editing: dish.id, cardStart: { writing: 'name' } })
-        }
-        // It takes a press on the line of the time over it too (HIG: 44pt).
-        style={({ pressed }) => ({
-          marginTop: -nameReach,
-          paddingTop: nameReach,
-          opacity: pressed ? 0.6 : 1,
-        })}
-      >
-        {dish.name ? (
-          <Text variant="name" numberOfLines={2} style={{ fontWeight: '600' }}>
-            {dish.name}
-          </Text>
-        ) : (
-          <View
-            style={{
-              height:
-                textStyles.name.lineHeight *
-                tokenScale(textStyles.name, textSize),
-              justifyContent: 'center',
-            }}
-          >
-            <Text variant="footnote" color="inkSecondary">
-              {copy.dish.nameAdd}
-            </Text>
-          </View>
-        )}
-      </Pressable>
+      <Text variant="name" numberOfLines={2} style={{ fontWeight: '600' }}>
+        {dish.name || copy.dish.unnamed}
+      </Text>
       <Pressable
         role="button"
         ref={line}
@@ -108,7 +77,7 @@ export function DishLines({ dish }: { readonly dish: Dish }) {
           >
             {word ?? copy.dish.feelingAdd}
           </Text>
-          {word ? <Icon name="down" size={12} color="inkSecondary" /> : null}
+          <Icon name="down" size={12} color="inkSecondary" />
         </View>
       </Pressable>
       {feelingOpen === dish.id ? (
