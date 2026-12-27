@@ -5,6 +5,7 @@ public struct FeelingRound<Value: Equatable> {
   public struct Write: Equatable {
     public let id: Int
     public let value: Value?
+    public let answeredAt: Int64
   }
 
   public static var pressGuard: Duration {
@@ -31,13 +32,15 @@ public struct FeelingRound<Value: Equatable> {
 
   /// Guard the start of the press even if it is released after the delay.
   @discardableResult
-  public mutating func choose(_ value: Value?, beganAt: Duration, endedAt: Duration) -> Bool {
+  public mutating func choose(
+    _ value: Value?, beganAt: Duration, endedAt: Duration, answeredAt: Int64
+  ) -> Bool {
     guard !leaving, beganAt - openedAt > Self.pressGuard else { return false }
     deadline = endedAt + Self.chosenTime
     if failed || value != visible {
       visible = value
       nextID += 1
-      pending.append(Write(id: nextID, value: value))
+      pending.append(Write(id: nextID, value: value, answeredAt: answeredAt))
     }
     failed = false
     return true
@@ -76,14 +79,13 @@ public struct FeelingRound<Value: Equatable> {
 public enum DishTextEdit: Equatable {
   case system
   case focusMemo(utf16Offset: Int)
+  case replaceName(String, utf16Offset: Int)
   case split(name: String, memo: String, utf16Offset: Int)
 
   public static func nameChange(
     name: String, memo: String, ranges: [NSRange], replacement: String, isReturn: Bool
   ) -> Self {
-    let lines = replacement.replacingOccurrences(of: "\r\n", with: "\n")
-      .replacingOccurrences(of: "\r", with: "\n")
-      .components(separatedBy: "\n")
+    let lines = nameLines(replacement)
     guard lines.count > 1 else { return .system }
     if isReturn && lines == ["", ""] { return .focusMemo(utf16Offset: memo.utf16.count) }
     let ordered = ranges.sorted { $0.location < $1.location }
@@ -96,12 +98,39 @@ public enum DishTextEdit: Equatable {
       result.replaceCharacters(in: range, with: index == 0 ? lines[0] : "")
       end = range.location
     }
-    guard !ordered.isEmpty else { return .system }
+    guard let first = ordered.first else { return .system }
+    if lines.count == 2, lines[1].isEmpty {
+      return .replaceName(result as String, utf16Offset: first.location + lines[0].utf16.count)
+    }
     let inserted = lines.dropFirst().joined(separator: "\n")
     return .split(
       name: result as String,
       memo: memo.isEmpty ? inserted : inserted + "\n" + memo,
       utf16Offset: inserted.utf16.count)
+  }
+
+  private static func nameLines(_ text: String) -> [String] {
+    text.replacingOccurrences(of: "\r\n", with: "\n")
+      .components(separatedBy: .newlines)
+  }
+
+  public enum History { case undo, redo }
+
+  /// Walks past the transient state between the original edit and its two-field normalization.
+  @MainActor
+  public static func continueHistory(
+    _ history: History, using manager: UndoManager, while nameHasLineBreak: () -> Bool
+  ) {
+    while nameHasLineBreak() {
+      switch history {
+      case .undo:
+        guard manager.canUndo else { return }
+        manager.undo()
+      case .redo:
+        guard manager.canRedo else { return }
+        manager.redo()
+      }
+    }
   }
 
   public static func memoBackspace(memo: String, name: String) -> Int? {

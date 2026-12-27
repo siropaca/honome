@@ -1,50 +1,55 @@
+import HONOMEStore
 import SwiftUI
 import UIKit
 
 struct DishCardPlace: Equatable {
   let label: String
   var muted = false
-  var selection: String?
+  var selection: RecordEditPlaceSelection?
 }
 
 struct DishCardDraft: Equatable {
   var name = ""
   var memo = ""
   var feeling: DishFeeling?
+  var feelingAnsweredAt: Int64?
   var place: DishCardPlace?
+  var focus: RecordEditDraftPayload.Focus?
 
   var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
+
+  func hasEdits(comparedTo original: Self) -> Bool {
+    name != original.name || memo != original.memo || feeling != original.feeling
+      || place?.selection != original.place?.selection
+  }
 }
 
 enum DishCardProblem {
-  case discard, failed, gone, tooLong
+  case discard, discardFailed, failed, gone, tooLong
 }
 
 enum DishCardSave {
-  case saved, failed, gone, tooLong
+  case saved, placeSelectionRequired, failed, gone, tooLong
 }
 
 struct DishCardRequest: Identifiable {
-  enum Field { case name, memo }
-
   let id: UUID
   let photo: RecordMealPrint
   let when: String
   let initial: DishCardDraft
   let observedPlace: DishCardPlace
   var original: DishCardDraft?
-  var focus: Field?
   var scrollToEnd = false
   var problem: DishCardProblem?
   var staticFixture = false
-  var freezesCaret = false
+  var freezesMotion = false
   var startsAtPlace = false
   var shown: () -> Void = {}
   var placePicker:
     ((DishCardPlace, @escaping (DishCardPlace) -> Void, @escaping () -> Void) -> AnyView)?
-  var draftChanged: (DishCardDraft) -> Void = { _ in }
+  var draftChanged: (DishCardDraft) async -> Void = { _ in }
   let save: (DishCardDraft) async -> DishCardSave
-  let discard: () async -> Void
+  let discard: () async throws -> Void
   let closed: () -> Void
 }
 
@@ -90,10 +95,15 @@ struct DishCardPresentation: UIViewControllerRepresentable {
         textSize: textSize, horizontal: horizontal, vertical: vertical, colorScheme: colorScheme))
   }
 
+  static func dismantleUIViewController(_ presenter: Presenter, coordinator: ()) {
+    presenter.closeCard()
+  }
+
   final class Presenter: UIViewController {
     private var request: DishCardRequest?
     private var environment: DishCardEnvironment?
     private weak var card: DishCardController?
+    private var retry: Task<Void, Never>?
 
     override func loadView() {
       view = UIView()
@@ -106,12 +116,23 @@ struct DishCardPresentation: UIViewControllerRepresentable {
     }
 
     func update(_ request: DishCardRequest?, environment: DishCardEnvironment) {
+      guard let request else {
+        closeCard()
+        return
+      }
       self.request = request
       self.environment = environment
-      if let request, card?.request.id == request.id {
+      if card?.request.id == request.id {
         card?.update(request, environment: environment)
       }
       Task { @MainActor [weak self] in self?.show() }
+    }
+
+    func closeCard() {
+      request = nil
+      retry?.cancel()
+      retry = nil
+      card?.closeFromOutside()
     }
 
     private func show() {
@@ -122,7 +143,19 @@ struct DishCardPresentation: UIViewControllerRepresentable {
       else { return }
       var presenter = root
       while let next = presenter.presentedViewController { presenter = next }
-      guard !presenter.isBeingDismissed, !presenter.isBeingPresented else { return }
+      guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+        presenter.transitionCoordinator == nil, presenter.viewIfLoaded?.window != nil
+      else {
+        guard retry == nil else { return }
+        retry = Task { @MainActor [weak self] in
+          do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
+          self?.retry = nil
+          self?.show()
+        }
+        return
+      }
+      retry?.cancel()
+      retry = nil
       let card = DishCardController(request: request, environment: environment)
       self.card = card
       card.modalPresentationStyle = .overFullScreen

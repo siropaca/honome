@@ -23,6 +23,17 @@ final class DishPatternTests: XCTestCase {
     XCTAssertTrue(name.waitForNonExistence(timeout: 5))
   }
 
+  func testEditFromPhotoMenuOpensCard() {
+    let app = open("mixed")
+    let menu = app.buttons.matching(identifier: "record.meal.more").firstMatch
+    XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    menu.tap()
+    let edit = app.buttons["record.dish.edit"]
+    XCTAssertTrue(edit.waitForExistence(timeout: 5))
+    edit.tap()
+    XCTAssertTrue(app.textViews["record.dish.nameInput"].waitForExistence(timeout: 5))
+  }
+
   private func open(_ state: String) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/dish/\(state)"]

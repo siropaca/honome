@@ -148,6 +148,7 @@ export const copy = {
     discardNote: '破棄した内容は、元に戻せません。',
     discardNo: '編集を続ける',
     discardYes: '破棄する',
+    discardFailed: '編集した内容を破棄できませんでした',
     /** What was written could not be kept on the iPhone. */
     failed: '保存できませんでした',
     failedNote:

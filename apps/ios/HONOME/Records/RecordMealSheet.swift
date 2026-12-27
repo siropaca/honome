@@ -47,8 +47,9 @@ struct RecordMealSheet: View {
     RecordMealSurface(
       close: close, footer: current ? AnyView(footer) : nil, travel: travel,
       decoration: dishActions.map { actions in
-        { page, global, bottom in
-          AnyView(feelingOverlay(actions, page: page, global: global, bottom: bottom))
+        { page, global, bottom, visible in
+          AnyView(
+            feelingOverlay(actions, page: page, global: global, bottom: bottom, visible: visible))
         }
       }
     ) { width in
@@ -73,6 +74,7 @@ struct RecordMealSheet: View {
       #endif
     }
     .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
+    .onChange(of: prints.map(\.id)) { _, items in feelings.retainItems(Set(items)) }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { feelings.leave() }
     }
@@ -83,24 +85,26 @@ struct RecordMealSheet: View {
       }
     }
     .alert(
-      .dishFailed,
-      isPresented: Binding(
-        get: { feelings.failure != nil }, set: { if !$0 { feelings.failure = nil } })
-    ) {
-      Button(.mealOk) { feelings.failure = nil }
-    } message: {
-      Text(.dishFailedNoteFeeling)
+      item: Binding(
+        get: { scenePhase == .active ? feelings.notice : nil },
+        set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure() } })
+    ) { notice in
+      let gone = notice.failure == .gone
+      return Alert(
+        title: Text(gone ? .dishGone : .dishFailed),
+        message: Text(gone ? .dishGoneNoteFeeling : .dishFailedNoteFeeling),
+        dismissButton: .cancel(Text(.mealOk)))
     }
   }
 
   private func openFeeling(_ id: UUID, actions: DishSheetActions) {
     guard let print = prints.first(where: { $0.id == id }) else { return }
-    feelings.open(item: id, name: print.name, feeling: print.feeling, actions: actions)
+    feelings.open(item: id, name: print.name, actions: actions)
   }
 
   @ViewBuilder
   private func feelingOverlay(
-    _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat
+    _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
   )
     -> some View
   {
@@ -112,7 +116,8 @@ struct RecordMealSheet: View {
       ) { point in
         let globalPoint = CGPoint(x: point.x + global.minX, y: point.y + global.minY)
         if let target = feelingFrames.first(where: {
-          page.contains(point) && $0.value.contains(globalPoint) && $0.key != session.item
+          page.contains(point) && visible.contains(globalPoint) && $0.value.contains(globalPoint)
+            && $0.key != session.item
         })?.key {
           openFeeling(target, actions: actions)
         } else {
@@ -207,10 +212,11 @@ struct RecordMealSheet: View {
           Menu {
             if let dishActions {
               Button {
-                if travel.shown, !travel.isClosing { dishActions.edit(print.id) }
+                if travel.shown, !travel.isClosing { feelings.edit(print.id, actions: dishActions) }
               } label: {
                 Label(.dishEdit, systemImage: "pencil")
               }
+              .accessibilityIdentifier("record.dish.edit")
             }
             if current {
               Button(role: .destructive) {
@@ -234,7 +240,7 @@ struct RecordMealSheet: View {
       .frame(minHeight: 36)
       .overlay(alignment: .topTrailing) {
         if menuItem == print.id, let dishActions {
-          patternDishMenu(print, edit: dishActions.edit)
+          patternDishMenu(print) { feelings.edit($0, actions: dishActions) }
             .offset(y: 44)
         }
       }
@@ -370,7 +376,8 @@ struct RecordMealImage: View {
   var onBitmap: ((CGImage?) -> Void)?
   var seed: CGImage?
   var fillsFrame = false
-  private var displayed: CGImage? { print.image ?? loaded ?? seed }
+  private var displayed: CGImage? { original ?? print.image ?? loaded ?? seed }
+  @State private var original: CGImage?
   @State private var loaded: CGImage?
 
   var body: some View {
@@ -393,11 +400,12 @@ struct RecordMealImage: View {
       onBitmap?(displayed)
     }
     .task(id: print.originalRevision) {
-      guard print.image == nil else { return }
-      if let thumbnail = await print.thumbnail?(), !Task.isCancelled { loaded = thumbnail }
+      if print.image == nil, let thumbnail = await print.thumbnail?(), !Task.isCancelled {
+        loaded = thumbnail
+      }
       guard fit, !Task.isCancelled, let url = await print.url?() else { return }
       let image = await RecordImages.thumbnail(url, maxPixels: pixels)
-      if !Task.isCancelled { loaded = image }
+      if !Task.isCancelled, let image { original = image }
     }
   }
 }
@@ -423,7 +431,7 @@ struct RecordMealSurface<Content: View>: View {
   let close: () -> Void
   var footer: AnyView?
   let travel: SheetTravel
-  var decoration: ((CGRect, CGRect, CGFloat) -> AnyView)?
+  var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -433,6 +441,7 @@ struct RecordMealSurface<Content: View>: View {
   @State private var footerHeight: CGFloat = 0
   @State private var atTop = true
   @State private var moreBelow = false
+  @State private var visibleScrollFrame = CGRect.zero
   @Environment(\.accessibilityReduceMotion) private var reduced
 
   private func dismiss() { travel.dismiss(reduced: reduced, close: close) }
@@ -486,7 +495,7 @@ struct RecordMealSurface<Content: View>: View {
           if let decoration {
             decoration(
               CGRect(x: x, y: top, width: width, height: max(0, size.height - top)),
-              full.frame(in: .global), bottom)
+              full.frame(in: .global), bottom, visibleScrollFrame)
           }
         }
         .frame(width: size.width, height: size.height, alignment: .bottomLeading)
@@ -533,6 +542,11 @@ struct RecordMealSurface<Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        visibleScrollFrame = $0
+      }
       .onScrollGeometryChange(for: Bool.self) {
         $0.contentSize.height - $0.visibleRect.maxY > 6
       } action: { _, value in

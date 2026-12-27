@@ -45,14 +45,32 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private var showingViewer = false
   private var finishing = false
   private var stampStartedProtected = false
+  private var stampAnsweredAt: Int64?
+  private var outsideCloseRequested = false
   private var photograph: CGImage?
   private var brightPhoto = false
   var writingTools = false
   var editingGroup = false
   var deferredReturn = false
+  var historyDirection: DishTextEdit.History?
+  var followingHistory = false
+  var draftWrite: Task<Void, Never>?
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
   private var typingFields: Bool { name.isFirstResponder || memo.isFirstResponder }
+  var acceptsCardInput: Bool { !finishing && !travel.isClosing }
+  private let shadeDepth: CGFloat = 28
+  private var topShadeDepth: CGFloat { navigationBottom + 14 }
+  private var morePaperBelow: Bool {
+    paper.contentSize.height - paper.bounds.height - paper.contentOffset.y > 6
+  }
+  var caretViewport: CGRect {
+    let top = book || band ? 0 : topShadeDepth
+    let bottom = morePaperBelow ? shadeDepth : 0
+    return CGRect(
+      x: 0, y: paper.contentOffset.y + top, width: paper.bounds.width,
+      height: max(0, paper.bounds.height - top - bottom))
+  }
   var composing: Bool {
     name.markedTextRange != nil || memo.markedTextRange != nil || writingTools
       || memo.isWritingToolsActive
@@ -101,6 +119,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     mount(grain, in: paperCover)
     for piece in [time, name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
     mount(place, in: words)
+    place.safeAreaRegions = []
     setupFields()
     mount(stamps, in: moving)
     zoom.accessibilityIdentifier = "record.dish.zoom"
@@ -177,7 +196,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         self.updateScrollAppearance()
       }
     }
-    if let field = request.focus { focus(field == .name ? name : memo) }
+    if let field = request.initial.focus { focus(field == .name ? name : memo) }
     if request.scrollToEnd { scrollToBottom() }
     if request.startsAtPlace { showPlaces() }
     request.shown()
@@ -298,8 +317,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       y: max(
         0, visiblePhoto - 44 - (isBook ? safe.bottom : 0) - (isBook ? 0 : paper.contentOffset.y)),
       width: 44, height: 44)
-    topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: navigationBottom + 14)
-    lowerShade.frame = CGRect(x: pageX, y: max(0, footTop - 28), width: pageWidth, height: 28)
+    topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: topShadeDepth)
+    lowerShade.frame = CGRect(
+      x: pageX, y: max(0, footTop - shadeDepth), width: pageWidth, height: shadeDepth)
     layoutButtons(edge: contentEdge, size: size, top: top)
     overlay?.view.frame = moving.bounds
     updateScrollAppearance()
@@ -320,7 +340,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     grain.rootView = appearance.apply(PaperBackground())
     photo.rootView = appearance.apply(
       RecordMealImage(
-        print: request.photo, pixels: 2048,
+        print: request.photo, pixels: 2048, fit: true,
         onBitmap: { [weak self] image in
           guard let self, let image, photograph !== image else { return }
           photograph = image
@@ -336,12 +356,18 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       FeelingStamps(
         feeling: draft.feeling,
         question: draft.feeling == nil ? .init(phrase: .dishFeelingAsk) : nil,
-        pressBegan: { [weak self] _ in self?.stampStartedProtected = self?.composing == true },
+        pressBegan: { [weak self] _ in
+          guard let self, acceptsCardInput else { return }
+          stampStartedProtected = composing
+          stampAnsweredAt = Int64(Date().timeIntervalSince1970 * 1000)
+        },
         choose: { [weak self] value in self?.chooseFeeling(value) }
       )
       .overlay(alignment: .top) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) })
     refreshButtons()
-    let paperColor = UIColor(resource: .paper).resolvedColor(with: traitCollection)
+    let style = UITraitCollection(
+      userInterfaceStyle: appearance.colorScheme == .dark ? .dark : .light)
+    let paperColor = UIColor(resource: .paper).resolvedColor(with: style)
     topShade.colors = [
       paperColor.cgColor, paperColor.cgColor, paperColor.withAlphaComponent(0).cgColor,
     ]
@@ -373,30 +399,45 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func chooseFeeling(_ value: DishFeeling?) {
-    defer { stampStartedProtected = false }
-    guard !stampStartedProtected, !composing, !finishing, travel.acceptsAction else { return }
+    defer {
+      stampStartedProtected = false
+      stampAnsweredAt = nil
+    }
+    guard !stampStartedProtected, !composing, acceptsCardInput, travel.acceptsAction else { return }
     if draft.feeling == value { return }
     draft.feeling = value
+    draft.feelingAnsweredAt = stampAnsweredAt ?? Int64(Date().timeIntervalSince1970 * 1000)
     reportDraft()
     refresh()
   }
 
-  private func showPlaces() {
-    guard travel.acceptsAction, let picker = request.placePicker, !composing else { return }
+  private func showPlaces(reselecting: Bool = false) {
+    guard acceptsCardInput, travel.acceptsAction, overlay == nil,
+      let picker = request.placePicker, !composing
+    else { return }
     showOverlay(
       picker(
-        draft.place ?? request.observedPlace,
+        reselecting ? request.observedPlace : draft.place ?? request.observedPlace,
         { [weak self] selection in
-          guard let self else { return }
+          guard let self, acceptsCardInput, overlay != nil else { return }
           draft.place = selection
           reportDraft()
           hideOverlay()
           refresh()
-        }, { [weak self] in self?.hideOverlay() }))
+        },
+        { [weak self] in
+          guard let self, acceptsCardInput, overlay != nil else { return }
+          if reselecting {
+            draft.place = nil
+            reportDraft()
+            refresh()
+          }
+          hideOverlay()
+        }))
   }
 
   @objc private func photoTapped() {
-    guard travel.acceptsAction, overlay == nil else { return }
+    guard acceptsCardInput, travel.acceptsAction, overlay == nil else { return }
     if typingFields {
       view.endEditing(true)
       return
@@ -424,10 +465,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func showOverlay(_ content: AnyView) {
+    guard acceptsCardInput, overlay == nil else { return }
     let host = UIHostingController(rootView: appearance.apply(content))
+    overlay = host
     mount(host, in: moving)
     host.view.frame = moving.bounds
-    overlay = host
   }
 
   private func hideOverlay() {
@@ -444,17 +486,17 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   private func updateScrollAppearance() {
     let scroll = max(0, paper.contentOffset.y)
-    let factor = appearance.reduced ? 1 : Tokens.Motion.DishCardMotion.photoTravel
+    let factor =
+      appearance.reduced || request.freezesMotion ? 1 : Tokens.Motion.DishCardMotion.photoTravel
     photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
     if !book { zoom.center.y = max(0, photoFrame.height - scroll - 22) }
     zoom.alpha = book || photoFrame.height - scroll > navigationBottom + 32 ? 1 : 0
     let overlap = scroll - max(0, photoFrame.height - navigationBottom)
     let cap = book || band ? 0 : min(1, max(0, overlap / 16))
-    let remaining = paper.contentSize.height - paper.bounds.height - paper.contentOffset.y
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     topShade.opacity = Float(cap)
-    lowerShade.opacity = remaining > 6 ? 1 : 0
+    lowerShade.opacity = morePaperBelow ? 1 : 0
     CATransaction.commit()
     if covered != (cap > 0.5) {
       covered = cap > 0.5
@@ -463,6 +505,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   @objc private func pulled(_ pan: UIPanGestureRecognizer) {
+    guard acceptsCardInput else { return }
     let delta = pan.translation(in: view)
     switch pan.state {
     case .began:
@@ -504,7 +547,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func cancel() {
-    guard !finishing, presentedViewController == nil else { return }
+    guard acceptsCardInput, overlay == nil, presentedViewController == nil else { return }
     if hasChanges {
       showProblem(.discard)
     } else {
@@ -513,51 +556,118 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func discardDraft() {
-    guard !finishing else { return }
-    finishing = true
+    guard acceptsCardInput else { return }
+    setFinishing(true)
     Task {
-      await request.discard()
-      finishing = false
-      close()
+      await draftWrite?.value
+      do {
+        try await request.discard()
+        close()
+      } catch {
+        completeFailure(.discardFailed)
+      }
     }
   }
 
-  private var hasChanges: Bool { composing || currentDraft() != original }
+  private var hasChanges: Bool { composing || currentDraft().hasEdits(comparedTo: original) }
 
   private func done() {
-    guard !finishing, travel.acceptsAction, !writingTools, !memo.isWritingToolsActive else {
+    guard acceptsCardInput, travel.acceptsAction, overlay == nil,
+      !writingTools, !memo.isWritingToolsActive
+    else {
       return
     }
     for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
     view.endEditing(true)
     guard !typingFields, !composing else { return }
-    reconcileName()
+    settleHistoryAndName()
     reportDraft()
-    finishing = true
-    let current = currentDraft()
+    let current = draft
+    setFinishing(true)
     Task { [self] in
+      await draftWrite?.value
       let result: DishCardSave
-      if current == original {
-        await request.discard()
-        result = .saved
+      if !current.hasEdits(comparedTo: original) {
+        do {
+          try await request.discard()
+          result = .saved
+        } catch {
+          completeFailure(.discardFailed)
+          return
+        }
       } else {
         result = await request.save(current)
       }
-      finishing = false
       switch result {
       case .saved: close()
-      case .failed: showProblem(.failed)
-      case .gone: showProblem(.gone)
-      case .tooLong: showProblem(.tooLong)
+      case .failed: completeFailure(.failed)
+      case .gone: completeFailure(.gone)
+      case .tooLong: completeFailure(.tooLong)
+      case .placeSelectionRequired:
+        if outsideCloseRequested {
+          close()
+        } else if request.placePicker != nil {
+          setFinishing(false)
+          showPlaces(reselecting: true)
+        } else {
+          completeFailure(.failed)
+        }
       }
+    }
+  }
+
+  private func setFinishing(_ value: Bool) {
+    finishing = value
+    moving.isUserInteractionEnabled = acceptsCardInput
+    name.isEditable = acceptsCardInput
+    memo.isEditable = acceptsCardInput
+    name.sharedUndo = acceptsCardInput ? fieldUndo : nil
+    memo.sharedUndo = acceptsCardInput ? fieldUndo : nil
+    if value {
+      fieldUpdate?.cancel()
+      caretUpdate?.cancel()
+    }
+  }
+
+  private func completeFailure(_ problem: DishCardProblem) {
+    if outsideCloseRequested {
+      close()
+    } else {
+      setFinishing(false)
+      showProblem(problem)
+    }
+  }
+
+  func closeFromOutside() {
+    guard !travel.isClosing, !outsideCloseRequested else { return }
+    outsideCloseRequested = true
+    guard !finishing else { return }
+    if isViewLoaded {
+      for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
+      settleHistoryAndName()
+      reportDraft()
+    }
+    setFinishing(true)
+    Task {
+      await draftWrite?.value
+      close()
     }
   }
 
   private func close() {
     guard !travel.isClosing else { return }
     travel.isClosing = true
+    setFinishing(true)
     view.endEditing(true)
-    let finish = { [self] in dismiss(animated: false, completion: request.closed) }
+    let finish = { [self] in
+      if let alert = presentedViewController {
+        alert.dismiss(animated: false) {
+          self.dismiss(animated: false, completion: self.request.closed)
+        }
+      } else {
+        dismiss(animated: false, completion: request.closed)
+      }
+    }
     guard !request.staticFixture else {
       finish()
       return
@@ -581,13 +691,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func showProblem(_ problem: DishCardProblem) {
-    guard presentedViewController == nil else { return }
+    guard acceptsCardInput, presentedViewController == nil else { return }
     let field = [name, memo].first(where: \.isFirstResponder)
     let selection = field?.selectedRanges ?? []
     let words = currentDraft().words
     let resources: (LocalizedStringResource, LocalizedStringResource?)
     switch problem {
     case .discard: resources = (.dishDiscardAsk, .dishDiscardNote)
+    case .discardFailed: resources = (.dishDiscardFailed, nil)
     case .failed:
       resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
     case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
@@ -634,6 +745,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         }
       }
       action(.dishFailedClose, .destructive, discard)
+    case .discardFailed:
+      action(.dishDiscardYes, .destructive, discard)
+      action(.dishDiscardNo, .cancel, resume)
     case .gone:
       action(.dishGoneClose, .cancel, discard)
       if !words.isEmpty {

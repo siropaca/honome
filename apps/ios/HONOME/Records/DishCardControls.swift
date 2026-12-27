@@ -39,8 +39,7 @@ struct DishCardPlaceLine: View {
   let select: () -> Void
 
   var body: some View {
-    VStack(spacing: 0) {
-      Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
+    Group {
       if canSelect {
         Button(action: select) { label }
           .buttonStyle(.plain)
@@ -49,6 +48,7 @@ struct DishCardPlaceLine: View {
         label
       }
     }
+    .overlay(alignment: .top) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) }
   }
 
   private var label: some View {

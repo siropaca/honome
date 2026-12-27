@@ -1,34 +1,70 @@
 import HONOMEDesign
+import HONOMEStore
 import SwiftUI
 
-/// The caller owns persistence and the lifetime of any provisional write.
+enum DishSheetFeelingRound {
+  case record(RecordUnderPhotoFeelingRound)
+  case fixture(item: UUID, initial: DishFeeling?)
+
+  var item: UUID {
+    switch self {
+    case .record(let round): round.itemID
+    case .fixture(let item, _): item
+    }
+  }
+
+  var initial: DishFeeling? {
+    switch self {
+    case .record(let round): round.start.value.flatMap { DishFeeling(rawValue: $0.rawValue) }
+    case .fixture(_, let initial): initial
+    }
+  }
+}
+
+enum DishFeelingFailure: Error {
+  case gone, failed
+}
+
+enum DishFeelingWrite {
+  case saved, gone, failed
+}
+
+/// The caller supplies and releases the same round handle for every press.
 struct DishSheetActions {
   var edit: (UUID) -> Void
-  var writeFeeling: (_ item: UUID, _ round: UUID, _ value: DishFeeling?) async -> Bool
-  var endFeeling: (_ item: UUID, _ round: UUID, _ changed: Bool) -> Void
+  var beginFeeling: (UUID) async -> Result<DishSheetFeelingRound, DishFeelingFailure>
+  var writeFeeling:
+    (DishSheetFeelingRound, DishFeeling?, _ answeredAt: Int64) async -> DishFeelingWrite
+  var endFeeling: (DishSheetFeelingRound) async -> Void
 }
 
 @MainActor @Observable
 final class DishFeelingPanelModel {
+  struct Notice: Identifiable {
+    let id = UUID()
+    let failure: DishFeelingFailure
+  }
+
   @MainActor @Observable
   final class Session {
-    let id = UUID()
-    let item: UUID
+    let handle: DishSheetFeelingRound
     let question: FeelingStamps.Question?
     var round: FeelingRound<DishFeeling>
-    var began: (value: DishFeeling?, time: Duration)?
+    var began: (value: DishFeeling?, time: Duration, answeredAt: Int64)?
     var draining = false
     var timer: Task<Void, Never>?
     let actions: DishSheetActions
 
+    var item: UUID { handle.item }
+
     init(
-      item: UUID, name: String, feeling: DishFeeling?, at now: Duration, actions: DishSheetActions
+      handle: DishSheetFeelingRound, name: String, at now: Duration, actions: DishSheetActions
     ) {
-      self.item = item
+      self.handle = handle
       self.actions = actions
-      self.round = FeelingRound(initial: feeling, openedAt: now)
+      self.round = FeelingRound(initial: handle.initial, openedAt: now)
       question =
-        feeling == nil
+        handle.initial == nil
         ? .init(
           about: name.isEmpty ? String(localized: .dishFeelingAskThis) : name,
           phrase: .dishFeelingAskAfter)
@@ -38,43 +74,83 @@ final class DishFeelingPanelModel {
 
   private let clock = ContinuousClock()
   private let epoch = ContinuousClock.now
-  private var finishing: Set<UUID> = []
-  private var queuedOpen: (item: UUID, name: String, actions: DishSheetActions)?
+  private var desired: (item: UUID, token: UUID)?
+  private var editPending = false
+  private var occupied: Set<UUID> = []
+  private var waiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+  private var notices: [Notice] = []
   private(set) var active: Session?
-  var failure: UUID?
+  var notice: Notice? { notices.first }
   private var now: Duration { epoch.duration(to: clock.now) }
+  private var wallTime: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
-  func open(item: UUID, name: String, feeling: DishFeeling?, actions: DishSheetActions) {
-    guard active?.item != item else { return }
+  func open(item: UUID, name: String, actions: DishSheetActions) {
+    guard !editPending, desired?.item != item, active?.item != item else { return }
     leave()
-    if finishing.contains(item) {
-      queuedOpen = (item, name, actions)
-      return
+    let token = UUID()
+    desired = (item, token)
+    Task {
+      guard await reserve(item, token: token) else { return }
+      switch await actions.beginFeeling(item) {
+      case .success(let handle):
+        if desired?.token == token {
+          desired = nil
+          active = Session(handle: handle, name: name, at: now, actions: actions)
+        } else {
+          await actions.endFeeling(handle)
+          release(item)
+        }
+      case .failure(let failure):
+        if desired?.token == token { desired = nil }
+        notices.append(Notice(failure: failure))
+        release(item)
+      }
     }
-    active = Session(item: item, name: name, feeling: feeling, at: now, actions: actions)
+  }
+
+  func edit(_ item: UUID, actions: DishSheetActions) {
+    guard !editPending else { return }
+    editPending = true
+    leave()
+    Task {
+      while occupied.contains(item) { await waitForEnd(item) }
+      editPending = false
+      actions.edit(item)
+    }
+  }
+
+  func retainItems(_ items: Set<UUID>) {
+    if let item = desired?.item, !items.contains(item) { desired = nil }
+    if let item = active?.item, !items.contains(item) { leave() }
+  }
+
+  func dismissFailure() {
+    if !notices.isEmpty { notices.removeFirst() }
   }
 
   func press(_ value: DishFeeling?, in session: Session) {
     guard active === session else { return }
-    session.began = (value, now)
+    session.began = (value, now, wallTime)
   }
 
   func choose(_ value: DishFeeling?, in session: Session) {
     guard active === session else { return }
     let end = now
-    let start = session.began.flatMap { $0.value == value ? $0.time : nil } ?? end
+    let press = session.began.flatMap { $0.value == value ? $0 : nil }
     session.began = nil
-    guard session.round.choose(value, beganAt: start, endedAt: end) else { return }
+    guard
+      session.round.choose(
+        value, beganAt: press?.time ?? end, endedAt: end, answeredAt: press?.answeredAt ?? wallTime
+      )
+    else { return }
     session.timer?.cancel()
     drain(session)
   }
 
   func leave() {
-    queuedOpen = nil
+    desired = nil
     guard let session = active else { return }
     active = nil
-    failure = nil
-    finishing.insert(session.item)
     session.round.leave()
     session.timer?.cancel()
     if !session.draining { finish(session) }
@@ -85,9 +161,17 @@ final class DishFeelingPanelModel {
     session.draining = true
     Task {
       while let write = session.round.beginWrite() {
-        let saved = await session.actions.writeFeeling(session.item, session.id, write.value)
-        session.round.finishWrite(write.id, succeeded: saved)
-        if !saved, active === session { failure = session.id }
+        let result = await session.actions.writeFeeling(
+          session.handle, write.value, write.answeredAt)
+        session.round.finishWrite(write.id, succeeded: result == .saved)
+        switch result {
+        case .saved: break
+        case .gone:
+          notices.append(Notice(failure: .gone))
+          session.round.leave()
+        case .failed:
+          notices.append(Notice(failure: .failed))
+        }
       }
       session.draining = false
       if session.round.shouldClose(at: now) {
@@ -110,15 +194,34 @@ final class DishFeelingPanelModel {
   private func finish(_ session: Session) {
     session.timer?.cancel()
     if active === session { active = nil }
-    finishing.remove(session.item)
-    session.actions.endFeeling(
-      session.item, session.id, session.round.saved != session.round.initial)
-    if active == nil, let queuedOpen, queuedOpen.item == session.item {
-      self.queuedOpen = nil
-      open(
-        item: queuedOpen.item, name: queuedOpen.name, feeling: session.round.saved,
-        actions: queuedOpen.actions)
+    Task {
+      await session.actions.endFeeling(session.handle)
+      release(session.item)
     }
+  }
+
+  private func reserve(_ item: UUID, token: UUID) async -> Bool {
+    while occupied.contains(item) {
+      await waitForEnd(item)
+    }
+    guard desired?.token == token else { return false }
+    occupied.insert(item)
+    return true
+  }
+
+  private func waitForEnd(_ item: UUID) async {
+    await withCheckedContinuation { waiter in
+      if occupied.contains(item) {
+        waiters[item, default: []].append(waiter)
+      } else {
+        waiter.resume()
+      }
+    }
+  }
+
+  private func release(_ item: UUID) {
+    occupied.remove(item)
+    for waiter in waiters.removeValue(forKey: item) ?? [] { waiter.resume() }
   }
 }
 

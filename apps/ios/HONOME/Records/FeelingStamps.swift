@@ -84,7 +84,8 @@ struct FeelingStamps: View {
         .overlay {
           RoundedRectangle(cornerRadius: Style.radius - Style.innerRadiusInset)
             .strokeBorder(
-              selected ? Color.paper : .ink.opacity(Style.innerInk), lineWidth: Style.innerStroke
+              selected ? Color.paper : .ink.opacity(Style.innerInk),
+              lineWidth: selected ? Style.innerStroke.rounded(.up) : Style.innerStroke
             )
             .padding(Style.innerInset)
         }

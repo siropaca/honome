@@ -166,6 +166,17 @@
         }
       }
     },
+    "dish.discardFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集した内容を破棄できませんでした"
+          }
+        }
+      }
+    },
     "dish.discardNo" : {
       "extractionState" : "manual",
       "localizations" : {

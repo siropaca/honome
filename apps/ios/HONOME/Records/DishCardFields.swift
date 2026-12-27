@@ -7,7 +7,43 @@ final class DishCardTextView: UITextView {
   var emptyBackspace: () -> Bool = { false }
   private(set) var pasting = false
   let fixtureCaret = UIView()
+  private var lastSelection: NSRange?
+  private(set) var followedOffset: Int?
   override var undoManager: UndoManager? { sharedUndo }
+
+  override func caretRect(for position: UITextPosition) -> CGRect {
+    let rect = super.caretRect(for: position)
+    guard let font, rect.height > font.pointSize else { return rect }
+    return rect.insetBy(dx: 0, dy: (rect.height - font.pointSize) / 2)
+  }
+
+  func trackSelection() {
+    let ranges = selectedRanges.filter { $0.location != NSNotFound }
+    guard let first = ranges.min(by: { $0.location < $1.location }),
+      let last = ranges.max(by: { NSMaxRange($0) < NSMaxRange($1) })
+    else { return }
+    let current = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
+    defer { lastSelection = current }
+    if current.length == 0 {
+      followedOffset = current.location
+    } else if let lastSelection, current != lastSelection {
+      let movedStart = current.location != lastSelection.location
+      let movedEnd = NSMaxRange(current) != NSMaxRange(lastSelection)
+      if movedStart != movedEnd {
+        followedOffset = movedStart ? current.location : NSMaxRange(current)
+      } else if followedOffset == NSMaxRange(lastSelection),
+        lastSelection.location == NSMaxRange(current)
+      {
+        followedOffset = current.location
+      } else if followedOffset == lastSelection.location,
+        NSMaxRange(lastSelection) == current.location
+      {
+        followedOffset = NSMaxRange(current)
+      } else {
+        followedOffset = nil
+      }
+    }
+  }
 
   override func paste(_ sender: Any?) {
     pasting = true
@@ -31,10 +67,11 @@ extension DishCardController {
       field.contentInsetAdjustmentBehavior = .never
       field.textContainerInset = .zero
       field.textContainer.lineFragmentPadding = 0
+      field.textContainer.heightTracksTextView = false
       field.textLayoutManager?.usesFontLeading = false
       field.allowsEditingTextAttributes = false
-      field.tintColor = request.freezesCaret ? .clear : UIColor(resource: .gold)
-      if request.freezesCaret {
+      field.tintColor = request.freezesMotion ? .clear : UIColor(resource: .gold)
+      if request.freezesMotion {
         field.fixtureCaret.backgroundColor = UIColor(resource: .gold)
         field.fixtureCaret.isHidden = true
         field.fixtureCaret.isUserInteractionEnabled = false
@@ -64,7 +101,7 @@ extension DishCardController {
     }
     for event in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
       NotificationCenter.default.addObserver(
-        self, selector: #selector(undoChanged), name: event, object: fieldUndo)
+        self, selector: #selector(undoChanged(_:)), name: event, object: fieldUndo)
     }
   }
 
@@ -86,6 +123,7 @@ extension DishCardController {
       if field.textContainer.size.width != width {
         field.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
       }
+      layout.ensureLayout(for: layout.documentRange)
       var lines = 0
       layout.enumerateTextLayoutFragments(
         from: nil,
@@ -114,6 +152,8 @@ extension DishCardController {
       (name, nameHint, Tokens.Typography.title), (memo, memoHint, Tokens.Typography.body),
     ] {
       let font = fieldFont(token)
+      // TextKit puts the fixed line height's extra space above the glyphs.
+      let leading = (lineHeight(token) - font.pointSize) / 2
       hint.font = font
       hint.isHidden = !field.text.isEmpty
       guard field.font != font || field.textColor != UIColor(resource: .ink) else { continue }
@@ -122,6 +162,7 @@ extension DishCardController {
       paragraph.maximumLineHeight = lineHeight(token)
       let attributes: [NSAttributedString.Key: Any] = [
         .font: font, .foregroundColor: UIColor(resource: .ink), .paragraphStyle: paragraph,
+        .baselineOffset: leading,
       ]
       let selected = field.selectedRanges
       field.font = font
@@ -136,7 +177,9 @@ extension DishCardController {
   func textView(
     _ textView: UITextView, shouldChangeTextInRanges ranges: [NSValue], replacementText text: String
   ) -> Bool {
-    guard textView === name, !editingGroup else { return true }
+    if editingGroup { return true }
+    guard acceptsCardInput else { return false }
+    guard textView === name else { return true }
     if composing {
       if text == "\n" { deferredReturn = true }
       return true
@@ -148,13 +191,24 @@ extension DishCardController {
     case .system: return true
     case .focusMemo(let offset):
       focus(memo, at: offset)
+    case .replaceName(let newName, let offset):
+      restoreWords(
+        name: newName, memo: memo.text, nameSelection: [NSRange(location: offset, length: 0)],
+        memoSelection: memo.selectedRanges)
+      scheduleFieldUpdate()
     case .split(let newName, let newMemo, let offset):
       applyPaste(name: newName, memo: newMemo, offset: offset)
     }
     return false
   }
 
-  func textViewDidBeginEditing(_ textView: UITextView) { layoutForInput() }
+  func textViewDidBeginEditing(_ textView: UITextView) {
+    (textView as? DishCardTextView)?.trackSelection()
+    scheduleFieldUpdate()
+    layoutForInput()
+  }
+
+  func textViewShouldBeginEditing(_ textView: UITextView) -> Bool { acceptsCardInput }
 
   func textViewDidEndEditing(_ textView: UITextView) {
     // The next first responder can be the other field.
@@ -170,6 +224,7 @@ extension DishCardController {
   }
 
   func textViewDidChangeSelection(_ textView: UITextView) {
+    (textView as? DishCardTextView)?.trackSelection()
     scheduleFieldUpdate()
     followCaret()
   }
@@ -185,15 +240,17 @@ extension DishCardController {
   }
 
   private func scheduleFieldUpdate() {
-    guard !editingGroup else { return }
+    guard acceptsCardInput, !editingGroup, !followingHistory else { return }
     fieldUpdate?.cancel()
     fieldUpdate = Task { @MainActor [weak self] in
       guard let self, !Task.isCancelled else { return }
       while !writingTools, memo.isWritingToolsActive {
         do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
       }
-      guard !composing, !fieldUndo.isUndoing, !fieldUndo.isRedoing else { return }
-      reconcileName()
+      guard acceptsCardInput, !composing, !fieldUndo.isUndoing, !fieldUndo.isRedoing else {
+        return
+      }
+      settleHistoryAndName()
       updateFieldStyle()
       reportDraft()
     }
@@ -203,6 +260,7 @@ extension DishCardController {
     var current = draft
     current.name = name.text
     current.memo = memo.text
+    current.focus = name.isFirstResponder ? .name : memo.isFirstResponder ? .memo : nil
     return current
   }
 
@@ -211,58 +269,90 @@ extension DishCardController {
     draft = currentDraft()
     guard draft != lastReported else { return }
     lastReported = draft
-    request.draftChanged(draft)
+    let preceding = draftWrite
+    let changed = request.draftChanged
+    draftWrite = Task { [snapshot = draft] in
+      await preceding?.value
+      await changed(snapshot)
+    }
   }
 
-  func reconcileName() {
+  func settleHistoryAndName() {
+    let direction = historyDirection
+    historyDirection = nil
+    if let direction {
+      followingHistory = true
+      DishTextEdit.continueHistory(direction, using: fieldUndo) {
+        self.name.text.rangeOfCharacter(from: .newlines) != nil
+      }
+      followingHistory = false
+    }
+    reconcileName(registersUndo: direction == nil)
+  }
+
+  private func reconcileName(registersUndo: Bool) {
     guard !composing, !editingGroup else { return }
     let normalized = name.text.replacingOccurrences(of: "\r\n", with: "\n")
       .replacingOccurrences(of: "\r", with: "\n")
     let returnWasForConversion = deferredReturn
     deferredReturn = false
-    guard normalized.contains("\n") else { return }
-    if returnWasForConversion && normalized.hasSuffix("\n")
-      && !normalized.dropLast().contains("\n")
+    guard normalized.rangeOfCharacter(from: .newlines) != nil else { return }
+    let offset = min(name.selectedRange.location, normalized.dropLast().utf16.count)
+    if returnWasForConversion, normalized.hasSuffix("\n"),
+      normalized.dropLast().rangeOfCharacter(from: .newlines) == nil
     {
       restoreWords(
-        name: String(normalized.dropLast()), memo: memo.text, nameSelection: name.selectedRanges,
-        memoSelection: memo.selectedRanges)
+        name: String(normalized.dropLast()), memo: memo.text,
+        nameSelection: [NSRange(location: offset, length: 0)], memoSelection: memo.selectedRanges,
+        registersUndo: registersUndo)
       return
     }
-    if case .split(let newName, let newMemo, let offset) = DishTextEdit.nameChange(
+    switch DishTextEdit.nameChange(
       name: name.text, memo: memo.text,
       ranges: [NSRange(location: 0, length: name.text.utf16.count)],
       replacement: normalized, isReturn: false)
     {
-      applyPaste(name: newName, memo: newMemo, offset: offset, moveFocus: name.isFirstResponder)
+    case .split(let newName, let newMemo, let offset):
+      applyPaste(
+        name: newName, memo: newMemo, offset: offset,
+        moveFocus: registersUndo && name.isFirstResponder, registersUndo: registersUndo)
+    case .replaceName(let newName, _):
+      restoreWords(
+        name: newName, memo: memo.text, nameSelection: [NSRange(location: offset, length: 0)],
+        memoSelection: memo.selectedRanges, registersUndo: registersUndo)
+    case .system, .focusMemo: break
     }
   }
 
   private func applyPaste(
-    name newName: String, memo newMemo: String, offset: Int, moveFocus: Bool = true
+    name newName: String, memo newMemo: String, offset: Int, moveFocus: Bool = true,
+    registersUndo: Bool = true
   ) {
-    fieldUndo.beginUndoGrouping()
+    if registersUndo { fieldUndo.beginUndoGrouping() }
     restoreWords(
       name: newName, memo: newMemo,
       nameSelection: [NSRange(location: newName.utf16.count, length: 0)],
-      memoSelection: [NSRange(location: offset, length: 0)])
-    fieldUndo.endUndoGrouping()
+      memoSelection: [NSRange(location: offset, length: 0)], registersUndo: registersUndo)
+    if registersUndo { fieldUndo.endUndoGrouping() }
     if moveFocus { focus(memo, at: offset) }
     scheduleFieldUpdate()
   }
 
   private func restoreWords(
-    name newName: String, memo newMemo: String, nameSelection: [NSRange], memoSelection: [NSRange]
+    name newName: String, memo newMemo: String, nameSelection: [NSRange], memoSelection: [NSRange],
+    registersUndo: Bool = true
   ) {
     let oldName = name.text ?? ""
     let oldMemo = memo.text ?? ""
     let oldNameSelection = name.selectedRanges
     let oldMemoSelection = memo.selectedRanges
-    fieldUndo.registerUndo(withTarget: self) { card in
-      MainActor.assumeIsolated {
-        card.restoreWords(
-          name: oldName, memo: oldMemo, nameSelection: oldNameSelection,
-          memoSelection: oldMemoSelection)
+    if registersUndo {
+      fieldUndo.registerUndo(withTarget: self) { card in
+        MainActor.assumeIsolated {
+          card.restoreWords(
+            name: oldName, memo: oldMemo, nameSelection: oldNameSelection,
+            memoSelection: oldMemoSelection)
+        }
       }
     }
     editingGroup = true
@@ -285,7 +375,9 @@ extension DishCardController {
     view.setNeedsLayout()
   }
 
-  @objc private func undoChanged() {
+  @objc private func undoChanged(_ event: Notification) {
+    guard acceptsCardInput, !followingHistory else { return }
+    historyDirection = event.name == .NSUndoManagerDidUndoChange ? .undo : .redo
     scheduleFieldUpdate()
     followCaret()
   }
@@ -295,7 +387,7 @@ extension DishCardController {
   }
 
   func focus(_ field: DishCardTextView, at offset: Int? = nil) {
-    guard !composing else { return }
+    guard acceptsCardInput, !composing else { return }
     guard field.becomeFirstResponder() else { return }
     field.selectedRanges = [NSRange(location: offset ?? field.text.utf16.count, length: 0)]
     layoutForInput()
@@ -316,7 +408,7 @@ extension DishCardController {
   }
 
   func keepCaretInPaper() {
-    if request.freezesCaret {
+    if request.freezesMotion {
       for field in [name, memo] {
         field.fixtureCaret.isHidden = true
         if field.isFirstResponder, let selection = field.selectedTextRange, selection.isEmpty {
@@ -328,9 +420,22 @@ extension DishCardController {
     guard let field = [name, memo].first(where: \.isFirstResponder),
       let selection = field.selectedTextRange, paper.bounds.height > 0
     else { return }
-    let caret = field.caretRect(for: selection.end)
-    var target = field.convert(caret, to: paper).insetBy(dx: 0, dy: -8)
-    if target.minY < paper.contentOffset.y + 50 { target.origin.y -= 50 }
-    paper.scrollRectToVisible(target, animated: false)
+    let position: UITextPosition
+    if selection.isEmpty {
+      position = selection.start
+    } else if let offset = field.followedOffset,
+      let edge = field.position(from: field.beginningOfDocument, offset: offset)
+    {
+      position = edge
+    } else {
+      return
+    }
+    let target = field.convert(field.caretRect(for: position), to: paper).insetBy(dx: 0, dy: -8)
+    let viewport = caretViewport
+    var offset = paper.contentOffset.y
+    if target.minY < viewport.minY { offset += target.minY - viewport.minY }
+    if target.maxY > viewport.maxY { offset += target.maxY - viewport.maxY }
+    let limit = max(0, paper.contentSize.height - paper.bounds.height)
+    paper.setContentOffset(CGPoint(x: 0, y: min(max(0, offset), limit)), animated: false)
   }
 }

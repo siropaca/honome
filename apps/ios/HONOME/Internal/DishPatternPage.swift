@@ -3,6 +3,7 @@
   import HONOMEDesign
   import HONOMEInternal
   import HONOMEShell
+  import HONOMEStore
   import SwiftUI
 
   private struct DishPatternValues: Decodable {
@@ -48,6 +49,7 @@
     @State private var place: DishCardPlace?
     @State private var ready = false
     @State private var showingSheet = true
+    @State private var mealID = UUID()
 
     var body: some View {
       Group {
@@ -90,12 +92,18 @@
         show: { photo = $0 }, remove: { _ in },
         dishActions: DishSheetActions(
           edit: { open($0, fixture: fixture) },
-          writeFeeling: { item, _, feeling in
-            guard let index = prints.firstIndex(where: { $0.id == item }) else { return false }
-            prints[index].feeling = feeling
-            return true
+          beginFeeling: { item in
+            guard let print = prints.first(where: { $0.id == item }) else { return .failure(.gone) }
+            return .success(.fixture(item: item, initial: print.feeling))
           },
-          endFeeling: { _, _, _ in }),
+          writeFeeling: { round, feeling, _ in
+            guard let index = prints.firstIndex(where: { $0.id == round.item }) else {
+              return .gone
+            }
+            prints[index].feeling = feeling
+            return .saved
+          },
+          endFeeling: { _ in }),
         initiallyOpenFeeling: initialFeeling)
     }
 
@@ -149,9 +157,10 @@
       menu = nil
       var print = prints[index]
       print.image = originals[id] ?? print.image
-      let draft = DishCardDraft(
-        name: print.name, memo: memos[id] ?? "", feeling: print.feeling)
       let start = atLaunch ? fixture.cardStart : nil
+      let draft = DishCardDraft(
+        name: print.name, memo: memos[id] ?? "", feeling: print.feeling,
+        focus: start?.writing.map { $0 == "name" ? .name : .memo })
       let problem: DishCardProblem?
       switch atLaunch ? fixture.cardTrouble : nil {
       case "failed": problem = .failed
@@ -164,9 +173,8 @@
         id: id, photo: print,
         when: meal.day.label + " " + print.time + String(localized: .mealTakenAt),
         initial: draft, observedPlace: observed, original: start?.before?.draft,
-        focus: start?.writing.map { $0 == "name" ? .name : .memo },
         scrollToEnd: start?.scrolled == true, problem: problem,
-        staticFixture: atLaunch, freezesCaret: atLaunch && LaunchOptions.freezesPatternMotion,
+        staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         startsAtPlace: atLaunch && pattern == .dishPlace,
         shown: { ready = true },
         save: { value in
@@ -186,15 +194,15 @@
         request.placePicker = { selection, select, close in
           AnyView(
             RecordMealPlacePicker(
-              count: meal.dishes.count, selected: selection.selection == "home" ? .home : nil,
+              count: meal.dishes.count, selected: selection.selection?.place,
               area: nil, catalog: nil, fixedAreaName: areaName,
-              fixedAreaSelected: selection.selection == "area", close: close,
+              fixedAreaSelected: selection.selection?.place == .noPlace, close: close,
               select: { place in
                 let home = place == .home
                 select(
                   DishCardPlace(
                     label: home ? String(localized: .placeHome) : areaName,
-                    selection: home ? "home" : "area"))
+                    selection: .init(mealID: mealID, place: place, parentDecisionID: nil)))
               }))
         }
       }
