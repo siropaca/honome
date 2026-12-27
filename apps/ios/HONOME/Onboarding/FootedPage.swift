@@ -172,6 +172,10 @@ struct AccountToast: View {
     .simultaneousGesture(swipeUp)
     .task(id: dragging) {
       guard notice.timed, !dragging else { return }
+      #if INTERNAL
+        // A slow CI Mac can take longer to read the screen than the notice stays.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestKeepToast") { return }
+      #endif
       let run = notice.clock.resume(at: ProcessInfo.processInfo.systemUptime)
       defer { notice.clock.pause(run, at: ProcessInfo.processInfo.systemUptime) }
       do { try await Task.sleep(for: .seconds(run.remaining)) } catch { return }
