@@ -91,7 +91,7 @@ export function normalizeItemName(
   unnamedLabel: string,
 ): string | null {
   requireItemText(input)
-  const name = input.trim()
+  const name = input.replace(/[\r\n\u2028\u2029]+/gu, ' ').trim()
   return name === '' || name === unnamedLabel ? null : name
 }
 

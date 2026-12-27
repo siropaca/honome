@@ -158,6 +158,12 @@
       clock.advance(-86_400)
       await usage.save()
       #expect(try await usageCount(device.storage) == 451)
+      clock.advance(8 * 86_400)
+      _ = await usage.editUsageConsent()
+      await usage.flush()
+      #expect(try await usageCount(device.storage) == 0)
+      await usage.save()
+      #expect(try await usageCount(device.storage) == 1)
       let restart = UsageRecorder(
         storage: device.storage, ticket: device.ticket, clock: clock, build: 478,
         send: { try await sent.send($0) }, isActive: { true })

@@ -231,6 +231,102 @@ test('body failures distinguish unsafe text, owner, unknown kinds and size', () 
   }
 })
 
+test('edit accepts one to three canonical fields and keeps an unknown surface', () => {
+  const changedAt = '2026-12-25T10:00:00.000Z'
+  const base = {
+    owner,
+    op: operation,
+    kind: 'edit',
+    changedAt,
+    itemId: operation,
+    installId: epoch,
+    build: 1,
+    offsetMin: -840,
+  }
+  const read = (fields: object) => {
+    const value = { ...base, ...fields }
+    return readRecordBody({ ...base, body: JSON.stringify(value) }, owner)
+  }
+  const name = { value: 'か\u3099 ゆ🍵' }
+  const memo = { value: ' \t\n ' }
+  const feeling = { value: 'love', answeredAt: changedAt, surface: 'future' }
+  for (const fields of [
+    { name },
+    { memo },
+    { feeling },
+    { name, memo },
+    { name, memo, feeling, offsetMin: 840 },
+    {
+      name: { value: null },
+      memo: { value: null },
+      feeling: { ...feeling, value: null },
+    },
+  ]) {
+    assert.deepEqual(read(fields), { ok: true, value: { ...base, ...fields } })
+  }
+  const invalid = { ok: false, reason: 'invalid_body' }
+  for (const fields of [
+    {},
+    { name: {} },
+    { name: null },
+    { memo: {} },
+    { feeling: { answeredAt: changedAt, surface: 'card' } },
+    { feeling: { value: 'like', surface: 'card' } },
+    { feeling: { value: 'like', answeredAt: changedAt } },
+    { feeling: { ...feeling, surface: '' } },
+    { feeling: { ...feeling, value: 'unknown' } },
+    { feeling: { ...feeling, answeredAt: 'bad' } },
+    { name, offsetMin: -841 },
+    { name, offsetMin: 841 },
+    { name, offsetMin: 0.5 },
+    { name, offsetMin: null },
+    { name, build: 0 },
+    { name, installId: operation },
+  ]) {
+    assert.deepEqual(read(fields), invalid)
+  }
+  for (const value of [
+    '',
+    ' ',
+    ' だし巻き',
+    'だし巻き　',
+    '名前なし',
+    'a\nb',
+    'a\rb',
+    'a\u2028b',
+    'a\u2029b',
+  ]) {
+    assert.deepEqual(read({ name: { value } }), invalid)
+  }
+  for (const value of ['', '\r\n', '\r', '\u2028', '\u2029']) {
+    assert.deepEqual(read({ memo: { value } }), invalid)
+  }
+  for (const value of ['\u0000', '\ud800', '\udfff']) {
+    assert.deepEqual(read({ name: { value } }), invalid)
+    assert.deepEqual(read({ memo: { value } }), invalid)
+    assert.deepEqual(read({ feeling: { ...feeling, surface: value } }), invalid)
+  }
+
+  const edit = {
+    op: operation,
+    kind: base.kind,
+    body: JSON.stringify({ ...base, name }),
+    digest: 'a'.repeat(64),
+  }
+  assert.ok(readRecordsCommitRequest({ owner, epoch, operations: [edit] }).ok)
+  assert.deepEqual(
+    readRecordsCommitRequest({
+      owner,
+      epoch,
+      operations: [
+        edit,
+        { ...edit, kind: 'place', op: '00000000-0000-7000-8000-000000000002' },
+      ],
+    }),
+    { ok: false, code: 'invalid_request' },
+  )
+})
+
 test('commit fixtures cover every known payload and outcome', () => {
   const bodies = new Set<string>()
   const outcomes = new Set<string>()

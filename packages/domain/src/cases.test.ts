@@ -12,6 +12,11 @@ import { test } from 'node:test'
 import { effectiveConsent } from './consent.ts'
 import { dayOf, minuteOfDay } from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
+import {
+  nextItemEditChangedAt,
+  normalizeItemName,
+  resolveItemEdits,
+} from './itemEdits.ts'
 import { launchDecision } from './launchDecision.ts'
 import {
   mealCandidate,
@@ -54,6 +59,22 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  normalizeItemName: (input) => {
+    const { text, unnamedLabel } = input as {
+      text: string
+      unnamedLabel: string
+    }
+    return normalizeItemName(text, unnamedLabel)
+  },
+  resolveItemEdits: (input) =>
+    resolveItemEdits(input as Parameters<typeof resolveItemEdits>[0]),
+  nextItemEditChangedAt: (input) => {
+    const { nowMs, observedChangedAt } = input as {
+      nowMs: number
+      observedChangedAt: readonly (number | null)[]
+    }
+    return nextItemEditChangedAt(nowMs, observedChangedAt)
+  },
   showsUnsent: (input) => {
     const value = input as {
       firstPendingAtMs: number | null

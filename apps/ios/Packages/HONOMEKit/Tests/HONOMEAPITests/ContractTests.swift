@@ -92,6 +92,7 @@ struct ContractTests {
     let types: [String: any Decodable.Type] = [
       "save": SaveRecordBody.self, "place": PlaceRecordBody.self, "locate": LocateRecordBody.self,
       "roll": RollRecordBody.self, "voidRemove": VoidRemoveRecordBody.self,
+      "edit": EditRecordBody.self,
     ]
     #expect(Set(page.entries.map(\.kind)) == Set(types.keys))
     for entry in page.entries {

@@ -91,7 +91,7 @@ public actor UsageRecorder {
   private var stopped = false
   private var running = false
   private var idle: Task<Void, Never>?
-  private var lastTick: ContinuousClock.Instant?
+  private let clockOrigin: ContinuousClock.Instant
   private var retryAt: ContinuousClock.Instant?
 
   /// Binds collection and acknowledgment to a single account generation.
@@ -106,6 +106,7 @@ public actor UsageRecorder {
     self.clock = clock
     self.build = build
     self.uptime = uptime
+    self.clockOrigin = uptime()
     self.send = send
     self.isActive = isActive
   }
@@ -149,6 +150,14 @@ public actor UsageRecorder {
     await append(.permission, detail: detail, answer: answer)
   }
 
+  /// Supplies permission for the store to count one local edit action in its transaction.
+  public func editUsageConsent() async -> RecordEditUsageConsent? {
+    let revision = consentRevision
+    guard await isActive(), allows(revision) else { return nil }
+    let (wall, uptimeMs) = sampleTime()
+    return .init(recorder: recorder, revision: revision, wall: wall, uptimeMs: uptimeMs)
+  }
+
   /// Starts at most one low-priority batch after record work is idle.
   func scheduleIdleUpload() {
     guard idle == nil, !stopped, consent.permitsCollection else { return }
@@ -178,11 +187,11 @@ public actor UsageRecorder {
     else { return }
     running = true
     defer { running = false }
-    let (wall, elapsed) = sampleTime()
+    let (wall, uptimeMs) = sampleTime()
     do {
       guard
         let request = try await storage.queuedUsage(
-          wall: wall, elapsed: elapsed, recorder: recorder, revision: revision),
+          wall: wall, uptimeMs: uptimeMs, recorder: recorder, revision: revision),
         request.owner == ticket.accountId, allows(revision), !Task.isCancelled
       else { return }
       let reply = try await send(request)
@@ -204,13 +213,13 @@ public actor UsageRecorder {
   ) async {
     let revision = consentRevision
     guard await isActive(), allows(revision) else { return }
-    let (wall, elapsed) = sampleTime()
+    let (wall, uptimeMs) = sampleTime()
     let event = UsageEventsRequestEventsItem(
       eventId: UUID.screenRecordID(atMs: wall).uuidString.lowercased(), name: name,
       occurredAt: Date(timeIntervalSince1970: Double(wall) / 1_000),
       detail: detail, answer: answer, build: build)
     try? await storage.enqueueUsage(
-      event, wall: wall, elapsed: elapsed, recorder: recorder, revision: revision)
+      event, wall: wall, uptimeMs: uptimeMs, recorder: recorder, revision: revision)
   }
 
   /// Checks that no consent change overtook work while the actor was suspended.
@@ -219,14 +228,10 @@ public actor UsageRecorder {
   }
 
   /// Separates the wire timestamp from the running queue age.
-  private func sampleTime() -> (Int64, Int64?) {
+  private func sampleTime() -> (Int64, Int64) {
     let wall = Int64(min(253_402_300_799_999, max(0, clock.now().timeIntervalSince1970 * 1_000)))
-    let now = uptime()
-    let elapsed = lastTick.map {
-      let parts = $0.duration(to: now).components
-      return parts.seconds * 1_000 + parts.attoseconds / 1_000_000_000_000_000
-    }
-    lastTick = now
-    return (wall, elapsed)
+    let parts = clockOrigin.duration(to: uptime()).components
+    let uptimeMs = parts.seconds * 1_000 + parts.attoseconds / 1_000_000_000_000_000
+    return (wall, uptimeMs)
   }
 }

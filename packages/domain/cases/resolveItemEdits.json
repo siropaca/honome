@@ -1,0 +1,758 @@
+{
+  "function": "resolveItemEdits",
+  "cases": [
+    {
+      "name": "no edits",
+      "input": [],
+      "expected": {
+        "name": {
+          "value": null,
+          "changedAt": null
+        },
+        "memo": {
+          "value": null,
+          "changedAt": null
+        },
+        "feeling": {
+          "value": null,
+          "changedAt": null,
+          "answeredAt": null
+        }
+      }
+    },
+    {
+      "name": "receipt order 1",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 1 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 2",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 2 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 3",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 3 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 4",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 4 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 5",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 5 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 6",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "receipt order 6 with duplicates",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 100,
+          "memo": {
+            "value": "c"
+          },
+          "feeling": {
+            "value": "like",
+            "answeredAt": 95,
+            "surface": "futureSurface"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000a",
+          "changedAt": 200,
+          "name": {
+            "value": "a"
+          },
+          "memo": {
+            "value": null
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 200,
+          "name": {
+            "value": "b"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": "b",
+          "changedAt": 200
+        },
+        "memo": {
+          "value": null,
+          "changedAt": 200
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 100,
+          "answeredAt": 95
+        }
+      }
+    },
+    {
+      "name": "late earlier answer and explicit clears",
+      "input": [
+        {
+          "op": "00000000-0000-7000-8000-00000000000b",
+          "changedAt": 600,
+          "name": {
+            "value": null
+          },
+          "feeling": {
+            "value": null,
+            "answeredAt": 250,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "00000000-0000-7000-8000-00000000000c",
+          "changedAt": 500,
+          "name": {
+            "value": "a"
+          },
+          "feeling": {
+            "value": "love",
+            "answeredAt": 500,
+            "surface": "underPhoto"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": null,
+          "changedAt": 600
+        },
+        "memo": {
+          "value": null,
+          "changedAt": null
+        },
+        "feeling": {
+          "value": null,
+          "changedAt": 600,
+          "answeredAt": 250
+        }
+      }
+    }
+  ]
+}

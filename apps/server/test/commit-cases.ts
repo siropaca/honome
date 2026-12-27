@@ -24,6 +24,21 @@ export function command<T extends { op: string; kind: string }>(
   }
 }
 
+/** Builds an edit for an existing or not-yet-synced item. */
+export function editItem(owner: string, itemId: string) {
+  return {
+    owner,
+    itemId,
+    kind: 'edit' as const,
+    op: id(),
+    changedAt: at,
+    installId: crypto.randomUUID(),
+    build: 479,
+    offsetMin: 540,
+    name: { value: 'だし巻き' },
+  }
+}
+
 /** Builds a save, optionally paired with a manual decision. */
 export function capture(owner: string, paired = false) {
   const saveId = id()
@@ -225,6 +240,143 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       201,
     )
   }
+
+  await t.test(
+    'edits are stored exactly and retries do not advance the stream',
+    async () => {
+      const saved = capture(owner)
+      const edit = editItem(owner, saved.item.itemId)
+      const newer = {
+        ...edit,
+        changedAt: '2026-12-26T00:00:00.000Z',
+        feeling: { value: 'like', answeredAt: at, surface: 'futureQuestion' },
+      }
+      const wire = command(newer, JSON.stringify(newer, null, 1))
+      await expectProblem(await commit(wire), 'record_not_found')
+      await upload(saved)
+      const savedReply = await result(await commit(command(saved)))
+      await expectProblem(
+        await post(
+          routes['records-commit'].path,
+          { owner, epoch, operations: [wire] },
+          b,
+        ),
+        'owner_mismatch',
+      )
+      const otherOwner = b.account.id
+      const other = command({ ...newer, owner: otherOwner })
+      await expectProblem(
+        await post(
+          routes['records-commit'].path,
+          { owner: otherOwner, epoch, operations: [other] },
+          b,
+        ),
+        'record_not_found',
+      )
+
+      dropReceipt = true
+      await expectProblem(await commit(wire), 'unavailable')
+      const retry = await result(await commit(wire))
+      assert.equal(retry.high, savedReply.high + 1)
+      assert.deepEqual(retry.results[0], {
+        op: wire.op,
+        result: 'committed',
+        photoId: null,
+        entry: { ...wire, seq: retry.high },
+      })
+      const conflict = await expectProblem(
+        await commit(command({ ...newer, name: { value: '別の名前' } })),
+        'request_mismatch',
+      )
+      assert.equal('op' in conflict && conflict.op, wire.op)
+
+      const older = { ...edit, op: id(), name: { value: null } }
+      const base = { ...edit, op: id(), memo: { value: '' } }
+      const remaining =
+        recordLimits.operationBytes - Buffer.byteLength(JSON.stringify(base))
+      const memo =
+        '🍵'.repeat(Math.floor(remaining / 4)) + 'x'.repeat(remaining % 4)
+      const boundary = command({ ...base, memo: { value: memo } })
+      assert.equal(Buffer.byteLength(boundary.body), 65_536)
+      const oversized = command({ ...base, memo: { value: `${memo}x` } })
+      await expectProblem(await commit(oversized), 'payload_too_large')
+      const edits = [command(older), boundary]
+      const run = async (op: ReturnType<typeof command>) =>
+        (await result(await commit(op))).results[0].entry
+      const accepted = concurrent
+        ? await Promise.all(edits.map(run))
+        : [await run(edits[0]), await run(edits[1])]
+      assert.deepEqual(
+        accepted.map((entry) => entry?.seq ?? 0).sort((a, b) => a - b),
+        [retry.high + 1, retry.high + 2],
+      )
+      const high = (await head()).high
+      const page = await post(routes['records-changes'].path, {
+        owner,
+        epoch,
+        after: savedReply.high,
+        anchor: saved.op,
+        through: high,
+      })
+      assert.equal(page.status, 200)
+      const changes = routes['records-changes'].response.parse(
+        await page.json(),
+      )
+      assert.deepEqual(
+        changes.entries
+          .map(({ seq: _seq, ...entry }) => entry)
+          .sort((a, b) => a.op.localeCompare(b.op)),
+        [wire, ...edits].sort((a, b) => a.op.localeCompare(b.op)),
+      )
+      const indexes = await db.query(
+        "select item_id, meal_id, save_id, photo_id from record_changes where account_id=$1 and kind='edit'",
+        [owner],
+      )
+      assert.deepEqual(
+        indexes,
+        Array.from({ length: 3 }, () => ({
+          item_id: edit.itemId,
+          meal_id: null,
+          save_id: null,
+          photo_id: null,
+        })),
+      )
+    },
+  )
+
+  await t.test('removal wins both before and after an edit', async () => {
+    for (const removeFirst of [true, false]) {
+      const saved = capture(owner)
+      await upload(saved)
+      await result(await commit(command(saved)))
+      const edit = command(editItem(owner, saved.item.itemId))
+      const remove = command({
+        owner,
+        op: id(),
+        kind: 'remove',
+        changedAt: at,
+        itemId: saved.item.itemId,
+        removedAt: at,
+        photoId: saved.photo.photoId,
+      })
+      const accepted = removeFirst
+        ? null
+        : (await result(await commit(edit))).results[0].entry
+      if (!removeFirst) assert.ok(accepted)
+      const removed = await result(await commit(remove))
+      const retry = await result(await commit(edit))
+      assert.equal(retry.high, removed.high)
+      assert.equal(retry.results[0].result, 'removed')
+      assert.deepEqual(retry.results[0].entry, removed.results[0].entry)
+      assert.deepEqual(
+        await db.query(
+          'select kind, body, digest from record_changes where account_id=$1 and op=$2',
+          [owner, edit.op],
+        ),
+        removeFirst ? [] : [{ kind: 'purged', body: null, digest: null }],
+      )
+    }
+  })
 
   await t.test(
     'the original competing choice and its viewed copy work in either order',

@@ -37,7 +37,7 @@ feeling? { value: Feeling | null, answeredAt, surface }
 `HONOMEStore/Migrations/v3.sql` を `SQLiteAccountDatabase.migrations` と `migrations.lock.json` に足す。GRDB の STRICT 表で、主キー (括弧内)、参照、索引の先頭に `account_id` を付ける。時刻と数は INTEGER、ID と文字は TEXT。`?` は NULL 可。
 
 - `item_edits(op, field)` は `item_id, value?, changed_at, answered_at?` を持つ。`field` は `name`、`memo`、`feeling`。`items` を参照し、`item_id, field, changed_at, op` に索引を置く。外した答えも、いまの値にならなかった文と答えも 1 行ずつ持つ。`installId`、`build`、`offsetMin`、`surface` は端末で読まないので列にせず、原文にだけ残す。
-- `edit_drafts(item_id)` は `meal_id, updated_at, payload` を持つ。品が外されても文をコピーできるように、この表は品の削除に連動させない。
+- `edit_drafts(item_id)` は `meal_id?, updated_at?, payload?, revision` を持つ。完了・破棄で本文と食事 ID を空にし、版の番号を進めて保つ。品が外されても文をコピーできるように、この表は品の削除に連動させない。
 
 `recordItems` は `item_edits` から品と欄ごとにいまの値を選び、`RecordItemView` に名前、メモ、好み、回答時刻と欄ごとの最後の `changedAt` を渡す。旧品は行がなく空欄から始まる。
 
@@ -115,6 +115,8 @@ v1・v2 は変えず、`usage_events` の CHECK に後述の 3 種を足して�
 `edit_drafts.payload` は版付き Codable の BLOB で、開始時の値と欄ごとの最後の `changedAt`、整形前の確定文字、好みと時刻、仮の場所と親、新しい店の仮 ID と店名、入力中の欄を持つ。端末 DB 内に限り、同期しない。
 
 1 字、変換、貼り付け、好みや場所の選択が確定するたびに、待ち時間なしで全文を `RecordStorage` に渡す。書き込み中は最新の 1 件だけ待たせる。書けなくても入力は遮らず、次の変更や背景移行で再試行する。強制終了時に戻せるのは書き終えた分まで。
+
+控えのない初回は版 0 とする。控えの書き込み・完了・破棄は読んだ版と照合し、一致したときだけ版を 1 つ進める。`updated_at` は並べる順にだけ使い、本人の前回の値に 1 ミリ秒を足した時刻と今の時刻のうち遅いほうを記録する。
 
 完了と破棄は入力と遅延通知を止めて先行処理を待つ。完了は控えが失敗していても画面の値で試す。破棄は控えだけを消し、受信した値を見せる。
 

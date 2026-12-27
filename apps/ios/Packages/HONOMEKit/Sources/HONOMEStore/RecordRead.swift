@@ -77,6 +77,12 @@ public struct RecordItemView: Equatable, Sendable {
   public let position: CapturePosition?
   public let locating: Bool
   public let isInCameraRoll: Bool
+  public let editFields: CurrentItemFields
+
+  public var name: String? { editFields.name.value }
+  public var memo: String? { editFields.memo.value }
+  public var feeling: Feeling? { editFields.feeling.value }
+  public var feelingAnsweredAt: Int64? { editFields.feeling.answeredAt }
 }
 
 /// Visible meal and its unsent state. Items are newest first.
@@ -146,6 +152,7 @@ extension RecordStore {
       sql: """
         SELECT i.item_id, p.photo_id, o.publication_version, i.at, i.offset_min, l.state,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
+          \(Self.itemEditColumns),
           EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
             AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
             AS in_camera_roll
@@ -155,6 +162,7 @@ extension RecordStore {
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
           AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
             ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
+        \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
@@ -166,7 +174,8 @@ extension RecordStore {
         id: id, photoID: photo.flatMap(UUID.init(uuidString:)),
         originalRevision: row["publication_version"], atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
-        locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"])
+        locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"],
+        editFields: Self.itemEditFields(row))
     }
   }
 

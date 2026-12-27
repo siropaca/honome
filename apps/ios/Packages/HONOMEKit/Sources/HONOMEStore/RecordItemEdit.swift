@@ -1,0 +1,245 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+import HONOMEDomain
+
+public enum RecordEditError: Error, Equatable {
+  case operationTooLarge, itemGone, placeSelectionRequired
+  case feelingInProgress, staleFeelingRound, feelingAlreadySent
+  case invalidEdit, invalidText, staleDraftRevision, unreadableDraft
+}
+
+public enum RecordEditCompletion: Equatable, Sendable {
+  case saved, unchanged, itemGone
+}
+
+/// Local encoder for the stage 3 contract until the generated edit body is available.
+struct ItemEditOperation: Codable {
+  let owner: String
+  let op: String
+  let kind: String
+  let itemId: String
+  let installId: String
+  let build: Int
+  let changedAt: Date
+  let offsetMin: Int
+  let name: ItemEditValue<String>?
+  let memo: ItemEditValue<String>?
+  let feeling: ItemFeelingEdit<Date>?
+}
+
+extension RecordStorage {
+  /// Saves the card's committed input, place and outgoing work as one transaction.
+  public func completeItemEdit(
+    _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
+    offsetMinutes: Int,
+    usage: RecordEditUsageConsent? = nil
+  ) throws -> RecordEditCompletion {
+    try access { store in
+      try store.writeWithEditUsage(usage) { db, usage in
+        try store.completeItemEdit(
+          db, payload: payload, expectedRevision: expectedRevision, unnamedLabel: unnamedLabel,
+          atMs: atMs,
+          offsetMinutes: offsetMinutes, usage: usage)
+      }
+    }
+  }
+}
+
+extension RecordStore {
+  func completeItemEdit(
+    _ db: Database, payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String,
+    atMs: Int64,
+    offsetMinutes: Int, usage: RecordEditUsageConsent?
+  ) throws -> RecordEditCompletion {
+    let start = payload.start
+    let item = start.itemID.recordKey
+    let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
+    guard let meal = try liveItemMeal(db, item: item) else { return .itemGone }
+    guard !hasUnderPhotoFeeling(itemID: start.itemID) else {
+      throw RecordEditError.feelingInProgress
+    }
+    let place = try payload.placeSelection.flatMap {
+      try itemEditPlace(db, selection: $0, meal: meal)
+    }
+    let name: String?
+    let memo: String?
+    do {
+      name = try normalizeItemName(payload.name, unnamedLabel: unnamedLabel)
+      memo = try normalizeItemMemo(payload.memo)
+    } catch ItemEditValueError.invalidText {
+      throw RecordEditError.invalidText
+    }
+    let nameChanged = !sameItemText(name, start.fields.name.value)
+    let memoChanged = !sameItemText(memo, start.fields.memo.value)
+    let feelingChanged = payload.feeling != start.fields.feeling.value
+
+    var events: [RecordEditUsageEvent] = []
+    if nameChanged || memoChanged || feelingChanged {
+      let feeling: ItemFeelingEdit<Int64>?
+      if feelingChanged {
+        guard let answeredAt = payload.feelingAnsweredAt else { throw RecordEditError.invalidEdit }
+        feeling = .init(value: payload.feeling, answeredAt: answeredAt, surface: "card")
+        events.append(payload.feeling == nil ? .feelingCleared : .feelingSet)
+      } else {
+        feeling = nil
+      }
+      if nameChanged, start.fields.name.value == nil, name != nil { events.append(.nameSet) }
+      var observed: [Int64?] = []
+      if nameChanged { observed.append(start.fields.name.changedAt) }
+      if memoChanged { observed.append(start.fields.memo.changedAt) }
+      if feelingChanged { observed.append(start.fields.feeling.changedAt) }
+      let edit = try ItemEdit(
+        op: UUID.recordID(atMs: atMs).recordKey,
+        changedAt: nextItemEditChangedAt(nowMs: atMs, observedChangedAt: observed),
+        name: nameChanged ? .init(value: name) : nil,
+        memo: memoChanged ? .init(value: memo) : nil, feeling: feeling)
+      try writeItemEdit(db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
+    }
+    if let place {
+      let items = try recordItems(db, meal: meal)
+      let body = try writePlace(
+        db, place: place.selection, meal: meal, save: nil, parent: place.parent,
+        automatic: false, surface: .sheet,
+        position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
+      try enqueue(
+        db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
+        atMs: atMs, items: items.map { $0.id.recordKey })
+      events.append(.placeChange(kind: body.decision.kind))
+    }
+    try invalidateItemEditDraft(db, item: item, revision: revision)
+    try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
+    return nameChanged || memoChanged || feelingChanged || place != nil ? .saved : .unchanged
+  }
+
+  /// Checks the membership recorded at selection without replacing the observed parent.
+  private func itemEditPlace(
+    _ db: Database, selection: RecordEditPlaceSelection, meal: String
+  ) throws -> (selection: RecordPlace, parent: PlaceRecordBodyDecision?)? {
+    guard selection.mealID.recordKey == meal else { throw RecordEditError.placeSelectionRequired }
+    let parent: PlaceRecordBodyDecision?
+    do {
+      parent = try selection.parentDecisionID.map {
+        try readDecision(db, id: $0.recordKey, meal: meal).decision
+      }
+    } catch RecordStoreError.staleRevision {
+      throw RecordEditError.placeSelectionRequired
+    }
+    if let parent, parent.origin == .user, selection.place.matches(parent) { return nil }
+    return (selection.place, parent)
+  }
+
+  /// Writes the immutable UTF-8 body and its local projection using the same field values.
+  func writeItemEdit(
+    _ db: Database, item: String, edit: ItemEdit, atMs: Int64, offsetMinutes: Int
+  ) throws {
+    guard (-840...840).contains(offsetMinutes), let build, build.number > 0,
+      let install = try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1")
+        .flatMap(UUID.init(uuidString:)), install.uuid.6 >> 4 == 4, install.uuid.8 >> 6 == 2
+    else { throw RecordEditError.invalidEdit }
+    let maxWireTime: Int64 = 253_402_300_799_999
+    guard (0...maxWireTime).contains(edit.changedAt),
+      edit.feeling.map({ (0...maxWireTime).contains($0.answeredAt) }) ?? true
+    else { throw RecordEditError.invalidEdit }
+    let body = ItemEditOperation(
+      owner: owner, op: edit.op, kind: "edit", itemId: item, installId: install.recordKey,
+      build: build.number,
+      changedAt: recordDate(edit.changedAt), offsetMin: offsetMinutes, name: edit.name,
+      memo: edit.memo,
+      feeling: edit.feeling.map {
+        .init(value: $0.value, answeredAt: recordDate($0.answeredAt), surface: $0.surface)
+      })
+    let bytes = try APICodec.encoder().encode(body)
+    guard bytes.count <= RecordLimits.operationBytes else {
+      throw RecordEditError.operationTooLarge
+    }
+    try enqueue(
+      db, bytes: bytes, op: edit.op, kind: body.kind, save: nil, meal: nil, atMs: atMs,
+      items: [item])
+
+    var fields: [(field: String, value: String?, answeredAt: Int64?)] = []
+    if let value = edit.name { fields.append(("name", value.value, nil)) }
+    if let value = edit.memo { fields.append(("memo", value.value, nil)) }
+    if let value = edit.feeling {
+      fields.append(("feeling", value.value?.rawValue, value.answeredAt))
+    }
+    for field in fields {
+      try db.execute(
+        sql: """
+          INSERT INTO item_edits (account_id, op, field, item_id, value, changed_at, answered_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          """,
+        arguments: [
+          owner, edit.op, field.field, item, field.value, edit.changedAt, field.answeredAt,
+        ])
+    }
+  }
+
+  func liveItemMeal(_ db: Database, item: String) throws -> String? {
+    try String.fetchOne(
+      db,
+      sql: """
+        SELECT m.meal_id FROM memberships m JOIN items i USING (account_id, item_id)
+        WHERE i.account_id = ? AND i.item_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        """, arguments: [owner, item])
+  }
+
+  func itemEditContext(_ db: Database, itemID: UUID) throws -> RecordItemEditContext? {
+    guard let meal = try liveItemMeal(db, item: itemID.recordKey).flatMap(UUID.init(uuidString:)),
+      let row = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT \(Self.itemEditColumns) FROM items i
+          \(Self.itemEditJoins)
+          WHERE i.account_id = ? AND i.item_id = ?
+          """, arguments: [owner, itemID.recordKey])
+    else { return nil }
+    return .init(itemID: itemID, mealID: meal, fields: Self.itemEditFields(row))
+  }
+
+  static let itemEditColumns = """
+    edit_name.value AS edit_name, edit_name.changed_at AS name_changed_at,
+    edit_memo.value AS edit_memo, edit_memo.changed_at AS memo_changed_at,
+    edit_feeling.value AS edit_feeling, edit_feeling.changed_at AS feeling_changed_at,
+    edit_feeling.answered_at AS feeling_answered_at
+    """
+
+  /// Looks up each winner by index, without reading the item's edit history.
+  static let itemEditJoins = ["name", "memo", "feeling"].map { field in
+    """
+    LEFT JOIN item_edits edit_\(field) ON edit_\(field).account_id = i.account_id
+      AND edit_\(field).field = '\(field)' AND edit_\(field).op = (
+        SELECT e.op FROM item_edits e
+        WHERE e.account_id = i.account_id AND e.item_id = i.item_id AND e.field = '\(field)'
+        ORDER BY e.changed_at DESC, e.op DESC LIMIT 1)
+    """
+  }.joined(separator: "\n")
+
+  static func itemEditFields(_ row: Row) -> CurrentItemFields {
+    .init(
+      name: .init(value: row["edit_name"], changedAt: row["name_changed_at"]),
+      memo: .init(value: row["edit_memo"], changedAt: row["memo_changed_at"]),
+      feeling: .init(
+        value: (row["edit_feeling"] as String?).flatMap(Feeling.init(rawValue:)),
+        changedAt: row["feeling_changed_at"], answeredAt: row["feeling_answered_at"]))
+  }
+}
+
+/// Swift's string equality folds canonical equivalents. The stored text preserves code points.
+private func sameItemText(_ lhs: String?, _ rhs: String?) -> Bool {
+  guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+  return lhs.utf8.elementsEqual(rhs.utf8)
+}
+
+extension RecordPlace {
+  fileprivate func matches(_ decision: PlaceRecordBodyDecision) -> Bool {
+    switch self {
+    case .shop(let id): decision.kind == .shop && decision.shopId == id.recordKey
+    case .home: decision.kind == .home
+    case .region(let region): decision.kind == .region && decision.region == region
+    case .noPlace: decision.kind == .none
+    case .newShop: false
+    }
+  }
+}
