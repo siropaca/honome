@@ -683,18 +683,28 @@ export function choosePlace(place: Place): void {
 
 /**
  * The switch of the meal (いまの食事 / 新しい食事): has the shot start another meal, or join the one
- * there is. A meal has one place, so joining one already decided takes its place back.
+ * there is. A meal has one place, so going back to it takes its place back. Another
+ * meal does not take the place of the one before: it gets the area of where the camera is, unless
+ * the person chose a place for this shot (作り手の指摘、2026-12-27).
  * @param alone - Whether it starts another.
  */
 export function setAlone(alone: boolean): void {
-  const { draft, carried } = records
+  const { draft, carried, permissions } = records
   const shot = draft ??
     carried ?? { place: shotPlace(records), chosen: false, alone: false }
+  if (shot.alone && alone) return
   const meal = openMeal(records)
-  const place =
-    !alone && meal && isDecided(meal.place) ? meal.place : shot.place
-  if (draft) updateRecords({ draft: { ...draft, place, alone } })
-  else updateRecords({ carried: { place, chosen: shot.chosen, alone } })
+  const own = shot.chosen && !(meal && samePlace(meal.place, shot.place))
+  const joins =
+    !alone && meal !== null && (shot.alone || isDecided(meal.place) || !own)
+  const place: Place = joins ? meal.place : own ? shot.place : { type: 'none' }
+  const next = { place, chosen: own && !joins, alone }
+  if (draft) updateRecords({ draft: { ...draft, ...next } })
+  else updateRecords({ carried: next })
+  if (!alone || own) return
+  if (permissions.location === 'allowed') locate()
+  else if (permissions.location === 'denied')
+    updateRecords({ position: 'denied' })
 }
 
 /**

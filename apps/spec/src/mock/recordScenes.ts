@@ -271,7 +271,7 @@ export const cameraScenes = {
   alone: {
     meal: morningMeal(shop),
     taken: 2,
-    carried: { place: shop, chosen: false, alone: true },
+    carried: { place: area, chosen: false, alone: true },
   },
   long: { meal: morningMeal(longShop), taken: 3 },
   ask: {

@@ -306,17 +306,13 @@ extension RecordStore {
       previous.map { RecordMealPlace.decided($0.decision, shop: $0.shop).selection } ?? nil
     let choice = previewChoice(
       intent: intent, previousPlace: previousPlace, canJoin: selection != nil)
-    let inherited =
-      switch choice.action {
-      case .add: previousPlace
-      case .new: intent.mode == .new && isLockedPlace(previousPlace) ? previousPlace : nil
-      }
+    let inherited = choice.action == .add ? previousPlace : nil
     let explicit = intent.switchingMeal(to: intent.mode, joiningPlace: previousPlace).selectedPlace
     let region = fix == nil ? finderRegion : fix?.region
     let automatic: RecordPlace? = try region.map { .region(try recordWireCopy($0)) }
     let place = explicit ?? inherited ?? automatic
     let origin: SaveRecordBodyMembershipChoice
-    if explicit != nil || (choice.action == .new && inherited != nil) {
+    if explicit != nil {
       origin = .selected
     } else if choice.action == .add && previous != nil {
       origin = .kept
@@ -361,14 +357,6 @@ extension RecordStore {
       return (.new, .otherPlace)
     }
     return (.add, intent.mode == .join ? .switchJoin : .automatic)
-  }
-
-  /// Existing shops and homes determine whether switching places also starts a meal.
-  private func isLockedPlace(_ place: RecordPlace?) -> Bool {
-    switch place {
-    case .shop, .home: true
-    default: false
-    }
   }
 
   /// Produces one coherent band, preview and sheet projection.

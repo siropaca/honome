@@ -1001,6 +1001,34 @@ final class RecordFlowTests: XCTestCase {
     await until { flow.projection?.joinOption?.count == 2 }
   }
 
+  /// The camera drops the place of the meal it leaves, and takes it back with that meal.
+  func testNewMealSwitchStartsThePlaceAgain() async throws {
+    let flow = try fixture()
+    let first = try await open(flow)
+    _ = try await take(first, in: flow)
+    flow.selectPlace(.home)
+    await until { flow.shownForSave?.place == .home }
+    try await keep(flow)
+    await flow.openCamera()
+    let second = try XCTUnwrap(flow.camera)
+    second.setActive(true)
+    await ready(second)
+    await until { flow.projection?.preview?.place == .home }
+    flow.selectMeal(new: true)
+    await until { flow.projection?.preview?.action == .new }
+    XCTAssertNotEqual(flow.projection?.preview?.place, .home)
+    XCTAssertNotEqual(flow.placeLabel, String(localized: .placeHome))
+    flow.selectPlace(.noPlace)
+    await until { flow.projection?.preview?.place == .noPlace }
+    flow.selectMeal(new: false)
+    await until { flow.placeLabel == String(localized: .placeHome) }
+    XCTAssertEqual(flow.projection?.preview?.action, .add)
+    flow.selectMeal(new: true)
+    _ = try await take(second, in: flow)
+    await until { flow.shownForSave?.action == .new }
+    XCTAssertNotEqual(flow.shownForSave?.place, .home)
+  }
+
   /// A failed discard leaves a retryable finder with the retained original on disk.
   func testDiscardFailureIsAChangeFailure() async throws {
     var fail = true

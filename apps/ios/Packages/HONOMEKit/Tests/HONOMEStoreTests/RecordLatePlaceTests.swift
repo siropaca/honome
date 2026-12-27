@@ -137,6 +137,81 @@ private let otherRegion = "Other region"
     #expect(saved.membership.mealId != firstView.mealID.recordKey)
   }
 
+  /// A new meal is somewhere the person has yet to say: the meal before keeps its place to itself.
+  @Test func switchingToANewMealStartsItsPlaceAgain() async throws {
+    let storage = try openStorage()
+    let shop = RecordPlace.newShop(id: try rid(), name: "Shop")
+    _ = try await take(storage, cap(), .init(selectedPlace: shop))
+    let capture = try cap(fixtureTime + 1000)
+    let name = "here"
+    let here = Region(
+      datasetYear: 2025, areaCode: name, level: .town, originalName: name, label: name,
+      dictionaryVersion: "1")
+    var intent = RecordPreviewIntent()
+    var camera = try await cameraView(storage, capture: capture, intent: intent, region: here)
+    #expect(camera.action == .add && camera.choice == .kept)
+    let kept = try #require(camera.place)
+    intent = intent.switchingMeal(to: .new, joiningPlace: kept)
+    camera = try await cameraView(storage, capture: capture, intent: intent, region: here)
+    #expect(camera.action == .new && camera.choice == .automatic)
+    guard case .region(let region) = camera.place else {
+      Issue.record("The new meal took \(String(describing: camera.place))")
+      return
+    }
+    #expect(region.label == name)
+    camera = try await cameraView(storage, capture: capture, intent: intent, region: nil)
+    #expect(camera.action == .new && camera.place == nil)
+
+    let newMeal = try rid()
+    let draft = try await storage.protect(jpeg(), capture: capture, intent: .init())
+    var switched = try await storage.switchPreviewMeal(
+      itemID: capture.itemID, revision: draft.revision, mode: .new)
+    var shown = try await preview(storage, capture: capture, newMeal: newMeal)
+    #expect(shown.action == .new && shown.place == nil)
+    switched = try await storage.switchPreviewMeal(
+      itemID: capture.itemID, revision: switched.revision, mode: .join)
+    shown = try await preview(storage, capture: capture, newMeal: newMeal)
+    #expect(shown.action == .add && shown.place == kept)
+    switched = try await storage.switchPreviewMeal(
+      itemID: capture.itemID, revision: switched.revision, mode: .new)
+    // Another meal at the same shop is still possible, by choosing the shop for it.
+    _ = try await storage.selectPreviewPlace(
+      itemID: capture.itemID, revision: switched.revision, place: kept)
+    shown = try await preview(storage, capture: capture, newMeal: newMeal)
+    #expect(shown.action == .new && shown.place == kept && shown.choice == .selected)
+  }
+
+  /// Only the place chosen for this photo goes with it into the new meal.
+  @Test func switchingToANewMealKeepsOnlyThePlaceChosenForThePhoto() {
+    let shop = RecordPlace.shop(UUID())
+    let same = RecordPreviewIntent(selectedPlace: .home)
+    #expect(same.switchingMeal(to: .new, joiningPlace: .home).selectedPlace == nil)
+    let other = RecordPreviewIntent(selectedPlace: shop)
+    #expect(other.switchingMeal(to: .new, joiningPlace: nil).selectedPlace == shop)
+    #expect(other.switchingMeal(to: .new, joiningPlace: .home).selectedPlace == shop)
+    let chosenAfter = RecordPreviewIntent(mode: .new, selectedPlace: .home)
+    #expect(chosenAfter.switchingMeal(to: .new, joiningPlace: .home).selectedPlace == .home)
+    // Back to the meal, its own place is the one: a shop chosen for the new meal stays behind.
+    let left = RecordPreviewIntent(mode: .new, selectedPlace: shop)
+    #expect(left.switchingMeal(to: .join, joiningPlace: nil).selectedPlace == nil)
+    // Pressing the meal already shown leaves the choice made for all of it.
+    #expect(other.switchingMeal(to: .join, joiningPlace: nil).selectedPlace == shop)
+  }
+
+  /// Reads what the camera shows before the shutter.
+  private func cameraView(
+    _ storage: RecordStorage, capture: CaptureContext, intent: RecordPreviewIntent, region: Region?
+  ) async throws -> RecordSaveView {
+    try #require(
+      try await storage.recordSnapshot(
+        req(
+          capture.atMs,
+          preview: .init(
+            capture: capture, newMealID: rid(), cameraIntent: intent, finderRegion: region,
+            finderLocating: region == nil))
+      ).preview)
+  }
+
   /// Reads the optional coordinates and accuracy retained in the shop copy.
   private func shopPoint(_ storage: RecordStorage, shop: UUID) async throws -> [Double?] {
     try await storage.read { db, _ in

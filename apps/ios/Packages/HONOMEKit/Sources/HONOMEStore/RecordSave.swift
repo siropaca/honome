@@ -73,9 +73,13 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
   }
 
   /// Changes the meal switch, clearing a place choice that would split an existing shop or home.
+  /// Turning to a new meal clears a choice that only repeated the place of the meal left, and
+  /// turning back clears what was chosen, so that the shown meal has its own place again.
   public func switchingMeal(to mode: Switch, joiningPlace: RecordPlace?) -> Self {
-    let place = mode == .join && conflictsWithLockedPlace(joiningPlace) ? nil : selectedPlace
-    return .init(mode: mode, selectedPlace: place, surface: surface)
+    let leaves = mode == .new && self.mode != .new && selectedPlace == joiningPlace
+    let splits = mode == .join && (self.mode == .new || conflictsWithLockedPlace(joiningPlace))
+    return .init(
+      mode: mode, selectedPlace: leaves || splits ? nil : selectedPlace, surface: surface)
   }
 
   /// Records a hand selection independently of the previous join switch.

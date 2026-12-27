@@ -1367,8 +1367,8 @@
     "taken": 2,
     "carried": {
       "place": {
-        "type": "shop",
-        "name": "喫茶 ゆげ"
+        "type": "area",
+        "name": "道玄坂"
       },
       "chosen": false,
       "alone": true
