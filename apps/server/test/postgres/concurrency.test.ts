@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { routes, saveRecordBody } from '@honome/api'
 import pg from 'pg'
 import { day, sha256 } from '../../src/auth/tokens.ts'
 import { registerDocuments } from '../../src/consent/bundles.ts'
@@ -8,6 +9,10 @@ import { cleanup } from '../../src/db/cleanup.ts'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
+import { saveCapture } from '../../src/records/record-data.ts'
+import { snapshot } from '../../src/records/stream.ts'
+import { capture, command, editItem } from '../commit-cases.ts'
+import { id } from '../record-cases.ts'
 import {
   begin,
   count,
@@ -140,6 +145,55 @@ async function orderedRace<A, B>(
     gate.release.resolve()
     await Promise.allSettled([a, b])
   }
+}
+
+for (const removeFirst of [true, false]) {
+  test(`concurrent removal and edit leave no edit body when ${removeFirst ? 'removal' : 'edit'} locks first`, async () => {
+    const client = await login(harness(dbA))
+    const owner = client.account.id
+    const { epoch } = await snapshot(dbA, owner)
+    const saved = saveRecordBody.parse(capture(owner))
+    const { itemId } = saved.item
+    await dbA.transaction((sql) => saveCapture(sql, saved))
+    const edit = command(editItem(owner, itemId))
+    const remove = command({
+      owner,
+      itemId,
+      op: id(),
+      kind: 'remove',
+      changedAt: saved.changedAt,
+      removedAt: saved.changedAt,
+      photoId: saved.photo.photoId,
+    })
+    const route = routes['records-commit']
+    const commit =
+      (operation: typeof edit | typeof remove) =>
+      async (testApp: ReturnType<typeof harness>) => {
+        const response = await send(testApp.app, 'POST', route.path, {
+          bearer: client.session.accessToken,
+          body: { owner, epoch, operations: [operation] },
+        })
+        assert.equal(response.status, 200)
+        return route.response.parse(await response.json()).results[0]
+      }
+    const [first, second] = await orderedRace(
+      'select high from sync_heads',
+      commit(removeFirst ? remove : edit),
+      commit(removeFirst ? edit : remove),
+    )
+    assert.equal(first.result, 'committed')
+    assert.equal(second.result, removeFirst ? 'removed' : 'committed')
+    const removal = removeFirst ? first : second
+    assert.equal(removal.entry?.op, remove.op)
+    if (removeFirst) assert.deepEqual(second.entry, removal.entry)
+    assert.deepEqual(
+      await dbA.query(
+        'select kind, body, digest from record_changes where account_id=$1 and op=$2',
+        [owner, edit.op],
+      ),
+      removeFirst ? [] : [{ kind: 'purged', body: null, digest: null }],
+    )
+  })
 }
 
 test('two devices race on the identity constraint, then share one account and append eight ordered agreements', async () => {

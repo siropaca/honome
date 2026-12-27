@@ -848,6 +848,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
   case `locate`
   case `roll`
   case `remove`
+  case `edit`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -857,6 +858,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case "locate": .locate
     case "roll": .roll
     case "remove": .remove
+    case "edit": .edit
     default: .unknown(rawValue)
     }
   }
@@ -868,6 +870,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case .locate: "locate"
     case .roll: "roll"
     case .remove: "remove"
+    case .edit: "edit"
     case .unknown(let value): value
     }
   }
@@ -1259,6 +1262,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
   case `remove`
   case `download`
   case `permission`
+  case `nameSet`
+  case `feelingSet`
+  case `feelingCleared`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1272,6 +1278,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case "remove": .remove
     case "download": .download
     case "permission": .permission
+    case "nameSet": .nameSet
+    case "feelingSet": .feelingSet
+    case "feelingCleared": .feelingCleared
     default: .unknown(rawValue)
     }
   }
@@ -1287,6 +1296,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case .remove: "remove"
     case .download: "download"
     case .permission: "permission"
+    case .nameSet: "nameSet"
+    case .feelingSet: "feelingSet"
+    case .feelingCleared: "feelingCleared"
     case .unknown(let value): value
     }
   }
@@ -3168,6 +3180,207 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     try container.encode(itemId, forKey: .itemId)
     try container.encode(removedAt, forKey: .removedAt)
     try container.encode(photoId, forKey: .photoId)
+  }
+}
+
+public struct EditRecordBodyName: Codable, Equatable, Sendable {
+  public let `value`: String?
+
+  public init(
+    `value`: String?
+  ) {
+    self.value = value
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `value`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    if try container.decodeNil(forKey: .value) {
+      value = nil
+    } else {
+      value = try container.decode(String.self, forKey: .value)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(value, forKey: .value)
+  }
+}
+
+public struct EditRecordBodyMemo: Codable, Equatable, Sendable {
+  public let `value`: String?
+
+  public init(
+    `value`: String?
+  ) {
+    self.value = value
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `value`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    if try container.decodeNil(forKey: .value) {
+      value = nil
+    } else {
+      value = try container.decode(String.self, forKey: .value)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(value, forKey: .value)
+  }
+}
+
+public enum EditRecordBodyFeelingValue: String, Codable, Equatable, Sendable {
+  case `love` = "love"
+  case `like` = "like"
+  case `okay` = "okay"
+  case `notForMe` = "notForMe"
+}
+
+public struct EditRecordBodyFeeling: Codable, Equatable, Sendable {
+  public let `value`: EditRecordBodyFeelingValue?
+  public let `answeredAt`: Date
+  public let `surface`: String
+
+  public init(
+    `value`: EditRecordBodyFeelingValue?,
+    `answeredAt`: Date,
+    `surface`: String
+  ) {
+    self.value = value
+    self.answeredAt = answeredAt
+    self.surface = surface
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `value`
+    case `answeredAt`
+    case `surface`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    if try container.decodeNil(forKey: .value) {
+      value = nil
+    } else {
+      value = try container.decode(EditRecordBodyFeelingValue.self, forKey: .value)
+    }
+    answeredAt = try container.decode(Date.self, forKey: .answeredAt)
+    surface = try container.decode(String.self, forKey: .surface)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(value, forKey: .value)
+    try container.encode(answeredAt, forKey: .answeredAt)
+    try container.encode(surface, forKey: .surface)
+  }
+}
+
+public struct EditRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `itemId`: String
+  public let `installId`: String
+  public let `build`: Int
+  public let `offsetMin`: Int
+  public let `name`: EditRecordBodyName?
+  public let `memo`: EditRecordBodyMemo?
+  public let `feeling`: EditRecordBodyFeeling?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `itemId`: String,
+    `installId`: String,
+    `build`: Int,
+    `offsetMin`: Int,
+    `name`: EditRecordBodyName? = nil,
+    `memo`: EditRecordBodyMemo? = nil,
+    `feeling`: EditRecordBodyFeeling? = nil
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "edit"
+    self.itemId = itemId
+    self.installId = installId
+    self.build = build
+    self.offsetMin = offsetMin
+    self.name = name
+    self.memo = memo
+    self.feeling = feeling
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `itemId`
+    case `installId`
+    case `build`
+    case `offsetMin`
+    case `name`
+    case `memo`
+    case `feeling`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "edit" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    itemId = try container.decode(String.self, forKey: .itemId)
+    installId = try container.decode(String.self, forKey: .installId)
+    build = try container.decode(Int.self, forKey: .build)
+    offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    if container.contains(.name) {
+      name = try container.decode(EditRecordBodyName.self, forKey: .name)
+    } else {
+      name = nil
+    }
+    if container.contains(.memo) {
+      memo = try container.decode(EditRecordBodyMemo.self, forKey: .memo)
+    } else {
+      memo = nil
+    }
+    if container.contains(.feeling) {
+      feeling = try container.decode(EditRecordBodyFeeling.self, forKey: .feeling)
+    } else {
+      feeling = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(installId, forKey: .installId)
+    try container.encode(build, forKey: .build)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encodeIfPresent(name, forKey: .name)
+    try container.encodeIfPresent(memo, forKey: .memo)
+    try container.encodeIfPresent(feeling, forKey: .feeling)
   }
 }
 

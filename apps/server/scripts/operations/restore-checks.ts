@@ -153,6 +153,7 @@ export async function verifySnapshot(sql: Sql, mustBeRevoked: boolean) {
       memberships: number
       photoLinks: number
       removals: number
+      badEdits: number
       activeSessions: number
     }
   >(`select
@@ -190,13 +191,17 @@ export async function verifySnapshot(sql: Sql, mustBeRevoked: boolean) {
       where (i.account_id,i.item_id)=(r.account_id,r.item_id))
       or not exists(select 1 from record_changes c where (c.account_id,c.op,c.item_id,c.kind)
         =(r.account_id,r.op,r.item_id,'remove')))::int as "badRemovals",
+    (select count(*) from record_changes c where c.kind='edit' and (
+      not exists(select 1 from items i where (i.account_id,i.item_id)=(c.account_id,c.item_id))
+      or exists(select 1 from removed_items r where (r.account_id,r.item_id)=(c.account_id,c.item_id))
+    ))::int as "badEdits",
     (select count(*) from meals)::int as meals,
     (select count(*) from memberships)::int as memberships,
     (select count(*) from item_photos)::int as "photoLinks",
     (select count(*) from removed_items)::int as removals`)
   for (const [field, value] of Object.entries(counts)) {
     if (field.startsWith('bad') || field === 'incompleteConsent')
-      assert.equal(value, 0)
+      assert.equal(value, 0, `${field}: ${value}`)
     if (
       mustBeRevoked &&
       [
