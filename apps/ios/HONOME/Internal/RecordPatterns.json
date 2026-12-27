@@ -1377,8 +1377,8 @@
     "hasJoinOption": true,
     "firstShotNote": false,
     "shownPlace": {
-      "type": "shop",
-      "name": "喫茶 ゆげ"
+      "type": "area",
+      "name": "道玄坂"
     },
     "area": "道玄坂",
     "position": "known",
