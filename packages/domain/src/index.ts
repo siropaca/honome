@@ -1,6 +1,7 @@
 export * from './consent.ts'
 export * from './dates.ts'
 export * from './diagnosticOwner.ts'
+export * from './itemEdits.ts'
 export * from './launchDecision.ts'
 export * from './model.ts'
 export * from './ranking.ts'
