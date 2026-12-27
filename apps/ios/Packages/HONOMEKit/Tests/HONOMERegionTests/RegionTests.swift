@@ -56,12 +56,23 @@ struct RegionTests {
     #expect(try region(50, 500, reduced: true) == nil)
   }
 
+  /// Names the measured point's own side next to another municipality, water or the coast.
+  @Test func namesTheCenterBesideAnotherMunicipalityWaterAndTheCoast() throws {
+    let border = try #require(try region(2980, 500))
+    #expect(border.municipalityCode == "04001")
+    #expect(try region(3020, 500)?.label == "県境")
+    #expect(try region(50, 500)?.label == "青葉一丁目")
+    #expect(try region(2230, 500)?.municipalityCode == "04001")
+    #expect(try region(1600, 1200)?.label == "池の町")
+    #expect(try region(1600, 1200, reduced: true) == nil)
+    // A circle too coarse for a town still needs to fit inside its municipality.
+    #expect(try region(2980, 500, accuracy: 101) == nil)
+    #expect(try region(2980, 500, reduced: true) == nil)
+  }
+
   /// Treats uncovered, water and contradictory geometry as unsuitable for any name.
-  @Test func rejectsHolesCoastWaterPrefecturalBoundaryAndOverlaps() throws {
-    for (x, y) in [
-      (2500, 500), (2230, 500), (500, -500), (50, 500), (2980, 500), (1950, 1200),
-      (2600, 1200),
-    ] {
+  @Test func rejectsHolesWaterAndOverlaps() throws {
+    for (x, y) in [(2500, 500), (500, -500), (1950, 1200), (2600, 1200)] {
       #expect(try region(x, y) == nil)
     }
     #expect(try region(3250, 500)?.label == "県境")
@@ -73,14 +84,14 @@ struct RegionTests {
     #expect(try region(500, 1200)?.areaCode == "04001")
     #expect(try region(500, 1200)?.level == .municipality)
     #expect(try region(830, 1200)?.level == .municipality)
-    #expect(try region(230, 1200) == nil)
+    #expect(try region(230, 1200)?.level == .municipality)
   }
 
-  /// Keeps the rest of a self-touching ring usable while rejecting its ambiguous contact.
+  /// Keeps a self-touching ring usable up to and beside its contact.
   @Test func repeatedVertexStaysLocal() throws {
     #expect(try region(2600, 3100)?.label == "双葉")
     #expect(try region(3350, 3850)?.label == "双葉")
-    #expect(try region(2980, 3480) == nil)
+    #expect(try region(2980, 3480)?.label == "双葉")
   }
 
   /// Rejects absent or nonsensical measurements without inventing an accuracy.

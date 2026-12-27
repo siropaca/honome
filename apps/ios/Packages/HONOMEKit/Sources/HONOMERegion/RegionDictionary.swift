@@ -66,7 +66,7 @@ public final class RegionDictionary: Sendable {
     self.version = directory.version
   }
 
-  /// Synchronously returns a name only when the whole accuracy circle is inside its named extent.
+  /// Synchronously returns the finest name the accuracy circle supports around its centre.
   /// Call off the main thread, including the first lookup that verifies a block.
   public func region(
     latitude: Double, longitude: Double, horizontalAccuracy: Double?, reduced: Bool = false
@@ -88,7 +88,7 @@ public final class RegionDictionary: Sendable {
         if evaluation.blocked { return nil }
       }
       return evaluation.match(
-        year: year, version: String(version), allowsTown: accuracy <= 100 && !reduced)
+        year: year, version: String(version), isPrecise: accuracy <= 100 && !reduced)
     }
   }
 

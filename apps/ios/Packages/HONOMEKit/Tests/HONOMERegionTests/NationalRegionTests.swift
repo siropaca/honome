@@ -49,13 +49,26 @@ struct NationalRegionTests {
     let original = try #require(RegionDictionary(contentsOf: reference))
     var changes = 0
     var wrongNames = 0
+    var movedBorders = 0
     var names = 0
     for (point, result) in zip(points, lookup) {
       let baseline = original.region(
         latitude: point.lat, longitude: point.lon, horizontalAccuracy: 10)
       if result != baseline { changes += 1 }
       if result != nil { names += 1 }
-      if let result, let baseline, !compatible(result, baseline) { wrongNames += 1 }
+      if let result, let baseline, !compatible(result, baseline) {
+        // Simplification moves a border by up to four metres, which can put it past the centre.
+        if result.municipalityCode != baseline.municipalityCode,
+          nearby(point).contains(where: {
+            original.region(latitude: $0.lat, longitude: $0.lon, horizontalAccuracy: 10)
+              .map { compatible(result, $0) } ?? false
+          })
+        {
+          movedBorders += 1
+        } else {
+          wrongNames += 1
+        }
+      }
     }
 
     let kyoto = try #require(
@@ -96,7 +109,7 @@ struct NationalRegionTests {
     #expect(wrongNames == 0)
     print(
       "Regions: \(points.count) queries, \(names) named, \(changes) output changes, "
-        + "\(wrongNames) conflicting names, p95 \(p95) ms, "
+        + "\(wrongNames) conflicting names, \(movedBorders) on a moved municipal border, p95 \(p95) ms, "
         + "open plus first lookup p95 \(firstLookupP95) ms, max RSS \(peak) bytes (before \(initialRSS)), \(size) bytes bundled."
     )
   }
@@ -105,6 +118,16 @@ struct NationalRegionTests {
   private func percentile95(_ timings: [Double]) -> Double {
     let ordered = timings.sorted()
     return ordered[Int(ceil(Double(ordered.count) * 0.95)) - 1]
+  }
+
+  /// Surrounds a point at the four-metre limit of the simplification and rounding error.
+  private func nearby(_ point: (lat: Double, lon: Double)) -> [(lat: Double, lon: Double)] {
+    let north = 4 / 111_000.0
+    let east = north / cos(point.lat * .pi / 180)
+    return (0..<16).map { step in
+      let angle = Double(step) * .pi / 8
+      return (point.lat + north * sin(angle), point.lon + east * cos(angle))
+    }
   }
 
   /// Allows precision to change only within the same named town or municipality.

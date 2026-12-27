@@ -117,6 +117,7 @@ struct RegionEvaluation {
   private var edges: [RegionEdge: EdgeSides] = [:]
   private var interior: RegionArea?
   private var boundary: RegionArea?
+  private var touchesUnusable = false
   private(set) var blocked = false
 
   /// Starts with an empty set of candidate areas and edges.
@@ -137,7 +138,11 @@ struct RegionEvaluation {
     guard circle.bounds.touches(a, b) else { return }
     let distance = circle.distanceSquared(a, b)
     guard circle.reaches(distanceSquared: distance) else { return }
-    if invalid || a == b {
+    if invalid {
+      touchesUnusable = true
+      return
+    }
+    if a == b {
       blocked = true
       return
     }
@@ -167,19 +172,24 @@ struct RegionEvaluation {
     }
   }
 
-  /// Returns the finest allowed region whose coverage has no unmatched boundary in the circle.
-  func match(year: Int, version: String, allowsTown: Bool) -> RegionMatch? {
-    guard !blocked, let center = interior ?? boundary, interior == nil || boundary == nil else {
-      return nil
-    }
-    var exact = allowsTown && !center.label.isEmpty
-    var grouped = allowsTown && !center.base.isEmpty && !center.group.isEmpty
+  /// Returns the finest name shared by the circle within the centre's municipality.
+  ///
+  /// No coarser name spans two municipalities, so a precise measurement takes the side holding
+  /// its centre, as it does beside water, the coast and shapes that cannot be named.
+  /// Otherwise anyone living or eating beside one would never get a name.
+  /// A coarse measurement still has to fit inside one municipality.
+  func match(year: Int, version: String, isPrecise: Bool) -> RegionMatch? {
+    guard !blocked, let center = interior ?? boundary, interior == nil || boundary == nil,
+      isPrecise || !touchesUnusable
+    else { return nil }
+    var exact = isPrecise && !center.label.isEmpty
+    var grouped = isPrecise && !center.base.isEmpty && !center.group.isEmpty
     for sides in edges.values {
-      guard let a = sides.forward, let b = sides.reverse,
-        center.sameMunicipality(as: a), center.sameMunicipality(as: b)
-      else { return nil }
-      exact = exact && center.sameTown(as: a) && center.sameTown(as: b)
-      grouped = grouped && center.sameGroup(as: a) && center.sameGroup(as: b)
+      let nearby = [sides.forward, sides.reverse].compactMap(\.self)
+        .filter(center.sameMunicipality(as:))
+      guard isPrecise || nearby.count == 2 else { return nil }
+      exact = exact && nearby.allSatisfy(center.sameTown(as:))
+      grouped = grouped && nearby.allSatisfy(center.sameGroup(as:))
     }
     let level: RegionMatch.Level
     let code: String
