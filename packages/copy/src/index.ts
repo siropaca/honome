@@ -90,14 +90,16 @@ export const copy = {
     /** After the time under a photo: when it was taken, not when the meal began (21:46に撮影). */
     takenAt: 'に撮影',
     /** The record is on this iPhone only: beside the time, on the strip and under the photo. */
-    unsent: '未送信',
+    unsent: '未同期',
     /**
-     * The caution over the photos while a dish is on this iPhone only: what not to do, and under
-     * it why, after the number of those dishes (3品は、まだ…).
+     * The caution over the photos while something of a dish has not reached the server, be it the
+     * photo or only a changed place: what not to do, and under it why, after the number of those
+     * dishes (3品に、まだ…). 同期, not 送る, which does not say what is sent where (作り手の指摘、
+     * 2026-12-27).
      */
     unsentTitle: 'アプリを削除しないでください',
     unsentNote:
-      'は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。',
+      'に、まだ同期できていない内容があります。インターネットにつながると、自動で同期します。',
     removeFailed: '記録から外せませんでした',
     removeFailedNote:
       'iPhone の空き容量が足りません。記録はそのままです。空きを作ってから、もう一度お試しください。',
@@ -353,15 +355,27 @@ export const copy = {
      * ログアウト with something not sent yet, be it a record, a dish taken back or a place changed;
      * the number of dishes goes before the note.
      */
-    unsentQuestion: 'まだ送っていない記録があります',
+    unsentQuestion: 'まだ同期していない記録があります',
     unsentMessage:
-      'の記録や変更を、まだ送っていません。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。',
+      'の記録や変更を、まだ同期していません。ログアウトしても消えません。もう一度このアカウントでログインすると同期します。その前にアプリを削除すると、元に戻せません。',
     /** Added to unsentMessage when a photo was taken and not kept too. */
     unsavedMessage: 'ほかに、まだ保存していない写真が1枚あります。',
     /** Added to signOutMessage when only that is left: no record waits to be sent. */
     unsavedOnlyMessage:
       'まだ保存していない写真が1枚あります。もう一度このアカウントでログインすると、保存できます。',
     cancel: 'キャンセル',
+    /** The last row, and the page it opens: whose data the names of the towns are made from. */
+    sources: '地名の出典',
+    sourcesNote:
+      '記録に出る町の名前は、次の資料を HONOME が加工して作成したものです。',
+    sourcesCensus:
+      '「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）を加工して作成',
+    sourcesCensusFrom:
+      '出典：政府統計の総合窓口（e-Stat）\nhttps://www.e-stat.go.jp/',
+    sourcesTowns:
+      '「アドレス・ベース・レジストリ」（デジタル庁）を加工して作成',
+    sourcesTownsFrom:
+      '出典：デジタル庁\nhttps://www.digital.go.jp/policies/base_registry_address',
   },
   /**
    * The sign-in has run out: shown in place of the tabs, when HONOME's server says so. Signing

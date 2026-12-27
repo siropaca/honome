@@ -1,8 +1,8 @@
 import { copy } from '@honome/copy'
-import { screenMargin } from '@honome/design'
+import { buttonStackGap, screenMargin } from '@honome/design'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { PrimaryButton } from '../../components/Buttons'
+import { buttonMinHeight, PrimaryButton } from '../../components/Buttons'
 import { Glass } from '../../components/Glass'
 import { Icon } from '../../components/Icon'
 import { Spinner } from '../../components/Spinner'
@@ -246,6 +246,82 @@ export function PlaceButton({
         </View>
       </Pressable>
     </Glass>
+  )
+}
+
+/**
+ * What is done with the shot: 撮り直す at the left, 保存 at the right, as wide as each other, as
+ * the camera of iOS asks after a shot (作り手の指摘、2026-12-27). Beside the photo there is no room
+ * for two in a row, and 撮り直す stands under 保存.
+ */
+export function ShotAnswers({
+  stacked,
+  answer,
+  onAnswer,
+  onRetake,
+}: {
+  readonly stacked: boolean
+  /** 保存, or trying again when the shot could not be written. */
+  readonly answer: string
+  readonly onAnswer: () => void
+  readonly onRetake: () => void
+}) {
+  const s = useSpace()
+  const gap = s(buttonStackGap)
+  const retake = (
+    <Glass
+      style={{
+        flexGrow: 1,
+        minHeight: buttonMinHeight,
+        borderRadius: buttonMinHeight / 2,
+        backgroundColor: deepGlass,
+      }}
+    >
+      <Pressable
+        role="button"
+        onPress={onRetake}
+        style={({ pressed }) => ({
+          flex: 1,
+          paddingHorizontal: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <Text
+          variant="body"
+          align="center"
+          numberOfLines={1}
+          style={{ fontWeight: '500' }}
+        >
+          {copy.preview.retake}
+        </Text>
+      </Pressable>
+    </Glass>
+  )
+  const primary = <PrimaryButton label={answer} onPress={onAnswer} tight />
+  if (stacked)
+    // 保存 stays where the shutter was, whatever hangs under it.
+    return (
+      <View>
+        {primary}
+        <View
+          style={{
+            position: 'absolute',
+            top: buttonMinHeight + gap,
+            left: 0,
+            right: 0,
+          }}
+        >
+          {retake}
+        </View>
+      </View>
+    )
+  return (
+    <View style={{ flexDirection: 'row', gap }}>
+      <View style={{ flex: 1 }}>{retake}</View>
+      <View style={{ flex: 1 }}>{primary}</View>
+    </View>
   )
 }
 

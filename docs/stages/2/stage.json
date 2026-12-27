@@ -232,7 +232,7 @@
           {
             "id": "strip-unsent",
             "path": "/strip/unsent",
-            "caption": "まだ送れていない記録がある"
+            "caption": "まだ同期できていない記録がある"
           },
           {
             "id": "strip-restoring",
@@ -406,6 +406,16 @@
             "caption": "位置が分からないとき (最近記録した順)"
           },
           {
+            "id": "settings-main",
+            "path": "/settings",
+            "caption": "設定 (いちばん下に地名の出典)"
+          },
+          {
+            "id": "settings-sources",
+            "path": "/settings/sources",
+            "caption": "地名の出典"
+          },
+          {
             "id": "place-typing",
             "path": "/place/typing",
             "caption": "店の名前を入れている"
@@ -560,12 +570,12 @@
           {
             "id": "meal-unsent",
             "path": "/meal/unsent",
-            "caption": "まだ送れていない記録があるシート"
+            "caption": "まだ同期できていない記録があるシート"
           },
           {
             "id": "settings-sign-out-unsent",
             "path": "/settings/sign-out/unsent",
-            "caption": "まだ送れていない記録があるログアウト",
+            "caption": "まだ同期できていない記録があるログアウト",
             "tags": ["エラー"]
           },
           {
@@ -908,7 +918,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       },
       {
         "q": "町の名前は、国が公開している資料を加工して使っています。資料の決まりで、どこの資料かをアプリの中に書く必要があります。どこに出しますか？",
@@ -923,7 +933,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       }
     ],
     "requests": []

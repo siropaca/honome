@@ -4,11 +4,10 @@ import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, PanResponder, View } from 'react-native'
 import { inertProps } from '../../components/Behind'
-import { PrimaryButton } from '../../components/Buttons'
 import { Menu } from '../../components/Menu'
 import { navInset } from '../../components/NavButtons'
 import { PhotoFill } from '../../components/Print'
-import { RoundButton } from '../../components/RoundButton'
+import { RoundButton, roundButtonSize } from '../../components/RoundButton'
 import { TextButton } from '../../components/TextButton'
 import { useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
@@ -39,6 +38,7 @@ import {
   OutsideShade,
   PhotoNotice,
   PlaceButton,
+  ShotAnswers,
   Shutter,
   TroubleNote,
 } from './captureParts'
@@ -48,7 +48,7 @@ import { dayWord } from './placeWords'
 /** After the preview comes, no button takes a press for this long (押し違い). */
 const guardMs = 300
 
-/** The photo let go this far down is thrown away, as × does. */
+/** The photo let go this far down is thrown away, as 撮り直す does. */
 const throwDistance = 100
 
 /** What a pattern opens the screen with. */
@@ -251,17 +251,18 @@ function Capture({ start }: { readonly start: CaptureStart }) {
               alignItems: 'center',
             }}
           >
-            <RoundButton
-              icon="close"
-              onPress={
-                draft
-                  ? guarded(back)
-                  : () => {
-                      closeCamera()
-                      leave()
-                    }
-              }
-            />
+            {draft ? (
+              // 撮り直す is under the photo: only the room of the × is kept, for the switch to stay.
+              <View style={{ width: roundButtonSize }} />
+            ) : (
+              <RoundButton
+                icon="close"
+                onPress={() => {
+                  closeCamera()
+                  leave()
+                }}
+              />
+            )}
             <View
               pointerEvents="box-none"
               style={{ flex: 1, paddingHorizontal: 8, alignItems: 'center' }}
@@ -369,13 +370,15 @@ function Capture({ start }: { readonly start: CaptureStart }) {
         >
           {draft ? (
             <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
-              <PrimaryButton
-                label={
+              <ShotAnswers
+                stacked={layout.placeSpan !== undefined}
+                answer={
                   trouble === 'unwritten'
                     ? copy.preview.retry
                     : copy.preview.save
                 }
-                onPress={guarded(trouble === 'unwritten' ? writeAgain : save)}
+                onAnswer={guarded(trouble === 'unwritten' ? writeAgain : save)}
+                onRetake={guarded(back)}
               />
             </View>
           ) : (

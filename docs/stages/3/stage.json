@@ -194,7 +194,7 @@
           {
             "id": "sheet-unsent",
             "path": "/dish/unsent",
-            "caption": "電波がないときに書いて、まだ送れていない",
+            "caption": "電波がないときに書いて、まだ同期できていない",
             "tags": ["エラー"]
           }
         ]
