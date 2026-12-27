@@ -25,7 +25,7 @@ struct DishCardDraft: Equatable {
 }
 
 enum DishCardProblem {
-  case discard, discardFailed, failed, gone, tooLong
+  case discard, discardFailed, placeUnavailable, failed, gone, tooLong
 }
 
 enum DishCardSave {
@@ -33,7 +33,7 @@ enum DishCardSave {
 }
 
 struct DishCardRequest: Identifiable {
-  let id: UUID
+  let id = UUID()
   let photo: RecordMealPrint
   let when: String
   let initial: DishCardDraft
@@ -50,7 +50,7 @@ struct DishCardRequest: Identifiable {
   var draftChanged: (DishCardDraft) async -> Void = { _ in }
   let save: (DishCardDraft) async -> DishCardSave
   let discard: () async throws -> Void
-  let closed: () -> Void
+  let closed: (UUID) -> Void
 }
 
 struct DishCardEnvironment {
@@ -100,10 +100,11 @@ struct DishCardPresentation: UIViewControllerRepresentable {
   }
 
   final class Presenter: UIViewController {
-    private var request: DishCardRequest?
+    private var pending: [DishCardRequest] = []
     private var environment: DishCardEnvironment?
     private weak var card: DishCardController?
     private var retry: Task<Void, Never>?
+    private var lastDismissed: UUID?
 
     override func loadView() {
       view = UIView()
@@ -120,23 +121,35 @@ struct DishCardPresentation: UIViewControllerRepresentable {
         closeCard()
         return
       }
-      self.request = request
+      guard request.id != lastDismissed else { return }
       self.environment = environment
-      if card?.request.id == request.id {
-        card?.update(request, environment: environment)
+      if let card, card.request.id == request.id {
+        if !card.isClosing { card.update(request, environment: environment) }
+      } else {
+        if let index = pending.firstIndex(where: { $0.id == request.id }) {
+          pending[index] = request
+        } else {
+          pending.append(request)
+        }
+        Task { @MainActor [weak self] in self?.show() }
       }
-      Task { @MainActor [weak self] in self?.show() }
     }
 
     func closeCard() {
-      request = nil
+      pending.removeAll()
       retry?.cancel()
       retry = nil
       card?.closeFromOutside()
     }
 
+    private func didDismiss(_ id: UUID) {
+      lastDismissed = id
+      card = nil
+      show()
+    }
+
     private func show() {
-      guard let request, let environment, card == nil,
+      guard let request = pending.first, let environment, card == nil,
         let window = viewIfLoaded?.window,
         let root = environment.accountWindow?.window?.rootViewController
           ?? window.rootViewController
@@ -156,7 +169,10 @@ struct DishCardPresentation: UIViewControllerRepresentable {
       }
       retry?.cancel()
       retry = nil
-      let card = DishCardController(request: request, environment: environment)
+      pending.removeFirst()
+      let card = DishCardController(request: request, environment: environment) { [weak self] id in
+        self?.didDismiss(id)
+      }
       self.card = card
       card.modalPresentationStyle = .overFullScreen
       card.modalPresentationCapturesStatusBarAppearance = true

@@ -140,6 +140,8 @@ export const copy = {
     feelingClear: '好みを外す',
     /** The place is the whole meal's, not of this dish alone. */
     place: '食事の場所',
+    placeUnavailable: '食事の場所は変更できませんでした',
+    placeUnavailableNote: '名前、メモ、好みは、このまま保存できます。',
     /** Keeps what was written, and closes the card. */
     done: '完了',
     /** Closes the card without it: asks first when something was changed. */
@@ -149,6 +151,8 @@ export const copy = {
     discardNo: '編集を続ける',
     discardYes: '破棄する',
     discardFailed: '編集した内容を破棄できませんでした',
+    discardFailedNote: '次にアプリを開いたとき、書きかけがもう一度出ます。',
+    discardFailedClose: '閉じる',
     /** What was written could not be kept on the iPhone. */
     failed: '保存できませんでした',
     failedNote:

@@ -50,6 +50,12 @@
     @State private var ready = false
     @State private var showingSheet = true
     @State private var mealID = UUID()
+    @State private var endedFeelingRounds = 0
+    @State private var feelingTimerReplayed = false
+
+    private func hasOption(_ option: String) -> Bool {
+      ProcessInfo.processInfo.arguments.contains(option)
+    }
 
     var body: some View {
       Group {
@@ -74,7 +80,18 @@
         }
       }
       .background { DishCardPresentation(request: card) }
+      .overlay(alignment: .top) {
+        #if targetEnvironment(simulator)
+          if feelingTimerReplayed {
+            UITestSignal("tests.dish.feelingEndCount", String(endedFeelingRounds))
+              .allowsHitTesting(false)
+          }
+        #endif
+      }
       .task { await load() }
+      .task {
+        if hasOption("-dish-test-feeling-deadline") { await replayFeelingDeadline() }
+      }
       .marksPatternShown(when: ready)
     }
 
@@ -158,9 +175,16 @@
       var print = prints[index]
       print.image = originals[id] ?? print.image
       let start = atLaunch ? fixture.cardStart : nil
-      let draft = DishCardDraft(
+      var draft = DishCardDraft(
         name: print.name, memo: memos[id] ?? "", feeling: print.feeling,
         focus: start?.writing.map { $0 == "name" ? .name : .memo })
+      var original = start?.before?.draft
+      if hasOption("-dish-test-place-unavailable") {
+        original = draft
+        draft.place = DishCardPlace(
+          label: String(localized: .placeHome),
+          selection: .init(mealID: mealID, place: .home, parentDecisionID: nil))
+      }
       let problem: DishCardProblem?
       switch atLaunch ? fixture.cardTrouble : nil {
       case "failed": problem = .failed
@@ -170,14 +194,17 @@
       let observed = place ?? DishCardPlace(label: meal.place.label)
       let areaName = String(localized: .Development.dishPatternArea)
       var request = DishCardRequest(
-        id: id, photo: print,
+        photo: print,
         when: meal.day.label + " " + print.time + String(localized: .mealTakenAt),
-        initial: draft, observedPlace: observed, original: start?.before?.draft,
+        initial: draft, observedPlace: observed, original: original,
         scrollToEnd: start?.scrolled == true, problem: problem,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         startsAtPlace: atLaunch && pattern == .dishPlace,
         shown: { ready = true },
         save: { value in
+          if hasOption("-dish-test-place-unavailable"), value.place != nil {
+            return .placeSelectionRequired
+          }
           let result = try? JSONSerialization.data(withJSONObject: [
             "name": value.name, "memo": value.memo,
           ])
@@ -187,10 +214,23 @@
           memos[id] = value.memo
           prints[index].feeling = value.feeling
           if let selected = value.place { place = selected }
+          if hasOption("-dish-test-queue-card"), atLaunch {
+            memos[id] = "next draft"
+            open(id, fixture: fixture)
+            try? await Task.sleep(for: .milliseconds(250))
+          }
           return .saved
         },
-        discard: {}, closed: { card = nil })
-      if meal.now {
+        discard: {
+          if hasOption("-dish-test-slow-discard") {
+            try await Task.sleep(for: .seconds(5))
+          }
+          if hasOption("-dish-discard-unavailable") { throw CocoaError(.fileWriteOutOfSpace) }
+        },
+        closed: { requestID in
+          if card?.id == requestID { card = nil }
+        })
+      if meal.now, !hasOption("-dish-test-place-unavailable") {
         request.placePicker = { selection, select, close in
           AnyView(
             RecordMealPlacePicker(
@@ -207,6 +247,35 @@
         }
       }
       card = request
+    }
+
+    /// Lets an already-awake deadline resume after leaving, even though its task was cancelled.
+    private func replayFeelingDeadline() async {
+      var awake: CheckedContinuation<Void, Never>?
+      let model = DishFeelingPanelModel { _ in
+        await withCheckedContinuation { awake = $0 }
+      }
+      let item = UUID()
+      model.open(
+        item: item, name: "",
+        actions: .init(
+          edit: { _ in },
+          beginFeeling: { .success(.fixture(item: $0, initial: nil)) },
+          writeFeeling: { _, _, _ in .saved },
+          endFeeling: { _ in endedFeelingRounds += 1 }))
+      while model.active == nil, !Task.isCancelled { await Task.yield() }
+      guard let session = model.active else { return }
+      try? await Task.sleep(for: FeelingRound<DishFeeling>.pressGuard + .milliseconds(10))
+      guard !Task.isCancelled else { return }
+      model.choose(.love, in: session)
+      while awake == nil, !Task.isCancelled { await Task.yield() }
+      let timer = session.timer
+      model.leave()
+      awake?.resume()
+      await timer?.value
+      // The two possible finish tasks run on the same actor after being queued.
+      try? await Task.sleep(for: .milliseconds(50))
+      feelingTimerReplayed = true
     }
   }
 #endif

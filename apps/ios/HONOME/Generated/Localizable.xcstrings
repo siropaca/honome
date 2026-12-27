@@ -177,6 +177,28 @@
         }
       }
     },
+    "dish.discardFailedClose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "dish.discardFailedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次にアプリを開いたとき、書きかけがもう一度出ます。"
+          }
+        }
+      }
+    },
     "dish.discardNo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -448,6 +470,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "食事の場所"
+          }
+        }
+      }
+    },
+    "dish.placeUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事の場所は変更できませんでした"
+          }
+        }
+      }
+    },
+    "dish.placeUnavailableNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前、メモ、好みは、このまま保存できます。"
           }
         }
       }

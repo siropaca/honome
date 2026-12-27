@@ -52,6 +52,7 @@ final class DishFeelingPanelModel {
     var round: FeelingRound<DishFeeling>
     var began: (value: DishFeeling?, time: Duration, answeredAt: Int64)?
     var draining = false
+    var finishing = false
     var timer: Task<Void, Never>?
     let actions: DishSheetActions
 
@@ -74,6 +75,7 @@ final class DishFeelingPanelModel {
 
   private let clock = ContinuousClock()
   private let epoch = ContinuousClock.now
+  private let sleepUntil: (ContinuousClock.Instant) async throws -> Void
   private var desired: (item: UUID, token: UUID)?
   private var editPending = false
   private var occupied: Set<UUID> = []
@@ -83,6 +85,14 @@ final class DishFeelingPanelModel {
   var notice: Notice? { notices.first }
   private var now: Duration { epoch.duration(to: clock.now) }
   private var wallTime: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+  init(
+    sleepUntil: @escaping (ContinuousClock.Instant) async throws -> Void = {
+      try await ContinuousClock().sleep(until: $0)
+    }
+  ) {
+    self.sleepUntil = sleepUntil
+  }
 
   func open(item: UUID, name: String, actions: DishSheetActions) {
     guard !editPending, desired?.item != item, active?.item != item else { return }
@@ -184,14 +194,16 @@ final class DishFeelingPanelModel {
 
   private func waitToClose(_ session: Session, deadline: Duration) {
     let time = epoch.advanced(by: deadline)
-    session.timer = Task { [weak self, weak session, clock] in
-      do { try await clock.sleep(until: time) } catch { return }
+    session.timer = Task { [weak self, weak session, sleepUntil] in
+      do { try await sleepUntil(time) } catch { return }
       guard let self, let session, session.round.shouldClose(at: now) else { return }
       finish(session)
     }
   }
 
   private func finish(_ session: Session) {
+    guard !session.finishing else { return }
+    session.finishing = true
     session.timer?.cancel()
     if active === session { active = nil }
     Task {
