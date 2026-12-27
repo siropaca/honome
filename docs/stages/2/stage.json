@@ -139,7 +139,7 @@
   },
   "mock": {
     "status": "ok",
-    "ok": "2026-12-25",
+    "ok": "2026-12-27",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
     "commit": "8c390e9",
