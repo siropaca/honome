@@ -116,13 +116,15 @@ struct RecordMealSheet: View {
       FeelingPanel(
         session: session, model: feelings,
         line: line.offsetBy(dx: -global.minX, dy: -global.minY),
-        page: page, safeBottom: bottom
+        page: page, safeBottom: bottom, enabled: canEditDishes
       ) { point in
         let globalPoint = CGPoint(x: point.x + global.minX, y: point.y + global.minY)
-        if let target = feelingFrames.first(where: {
-          page.contains(point) && visible.contains(globalPoint) && $0.value.contains(globalPoint)
-            && $0.key != session.item
-        })?.key {
+        if canEditDishes,
+          let target = feelingFrames.first(where: {
+            page.contains(point) && visible.contains(globalPoint) && $0.value.contains(globalPoint)
+              && $0.key != session.item
+          })?.key
+        {
           openFeeling(target, actions: actions)
         } else {
           feelings.leave()
@@ -253,6 +255,7 @@ struct RecordMealSheet: View {
         DishLines(name: print.name, feeling: print.feeling, id: print.id) {
           if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
         }
+        .disabled(!canEditDishes)
       }
     }
     .opacity(feelings.active.map { $0.item == print.id ? 1 : 0.32 } ?? 1)

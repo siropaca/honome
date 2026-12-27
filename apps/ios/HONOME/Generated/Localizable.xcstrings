@@ -243,6 +243,17 @@
         }
       }
     },
+    "dish.draftUnreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の書きかけを読み込めませんでした"
+          }
+        }
+      }
+    },
     "dish.edit" : {
       "extractionState" : "manual",
       "localizations" : {

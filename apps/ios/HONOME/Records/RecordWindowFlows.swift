@@ -1,4 +1,5 @@
 import Foundation
+import HONOMEAccount
 import HONOMEStore
 import Observation
 
@@ -7,6 +8,7 @@ import Observation
 final class RecordWindowFlows {
   struct Editing {
     let busy: () -> Bool
+    let checkpoint: () async -> Void
     let park: () async -> Bool
     let parkForRescue: () async -> Bool
   }
@@ -33,6 +35,7 @@ final class RecordWindowFlows {
   private var cardOwners: [UUID: ObjectIdentifier] = [:]
   private var cardTransfers: Set<UUID> = []
   private var draftRecoveryOwner: ObjectIdentifier?
+  @ObservationIgnored private var deferredDrafts: [UUID: Int64] = [:]
   private var rescueParking: Set<ObjectIdentifier> = []
   private(set) var editRecoveryGeneration = 0
   @ObservationIgnored private var parkingEditors: Set<ObjectIdentifier> = []
@@ -101,6 +104,14 @@ final class RecordWindowFlows {
     if draftRecoveryOwner == ObjectIdentifier(flow) { draftRecoveryOwner = nil }
   }
 
+  func defersDraft(_ item: UUID, revision: Int64) -> Bool {
+    deferredDrafts[item] == revision
+  }
+
+  func deferDraft(_ item: UUID, revision: Int64?) {
+    deferredDrafts[item] = revision
+  }
+
   func cardOwns(_ item: UUID) -> Bool {
     cardOwners[item] != nil || cardTransfers.contains(item)
   }
@@ -141,16 +152,23 @@ final class RecordWindowFlows {
     }
   }
 
-  private func parkEditor(_ id: ObjectIdentifier, forRescue: Bool = false) async -> Bool {
+  private enum EditorAction { case checkpoint, park, rescue }
+
+  private func parkEditor(_ id: ObjectIdentifier, action: EditorAction = .park) async -> Bool {
     while parkingEditors.contains(id), !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(16))
     }
     guard !Task.isCancelled else { return false }
     guard let editor = editors[id], editor.busy() else { return true }
     parkingEditors.insert(id)
-    let ready = forRescue ? await editor.parkForRescue() : await editor.park()
-    parkingEditors.remove(id)
-    return ready
+    defer { parkingEditors.remove(id) }
+    switch action {
+    case .checkpoint:
+      await editor.checkpoint()
+      return true
+    case .park: return await editor.park()
+    case .rescue: return await editor.parkForRescue()
+    }
   }
 
   /// Scans once and leaves the result unclaimed until a foreground recorder accepts it.
@@ -213,11 +231,14 @@ final class RecordWindowFlows {
     windows[id] = window
     if becameInactive {
       unhostRescue(in: id)
-      let hadEdit = editors[id]?.busy() == true
-      Task {
-        if await parkEditor(id), hadEdit { editRecoveryGeneration += 1 }
-        offerFailures()
-        didChange?()
+      if editors[id]?.busy() == true {
+        let execution = RecordSyncExecution(onExpiration: {})
+        Task {
+          defer { execution.end() }
+          _ = await parkEditor(id, action: .checkpoint)
+          offerFailures()
+          didChange?()
+        }
       }
     }
     offerFailures()
@@ -289,6 +310,7 @@ final class RecordWindowFlows {
     cardTransfers.removeAll()
     rescueParking.removeAll()
     draftRecoveryOwner = nil
+    deferredDrafts.removeAll()
     recovery = nil
     recoveryRequest = nil
     recoveredStorage = nil
@@ -409,7 +431,7 @@ final class RecordWindowFlows {
         let key = host.key
         rescueParking.insert(key)
         Task {
-          let parked = await parkEditor(key, forRescue: true)
+          let parked = await parkEditor(key, action: .rescue)
           if parked, let host = windows[key], host.foreground, recorder(id) === flow,
             flow.hasProtectionFailure, waitingForRescue.contains(id), rescueOwners[key] == nil
           {

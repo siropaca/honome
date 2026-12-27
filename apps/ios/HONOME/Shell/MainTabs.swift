@@ -164,7 +164,8 @@ struct MainTabs: View {
       dishWindow = dishes
       windows.attachEditing(
         .init(
-          busy: { dishes.isBusy }, park: { await dishes.prepare() },
+          busy: { dishes.isBusy }, checkpoint: { await dishes.checkpoint() },
+          park: { await dishes.prepare() },
           parkForRescue: { await dishes.prepare(forRescue: true) }), to: flow)
       windows.update(flow, foreground: scenePhase != .background, photos: [])
       defer { windows.detach(flow) }
@@ -226,6 +227,10 @@ struct MainTabs: View {
     }
     .task(id: scenePhase) {
       presentedCameraFlow?.setScene(scenePhase)
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { dishWindow?.stopObservation() }
+      if phase == .active { dishWindow?.resumeObservation() }
     }
     .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {
       presentedCameraFlow?.setScene(scenePhase)

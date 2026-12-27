@@ -2,35 +2,60 @@
   import Foundation
   import GRDB
 
+  extension RecordStorage {
+    @_spi(RecordTests)
+    public func corruptEditDraftForTest(_ item: UUID) throws {
+      let payload = RecordEditDraftPayload(start: try itemEditContext(item))
+      let revision = try itemEditDraftRevision(item)
+      _ = try writeItemEditDraft(payload, expectedRevision: revision, updatedAt: 1)
+      try access { store in
+        try store.write { db, owner in
+          try db.execute(
+            sql: "UPDATE edit_drafts SET payload = ? WHERE account_id = ? AND item_id = ?",
+            arguments: [Data(), owner, item.recordKey])
+        }
+      }
+    }
+  }
+
   extension SQLiteAccountFiles {
     /// Creates an isolated v2 fixture without applying v3. The next normal open does the upgrade.
     @_spi(RecordTests)
-    public func createV2RecordFixture(account: RememberedAccount, atMs: Int64) throws {
+    public func createV2RecordFixture(account: RememberedAccount, atMs: Int64, photo: Data)
+      async throws
+    {
       guard !FileManager.default.fileExists(atPath: file.path) else { return }
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let queue = try SQLiteAccountDatabase.connect(path: file.path)
       _ = try SQLiteAccountDatabase.make(
         queue: queue, build: 1, at: .now, restoring: account, through: "v2")
-      let id = try UUID.recordID(atMs: atMs).recordKey
-      let owner = account.ticket.accountId
+      let database = SQLiteAccountDatabase(
+        queue: queue, recovered: true, recordsFolder: recordsDirectory)
+      let storage = database.recordStorage(
+        ticket: account.ticket, build: .init(version: "1", number: 1))
+      let item = try UUID.recordID(atMs: atMs)
+      let photoID = try UUID.recordID(atMs: atMs)
       let offset =
         TimeZone.current.secondsFromGMT(
           for: Date(timeIntervalSince1970: Double(atMs) / 1000)) / 60
-      try queue.write { db in
-        let install = try String.fetchOne(db, sql: "SELECT install_id FROM install")
+      let capture = CaptureContext(
+        itemID: item, photoID: photoID, atMs: atMs, offsetMinutes: offset,
+        timeZone: nil, position: nil, appVersion: "1", build: 1,
+        installID: try await storage.recordInstallID())
+      let draft = try await storage.protect(photo, capture: capture, intent: .init())
+      let shown = RecordSaveView(
+        itemID: item, revision: draft.revision, mealID: item, action: .new,
+        basis: .automatic, count: 1, place: nil, shownDecisionID: nil, choice: .automatic)
+      _ = try await storage.access { try $0.save(capture: capture, shown: shown, atMs: atMs) }
+      try await queue.write { db in
         try db.execute(
           sql: """
-            INSERT INTO items VALUES (?, ?, ?, ?, ?, NULL, 'capture', NULL, ?, 'camera', 'ios',
-              '1', 1, ?)
+            INSERT INTO sync_state (account_id, epoch, cursor, anchor, decoder_version,
+              retry_build, initial_done) VALUES (?, ?, 1, ?, 1, 1, 1)
             """,
-          arguments: [owner, id, id, atMs, offset, atMs, install])
-        try db.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, id])
-        try db.execute(
-          sql: """
-            INSERT INTO memberships VALUES (?, ?, ?, ?, ?, 'new', 'automatic', 1, NULL, NULL,
-              'automatic', ?)
-            """,
-          arguments: [owner, id, id, id, id, atMs])
+          arguments: [
+            account.ticket.accountId, UUID().recordKey, String(repeating: "0", count: 64),
+          ])
       }
       try queue.close()
     }

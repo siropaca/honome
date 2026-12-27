@@ -15,6 +15,9 @@
 
     /// Prepares the real record tables without connecting the account fixture to a server.
     static func open(_ id: UUID) async -> RecordStorage? {
+      let upgradePhoto =
+        ProcessInfo.processInfo.arguments.contains("-record-test-dish-v2")
+        ? DeveloperCamera.fixture().bytes : nil
       let storage: RecordStorage? = await Task.detached {
         let folder = URL.applicationSupportDirectory.appending(path: "RecordUITests")
           .appending(path: id.uuidString)
@@ -26,11 +29,12 @@
           ticket: ticket, subject: "fixture", email: "fixture@example.invalid", signedInAt: .now)
         let database: any AccountDatabase
         do {
-          if ProcessInfo.processInfo.arguments.contains("-record-test-dish-v2") {
+          if let upgradePhoto {
             let earlier = ProcessInfo.processInfo.arguments.contains("-record-test-earlier-meal")
-            try files.createV2RecordFixture(
+            try await files.createV2RecordFixture(
               account: fixture,
-              atMs: RecordClock.milliseconds() - (earlier ? 4 * 60 * 60 * 1000 : 1000))
+              atMs: RecordClock.milliseconds() - (earlier ? 4 * 60 * 60 * 1000 : 1000),
+              photo: upgradePhoto)
           }
           switch try files.openExisting() {
           case .ready(let existing): database = existing
@@ -45,8 +49,30 @@
       }.value
       let args = ProcessInfo.processInfo.arguments
       if let storage, args.contains("-record-test-view-identity") {
-        let count = args.contains("-record-test-long-meal") ? 12 : 1
-        do { try await seedMeal(in: storage, count: count) } catch { return nil }
+        let twoDrafts = args.contains("-record-test-two-drafts")
+        let count = args.contains("-record-test-long-meal") ? 12 : (twoDrafts ? 2 : 1)
+        do {
+          try await seedMeal(in: storage, count: count)
+          if twoDrafts {
+            let snapshot = try await storage.recordSnapshot(
+              .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
+            for (index, item) in (snapshot.meal?.items ?? []).reversed().enumerated()
+            where try await storage.itemEditDraftRevision(item.id) == 0 {
+              var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(item.id))
+              draft.name = "draft \(index)"
+              _ = try await storage.writeItemEditDraft(draft, expectedRevision: 0, updatedAt: 1)
+            }
+          }
+          if args.contains("-record-test-unreadable-draft") {
+            let snapshot = try await storage.recordSnapshot(
+              .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
+            if let item = snapshot.meal?.items.first,
+              try await storage.itemEditDraftRevision(item.id) == 0
+            {
+              try await storage.corruptEditDraftForTest(item.id)
+            }
+          }
+        } catch { return nil }
       }
       return storage
     }

@@ -143,6 +143,7 @@ export const copy = {
     placeUnavailable: '食事の場所は変更できませんでした',
     placeUnavailableNote: '名前、メモ、好みは、このまま保存できます。',
     editingElsewhere: 'ほかの画面で編集中です',
+    draftUnreadable: '前の書きかけを読み込めませんでした',
     /** Keeps what was written, and closes the card. */
     done: '完了',
     /** Closes the card without it: asks first when something was changed. */

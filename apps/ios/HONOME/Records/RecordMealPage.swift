@@ -162,6 +162,8 @@ struct RecordMealPlacePage: View {
   let close: () -> Void
   var selection: RecordPlace?
   var choose: ((RecordPlace, String?) -> Void)?
+  var online = true
+  @Environment(\.scenePhase) private var scenePhase
   @State private var catalog: RecordShopCatalog?
   @State private var area: RecordPlace?
   @State private var resolvingArea = true
@@ -174,6 +176,9 @@ struct RecordMealPlacePage: View {
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
       close: close, select: select, travel: travel
     )
+    .task(id: scenePhase) {
+      if choose != nil, scenePhase == .active { await model.observe(online: online) }
+    }
     .task(id: model.meal.items.compactMap(\.position).first) {
       resolvingArea = true
       async let catalog = try? model.catalog()

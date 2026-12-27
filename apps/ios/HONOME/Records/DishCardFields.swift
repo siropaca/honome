@@ -264,10 +264,10 @@ extension DishCardController {
     return current
   }
 
-  func reportDraft() {
+  func reportDraft(force: Bool = false) {
     guard !composing, !editingGroup else { return }
     draft = currentDraft()
-    guard draft != lastReported else { return }
+    guard force || draft != lastReported else { return }
     lastReported = draft
     pendingDraft = draft
     guard draftWrite == nil else { return }

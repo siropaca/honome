@@ -47,6 +47,8 @@ async function runUI(
   const tests = [
     'DishCardClosesAfterRemoteRemoval',
     'DishDraftMovesToForegroundWindow',
+    'DishDraftSurvivesLogout',
+    'DishDraftSurvivesSessionExpiry',
     'EarlierMeal',
     'ExpiryWaitsForPreviewSave',
     'OnlineClearsBadgeAndCountsRemoval',

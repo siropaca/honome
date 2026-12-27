@@ -21,9 +21,9 @@ final class RecordDishWindow {
   private var observation: Task<Void, Never>?
   private var placeDeadline: Task<Void, Never>?
   private var opening = false
-  private var parking = false
+  @ObservationIgnored private var scanningDrafts = false
+  @ObservationIgnored private var scanRequested = false
   private var restoringLease = false
-  private var deferredItems: Set<UUID> = []
   var problem: DishFeelingFailure?
   private let failSave: Bool
 
@@ -53,7 +53,7 @@ final class RecordDishWindow {
     DishSheetActions(
       edit: { [weak self] item in Task { await self?.open(item) } },
       beginFeeling: { [weak self] item in
-        guard let self else { return .failure(.busy) }
+        guard let self else { return .failure(.inactive) }
         return await beginFeeling(item)
       },
       writeFeeling: { [weak self] round, value, at in
@@ -86,11 +86,14 @@ final class RecordDishWindow {
       return .success(
         .record(
           try await waitForFeeling {
-            guard self.admitsEditing, !self.windows.cardOwns(item) else {
+            guard self.admitsEditing else { throw CancellationError() }
+            guard !self.windows.cardOwns(item) else {
               throw RecordEditError.feelingInProgress
             }
             return try await self.storage.beginUnderPhotoFeeling(itemID: item)
           }))
+    } catch is CancellationError {
+      return .failure(.inactive)
     } catch RecordEditError.itemGone {
       return .failure(.gone)
     } catch RecordEditError.feelingInProgress {
@@ -101,7 +104,7 @@ final class RecordDishWindow {
   }
 
   var canRestore: Bool {
-    guard let owner, !presentingEdit, windows.canRestoreEditing(in: owner),
+    guard let owner, card == nil, !feelings.hasWork, windows.canRestoreEditing(in: owner),
       windows.cameraPresenter(for: owner)?.showingCamera != true
     else { return false }
     return admitsEditing || retained != nil
@@ -109,6 +112,20 @@ final class RecordDishWindow {
 
   func restore() async {
     guard canRestore else { return }
+    if scanningDrafts {
+      scanRequested = true
+      return
+    }
+    scanningDrafts = true
+    defer { scanningDrafts = false }
+    repeat {
+      scanRequested = false
+      await restoreNextDraft()
+    } while scanRequested && canRestore && !Task.isCancelled
+  }
+
+  private func restoreNextDraft() async {
+    guard !opening else { return }
     if let retained {
       do {
         let snapshot = try await storage.editedItemSnapshot(
@@ -126,28 +143,32 @@ final class RecordDishWindow {
     for row in drafts {
       guard case .read(let draft) = row else { continue }
       let item = draft.payload.start.itemID
-      guard !windows.cardOwns(item), !deferredItems.contains(item) else { continue }
+      guard !windows.cardOwns(item), !windows.defersDraft(item, revision: draft.revision) else {
+        continue
+      }
       guard windows.claimDraftRecovery(in: owner) else { return }
       restoringLease = true
-      await open(item, restoring: true)
-      if card != nil { return }
-      deferredItems.insert(item)
+      let result = await open(item, restoring: true)
+      if result == .opened { return }
       restoringLease = false
       windows.releaseDraftRecovery(in: owner)
-      if isBusy || Task.isCancelled { return }
+      if result == .retry || !canRestore || Task.isCancelled { return }
     }
   }
 
-  func open(_ item: UUID, restoring: Bool = false) async {
-    guard admitsEditing, card == nil, !opening, let owner else { return }
+  enum OpenResult { case opened, missing, retry }
+
+  @discardableResult
+  func open(_ item: UUID, restoring: Bool = false) async -> OpenResult {
+    guard admitsEditing, card == nil, !opening, let owner else { return .retry }
     opening = true
     defer {
       opening = false
       windows.didChange?()
     }
     guard await windows.claimCard(item, for: owner, handOff: !restoring) else {
-      if !restoring { problem = .busy }
-      return
+      if !restoring, admitsEditing { problem = .busy }
+      return .retry
     }
     var opened = false
     defer {
@@ -162,11 +183,22 @@ final class RecordDishWindow {
         live = nil
         gone = true
       }
-      let saved = try await storage.itemEditDraft(item)
-      if restoring, saved == nil { return }
+      let readRevision = try await storage.itemEditDraftRevision(item)
+      let saved: RecordItemEditDraft?
+      var unreadable = false
+      do {
+        saved = try await storage.itemEditDraft(item)
+      } catch RecordEditError.unreadableDraft {
+        if restoring { return .missing }
+        try await storage.discardItemEditDraft(
+          itemKey: item.uuidString.lowercased(), expectedRevision: readRevision)
+        saved = nil
+        unreadable = true
+      }
+      if restoring, saved == nil { return .missing }
       guard let payload = saved?.payload ?? live.map(RecordEditDraftPayload.init(start:)) else {
         if !restoring { problem = .gone }
-        return
+        return .missing
       }
       let snapshot = try await storage.editedItemSnapshot(
         item, online: online, nowMs: RecordClock.milliseconds())
@@ -176,27 +208,33 @@ final class RecordDishWindow {
       } else {
         revision = try await storage.itemEditDraftRevision(item)
       }
-      guard admitsEditing, !Task.isCancelled else { return }
+      guard admitsEditing, !Task.isCancelled else { return .retry }
       let shop: String?
       if case .shop(let id) = payload.placeSelection?.place {
         shop = try await storage.editedShopName(id)
       } else {
         shop = nil
       }
-      guard admitsEditing, !Task.isCancelled else { return }
-      if restoring, windows.cameraPresenter(for: owner)?.showingCamera == true { return }
+      guard admitsEditing, !Task.isCancelled else { return .retry }
+      if restoring, windows.cameraPresenter(for: owner)?.showingCamera == true { return .retry }
       let current = RecordDishSession(
         storage: storage, payload: payload, revision: revision, shop: shop)
-      present(current, snapshot: gone ? nil : snapshot)
+      windows.deferDraft(item, revision: nil)
+      present(current, snapshot: gone ? nil : snapshot, unreadable: unreadable)
       opened = true
+      return .opened
     } catch RecordEditError.feelingInProgress {
       if !restoring { problem = .busy }
+      return .retry
     } catch {
       if !restoring { problem = .failed }
+      return .retry
     }
   }
 
-  private func present(_ current: RecordDishSession, snapshot: RecordSnapshot?) {
+  private func present(
+    _ current: RecordDishSession, snapshot: RecordSnapshot?, unreadable: Bool = false
+  ) {
     session = current
     let item = current.item
     let liveItem = snapshot?.sheet?.items.first { $0.id == item }
@@ -209,7 +247,8 @@ final class RecordDishWindow {
       photo: print, when: liveItem.map(RecordWords.dishTakenAt) ?? "",
       initial: current.latest,
       observedPlace: DishCardPlace(label: RecordWords.place(place), muted: place == .unknown),
-      original: current.original, problem: snapshot == nil ? .gone : nil,
+      original: current.original,
+      problem: snapshot == nil ? .gone : unreadable ? .draftUnreadable : nil,
       itemGone: snapshot == nil, handle: DishCardHandle(),
       draftChanged: { draft in _ = await current.persist(draft) },
       park: { draft in await current.persist(draft) },
@@ -218,17 +257,21 @@ final class RecordDishWindow {
         return await save(current, draft, at: pressedAt)
       },
       discard: { try await current.discard() },
-      closed: { [weak self] id in self?.closed(id) })
+      closed: { [weak self] id, keepsDraft in self?.closed(id, keepsDraft: keepsDraft) })
     request.placePicker = picker(for: snapshot)
     card = request
     watchPlaceBoundary(snapshot, item: item, requestID: request.id)
     observe(current, requestID: request.id)
   }
 
+  /// Keeps the card in this window while making accepted input durable.
+  func checkpoint() async {
+    await card?.handle?.controller?.checkpointDraft()
+    await feelings.finishAll()
+  }
+
   /// Finishes the panel's accepted presses before retiring the window's card.
   func prepare(forRescue: Bool = false) async -> Bool {
-    parking = true
-    defer { parking = false }
     await feelings.finishAll()
     while opening && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)) }
     guard !Task.isCancelled else { return false }
@@ -250,24 +293,34 @@ final class RecordDishWindow {
     return true
   }
 
-  private func closed(_ id: UUID) {
+  private func closed(_ id: UUID, keepsDraft: Bool = false) {
     guard card?.id == id else { return }
     if let owner, let session {
       if restoringLease {
         restoringLease = false
         windows.releaseDraftRecovery(in: owner)
       }
-      if parking { deferredItems.remove(session.item) } else { deferredItems.insert(session.item) }
+      if keepsDraft { windows.deferDraft(session.item, revision: session.revision) }
       if retained !== session { windows.releaseCard(session.item, from: owner) }
     }
-    observation?.cancel()
-    observation = nil
-    placeDeadline?.cancel()
-    placeDeadline = nil
+    stopObservation()
     card = nil
     visiblePhoto = nil
     session = nil
     windows.didChange?()
+  }
+
+  func stopObservation() {
+    observation?.cancel()
+    observation = nil
+    placeDeadline?.cancel()
+    placeDeadline = nil
+  }
+
+  func resumeObservation() {
+    guard let session, let requestID = card?.id else { return }
+    stopObservation()
+    observe(session, requestID: requestID)
   }
 
   private func observe(_ session: RecordDishSession, requestID: UUID) {
@@ -324,6 +377,7 @@ final class RecordDishWindow {
       snapshot.band == .current, snapshot.meal?.id == meal.id
     else { return nil }
     let pickerModel = RecordMealFlow(meal: meal, snapshot: snapshot, band: band, resolver: resolver)
+    let online = self.online
     let parent: UUID?
     let confirmed: RecordPlace?
     if case .decided(let decision, _) = meal.place {
@@ -348,7 +402,7 @@ final class RecordDishWindow {
               DishCardPlace(
                 label: label, muted: place == .noPlace,
                 selection: .init(mealID: meal.id, place: place, parentDecisionID: parent)))
-          }))
+          }, online: online))
     }
   }
 

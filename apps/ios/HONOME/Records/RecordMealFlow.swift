@@ -132,8 +132,7 @@ final class RecordMealFlow {
   private func apply(_ value: RecordSnapshot) {
     if value.band != .current || value.meal?.id != id { removing = nil }
     guard let next = value.sheet, !next.items.isEmpty else {
-      // Close the overlaid controls before removing their sheet.
-      editingPlace = false
+      // Keep the place picker mounted for the shared exit animation.
       removing = nil
       hidePhoto()
       closed = true

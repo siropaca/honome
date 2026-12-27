@@ -5,6 +5,91 @@ import XCTest
 final class RecordDishTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
+  func testUnreadableDraftIsSkippedAtLaunchAndDiscardedWhenEditing() {
+    let app = launch(flags: ["-record-test-unreadable-draft"])
+    openMeal(app)
+    XCTAssertFalse(name(app).exists)
+    edit(app)
+    let notice = app.alerts[String(localized: .dishDraftUnreadable)]
+    XCTAssertTrue(notice.waitForExistence(timeout: 8))
+    notice.buttons.firstMatch.tap()
+    app.buttons["record.dish.cancel"].tap()
+    XCTAssertTrue(name(app).waitForNonExistence(timeout: 8))
+    edit(app)
+    XCTAssertFalse(notice.exists)
+  }
+
+  func testEmptyCardStaysOpenAcrossBackground() {
+    let app = launch()
+    openMeal(app)
+    edit(app)
+    returnFromBackground(app)
+    XCTAssertTrue(name(app).waitForExistence(timeout: 8))
+  }
+
+  func testDraftsRestoreInOrderAfterFinishingTheFirst() {
+    let app = launch(flags: ["-record-test-two-drafts"])
+    let input = name(app)
+    XCTAssertTrue(input.waitForExistence(timeout: 12))
+    XCTAssertEqual(input.value as? String, "draft 1")
+    app.buttons["record.dish.done"].tap()
+    let older = app.textViews.matching(identifier: "record.dish.nameInput")
+      .matching(NSPredicate(format: "value == %@", "draft 0")).firstMatch
+    XCTAssertTrue(older.waitForExistence(timeout: 12))
+  }
+
+  func testEditedCardKeepsUndoAcrossBackground() {
+    let app = launch(flags: ["-record-test-dish-undo"])
+    openMeal(app)
+    edit(app)
+    let input = name(app)
+    let memo = app.textViews["record.dish.memoInput"]
+    let undo = app.buttons["tests.dish.undo"]
+    undo.tap()
+    XCTAssertEqual(input.value as? String, "undo fixture")
+    XCTAssertEqual(memo.value as? String, "memo fixture")
+    returnFromBackground(app)
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    XCTAssertEqual(input.value as? String, "undo fixture")
+    undo.tap()
+    XCTAssertEqual(input.value as? String ?? "", "")
+    XCTAssertEqual(memo.value as? String ?? "", "")
+  }
+
+  func testEditedCardKeepsItsConfirmationAcrossBackground() {
+    let app = launch()
+    openMeal(app)
+    edit(app)
+    type("background fixture", into: name(app))
+    app.buttons["record.dish.cancel"].tap()
+    let keep = app.alerts.buttons[String(localized: .dishDiscardNo)]
+    XCTAssertTrue(keep.waitForExistence(timeout: 5))
+    returnFromBackground(app)
+    XCTAssertTrue(keep.waitForExistence(timeout: 8))
+    keep.tap()
+    XCTAssertEqual(name(app).value as? String, "background fixture")
+  }
+
+  func testPlacePickerStaysOpenAcrossBackground() {
+    let app = launch()
+    openMeal(app)
+    edit(app)
+    app.buttons["record.dish.place"].tap()
+    let home = app.buttons["record.place.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+    returnFromBackground(app)
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+  }
+
+  private func returnFromBackground(_ app: XCUIApplication) {
+    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+    XCTAssertTrue(
+      waitFor(timeout: 8) {
+        app.state == .runningBackground || app.state == .runningBackgroundSuspended
+      })
+    app.activate()
+  }
+
   func testNameSavesAndSurvivesRelaunch() {
     let app = launch()
     openMeal(app)

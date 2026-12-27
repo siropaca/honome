@@ -425,6 +425,27 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       ) {
         [weak self] in self?.cancel()
       }.accessibilityIdentifier("record.dish.cancel"))
+    #if INTERNAL && targetEnvironment(simulator)
+      if RecordTestStorage.id != nil,
+        ProcessInfo.processInfo.arguments.contains("-record-test-dish-undo")
+      {
+        doneButton.rootView = appearance.apply(
+          DishCardButton(
+            label: .dishDone, icon: "arrow.uturn.backward", strong: true, alignment: .trailing
+          ) {
+            [weak self] in
+            guard let self else { return }
+            if fieldUndo.canUndo {
+              fieldUndo.undo()
+            } else {
+              _ = textView(
+                name, shouldChangeTextInRanges: [NSValue(range: .init(location: 0, length: 0))],
+                replacementText: "undo fixture\nmemo fixture")
+            }
+          }.accessibilityIdentifier("tests.dish.undo"))
+        return
+      }
+    #endif
     doneButton.rootView = appearance.apply(
       DishCardButton(
         label: .dishDone, icon: nil, strong: true, alignment: band ? .center : .trailing
@@ -599,7 +620,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         if changed, !request.itemGone {
           completeFailure(.discardFailed)
         } else {
-          close()
+          close(keepsDraft: true)
         }
       }
     }
@@ -688,6 +709,16 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Commits marked text and drains the existing draft queue without changing the presentation.
+  func checkpointDraft() async {
+    if isViewLoaded, !finishing, !isClosing {
+      for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
+      settleHistoryAndName()
+      reportDraft(force: true)
+    }
+    await draftWrite?.value
+  }
+
   /// Captures the still-live input before moving the card out of its window.
   func parkAndClose(retainUnwritten: (() -> Void)? = nil) async -> Bool {
     while finishing, !isClosing, !Task.isCancelled {
@@ -737,14 +768,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
-  private func close() {
+  private func close(keepsDraft: Bool = false) {
     guard !travel.isClosing else { return }
     travel.isClosing = true
     setFinishing(true)
     view.endEditing(true)
     let completed = { [self] in
       dismissed = true
-      request.closed(request.id)
+      request.closed(request.id, keepsDraft)
       onDismiss(request.id)
       let waiters = dismissalWaiters
       dismissalWaiters.removeAll()
@@ -796,6 +827,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
     case .tooLong: resources = (.dishTextTooLong, nil)
     case .busy: resources = (.dishEditingElsewhere, nil)
+    case .draftUnreadable: resources = (.dishDraftUnreadable, nil)
     }
     let alert = UIAlertController(
       title: String(localized: resources.0), message: resources.1.map { String(localized: $0) },
@@ -839,9 +871,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       }
       action(.dishFailedClose, .destructive, discard)
     case .discardFailed:
-      action(.dishDiscardFailedClose) { [weak self] in self?.close() }
+      action(.dishDiscardFailedClose) { [weak self] in self?.close(keepsDraft: true) }
       action(.dishDiscardNo, .cancel, resume)
-    case .placeUnavailable, .busy:
+    case .placeUnavailable, .busy, .draftUnreadable:
       action(.mealOk, .cancel, resume)
     case .gone:
       action(.dishGoneClose, .cancel, discard)

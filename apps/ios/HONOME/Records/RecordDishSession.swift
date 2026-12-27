@@ -2,6 +2,38 @@ import Foundation
 import HONOMEDomain
 import HONOMEStore
 
+struct DishCardPlace: Equatable {
+  var label: String
+  var muted = false
+  var selection: RecordEditPlaceSelection?
+}
+
+struct DishCardDraft: Equatable {
+  var name = ""
+  var memo = ""
+  var feeling: DishFeeling?
+  var feelingAnsweredAt: Int64?
+  var place: DishCardPlace?
+  var focus: RecordEditDraftPayload.Focus?
+
+  var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
+
+  func hasEdits(comparedTo original: Self) -> Bool {
+    !sameWords(as: original) || feeling != original.feeling
+      || place?.selection != original.place?.selection
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.sameWords(as: rhs) && lhs.feeling == rhs.feeling
+      && lhs.feelingAnsweredAt == rhs.feelingAnsweredAt
+      && lhs.place == rhs.place && lhs.focus == rhs.focus
+  }
+
+  private func sameWords(as other: Self) -> Bool {
+    name.utf8.elementsEqual(other.name.utf8) && memo.utf8.elementsEqual(other.memo.utf8)
+  }
+}
+
 extension DishCardDraft {
   init(payload: RecordEditDraftPayload) {
     self.init(
@@ -22,6 +54,7 @@ final class RecordDishSession {
   let base: RecordItemEditContext
   private(set) var revision: Int64
   private(set) var latest: DishCardDraft
+  private var finished = false
 
   init(storage: RecordStorage, payload: RecordEditDraftPayload, revision: Int64, shop: String?) {
     self.storage = storage
@@ -49,6 +82,7 @@ final class RecordDishSession {
 
   /// Reconciles the slot version without taking another window's text into the open fields.
   func persist(_ draft: DishCardDraft) async -> Bool {
+    guard !finished else { return true }
     latest = draft
     let next = payload(draft)
     do {
@@ -71,34 +105,40 @@ final class RecordDishSession {
   func complete(
     _ draft: DishCardDraft, at now: Int64, offset: Int, usage: RecordEditUsageConsent?
   ) async throws -> RecordEditCompletion {
+    guard !finished else { return .unchanged }
     latest = draft
     let next = payload(draft)
+    let result: RecordEditCompletion
     do {
-      return try await storage.completeItemEdit(
+      result = try await storage.completeItemEdit(
         next, expectedRevision: revision, unnamedLabel: String(localized: .dishUnnamed),
         atMs: now, offsetMinutes: offset, usage: usage)
     } catch RecordEditError.staleDraftRevision {
       try await reloadRevision()
-      return try await storage.completeItemEdit(
+      result = try await storage.completeItemEdit(
         next, expectedRevision: revision, unnamedLabel: String(localized: .dishUnnamed),
         atMs: now, offsetMinutes: offset, usage: usage)
     }
+    if result != .itemGone { finished = true }
+    return result
   }
 
   func discard() async throws {
+    guard !finished else { return }
     do {
       try await storage.discardItemEditDraft(item, expectedRevision: revision)
     } catch RecordEditError.staleDraftRevision {
       try await reloadRevision()
       // Another card's draft belongs to that card. Closing this one leaves it available.
     }
+    finished = true
   }
 
   private func reloadRevision() async throws {
     revision = try await storage.itemEditDraftRevision(item)
   }
 
-  static func placeName(_ place: RecordPlace) -> String {
+  nonisolated static func placeName(_ place: RecordPlace) -> String {
     switch place {
     case .home: String(localized: .placeHome)
     case .region(let region): region.label

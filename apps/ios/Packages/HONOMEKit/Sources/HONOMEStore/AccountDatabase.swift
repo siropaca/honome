@@ -312,7 +312,7 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
   private let sidecars = ["-journal", "-wal", "-shm"]
 
   private var pendingRecovery: URL { folder.appending(path: "record-recovery.pending") }
-  private var recordsDirectory: URL {
+  var recordsDirectory: URL {
     folder.appending(path: "record-files", directoryHint: .isDirectory)
   }
 

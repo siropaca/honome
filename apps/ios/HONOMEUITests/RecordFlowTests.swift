@@ -2,7 +2,7 @@ import HONOMEAccount
 import HONOMECamera
 import HONOMEDomain
 import HONOMELocation
-import HONOMEStore
+@_spi(RecordTests) import HONOMEStore
 import XCTest
 
 /// Exercises the shipping record coordinator against disposable storage without a screen.
@@ -30,6 +30,69 @@ final class RecordFlowTests: XCTestCase {
     reachability.update(online: false, interface: .wifi)
     XCTAssertFalse(reachability.value.online)
     XCTAssertNil(reachability.value.interface)
+  }
+
+  func testFinishedCardCannotRecreateItsDraft() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    let item = try await take(camera, in: flow).itemID
+    try await keep(flow)
+    let storage = flow.band.storage
+    for save in [false, true] {
+      let payload = RecordEditDraftPayload(start: try await storage.itemEditContext(item))
+      let revision = try await storage.itemEditDraftRevision(item)
+      let session = RecordDishSession(
+        storage: storage, payload: payload, revision: revision, shop: nil)
+      let draft = DishCardDraft(name: "fixture")
+      let written = await session.persist(draft)
+      XCTAssertTrue(written)
+      if save {
+        _ = try await session.complete(draft, at: RecordClock.milliseconds(), offset: 0, usage: nil)
+      } else {
+        try await session.discard()
+      }
+      let persisted = await session.persist(draft)
+      XCTAssertTrue(persisted)
+      let remaining = try await storage.itemEditDraft(item)
+      XCTAssertNil(remaining)
+    }
+  }
+
+  func testV2UpgradeKeepsAnOriginalAndAnEligibleSave() async throws {
+    let id = UUID().uuidString.lowercased()
+    let folder = URL.temporaryDirectory.appending(path: id)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = SQLiteAccountFiles(folder: folder)
+    let ticket = SessionTicket(accountId: id, sessionId: id, generation: 1)
+    let account = RememberedAccount(
+      ticket: ticket, subject: "fixture", email: "test@example.invalid", signedInAt: .now)
+    let now = RecordClock.milliseconds()
+    let photo = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40))
+      .jpegData(withCompressionQuality: 0.9) { _ in }
+    try await files.createV2RecordFixture(account: account, atMs: now, photo: photo)
+    guard case .ready(let opened) = try files.openExisting(),
+      let database = opened as? SQLiteAccountDatabase
+    else { return XCTFail("The migrated database must open") }
+    let storage = database.recordStorage(ticket: ticket, build: .init(version: "1", number: 2))
+    let snapshot = try await storage.recordSnapshot(
+      .init(nowMs: now + 1, offsetMinutes: 0, online: true))
+    let item = try XCTUnwrap(snapshot.meal?.items.first)
+    let photoID = try XCTUnwrap(item.photoID)
+    let original = try await storage.recordPhotoURL(itemID: item.id, photoID: photoID)
+    XCTAssertEqual(try Data(contentsOf: XCTUnwrap(original)), photo)
+    let position = try await storage.syncPosition()
+    XCTAssertEqual(position.cursor, 1)
+    XCTAssertTrue(position.initialDone)
+    let status = try await storage.syncStatus()
+    XCTAssertEqual(status.unsentCount, 1)
+    let outbound = try await storage.syncOutbound(atMs: now + 1, excluding: [])
+    XCTAssertFalse(outbound.isEmpty)
+    let context = try await storage.itemEditContext(item.id)
+    let session = RecordDishSession(
+      storage: storage, payload: .init(start: context), revision: 0, shop: nil)
+    let result = try await session.complete(
+      .init(name: "migrated"), at: now + 1, offset: 0, usage: nil)
+    XCTAssertEqual(result, .saved)
   }
 
   /// Logout must retain the failing recorder regardless of its registration order.
@@ -1440,6 +1503,7 @@ final class RecordFlowTests: XCTestCase {
     _ = try await take(camera, in: flow)
     try await keep(flow)
     let sheet = try await mealSheet(flow)
+    sheet.editingPlace = true
     let target = try XCTUnwrap(sheet.meal.items.first?.id)
     let observation = Task { await sheet.observe(online: true) }
     defer { observation.cancel() }
@@ -1449,6 +1513,7 @@ final class RecordFlowTests: XCTestCase {
         nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
         online: true, mealID: sheet.id))
     await until { sheet.closed }
+    XCTAssertTrue(sheet.editingPlace)
     XCTAssertEqual(sheet.meal.items.map(\.id), [target])
     XCTAssertEqual(sheet.snapshot.meal?.id, sheet.id)
     XCTAssertTrue(sheet.isCurrent)

@@ -227,7 +227,7 @@
           }
           if hasOption("-dish-discard-unavailable") { throw CocoaError(.fileWriteOutOfSpace) }
         },
-        closed: { requestID in
+        closed: { requestID, _ in
           if card?.id == requestID { card = nil }
         })
       if meal.now, !hasOption("-dish-test-place-unavailable") {

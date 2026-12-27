@@ -833,6 +833,64 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(waitFor(timeout: 8) { name.exists && name.label == "window fixture" })
     }
 
+    func testLiveSyncDishDraftSurvivesLogout() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: syncSubject(), multipleWindows: true)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      openSecondWindow(app, installation: installation)
+      selectRecordWindow(2, app: app, installation: installation)
+      let second = recordWindow(app, number: 2)
+      openDishCard(in: second)
+      let input = second.textViews["record.dish.nameInput"]
+      input.tap()
+      input.typeText("logout fixture")
+      selectRecordWindow(1, app: app, installation: installation)
+      let first = recordWindow(app, number: 1)
+      showSignOut(first)
+      confirmSignOut(first)
+      signIn(first)
+      let restored = first.textViews["record.dish.nameInput"]
+      XCTAssertTrue(restored.waitForExistence(timeout: 15))
+      XCTAssertEqual(restored.value as? String, "logout fixture")
+    }
+
+    func testLiveSyncDishDraftSurvivesSessionExpiry() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      openDishCard(in: app)
+      let input = app.textViews["record.dish.nameInput"]
+      input.tap()
+      input.typeText("expiry fixture")
+      try await expireFixtureSession(base, subject: subject)
+      sendFixtureEvent("offline", installation: installation)
+      XCTAssertTrue(waitFor(timeout: 8) { fixtureConnectivity(in: app, online: false) })
+      sendFixtureEvent("online", installation: installation)
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
+      XCTAssertEqual(input.value as? String, "expiry fixture")
+      XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+      XCTAssertTrue(
+        waitFor(timeout: 8) {
+          app.state == .runningBackground || app.state == .runningBackgroundSuspended
+        })
+      app.activate()
+      signIn(app)
+      XCTAssertTrue(input.waitForExistence(timeout: 15))
+      XCTAssertEqual(input.value as? String, "expiry fixture")
+    }
+
     func testLiveSyncDishCardClosesAfterRemoteRemoval() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()

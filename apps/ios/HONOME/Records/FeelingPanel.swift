@@ -22,7 +22,7 @@ enum DishSheetFeelingRound {
 }
 
 enum DishFeelingFailure: Error {
-  case gone, failed, busy
+  case gone, failed, busy, inactive
 }
 
 enum DishFeelingWrite {
@@ -115,7 +115,7 @@ final class DishFeelingPanelModel {
         }
       case .failure(let failure):
         if desired?.token == token { desired = nil }
-        notices.append(Notice(failure: failure))
+        if failure != .inactive { notices.append(Notice(failure: failure)) }
         release(item)
       }
     }
@@ -253,6 +253,7 @@ struct FeelingPanel: View {
   let line: CGRect
   let page: CGRect
   let safeBottom: CGFloat
+  var enabled = true
   let outside: (CGPoint) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -272,9 +273,10 @@ struct FeelingPanel: View {
         .accessibilityIdentifier("record.feeling.backdrop")
       FeelingStamps(
         feeling: session.round.visible, question: session.question,
-        pressBegan: { model.press($0, in: session) },
-        choose: { model.choose($0, in: session) }
+        pressBegan: { if enabled { model.press($0, in: session) } },
+        choose: { if enabled { model.choose($0, in: session) } }
       )
+      .disabled(!enabled)
       .padding(.horizontal, inset)
       .padding(.bottom, inset)
       .frame(width: max(0, width))

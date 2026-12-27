@@ -2,40 +2,8 @@ import HONOMEStore
 import SwiftUI
 import UIKit
 
-struct DishCardPlace: Equatable {
-  var label: String
-  var muted = false
-  var selection: RecordEditPlaceSelection?
-}
-
-struct DishCardDraft: Equatable {
-  var name = ""
-  var memo = ""
-  var feeling: DishFeeling?
-  var feelingAnsweredAt: Int64?
-  var place: DishCardPlace?
-  var focus: RecordEditDraftPayload.Focus?
-
-  var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
-
-  func hasEdits(comparedTo original: Self) -> Bool {
-    !sameWords(as: original) || feeling != original.feeling
-      || place?.selection != original.place?.selection
-  }
-
-  static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.sameWords(as: rhs) && lhs.feeling == rhs.feeling
-      && lhs.feelingAnsweredAt == rhs.feelingAnsweredAt
-      && lhs.place == rhs.place && lhs.focus == rhs.focus
-  }
-
-  private func sameWords(as other: Self) -> Bool {
-    name.utf8.elementsEqual(other.name.utf8) && memo.utf8.elementsEqual(other.memo.utf8)
-  }
-}
-
 enum DishCardProblem {
-  case discard, discardFailed, placeUnavailable, failed, gone, tooLong, busy
+  case discard, discardFailed, placeUnavailable, failed, gone, tooLong, busy, draftUnreadable
 }
 
 enum DishCardSave {
@@ -69,7 +37,7 @@ struct DishCardRequest: Identifiable {
   var park: ((DishCardDraft) async -> Bool)?
   let save: (DishCardDraft, Int64) async -> DishCardSave
   let discard: () async throws -> Void
-  let closed: (UUID) -> Void
+  let closed: (UUID, _ keepsDraft: Bool) -> Void
 }
 
 struct DishCardEnvironment {
