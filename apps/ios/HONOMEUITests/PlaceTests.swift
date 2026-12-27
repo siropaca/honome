@@ -12,7 +12,7 @@ final class PlaceTests: XCTestCase {
     app.launchArguments = ["-uiTestState", "signedIn", "-uiTestBackgroundExit"]
     app.launch()
     let names = HONOMEApp.tabNames
-    XCTAssertTrue(app.tabButton(names[0]).waitForExistence(timeout: 10))
+    XCTAssertTrue(app.waitForTab(names[0]))
     // A tab that is neither the one the last run left nor 日々, where a window opens anew: the
     // test passes only when this run's choice comes back.
     let shown = app.selectedTabName()

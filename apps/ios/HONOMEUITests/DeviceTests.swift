@@ -91,8 +91,8 @@ final class DeviceTests: XCTestCase {
     app.launch()
 
     let window = app.windows.firstMatch
+    XCTAssertTrue(app.waitForTab(String(localized: .tabsLibrary)))
     let library = app.tabButton(String(localized: .tabsLibrary))
-    XCTAssertTrue(library.waitForExistence(timeout: 10))
     XCTAssertGreaterThan(window.frame.height, window.frame.width, "not the outer screen")
     if !library.isSelected { library.tap() }
     let title = app.staticTexts[String(localized: .titlesLibrary)].firstMatch

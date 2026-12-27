@@ -128,7 +128,7 @@ final class RecordScreenTests: XCTestCase {
   /// Opens the real strip, enlarges its photo, changes its place and removes the last item.
   func testMealSheetPhotoPlaceAndRemoval() {
     continueAfterFailure = false
-    let app = launch()
+    let app = launch(flags: ["-uiTestKeepToast"])
     openCamera(app)
     take(app)
     permitSystemQuestion()
@@ -144,6 +144,8 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(closePhoto.waitForExistence(timeout: 6))
     XCTAssertFalse(app.buttons[String(localized: .previewDownload)].exists)
     closePhoto.tap()
+    // The photo flies back over the sheet, and takes the touches until it is gone.
+    XCTAssertTrue(closePhoto.waitForNonExistence(timeout: 8))
     app.buttons["record.meal.place"].tap()
     let home = app.buttons["record.place.home"]
     XCTAssertTrue(home.waitForExistence(timeout: 6))
@@ -174,7 +176,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
     for name in HONOMEApp.tabNames {
-      XCTAssertTrue(waitFor { app.tabButton(name).exists }, name)
+      XCTAssertTrue(app.waitForTab(name), name)
     }
     openCamera(app)
     take(app)
@@ -191,6 +193,7 @@ final class RecordScreenTests: XCTestCase {
     let viewerClose = app.buttons["record.viewer.close"]
     XCTAssertTrue(viewerClose.waitForExistence(timeout: 8))
     viewerClose.tap()
+    XCTAssertTrue(viewerClose.waitForNonExistence(timeout: 8))
 
     let place = app.buttons["record.meal.place"]
     XCTAssertTrue(place.waitForExistence(timeout: 8))
@@ -203,7 +206,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 8))
     XCTAssertTrue(record.exists)
     for name in HONOMEApp.tabNames {
-      XCTAssertTrue(waitFor { app.tabButton(name).exists }, name)
+      XCTAssertTrue(app.waitForTab(name), name)
     }
   }
 

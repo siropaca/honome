@@ -1316,7 +1316,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未送信"
+            "value" : "未同期"
           }
         }
       }
@@ -1327,7 +1327,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "は、まだこの iPhone にだけあります。インターネットにつながると、自動で送ります。"
+            "value" : "に、まだ同期できていない内容があります。インターネットにつながると、自動で同期します。"
           }
         }
       }
@@ -1893,6 +1893,72 @@
         }
       }
     },
+    "settings.sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地名の出典"
+          }
+        }
+      }
+    },
+    "settings.sourcesCensus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）を加工して作成"
+          }
+        }
+      }
+    },
+    "settings.sourcesCensusFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出典：政府統計の総合窓口（e-Stat）\nhttps://www.e-stat.go.jp/"
+          }
+        }
+      }
+    },
+    "settings.sourcesNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録に出る町の名前は、次の資料を HONOME が加工して作成したものです。"
+          }
+        }
+      }
+    },
+    "settings.sourcesTowns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「アドレス・ベース・レジストリ」（デジタル庁）を加工して作成"
+          }
+        }
+      }
+    },
+    "settings.sourcesTownsFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出典：デジタル庁\nhttps://www.digital.go.jp/policies/base_registry_address"
+          }
+        }
+      }
+    },
     "settings.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1932,7 +1998,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "の記録や変更を、まだ送っていません。ログアウトしても消えません。もう一度このアカウントでログインすると送ります。その前にアプリを削除すると、元に戻せません。"
+            "value" : "の記録や変更を、まだ同期していません。ログアウトしても消えません。もう一度このアカウントでログインすると同期します。その前にアプリを削除すると、元に戻せません。"
           }
         }
       }
@@ -1943,7 +2009,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだ送っていない記録があります"
+            "value" : "未同期の記録があります"
           }
         }
       }

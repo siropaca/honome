@@ -157,21 +157,34 @@ export function AccountLine({
   )
 }
 
-/**
- * The row of 設定 that opens アカウント: the account itself (Google's G, 「Google でログイン中」
- * and the address) with the chevron, as the account sits at the head of iOS's own settings. Its
- * title of the page it opens is アカウント. On the left page
- * of a book, where アカウント is already open on the right, it carries the ribbon and no
- * chevron, as a list beside its page does.
- */
-export function AccountRow({
-  email,
+/** A row of 設定 that opens a page: its name and the chevron, or on a book the ribbon. */
+export function PageRow({
+  label,
   selected = false,
   onPress,
 }: {
-  readonly email: string
+  readonly label: string
   readonly selected?: boolean
   readonly onPress?: () => void
+}) {
+  return (
+    <OpeningRow selected={selected} onPress={onPress}>
+      <Text variant="body" style={{ flex: 1 }}>
+        {label}
+      </Text>
+    </OpeningRow>
+  )
+}
+
+/** The hairline, the press and the chevron or the ribbon that rows of 設定 share. */
+function OpeningRow({
+  selected,
+  onPress,
+  children,
+}: {
+  readonly selected: boolean
+  readonly onPress?: () => void
+  readonly children: ReactNode
 }) {
   const { colors } = useTheme()
   const s = useSpace()
@@ -195,12 +208,35 @@ export function AccountRow({
           opacity: pressed ? 0.6 : 1,
         })}
       >
-        <AccountLine email={email} part />
+        {children}
         {selected ? null : (
           <Icon name="forward" size={18} color="inkSecondary" />
         )}
       </Pressable>
       {selected ? <SelectionRibbon /> : null}
     </View>
+  )
+}
+
+/**
+ * The row of 設定 that opens アカウント: the account itself (Google's G, 「Google でログイン中」
+ * and the address) with the chevron, as the account sits at the head of iOS's own settings. Its
+ * title of the page it opens is アカウント. On the left page
+ * of a book, where アカウント is already open on the right, it carries the ribbon and no
+ * chevron, as a list beside its page does.
+ */
+export function AccountRow({
+  email,
+  selected = false,
+  onPress,
+}: {
+  readonly email: string
+  readonly selected?: boolean
+  readonly onPress?: () => void
+}) {
+  return (
+    <OpeningRow selected={selected} onPress={onPress}>
+      <AccountLine email={email} part />
+    </OpeningRow>
   )
 }

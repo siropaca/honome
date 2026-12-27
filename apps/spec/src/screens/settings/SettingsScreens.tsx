@@ -19,7 +19,13 @@ import {
 import { clearSignedInNotice, useSession } from '../../mock/session'
 import { barsSpace } from '../../shell/barLayout'
 import { useSpace } from '../../theme/theme'
-import { AccountLine, AccountRow, SettingsGroup, SettingsPage } from './parts'
+import {
+  AccountLine,
+  AccountRow,
+  PageRow,
+  SettingsGroup,
+  SettingsPage,
+} from './parts'
 
 /**
  * Goes back one page, or, when the page was opened by its URL with nothing under it, to the
@@ -32,21 +38,27 @@ function goBack(router: ReturnType<typeof useRouter>, parent: Href): void {
   else router.replace(parent)
 }
 
+/** The pages 設定 opens. */
+type SettingsPart = 'account' | 'sources'
+
 /**
  * What 設定 holds, in this stage only the section アカウント; then, after every section, the way
  * to another account and ログアウト as a quiet button, so it is reached without opening a page
- * (作り手の指摘、2026-12-24).
+ * (作り手の指摘、2026-12-24); last, whose data the names of the towns are made from (作り手の判断、
+ * 2026-12-27).
  */
 function SettingsRows({
   email,
   selected,
   onAccount,
+  onSources,
   onSignOut,
 }: {
   readonly email: string
   /** On the left page of a book: the row open on the right page. */
-  readonly selected?: 'account'
+  readonly selected?: SettingsPart
   readonly onAccount?: () => void
+  readonly onSources?: () => void
   readonly onSignOut: () => void
 }) {
   const s = useSpace()
@@ -65,6 +77,13 @@ function SettingsRows({
         </Text>
         <QuietButton label={copy.settings.signOut} onPress={onSignOut} />
       </View>
+      <SettingsGroup>
+        <PageRow
+          label={copy.settings.sources}
+          selected={selected === 'sources'}
+          onPress={onSources}
+        />
+      </SettingsGroup>
     </>
   )
 }
@@ -81,6 +100,31 @@ function AccountContent({ email }: { readonly email: string }) {
       <Text variant="footnote" color="inkSecondary">
         {copy.settings.accountNote}
       </Text>
+    </View>
+  )
+}
+
+/**
+ * The page 地名の出典's own content, under its title: whose data the names of the towns come from,
+ * and that HONOME reworked it, as the terms of both ask.
+ */
+function SourcesContent() {
+  const s = useSpace()
+  const { settings } = copy
+  return (
+    <View style={{ gap: s('space5') }}>
+      <Text variant="body">{settings.sourcesNote}</Text>
+      {[
+        [settings.sourcesCensus, settings.sourcesCensusFrom],
+        [settings.sourcesTowns, settings.sourcesTownsFrom],
+      ].map(([made, from]) => (
+        <View key={made} style={{ gap: s('space1') }}>
+          <Text variant="subhead">{made}</Text>
+          <Text variant="footnote" color="inkSecondary">
+            {from}
+          </Text>
+        </View>
+      ))}
     </View>
   )
 }
@@ -149,9 +193,12 @@ function useSignOut(initiallyAsking: boolean): {
  */
 function SettingsSpread({
   email,
+  part,
   onSignOut,
 }: {
   readonly email: string
+  /** What the right page shows. */
+  readonly part: SettingsPart
   readonly onSignOut: () => void
 }) {
   const router = useRouter()
@@ -168,15 +215,27 @@ function SettingsSpread({
         topRow={false}
         bottomSpace={bottom}
       >
-        <SettingsRows email={email} selected="account" onSignOut={onSignOut} />
+        <SettingsRows
+          email={email}
+          selected={part}
+          onAccount={() => router.replace('/settings/account')}
+          onSources={() => router.replace('/settings/sources')}
+          onSignOut={onSignOut}
+        />
       </SettingsPage>
       <SettingsPage
         span={pages.right}
-        title={copy.settings.account}
+        title={
+          part === 'account' ? copy.settings.account : copy.settings.sources
+        }
         topRow={false}
         bottomSpace={bottom}
       >
-        <AccountContent email={email} />
+        {part === 'account' ? (
+          <AccountContent email={email} />
+        ) : (
+          <SourcesContent />
+        )}
       </SettingsPage>
       <BandButtons>
         <RoundButton icon="close" onPress={() => router.navigate('/')} />
@@ -243,12 +302,13 @@ export function SettingsScreen({
   return (
     <View style={{ flex: 1 }}>
       {bookPages(screen) ? (
-        <SettingsSpread email={account.email} onSignOut={ask} />
+        <SettingsSpread email={account.email} part="account" onSignOut={ask} />
       ) : (
         <SettingsPageInDays title={copy.settings.title} parent="/">
           <SettingsRows
             email={account.email}
             onAccount={() => router.push('/settings/account')}
+            onSources={() => router.push('/settings/sources')}
             onSignOut={ask}
           />
         </SettingsPageInDays>
@@ -285,13 +345,32 @@ export function AccountScreen({ initial }: { readonly initial: AccountState }) {
   if (bookPages(screen))
     return (
       <View style={{ flex: 1 }}>
-        <SettingsSpread email={email} onSignOut={ask} />
+        <SettingsSpread email={email} part="account" onSignOut={ask} />
         {alert}
       </View>
     )
   return (
     <SettingsPageInDays title={copy.settings.account} parent="/settings">
       <AccountContent email={email} />
+    </SettingsPageInDays>
+  )
+}
+
+/** 地名の出典, opened from the last row of 設定. */
+export function SourcesScreen() {
+  const screen = useScreen()
+  const { account } = useSession()
+  const { ask, alert } = useSignOut(false)
+  if (bookPages(screen))
+    return (
+      <View style={{ flex: 1 }}>
+        <SettingsSpread email={account.email} part="sources" onSignOut={ask} />
+        {alert}
+      </View>
+    )
+  return (
+    <SettingsPageInDays title={copy.settings.sources} parent="/settings">
+      <SourcesContent />
     </SettingsPageInDays>
   )
 }

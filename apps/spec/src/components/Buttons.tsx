@@ -34,7 +34,15 @@ interface ButtonProps {
  * The filled button: ink with words in the paper's color (patterns.md "ボタン": pressing is
  * ink; gold is kept for the ＋ of the strip).
  */
-export function PrimaryButton({ label, onPress, icon }: ButtonProps) {
+export function PrimaryButton({
+  label,
+  onPress,
+  icon,
+  tight = false,
+}: ButtonProps & {
+  /** Beside another button, where its words need the room. */
+  readonly tight?: boolean
+}) {
   const { colors, textSize } = useTheme()
   const s = useSpace()
   return (
@@ -45,7 +53,7 @@ export function PrimaryButton({ label, onPress, icon }: ButtonProps) {
         minHeight: buttonMinHeight,
         maxWidth: controlMaxWidth,
         paddingVertical: 12,
-        paddingHorizontal: 24,
+        paddingHorizontal: tight ? 8 : 24,
         borderRadius: buttonMinHeight / 2,
         backgroundColor: colors.ink,
         flexDirection: 'row',
