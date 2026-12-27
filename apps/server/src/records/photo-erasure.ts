@@ -51,6 +51,8 @@ export interface ErasureProgress {
   recovered: number
   missing: number
   changed: number
+  missingObjects: number
+  corruptObjects: number
   dueWithin12h: number
   overdue: number
 }
@@ -69,6 +71,8 @@ export function erasureProgress(): ErasureProgress {
     recovered: 0,
     missing: 0,
     changed: 0,
+    missingObjects: 0,
+    corruptObjects: 0,
     dueWithin12h: 0,
     overdue: 0,
   }
@@ -118,7 +122,18 @@ export async function erasePhotos(
     if (stopped()) {
       progress.interrupted = 1
     } else {
-      Object.assign(progress, await pendingRetirements(db, clock.now()))
+      const latest = await pendingRetirements(db, clock.now())
+      Object.assign(progress, latest, {
+        missingObjects: Math.max(
+          progress.missingObjects,
+          latest.missingObjects,
+          progress.missing,
+        ),
+        corruptObjects: Math.max(
+          progress.corruptObjects,
+          latest.corruptObjects,
+        ),
+      })
       const failures =
         progress.failedDb +
         progress.failedR2 +
@@ -135,10 +150,20 @@ export async function erasePhotos(
 
 /** Counts upcoming and missed erasure deadlines, including work held by another run. */
 async function pendingRetirements(db: Db, now: number) {
-  const [counts] = await db.query<{ dueWithin12h: number; overdue: number }>(
-    `select count(*) filter (where retired_at > $1)::float8 as "dueWithin12h",
-      count(*) filter (where retired_at <= $1)::float8 as overdue
-      from photo_objects where state in ('retired','erasing') and retired_at <= $2`,
+  const [counts] = await db.query<
+    Pick<
+      ErasureProgress,
+      'dueWithin12h' | 'overdue' | 'missingObjects' | 'corruptObjects'
+    >
+  >(
+    `select count(*) filter (where retired_at > $1 and retired_at <= $2
+        and state in ('retired','erasing'))::float8 as "dueWithin12h",
+      count(*) filter (where retired_at <= $1 and state in ('retired','erasing'))::float8 as overdue,
+      count(*) filter (where state = 'missing')::float8 as "missingObjects",
+      count(*) filter (where state = 'corrupt')::float8 as "corruptObjects"
+      from photo_objects
+      where (state in ('retired','erasing') and retired_at <= $2)
+        or state in ('missing','corrupt')`,
     [new Date(now - 30 * day), new Date(now - dueSoon)],
   )
   return counts

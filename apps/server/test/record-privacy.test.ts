@@ -206,6 +206,46 @@ test('record, photo and usage routes keep private data out of logs and error res
   }
   privateFieldsAbsent(JSON.stringify(logs))
 
+  for (const [name, body] of [
+    ['records-commit', { ...target, operations: [] }],
+    ['photos-prepare', { ...target, photoURL }],
+    ['photos-content', undefined],
+  ] as const) {
+    const route = routes[name]
+    const response =
+      name === 'photos-content'
+        ? await send(app, route.method, route.path, {
+            bearer,
+            extraHeaders: { [headers.requestId]: owner },
+          })
+        : await invoke(name, body)
+    assert.ok(
+      response.status >= 400 &&
+        response.status < 500 &&
+        response.status !== 412,
+    )
+    const entry = logs.at(-1)
+    assert.equal(entry?.event, 'record_rejection')
+    assert.equal(entry?.route, route.path)
+    assert.ok(entry?.code)
+    assert.notEqual(entry.requestId, owner)
+    assert.equal(entry.requestId, response.headers.get(headers.requestId))
+    assert.equal(typeof entry.build, 'number')
+    assert.ok(entry.channel)
+    assert.deepEqual(Object.keys(entry).sort(), [
+      'build',
+      'channel',
+      'code',
+      'durationMs',
+      'event',
+      'requestId',
+      'route',
+      'status',
+      'time',
+    ])
+    privateFieldsAbsent(JSON.stringify(entry))
+  }
+
   const unmatched = await send(app, 'GET', `/v1/photos/${owner}/${photoId}`, {
     extraHeaders: { [headers.requestId]: owner },
   })

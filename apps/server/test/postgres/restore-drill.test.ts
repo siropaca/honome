@@ -1,0 +1,427 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { withDatabase } from '../../scripts/database.ts'
+import { restoreDatabase } from '../../scripts/db-restore.ts'
+import {
+  archiveName,
+  verifyDailyBackup,
+  verifyWeeklyBackup,
+  writeBackup,
+} from '../../scripts/operations/backup.ts'
+import { localBackupStorage } from '../../scripts/operations/backup-storage.ts'
+import {
+  databaseSql,
+  verifySnapshot,
+} from '../../scripts/operations/restore-checks.ts'
+import { registerDocuments } from '../../src/consent/bundles.ts'
+import { migrate } from '../../src/db/migrate.ts'
+import type { Db } from '../../src/deps.ts'
+import { commitCommands } from '../../src/records/commit.ts'
+import { photoKey } from '../../src/records/photo-store.ts'
+import { saveCapture } from '../../src/records/record-data.ts'
+import { lockHead, snapshot } from '../../src/records/stream.ts'
+import { capture, command } from '../commit-cases.ts'
+import { id } from '../record-cases.ts'
+import { expectProblem, harness, login, send } from '../support.ts'
+
+const enabled = process.env.HONOME_RESTORE_DRILL === '1'
+
+/** Opens short-lived connections so template cloning never races a pooled idle session. */
+function connection(url: string): Db {
+  return {
+    query: (statement, params) =>
+      withDatabase(url, (db) => db.query(statement, params)),
+    transaction: (work) => withDatabase(url, (db) => db.transaction(work)),
+  }
+}
+
+test('restore rehearsal covers point-in-time and archive recovery with private evidence', {
+  skip: !enabled,
+}, async (t) => {
+  const base = process.env.HONOME_TEST_DATABASE_URL
+  assert.ok(base)
+  const admin = connection(base)
+  const random = crypto.randomUUID().replaceAll('-', '')
+  const names = new Set<string>()
+  const folder = await mkdtemp(join(tmpdir(), 'honome-restore-test-'))
+  /** Builds a test-only database name and optional snapshot clone. */
+  async function create(suffix: string, template?: string) {
+    const name = `restore_${random}_${suffix}`
+    await admin.query(
+      `create database ${name}${template ? ` template ${template}` : ''}`,
+    )
+    names.add(name)
+    const url = new URL(base ?? '')
+    url.pathname = `/${name}`
+    return { db: connection(url.href), name, url: url.href }
+  }
+  try {
+    const live = await create('live')
+    await live.db.query(await databaseSql('roles'))
+    await live.db.transaction(async (sql) => {
+      await sql.query('set local role migrator')
+    })
+    // Startup assigns ownership via the same connection role used by deployment.
+    const ownerUrl = new URL(live.url)
+    ownerUrl.searchParams.set('options', '-c role=migrator')
+    const owner = connection(ownerUrl.href)
+    await migrate(owner)
+    await registerDocuments(owner)
+    await owner.query(await databaseSql('grants'))
+
+    const clock = new Date('2026-12-25T00:00:00Z')
+    const before = await login(harness(live.db), { sub: crypto.randomUUID() })
+    const first = capture(before.account.id)
+    const shared = capture(before.account.id)
+    const unshared = structuredClone(shared)
+    shared.photo = first.photo
+    shared.link.photoId = first.photo.photoId
+    shared.membership.mealId = first.membership.mealId
+    shared.membership.action = 'add'
+    const second = capture(before.account.id)
+    const removed = capture(before.account.id)
+    removed.membership.mealId = second.membership.mealId
+    removed.membership.action = 'add'
+    const bytes = Buffer.from([10, 20, 30])
+    const objects = new Map<string, Buffer>()
+    const initial = await snapshot(live.db, before.account.id)
+    await live.db.transaction(async (sql) => {
+      const head = await lockHead(sql, before.account.id, initial.epoch)
+      for (const item of [first, shared, second, removed]) {
+        const body = command(item)
+        const key = photoKey({ owner: item.owner, photoId: item.photo.photoId })
+        objects.set(key, bytes)
+        await sql.query(
+          `insert into photo_objects(account_id,photo_id,item_id,save_id,object_key,sha256,byte_count,media_type,state)
+          values($1,$2,$3,$4,$5,$6,$7,$8,'live') on conflict do nothing`,
+          [
+            item.owner,
+            item.photo.photoId,
+            item.item.itemId,
+            item.saveId,
+            key,
+            item.photo.sha256,
+            item.photo.byteCount,
+            item.photo.mediaType,
+          ],
+        )
+        await saveCapture(
+          sql,
+          (item === shared ? unshared : item) as Parameters<
+            typeof saveCapture
+          >[1],
+        )
+        if (item === shared) {
+          await sql.query(
+            'update item_photos set photo_id=$3 where account_id=$1 and item_id=$2',
+            [item.owner, item.item.itemId, first.photo.photoId],
+          )
+          await sql.query(
+            'delete from photos where account_id=$1 and photo_id=$2',
+            [item.owner, unshared.photo.photoId],
+          )
+        }
+        await sql.query(
+          `insert into record_changes(account_id,seq,op,kind,save_id,item_id,meal_id,photo_id,body,digest)
+          values($1,$2,$3,'save',$3,$4,$5,$6,convert_to($7,'UTF8'),$8)`,
+          [
+            item.owner,
+            ++head.high,
+            item.op,
+            item.item.itemId,
+            item.membership.mealId,
+            item.photo.photoId,
+            body.body,
+            body.digest,
+          ],
+        )
+      }
+      await sql.query('update sync_heads set high=$2 where account_id=$1', [
+        head.owner,
+        head.high,
+      ])
+    })
+    const point = await create('point', live.name)
+    const store = localBackupStorage(folder)
+    const backupLogin = new URL(live.url)
+    const reader = `restore_reader_${random}`
+    await live.db.query(`create role ${reader} login in role backup_reader`)
+    t.after(() => admin.query(`drop role ${reader}`))
+    backupLogin.username = reader
+    backupLogin.searchParams.set('sslmode', 'disable')
+    const dump = await writeBackup(backupLogin.href, store, clock.getTime())
+    assert.ok(dump.bytes > 0)
+    await assert.rejects(writeBackup(backupLogin.href, store, clock.getTime()))
+    assert.equal(
+      (await verifyDailyBackup(store, clock.getTime(), true)).completed,
+      1,
+    )
+    await assert.rejects(verifyDailyBackup(store, clock.getTime(), false))
+    await assert.rejects(
+      verifyDailyBackup(
+        {
+          ...store,
+          size: async (name) =>
+            name === archiveName(clock.getTime()) ? 49 : 100,
+        },
+        clock.getTime(),
+        false,
+      ),
+    )
+    assert.equal(
+      (
+        await verifyDailyBackup(
+          {
+            ...store,
+            size: async (name) =>
+              name === archiveName(clock.getTime()) ? 50 : 100,
+          },
+          clock.getTime(),
+          false,
+        )
+      ).completed,
+      1,
+    )
+    const fromDump = await create('dump')
+    const weekly = await create('weekly')
+    const baseline = await create('baseline')
+    const copies = { current: weekly.url, previous: baseline.url }
+    await assert.rejects(
+      verifyWeeklyBackup(store, clock.getTime(), copies, false),
+    )
+    await store.create(
+      archiveName(clock.getTime(), 7),
+      join(folder, archiveName(clock.getTime())),
+    )
+    const checked = await verifyWeeklyBackup(
+      store,
+      clock.getTime(),
+      copies,
+      false,
+    )
+    assert.equal(checked.accounts, 1)
+    assert.equal(checked.consents, 4)
+
+    const removals = new Map<string, string>()
+    const later = await login(harness(live.db), { sub: crypto.randomUUID() })
+    await live.db.transaction(async (sql) => {
+      const state = await lockHead(sql, before.account.id, initial.epoch)
+      for (const item of [shared, removed]) {
+        const body = {
+          owner: item.owner,
+          op: id(),
+          kind: 'remove' as const,
+          changedAt: clock.toISOString(),
+          removedAt: clock.toISOString(),
+          itemId: item.item.itemId,
+          photoId: item.photo.photoId,
+        }
+        removals.set(item.item.itemId, body.op)
+        await commitCommands(
+          sql,
+          state,
+          [{ body, wire: { ...command(body), kind: 'remove' } }],
+          {},
+          clock,
+        )
+      }
+    })
+    const provisioner = `restore_admin_${random}`
+    const restoreLogin = `restore_login_${random}`
+    await admin.query(`create role ${provisioner} login createrole`)
+    await admin.query(`create role ${restoreLogin} login in role migrator`)
+    await admin.query(
+      `grant app, migrator to ${provisioner} with admin true, inherit false, set false`,
+    )
+    t.after(async () => {
+      await admin.query(
+        `revoke app from app_development granted by ${provisioner}`,
+      )
+      await admin.query(`drop role ${restoreLogin}, ${provisioner}`)
+    })
+    for (const target of [point, fromDump])
+      await admin.query(`alter database ${target.name} owner to ${provisioner}`)
+    /** Connects as a specific fixture role instead of the test cluster superuser. */
+    function loginUrl(url: string, username: string) {
+      const value = new URL(url)
+      value.username = username
+      return value.href
+    }
+    await t.test(
+      'a login without SET ROLE is rejected before restoring any tables',
+      async () => {
+        const adminUrl = loginUrl(fromDump.url, provisioner)
+        let downloaded = false
+        await assert.rejects(
+          restoreDatabase(
+            connection(adminUrl),
+            connection(loginUrl(fromDump.url, reader)),
+            undefined,
+            {
+              path: join(folder, archiveName(clock.getTime())),
+              connection: adminUrl,
+              download: async () => {
+                downloaded = true
+              },
+            },
+          ),
+          /roles/,
+        )
+        assert.equal(downloaded, false)
+        assert.equal(
+          (
+            await fromDump.db.query(
+              "select 1 from pg_class where relnamespace='public'::regnamespace and relkind='r'",
+            )
+          ).length,
+          0,
+        )
+      },
+    )
+    for (const target of [point, fromDump]) {
+      await t.test(
+        target === point ? 'point-in-time snapshot' : 'daily archive',
+        async () => {
+          const result = await restoreDatabase(
+            connection(loginUrl(target.url, provisioner)),
+            connection(
+              loginUrl(
+                target.url,
+                target === fromDump ? provisioner : restoreLogin,
+              ),
+            ),
+            connection(backupLogin.href),
+            target === fromDump
+              ? {
+                  path: join(folder, archiveName(clock.getTime())),
+                  connection: loginUrl(target.url, provisioner),
+                }
+              : undefined,
+          )
+          assert.equal(result.accounts, 2)
+          assert.equal(result.consents, 8)
+          assert.equal(result.meals, 2)
+          assert.equal(result.memberships, 2)
+          assert.equal(result.photoLinks, 2)
+          assert.equal(result.removals, 2)
+          assert.equal(result.activeSessions, 0)
+          assert.notEqual(
+            (await snapshot(target.db, before.account.id)).epoch,
+            initial.epoch,
+          )
+          assert.equal((await snapshot(target.db, before.account.id)).high, 6)
+          await expectProblem(
+            await send(harness(target.db).app, 'GET', '/v1/me', {
+              bearer: before.session.accessToken,
+            }),
+            'access_token_invalid',
+          )
+          await expectProblem(
+            await send(harness(target.db).app, 'POST', '/v1/auth/refresh', {
+              body: { refreshToken: before.session.refreshToken },
+            }),
+            'session_revoked',
+          )
+          const [consent] = await target.db.query<{ n: number }>(
+            'select count(*)::int n from consent_events where account_id=$1',
+            [later.account.id],
+          )
+          assert.equal(consent.n, 4)
+          const [photo] = await target.db.query<{
+            state: string
+            object_key: string
+            sha256: string
+          }>(
+            'select state,object_key,sha256 from photo_objects where account_id=$1 and photo_id=$2',
+            [first.owner, first.photo.photoId],
+          )
+          assert.equal(photo.state, 'live')
+          assert.equal(
+            createHash('sha256')
+              .update(objects.get(photo.object_key) ?? '')
+              .digest('hex'),
+            photo.sha256,
+          )
+          const [retired] = await target.db.query<{
+            state: string
+            retired_at: Date
+          }>(
+            'select state,retired_at from photo_objects where account_id=$1 and photo_id=$2',
+            [removed.owner, removed.photo.photoId],
+          )
+          assert.deepEqual(retired, { state: 'retired', retired_at: clock })
+          assert.equal(
+            (
+              await target.db.transaction(async (sql) => {
+                await sql.query('set local role migrator')
+                return verifySnapshot(sql, true)
+              })
+            ).grants,
+            result.grants,
+          )
+
+          await assert.rejects(
+            target.db.transaction(async (sql) => {
+              await sql.query('set local role backup_reader')
+              await sql.query('delete from accounts')
+            }),
+          )
+          await assert.rejects(
+            target.db.transaction(async (sql) => {
+              await sql.query('set local role photo_eraser')
+              await sql.query('select * from record_changes')
+            }),
+          )
+        },
+      )
+    }
+    await t.test(
+      'only an approved mistaken removal is voided and survives a second restoration',
+      async () => {
+        const prior = await create('void', weekly.name)
+        const op = removals.get(shared.item.itemId)
+        assert.ok(op)
+        const decision = {
+          accountId: shared.owner,
+          itemId: shared.item.itemId,
+          op,
+        }
+        const firstRestore = await restoreDatabase(
+          prior.db,
+          prior.db,
+          live.db,
+          undefined,
+          [decision],
+        )
+        assert.equal(firstRestore.voidsRestored, 1)
+        assert.equal(firstRestore.removals, 1)
+        assert.equal(firstRestore.memberships, 3)
+        const next = await create('revoid', weekly.name)
+        const secondRestore = await restoreDatabase(next.db, next.db, prior.db)
+        assert.equal(secondRestore.voidsRestored, 1)
+        assert.equal(secondRestore.removals, 1)
+        assert.equal(secondRestore.memberships, 3)
+      },
+    )
+    const conflicted = await create('conflict', point.name)
+    const conflictEpoch = (await snapshot(conflicted.db, before.account.id))
+      .epoch
+    await conflicted.db.query(
+      'update account_identities set subject=$1 where account_id=$2',
+      [crypto.randomUUID(), before.account.id],
+    )
+    await assert.rejects(restoreDatabase(conflicted.db, conflicted.db, live.db))
+    assert.equal(
+      (await snapshot(conflicted.db, before.account.id)).epoch,
+      conflictEpoch,
+    )
+  } finally {
+    for (const name of names)
+      await admin.query(`drop database ${name} with (force)`)
+    await rm(folder, { recursive: true, force: true })
+  }
+})

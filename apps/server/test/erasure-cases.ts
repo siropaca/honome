@@ -314,6 +314,8 @@ export async function erasureCases(t: TestContext, db: Db) {
       })
       assert.equal(report.recovered, 1)
       assert.equal(report.missing, 2)
+      assert.equal(report.missingObjects, 2)
+      assert.equal(report.corruptObjects, 5)
       assert.equal(report.failedR2, 2)
       assert.equal(await state(good.value), 'live')
       assert.equal(await state(gone.value), 'missing')
@@ -396,7 +398,8 @@ export async function erasureCases(t: TestContext, db: Db) {
       })
       assert.equal(report.interrupted, 1)
       assert.equal(report.completed, 0)
-      assert.ok(report.dueWithin12h + report.overdue > 0)
+      assert.equal(report.dueWithin12h, 1)
+      assert.equal(report.overdue, 0)
       assert.equal(storage.objects.has(nearlyDue.key), true)
       const [counts] = await db.query<{ leased: number; available: number }>(
         `select count(*) filter (where expires_at > $3)::int as leased,
