@@ -146,18 +146,8 @@ extension RecordStorage {
                 OR EXISTS (SELECT 1 FROM removed_items WHERE account_id = ? AND item_id = ?)
               """, arguments: [owner, item, owner, item]) == true
         else { throw RecordEditError.itemGone }
-        let latest = try Int64.fetchOne(
-          db, sql: "SELECT max(updated_at) FROM edit_drafts WHERE account_id = ?",
-          arguments: [owner])
-        let order = try latest.map { max(try nextItemEditDraftCounter($0), updatedAt) } ?? updatedAt
-        try db.execute(
-          sql: """
-            INSERT INTO edit_drafts (account_id, item_id, meal_id, updated_at, payload, revision)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (account_id, item_id) DO UPDATE SET
-              meal_id = excluded.meal_id, updated_at = excluded.updated_at,
-              payload = excluded.payload, revision = excluded.revision
-            """, arguments: [owner, item, payload.start.mealID.recordKey, order, bytes, revision])
+        try store.storeItemEditDraft(
+          db, payload: payload, bytes: bytes, revision: revision, atMs: updatedAt)
         return revision
       }
     }
@@ -174,7 +164,8 @@ extension RecordStorage {
       try store.write { db, _ in
         let revision = try store.nextItemEditDraftRevision(
           db, item: itemKey, expected: expectedRevision, allowUnreadable: true)
-        try store.invalidateItemEditDraft(db, item: itemKey, revision: revision)
+        try store.invalidateItemEditDraft(
+          db, item: itemKey, revision: revision, atMs: recordMilliseconds(.now))
       }
     }
   }
@@ -215,14 +206,70 @@ extension RecordStore {
     return try nextItemEditDraftCounter(current)
   }
 
-  /// Keeps the revision after closing so late writes cannot recreate the payload.
-  func invalidateItemEditDraft(_ db: Database, item: String, revision: Int64) throws {
+  private func itemEditDraftOrder(_ db: Database, atMs: Int64) throws -> Int64 {
+    let latest = try Int64.fetchOne(
+      db, sql: "SELECT max(updated_at) FROM edit_drafts WHERE account_id = ?", arguments: [owner])
+    return try latest.map { max(try nextItemEditDraftCounter($0), atMs) } ?? atMs
+  }
+
+  func storeItemEditDraft(
+    _ db: Database, payload: RecordEditDraftPayload, bytes: Data, revision: Int64, atMs: Int64
+  ) throws {
+    let order = try itemEditDraftOrder(db, atMs: atMs)
     try db.execute(
       sql: """
-        INSERT INTO edit_drafts (account_id, item_id, revision) VALUES (?, ?, ?)
+        INSERT INTO edit_drafts (account_id, item_id, meal_id, updated_at, payload, revision)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (account_id, item_id) DO UPDATE SET
-          meal_id = NULL, payload = NULL, revision = excluded.revision
-        """, arguments: [owner, item, revision])
+          meal_id = excluded.meal_id, updated_at = excluded.updated_at,
+          payload = excluded.payload, revision = excluded.revision
+        """,
+      arguments: [
+        owner, payload.start.itemID.recordKey, payload.start.mealID.recordKey,
+        order, bytes, revision,
+      ])
+  }
+
+  /// Imports opaque draft bytes only if the archived edit slot is newer than the active slot.
+  func restoreItemEditDraft(_ db: Database, row: Row) throws {
+    let item: String = try row.decode(forColumn: "item_id")
+    let archivedTime: Int64? = try row.decode(forColumn: "updated_at")
+    let archivedRevision: Int64 = try row.decode(forColumn: "revision")
+    let meal: String? = try row.decode(forColumn: "meal_id")
+    let payload: Data? = try row.decode(forColumn: "payload")
+    guard (1..<Int64.max).contains(archivedRevision),
+      (payload == nil && meal == nil) || (payload != nil && meal != nil && archivedTime != nil)
+    else { return }
+    let current = try Self.itemEditDraftRow(db, owner: owner, item: item)
+    let currentTime: Int64? = current?["updated_at"]
+    let currentRevision: Int64 = current?["revision"] ?? 0
+    guard
+      current == nil
+        || (archivedTime ?? .min, archivedRevision) > (currentTime ?? .min, currentRevision)
+    else { return }
+    let revision = try nextItemEditDraftCounter(max(archivedRevision, currentRevision))
+    try db.execute(
+      sql: """
+        INSERT INTO edit_drafts (account_id, item_id, meal_id, updated_at, payload, revision)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, item_id) DO UPDATE SET
+          meal_id = excluded.meal_id, updated_at = excluded.updated_at,
+          payload = excluded.payload, revision = excluded.revision
+        """,
+      arguments: [
+        owner, item, meal, archivedTime, payload, revision,
+      ])
+  }
+
+  /// Keeps the revision after closing so late writes cannot recreate the payload.
+  func invalidateItemEditDraft(_ db: Database, item: String, revision: Int64, atMs: Int64) throws {
+    let order = try itemEditDraftOrder(db, atMs: atMs)
+    try db.execute(
+      sql: """
+        INSERT INTO edit_drafts (account_id, item_id, revision, updated_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT (account_id, item_id) DO UPDATE SET
+          meal_id = NULL, payload = NULL, revision = excluded.revision, updated_at = excluded.updated_at
+        """, arguments: [owner, item, revision, order])
   }
 
   func itemEditDraftShopKeys(_ db: Database) throws -> Set<String>? {

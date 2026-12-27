@@ -27,6 +27,15 @@ CREATE TABLE edit_drafts (
 ) STRICT;
 CREATE INDEX edit_drafts_by_update ON edit_drafts (account_id, updated_at DESC, item_id);
 
+ALTER TABLE outbox ADD COLUMN edit_recheck INTEGER NOT NULL DEFAULT 0 CHECK (edit_recheck IN (0, 1, 2));
+CREATE INDEX outbox_non_edits ON outbox (account_id, receipt_epoch, next_at) WHERE kind <> 'edit';
+CREATE INDEX outbox_edits_in_order ON outbox (
+  account_id, next_at, enqueued_at, op
+) WHERE kind = 'edit' AND receipt_epoch IS NULL AND accepted_seq IS NULL;
+CREATE INDEX outbox_edit_recheck ON outbox (account_id) WHERE edit_recheck = 1;
+CREATE INDEX outbox_retry_after ON outbox (account_id, next_at)
+  WHERE receipt_epoch IS NULL AND last_code = 'retryAfter';
+
 ALTER TABLE usage_clock ADD COLUMN clock_recorder TEXT;
 ALTER TABLE usage_clock ADD COLUMN uptime_ms INTEGER;
 
@@ -63,11 +72,9 @@ WHERE kind = 'edit' AND EXISTS (
     AND r.item_id = coalesce(inbox.suppressed_item_id, inbox.item_id)
 );
 DELETE FROM retained_changes
-WHERE kind = 'edit' AND reason IN ('dependency', 'unknown_kind')
+WHERE kind = 'edit'
   AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-    json_extract(CAST(raw AS TEXT), '$.owner') = account_id
-    AND json_extract(CAST(raw AS TEXT), '$.op') = op
-    AND EXISTS (
+    EXISTS (
       SELECT 1 FROM removed_items r WHERE r.account_id = retained_changes.account_id
         AND r.item_id = json_extract(CAST(retained_changes.raw AS TEXT), '$.itemId')
     )

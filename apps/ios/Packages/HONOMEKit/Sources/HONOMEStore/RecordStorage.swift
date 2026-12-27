@@ -69,6 +69,7 @@ public actor RecordStorage {
 
   /// Verifies and reopens active drafts before starting network work.
   public func recoverOnLaunch() throws -> RecordRecovery {
+    try retryUpdatedSyncDecoder()
     try clearAbandonedPhotoWork()
     let recovery = try access { try $0.recoverOnLaunch() }
     requestOriginalRetention()

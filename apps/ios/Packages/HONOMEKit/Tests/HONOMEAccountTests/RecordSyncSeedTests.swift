@@ -34,10 +34,12 @@
     func advance(_ seconds: Double) { value.withLock { $0 = $0.addingTimeInterval(seconds) } }
   }
 
-  private actor SeedFaults: RecordWriteAPI {
+  actor SeedFaults: RecordWriteAPI {
     enum Fault {
       case head
       case commit(Int)
+      case editNotFound(Int)
+      case editMismatch
       case put(Int)
       case lostCommit, lostPut, badPage, expiredAccess
       case waitForHead(ReplyGate<RecordsHeadResponse>)
@@ -126,6 +128,24 @@
       if case .commit(let status) = fault {
         fault = nil
         throw HTTPFailure(status: status, retryAfter: status == 429 ? "1" : nil)
+      }
+      if let edit = input.operations.first, edit.kind == .edit {
+        let fixtureTitle = "fixture"
+        if case .editNotFound(let remaining) = fault {
+          fault = remaining > 1 ? .editNotFound(remaining - 1) : nil
+          throw HTTPFailure(
+            status: 404,
+            problem: .init(
+              type: "fixture", title: fixtureTitle, status: 404, code: .recordNotFound))
+        }
+        if case .editMismatch = fault {
+          fault = nil
+          throw HTTPFailure(
+            status: 409,
+            recordOperation: .init(
+              type: "fixture", title: fixtureTitle, status: 409, code: .requestMismatch, op: edit.op
+            ))
+        }
       }
       let response = try await client.commitRecords(input, accessToken: accessToken)
       if case .lostCommit = fault {
@@ -573,6 +593,20 @@
             "rewind", owner: owner, subject: subject, lane: lane, through: through)
           changed = true
         default:
+          if action == 11, let item = try await storage.recordSnapshot(request).meal?.items.first {
+            let context = try await storage.itemEditContext(item.id)
+            let revision = try await storage.itemEditDraftRevision(item.id)
+            var draft = RecordEditDraftPayload(start: context)
+            if step.isMultiple(of: 2) {
+              draft.name = "fixture \(step)"
+            } else {
+              draft.memo = "fixture \(step)"
+              draft.setFeeling(.like, answeredAt: shifted)
+            }
+            _ = try await storage.completeItemEdit(
+              draft, expectedRevision: revision, unnamedLabel: "fixture unnamed",
+              atMs: shifted, offsetMinutes: 0)
+          }
           let status = failureCodes[choices.pick(failureCodes.count)]
           let failure: SeedFaults.Fault?
           switch action {
@@ -641,6 +675,9 @@
         }
         #expect(downloaded.bytes == bytes)
       }
+      let leftEdits = try await editProjection(left.storage)
+      let rightEdits = try await editProjection(right.storage)
+      #expect(leftEdits == rightEdits, "seed=\(seed)")
       for device in devices {
         let actual = try await projection(device.storage)
         #expect(actual.items == server.items, "seed=\(seed)")
@@ -723,6 +760,29 @@
       let decisions: [Decision]
       let shops: [Shop]
       let removed: [String]
+    }
+
+    private func editProjection(_ storage: RecordStorage) async throws -> [ItemEditProjection] {
+      try await storage.read { db, account in
+        try Self.dbRows(
+          db,
+          """
+          SELECT item_id, op, field, value, changed_at, answered_at FROM item_edits
+          WHERE account_id = ? ORDER BY item_id, op, field
+          """, account
+        ).map {
+          .init(
+            item: $0["item_id"], op: $0["op"], field: $0["field"], value: $0["value"],
+            changedAt: $0["changed_at"], answeredAt: $0["answered_at"])
+        }
+      }
+    }
+
+    private struct ItemEditProjection: Equatable, Sendable {
+      let item, op, field: String
+      let value: String?
+      let changedAt: Int64
+      let answeredAt: Int64?
     }
 
     /// Projects live associations, confirmed decisions and tombstones from one device transaction.

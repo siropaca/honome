@@ -17,6 +17,14 @@ extension RecordStore {
         db, pair: value.pairedPlaceId, save: value.saveId,
         meal: value.membership.mealId)
       try receiveSyncSave(db, value)
+    case .edit(let value):
+      if try isSyncRemoved(db, item: value.itemId) {
+        try purgeRemovedInbox(db, item: value.itemId, photos: [])
+        return
+      }
+      guard try liveItemMeal(db, item: value.itemId) != nil
+      else { throw RecordSyncError.missingDependency }
+      try projectItemEdit(db, value)
     case .place(let value):
       try receiveSyncPlace(db, value, seq: seq)
     case .locate(let value):

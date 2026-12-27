@@ -7,12 +7,20 @@ public struct RecordSyncBatch: Sendable {
   public let operations: [RecordsCommitRequestOperationsItem]
   public let prepare: PhotosPrepareRequest?
   public let transientFailures: Int
+
   public let rejectionFailures: Int
+  package let editCursor: RecordSyncEditCursor?
+}
+
+package struct RecordSyncEditCursor: Sendable {
+  let nextAt: Int64
+  let enqueuedAt: Int64
+  let op: String
 }
 
 private struct QueuedSyncOperation {
   let wire: RecordsCommitRequestOperationsItem
-  let body: SyncRecordBody?
+  let body: SyncRecordBody
   let nextAt: Int64
   let transientFailures: Int
   let rejectionFailures: Int
@@ -23,18 +31,10 @@ private struct QueuedSyncOperation {
     let op: String = row["op"]
     let kind: String = row["kind"]
     let data: Data = row["body"]
-    guard let text = String(data: data, encoding: .utf8) else { return nil }
-    if kind == "edit" {
-      guard let edit = try? APICodec.decoder().decode(ItemEditOperation.self, from: data),
-        edit.owner == owner, edit.op == op, edit.kind == kind,
-        edit.name != nil || edit.memo != nil || edit.feeling != nil
-      else { return nil }
-      body = nil
-    } else {
-      guard let decoded = try? SyncRecordBody(kind: kind, op: op, body: data, owner: owner)
-      else { return nil }
-      body = decoded
-    }
+    guard let text = String(data: data, encoding: .utf8),
+      let decoded = try? SyncRecordBody(kind: kind, op: op, body: data, owner: owner)
+    else { return nil }
+    body = decoded
     wire = .init(
       op: op, kind: .init(rawValue: kind), body: text, digest: OriginalPhoto.digest(data))
     nextAt = row["next_at"]
@@ -45,26 +45,54 @@ private struct QueuedSyncOperation {
 
   var pairedID: String? {
     switch body {
-    case .save(let value)?: value.pairedPlaceId
-    case .locate(let value)?: value.pairedPlaceId
+    case .save(let value): value.pairedPlaceId
+    case .locate(let value): value.pairedPlaceId
     default: nil
     }
   }
 }
 
 extension RecordStorage {
-  /// Schedules removals first, then known replay order, then new work and repairs.
+  /// Schedules removals, other record operations, then edits.
   public func syncOutbound(
-    atMs: Int64, excluding excluded: Set<String>, readySaves: Set<String>? = nil,
-    includeItemEdits: Bool = true
+    atMs: Int64, excluding excluded: Set<String>, readySaves: Set<String>? = nil
   ) throws -> [RecordSyncBatch] {
     try access { store in
       let ignored = excluded.union(store.database.feelingRounds.excludedOps(ticket: store.ticket))
       return try store.read { db, _ in
-        try store.syncOutbound(
-          db, atMs: atMs, excluding: ignored, readySaves: readySaves,
-          includeItemEdits: includeItemEdits)
+        let priority = try store.syncOutbound(
+          db, atMs: atMs, excluding: ignored, readySaves: readySaves)
+        if !priority.isEmpty { return priority }
+        return try store.syncOutboundEdits(db, atMs: atMs, excluding: ignored, limit: 1)
       }
+    }
+  }
+
+  package func syncOutboundBeforeEdits(
+    atMs: Int64, excluding: Set<String>, readySaves: Set<String>?
+  ) throws -> [RecordSyncBatch] {
+    try access { store in
+      try store.read { db, _ in
+        try store.syncOutbound(db, atMs: atMs, excluding: excluding, readySaves: readySaves)
+      }
+    }
+  }
+
+  /// Reads one bounded slice instead of selecting and sorting again for each edit sent.
+  package func syncOutboundEdits(
+    atMs: Int64, limit: Int, after: RecordSyncEditCursor?
+  ) throws -> [RecordSyncBatch] {
+    try access { store in
+      let ignored = store.database.feelingRounds.excludedOps(ticket: store.ticket)
+      return try store.read { db, _ in
+        try store.syncOutboundEdits(db, atMs: atMs, excluding: ignored, limit: limit, after: after)
+      }
+    }
+  }
+
+  package func syncOutboundIsRateLimited(atMs: Int64) throws -> Bool {
+    try access { store in
+      try store.read { db, _ in try store.syncOutboundRetryAfter(db, atMs: atMs) != nil }
     }
   }
 
@@ -108,12 +136,14 @@ extension RecordStorage {
           try db.execute(
             sql: """
               UPDATE outbox SET next_at = ?, last_code = ?, retry_window_ms = ?,
+                edit_recheck = CASE WHEN kind = 'edit' AND ? = 'record_not_found'
+                  AND edit_recheck = 0 THEN 1 ELSE edit_recheck END,
                 transient_failures = min(transient_failures + ?, 1000),
                 rejection_failures = min(rejection_failures + ?, 1000)
               WHERE account_id = ? AND op = ? AND body = ? AND receipt_epoch IS NULL
               """,
             arguments: [
-              until, code, retryWindowMs, !rejected && retryWindowMs == nil ? 1 : 0,
+              until, code, retryWindowMs, code, !rejected && retryWindowMs == nil ? 1 : 0,
               rejected ? 1 : 0, store.owner, operation.op, Data(operation.body.utf8),
             ])
         }
@@ -156,26 +186,28 @@ extension RecordStore {
         """, arguments: [owner, atMs]) == true
   }
 
-  /// Plans paired operations from their unchanged original bodies and due times.
-  func syncOutbound(
-    _ db: Database, atMs: Int64, excluding: Set<String>, readySaves: Set<String>?,
-    includeItemEdits: Bool = false
-  ) throws -> [RecordSyncBatch] {
-    let position = try syncPosition(db)
-    guard let epoch = position.epoch else { return [] }
-    let rateLimited = try Bool.fetchOne(
+  /// The account cannot send while any current request has a server-directed delay.
+  func syncOutboundRetryAfter(_ db: Database, atMs: Int64) throws -> Int64? {
+    try Int64.fetchOne(
       db,
       sql: """
-        SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND receipt_epoch IS NULL
-          AND last_code = 'retryAfter' AND next_at > ?)
+        SELECT max(next_at) FROM outbox WHERE account_id = ? AND receipt_epoch IS NULL
+          AND last_code = 'retryAfter' AND next_at > ?
         """, arguments: [owner, atMs])
-    guard rateLimited == false else { return [] }
+  }
+
+  /// Plans paired operations from their unchanged original bodies and due times.
+  func syncOutbound(
+    _ db: Database, atMs: Int64, excluding: Set<String>, readySaves: Set<String>?
+  ) throws -> [RecordSyncBatch] {
+    let position = try syncPosition(db)
+    guard let epoch = position.epoch, try syncOutboundRetryAfter(db, atMs: atMs) == nil
+    else { return [] }
     var ignored = excluding
     var operation: QueuedSyncOperation?
     while let row = try nextSyncOutboundRow(
       db, atMs: atMs, compare: position.mode == .compare, excluding: ignored,
-      readySaves: readySaves,
-      includeItemEdits: includeItemEdits
+      readySaves: readySaves
     ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
         operation = readable
@@ -195,7 +227,7 @@ extension RecordStore {
       wires.append(place.wire)
     }
     var prepare: PhotosPrepareRequest?
-    if case .save(let save)? = operation.body {
+    if case .save(let save) = operation.body {
       prepare = .init(
         owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
         itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
@@ -204,14 +236,13 @@ extension RecordStore {
     return [
       .init(
         operations: wires, prepare: prepare, transientFailures: operation.transientFailures,
-        rejectionFailures: operation.rejectionFailures)
+        rejectionFailures: operation.rejectionFailures, editCursor: nil)
     ]
   }
 
   /// Selects a single eligible root operation without decoding the rest of the queue.
   private func nextSyncOutboundRow(
-    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?,
-    includeItemEdits: Bool
+    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
   ) throws -> Row? {
     let ignored = String(decoding: try JSONEncoder().encode(Array(excluding)), as: UTF8.self)
     let ready = try readySaves.map {
@@ -221,17 +252,11 @@ extension RecordStore {
       db,
       sql: """
         WITH ignored AS (SELECT value FROM json_each(:ignored))
-        SELECT q.* FROM outbox q
-        WHERE q.account_id = :owner AND q.receipt_epoch IS NULL AND q.next_at <= :at
+        SELECT q.* FROM outbox AS q INDEXED BY outbox_non_edits
+        WHERE q.account_id = :owner AND q.kind <> 'edit'
+        AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
-        AND (:edits OR q.kind <> 'edit')
-        AND (q.kind <> 'edit' OR NOT EXISTS (
-          SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
-          JOIN outbox s ON s.account_id = i.account_id AND s.op = i.save_id
-          WHERE x.account_id = q.account_id AND x.op = q.op
-            AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
-        ))
         AND (:ready IS NULL OR q.kind <> 'save' OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
@@ -258,9 +283,62 @@ extension RecordStore {
         """,
       arguments: [
         "ignored": ignored, "ready": ready, "owner": owner, "at": atMs, "compare": compare,
-        "edits": includeItemEdits,
       ])
   }
+
+  func syncOutboundEdits(
+    _ db: Database, atMs: Int64, excluding: Set<String>, limit: Int,
+    after: RecordSyncEditCursor? = nil
+  ) throws -> [RecordSyncBatch] {
+    let position = try syncPosition(db)
+    guard position.epoch != nil, position.mode != .compare,
+      try syncOutboundRetryAfter(db, atMs: atMs) == nil
+    else { return [] }
+    let ignored = String(decoding: try JSONEncoder().encode(Array(excluding)), as: UTF8.self)
+    let rows = try Row.fetchCursor(
+      db,
+      sql: """
+        SELECT q.* FROM outbox AS q INDEXED BY outbox_edits_in_order
+        WHERE q.account_id = ? AND q.kind = 'edit' AND q.receipt_epoch IS NULL
+          AND q.accepted_seq IS NULL AND q.next_at <= ?
+          AND (q.next_at, q.enqueued_at, q.op) > (?, ?, ?)
+          AND q.op NOT IN (SELECT value FROM json_each(?))
+          AND \(Self.syncConfirmedEditItemSQL)
+        ORDER BY q.next_at, q.enqueued_at, q.op
+        """,
+      arguments: [
+        owner, atMs, after?.nextAt ?? Int64.min, after?.enqueuedAt ?? Int64.min,
+        after?.op ?? "", ignored,
+      ])
+    var batches: [RecordSyncBatch] = []
+    while batches.count < limit, let row = try rows.next() {
+      guard let operation = QueuedSyncOperation(row, owner: owner) else { continue }
+      batches.append(
+        .init(
+          operations: [operation.wire], prepare: nil,
+          transientFailures: operation.transientFailures,
+          rejectionFailures: operation.rejectionFailures,
+          editCursor: .init(
+            nextAt: operation.nextAt, enqueuedAt: row["enqueued_at"], op: operation.wire.op)))
+    }
+    return batches
+  }
+
+  private static let syncConfirmedEditItemSQL = """
+    EXISTS (
+      SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
+      JOIN memberships m USING (account_id, item_id)
+      JOIN sync_state state ON state.account_id = i.account_id
+      WHERE x.account_id = q.account_id AND x.op = q.op AND state.mode <> 'compare'
+      AND (EXISTS (
+        SELECT 1 FROM inbox r WHERE r.account_id = i.account_id AND r.op = i.save_id
+          AND r.kind = 'save' AND r.applied = 1 AND r.raw IS NOT NULL
+      ) OR EXISTS (
+        SELECT 1 FROM outbox r WHERE r.account_id = i.account_id AND r.op = i.save_id
+          AND r.kind = 'save' AND r.receipt_epoch = state.epoch AND r.accepted_seq IS NOT NULL
+      ))
+    )
+    """
 
   /// Rejects work invalidated by a new session, reset, local deletion, or a competing receipt.
   func checkSyncCommit(_ db: Database, request: RecordsCommitRequest) throws {
@@ -268,13 +346,16 @@ extension RecordStore {
     guard request.owner == owner, request.epoch == position.epoch else {
       throw RecordSyncError.sessionChanged
     }
+    let excluded = database.feelingRounds.excludedOps(ticket: ticket)
     for op in request.operations {
-      guard op.kind.rawValue != "edit" else { throw RecordSyncError.invalidBody }
+      guard !excluded.contains(op.op) else { throw RecordSyncError.sessionChanged }
       let current = try Bool.fetchOne(
         db,
         sql: """
           SELECT EXISTS (
-            SELECT 1 FROM outbox WHERE account_id = ? AND op = ? AND body = ? AND receipt_epoch IS NULL)
+            SELECT 1 FROM outbox AS q
+            WHERE q.account_id = ? AND q.op = ? AND q.body = ? AND q.receipt_epoch IS NULL
+              AND (q.kind <> 'edit' OR \(Self.syncConfirmedEditItemSQL)))
           """, arguments: [owner, op.op, Data(op.body.utf8)])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }

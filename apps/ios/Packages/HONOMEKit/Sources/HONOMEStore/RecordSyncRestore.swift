@@ -38,6 +38,26 @@ extension RecordStorage {
     }
   }
 
+  package func syncNeedsEditRecomparison() throws -> Bool {
+    try access { store in
+      try store.read { db, _ in try store.syncNeedsEditRecomparison(db) }
+    }
+  }
+
+  /// Combines missing-item rechecks after a drain, without stopping unrelated operations.
+  package func recompareMissingEditSaves() throws -> Bool {
+    try access { store in
+      try store.write { db, _ in
+        let position = try store.syncPosition(db)
+        guard position.mode != .compare, let epoch = position.epoch,
+          try store.syncNeedsEditRecomparison(db)
+        else { return false }
+        try store.resetSync(db, epoch: epoch)
+        return true
+      }
+    }
+  }
+
   /// Marks a fully read head and exposes only the missing operations when comparison ends.
   public func finishSyncRead(through: Int, atMs: Int64) async throws {
     try access { store in
@@ -48,8 +68,12 @@ extension RecordStorage {
           guard try !store.hasDueSyncRemovals(db, atMs: atMs) else {
             throw RecordSyncError.missingDependency
           }
+          try store.restoreRetainedEdits(db, atMs: atMs)
           try store.activateSyncReplay(db, atMs: atMs)
-        } else if position.mode == .replay {
+        } else {
+          try store.restoreRetainedEdits(db, atMs: atMs)
+        }
+        if position.mode == .replay {
           try db.execute(
             sql: """
               UPDATE sync_state SET mode = 'normal' WHERE account_id = ?
@@ -134,6 +158,12 @@ extension RecordStore {
     else { throw RecordSyncError.invalidPage }
   }
 
+  func syncNeedsEditRecomparison(_ db: Database) throws -> Bool {
+    try Bool.fetchOne(
+      db, sql: "SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND edit_recheck = 1)",
+      arguments: [owner]) == true
+  }
+
   /// Freezes former confirmations ahead of older replay work and leaves unsent operations intact.
   func resetSync(_ db: Database, epoch: String) throws {
     guard syncID(epoch, version: 4) else { throw RecordSyncError.invalidReply }
@@ -171,14 +201,16 @@ extension RecordStore {
       let seq: Int = row["seq"]
       let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner)
       let applied: Bool = row["applied"]
-      guard applied, let body else {
+      let digest: String? = row["digest"]
+      let matchesEditDigest = kind != "edit" || digest == nil || OriginalPhoto.digest(raw) == digest
+      guard applied, matchesEditDigest, let body else {
         try db.execute(
           sql: """
             INSERT INTO retained_changes VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (account_id, op) DO NOTHING
             """,
           arguments: [
-            owner, op, kind, raw, row["digest"], (row["reason"] as String?) ?? "dependency",
+            owner, op, kind, raw, digest, (row["reason"] as String?) ?? "dependency",
           ])
         continue
       }
@@ -227,7 +259,9 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE outbox SET receipt_epoch = NULL,
-          next_at = CASE WHEN replay_order IS NOT NULL AND coalesce(last_code, '') <> 'retryAfter'
+          edit_recheck = CASE WHEN edit_recheck = 1 THEN 2 ELSE edit_recheck END,
+          next_at = CASE WHEN kind <> 'edit' AND replay_order IS NOT NULL
+            AND coalesce(last_code, '') <> 'retryAfter'
             THEN 0 ELSE next_at END
         WHERE account_id = ?
         """, arguments: [owner])
@@ -244,12 +278,60 @@ extension RecordStore {
     switch body {
     case .save(let save): return save.membership.mealId
     case .place(let place): return place.decision.mealId
+    case .edit(let edit):
+      return try liveItemMeal(db, item: edit.itemId)
     case .locate(let locate):
       return try String.fetchOne(
         db,
         sql: "SELECT meal_id FROM memberships WHERE account_id = ? AND item_id = ? AND save_id = ?",
         arguments: [owner, locate.itemId, locate.saveId])
     default: return nil
+    }
+  }
+
+  /// Replays older decoder holds only after comparing the current generation.
+  func restoreRetainedEdits(_ db: Database, atMs: Int64) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, raw, digest FROM retained_changes WHERE account_id = ?
+          AND kind = 'edit' AND reason IN ('dependency', 'unknown_kind') ORDER BY op
+        """, arguments: [owner])
+    for row in rows {
+      let op: String = row["op"]
+      let raw: Data = row["raw"]
+      guard let digest: String = row["digest"], OriginalPhoto.digest(raw) == digest,
+        let body = try? SyncRecordBody(kind: "edit", op: op, body: raw, owner: owner),
+        case .edit(let edit) = body
+      else { continue }
+      if try isSyncRemoved(db, item: edit.itemId) {
+        try purgeRemovedInbox(db, item: edit.itemId, photos: [])
+        continue
+      }
+      guard let meal = try syncReplayMeal(db, body: body) else { continue }
+      let received = try Row.fetchOne(
+        db, sql: "SELECT raw, kind, applied FROM inbox WHERE account_id = ? AND op = ?",
+        arguments: [owner, op])
+      if let received {
+        guard (received["kind"] as String) == "edit",
+          (received["raw"] as Data?) == raw, received["applied"] as Bool
+        else { continue }
+      } else {
+        if let queued = try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, op])
+        {
+          guard queued == raw else { continue }
+        } else {
+          try enqueue(
+            db, bytes: raw, op: op, kind: "edit", save: nil, meal: meal,
+            atMs: atMs, items: [edit.itemId])
+        }
+        try projectItemEdit(db, edit)
+      }
+      try db.execute(
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?",
+        arguments: [owner, op])
     }
   }
 
@@ -291,8 +373,10 @@ extension RecordStore {
               AND i.kind = 'save' AND i.applied = 1
           ) THEN 0 ELSE repair END,
           enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
-          next_at = CASE WHEN kind = 'remove' OR last_code = 'retryAfter' THEN max(next_at, ?) ELSE ? END,
-          last_code = CASE WHEN kind = 'remove' OR last_code = 'retryAfter' THEN last_code ELSE NULL END
+          next_at = CASE WHEN kind IN ('remove', 'edit') OR last_code = 'retryAfter'
+            THEN max(next_at, ?) ELSE ? END,
+          last_code = CASE WHEN kind IN ('remove', 'edit') OR last_code = 'retryAfter'
+            THEN last_code ELSE NULL END
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
         """, arguments: [atMs, atMs, atMs, owner])
     try db.execute(
