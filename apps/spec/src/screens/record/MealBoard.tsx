@@ -102,6 +102,38 @@ function DishMore({
   )
 }
 
+/** The photo of a dish. Pressed, it grows to the whole screen; its place stays empty meanwhile. */
+function DishPrint({
+  dish,
+  size,
+  shown,
+}: {
+  readonly dish: Dish
+  readonly size: number
+  readonly shown: boolean
+}) {
+  const print = useRef<ViewInstance>(null)
+  return (
+    <>
+      <Pressable
+        ref={print}
+        onPress={() => updateRecords({ dishShown: dish.id })}
+        style={{ opacity: shown ? 0 : 1 }}
+      >
+        <Print photo={dish.photo} size={size} />
+        <ZoomMark />
+      </Pressable>
+      {shown ? (
+        <PhotoViewer
+          photo={dish.photo}
+          from={print}
+          onClose={() => updateRecords({ dishShown: null })}
+        />
+      ) : null}
+    </>
+  )
+}
+
 /**
  * The photos of a meal, newest first, every one of the same size: none of them is worth more for
  * having been taken last (作り手の指摘、2026-12-24). One dish and ten stand on the same grid: only
@@ -141,16 +173,7 @@ export function MealBoard({
               opacity: feelingOpen && feelingOpen !== dish.id ? steppedBack : 1,
             }}
           >
-            <Pressable onPress={() => updateRecords({ dishShown: dish.id })}>
-              <Print photo={dish.photo} size={cell} />
-              <ZoomMark />
-            </Pressable>
-            {dishShown === dish.id ? (
-              <PhotoViewer
-                photo={dish.photo}
-                onClose={() => updateRecords({ dishShown: null })}
-              />
-            ) : null}
+            <DishPrint dish={dish} size={cell} shown={dishShown === dish.id} />
             <View
               pointerEvents="box-none"
               style={{

@@ -23,6 +23,7 @@ import { tokenScale } from '../theme/textSize'
 import { useTheme } from '../theme/theme'
 import { stripFrame } from './barLayout'
 import { addInset, wordsGap } from './Strip'
+import { Swap } from './Swap'
 
 /** Size of a print in the strip. */
 const printSize = 32
@@ -161,7 +162,8 @@ function StripPrints({
 }
 
 /**
- * The meal in いまの食事の帯, pressed to open its sheet. Two lines whatever is known of the
+ * The meal in いまの食事の帯, pressed anywhere up to the ＋ to open its sheet (作り手の指摘、
+ * 2026-12-27). Two lines whatever is known of the
  * place: over, whose meal it is, when it began, and 未送信 while some of it is on this iPhone
  * only; under, the place in mincho with the whole width of its line (店名, 家, 地域名, or 場所なし
  * in pencil). For a beat after 保存 the lines say 「保存しました」 and where; from the second dish of a
@@ -227,13 +229,15 @@ export function StripMeal({
         flexDirection: 'row',
         alignItems: 'center',
         gap: wordsGap,
+        paddingLeft: capsuleInset.regular,
+        paddingRight: wordsGap,
         opacity: pressed ? 0.6 : 1,
       })}
     >
       {count > 0 ? (
         <StripPrints meal={meal} count={count} kept={kept} flying={flying} />
       ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <Swap what={kept ? 'kept' : `${mealKind(meal)} ${place}`}>
         {kept ? (
           <Text
             variant="name"
@@ -268,7 +272,7 @@ export function StripMeal({
             {place}
           </Text>
         )}
-      </View>
+      </Swap>
     </Pressable>
   )
 }

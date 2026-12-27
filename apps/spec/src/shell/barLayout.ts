@@ -128,9 +128,11 @@ export function tabBarFrame(screen: ScreenLayout): BarFrame {
 /**
  * Room a page leaves at its bottom so the strip and the tab bar do not cover its last line.
  * @param screen - The screen.
+ * @param withStrip - Whether the strip stands on the page (not in 設定).
  * @returns Points to pad.
  */
-export function barsSpace(screen: ScreenLayout): number {
-  const strip = stripFrame(screen)
+export function barsSpace(screen: ScreenLayout, withStrip = true): number {
+  if (!withStrip && screen.band) return barsBottom(screen) + 16
+  const strip = withStrip ? stripFrame(screen) : tabBarFrame(screen)
   return strip.bottom + strip.height + 16
 }

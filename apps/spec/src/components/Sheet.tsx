@@ -1,12 +1,13 @@
 import { screenMargin } from '@honome/design'
 import type { ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Animated, ScrollView, View } from 'react-native'
 import { contentWidth, useScreen } from '../frame/screen'
 import { useSpace, useTheme } from '../theme/theme'
 import { useReadableWidth } from './measure'
 import { BandButtons, navInset, navRowHeight } from './NavButtons'
 import { PaperGrain } from './PaperGrain'
 import { RoundButton } from './RoundButton'
+import { useSheetMotion } from './sheetMotion'
 
 /** How far below the top safe area a sheet starts, as iOS leaves the page behind peeking out. */
 const sheetGap = 10
@@ -35,7 +36,8 @@ export function CardSheet({
   const readable = useReadableWidth()
   const book = screen.fold?.axis === 'vertical'
   const content = contentWidth(screen)
-  const close = <RoundButton icon="close" onPress={onClose} />
+  const { up, travel, leave } = useSheetMotion(onClose)
+  const close = <RoundButton icon="close" onPress={() => leave()} />
   const frame = book
     ? {
         top: 0,
@@ -55,7 +57,7 @@ export function CardSheet({
   return (
     <>
       {book ? null : (
-        <View
+        <Animated.View
           style={{
             position: 'absolute',
             top: 0,
@@ -64,10 +66,11 @@ export function CardSheet({
             height: screen.height,
             backgroundColor: 'rgba(0, 0, 0, 0.22)',
             zIndex: 30,
+            opacity: up,
           }}
         />
       )}
-      <View
+      <Animated.View
         style={{
           position: 'absolute',
           outlineWidth: 0,
@@ -78,6 +81,8 @@ export function CardSheet({
           backgroundColor: colors.paper,
           boxShadow: book ? undefined : '0 -2px 18px rgba(0, 0, 0, 0.10)',
           zIndex: 31,
+          transform: book || !travel ? [] : [travel],
+          opacity: book || !travel ? up : 1,
         }}
       >
         <PaperGrain />
@@ -104,7 +109,7 @@ export function CardSheet({
             {close}
           </View>
         )}
-      </View>
+      </Animated.View>
       {screen.band ? (
         <View
           pointerEvents="box-none"

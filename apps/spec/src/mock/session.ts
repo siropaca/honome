@@ -1,17 +1,18 @@
+import { toastMs } from '@honome/design'
 import { type MockAccount, mainAccount } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
 
 /**
  * What the mock remembers while it is clicked through, in memory only (a reload starts over):
  * the account signed in with, so that the account chosen on Google's page is the one 設定 and
- * アカウント show, and the one ログインが切れました asks for again; and the words いまの食事の帯
- * shows for a beat (「… でログインしました。」).
+ * アカウント show, and the one ログインが切れました asks for again; and the words the toast over
+ * the tabs shows for a beat (「… でログインしました。」).
  */
 export interface Session {
   readonly account: MockAccount
-  /** The address the strip says was signed in with, while it says so. */
+  /** The address the toast says was signed in with, while it says so. */
   readonly signedInAs: string | null
-  /** Whether that sign-in made a new HONOME account (the strip says so instead). */
+  /** Whether that sign-in made a new HONOME account (the toast says so instead). */
   readonly created: boolean
 }
 
@@ -24,9 +25,6 @@ let session: Session = {
 const known = new Set<string>()
 const listeners = new Set<() => void>()
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
-
-/** How long the strip says which account was signed in with, when reached through the flow. */
-const noticeMs = 5000
 
 /**
  * Replaces the session and tells whoever listens.
@@ -64,7 +62,7 @@ export function useSession(): Session {
 }
 
 /**
- * Signs in with an account: it becomes the account of 設定, and the strip says so for a beat.
+ * Signs in with an account: it becomes the account of 設定, and the toast says so for a beat.
  * @param account - The account chosen on Google's page.
  * @param existing - Whether it is known to have a HONOME account already (signing in again after
  * the sign-in ran out); otherwise it has one only if signed in with earlier in this run.
@@ -76,12 +74,12 @@ export function signIn(account: MockAccount, existing = false): void {
   setSession({ account, signedInAs: account.email, created })
   noticeTimer = setTimeout(
     () => setSession({ ...session, signedInAs: null }),
-    noticeMs,
+    toastMs,
   )
 }
 
 /**
- * Has the strip say which account was signed in with until told otherwise: for the pattern of
+ * Has the toast say which account was signed in with until told otherwise: for the pattern of
  * 日々 just after signing in for the first time (so with a new account), opened by its URL and
  * held still.
  */
@@ -90,7 +88,7 @@ export function holdSignedInNotice(): void {
   setSession({ ...session, signedInAs: session.account.email, created: true })
 }
 
-/** Stops the strip saying which account was signed in with. */
+/** Stops the toast saying which account was signed in with. */
 export function clearSignedInNotice(): void {
   clearTimeout(noticeTimer)
   if (session.signedInAs !== null) setSession({ ...session, signedInAs: null })

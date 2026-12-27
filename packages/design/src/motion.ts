@@ -128,3 +128,15 @@ export const place = {
   fromScale: 1.015,
   ms: 260,
 } as const
+
+/** Sheets travel from their edge and settle without overshoot. */
+export const sheetMotion = { openMs: 380, closeMs: 280 } as const
+
+/** An enlarged print travels between its grid cell and the photo viewer. */
+export const photoMotion = { openMs: 340, closeMs: 300 } as const
+
+/** The meal strip changes its words within its fixed height. */
+export const stripMotion = { swapMs: 240, rise: 6 } as const
+
+/** Successful notices are shown for this long while unobstructed. */
+export const toastMs = 5000

@@ -6,7 +6,7 @@ import {
 import { TabHomeScreen } from '../../../../screens/TabHomeScreen'
 
 /**
- * 日々 just after signing in, the strip saying which account was signed in with, held still for
+ * 日々 just after signing in, the toast saying which account was signed in with, held still for
  * the pattern (signing in through ようこそ shows it for a beat).
  */
 export default function DaysSignedInRoute() {

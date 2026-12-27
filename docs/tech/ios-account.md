@@ -16,7 +16,7 @@
 | `HONOMEKit` の `HONOMEStore`   | 端末のデータベース ([GRDB](https://github.com/groue/GRDB.swift)) と移し替え                                                                         |
 | `HONOMEKit` の `HONOMEAPI`     | `packages/api` から書き出した型と、HTTP の送り手。`URLSession` だけを使う                                                                           |
 | `HONOMEKit` の `HONOMEAccount` | 鍵の管理役 (`SessionManager`)、キーチェーン、Google のページを開く役、機能を使えるかの入口 (`Entitlements`)、落ちたときの記録の取り出しと送り       |
-| `HONOMEKit` の `HONOMEDesign`  | ようこその映像の時刻の計算と止める決まり (`WelcomeFrame`、`WelcomePlayback`)、帯の知らせのアドレスの縮め方 (`NoticeEmail`)                          |
+| `HONOMEKit` の `HONOMEDesign`  | ようこその映像の時刻の計算と止める決まり (`WelcomeFrame`、`WelcomePlayback`)、ログインの知らせのアドレスの縮め方 (`NoticeEmail`)                    |
 | アプリの `Account/`            | 上の部品を、ビルドの設定から組み立てる所                                                                                                            |
 | アプリの `App/`                | アプリ全体のモデル (`AppModel`) と、一番上の画面の切り替え (`AccountRootView`)                                                                      |
 | アプリの `Onboarding/`         | ようこそ (映像は `Film/`)、規約とプライバシーポリシーのカード、ログインが切れた、前と違うアカウント、古いバージョン                                 |
@@ -75,9 +75,9 @@
 - **Google のボタン**: G のロゴは、Google が iOS 用に配る PNG から取る。配布の SVG は、円すいのグラデーションに SVG の外の要素を使い、そのままでは色が変わるため。文字の大きさは、Apple のボタンに合わせる。色と余白は [Google の決まり](https://developers.google.com/identity/branding-guidelines) に沿う
 - **Apple のボタン**: `ASAuthorizationAppleIDButton` を包んで見た目だけを出し、押しても何も起きない。`SignInWithAppleButton` は、押すと Apple のログインが始まるので使わない
 - **規約とプライバシーポリシー**: ようこその上のカード。同意の 1 段落は TextKit で組む。文の中の 2 つのリンクの、押せる所を文字に合わせるため
-- **帯の知らせ**: ログインした直後に、いまの食事の帯に約 5 秒出して戻す。長いアドレスの縮め方は、共有の事例 `noticeEmail`
+- **ログインの知らせ**: ログインした直後に、タブの画面の上のトーストに約 5 秒出す。長いアドレスの縮め方は、共有の事例 `noticeEmail`
 - **設定とアカウント**: アドレスは端末に覚えたものを出すので、電波がなくても出る。長いアドレスは、まず @ の前で折る。@ の前に幅のない折り目 (U+200B) を入れて作る。OS の折り方の指定では、足りないため
-- **トースト**: 自動では閉じない。× か上へのスワイプで閉じるか、ボタンを押し直したときに消える。決まりは [`../design/patterns.md`](../design/patterns.md) の「トースト」
+- **トースト**: うまくいかなかった知らせは、自動では閉じない。× か上へのスワイプで閉じるか、ボタンを押し直したときに消える。済んだことの知らせは、約 5 秒で閉じる。決まりは [`../design/patterns.md`](../design/patterns.md) の「トースト」
 - **古いバージョン**: App Store で配ったビルドで、有効な行き先があるときだけ「App Store でアップデート」を出す。直接入れたビルドには、ボタンを出さない
 
 ### ようこその映像
@@ -114,7 +114,7 @@
 | `/welcome/terms`、`/welcome/privacy`                                                      | カードを開いた姿                                                             |
 | `/welcome/signing-in`                                                                     | ログインしている間                                                           |
 | `/welcome/signed-out`、`cancelled`、`failed`、`offline`、`lost-connection`、`server-down` | トーストを出した姿                                                           |
-| `/signed-in`                                                                              | 帯の知らせを出したまま                                                       |
+| `/signed-in`                                                                              | ログインの知らせを出したまま                                                 |
 | `/settings`、`/settings/sign-out`、`/settings/account`、`/settings/account/long-email`    | 設定、ログアウトの確かめ、アカウント、長いアドレス                           |
 | `/expired`、`/expired/offline`、`/expired/other-account`                                  | ログインが切れた、その上のトースト、前と違うアカウント                       |
 | `/update`、`/update/direct`                                                               | 古いバージョン (App Store から、直接入れた)                                  |
@@ -282,6 +282,7 @@ iPhone 16 Pro で、手元のサーバーでのログインを確かめた。次
 
 ## 経緯
 
+- 2026-12-27: ログインの知らせを、帯から画面の上のトーストに移した (経緯は [`../design/patterns.md`](../design/patterns.md))
 - 2026-12-27: 読み上げ (VoiceOver) の決まりを外した。前は、読む順、名前、フォーカスを決めていた。理由は [`AGENTS.md`](../../AGENTS.md) の「提案の姿勢」(作り手「読み上げのアクセシビリティは実装のしなくていい」)
 - 2026-12-24: 段 1 を閉じるのに合わせ、段 1 の技術仕様から、アカウントとようこその続く決めごとを移して作った ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段のフォルダの技術仕様で引いていた。節の名前は、できるだけ技術仕様と同じにした
   - 置き場は、できたコードに合わせた。技術仕様では、キーチェーンと Google のページを開く役をアプリの側に、設定を `Shell/` と `Pages/` に置くとしていた

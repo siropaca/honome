@@ -307,6 +307,7 @@ export function WelcomeScreen({ initial }: { readonly initial: WelcomeState }) {
   const dock = dockOf(footLook)
   const [toastShown, closeToast] = useToast(
     dock.kind === 'signingIn' ? undefined : dock.note,
+    footLook === 'signed-out',
   )
   const [toastBottom, setToastBottom] = useState<number>()
   // At the top, while nothing covers the page: the still page's words move down under it, and

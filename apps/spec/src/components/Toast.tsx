@@ -3,6 +3,7 @@ import {
   reducedMotionFadeMs,
   screenMargin,
   textStyles,
+  toastMs,
 } from '@honome/design'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, PanResponder, Pressable, View } from 'react-native'
@@ -44,12 +45,19 @@ const closeMark = 18
  * closed. While nothing is to be said (signing in again, the OS's alert, Google's page), what was
  * closed is forgotten, so the next notice comes up even when it says the same.
  * @param text - What is said, or undefined when nothing is.
+ * @param passing - It tells that something went well, and closes by itself after a while.
  * @returns Whether the notice is shown, and what closes it.
  */
 export function useToast(
   text: string | undefined,
+  passing = false,
 ): readonly [boolean, () => void] {
   const [closed, setClosed] = useState<string>()
+  useEffect(() => {
+    if (text === undefined || !passing) return
+    const timer = setTimeout(() => setClosed(text), toastMs)
+    return () => clearTimeout(timer)
+  }, [text, passing])
   useEffect(() => {
     if (text === undefined) setClosed(undefined)
   }, [text])
@@ -125,13 +133,14 @@ function useSwipeUp(onClose: () => void) {
 }
 
 /**
- * A notice at the top of the page (トースト): what just happened to signing in, in the glass of
+ * A notice at the top of the page (トースト): what just happened, in the glass of
  * the control layer (patterns.md "操作の層と紙面の層"), just under the status bar, as wide as the
- * buttons at the foot. It does not close by itself (作り手の指摘、2026-12-21): it stays until ×
- * is pressed, it is swiped up (作り手の指摘、2026-12-24), or signing in goes on. The page's words move down
+ * buttons at the foot. What went wrong does not close by itself (作り手の指摘、2026-12-21): it
+ * stays until × is pressed, it is swiped up (作り手の指摘、2026-12-24), or signing in goes on. What
+ * went well closes by itself (作り手の指摘、2026-12-27; useToast). The page's words move down
  * under it (useRoomUnderToast), and over ようこそ's films the title gives way to it. It comes down
  * a little as it fades in, and only fades in with Reduce Motion.
- * It says only what happened, without the address being signed in (作り手の指摘、2026-12-21).
+ * On a page that signs in it says only what happened, without the address (作り手の指摘、2026-12-21).
  */
 export function Toast({
   text,
@@ -180,6 +189,8 @@ export function Toast({
         left: page.left,
         width: page.width,
         alignItems: 'center',
+        // Over the sheets, under the OS's alerts.
+        zIndex: 49,
         opacity: shown,
         transform: [
           { translateY: lift },

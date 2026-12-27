@@ -40,7 +40,8 @@ function activeTabOf(segments: readonly string[]): TabKey {
  * The open tab's page and the bars over it. Each tab keeps the page it was left on: choosing
  * another tab opens it there, choosing the open tab again goes back to its first page
  * (navigation.md "戻り方"). On the iPhone Duo opened like a book, 設定 covers both pages and
- * the bars (layouts.md "本の形"), so they are not drawn under it.
+ * the bars (layouts.md "本の形"), so they are not drawn under it; elsewhere it goes without the
+ * strip.
  */
 function TabsBody() {
   const router = useRouter()
@@ -48,15 +49,15 @@ function TabsBody() {
   const active = activeTabOf(segments)
   const screen = useScreen()
   const { switchTab } = useTabTrigger({ name: groupOf.days })
-  const covered =
-    screen.fold?.axis === 'vertical' &&
-    (segments as readonly string[]).includes('settings')
+  const inSettings = (segments as readonly string[]).includes('settings')
+  const covered = screen.fold?.axis === 'vertical' && inSettings
   return (
     <>
       <TabSlot style={{ flex: 1 }} />
       {covered ? null : (
         <Bars
           active={active}
+          withStrip={!inSettings}
           onSelect={(k) => {
             if (k === active) router.navigate(hrefOf[k])
             else switchTab(groupOf[k], { resetOnFocus: false })

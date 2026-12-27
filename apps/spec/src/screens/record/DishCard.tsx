@@ -2,7 +2,6 @@ import { copy } from '@honome/copy'
 import {
   line,
   photo as photoRatio,
-  quietMotion,
   screenMargin,
   textStyles,
   withAlpha,
@@ -10,7 +9,6 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import {
   Animated,
-  Easing,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -36,6 +34,7 @@ import { PaperGrain } from '../../components/PaperGrain'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton } from '../../components/RoundButton'
+import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
 import { ZoomMark } from '../../components/ZoomMark'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
@@ -482,23 +481,22 @@ export function DishCard({
   )
   const scroll = useRef(new Animated.Value(0)).current
   const paper = useRef<ScrollViewInstance>(null)
-  const rise = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current
+  const {
+    up,
+    travel,
+    leave: goDown,
+  } = useSheetMotion(() =>
+    updateRecords({ editing: null, cardStart: undefined, cardTrouble: null }),
+  )
   useEffect(() => {
-    Animated.timing(rise, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : quietMotion.enterMs,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start()
     if (start.scrolled) paper.current?.scrollToEnd({ animated: false })
-  }, [rise, reduceMotion, start.scrolled])
+  }, [start.scrolled])
   const changed =
     (dish.name ?? '') !== (opened.written.name ?? '') ||
     (dish.memo ?? '') !== (opened.written.memo ?? '') ||
     dish.feeling !== opened.written.feeling ||
     !samePlace(meal.place, opened.place)
-  const leave = () =>
-    updateRecords({ editing: null, cardStart: undefined, cardTrouble: null })
+  const leave = () => goDown()
   const keep = () => {
     if (changed) sendWritten(dish.id)
     leave()
@@ -541,16 +539,8 @@ export function DishCard({
         overflow: 'hidden',
         backgroundColor: colors.paper,
         outlineWidth: 0,
-        opacity: rise,
-        transform: [
-          { translateY: pull.y },
-          {
-            translateY: rise.interpolate({
-              inputRange: [0, 1],
-              outputRange: [60, 0],
-            }),
-          },
-        ],
+        opacity: travel ? 1 : up,
+        transform: [{ translateY: pull.y }, ...(travel ? [travel] : [])],
       }}
     >
       <PaperGrain />
