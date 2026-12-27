@@ -335,9 +335,11 @@ nonisolated final class CameraSession: NSObject, CameraSessionDriving, @unchecke
   }
 }
 
-extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate {
+// An extension does not take `nonisolated` from its class: without it here, the target's default
+// puts the callback on the main actor, and the first frame on the frame queue traps.
+nonisolated extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate {
   /// Keeps an unrotated frame for the renderer, outside the session queue.
-  func captureOutput(
+  nonisolated func captureOutput(
     _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
     from connection: AVCaptureConnection
   ) {
