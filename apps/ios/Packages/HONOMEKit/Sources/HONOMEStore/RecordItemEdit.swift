@@ -13,21 +13,6 @@ public enum RecordEditCompletion: Equatable, Sendable {
   case saved, unchanged, itemGone
 }
 
-/// Local encoder for the stage 3 contract until the generated edit body is available.
-struct ItemEditOperation: Codable {
-  let owner: String
-  let op: String
-  let kind: String
-  let itemId: String
-  let installId: String
-  let build: Int
-  let changedAt: Date
-  let offsetMin: Int
-  let name: ItemEditValue<String>?
-  let memo: ItemEditValue<String>?
-  let feeling: ItemFeelingEdit<Date>?
-}
-
 extension RecordStorage {
   /// Saves the card's committed input, place and outgoing work as one transaction.
   public func completeItemEdit(
@@ -107,7 +92,7 @@ extension RecordStore {
         atMs: atMs, items: items.map { $0.id.recordKey })
       events.append(.placeChange(kind: body.decision.kind))
     }
-    try invalidateItemEditDraft(db, item: item, revision: revision)
+    try invalidateItemEditDraft(db, item: item, revision: revision, atMs: atMs)
     try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
     return nameChanged || memoChanged || feelingChanged || place != nil ? .saved : .unchanged
   }
@@ -141,14 +126,20 @@ extension RecordStore {
     guard (0...maxWireTime).contains(edit.changedAt),
       edit.feeling.map({ (0...maxWireTime).contains($0.answeredAt) }) ?? true
     else { throw RecordEditError.invalidEdit }
-    let body = ItemEditOperation(
-      owner: owner, op: edit.op, kind: "edit", itemId: item, installId: install.recordKey,
-      build: build.number,
-      changedAt: recordDate(edit.changedAt), offsetMin: offsetMinutes, name: edit.name,
-      memo: edit.memo,
-      feeling: edit.feeling.map {
-        .init(value: $0.value, answeredAt: recordDate($0.answeredAt), surface: $0.surface)
-      })
+    let feeling: EditRecordBodyFeeling?
+    if let answer = edit.feeling {
+      let value = answer.value.flatMap { EditRecordBodyFeelingValue(rawValue: $0.rawValue) }
+      guard answer.value == nil || value != nil else { throw RecordEditError.invalidEdit }
+      feeling = .init(
+        value: value, answeredAt: recordDate(answer.answeredAt), surface: answer.surface)
+    } else {
+      feeling = nil
+    }
+    let body = EditRecordBody(
+      owner: owner, op: edit.op, changedAt: recordDate(edit.changedAt),
+      itemId: item, installId: install.recordKey, build: build.number, offsetMin: offsetMinutes,
+      name: edit.name.map { .init(value: $0.value) },
+      memo: edit.memo.map { .init(value: $0.value) }, feeling: feeling)
     let bytes = try APICodec.encoder().encode(body)
     guard bytes.count <= RecordLimits.operationBytes else {
       throw RecordEditError.operationTooLarge
@@ -157,11 +148,37 @@ extension RecordStore {
       db, bytes: bytes, op: edit.op, kind: body.kind, save: nil, meal: nil, atMs: atMs,
       items: [item])
 
+    try projectItemEdit(db, body)
+  }
+
+  /// Uses the same immutable projection for local writes, received bodies and recovery.
+  func projectItemEdit(_ db: Database, _ body: EditRecordBody) throws {
     var fields: [(field: String, value: String?, answeredAt: Int64?)] = []
-    if let value = edit.name { fields.append(("name", value.value, nil)) }
-    if let value = edit.memo { fields.append(("memo", value.value, nil)) }
-    if let value = edit.feeling {
-      fields.append(("feeling", value.value?.rawValue, value.answeredAt))
+    if let value = body.name { fields.append(("name", value.value, nil)) }
+    if let value = body.memo { fields.append(("memo", value.value, nil)) }
+    if let value = body.feeling {
+      fields.append(("feeling", value.value?.rawValue, recordMilliseconds(value.answeredAt)))
+    }
+    let previous = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT item_id, field, value, changed_at, answered_at FROM item_edits
+        WHERE account_id = ? AND op = ?
+        """, arguments: [owner, body.op])
+    let changedAt = recordMilliseconds(body.changedAt)
+    if !previous.isEmpty {
+      guard previous.count == fields.count,
+        fields.allSatisfy({ field in
+          previous.contains { row in
+            row["field"] as String == field.field
+              && row["item_id"] as String == body.itemId
+              && row["changed_at"] as Int64 == changedAt
+              && row["answered_at"] as Int64? == field.answeredAt
+              && sameItemText(row["value"], field.value)
+          }
+        })
+      else { throw RecordSyncError.invalidBody }
+      return
     }
     for field in fields {
       try db.execute(
@@ -170,7 +187,8 @@ extension RecordStore {
           VALUES (?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
-          owner, edit.op, field.field, item, field.value, edit.changedAt, field.answeredAt,
+          owner, body.op, field.field, body.itemId, field.value, changedAt,
+          field.answeredAt,
         ])
     }
   }

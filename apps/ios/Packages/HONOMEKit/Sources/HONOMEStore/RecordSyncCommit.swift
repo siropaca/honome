@@ -121,6 +121,7 @@ extension RecordStore {
         alreadySaved = receipt.entry
         guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
         try receiveSyncSave(db, found)
+        try keepAdoptedSaveReceipt(db, entry: entry, save: found, epoch: response.epoch, atMs: atMs)
         if let photo = try syncPhoto(db, id: found.photo.photoId) { recoverable.append(photo) }
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
@@ -145,6 +146,32 @@ extension RecordStore {
         UPDATE outbox SET next_at = ?, last_code = NULL WHERE account_id = ? AND meal_id = ?
         AND kind = 'place' AND last_code = 'emptyMeal'
         """, arguments: [atMs, owner, meal])
+  }
+
+  /// Persists the canonical save proof from an already-saved receipt until its stream entry arrives.
+  private func keepAdoptedSaveReceipt(
+    _ db: Database, entry: ReceivedRecord, save: SaveRecordBody, epoch: String, atMs: Int64
+  ) throws {
+    guard let raw = entry.body.map({ Data($0.utf8) }),
+      try Bool.fetchOne(
+        db,
+        sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND applied = 1)",
+        arguments: [owner, entry.op]) == false
+    else { return }
+    if let existing = try Data.fetchOne(
+      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, entry.op])
+    {
+      guard existing == raw else { throw RecordSyncError.invalidReply }
+    } else {
+      try enqueue(
+        db, bytes: raw, op: entry.op, kind: "save", save: save.saveId,
+        meal: save.membership.mealId, atMs: atMs, items: [save.item.itemId])
+    }
+    try db.execute(
+      sql:
+        "UPDATE outbox SET accepted_seq = ?, receipt_epoch = ?, last_code = NULL WHERE account_id = ? AND op = ?",
+      arguments: [entry.seq, epoch, owner, entry.op])
   }
 
   /// Keeps the winning deletion's exact receipt until its stream entry is written.

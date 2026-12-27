@@ -1,6 +1,7 @@
 #if os(macOS) && DEBUG
   import CoreGraphics
   import Foundation
+  import GRDB
   import HONOMEAPI
   import HONOMEDomain
   import HONOMEStore
@@ -73,6 +74,129 @@
       #expect(try await left.storage.recordSnapshot(request).band == .empty)
       #expect(try await right.storage.recordSnapshot(request).accountUnsentCount == 0)
       #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func editsConvergeAcrossTwoDevicesAfterALostReply() async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 478))
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "edit-fixture-" + UUID().uuidString.lowercased()
+      let clock = SeedClock(.now)
+      let faults = SeedFaults(client)
+      let left = try await device(
+        root: root.appending(path: "left"), subject: subject, api: client,
+        syncClock: clock, transport: faults)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client,
+        syncClock: clock)
+      let now = Int64(clock.now().timeIntervalSince1970 * 1000)
+      let capture = try CaptureContext(
+        itemID: id(now), photoID: id(now), atMs: now, offsetMinutes: 0,
+        timeZone: nil, position: nil, appVersion: "1", build: 478, installID: UUID())
+      _ = try await left.storage.protect(jpeg(), capture: capture)
+      let meal = try id(now)
+      let input = RecordReadRequest(
+        nowMs: now, offsetMinutes: 0, online: false,
+        preview: .init(capture: capture, newMealID: meal))
+      let preview = try #require(try await left.storage.recordSnapshot(input).preview)
+      _ = try await left.storage.save(capture: capture, shown: preview, atMs: now)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      var first = RecordEditDraftPayload(
+        start: try await left.storage.itemEditContext(capture.itemID))
+      var second = RecordEditDraftPayload(
+        start: try await right.storage.itemEditContext(capture.itemID))
+      first.name = "first"
+      second.memo = "second"
+      second.setFeeling(.love, answeredAt: now + 2)
+      _ = try await left.storage.completeItemEdit(
+        first, expectedRevision: 0,
+        unnamedLabel: "fixture", atMs: now + 1, offsetMinutes: 0)
+      _ = try await right.storage.completeItemEdit(
+        second, expectedRevision: 0,
+        unnamedLabel: "fixture", atMs: now + 2, offsetMinutes: 0)
+      await faults.inject(.lostCommit)
+      clock.advance(10)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      clock.advance(10)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      for device in [left, right] {
+        let fields = try await device.storage.itemEditContext(capture.itemID).fields
+        #expect(fields.name.value == "first")
+        #expect(fields.memo.value == "second")
+        #expect(fields.feeling.value == .love)
+        #expect(try await device.storage.syncStatus().unsentCount == 0)
+      }
+
+      for (index, fault) in [SeedFaults.Fault.editNotFound(1), .editMismatch].enumerated() {
+        let when = now + Int64(20 + index)
+        let start = try await left.storage.itemEditContext(capture.itemID)
+        let revision = try await left.storage.itemEditDraftRevision(capture.itemID)
+        var pending = RecordEditDraftPayload(start: start)
+        let text = "retry \(index)"
+        pending.memo = text
+        _ = try await left.storage.completeItemEdit(
+          pending, expectedRevision: revision,
+          unnamedLabel: "fixture", atMs: when, offsetMinutes: 0)
+        let bytes = try #require(try await editBytes(left.storage))
+        for (attempt, delay) in [60.0, 300, 900].enumerated() {
+          await faults.inject(fault)
+          try await left.sync.settleFixtureUploads()
+          #expect(try await editBytes(left.storage) == bytes)
+          #expect(try await left.storage.itemEditContext(capture.itemID).fields.memo.value == text)
+          if attempt == 2 {
+            clock.advance(60)
+            await faults.inject(nil)
+            try await left.storage.adjustSyncRetry(
+              atMs: Int64(clock.now().timeIntervalSince1970 * 1_000), release: false)
+            try await left.sync.settleFixtureUploads()
+            #expect(try await editBytes(left.storage) == bytes)
+            clock.advance(delay - 60)
+          } else {
+            clock.advance(delay)
+          }
+        }
+        try await left.sync.settleFixtureUploads()
+        try await right.sync.settleFixtureUploads()
+        #expect(try await editBytes(left.storage) == nil)
+        #expect(try await right.storage.itemEditContext(capture.itemID).fields.memo.value == text)
+      }
+
+      for index in 0..<5 {
+        let start = try await left.storage.itemEditContext(capture.itemID)
+        let revision = try await left.storage.itemEditDraftRevision(capture.itemID)
+        var pending = RecordEditDraftPayload(start: start)
+        pending.memo = "group \(index)"
+        _ = try await left.storage.completeItemEdit(
+          pending, expectedRevision: revision, unnamedLabel: "fixture",
+          atMs: now + 30 + Int64(index), offsetMinutes: 0)
+      }
+      await faults.inject(.editNotFound(4))
+      try await left.sync.synchronize()
+      let rejections = try await left.storage.read { db, owner in
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT count(*) FROM outbox WHERE account_id = ? AND kind = 'edit'
+              AND rejection_failures = 1
+            """, arguments: [owner])
+      }
+      #expect(rejections == 4)
+      try await right.sync.synchronize()
+      #expect(
+        try await right.storage.itemEditContext(capture.itemID).fields.memo.value == "group 4")
+      try await left.sync.synchronize()
+      #expect(try await left.storage.syncPosition().mode == .normal)
+    }
+
+    private func editBytes(_ storage: RecordStorage) async throws -> Data? {
+      try await storage.read { db, owner in
+        try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'edit'",
+          arguments: [owner])
+      }
     }
 
     typealias FixtureDevice = (

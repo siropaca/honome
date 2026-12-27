@@ -67,8 +67,11 @@ extension RecordStorage {
     try access { store in
       try store.read { db, _ in try store.validateSyncPage(db, page: page, through: through) }
     }
-    // Corrections in the same page must precede saves they can revive.
-    let size = page.entries.contains { $0.kind == "voidRemove" } ? max(1, page.entries.count) : 16
+    // Keep corrections with the saves they revive and removals with edits they suppress.
+    let kinds = Set(page.entries.map(\.kind))
+    let indivisible =
+      kinds.contains("voidRemove") || (kinds.contains("remove") && kinds.contains("edit"))
+    let size = indivisible ? max(1, page.entries.count) : 16
     for start in stride(from: 0, to: page.entries.count, by: size) {
       try Task.checkCancellation()
       let batch = Array(page.entries[start..<min(start + size, page.entries.count)])
@@ -126,7 +129,17 @@ extension RecordStorage {
           db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?",
           arguments: [store.owner])
         guard let version, version < syncDecoderVersion else { return .init() }
+        let tombstones = try String.fetchAll(
+          db, sql: "SELECT item_id FROM removed_items WHERE account_id = ?",
+          arguments: [store.owner])
+        for item in tombstones {
+          try store.suppressRemovedEdits(db, item: item)
+        }
         let removals = try store.applySyncInbox(db, retryUnreadable: true)
+        let position = try store.syncPosition(db)
+        if position.initialDone && position.mode != .compare {
+          try store.restoreRetainedEdits(db, atMs: recordMilliseconds(.now))
+        }
         try db.execute(
           sql: "UPDATE sync_state SET decoder_version = ? WHERE account_id = ?",
           arguments: [syncDecoderVersion, store.owner])
@@ -141,7 +154,7 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-let syncDecoderVersion = 1
+let syncDecoderVersion = 2
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -234,7 +247,7 @@ extension RecordStore {
           owner, entry.seq, entry.op, entry.kind, entry.body.map { Data($0.utf8) }, entry.digest,
         ])
       try db.execute(
-        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?",
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind <> 'edit'",
         arguments: [owner, entry.op])
     }
     let removed = try applySyncInbox(db, retryUnreadable: false)
@@ -268,7 +281,7 @@ extension RecordStore {
         sql: """
           SELECT seq, op, kind, raw, digest FROM inbox WHERE account_id = ? AND applied = 0
           AND (? OR reason IS NULL OR reason = 'dependency')
-          ORDER BY CASE WHEN kind = 'voidRemove' THEN 0 ELSE 1 END, seq
+          ORDER BY CASE WHEN kind = 'voidRemove' THEN 0 WHEN kind = 'edit' THEN 2 ELSE 1 END, seq
           """, arguments: [owner, retry])
       retry = false
       for row in rows {
@@ -292,6 +305,15 @@ extension RecordStore {
   private func applySyncEntry(
     _ db: Database, entry: ReceivedRecord, removals: inout SyncRemovals
   ) throws -> String? {
+    if entry.kind == "edit",
+      let item = try String.fetchOne(
+        db, sql: "SELECT item_id FROM inbox WHERE account_id = ? AND seq = ?",
+        arguments: [owner, entry.seq]),
+      try isSyncRemoved(db, item: item)
+    {
+      try purgeRemovedInbox(db, item: item, photos: [])
+      return nil
+    }
     if entry.kind == "purged" {
       try forgetPurgedSyncOperation(db, op: entry.op)
       return nil
@@ -307,6 +329,14 @@ extension RecordStore {
       return "invalid_body"
     }
     do {
+      if case .edit(let edit) = body, try !isSyncRemoved(db, item: edit.itemId),
+        let queued = try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, entry.op]),
+        queued != entry.body.map({ Data($0.utf8) })
+      {
+        return "operation_mismatch"
+      }
       var appliedRemoval = SyncRemovals()
       try db.inSavepoint {
         try materializeSyncRecord(db, body: body, seq: entry.seq, removals: &appliedRemoval)
@@ -330,6 +360,12 @@ extension RecordStore {
   /// Clears a sender only on a byte-identical stream entry.
   private func matchSyncReceipt(_ db: Database, entry: ReceivedRecord) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
+    if entry.kind == "edit" {
+      try db.execute(
+        sql: """
+          DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind = 'edit'
+          """, arguments: [owner, entry.op])
+    }
     try db.execute(
       sql: """
         DELETE FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?
@@ -340,6 +376,8 @@ extension RecordStore {
 
   /// Removes purged bytes without changing the numbered placeholder.
   private func forgetPurgedSyncOperation(_ db: Database, op: String) throws {
+    try db.execute(
+      sql: "DELETE FROM item_edits WHERE account_id = ? AND op = ?", arguments: [owner, op])
     for table in ["outbox", "superseded", "retained_changes"] {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND op = ?", arguments: [owner, op])

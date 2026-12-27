@@ -13,6 +13,7 @@ public actor RecordSync {
   let clock: any AccountClock
   var running = false
   private var clearedAbandonedPhotoWork = false
+  private var editScan: (epoch: String, cursor: RecordSyncEditCursor)?
   var stopped = false
   var online = false
   var foreground = false
@@ -112,6 +113,7 @@ public actor RecordSync {
   /// Runs a bounded exchange. A reset restarts comparison against the newly observed epoch.
   public func synchronize(preferredPhotos: Set<UUID> = []) async throws {
     guard !running, !stopped else { return }
+    if runner == nil { pendingWake = false }
     running = true
     defer {
       running = false
@@ -121,6 +123,7 @@ public actor RecordSync {
       try await storage.clearAbandonedPhotoWork()
       clearedAbandonedPhotoWork = true
     }
+    try await storage.retryUpdatedSyncDecoder()
     var remainingRetentionChecks = 2
     for _ in 0..<3 {
       do {
@@ -156,6 +159,7 @@ public actor RecordSync {
     }
     readWaitUntil = nil
     readWaitWindow = nil
+    if try await storage.recompareMissingEditSaves() { discardUploads() }
     let isolated = try await storage.recoveryBatches()
     var readFailure: (any Error)?
     do {
@@ -170,7 +174,6 @@ public actor RecordSync {
         position = try await storage.syncPosition()
       }
       try await pull(head: head, from: position)
-      try await storage.retryUpdatedSyncDecoder()
       for batch in isolated {
         do {
           _ = try await storage.reconcile(batch)
@@ -391,11 +394,11 @@ public actor RecordSync {
         replay || canStart
         ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
       guard
-        let batch = try await storage.syncOutbound(
-          atMs: nowMs, excluding: attempted, readySaves: readySaves, includeItemEdits: false
+        let batch = try await storage.syncOutboundBeforeEdits(
+          atMs: nowMs, excluding: attempted, readySaves: readySaves
         ).first,
         !onlyRemovals || batch.operations[0].kind == .remove
-      else { return sent }
+      else { break }
       attempted.formUnion(batch.operations.map(\.op))
       do {
         if let input = batch.prepare {
@@ -430,6 +433,45 @@ public actor RecordSync {
         // Removal or a competing receipt made the selected work obsolete.
       }
     }
+    guard !onlyRemovals, !waitingForReplay, !pendingWake else { return sent }
+    let edited = try await drainEdits(epoch: epoch)
+    return sent || edited
+  }
+
+  private func drainEdits(epoch: String) async throws -> Bool {
+    let limit = 16
+    let after = editScan?.epoch == epoch ? editScan?.cursor : nil
+    let batches = try await storage.syncOutboundEdits(atMs: nowMs, limit: limit + 1, after: after)
+    var sent = false
+    for batch in batches.prefix(limit) {
+      try Task.checkCancellation()
+      if pendingWake || (sessionObserver != nil && !online) { return sent }
+      do {
+        let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
+        let committed = try await commit(batch, request: request)
+        sent = sent || committed
+      } catch RecordSyncError.sessionChanged {
+        // A selected edit may have been replaced or removed while another was sent.
+      }
+      if let cursor = batch.editCursor { editScan = (epoch, cursor) }
+      if try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return sent }
+    }
+    if batches.isEmpty, try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return sent }
+    if batches.count > limit {
+      pendingWake = true
+    } else {
+      editScan = nil
+      // Check for newly eligible edits behind the old cursor before starting another sweep.
+      if after != nil,
+        try await !storage.syncOutboundEdits(atMs: nowMs, limit: 1, after: nil).isEmpty
+      {
+        pendingWake = true
+      }
+    }
+    if (readWaitUntil ?? .min) <= nowMs, try await storage.syncNeedsEditRecomparison() {
+      pendingWake = true
+    }
+    return sent
   }
 
   /// Reconciles a finished transfer or sends a metadata-only operation.
@@ -565,7 +607,16 @@ public actor RecordSync {
     let wait = RecordSyncRetry.schedule(
       attempt: failures + 1, error: error, now: clock.now(),
       jitter: Double.random(in: -0.2...0.2))
-    let code = wait.serverDirected ? "retryAfter" : failure.map { "http\($0.status)" } ?? fallback
+    let problemCode = failure?.problem?.code
+    let editCode =
+      request.operations.first?.kind == .edit
+      && (problemCode == .recordNotFound || failure?.recordOperation?.code == .requestMismatch)
+    let code =
+      wait.serverDirected
+      ? "retryAfter"
+      : editCode
+        ? (failure?.recordOperation?.code.rawValue ?? problemCode?.rawValue ?? fallback)
+        : failure.map { "http\($0.status)" } ?? fallback
     try await storage.deferSyncCommit(
       request, until: syncDeadline(after: wait.seconds), code: code,
       rejected: rejected, retryWindowMs: wait.serverDirected ? syncInterval(wait.seconds) : nil)

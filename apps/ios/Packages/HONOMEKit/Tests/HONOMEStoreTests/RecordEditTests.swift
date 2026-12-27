@@ -351,11 +351,14 @@ import Testing
     let capture = try cap()
     _ = try await take(storage, capture)
     let epoch = UUID().recordKey
+    let save = try await saveBody(storage, capture)
+    let entry = RecordSyncPerformanceTests.entry(
+      1, save.op, "save", try APICodec.encoder().encode(save))
     try await storage.acceptSyncHead(
-      .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
-    try await storage.write { db, owner in
-      try db.execute(sql: "DELETE FROM outbox WHERE account_id = ?", arguments: [owner])
-    }
+      .init(owner: ticket.accountId, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(owner: ticket.accountId, epoch: epoch, high: 1, entries: [entry], more: false),
+      through: 1)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
     try await storage.saveUnderPhotoFeeling(.love, in: round, atMs: fixtureTime, offsetMinutes: 0)
     #expect(

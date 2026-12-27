@@ -52,7 +52,7 @@ extension RecordStorage {
             UPDATE outbox SET next_at = ? WHERE account_id = ? AND receipt_epoch IS NULL
             AND coalesce(last_code, '') <> 'retryAfter'
             AND (? OR next_at > ? + CASE WHEN last_code IN ('http400', 'http403', 'http404',
-              'http409', 'http413', 'http422') THEN 900000 ELSE 360000 END)
+              'http409', 'http413', 'http422', 'record_not_found', 'request_mismatch') THEN 900000 ELSE 360000 END)
             """, arguments: [atMs, owner, release || upgraded, atMs])
       }
     }
@@ -62,6 +62,7 @@ extension RecordStorage {
   public func nextSyncRetry(after atMs: Int64) throws -> Int64? {
     try access { store in
       try store.read { db, owner in
+        if let retryAfter = try store.syncOutboundRetryAfter(db, atMs: atMs) { return retryAfter }
         let mode = try store.syncPosition(db).mode
         return try Int64.fetchOne(
           db,
