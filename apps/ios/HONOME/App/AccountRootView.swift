@@ -79,7 +79,9 @@ struct AccountRootView: View {
   @ViewBuilder
   private var content: some View {
     #if INTERNAL
-      if let pattern = LaunchOptions.recordPattern {
+      if let pattern = LaunchOptions.dishPattern {
+        DishPatternPage(pattern: pattern)
+      } else if let pattern = LaunchOptions.recordPattern {
         RecordPatternPage(pattern: pattern)
       } else {
         accountContent

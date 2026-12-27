@@ -14,6 +14,7 @@ struct MainTabs: View {
   private let patternNotice: AppNotice?
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
+  private let pausesNotices: Bool
   @Binding var settingsPath: [SettingsDestination]
   @State private var askingSignOut: Bool
   @Environment(\.horizontalSizeClass) private var widthClass
@@ -37,7 +38,8 @@ struct MainTabs: View {
     model: ShellModel, account: AppModel? = nil,
     settingsPath: Binding<[SettingsDestination]> = .constant([]),
     patternStrip: AnyView? = nil, patternNotice: AppNotice? = nil,
-    showsPatternSettings: Bool = false, showsPatternMeal: Bool = false
+    showsPatternSettings: Bool = false, showsPatternMeal: Bool = false,
+    pausesNotices: Bool = false
   ) {
     self.model = model
     self.account = account
@@ -45,6 +47,7 @@ struct MainTabs: View {
     self.patternNotice = patternNotice
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
+    self.pausesNotices = pausesNotices
     self._settingsPath = settingsPath
     self._askingSignOut = State(initialValue: account?.asksSignOut == true)
   }
@@ -272,7 +275,7 @@ struct MainTabs: View {
     .overlay(alignment: .top) {
       TabNotice(
         account: account, band: recordBand, patternNotice: patternNotice,
-        visible: scenePhase == .active && !isShowingSettings && coverFlow == nil
+        visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
           && presentedCameraFlow?.showingCamera != true
           && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
           && mealFlow?.problem == nil && account?.asksSignOut != true

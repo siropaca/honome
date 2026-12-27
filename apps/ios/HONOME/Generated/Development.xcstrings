@@ -89,6 +89,17 @@
         }
       }
     },
+    "dishPatternArea" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近くのエリア"
+          }
+        }
+      }
+    },
     "firstOpened" : {
       "extractionState" : "manual",
       "localizations" : {

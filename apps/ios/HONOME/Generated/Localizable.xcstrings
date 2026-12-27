@@ -144,6 +144,17 @@
         }
       }
     },
+    "dish.copyAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全文をコピー"
+          }
+        }
+      }
+    },
     "dish.discardAsk" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -430,6 +441,17 @@
         }
       }
     },
+    "dish.textTooLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文が長いため保存できません"
+          }
+        }
+      }
+    },
     "dish.unnamed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -547,6 +569,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "もう一度ログインしてください"
+          }
+        }
+      }
+    },
+    "feeling.like" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好き"
+          }
+        }
+      }
+    },
+    "feeling.love" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大好き"
+          }
+        }
+      }
+    },
+    "feeling.notForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合わなかった"
+          }
+        }
+      }
+    },
+    "feeling.okay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふつう"
           }
         }
       }

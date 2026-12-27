@@ -165,6 +165,8 @@ export const copy = {
     goneNoteFeeling: 'ほかの端末で、この品が記録から外されました。',
     goneCopy: 'コピーして閉じる',
     goneClose: '閉じる',
+    textTooLong: '文が長いため保存できません',
+    copyAll: '全文をコピー',
   },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
   record: {
@@ -537,6 +539,7 @@ export const copy = {
  * (Development.xcstrings), which the production destination leaves out of its build.
  */
 export const developmentCopy = {
+  dishPatternArea: '近くのエリア',
   /** The name under the development build's icon: the app's name with a mark. */
   appName: 'HONOME 開発',
   /** How the development build's name under its icon is read out. */

@@ -16,7 +16,11 @@
 
 import { join } from 'node:path'
 import { copyTable, developmentCopyTable } from '@honome/copy'
-import { writeOut } from './output.ts'
+import {
+  feelingLabel,
+  feelingOrder,
+} from '../../../../packages/domain/src/model.ts'
+import { swiftHeader, writeOut } from './output.ts'
 import { type JsonValue, xcodeJson } from './xcode-json.ts'
 
 /** The language the app is written in, and so far the only one (ADR-0009). */
@@ -55,7 +59,37 @@ export const developmentCatalog = 'Development.xcstrings'
  * @param folder - Where to put them.
  */
 export function writeStrings(folder: string): void {
-  writeOut(join(folder, 'Localizable.xcstrings'), catalog(copyTable))
+  const feelings = Object.fromEntries(
+    feelingOrder.map((feeling) => [
+      `feeling.${feeling}`,
+      feelingLabel[feeling],
+    ]),
+  )
+  writeOut(
+    join(folder, 'Localizable.xcstrings'),
+    catalog({ ...copyTable, ...feelings }),
+  )
+  writeOut(
+    join(folder, 'DishFeeling.swift'),
+    [
+      swiftHeader,
+      'import Foundation',
+      '',
+      'enum DishFeeling: String, CaseIterable, Sendable {',
+      ...feelingOrder.map((feeling) => `  case ${feeling}`),
+      '',
+      '  var label: LocalizedStringResource {',
+      '    switch self {',
+      ...feelingOrder.map(
+        (feeling) =>
+          `    case .${feeling}: .feeling${feeling[0]?.toUpperCase()}${feeling.slice(1)}`,
+      ),
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  )
   writeOut(join(folder, developmentCatalog), catalog(developmentCopyTable))
 }
 

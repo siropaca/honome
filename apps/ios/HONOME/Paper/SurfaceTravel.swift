@@ -73,6 +73,36 @@ final class SheetTravel {
     }
   }
 
+  /// UIKit starts tracking only at the top of the card's paper.
+  func beginCardPull(atTop: Bool) {
+    recognizedPull = atTop ? nil : false
+    pulling = 0
+  }
+
+  func moveCardPull(_ translation: CGPoint) -> CGFloat {
+    guard shown, !isClosing else { return 0 }
+    if recognizedPull == nil, abs(translation.y) > Tokens.Motion.DishCardMotion.pullThreshold {
+      recognizedPull = translation.y > abs(translation.x)
+    }
+    guard recognizedPull == true else { return 0 }
+    pulling = SurfaceMotion.downwardOffset(translation.y)
+    return pulling
+  }
+
+  /// Hands UIKit a dismissal decision so it can end editing or confirm changes first.
+  func endCardPull(velocity: CGFloat, cancelled: Bool) -> Bool {
+    let wasPulling = recognizedPull == true
+    defer {
+      recognizedPull = nil
+      pulling = 0
+    }
+    if wasPulling {
+      blockActionsUntil = ProcessInfo.processInfo.systemUptime + RecordMotionView.fade
+    }
+    return wasPulling && !cancelled
+      && SurfaceMotion.dismisses(distance: pulling, velocity: velocity)
+  }
+
   /// Either dismisses or eases the existing sheet back into place.
   func end(
     _ value: DragGesture.Value, reduced: Bool, distance: CGFloat, close: @escaping () -> Void

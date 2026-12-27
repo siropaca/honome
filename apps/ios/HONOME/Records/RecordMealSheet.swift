@@ -8,6 +8,8 @@ struct RecordMealPrint: Identifiable {
   let id: UUID
   let time: String
   var unsent = false
+  var name = ""
+  var feeling: DishFeeling?
   var image: CGImage?
   var originalRevision: Int64?
   var url: (@Sendable () async -> URL?)?
@@ -32,19 +34,31 @@ struct RecordMealSheet: View {
   let changePlace: () -> Void
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
+  var dishActions: DishSheetActions?
+  var initiallyOpenFeeling: UUID?
+  @State private var feelings = DishFeelingPanelModel()
+  @State private var feelingFrames: [UUID: CGRect] = [:]
+  @Environment(\.scenePhase) private var scenePhase
   @State var travel = SheetTravel()
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     RecordMealSurface(
-      close: close, footer: current ? AnyView(footer) : nil, travel: travel
+      close: close, footer: current ? AnyView(footer) : nil, travel: travel,
+      decoration: dishActions.map { actions in
+        { page, global, bottom in
+          AnyView(feelingOverlay(actions, page: page, global: global, bottom: bottom))
+        }
+      }
     ) { width in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(.bottom, space(Tokens.Space.space4))
+          .opacity(feelings.active == nil ? 1 : 0.32)
         LazyVGrid(
           columns: Array(
-            repeating: GridItem(.flexible(minimum: 0), spacing: Tokens.Layout.printGap), count: 2),
+            repeating: GridItem(
+              .flexible(minimum: 0), spacing: Tokens.Layout.printGap, alignment: .top), count: 2),
           alignment: .leading, spacing: space(Tokens.Space.space3)
         ) {
           ForEach(prints) { print in
@@ -57,6 +71,54 @@ struct RecordMealSheet: View {
           RecordViewIdentityProbe(name: "tests.record.gridIdentity")
         }
       #endif
+    }
+    .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { feelings.leave() }
+    }
+    .onDisappear { feelings.leave() }
+    .task(id: initiallyOpenFeeling) {
+      if let initiallyOpenFeeling, let dishActions {
+        openFeeling(initiallyOpenFeeling, actions: dishActions)
+      }
+    }
+    .alert(
+      .dishFailed,
+      isPresented: Binding(
+        get: { feelings.failure != nil }, set: { if !$0 { feelings.failure = nil } })
+    ) {
+      Button(.mealOk) { feelings.failure = nil }
+    } message: {
+      Text(.dishFailedNoteFeeling)
+    }
+  }
+
+  private func openFeeling(_ id: UUID, actions: DishSheetActions) {
+    guard let print = prints.first(where: { $0.id == id }) else { return }
+    feelings.open(item: id, name: print.name, feeling: print.feeling, actions: actions)
+  }
+
+  @ViewBuilder
+  private func feelingOverlay(
+    _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat
+  )
+    -> some View
+  {
+    if let session = feelings.active, let line = feelingFrames[session.item] {
+      FeelingPanel(
+        session: session, model: feelings,
+        line: line.offsetBy(dx: -global.minX, dy: -global.minY),
+        page: page, safeBottom: bottom
+      ) { point in
+        let globalPoint = CGPoint(x: point.x + global.minX, y: point.y + global.minY)
+        if let target = feelingFrames.first(where: {
+          page.contains(point) && $0.value.contains(globalPoint) && $0.key != session.item
+        })?.key {
+          openFeeling(target, actions: actions)
+        } else {
+          feelings.leave()
+        }
+      }
     }
   }
 
@@ -121,6 +183,8 @@ struct RecordMealSheet: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.add")
+    .opacity(feelings.active == nil ? 1 : 0)
+    .allowsHitTesting(feelings.active == nil)
   }
 
   /// Puts the time and actions under a same-sized print.
@@ -139,15 +203,24 @@ struct RecordMealSheet: View {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
         Spacer(minLength: 0)
-        if current {
+        if current || dishActions != nil {
           Menu {
-            Button(role: .destructive) {
-              // A native menu selection can end with a drag from its source button.
-              if travel.shown, !travel.isClosing { remove(print.id) }
-            } label: {
-              Label(.mealRemove, systemImage: "nosign")
+            if let dishActions {
+              Button {
+                if travel.shown, !travel.isClosing { dishActions.edit(print.id) }
+              } label: {
+                Label(.dishEdit, systemImage: "pencil")
+              }
             }
-            .accessibilityIdentifier("record.meal.remove")
+            if current {
+              Button(role: .destructive) {
+                // A native menu selection can end with a drag from its source button.
+                if travel.shown, !travel.isClosing { remove(print.id) }
+              } label: {
+                Label(.mealRemove, systemImage: "nosign")
+              }
+              .accessibilityIdentifier("record.meal.remove")
+            }
           } label: {
             RecordMealDots()
               .frame(width: 44, height: 44, alignment: .trailing)
@@ -159,9 +232,22 @@ struct RecordMealSheet: View {
         }
       }
       .frame(minHeight: 36)
+      .overlay(alignment: .topTrailing) {
+        if menuItem == print.id, let dishActions {
+          patternDishMenu(print, edit: dishActions.edit)
+            .offset(y: 44)
+        }
+      }
+      .zIndex(menuItem == print.id ? 1 : 0)
+      if let dishActions {
+        DishLines(name: print.name, feeling: print.feeling, id: print.id) {
+          if travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
+        }
+      }
     }
+    .opacity(feelings.active.map { $0.item == print.id ? 1 : 0.32 } ?? 1)
     .overlay(alignment: .bottomTrailing) {
-      if menuItem == print.id {
+      if menuItem == print.id, dishActions == nil {
         Label(.mealRemove, systemImage: "nosign")
           .textStyle(Tokens.Typography.body).foregroundStyle(.shu)
           .frame(width: 218, height: 66)
@@ -172,6 +258,44 @@ struct RecordMealSheet: View {
       }
     }
     .zIndex(menuItem == print.id ? 1 : 0)
+  }
+
+  /// The fixture shows the menu already open, at the trailing edge of its dots.
+  private func patternDishMenu(_ print: RecordMealPrint, edit: @escaping (UUID) -> Void)
+    -> some View
+  {
+    VStack(spacing: 0) {
+      Button {
+        edit(print.id)
+      } label: {
+        patternMenuRow(.dishEdit, icon: "pencil", color: .ink)
+      }
+      if current {
+        Button(role: .destructive) {
+          remove(print.id)
+        } label: {
+          patternMenuRow(.mealRemove, icon: "nosign", color: .shu)
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .padding(.vertical, space(Tokens.Space.space2))
+    .frame(width: 224)
+    .background(.regularMaterial, in: .rect(cornerRadius: 26))
+    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.6)) }
+  }
+
+  private func patternMenuRow(
+    _ label: LocalizedStringResource, icon: String, color: Color
+  ) -> some View {
+    HStack(spacing: space(Tokens.Space.space3)) {
+      Image(systemName: icon).frame(width: 20)
+      Text(label).textStyle(Tokens.Typography.body)
+    }
+    .foregroundStyle(color)
+    .padding(.horizontal, space(Tokens.Space.space5))
+    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+    .contentShape(.rect)
   }
 
   /// Applies the shared Dynamic Type spacing tier.
@@ -299,6 +423,7 @@ struct RecordMealSurface<Content: View>: View {
   let close: () -> Void
   var footer: AnyView?
   let travel: SheetTravel
+  var decoration: ((CGRect, CGRect, CGFloat) -> AnyView)?
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -307,6 +432,7 @@ struct RecordMealSurface<Content: View>: View {
   @State private var contentHeight: CGFloat = 0
   @State private var footerHeight: CGFloat = 0
   @State private var atTop = true
+  @State private var moreBelow = false
   @Environment(\.accessibilityReduceMotion) private var reduced
 
   private func dismiss() { travel.dismiss(reduced: reduced, close: close) }
@@ -357,6 +483,11 @@ struct RecordMealSurface<Content: View>: View {
             .accessibilityIdentifier("\(controlID).close")
             .position(RecordMealBandLayout.closePosition(in: size))
           }
+          if let decoration {
+            decoration(
+              CGRect(x: x, y: top, width: width, height: max(0, size.height - top)),
+              full.frame(in: .global), bottom)
+          }
         }
         .frame(width: size.width, height: size.height, alignment: .bottomLeading)
         .background { CameraRegionReader { regions = $0 } }
@@ -402,6 +533,18 @@ struct RecordMealSurface<Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentSize.height - $0.visibleRect.maxY > 6
+      } action: { _, value in
+        moreBelow = value
+      }
+      .overlay(alignment: .bottom) {
+        if decoration != nil, footer != nil, moreBelow {
+          LinearGradient(colors: [.paper.opacity(0), .paper], startPoint: .top, endPoint: .bottom)
+            .frame(height: 28)
+            .allowsHitTesting(false)
+        }
+      }
       if let footer {
         footer.frame(width: contentWidth)
           .padding(.top, scaled(Tokens.Space.space2))

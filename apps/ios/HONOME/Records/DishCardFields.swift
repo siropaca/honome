@@ -1,0 +1,336 @@
+import HONOMEDesign
+import SwiftUI
+import UIKit
+
+final class DishCardTextView: UITextView {
+  weak var sharedUndo: UndoManager?
+  var emptyBackspace: () -> Bool = { false }
+  private(set) var pasting = false
+  let fixtureCaret = UIView()
+  override var undoManager: UndoManager? { sharedUndo }
+
+  override func paste(_ sender: Any?) {
+    pasting = true
+    defer { pasting = false }
+    super.paste(sender)
+  }
+
+  override func deleteBackward() {
+    guard !emptyBackspace() else { return }
+    super.deleteBackward()
+  }
+}
+
+extension DishCardController {
+  func setupFields() {
+    for field in [name, memo] {
+      field.sharedUndo = fieldUndo
+      field.delegate = self
+      field.backgroundColor = .clear
+      field.isScrollEnabled = false
+      field.contentInsetAdjustmentBehavior = .never
+      field.textContainerInset = .zero
+      field.textContainer.lineFragmentPadding = 0
+      field.textLayoutManager?.usesFontLeading = false
+      field.allowsEditingTextAttributes = false
+      field.tintColor = request.freezesCaret ? .clear : UIColor(resource: .gold)
+      if request.freezesCaret {
+        field.fixtureCaret.backgroundColor = UIColor(resource: .gold)
+        field.fixtureCaret.isHidden = true
+        field.fixtureCaret.isUserInteractionEnabled = false
+        field.fixtureCaret.layer.zPosition = 1
+        field.addSubview(field.fixtureCaret)
+      }
+    }
+    for hint in [nameHint, memoHint] {
+      hint.textColor = UIColor(resource: .inkSecondary)
+      hint.isUserInteractionEnabled = false
+    }
+    name.text = draft.name
+    name.writingToolsBehavior = .none
+    name.returnKeyType = .next
+    name.accessibilityIdentifier = "record.dish.nameInput"
+    nameHint.text = String(localized: .dishNameAdd)
+    memo.text = draft.memo
+    memo.allowedWritingToolsResultOptions = .plainText
+    memo.accessibilityIdentifier = "record.dish.memoInput"
+    memoHint.text = String(localized: .dishMemoAdd)
+    memo.emptyBackspace = { [weak self] in
+      guard let self, !composing,
+        let end = DishTextEdit.memoBackspace(memo: memo.text, name: name.text)
+      else { return false }
+      focus(name, at: end)
+      return true
+    }
+    for event in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(undoChanged), name: event, object: fieldUndo)
+    }
+  }
+
+  func fieldFont(_ token: TextStyleToken) -> UIFont {
+    BundledFonts.register()
+    let size = token.size * token.scale(at: appearance.textSize)
+    if let name = token.font.fontName, let font = UIFont(name: name, size: size) { return font }
+    return .systemFont(ofSize: size)
+  }
+
+  func lineHeight(_ token: TextStyleToken) -> CGFloat {
+    token.lineHeight * token.scale(at: appearance.textSize)
+  }
+
+  /// Reserves whole lines of the paper and includes an empty line at the end of the memo.
+  func fieldHeight(_ field: DishCardTextView, width: CGFloat, lineHeight: CGFloat) -> CGFloat {
+    guard let text = field.text, !text.isEmpty, let font = field.font else { return lineHeight }
+    if let layout = field.textLayoutManager {
+      if field.textContainer.size.width != width {
+        field.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+      }
+      var lines = 0
+      layout.enumerateTextLayoutFragments(
+        from: nil,
+        options: text.hasSuffix("\n")
+          ? [.ensuresLayout, .ensuresExtraLineFragment] : [.ensuresLayout]
+      ) {
+        lines += $0.textLineFragments.count
+        return true
+      }
+      if lines > 0 { return CGFloat(lines) * lineHeight }
+    }
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
+    let measured = text.hasSuffix("\n") ? text + "\u{200B}" : text
+    let bounds = (measured as NSString).boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin],
+      attributes: [.font: font, .paragraphStyle: paragraph], context: nil)
+    return max(1, (bounds.height / lineHeight).rounded()) * lineHeight
+  }
+
+  func updateFieldStyle() {
+    guard !composing else { return }
+    for (field, hint, token) in [
+      (name, nameHint, Tokens.Typography.title), (memo, memoHint, Tokens.Typography.body),
+    ] {
+      let font = fieldFont(token)
+      hint.font = font
+      hint.isHidden = !field.text.isEmpty
+      guard field.font != font || field.textColor != UIColor(resource: .ink) else { continue }
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.minimumLineHeight = lineHeight(token)
+      paragraph.maximumLineHeight = lineHeight(token)
+      let attributes: [NSAttributedString.Key: Any] = [
+        .font: font, .foregroundColor: UIColor(resource: .ink), .paragraphStyle: paragraph,
+      ]
+      let selected = field.selectedRanges
+      field.font = font
+      field.textColor = UIColor(resource: .ink)
+      field.textStorage.setAttributes(
+        attributes, range: NSRange(location: 0, length: field.textStorage.length))
+      field.typingAttributes = attributes
+      field.selectedRanges = selected
+    }
+  }
+
+  func textView(
+    _ textView: UITextView, shouldChangeTextInRanges ranges: [NSValue], replacementText text: String
+  ) -> Bool {
+    guard textView === name, !editingGroup else { return true }
+    if composing {
+      if text == "\n" { deferredReturn = true }
+      return true
+    }
+    switch DishTextEdit.nameChange(
+      name: name.text, memo: memo.text, ranges: ranges.map(\.rangeValue), replacement: text,
+      isReturn: !name.pasting)
+    {
+    case .system: return true
+    case .focusMemo(let offset):
+      focus(memo, at: offset)
+    case .split(let newName, let newMemo, let offset):
+      applyPaste(name: newName, memo: newMemo, offset: offset)
+    }
+    return false
+  }
+
+  func textViewDidBeginEditing(_ textView: UITextView) { layoutForInput() }
+
+  func textViewDidEndEditing(_ textView: UITextView) {
+    // The next first responder can be the other field.
+    scheduleFieldUpdate()
+    layoutForInput()
+  }
+
+  func textViewDidChange(_ textView: UITextView) {
+    nameHint.isHidden = !name.text.isEmpty
+    memoHint.isHidden = !memo.text.isEmpty
+    view.setNeedsLayout()
+    scheduleFieldUpdate()
+  }
+
+  func textViewDidChangeSelection(_ textView: UITextView) {
+    scheduleFieldUpdate()
+    followCaret()
+  }
+
+  func textViewWritingToolsWillBegin(_ textView: UITextView) {
+    writingTools = true
+    fieldUpdate?.cancel()
+  }
+
+  func textViewWritingToolsDidEnd(_ textView: UITextView) {
+    writingTools = false
+    scheduleFieldUpdate()
+  }
+
+  private func scheduleFieldUpdate() {
+    guard !editingGroup else { return }
+    fieldUpdate?.cancel()
+    fieldUpdate = Task { @MainActor [weak self] in
+      guard let self, !Task.isCancelled else { return }
+      while !writingTools, memo.isWritingToolsActive {
+        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+      }
+      guard !composing, !fieldUndo.isUndoing, !fieldUndo.isRedoing else { return }
+      reconcileName()
+      updateFieldStyle()
+      reportDraft()
+    }
+  }
+
+  func currentDraft() -> DishCardDraft {
+    var current = draft
+    current.name = name.text
+    current.memo = memo.text
+    return current
+  }
+
+  func reportDraft() {
+    guard !composing, !editingGroup else { return }
+    draft = currentDraft()
+    guard draft != lastReported else { return }
+    lastReported = draft
+    request.draftChanged(draft)
+  }
+
+  func reconcileName() {
+    guard !composing, !editingGroup else { return }
+    let normalized = name.text.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+    let returnWasForConversion = deferredReturn
+    deferredReturn = false
+    guard normalized.contains("\n") else { return }
+    if returnWasForConversion && normalized.hasSuffix("\n")
+      && !normalized.dropLast().contains("\n")
+    {
+      restoreWords(
+        name: String(normalized.dropLast()), memo: memo.text, nameSelection: name.selectedRanges,
+        memoSelection: memo.selectedRanges)
+      return
+    }
+    if case .split(let newName, let newMemo, let offset) = DishTextEdit.nameChange(
+      name: name.text, memo: memo.text,
+      ranges: [NSRange(location: 0, length: name.text.utf16.count)],
+      replacement: normalized, isReturn: false)
+    {
+      applyPaste(name: newName, memo: newMemo, offset: offset, moveFocus: name.isFirstResponder)
+    }
+  }
+
+  private func applyPaste(
+    name newName: String, memo newMemo: String, offset: Int, moveFocus: Bool = true
+  ) {
+    fieldUndo.beginUndoGrouping()
+    restoreWords(
+      name: newName, memo: newMemo,
+      nameSelection: [NSRange(location: newName.utf16.count, length: 0)],
+      memoSelection: [NSRange(location: offset, length: 0)])
+    fieldUndo.endUndoGrouping()
+    if moveFocus { focus(memo, at: offset) }
+    scheduleFieldUpdate()
+  }
+
+  private func restoreWords(
+    name newName: String, memo newMemo: String, nameSelection: [NSRange], memoSelection: [NSRange]
+  ) {
+    let oldName = name.text ?? ""
+    let oldMemo = memo.text ?? ""
+    let oldNameSelection = name.selectedRanges
+    let oldMemoSelection = memo.selectedRanges
+    fieldUndo.registerUndo(withTarget: self) { card in
+      MainActor.assumeIsolated {
+        card.restoreWords(
+          name: oldName, memo: oldMemo, nameSelection: oldNameSelection,
+          memoSelection: oldMemoSelection)
+      }
+    }
+    editingGroup = true
+    fieldUndo.disableUndoRegistration()
+    for (field, value, selection) in [
+      (name, newName, nameSelection), (memo, newMemo, memoSelection),
+    ] {
+      if field.text != value,
+        let range = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument)
+      {
+        field.replace(range, withText: value)
+      }
+      field.selectedRanges = selection.filter {
+        $0.location <= value.utf16.count && $0.length <= value.utf16.count - $0.location
+      }
+    }
+    fieldUndo.enableUndoRegistration()
+    editingGroup = false
+    updateFieldStyle()
+    view.setNeedsLayout()
+  }
+
+  @objc private func undoChanged() {
+    scheduleFieldUpdate()
+    followCaret()
+  }
+
+  var hasSelection: Bool {
+    [name, memo].contains { $0.isFirstResponder && $0.selectedRanges.contains { $0.length > 0 } }
+  }
+
+  func focus(_ field: DishCardTextView, at offset: Int? = nil) {
+    guard !composing else { return }
+    guard field.becomeFirstResponder() else { return }
+    field.selectedRanges = [NSRange(location: offset ?? field.text.utf16.count, length: 0)]
+    layoutForInput()
+  }
+
+  private func layoutForInput() {
+    view.setNeedsLayout()
+    followCaret()
+  }
+
+  func followCaret() {
+    caretUpdate?.cancel()
+    caretUpdate = Task { @MainActor [weak self] in
+      guard let self, !Task.isCancelled else { return }
+      view.layoutIfNeeded()
+      keepCaretInPaper()
+    }
+  }
+
+  func keepCaretInPaper() {
+    if request.freezesCaret {
+      for field in [name, memo] {
+        field.fixtureCaret.isHidden = true
+        if field.isFirstResponder, let selection = field.selectedTextRange, selection.isEmpty {
+          field.fixtureCaret.frame = field.caretRect(for: selection.start)
+          field.fixtureCaret.isHidden = false
+        }
+      }
+    }
+    guard let field = [name, memo].first(where: \.isFirstResponder),
+      let selection = field.selectedTextRange, paper.bounds.height > 0
+    else { return }
+    let caret = field.caretRect(for: selection.end)
+    var target = field.convert(caret, to: paper).insetBy(dx: 0, dy: -8)
+    if target.minY < paper.contentOffset.y + 50 { target.origin.y -= 50 }
+    paper.scrollRectToVisible(target, animated: false)
+  }
+}

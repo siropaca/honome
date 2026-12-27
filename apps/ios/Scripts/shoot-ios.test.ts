@@ -5,8 +5,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import {
   DEVICES,
+  pickShots,
+  readStage,
   type ShotSettings,
   shotSettings,
+  stageDir,
   TEXT_SIZES,
 } from '../../../.claude/skills/stage-flow/scripts/build.mjs'
 import { run, TimedOut, waitFor } from './lib/run.ts'
@@ -154,4 +157,27 @@ test('the lock is let go only once the command a wait stopped at its limit has e
     releaseLock(lock)
   }
   assert.equal(runningAtRelease, false)
+})
+
+test('all stage 3 shots point to a native dish pattern with fixture values', () => {
+  const plans = planShots(pickShots(readStage(stageDir('3')), []))
+  assert.equal(plans.length, 39)
+  const values: Record<string, unknown> = JSON.parse(
+    readFileSync(
+      new URL('../HONOME/Internal/RecordPatterns.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  const swift = readFileSync(
+    new URL(
+      '../Packages/HONOMEKit/Sources/HONOMEInternal/RecordPattern.swift',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  for (const { shot } of plans) {
+    const path = new URL(shot.route, 'http://localhost').pathname
+    assert.ok(Object.hasOwn(values, path), path)
+    assert.ok(swift.includes(`"${path}"`), path)
+  }
 })

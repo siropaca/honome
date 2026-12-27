@@ -1,4 +1,4 @@
-/// Stage 2's recording patterns, addressed by the spec mock's paths.
+/// The recording patterns, addressed by the spec mock's paths.
 public enum RecordPattern: String, CaseIterable, Sendable {
   case stripNow = "/strip/now"
   case stripFirst = "/strip/first"
@@ -74,4 +74,27 @@ public enum RecordPattern: String, CaseIterable, Sendable {
   case mealRemoveFailed = "/meal/remove-failed"
   case mealPlaceFailed = "/meal/place-failed"
   case mealUnsent = "/meal/unsent"
+  case dishMixed = "/dish/mixed"
+  case dishNone = "/dish/none"
+  case dishTen = "/dish/ten"
+  case dishMenu = "/dish/menu"
+  case dishMenuEarlier = "/dish/menu-earlier"
+  case dishFeeling = "/dish/feeling"
+  case dishFeelingSet = "/dish/feeling-set"
+  case dishFeelingLast = "/dish/feeling-last"
+  case dishUnsent = "/dish/unsent"
+  case dishEmpty = "/dish/empty"
+  case dishFilled = "/dish/filled"
+  case dishPlace = "/dish/place"
+  case dishName = "/dish/name"
+  case dishMemo = "/dish/memo"
+  case dishDiscard = "/dish/discard"
+  case dishOnlyFeeling = "/dish/only-feeling"
+  case dishLong = "/dish/long"
+  case dishLongEnd = "/dish/long-end"
+  case dishLongWriting = "/dish/long-writing"
+  case dishEarlier = "/dish/earlier"
+  case dishNoPlace = "/dish/no-place"
+  case dishFailed = "/dish/failed"
+  case dishGone = "/dish/gone"
 }

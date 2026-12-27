@@ -1,0 +1,204 @@
+#if INTERNAL
+  import HONOMEAPI
+  import HONOMEDesign
+  import HONOMEInternal
+  import HONOMEShell
+  import SwiftUI
+
+  private struct DishPatternValues: Decodable {
+    struct Start: Decodable {
+      struct Words: Decodable {
+        let name: String?
+        let memo: String?
+        let feeling: String?
+
+        var draft: DishCardDraft {
+          .init(
+            name: name ?? "", memo: memo ?? "",
+            feeling: feeling.flatMap(DishFeeling.init(rawValue:)))
+        }
+      }
+
+      let writing: String?
+      let before: Words?
+      let discarding: Bool?
+      let scrolled: Bool?
+    }
+
+    let meal: RecordPatternValues.Meal
+    let editing: String?
+    let dishMenu: String?
+    let feelingOpen: String?
+    let cardStart: Start?
+    let cardTrouble: String?
+  }
+
+  /// Local in-memory values make the same parts operable independently of storage.
+  struct DishPatternPage: View {
+    let pattern: RecordPattern
+    @State private var shell = ShellModel()
+    @State private var fixture: DishPatternValues?
+    @State private var prints: [RecordMealPrint] = []
+    @State private var memos: [UUID: String] = [:]
+    @State private var originals: [UUID: CGImage] = [:]
+    @State private var card: DishCardRequest?
+    @State private var initialFeeling: UUID?
+    @State private var menu: UUID?
+    @State private var photo: UUID?
+    @State private var place: DishCardPlace?
+    @State private var ready = false
+    @State private var showingSheet = true
+
+    var body: some View {
+      Group {
+        if let fixture {
+          MainTabs(
+            model: shell, showsPatternSettings: true, showsPatternMeal: showingSheet,
+            pausesNotices: card != nil
+          )
+          .overlay {
+            if showingSheet { sheet(fixture) }
+            if let photo, let print = prints.first(where: { $0.id == photo }) {
+              var full: RecordMealPrint {
+                var copy = print
+                copy.image = originals[photo] ?? print.image
+                return copy
+              }
+              RecordMealViewer(print: full, close: { self.photo = nil })
+            }
+          }
+        } else {
+          PaperBackground()
+        }
+      }
+      .background { DishCardPresentation(request: card) }
+      .task { await load() }
+      .marksPatternShown(when: ready)
+    }
+
+    private func sheet(_ fixture: DishPatternValues) -> some View {
+      let meal = fixture.meal
+      let kind = String(localized: meal.now ? .mealNow : .mealEarlier)
+      let count = JapaneseCounter.join(prints.count, counter: String(localized: .mealDishes))
+      let caption = [kind, meal.day.label + " " + (prints.last?.time ?? ""), count].joined(
+        separator: " · ")
+      return RecordMealSheet(
+        title: place?.label ?? meal.place.label, caption: caption, current: meal.now,
+        muted: place?.muted ?? (meal.place.type == "none"),
+        unsentCount: prints.filter(\.unsent).count, prints: prints, menuItem: menu,
+        close: { showingSheet = false }, add: {}, changePlace: {},
+        show: { photo = $0 }, remove: { _ in },
+        dishActions: DishSheetActions(
+          edit: { open($0, fixture: fixture) },
+          writeFeeling: { item, _, feeling in
+            guard let index = prints.firstIndex(where: { $0.id == item }) else { return false }
+            prints[index].feeling = feeling
+            return true
+          },
+          endFeeling: { _, _, _ in }),
+        initiallyOpenFeeling: initialFeeling)
+    }
+
+    private func load() async {
+      guard fixture == nil,
+        let url = Bundle.main.url(forResource: "RecordPatterns", withExtension: "json"),
+        let fixture = try? RecordPatternFixture.decode(
+          DishPatternValues.self, scene: pattern.rawValue, from: url)
+      else { return }
+      let meal = fixture.meal
+      var tiles: [RecordMealPrint] = []
+      var photos: [UUID: CGImage] = [:]
+      for dish in meal.dishes {
+        let id = UUID()
+        let whole = await picture("record-fixture-" + dish.photo.key, pixels: 2048)
+        let square = await picture("record-fixture-print-" + dish.photo.key, pixels: 400)
+        photos[id] = whole
+        memos[id] = dish.memo
+        tiles.append(
+          RecordMealPrint(
+            id: id, time: dish.time, unsent: dish.sync == "waiting", name: dish.name ?? "",
+            feeling: dish.feeling.flatMap(DishFeeling.init(rawValue:)), image: square ?? whole))
+      }
+      func item(_ key: String?) -> UUID? {
+        guard let key, let index = meal.dishes.firstIndex(where: { $0.id == key }) else {
+          return nil
+        }
+        return tiles[index].id
+      }
+      originals = photos
+      prints = tiles
+      place = DishCardPlace(label: meal.place.label, muted: meal.place.type == "none")
+      initialFeeling = item(fixture.feelingOpen)
+      menu = item(fixture.dishMenu)
+      self.fixture = fixture
+      if let editing = item(fixture.editing) {
+        open(editing, fixture: fixture, atLaunch: true)
+      } else {
+        ready = true
+      }
+    }
+
+    private func picture(_ name: String, pixels: Int) async -> CGImage? {
+      guard let url = Bundle.main.url(forResource: name, withExtension: "jpg") else { return nil }
+      return await RecordImages.thumbnail(url, maxPixels: pixels)
+    }
+
+    private func open(_ id: UUID, fixture: DishPatternValues, atLaunch: Bool = false) {
+      guard let index = prints.firstIndex(where: { $0.id == id }) else { return }
+      let meal = fixture.meal
+      menu = nil
+      var print = prints[index]
+      print.image = originals[id] ?? print.image
+      let draft = DishCardDraft(
+        name: print.name, memo: memos[id] ?? "", feeling: print.feeling)
+      let start = atLaunch ? fixture.cardStart : nil
+      let problem: DishCardProblem?
+      switch atLaunch ? fixture.cardTrouble : nil {
+      case "failed": problem = .failed
+      case "gone": problem = .gone
+      default: problem = start?.discarding == true ? .discard : nil
+      }
+      let observed = place ?? DishCardPlace(label: meal.place.label)
+      let areaName = String(localized: .Development.dishPatternArea)
+      var request = DishCardRequest(
+        id: id, photo: print,
+        when: meal.day.label + " " + print.time + String(localized: .mealTakenAt),
+        initial: draft, observedPlace: observed, original: start?.before?.draft,
+        focus: start?.writing.map { $0 == "name" ? .name : .memo },
+        scrollToEnd: start?.scrolled == true, problem: problem,
+        staticFixture: atLaunch, freezesCaret: atLaunch && LaunchOptions.freezesPatternMotion,
+        startsAtPlace: atLaunch && pattern == .dishPlace,
+        shown: { ready = true },
+        save: { value in
+          let result = try? JSONSerialization.data(withJSONObject: [
+            "name": value.name, "memo": value.memo,
+          ])
+          if (result?.count ?? 0) > RecordLimits.operationBytes { return .tooLong }
+          guard let index = prints.firstIndex(where: { $0.id == id }) else { return .gone }
+          prints[index].name = value.name.trimmingCharacters(in: .whitespacesAndNewlines)
+          memos[id] = value.memo
+          prints[index].feeling = value.feeling
+          if let selected = value.place { place = selected }
+          return .saved
+        },
+        discard: {}, closed: { card = nil })
+      if meal.now {
+        request.placePicker = { selection, select, close in
+          AnyView(
+            RecordMealPlacePicker(
+              count: meal.dishes.count, selected: selection.selection == "home" ? .home : nil,
+              area: nil, catalog: nil, fixedAreaName: areaName,
+              fixedAreaSelected: selection.selection == "area", close: close,
+              select: { place in
+                let home = place == .home
+                select(
+                  DishCardPlace(
+                    label: home ? String(localized: .placeHome) : areaName,
+                    selection: home ? "home" : "area"))
+              }))
+        }
+      }
+      card = request
+    }
+  }
+#endif

@@ -10,7 +10,7 @@
   nonisolated struct RecordPatternValues: Decodable, Sendable {
     struct Photo: Decodable {
       let key: String
-      let source: String
+      let source: String?
     }
     struct Place: Decodable {
       let type: String
@@ -28,6 +28,9 @@
       let time: String
       let sync: String
       let movedMeal: Bool?
+      let name: String?
+      let memo: String?
+      let feeling: String?
     }
     struct Meal: Decodable {
       let now: Bool
@@ -101,6 +104,18 @@
     let placeFailed: Bool?
   }
 
+  nonisolated enum RecordPatternFixture {
+    static func decode<Value: Decodable>(
+      _ type: Value.Type, scene name: String, from url: URL
+    ) throws -> Value? {
+      let data = try Data(contentsOf: url)
+      let scenes = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+      guard let scene = scenes?[name] else { return nil }
+      return try JSONDecoder().decode(
+        Value.self, from: JSONSerialization.data(withJSONObject: scene))
+    }
+  }
+
   /// Shows the requested fixture through the same tab accessory and camera layout as live records.
   struct RecordPatternPage: View {
     let pattern: RecordPattern
@@ -170,8 +185,7 @@
       let name = pattern.rawValue
       guard
         let scene = await Task.detached(operation: {
-          guard let data = try? Data(contentsOf: url) else { return nil as RecordPatternValues? }
-          return try? JSONDecoder().decode([String: RecordPatternValues].self, from: data)[name]
+          try? RecordPatternFixture.decode(RecordPatternValues.self, scene: name, from: url)
         }).value
       else { return }
       var image: CGImage?

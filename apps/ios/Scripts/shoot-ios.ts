@@ -154,7 +154,7 @@ const MARK = { every: 100, limit: 60_000 } as const
  */
 const MARK_FILE = 'Library/Application Support/HONOME/PatternShown.txt'
 
-/** The folder of the tool's lock and work folders, shared by every checkout. */
+/** The simulator lock is shared by every checkout. */
 const toolFolder = join(tmpdir(), 'honome-shoot-ios')
 
 /** A shot, with what it asks of the simulator. */
@@ -323,16 +323,15 @@ async function git(args: readonly string[]): Promise<string> {
 /**
  * Builds the development build with the UI tests' runner and, for the home screen, the app of
  * every day, in the Release configuration for the simulator, unsigned.
- * @param work - This checkout's work folder.
  * @param options - Whether the app of every day is needed, and whether to build at all.
  * @returns The built products and the build's number and commit.
  * @throws {Error} When a product is missing.
  */
-async function build(
-  work: string,
-  options: { readonly production: boolean; readonly build: boolean },
-): Promise<Built> {
-  const derived = join(work, 'DerivedData')
+async function build(options: {
+  readonly production: boolean
+  readonly build: boolean
+}): Promise<Built> {
+  const derived = join(repoRoot, 'scratchpad', 'ios-derived-data')
   const products = join(derived, 'Build/Products')
   if (options.build) {
     const number = await git(['rev-list', '--count', 'HEAD'])
@@ -544,27 +543,31 @@ async function runUiTool(
 ): Promise<void> {
   const result = join(state.work, `${test}.xcresult`)
   rmSync(result, { recursive: true, force: true })
-  await run(
-    'xcodebuild',
-    [
-      'test-without-building',
-      '-xctestrun',
-      state.built.xctestrun,
-      '-destination',
-      `id=${sim.udid}`,
-      `-only-testing:HONOMEUITests/ScreenshotTools/${test}`,
-      '-parallel-testing-enabled',
-      'NO',
-      '-resultBundlePath',
-      result,
-    ],
-    {
-      cwd: repoRoot,
-      env: Object.fromEntries(
-        Object.entries(values).map(([k, v]) => [`TEST_RUNNER_${k}`, v]),
-      ),
-    },
-  )
+  try {
+    await run(
+      'xcodebuild',
+      [
+        'test-without-building',
+        '-xctestrun',
+        state.built.xctestrun,
+        '-destination',
+        `id=${sim.udid}`,
+        `-only-testing:HONOMEUITests/ScreenshotTools/${test}`,
+        '-parallel-testing-enabled',
+        'NO',
+        '-resultBundlePath',
+        result,
+      ],
+      {
+        cwd: repoRoot,
+        env: Object.fromEntries(
+          Object.entries(values).map(([k, v]) => [`TEST_RUNNER_${k}`, v]),
+        ),
+      },
+    )
+  } finally {
+    rmSync(result, { recursive: true, force: true })
+  }
 }
 
 /**
@@ -713,6 +716,7 @@ async function patternScreen(
     bundle,
     '-route',
     shot.path,
+    '-static-shot',
   ])
   const pid = Number(said.trim().split(':').pop())
   const ended = () =>
@@ -807,9 +811,9 @@ async function main(argv: readonly string[]): Promise<number> {
   takeLock(lock)
   try {
     const key = createHash('sha1').update(repoRoot).digest('hex').slice(0, 10)
-    const work = join(toolFolder, key)
+    const work = join(repoRoot, 'scratchpad', 'shoot-ios', key)
     mkdirSync(work, { recursive: true })
-    const built = await build(work, {
+    const built = await build({
       production: plan.some((p) => p.shot.route === HOME_ROUTE),
       build: !args.flags.includes('--no-build'),
     })
@@ -820,7 +824,7 @@ async function main(argv: readonly string[]): Promise<number> {
       ios: await sdkVersion('iphonesimulator'),
       simulators: new Map(),
     }
-    const outDir = join(dir, 'shots', 'impl')
+    const outDir = process.env.HONOME_SHOT_OUTPUT ?? join(dir, 'shots', 'impl')
     mkdirSync(outDir, { recursive: true })
     try {
       for (const planned of plan) {

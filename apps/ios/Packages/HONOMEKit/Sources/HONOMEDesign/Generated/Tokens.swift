@@ -171,6 +171,16 @@ public enum Tokens {
       public static let openMs: Double = 380
       public static let closeMs: Double = 280
     }
+    /// `dishCardMotion`
+    public enum DishCardMotion {
+      public static let photoTravel: Double = 0.5
+      public static let pullThreshold: Double = 12
+    }
+    /// `dishFeelingMotion`
+    public enum DishFeelingMotion {
+      public static let pressGuardMs: Double = 300
+      public static let chosenMs: Double = 260
+    }
     /// `photoMotion`
     public enum PhotoMotion {
       public static let openMs: Double = 240
@@ -240,6 +250,26 @@ public enum Tokens {
       public static let fromScale: Double = 1.015
       public static let ms: Double = 260
     }
+  }
+
+  /// The seal used for one feeling (stamps.ts).
+  public enum FeelingStamp {
+    public static let fontSize: CGFloat = 13
+    public static let headHeight: CGFloat = 44
+    public static let heightBase: CGFloat = 28
+    public static let heightScale: CGFloat = 16
+    public static let outerInk: CGFloat = 0.62
+    public static let innerInk: CGFloat = 0.45
+    public static let innerRadiusInset: CGFloat = 1.5
+    public static let largeWordScale: CGFloat = 1.2
+    public static let tightGap: CGFloat = 4
+    public static let outerStroke: CGFloat = 1.25
+    public static let innerStroke: CGFloat = 0.5
+    public static let innerInset: CGFloat = 3
+    public static let radius: CGFloat = 3
+    public static let paddingVertical: CGFloat = 10
+    public static let paddingHorizontal: CGFloat = 13
+    public static let gap: CGFloat = 8
   }
 
   /// The paper's grain (grain.ts `paperGrain`): the tile `paperGrain` of the asset catalog, laid with the overlay blend.

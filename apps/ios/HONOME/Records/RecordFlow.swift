@@ -1123,7 +1123,7 @@ enum RecordPreviewPressDelay {
     sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) async -> Bool {
     do {
-      try await sleep(.milliseconds(300))
+      try await sleep(FeelingRound<Bool>.pressGuard)
       return !Task.isCancelled
     } catch {
       return false

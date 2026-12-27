@@ -31,6 +31,12 @@ enum LaunchOptions {
   }
 
   #if INTERNAL
+    static let freezesPatternMotion = ProcessInfo.processInfo.arguments.contains("-static-shot")
+
+    static var dishPattern: RecordPattern? {
+      recordPattern.flatMap { $0.rawValue.hasPrefix("/dish/") ? $0 : nil }
+    }
+
     /// The path given to `-route`, as it is written, or nil: the mark of the pattern shown holds
     /// it (PatternMarker).
     static let routePath: String? = try? LaunchRoute.path(in: ProcessInfo.processInfo.arguments)

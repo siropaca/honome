@@ -1,0 +1,677 @@
+import HONOMECamera
+import HONOMEDesign
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Owns the paper, keyboard guide and both typingFields fields for the life of the card.
+final class DishCardController: UIViewController, UIScrollViewDelegate, UITextViewDelegate {
+  private(set) var request: DishCardRequest
+  var appearance: DishCardEnvironment
+  var draft: DishCardDraft
+  var lastReported: DishCardDraft
+  let original: DishCardDraft
+  let fieldUndo = UndoManager()
+  let name = DishCardTextView()
+  let memo = DishCardTextView()
+  let nameHint = UILabel()
+  let memoHint = UILabel()
+  let paper = UIScrollView()
+  let words = UIView()
+  private let paperCover = UIView()
+  private let line = UIView()
+  private let time = UILabel()
+  private let guideProbe = UIView()
+  private let moving = UIView()
+  private let photo = UIHostingController(rootView: AnyView(EmptyView()))
+  private let background = UIHostingController(rootView: AnyView(EmptyView()))
+  private let grain = UIHostingController(rootView: AnyView(EmptyView()))
+  private let place = UIHostingController(rootView: AnyView(EmptyView()))
+  private let stamps = UIHostingController(rootView: AnyView(EmptyView()))
+  private let cancelButton = UIHostingController(rootView: AnyView(EmptyView()))
+  private let doneButton = UIHostingController(rootView: AnyView(EmptyView()))
+  private var overlay: UIHostingController<AnyView>?
+  private let zoom = UIButton(type: .system)
+  private let topShade = CAGradientLayer()
+  private let lowerShade = CAGradientLayer()
+  private let travel = SheetTravel()
+  private var regions = CameraRegions()
+  private var photoFrame = CGRect.zero
+  private var navigationBottom: CGFloat = 0
+  private var book = false
+  private var band = false
+  private var ready = false
+  private var covered = false
+  private var showingViewer = false
+  private var finishing = false
+  private var stampStartedProtected = false
+  private var photograph: CGImage?
+  private var brightPhoto = false
+  var writingTools = false
+  var editingGroup = false
+  var deferredReturn = false
+  var fieldUpdate: Task<Void, Never>?
+  var caretUpdate: Task<Void, Never>?
+  private var typingFields: Bool { name.isFirstResponder || memo.isFirstResponder }
+  var composing: Bool {
+    name.markedTextRange != nil || memo.markedTextRange != nil || writingTools
+      || memo.isWritingToolsActive
+  }
+
+  init(request: DishCardRequest, environment: DishCardEnvironment) {
+    self.request = request
+    self.appearance = environment
+    self.draft = request.initial
+    self.lastReported = request.initial
+    self.original = request.original ?? request.initial
+    self.photograph = request.photo.image
+    self.brightPhoto = request.photo.image.map(Self.brightTop) ?? false
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var preferredStatusBarStyle: UIStatusBarStyle {
+    if band || covered || photograph == nil {
+      return appearance.colorScheme == .dark ? .lightContent : .darkContent
+    }
+    return brightPhoto ? .darkContent : .lightContent
+  }
+
+  override var prefersStatusBarHidden: Bool { showingViewer }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.accessibilityIdentifier = "record.dish.card"
+    view.addSubview(moving)
+    moving.clipsToBounds = true
+    mount(background, in: moving)
+    photo.safeAreaRegions = []
+    mount(photo, in: moving)
+    paper.contentInsetAdjustmentBehavior = .never
+    paper.keyboardDismissMode = .none
+    paper.showsVerticalScrollIndicator = false
+    paper.alwaysBounceVertical = true
+    paper.delegate = self
+    paper.panGestureRecognizer.addTarget(self, action: #selector(pulled))
+    moving.addSubview(paper)
+    paper.addSubview(words)
+    words.addSubview(paperCover)
+    mount(grain, in: paperCover)
+    for piece in [time, name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
+    mount(place, in: words)
+    setupFields()
+    mount(stamps, in: moving)
+    zoom.accessibilityIdentifier = "record.dish.zoom"
+    let glyphSize = CGSize(width: 16, height: 16)
+    let glyph = UIGraphicsImageRenderer(size: glyphSize).image { _ in
+      UIImage(resource: .mealZoomGlyph).draw(in: CGRect(origin: .zero, size: glyphSize))
+    }
+    var zoomStyle = UIButton.Configuration.plain()
+    zoomStyle.image = glyph.withRenderingMode(.alwaysTemplate)
+    zoomStyle.baseForegroundColor = UIColor(resource: .ink)
+    zoomStyle.contentInsets = .zero
+    zoomStyle.background.backgroundColor = UIColor(resource: .paper).withAlphaComponent(0.88)
+    zoomStyle.background.cornerRadius = 14
+    zoomStyle.background.backgroundInsets = NSDirectionalEdgeInsets(
+      top: 8, leading: 8, bottom: 8, trailing: 8)
+    zoomStyle.background.strokeColor = UIColor.white.withAlphaComponent(0.7)
+    zoomStyle.background.strokeWidth = 1
+    zoom.configuration = zoomStyle
+    zoom.addTarget(self, action: #selector(photoTapped), for: .touchUpInside)
+    moving.addSubview(zoom)
+    let photoTap = UITapGestureRecognizer(target: self, action: #selector(photoTapped))
+    photo.view.addGestureRecognizer(photoTap)
+    let spacerTap = UITapGestureRecognizer(target: self, action: #selector(spacerTapped(_:)))
+    spacerTap.cancelsTouchesInView = false
+    paper.addGestureRecognizer(spacerTap)
+    moving.layer.addSublayer(lowerShade)
+    moving.layer.addSublayer(topShade)
+    cancelButton.safeAreaRegions = []
+    doneButton.safeAreaRegions = []
+    mount(cancelButton, in: moving)
+    mount(doneButton, in: moving)
+    let reader = CameraRegionReader.RegionView(frame: view.bounds)
+    reader.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    reader.isUserInteractionEnabled = false
+    reader.receive = { [weak self] shapes in
+      guard let self else { return }
+      regions = shapes
+      view.setNeedsLayout()
+    }
+    view.addSubview(reader)
+
+    guideProbe.isUserInteractionEnabled = false
+    guideProbe.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(guideProbe)
+    NSLayoutConstraint.activate([
+      guideProbe.topAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      guideProbe.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      guideProbe.widthAnchor.constraint(equalToConstant: 1),
+      guideProbe.heightAnchor.constraint(equalToConstant: 0),
+    ])
+    refresh()
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    guard !ready else { return }
+    ready = true
+    travel.shown = true
+    if !request.staticFixture {
+      let distance = view.bounds.height
+      moving.transform =
+        appearance.reduced ? .identity : CGAffineTransform(translationX: 0, y: distance)
+      moving.alpha = appearance.reduced ? 0 : 1
+      if !appearance.reduced {
+        photo.view.transform = CGAffineTransform(
+          translationX: 0, y: -distance * Tokens.Motion.DishCardMotion.photoTravel)
+      }
+      UIView.animate(
+        .easeOut(
+          duration: appearance.reduced ? SurfaceMotion.fadeSeconds : SurfaceMotion.flightSeconds)
+      ) {
+        self.moving.transform = .identity
+        self.moving.alpha = 1
+        self.updateScrollAppearance()
+      }
+    }
+    if let field = request.focus { focus(field == .name ? name : memo) }
+    if request.scrollToEnd { scrollToBottom() }
+    if request.startsAtPlace { showPlaces() }
+    request.shown()
+    if let problem = request.problem {
+      Task { @MainActor [weak self] in self?.showProblem(problem) }
+    }
+  }
+
+  /// Re-reads environment inputs while the text and the first responder remain in UIKit.
+  func update(_ request: DishCardRequest, environment: DishCardEnvironment) {
+    let changed =
+      appearance.colorScheme != environment.colorScheme
+      || appearance.textSize != environment.textSize || appearance.grain != environment.grain
+      || self.request.observedPlace != request.observedPlace
+      || appearance.reduced != environment.reduced
+      || appearance.scenePhase != environment.scenePhase
+      || appearance.accountWindow !== environment.accountWindow
+      || appearance.horizontal != environment.horizontal
+      || appearance.vertical != environment.vertical
+    appearance = environment
+    self.request = request
+    if changed, isViewLoaded { refresh() }
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    moving.bounds = view.bounds
+    moving.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+    background.view.frame = moving.bounds
+    layoutPaper()
+    if typingFields, travel.pulling == 0 { keepCaretInPaper() }
+  }
+
+  private func layoutPaper() {
+    let size = moving.bounds.size
+    guard size.width > 0, size.height > 0 else { return }
+    let safe = view.safeAreaInsets
+    let regular = appearance.horizontal == .regular && appearance.vertical == .regular
+    let detected = regions.posture(size: size, regular: regular)
+    // A UIKit modal can inherit the rail inset without reporting the rail as an occlusion.
+    let hasRightRail = max(safe.right, view.window?.safeAreaInsets.right ?? 0) > 40
+    let posture: CameraLayout.Posture =
+      detected == .phone && hasRightRail ? (regular ? .innerSideways : .outer) : detected
+    let isBook = posture == .innerSideways
+    let hasBand = isBook || posture == .outer
+    let division = regions.divisions.first
+    let pageX = isBook ? (division?.maxX ?? size.width / 2 + 12) : 0
+    let contentEdge = size.width - (hasBand ? RecordMealBandLayout.railWidth : 0)
+    let pageWidth = max(1, contentEdge - pageX)
+    let photographWidth = isBook ? (division?.minX ?? size.width / 2 - 12) : pageWidth
+    let top = max(safe.top, hasBand ? RecordMealBandLayout.pageTop : 0)
+    navigationBottom = top + 52
+    if book != isBook || band != hasBand {
+      book = isBook
+      band = hasBand
+      refreshButtons()
+      setNeedsStatusBarAppearanceUpdate()
+    }
+
+    let writing = typingFields || guideProbe.frame.minY < size.height - safe.bottom - 1
+    let bottom = writing ? min(size.height - safe.bottom, guideProbe.frame.minY) : size.height
+    let margin = isBook ? 24.0 : Tokens.Layout.screenMargin
+    let column = min(Tokens.Layout.controlMaxWidth, max(1, pageWidth - 2 * margin))
+    let inset = (pageWidth - column) / 2
+    let nameLine = lineHeight(Tokens.Typography.title)
+    let memoLine = lineHeight(Tokens.Typography.body)
+    let bodyScale = Tokens.Typography.body.scale(at: appearance.textSize)
+    let memoLines: CGFloat =
+      writing ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3) : (isBook ? 3 : 2)
+    let memoFloor = memoLine * memoLines
+    let nameHeight = fieldHeight(name, width: column, lineHeight: nameLine)
+    let memoHeight = max(memoFloor, fieldHeight(memo, width: column, lineHeight: memoLine))
+    let placeHeight = (36 + 14 * Tokens.Typography.name.scale(at: appearance.textSize)).rounded()
+    let minimumWords = 44 + nameLine + 8 + 9 + memoFloor + (writing ? 8 : 14 + placeHeight)
+    let extra = nameHeight - nameLine + memoHeight - memoFloor
+    let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
+    let stampHeight = FeelingStamps.height(at: appearance.textSize)
+    let foot = stampHeight + (writing ? 16 : max(safe.bottom, 8) + 8)
+    let fold = posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
+    let maxPhoto = photographWidth / Tokens.Photo.photoCapture
+    let visiblePhoto =
+      isBook ? size.height : max(0, min(maxPhoto, bottom - foot - minimumWords - squeeze, fold))
+    photoFrame = CGRect(x: 0, y: 0, width: photographWidth, height: visiblePhoto)
+    photo.view.bounds = CGRect(origin: .zero, size: photoFrame.size)
+    photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
+
+    let start = isBook ? top : visiblePhoto
+    var y = start
+    time.frame = CGRect(x: inset, y: y, width: column, height: 44)
+    y += 44
+    name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
+    nameHint.frame = CGRect(x: inset, y: y, width: column, height: nameLine)
+    y += nameHeight + 8
+    let hairline = 1 / (view.window?.screen.scale ?? 2)
+    line.frame = CGRect(x: inset, y: y, width: column, height: Tokens.Line.hairline)
+    y += 9
+    memo.frame = CGRect(x: inset, y: y, width: column, height: memoHeight)
+    memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
+    y += memoHeight
+    if !writing, !isBook {
+      // A photo capped by the fold leaves flexible room in the memo above the place.
+      y = max(y, bottom - foot - 14 - placeHeight)
+    }
+    place.view.isHidden = writing
+    place.view.frame = CGRect(x: inset, y: y + 14, width: column, height: placeHeight)
+    y += writing ? 8 : 14 + placeHeight
+    let footTop = max(0, isBook ? min(y, bottom - foot) : bottom - foot)
+    words.frame = CGRect(x: 0, y: 0, width: pageWidth, height: max(y, footTop))
+    paperCover.frame = CGRect(x: 0, y: start, width: pageWidth, height: max(y, footTop) - start)
+    grain.view.frame = paperCover.bounds
+    paper.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: footTop)
+    paper.contentSize = words.bounds.size
+    stamps.view.frame = CGRect(
+      x: pageX + inset, y: footTop, width: column, height: stampHeight + hairline)
+    zoom.isHidden = writing || visiblePhoto < 58
+    zoom.frame = CGRect(
+      x: max(0, photographWidth - 44),
+      y: max(
+        0, visiblePhoto - 44 - (isBook ? safe.bottom : 0) - (isBook ? 0 : paper.contentOffset.y)),
+      width: 44, height: 44)
+    topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: navigationBottom + 14)
+    lowerShade.frame = CGRect(x: pageX, y: max(0, footTop - 28), width: pageWidth, height: 28)
+    layoutButtons(edge: contentEdge, size: size, top: top)
+    overlay?.view.frame = moving.bounds
+    updateScrollAppearance()
+  }
+
+  private func layoutButtons(edge: CGFloat, size: CGSize, top: CGFloat) {
+    let width = band ? RecordMealBandLayout.railWidth : 128
+    let cancelWidth = band ? width : 132
+    let cancelX = band ? edge : 16
+    let doneX = band ? edge : size.width - 16 - width
+    let y = band ? RecordMealBandLayout.buttonCenter - 22 : top + 4
+    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: cancelWidth, height: 44)
+    doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: 44)
+  }
+
+  func refresh() {
+    background.rootView = appearance.apply(PaperBackground())
+    grain.rootView = appearance.apply(PaperBackground())
+    photo.rootView = appearance.apply(
+      RecordMealImage(
+        print: request.photo, pixels: 2048,
+        onBitmap: { [weak self] image in
+          guard let self, let image, photograph !== image else { return }
+          photograph = image
+          brightPhoto = Self.brightTop(image)
+          setNeedsStatusBarAppearanceUpdate()
+        }, seed: photograph, fillsFrame: true))
+    let livePlace = draft.place ?? request.observedPlace
+    place.rootView = appearance.apply(
+      DishCardPlaceLine(place: livePlace, canSelect: request.placePicker != nil) { [weak self] in
+        self?.showPlaces()
+      })
+    stamps.rootView = appearance.apply(
+      FeelingStamps(
+        feeling: draft.feeling,
+        question: draft.feeling == nil ? .init(phrase: .dishFeelingAsk) : nil,
+        pressBegan: { [weak self] _ in self?.stampStartedProtected = self?.composing == true },
+        choose: { [weak self] value in self?.chooseFeeling(value) }
+      )
+      .overlay(alignment: .top) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) })
+    refreshButtons()
+    let paperColor = UIColor(resource: .paper).resolvedColor(with: traitCollection)
+    topShade.colors = [
+      paperColor.cgColor, paperColor.cgColor, paperColor.withAlphaComponent(0).cgColor,
+    ]
+    topShade.locations = [0, 0.86, 1]
+    lowerShade.colors = [paperColor.withAlphaComponent(0).cgColor, paperColor.cgColor]
+    line.backgroundColor = UIColor(resource: .inkPlaceholder)
+    time.text = request.when
+    time.font = fieldFont(Tokens.Typography.footnote)
+    time.textColor = UIColor(resource: .inkSecondary)
+    updateFieldStyle()
+    setNeedsStatusBarAppearanceUpdate()
+    view.setNeedsLayout()
+  }
+
+  private func refreshButtons() {
+    cancelButton.rootView = appearance.apply(
+      DishCardButton(
+        label: .dishCancel, icon: band ? "xmark" : nil, strong: false,
+        alignment: band ? .center : .leading
+      ) {
+        [weak self] in self?.cancel()
+      }.accessibilityIdentifier("record.dish.cancel"))
+    doneButton.rootView = appearance.apply(
+      DishCardButton(
+        label: .dishDone, icon: nil, strong: true, alignment: band ? .center : .trailing
+      ) {
+        [weak self] in self?.done()
+      }.accessibilityIdentifier("record.dish.done"))
+  }
+
+  private func chooseFeeling(_ value: DishFeeling?) {
+    defer { stampStartedProtected = false }
+    guard !stampStartedProtected, !composing, !finishing, travel.acceptsAction else { return }
+    if draft.feeling == value { return }
+    draft.feeling = value
+    reportDraft()
+    refresh()
+  }
+
+  private func showPlaces() {
+    guard travel.acceptsAction, let picker = request.placePicker, !composing else { return }
+    showOverlay(
+      picker(
+        draft.place ?? request.observedPlace,
+        { [weak self] selection in
+          guard let self else { return }
+          draft.place = selection
+          reportDraft()
+          hideOverlay()
+          refresh()
+        }, { [weak self] in self?.hideOverlay() }))
+  }
+
+  @objc private func photoTapped() {
+    guard travel.acceptsAction, overlay == nil else { return }
+    if typingFields {
+      view.endEditing(true)
+      return
+    }
+    guard let photograph else { return }
+    showingViewer = true
+    setNeedsStatusBarAppearanceUpdate()
+    var print = request.photo
+    print.image = photograph
+    showOverlay(
+      AnyView(
+        RecordMealViewer(
+          print: print, seed: photograph, source: photoWindowFrame(),
+          returnFrame: { [weak self] in self?.photoWindowFrame() },
+          close: { [weak self] in self?.hideOverlay() })))
+  }
+
+  @objc private func spacerTapped(_ gesture: UITapGestureRecognizer) {
+    guard !book, gesture.location(in: words).y < photoFrame.height else { return }
+    photoTapped()
+  }
+
+  private func photoWindowFrame() -> CGRect {
+    photo.view.convert(photo.view.bounds, to: nil)
+  }
+
+  private func showOverlay(_ content: AnyView) {
+    let host = UIHostingController(rootView: appearance.apply(content))
+    mount(host, in: moving)
+    host.view.frame = moving.bounds
+    overlay = host
+  }
+
+  private func hideOverlay() {
+    guard let overlay else { return }
+    overlay.willMove(toParent: nil)
+    overlay.view.removeFromSuperview()
+    overlay.removeFromParent()
+    self.overlay = nil
+    showingViewer = false
+    setNeedsStatusBarAppearanceUpdate()
+  }
+
+  func scrollViewDidScroll(_ scrollView: UIScrollView) { updateScrollAppearance() }
+
+  private func updateScrollAppearance() {
+    let scroll = max(0, paper.contentOffset.y)
+    let factor = appearance.reduced ? 1 : Tokens.Motion.DishCardMotion.photoTravel
+    photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
+    if !book { zoom.center.y = max(0, photoFrame.height - scroll - 22) }
+    zoom.alpha = book || photoFrame.height - scroll > navigationBottom + 32 ? 1 : 0
+    let overlap = scroll - max(0, photoFrame.height - navigationBottom)
+    let cap = book || band ? 0 : min(1, max(0, overlap / 16))
+    let remaining = paper.contentSize.height - paper.bounds.height - paper.contentOffset.y
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    topShade.opacity = Float(cap)
+    lowerShade.opacity = remaining > 6 ? 1 : 0
+    CATransaction.commit()
+    if covered != (cap > 0.5) {
+      covered = cap > 0.5
+      setNeedsStatusBarAppearanceUpdate()
+    }
+  }
+
+  @objc private func pulled(_ pan: UIPanGestureRecognizer) {
+    let delta = pan.translation(in: view)
+    switch pan.state {
+    case .began:
+      travel.beginCardPull(atTop: paper.contentOffset.y <= 1 && !hasSelection)
+    case .changed:
+      let offset = travel.moveCardPull(delta)
+      if offset > 0 {
+        if paper.contentOffset.y != 0 { paper.contentOffset.y = 0 }
+        if !appearance.reduced { moving.transform = CGAffineTransform(translationX: 0, y: offset) }
+      }
+    case .ended, .cancelled, .failed:
+      let velocity = pan.velocity(in: view).y
+      let dismiss = travel.endCardPull(velocity: velocity, cancelled: pan.state != .ended)
+      if dismiss, !typingFields, !hasChanges {
+        discardDraft()
+      } else {
+        UIView.animate(.smooth(duration: Tokens.Motion.SheetMotion.closeMs / 1000)) {
+          self.moving.transform = .identity
+        }
+        if dismiss {
+          if typingFields { view.endEditing(true) } else { cancel() }
+        }
+      }
+    default: break
+    }
+  }
+
+  func scrollToBottom() {
+    view.layoutIfNeeded()
+    paper.setContentOffset(
+      CGPoint(x: 0, y: max(0, paper.contentSize.height - paper.bounds.height)), animated: false)
+  }
+
+  func mount(_ child: UIViewController, in parent: UIView) {
+    addChild(child)
+    parent.addSubview(child.view)
+    child.view.backgroundColor = .clear
+    child.didMove(toParent: self)
+  }
+
+  private func cancel() {
+    guard !finishing, presentedViewController == nil else { return }
+    if hasChanges {
+      showProblem(.discard)
+    } else {
+      discardDraft()
+    }
+  }
+
+  private func discardDraft() {
+    guard !finishing else { return }
+    finishing = true
+    Task {
+      await request.discard()
+      finishing = false
+      close()
+    }
+  }
+
+  private var hasChanges: Bool { composing || currentDraft() != original }
+
+  private func done() {
+    guard !finishing, travel.acceptsAction, !writingTools, !memo.isWritingToolsActive else {
+      return
+    }
+    for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
+    view.endEditing(true)
+    guard !typingFields, !composing else { return }
+    reconcileName()
+    reportDraft()
+    finishing = true
+    let current = currentDraft()
+    Task { [self] in
+      let result: DishCardSave
+      if current == original {
+        await request.discard()
+        result = .saved
+      } else {
+        result = await request.save(current)
+      }
+      finishing = false
+      switch result {
+      case .saved: close()
+      case .failed: showProblem(.failed)
+      case .gone: showProblem(.gone)
+      case .tooLong: showProblem(.tooLong)
+      }
+    }
+  }
+
+  private func close() {
+    guard !travel.isClosing else { return }
+    travel.isClosing = true
+    view.endEditing(true)
+    let finish = { [self] in dismiss(animated: false, completion: request.closed) }
+    guard !request.staticFixture else {
+      finish()
+      return
+    }
+    UIView.animate(
+      .easeOut(
+        duration: appearance.reduced
+          ? SurfaceMotion.fadeSeconds : Tokens.Motion.SheetMotion.closeMs / 1000)
+    ) {
+      if self.appearance.reduced {
+        self.moving.alpha = 0
+      } else {
+        let distance = self.view.bounds.height
+        self.moving.transform = CGAffineTransform(translationX: 0, y: distance)
+        self.photo.view.transform = CGAffineTransform(
+          translationX: 0, y: -distance * Tokens.Motion.DishCardMotion.photoTravel)
+      }
+    } completion: {
+      finish()
+    }
+  }
+
+  private func showProblem(_ problem: DishCardProblem) {
+    guard presentedViewController == nil else { return }
+    let field = [name, memo].first(where: \.isFirstResponder)
+    let selection = field?.selectedRanges ?? []
+    let words = currentDraft().words
+    let resources: (LocalizedStringResource, LocalizedStringResource?)
+    switch problem {
+    case .discard: resources = (.dishDiscardAsk, .dishDiscardNote)
+    case .failed:
+      resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
+    case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
+    case .tooLong: resources = (.dishTextTooLong, nil)
+    }
+    let alert = UIAlertController(
+      title: String(localized: resources.0), message: resources.1.map { String(localized: $0) },
+      preferredStyle: .alert)
+    func action(
+      _ label: LocalizedStringResource, _ style: UIAlertAction.Style = .default,
+      preferred: Bool = false, _ run: @escaping () -> Void
+    ) {
+      let button = UIAlertAction(title: String(localized: label), style: style) { [weak alert] _ in
+        // UIKit dismisses the alert on selection. Run follow-up presentations after that transition.
+        if let transition = alert?.transitionCoordinator,
+          transition.animate(alongsideTransition: nil, completion: { _ in run() })
+        {
+          return
+        }
+        Task { @MainActor in run() }
+      }
+      alert.addAction(button)
+      if preferred { alert.preferredAction = button }
+    }
+    let resume = { [weak field] in
+      if let field, !field.isFirstResponder { field.becomeFirstResponder() }
+      if field?.markedTextRange == nil { field?.selectedRanges = selection }
+    }
+    let copy = {
+      UIPasteboard.general.setItems(
+        [[UTType.utf8PlainText.identifier: words]], options: [.localOnly: true])
+    }
+    let discard: () -> Void = { [weak self] in self?.discardDraft() }
+    switch problem {
+    case .discard:
+      action(.dishDiscardNo, .cancel, resume)
+      action(.dishDiscardYes, .destructive, discard)
+    case .failed:
+      action(.dishFailedAgain, preferred: true) { [weak self] in self?.done() }
+      if !words.isEmpty {
+        action(.dishFailedCopy) {
+          copy()
+          discard()
+        }
+      }
+      action(.dishFailedClose, .destructive, discard)
+    case .gone:
+      action(.dishGoneClose, .cancel, discard)
+      if !words.isEmpty {
+        action(.dishGoneCopy, preferred: true) {
+          copy()
+          discard()
+        }
+      }
+    case .tooLong:
+      action(.dishDiscardNo, .cancel, resume)
+      action(.dishCopyAll, preferred: true) {
+        copy()
+        resume()
+      }
+    }
+    present(alert, animated: !request.staticFixture)
+  }
+
+  private static func brightTop(_ image: CGImage) -> Bool {
+    let width = image.width / 3
+    let height = max(1, Int(CGFloat(image.height) * 0.08))
+    guard width > 0, let linear = CGColorSpace(name: CGColorSpace.linearSRGB) else { return false }
+    var sum = 0.0
+    for x in [0, image.width - width] {
+      guard let sample = image.cropping(to: CGRect(x: x, y: 0, width: width, height: height)),
+        let context = CGContext(
+          data: nil, width: 16, height: 4, bitsPerComponent: 8, bytesPerRow: 64, space: linear,
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+        let data = context.data?.assumingMemoryBound(to: UInt8.self)
+      else { return false }
+      context.interpolationQuality = .high
+      context.draw(sample, in: CGRect(x: 0, y: 0, width: 16, height: 4))
+      for pixel in stride(from: 0, to: 256, by: 4) {
+        sum +=
+          0.2126 * Double(data[pixel]) + 0.7152 * Double(data[pixel + 1])
+          + 0.0722 * Double(data[pixel + 2])
+      }
+    }
+    return sum / (128 * 255) >= 0.18
+  }
+}

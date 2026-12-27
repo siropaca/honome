@@ -3447,5 +3447,1435 @@
       "key": "latte",
       "source": "1769775529747-107551aec610"
     }
+  },
+  "/dish/mixed": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    }
+  },
+  "/dish/none": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "area",
+        "name": "近くのエリア"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    }
+  },
+  "/dish/ten": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    }
+  },
+  "/dish/menu": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "dishMenu": "latte-9:20"
+  },
+  "/dish/menu-earlier": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    },
+    "dishMenu": "gyoza-21:30"
+  },
+  "/dish/feeling": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "feelingOpen": "latte-9:20"
+  },
+  "/dish/feeling-set": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "feelingOpen": "toast-9:24"
+  },
+  "/dish/feeling-last": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "feelingOpen": "toast-9:24"
+  },
+  "/dish/unsent": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "waiting",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "waiting",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "online": false
+  },
+  "/dish/empty": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24"
+  },
+  "/dish/filled": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24"
+  },
+  "/dish/place": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24"
+  },
+  "/dish/name": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24",
+    "cardStart": {
+      "writing": "name",
+      "before": {}
+    }
+  },
+  "/dish/memo": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24",
+    "cardStart": {
+      "writing": "memo",
+      "before": {}
+    }
+  },
+  "/dish/discard": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24",
+    "cardStart": {
+      "before": {},
+      "discarding": true
+    }
+  },
+  "/dish/only-feeling": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "okay",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24"
+  },
+  "/dish/long": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    },
+    "editing": "sashimi-20:14"
+  },
+  "/dish/long-end": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    },
+    "editing": "sashimi-20:14",
+    "cardStart": {
+      "scrolled": true
+    }
+  },
+  "/dish/long-writing": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    },
+    "editing": "sashimi-20:14",
+    "cardStart": {
+      "writing": "memo",
+      "before": {}
+    }
+  },
+  "/dish/earlier": {
+    "meal": {
+      "now": false,
+      "day": "yesterday",
+      "place": {
+        "type": "shop",
+        "name": "酒場 つきあかり"
+      },
+      "dishes": [
+        {
+          "id": "izakaya-21:46",
+          "time": "21:46",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "おまかせの小鉢",
+          "memo": "思ったより味が濃い。",
+          "feeling": "notForMe",
+          "photo": {
+            "key": "izakaya"
+          }
+        },
+        {
+          "id": "gyoza-21:30",
+          "time": "21:30",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き餃子",
+          "feeling": "like",
+          "photo": {
+            "key": "gyoza"
+          }
+        },
+        {
+          "id": "ramen-21:08",
+          "time": "21:08",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "ramen"
+          }
+        },
+        {
+          "id": "yakitori-20:52",
+          "time": "20:52",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "焼き鳥の盛り合わせ",
+          "feeling": "love",
+          "photo": {
+            "key": "yakitori"
+          }
+        },
+        {
+          "id": "udon-20:31",
+          "time": "20:31",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "udon"
+          }
+        },
+        {
+          "id": "sashimi-20:14",
+          "time": "20:14",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "季節の刺身と帆立の盛り合わせ 柚子の香り",
+          "memo": "帆立は表面だけさっと炙ってあって、中はほとんど生のまま。しょうゆより塩のほうが、甘さがよく分かる。\n柚子は皮だけでなく、果汁も少し入っているそう。家でまねするなら、先に塩をしてから、最後に合わせる。\n母が好きそうなので、次は一緒に来たい。",
+          "feeling": "love",
+          "photo": {
+            "key": "sashimi"
+          }
+        },
+        {
+          "id": "fruit-19:58",
+          "time": "19:58",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "homeBreakfast-19:47",
+          "time": "19:47",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "homeBreakfast"
+          }
+        },
+        {
+          "id": "tea-19:39",
+          "time": "19:39",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        },
+        {
+          "id": "beer-19:32",
+          "time": "19:32",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "生ビール",
+          "photo": {
+            "key": "beer"
+          }
+        }
+      ]
+    },
+    "editing": "izakaya-21:46"
+  },
+  "/dish/no-place": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "none"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "feeling": "love",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:20",
+          "time": "9:20",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "本日のブレンド",
+          "photo": {
+            "key": "latte"
+          }
+        },
+        {
+          "id": "fruit-9:16",
+          "time": "9:16",
+          "sync": "sent",
+          "inRoll": true,
+          "feeling": "like",
+          "photo": {
+            "key": "fruit"
+          }
+        },
+        {
+          "id": "tea-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "tea"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24"
+  },
+  "/dish/failed": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24",
+    "cardStart": {
+      "before": {}
+    },
+    "cardTrouble": "failed"
+  },
+  "/dish/gone": {
+    "meal": {
+      "now": true,
+      "day": "today",
+      "place": {
+        "type": "shop",
+        "name": "喫茶 ゆげ"
+      },
+      "dishes": [
+        {
+          "id": "toast-9:24",
+          "time": "9:24",
+          "sync": "sent",
+          "inRoll": true,
+          "name": "厚焼きたまごのサンド",
+          "memo": "からしが少しきいている。\n次は温かいうちに食べたい。",
+          "photo": {
+            "key": "toast"
+          }
+        },
+        {
+          "id": "latte-9:12",
+          "time": "9:12",
+          "sync": "sent",
+          "inRoll": true,
+          "photo": {
+            "key": "latte"
+          }
+        }
+      ]
+    },
+    "editing": "toast-9:24",
+    "cardStart": {
+      "before": {}
+    },
+    "cardTrouble": "gone"
   }
 }

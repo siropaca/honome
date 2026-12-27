@@ -180,6 +180,7 @@ struct RecordMealPlacePicker: View {
   let catalog: RecordShopCatalog?
   var fixedShops: [String] = []
   var fixedAreaName: String?
+  var fixedAreaSelected: Bool?
   var areaWaiting = false
   let close: () -> Void
   let select: (RecordPlace) -> Void
@@ -239,7 +240,8 @@ struct RecordMealPlacePicker: View {
         RecordPlaceTileLabel(
           name: areaWaiting ? Text(.placeAreaLocating) : Text(verbatim: name),
           icon: "mappin.circle",
-          selected: !areaWaiting && (fixedAreaName != nil || (selected ?? .noPlace) == tile),
+          selected: !areaWaiting
+            && (fixedAreaSelected ?? (fixedAreaName != nil || (selected ?? .noPlace) == tile)),
           waiting: areaWaiting)
       }
       .disabled(areaWaiting)
