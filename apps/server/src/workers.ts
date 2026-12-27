@@ -55,7 +55,7 @@ interface Runtime {
   app: ReturnType<typeof createApp>
 }
 
-const logger: Deps['logger'] = (entry) => console.log(JSON.stringify(entry))
+const logger: Deps['logger'] = (entry) => console.log(entry)
 const runtimes = new WeakMap<Bindings, Runtime>()
 const requestDeadline = new AsyncLocalStorage<AbortSignal>()
 
@@ -217,7 +217,7 @@ export default {
       scheduledCleanup(db, systemClock.now()),
       requestDeadline.run(deadline, async () => {
         const counts = await expireUsage(db, systemClock, deadline)
-        console.log(JSON.stringify({ event: 'usage_expiry', ...counts }))
+        console.log({ event: 'usage_expiry', ...counts })
       }),
     ])
   },
@@ -238,6 +238,8 @@ async function scheduledCleanup(db: Db, start: number): Promise<void> {
     { logger },
     {
       time: new Date(start).toISOString(),
+      event: 'daily_cleanup',
+      completed: code ? 0 : 1,
       route: 'cron:cleanup',
       durationMs: systemClock.now() - start,
       status: code === 'unavailable' ? 503 : code ? 500 : 200,

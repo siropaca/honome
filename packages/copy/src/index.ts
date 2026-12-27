@@ -355,7 +355,7 @@ export const copy = {
      * ログアウト with something not sent yet, be it a record, a dish taken back or a place changed;
      * the number of dishes goes before the note.
      */
-    unsentQuestion: 'まだ同期していない記録があります',
+    unsentQuestion: '未同期の記録があります',
     unsentMessage:
       'の記録や変更を、まだ同期していません。ログアウトしても消えません。もう一度このアカウントでログインすると同期します。その前にアプリを削除すると、元に戻せません。',
     /** Added to unsentMessage when a photo was taken and not kept too. */

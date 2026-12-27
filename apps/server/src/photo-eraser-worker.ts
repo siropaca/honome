@@ -42,7 +42,7 @@ export default {
         counts.completed = 0
         counts.failedDb++
       }
-      console.log(JSON.stringify({ event: 'photo_erasure', ...counts }))
+      console.log({ event: 'photo_erasure', ...counts })
     }
   },
 }

@@ -19,17 +19,10 @@ export async function localKey() {
     )
       throw error
   }
-  const pair = await generateKeyPair('RS256', { extractable: true })
-  const kid = crypto.randomUUID()
-  const verification = {
-    ...(await exportJWK(pair.publicKey)),
-    kid,
-    alg: 'RS256',
-  }
-  const signing = { ...(await exportJWK(pair.privateKey)), kid, alg: 'RS256' }
+  const issuer = await ephemeralTestIssuer()
   await mkdir(keyDirectory, { recursive: true, mode: 0o700 })
   try {
-    await writeFile(privateFile, JSON.stringify({ signing, verification }), {
+    await writeFile(privateFile, JSON.stringify(issuer), {
       mode: 0o600,
       flag: 'wx',
     })
@@ -45,8 +38,24 @@ export async function localKey() {
   return readLocalKey()
 }
 
+/** Creates a signing pair for one local fixture without persisting it. */
+export async function ephemeralTestIssuer() {
+  const pair = await generateKeyPair('RS256', { extractable: true })
+  const kid = crypto.randomUUID()
+  const verification = {
+    ...(await exportJWK(pair.publicKey)),
+    kid,
+    alg: 'RS256',
+  }
+  const signing = { ...(await exportJWK(pair.privateKey)), kid, alg: 'RS256' }
+  return { signing, verification }
+}
+
 /** Loads the local development key without displaying it. */
-async function readLocalKey(): Promise<{ signing: JWK; verification: JWK }> {
+export async function readLocalKey(): Promise<{
+  signing: JWK
+  verification: JWK
+}> {
   return JSON.parse(await readFile(privateFile, 'utf8'))
 }
 
@@ -55,8 +64,9 @@ export async function mintLocalToken(
   nonce: string,
   subject: string,
   email: string,
+  loadKey: typeof readLocalKey = localKey,
 ): Promise<string> {
-  const { signing } = await localKey()
+  const { signing } = await loadKey()
   const key = await importJWK(signing, 'RS256')
   return new SignJWT({ nonce, email, email_verified: true })
     .setProtectedHeader({ alg: 'RS256', kid: signing.kid })

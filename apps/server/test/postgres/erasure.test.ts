@@ -246,11 +246,13 @@ test('the cron-only Worker records normal completion even when no originals are 
   )
   assert.equal('fetch' in photoEraser, false)
   assert.equal(log.mock.callCount(), 1)
-  const entry = JSON.parse(String(log.mock.calls[0].arguments[0]))
+  const entry = log.mock.calls[0].arguments[0] as Record<string, unknown>
   assert.equal(entry.event, 'photo_erasure')
   assert.equal(entry.completed, 1)
   assert.equal(entry.erased, 0)
   assert.equal(entry.waiting, 0)
+  assert.equal(entry.missingObjects, 0)
+  assert.equal(entry.corruptObjects, 0)
   assert.ok(
     Object.entries(entry).every(
       ([key, value]) => key === 'event' || typeof value === 'number',

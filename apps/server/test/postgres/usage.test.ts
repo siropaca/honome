@@ -180,8 +180,14 @@ for (const failure of ['none', 'usage', 'cleanup'] as const) {
         DIAGNOSTICS_LIMIT: { limit: async () => ({ success: true }) },
       },
     )
-    const entries = log.mock.calls.map(({ arguments: [entry] }) =>
-      JSON.parse(String(entry)),
+    const entries = log.mock.calls.map(
+      ({ arguments: [entry] }) =>
+        entry as {
+          event: string
+          route?: string
+          status?: number
+          completed: number
+        },
     )
     assert.equal(entries.length, 2)
     assert.deepEqual(
@@ -197,6 +203,18 @@ for (const failure of ['none', 'usage', 'cleanup'] as const) {
     assert.equal(
       entries.find(({ route }) => route === 'cron:cleanup')?.status,
       failure === 'cleanup' ? 500 : 200,
+    )
+    assert.equal(
+      entries.find(({ event }) => event === 'daily_cleanup')?.completed,
+      failure === 'cleanup' ? 0 : 1,
+    )
+    assert.equal(
+      entries.some((entry) =>
+        ['accountId', 'position', 'body'].some((field) =>
+          Object.hasOwn(JSON.parse(JSON.stringify(entry)), field),
+        ),
+      ),
+      false,
     )
     if (failure !== 'cleanup')
       assert.deepEqual(await db.query('select 1 from auth_attempts'), [])

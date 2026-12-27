@@ -48,6 +48,8 @@ export type ServerConfig = {
 )
 
 export interface LogEntry {
+  event?: 'record_rejection' | 'daily_cleanup'
+  completed?: number
   time: string
   requestId?: string
   route: string
