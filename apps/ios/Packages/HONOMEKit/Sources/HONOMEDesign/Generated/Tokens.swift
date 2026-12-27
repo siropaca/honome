@@ -173,8 +173,8 @@ public enum Tokens {
     }
     /// `photoMotion`
     public enum PhotoMotion {
-      public static let openMs: Double = 340
-      public static let closeMs: Double = 300
+      public static let openMs: Double = 240
+      public static let closeMs: Double = 200
     }
     /// `stripMotion`
     public enum StripMotion {
