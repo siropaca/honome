@@ -897,8 +897,8 @@
   "impl": {
     "status": "doing",
     "ok": "",
-    "commit": "4ec729c",
-    "build": "823",
+    "commit": "1cf7193",
+    "build": "831",
     "notes": {
       "camera-ask": "ちがい: カメラの許可を聞く小窓は iPhone が出すので、アプリだけの画面を撮った",
       "strip-removed": "ちがい: 知らせの 2 つの文を、1 文ずつ別の行に出す"
