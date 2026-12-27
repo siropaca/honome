@@ -1,0 +1,194 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>hand</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* A meal is one folded strip of prints, always the same width and height. The open print keeps 3:4;
+   the other dishes share what is left; a dish on its own takes all of it. */
+.phone{--x:20px;--sw:calc(var(--w) - 40px);--sh:236px;word-break:normal;text-wrap-style:pretty}
+.phone.se{--sh:224px}
+.scroll{position:absolute;left:0;right:0;top:0}
+.fold{display:flex;gap:2px;height:var(--sh);width:100%}
+.fold .photo{flex:1 1 0;min-width:0;background-size:auto 100%;background-position:center;border-radius:1px;position:relative}
+.fold .photo.wide{background-size:cover}
+.fold .photo.open{flex:0 0 calc(var(--sh)*.75);background-size:cover}
+.fold .photo.only{flex:1 1 0}
+.fold .slip{flex:1 1 0;background:var(--surface);border-radius:1px}.fold .slip.open{flex:0 0 calc(var(--sh)*.75)}.fold .slip.only{flex:1 1 0}
+.fold .slip.name{display:grid;place-items:center;writing-mode:vertical-rl;overflow:hidden;font:600 calc(16px*var(--t)) "Hiragino Mincho ProN",serif}
+/* A: days. */
+.top{height:calc(var(--top) + 70px);padding:var(--top) var(--x) 14px;display:flex;align-items:center;justify-content:space-between}
+.logo{font:400 26px "Cormorant Garamond","Hiragino Mincho ProN",serif;letter-spacing:.15em;color:var(--gold)}
+.g{background:rgba(255,253,249,.78);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.95),0 4px 18px rgba(60,48,30,.13)}
+.phone:not(.light) .g{background:rgba(44,39,33,.78);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.16),0 4px 18px rgba(0,0,0,.35)}
+.day{display:flex;align-items:baseline;gap:10px;padding:0 var(--x) 10px;white-space:nowrap}
+.day h2{font:400 calc(22px*var(--t))/1.4 "Hiragino Mincho ProN",serif}.day span{font-size:calc(13px*var(--t));color:var(--sub)}
+.stick{position:absolute;z-index:20;left:0;right:0;top:0;padding-top:calc(var(--top) + 4px);background:linear-gradient(var(--paper) calc(100% - 10px),transparent)}
+.meal{padding:0 var(--x)}
+.said{display:grid;grid-template-columns:auto 1fr;column-gap:12px;padding-top:11px;align-items:baseline;min-height:44px}
+.said time{font-size:calc(15px*var(--t));font-variant-numeric:tabular-nums;min-width:calc(41px*var(--t))}
+.said b{font:600 calc(17px*var(--t))/1.45 "Hiragino Mincho ProN",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.said b.no{color:var(--sub);font-weight:400}
+.said p{grid-column:2;font-size:calc(14px*var(--t));line-height:1.6;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.said p.m{font-size:calc(15px*var(--t))}
+.said p.names{display:flex}.names span:first-child{overflow:hidden;text-overflow:ellipsis}.names span+span{flex:none}
+.meal+.meal{margin-top:24px}.meal+.day{margin-top:40px}
+/* The bar of the present meal and the tabs, whole and gathered. */
+.bars{position:absolute;z-index:40;left:22px;right:22px;bottom:18px}
+.se .bars{bottom:8px;left:16px;right:16px}
+.now{height:48px;border-radius:24px;display:flex;align-items:center;gap:10px;padding:0 7px 0 18px;margin-bottom:7px}
+.now .photo{width:32px;height:32px;border-radius:2px;flex:none}
+.now div.tx{flex:1;min-width:0;font-size:calc(11px*min(var(--t),1.25));line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden}
+.now div.tx b{display:block;font:600 calc(15px*min(var(--t),1.25))/1.3 "Hiragino Mincho ProN",serif;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.now .first{flex:1;font-size:13px;line-height:1.4;text-wrap:balance}
+.add{width:36px;height:36px;border-radius:50%;background:var(--gold);color:var(--on-gold);display:grid;place-items:center;flex:none}
+.tabs{height:60px;border-radius:30px;display:flex;padding:4px}
+.tabs div{flex:1;border-radius:26px;display:grid;place-items:center}.tabs .on{color:var(--gold);background:rgba(120,105,80,.2)}
+.edge{position:absolute;z-index:39;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,var(--paper) 78%);opacity:.94}
+.bars.small{display:flex;gap:8px;bottom:22px}.se .bars.small{bottom:8px}
+.bars.small .one{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--gold);flex:none}
+.bars.small .now{flex:1;margin:0;min-width:0}
+/* The last page. */
+.last{margin:44px var(--x) 0;padding:26px 0;text-align:center;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);position:relative;font-size:calc(13px*var(--t));color:var(--sub)}
+.last::before,.last::after{content:"";position:absolute;left:0;right:0;height:.75px;background:var(--ink);top:3px}.last::after{top:auto;bottom:3px}
+.last svg.mark{width:52px;height:52px;color:var(--gold);display:block;margin:0 auto 8px}
+.last .logo{margin:0 0 8px .15em}
+.ghost{opacity:.42;filter:saturate(.5)}.ghost .said{visibility:hidden}
+.fade{-webkit-mask:linear-gradient(#000 20%,transparent 92%)}
+.lead{padding:0 var(--x) 16px;font-size:calc(15px*var(--t));line-height:1.6;color:var(--sub)}
+/* B: the first leaf is another paper. Whatever is written on it is about the whole meal. */
+.fore{background:var(--surface);padding:var(--top) var(--x) 12px}
+.nav{height:48px;display:flex;align-items:center;gap:12px;font-size:calc(13px*var(--t));color:var(--sub);white-space:nowrap}
+.nav .g{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink);flex:none;margin-left:-4px}
+.fore h1{font:400 calc(28px*var(--t))/1.4 "Hiragino Mincho ProN",serif;padding-top:8px}
+.like{display:flex;align-items:center;gap:4px;min-height:44px;font-size:calc(14px*var(--t));color:var(--sub);white-space:nowrap}
+.like b{font:600 calc(15px*var(--t)) "Hiragino Mincho ProN",serif;color:var(--ink)}
+.like em{font-style:normal;margin-right:8px}
+.like svg{width:14px;height:14px}
+.fore .like{min-height:44px}
+.fore .note{min-height:44px;font-size:calc(15px*var(--t));line-height:1.65;padding:9px 0}
+.fore .note.no{color:var(--sub);font-size:calc(14px*var(--t))}
+.pin{position:absolute;z-index:20;left:0;right:0;top:0;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);padding:var(--top) var(--x) 6px;box-shadow:0 .75px 0 var(--rule)}
+.pin b{font:600 calc(16px*var(--t)) "Hiragino Mincho ProN",serif;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.pin.dimmed>*{opacity:.3}
+.big{position:relative;width:var(--w);height:calc(var(--w)*4/3)}.big.l{height:calc(var(--w)*3/4)}
+.zoom{position:absolute;right:24px;bottom:14px;width:32px;height:32px;border-radius:50%;background:rgba(243,238,230,.86);box-shadow:0 0 0 1px rgba(255,255,255,.8);display:grid;place-items:center;color:#16130F}.zoom svg{width:18px;height:18px}
+.phone:not(.light) .zoom{background:rgba(60,53,46,.86);color:#F2EDE4;box-shadow:0 0 0 .75px rgba(255,255,255,.3)}
+.under{padding:2px var(--x) 40px}
+.when{height:40px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));color:var(--sub)}
+.under h3{font:600 calc(19px*var(--t))/1.45 "Hiragino Mincho ProN",serif}
+.under .memo{font-size:calc(15px*var(--t));line-height:1.65}
+.next{padding:20px 0 0;border-top:.75px solid var(--rule);margin:0 var(--x)}
+.next .meal,.next .day{padding-left:0;padding-right:0}
+/* The four seals, the form of stage 3. The panel is of the paper it belongs to. */
+.ask{position:absolute;z-index:30;left:10px;right:10px;border-radius:12px;padding:12px 10px 14px;background:var(--paper);box-shadow:0 0 0 .75px rgba(22,19,15,.12),0 8px 28px rgba(0,0,0,.2)}
+.ask.of-meal{background:var(--surface)}
+.ask p{font-size:calc(15px*var(--t));margin-bottom:11px}
+.seals{display:flex;gap:8px}
+.seals i{position:relative;flex:1 1 auto;height:44px;display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper));font:600 calc(13px*var(--t)) "Hiragino Mincho ProN",serif;white-space:nowrap}
+.seals i::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+.dim{opacity:.3}
+/* Writing about the meal: the same second paper, with the whole strip on top. */
+.veil{position:absolute;inset:0;background:rgba(22,19,15,.3)}
+.desk{position:absolute;z-index:45;left:0;right:0;top:calc(var(--top) + 10px);bottom:0;border-radius:28px 28px 0 0;background:var(--surface);padding:10px var(--x) 0}
+.desk .bar{height:52px;display:flex;justify-content:space-between;align-items:center;font-size:17px}.desk .bar b{font-weight:600}
+.desk .fold{--sh:112px;margin-bottom:12px}
+.desk h3{font:400 calc(22px*var(--t))/1.4 "Hiragino Mincho ProN",serif}
+.desk .memo{border-top:.75px solid var(--holder);margin-top:9px;padding-top:10px;font-size:calc(16px*var(--t));line-height:1.65}
+.caret{display:inline-block;width:2px;height:1.12em;margin:0 0 -.18em 1px;background:var(--gold)}
+.kb{position:absolute;z-index:46;left:0;right:0;bottom:0;height:336px;background:#D3D1CD;color:#16130F;padding:0 6px}
+.kb .cand{height:46px;display:flex;align-items:center;font-size:17px}.kb .cand span{flex:1;text-align:center}
+.kb .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.kb .keys div{height:49px;border-radius:7px;background:#FCFBF9;display:grid;place-items:center;font-size:19px}.kb .keys .f{background:#B4B1AC;font-size:14px}
+.touch{position:absolute;z-index:30;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(243,238,230,.5);box-shadow:0 0 0 1px rgba(255,255,255,.75),0 1px 8px rgba(0,0,0,.35)}
+/* Later stages. */
+.seg{display:flex;border-radius:22px;height:44px;padding:3px}.seg div{width:40px;border-radius:19px;display:grid;place-items:center}.seg .on{color:var(--gold);background:rgba(120,105,80,.2)}.seg svg{width:20px;height:20px}
+.once{margin:0 var(--x) 26px;padding:14px 14px 16px;background:var(--surface);border-radius:4px;display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;font-size:15px;line-height:1.5}
+.once .photo{width:56px;height:56px;border-radius:2px}.once .seals{grid-column:1/-1}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const at = (d, cls = '', inner = '') => `<div class="photo ${cls}" data-photo="${d.p}" style="${d.pos ? `background-position:${d.pos}` : ''}">${inner}</div>`
+/** The folded strip: `open` is the dish that is unfolded. */
+const fold = (ds, open = 0, blank) => `<div class="fold">${ds.map((d, i) => {
+  const cls = `${i === open ? 'open' : ''} ${ds.length === 1 ? 'only' : ''}`
+  if (blank) return `<div class="slip ${cls}"></div>`
+  return d.card ? `<div class="slip name ${cls}">${d.n}</div>` : at(d, cls)
+}).join('')}</div>`
+const line = m => {
+  if (m.memo) return `<p>${m.memo.split('。')[0]}。</p>`
+  const names = m.ds.filter(d => d.n).map(d => d.n)
+  if (!names.length) return `<p>${m.ds.length}品</p>`
+  const others = m.ds.length - Math.min(names.length, 2)
+  return `<p class="m names"><span>${names.slice(0, 2).join('、')}</span>${others ? `<span>、ほか${others}品</span>` : ''}</p>`
+}
+const said = (m, p) => `<div class="said"><time>${m.t}</time><b class="${m.place ? '' : 'no'}">${m.place ?? '場所なし'}</b>${p ?? line(m)}</div>`
+const meal = (m, { open = 0, blank, p, extra = '' } = {}) => `<div class="meal" style="position:relative">${fold(m.ds, open, blank)}${said(m, p)}${extra}</div>`
+const day = (h, s) => `<div class="day"><h2>${h}</h2><span>${s}</span></div>`
+const brand = (right = `<div class="g round">${ic('settings')}</div>`) => `<div class="top"><div class="logo">HONOME</div>${right}</div>`
+const now = `<div class="now g"><div class="photo" data-print data-photo="latte"></div><div class="tx">いまの食事 · 9:12<b>喫茶 こはく</b></div><div class="add">${ic('plus')}</div></div>`
+const nowFirst = `<div class="now g"><div class="first">＋から、食べたもの、<br>飲んだものを記録できます。</div><div class="add">${ic('plus')}</div></div>`
+const bars = (n = now) => `<div class="edge"></div><div class="bars">${n}<div class="tabs g"><div class="on">${ic('days')}</div><div>${ic('library')}</div><div>${ic('friends')}</div><div>${ic('search')}</div></div></div>`
+const small = `<div class="edge"></div><div class="bars small"><div class="one g">${ic('days')}</div>${now}</div>`
+const A = (body, { shift = 0, stick = '', bar = bars(), head = brand() } = {}) => `<div class="scroll" style="top:${-shift}px">${head}${body}</div>${stick ? `<div class="stick">${stick}</div>` : ''}${bar}`
+
+/* ---- B ---- */
+const down = ic('down')
+const like = (k, who = '') => k ? `<div class="like">${who ? `<em>${who}好み</em>` : ''}<b>${k}</b>${down}</div>` : `<div class="like">${who}好みを付ける${down}</div>`
+const fore = (m, cls = '') => `<div class="fore ${cls}"><div class="nav"><div class="g">${ic('back')}</div>${m.on} · ${m.t}</div><h1>${m.place ?? '場所なし'}</h1>${like(m.k, '食事の')}<div class="note ${m.memo ? '' : 'no'}">${m.memo ?? '食事のメモを書く'}</div></div>`
+const big = (d, cls = '') => at(d, `big ${d.l ? 'l' : ''} ${cls}`, `<div class="zoom">${ic('zoom')}</div>`)
+const under = (d, cls = '') => `<div class="under ${cls}"><div class="when">${d.t}に撮影${ic('more')}</div><h3>${d.n ?? '名前なし'}</h3>${like(d.k)}${d.memo ? `<div class="memo">${d.memo}</div>` : ''}</div>`
+const dish = d => big(d) + under(d)
+const pin = m => `<div class="pin"><div class="nav"><div class="g">${ic('back')}</div><b>${m.place}</b>${m.on.split(' · ')[0]} ${m.t}</div></div>`
+const B = (body, { shift = 0, head = '', bar = bars() } = {}) => `<div class="scroll" style="top:${-shift}px">${body}</div>${head}${bar}`
+const ask = (q, cls, style) => `<div class="ask ${cls}" style="${style}"><p>${q}</p><div class="seals"><i>大好き</i><i>好き</i><i>ふつう</i><i>合わなかった</i></div></div>`
+const KEYS = ['→', 'あ', 'か', 'さ', '⌫', '↺', 'た', 'な', 'は', '空白', 'ABC', 'ま', 'や', 'ら', '改行', '☺', '^^', 'わ', '、。?!', '']
+const kb = `<div class="kb"><div class="cand"><span>と</span><span>の</span><span>でした</span><span>は</span></div><div class="keys">${KEYS.map((k, i) => `<div class="${i % 5 === 0 || i % 5 === 4 ? 'f' : ''}">${k}</div>`).join('')}</div></div>`
+
+/* ---- the same records everywhere ---- */
+const cafe = { t: '9:12', place: '喫茶 こはく', on: '今日 · 12月28日 月曜日', ds: [{ p: 'latte', pos: '50% 62%', t: '9:12', n: '本日のブレンド', k: '好き' }] }
+const LONG = '季節の野菜と帆立の炊き合わせ 柚子の香り'
+const bar = { t: '19:30', place: '酒場 つきあかり', on: '昨日 · 12月27日 日曜日', k: '大好き', memo: '母の誕生日。はじめての個室で、2人で11,800円', ds: [
+  { p: 'sashimi', t: '19:34', n: 'お造り三種', k: '大好き', memo: 'ひらめが甘くて、塩だけで食べた。母もこれがいちばんだった。' }, { p: 'redWine', t: '19:41', l: 1, pos: '50% 60%' },
+  { p: 'fruit', t: '19:52' }, { p: 'sashimi', pos: '15% 40%', t: '20:05', n: LONG }, { p: 'whisky', t: '20:14', n: '水割り', k: '好き' },
+  { p: 'tea', t: '20:31' }, { p: 'toast', pos: '62% 50%', t: '20:40', n: 'たまごのせトースト', k: 'ふつう' }, { p: 'redWine', pos: '64% 50%', t: '20:52' },
+  { p: 'latte', pos: '80% 50%', t: '21:08' }, { p: 'ramen', l: 1, pos: '50% 55%', t: '21:20', n: 'しめのらーめん', k: '合わなかった' }] }
+const naka = { t: '12:10', place: '中目黒', on: '昨日 · 12月27日 日曜日', ds: [{ p: 'ramen', t: '12:10' }, { p: 'tea', t: '12:22' }] }
+const honey = { t: '7:40', place: '家', on: '12月25日 金曜日', ds: [{ p: 'toast', pos: '50% 45%', t: '7:40', n: 'ハニートースト', memo: 'はちみつを多めに' }] }
+const home3 = { t: '19:05', place: '家', on: '12月25日 金曜日', ds: [{ p: 'ramen', pos: '40% 50%', t: '19:05', n: '鶏だしの煮麺' }, { p: 'fruit', t: '19:11' }, { p: 'whisky', t: '19:40' }] }
+const one = (t, place, p, n, pos) => ({ t, place, ds: [{ p, n, pos }] })
+const bare = (t, ...ps) => ({ t, ds: ps.map(p => ({ p })) })
+const plain = { t: '8:05', place: '家', on: '12月24日 木曜日', ds: [{ p: 'tea', l: 1, pos: '50% 60%', t: '8:05' }] }
+
+/* The symbol of the app, from packages/design/src/logo.ts. */
+const STICKS = ['M14.89 69.46 L87.99 36.92 L86.31 33.29 L14.14 67.83 A0.90 0.90 0 0 1 14.89 69.46 Z', 'M16.82 73.86 L90.79 43.33 L89.21 39.66 L16.11 72.20 A0.90 0.90 0 0 1 16.82 73.86 Z'].map(d => `<path d="${d}"/>`).join('')
+const symbol = `<svg class="mark" viewBox="0 0 100 100"><mask id="cut"><rect width="100" height="100" fill="#fff"/><g stroke="#000" stroke-width="8">${STICKS}</g></mask><g fill="none" stroke="currentColor" mask="url(#cut)"><circle cx="50" cy="50" r="33" stroke-width="4.2"/><circle cx="50" cy="50" r="25" stroke-width="2"/></g><g fill="currentColor">${STICKS}</g></svg>`
+const D28 = day('今日', '12月28日 月曜日'), D27 = day('昨日', '12月27日 日曜日'), D25 = day('12月25日', '金曜日')
+const home = D28 + meal(cafe) + D27 + meal(bar) + meal(naka) + D25 + meal(home3) + meal(honey)
+const page = fore(bar) + bar.ds.map(dish).join('')
+const next = (h, m) => `<div class="next">${h}${meal(m)}</div>`
+const week = D28 + meal(one('7:52', '家', 'toast', undefined, '50% 45%')) + D27 + meal(one('20:10', '家', 'whisky', '水割り', '50% 60%')) + meal(one('12:35', '麺処 すずかけ', 'ramen')) + day('12月26日', '土曜日') + meal(one('8:20', '家', 'tea', 'ほうじ茶'))
+const lateHead = `<div class="g seg"><div class="on">${ic('viewDays')}</div><div>${ic('calendar')}</div><div>${ic('map')}</div></div>`
+const once = `<div class="once"><div class="photo" data-print data-photo="latte"></div><div>本日のブレンドは、いかがでしたか？</div><div class="seals"><i>大好き</i><i>好き</i><i>ふつう</i><i>合わなかった</i></div></div>`
+
+const CELLS = [
+  ['1. A: 開いたところ', A(home)],
+  ['2. A: 下へスクロールしたところ', A(home, { shift: 564, stick: D27, bar: small })],
+  ['3. A: 写真1枚の食事ばかりの週', A(week, { shift: 70, bar: small, stick: D28 })],
+  ['4. A: 場所も名前もない食事が続くとき', A(D28 + meal(bare('9:05', 'latte')) + D27 + meal(bare('19:20', 'sashimi', 'redWine', 'fruit')) + meal(bare('12:10', 'ramen')))],
+  ['5. A: 記録をはじめた日まで下へ来たところ', A(day('3月15日', '日曜日') + meal(one('12:20', '麺処 すずかけ', 'ramen')) + day('3月14日', '土曜日') + meal({ t: '15:30', place: '喫茶 こはく', ds: [{ p: 'latte', n: '本日のブレンド' }, { p: 'fruit' }] }) + `<div class="last">${symbol}<div class="logo">HONOME</div>2026年3月14日から</div>`, { shift: 304, stick: day('3月15日', '日曜日'), bar: small })],
+  ['6. A: まだ何も記録していない', A(D28 + `<div class="lead">口にしたものが、ここに並んでいきます。</div><div class="fade"><div class="ghost">${meal({ t: '12:15', place: '洋食 こまどり', ds: [{ p: 'toast', n: 'たまごのサンド' }, { p: 'fruit' }, { p: 'tea' }] })}<div style="height:30px"></div>${meal({ t: '7:50', place: '家', ds: [{ p: 'latte', n: 'カフェラテ', pos: '50% 62%' }] })}</div></div>`, { bar: bars(nowFirst) })],
+  ['7. A: 機種を替えたあと、写真がまだ届いていない', A(`<div class="lead">写真を、新しい順に読み込んでいます。</div>` + D28 + meal(cafe, { blank: 1 }) + D27 + meal(bar, { blank: 1 }))],
+  ['8. B: 10品の食事を上から開いたところ', B(page)],
+  ['9. B: 8 の途中 (メモがある品と、まだの品)', B(page, { shift: 668, head: pin(bar), bar: small })],
+  ['10. B: 1品だけで、名前も好みもメモもない食事', B(fore(plain) + dish(plain.ds[0]) + next(day('12月23日', '水曜日'), one('19:45', '家', 'ramen')))],
+  ['11. B: 食事のメモを書いているところ', `${B(page, { bar: '' })}<div class="veil"></div><div class="desk"><div class="bar"><span>キャンセル</span><b>完了</b></div>${fold(bar.ds)}<h3>酒場 つきあかり</h3><div class="memo">母の誕生日。はじめての個室で、2人で11,800円<i class="caret"></i></div></div>${kb}`],
+  ['12. B: 食事の好みを選ぶところ', B(fore({ ...bar, k: '' }) + `<div class="dim">${dish(bar.ds[0])}</div>`) + ask('この食事は、いかがでしたか？', 'of-meal', 'top:160px')],
+  ['13. B: 品の好みを選ぶところ', B(`<div class="dim">${under(bar.ds[2])}</div>${dish(bar.ds[3])}<div class="dim">${dish(bar.ds[4])}</div>`, { shift: 135, bar: small, head: pin(bar).replace('"pin"', '"pin dimmed"') }) + ask(`${LONG}は、いかがでしたか？`, '', 'top:645px')],
+  ['14. B: いちばん下', B(dish(bar.ds[9]) + next(D27, naka), { shift: 86, head: pin(bar), bar: small })],
+  ['15. A: 1 を暗い紙面で', A(home), 'dark'],
+  ['16. B: 8 を暗い紙面で', B(page), 'dark'],
+  ['17. A: 1 を文字 1.35 倍で', A(home), '', '--t:1.35'],
+  ['18. B: 8 を SE で', B(page), 'se'],
+  ['19. A: 親指を横に滑らせて品を開くところ', A(D28 + meal(cafe) + D27 + meal(bar, { open: 4, p: '<p class="m">水割り</p>', extra: '<div class="touch" style="left:180px;top:140px"></div>' }) + meal(naka), { shift: 442, stick: D27, bar: small })],
+  ['20. A: あとの段で物が増えたとき', A(once + D28 + meal({ ...cafe, ds: [...cafe.ds, { card: 1, n: '焼き菓子' }, { p: 'fruit' }] }) + D27 + meal(bar), { head: brand(`<div style="display:flex;gap:8px">${lateHead}<div class="g round">${ic('settings')}</div></div>`) })],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, body, cls = '', style = '']) =>
+  `<div class="cell"><div class="cap">${cap}</div><div class="phone ${cls === 'dark' ? '' : 'light'} ${cls}" ${cls === 'dark' ? '' : 'data-paper-status'} style="${style}">${body}</div></div>`).join('')
+</script><script src="../kit.js"></script></html>

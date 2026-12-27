@@ -1,0 +1,161 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>hand-2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&display=block">
+<link rel="stylesheet" href="../kit.css">
+<style>
+/* One meal is one sheet, always 5:4 and always the full width: the height where an upright photo loses
+   about the same whether it is alone or one of three. Every row of a sheet has the same height. */
+.phone{--x:20px;--cw:var(--w);--sh:calc(var(--cw)*4/5);word-break:normal;text-wrap-style:pretty}
+.scroll{position:absolute;left:0;top:0;width:var(--cw)}
+.sheet{height:var(--sh);width:100%;display:flex;flex-direction:column;gap:2px}
+.sheet .r{display:flex;gap:2px;min-height:0;flex:1 1 0}
+.sheet .r>*{flex:1 1 0;min-width:0;position:relative}
+.sheet .slip{background:var(--surface);display:grid;place-items:center;overflow:hidden;text-align:center;font:600 min(calc(15px*var(--t)),17px)/1.4 "Hiragino Mincho ProN",serif}
+.sheet .slip span{margin:0 5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.top{height:calc(var(--top) + 68px);padding:var(--top) var(--x) 12px;display:flex;align-items:center;justify-content:space-between}
+.logo{font:500 29px "Cormorant Garamond",serif;letter-spacing:.17em;color:var(--gold)}
+.g{background:rgba(255,253,249,.8);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.95),0 4px 18px rgba(60,48,30,.13)}
+.phone:not(.light) .g{background:rgba(44,39,33,.8);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.16),0 4px 18px rgba(0,0,0,.35)}
+.day{display:flex;align-items:baseline;gap:10px;padding:0 var(--x) 12px;white-space:nowrap}
+.day h2{font:400 calc(28px*var(--t))/1.35 "Hiragino Mincho ProN",serif}.day span{font-size:calc(13px*var(--t));color:var(--sub)}
+.stick{position:absolute;z-index:20;left:0;width:var(--cw);top:0;padding-top:calc(var(--top) + 4px);background:var(--paper)}
+/* The words of a meal, set like a line of a table of contents: the place large, the hour small at the far end. */
+.said{display:grid;grid-template-columns:1fr auto;column-gap:16px;padding:11px var(--x) 0;min-height:44px;align-items:baseline}
+.said b{font:400 calc(24px*var(--t))/1.4 "Hiragino Mincho ProN",serif;word-break:auto-phrase}
+.said b.no{color:var(--sub);font:400 calc(14px*var(--t))/calc(33.6px*var(--t)) -apple-system,"Hiragino Sans",sans-serif}
+.said time{font-size:calc(14px*var(--t));color:var(--sub);font-variant-numeric:tabular-nums}
+.said p{grid-column:1/-1;font:400 calc(14px*var(--t))/1.65 "Hiragino Mincho ProN",serif;margin-top:2px}
+.said .memo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.said .names{display:flex;color:var(--sub);white-space:nowrap;min-width:0}.names span:first-child{overflow:hidden;text-overflow:ellipsis}.names span+span{flex:none}
+.meal+.meal{margin-top:46px}.meal+.day{margin-top:54px}
+.edge{position:absolute;z-index:39;left:0;width:var(--cw);bottom:0;height:88px;background:linear-gradient(transparent,var(--paper) 82%);opacity:.92}
+.bars{position:absolute;z-index:40;left:22px;right:22px;bottom:18px}
+.se .bars{bottom:8px;left:16px;right:16px}
+.now{height:48px;border-radius:24px;display:flex;align-items:center;gap:10px;padding:0 6px 0 18px}
+.bars>.now+.tabs{margin-top:7px}
+.now .photo{width:32px;height:32px;border-radius:2px;flex:none}
+.now .tx{flex:1;min-width:0;font-size:calc(11px*min(var(--t),1.25));line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden}
+.now .tx b{display:block;font:600 calc(15px*min(var(--t),1.25))/1.3 "Hiragino Mincho ProN",serif;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.now .first{flex:1;font-size:13px;line-height:1.4}
+.add{width:36px;height:36px;border-radius:50%;background:var(--gold);color:var(--on-gold);display:grid;place-items:center;flex:none}
+.tabs{height:60px;border-radius:30px;display:flex;padding:4px}
+.tabs div{flex:1;border-radius:26px;display:grid;place-items:center}.tabs .on{color:var(--gold);background:rgba(120,105,80,.2)}
+.bars.small{display:flex;gap:8px;bottom:22px}
+.bars.small .one{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--gold);flex:none}
+.bars.small .now{flex:1;min-width:0;padding-left:12px}
+.last{margin:46px var(--x) 0;padding:26px 0;text-align:center;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);position:relative;font-size:calc(13px*var(--t));color:var(--sub)}
+.last::before,.last::after{content:"";position:absolute;left:0;right:0;height:.75px;background:var(--ink);top:3px}.last::after{top:auto;bottom:3px}
+.last svg.mark{width:52px;height:52px;color:var(--gold);display:block;margin:0 auto 6px}.last .logo{margin:0 0 6px .17em}
+.ghost{opacity:.4;filter:saturate(.5)}.ghost .said{display:none}.ghost .meal+.meal{margin-top:40px}
+.fade{-webkit-mask:linear-gradient(#000 15%,transparent 88%)}
+.lead{padding:0 var(--x) 16px;font-size:calc(15px*var(--t));line-height:1.6;color:var(--sub)}
+/* The handle of the months: one piece that comes out of the right edge. The finger rests on the arrows. */
+.months{position:absolute;z-index:30;right:0;top:236px;height:52px;border-radius:26px 0 0 26px;display:flex;align-items:center;padding-left:20px;font:400 18px "Hiragino Mincho ProN",serif}
+.months span{width:60px;height:52px;display:grid;place-items:center;position:relative}
+.months svg{width:12px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.touch{position:absolute;left:7px;top:3px;width:46px;height:46px;border-radius:50%;background:rgba(143,136,126,.3);box-shadow:0 0 0 1px rgba(255,255,255,.6),0 1px 6px rgba(0,0,0,.16)}
+.seg{display:flex;border-radius:22px;height:44px;padding:3px}.seg div{width:38px;border-radius:19px;display:grid;place-items:center}.seg .on{color:var(--gold);background:rgba(120,105,80,.2)}.seg svg{width:20px;height:20px}
+.once{margin:0 var(--x) 28px;padding:14px;background:var(--surface);border-radius:4px;display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;font-size:15px;line-height:1.5}
+.once .photo{width:56px;height:56px;border-radius:2px}
+.seals{display:flex;gap:8px;grid-column:1/-1}
+.seals i{position:relative;flex:1 1 auto;height:44px;display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper));font:600 13px "Hiragino Mincho ProN",serif;white-space:nowrap}
+.seals i::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+/* Duo: the outer screen and the open book, with the strip of the system on the right. */
+.w2{grid-column:span 2;width:466px}.w4{grid-column:1/-1;width:951px}
+.phone.outer{--w:466px;--h:678px;--top:24px;--bottom:20px;--cw:382px;border-radius:44px}
+.phone.book{--w:951px;--h:669px;--top:24px;--bottom:20px;--cw:455px;border-radius:44px}
+.duo .status{height:140px}.duo .status .isle{display:none}.duo .status .time{left:auto;right:24px;top:86px}.duo .status .bat{right:29px;top:113px}
+.rail{position:absolute;z-index:42;right:18px;top:146px;width:48px;display:grid;gap:10px;justify-items:center}
+.rail.low{top:auto;bottom:24px}.rail .tabs{flex-direction:column;width:48px;height:212px;border-radius:24px}.rail .tabs div{border-radius:20px}
+.outer .bars{left:46px;right:130px;bottom:24px}.book .bars{left:46px;right:130px;bottom:24px}
+.book .edge{width:867px}
+.leaf{position:absolute;left:495px;top:0;width:372px;--x:20px}
+.fore{background:#E8DFD0;padding:24px 20px 8px;margin-bottom:20px;box-shadow:0 .75px 0 rgba(70,55,30,.2),0 3px 9px rgba(70,55,30,.1);--sub:#5F584F}
+.fore .on{font-size:13px;line-height:1.5;color:var(--sub)}.fore h1{font:400 26px/1.4 "Hiragino Mincho ProN",serif;margin-top:2px}
+.fore p{font:400 16px/1.75 "Hiragino Mincho ProN",serif;padding:8px 0}.fore .like{min-height:44px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}.fore .like b{font:600 14px "Hiragino Mincho ProN",serif;color:var(--ink);margin-left:4px}.fore .like svg{width:14px;height:14px}
+.leaf .big{height:496px;position:relative}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+/** Where the dish sits in each stock photo, so that every cut keeps it (the app finds it in the photo). */
+const AT = { latte: '50% 72%', toast: '50% 44%', fruit: '40% 42%', tea: '60% 52%', ramen: '50% 52%', redWine: '50% 66%', sashimi: '50% 72%', whisky: '50% 58%' }
+const cut = d => `<div class="photo" data-photo="${d.p}" style="background-position:${d.at ?? AT[d.p]}${d.z ? `;background-size:${d.z}%` : ''}"></div>`
+/** Splits the dishes into rows in the order they were taken. The number of rows is the one that keeps
+    the cuts nearest to the 3:4 of the camera; the later rows take one more dish when it does not divide. */
+function rows(ds) {
+  const n = ds.length, count = n <= 3 ? 1 : n <= 10 ? 2 : n <= 18 ? 3 : 4
+  const out = []; let from = 0
+  for (let i = 0; i < count; i++) { const size = Math.floor(n / count) + (i >= count - n % count ? 1 : 0); out.push(ds.slice(from, from + size)); from += size }
+  return out
+}
+const sheet = (ds, blank) => `<div class="sheet">${rows(ds).map(r => `<div class="r">${r.map(d =>
+  blank ? '<div class="slip"></div>' : d.card ? `<div class="slip"><span>${d.n}</span></div>` : cut(d)).join('')}</div>`).join('')}</div>`
+const words = m => {
+  if (m.memo) return `<p class="memo">${m.memo.match(/^[^。]*。?/)[0]}</p>`
+  const names = m.ds.filter(d => d.n).map(d => d.n)
+  if (!names.length) return ''
+  const others = m.ds.length - Math.min(names.length, 2)
+  return `<p class="names"><span>${names.slice(0, 2).join('、')}</span>${others ? `<span>、ほか${others}品</span>` : ''}</p>`
+}
+const meal = (m, blank) => `<div class="meal">${sheet(m.ds, blank)}<div class="said"><b class="${m.place ? '' : 'no'}">${m.place ?? '場所なし'}</b><time>${m.t}</time>${words(m)}</div></div>`
+const day = (h, s) => `<div class="day"><h2>${h}</h2><span>${s}</span></div>`
+const gear = `<div class="g round">${ic('settings')}</div>`
+const brand = (right = gear) => `<div class="top"><div class="logo">HONOME</div>${right}</div>`
+const now = `<div class="now g"><div class="photo" data-print data-photo="latte"></div><div class="tx">いまの食事 · 9:12<b>喫茶 こはく</b></div><div class="add">${ic('plus')}</div></div>`
+const nowSmall = now.replace('いまの食事 · 9:12<b>', '<b>')
+const nowFirst = `<div class="now g"><div class="first">＋から、食べたもの、<br>飲んだものを記録できます。</div><div class="add">${ic('plus')}</div></div>`
+const tabs = `<div class="tabs g"><div class="on">${ic('days')}</div><div>${ic('library')}</div><div>${ic('friends')}</div><div>${ic('search')}</div></div>`
+const bars = (n = now) => `<div class="edge"></div><div class="bars">${n}${tabs}</div>`
+const small = `<div class="edge"></div><div class="bars small"><div class="one g">${ic('days')}</div>${nowSmall}</div>`
+const duoBars = `<div class="edge"></div><div class="bars">${now}</div><div class="rail">${gear}</div><div class="rail low">${tabs}</div>`
+const A = (body, { to, by = 0, stick = '', bar = bars(), head = brand(), over = '' } = {}) => `<div class="scroll" ${to === undefined ? '' : `data-to="${to}" data-by="${by}"`}>${head}${body}</div>${stick ? `<div class="stick">${stick}</div>` : ''}${over}${bar}`
+
+const LONG = '季節の野菜と帆立の炊き合わせ 柚子の香り'
+const cafe = { t: '9:12', place: '喫茶 こはく', ds: [{ p: 'latte', n: '本日のブレンド' }] }
+const TEN = [{ p: 'sashimi', n: 'お造り三種' }, { p: 'redWine' }, { p: 'fruit' }, { p: 'tea', n: LONG }, { p: 'whisky', n: '水割り' }, { p: 'ramen', z: 190, at: '62% 74%' }, { p: 'toast', n: 'たまごのせトースト' }, { p: 'latte', z: 210, at: '30% 45%' }, { p: 'sashimi', z: 230, at: '72% 70%' }, { p: 'ramen', n: 'しめのらーめん' }]
+const pub = { t: '19:30', place: '酒場 つきあかり', memo: '母の誕生日。はじめての個室で、2人で11,800円', ds: TEN }
+const naka = { t: '12:10', place: '中目黒', ds: [{ p: 'ramen' }, { p: 'tea' }] }
+const honey = { t: '7:40', place: '家', ds: [{ p: 'toast', n: 'ハニートースト' }] }
+const home3 = { t: '19:05', place: '家', ds: [{ p: 'ramen', n: '鶏だしの煮麺' }, { p: 'fruit' }, { p: 'whisky' }] }
+const one = (t, place, p, n, at) => ({ t, place, ds: [{ p, n, at }] })
+const bare = (t, ...ds) => ({ t, ds: ds.map(d => typeof d === 'string' ? { p: d } : { ...d, n: '' }) })
+const D28 = day('今日', '12月28日 月曜日'), D27 = day('昨日', '12月27日 日曜日'), D25 = day('12月25日', '金曜日')
+const home = D28 + meal(cafe) + D27 + meal(pub) + meal(naka) + D25 + meal(home3) + meal(honey)
+/* Cut at the middle, as when the app does not find the dish. */
+const MID = '50% 50%'
+const week = D28 + meal(one('7:52', '家', 'latte', undefined, MID)) + D27 + meal(one('20:10', '家', 'sashimi', 'お造り', MID)) + meal(one('12:35', '麺処 すずかけ', 'ramen', undefined, MID)) + meal(one('8:20', '家', 'tea', 'ほうじ茶', MID))
+const counts = D28 + meal(bare('8:05', 'tea')) + D27 + meal({ t: '19:20', place: '小料理 あおい', memo: '仕事帰りに、久しぶりの2人で。', ds: TEN.slice(0, 2) }) + meal(bare('12:15', 'ramen', 'fruit', 'latte'))
+  + day('12月26日', '土曜日') + meal({ t: '18:40', place: '家', ds: [TEN[6], TEN[2], TEN[4], TEN[3]].map((d, i) => ({ ...d, n: i ? '' : d.n })) }) + meal(bare('11:50', TEN[0], TEN[4], TEN[2], TEN[5], TEN[7]))
+  + D25 + meal({ t: '19:00', place: '酒場 つきあかり', ds: TEN.slice(0, 7) }) + day('12月24日', '木曜日') + meal(bare('18:30', ...TEN))
+const symbolSticks = ['M14.89 69.46 L87.99 36.92 L86.31 33.29 L14.14 67.83 A0.90 0.90 0 0 1 14.89 69.46 Z', 'M16.82 73.86 L90.79 43.33 L89.21 39.66 L16.11 72.20 A0.90 0.90 0 0 1 16.82 73.86 Z'].map(d => `<path d="${d}"/>`).join('')
+const symbol = `<svg class="mark" viewBox="0 0 100 100"><mask id="cut"><rect width="100" height="100" fill="#fff"/><g stroke="#000" stroke-width="8">${symbolSticks}</g></mask><g fill="none" stroke="currentColor" mask="url(#cut)"><circle cx="50" cy="50" r="33" stroke-width="4.2"/><circle cx="50" cy="50" r="25" stroke-width="2"/></g><g fill="currentColor">${symbolSticks}</g></svg>`
+const views = `<div style="display:flex;gap:8px"><div class="g seg"><div class="on">${ic('viewDays')}</div><div>${ic('calendar')}</div><div>${ic('map')}</div></div>${gear}</div>`
+const once = `<div class="once"><div class="photo" data-print data-photo="latte"></div><div>本日のブレンドは、いかがでしたか？</div><div class="seals"><i>大好き</i><i>好き</i><i>ふつう</i><i>合わなかった</i></div></div>`
+const leaf = `<div class="leaf"><div class="fore"><div class="on">昨日 · 12月27日 日曜日 · 19:30 · 10品</div><h1>酒場 つきあかり</h1><p>${pub.memo}</p><div class="like">食事の好み<b>大好き</b>${ic('down')}</div></div><div class="big photo" data-photo="sashimi"></div></div>`
+
+const CELLS = [
+  ['1. 開いたところ', A(home)],
+  ['2. 下へスクロールしたところ', A(home, { to: 1, by: 150, stick: D27, bar: small })],
+  ['3. 写真1枚の食事ばかりの週 (縦の写真を真ん中で切った)', A(week, { to: 0, by: 0, stick: D28, bar: small })],
+  ['4. 場所も名前もない食事が続くとき (1、2、4枚)', A(D28 + meal(bare('9:05', 'latte')) + D27 + meal(bare('19:20', 'sashimi', 'redWine')) + meal(bare('12:10', 'ramen', 'fruit', 'tea', 'whisky')), { bar: '' }), '', '--h:1480px'],
+  ['5. 枚数くらべ (1、2、3、4、5、7、10枚)', A(counts, { bar: '' }), '', '--h:3420px'],
+  ['6. 長い店名、長い品の名前、長いメモ', A(D28 + meal({ t: '10:30', place: 'The Lantern Coffee Roasters 代々木上原店', ds: [{ p: 'latte', n: LONG }, { p: 'toast', n: 'たまごのせトースト' }, { p: 'fruit' }] }) + D27 + meal({ t: '19:30', place: '酒場 つきあかり', memo: '出張の帰りに駅で待ち合わせて、前から気になっていた店へ、予約なしで3人で入れた。会計は9,600円。', ds: TEN.slice(0, 6) }), { to: 0, by: 270, stick: D28, bar: small })],
+  ['7. 日々の終わり', A(day('3月14日', '土曜日') + meal({ t: '15:30', place: '喫茶 こはく', ds: [{ p: 'latte', n: '本日のブレンド' }, { p: 'fruit' }] }) + meal(one('12:20', '麺処 すずかけ', 'ramen')) + `<div class="last">${symbol}<div class="logo">HONOME</div>2026年3月14日から</div>`, { to: 0, by: 398, stick: day('3月14日', '土曜日'), bar: small })],
+  ['8. まだ何も記録していない', A(D28 + `<div class="lead">口にしたものが、ここに並んでいきます。</div><div class="fade"><div class="ghost">${meal(bare('', 'toast', 'fruit', 'tea', 'latte', 'ramen'))}${meal(bare('', 'whisky'))}</div></div>`, { bar: bars(nowFirst) })],
+  ['9. 写真がまだ届いていない', A(D28 + meal(cafe, 1) + D27 + meal(pub, 1))],
+  ['10. 月のつまみが出ているとき', A(day('9月21日', '月曜日') + meal(one('12:40', '洋食 こまどり', 'toast')) + day('9月20日', '日曜日') + meal({ t: '18:50', place: '家', ds: [TEN[2], TEN[4], TEN[0]] }), { to: 0, by: 30, stick: day('9月21日', '月曜日'), bar: small, over: '<div class="months g">2026年9月<span><svg viewBox="0 0 12 24"><path d="M2 8l4-4 4 4M2 16l4 4 4-4"/></svg><i class="touch"></i></span></div>' })],
+  ['11. あとの段で増えたとき', A(once + D28 + meal({ ...cafe, ds: [...cafe.ds, { card: 1, n: '焼き菓子' }, { p: 'fruit' }, { p: 'tea' }, { card: 1, n: '本日のスープ' }] }) + D27 + meal(pub), { head: brand(views) })],
+  ['12. 1 を暗い紙面で', A(home), 'dark'],
+  ['13. 1 を文字 1.35 倍で', A(home), '', '--t:1.35'],
+  ['14. 1 を SE で', A(home), 'se'],
+  ['15. 1 を Duo の閉じた外の画面で', A(home, { bar: duoBars, head: brand('') }), 'duo outer'],
+  ['16. 1 を開いた Duo の横で (右は B)', A(home, { bar: duoBars, head: brand(''), over: leaf }), 'duo book'],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([cap, body, cls = '', style = '']) =>
+  `<div class="cell ${/outer/.test(cls) ? 'w2' : /book/.test(cls) ? 'w4' : ''}"><div class="cap">${cap}</div><div class="phone ${cls === 'dark' ? '' : 'light'} ${cls}" ${cls === 'dark' ? '' : 'data-paper-status'} style="${style}">${body}</div></div>`).join('')
+// Scrolls a list until its n-th day heading sits where headings stay, and `by` further.
+for (const e of document.querySelectorAll('[data-to]')) {
+  const top = parseFloat(getComputedStyle(e.parentElement).getPropertyValue('--top')) + 4
+  e.style.top = `${top - e.querySelectorAll('.day')[e.dataset.to].offsetTop - e.dataset.by}px`
+}
+</script><script src="../kit.js"></script></html>

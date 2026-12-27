@@ -1,0 +1,174 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>page</title><link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+/* One axis runs down every page. Right of it, photos run off the edge of the screen.
+   Left of it is the margin: upright captions, like the ones written beside prints in an album. */
+.phone{--x:20px;--ax:calc(84px + (var(--t) - 1)*76px);--pw:calc(var(--w) - var(--ax));--g:3px;word-break:normal;text-wrap:pretty}
+.phone.se{--x:16px;--ax:78px}
+.scroll{position:absolute;left:0;right:0;top:0}
+.v{writing-mode:vertical-rl;text-orientation:mixed}
+.sub{color:var(--sub)}
+/* A: head */
+.top{height:44px;margin:var(--top) 0 0;padding:0 16px 0 var(--x);display:flex;align-items:center;justify-content:space-between}
+.top img{height:20px;display:block}
+.gl{background:color-mix(in srgb,var(--paper) 78%,#fff);box-shadow:0 0 0 .75px rgba(255,255,255,.7),0 4px 16px rgba(60,48,30,.14)}
+.phone:not(.light) .gl{background:rgba(46,41,35,.98);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.16),0 4px 16px rgba(0,0,0,.4)}
+/* A: a day */
+.day{margin-left:var(--ax);display:flex;align-items:baseline;gap:10px;padding:16px 0 11px;white-space:nowrap}
+.day b{font:300 calc(22px*var(--t))/1.25 "Hiragino Mincho ProN",serif}
+.day span{font-size:calc(13px*var(--t));color:var(--sub)}
+.meal{position:relative;margin-left:var(--ax)}
+.meal+.meal{margin-top:26px}.meal+.day,.line+.day{margin-top:26px}
+.plate{display:grid;gap:var(--g);grid-template-columns:repeat(var(--c),1fr)}
+.cut{background:var(--surface) center/cover no-repeat;aspect-ratio:1/calc(1.25 + (var(--t) - 1)*.72);min-width:0}
+.plate.one .cut{aspect-ratio:5/4}
+.words{position:absolute;top:0;right:calc(100% - var(--hole)*(var(--cw) + var(--g)) + 10px);height:var(--wh);display:flex;flex-direction:column;align-items:flex-end}
+.words time{font-size:calc(13px*var(--t));line-height:1;font-weight:500;font-variant-numeric:tabular-nums;margin-bottom:calc(9px*var(--t));flex:none}
+.words .v{height:calc(var(--wh) - 13px*var(--t) - 9px*var(--t))}
+.words h3{font:600 calc(17px + (var(--t) - 1)*9.5px)/1.35 "Hiragino Mincho ProN",serif}
+.words h3 span,.k{display:inline-block;white-space:nowrap}.words h3.none{color:var(--holder)}
+.d{text-combine-upright:all}
+.words p{max-width:calc(var(--lines)*19.5px*var(--t));overflow:hidden}
+.words p{font-size:calc(13px*var(--t));line-height:1.5;margin-right:5px;color:var(--sub)}
+.words p b{font-family:"Hiragino Mincho ProN",serif;font-weight:600;color:var(--ink)}
+/* A: the pinned day, over a veil of paper */
+.pin{position:absolute;z-index:20;left:0;right:0;top:0;padding-top:calc(var(--top) - 8px);background:linear-gradient(var(--paper) 78%,transparent)}
+.pin .day{padding:8px 0 18px}
+.line{margin-left:var(--ax);font-size:calc(14px*var(--t));line-height:1.7;padding-right:20px}
+/* bars */
+.strip,.tabs,.mini,.pill{position:absolute;z-index:30;color:var(--ink)}
+.strip{left:21px;right:21px;height:calc(36px + 12px*var(--t));bottom:92px;border-radius:32px;display:flex;align-items:center;padding:0 7px 0 19px;gap:10px}
+.strip .th{width:32px;height:32px;border-radius:3px;flex:none;background-size:cover}
+.strip div.tx{flex:1;min-width:0;font-size:calc(12px*var(--t));line-height:1.35;color:var(--sub);white-space:nowrap}
+.strip div.tx b{display:block;font:600 calc(16px*var(--t))/1.2 "Hiragino Mincho ProN",serif;color:var(--ink)}
+.strip div.say{white-space:normal;text-wrap:balance;font-size:calc(13px*var(--t));color:var(--ink)}
+.add{width:36px;height:36px;border-radius:50%;background:var(--gold);color:var(--on-gold);display:grid;place-items:center;flex:none}
+.add svg{width:18px;height:18px}
+.tabs{left:21px;right:21px;height:62px;bottom:22px;border-radius:31px;display:flex;padding:5px}
+.tabs i,.tabs svg{flex:none}.tabs span{flex:1;display:grid;place-items:center;border-radius:27px}
+.tabs .on{background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--gold)}
+.pill{left:21px;bottom:28px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--gold)}
+.mini{left:79px;right:21px;bottom:28px;height:48px;border-radius:24px;display:flex;align-items:center;gap:10px;padding:0 6px 0 12px}
+.mini .th{width:28px;height:28px;border-radius:3px;flex:none;background-size:cover}
+.mini b{flex:1;font:600 calc(15px*var(--t)) "Hiragino Mincho ProN",serif;white-space:nowrap}
+.se .strip{bottom:78px}.se .tabs{bottom:8px}
+/* B */
+.back{position:absolute;z-index:25;left:16px;top:var(--top)}
+.se .back{top:24px}
+.door{position:relative;margin:calc(var(--top) + 60px) 0 0 var(--ax);min-height:var(--dh,150px);padding-right:20px}
+.se .door{margin-top:82px}
+.side{position:absolute;right:calc(100% + 10px);top:0;display:flex;flex-direction:column;align-items:flex-end}
+.door .side h2{font:300 calc(26px + (var(--t) - 1)*20px)/1.2 "Hiragino Mincho ProN",serif;margin-top:-1px;margin-right:-3px;white-space:nowrap}
+.door .side h2.none{color:var(--holder)}
+.door .when{font-size:calc(15px*var(--t));line-height:1.45}
+.door .when small{display:block;font-size:calc(13px*var(--t));color:var(--sub)}
+.memo{font-size:calc(17px*var(--t));line-height:1.7}
+.door .memo{margin-top:calc(12px*var(--t));min-height:44px}
+.memo svg{display:inline-block;width:17px;height:17px;vertical-align:-2px;margin-left:5px;color:var(--gold)}
+.yet{color:var(--sub);font-size:calc(15px*var(--t));display:flex;align-items:center;min-height:44px}
+.lk{height:44px;display:inline-flex;align-items:center;gap:6px;font-size:calc(15px*var(--t));color:var(--sub);white-space:nowrap}
+.lk b{font:600 calc(16px*var(--t)) "Hiragino Mincho ProN",serif;color:var(--ink)}
+.lk small{font-size:calc(13px*var(--t));margin-right:4px}
+.lk svg{width:13px;height:13px;color:var(--sub)}
+.dish{position:relative;margin:calc(30px) 0 0 var(--ax)}
+.full{position:relative;aspect-ratio:3/4;background:var(--surface) center/cover}
+.zoom{position:absolute;right:12px;bottom:12px;width:28px;height:28px;border-radius:50%;background:rgba(243,238,230,.86);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}
+.zoom svg{width:16px;height:16px}
+.dish .side time{font-size:calc(13px*var(--t));line-height:1;color:var(--sub);margin-bottom:12px;font-variant-numeric:tabular-nums}
+.dish .side h2{font:600 calc(19px*var(--t))/1.35 "Hiragino Mincho ProN",serif;height:calc(var(--pw)*4/3 - 13px*var(--t) - 12px);margin-right:-3px;text-wrap:balance}
+.act{display:flex;justify-content:space-between;align-items:center;padding-right:8px;height:48px}
+.act .more{width:44px;height:44px;display:grid;place-items:center;color:var(--sub)}
+.dish .memo{padding:0 20px 6px 0;font-size:calc(16px*var(--t))}
+.crumb{position:absolute;z-index:20;left:0;right:0;top:0;height:calc(var(--top) + 60px + (var(--t) - 1)*40px);padding:calc(var(--top) + 3px) 0 0 var(--ax);background:linear-gradient(var(--paper) 88%,transparent)}
+.crumb b{display:block;font:600 calc(16px*var(--t))/1.3 "Hiragino Mincho ProN",serif}.crumb span{font-size:calc(12px*var(--t));color:var(--sub)}
+.off{opacity:.22}.dim b,.dim span,.dim svg{opacity:.4}
+.edit .memo{border-bottom:.75px solid var(--holder);padding-bottom:6px}
+/* the four words, opened where they were pressed (same part as stage 3) */
+.four{position:absolute;z-index:15;left:8px;right:8px;background:var(--paper);border-radius:14px;padding:0 12px 12px;box-shadow:0 0 0 .75px color-mix(in srgb,var(--ink) 22%,transparent),0 8px 26px rgba(40,30,15,.2)}
+.four h4{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(16px*var(--t));font-weight:500}
+.seals{display:flex;gap:8px}
+.seals b{position:relative;flex:1 1 auto;height:44px;display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--ink) 62%,var(--paper));font:600 min(calc(14px*var(--t)),17px) "Hiragino Mincho ProN",serif;white-space:nowrap;padding:0 9px}
+.seals b::after{content:"";position:absolute;inset:3px;border:.5px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:1.5px}
+.cap2{position:absolute;z-index:26;top:var(--top);height:44px;border-radius:22px;padding:0 18px;display:flex;align-items:center;font-size:17px}
+.caret{display:inline-block;width:2px;height:1.15em;vertical-align:-.2em;background:var(--gold);margin-left:1px}
+.keys{position:absolute;z-index:40;left:0;right:0;bottom:0;height:336px;border-radius:26px 26px 0 0;background:#D3D3D6;color:#111;padding:0 6px}
+.cand{height:48px;display:flex;align-items:center;font-size:17px}.cand span{flex:1;text-align:center}
+.kg{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,52px);gap:7px 6px}
+.kg div{border-radius:8px;background:#fff;display:grid;place-items:center;font-size:21px}.kg .f{background:#B7B9C0;font-size:15px}
+/* the first day, and the first look */
+.end{position:relative;margin:44px 0 0 var(--ax);border-top:.75px solid var(--holder);padding-top:18px}
+.end img{height:22px;display:block;margin-bottom:14px}
+.end{min-height:150px}.end p{font-size:15px;line-height:1.7}
+.end .side{top:18px}.end .side h2{font:600 17px/1.35 "Hiragino Mincho ProN",serif}
+.faint{-webkit-mask:linear-gradient(#000 10%,transparent 92%)}
+.faint .cut{opacity:.42;filter:saturate(.5)}.faint .words{opacity:.55}
+</style>
+<body><div class="board"></div>
+<script>
+const LOGO = '../../../logo/wordmark-gold'
+const ic = n => `<i data-icon="${n}"></i>`
+/* "ramen:30% 70%:160" = photo : position : zoom in % */
+const cut = (s, cls = 'cut') => { const [n, p, z] = s.split(':'); return n === '-' ? `<div class="${cls}"></div>` : `<div class="${cls}" data-photo="${n}" style="${p ? `background-position:${p};` : ''}${z ? `background-size:${z}%;` : ''}">` + (cls === 'full' ? `<span class="zoom">${ic('zoom')}</span>` : '') + '</div>' }
+const day = (a, b) => `<div class="day"><b>${a}</b><span>${b}</span></div>`
+/* At most three to a row. What is left over goes to the first row, on the right: the words take the rest. */
+const meal = (t, place, note, ...ph) => {
+  const c = Math.min(ph.length, 3), r = ph.length % c, hole = r ? c - r : 0, rows = Math.ceil(ph.length / c)
+  const cw = `((var(--pw) - ${c - 1}*var(--g))/${c})`, h = c === 1 ? 'var(--pw)*.8' : `${cw}*(1.25 + (var(--t) - 1)*.72)`
+  const wh = hole ? `calc(${h})` : `calc((${h})*${rows} + ${rows - 1}*var(--g))`
+  return `<div class="meal" style="--lines:${hole ? 6 : 2};--c:${c};--hole:${hole};--cw:calc(${cw});--wh:${wh}">
+   <div class="words"><time>${t}</time><div class="v">${place ? `<h3>${place.split(' ').map(w => `<span>${w}</span>`).join(' ')}</h3>` : '<h3 class="none">場所なし</h3>'}${note ? `<p>${note}</p>` : ''}</div></div>
+   <div class="plate${c === 1 ? ' one' : ''}">${ph.map((p, i) => i ? cut(p) : cut(p).replace('class="cut"', `class="cut" data-first`)).join('')}</div></div>`.replace('data-first', hole ? 'data-h' : '').replace(/(data-h data-photo="[^"]*" style=")/, `$1grid-column-start:${hole + 1};`).replace(/<div class="cut" data-h><\/div>/, `<div class="cut" style="grid-column-start:${hole + 1}"></div>`)
+}
+const top_ = dark => `<div class="top"><img src="${LOGO}${dark ? '-dark' : ''}.svg"><span class="round gl">${ic('settings')}</span></div>`
+const ICONS4 = ['days', 'library', 'friends', 'search'].map((n, i) => `<span class="${i ? '' : 'on'}">${ic(n)}</span>`).join('')
+const TH = '<div class="th" data-photo="latte" data-print></div>'
+const bars = say => `<div class="strip gl">${say ? `<div class="tx say">${say}</div>` : `${TH}<div class="tx">いまの食事 · 9:12<b>喫茶 こはく</b></div>`}<span class="add">${ic('plus')}</span></div><div class="tabs gl">${ICONS4}</div>`
+const mini = `<div class="pill gl">${ic('days')}</div><div class="mini gl">${TH}<b>喫茶 こはく</b><span class="add">${ic('plus')}</span></div>`
+const at = (y, html) => `<div class="scroll" style="top:${-y}px">${html}</div>`
+const pin = (a, b) => `<div class="pin">${day(a, b)}</div>`
+
+const NOW = meal('9:12', '喫茶 こはく', '<b>本日のブレンド</b>　<b class="k">好き</b>', 'latte:50% 62%')
+const TEN = ['redWine', 'sashimi:40% 55%:150', 'fruit:60% 40%:140', 'tea:40% 70%:130', 'sashimi:80% 30%:190', 'ramen:50% 55%:120', 'whisky', 'toast:50% 50%:130', 'fruit:20% 80%:170', 'tea:90% 40%:180']
+const FEAST = meal('19:30', '酒場 つきあかり', '母の誕生日。はじめての個室で、<span class="d">2</span>人で11,800円　<b class="k">大好き</b>', ...TEN)
+const LUNCH = meal('12:10', '中目黒', '', 'ramen', 'tea')
+const HOME3 = meal('19:05', '家', '<b>たまごのサンド、果物、水割り</b>', 'toast:50% 50%:150', 'fruit:50% 60%:120', 'whisky')
+const HONEY = meal('7:40', '家', '<b>ハニートースト</b>　はちみつを多めに', 'toast')
+const FIRST = NOW + day('昨日', '12月27日 日曜日') + FEAST + LUNCH + day('12月25日', '金曜日') + HOME3 + HONEY
+const blank = (t, p, n, k) => meal(t, p, n, ...Array(k).fill('-'))
+
+/* B */
+const lk = (v, own) => v ? `<span class="lk">${own ? '<small>食事の好み</small>' : ''}<b>${v}</b>${ic('down')}</span>` : `<span class="lk">${own ? '食事の好みを付ける' : '好みを付ける'}${ic('down')}</span>`
+const door = (place, date, t, n, memo, like, dh, edit) => `<div class="door${edit ? ' edit' : ''}" style="--dh:${dh}"><div class="side"><h2 class="v${place ? '' : ' none'}">${place || '場所なし'}</h2></div>
+  <div class="when">${date}<small>${t} · ${n}品</small></div>${memo ? `<div class="memo">${memo}${edit ? '' : ic('edit')}</div>` : '<div class="memo yet">食事のメモを追加</div>'}${edit ? '' : lk(like, 1)}</div>`
+const dish = (ph, t, name, like, memo = '', cls = '') => `<div class="dish ${cls}"><div class="side"><time>${t}</time><h2 class="v">${name || '名前なし'}</h2></div>${cut(ph, 'full')}<div class="act">${lk(like)}<span class="more">${ic('more')}</span></div>${memo ? `<div class="memo">${memo}</div>` : ''}</div>`
+const back = `<span class="round gl back">${ic('back')}</span>`
+const crumb = (a, b) => `<div class="crumb"><b>${a}</b><span>${b}</span></div>`
+const four = (q, y) => `<div class="four" style="top:${y}"><h4>${q}</h4><div class="seals"><b>大好き</b><b>好き</b><b>ふつう</b><b>合わなかった</b></div></div>`
+const MEMO = '母の誕生日。はじめての個室で、2人で11,800円'
+const BAR = door('酒場 つきあかり', '12月27日 日曜日', '19:30', 10, MEMO, '大好き', 'calc(212px + (var(--t) - 1)*170px)')
+const D = [dish('redWine', '19:34', 'グラスの赤ワイン', '好き'), dish('sashimi', '19:41', 'お造り', '大好き', 'しめさばがいちばんおいしかった。'), dish('fruit', '19:52', '', ''), dish('tea', '20:03', '季節の野菜と帆立の炊き合わせ 柚子の香り', '好き', '柚子は皮だけ。母も気に入っていた。'), dish('whisky', '20:55', '', '合わなかった'), dish('tea:80% 60%:125', '21:20', 'ほうじ茶', '')]
+const KEYS = `<div class="keys"><div class="cand"><span>2人で</span><span>二人で</span><span>ふたりで</span></div><div class="kg">${['→', 'あ', 'か', 'さ', '⌫', '↺', 'た', 'な', 'は', '空白', 'ABC', 'ま', 'や', 'ら', '改行', '☺', '^^', 'わ', '、。?!', ''].map((k, i) => `<div class="${i % 5 === 0 || i % 5 === 4 ? 'f' : ''}">${k}</div>`).join('')}</div></div>`
+
+const CELLS = [
+  { cap: '1. A 開いたところ', body: at(0, top_() + day('今日', '12月28日 月曜日') + FIRST) + bars() },
+  { cap: '2. A 下へスクロールしたところ', body: at(389, top_() + day('今日', '12月28日 月曜日') + FIRST) + pin('昨日', '12月27日 日曜日') + mini },
+  { cap: '3. A 写真1枚の食事ばかりの週', body: at(0, '<div style="height:108px"></div>' + meal('19:20', '家', '', 'ramen:50% 60%') + meal('12:15', '食堂 みなも', '<b>お造りの定食</b>　<b class="k">大好き</b>', 'sashimi:50% 60%') + meal('7:35', '家', '', 'tea:50% 66%') + day('12月21日', '月曜日') + meal('21:10', '中目黒', '', 'whisky:50% 60%')) + pin('12月22日', '火曜日') + mini },
+  { cap: '4. A 場所も名前もない食事が続くとき', body: at(0, '<div style="height:108px"></div>' + meal('20:14', '', '', 'redWine:50% 60%', 'sashimi') + meal('13:02', '', '', 'ramen:50% 55%') + day('12月18日', '金曜日') + meal('19:48', '', '', 'fruit', 'tea', 'toast', 'whisky')) + pin('12月19日', '土曜日') + mini },
+  { cap: '5. A 記録をはじめた日まで来たところ', body: at(76, '<div style="height:108px"></div>' + meal('18:40', '家', '<b>食後の果物</b>', 'fruit:50% 60%') + meal('8:05', '喫茶 こはく', '<b>はじめての一杯</b>', 'latte:50% 62%') + `<div class="end"><div class="side"><h2 class="v">はじまりの日</h2></div><img src="${LOGO}.svg"><p>2026年11月3日 火曜日</p><p class="sub">ここから記録が始まりました。</p></div>`) + pin('11月3日', '火曜日') + mini },
+  { cap: '6. A まだ何も記録していない', body: at(0, top_() + day('今日', '12月28日 月曜日') + '<div class="line" style="padding-bottom:18px">口にしたものが、ここに並んでいきます。</div><div class="faint">' + meal('12:20', 'うどん ひより', '<b>かけうどん、おにぎり</b>', 'ramen', 'tea') + meal('7:40', '家', '<b>トースト、カフェラテ、果物</b>', 'toast', 'latte', 'fruit') + '</div>') + bars('<span class="k">＋から、食べたもの、</span><span class="k">飲んだものを記録できます。</span>') },
+  { cap: '7. A 機種を替えたあと、写真がまだ届いていない', body: at(0, top_() + '<div class="line sub" style="font-size:13px;padding-top:10px">写真を新しい順に読み込んでいます。</div>' + day('今日', '12月28日 月曜日').replace('class="day"', 'class="day" style="margin-top:0;padding-top:4px"') + NOW + day('昨日', '12月27日 日曜日') + blank('19:30', '酒場 つきあかり', '母の誕生日。はじめての個室で、<span class="d">2</span>人で11,800円　<b class="k">大好き</b>', 10)) + bars() },
+  { cap: '8. B 昨日の酒場を上から開いたところ', body: at(0, BAR + D[0]) + back + bars() },
+  { cap: '9. B 途中。メモのある品と、まだの品', body: at(290, `<div>${D[2]}${D[3]}${D[4]}</div>`) + crumb('酒場 つきあかり', '12月27日 19:30') + back + mini },
+  { cap: '10. B 1品だけで、何も付いていない食事', body: at(0, door('代々木', '12月23日 水曜日', '8:05', 1, '', '', '150px') + dish('tea', '8:05', '', '')) + back + bars() },
+  { cap: '11. B 食事のメモを書いているところ', body: at(0, door('酒場 つきあかり', '12月27日 日曜日', '19:30', 10, '母の誕生日。はじめての個室で、2人で<span class="caret"></span>', '', '212px', 1) + `<div class="off">${D[0]}</div>`) + '<span class="cap2 gl" style="left:16px">キャンセル</span><b class="cap2 gl" style="right:16px;font-weight:600">完了</b>' + KEYS },
+  { cap: '12. B 食事の好みを選ぶところ', body: at(0, door('家', '12月25日 金曜日', '19:05', 3, '', '', '150px') + `<div class="off">${dish('toast:50% 50%:130', '19:05', 'たまごのサンド', '好き')}</div>`) + `<div class="off">${back}</div>` + four('この食事は、いかがでしたか？', '222px') + bars() },
+  { cap: '13. B 品の好みを選ぶところ', body: at(0, `<div class="off" style="margin-top:-372px">${D[0]}</div><div>${dish('sashimi', '19:41', 'お造り', '')}</div><div class="off">${D[2]}</div>`) + `<div class="dim">${crumb('酒場 つきあかり', '12月27日 19:30')}${back}</div>` + four('お造りは、いかがでしたか？', '564px') + mini },
+  { cap: '14. B いちばん下', body: `<div class="scroll" style="top:auto;bottom:104px">${D[4]}${D[5]}</div>` + crumb('酒場 つきあかり', '12月27日 19:30') + back + mini },
+  { cap: '15. A 1を暗い紙面で', cls: '', body: at(0, top_(1) + day('今日', '12月28日 月曜日') + FIRST) + bars() },
+  { cap: '16. B 8を暗い紙面で', cls: '', body: at(0, BAR + D[0]) + back + bars() },
+  { cap: '17. A 1を文字1.35倍で', style: '--t:1.35', body: at(0, top_() + day('今日', '12月28日 月曜日') + FIRST) + bars() },
+  { cap: '18. B 8をSEで', cls: 'se light', body: at(0, BAR + D[0]) + back + bars() },
+]
+document.querySelector('.board').innerHTML = CELLS.map(c => `<div class="cell"><div class="cap">${c.cap}</div>
+  <div class="phone ${c.cls ?? 'light'}" style="${c.style ?? ''}" ${c.cls === '' ? '' : 'data-paper-status'}>${c.body}</div></div>`).join('')
+</script><script src="../kit.js"></script>
