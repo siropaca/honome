@@ -30,8 +30,8 @@
       <p>写真の下で好みを選ぶと、その場で保存します。すぐに押し直せば、途中の答えは記録に入りません。</p>
     </li>
     <li>
-      <b>2 台で別々に書いた文を、両方とも読めます</b>
-      <p>同じ品に違う名前を付けると、あとから書いたほうが名前になります。もう一方はメモの末尾に入ります。</p>
+      <b>2 台で別々に書いたら、後から書いたほうが残ります</b>
+      <p>名前、メモ、好みのどれも、後から書いた (選んだ) ほうを使います。もう一方は画面に出ません。</p>
     </li>
     <li>
       <b>長すぎる文も、途中で切らずに全文を控えます</b>
@@ -148,9 +148,9 @@
 </section>
 
 <section class="detail">
-  <h2>2 台で別々に書いた文を、両方とも読めます</h2>
+  <h2>2 台で別々に書いたら、後から書いたほうが残ります</h2>
   <figure>
-    <svg viewBox="0 0 360 244" role="img" aria-label="卵焼きとだし巻きを別々に付けた例です。あとから書いた名前と、もう一方を加えたメモが並びます。">
+    <svg viewBox="0 0 360 156" role="img" aria-label="卵焼きとだし巻きを別々に付けた例です。後から書いただし巻きが、品の名前になります。">
       <defs>
         <marker id="arrow-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
           <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
@@ -166,19 +166,17 @@
         <rect x="193" y="34" width="154" height="39" rx="10" fill="none" stroke="currentColor" />
         <text x="270" y="58.5" text-anchor="middle" font-size="15" fill="currentColor">だし巻き</text>
       </g>
-      <path d="M90 73 V107" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-4)" />
       <path d="M270 73 V107" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-4)" />
-      <rect x="13" y="109" width="334" height="128" rx="10" fill="none" stroke="currentColor" />
-      <text x="40" y="138" text-anchor="start" font-size="14" fill="currentColor">品の名前</text>
-      <text x="202" y="138" text-anchor="middle" font-size="16" fill="currentColor">だし巻き</text>
-      <path d="M32 152 h296" stroke="currentColor" opacity=".36" />
-      <text x="40" y="177" text-anchor="start" font-size="14" fill="currentColor">品のメモ</text>
-      <text x="202" y="177" text-anchor="middle" font-size="15" fill="currentColor">温かい</text>
-      <g class="accent"><text x="202" y="221" text-anchor="middle" font-size="16" fill="currentColor">卵焼き</text></g>
+      <text x="60" y="134" text-anchor="middle" font-size="14" fill="currentColor">品の名前</text>
+      <g class="accent">
+        <rect x="103" y="109" width="244" height="40" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="103" y="109" width="244" height="40" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="225" y="134" text-anchor="middle" font-size="16" fill="currentColor">だし巻き</text>
+      </g>
     </svg>
-    <figcaption>メモに「温かい」と書いてあれば、その後にもう一方の名前が入ります。</figcaption>
+    <figcaption>先に書いた「卵焼き」は、画面に出なくなります。</figcaption>
   </figure>
-  <p>相手の文を見てから直したときは、直したほうが残ります。小さなアプリでは珍しい作りですが、書いた文を黙って失わないために入れます。2 台の時計がずれていると、書いた順が逆になることがあります。メモが違うときは空行を挟んで並べ、同じ行は二度足しません。さらに 2 台で同時に編集すると、片方で消した行がもう一方のメモから戻ることがあります。</p>
+  <p>名前、メモ、好みは、それぞれ別に見ます。片方で名前を、もう一方でメモを書いたときは、両方とも残ります。電波がない間に書いた分も、同期した時ではなく、書いた時刻で比べます。相手の文を見てから直したときは、直したほうが残ります。2 台の時計がずれていると、書いた順が逆になることがあります。</p>
 </section>
 
 <section class="detail">

@@ -234,14 +234,6 @@ export const dishScenes = {
     meal: { ...writtenMeal(shop), place: { type: 'none' } },
     editing: sandwich,
   },
-  both: {
-    meal: newestWritten({
-      ...sandwichWords,
-      memo: `${sandwichWords.memo}\n\n半分は持ち帰った。`,
-      feeling: 'love',
-    }),
-    editing: bareId,
-  },
   failed: {
     meal: newestWritten(sandwichWords),
     editing: bareId,
