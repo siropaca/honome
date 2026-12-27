@@ -3,7 +3,7 @@
   "title": "名前と好みを付ける",
   "goal": "撮った品に、名前とメモ、そのときの好み (大好き · 好き · ふつう · 合わなかった) を付けられるようになります。写真だけでは思い出せないことを、覚えているうちに記録できます。",
   "phase": "tech",
-  "note": "段 2 の実装を待つ間に、先にデザインまで進めています。iPhone のアプリに作り始めるのは、段 2 の実機が OK になってからです。",
+  "note": "段 2 の実装を待つ間に、先に技術の検討まで進めています。iPhone のアプリに作り始めるのは、段 2 の実機が OK になってからです。",
   "artifact": "https://claude.ai/artifact/SyXkjiVG2uDabhPiF5Ket3",
   "scope": {
     "status": "ok",
@@ -417,7 +417,7 @@
     "requests": []
   },
   "tech": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "asks": [],
     "requests": []

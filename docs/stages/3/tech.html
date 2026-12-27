@@ -1,0 +1,250 @@
+<!--
+  カルテの「技術」のタブの中身。エンジニアが tech.md の要点を、平易に書く。
+  - 頭の「要点」に、決めたこと (要件) を、1 つ 1 行で並べる。<b> に見出しの言い切り、<p> に 1〜2 文の説明。
+    作り手が要点だけ読めば、何を決めたかと、作り手に何が起きるかが分かるようにする。
+  - 「詳しく」に、要点と同じ順と同じ見出しで <section class="detail"> を 1 つずつ置く (番号は自動で振られる)。図と、2〜4 文の説明
+  - 寸法や長さの数 (pt、mm、px) は書かない。見た目や使い心地がどう変わるかを言葉で書く (「タブバーが少し高くなる」「並べると違いが分かる程度」)。
+    見比べるものは、画面の画像を並べて見せる
+  - 図は inline SVG を <figure> に入れ、<figcaption> に図が言っていることを 1 文で書く
+    スマホで読むので、幅 360 の viewBox で描き、流れは上から下へ並べる。文字は 14〜16 で、1 つの箱に 3〜8 字
+    線と文字は currentColor。目立たせる 1 か所だけ class="accent" (朱になる)。<svg> に role="img" と aria-label
+    矢印に意味があるときは、矢印の横に短い言葉を書く (「電波があるとき」)。marker の id は図ごとに変える (arrow-1, arrow-2)
+  - 画面の画像は shots/tech/ に置き、<figure class="pic"><img src="shots/tech/….png" alt="…"> で入れる (書き出しの一覧に入る)
+  - 専門の言葉は、使うならその場で言い換えを添える
+  - 決めてほしいことは stage.json の tech.asks に書き、ここには書かない
+  - このコメントは書き出すときに消える
+-->
+<section class="points">
+  <h2>要点</h2>
+  <ol>
+    <li>
+      <b>「完了」まで、書きかけはこの iPhone に控えます</b>
+      <p>タブの上の帯を押し、写真の下の「…」から「編集する」を開きます。書きかけは、「完了」を押すまでこの iPhone に取っておきます (控え)。途中でアプリが閉じても、次に開くと続きを書けます。</p>
+    </li>
+    <li>
+      <b>名前からメモへ、続けて書けます</b>
+      <p>名前で改行を押すと、メモに移ります。変換中の改行は、文字を確定するだけです。</p>
+    </li>
+    <li>
+      <b>写真の下では、押し直した最後の好みを保存します</b>
+      <p>写真の下で好みを選ぶと、その場で保存します。すぐに押し直せば、途中の答えは記録に入りません。</p>
+    </li>
+    <li>
+      <b>2 台で別々に書いた文を、両方とも読めます</b>
+      <p>同じ品に違う名前を付けると、あとから書いたほうが名前になります。もう一方はメモの末尾に入ります。</p>
+    </li>
+    <li>
+      <b>長すぎる文も、途中で切らずに全文を控えます</b>
+      <p>一度に保存できないほど長い文を貼り付けたときなどは、「完了」を押すとお知らせします。書いた文は画面にも残ります。</p>
+    </li>
+    <li>
+      <b>付け直す前の好みも、自分だけの記録に入ります</b>
+      <p>好みを付けた時刻や、外したことも記録します。使い方の集計には、選んだ答えも、名前やメモの中身も入りません。</p>
+    </li>
+  </ol>
+</section>
+
+<p class="part">詳しく</p>
+
+<section class="detail">
+  <h2>「完了」まで、書きかけはこの iPhone に控えます</h2>
+  <figure>
+    <svg viewBox="0 0 360 216" role="img" aria-label="編集した文や場所は、完了すると記録に入り、破棄すると控えだけが消えます。">
+      <defs>
+        <marker id="arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <g>
+        <rect x="92" y="8" width="176" height="42" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="34" text-anchor="middle" font-size="15" fill="currentColor">名前・メモ・好み</text>
+      </g>
+      <text x="180" y="73" text-anchor="middle" font-size="14" fill="currentColor">食事の場所も一緒に</text>
+      <g class="accent">
+        <rect x="92" y="88" width="176" height="44" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="92" y="88" width="176" height="44" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="180" y="115" text-anchor="middle" font-size="15" fill="currentColor">書きかけの控え</text>
+      </g>
+      <path d="M142 132 V144 H91 V174" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-1)" />
+      <text x="47" y="161" text-anchor="middle" font-size="14" fill="currentColor">「完了」</text>
+      <path d="M218 132 V144 H269 V174" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-1)" />
+      <text x="317" y="161" text-anchor="middle" font-size="14" fill="currentColor">破棄する</text>
+      <g>
+        <rect x="16" y="176" width="150" height="36" rx="10" fill="none" stroke="currentColor" />
+        <text x="91" y="199" text-anchor="middle" font-size="15" fill="currentColor">まとめて保存</text>
+      </g>
+      <g>
+        <rect x="194" y="176" width="150" height="36" rx="10" fill="none" stroke="currentColor" />
+        <text x="269" y="199" text-anchor="middle" font-size="15" fill="currentColor">控えを消す</text>
+      </g>
+    </svg>
+    <figcaption>別の品にも場所が反映されるのは「完了」を押したときです。</figcaption>
+  </figure>
+  <p>文字が決まるたびに控えます。変換中の文字や、控える途中だった分は戻せないことがあります。書いている間にログインが切れても、その品は最後まで編集できます。同じアカウントで入り直すと、保存した内容を同期します。iPhone Duo で同じ品をもう 1 つの窓で開くと、元の窓は閉じ、続きを新しい窓で書けます。</p>
+</section>
+
+<section class="detail">
+  <h2>名前からメモへ、続けて書けます</h2>
+  <figure>
+    <svg viewBox="0 0 360 212" role="img" aria-label="複数行を名前に貼り付けると、最初の行が名前になり、続きがメモの先頭に入ります。">
+      <defs>
+        <marker id="arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <g>
+        <rect x="62" y="6" width="236" height="66" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="31" text-anchor="middle" font-size="15" fill="currentColor">だし巻き</text>
+        <text x="180" y="57" text-anchor="middle" font-size="15" fill="currentColor">焼きたて</text>
+      </g>
+      <path d="M180 72 V116" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-2)" />
+      <text x="233" y="98" text-anchor="middle" font-size="14" fill="currentColor">名前に貼る</text>
+      <text x="48" y="146" text-anchor="middle" font-size="14" fill="currentColor">品の名前</text>
+      <text x="48" y="190" text-anchor="middle" font-size="14" fill="currentColor">品のメモ</text>
+      <g class="accent">
+        <rect x="81" y="119" width="236" height="40" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="81" y="119" width="236" height="40" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="199" y="144" text-anchor="middle" font-size="15" fill="currentColor">だし巻き</text>
+      </g>
+      <g>
+        <rect x="81" y="165" width="236" height="40" rx="10" fill="none" stroke="currentColor" />
+        <text x="199" y="190" text-anchor="middle" font-size="15" fill="currentColor">焼きたて</text>
+      </g>
+    </svg>
+    <figcaption>何行か貼り付けると、最初の行だけが名前になります。</figcaption>
+  </figure>
+  <p>変換中に「完了」を押すと、文字を確定してから保存します。候補を選ぶつもりで好みに触れても、変換中なら好みは付きません。長いメモでは、書いている行が好みの上に見えるように、名前とメモが一緒に動きます。</p>
+</section>
+
+<section class="detail">
+  <h2>写真の下では、押し直した最後の好みを保存します</h2>
+  <figure>
+    <svg viewBox="0 0 360 204" role="img" aria-label="好きからすぐに大好きへ押し直すと、大好きだけを今回の答えにします。">
+      <defs>
+        <marker id="arrow-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <g>
+        <rect x="94" y="6" width="172" height="42" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="32" text-anchor="middle" font-size="15" fill="currentColor">「好き」</text>
+      </g>
+      <path d="M180 48 V89" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-3)" />
+      <text x="242" y="73" text-anchor="middle" font-size="14" fill="currentColor">すぐ押し直す</text>
+      <g class="accent">
+        <rect x="94" y="91" width="172" height="42" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="94" y="91" width="172" height="42" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="180" y="117" text-anchor="middle" font-size="15" fill="currentColor">大好き</text>
+      </g>
+      <path d="M180 133 V159" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-3)" />
+      <g>
+        <rect x="94" y="161" width="172" height="38" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="185" text-anchor="middle" font-size="15" fill="currentColor">今回の答え</text>
+      </g>
+    </svg>
+    <figcaption>選んだ言葉に色が付いてから、自動で閉じます。</figcaption>
+  </figure>
+  <p>開いた直後は、同じ所にもう一度触れても好みが付きません。閉じる前にほかの品の好みを押すと、そちらは開いたままです。保存できなかったときは、最後に保存できた好みに戻してお知らせします。</p>
+</section>
+
+<section class="detail">
+  <h2>2 台で別々に書いた文を、両方とも読めます</h2>
+  <figure>
+    <svg viewBox="0 0 360 244" role="img" aria-label="卵焼きとだし巻きを別々に付けた例です。あとから書いた名前と、もう一方を加えたメモが並びます。">
+      <defs>
+        <marker id="arrow-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <text x="90" y="22" text-anchor="middle" font-size="15" fill="currentColor">先に書く</text>
+      <text x="270" y="22" text-anchor="middle" font-size="15" fill="currentColor">あとで書く</text>
+      <g>
+        <rect x="13" y="34" width="154" height="39" rx="10" fill="none" stroke="currentColor" />
+        <text x="90" y="58.5" text-anchor="middle" font-size="15" fill="currentColor">卵焼き</text>
+      </g>
+      <g>
+        <rect x="193" y="34" width="154" height="39" rx="10" fill="none" stroke="currentColor" />
+        <text x="270" y="58.5" text-anchor="middle" font-size="15" fill="currentColor">だし巻き</text>
+      </g>
+      <path d="M90 73 V107" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-4)" />
+      <path d="M270 73 V107" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-4)" />
+      <rect x="13" y="109" width="334" height="128" rx="10" fill="none" stroke="currentColor" />
+      <text x="40" y="138" text-anchor="start" font-size="14" fill="currentColor">品の名前</text>
+      <text x="202" y="138" text-anchor="middle" font-size="16" fill="currentColor">だし巻き</text>
+      <path d="M32 152 h296" stroke="currentColor" opacity=".36" />
+      <text x="40" y="177" text-anchor="start" font-size="14" fill="currentColor">品のメモ</text>
+      <text x="202" y="177" text-anchor="middle" font-size="15" fill="currentColor">温かい</text>
+      <g class="accent"><text x="202" y="221" text-anchor="middle" font-size="16" fill="currentColor">卵焼き</text></g>
+    </svg>
+    <figcaption>メモに「温かい」と書いてあれば、その後にもう一方の名前が入ります。</figcaption>
+  </figure>
+  <p>相手の文を見てから直したときは、直したほうが残ります。小さなアプリでは珍しい作りですが、書いた文を黙って失わないために入れます。2 台の時計がずれていると、書いた順が逆になることがあります。メモが違うときは空行を挟んで並べ、同じ行は二度足しません。さらに 2 台で同時に編集すると、片方で消した行がもう一方のメモから戻ることがあります。</p>
+</section>
+
+<section class="detail">
+  <h2>長すぎる文も、途中で切らずに全文を控えます</h2>
+  <figure>
+    <svg viewBox="0 0 360 201" role="img" aria-label="長すぎて保存できない場合は、全文を控えたまま、コピーや編集を続けられます。">
+      <defs>
+        <marker id="arrow-5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <g>
+        <rect x="82" y="7" width="196" height="44" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="34" text-anchor="middle" font-size="15" fill="currentColor">長い文を入力</text>
+      </g>
+      <path d="M180 51 V87" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-5)" />
+      <text x="227" y="74" text-anchor="middle" font-size="14" fill="currentColor">「完了」</text>
+      <g class="accent">
+        <rect x="82" y="89" width="196" height="44" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="82" y="89" width="196" height="44" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="180" y="116" text-anchor="middle" font-size="15" fill="currentColor">全文を控える</text>
+      </g>
+      <path d="M139 133 V145 H91 V161" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-5)" />
+      <path d="M221 133 V145 H269 V161" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-5)" />
+      <g>
+        <rect x="16" y="163" width="150" height="34" rx="10" fill="none" stroke="currentColor" />
+        <text x="91" y="185" text-anchor="middle" font-size="15" fill="currentColor">全文をコピー</text>
+      </g>
+      <g>
+        <rect x="194" y="163" width="150" height="34" rx="10" fill="none" stroke="currentColor" />
+        <text x="269" y="185" text-anchor="middle" font-size="15" fill="currentColor">編集を続ける</text>
+      </g>
+    </svg>
+    <figcaption>文を短くする前に、全文をコピーできます。</figcaption>
+  </figure>
+  <p>「全文をコピー」を押しても、編集している画面は閉じません。文を短くしてから、もう一度「完了」を押すと保存できます。</p>
+</section>
+
+<section class="detail">
+  <h2>付け直す前の好みも、自分だけの記録に入ります</h2>
+  <figure>
+    <svg viewBox="0 0 360 188" role="img" aria-label="好みを付けると、答えは本人の記録に入り、使い方の集計には操作だけが入ります。">
+      <defs>
+        <marker id="arrow-6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <g>
+        <rect x="90" y="7" width="180" height="42" rx="10" fill="none" stroke="currentColor" />
+        <text x="180" y="33" text-anchor="middle" font-size="15" fill="currentColor">好みを付ける</text>
+      </g>
+      <path d="M142 49 V61 H91 V88" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-6)" />
+      <path d="M218 49 V61 H269 V88" fill="none" stroke="currentColor" stroke-width="1.25" marker-end="url(#arrow-6)" />
+      <g class="accent">
+        <rect x="13" y="90" width="156" height="88" rx="10" fill="currentColor" opacity=".07" />
+        <rect x="13" y="90" width="156" height="88" rx="10" fill="none" stroke="currentColor" stroke-width="2" />
+        <text x="91" y="126" text-anchor="middle" font-size="15" fill="currentColor">自分の記録</text>
+        <text x="91" y="152" text-anchor="middle" font-size="15" fill="currentColor">大好き</text>
+      </g>
+      <g>
+        <rect x="191" y="90" width="156" height="88" rx="10" fill="none" stroke="currentColor" />
+        <text x="269" y="126" text-anchor="middle" font-size="15" fill="currentColor">使い方の集計</text>
+        <text x="269" y="152" text-anchor="middle" font-size="15" fill="currentColor">好みを付けた</text>
+      </g>
+    </svg>
+    <figcaption>使い方の集計で分かるのは、好みを付けたことまでです。</figcaption>
+  </figure>
+  <p>あなたの記録には、写真の下と「編集する」のどちらで選んだかも入ります。使い方の記録は同意を確認できたときだけ集めます。プライバシーポリシーの「いま預かるもの」に、品の名前、メモ、好みとその履歴を加えます。</p>
+</section>
