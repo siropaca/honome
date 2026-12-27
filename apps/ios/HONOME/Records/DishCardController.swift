@@ -326,13 +326,24 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   private func layoutButtons(edge: CGFloat, size: CGSize, top: CGFloat) {
+    let height = RecordMealBandLayout.closeSize
     let width = band ? RecordMealBandLayout.railWidth : 128
     let cancelWidth = band ? width : 132
     let cancelX = band ? edge : 16
     let doneX = band ? edge : size.width - 16 - width
-    let y = band ? RecordMealBandLayout.buttonCenter - 22 : top + 4
-    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: cancelWidth, height: 44)
-    doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: 44)
+    let y = band ? bandButtonsTop(edge: edge, size: size) : top + 4
+    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: cancelWidth, height: height)
+    doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: height)
+  }
+
+  private func bandButtonsTop(edge: CGFloat, size: CGSize) -> CGFloat {
+    let baseline = RecordMealBandLayout.buttonCenter - RecordMealBandLayout.closeSize / 2
+    let upperBand = CGRect(x: edge, y: 0, width: size.width - edge, height: baseline)
+    // UIKit reserves the rail's status indicators as an occlusion, including its own margins.
+    let occupiedBottom =
+      regions.occlusions.filter { upperBand.intersects($0) }.map(\.maxY).max() ?? 0
+    let toolbarClearance: CGFloat = 2
+    return max(baseline, occupiedBottom + toolbarClearance)
   }
 
   func refresh() {

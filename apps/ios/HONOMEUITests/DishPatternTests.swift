@@ -34,6 +34,47 @@ final class DishPatternTests: XCTestCase {
     XCTAssertTrue(app.textViews["record.dish.nameInput"].waitForExistence(timeout: 5))
   }
 
+  func testDuoOuterCardUsesTheSettingsButtonHeight() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    XCUIDevice.shared.orientation = .portrait
+    try Hinge.setAngle(Hinge.closed)
+    defer { try? Hinge.setAngle(Hinge.open) }
+
+    let sheet = open("mixed")
+    let settings = sheet.buttons["settings.open"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 8))
+    let settingsCenter = settings.frame.midY
+    sheet.terminate()
+
+    for state in ["filled", "name"] {
+      let app = open(state)
+      let close = app.buttons["record.dish.cancel"]
+      let done = app.buttons["record.dish.done"]
+      XCTAssertTrue(close.waitForExistence(timeout: 8))
+      XCTAssertTrue(done.exists)
+      XCTAssertEqual(close.frame.midY, settingsCenter, accuracy: 3, state)
+      XCTAssertEqual(done.frame.midY - close.frame.midY, 56, accuracy: 1, state)
+      app.terminate()
+    }
+  }
+
+  func testDuoBookCardKeepsTheBandButtonHeight() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    XCUIDevice.shared.orientation = .portrait
+    try Hinge.setAngle(Hinge.open)
+
+    for state in ["filled", "name"] {
+      let app = open(state)
+      let close = app.buttons["record.dish.cancel"]
+      let done = app.buttons["record.dish.done"]
+      XCTAssertTrue(close.waitForExistence(timeout: 8))
+      XCTAssertTrue(done.exists)
+      XCTAssertEqual(close.frame.midY, 170, accuracy: 2, state)
+      XCTAssertEqual(done.frame.midY - close.frame.midY, 56, accuracy: 1, state)
+      app.terminate()
+    }
+  }
+
   private func open(_ state: String) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/dish/\(state)"]
