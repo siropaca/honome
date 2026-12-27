@@ -26,7 +26,7 @@ final class WelcomeModel {
 }
 
 enum SettingsDestination: String, Codable {
-  case settings, account
+  case settings, account, sources
 }
 
 @MainActor @Observable
@@ -456,7 +456,7 @@ final class AppModel {
     private func configure(_ pattern: AccountPattern, route: LaunchRoute?) {
       email = pattern == .longEmail ? PatternFixtures.longEmail : PatternFixtures.mainEmail
       switch pattern {
-      case .signedIn, .settings, .account, .signOut, .signOutUnsent, .signOutUnsaved,
+      case .signedIn, .settings, .account, .sources, .signOut, .signOutUnsent, .signOutUnsaved,
         .signOutUnsavedOnly, .longEmail:
         phase = .tabs
         if pattern == .signedIn {
@@ -464,8 +464,11 @@ final class AppModel {
             message: .signInCreated,
             text: email.map { signInText(email: noticeEmail($0), created: true) })
         } else {
-          settingsPath =
-            pattern == .account || pattern == .longEmail ? [.settings, .account] : [.settings]
+          switch pattern {
+          case .account, .longEmail: settingsPath = [.settings, .account]
+          case .sources: settingsPath = [.settings, .sources]
+          default: settingsPath = [.settings]
+          }
         }
         switch pattern {
         case .signOut, .signOutUnsent, .signOutUnsaved, .signOutUnsavedOnly:

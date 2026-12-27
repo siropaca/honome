@@ -49,7 +49,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
             placeControl(in: layout)
           }
           meal().frame(height: 44).position(layout.mealCenter)
-          closeButton.position(layout.closeCenter)
+          if preview == nil || !model.frozen {
+            closeButton.position(layout.closeCenter)
+          }
           if !model.frozen
             && (model.flashAvailable || model.phase == .denied || model.phase == .full)
           {

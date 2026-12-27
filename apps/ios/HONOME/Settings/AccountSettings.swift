@@ -80,13 +80,14 @@ struct AccountSettings: View {
           let spread = AccountSpread(
             contentWidth: size.width, screenWidth: accountWindow?.window?.bounds.width)
           HStack(spacing: AccountSpread.hingeWidth) {
-            settingsList(selected: true).frame(width: spread.left)
-            accountPage.frame(width: spread.right)
+            settingsList(selected: destination == .sources ? .sources : .account)
+              .frame(width: spread.left)
+            detailPage.frame(width: spread.right)
           }
-        } else if destination == .account {
-          accountPage
+        } else if destination != .settings {
+          detailPage
         } else {
-          settingsList(selected: false)
+          settingsList(selected: nil)
         }
       }
       .toolbarVisibility(book ? .hidden : .automatic, for: .tabBar)
@@ -127,44 +128,17 @@ struct AccountSettings: View {
     .tint(.ink)
   }
 
-  private func settingsList(selected: Bool) -> some View {
+  /// The selection is present only when the detail is beside the list.
+  private func settingsList(selected: SettingsDestination?) -> some View {
     page(title: .settingsTitle) {
       VStack(alignment: .leading, spacing: 0) {
         Text(.settingsAccountSection)
           .textStyle(Tokens.Typography.name)
           .padding(.bottom, 6)
         Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
-        Button {
-          if path.last != .account { path.append(.account) }
-        } label: {
-          HStack(spacing: Tokens.Space.space3) {
-            AccountIdentity(email: model.email ?? "")
-            if !selected {
-              Image(systemName: "chevron.forward")
-                .font(.system(size: 13))
-                .foregroundStyle(.inkSecondary)
-            }
-          }
-          .padding(.vertical, Tokens.Space.space3)
-          .frame(minHeight: AccountAction.minimumHeight)
-          .contentShape(.rect)
+        openingRow(.account, selected: selected, identifier: "settings.account") {
+          AccountIdentity(email: model.email ?? "")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.account")
-        .overlay(alignment: .trailing) {
-          if selected {
-            GeometryReader { geometry in
-              SelectionRibbon()
-                .fill(.ink)
-                .frame(width: 3, height: geometry.size.height + 14)
-                .position(
-                  x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
-                  y: (geometry.size.height + 14) / 2 - 4)
-            }
-            .allowsHitTesting(false)
-          }
-        }
-        Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
       }
       VStack(alignment: .leading, spacing: Tokens.Space.space3) {
         Text(.settingsSignOutNote)
@@ -176,7 +150,58 @@ struct AccountSettings: View {
         .accessibilityIdentifier("settings.signOut")
         .disabled(model.signingOut)
       }
+      openingRow(.sources, selected: selected, identifier: "settings.sources") {
+        Text(.settingsSources)
+          .textStyle(Tokens.Typography.body)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
     }
+  }
+
+  /// Replaces the current detail so Back always returns to the settings list after folding.
+  private func openingRow<Label: View>(
+    _ target: SettingsDestination, selected: SettingsDestination?, identifier: String,
+    @ViewBuilder label: () -> Label
+  ) -> some View {
+    VStack(spacing: 0) {
+      Button {
+        guard selected != target else { return }
+        path = [.settings, target]
+      } label: {
+        HStack(spacing: Tokens.Space.space3) {
+          label()
+          if selected == nil {
+            Image(systemName: "chevron.forward")
+              .font(.system(size: 13))
+              .foregroundStyle(.inkSecondary)
+          }
+        }
+        .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space3, at: textSize))
+        .frame(minHeight: AccountAction.minimumHeight)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier(identifier)
+      .overlay(alignment: .trailing) {
+        if selected == target {
+          GeometryReader { geometry in
+            SelectionRibbon()
+              .fill(.ink)
+              .frame(width: 3, height: geometry.size.height + 14)
+              .position(
+                x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
+                y: (geometry.size.height + 14) / 2 - 4)
+          }
+          .allowsHitTesting(false)
+        }
+      }
+      Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
+    }
+  }
+
+  @ViewBuilder
+  private var detailPage: some View {
+    if destination == .sources { sourcesPage } else { accountPage }
   }
 
   private var accountPage: some View {
@@ -188,6 +213,29 @@ struct AccountSettings: View {
           .foregroundStyle(.inkSecondary)
       }
       .accessibilityIdentifier("account.page")
+    }
+  }
+
+  /// Credits both data sources in the order in which they are shown in the mock.
+  private var sourcesPage: some View {
+    page(title: .settingsSources) {
+      VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space5, at: textSize)) {
+        Text(.settingsSourcesNote).textStyle(Tokens.Typography.body)
+        source(.settingsSourcesCensus, from: .settingsSourcesCensusFrom)
+        source(.settingsSourcesTowns, from: .settingsSourcesTownsFrom)
+      }
+    }
+    .accessibilityIdentifier("sources.page")
+  }
+
+  /// Shows the processing statement above its attribution, including the URL as plain text.
+  private func source(_ title: LocalizedStringResource, from: LocalizedStringResource) -> some View
+  {
+    VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space1, at: textSize)) {
+      Text(title).textStyle(Tokens.Typography.subhead)
+      Text(verbatim: String(localized: from))
+        .textStyle(Tokens.Typography.footnote)
+        .foregroundStyle(.inkSecondary)
     }
   }
 

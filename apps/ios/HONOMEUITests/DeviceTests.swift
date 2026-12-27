@@ -163,6 +163,41 @@ final class DeviceTests: XCTestCase {
     XCTAssertTrue(gear.waitForExistence(timeout: 5))
   }
 
+  /// Changes the book's detail without stacking pages and keeps it through a fold.
+  func testDuoSourcesSelectionSurvivesFolding() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "an iPhone Duo")
+    try Hinge.setAngle(Hinge.open)
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTestState", "signedIn", "-uiTestFreshWindow"]
+    app.launch()
+    let gear = app.buttons["settings.open"]
+    XCTAssertTrue(gear.waitForExistence(timeout: 10))
+    gear.tap()
+    let accountPage = app.descendants(matching: .any)["account.page"].firstMatch
+    let sourcesPage = app.descendants(matching: .any)["sources.page"].firstMatch
+    let sourcesRow = app.buttons["settings.sources"]
+    XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
+    XCTAssertTrue(sourcesRow.isHittable)
+    sourcesRow.tap()
+    XCTAssertTrue(sourcesPage.waitForExistence(timeout: 6))
+    XCTAssertTrue(sourcesRow.isHittable)
+    XCTAssertFalse(accountPage.exists)
+
+    let close = app.buttons["settings.close"]
+    try Hinge.setAngle(Hinge.closed)
+    XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(sourcesPage.exists)
+    try Hinge.setAngle(Hinge.open)
+    XCTAssertTrue(close.waitForExistence(timeout: 6))
+    XCTAssertTrue(sourcesPage.exists)
+    app.buttons["settings.account"].tap()
+    XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
+    XCTAssertFalse(sourcesPage.exists)
+  }
+
   /// Keeps a screenshot of the screen in the test's result, to look at the shell on each form.
   /// - Parameter name: The name of the screenshot.
   private func attachScreenshot(_ name: String) {

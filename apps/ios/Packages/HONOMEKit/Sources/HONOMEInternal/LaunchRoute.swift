@@ -158,6 +158,7 @@ public enum AccountPattern: String, CaseIterable, Sendable {
   case serverDown = "/welcome/server-down"
   case signedIn = "/signed-in"
   case settings = "/settings"
+  case sources = "/settings/sources"
   case signOut = "/settings/sign-out"
   case signOutUnsent = "/settings/sign-out/unsent"
   case signOutUnsaved = "/settings/sign-out/unsaved"

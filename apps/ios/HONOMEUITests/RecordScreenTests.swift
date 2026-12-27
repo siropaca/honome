@@ -397,14 +397,26 @@ final class RecordScreenTests: XCTestCase {
     let homeName = home.label
     home.tap()
     waitForLabel(homeName, on: place)
-    let retake = app.buttons["camera.close"]
+    let retake = app.buttons["record.retake"]
+    let close = app.buttons["camera.close"]
+    let saveButton = app.buttons["record.save"]
     XCTAssertTrue(retake.waitForExistence(timeout: 6))
+    XCTAssertFalse(close.exists)
+    XCTAssertEqual(retake.frame.width, saveButton.frame.width, accuracy: 1)
+    XCTAssertEqual(retake.frame.height, saveButton.frame.height, accuracy: 1)
+    XCTAssertLessThan(retake.frame.midX, saveButton.frame.midX)
     retake.tap()
+    XCTAssertTrue(close.waitForExistence(timeout: 6))
+    XCTAssertFalse(saveButton.exists)
+    XCTAssertFalse(retake.exists)
+    waitForLabel(homeName, on: place)
     take(app)
-    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 10))
+    XCTAssertTrue(saveButton.waitForExistence(timeout: 10))
+    waitForLabel(homeName, on: place)
     app.terminate()
     app.launch()
-    XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 12))
+    XCTAssertTrue(saveButton.waitForExistence(timeout: 12))
+    XCTAssertFalse(close.exists)
     waitForLabel(homeName, on: place)
     save(app)
   }
@@ -438,9 +450,9 @@ final class RecordScreenTests: XCTestCase {
     openCamera(app)
     take(app)
     permitSystemQuestion()
-    let close = app.buttons["camera.close"]
+    let retake = app.buttons["record.retake"]
     XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 10))
-    close.tap()
+    retake.tap()
     XCTAssertTrue(app.buttons["camera.shutter"].waitForExistence(timeout: 10))
     app.terminate()
     app.launch()
@@ -1138,7 +1150,7 @@ final class RecordScreenTests: XCTestCase {
       first.buttons["camera.retry"].tap()
       let save = first.buttons["record.save"]
       XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
-      first.buttons["camera.close"].tap()
+      first.buttons["record.retake"].tap()
       XCTAssertTrue(first.buttons["settings.signOut"].waitForExistence(timeout: 12))
       showSignOutFromSettings(first)
       let warning = first.alerts.staticTexts.matching(
@@ -1294,7 +1306,7 @@ final class RecordScreenTests: XCTestCase {
     /// Simulates a window-driven dismissal without the preview's explicit retake action.
     private func dismissFailedWindowCamera(_ window: XCUIElement, installation: UUID) {
       sendFixtureEvent("dismiss-camera", installation: installation)
-      XCTAssertTrue(window.buttons["camera.close"].waitForNonExistence(timeout: 8))
+      XCTAssertTrue(window.buttons["camera.retry"].waitForNonExistence(timeout: 8))
     }
 
     /// Reopens the confirmation in whichever window holds Settings.

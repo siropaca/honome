@@ -12,7 +12,7 @@ struct RecordCameraPage: View {
 
   var body: some View {
     CameraScreen(
-      model: model, close: close,
+      model: model, close: flow.closeFinder,
       preview: { AnyView(actions($0)) },
       extra: { AnyView(placeOverlay($0)) },
       frameChanged: flow.updateOrigin,
@@ -64,23 +64,21 @@ struct RecordCameraPage: View {
     }
   }
 
-  /// Draws the save button and notices without changing the camera's frame.
+  /// Draws the preview answers and notices without changing the camera's frame.
   @ViewBuilder
   private func actions(_ layout: CameraLayout) -> some View {
     if model.phase == .protectionFailed {
-      RecordProtectionFailure(layout: layout, retry: flow.retryProtection)
+      RecordProtectionFailure(
+        layout: layout, canRetake: canRetake, retake: retake, retry: flow.retryProtection)
     } else if model.phase == .finished || model.phase == .protecting {
       let shown = flow.shownForSave
-      Button {
+      RecordShotAnswers(
+        layout: layout, canRetake: canRetake,
+        answerDisabled: shown == nil || flow.blocked || flow.showingPlace,
+        answerMuted: shown == nil || flow.blocked, retake: retake
+      ) {
         if let shown { flow.save(shown: shown) }
-      } label: {
-        RecordPrimaryLabel(title: .previewSave)
       }
-      .buttonStyle(.plain)
-      .recordPrimaryPosition(in: layout)
-      .disabled(shown == nil || flow.blocked || flow.showingPlace)
-      .opacity(shown == nil || flow.blocked ? 0.45 : 1)
-      .accessibilityIdentifier("record.save")
       Menu {
         Button(action: flow.download) {
           Label(.previewDownload, systemImage: "square.and.arrow.down")
@@ -142,64 +140,104 @@ struct RecordCameraPage: View {
     return flow.resumed ? .previewResumed : nil
   }
 
-  /// Closes a live finder and retakes an exposed photo.
-  private func close() {
-    if model.frozen { retake() } else { flow.closeFinder() }
+  private var canRetake: Bool {
+    acceptsPreview && !flow.blocked
+      && (model.phase == .finished || model.phase == .protectionFailed)
   }
 
   /// Rejects accidental presses just after switching from capture to preview.
   private func retake() {
-    if acceptsPreview && (model.phase == .finished || model.phase == .protectionFailed) {
-      flow.retake(discardingOnClose: borrowed)
-    }
+    guard canRetake else { return }
+    flow.retake(discardingOnClose: borrowed)
   }
 }
 
 /// Keeps retry in the primary action slot while an unprotected photo is still visible.
 struct RecordProtectionFailure: View {
   let layout: CameraLayout
+  var canRetake = true
+  let retake: () -> Void
   let retry: () -> Void
 
   var body: some View {
     RecordTroubleCard(title: .previewUnwritten, note: .previewUnwrittenNote, layout: layout)
-    Button(action: retry) {
-      RecordPrimaryLabel(title: .previewRetry)
+    RecordShotAnswers(
+      layout: layout, answerTitle: .previewRetry, answerID: "camera.retry",
+      canRetake: canRetake, retake: retake, answer: retry)
+  }
+}
+
+/// Shares the preview answers between the live flow and the screenshot patterns.
+struct RecordShotAnswers: View {
+  let layout: CameraLayout
+  var answerTitle: LocalizedStringResource = .previewSave
+  var answerID = "record.save"
+  var canRetake = true
+  var answerDisabled = false
+  var answerMuted = false
+  let retake: () -> Void
+  let answer: () -> Void
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  @ViewBuilder
+  var body: some View {
+    let center = layout.saveCenter.y + (Self.minimumHeight - height) / 2
+    let gap = Tokens.Space.scaled(Tokens.Layout.buttonStackGap, at: textSize)
+    if layout.posture == .innerSideways {
+      primaryButton
+        .frame(width: layout.recordActionWidth)
+        .position(x: layout.saveCenter.x, y: center)
+      retakeButton
+        .frame(width: layout.recordActionWidth)
+        .position(x: layout.saveCenter.x, y: center + height + gap)
+    } else {
+      HStack(spacing: gap) {
+        retakeButton
+        primaryButton
+      }
+      .frame(width: layout.recordActionWidth)
+      .position(x: layout.saveCenter.x, y: center)
+    }
+  }
+
+  private static let minimumHeight: CGFloat = 52
+
+  /// Fits the scaled line and the mock's two 12 pt insets above the 52 pt minimum.
+  private var height: CGFloat {
+    let token = Tokens.Typography.body
+    return max(Self.minimumHeight, token.lineHeight * token.scale(at: textSize) + 24)
+  }
+
+  private var retakeButton: some View {
+    Button(action: retake) {
+      label(.previewRetake, weight: .medium)
+        .recordGlass(radius: Self.minimumHeight / 2)
     }
     .buttonStyle(.plain)
-    .recordPrimaryPosition(in: layout)
-    .accessibilityIdentifier("camera.retry")
+    .disabled(!canRetake)
+    .accessibilityIdentifier("record.retake")
   }
-}
 
-/// Draws the same filled button for saving or retrying a protected photo.
-struct RecordPrimaryLabel: View {
-  let title: LocalizedStringResource
-  @Environment(\.dynamicTypeSize) private var textSize
+  private var primaryButton: some View {
+    Button(action: answer) {
+      label(answerTitle, weight: .semibold)
+        .foregroundStyle(.paper)
+        .background(.ink, in: .rect(cornerRadius: Self.minimumHeight / 2))
+    }
+    .buttonStyle(.plain)
+    .disabled(answerDisabled)
+    .opacity(answerMuted ? 0.45 : 1)
+    .accessibilityIdentifier(answerID)
+  }
 
-  var body: some View {
-    Text(title).textStyle(Tokens.Typography.body).fontWeight(.semibold)
-      .foregroundStyle(.paper)
+  /// Both controls share the same tight, single-line label and touch area.
+  private func label(_ title: LocalizedStringResource, weight: Font.Weight) -> some View {
+    Text(title).textStyle(Tokens.Typography.body).fontWeight(weight)
+      .lineLimit(1).minimumScaleFactor(0.75)
+      .padding(.horizontal, Tokens.Space.space2)
       .frame(maxWidth: .infinity)
-      .frame(height: Self.height(at: textSize))
-      .background(.ink, in: .rect(cornerRadius: 26))
-  }
-
-  /// Fits the scaled line and the mock’s two 12 pt insets above the 52 pt minimum.
-  static func height(at size: DynamicTypeSize) -> CGFloat {
-    let token = Tokens.Typography.body
-    return max(52, token.lineHeight * token.scale(at: size) + 24)
-  }
-}
-
-/// Places the action by its lower edge while its lettering grows.
-private struct RecordPrimaryPosition: ViewModifier {
-  let layout: CameraLayout
-  @Environment(\.dynamicTypeSize) private var textSize
-
-  func body(content: Content) -> some View {
-    let height = RecordPrimaryLabel.height(at: textSize)
-    return content.frame(width: layout.recordActionWidth)
-      .position(x: layout.saveCenter.x, y: layout.saveCenter.y + (52 - height) / 2)
+      .frame(height: height)
+      .contentShape(.rect)
   }
 }
 
@@ -252,11 +290,6 @@ extension CameraLayout {
 }
 
 extension View {
-  /// Positions the shared primary action in the finder’s save slot.
-  func recordPrimaryPosition(in layout: CameraLayout) -> some View {
-    modifier(RecordPrimaryPosition(layout: layout))
-  }
-
   /// The dark capsule shared by the controls on the photo.
   func recordGlass(radius: CGFloat = 22, tint: Color = .paper, opacity: Double = 0.62)
     -> some View

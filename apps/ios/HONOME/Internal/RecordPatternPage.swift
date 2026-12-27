@@ -414,13 +414,13 @@
         })
     }
 
-    /// Shows the primary action, menu and sample notice on the captured photo.
+    /// Shows the preview answers, menu and sample notice on the captured photo.
     @ViewBuilder
     private func preview(_ values: RecordPatternValues, layout: CameraLayout) -> some View {
       if pattern == .previewUnwritten {
-        RecordProtectionFailure(layout: layout, retry: {})
+        RecordProtectionFailure(layout: layout, retake: {}, retry: {})
       } else {
-        RecordPrimaryLabel(title: .previewSave).recordPrimaryPosition(in: layout)
+        RecordShotAnswers(layout: layout, retake: {}, answer: {})
       }
       RecordMoreGlyph().position(
         layout.flashCenter)

@@ -141,6 +141,28 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  /// Opens the sources from Settings and returns using the same back button as Account.
+  func testPlaceSourcesOpensAndGoesBack() {
+    continueAfterFailure = false
+    let app = open("signedIn")
+    let settings = app.buttons["settings.open"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10))
+    settings.tap()
+    let row = app.buttons["settings.sources"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.isHittable)
+    row.tap()
+    let page = app.descendants(matching: .any)["sources.page"].firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 5))
+    XCTAssertTrue(page.staticTexts[String(localized: .settingsSourcesNote)].exists)
+    // The closed Duo places the native Back button in the side rail outside the navigation bar.
+    let back = TestDevice.isDuo ? app.buttons["BackButton"] : app.navigationBars.buttons.firstMatch
+    XCTAssertTrue(back.waitForExistence(timeout: 5))
+    back.tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+  }
+
   func testCancelSignOutKeepsAccountAndConfirmShowsWelcome() {
     let app = open("signedIn")
     let settings = app.buttons["settings.open"]
