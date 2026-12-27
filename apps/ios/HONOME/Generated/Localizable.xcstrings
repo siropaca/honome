@@ -2009,7 +2009,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだ同期していない記録があります"
+            "value" : "未同期の記録があります"
           }
         }
       }
