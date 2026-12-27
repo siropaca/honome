@@ -22,7 +22,7 @@ enum DishSheetFeelingRound {
 }
 
 enum DishFeelingFailure: Error {
-  case gone, failed
+  case gone, failed, busy
 }
 
 enum DishFeelingWrite {
@@ -82,6 +82,8 @@ final class DishFeelingPanelModel {
   private var waiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
   private var notices: [Notice] = []
   private(set) var active: Session?
+  var hasWork: Bool { desired != nil || !occupied.isEmpty }
+  var activityChanged: (() -> Void)?
   var notice: Notice? { notices.first }
   private var now: Duration { epoch.duration(to: clock.now) }
   private var wallTime: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -99,6 +101,7 @@ final class DishFeelingPanelModel {
     leave()
     let token = UUID()
     desired = (item, token)
+    activityChanged?()
     Task {
       guard await reserve(item, token: token) else { return }
       switch await actions.beginFeeling(item) {
@@ -159,11 +162,17 @@ final class DishFeelingPanelModel {
 
   func leave() {
     desired = nil
+    defer { activityChanged?() }
     guard let session = active else { return }
     active = nil
     session.round.leave()
     session.timer?.cancel()
     if !session.draining { finish(session) }
+  }
+
+  func finishAll() async {
+    leave()
+    for item in Array(occupied) { while occupied.contains(item) { await waitForEnd(item) } }
   }
 
   private func drain(_ session: Session) {
@@ -234,6 +243,7 @@ final class DishFeelingPanelModel {
   private func release(_ item: UUID) {
     occupied.remove(item)
     for waiter in waiters.removeValue(forKey: item) ?? [] { waiter.resume() }
+    activityChanged?()
   }
 }
 

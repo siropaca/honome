@@ -45,6 +45,8 @@ async function runUI(
   register: (child: ChildProcess) => void,
 ) {
   const tests = [
+    'DishCardClosesAfterRemoteRemoval',
+    'DishDraftMovesToForegroundWindow',
     'EarlierMeal',
     'ExpiryWaitsForPreviewSave',
     'OnlineClearsBadgeAndCountsRemoval',

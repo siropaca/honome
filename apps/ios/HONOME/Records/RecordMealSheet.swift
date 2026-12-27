@@ -35,8 +35,9 @@ struct RecordMealSheet: View {
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
   var dishActions: DishSheetActions?
+  var canEditDishes = true
   var initiallyOpenFeeling: UUID?
-  @State private var feelings = DishFeelingPanelModel()
+  @State var feelings = DishFeelingPanelModel()
   @State private var feelingFrames: [UUID: CGRect] = [:]
   @Environment(\.scenePhase) private var scenePhase
   @State var travel = SheetTravel()
@@ -89,6 +90,9 @@ struct RecordMealSheet: View {
         get: { scenePhase == .active ? feelings.notice : nil },
         set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure() } })
     ) { notice in
+      if notice.failure == .busy {
+        return Alert(title: Text(.dishEditingElsewhere), dismissButton: .cancel(Text(.mealOk)))
+      }
       let gone = notice.failure == .gone
       return Alert(
         title: Text(gone ? .dishGone : .dishFailed),
@@ -208,9 +212,9 @@ struct RecordMealSheet: View {
         Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
           .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
         Spacer(minLength: 0)
-        if current || dishActions != nil {
+        if current || (dishActions != nil && canEditDishes) {
           Menu {
-            if let dishActions {
+            if canEditDishes, let dishActions {
               Button {
                 if travel.shown, !travel.isClosing { feelings.edit(print.id, actions: dishActions) }
               } label: {
@@ -247,7 +251,7 @@ struct RecordMealSheet: View {
       .zIndex(menuItem == print.id ? 1 : 0)
       if let dishActions {
         DishLines(name: print.name, feeling: print.feeling, id: print.id) {
-          if travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
+          if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
         }
       }
     }

@@ -34,6 +34,12 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   public var placeSelection: RecordEditPlaceSelection?
   public var focus: Focus?
 
+  public var hasEdits: Bool {
+    !name.utf8.elementsEqual((start.fields.name.value ?? "").utf8)
+      || !memo.utf8.elementsEqual((start.fields.memo.value ?? "").utf8)
+      || feeling != start.fields.feeling.value || placeSelection != nil
+  }
+
   public init(start: RecordItemEditContext) {
     self.start = start
     name = start.fields.name.value ?? ""
@@ -132,10 +138,34 @@ extension RecordStorage {
   public func writeItemEditDraft(
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, updatedAt: Int64
   ) throws -> Int64 {
-    let bytes = try JSONEncoder().encode(StoredItemEditDraft(payload: payload))
+    try writeItemEditDraft(
+      payload, expectedRevision: expectedRevision, updatedAt: updatedAt, keep: true)
+  }
+
+  /// The editor keeps input changes, and clears its own existing slot when the changes are undone.
+  public func updateItemEditDraft(
+    _ payload: RecordEditDraftPayload, expectedRevision: Int64, updatedAt: Int64
+  ) throws -> Int64 {
+    try writeItemEditDraft(
+      payload, expectedRevision: expectedRevision, updatedAt: updatedAt, keep: payload.hasEdits)
+  }
+
+  private func writeItemEditDraft(
+    _ payload: RecordEditDraftPayload, expectedRevision: Int64, updatedAt: Int64, keep: Bool
+  ) throws -> Int64 {
+    let bytes = keep ? try JSONEncoder().encode(StoredItemEditDraft(payload: payload)) : nil
     return try access { store in
       try store.write { db, owner in
         let item = payload.start.itemID.recordKey
+        guard let bytes else {
+          let row = try RecordStore.itemEditDraftRow(db, owner: owner, item: item)
+          let revision: Int64 = row?["revision"] ?? 0
+          guard revision == expectedRevision else { throw RecordEditError.staleDraftRevision }
+          guard (row?["payload"] as Data?) != nil else { return revision }
+          let next = try nextItemEditDraftCounter(revision)
+          try store.invalidateItemEditDraft(db, item: item, revision: next, atMs: updatedAt)
+          return next
+        }
         let revision = try store.nextItemEditDraftRevision(
           db, item: item, expected: expectedRevision)
         guard

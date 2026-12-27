@@ -269,11 +269,14 @@ extension DishCardController {
     draft = currentDraft()
     guard draft != lastReported else { return }
     lastReported = draft
-    let preceding = draftWrite
-    let changed = request.draftChanged
-    draftWrite = Task { [snapshot = draft] in
-      await preceding?.value
-      await changed(snapshot)
+    pendingDraft = draft
+    guard draftWrite == nil else { return }
+    draftWrite = Task {
+      while let snapshot = pendingDraft {
+        pendingDraft = nil
+        await request.draftChanged(snapshot)
+      }
+      draftWrite = nil
     }
   }
 

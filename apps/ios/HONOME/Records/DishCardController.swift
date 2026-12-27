@@ -48,6 +48,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private var stampStartedProtected = false
   private var stampAnsweredAt: Int64?
   private var outsideCloseRequested = false
+  private var dismissed = false
+  private var dismissalWaiters: [CheckedContinuation<Void, Never>] = []
   private var photograph: CGImage?
   private var brightPhoto = false
   var writingTools = false
@@ -56,6 +58,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var historyDirection: DishTextEdit.History?
   var followingHistory = false
   var draftWrite: Task<Void, Never>?
+  var pendingDraft: DishCardDraft?
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
   private var typingFields: Bool { name.isFirstResponder || memo.isFirstResponder }
@@ -212,10 +215,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
   func update(_ request: DishCardRequest, environment: DishCardEnvironment) {
+    let removed = request.itemGone && !self.request.itemGone
     let pickerChanged = (self.request.placePicker == nil) != (request.placePicker == nil)
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
+      || self.request.photo.originalRevision != request.photo.originalRevision
       || self.request.observedPlace != request.observedPlace || pickerChanged
       || appearance.reduced != environment.reduced
       || appearance.scenePhase != environment.scenePhase
@@ -224,13 +229,15 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || appearance.vertical != environment.vertical
     appearance = environment
     self.request = request
+    if removed, isViewLoaded {
+      markRemoved()
+      return
+    }
     guard changed, isViewLoaded else { return }
     if pickerChanged, request.placePicker == nil, overlay != nil, !showingViewer, acceptsCardInput {
       hideOverlay()
-      placeUnavailable()
-    } else {
-      refresh()
     }
+    refresh()
   }
 
   override func viewDidLayoutSubviews() {
@@ -323,7 +330,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     paper.contentSize = words.bounds.size
     stamps.view.frame = CGRect(
       x: pageX + inset, y: footTop, width: column, height: stampHeight + hairline)
-    zoom.isHidden = writing || visiblePhoto < 58
+    zoom.isHidden = request.itemGone || writing || visiblePhoto < 58
     zoom.frame = CGRect(
       x: max(0, photographWidth - 44),
       y: max(
@@ -361,15 +368,20 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   func refresh() {
     background.rootView = appearance.apply(PaperBackground())
     grain.rootView = appearance.apply(PaperBackground())
-    photo.rootView = appearance.apply(
-      RecordMealImage(
-        print: request.photo, pixels: 2048, fit: true,
-        onBitmap: { [weak self] image in
-          guard let self, let image, photograph !== image else { return }
-          photograph = image
-          brightPhoto = Self.brightTop(image)
-          setNeedsStatusBarAppearanceUpdate()
-        }, seed: photograph, fillsFrame: true))
+    if request.itemGone {
+      photo.rootView = appearance.apply(Color.surface)
+    } else {
+      photo.rootView = appearance.apply(
+        RecordMealImage(
+          print: request.photo,
+          pixels: 2048, fit: true,
+          onBitmap: { [weak self] image in
+            guard let self, let image, photograph !== image else { return }
+            photograph = image
+            brightPhoto = Self.brightTop(image)
+            setNeedsStatusBarAppearanceUpdate()
+          }, seed: photograph, fillsFrame: true))
+    }
     let livePlace = draft.place ?? request.observedPlace
     place.rootView = appearance.apply(
       DishCardPlaceLine(place: livePlace, canSelect: request.placePicker != nil) { [weak self] in
@@ -460,7 +472,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   }
 
   @objc private func photoTapped() {
-    guard acceptsCardInput, travel.acceptsAction, overlay == nil else { return }
+    guard !request.itemGone, acceptsCardInput, travel.acceptsAction, overlay == nil else { return }
     if typingFields {
       view.endEditing(true)
       return
@@ -584,7 +596,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         try await request.discard()
         close()
       } catch {
-        if changed {
+        if changed, !request.itemGone {
           completeFailure(.discardFailed)
         } else {
           close()
@@ -601,6 +613,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     else {
       return
     }
+    let pressedAt = RecordClock.milliseconds()
     for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
     view.endEditing(true)
     guard !typingFields, !composing else { return }
@@ -614,11 +627,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     setFinishing(true)
     Task { [self] in
       await draftWrite?.value
-      switch await request.save(current) {
-      case .saved: close()
+      switch await request.save(current, pressedAt) {
+      case .saved:
+        if request.itemGone { completeFailure(.gone) } else { close() }
       case .failed: completeFailure(.failed)
       case .gone: completeFailure(.gone)
       case .tooLong: completeFailure(.tooLong)
+      case .busy: completeFailure(.busy)
       case .placeSelectionRequired:
         if outsideCloseRequested {
           close()
@@ -650,7 +665,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       close()
     } else {
       setFinishing(false)
-      showProblem(problem)
+      showProblem(request.itemGone ? .gone : problem)
     }
   }
 
@@ -661,7 +676,52 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     completeFailure(.placeUnavailable)
   }
 
+  private func markRemoved() {
+    hideOverlay()
+    photograph = nil
+    refresh()
+    guard !finishing else { return }
+    if let shown = presentedViewController {
+      shown.dismiss(animated: false) { [weak self] in self?.showProblem(.gone) }
+    } else {
+      showProblem(.gone)
+    }
+  }
+
+  /// Captures the still-live input before moving the card out of its window.
+  func parkAndClose(retainUnwritten: (() -> Void)? = nil) async -> Bool {
+    while finishing, !isClosing, !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(16))
+    }
+    guard !Task.isCancelled else { return false }
+    if !isClosing {
+      guard isViewLoaded else { return false }
+      for field in [name, memo] where field.markedTextRange != nil { field.unmarkText() }
+      guard !composing else { return false }
+      settleHistoryAndName()
+      let snapshot = currentDraft()
+      setFinishing(true)
+      await draftWrite?.value
+      if let park = request.park, await !park(snapshot) {
+        guard let retainUnwritten else {
+          setFinishing(false)
+          return false
+        }
+        retainUnwritten()
+      }
+      close()
+    }
+    if !dismissed {
+      await withCheckedContinuation { dismissalWaiters.append($0) }
+    }
+    return true
+  }
+
   func closeFromOutside() {
+    if request.park != nil {
+      Task { _ = await parkAndClose() }
+      return
+    }
     guard !travel.isClosing, !outsideCloseRequested else { return }
     outsideCloseRequested = true
     guard !finishing else { return }
@@ -683,8 +743,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     setFinishing(true)
     view.endEditing(true)
     let completed = { [self] in
+      dismissed = true
       request.closed(request.id)
       onDismiss(request.id)
+      let waiters = dismissalWaiters
+      dismissalWaiters.removeAll()
+      for waiter in waiters { waiter.resume() }
     }
     let finish = { [self] in
       if let alert = presentedViewController {
@@ -695,7 +759,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         dismiss(animated: false, completion: completed)
       }
     }
-    guard !request.staticFixture else {
+    guard !request.staticFixture, viewIfLoaded?.window != nil else {
       finish()
       return
     }
@@ -731,6 +795,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
     case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
     case .tooLong: resources = (.dishTextTooLong, nil)
+    case .busy: resources = (.dishEditingElsewhere, nil)
     }
     let alert = UIAlertController(
       title: String(localized: resources.0), message: resources.1.map { String(localized: $0) },
@@ -776,7 +841,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .discardFailed:
       action(.dishDiscardFailedClose) { [weak self] in self?.close() }
       action(.dishDiscardNo, .cancel, resume)
-    case .placeUnavailable:
+    case .placeUnavailable, .busy:
       action(.mealOk, .cancel, resume)
     case .gone:
       action(.dishGoneClose, .cancel, discard)

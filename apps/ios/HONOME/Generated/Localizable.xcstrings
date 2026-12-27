@@ -254,6 +254,17 @@
         }
       }
     },
+    "dish.editingElsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの画面で編集中です"
+          }
+        }
+      }
+    },
     "dish.failed" : {
       "extractionState" : "manual",
       "localizations" : {

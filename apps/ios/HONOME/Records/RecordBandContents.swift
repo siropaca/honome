@@ -321,6 +321,23 @@ struct RecordStripEmpty: View {
 }
 
 extension RecordWords {
+  static func dishTakenAt(_ item: RecordItemView) -> String {
+    let day = item.offsetMinutes.flatMap { dayOf(atMs: item.atMs, offsetMinutes: $0) }
+    let today = item.offsetMinutes.flatMap {
+      dayOf(atMs: RecordClock.milliseconds(), offsetMinutes: $0)
+    }
+    let date: String
+    if let day, day == today {
+      date = String(localized: .mealToday)
+    } else if let day {
+      date = "\(day.m)" + String(localized: .mealMonth) + "\(day.d)" + String(localized: .mealDay)
+    } else {
+      date = ""
+    }
+    return [date, dishTime(item)].filter { !$0.isEmpty }.joined(separator: " ")
+      + String(localized: .mealTakenAt)
+  }
+
   /// Formats the photo's own timestamp using the recorded time-zone offset.
   static func dishTime(_ item: RecordItemView) -> String {
     guard let offset = item.offsetMinutes else { return "" }

@@ -81,6 +81,7 @@ final class RecordMealFlow {
     }
     return observed.band == .current && observed.meal?.id == id
   }
+  var bandModel: RecordBandModel { band }
   var storage: RecordStorage { band.storage }
   var thumbnails: RecordThumbnailCache { band.thumbnails }
   var visiblePhotos: Set<UUID> {
@@ -131,7 +132,10 @@ final class RecordMealFlow {
   private func apply(_ value: RecordSnapshot) {
     if value.band != .current || value.meal?.id != id { removing = nil }
     guard let next = value.sheet, !next.items.isEmpty else {
-      // The closing sheet still uses the last presented meal and caption.
+      // Close the overlaid controls before removing their sheet.
+      editingPlace = false
+      removing = nil
+      hidePhoto()
       closed = true
       return
     }

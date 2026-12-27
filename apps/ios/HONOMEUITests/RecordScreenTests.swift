@@ -794,8 +794,85 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(strip.label.contains(String(localized: .mealEarlier)))
       strip.tap()
       XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.waitForExistence(timeout: 8))
-      XCTAssertFalse(app.buttons["record.meal.more"].exists)
+      let menu = app.buttons["record.meal.more"].firstMatch
+      XCTAssertTrue(menu.waitForExistence(timeout: 5))
       XCTAssertFalse(app.buttons["record.meal.place"].exists)
+      menu.tap()
+      XCTAssertTrue(app.buttons["record.dish.edit"].waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons["record.meal.remove"].exists)
+    }
+
+    func testLiveSyncDishDraftMovesToForegroundWindow() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: syncSubject(), multipleWindows: true,
+        closesWindow: true)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      openSecondWindow(app, installation: installation)
+      selectRecordWindow(2, app: app, installation: installation)
+      let second = recordWindow(app, number: 2)
+      openDishCard(in: second)
+      let input = second.textViews["record.dish.nameInput"]
+      input.tap()
+      input.typeText("window fixture")
+      closeSecondWindow(app, installation: installation)
+      let first = recordWindow(app, number: 1)
+      let recovered = first.textViews["record.dish.nameInput"]
+      XCTAssertTrue(recovered.waitForExistence(timeout: 12))
+      XCTAssertEqual(recovered.value as? String, "window fixture")
+      first.buttons["record.dish.done"].tap()
+      let strip = first.buttons["record.meal.open"]
+      XCTAssertTrue(waitFor(timeout: 10) { strip.exists && strip.isHittable })
+      strip.tap()
+      let name = first.staticTexts["record.dish.name"].firstMatch
+      XCTAssertTrue(waitFor(timeout: 8) { name.exists && name.label == "window fixture" })
+    }
+
+    func testLiveSyncDishCardClosesAfterRemoteRemoval() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let owner = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(owner, count: 1)
+      setFixtureOnline(false, installation: installation, app: app)
+      openDishCard(in: app)
+      let field = app.textViews["record.dish.nameInput"]
+      field.tap()
+      field.typeText("removed fixture")
+      let item = try XCTUnwrap(meal.items.first?.id)
+      _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
+      try await publishPeerChanges(owner)
+      sendFixtureEvent("online", installation: installation)
+      let alert = app.alerts[String(localized: .dishGone)]
+      XCTAssertTrue(alert.waitForExistence(timeout: 15))
+      XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
+      alert.buttons[String(localized: .dishGoneClose)].tap()
+      XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+      XCTAssertTrue(app.buttons["record.meal.open"].waitForNonExistence(timeout: 8))
+    }
+
+    private func openDishCard(in window: XCUIElement) {
+      let strip = window.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 12))
+      strip.tap()
+      let more = window.buttons["record.meal.more"].firstMatch
+      XCTAssertTrue(more.waitForExistence(timeout: 8))
+      more.tap()
+      let edit = window.buttons["record.dish.edit"]
+      XCTAssertTrue(edit.waitForExistence(timeout: 5))
+      edit.tap()
+      XCTAssertTrue(window.textViews["record.dish.nameInput"].waitForExistence(timeout: 8))
     }
 
     /// Reconnects without relaunching and counts an offline deletion in the logout warning.

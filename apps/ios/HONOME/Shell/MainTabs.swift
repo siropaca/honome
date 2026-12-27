@@ -25,6 +25,7 @@ struct MainTabs: View {
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
+  @State private var dishWindow: RecordDishWindow?
   #if INTERNAL && targetEnvironment(simulator)
     @Environment(\.recordWindowTest) private var windowTest
     @State private var recoveryTest = RecordRecoveryTestHook()
@@ -103,6 +104,7 @@ struct MainTabs: View {
         recordBand = nil
         mealFlow = nil
         recordWorker = nil
+        dishWindow = nil
         return
       }
       guard let account, let storage = await account.openRecordStorage(), !Task.isCancelled
@@ -156,6 +158,14 @@ struct MainTabs: View {
       recordBand = band
       recordFlow = flow
       windows.attach(flow)
+      let dishes = RecordDishWindow(
+        band: band, resolver: BundledRecordRegions.shared, worker: worker, windows: windows,
+        owner: flow, failSave: Self.failsFixtureDishSave)
+      dishWindow = dishes
+      windows.attachEditing(
+        .init(
+          busy: { dishes.isBusy }, park: { await dishes.prepare() },
+          parkForRescue: { await dishes.prepare(forRescue: true) }), to: flow)
       windows.update(flow, foreground: scenePhase != .background, photos: [])
       defer { windows.detach(flow) }
       flow.setScene(scenePhase)
@@ -170,6 +180,10 @@ struct MainTabs: View {
       if !recordFlow.active { recordFlow.setScene(.active) }
       await recordFlow.recover()
     }
+    .onChange(of: dishRecovery, initial: true) { _, request in
+      if request.ready { Task { await dishWindow?.restore() } }
+    }
+    .background { DishCardPresentation(request: dishWindow?.card) }
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
@@ -263,7 +277,7 @@ struct MainTabs: View {
           add: {
             self.mealFlow = nil
             Task { await recordFlow?.openCamera() }
-          })
+          }, dishes: dishWindow)
       }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
       if showsBookSettings, let account {
@@ -276,6 +290,7 @@ struct MainTabs: View {
       TabNotice(
         account: account, band: recordBand, patternNotice: patternNotice,
         visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
+          && dishWindow?.card == nil
           && presentedCameraFlow?.showingCamera != true
           && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
           && mealFlow?.problem == nil && account?.asksSignOut != true
@@ -291,6 +306,17 @@ struct MainTabs: View {
       }
     #endif
     .statusBarHidden(mealFlow?.shownPhoto != nil)
+    .alert(
+      dishProblemTitle,
+      isPresented: Binding(
+        get: { dishWindow?.problem != nil },
+        set: { if !$0 { dishWindow?.problem = nil } })
+    ) {
+      Button(.mealOk) {}
+    } message: {
+      if dishWindow?.problem == .gone { Text(.dishGoneNoteFeeling) }
+      if dishWindow?.problem == .failed { Text(.dishFailedNoteFeeling) }
+    }
     .modifier(
       AccountSettingsAlerts(account: account, visible: isShowingSettings, asking: $askingSignOut)
     )
@@ -311,6 +337,35 @@ struct MainTabs: View {
       meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared)
     Task { await recordWorker?.wake(.sheetOpened) }
+  }
+
+  private static var failsFixtureDishSave: Bool {
+    #if INTERNAL && targetEnvironment(simulator)
+      RecordTestStorage.id != nil
+        && ProcessInfo.processInfo.arguments.contains("-record-test-edit-failure")
+    #else
+      false
+    #endif
+  }
+
+  private var dishProblemTitle: LocalizedStringResource {
+    switch dishWindow?.problem {
+    case .gone: .dishGone
+    case .busy: .dishEditingElsewhere
+    default: .dishFailed
+    }
+  }
+
+  private struct DishRecovery: Equatable {
+    let ready: Bool
+    let generation: Int?
+  }
+
+  private var dishRecovery: DishRecovery {
+    .init(
+      ready: scenePhase == .active && recordFlow?.recoveryReady == true && coverFlow == nil
+        && presentedCameraFlow?.showingCamera != true && dishWindow?.canRestore == true,
+      generation: account?.recordWindows.editRecoveryGeneration)
   }
 
   private var syncReady: Bool {
@@ -335,6 +390,8 @@ struct MainTabs: View {
     let photos: Set<UUID>
     if !foreground || presentedCameraFlow?.showingCamera == true {
       photos = []
+    } else if dishWindow?.card != nil {
+      photos = dishWindow?.visiblePhoto.map { [$0] } ?? []
     } else {
       photos = mealFlow?.visiblePhotos ?? recordBand?.visiblePhotos ?? []
     }
@@ -358,6 +415,7 @@ struct MainTabs: View {
     if let recordWorker { worker = recordWorker } else { worker = await account.openRecordSync() }
     guard let worker, !Task.isCancelled else { return }
     recordWorker = worker
+    dishWindow?.worker = worker
     band.usage = worker.usage
     band.receivingInitialRecords = true
     band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }

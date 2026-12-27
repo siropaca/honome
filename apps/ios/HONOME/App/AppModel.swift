@@ -262,6 +262,7 @@ final class AppModel {
     else { return }
     replacementTask = Task {
       defer { replacementTask = nil }
+      guard await recordWindows.prepareEditing() else { return }
       let failures = await recordWindows.prepare(retryUnwritten: false)
       guard !signingOut else { return }
       guard let pendingReplacement else {
@@ -342,6 +343,12 @@ final class AppModel {
     }
     recordWindows.pauseNewCaptures()
     await replacementTask?.value
+    guard await recordWindows.prepareEditing() else {
+      signOutError = true
+      notice = AppNotice(message: .signInSignOutFailed)
+      await recordWindows.resume(keepHolding: pendingReplacement != nil)
+      return
+    }
     let failures = await recordWindows.prepare(retryUnwritten: true)
     guard failures.isEmpty else {
       await recordWindows.resume(failures: failures, keepHolding: pendingReplacement != nil)

@@ -177,9 +177,10 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   }
 
   static func make(
-    queue: DatabaseQueue, build: Int, at: Date, restoring: RememberedAccount?
+    queue: DatabaseQueue, build: Int, at: Date, restoring: RememberedAccount?,
+    through migration: String? = nil
   ) throws -> Self {
-    try migrate(queue)
+    try migrate(queue, through: migration)
     let database = Self(queue: queue, recovered: restoring != nil)
     try queue.write { db in
       try db.execute(

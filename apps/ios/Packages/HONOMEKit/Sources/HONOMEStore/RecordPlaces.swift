@@ -216,6 +216,8 @@ public struct RecordShopCatalog: Sendable {
   let projections: [RecordShop]
   let position: RecordPosition?
 
+  public func name(of id: UUID) -> String? { shops[id.recordKey]?.name }
+
   /// Filters the already-read account data with no database access.
   public func offers(query: String) -> RecordShopOffers {
     let result = offeredShops(shops: projections, position: position, query: query)

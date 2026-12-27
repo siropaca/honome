@@ -201,7 +201,7 @@
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         startsAtPlace: atLaunch && pattern == .dishPlace,
         shown: { ready = true },
-        save: { value in
+        save: { value, _ in
           if hasOption("-dish-test-place-unavailable"), value.place != nil {
             return .placeSelectionRequired
           }

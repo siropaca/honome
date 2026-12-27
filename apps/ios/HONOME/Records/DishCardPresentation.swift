@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 struct DishCardPlace: Equatable {
-  let label: String
+  var label: String
   var muted = false
   var selection: RecordEditPlaceSelection?
 }
@@ -19,36 +19,55 @@ struct DishCardDraft: Equatable {
   var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
 
   func hasEdits(comparedTo original: Self) -> Bool {
-    name != original.name || memo != original.memo || feeling != original.feeling
+    !sameWords(as: original) || feeling != original.feeling
       || place?.selection != original.place?.selection
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.sameWords(as: rhs) && lhs.feeling == rhs.feeling
+      && lhs.feelingAnsweredAt == rhs.feelingAnsweredAt
+      && lhs.place == rhs.place && lhs.focus == rhs.focus
+  }
+
+  private func sameWords(as other: Self) -> Bool {
+    name.utf8.elementsEqual(other.name.utf8) && memo.utf8.elementsEqual(other.memo.utf8)
   }
 }
 
 enum DishCardProblem {
-  case discard, discardFailed, placeUnavailable, failed, gone, tooLong
+  case discard, discardFailed, placeUnavailable, failed, gone, tooLong, busy
 }
 
 enum DishCardSave {
-  case saved, placeSelectionRequired, failed, gone, tooLong
+  case saved, placeSelectionRequired, failed, gone, tooLong, busy
+}
+
+@MainActor
+final class DishCardHandle {
+  weak var controller: DishCardController?
 }
 
 struct DishCardRequest: Identifiable {
+  typealias PlacePicker =
+    (DishCardPlace, @escaping (DishCardPlace?) -> Void, @escaping () -> Void) -> AnyView
   let id = UUID()
-  let photo: RecordMealPrint
+  var photo: RecordMealPrint
   let when: String
   let initial: DishCardDraft
-  let observedPlace: DishCardPlace
+  var observedPlace: DishCardPlace
   var original: DishCardDraft?
   var scrollToEnd = false
   var problem: DishCardProblem?
   var staticFixture = false
   var freezesMotion = false
   var startsAtPlace = false
+  var itemGone = false
+  var handle: DishCardHandle?
   var shown: () -> Void = {}
-  var placePicker:
-    ((DishCardPlace, @escaping (DishCardPlace) -> Void, @escaping () -> Void) -> AnyView)?
+  var placePicker: PlacePicker?
   var draftChanged: (DishCardDraft) async -> Void = { _ in }
-  let save: (DishCardDraft) async -> DishCardSave
+  var park: ((DishCardDraft) async -> Bool)?
+  let save: (DishCardDraft, Int64) async -> DishCardSave
   let discard: () async throws -> Void
   let closed: (UUID) -> Void
 }
@@ -173,6 +192,7 @@ struct DishCardPresentation: UIViewControllerRepresentable {
       let card = DishCardController(request: request, environment: environment) { [weak self] id in
         self?.didDismiss(id)
       }
+      request.handle?.controller = card
       self.card = card
       card.modalPresentationStyle = .overFullScreen
       card.modalPresentationCapturesStatusBarAppearance = true

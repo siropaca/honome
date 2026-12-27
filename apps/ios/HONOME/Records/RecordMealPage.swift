@@ -10,6 +10,7 @@ struct RecordMealPage: View {
   let clockChange: Int
   let close: () -> Void
   let add: () -> Void
+  var dishes: RecordDishWindow?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var travel = SheetTravel()
@@ -36,7 +37,10 @@ struct RecordMealPage: View {
 
   var body: some View {
     ZStack {
-      let prints = model.meal.items.map(printFor)
+      let prints = model.meal.items.map {
+        RecordMealPrint(
+          item: $0, band: model.bandModel, unsent: model.unsentItemIDs.contains($0.id))
+      }
       RecordMealSheet(
         title: RecordWords.place(model.meal.place),
         caption: RecordWords.mealCaption(
@@ -62,6 +66,8 @@ struct RecordMealPage: View {
           model.showPhoto(id)
         },
         remove: { model.removing = $0 },
+        dishActions: dishes?.sheetActions, canEditDishes: dishes?.admitsEditing ?? true,
+        feelings: dishes?.feelings ?? DishFeelingPanelModel(),
         travel: travel
       )
       .overlay {
@@ -91,6 +97,7 @@ struct RecordMealPage: View {
     .onChange(of: model.isCurrent) { model.currentMealChanged() }
     .onChange(of: model.closed, initial: true) { _, closed in
       if closed {
+        dishes?.feelings.leave()
         travel.dismiss(
           reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
       }
@@ -124,12 +131,16 @@ struct RecordMealPage: View {
     Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
   }
 
-  /// Builds a lazy, identity-scoped URL reader for each current print.
-  private func printFor(_ item: RecordItemView) -> RecordMealPrint {
-    let storage = model.storage
-    let cache = model.thumbnails
-    return RecordMealPrint(
-      id: item.id, time: RecordWords.dishTime(item), unsent: model.unsentItemIDs.contains(item.id),
+}
+
+extension RecordMealPrint {
+  /// Builds a lazy, identity-scoped URL reader for the sheet and card.
+  @MainActor init(item: RecordItemView, band: RecordBandModel, unsent: Bool = false) {
+    let storage = band.storage
+    let cache = band.thumbnails
+    self.init(
+      id: item.id, time: RecordWords.dishTime(item), unsent: unsent, name: item.name ?? "",
+      feeling: item.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
       originalRevision: item.originalRevision,
       url: {
         guard let photo = item.photoID else { return nil }
@@ -145,20 +156,23 @@ struct RecordMealPage: View {
 }
 
 /// Applies the same meal-wide location rule from the displayed sheet.
-private struct RecordMealPlacePage: View {
+struct RecordMealPlacePage: View {
   let model: RecordMealFlow
   let travel: SheetTravel
   let close: () -> Void
+  var selection: RecordPlace?
+  var choose: ((RecordPlace, String?) -> Void)?
   @State private var catalog: RecordShopCatalog?
   @State private var area: RecordPlace?
   @State private var resolvingArea = true
 
   var body: some View {
     RecordMealPlacePicker(
-      count: model.meal.items.count, selected: model.meal.place.joiningSelection, area: area,
+      count: model.meal.items.count, selected: selection ?? model.meal.place.joiningSelection,
+      area: area,
       catalog: catalog,
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
-      close: close, select: model.changePlace, travel: travel
+      close: close, select: select, travel: travel
     )
     .task(id: model.meal.items.compactMap(\.position).first) {
       resolvingArea = true
@@ -169,6 +183,16 @@ private struct RecordMealPlacePage: View {
       resolvingArea = false
       self.catalog = await catalog
     }
+  }
+
+  private func select(_ place: RecordPlace) {
+    guard let choose else {
+      model.changePlace(place)
+      return
+    }
+    let name: String?
+    if case .shop(let id) = place { name = catalog?.name(of: id) } else { name = nil }
+    choose(place, name)
   }
 }
 

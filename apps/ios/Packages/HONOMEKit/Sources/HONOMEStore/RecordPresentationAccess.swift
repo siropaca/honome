@@ -23,6 +23,36 @@ extension RecordStorage {
     }
   }
 
+  /// Follows the live membership of the card's item, including a removal or a move to another meal.
+  public func observeEditedItem(
+    _ itemID: UUID, online: Bool, nowMs: @escaping @Sendable () -> Int64
+  ) throws -> AsyncValueObservation<RecordSnapshot?> {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try store.editingSnapshot(db, itemID: itemID, online: online, nowMs: nowMs())
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+
+  public func editedItemSnapshot(_ itemID: UUID, online: Bool, nowMs: Int64) throws
+    -> RecordSnapshot?
+  {
+    try access { store in
+      try store.read { db, _ in
+        try store.editingSnapshot(db, itemID: itemID, online: online, nowMs: nowMs)
+      }
+    }
+  }
+
+  public func editedShopName(_ id: UUID) throws -> String? {
+    try readRecordRows { db, owner in
+      try String.fetchOne(
+        db, sql: "SELECT name FROM shops WHERE account_id = ? AND shop_id = ?",
+        arguments: [owner, id.recordKey])
+    }
+  }
+
   /// Reads tombstone identities for invalidating regenerable photos, including remote removals.
   public func observeRemovedRecordPhotos() throws -> AsyncValueObservation<Set<UUID>> {
     try access { store in
@@ -79,5 +109,20 @@ extension RecordStorage {
               """, arguments: [store.owner, excludingCameraSaves]))
       }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
+  }
+}
+
+extension RecordStore {
+  fileprivate func editingSnapshot(_ db: Database, itemID: UUID, online: Bool, nowMs: Int64)
+    throws -> RecordSnapshot?
+  {
+    guard let key = try liveItemMeal(db, item: itemID.recordKey),
+      let meal = UUID(uuidString: key)
+    else { return nil }
+    return try snapshot(
+      db,
+      request: .init(
+        nowMs: nowMs, offsetMinutes: TimeZone.current.secondsFromGMT() / 60, online: online,
+        mealID: meal))
   }
 }

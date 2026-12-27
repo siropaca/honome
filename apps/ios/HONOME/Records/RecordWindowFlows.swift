@@ -5,6 +5,12 @@ import Observation
 /// Owns the account's window contributions and any unwritten exposure interrupted by window closure.
 @MainActor @Observable
 final class RecordWindowFlows {
+  struct Editing {
+    let busy: () -> Bool
+    let park: () async -> Bool
+    let parkForRescue: () async -> Bool
+  }
+
   struct ForegroundRecovery: Equatable {
     let flow: ObjectIdentifier?
     let canRecover: Bool
@@ -23,11 +29,18 @@ final class RecordWindowFlows {
   }
 
   private var windows: [ObjectIdentifier: Window] = [:]
+  private var editors: [ObjectIdentifier: Editing] = [:]
+  private var cardOwners: [UUID: ObjectIdentifier] = [:]
+  private var cardTransfers: Set<UUID> = []
+  private var draftRecoveryOwner: ObjectIdentifier?
+  private var rescueParking: Set<ObjectIdentifier> = []
+  private(set) var editRecoveryGeneration = 0
+  @ObservationIgnored private var parkingEditors: Set<ObjectIdentifier> = []
   private var closing: [ObjectIdentifier: RecordFlow] = [:]
   @ObservationIgnored private var drains: [ObjectIdentifier: Task<Void, Never>] = [:]
   private var rescueOwners: [ObjectIdentifier: ObjectIdentifier] = [:]
   private var waitingForRescue: Set<ObjectIdentifier> = []
-  @ObservationIgnored private var holdingCaptures = false
+  private var holdingCaptures = false
   @ObservationIgnored private var preparing = false
   @ObservationIgnored private var recoveredStorage: RecordStorage?
   @ObservationIgnored private var recovery: Task<[RecordDraft], any Error>?
@@ -47,8 +60,10 @@ final class RecordWindowFlows {
     var fixtureRecorderCounts: (open: Int, closing: Int) { (windows.count, closing.count) }
   #endif
   var awaitsCaptureDecision: Bool {
-    windows.values.contains {
-      $0.foreground && cameraPresenter(for: $0.flow)?.awaitsCaptureDecision == true
+    windows.contains { id, window in
+      window.foreground
+        && (cameraPresenter(for: window.flow)?.awaitsCaptureDecision == true
+          || editors[id]?.busy() == true)
     }
   }
 
@@ -60,6 +75,82 @@ final class RecordWindowFlows {
       if let flow { self?.captureDecisionFinished(in: flow) }
     }
     didChange?()
+  }
+
+  func attachEditing(_ editing: Editing, to flow: RecordFlow) {
+    editors[ObjectIdentifier(flow)] = editing
+  }
+
+  func admitsEditing(in flow: RecordFlow) -> Bool {
+    !holdingCaptures && windows[ObjectIdentifier(flow)]?.foreground == true
+  }
+
+  func canRestoreEditing(in flow: RecordFlow) -> Bool {
+    let id = ObjectIdentifier(flow)
+    return windows[id]?.foreground == true && !rescueParking.contains(id) && rescueOwners[id] == nil
+      && (draftRecoveryOwner == nil || draftRecoveryOwner == id)
+  }
+
+  func claimDraftRecovery(in flow: RecordFlow) -> Bool {
+    guard canRestoreEditing(in: flow) else { return false }
+    draftRecoveryOwner = ObjectIdentifier(flow)
+    return true
+  }
+
+  func releaseDraftRecovery(in flow: RecordFlow) {
+    if draftRecoveryOwner == ObjectIdentifier(flow) { draftRecoveryOwner = nil }
+  }
+
+  func cardOwns(_ item: UUID) -> Bool {
+    cardOwners[item] != nil || cardTransfers.contains(item)
+  }
+
+  /// Transfers ownership only after the previous window has made its live input durable.
+  func claimCard(_ item: UUID, for flow: RecordFlow, handOff: Bool) async -> Bool {
+    let id = ObjectIdentifier(flow)
+    guard admitsEditing(in: flow), !cardTransfers.contains(item) else { return false }
+    if let other = cardOwners[item], other != id {
+      guard handOff else { return false }
+      cardTransfers.insert(item)
+      defer { cardTransfers.remove(item) }
+      guard await parkEditor(other), admitsEditing(in: flow), cardOwners[item] == nil else {
+        return false
+      }
+    }
+    cardOwners[item] = id
+    return true
+  }
+
+  func releaseCard(_ item: UUID, from flow: RecordFlow) {
+    let id = ObjectIdentifier(flow)
+    if cardOwners[item] == id { cardOwners[item] = nil }
+  }
+
+  func prepareEditing() async -> Bool {
+    var ready = true
+    for id in Array(editors.keys) {
+      if await !parkEditor(id) { ready = false }
+    }
+    return ready
+  }
+
+  func retryDetachedEdits() async {
+    for id in Array(editors.keys) where windows[id] == nil {
+      guard await parkEditor(id) else { continue }
+      if let flow = closing[id], drains[id] == nil { drain(flow) }
+    }
+  }
+
+  private func parkEditor(_ id: ObjectIdentifier, forRescue: Bool = false) async -> Bool {
+    while parkingEditors.contains(id), !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(16))
+    }
+    guard !Task.isCancelled else { return false }
+    guard let editor = editors[id], editor.busy() else { return true }
+    parkingEditors.insert(id)
+    let ready = forRescue ? await editor.parkForRescue() : await editor.park()
+    parkingEditors.remove(id)
+    return ready
   }
 
   /// Scans once and leaves the result unclaimed until a foreground recorder accepts it.
@@ -103,6 +194,7 @@ final class RecordWindowFlows {
     let id = ObjectIdentifier(flow)
     guard windows.removeValue(forKey: id) != nil else { return }
     unhostRescue(in: id)
+    releaseDraftRecovery(in: flow)
     closing[id] = flow
     if !rescueOwners.values.contains(id) { drain(flow) }
     offerFailures()
@@ -115,10 +207,19 @@ final class RecordWindowFlows {
     guard var window = windows[id],
       window.foreground != foreground || window.photos != photos
     else { return }
+    let becameInactive = window.foreground && !foreground
     window.foreground = foreground
     window.photos = photos
     windows[id] = window
-    if !foreground { unhostRescue(in: id) }
+    if becameInactive {
+      unhostRescue(in: id)
+      let hadEdit = editors[id]?.busy() == true
+      Task {
+        if await parkEditor(id), hadEdit { editRecoveryGeneration += 1 }
+        offerFailures()
+        didChange?()
+      }
+    }
     offerFailures()
     didChange?()
   }
@@ -183,6 +284,11 @@ final class RecordWindowFlows {
     closing.removeAll()
     rescueOwners.removeAll()
     waitingForRescue.removeAll()
+    editors.removeAll()
+    cardOwners.removeAll()
+    cardTransfers.removeAll()
+    rescueParking.removeAll()
+    draftRecoveryOwner = nil
     recovery = nil
     recoveryRequest = nil
     recoveredStorage = nil
@@ -199,13 +305,20 @@ final class RecordWindowFlows {
     let id = ObjectIdentifier(flow)
     guard drains[id] == nil else { return }
     flow.holdNewCaptures(true)
+    let hadEdit = editors[id]?.busy() == true
     drains[id] = Task { [weak self] in
       flow.showingCamera = false
       flow.cameraDismissed()
+      let editingReady = await self?.parkEditor(id) == true
       let ready = await flow.prepareForReplacement()
       guard let self else { return }
       if ready {
-        closing[id] = nil
+        if editingReady {
+          closing[id] = nil
+          editors[id] = nil
+          cardOwners = cardOwners.filter { $0.value != id }
+          if hadEdit { editRecoveryGeneration += 1 }
+        }
         waitingForRescue.remove(id)
         rescueOwners = rescueOwners.filter { $0.value != id }
         if let recipient = windows.values.first {
@@ -216,7 +329,7 @@ final class RecordWindowFlows {
           recoveryRequest = nil
           unclaimedDrafts = []
         }
-        flow.releaseForAccountExit()
+        if editingReady { flow.releaseForAccountExit() }
       } else {
         waitingForRescue.insert(id)
       }
@@ -269,13 +382,15 @@ final class RecordWindowFlows {
       }
       if rescueOwners.values.contains(id) {
         waitingForRescue.remove(id)
-      } else if windows[id]?.foreground == true, rescueOwners[id] == nil {
+      } else if windows[id]?.foreground == true, rescueOwners[id] == nil,
+        editors[id]?.busy() != true
+      {
         if flow.showingCamera || flow.showRetainedProtectionFailure() {
           waitingForRescue.remove(id)
         }
       } else if let host = windows.first(where: { key, window in
         window.foreground && rescueOwners[key] == nil && !rescueOwners.values.contains(key)
-          && !window.flow.awaitsCaptureDecision
+          && !window.flow.awaitsCaptureDecision && editors[key]?.busy() != true
       }) {
         if host.value.flow.camera != nil {
           host.value.flow.showingCamera = false
@@ -285,6 +400,27 @@ final class RecordWindowFlows {
           flow.holdNewCaptures(true)
           rescueOwners[host.key] = id
           waitingForRescue.remove(id)
+        }
+      } else if let host = windows.first(where: { key, window in
+        window.foreground && rescueOwners[key] == nil && !rescueOwners.values.contains(key)
+          && !window.flow.awaitsCaptureDecision && editors[key]?.busy() == true
+          && !rescueParking.contains(key)
+      }) {
+        let key = host.key
+        rescueParking.insert(key)
+        Task {
+          let parked = await parkEditor(key, forRescue: true)
+          if parked, let host = windows[key], host.foreground, recorder(id) === flow,
+            flow.hasProtectionFailure, waitingForRescue.contains(id), rescueOwners[key] == nil
+          {
+            if flow.showingCamera || flow.showRetainedProtectionFailure() {
+              flow.holdNewCaptures(true)
+              rescueOwners[key] = id
+              waitingForRescue.remove(id)
+            }
+          }
+          rescueParking.remove(key)
+          didChange?()
         }
       }
     }

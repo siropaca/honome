@@ -10,6 +10,31 @@ import Testing
   let workspace = ReviewWorkspace()
   let label = "名前なし"
 
+  @Test func editorDoesNotKeepAFocusOnlyDraftAndChecksItsRevisionBeforeClearing() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    var focused = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
+    focused.focus = .name
+    let clean = focused
+    #expect(
+      try await storage.updateItemEditDraft(clean, expectedRevision: 0, updatedAt: fixtureTime) == 0
+    )
+    #expect(try await storage.itemEditDraft(capture.itemID) == nil)
+    var edited = clean
+    edited.name = "fixture"
+    let revision = try await storage.updateItemEditDraft(
+      edited, expectedRevision: 0, updatedAt: fixtureTime)
+    await #expect(throws: RecordEditError.staleDraftRevision) {
+      try await storage.updateItemEditDraft(clean, expectedRevision: 0, updatedAt: fixtureTime)
+    }
+    #expect(try await storage.itemEditDraft(capture.itemID)?.payload.name == "fixture")
+    let cleared = try await storage.updateItemEditDraft(
+      clean, expectedRevision: revision, updatedAt: fixtureTime)
+    #expect(cleared == revision + 1)
+    #expect(try await storage.itemEditDraft(capture.itemID) == nil)
+  }
+
   @Test func cardUsesFrozenValuesAndWritesOneEdit() async throws {
     let storage = try openStorage()
     let capture = try cap()

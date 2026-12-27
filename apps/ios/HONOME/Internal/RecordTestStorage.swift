@@ -1,7 +1,7 @@
 #if INTERNAL && targetEnvironment(simulator)
   import Foundation
   import HONOMEDomain
-  import HONOMEStore
+  @_spi(RecordTests) import HONOMEStore
   import SwiftUI
 
   /// Opens only the simulator's named fixture database, retaining it across process restarts.
@@ -26,6 +26,12 @@
           ticket: ticket, subject: "fixture", email: "fixture@example.invalid", signedInAt: .now)
         let database: any AccountDatabase
         do {
+          if ProcessInfo.processInfo.arguments.contains("-record-test-dish-v2") {
+            let earlier = ProcessInfo.processInfo.arguments.contains("-record-test-earlier-meal")
+            try files.createV2RecordFixture(
+              account: fixture,
+              atMs: RecordClock.milliseconds() - (earlier ? 4 * 60 * 60 * 1000 : 1000))
+          }
           switch try files.openExisting() {
           case .ready(let existing): database = existing
           case .missing: database = try files.create(build: 1, at: .now, restoring: fixture)
