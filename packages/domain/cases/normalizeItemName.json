@@ -1,0 +1,23 @@
+{
+  "function": "normalizeItemName",
+  "cases": [
+    {
+      "name": "folds consecutive line separators before trimming",
+      "input": {
+        "text": " \r\na\n\r\u2028\u2029b\r\n ",
+        "unnamedLabel": "untitled"
+      },
+      "expected": "a b"
+    },
+    {
+      "name": "keeps other whitespace between line separators",
+      "input": { "text": "a\n \rb", "unnamedLabel": "untitled" },
+      "expected": "a   b"
+    },
+    {
+      "name": "compares the label after folding and trimming",
+      "input": { "text": "\nno\r\nname\u2029", "unnamedLabel": "no name" },
+      "expected": null
+    }
+  ]
+}

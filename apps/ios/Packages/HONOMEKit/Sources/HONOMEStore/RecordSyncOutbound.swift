@@ -12,7 +12,7 @@ public struct RecordSyncBatch: Sendable {
 
 private struct QueuedSyncOperation {
   let wire: RecordsCommitRequestOperationsItem
-  let body: SyncRecordBody
+  let body: SyncRecordBody?
   let nextAt: Int64
   let transientFailures: Int
   let rejectionFailures: Int
@@ -23,10 +23,18 @@ private struct QueuedSyncOperation {
     let op: String = row["op"]
     let kind: String = row["kind"]
     let data: Data = row["body"]
-    guard let text = String(data: data, encoding: .utf8),
-      let body = try? SyncRecordBody(kind: kind, op: op, body: data, owner: owner)
-    else { return nil }
-    self.body = body
+    guard let text = String(data: data, encoding: .utf8) else { return nil }
+    if kind == "edit" {
+      guard let edit = try? APICodec.decoder().decode(ItemEditOperation.self, from: data),
+        edit.owner == owner, edit.op == op, edit.kind == kind,
+        edit.name != nil || edit.memo != nil || edit.feeling != nil
+      else { return nil }
+      body = nil
+    } else {
+      guard let decoded = try? SyncRecordBody(kind: kind, op: op, body: data, owner: owner)
+      else { return nil }
+      body = decoded
+    }
     wire = .init(
       op: op, kind: .init(rawValue: kind), body: text, digest: OriginalPhoto.digest(data))
     nextAt = row["next_at"]
@@ -37,8 +45,8 @@ private struct QueuedSyncOperation {
 
   var pairedID: String? {
     switch body {
-    case .save(let value): value.pairedPlaceId
-    case .locate(let value): value.pairedPlaceId
+    case .save(let value)?: value.pairedPlaceId
+    case .locate(let value)?: value.pairedPlaceId
     default: nil
     }
   }
@@ -47,11 +55,15 @@ private struct QueuedSyncOperation {
 extension RecordStorage {
   /// Schedules removals first, then known replay order, then new work and repairs.
   public func syncOutbound(
-    atMs: Int64, excluding excluded: Set<String>, readySaves: Set<String>? = nil
+    atMs: Int64, excluding excluded: Set<String>, readySaves: Set<String>? = nil,
+    includeItemEdits: Bool = true
   ) throws -> [RecordSyncBatch] {
     try access { store in
-      try store.read { db, _ in
-        try store.syncOutbound(db, atMs: atMs, excluding: excluded, readySaves: readySaves)
+      let ignored = excluded.union(store.database.feelingRounds.excludedOps(ticket: store.ticket))
+      return try store.read { db, _ in
+        try store.syncOutbound(
+          db, atMs: atMs, excluding: ignored, readySaves: readySaves,
+          includeItemEdits: includeItemEdits)
       }
     }
   }
@@ -146,7 +158,8 @@ extension RecordStore {
 
   /// Plans paired operations from their unchanged original bodies and due times.
   func syncOutbound(
-    _ db: Database, atMs: Int64, excluding: Set<String>, readySaves: Set<String>?
+    _ db: Database, atMs: Int64, excluding: Set<String>, readySaves: Set<String>?,
+    includeItemEdits: Bool = false
   ) throws -> [RecordSyncBatch] {
     let position = try syncPosition(db)
     guard let epoch = position.epoch else { return [] }
@@ -160,7 +173,9 @@ extension RecordStore {
     var ignored = excluding
     var operation: QueuedSyncOperation?
     while let row = try nextSyncOutboundRow(
-      db, atMs: atMs, compare: position.mode == .compare, excluding: ignored, readySaves: readySaves
+      db, atMs: atMs, compare: position.mode == .compare, excluding: ignored,
+      readySaves: readySaves,
+      includeItemEdits: includeItemEdits
     ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
         operation = readable
@@ -180,7 +195,7 @@ extension RecordStore {
       wires.append(place.wire)
     }
     var prepare: PhotosPrepareRequest?
-    if case .save(let save) = operation.body {
+    if case .save(let save)? = operation.body {
       prepare = .init(
         owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
         itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
@@ -195,7 +210,8 @@ extension RecordStore {
 
   /// Selects a single eligible root operation without decoding the rest of the queue.
   private func nextSyncOutboundRow(
-    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
+    _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?,
+    includeItemEdits: Bool
   ) throws -> Row? {
     let ignored = String(decoding: try JSONEncoder().encode(Array(excluding)), as: UTF8.self)
     let ready = try readySaves.map {
@@ -209,6 +225,13 @@ extension RecordStore {
         WHERE q.account_id = :owner AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
+        AND (:edits OR q.kind <> 'edit')
+        AND (q.kind <> 'edit' OR NOT EXISTS (
+          SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
+          JOIN outbox s ON s.account_id = i.account_id AND s.op = i.save_id
+          WHERE x.account_id = q.account_id AND x.op = q.op
+            AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
+        ))
         AND (:ready IS NULL OR q.kind <> 'save' OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
@@ -235,6 +258,7 @@ extension RecordStore {
         """,
       arguments: [
         "ignored": ignored, "ready": ready, "owner": owner, "at": atMs, "compare": compare,
+        "edits": includeItemEdits,
       ])
   }
 
@@ -245,6 +269,7 @@ extension RecordStore {
       throw RecordSyncError.sessionChanged
     }
     for op in request.operations {
+      guard op.kind.rawValue != "edit" else { throw RecordSyncError.invalidBody }
       let current = try Bool.fetchOne(
         db,
         sql: """

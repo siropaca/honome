@@ -392,7 +392,7 @@ public actor RecordSync {
         ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
       guard
         let batch = try await storage.syncOutbound(
-          atMs: nowMs, excluding: attempted, readySaves: readySaves
+          atMs: nowMs, excluding: attempted, readySaves: readySaves, includeItemEdits: false
         ).first,
         !onlyRemovals || batch.operations[0].kind == .remove
       else { return sent }

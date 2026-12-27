@@ -9,6 +9,41 @@ import Testing
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "normalizeItemName": { input in
+    struct Input: Decodable {
+      let text: String
+      let unnamedLabel: String
+    }
+    let value = try input.read(Input.self)
+    return try .write(normalizeItemName(value.text, unnamedLabel: value.unnamedLabel))
+  },
+  "resolveItemEdits": { input in
+    let result = try resolveItemEdits(input.read([ItemEdit].self))
+    return .object([
+      "name": .object([
+        "value": result.name.value.map(JSONValue.string) ?? .null,
+        "changedAt": result.name.changedAt.map { .number(Double($0)) } ?? .null,
+      ]),
+      "memo": .object([
+        "value": result.memo.value.map(JSONValue.string) ?? .null,
+        "changedAt": result.memo.changedAt.map { .number(Double($0)) } ?? .null,
+      ]),
+      "feeling": .object([
+        "value": result.feeling.value.map { .string($0.rawValue) } ?? .null,
+        "changedAt": result.feeling.changedAt.map { .number(Double($0)) } ?? .null,
+        "answeredAt": result.feeling.answeredAt.map { .number(Double($0)) } ?? .null,
+      ]),
+    ])
+  },
+  "nextItemEditChangedAt": { input in
+    struct Input: Decodable {
+      let nowMs: Int64
+      let observedChangedAt: [Int64?]
+    }
+    let value = try input.read(Input.self)
+    return try .write(
+      nextItemEditChangedAt(nowMs: value.nowMs, observedChangedAt: value.observedChangedAt))
+  },
   "showsUnsent": { input in
     struct Input: Decodable {
       let firstPendingAtMs: Int64?

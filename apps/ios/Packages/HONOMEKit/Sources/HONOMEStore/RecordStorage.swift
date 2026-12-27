@@ -203,6 +203,11 @@ public actor RecordStorage {
     try access { try $0.write(body) }
   }
 
+  /// Serializes round changes with record writes, without opening the database.
+  func withFeelingRounds<T>(_ body: (RecordFeelingRounds, SessionTicket) -> T) -> T {
+    database.recordsLock.withLock { body(database.feelingRounds, ticket) }
+  }
+
   /// Runs optional usage work without quarantining the record store on a telemetry error.
   func accessUsage<T>(_ body: (RecordStore) throws -> T) throws -> T {
     guard state == .ready else { throw RecordStoreError.unavailable }

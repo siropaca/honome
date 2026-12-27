@@ -28,16 +28,19 @@ protocol RecordReviewFixture {
 extension RecordReviewFixture {
   /// Opens an isolated account with the same installation in each simulated device.
   func openStorage() throws -> RecordStorage {
+    try openDatabase().recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
+  }
+
+  func openDatabase() throws -> SQLiteAccountDatabase {
     let folder = workspace.directory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let files = SQLiteAccountFiles(folder: folder)
-    let db = try #require(
+    return try #require(
       try files.create(
         build: 478, at: .now,
         restoring: .init(
           ticket: ticket, subject: "fixture", email: "fixture@example.invalid", signedInAt: .now))
         as? SQLiteAccountDatabase)
-    return db.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
   }
 }
 

@@ -65,6 +65,116 @@ struct AccountDatabaseTests {
     #expect(try database.signInPeriods().first?.endedAt == now.addingTimeInterval(1))
   }
 
+  @Test(arguments: ["v1", "v2"])
+  func upgradeToItemEdits(from version: String) throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = SQLiteAccountFiles(folder: folder)
+    let queue = try SQLiteAccountDatabase.connect(path: files.file.path)
+    try SQLiteAccountDatabase.migrate(queue, through: version)
+    try queue.write { db in
+      try db.execute(
+        sql: "INSERT INTO install VALUES (1, 'fixture-install', ?, 1)", arguments: [now])
+      try db.execute(sql: "INSERT INTO auth_state VALUES (1, 0)")
+    }
+    if version == "v2" {
+      try queue.write { db in
+        try db.execute(
+          sql: """
+            INSERT INTO usage_events VALUES ('fixture', 'first', 'placeChange', 100, 'shop', NULL, 1, 12);
+            INSERT INTO usage_events VALUES ('fixture', 'second', 'permission', 110, 'location', 'reduced', 1, 15);
+            INSERT INTO items VALUES ('fixture', 'item', 'save', 100, 0, NULL, 'capture', NULL,
+              101, 'camera', 'ios', '1', 1, 'install');
+            INSERT INTO meals VALUES ('fixture', 'meal');
+            INSERT INTO memberships VALUES ('fixture', 'item', 'save', 'meal', 'save',
+              'new', 'automatic', 1, NULL, NULL, 'automatic', 101);
+            """)
+      }
+    }
+    try queue.close()
+    guard case .ready(let opened) = try files.openExisting() else {
+      Issue.record("Expected the existing database to open after migration")
+      return
+    }
+    let database = try #require(opened as? SQLiteAccountDatabase)
+    try database.queue.write { db in
+      let hasEdits = try db.tableExists("item_edits")
+      let hasDrafts = try db.tableExists("edit_drafts")
+      let indexes = try db.indexes(on: "usage_events")
+      #expect(hasEdits && hasDrafts)
+      #expect(indexes.contains { $0.name == "usage_events_by_age" })
+      let memberships = try String.fetchAll(db, sql: "SELECT meal_id FROM memberships")
+      #expect(memberships == (version == "v2" ? ["meal"] : []))
+      let original = try String.fetchAll(
+        db, sql: "SELECT name FROM usage_events ORDER BY queued_at")
+      #expect(original == (version == "v2" ? ["placeChange", "permission"] : []))
+      for name in ["nameSet", "feelingSet", "feelingCleared"] {
+        try db.execute(
+          sql: "INSERT INTO usage_events VALUES ('fixture', ?, ?, 120, NULL, NULL, 1, 20)",
+          arguments: [name, name])
+      }
+    }
+  }
+
+  @Test func upgradeRedactsEditsForRemovedItems() throws {
+    let queue = try SQLiteAccountDatabase.connect()
+    try SQLiteAccountDatabase.migrate(queue, through: "v2")
+    try queue.write { db in
+      try db.execute(
+        sql: "INSERT INTO removed_items VALUES ('fixture', 'removed', 'remove', 1, 1, NULL)")
+      for (index, item) in ["removed", "live"].enumerated() {
+        let op = "op-\(index)"
+        let body = try JSONEncoder().encode(["owner": "fixture", "op": op, "itemId": item])
+        try db.execute(
+          sql: """
+            INSERT INTO inbox (account_id, seq, op, kind, raw, digest, reason, applied)
+            VALUES ('fixture', ?, ?, 'edit', ?, 'digest', 'unknown_kind', 0)
+            """, arguments: [index + 1, op, body])
+        try db.execute(
+          sql: """
+            INSERT INTO retained_changes VALUES ('fixture', ?, 'edit', ?, 'digest', 'unknown_kind')
+            """, arguments: [op, body])
+      }
+    }
+    try SQLiteAccountDatabase.migrate(queue)
+    try queue.read { db in
+      let rows = try Row.fetchAll(db, sql: "SELECT * FROM inbox ORDER BY seq")
+      let removed = try #require(rows.first)
+      let live = try #require(rows.last)
+      #expect((removed["raw"] as Data?) == nil)
+      #expect((removed["digest"] as String?) == "digest")
+      #expect((removed["reason"] as String?) == nil)
+      #expect((removed["applied"] as Bool))
+      #expect((removed["suppressed_item_id"] as String?) == "removed")
+      #expect((live["raw"] as Data?) != nil)
+      #expect(try String.fetchAll(db, sql: "SELECT op FROM retained_changes") == ["op-1"])
+    }
+  }
+
+  @Test func failedItemEditMigrationRollsBackEveryChange() throws {
+    let queue = try SQLiteAccountDatabase.connect()
+    try SQLiteAccountDatabase.migrate(queue, through: "v2")
+    try queue.write { db in
+      try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
+      try db.execute(
+        sql: "INSERT INTO usage_events VALUES ('fixture', 'bad', 'invalid', 0, NULL, NULL, 1, 0)")
+      try db.execute(sql: "PRAGMA ignore_check_constraints = OFF")
+    }
+    #expect(throws: StoreError.migrationFailed) { try SQLiteAccountDatabase.migrate(queue) }
+    try queue.read { db in
+      let hasEdits = try db.tableExists("item_edits")
+      let hasDrafts = try db.tableExists("edit_drafts")
+      let indexes = try db.indexes(on: "usage_events")
+      #expect(!hasEdits && !hasDrafts)
+      #expect(indexes.contains { $0.name == "usage_events_by_age" })
+      #expect(try String.fetchOne(db, sql: "SELECT name FROM usage_events") == "invalid")
+      #expect(
+        try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY identifier")
+          == ["v1", "v2"])
+    }
+  }
+
   @Test(arguments: [
     ResultCode.SQLITE_CANTOPEN, .SQLITE_IOERR, .SQLITE_AUTH, .SQLITE_PERM, .SQLITE_FULL,
     .SQLITE_IOERR_READ,

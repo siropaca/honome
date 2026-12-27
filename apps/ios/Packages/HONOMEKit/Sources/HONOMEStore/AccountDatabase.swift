@@ -100,8 +100,9 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   var recordsFolder: URL?
   let recordsLock = NSRecursiveLock()
   let headRequests = RecordHeadRequests()
+  let feelingRounds = RecordFeelingRounds()
 
-  static let migrations = ["v1", "v2"]
+  static let migrations = ["v1", "v2", "v3"]
 
   /// Opens SQLite with the durability settings shared by account and record writes.
   static func connect(path: String? = nil) throws -> DatabaseQueue {
@@ -130,7 +131,17 @@ public struct SQLiteAccountDatabase: AccountDatabase {
     var migrator = DatabaseMigrator()
     for name in migrations {
       let sql = try sql(named: name)
-      migrator.registerMigration(name) { db in try db.execute(sql: sql) }
+      migrator.registerMigration(name) { db in
+        if name == "v3" {
+          let before = try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events")
+          try db.execute(sql: sql)
+          guard try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events") == before else {
+            throw StoreError.migrationFailed
+          }
+        } else {
+          try db.execute(sql: sql)
+        }
+      }
     }
     try queue.read { db in
       if try !db.tableExists("grdb_migrations"),

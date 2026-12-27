@@ -157,11 +157,13 @@ extension RecordStore {
 
   /// Leaves the meal's decisions intact and separates their pending work from the removed item.
   func dropItemWork(_ db: Database, item: String, inFlight: Bool, atMs: Int64) throws {
+    try db.execute(
+      sql: "DELETE FROM item_edits WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
     let pending = try Row.fetchAll(
       db,
       sql: """
         SELECT b.op, b.kind, b.body, b.attempts, b.accepted_seq FROM outbox b JOIN outbox_items x USING (account_id, op)
-        WHERE b.account_id = ? AND x.item_id = ? AND b.kind IN ('save', 'locate', 'roll')
+        WHERE b.account_id = ? AND x.item_id = ? AND b.kind IN ('save', 'locate', 'roll', 'edit')
         """, arguments: [owner, item])
     for row in pending {
       let kind: String = row["kind"]
@@ -232,7 +234,7 @@ extension RecordStore {
       sql: """
         SELECT metadata, revision FROM drafts WHERE account_id = ? AND status IN ('editing', 'recovered')
         """, arguments: [owner])
-    var draftShops: Set<String> = []
+    guard var draftShops = try itemEditDraftShopKeys(db) else { return }
     for row in drafts {
       // A draft whose choices cannot be decoded may still need a registration.
       guard let intent = try? decodeDraft(row).previewIntent() else { return }
@@ -269,8 +271,8 @@ extension RecordStore {
   func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
     let redact = """
       raw = NULL, restore_requested = 0,
-      applied = CASE WHEN reason = 'dependency' THEN 1 ELSE applied END,
-      reason = CASE WHEN reason = 'dependency' THEN NULL ELSE reason END
+      applied = CASE WHEN kind = 'edit' OR reason = 'dependency' THEN 1 ELSE applied END,
+      reason = CASE WHEN kind = 'edit' OR reason = 'dependency' THEN NULL ELSE reason END
       """
     try db.execute(
       sql: """
@@ -280,8 +282,18 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE inbox SET \(redact), suppressed_item_id = ?
-        WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate')
+        WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate', 'edit')
         """, arguments: [item, owner, item])
+    try db.execute(
+      sql: """
+        DELETE FROM retained_changes WHERE account_id = ? AND kind = 'edit'
+          AND reason IN ('dependency', 'unknown_kind')
+          AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
+            json_extract(CAST(raw AS TEXT), '$.owner') = account_id
+            AND json_extract(CAST(raw AS TEXT), '$.op') = op
+            AND json_extract(CAST(raw AS TEXT), '$.itemId') = ?
+          END
+        """, arguments: [owner, item])
     for photo in photos {
       try db.execute(
         sql: """

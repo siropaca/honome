@@ -1,0 +1,37 @@
+{
+  "function": "nextItemEditChangedAt",
+  "cases": [
+    {
+      "name": "clock behind two observed fields",
+      "input": {
+        "nowMs": 100,
+        "observedChangedAt": [null, 300, 500]
+      },
+      "expected": 501
+    },
+    {
+      "name": "same millisecond",
+      "input": {
+        "nowMs": 100,
+        "observedChangedAt": [100]
+      },
+      "expected": 101
+    },
+    {
+      "name": "clock ahead",
+      "input": {
+        "nowMs": 100,
+        "observedChangedAt": [null, 90]
+      },
+      "expected": 100
+    },
+    {
+      "name": "no observations",
+      "input": {
+        "nowMs": 100,
+        "observedChangedAt": []
+      },
+      "expected": 100
+    }
+  ]
+}
