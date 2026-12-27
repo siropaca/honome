@@ -98,7 +98,7 @@ final class AccountTests: XCTestCase {
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     google.tap()
-    XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
+    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
     XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).isSelected)
     assertSignInStrip(app, ending: .signInCreated)
     assertNoExternalRequests(app)
@@ -217,7 +217,7 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(app.staticTexts[String(localized: .expiredAccount)].exists)
     XCTAssertTrue(app.staticTexts["honome-ui\u{200B}@example.com"].exists)
     google.tap()
-    XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
+    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
     assertSignInStrip(app, ending: .signInSignedIn)
     assertNoExternalRequests(app)
   }
@@ -312,7 +312,7 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(waitFor { chooseAgain.isEnabled })
     XCTAssertFalse(app.buttons["account.toast.close"].exists)
     chooseAgain.tap()
-    XCTAssertTrue(app.tabButton(HONOMEApp.tabNames[0]).waitForExistence(timeout: 10))
+    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
     assertNoExternalRequests(app)
   }
 

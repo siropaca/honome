@@ -21,8 +21,8 @@ enum HONOMEApp {
     let app = XCUIApplication()
     app.launchArguments = ["-uiTestState", "signedIn"] + arguments
     app.launch()
+    XCTAssertTrue(app.waitForTab(tabNames[0]), "the tabs did not come")
     let days = app.tabButton(tabNames[0])
-    XCTAssertTrue(days.waitForExistence(timeout: 10), "the tabs did not come")
     if !days.isSelected { days.tap() }
     XCTAssertTrue(days.isSelected, "the app did not start on \(tabNames[0])")
     return app
@@ -45,6 +45,21 @@ extension XCUIApplication {
       return symbolButton
     }
     return tab
+  }
+
+  /// Waits for a tab, asking again each time under which identifier SwiftUI exposes it: a query
+  /// made before the tabs are drawn would keep to the one it was made with.
+  /// - Parameters:
+  ///   - name: The tab's name.
+  ///   - timeout: How long to wait, in seconds; long enough for a slow CI Mac.
+  /// - Returns: Whether the tab came in time.
+  func waitForTab(_ name: String, timeout: TimeInterval = 45) -> Bool {
+    let deadline = Date.now.addingTimeInterval(timeout)
+    while Date.now < deadline {
+      if tabButton(name).exists { return true }
+      RunLoop.current.run(until: .now.addingTimeInterval(0.2))
+    }
+    return tabButton(name).exists
   }
 
   /// The name of the tab that is chosen.
