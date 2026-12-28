@@ -8,6 +8,8 @@
 .phone{--x:20px;--gap:6px;--cols:4;--cw:var(--w);--more:22px;--u:calc((var(--cw) - 2*var(--x) - (var(--cols) - 1)*var(--gap) - var(--more))/var(--cols));word-break:normal}
 /* Four across leave room for the next photo to show, also when a row holds two or three meals. */
 .v-g .phone{--cols:3;--gap:8px;--more:0px}
+/* j, the one chosen: g with photos between the two sizes, so three fit and most of a fourth shows. */
+.v-j .phone{--cols:3;--gap:8px;--more:52px}
 .scroll{position:absolute;left:0;top:0;width:var(--cw)}
 .top{height:calc(var(--top) + 64px);padding:var(--top) var(--x) 8px;display:flex;align-items:center;justify-content:space-between}
 .logo{font:500 29px "Cormorant Garamond",serif;letter-spacing:.17em;color:var(--gold)}
@@ -74,7 +76,7 @@
 const ic = n => `<i data-icon="${n}"></i>`
 /** Where the dish sits in each stock photo, so that a square cut keeps it. */
 const AT = { latte: '50% 72%', toast: '50% 44%', fruit: '40% 42%', tea: '60% 47%', ramen: '50% 60%', redWine: '50% 66%', sashimi: '50% 72%', whisky: '50% 52%' }
-const V = new URLSearchParams(location.search).get('v') ?? 'h'
+const V = new URLSearchParams(location.search).get('v') ?? 'j'
 document.body.classList.add(`v-${V}`)
 const face = (d, blank, first) => blank ? `<div class="p slip ${first ? 'new' : ''}"></div>` : d.card ? `<div class="p slip ${first ? 'new' : ''}"><span>${d.card}</span></div>`
   : `<div class="p photo ${first ? 'new' : ''}" data-photo="${d.p}" style="background-position:${d.at ?? AT[d.p]}${d.z ? `;background-size:${d.z}%` : ''}"></div>`
