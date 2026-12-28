@@ -2,12 +2,12 @@
   "stage": 25,
   "title": "日々の好みの 1 問",
   "goal": "食べたあとにアプリを開くと、日々のいちばん上で「〇〇は、いかがでしたか？」と、好みがまだの品を 1 つだけ聞かれます。4 つから選ぶだけで、その場で好みを付けられます。",
-  "phase": "scope",
+  "phase": "mock",
   "note": "",
   "artifact": "https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7",
   "scope": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-28",
     "do": [
       {
         "kinds": ["spec", "design"],
@@ -85,7 +85,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 食べ終えたら聞く"
       },
       {
         "q": "1 回の食事で、何品まで聞きますか？",
@@ -100,7 +100,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 1 品だけ (頻度は使いながら調整)"
       },
       {
         "q": "好みを聞くこと自体を、止められるようにしますか？",
@@ -115,13 +115,13 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 設定に、止めるスイッチを置く"
       }
     ],
     "requests": []
   },
   "mock": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "base": "",
     "url": "",
