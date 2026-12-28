@@ -31,7 +31,12 @@ public actor RecordStorage {
   var localOriginalBudget: Int64 = 1 << 30
   private var retentionTask: Task<Void, Never>?
   var previewBackfill: Task<Void, Never>?
-  var previewTasks: [UUID: Task<URL?, Error>] = [:]
+  struct PreviewLoad {
+    let id: UUID
+    let task: Task<Void, Never>
+    var waiters: [UUID: CheckedContinuation<URL?, Error>]
+  }
+  var previewTasks: [UUID: PreviewLoad] = [:]
   var previewObservers: [UUID: AsyncStream<UUID>.Continuation] = [:]
   var knownPreviewIDs: Set<String>?
   private var state: DatabaseState = .ready

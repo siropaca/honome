@@ -240,13 +240,7 @@
           {
             "id": "card-earlier",
             "path": "/dish/earlier",
-            "caption": "前の食事の品 (場所は変えられない)",
-            "tags": []
-          },
-          {
-            "id": "card-place",
-            "path": "/dish/place",
-            "caption": "カードの「食事の場所」を押したところ",
+            "caption": "前の食事の品",
             "tags": []
           },
           {
@@ -425,7 +419,6 @@
       "card-discard": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
       "card-failed": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
       "card-gone": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
-      "card-place": "ちがい: 地域の名前は、位置から出すので「近くのエリア」で撮った",
       "sheet-none": "ちがい: 地域の名前は、位置から出すので「近くのエリア」で撮った",
       "card-duo-open": "ちがい: 開いた Duo では、時計と電波の表示を避けて、ボタンが少し下がる",
       "card-name-duo-book": "ちがい: 開いた Duo では、iPhone のキーボードが左右に分かれて出る"

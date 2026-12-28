@@ -62,6 +62,21 @@ final class DaysMonthTests: XCTestCase {
     XCTAssertTrue(app.otherElements["days.review"].waitForExistence(timeout: 5))
   }
 
+  func testTapOnPrintAfterAFastFlickOpensOneReview() {
+    let app = open("month-on-photo")
+    let list = app.collectionViews["days.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 5))
+    let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.40))
+    start.press(
+      forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -90)),
+      withVelocity: .fast, thenHoldForDuration: 0)
+    let target = list.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.40))
+    target.tap()
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 5))
+    XCTAssertEqual(app.scrollViews.matching(identifier: "days.review.scroll").count, 1)
+  }
+
   private func printPositions(in app: XCUIApplication, near y: CGFloat) -> [Int] {
     app.buttons.matching(identifier: "days.photo").allElementsBoundByIndex.compactMap { button in
       let frame = button.frame

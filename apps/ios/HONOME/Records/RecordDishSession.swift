@@ -2,31 +2,23 @@ import Foundation
 import HONOMEDomain
 import HONOMEStore
 
-struct DishCardPlace: Equatable {
-  var label: String
-  var muted = false
-  var selection: RecordEditPlaceSelection?
-}
-
 struct DishCardDraft: Equatable {
   var name = ""
   var memo = ""
   var feeling: DishFeeling?
   var feelingAnsweredAt: Int64?
-  var place: DishCardPlace?
   var focus: RecordEditDraftPayload.Focus?
 
   var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
 
   func hasEdits(comparedTo original: Self) -> Bool {
     !sameWords(as: original) || feeling != original.feeling
-      || place?.selection != original.place?.selection
   }
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.sameWords(as: rhs) && lhs.feeling == rhs.feeling
       && lhs.feelingAnsweredAt == rhs.feelingAnsweredAt
-      && lhs.place == rhs.place && lhs.focus == rhs.focus
+      && lhs.focus == rhs.focus
   }
 
   private func sameWords(as other: Self) -> Bool {
@@ -40,9 +32,6 @@ extension DishCardDraft {
       name: payload.name, memo: payload.memo,
       feeling: payload.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
       feelingAnsweredAt: payload.feelingAnsweredAt,
-      place: payload.placeSelection.map {
-        DishCardPlace(label: RecordDishSession.placeName($0.place), selection: $0)
-      },
       focus: payload.focus)
   }
 }
@@ -56,12 +45,11 @@ final class RecordDishSession {
   private(set) var latest: DishCardDraft
   private var finished = false
 
-  init(storage: RecordStorage, payload: RecordEditDraftPayload, revision: Int64, shop: String?) {
+  init(storage: RecordStorage, payload: RecordEditDraftPayload, revision: Int64) {
     self.storage = storage
     base = payload.start
     self.revision = revision
     latest = DishCardDraft(payload: payload)
-    if let shop { latest.place?.label = shop }
   }
 
   var item: UUID { base.itemID }
@@ -72,7 +60,6 @@ final class RecordDishSession {
     payload.name = draft.name
     payload.memo = draft.memo
     payload.focus = draft.focus
-    payload.placeSelection = draft.place?.selection
     if let answeredAt = draft.feelingAnsweredAt {
       payload.setFeeling(
         draft.feeling.flatMap { Feeling(rawValue: $0.rawValue) }, answeredAt: answeredAt)
@@ -138,12 +125,4 @@ final class RecordDishSession {
     revision = try await storage.itemEditDraftRevision(item)
   }
 
-  nonisolated static func placeName(_ place: RecordPlace) -> String {
-    switch place {
-    case .home: String(localized: .placeHome)
-    case .region(let region): region.label
-    case .newShop(_, let name): name
-    case .shop, .noPlace: String(localized: .placeNone)
-    }
-  }
 }

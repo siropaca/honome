@@ -19,7 +19,7 @@ struct DaysMonthSlip: View {
 
   private var heldNumberFont: Font {
     let token = Tokens.DaysText.monthHeld
-    let size = token.size * token.scale(at: textSize)
+    let size = (token.size + 2) * token.scale(at: textSize)
     BundledFonts.register()
     guard let name = token.font.fontName, let font = UIFont(name: name, size: size) else {
       return token.font.font(size: size)
@@ -47,7 +47,7 @@ struct DaysMonthSlip: View {
       .background {
         if expanded {
           let padding = Tokens.MonthThumb.textGap + Tokens.MonthThumb.slip
-          let above = Tokens.DaysText.monthHeld.size + padding
+          let above = Tokens.DaysText.monthHeld.size + 2 + padding
           let below = Tokens.Typography.caption2.size + padding
           RoundedRectangle(cornerRadius: Tokens.MonthThumb.slipRadius)
             .fill(.paper)

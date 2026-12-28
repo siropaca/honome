@@ -36,7 +36,9 @@ struct RecordBandContents: View {
       "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
-  private var showingHistoryLoading: Bool { historyLoading && model.notice != .kept }
+  private var showingHistoryLoading: Bool {
+    historyLoading && records?.meal == nil && model.notice != .kept
+  }
 
   var body: some View {
     GeometryReader { geometry in
@@ -254,7 +256,8 @@ private struct RecordPrint: View {
   private func load(_ photo: UUID) async {
     let thumbnail = await cache.image(
       photoID: photo, size: .band,
-      preview: { try await storage.recordPreviewURL(photoID: photo) },
+      preview: { try await storage.recordPreviewURL(photoID: photo, visible: true) },
+      repairPreview: { try await storage.repairRecordPreview(photoID: photo, failedURL: $0) },
       original: { try await storage.recordPhotoURL(itemID: item.id, photoID: photo) })
     if !Task.isCancelled { pixels = thumbnail }
   }

@@ -60,7 +60,7 @@ final class RecordFlowTests: XCTestCase {
       let payload = RecordEditDraftPayload(start: try await storage.itemEditContext(item))
       let revision = try await storage.itemEditDraftRevision(item)
       let session = RecordDishSession(
-        storage: storage, payload: payload, revision: revision, shop: nil)
+        storage: storage, payload: payload, revision: revision)
       let draft = DishCardDraft(name: "fixture")
       let written = await session.persist(draft)
       XCTAssertTrue(written)
@@ -107,7 +107,7 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(outbound.isEmpty)
     let context = try await storage.itemEditContext(item.id)
     let session = RecordDishSession(
-      storage: storage, payload: .init(start: context), revision: 0, shop: nil)
+      storage: storage, payload: .init(start: context), revision: 0)
     let result = try await session.complete(
       .init(name: "migrated"), at: now + 1, offset: 0, usage: nil)
     XCTAssertEqual(result, .saved)

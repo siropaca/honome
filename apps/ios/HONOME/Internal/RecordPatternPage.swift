@@ -168,6 +168,7 @@
       .task { await load() }
       .onReceive(
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
+          .receive(on: RunLoop.main)
       ) { event in
         keyboardTop = (event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
       }

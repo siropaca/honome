@@ -28,7 +28,9 @@ struct MainTabs: View {
   @State private var wide = false
   @State private var daysReselections = 0
   @State private var accessoryTop: CGFloat?
+  @State private var accessoryAdd: CGPoint?
   @State private var daysShowingReview = false
+  @State private var daysRailBack = false
   @State private var daysReviewID: UUID?
   @State private var tabRegions = CameraRegions()
   @State private var tabSize = CGSize.zero
@@ -89,20 +91,24 @@ struct MainTabs: View {
             daysTab
           } else if let account {
             NavigationStack(path: settingsPath(for: tab)) {
-              TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
-                .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
-                .navigationDestination(for: SettingsDestination.self) { destination in
-                  AccountSettings(
-                    model: account, path: settingsPath(for: tab), destination: destination,
-                    book: hasBookLayout, askSignOut: askSignOut
-                  )
-                  .toolbarVisibility(hasBookLayout ? .hidden : .automatic, for: .navigationBar)
-                }
+              TabHomePage(
+                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab)
+              )
+              .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
+              .navigationDestination(for: SettingsDestination.self) { destination in
+                AccountSettings(
+                  model: account, path: settingsPath(for: tab), destination: destination,
+                  book: hasBookLayout, askSignOut: askSignOut
+                )
+                .toolbarVisibility(hasBookLayout ? .hidden : .automatic, for: .navigationBar)
+              }
             }
           } else {
             NavigationStack(path: model.path(of: tab)) {
-              TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
-                .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
+              TabHomePage(
+                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab)
+              )
+              .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
             }
           }
         } label: {
@@ -148,6 +154,9 @@ struct MainTabs: View {
             example: model.selectedTab == .days
               ? daysLive?.content.example?.first?.meals.first : nil)
         }
+      }
+      .onPreferenceChange(StripAddCenter.self) { point in
+        Task { @MainActor in accessoryAdd = point }
       }
       .onGeometryChange(for: CGFloat.self) {
         $0.frame(in: .global).minY
@@ -219,7 +228,7 @@ struct MainTabs: View {
       recordFlow = flow
       windows.attach(flow)
       let dishes = RecordDishWindow(
-        band: band, resolver: BundledRecordRegions.shared, worker: worker, windows: windows,
+        band: band, worker: worker, windows: windows,
         owner: flow, failSave: Self.failsFixtureDishSave)
       dishWindow = dishes
       windows.attachEditing(
@@ -285,7 +294,10 @@ struct MainTabs: View {
       reviewCommands[tab] = nil
       daysLive?.setReview(nil, explicit: false)
     }
-    .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+    .onReceive(
+      NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(
+        on: RunLoop.main)
+    ) { _ in
       recordClockChange += 1
     }
     .onChange(of: recordClockChange) { _, _ in Task { await daysLive?.refreshClock() } }
@@ -327,6 +339,7 @@ struct MainTabs: View {
     .onChange(of: reduceMotion) { _, value in recordFlow?.reduceMotion = value }
     .onReceive(
       NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+        .receive(on: RunLoop.main)
     ) { _ in
       recordClockChange += 1
     }
@@ -398,9 +411,36 @@ struct MainTabs: View {
         }
       }
       .overlay {
-        if model.selectedTab == .days, daysSettingsInBand, !daysShowingReview,
-          !daysCovered, !isShowingSettings,
-          let settings = settingsEntry(for: .days)
+        if model.selectedTab == .days, daysSettingsInBand, daysRailBack,
+          !daysCovered, !isShowingSettings
+        {
+          GeometryReader { full in
+            Button {
+              daysReselections += 1
+            } label: {
+              Image(systemName: "chevron.backward")
+                .font(.system(size: 14, weight: .light))
+                .foregroundStyle(.ink)
+                .frame(
+                  width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize
+                )
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityIdentifier("days.review.back")
+            .position(
+              RecordMealBandLayout.closePosition(
+                in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
+            )
+            .offset(y: hasBookLayout ? RecordMealBandLayout.closeSize + Tokens.Space.space2 : 0)
+          }
+          .ignoresSafeArea()
+        }
+        if daysSettingsInBand, !daysCovered, !isShowingSettings,
+          model.selectedTab == .days
+            ? !daysShowingReview : reviewCommands[model.selectedTab] == nil,
+          let settings = settingsEntry(for: model.selectedTab)
         {
           GeometryReader { full in
             DaysSettingsButton(open: settings)
@@ -551,6 +591,7 @@ struct MainTabs: View {
       }
       return session.item.uuidString
     }
+    action.feelingSession = dishWindow?.feelings.active.map(ObjectIdentifier.init)
     action.feelingAnchor = { [weak daysLive] surface, frame in
       daysLive?.setFeelingAnchor(frame, on: surface)
     }
@@ -765,7 +806,7 @@ struct MainTabs: View {
       content: daysContent ?? daysLive?.content ?? .unavailable,
       image: daysContent == nil ? DaysExample.image : daysImage,
       load: daysContent == nil ? daysLive?.loader : nil,
-      appearances: daysLive?.appearances ?? [:], liveReview: daysLive?.review,
+      appearanceSource: daysLive, liveReview: daysLive?.review,
       viewportChanged: { [weak daysLive] in daysLive?.setViewport($0) },
       selected: { [weak daysLive, weak model, selection = $daysReviewID] id, explicit in
         guard let daysLive else { return }
@@ -786,7 +827,9 @@ struct MainTabs: View {
       covered: daysCovered || mealFlow != nil || showsPatternMeal,
       actions: daysContent == nil ? liveReviewActions : daysActions,
       reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
+      railBackChanged: { [visible = $daysRailBack] in visible.wrappedValue = $0 },
       initialViewer: daysInitialViewer,
+      accessoryAdd: accessoryAdd,
       accessoryTop: showsStrip ? accessoryTop : nil
     )
     .ignoresSafeArea(

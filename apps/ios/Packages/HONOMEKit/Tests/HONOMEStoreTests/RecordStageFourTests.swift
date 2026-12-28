@@ -20,6 +20,23 @@ struct RecordStageFourTests: RecordReviewFixture {
     #expect(!FileManager.default.fileExists(atPath: picture.path))
   }
 
+  @Test func corruptPreviewIsRepairedOnlyAfterADecodeFails() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let picture = try #require(try await storage.recordPreviewURL(photoID: capture.photoID))
+    let corrupt = Data([0, 1, 2, 3])
+    try corrupt.write(to: picture, options: .atomic)
+
+    let unverified = try await storage.recordPreviewURL(photoID: capture.photoID)
+    #expect(unverified == picture)
+    #expect(try Data(contentsOf: picture) == corrupt)
+    let repaired = try await storage.repairRecordPreview(
+      photoID: capture.photoID, failedURL: picture)
+    #expect(repaired == picture)
+    #expect(RecordPreviewImage.isPreview(picture))
+  }
+
   @Test(arguments: ["public.jpeg", "public.heic"])
   func offlinePreviewDropsLocationAndSurvivesSignOut(mediaType: String) async throws {
     let database = try openDatabase()

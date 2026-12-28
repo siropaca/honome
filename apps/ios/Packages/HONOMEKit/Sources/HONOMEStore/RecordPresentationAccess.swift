@@ -46,14 +46,6 @@ extension RecordStorage {
     }
   }
 
-  public func editedShopName(_ id: UUID) throws -> String? {
-    try readRecordRows { db, owner in
-      try String.fetchOne(
-        db, sql: "SELECT name FROM shops WHERE account_id = ? AND shop_id = ?",
-        arguments: [owner, id.recordKey])
-    }
-  }
-
   /// Reads tombstone identities for invalidating regenerable photos, including remote removals.
   public func observeRemovedRecordPhotos() throws -> AsyncValueObservation<Set<UUID>> {
     try access { store in

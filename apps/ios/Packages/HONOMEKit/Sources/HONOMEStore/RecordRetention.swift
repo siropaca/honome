@@ -6,10 +6,11 @@ extension RecordStorage {
   /// Keeps originals displayed by the session's UI, including any expanded photo.
   /// Pass an empty set when dismissing the last view. Use the storage paired with RecordSync.
   public func setVisibleOriginals(_ photos: Set<UUID>) throws {
-    visibleOriginals = Set(photos.map(\.recordKey))
-    guard !visibleOriginals.isEmpty else { return }
+    let next = Set(photos.map(\.recordKey))
+    let keys = next.subtracting(visibleOriginals)
+    visibleOriginals = next
+    guard !keys.isEmpty else { return }
     let at = recordMilliseconds(.now)
-    let keys = visibleOriginals
     try write { db, owner in
       for key in keys {
         try db.execute(

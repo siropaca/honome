@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import HONOMEAPI
 import ImageIO
+import Synchronization
 import UniformTypeIdentifiers
 
 package struct RecordPreviewWork: Sendable {
@@ -19,10 +20,36 @@ enum RecordPreviewImage {
     return queue
   }()
 
-  static func render(_ file: URL, limit: Int) async -> CGImage? {
-    await withCheckedContinuation { continuation in
-      queue.addOperation { continuation.resume(returning: thumbnail(file, limit: limit)) }
+  private static func decode<T: Sendable>(
+    priority: Operation.QueuePriority, _ work: @escaping @Sendable () -> T?
+  ) async -> T? {
+    let operation = BlockOperation()
+    operation.queuePriority = priority
+    let result = Mutex<T?>(nil)
+    operation.addExecutionBlock { [weak operation] in
+      guard operation?.isCancelled == false else { return }
+      let value = work()
+      result.withLock { $0 = value }
     }
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        operation.completionBlock = { [weak operation] in
+          continuation.resume(
+            returning: operation?.isCancelled == true ? nil : result.withLock { $0 })
+        }
+        queue.addOperation(operation)
+      }
+    } onCancel: {
+      operation.cancel()
+    }
+  }
+
+  static func render(_ file: URL, limit: Int) async -> CGImage? {
+    await decode(priority: .high) { thumbnail(file, limit: limit) }
+  }
+
+  static func makePreview(_ file: URL, visible: Bool) async -> Data? {
+    await decode(priority: visible ? .high : .low) { thumbnail(file, limit: 512).flatMap(jpeg) }
   }
 
   static func thumbnail(_ file: URL, limit: Int) -> CGImage? {
@@ -83,26 +110,76 @@ extension RecordStorage {
 
   private func removePreviewObserver(_ id: UUID) { previewObservers[id] = nil }
 
-  /// Returns a verified local preview, creating it from an available original if needed.
-  public func recordPreviewURL(photoID: UUID) async throws -> URL? {
-    if let task = previewTasks[photoID] { return try await task.value }
-    let task = Task(priority: .utility) { try await makeRecordPreview(photoID: photoID) }
-    previewTasks[photoID] = task
-    defer { previewTasks[photoID] = nil }
-    return try await task.value
-  }
-
-  private func makeRecordPreview(photoID: UUID) async throws -> URL? {
-    guard let work = try previewWork(photoID) else { return nil }
-    let url = try access { $0.previewURL(photoID) }
-    if RecordPreviewImage.isPreview(url) {
+  /// Published previews were verified when written. Image consumers recover a failed decode.
+  public func recordPreviewURL(photoID: UUID, visible: Bool = false) async throws -> URL? {
+    let url = try access { store in store.previewURL(photoID) }
+    if FileManager.default.fileExists(atPath: url.path) {
       knownPreviewIDs?.insert(photoID.recordKey)
       return url
     }
-    knownPreviewIDs?.remove(photoID.recordKey)
-    guard let original = try await verifiedSyncOriginal(work.photo),
-      let image = await RecordPreviewImage.render(original, limit: 512),
-      let bytes = RecordPreviewImage.jpeg(image)
+    let waiter = UUID()
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        guard !Task.isCancelled else {
+          continuation.resume(throwing: CancellationError())
+          return
+        }
+        if previewTasks[photoID] == nil {
+          let id = UUID()
+          let task = Task(priority: .utility) {
+            do {
+              let url = try await makeRecordPreview(photoID: photoID, visible: visible)
+              finishPreview(photoID: photoID, id: id, result: .success(url))
+            } catch {
+              finishPreview(photoID: photoID, id: id, result: .failure(error))
+            }
+          }
+          previewTasks[photoID] = .init(id: id, task: task, waiters: [:])
+        }
+        previewTasks[photoID]?.waiters[waiter] = continuation
+      }
+    } onCancel: {
+      Task { await self.cancelPreviewWaiter(waiter, photoID: photoID) }
+    }
+  }
+
+  private func finishPreview(photoID: UUID, id: UUID, result: Result<URL?, Error>) {
+    guard previewTasks[photoID]?.id == id,
+      let load = previewTasks.removeValue(forKey: photoID)
+    else { return }
+    for waiter in load.waiters.values { waiter.resume(with: result) }
+  }
+
+  private func cancelPreviewWaiter(_ waiter: UUID, photoID: UUID) {
+    let cancelled = previewTasks[photoID]?.waiters.removeValue(forKey: waiter)
+    cancelled?.resume(throwing: CancellationError())
+    if previewTasks[photoID]?.waiters.isEmpty == true {
+      previewTasks.removeValue(forKey: photoID)?.task.cancel()
+    }
+  }
+
+  /// Discards a corrupt preview only if it is still the file that failed decoding.
+  public func repairRecordPreview(photoID: UUID, failedURL: URL) async throws -> URL? {
+    let url = try access { $0.previewURL(photoID) }
+    guard url == failedURL else { return nil }
+    let date = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+      .contentModificationDate
+    let readable = await RecordPreviewImage.render(url, limit: 512) != nil
+    try Task.checkCancellation()
+    if readable { return url }
+    let current = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+      .contentModificationDate
+    if current == date {
+      try access { _ in try DurableRecordFiles.remove(url) }
+      knownPreviewIDs?.remove(photoID.recordKey)
+    }
+    return try await recordPreviewURL(photoID: photoID, visible: true)
+  }
+
+  private func makeRecordPreview(photoID: UUID, visible: Bool) async throws -> URL? {
+    guard let work = try previewWork(photoID),
+      let original = try await verifiedSyncOriginal(work.photo),
+      let bytes = await RecordPreviewImage.makePreview(original, visible: visible)
     else { return nil }
     try Task.checkCancellation()
     return try publishPreview(work, bytes: bytes)
@@ -247,7 +324,7 @@ extension RecordStorage {
 
   package func stopPreviewWork() async {
     let backfill = previewBackfill
-    let loading = Array(previewTasks.values)
+    let loading = previewTasks.values.map(\.task)
     backfill?.cancel()
     for task in loading { task.cancel() }
     await backfill?.value

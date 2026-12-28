@@ -208,18 +208,22 @@ struct DaysLoadingRows: View {
 }
 
 struct DaysStartNote: View {
+  var tip: CGPoint?
   @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
   var body: some View {
     GeometryReader { geometry in
-      let width = min(196 * scale, max(0, geometry.size.width - 136))
+      let trailing = min(
+        geometry.size.width - 50,
+        max(60, tip.map { geometry.size.width - $0.x + 74 } ?? 114))
+      let width = min(196 * scale, max(0, geometry.size.width - trailing - 16))
       Image(.daysStartHere)
         .resizable()
         .scaledToFit()
         .foregroundStyle(.ink)
         .frame(width: width, alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, 114)
+        .padding(.trailing, trailing)
         .padding(.bottom, 39)
       Canvas { context, size in
         var line = Path()
@@ -245,7 +249,8 @@ struct DaysStartNote: View {
         line.move(to: CGPoint(x: 77.3, y: 61.8))
         line.addQuadCurve(to: CGPoint(x: 84, y: 68), control: CGPoint(x: 81.5, y: 64.8))
         line.addQuadCurve(to: CGPoint(x: 89.5, y: 61.1), control: CGPoint(x: 87.5, y: 62.7))
-        let shifted = line.offsetBy(dx: size.width - 124, dy: size.height - 74)
+        let end = tip ?? CGPoint(x: size.width - 40, y: size.height - 6)
+        let shifted = line.offsetBy(dx: end.x - 84, dy: min(end.y, size.height - 2) - 68)
         context.stroke(
           shifted, with: .color(.ink),
           style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))

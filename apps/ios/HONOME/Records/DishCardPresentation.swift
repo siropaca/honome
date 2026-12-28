@@ -3,11 +3,11 @@ import SwiftUI
 import UIKit
 
 enum DishCardProblem {
-  case discard, discardFailed, placeUnavailable, failed, gone, tooLong, busy, draftUnreadable
+  case discard, discardFailed, failed, gone, tooLong, busy, draftUnreadable
 }
 
 enum DishCardSave {
-  case saved, placeSelectionRequired, failed, gone, tooLong, busy
+  case saved, failed, gone, tooLong, busy
 }
 
 @MainActor
@@ -16,23 +16,18 @@ final class DishCardHandle {
 }
 
 struct DishCardRequest: Identifiable {
-  typealias PlacePicker =
-    (DishCardPlace, @escaping (DishCardPlace?) -> Void, @escaping () -> Void) -> AnyView
   let id = UUID()
   var photo: RecordMealPrint
   let when: String
   let initial: DishCardDraft
-  var observedPlace: DishCardPlace
   var original: DishCardDraft?
   var scrollToEnd = false
   var problem: DishCardProblem?
   var staticFixture = false
   var freezesMotion = false
-  var startsAtPlace = false
   var itemGone = false
   var handle: DishCardHandle?
   var shown: () -> Void = {}
-  var placePicker: PlacePicker?
   var draftChanged: (DishCardDraft) async -> Void = { _ in }
   var park: ((DishCardDraft) async -> Bool)?
   let save: (DishCardDraft, Int64) async -> DishCardSave

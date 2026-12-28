@@ -83,7 +83,13 @@ function scene(
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
     Object.entries(daysScenes)
-      .filter(([name]) => !name.startsWith('memo-'))
+      // Meal notes and stage 25's feeling prompts have their own native delivery.
+      .filter(
+        ([name]) =>
+          !name.startsWith('memo-') &&
+          !name.startsWith('feeling-') &&
+          !name.startsWith('strip-asks'),
+      )
       .map(([name, value]) => {
         const pattern: { records: Partial<Records>; start?: DaysStart } = value
         return [

@@ -71,11 +71,14 @@ struct RecordPlacePanel: View {
     .task { catalog = try? await flow.shopCatalog() }
     .onReceive(
       NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
+        .receive(on: RunLoop.main)
     ) { event in
       keyboardTop = (event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
     }
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification))
-    { _ in
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification).receive(
+        on: RunLoop.main)
+    ) { _ in
       keyboardTop = nil
     }
   }

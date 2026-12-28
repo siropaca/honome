@@ -1,7 +1,6 @@
 import Foundation
 import HONOMEAccount
 import HONOMEDomain
-import HONOMELocation
 import HONOMEStore
 import SwiftUI
 
@@ -9,7 +8,6 @@ import SwiftUI
 @MainActor @Observable
 final class RecordDishWindow {
   let band: RecordBandModel
-  let resolver: any RegionResolving
   var worker: RecordSync?
   let windows: RecordWindowFlows
   weak var owner: RecordFlow?
@@ -19,7 +17,6 @@ final class RecordDishWindow {
   private var session: RecordDishSession?
   private var retained: RecordDishSession?
   private var observation: Task<Void, Never>?
-  private var placeDeadline: Task<Void, Never>?
   private var opening = false
   @ObservationIgnored private var scanningDrafts = false
   @ObservationIgnored private var scanRequested = false
@@ -28,11 +25,10 @@ final class RecordDishWindow {
   private let failSave: Bool
 
   init(
-    band: RecordBandModel, resolver: any RegionResolving, worker: RecordSync?,
+    band: RecordBandModel, worker: RecordSync?,
     windows: RecordWindowFlows, owner: RecordFlow, failSave: Bool = false
   ) {
     self.band = band
-    self.resolver = resolver
     self.worker = worker
     self.windows = windows
     self.owner = owner
@@ -222,19 +218,12 @@ final class RecordDishWindow {
         revision = try await storage.itemEditDraftRevision(item)
       }
       guard admitsEditing, !Task.isCancelled else { return .retry }
-      let shop: String?
-      if case .shop(let id) = payload.placeSelection?.place {
-        shop = try await storage.editedShopName(id)
-      } else {
-        shop = nil
-      }
-      guard admitsEditing, !Task.isCancelled else { return .retry }
       let photo = gone ? nil : await photo(of: item, in: snapshot)
       guard admitsEditing, !Task.isCancelled else { return .retry }
       if restoring, !canRestore { return .retry }
       if let focus { payload.focus = focus }
       let current = RecordDishSession(
-        storage: storage, payload: payload, revision: revision, shop: shop)
+        storage: storage, payload: payload, revision: revision)
       windows.deferDraft(item, revision: nil)
       present(
         current, snapshot: gone ? nil : snapshot, photo: photo, unreadable: unreadable)
@@ -265,12 +254,10 @@ final class RecordDishWindow {
     let item = current.item
     let liveItem = snapshot?.sheet?.items.first { $0.id == item }
     visiblePhoto = liveItem?.photoID
-    let place = snapshot?.sheet?.place ?? .unknown
-    var request = DishCardRequest(
+    let request = DishCardRequest(
       photo: photo ?? RecordMealPrint(id: item, time: ""),
       when: liveItem.map(RecordWords.dishTakenAt) ?? "",
       initial: current.latest,
-      observedPlace: DishCardPlace(label: RecordWords.place(place), muted: place == .unknown),
       original: current.original,
       problem: snapshot == nil ? .gone : unreadable ? .draftUnreadable : nil,
       itemGone: snapshot == nil, handle: DishCardHandle(),
@@ -282,9 +269,7 @@ final class RecordDishWindow {
       },
       discard: { try await current.discard() },
       closed: { [weak self] id, keepsDraft in self?.closed(id, keepsDraft: keepsDraft) })
-    request.placePicker = picker(for: snapshot)
     card = request
-    watchPlaceBoundary(snapshot, item: item, requestID: request.id)
     observe(current, requestID: request.id)
   }
 
@@ -337,8 +322,6 @@ final class RecordDishWindow {
   func stopObservation() {
     observation?.cancel()
     observation = nil
-    placeDeadline?.cancel()
-    placeDeadline = nil
   }
 
   func resumeObservation() {
@@ -366,64 +349,13 @@ final class RecordDishWindow {
 
   private func apply(_ snapshot: RecordSnapshot?, to requestID: UUID) {
     guard var request = card, request.id == requestID else { return }
-    let place = snapshot?.sheet?.place ?? .unknown
-    request.observedPlace = .init(label: RecordWords.place(place), muted: place == .unknown)
-    request.placePicker = picker(for: snapshot)
     request.itemGone = snapshot == nil
     let photo = snapshot?.sheet?.items.first { $0.id == request.photo.id }
     request.photo.originalRevision = photo?.originalRevision
     visiblePhoto = photo?.photoID
     card = request
-    watchPlaceBoundary(snapshot, item: request.photo.id, requestID: requestID)
     if let controller = request.handle?.controller, !controller.isClosing {
       controller.update(request, environment: controller.appearance)
-    }
-  }
-
-  private func watchPlaceBoundary(_ snapshot: RecordSnapshot?, item: UUID, requestID: UUID) {
-    placeDeadline?.cancel()
-    guard snapshot?.band == .current, let at = snapshot?.refreshAtMs else { return }
-    placeDeadline = Task { [weak self] in
-      do {
-        try await Task.sleep(for: .milliseconds(max(1, at - RecordClock.milliseconds())))
-        guard let self, card?.id == requestID else { return }
-        let fresh = try await storage.editedItemSnapshot(
-          item, online: online, nowMs: RecordClock.milliseconds())
-        if !Task.isCancelled { apply(fresh, to: requestID) }
-      } catch {
-        // A database change or the account close barrier will refresh the card.
-      }
-    }
-  }
-
-  private func picker(for snapshot: RecordSnapshot?) -> DishCardRequest.PlacePicker? {
-    guard let snapshot, let meal = snapshot.sheet,
-      snapshot.band == .current, snapshot.meal?.id == meal.id
-    else { return nil }
-    let pickerModel = RecordMealFlow(meal: meal, snapshot: snapshot, band: band, resolver: resolver)
-    let online = self.online
-    return { selection, select, close in
-      AnyView(
-        RecordMealPlacePage(
-          model: pickerModel, travel: SheetTravel(), close: close,
-          selection: selection.selection?.place,
-          choose: { place, shop, observedPlace in
-            let parent: UUID?
-            if case .decided(let decision, _) = observedPlace {
-              if decision.origin == .user, place == observedPlace.joiningSelection {
-                select(nil)
-                return
-              }
-              parent = UUID(uuidString: decision.decisionId)
-            } else {
-              parent = nil
-            }
-            let label = shop ?? RecordDishSession.placeName(place)
-            select(
-              DishCardPlace(
-                label: label, muted: place == .noPlace,
-                selection: .init(mealID: meal.id, place: place, parentDecisionID: parent)))
-          }, online: online))
     }
   }
 
@@ -448,18 +380,6 @@ final class RecordDishWindow {
       return .tooLong
     } catch RecordEditError.itemGone {
       return .gone
-    } catch RecordEditError.placeSelectionRequired {
-      if let request = card {
-        do {
-          let fresh = try await storage.editedItemSnapshot(
-            session.item, online: online, nowMs: RecordClock.milliseconds())
-          apply(fresh, to: request.id)
-          if fresh == nil { return .gone }
-        } catch {
-          return .failed
-        }
-      }
-      return .placeSelectionRequired
     } catch RecordEditError.feelingInProgress {
       return .busy
     } catch {

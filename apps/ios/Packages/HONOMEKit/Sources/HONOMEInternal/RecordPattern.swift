@@ -85,7 +85,6 @@ public enum RecordPattern: String, CaseIterable, Sendable {
   case dishUnsent = "/dish/unsent"
   case dishEmpty = "/dish/empty"
   case dishFilled = "/dish/filled"
-  case dishPlace = "/dish/place"
   case dishName = "/dish/name"
   case dishMemo = "/dish/memo"
   case dishDiscard = "/dish/discard"

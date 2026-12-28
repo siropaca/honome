@@ -234,7 +234,7 @@ extension RecordStore {
       sql: """
         SELECT metadata, revision FROM drafts WHERE account_id = ? AND status IN ('editing', 'recovered')
         """, arguments: [owner])
-    guard var draftShops = try itemEditDraftShopKeys(db) else { return }
+    var draftShops: Set<String> = []
     for row in drafts {
       // A draft whose choices cannot be decoded may still need a registration.
       guard let intent = try? decodeDraft(row).previewIntent() else { return }

@@ -167,21 +167,15 @@ public struct RecordEditUsageConsent: Sendable {
 
 enum RecordEditUsageEvent {
   case nameSet, feelingSet, feelingCleared
-  case placeChange(kind: PlaceRecordBodyDecisionKind)
 
   var name: String {
     switch self {
     case .nameSet: "nameSet"
     case .feelingSet: "feelingSet"
     case .feelingCleared: "feelingCleared"
-    case .placeChange: "placeChange"
     }
   }
 
-  var detail: UsageEventsRequestEventsItemDetail? {
-    guard case .placeChange(let kind) = self, kind != .none else { return nil }
-    return .init(rawValue: kind.rawValue)
-  }
 }
 
 private enum EditUsageFailure: Error { case transactionAborted }
@@ -210,7 +204,7 @@ extension RecordStore {
         let rows = try events.map {
           try UsageEventsRequestEventsItem(
             eventId: UUID.recordID(atMs: atMs).recordKey, name: .init(rawValue: $0.name),
-            occurredAt: recordDate(atMs), detail: $0.detail, answer: nil, build: build.number)
+            occurredAt: recordDate(atMs), detail: nil, answer: nil, build: build.number)
         }
         try insertUsageEvents(
           db, events: rows, wall: consent.wall, uptimeMs: consent.uptimeMs,

@@ -10,6 +10,10 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
   var originalAvailable: Bool?
   var previewVersion: Int?
   var caption: String?
+
+  func requiresNewPreview(comparedTo previous: Self) -> Bool {
+    id != previous.id || previewVersion != previous.previewVersion
+  }
 }
 
 nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
@@ -85,7 +89,9 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
 }
 
 typealias DaysImage = (DaysPhoto, _ print: Bool) -> UIImage?
-typealias DaysPhotoLoader = @Sendable (DaysPhoto, _ detail: Bool) async -> DaysLoadedPhoto?
+nonisolated enum DaysPhotoQuality: Sendable { case tray, detail, focused }
+
+typealias DaysPhotoLoader = @Sendable (DaysPhoto, DaysPhotoQuality) async -> DaysLoadedPhoto?
 
 nonisolated struct DaysLoadedPhoto: Sendable {
   let image: CGImage

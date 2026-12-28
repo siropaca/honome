@@ -9,19 +9,6 @@ public struct RecordItemEditContext: Codable, Equatable, Sendable {
   public let fields: CurrentItemFields
 }
 
-public struct RecordEditPlaceSelection: Codable, Equatable, Sendable {
-  public let mealID: UUID
-  public let place: RecordPlace
-  public let parentDecisionID: UUID?
-
-  /// Captures the parent shown when making this explicit choice.
-  public init(mealID: UUID, place: RecordPlace, parentDecisionID: UUID?) {
-    self.mealID = mealID
-    self.place = place
-    self.parentDecisionID = parentDecisionID
-  }
-}
-
 /// The card's starting snapshot and its latest committed input, before normalization.
 public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   public enum Focus: String, Codable, Sendable { case name, memo }
@@ -31,13 +18,12 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   public var memo: String
   public private(set) var feeling: Feeling?
   public private(set) var feelingAnsweredAt: Int64?
-  public var placeSelection: RecordEditPlaceSelection?
   public var focus: Focus?
 
   public var hasEdits: Bool {
     !name.utf8.elementsEqual((start.fields.name.value ?? "").utf8)
       || !memo.utf8.elementsEqual((start.fields.memo.value ?? "").utf8)
-      || feeling != start.fields.feeling.value || placeSelection != nil
+      || feeling != start.fields.feeling.value
   }
 
   public init(start: RecordItemEditContext) {
@@ -302,23 +288,6 @@ extension RecordStore {
         """, arguments: [owner, item, revision, order])
   }
 
-  func itemEditDraftShopKeys(_ db: Database) throws -> Set<String>? {
-    let rows = try Row.fetchAll(
-      db,
-      sql: """
-        SELECT item_id, meal_id, updated_at, revision, payload FROM edit_drafts
-        WHERE account_id = ? AND payload IS NOT NULL
-        """, arguments: [owner])
-    var shops: Set<String> = []
-    for row in rows {
-      guard let draft = try? StoredItemEditDraft.read(row) else { return nil }
-      switch draft.payload.placeSelection?.place {
-      case .shop(let id), .newShop(let id, _): shops.insert(id.recordKey)
-      default: break
-      }
-    }
-    return shops
-  }
 }
 
 private func nextItemEditDraftCounter(_ value: Int64) throws -> Int64 {

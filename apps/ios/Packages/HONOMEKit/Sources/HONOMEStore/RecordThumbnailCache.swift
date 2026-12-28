@@ -21,7 +21,8 @@ public actor RecordThumbnailCache {
 
   private struct Load {
     let id: UUID
-    let task: Task<CGImage?, Never>
+    let task: Task<Void, Never>
+    var waiters: [UUID: CheckedContinuation<CGImage?, Never>]
   }
 
   private struct DiskEntry {
@@ -64,6 +65,7 @@ public actor RecordThumbnailCache {
   /// Reads the durable preview through the supplied store; only the 256 and 1024 are disk-cached here.
   public func image(
     photoID: UUID, size: Size, preview: @escaping @Sendable () async throws -> URL? = { nil },
+    repairPreview: @escaping @Sendable (URL) async throws -> URL? = { _ in nil },
     original: @escaping @Sendable () async throws -> URL?
   ) async -> CGImage? {
     observeMemoryWarnings()
@@ -73,40 +75,77 @@ public actor RecordThumbnailCache {
       touch(directory.appending(path: key))
       return frame.image
     }
-    if let load = loading[key] { return await load.task.value }
-    let id = UUID()
-    let task = Task { [weak self] in
-      await self?.loadImage(
-        photoID, size: size, key: key, id: id, preview: preview, original: original)
+    let waiter = UUID()
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        guard !Task.isCancelled else {
+          continuation.resume(returning: nil)
+          return
+        }
+        if loading[key] == nil {
+          let id = UUID()
+          let task = Task { [weak self] in
+            guard let self else { return }
+            let value = await self.loadImage(
+              photoID, size: size, key: key, id: id, preview: preview,
+              repairPreview: repairPreview, original: original)
+            await self.finish(key, id: id, image: value)
+          }
+          loading[key] = .init(id: id, task: task, waiters: [:])
+        }
+        loading[key]?.waiters[waiter] = continuation
+      }
+    } onCancel: {
+      Task { await self.cancelWaiter(waiter, for: key) }
     }
-    loading[key] = .init(id: id, task: task)
-    let result = await task.value
-    if loading[key]?.id == id { loading[key] = nil }
-    return result
+  }
+
+  private func finish(_ key: String, id: UUID, image: CGImage?) {
+    guard loading[key]?.id == id, let load = loading.removeValue(forKey: key) else { return }
+    for waiter in load.waiters.values { waiter.resume(returning: image) }
+  }
+
+  private func cancelWaiter(_ waiter: UUID, for key: String) {
+    loading[key]?.waiters.removeValue(forKey: waiter)?.resume(returning: nil)
+    if loading[key]?.waiters.isEmpty == true { cancelLoad(for: key) }
+  }
+
+  private func cancelLoad(for key: String) {
+    guard let load = loading.removeValue(forKey: key) else { return }
+    load.task.cancel()
+    for waiter in load.waiters.values { waiter.resume(returning: nil) }
   }
 
   private func loadImage(
     _ photoID: UUID, size: Size, key: String, id: UUID,
-    preview: @Sendable () async throws -> URL?, original: @Sendable () async throws -> URL?
+    preview: @Sendable () async throws -> URL?,
+    repairPreview: @Sendable (URL) async throws -> URL?,
+    original: @Sendable () async throws -> URL?
   ) async -> CGImage? {
     let path = directory.appending(path: key)
     let disposable = size == .band || size == .sheet
+    func readPreview(limit: Int) async -> CGImage? {
+      guard !Task.isCancelled, let local = try? await preview() else { return nil }
+      if let image = await RecordPreviewImage.render(local, limit: limit) { return image }
+      guard !Task.isCancelled, let repaired = try? await repairPreview(local) else { return nil }
+      return await RecordPreviewImage.render(repaired, limit: limit)
+    }
     var output: CGImage?
     var shouldWrite = false
     if disposable, FileManager.default.fileExists(atPath: path.path) {
       output = await RecordPreviewImage.render(path, limit: size.rawValue)
     }
-    if output == nil, size == .days || size == .band, let local = try? await preview() {
-      output = await RecordPreviewImage.render(local, limit: size.rawValue)
+    if output == nil, size == .days || size == .band {
+      output = await readPreview(limit: size.rawValue)
       shouldWrite = size == .band
     }
-    if output == nil, let local = try? await original() {
+    if output == nil, !Task.isCancelled, let local = try? await original() {
       output = await RecordPreviewImage.render(local, limit: size.rawValue)
       shouldWrite = disposable
     }
     guard !Task.isCancelled, loading[key]?.id == id else { return nil }
     if let output {
-      remember(output, key: key)
+      if size != .detailOriginal { remember(output, key: key) }
       if shouldWrite, let bytes = RecordPreviewImage.jpeg(output) {
         write(bytes, to: path)
       } else {
@@ -114,9 +153,7 @@ public actor RecordThumbnailCache {
       }
       return output
     }
-    if size != .days, let local = try? await preview(),
-      let small = await RecordPreviewImage.render(local, limit: min(size.rawValue, 512))
-    {
+    if size != .days, let small = await readPreview(limit: min(size.rawValue, 512)) {
       return loading[key]?.id == id ? small : nil
     }
     for fallback in [Size.band, .sheet] where fallback != size {
@@ -142,7 +179,7 @@ public actor RecordThumbnailCache {
   public func remove(photoID: UUID) {
     for size in [Size.band, .days, .sheet, .detailOriginal] {
       let key = key(photoID, size)
-      loading.removeValue(forKey: key)?.task.cancel()
+      cancelLoad(for: key)
       forgetFrame(key)
       let file = directory.appending(path: key)
       try? DurableRecordFiles.remove(file)
@@ -151,8 +188,7 @@ public actor RecordThumbnailCache {
   }
 
   public func clearMemory() {
-    for load in loading.values { load.task.cancel() }
-    loading.removeAll()
+    for key in Array(loading.keys) { cancelLoad(for: key) }
     frames.removeAll()
     frameOrder.removeAll()
     memoryBytes = 0

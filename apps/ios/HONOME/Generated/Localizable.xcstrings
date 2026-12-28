@@ -584,39 +584,6 @@
         }
       }
     },
-    "dish.place" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "食事の場所"
-          }
-        }
-      }
-    },
-    "dish.placeUnavailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "食事の場所は変更できませんでした"
-          }
-        }
-      }
-    },
-    "dish.placeUnavailableNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前、メモ、好みは、このまま保存できます。"
-          }
-        }
-      }
-    },
     "dish.textTooLong" : {
       "extractionState" : "manual",
       "localizations" : {

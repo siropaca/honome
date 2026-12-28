@@ -11,6 +11,7 @@ struct DaysReviewActions {
   var feeling: (DishFeelingSurface, DaysMeal, DaysDish, CGRect) -> Void = { _, _, _, _ in }
   var viewport: ([UUID]) -> Void = { _ in }
   var feelingItem: (DishFeelingSurface) -> String? = { _ in nil }
+  var feelingSession: ObjectIdentifier?
   var feelingAnchor: (DishFeelingSurface, CGRect?) -> Void = { _, _ in }
   var closeFeeling: (DishFeelingSurface) -> Void = { _ in }
   var retainFeelings: (DishFeelingSurface, Set<String>) -> Void = { _, _ in }
@@ -24,10 +25,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let photo = UIButton(type: .custom)
     let picture = UIImageView()
     let watermark = UIImageView(image: UIImage(resource: .logoSymbol))
-    let badge = UIImageView(image: UIImage(resource: .mealZoomGlyph))
+    let badge = UIView()
+    let zoomIcon = UIImageView(image: UIImage(resource: .mealZoomGlyph))
     let words = UIHostingController(rootView: AnyView(EmptyView()))
     var bright: Bool?
     var requested: DaysPhoto?
+    var fullSize = false
+    var standard: DaysLoadedPhoto?
     var loading: Task<Void, Never>?
     var line: CGRect?
     var id: String { dish.id }
@@ -63,7 +67,11 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var lastVisiblePhotos: [UUID] = []
   private let startDish: String?
   private let startsPinned: Bool
-  var actions = DaysReviewActions()
+  var actions = DaysReviewActions() {
+    didSet {
+      if oldValue.feelingSession != actions.feelingSession { refreshFeelingDisplay() }
+    }
+  }
   var isTabReview = false
   var onDetach: (() -> Void)?
   var showsGrain = true {
@@ -119,6 +127,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    view.clipsToBounds = true
     view.accessibilityIdentifier = "days.review"
     scroll.accessibilityIdentifier = "days.review.scroll"
     scroll.showsVerticalScrollIndicator = false
@@ -177,14 +186,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     rows = meal.dishes.map { dish in
       guard let row = previous.removeValue(forKey: dish.id) else { return makeRow(dish) }
       if row.dish != dish {
-        let changedPhoto = row.dish.photo != dish.photo
+        let replacedPhoto = row.dish.photo.id != dish.photo.id
         let changedNameWithoutPhoto = dish.photo.state == .none && row.dish.name != dish.name
         row.dish = dish
         installWords(on: row)
-        if changedPhoto {
-          row.loading?.cancel()
-          row.requested = nil
-          updatePhoto(row, result: nil)
+        if replacedPhoto {
+          releasePicture(row)
         } else if changedNameWithoutPhoto {
           updatePhoto(row, result: nil)
         }
@@ -199,6 +206,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.photo.removeFromSuperview()
     }
     actions.retainFeelings(feelingSurface, Set(rows.map(\.id)))
+    refreshFeelingDisplay()
     scroll.bringSubviewToFront(waitingCaption)
     needsReflow = true
     view.setNeedsLayout()
@@ -233,9 +241,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
             .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, book ? Tokens.Layout.screenMargin : 66)
+        .padding(.leading, book || outerRail ? Tokens.Layout.screenMargin : 60)
         .padding(.trailing, Tokens.Layout.screenMargin)
-        .padding(.bottom, Tokens.Space.space1)
+        .padding(.bottom, max(0, Tokens.Space.space1 - 3))
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -251,10 +259,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.picture.contentMode = .scaleAspectFill
     row.watermark.contentMode = .scaleAspectFit
     row.watermark.tintColor = UIColor(Color.rule)
-    row.badge.contentMode = .center
+    row.zoomIcon.contentMode = .scaleAspectFit
+    row.zoomIcon.tintColor = UIColor(Color.ink)
+    row.zoomIcon.frame = CGRect(x: 6, y: 6, width: 16, height: 16)
+    row.badge.addSubview(row.zoomIcon)
     row.badge.backgroundColor = UIColor(Color.paper).withAlphaComponent(0.88)
     row.badge.layer.cornerRadius = 14
-    row.badge.tintColor = UIColor(Color.ink)
+    row.badge.isUserInteractionEnabled = false
     photo.addSubview(row.picture)
     photo.addSubview(row.watermark)
     photo.addSubview(row.badge)
@@ -306,40 +317,77 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.photo.setTitleColor(UIColor(Color.inkSecondary), for: .disabled)
   }
 
+  private func releasePicture(_ row: Row) {
+    row.loading?.cancel()
+    row.loading = nil
+    row.requested = nil
+    row.fullSize = false
+    row.standard = nil
+    updatePhoto(row, result: nil)
+  }
+
   private func updateLoads() {
-    let visible = scroll.bounds
-    let inView = rows.filter { $0.photo.frame.intersects(visible) }
-    let ids = inView.compactMap { UUID(uuidString: $0.dish.photo.id) }.reversed()
-    if Array(ids) != lastVisiblePhotos {
-      lastVisiblePhotos = Array(ids)
-      actions.viewport(lastVisiblePhotos)
+    let visible = CGRect(
+      x: 0, y: scroll.bounds.minY + (pinned.view.isHidden ? 0 : pinnedHeight),
+      width: scroll.bounds.width, height: max(0, scroll.bounds.height - max(lastBottom, 0)))
+    let inView = rows.indices.filter { rows[$0].photo.frame.intersects(visible) }
+    let ids = Array(inView.reversed().compactMap { UUID(uuidString: rows[$0].dish.photo.id) })
+    if ids != lastVisiblePhotos {
+      lastVisiblePhotos = ids
+      actions.viewport(ids)
     }
-    for row in rows {
-      guard row.photo.frame.intersects(visible) else {
-        if row.loading != nil {
-          row.loading?.cancel()
-          row.loading = nil
-          row.requested = nil
-        }
-        continue
+    let focused = inView.max {
+      rows[$0].photo.frame.intersection(visible).height
+        < rows[$1].photo.frame.intersection(visible).height
+    }
+    guard let first = inView.first, let last = inView.last else { return }
+    let retained = (first - 1)...(last + 1)
+    for (index, row) in rows.enumerated() where load != nil {
+      if !retained.contains(index) {
+        if row.picture.image != nil || row.requested != nil { releasePicture(row) }
+      } else if row.fullSize, index != focused {
+        row.loading?.cancel()
+        row.loading = nil
+        row.requested = nil
+        row.fullSize = false
+        updatePhoto(row, result: row.standard)
       }
+    }
+    for index in inView {
+      let row = rows[index]
       let photo = row.dish.photo
-      guard photo.state != .none, row.requested != photo else { continue }
+      guard photo.state != .none else { continue }
+      // Keep the standard image available when the focused print leaves the center.
+      let full =
+        load != nil && focused == index && photo.originalAvailable == true
+        && row.standard != nil
+      let different =
+        row.requested.map { photo.requiresNewPreview(comparedTo: $0) } ?? true
+        || (row.picture.image == nil && row.requested?.state == .waiting && photo.state == .ready)
+      guard different || (full && !row.fullSize) else { continue }
+      if row.requested?.id != photo.id {
+        row.standard = nil
+      }
+      row.loading?.cancel()
       row.requested = photo
+      row.fullSize = full
       let fixture = load == nil && photo.state == .ready ? image(photo, false)?.cgImage : nil
       row.loading = Task { [weak self, weak row, load] in
         let result: DaysLoadedPhoto?
         if let load {
-          result = await load(photo, true)
+          result = await load(photo, full ? .focused : .detail)
         } else if let fixture {
           let bright = await Task.detached { DishCardController.brightTop(fixture) }.value
           result = .init(image: fixture, bright: bright)
         } else {
           result = nil
         }
-        guard let self, let row, !Task.isCancelled, row.dish.photo == photo else { return }
+        guard let self, let row, !Task.isCancelled, row.dish.photo.id == photo.id else { return }
         row.loading = nil
-        updatePhoto(row, result: result)
+        if let result {
+          if !full { row.standard = result }
+          updatePhoto(row, result: result)
+        }
         refreshWaitingCaption()
         scrollViewDidScroll(scroll)
       }
@@ -350,6 +398,15 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let selected = rows.first(where: { $0.id == startDish }) ?? rows.first
     waitingCaption.isHidden = selected?.watermark.isHidden != false
     if let selected { waitingCaption.frame = selected.photo.frame }
+  }
+
+  private func refreshFeelingDisplay() {
+    let item = actions.feelingItem(feelingSurface)
+    for row in rows {
+      let alpha: CGFloat = item == nil || item == row.id ? 1 : 0.32
+      row.photo.alpha = alpha
+      row.words.view.alpha = alpha
+    }
   }
 
   private func sendFeelingAnchor() {
@@ -438,7 +495,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     let bar = navigationController?.navigationBar
     let barBottom = bar.map { $0.convert($0.bounds, to: view).maxY } ?? 0
-    let begin = book ? top : max(top, barBottom, view.safeAreaInsets.top)
+    let begin = book || outerRail ? top : max(top, barBottom, view.safeAreaInsets.top)
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight
@@ -473,7 +530,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         let row = rows.first(where: { $0.id == startDish })
       {
         let remainder = startsPinned ? max(0, row.photo.frame.height - 120) : 0
-        scroll.contentOffset.y = row.photo.frame.minY - pinnedHeight + remainder
+        let offset = actions.fixtureFeeling != nil || actions.fixtureMenu != nil ? 8.0 : 0
+        scroll.contentOffset.y = row.photo.frame.minY - pinnedHeight + remainder - offset
       }
     } else if let at {
       let ids = [at.id] + at.neighbors
@@ -496,8 +554,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
   }
 
-  private func keepZoomAboveOuterAccessory() {
-    guard outerRail, accessoryTop != nil else { return }
+  private func keepZoomAboveAccessory() {
+    guard accessoryTop != nil else { return }
     let boundary = view.accessoryBoundary(accessoryTop) - Tokens.Space.space5
     let visible = scroll.bounds
     for row in rows where row.photo.frame.intersects(visible) {
@@ -508,11 +566,11 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    keepZoomAboveOuterAccessory()
-    updateLoads()
-    sendFeelingAnchor()
+    keepZoomAboveAccessory()
     let y = scroll.contentOffset.y
     pinned.view.isHidden = y + pinnedHeight < headEnd - 1 || y <= 0
+    updateLoads()
+    sendFeelingAnchor()
     let photo = rows.first { $0.photo.frame.minY <= y && $0.photo.frame.maxY > y }
     let bright = !book && pinned.view.isHidden ? photo?.bright : nil
     let next = bright.map { $0 ? UIStatusBarStyle.darkContent : .lightContent } ?? .default

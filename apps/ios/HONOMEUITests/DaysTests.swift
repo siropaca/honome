@@ -67,6 +67,9 @@ final class DaysTests: XCTestCase {
       waitFor { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height })
     XCTAssertTrue(gear.waitForExistence(timeout: 7))
     XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
+    let nextMeal = app.buttons.matching(identifier: "days.meal").element(boundBy: 1)
+    XCTAssertTrue(nextMeal.waitForExistence(timeout: 5))
+    XCTAssertLessThanOrEqual(photo.frame.maxY, nextMeal.frame.minY)
 
     try Hinge.setAngle(Hinge.closed)
     XCTAssertTrue(
@@ -74,7 +77,8 @@ final class DaysTests: XCTestCase {
     let review = app.scrollViews["days.review.scroll"]
     XCTAssertTrue(review.waitForExistence(timeout: 5))
     XCTAssertTrue(gear.waitForNonExistence(timeout: 5))
-    let edge = review.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.45))
+    let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.45))
+      .withOffset(CGVector(dx: 8, dy: 0))
     edge.press(
       forDuration: 0,
       thenDragTo: review.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))

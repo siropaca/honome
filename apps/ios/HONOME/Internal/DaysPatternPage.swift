@@ -179,7 +179,8 @@
           AddButton(stripHeight: geometry.size.height)
         }
         .frame(maxHeight: .infinity)
-        .padding(.horizontal, AddButton.inset / 2)
+        .padding(.leading, Tokens.Layout.CapsuleInset.regular)
+        .padding(.trailing, AddButton.inset / 2)
         .allowsHitTesting(sample.card == nil)
       }
     }
@@ -266,6 +267,7 @@
           }
           return keys.first { $0.value == active.item }?.key
         },
+        feelingSession: reviewFeelings.active.map(ObjectIdentifier.init),
         feelingAnchor: { [weak self] surface, frame in
           guard let self, feelingSurface == surface else { return }
           if feelingFrame != frame { feelingFrame = frame }
@@ -348,10 +350,9 @@
         name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
         focus: field.map { $0 == .name ? .name : .memo })
       let date = content.meal(id: meal.id)?.0.title ?? ""
-      var request = DishCardRequest(
+      let request = DishCardRequest(
         photo: print(dish, full: true),
         when: date + " " + dish.time + String(localized: .mealTakenAt), initial: draft,
-        observedPlace: .init(label: meal.place, muted: meal.placeKind == .none),
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         shown: { [weak self] in self?.firstCardShown = true },
         save: { [weak self] value, _ in
@@ -361,29 +362,11 @@
             $0.memo = value.memo
             $0.feeling = value.feeling
           }
-          if let place = value.place?.selection?.place { choosePlace(place, meal: meal) }
           return .saved
         }, discard: {},
         closed: { [weak self] id, _ in
           if self?.card?.id == id { self?.card = nil }
         })
-      if meal.current {
-        request.placePicker = { [weak self] before, select, close in
-          AnyView(
-            RecordMealPlacePicker(
-              count: meal.dishes.count, selected: before.selection?.place, area: nil, catalog: nil,
-              fixedShops: [meal.place], fixedAreaName: meal.place, close: close,
-              select: { place in
-                guard let self else { return }
-                let home = place == .home
-                select(
-                  .init(
-                    label: String(localized: home ? .placeHome : .placeNone), muted: !home,
-                    selection: .init(mealID: self.key(meal.id), place: place, parentDecisionID: nil)
-                  ))
-              }))
-        }
-      }
       card = request
     }
 

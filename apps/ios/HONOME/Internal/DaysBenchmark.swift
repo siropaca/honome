@@ -16,7 +16,7 @@
         if let live = state.live {
           DaysNavigation(
             content: live.content, image: DaysExample.image, load: live.loader,
-            appearances: live.appearances, liveReview: live.review,
+            appearanceSource: live, liveReview: live.review,
             viewportChanged: { viewport in
               live.setViewport(viewport)
               state.firstVisible = state.firstVisible || !viewport.visible.isEmpty
@@ -24,6 +24,7 @@
             selected: { id, explicit in
               live.setReview(id.flatMap(UUID.init(uuidString:)), explicit: explicit)
             },
+            command: state.command, reselected: state.reselected,
             benchmarkList: { [weak state] in state?.list = $0 }
           )
           .ignoresSafeArea()
@@ -46,6 +47,8 @@
       var live: DaysLive?
       @ObservationIgnored weak var list: DaysListController?
       var firstVisible = false
+      var command: DaysNavigationCommand?
+      var reselected = 0
       var report = "preparing"
       private var probe = MainLoopProbe()
 
@@ -75,7 +78,7 @@
           guard let meal = live.content.currentMeal, let mealID = UUID(uuidString: meal.id) else {
             throw BenchFailure.setup
           }
-          live.setReview(mealID, explicit: false)
+          command = DaysNavigationCommand(mealID: mealID.uuidString)
           try await waitUntil { live.review?.id == meal.id }
           samples.append(
             try await measure("feeling") {
@@ -85,7 +88,8 @@
                   .feeling == .like
               }
             })
-          live.setReview(nil, explicit: false)
+          reselected += 1
+          try await waitUntil { live.reviewID == nil }
           samples.append(
             try await measure("photo") {
               try await database.arrivePhoto()
@@ -97,9 +101,15 @@
             })
           samples.append(
             try await measure("scroll") {
-              for step in 0...360 {
-                list?.benchmarkScroll(fraction: CGFloat(step) / 360)
-                try await Task.sleep(for: .milliseconds(8))
+              for direction in [1.0, 1, 1, -1, -1, -1] {
+                try await DaysBenchmark.move(duration: 0.28) { progress in
+                  self.list?.benchmarkScroll(by: direction * 570 * progress)
+                }
+                try await DaysBenchmark.move(duration: 0.86, coasting: true) { progress in
+                  self.list?.benchmarkScroll(by: direction * 690 * progress)
+                }
+                self.list?.benchmarkScrollStopped()
+                try await Task.sleep(for: .milliseconds(180))
               }
             })
           samples.append(
@@ -138,6 +148,21 @@
         try await work()
         try await Task.sleep(for: .milliseconds(250))
         return probe.sample(name)
+      }
+    }
+
+    private static func move(duration: Double, coasting: Bool = false, step: (CGFloat) -> Void)
+      async throws
+    {
+      let start = CACurrentMediaTime()
+      var previous = 0.0
+      while previous < 1 {
+        try await Task.sleep(for: .milliseconds(8))
+        let t = min(1, (CACurrentMediaTime() - start) / duration)
+        let distance = coasting ? 1 - pow(1 - t, 3) : t
+        let previousDistance = coasting ? 1 - pow(1 - previous, 3) : previous
+        step(distance - previousDistance)
+        previous = t
       }
     }
   }
@@ -292,10 +317,11 @@
       let elapsedMs: Double
       let over16ms: Int
       let longestMs: Double
-      let residentMiB: Double
+      let footprintMiB: Double
     }
 
-    private var observer: CFRunLoopObserver?
+    private var startObserver: CFRunLoopObserver?
+    private var commitObserver: CFRunLoopObserver?
     private var turn: Double?
     private var started = 0.0
     private var count = 0
@@ -306,47 +332,56 @@
       count = 0
       longest = 0
       started = CACurrentMediaTime()
-      if observer == nil {
-        observer = CFRunLoopObserverCreateWithHandler(
-          nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue,
-          true, 0
-        ) { [weak self] _, activity in
-          MainActor.assumeIsolated { self?.tick(activity) }
+      if startObserver == nil {
+        startObserver = CFRunLoopObserverCreateWithHandler(
+          nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min
+        ) { [weak self] _, _ in
+          MainActor.assumeIsolated { self?.turn = CACurrentMediaTime() }
         }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        // Core Animation commits in beforeWaiting. Measure after its observer ran.
+        commitObserver = CFRunLoopObserverCreateWithHandler(
+          nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue,
+          true, CFIndex.max
+        ) { [weak self] _, _ in
+          MainActor.assumeIsolated { self?.finishTurn() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), startObserver, .commonModes)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), commitObserver, .commonModes)
       }
     }
 
     func stop() {
-      if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-      observer = nil
+      if let startObserver {
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), startObserver, .commonModes)
+      }
+      if let commitObserver {
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), commitObserver, .commonModes)
+      }
+      startObserver = nil
+      commitObserver = nil
     }
 
-    private func tick(_ activity: CFRunLoopActivity) {
-      let time = CACurrentMediaTime()
-      if activity == .afterWaiting {
-        turn = time
-      } else if let turn {
-        let duration = (time - turn) * 1000
-        longest = max(longest, duration)
-        if duration > 16 { count += 1 }
-        self.turn = nil
-      }
+    private func finishTurn() {
+      guard let turn else { return }
+      let duration = (CACurrentMediaTime() - turn) * 1000
+      longest = max(longest, duration)
+      if duration > 16 { count += Int(duration / 16) }
+      self.turn = nil
     }
 
     func sample(_ phase: String) -> Sample {
-      var info = mach_task_basic_info()
+      var info = task_vm_info_data_t()
       var size = mach_msg_type_number_t(
-        MemoryLayout<mach_task_basic_info>.size / MemoryLayout<integer_t>.size)
+        MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
       let result = withUnsafeMutablePointer(to: &info) {
         $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) {
-          task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &size)
+          task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &size)
         }
       }
       return .init(
         phase: phase, elapsedMs: (CACurrentMediaTime() - started) * 1000,
         over16ms: count, longestMs: longest,
-        residentMiB: result == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0)
+        footprintMiB: result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0)
     }
   }
 

@@ -88,12 +88,14 @@ struct WelcomePage: View {
     }
     .onReceive(
       NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+        .receive(on: RunLoop.main)
     ) { _ in
       refreshSystemReasons()
     }
     .onReceive(
       NotificationCenter.default.publisher(
-        for: UIAccessibility.videoAutoplayStatusDidChangeNotification)
+        for: UIAccessibility.videoAutoplayStatusDidChangeNotification
+      ).receive(on: RunLoop.main)
     ) { _ in
       refreshSystemReasons()
     }

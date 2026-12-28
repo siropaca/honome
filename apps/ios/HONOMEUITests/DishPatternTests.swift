@@ -69,27 +69,6 @@ final class DishPatternTests: XCTestCase {
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
   }
 
-  func testUnavailablePlaceDoesNotBlockSavingTheOtherFields() {
-    let app = open("filled", options: ["-dish-test-place-unavailable"])
-    let name = app.textViews["record.dish.nameInput"]
-    XCTAssertTrue(name.waitForExistence(timeout: 8))
-    name.tap()
-    name.typeText("x")
-    let done = app.buttons["record.dish.done"]
-    done.tap()
-    let alert = app.alerts.firstMatch
-    guard alert.staticTexts["食事の場所は変更できませんでした"].waitForExistence(timeout: 4) else {
-      return XCTFail("The card must explain why the place is no longer selected")
-    }
-    XCTAssertTrue(alert.staticTexts["名前、メモ、好みは、このまま保存できます。"].exists)
-    alert.buttons.firstMatch.tap()
-    done.tap()
-    XCTAssertTrue(name.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(
-      app.buttons.matching(identifier: "record.dish.openName").allElementsBoundByIndex
-        .contains { $0.label.contains("x") })
-  }
-
   func testPulledCardReturnsWhileDiscardIsPending() {
     let app = open("filled", options: ["-dish-discard-unavailable", "-dish-test-slow-discard"])
     let cancel = app.buttons["record.dish.cancel"]

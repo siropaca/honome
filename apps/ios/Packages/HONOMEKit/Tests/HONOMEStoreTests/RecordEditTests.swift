@@ -73,14 +73,13 @@ import Testing
     #expect(json["changedAt"] as? String == "2027-01-15T08:00:00.001Z")
   }
 
-  @Test func oversizedCompletionPreservesDraftAndPlace() async throws {
+  @Test func oversizedCompletionPreservesDraft() async throws {
     let storage = try openStorage()
     let capture = try cap()
     _ = try await take(storage, capture)
     let opened = try await storage.itemEditContext(capture.itemID)
     var draft = RecordEditDraftPayload(start: opened)
     draft.memo = String(repeating: "🍵", count: 16_384)
-    draft.placeSelection = .init(mealID: opened.mealID, place: .home, parentDecisionID: nil)
     try await writeDraft(storage, draft, updatedAt: fixtureTime)
     let oversized = draft
     await #expect(throws: RecordEditError.operationTooLarge) {
@@ -215,70 +214,53 @@ import Testing
     #expect(fields.memo.changedAt == fixtureTime + 500)
   }
 
-  @Test func cardUsesPlaceAncestryAndRequiresReselectionAfterMovingMeals() async throws {
+  @Test func oldPlaceDraftRestoresItemFieldsAndDoesNotChangeTheMeal() async throws {
     let storage = try openStorage()
     let capture = try cap()
     let saved = try await take(storage, capture)
-    let joining = try cap(fixtureTime + 1)
-    _ = try await take(storage, joining)
-    let start = try await storage.itemEditContext(capture.itemID)
-    var draft = RecordEditDraftPayload(start: start)
+    let shown = try await storage.changeMealPlace(
+      mealID: saved.mealID, shownDecisionID: nil, place: .home, atMs: fixtureTime + 1)
+    var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
     draft.name = "dish"
-    draft.placeSelection = .init(mealID: saved.mealID, place: .home, parentDecisionID: nil)
-    let earlier = try await storage.changeMealPlace(
-      mealID: saved.mealID, shownDecisionID: nil, place: .noPlace, atMs: fixtureTime + 2)
-    let result = try await completeDraft(
-      storage, draft, unnamedLabel: label, atMs: fixtureTime + 3, offsetMinutes: 0)
-    #expect(result == .saved)
-    let branches = try await storage.read { db, owner in
-      try Row.fetchAll(
-        db,
-        sql: """
-          SELECT d.kind, d.previous_id, d.save_id, d.origin, d.surface,
-            (SELECT count(*) FROM outbox_items x WHERE x.account_id = d.account_id
-              AND x.op = d.decision_id) AS affected
-          FROM place_decisions d WHERE d.account_id = ? ORDER BY d.local_order
-          """, arguments: [owner]
-      ).map { row in
-        (
-          kind: row["kind"] as String, parent: row["previous_id"] as String?,
-          save: row["save_id"] as String?, origin: row["origin"] as String,
-          surface: row["surface"] as String, affected: row["affected"] as Int
-        )
-      }
+    draft.memo = "memo"
+    draft.setFeeling(.like, answeredAt: fixtureTime + 2)
+    draft.focus = .memo
+    let revision = try await storage.writeItemEditDraft(
+      draft, expectedRevision: 0, updatedAt: fixtureTime)
+    var envelope = try #require(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(StoredItemEditDraft(payload: draft)))
+        as? [String: Any])
+    var payload = try #require(envelope["payload"] as? [String: Any])
+    payload["placeSelection"] = [
+      "mealID": saved.mealID.uuidString,
+      "place": try JSONSerialization.jsonObject(with: JSONEncoder().encode(RecordPlace.noPlace)),
+      "parentDecisionID": shown.uuidString,
+    ]
+    envelope["payload"] = payload
+    let legacy = try JSONSerialization.data(withJSONObject: envelope)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "UPDATE edit_drafts SET payload = ? WHERE account_id = ? AND item_id = ?",
+        arguments: [legacy, owner, capture.itemID.recordKey])
     }
-    #expect(branches.count == 2)
-    let card = try #require(branches.last)
-    #expect(card.kind == "home")
-    #expect(card.parent == nil)
-    #expect(card.save == nil)
-    #expect(card.origin == "user")
-    #expect(card.surface == "sheet")
-    #expect(card.affected == 2)
+    let restored = try #require(try await storage.itemEditDraft(capture.itemID))
+    #expect(restored.payload == draft)
+    #expect(restored.revision == revision)
+    #expect(
+      try await completeDraft(
+        storage, restored.payload, unnamedLabel: label, atMs: fixtureTime + 3, offsetMinutes: 0)
+        == .saved)
+    let fields = try await storage.itemEditContext(capture.itemID).fields
+    #expect(fields.name.value == "dish")
+    #expect(fields.memo.value == "memo")
+    #expect(fields.feeling.value == .like)
     let snapshot = try await storage.recordSnapshot(req(fixtureTime + 3, sheet: saved.mealID))
-    let shown = try #require(snapshot.sheet)
-    guard case .decided(let decision, _) = shown.place else {
-      Issue.record("Expected a committed place")
+    guard case .decided(let decision, _) = snapshot.sheet?.place else {
+      Issue.record("Expected the existing meal place")
       return
     }
-    #expect(decision.decisionId == earlier.recordKey)
-
-    let newMeal = try rid().recordKey
-    try await storage.write { db, owner in
-      try db.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, newMeal])
-      try db.execute(
-        sql: "UPDATE memberships SET meal_id = ? WHERE account_id = ? AND item_id = ?",
-        arguments: [newMeal, owner, capture.itemID.recordKey])
-    }
-    draft.memo = "unsaved"
-    try await writeDraft(storage, draft, updatedAt: fixtureTime + 4)
-    let waiting = draft
-    await #expect(throws: RecordEditError.placeSelectionRequired) {
-      try await completeDraft(
-        storage, waiting, unnamedLabel: label, atMs: fixtureTime + 4, offsetMinutes: 0)
-    }
-    #expect(try await storage.itemEditDraft(capture.itemID)?.payload == waiting)
-    #expect(try await storage.itemEditContext(capture.itemID).fields.memo.value == nil)
+    #expect(decision.decisionId == shown.recordKey)
+    #expect(try await storage.itemEditDraft(capture.itemID) == nil)
   }
 
   @Test func draftReadsAcrossWindowsAndRejectsOlderRevisions() async throws {
@@ -425,37 +407,6 @@ import Testing
     await storage.finishUnderPhotoFeeling(round, usage: consent)
     let after = await storage.excludedItemEditOps()
     #expect(after.isEmpty)
-  }
-
-  @Test func pruneKeepsTheShopSelectedInAnEditDraft() async throws {
-    let storage = try openStorage()
-    let capture = try cap()
-    let shown = try await take(storage, capture)
-    let shop = try rid().recordKey
-    try await storage.write { db, owner in
-      try db.execute(
-        sql: "INSERT INTO shops VALUES (?,?,?,?,?,NULL,1,2,5,?,'device',0)",
-        arguments: [owner, shop, "fixture", fixtureTime, shown.mealID.recordKey, fixtureTime])
-    }
-    var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
-    draft.placeSelection = .init(
-      mealID: shown.mealID, place: .shop(try #require(UUID(uuidString: shop))),
-      parentDecisionID: nil)
-    let revision = try await storage.writeItemEditDraft(
-      draft, expectedRevision: 0, updatedAt: fixtureTime)
-    try await storage.writeReceiving { try $0.pruneUnusedPlaces() }
-    #expect(try await shopLatitude(storage, shop: shop) == 1)
-    try await storage.discardItemEditDraft(capture.itemID, expectedRevision: revision)
-    try await storage.writeReceiving { try $0.pruneUnusedPlaces() }
-    #expect(try await shopLatitude(storage, shop: shop) == nil)
-  }
-
-  private func shopLatitude(_ storage: RecordStorage, shop: String) async throws -> Double? {
-    try await storage.read { db, owner in
-      try Double.fetchOne(
-        db, sql: "SELECT lat FROM shops WHERE account_id = ? AND shop_id = ?",
-        arguments: [owner, shop])
-    }
   }
 
   @Test func nulUsesTheRecordEditError() async throws {

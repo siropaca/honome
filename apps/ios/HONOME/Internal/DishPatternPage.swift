@@ -46,10 +46,8 @@
     @State private var initialFeeling: UUID?
     @State private var menu: UUID?
     @State private var photo: UUID?
-    @State private var place: DishCardPlace?
     @State private var ready = false
     @State private var showingSheet = true
-    @State private var mealID = UUID()
     @State private var endedFeelingRounds = 0
     @State private var feelingTimerReplayed = false
 
@@ -98,8 +96,8 @@
     private func sheet(_ fixture: DishPatternValues) -> some View {
       let meal = fixture.meal
       return RecordMealSheet(
-        title: place?.label ?? meal.place.label, current: meal.now,
-        muted: place?.muted ?? (meal.place.type == "none"),
+        title: meal.place.label, current: meal.now,
+        muted: meal.place.type == "none",
         unsentCount: prints.filter(\.unsent).count, prints: prints, menuItem: menu,
         close: { showingSheet = false }, add: {}, changePlace: {},
         show: { photo = $0 }, remove: { _ in },
@@ -148,7 +146,6 @@
       }
       originals = photos
       prints = tiles
-      place = DishCardPlace(label: meal.place.label, muted: meal.place.type == "none")
       initialFeeling = item(fixture.feelingOpen)
       menu = item(fixture.dishMenu)
       self.fixture = fixture
@@ -171,36 +168,24 @@
       var print = prints[index]
       print.image = originals[id] ?? print.image
       let start = atLaunch ? fixture.cardStart : nil
-      var draft = DishCardDraft(
+      let draft = DishCardDraft(
         name: print.name, memo: memos[id] ?? "", feeling: print.feeling,
         focus: start?.writing.map { $0 == "name" ? .name : .memo })
-      var original = start?.before?.draft
-      if hasOption("-dish-test-place-unavailable") {
-        original = draft
-        draft.place = DishCardPlace(
-          label: String(localized: .placeHome),
-          selection: .init(mealID: mealID, place: .home, parentDecisionID: nil))
-      }
+      let original = start?.before?.draft
       let problem: DishCardProblem?
       switch atLaunch ? fixture.cardTrouble : nil {
       case "failed": problem = .failed
       case "gone": problem = .gone
       default: problem = start?.discarding == true ? .discard : nil
       }
-      let observed = place ?? DishCardPlace(label: meal.place.label)
-      let areaName = String(localized: .Development.dishPatternArea)
-      var request = DishCardRequest(
+      let request = DishCardRequest(
         photo: print,
         when: meal.day.label + " " + print.time + String(localized: .mealTakenAt),
-        initial: draft, observedPlace: observed, original: original,
+        initial: draft, original: original,
         scrollToEnd: start?.scrolled == true, problem: problem,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
-        startsAtPlace: atLaunch && pattern == .dishPlace,
         shown: { ready = true },
         save: { value, _ in
-          if hasOption("-dish-test-place-unavailable"), value.place != nil {
-            return .placeSelectionRequired
-          }
           let result = try? JSONSerialization.data(withJSONObject: [
             "name": value.name, "memo": value.memo,
           ])
@@ -209,7 +194,6 @@
           prints[index].name = value.name.trimmingCharacters(in: .whitespacesAndNewlines)
           memos[id] = value.memo
           prints[index].feeling = value.feeling
-          if let selected = value.place { place = selected }
           if hasOption("-dish-test-queue-card"), atLaunch {
             memos[id] = "next draft"
             open(id, fixture: fixture)
@@ -226,22 +210,6 @@
         closed: { requestID, _ in
           if card?.id == requestID { card = nil }
         })
-      if meal.now, !hasOption("-dish-test-place-unavailable") {
-        request.placePicker = { selection, select, close in
-          AnyView(
-            RecordMealPlacePicker(
-              count: meal.dishes.count, selected: selection.selection?.place,
-              area: nil, catalog: nil, fixedAreaName: areaName,
-              fixedAreaSelected: selection.selection?.place == .noPlace, close: close,
-              select: { place in
-                let home = place == .home
-                select(
-                  DishCardPlace(
-                    label: home ? String(localized: .placeHome) : areaName,
-                    selection: .init(mealID: mealID, place: place, parentDecisionID: nil)))
-              }))
-        }
-      }
       card = request
     }
 

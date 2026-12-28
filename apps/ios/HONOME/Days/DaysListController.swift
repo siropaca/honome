@@ -4,18 +4,26 @@ import SwiftUI
 
 /// A flat collection of dates and meal trays. All vertical positions are known before cells exist.
 final class DaysListController: UIViewController, UICollectionViewDataSource,
-  UICollectionViewDelegateFlowLayout
+  UICollectionViewDelegate
 {
-  private enum Row {
+  private enum Row: Equatable {
     case header
     case notice(LocalizedStringResource)
     case loading
     case date(DaysDate)
     case meal(DaysMeal)
-    case gap(CGFloat)
+    var key: String {
+      switch self {
+      case .header: "header"
+      case .loading: "loading"
+      case .notice(let notice): "notice-" + notice.key
+      case .date(let day): "day-" + day.id
+      case .meal(let meal): "meal-" + meal.id
+      }
+    }
   }
 
-  private let flow = UICollectionViewFlowLayout()
+  private let flow = DaysRowsLayout()
   lazy var list = UICollectionView(frame: .zero, collectionViewLayout: flow)
   private let paper = UIHostingController(rootView: PaperBackground())
   private let accessoryPaper = DaysAccessoryPaper()
@@ -41,12 +49,17 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var autoscroll: Task<Void, Never>?
   private var positioning = false
   private var scrollingToStart = false
+  #if INTERNAL
+    private var benchmarkScrolling = false
+  #endif
   private let note = UIHostingController(rootView: DaysStartNote())
   private var rows: [Row] = []
   private var offsets: [CGFloat] = []
   private var dates: [(day: DaysDate, row: Int)] = []
   private var undatedStart: Int?
   private var mealRows: [String: Int] = [:]
+  private var mealIndices: [Int] = []
+  private var dateRows: [String: Int] = [:]
   private var anchors: [String: DaysTray.Anchor] = [:]
   private var layoutWidth: CGFloat = 0
   private var layoutTop: CGFloat = 0
@@ -66,6 +79,30 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       for case let tray as DaysTray in list.visibleCells { tray.updatePhotos(appearances) }
     }
   }
+  private weak var appearanceSource: DaysLive?
+
+  func setAppearanceSource(_ source: DaysLive?, fallback: [String: DaysPhoto]) {
+    guard let source else {
+      appearanceSource = nil
+      appearances = fallback
+      return
+    }
+    guard appearanceSource !== source else { return }
+    appearanceSource = source
+    observeAppearances(from: source)
+  }
+
+  private func observeAppearances(from source: DaysLive) {
+    withObservationTracking {
+      appearances = source.appearances
+    } onChange: { [weak self, weak source] in
+      Task { @MainActor in
+        guard let self, let source, self.appearanceSource === source else { return }
+        self.observeAppearances(from: source)
+      }
+    }
+  }
+
   var viewportChanged: (DaysViewport) -> Void = { _ in }
   var monthJumped: () -> Void = {}
   private var lastViewport = DaysViewport()
@@ -85,6 +122,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       if oldValue != settingsInBand { viewIfLoaded?.setNeedsLayout() }
     }
   }
+  var accessoryAdd: CGPoint?
   var accessoryTop: CGFloat? {
     didSet { if oldValue != accessoryTop { viewIfLoaded?.setNeedsLayout() } }
   }
@@ -101,8 +139,6 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   override func viewDidLoad() {
     super.viewDidLoad()
     view.clipsToBounds = true
-    flow.minimumLineSpacing = 0
-    flow.minimumInteritemSpacing = 0
     install(paper)
     view.addSubview(list)
     view.addSubview(accessoryPaper)
@@ -124,6 +160,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     list.panGestureRecognizer.require(toFail: thumbGesture)
     list.backgroundColor = .clear
     list.showsVerticalScrollIndicator = false
+    list.isPrefetchingEnabled = false
     list.contentInsetAdjustmentBehavior = .never
     list.bottomEdgeEffect.style = .soft
     setContentScrollView(list, for: .bottom)
@@ -166,7 +203,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       layoutTop = top
       layoutBottom = bottom
       textSize = size
-      rebuild(around: previous)
+      rebuild(around: previous, reconfigureVisibleGeometry: true)
     } else if layoutBottom != bottom || layoutTop != top {
       let oldPosition = position
       let topChanged = layoutTop != top
@@ -187,6 +224,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       x: 0, y: view.accessoryBoundary(accessoryTop) - 149, width: layoutWidth,
       height: 145)
     note.view.isHidden = content.state != .empty || book
+    let tip = accessoryAdd.map { note.view.convert($0, from: nil) }
+    if note.rootView.tip != tip { note.rootView = DaysStartNote(tip: tip) }
     scheduleViewport()
   }
 
@@ -216,7 +255,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   private var isMoving: Bool {
-    scrollingToStart || list.isDragging || list.isDecelerating || grip != nil
+    #if INTERNAL
+      if benchmarkScrolling { return true }
+    #endif
+    return scrollingToStart || list.isDragging || list.isDecelerating || grip != nil
       || list.visibleCells.contains { ($0 as? DaysTray)?.isInteracting == true }
   }
 
@@ -248,14 +290,26 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private func height(of row: Row) -> CGFloat {
     switch row {
     case .header: Tokens.DaysLayout.header
-    case .notice: height(Tokens.Typography.footnote) + Tokens.Space.space4
+    case .notice(let words):
+      ceil(notice(words).sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height)
+        + Tokens.Space.space4
     case .loading:
       2 * Tokens.Space.space3 + 3 * Tokens.Space.space4 + 5 * Tokens.DaysLayout.dateGap
         + 2 * Tokens.Space.space5 + 3 * edge
     case .date: dateHeight + Tokens.DaysLayout.dateGap
     case .meal: placeHeight + Tokens.DaysLayout.lineGap + edge
-    case .gap(let value): value
     }
+  }
+
+  private func notice(_ text: LocalizedStringResource) -> UIHostingController<AnyView> {
+    UIHostingController(
+      rootView: AnyView(noticeText(text).environment(\.dynamicTypeSize, textSize)))
+  }
+
+  private func noticeText(_ text: LocalizedStringResource) -> some View {
+    Text(text).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
+      .padding(.horizontal, Tokens.Layout.screenMargin)
+      .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 
   private struct Anchor {
@@ -271,11 +325,15 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     guard position > 1, !rows.isEmpty else { return nil }
     let y = position + (pinned == nil ? 0 : dateHeight + Tokens.Space.space1 * 2)
     let index = lowerBound(at: y)
-    let mealIndices = rows.indices.filter { index in
-      if case .meal = rows[index] { return true }
-      return false
+    guard !mealIndices.isEmpty else { return nil }
+    var lo = 0
+    var hi = mealIndices.count
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if mealIndices[mid] < index { lo = mid + 1 } else { hi = mid }
     }
-    guard let match = mealIndices.firstIndex(where: { $0 >= index }) ?? mealIndices.indices.last
+    let match = min(lo, mealIndices.count - 1)
+    guard mealIndices.indices.contains(match)
     else { return nil }
     func mealID(_ slot: Int) -> String? {
       guard mealIndices.indices.contains(slot), case .meal(let meal) = rows[mealIndices[slot]]
@@ -288,19 +346,32 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       preceding: mealID(match - 1))
   }
 
-  private func rebuild(around anchor: Anchor?) {
-    rows = [.header]
+  private func rebuild(around anchor: Anchor?, reconfigureVisibleGeometry: Bool = false) {
+    var next: [Row] = []
+    var starts: [CGFloat] = []
+    var heights: [CGFloat] = []
+    var y: CGFloat = 0
+    func append(_ row: Row) {
+      starts.append(y)
+      let depth = height(of: row)
+      heights.append(depth)
+      next.append(row)
+      y += depth
+    }
+    append(.header)
     dates = []
     undatedStart = nil
     mealRows = [:]
-    if content.state == .loading { rows.append(.loading) }
-    if content.state == .removed { rows.append(.notice(.daysRemoved)) }
+    mealIndices = []
+    dateRows = [:]
+    if content.state == .loading { append(.loading) }
+    if content.state == .removed { append(.notice(.daysRemoved)) }
     if example {
-      rows.append(.notice(.daysEmpty))
-      rows.append(.gap(Tokens.Space.space2))
+      append(.notice(.daysEmpty))
+      y += Tokens.Space.space2
     }
     if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {
-      rows.append(.notice(.daysPhotoLoading))
+      append(.notice(.daysPhotoLoading))
     }
     let sections: [DaysDate]
     if example, var first = content.example?.first {
@@ -310,36 +381,74 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       sections = content.state == .records ? content.days : []
     }
     for (index, day) in sections.enumerated() {
-      if index > 0 { rows.append(.gap(Tokens.DaysLayout.dayGap)) }
-      dates.append((day, rows.count))
-      rows.append(.date(day))
+      if index > 0 { y += Tokens.DaysLayout.dayGap }
+      dates.append((day, next.count))
+      dateRows[day.id] = next.count
+      append(.date(day))
       for (index, meal) in day.meals.enumerated() {
-        if index > 0 { rows.append(.gap(Tokens.Space.space5)) }
-        mealRows[meal.id] = rows.count
-        rows.append(.meal(meal))
+        if index > 0 { y += Tokens.Space.space5 }
+        mealRows[meal.id] = next.count
+        mealIndices.append(next.count)
+        append(.meal(meal))
       }
     }
     if content.state == .records, let undated = content.undated, !undated.isEmpty {
-      if !sections.isEmpty { rows.append(.gap(Tokens.DaysLayout.dayGap)) }
-      undatedStart = rows.count
+      if !sections.isEmpty { y += Tokens.DaysLayout.dayGap }
+      undatedStart = next.count
       for (index, meal) in undated.enumerated() {
-        if index > 0 { rows.append(.gap(Tokens.Space.space5)) }
-        mealRows[meal.id] = rows.count
-        rows.append(.meal(meal))
+        if index > 0 { y += Tokens.Space.space5 }
+        mealRows[meal.id] = next.count
+        mealIndices.append(next.count)
+        append(.meal(meal))
       }
     }
 
     months = DaysMonthScale(content.days)
-    offsets = []
-    offsets.reserveCapacity(rows.count)
-    var y: CGFloat = 0
-    for row in rows {
-      offsets.append(y)
-      y += height(of: row)
+    let old = rows
+    let oldKeys = old.map(\.key)
+    let nextKeys = next.map(\.key)
+    let shared = Set(oldKeys).intersection(nextKeys)
+    let updated = Dictionary(uniqueKeysWithValues: old.map { ($0.key, $0) })
+    func publishRows() {
+      rows = next
+      offsets = starts
+      flow.replace(starts: starts, heights: heights, size: CGSize(width: layoutWidth, height: y))
     }
-    list.reloadData()
-    flow.invalidateLayout()
-    list.layoutIfNeeded()
+    if oldKeys == nextKeys {
+      publishRows()
+    } else if !old.isEmpty, !shared.isEmpty,
+      oldKeys.count + nextKeys.count - shared.count * 2 <= 128,
+      oldKeys.filter(shared.contains) == nextKeys.filter(shared.contains)
+    {
+      UIView.performWithoutAnimation {
+        list.performBatchUpdates {
+          publishRows()
+          list.deleteItems(
+            at: oldKeys.indices.filter { !shared.contains(oldKeys[$0]) }.map {
+              IndexPath(item: $0, section: 0)
+            })
+          list.insertItems(
+            at: nextKeys.indices.filter { !shared.contains(nextKeys[$0]) }.map {
+              IndexPath(item: $0, section: 0)
+            })
+        }
+      }
+    } else {
+      publishRows()
+      list.reloadData()
+    }
+    let changed = list.indexPathsForVisibleItems.filter { index in
+      guard next.indices.contains(index.item) else { return false }
+      let row = next[index.item]
+      if reconfigureVisibleGeometry {
+        switch row {
+        case .meal, .loading: return true
+        default: break
+        }
+      }
+      return updated[row.key].map { $0 != row } ?? false
+    }
+    if !changed.isEmpty { list.reconfigureItems(at: changed) }
     updateInsets()
     if let anchor,
       let row = [anchor.id, anchor.following, anchor.preceding].compactMap({ $0 })
@@ -370,7 +479,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   func jump(to day: String) {
-    guard let row = dates.first(where: { $0.day.id == day })?.row else { return }
+    guard let row = dateRows[day] else { return }
     let target = max(0, offsets[row] - Tokens.Space.space1)
     extraBottom = max(
       0,
@@ -495,22 +604,26 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
         DaysDateLabel(title: day.title).frame(maxHeight: .infinity, alignment: .top))
       cell.contentView.isHidden = day.id == pinned
     case .notice(let text):
-      content = AnyView(
-        Text(text).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
-          .padding(.horizontal, Tokens.Layout.screenMargin)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+      content = AnyView(noticeText(text).frame(maxHeight: .infinity, alignment: .topLeading))
     case .loading: content = AnyView(DaysLoadingRows(edge: edge))
-    case .gap, .meal: content = AnyView(EmptyView())
+    case .meal: content = AnyView(EmptyView())
     }
     cell.contentConfiguration = UIHostingConfiguration { content }.margins(.all, 0)
     return cell
   }
 
   func collectionView(
-    _ collectionView: UICollectionView, layout: UICollectionViewLayout,
-    sizeForItemAt indexPath: IndexPath
-  ) -> CGSize {
-    CGSize(width: max(1, layoutWidth), height: height(of: rows[indexPath.item]))
+    _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
+    forItemAt indexPath: IndexPath
+  ) {
+    (cell as? DaysTray)?.resumeVisiblePhotos()
+  }
+
+  func collectionView(
+    _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
+    forItemAt indexPath: IndexPath
+  ) {
+    (cell as? DaysTray)?.releasePhotos()
   }
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -642,7 +755,15 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     let lift = heldThumb && !UIAccessibility.isReduceMotionEnabled ? 0 : Tokens.MonthThumb.lift
     let previewOffset: CGFloat = content.start.thumbOverPhoto == true && grip == nil ? 22 : 0
     return min(
-      scaleBottom, max(scaleTop, scaleTop + slot * step - scaleOffset + lift + previewOffset))
+      scaleBottom, max(scaleTop, scaleTop + slot * step - currentScaleOffset + lift + previewOffset)
+    )
+  }
+
+  private var currentScaleOffset: CGFloat {
+    if grip != nil { return scaleOffset }
+    guard months.marks.indices.contains(monthIndex) else { return 0 }
+    let slot = CGFloat(months.marks[monthIndex].slot)
+    return max(0, slot * step - (scaleBottom - scaleTop) + Tokens.MonthThumb.lift)
   }
 
   private var monthCover: CGRect? {
@@ -670,7 +791,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       x: layoutWidth - Tokens.MonthThumb.line - Tokens.MonthThumb.slip, y: thumbY - height / 2,
       width: Tokens.MonthThumb.line + Tokens.MonthThumb.slip, height: height)
     if !ticks.view.isHidden {
-      ticks.rootView = AnyView(DaysMonthTicks(marks: months.marks, step: step, offset: scaleOffset))
+      ticks.rootView = AnyView(
+        DaysMonthTicks(marks: months.marks, step: step, offset: currentScaleOffset))
       ticks.view.frame = CGRect(
         x: layoutWidth - Tokens.MonthThumb.tick - 2, y: scaleTop,
         width: Tokens.MonthThumb.tick + 2, height: scaleBottom - scaleTop)
@@ -708,7 +830,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   private func moveHold(to point: CGPoint, auto: Bool = false) {
     guard let grip else { return }
-    finger = point
+    if !auto, abs(point.y - grip.y) >= 6 { finger = point }
     if auto {
       let top = max(0, min(1, (scaleTop + 24 - point.y) / 24))
       let bottom = max(0, min(1, (point.y - scaleBottom + 24) / 24))
@@ -761,14 +883,71 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   #if INTERNAL
-    func benchmarkScroll(fraction: CGFloat) {
+    func benchmarkScroll(by distance: CGFloat) {
+      benchmarkScrolling = true
       let end = max(0, list.contentSize.height - list.bounds.height + layoutBottom + layoutTop)
-      setPosition(end * fraction)
+      let next = min(end, max(0, position + distance))
+      list.contentOffset.y = next - layoutTop
     }
 
-    func benchmarkMonth(_ step: Int) {
-      guard !months.marks.isEmpty else { return }
-      jump(to: months.marks[(step * 7) % months.marks.count].day.id)
+    func benchmarkScrollStopped() {
+      benchmarkScrolling = false
+      settle()
+    }
+
+    func benchmarkMonth(_ tick: Int) {
+      guard months.marks.indices.contains(monthIndex) else { return }
+      let target = months.marks[(tick * 7) % months.marks.count]
+      let from = CGPoint(x: layoutWidth - Tokens.MonthThumb.line / 2, y: thumbY)
+      let distance = CGFloat(target.slot - months.marks[monthIndex].slot) * step
+      thumbVisible = true
+      hold(at: from)
+      moveHold(to: CGPoint(x: from.x, y: from.y + distance))
+      releaseHold()
     }
   #endif
+}
+
+/// Only allocates layout attributes for rows intersecting UIKit's requested rectangle.
+private final class DaysRowsLayout: UICollectionViewLayout {
+  private var starts: [CGFloat] = []
+  private var heights: [CGFloat] = []
+  private var size: CGSize = .zero
+  override var collectionViewContentSize: CGSize { size }
+
+  func replace(starts: [CGFloat], heights: [CGFloat], size: CGSize) {
+    guard self.starts != starts || self.heights != heights || self.size != size else { return }
+    self.starts = starts
+    self.heights = heights
+    self.size = size
+    invalidateLayout()
+  }
+
+  override func layoutAttributesForItem(at indexPath: IndexPath)
+    -> UICollectionViewLayoutAttributes?
+  {
+    guard starts.indices.contains(indexPath.item) else { return nil }
+    let row = indexPath.item
+    let attributes = UICollectionViewLayoutAttributes(forCellWith: indexPath)
+    attributes.frame = CGRect(x: 0, y: starts[row], width: size.width, height: heights[row])
+    return attributes
+  }
+
+  override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]?
+  {
+    var low = 0
+    var high = starts.count
+    while low < high {
+      let mid = (low + high) / 2
+      if starts[mid] + heights[mid] <= rect.minY { low = mid + 1 } else { high = mid }
+    }
+    var result: [UICollectionViewLayoutAttributes] = []
+    for row in low..<starts.count {
+      if starts[row] >= rect.maxY { break }
+      if let value = layoutAttributesForItem(at: IndexPath(item: row, section: 0)) {
+        result.append(value)
+      }
+    }
+    return result
+  }
 }

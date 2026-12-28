@@ -157,10 +157,6 @@ export const copy = {
      * the 好み's place under its photo. The same word in both, as with the four.
      */
     feelingDecline: '付けない',
-    /** The place is the whole meal's, not of this dish alone. */
-    place: '食事の場所',
-    placeUnavailable: '食事の場所は変更できませんでした',
-    placeUnavailableNote: '名前、メモ、好みは、このまま保存できます。',
     editingElsewhere: 'ほかの画面で編集中です',
     draftUnreadable: '前の書きかけを読み込めませんでした',
     /** Keeps what was written, and closes the card. */
@@ -565,7 +561,6 @@ export const copy = {
  * (Development.xcstrings), which the production destination leaves out of its build.
  */
 export const developmentCopy = {
-  dishPatternArea: '近くのエリア',
   /** The name under the development build's icon: the app's name with a mark. */
   appName: 'HONOME 開発',
   /** How the development build's name under its icon is read out. */

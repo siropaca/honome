@@ -6,6 +6,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
   let image: DaysImage
   var load: DaysPhotoLoader?
   var appearances: [String: DaysPhoto] = [:]
+  var appearanceSource: DaysLive?
   var liveReview: DaysMeal?
   var viewportChanged: (DaysViewport) -> Void = { _ in }
   var selected: (String?, Bool) -> Void = { _, _ in }
@@ -20,7 +21,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var covered = false
   var actions = DaysReviewActions()
   var reviewVisibilityChanged: (Bool) -> Void = { _ in }
+  var railBackChanged: (Bool) -> Void = { _ in }
   var initialViewer: String?
+  var accessoryAdd: CGPoint?
   var accessoryTop: CGFloat?
   #if INTERNAL
     var benchmarkList: ((DaysListController) -> Void)?
@@ -62,6 +65,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var syncingStack = false
     private var layoutScheduled = false
     private var reviewVisible = false
+    private var railBackVisible = false
     private var reportedMeal: String?
     private var explicitCommand: UUID?
 
@@ -79,7 +83,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       self.input = input
       root.list.image = input.image
       root.list.load = input.load
-      root.list.appearances = input.appearances
+      root.list.setAppearanceSource(input.appearanceSource, fallback: input.appearances)
       root.list.viewportChanged = input.viewportChanged
       root.list.monthJumped = input.monthJumped
       root.list.settings = input.settings
@@ -88,6 +92,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.showsGrain = input.grain
       root.list.accessoryTop = input.accessoryTop
       root.accessoryTop = input.accessoryTop
+      root.accessoryAdd = input.accessoryAdd
+      root.list.accessoryAdd = input.accessoryAdd
       root.list.update(input.content)
       #if INTERNAL
         input.benchmarkList?(root.list)
@@ -243,16 +249,27 @@ struct DaysNavigation: UIViewControllerRepresentable {
           navigation.setViewControllers(stack, animated: false)
         }
       }
-      let hidesNavigation = stack.last === root || (book && !activeSettings.isEmpty)
+      let hidesNavigation =
+        stack.last === root || (book && !activeSettings.isEmpty)
+        || (input.settingsInBand && stack.last is DaysReviewController)
       if navigation.isNavigationBarHidden != hidesNavigation {
         navigation.setNavigationBarHidden(hidesNavigation, animated: animated)
       }
+      navigation.enableOuterReviewPop()
       root.list.interactionsEnabled =
         !input.covered && input.settingsScreens.isEmpty && (book || review == nil)
 
       navigation.updateBottomEdge(
         stack.last === root ? root.list.list : (stack.last as? DaysReviewController)?.scroll)
       reportReviewVisibility(!book && review != nil, to: input)
+      let showsRailBack = input.settingsInBand && review != nil && (!book || selection != nil)
+      if railBackVisible != showsRailBack {
+        railBackVisible = showsRailBack
+        Task { @MainActor [weak self] in
+          guard self?.railBackVisible == showsRailBack else { return }
+          input.railBackChanged(showsRailBack)
+        }
+      }
       if reportedMeal != desired || explicitCommand != nil {
         let explicit = explicitCommand != nil && selection?.mealID == desired
         reportedMeal = desired
@@ -313,6 +330,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     ) {
       navigationController.setNavigationBarHidden(
         viewController === root
+          || (input?.settingsInBand == true && viewController is DaysReviewController)
           || (reviewWorldIsBook && activeSettings.contains { $0 === viewController }),
         animated: animated)
     }
@@ -354,10 +372,12 @@ struct DaysNavigationCommand: Hashable {
   var dishID: String?
 }
 
-private final class DaysNavController: UINavigationController {
+private final class DaysNavController: UINavigationController, UIGestureRecognizerDelegate {
   var onLayout: () -> Void = {}
   private(set) var sizeChange: UUID?
   private let bottomEdge = DaysBottomScrollEdge()
+  private weak var contentPopDelegate: UIGestureRecognizerDelegate?
+  private weak var outerReviewScroll: UIScrollView?
   override var childForStatusBarStyle: UIViewController? { topViewController }
 
   override func viewDidLoad() {
@@ -371,6 +391,41 @@ private final class DaysNavController: UINavigationController {
     navigationBar.standardAppearance = appearance
     navigationBar.scrollEdgeAppearance = appearance
     navigationBar.tintColor = UIColor(Color.ink)
+    interactivePopGestureRecognizer?.delegate = self
+    contentPopDelegate = interactiveContentPopGestureRecognizer?.delegate
+  }
+
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    guard viewControllers.count > 1, sizeChange == nil, transitionCoordinator?.isAnimated != true
+    else { return false }
+    if gestureRecognizer === interactiveContentPopGestureRecognizer,
+      let pan = gestureRecognizer as? UIPanGestureRecognizer
+    {
+      let velocity = pan.velocity(in: view)
+      return velocity.x > abs(velocity.y)
+    }
+    return true
+  }
+
+  func enableOuterReviewPop() {
+    let contentPop = interactiveContentPopGestureRecognizer
+    guard isNavigationBarHidden, let review = topViewController as? DaysReviewController,
+      review.outerRail
+    else {
+      if contentPop?.delegate === self { contentPop?.delegate = contentPopDelegate }
+      return
+    }
+    // The rail supplies Back while UIKit's navigation bar is hidden.
+    interactivePopGestureRecognizer?.isEnabled = true
+    contentPop?.delegate = self
+    contentPop?.isEnabled = true
+    if outerReviewScroll !== review.scroll {
+      outerReviewScroll = review.scroll
+      if let edge = interactivePopGestureRecognizer {
+        review.scroll.panGestureRecognizer.require(toFail: edge)
+      }
+      if let contentPop { review.scroll.panGestureRecognizer.require(toFail: contentPop) }
+    }
   }
 
   override func viewDidLayoutSubviews() {
@@ -441,6 +496,7 @@ final class DaysBottomScrollEdge {
 final class DaysRootController: UIViewController {
   let list = DaysListController()
   var onLayout: () -> Void = {}
+  var accessoryAdd: CGPoint?
   var accessoryTop: CGFloat?
   var settingsInBand = false
   var showsEmptyNote = false {
@@ -489,6 +545,8 @@ final class DaysRootController: UIViewController {
       note.view.frame = CGRect(
         x: pages.rightStart, y: view.accessoryBoundary(accessoryTop) - 145,
         width: pages.right, height: 145)
+      let tip = accessoryAdd.map { note.view.convert($0, from: nil) }
+      if note.rootView.tip != tip { note.rootView = DaysStartNote(tip: tip) }
     } else if settingsInBand, let window = view.window {
       let origin = view.convert(CGPoint.zero, to: window)
       let width = max(

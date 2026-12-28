@@ -77,17 +77,6 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(name(app).value as? String, "background fixture")
   }
 
-  func testPlacePickerStaysOpenAcrossBackground() {
-    let app = launch()
-    openMeal(app)
-    edit(app)
-    app.buttons["record.dish.place"].tap()
-    let home = app.buttons["record.place.home"]
-    XCTAssertTrue(home.waitForExistence(timeout: 8))
-    returnFromBackground(app)
-    XCTAssertTrue(home.waitForExistence(timeout: 8))
-  }
-
   private func returnFromBackground(_ app: XCUIApplication) {
     XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
     XCTAssertTrue(
@@ -184,11 +173,6 @@ final class RecordDishTests: XCTestCase {
     let app = launch()
     openMeal(app)
     edit(app)
-    app.buttons["record.dish.place"].tap()
-    let home = app.buttons["record.place.home"]
-    XCTAssertTrue(home.waitForExistence(timeout: 8))
-    home.tap()
-    XCTAssertTrue(home.waitForNonExistence(timeout: 8))
     let love = app.buttons["record.feeling.love"]
     XCTAssertTrue(love.waitForExistence(timeout: 8))
     love.tap()
@@ -207,10 +191,6 @@ final class RecordDishTests: XCTestCase {
     alert.buttons[String(localized: .dishDiscardYes)].tap()
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
     expectName(String(localized: .dishUnnamed), in: app)
-    // The fixture may still be locating the meal, so only the discarded choice is ruled out.
-    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
-    XCTAssertTrue(title.waitForExistence(timeout: 8))
-    XCTAssertNotEqual(title.label, String(localized: .placeHome))
     XCTAssertTrue(
       app.buttons["record.dish.feeling"].firstMatch.label.contains(
         String(localized: .dishFeelingAdd)))
@@ -220,30 +200,23 @@ final class RecordDishTests: XCTestCase {
     XCTAssertFalse(alert.exists)
   }
 
-  func testPlaceAndNameSaveTogether() {
+  func testCurrentMealPlaceChangesFromItsSheetAndIsAbsentInTheCard() {
     let app = launch()
     openMeal(app)
-    edit(app)
-    app.buttons["record.dish.place"].tap()
+    let title = app.buttons["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    app.buttons["record.meal.place"].tap()
     let home = app.buttons["record.place.home"]
     XCTAssertTrue(home.waitForExistence(timeout: 8))
     home.tap()
     XCTAssertTrue(home.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(waitFor { title.label == String(localized: .placeHome) })
+    edit(app)
+    XCTAssertFalse(app.buttons["record.dish.place"].exists)
     type("place fixture", into: name(app))
     app.buttons["record.dish.done"].tap()
     expectName("place fixture", in: app)
-    XCTAssertEqual(
-      app.descendants(matching: .any)["record.meal.title"].firstMatch.label,
-      String(localized: .placeHome))
-    edit(app)
-    app.buttons["record.dish.place"].tap()
-    XCTAssertTrue(home.waitForExistence(timeout: 8))
-    home.tap()
-    XCTAssertTrue(home.waitForNonExistence(timeout: 8))
-    let cancel = app.buttons["record.dish.cancel"]
-    cancel.tap()
-    XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
-    XCTAssertFalse(app.alerts.firstMatch.exists)
+    XCTAssertEqual(title.label, String(localized: .placeHome))
   }
 
   func testPreviousMealAllowsEditingWithoutPlaceOrRemoval() {

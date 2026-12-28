@@ -54,11 +54,9 @@ struct TabHomePage: View {
       .sharedBackgroundVisibility(.hidden)
       if let openSettings {
         ToolbarItem(placement: .topBarTrailing) {
-          Button(action: openSettings) {
-            Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(.ink)
-          }
-          .accessibilityIdentifier("settings.open")
+          DaysSettingsButton(open: openSettings)
         }
+        .sharedBackgroundVisibility(.hidden)
       }
     }
   }

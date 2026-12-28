@@ -160,8 +160,10 @@ extension RecordMealPrint {
         return await cache.image(
           photoID: photo, size: .days,
           preview: {
-            try await storage.recordPreviewURL(photoID: photo)
-          }, original: { nil })
+            try await storage.recordPreviewURL(photoID: photo, visible: true)
+          },
+          repairPreview: { try await storage.repairRecordPreview(photoID: photo, failedURL: $0) },
+          original: { nil })
       },
       previewEvents: { await storage.recordPreviewChanges() })
   }
@@ -172,10 +174,6 @@ struct RecordMealPlacePage: View {
   let model: RecordMealFlow
   let travel: SheetTravel
   let close: () -> Void
-  var selection: RecordPlace?
-  var choose: ((RecordPlace, String?, RecordMealPlace) -> Void)?
-  var online = true
-  @Environment(\.scenePhase) private var scenePhase
   @State private var catalog: RecordShopCatalog?
   @State private var area: RecordPlace?
   @State private var resolvingArea = true
@@ -183,15 +181,12 @@ struct RecordMealPlacePage: View {
   var body: some View {
     let observedPlace = model.meal.place
     RecordMealPlacePicker(
-      count: model.meal.items.count, selected: selection ?? observedPlace.joiningSelection,
+      count: model.meal.items.count, selected: observedPlace.joiningSelection,
       area: area,
       catalog: catalog,
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
-      close: close, select: { select($0, observedPlace: observedPlace) }, travel: travel
+      close: close, select: model.changePlace, travel: travel
     )
-    .task(id: scenePhase) {
-      if choose != nil, scenePhase == .active { await model.observe(online: online) }
-    }
     .task(id: model.meal.items.compactMap(\.position).first) {
       resolvingArea = true
       async let catalog = try? model.catalog()
@@ -203,15 +198,6 @@ struct RecordMealPlacePage: View {
     }
   }
 
-  private func select(_ place: RecordPlace, observedPlace: RecordMealPlace) {
-    guard let choose else {
-      model.changePlace(place)
-      return
-    }
-    let name: String?
-    if case .shop(let id) = place { name = catalog?.name(of: id) } else { name = nil }
-    choose(place, name, observedPlace)
-  }
 }
 
 /// Presents the same search field, tiles and recorded-shop rows as the camera's place picker.
@@ -222,7 +208,6 @@ struct RecordMealPlacePicker: View {
   let catalog: RecordShopCatalog?
   var fixedShops: [String] = []
   var fixedAreaName: String?
-  var fixedAreaSelected: Bool?
   var areaWaiting = false
   let close: () -> Void
   let select: (RecordPlace) -> Void
@@ -283,7 +268,7 @@ struct RecordMealPlacePicker: View {
           name: areaWaiting ? Text(.placeAreaLocating) : Text(verbatim: name),
           icon: "mappin.circle",
           selected: !areaWaiting
-            && (fixedAreaSelected ?? (fixedAreaName != nil || (selected ?? .noPlace) == tile)),
+            && (fixedAreaName != nil || (selected ?? .noPlace) == tile),
           waiting: areaWaiting)
       }
       .disabled(areaWaiting)

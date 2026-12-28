@@ -27,7 +27,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let photo = UIHostingController(rootView: AnyView(EmptyView()))
   private let background = UIHostingController(rootView: AnyView(EmptyView()))
   private let grain = UIHostingController(rootView: AnyView(EmptyView()))
-  private let place = UIHostingController(rootView: AnyView(EmptyView()))
   private let stamps = UIHostingController(rootView: AnyView(EmptyView()))
   private let cancelButton = UIHostingController(rootView: AnyView(EmptyView()))
   private let doneButton = UIHostingController(rootView: AnyView(EmptyView()))
@@ -126,8 +125,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     words.addSubview(paperCover)
     mount(grain, in: paperCover)
     for piece in [time, name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
-    mount(place, in: words)
-    place.safeAreaRegions = []
     setupFields()
     mount(stamps, in: moving)
     zoom.accessibilityIdentifier = "record.dish.zoom"
@@ -200,7 +197,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     if let field = request.initial.focus { focus(field == .name ? name : memo) }
     if request.scrollToEnd { scrollToBottom() }
-    if request.startsAtPlace { showPlaces() }
     request.shown()
     if let problem = request.problem {
       Task { @MainActor [weak self] in self?.showProblem(problem) }
@@ -218,12 +214,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
   func update(_ request: DishCardRequest, environment: DishCardEnvironment) {
     let removed = request.itemGone && !self.request.itemGone
-    let pickerChanged = (self.request.placePicker == nil) != (request.placePicker == nil)
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
       || self.request.photo.originalRevision != request.photo.originalRevision
-      || self.request.observedPlace != request.observedPlace || pickerChanged
       || appearance.reduced != environment.reduced
       || appearance.scenePhase != environment.scenePhase
       || appearance.accountWindow !== environment.accountWindow
@@ -236,9 +230,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       return
     }
     guard changed, isViewLoaded else { return }
-    if pickerChanged, request.placePicker == nil, overlay != nil, !showingViewer, acceptsCardInput {
-      hideOverlay()
-    }
     refresh()
   }
 
@@ -291,8 +282,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let memoFloor = memoLine * memoLines
     let nameHeight = fieldHeight(name, width: column, lineHeight: nameLine)
     let memoHeight = max(memoFloor, fieldHeight(memo, width: column, lineHeight: memoLine))
-    let placeHeight = (36 + 14 * Tokens.Typography.name.scale(at: appearance.textSize)).rounded()
-    let minimumWords = 44 + nameLine + 8 + 9 + memoFloor + (writing ? 8 : 14 + placeHeight)
+    let overFeeling: CGFloat = 14
+    let minimumWords = 44 + nameLine + 8 + 9 + memoFloor + overFeeling
     let extra = nameHeight - nameLine + memoHeight - memoFloor
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
@@ -318,13 +309,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     memo.frame = CGRect(x: inset, y: y, width: column, height: memoHeight)
     memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
     y += memoHeight
-    if !writing, !isBook {
-      // A photo capped by the fold leaves flexible room in the memo above the place.
-      y = max(y, bottom - foot - 14 - placeHeight)
-    }
-    place.view.isHidden = writing
-    place.view.frame = CGRect(x: inset, y: y + 14, width: column, height: placeHeight)
-    y += writing ? 8 : 14 + placeHeight
+    y += overFeeling
     let footTop = max(0, isBook ? min(y, bottom - foot) : bottom - foot)
     words.frame = CGRect(x: 0, y: 0, width: pageWidth, height: max(y, footTop))
     paperCover.frame = CGRect(x: 0, y: start, width: pageWidth, height: max(y, footTop) - start)
@@ -377,11 +362,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
             setNeedsStatusBarAppearanceUpdate()
           }, seed: photograph, fillsFrame: true))
     }
-    let livePlace = draft.place ?? request.observedPlace
-    place.rootView = appearance.apply(
-      DishCardPlaceLine(place: livePlace, canSelect: request.placePicker != nil) { [weak self] in
-        self?.showPlaces()
-      })
     stamps.rootView = appearance.apply(
       FeelingStamps(
         feeling: draft.feeling,
@@ -460,31 +440,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     draft.feelingAnsweredAt = stampAnsweredAt ?? Int64(Date().timeIntervalSince1970 * 1000)
     reportDraft()
     refresh()
-  }
-
-  private func showPlaces(reselecting: Bool = false) {
-    guard acceptsCardInput, travel.acceptsAction, overlay == nil,
-      let picker = request.placePicker, !composing
-    else { return }
-    showOverlay(
-      picker(
-        reselecting ? request.observedPlace : draft.place ?? request.observedPlace,
-        { [weak self] selection in
-          guard let self, acceptsCardInput, overlay != nil else { return }
-          draft.place = selection
-          reportDraft()
-          hideOverlay()
-          refresh()
-        },
-        { [weak self] in
-          guard let self, acceptsCardInput, overlay != nil else { return }
-          if reselecting {
-            draft.place = nil
-            reportDraft()
-            refresh()
-          }
-          hideOverlay()
-        }))
   }
 
   @objc private func photoTapped() {
@@ -650,15 +605,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       case .gone: completeFailure(.gone)
       case .tooLong: completeFailure(.tooLong)
       case .busy: completeFailure(.busy)
-      case .placeSelectionRequired:
-        if outsideCloseRequested {
-          close()
-        } else if request.placePicker != nil {
-          setFinishing(false)
-          showPlaces(reselecting: true)
-        } else {
-          placeUnavailable()
-        }
       }
     }
   }
@@ -683,13 +629,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       setFinishing(false)
       showProblem(request.itemGone ? .gone : problem)
     }
-  }
-
-  private func placeUnavailable() {
-    draft.place = nil
-    reportDraft()
-    refresh()
-    completeFailure(.placeUnavailable)
   }
 
   private func markRemoved() {
@@ -820,7 +759,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     switch problem {
     case .discard: resources = (.dishDiscardAsk, .dishDiscardNote)
     case .discardFailed: resources = (.dishDiscardFailed, .dishDiscardFailedNote)
-    case .placeUnavailable: resources = (.dishPlaceUnavailable, .dishPlaceUnavailableNote)
     case .failed:
       resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
     case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
@@ -872,7 +810,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .discardFailed:
       action(.dishDiscardFailedClose) { [weak self] in self?.close(keepsDraft: true) }
       action(.dishDiscardNo, .cancel, resume)
-    case .placeUnavailable, .busy, .draftUnreadable:
+    case .busy, .draftUnreadable:
       action(.mealOk, .cancel, resume)
     case .gone:
       action(.dishGoneClose, .cancel, discard)

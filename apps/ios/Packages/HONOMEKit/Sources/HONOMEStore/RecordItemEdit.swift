@@ -4,7 +4,7 @@ import HONOMEAPI
 import HONOMEDomain
 
 public enum RecordEditError: Error, Equatable {
-  case operationTooLarge, itemGone, placeSelectionRequired
+  case operationTooLarge, itemGone
   case feelingInProgress, staleFeelingRound, feelingAlreadySent
   case invalidEdit, invalidText, staleDraftRevision, unreadableDraft
 }
@@ -14,7 +14,7 @@ public enum RecordEditCompletion: Equatable, Sendable {
 }
 
 extension RecordStorage {
-  /// Saves the card's committed input, place and outgoing work as one transaction.
+  /// Saves the card's committed input and outgoing work as one transaction.
   public func completeItemEdit(
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
     offsetMinutes: Int,
@@ -40,12 +40,9 @@ extension RecordStore {
     let start = payload.start
     let item = start.itemID.recordKey
     let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
-    guard let meal = try liveItemMeal(db, item: item) else { return .itemGone }
+    guard try liveItemMeal(db, item: item) != nil else { return .itemGone }
     guard !hasUnderPhotoFeeling(itemID: start.itemID) else {
       throw RecordEditError.feelingInProgress
-    }
-    let place = try payload.placeSelection.flatMap {
-      try itemEditPlace(db, selection: $0, meal: meal)
     }
     let name: String?
     let memo: String?
@@ -81,37 +78,9 @@ extension RecordStore {
         memo: memoChanged ? .init(value: memo) : nil, feeling: feeling)
       try writeItemEdit(db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
     }
-    if let place {
-      let items = try recordItems(db, meal: meal)
-      let body = try writePlace(
-        db, place: place.selection, meal: meal, save: nil, parent: place.parent,
-        automatic: false, surface: .sheet,
-        position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
-      try enqueue(
-        db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
-        atMs: atMs, items: items.map { $0.id.recordKey })
-      events.append(.placeChange(kind: body.decision.kind))
-    }
     try invalidateItemEditDraft(db, item: item, revision: revision, atMs: atMs)
     try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
-    return nameChanged || memoChanged || feelingChanged || place != nil ? .saved : .unchanged
-  }
-
-  /// Checks the membership recorded at selection without replacing the observed parent.
-  private func itemEditPlace(
-    _ db: Database, selection: RecordEditPlaceSelection, meal: String
-  ) throws -> (selection: RecordPlace, parent: PlaceRecordBodyDecision?)? {
-    guard selection.mealID.recordKey == meal else { throw RecordEditError.placeSelectionRequired }
-    let parent: PlaceRecordBodyDecision?
-    do {
-      parent = try selection.parentDecisionID.map {
-        try readDecision(db, id: $0.recordKey, meal: meal).decision
-      }
-    } catch RecordStoreError.staleRevision {
-      throw RecordEditError.placeSelectionRequired
-    }
-    if let parent, parent.origin == .user, selection.place.matches(parent) { return nil }
-    return (selection.place, parent)
+    return nameChanged || memoChanged || feelingChanged ? .saved : .unchanged
   }
 
   /// Writes the immutable UTF-8 body and its local projection using the same field values.
@@ -248,16 +217,4 @@ extension RecordStore {
 private func sameItemText(_ lhs: String?, _ rhs: String?) -> Bool {
   guard let lhs, let rhs else { return lhs == nil && rhs == nil }
   return lhs.utf8.elementsEqual(rhs.utf8)
-}
-
-extension RecordPlace {
-  fileprivate func matches(_ decision: PlaceRecordBodyDecision) -> Bool {
-    switch self {
-    case .shop(let id): decision.kind == .shop && decision.shopId == id.recordKey
-    case .home: decision.kind == .home
-    case .region(let region): decision.kind == .region && decision.region == region
-    case .noPlace: decision.kind == .none
-    case .newShop: false
-    }
-  }
 }

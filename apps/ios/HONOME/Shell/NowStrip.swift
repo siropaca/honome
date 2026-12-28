@@ -80,6 +80,14 @@ struct NowStrip: View {
 /// viewer at the largest text sizes, since its size does not grow with the text.
 /// It is drawn as the spec mock draws it (apps/spec/src/shell/Strip.tsx): a gold circle with a
 /// thin light line just inside its edge, casting a shadow of ink.
+struct StripAddCenter: PreferenceKey {
+  static let defaultValue: CGPoint? = nil
+
+  static func reduce(value: inout CGPoint?, nextValue: () -> CGPoint?) {
+    if let next = nextValue() { value = next }
+  }
+}
+
 struct AddButton: View {
   /// How much shorter the ＋ is than the strip, keeping half of it to the strip's edge.
   static let inset: CGFloat = 12
@@ -135,6 +143,15 @@ struct AddButton: View {
           control
         }
         .buttonStyle(StillButtonStyle())
+      }
+    }
+    .background {
+      GeometryReader { geometry in
+        let frame = geometry.frame(in: .global)
+        Color.clear.preference(
+          key: StripAddCenter.self,
+          value: CGPoint(
+            x: frame.midX, y: frame.minY - Tokens.Space.space1))
       }
     }
     .accessibilityIdentifier("record.add")
