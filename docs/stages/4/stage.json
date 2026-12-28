@@ -576,11 +576,15 @@
     "requests": []
   },
   "impl": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "commit": "",
+    "commit": "f1976021",
     "build": "",
-    "notes": {},
+    "notes": {
+      "memo-discarding": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
+      "days-many-photos": "ちがい: 写真の並びを、横にスクロールする前の姿で撮った",
+      "detail-one": "ちがい: 写真の切り取られる所が少しちがう"
+    },
     "skip": {},
     "asks": [],
     "requests": []

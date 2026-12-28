@@ -371,11 +371,13 @@
     "requests": []
   },
   "impl": {
-    "status": "todo",
+    "status": "review",
     "ok": "",
-    "commit": "",
+    "commit": "f1976021",
     "build": "",
-    "notes": {},
+    "notes": {
+      "feeling-asked-duo-book": "ちがい: 後ろの品の名前が、好みを選ぶ所に隠れて見えない"
+    },
     "skip": {},
     "asks": [],
     "requests": []
