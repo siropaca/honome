@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- Throwaway sketch: the question sits in the meal's own row of photos. Not the app's code.
+     Every .s is a slice of the real list: --l --t is where it goes, --w --h its size, --sx --sy where it is cut. -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>mark: 写真のとなりに押す</title>
+<link rel="stylesheet" href="../../2026-12-28-days/kit.css">
+<style>
+  .board { --cols: 6; }
+  .phone { --base: url("../base/list.jpg"); --k: 1; }
+  .phone.dark { --base: url("../base/list-dark.jpg"); }
+  .phone.big { --base: url("../base/list-text.jpg"); --k: 1.35; }
+  .s { position: absolute; left: var(--l, 0px); top: var(--y); width: var(--w, 393px); height: var(--h);
+    background: var(--base) calc(-1 * var(--sx, 0px)) calc(-1 * var(--sy)) / 393px 852px no-repeat; }
+  /* The list melts into the paper over the band, as it does in the app. */
+  .fade { position: absolute; left: 0; right: 0; top: 686px; height: 26px; background: linear-gradient(to bottom, transparent, var(--paper)); }
+  /* The line of the question: over the photos, under the place. */
+  .q { position: absolute; left: 20px; right: 20px; top: var(--y); height: 26px; display: flex; align-items: center; justify-content: space-between;
+    font-size: calc(15px * var(--k)); line-height: 1.3; white-space: nowrap; }
+  .q.two { height: 52px; align-items: flex-start; }
+  .x { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .x svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+  .more { color: var(--gold); font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .more svg { width: 7px; height: 12px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  /* The four seals, as tall as the photo beside them. */
+  .seals { position: absolute; left: 123px; width: 250px; top: var(--y); height: 95px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .big .seals { gap: 5px; }
+  .seal { border: 1.25px solid color-mix(in srgb, var(--ink) 62%, transparent); border-radius: 3px; padding: 1.75px; min-width: 0; }
+  .seal > b { display: grid; place-items: center; height: 100%; border: .5px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 1.5px;
+    font: 600 calc(13px * var(--k))/1 "Hiragino Mincho ProN", serif; white-space: nowrap; }
+  .seal.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .seal.on > b { border-color: var(--paper); }
+  .done .seal:not(.on) { opacity: .5; }
+  .own { position: absolute; left: 123px; top: var(--y); font-size: calc(12px * var(--k)); line-height: 16px; color: var(--sub); }
+  /* What stays in the list (a proposed change to its rules): the pressed seal, upright beside its photo. */
+  .kept { position: absolute; left: 119px; width: 22px; bottom: calc(852px - var(--y)); background: var(--ink); color: var(--paper); border-radius: 3px; padding: 2.5px; }
+  .kept > b { display: grid; place-items: center; border: .5px solid var(--paper); border-radius: 1.5px; padding: 6px 0; writing-mode: vertical-rl; width: 100%;
+    font: 600 11px/1 "Hiragino Mincho ProN", serif; }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <div class="cell"><div class="cap">1. 名前のある品を聞く</div>
+    <div class="phone light">
+      <div class="s" style="--y:0px;--h:180px;--sy:0px"></div>
+      <div class="s" style="--y:180px;--h:36px;--sy:432px"></div>
+      <div class="s" style="--y:216px;--h:496px;--sy:184px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:218px;--h:98px;--sx:116px;--sy:333px"></div>
+      <div class="s" style="--l:381px;--w:12px;--y:219px;--h:95px;--sx:123px;--sy:187px"></div>
+      <div class="q" style="--y:184px"><span>しょうゆラーメンは、いかがでしたか？</span><span class="x"><svg viewBox="0 0 11 11"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></span></div>
+      <div class="seals" style="--y:219px"><div class="seal"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+  <div class="cell"><div class="cap">2. 名前のない品を聞く (はじめての 1 問)</div>
+    <div class="phone light">
+      <div class="s" style="--y:0px;--h:180px;--sy:0px"></div>
+      <div class="s" style="--y:180px;--h:36px;--sy:432px"></div>
+      <div class="s" style="--y:216px;--h:100px;--sy:184px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:218px;--h:98px;--sx:116px;--sy:333px"></div>
+      <div class="s" style="--l:0px;--w:20px;--y:219px;--h:95px;--sx:95px;--sy:187px;clip-path:inset(0 8px 0 0)"></div>
+      <div class="s" style="--l:20px;--w:95px;--y:219px;--h:95px;--sx:123px;--sy:187px"></div>
+      <div class="s" style="--y:316px;--h:22px;--sy:434px"></div>
+      <div class="s" style="--y:338px;--h:374px;--sy:284px"></div>
+      <div class="q" style="--y:184px"><span>この品は、いかがでしたか？</span><span class="x"><svg viewBox="0 0 11 11"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></span></div>
+      <div class="seals" style="--y:219px"><div class="seal"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="own" style="--y:321px">回答は、あなたにだけ見えます。</div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+  <div class="cell"><div class="cap">3. 「大好き」を押した直後</div>
+    <div class="phone light">
+      <div class="s" style="--y:0px;--h:180px;--sy:0px"></div>
+      <div class="s" style="--y:180px;--h:36px;--sy:432px"></div>
+      <div class="s" style="--y:216px;--h:496px;--sy:184px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:218px;--h:98px;--sx:116px;--sy:333px"></div>
+      <div class="s" style="--l:381px;--w:12px;--y:219px;--h:95px;--sx:123px;--sy:187px"></div>
+      <div class="q" style="--y:184px"><span>好みを付けました。</span><span class="more">ほかの1品にも付ける<svg viewBox="0 0 7 12"><path d="M1 1l5 5-5 5"/></svg></span></div>
+      <div class="seals done" style="--y:219px"><div class="seal on"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+  <div class="cell"><div class="cap">4. 2 番目の食事を聞く (麺処は「大好き」に答え済み)</div>
+    <div class="phone light">
+      <div class="s" style="--y:0px;--h:327px;--sy:0px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:186px;--h:98px;--sx:116px;--sy:333px"></div>
+      <div class="s" style="--l:145px;--w:95px;--y:187px;--h:95px;--sx:123px;--sy:187px"></div>
+      <div class="kept" style="--y:282px"><b>大好き</b></div>
+      <div class="s" style="--y:327px;--h:36px;--sy:432px"></div>
+      <div class="s" style="--y:363px;--h:349px;--sy:331px"></div>
+      <div class="q" style="--y:331px"><span>この品は、いかがでしたか？</span><span class="x"><svg viewBox="0 0 11 11"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></span></div>
+      <div class="seals" style="--y:366px"><div class="seal"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+  <div class="cell"><div class="cap">5. 暗い画面</div>
+    <div class="phone dark">
+      <div class="s" style="--y:0px;--h:180px;--sy:0px"></div>
+      <div class="s" style="--y:180px;--h:36px;--sy:432px"></div>
+      <div class="s" style="--y:216px;--h:496px;--sy:184px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:218px;--h:98px;--sx:116px;--sy:333px"></div>
+      <div class="s" style="--l:381px;--w:12px;--y:219px;--h:95px;--sx:123px;--sy:187px"></div>
+      <div class="q" style="--y:184px"><span>しょうゆラーメンは、いかがでしたか？</span><span class="x"><svg viewBox="0 0 11 11"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></span></div>
+      <div class="seals" style="--y:219px"><div class="seal"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+  <div class="cell"><div class="cap">6. 文字を大きくした画面 (1.35 倍)</div>
+    <div class="phone light big">
+      <div class="s" style="--y:0px;--h:197px;--sy:0px"></div>
+      <div class="s" style="--y:197px;--h:36px;--sy:458px"></div>
+      <div class="s" style="--y:233px;--h:28px;--sy:460px"></div>
+      <div class="s" style="--y:261px;--h:451px;--sy:202px"></div>
+      <div class="s" style="--l:116px;--w:277px;--y:261px;--h:100px;--sx:116px;--sy:358px"></div>
+      <div class="s" style="--l:381px;--w:12px;--y:264px;--h:95px;--sx:123px;--sy:205px"></div>
+      <div class="q two" style="--y:203px"><span>しょうゆラーメンは、<br>いかがでしたか？</span><span class="x"><svg viewBox="0 0 11 11"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg></span></div>
+      <div class="seals" style="--y:264px"><div class="seal"><b>大好き</b></div><div class="seal"><b>好き</b></div><div class="seal"><b>ふつう</b></div><div class="seal"><b>合わなかった</b></div></div>
+      <div class="fade"></div><div class="s" style="--y:711px;--h:141px;--sy:711px"></div>
+    </div></div>
+
+</div>
+</body>
+</html>

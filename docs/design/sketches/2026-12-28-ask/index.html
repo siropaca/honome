@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>好みの 1 問の案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0e0c0a; color: #f2ede4; font: 15px/1.7 -apple-system, "Hiragino Sans", sans-serif; padding: 40px 24px 80px; }
+  h1 { font-size: 24px; } h2 { font-size: 19px; margin-top: 56px; } p { margin-top: 6px; color: #cfc6b8; }
+  .key { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #d8b878; color: #16130f; font-weight: 700; margin-right: 10px; }
+  .board { overflow-x: auto; margin-top: 16px; height: 690px; }
+  iframe { height: 960px; border: 0; transform: scale(.7); transform-origin: 0 0; }
+  a { color: #d8b878; }
+</style>
+<h1>好みの 1 問の案</h1>
+<p>食べ終えてからアプリを開くと、日々の一覧の、その食事の所で 1 品だけ聞きます。カードは置きません。横にスクロールすると、答えたあと、片付けたあと、品の多い夜、文字を大きくした画面、暗い画面、小さい iPhone も見られます。</p>
+<div id="body"></div>
+<p style="margin-top:56px">確かめ: <a href="reviews/designer.md">デザイナー</a>、<a href="reviews/users.md">使う人</a>。事例: <a href="research.md">research.md</a>。頼んだ文: <a href="brief.md">brief.md</a></p>
+<script>
+const board = (file, width) => `<div class="board"><iframe loading="lazy" style="width:${width}px" src="concepts/${file}.html" title="${file}"></iframe></div>`
+const SHOWN = [
+  ['a', 'a', 3960, '店の名前の下で聞く', '店の名前のすぐ下に問いを 1 行足し、写真の右に 4 つの答えを並べます。問いの字が大きく、気づきやすい形です。聞いている食事だけ、1 行ぶん背が高くなります。'],
+  ['b', 'b', 3960, '写真の右だけで聞く', '問いも答えも、写真の右に収めます。どの食事も同じ高さのままで、一覧は少しも下がりません。そのかわり、問いと答えは小さくなります。'],
+]
+const DROPPED = [
+  ['card-2', 2700, 'いちばん上に 1 枚のカードを置く', '同じ料理の写真が、カード、一覧、下の帯に 3 つ並び、一覧が毎回大きく下がります。直しても残るため、見送りました。'],
+  ['mark', 2700, '付けた好みを、一覧の写真の横にも並べる', '付けるほど一覧がにぎやかになり、場所の名前と競います。人に画面を見せたときに「合わなかった」が読まれるため、見送りました。答えの置き方は a に取り入れました。'],
+  ['inline-2', 3060, 'a の直す前の形', '× と「好き」が近く、押し間違えやすい形でした。薄くした答えは、もう押せないように見えました。'],
+  ['inline', 2700, 'a の 1 回目', '答えが小さく、右に余りがありました。'],
+  ['card', 2700, 'カードの 1 回目', '「いかがで / したか？」と問いが割れ、× が写真を消す操作に見えました。'],
+]
+document.getElementById('body').innerHTML =
+  SHOWN.map(([k, f, w, t, p]) => `<h2><span class="key">${k}</span>${t}</h2><p>${p}</p>${board(f, w)}`).join('') +
+  '<h2 style="margin-top:96px">見送った案</h2>' +
+  DROPPED.map(([f, w, t, p]) => `<h2>${t}</h2><p>${p}</p>${board(f, w)}`).join('')
+</script>
+</html>

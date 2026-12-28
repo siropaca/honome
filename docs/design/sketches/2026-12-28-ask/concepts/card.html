@@ -1,0 +1,87 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>card: 縦の写真を右の端まで敷いた 1 枚</title>
+<link rel="stylesheet" href="../../2026-12-28-days/kit.css"><style>
+.phone { --img: url(../base/list.jpg); --card: 152px; --shift: calc(var(--card) + 24px); }
+.phone.dark { --img: url(../base/list-dark.jpg); }
+.phone.large { --img: url(../base/list-text.jpg); --t: 1.35; }
+/* The list as it is today: its head and bars stay, its days go down by the card. */
+.slice { position: absolute; left: 0; width: 393px; background: var(--img) 0 0 / 393px 852px no-repeat; }
+.head { top: 0; height: 118px; z-index: 3; }
+.days { top: calc(118px + var(--shift)); height: 580px; background-position: 0 -118px; }
+.blank { top: 118px; height: calc(var(--shift) + 1px); background: var(--img) -230px -330px / 393px 852px; }
+.blank { left: 0; width: 163px; height: 130px; }
+.patch { top: calc(118px + var(--shift)); left: 90px; width: 303px; height: 26px; background-position: -90px -475px; }
+.fade { position: absolute; z-index: 3; left: 0; right: 0; top: 688px; height: 24px; background: linear-gradient(transparent, var(--paper) 90%); }
+.bars { top: 711px; height: 141px; background-position: 0 -711px; z-index: 4; }
+
+/* The card: one column of words with the answers under them, and a plate that runs off its right edge,
+   away from the same photo at the left of the list. */
+.card { position: relative; display: grid; grid-template-columns: 1fr 96px; column-gap: 12px; width: 353px; padding-left: 12px;
+  border-radius: 6px; overflow: hidden; background: var(--surface); }
+.phone .card { position: absolute; z-index: 2; left: 20px; top: 122px; }
+.plate { grid-column: 2; grid-row: 1 / 3; background: #1d1915 center / cover no-repeat; position: relative; }
+.gyoza { background-image: url(../base/list.jpg); }
+.plate.gyoza { background-size: 620px 1344px; background-position: -211px -295px; }
+.words { grid-column: 1; grid-row: 1; min-width: 0; padding-top: 12px; }
+.when { height: calc(18px * var(--w1, 1)); line-height: calc(18px * var(--w1, 1)); font-size: calc(12px * var(--w1, 1)); color: var(--sub);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ask { margin-top: 4px; font-size: calc(16px * var(--t)); line-height: calc(24px * var(--t)); word-break: normal; }
+.note { margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--sub); }
+.seals { grid-column: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 14px 0 12px; }
+.seal { height: calc(28px + 16px * var(--t)); padding: 1.75px; border: 1.25px solid color-mix(in srgb, var(--ink) 62%, transparent); border-radius: 3px; }
+.seal > span { height: 100%; display: grid; place-items: center; text-align: center; border: .5px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 1.5px;
+  font: 600 calc(13px * var(--t))/calc(15px * var(--t)) "Hiragino Mincho ProN", serif; }
+.seal.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.seal.on > span { border-color: var(--paper); }
+.x { position: absolute; right: 8px; top: 8.5px; width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 86%, transparent); }
+.x svg.i { width: 15px; height: 15px; }
+
+/* Answered: the same rows at the same height; only the words over the answers are others. */
+.others { display: flex; align-items: center; gap: 10px; margin-top: 4px; height: var(--askh, 48px); font-size: 13px; line-height: 21px; white-space: nowrap; overflow: hidden; }
+.others b { font-weight: 500; }
+.others i { flex: none; width: 30px; height: 30px; border-radius: 3px; background: #1d1915 center / cover no-repeat; }
+.others i + i { margin-left: 4px; }
+.others.low { height: 30px; margin-bottom: -6px; }
+.others i.gyoza { background-image: url(../base/list.jpg); background-size: 124px 269px; background-position: -38.9px -59.2px; }
+.others.quiet { color: var(--sub); }
+
+/* Large words: the answers take the whole width under the plate. */
+.large .card { --w1: 1.35; }
+.large .plate { grid-row: 1; }
+.large .words { padding-bottom: 12px; }
+.large .seals { grid-column: 1 / 3; padding: 12px 12px 12px 0; }
+
+/* Under the screens: other cards on the same mount. */
+.extra { display: grid; grid-template-columns: repeat(6, 393px); gap: 44px 36px; padding: 0 36px 36px; width: max-content; align-items: start; }
+.sheet { --t: 1; --paper:#F3EEE6; --surface:#EAE4D9; --ink:#16130F; --sub:#6B645B; --rule:#D6CEC0; --shu:#A23F2E; background: var(--paper); color: var(--ink); padding: 20px; line-break: strict; }
+.extra .cap { height: 40px; font-size: 15px; line-height: 20px; color: #cfc6b8; }
+.field { background: color-mix(in srgb, var(--ink) 6%, transparent); display: grid; place-items: center; padding-top: 24px; }
+.round-seal { width: 68px; height: 68px; border-radius: 50%; border: 2px solid var(--shu); outline: .75px solid var(--shu); outline-offset: -6px; color: var(--shu); display: grid; place-items: center; font: 600 13px "Hiragino Mincho ProN", serif; }
+.book { width: 50px; height: 66px; border-radius: 2px 3px 3px 2px; background: #3a342c; box-shadow: inset 5px 0 0 rgba(0,0,0,.25); display: grid; place-items: center; }
+.book span { background: #F3EEE6; font: 400 10px/14px "Hiragino Mincho ProN", serif; padding: 5px 4px; text-align: center; margin-left: 5px; }
+.open .words { padding: 12px 20px 14px 0; min-height: 116px; }
+.open .more { font-size: 13px; line-height: 21px; color: var(--sub); margin-top: 2px; }
+.open .go { position: absolute; right: 104px; top: 50%; width: 17px; height: 17px; margin-top: -8px; color: var(--sub); }
+</style>
+<body><div class="board" style="--cols:6"><div class="cell"><div class="cap">1. 名前のある品を聞く</div><div class="phone light" style="--card:152px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate photo" data-photo="ramen"></div><div class="words"><div class="when">今日 12:18 · 麺処 すずかけ</div><div class="ask m">しょうゆラーメンは、いかがでしたか？</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div><div class="cell"><div class="cap">2. 名前のない品を聞く</div><div class="phone light" style="--card:128px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate gyoza"></div><div class="words"><div class="when">今日 12:18 · 麺処 すずかけ</div><div class="ask m">この品は、いかがでしたか？</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div><div class="cell"><div class="cap">3. 答えた直後。高さも答えの場所も同じ。餃子の写真を押すと、このカードで餃子を聞く</div><div class="phone light" style="--card:152px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate photo" data-photo="ramen"></div><div class="words"><div class="when">好みを付けました。</div><div class="others" style="--askh:48px"><b>ほかの品にも付ける</b><i class="gyoza"></i></div></div><div class="seals"><div class="seal on"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div><div class="cell"><div class="cap">4. いちばん上でない食事を聞く (上の麺処は答え済み)</div><div class="phone light" style="--card:128px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate photo" data-photo="latte"></div><div class="words"><div class="when">今日 9:12 · 喫茶 こはく</div><div class="ask m">この品は、いかがでしたか？</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div><div class="cell"><div class="cap">5. 暗い画面</div><div class="phone dark" style="--card:152px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate photo" data-photo="ramen"></div><div class="words"><div class="when">今日 12:18 · 麺処 すずかけ</div><div class="ask m">しょうゆラーメンは、いかがでしたか？</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div><div class="cell"><div class="cap">6. 文字を大きくした画面 (1.35 倍)。答えは写真の下へ、幅いっぱい</div><div class="phone light large" style="--card:191px">
+<div class="slice blank" style="left:0px;top:118px"></div><div class="slice blank" style="left:0px;top:248px"></div><div class="slice blank" style="left:163px;top:118px"></div><div class="slice blank" style="left:163px;top:248px"></div><div class="slice blank" style="left:326px;top:118px"></div><div class="slice blank" style="left:326px;top:248px"></div><div class="slice days"></div><div class="slice patch"></div><div class="slice head"></div>
+<div class="card"><div class="plate photo" data-photo="ramen"></div><div class="words"><div class="when">今日 12:18 · 麺処 すずかけ</div><div class="ask m">しょうゆラーメンは、いかがでしたか？</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div>
+<div class="fade"></div><div class="slice bars"></div></div></div></div>
+<div class="extra"><div><div class="cap">はじめての 1 問だけ、1 行足す</div><div class="sheet"><div class="card"><div class="plate gyoza"></div><div class="words"><div class="when">今日 12:18 · 麺処 すずかけ</div><div class="ask m">この品は、いかがでしたか？</div><div class="note">回答は、あなたにだけ見えます。</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div></div></div><div><div class="cap">品の多い食事に答えたあと (3 枚目からは横に動かす)</div><div class="sheet"><div class="card"><div class="plate photo" data-photo="sashimi"></div><div class="words"><div class="when">好みを付けました。</div><div class="others low" style="--askh:24px"><b>ほかの品にも付ける</b><i class="photo" data-photo="redWine" data-print></i><i class="photo" data-photo="fruit" data-print></i><i class="photo" data-photo="tea" data-print></i></div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal on"><span>好き</span></div><div class="seal"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div></div></div><div><div class="cap">1 品だけの食事に答えたあと</div><div class="sheet"><div class="card"><div class="plate photo" data-photo="latte"></div><div class="words"><div class="when">好みを付けました。</div><div class="others quiet" style="--askh:24px">ほかを押すと、選び直せます。</div></div><div class="seals"><div class="seal"><span>大好き</span></div><div class="seal"><span>好き</span></div><div class="seal on"><span>ふつう</span></div><div class="seal"><span>合わな<br>かった</span></div></div><div class="x"><i data-icon="close"></i></div></div></div></div><div><div class="cap">のちの段: しるし (絵は仮)</div><div class="sheet"><div class="card open"><div class="plate field"><div class="round-seal">しるし</div></div><div class="words"><div class="when">さかのぼって獲得したしるし</div><div class="ask m">しるしを獲得しました</div><div class="more">ラーメンを10品記録しました。</div></div><div class="x"><i data-icon="close"></i></div><i data-icon="forward" class="go"></i></div></div></div><div><div class="cap">のちの段: アルバム (絵は仮)</div><div class="sheet"><div class="card open"><div class="plate field"><div class="book"><span>秋</span></div></div><div class="words"><div class="when">季節のアルバム</div><div class="ask m">秋のアルバムができました</div><div class="more">9月から11月の48品です。</div></div><div class="x"><i data-icon="close"></i></div><i data-icon="forward" class="go"></i></div></div></div><div><div class="cap">のちの段: お知らせ</div><div class="sheet"><div class="card open"><div class="plate field"><i data-icon="bell"></i></div><div class="words"><div class="when">運営からのお知らせ</div><div class="ask m">地図の表示を新しくしました</div><div class="more">場所を探しやすくしました。</div></div><div class="x"><i data-icon="close"></i></div><i data-icon="forward" class="go"></i></div></div></div></div>
+<script src="../../2026-12-28-days/kit.js"></script>
+<style>.phone .status, .phone .homebar { display: none }</style></body></html>
