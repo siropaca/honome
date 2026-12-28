@@ -3,10 +3,15 @@ import GRDB
 import HONOMEDomain
 import Synchronization
 
+public enum RecordFeelingSurface: String, Sendable {
+  case underPhoto, reviewPhoto
+}
+
 public struct RecordUnderPhotoFeelingRound: Equatable, Sendable {
   fileprivate let id: UUID
   public let itemID: UUID
   public let start: CurrentItemFeeling
+  public let surface: RecordFeelingSurface
 }
 
 /// Shared across the windows and sync worker using the same database.
@@ -32,7 +37,9 @@ final class RecordFeelingRounds: Sendable {
 
 extension RecordStorage {
   /// Freezes the current feeling and prevents opening another round for this item.
-  public func beginUnderPhotoFeeling(itemID: UUID) throws -> RecordUnderPhotoFeelingRound {
+  public func beginUnderPhotoFeeling(
+    itemID: UUID, surface: RecordFeelingSurface = .underPhoto
+  ) throws -> RecordUnderPhotoFeelingRound {
     try access { store in
       try store.read { db, _ in
         guard let context = try store.itemEditContext(db, itemID: itemID) else {
@@ -42,7 +49,7 @@ extension RecordStorage {
           throw RecordEditError.feelingInProgress
         }
         let round = RecordUnderPhotoFeelingRound(
-          id: UUID(), itemID: itemID, start: context.fields.feeling)
+          id: UUID(), itemID: itemID, start: context.fields.feeling, surface: surface)
         store.database.feelingRounds.active.withLock { active in
           active = active.filter {
             $0.value.ticket.accountId != store.owner || $0.value.ticket == store.ticket
@@ -77,7 +84,7 @@ extension RecordStorage {
             op: replacement,
             changedAt: nextItemEditChangedAt(
               nowMs: atMs, observedChangedAt: [round.start.changedAt]),
-            feeling: .init(value: feeling, answeredAt: atMs, surface: "underPhoto"))
+            feeling: .init(value: feeling, answeredAt: atMs, surface: round.surface.rawValue))
           try store.writeItemEdit(
             db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
         }

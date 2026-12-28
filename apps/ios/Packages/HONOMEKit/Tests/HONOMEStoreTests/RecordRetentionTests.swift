@@ -63,6 +63,7 @@ struct RecordRetentionTests: RecordReviewFixture {
           more: false))
     }
     #expect(gate == 0)
+    await storage.stopPreviewWork()
     let reopened = try await storage.access { store in
       let directory = store.root.deletingLastPathComponent()
       let files = SQLiteAccountFiles(folder: directory)
@@ -300,6 +301,7 @@ struct RecordRetentionTests: RecordReviewFixture {
             """, arguments: [index, index == 2 ? nil : epoch, owner, capture.photoID.recordKey])
       }
     }
+    await storage.stopPreviewWork()
     let reopened = try await storage.access { store in
       let files = SQLiteAccountFiles(folder: store.root.deletingLastPathComponent())
       guard case .ready(let opened) = try files.openExisting(),
@@ -426,7 +428,7 @@ struct RecordRetentionTests: RecordReviewFixture {
   }
 
   /// Uses full receive pages to establish confirmation, including synchronizing the head.
-  private func confirmSaves(_ storage: RecordStorage, receipt: Bool = true) async throws -> String {
+  func confirmSaves(_ storage: RecordStorage, receipt: Bool = true) async throws -> String {
     let entries = try await storage.write { db, owner in
       let rows = try Row.fetchAll(
         db,

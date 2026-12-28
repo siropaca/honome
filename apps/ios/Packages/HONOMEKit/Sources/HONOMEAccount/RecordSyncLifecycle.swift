@@ -15,7 +15,7 @@ extension SessionManager {
   /// Supplies the storage and synchronization ports for this signed-in generation.
   public func recordSync(
     version: String, expected: SessionTicket? = nil, collectDevelopmentUsage: Bool = false,
-    originalBudget: Int64? = nil
+    originalBudget: Int64? = nil, previewRemote: (any RecordPreviewReadAPI)? = nil
   ) -> (storage: RecordStorage, worker: RecordSync)? {
     guard let ticket = sessionTicket, syncSessionIsActive(ticket),
       let storage = recordStorage(version: version, expected: expected), let remote = recordRemote
@@ -34,7 +34,7 @@ extension SessionManager {
       RecordSync(
         storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock,
         usage: usage,
-        originalBudget: originalBudget
+        originalBudget: originalBudget, previewRemote: previewRemote
       )
     )
   }
@@ -117,6 +117,7 @@ extension RecordSync {
     let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
     if resumed {
+      Task { await storage.requestPreviewBackfill() }
       pendingBackgroundSave = false
       uploadExecutionExpired = false
       wake(.foreground)
@@ -150,6 +151,7 @@ extension RecordSync {
     case .connectivityRestored, .reauthenticated:
       releaseWait = true
       photoWaits = photoWaits.filter { $0.value.serverDirected }
+      previewWaits = previewWaits.filter { $0.value.serverDirected }
     default: break
     }
     preferred.formUnion(preferredPhotos)
@@ -194,6 +196,7 @@ extension RecordSync {
     discardUploads()
     retentionProbe?.cancel()
     if let usage { Task { await usage.stop() } }
+    Task { await storage.stopPreviewWork() }
     runner?.cancel()
     timer?.cancel()
     sessionObserver?.cancel()
@@ -201,17 +204,24 @@ extension RecordSync {
     sessionObserver = nil
     preferred = []
     photoWaits = [:]
+    previewWaits = [:]
+    previewRateWait = nil
+    originalRateWait = nil
+    photoPriorities.removeAll()
+    photoWindowOrder.removeAll()
     retentionWaits = [:]
     readWaitUntil = nil
     readWaitWindow = nil
     pendingWake = false
+    previewContinuationNeeded = false
     pendingBackgroundSave = false
   }
 
   /// Admits a single pass and gives it the save assertion only if it starts here.
   @discardableResult
   func launchPendingPass(saving: RecordSyncExecution? = nil) -> Bool {
-    guard runner == nil, !running, pendingWake, online, !stopped else { return false }
+    guard runner == nil, !running, online, !stopped, pendingWake || previewContinuationNeeded
+    else { return false }
     guard foreground || hasUploadHandoff || (pendingBackgroundSave && !uploadExecutionExpired)
     else { return false }
     pendingBackgroundSave = false
@@ -252,6 +262,7 @@ extension RecordSync {
     }
     passHasExecution = granted
     pendingWake = false
+    previewContinuationNeeded = false
     pendingBackgroundSave = false
     let photos = preferred
     preferred = []
@@ -294,7 +305,7 @@ extension RecordSync {
     runner = nil
     runID = nil
     guard !stopped, online else { return }
-    if pendingWake {
+    if pendingWake || previewContinuationNeeded {
       launchPendingPass()
       return
     }
@@ -306,7 +317,10 @@ extension RecordSync {
       await usage?.scheduleIdleUpload()
     }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
-    let photo = (Array(photoWaits.values) + Array(retentionWaits.values))
+    let transferWaits = [previewRateWait, originalRateWait].compactMap { $0 }
+    let photo =
+      (Array(photoWaits.values) + Array(retentionWaits.values)
+      + Array(previewWaits.values) + transferWaits)
       .map(\.until).filter { $0 > nowMs }.min()
     let next = min(wakeAt ?? .max, read ?? .max, outgoing ?? .max, photo ?? .max, nowMs + 60_000)
     schedulePass(at: next)

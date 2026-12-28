@@ -121,6 +121,29 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
         operations: value.operations, reuploadItemIDs: value.reuploadItemIds,
         visibleItemIDs: value.visibleItemIds))
   },
+  "recordDayClock": { input in
+    struct Input: Decodable {
+      let atMs: Int64
+      let offsetMinutes: Int?
+    }
+    let value = try input.read(Input.self)
+    return try .write(recordDayClock(atMs: value.atMs, offsetMinutes: value.offsetMinutes))
+  },
+  "recordDayMealOrder": { input in
+    struct Input: Decodable {
+      let id: String
+      let atMs: Int64
+      let offsetMinutes: Int?
+      let isCurrent: Bool
+    }
+    let meals = try input.read([Input].self).map { value in
+      RecordDayMealOrder(
+        id: value.id, atMs: value.atMs,
+        clock: recordDayClock(atMs: value.atMs, offsetMinutes: value.offsetMinutes),
+        isCurrent: value.isCurrent)
+    }
+    return try .write(meals.sorted(by: recordDayMealPrecedes).map(\.id))
+  },
   "minuteOfDay": { input in
     .number(Double(minuteOfDay(hour: try input.int("hour"), minute: try input.int("minute"))))
   },

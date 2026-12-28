@@ -368,6 +368,31 @@ extension RecordStore {
     return (.add, intent.mode == .join ? .switchJoin : .automatic)
   }
 
+  /// Resolves the band only within its displayed meal, even if a later meal is dated in the future.
+  func currentBandMeal(_ db: Database, displayed: String?, nowMs: Int64, offset: Int?) throws
+    -> String?
+  {
+    guard let displayed,
+      let row = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT i.item_id, i.at, i.offset_min FROM memberships m JOIN items i USING (account_id, item_id)
+          WHERE m.account_id = ? AND m.meal_id = ? AND i.at <= ?
+            AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+          ORDER BY i.at DESC, i.item_id DESC LIMIT 1
+          """, arguments: [owner, displayed, nowMs])
+    else { return nil }
+    return mealCandidate(
+      capture: .init(atMs: nowMs, offsetMinutes: offset, position: nil),
+      items: [
+        .init(
+          id: row["item_id"], mealId: displayed,
+          capture: .init(atMs: row["at"], offsetMinutes: row["offset_min"], position: nil),
+          removed: false)
+      ],
+      band: true)
+  }
+
   /// Produces one coherent band, preview and sheet projection.
   func snapshot(_ db: Database, request: RecordReadRequest) throws -> RecordSnapshot {
     let key = try latestMealKey(db, through: .max)
@@ -377,10 +402,8 @@ extension RecordStore {
       try mealView(db, key: $0, items: items, pending: pending, request: request)
     }
     let current =
-      key != nil
-      && mealCandidate(
-        capture: .init(atMs: request.nowMs, offsetMinutes: request.offsetMinutes, position: nil),
-        items: domainItems(items, meal: key), band: true) == key
+      try currentBandMeal(
+        db, displayed: key, nowMs: request.nowMs, offset: request.offsetMinutes) != nil
     let band: RecordBand = meal == nil ? .empty : (current ? .current : .previous)
     let sheet = try request.mealID.flatMap { id in
       if id == meal?.id { return meal }

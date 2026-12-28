@@ -1,10 +1,15 @@
 import Foundation
 import GRDB
 
+public enum RecordDaysAvailability: Equatable, Sendable {
+  case loading, empty, removed, records
+}
+
 /// The account-wide receipt state used by the strip, meal sheet and sign-out flow.
 public struct RecordSyncStatus: Equatable, Sendable {
   public let restoring: Bool
   public let comparing: Bool
+  public let daysAvailability: RecordDaysAvailability
   public let unsentCount: Int
   public let heldCount: Int
   public let removedItemIDs: Set<UUID>
@@ -89,10 +94,27 @@ extension RecordStore {
           SELECT (SELECT count(*) FROM inbox WHERE account_id = ? AND applied = 0)
             + (SELECT count(*) FROM retained_changes WHERE account_id = ?)
           """, arguments: [owner, owner]) ?? 0
-    let hasItems = try Bool.fetchOne(
-      db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ?)", arguments: [owner])
+    let hasItems =
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = ?
+            AND NOT EXISTS (SELECT 1 FROM removed_items r
+              WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+          """, arguments: [owner]) == true
+    let availability: RecordDaysAvailability
+    if !position.initialDone {
+      availability = .loading
+    } else if hasItems {
+      availability = .records
+    } else if held > 0 {
+      availability = .loading
+    } else {
+      availability = ids.isEmpty ? .empty : .removed
+    }
     return .init(
-      restoring: !position.initialDone && hasItems == false, comparing: position.mode != .normal,
+      restoring: !position.initialDone, comparing: position.mode != .normal,
+      daysAvailability: availability,
       unsentCount: try pendingTimes(db).count, heldCount: held,
       removedItemIDs: Set(ids.compactMap(UUID.init(uuidString:))))
   }

@@ -347,6 +347,7 @@ extension RecordStore {
 
   /// Deletes file copies only after the database released its final reference.
   func finishRemovedPhoto(item: UUID, photo: UUID) throws {
+    try removeRecordThumbnails(photo)
     try removeReceivedPhoto(photo)
     try finishDiscard(.init(itemID: item, photoID: photo), in: captures)
   }
@@ -360,6 +361,7 @@ extension RecordStore {
     }
     for key in keys {
       guard let id = UUID(uuidString: key) else { continue }
+      try removeRecordThumbnails(id)
       try removeReceivedPhoto(id)
     }
     return keys

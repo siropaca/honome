@@ -10,7 +10,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { effectiveConsent } from './consent.ts'
-import { dayOf, minuteOfDay } from './dates.ts'
+import {
+  compareRecordDayMeals,
+  dayOf,
+  minuteOfDay,
+  recordDayClock,
+} from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { feelingQuestion } from './feelingQuestion.ts'
 import {
@@ -104,6 +109,25 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
   dayOf: (input) => {
     const value = input as { atMs: number; offsetMinutes: number | null }
     return dayOf(new Date(value.atMs), value.offsetMinutes)
+  },
+  recordDayClock: (input) => {
+    const value = input as { atMs: number; offsetMinutes: number | null }
+    return recordDayClock(value.atMs, value.offsetMinutes)
+  },
+  recordDayMealOrder: (input) => {
+    const values = input as {
+      id: string
+      atMs: number
+      offsetMinutes: number | null
+      isCurrent: boolean
+    }[]
+    return values
+      .map((value) => ({
+        ...value,
+        clock: recordDayClock(value.atMs, value.offsetMinutes),
+      }))
+      .sort(compareRecordDayMeals)
+      .map((value) => value.id)
   },
   mealCandidate: (input) =>
     mealCandidate(input as Parameters<typeof mealCandidate>[0]),

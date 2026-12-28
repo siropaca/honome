@@ -95,17 +95,17 @@ public enum StoreError: Error {
 }
 
 public struct SQLiteAccountDatabase: AccountDatabase {
-  let queue: DatabaseQueue
+  let queue: any DatabaseWriter
   var recovered = false
   var recordsFolder: URL?
   let recordsLock = NSRecursiveLock()
   let headRequests = RecordHeadRequests()
   let feelingRounds = RecordFeelingRounds()
 
-  static let migrations = ["v1", "v2", "v3"]
+  static let migrations = ["v1", "v2", "v3", "v4"]
 
   /// Opens SQLite with the durability settings shared by account and record writes.
-  static func connect(path: String? = nil) throws -> DatabaseQueue {
+  private static var connectionConfiguration: Configuration {
     var configuration = Configuration()
     configuration.foreignKeysEnabled = true
     configuration.prepareDatabase { db in
@@ -115,8 +115,24 @@ public struct SQLiteAccountDatabase: AccountDatabase {
         try Int.fetchOne(db, sql: "PRAGMA fullfsync") == 1
       else { throw StoreError.migrationFailed }
     }
-    if let path { return try DatabaseQueue(path: path, configuration: configuration) }
-    return try DatabaseQueue(configuration: configuration)
+    return configuration
+  }
+
+  static func connect(path: String? = nil) throws -> DatabaseQueue {
+    if let path { return try DatabaseQueue(path: path, configuration: connectionConfiguration) }
+    return try DatabaseQueue(configuration: connectionConfiguration)
+  }
+
+  static func connectPool(path: String) throws -> DatabasePool {
+    let pool = try DatabasePool(path: path, configuration: connectionConfiguration)
+    // GRDB configures WAL with NORMAL synchronous mode. Keep the record writer durable.
+    try pool.writeWithoutTransaction { db in
+      try db.execute(sql: "PRAGMA synchronous = FULL")
+      guard try Int.fetchOne(db, sql: "PRAGMA synchronous") == 2 else {
+        throw StoreError.migrationFailed
+      }
+    }
+    return pool
   }
 
   static func sql(named name: String) throws -> String {
@@ -127,15 +143,17 @@ public struct SQLiteAccountDatabase: AccountDatabase {
     return try String(contentsOf: url, encoding: .utf8)
   }
 
-  static func migrate(_ queue: DatabaseQueue, through target: String? = nil) throws {
+  static func migrate(_ queue: any DatabaseWriter, through target: String? = nil) throws {
     var migrator = DatabaseMigrator()
     for name in migrations {
       let sql = try sql(named: name)
       migrator.registerMigration(name) { db in
-        if name == "v3" {
+        if name == "v3" || name == "v4" {
           let before = try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events")
           try db.execute(sql: sql)
-          guard try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events") == before else {
+          guard try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events") == before,
+            try db.indexes(on: "usage_events").contains(where: { $0.name == "usage_events_by_age" })
+          else {
             throw StoreError.migrationFailed
           }
         } else {
@@ -232,15 +250,23 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   }
 
   public func saveSignOut(generation: Int, at: Date) throws {
-    try queue.write { db in
-      try db.execute(
-        sql: """
-          DELETE FROM transfers WHERE generation = ?
-          AND account_id IN (SELECT account_id FROM signed_in_account)
-          """, arguments: [generation - 1])
-      try Self.advance(generation, in: db)
-      try db.execute(sql: "DELETE FROM signed_in_account")
-      try Self.closePeriods(at: at, in: db)
+    try recordsLock.withLock {
+      let owner = try queue.write { db in
+        let owner = try String.fetchOne(db, sql: "SELECT account_id FROM signed_in_account")
+        try db.execute(
+          sql: """
+            DELETE FROM transfers WHERE generation = ?
+            AND account_id IN (SELECT account_id FROM signed_in_account)
+            """, arguments: [generation - 1])
+        try Self.advance(generation, in: db)
+        try db.execute(sql: "DELETE FROM signed_in_account")
+        try Self.closePeriods(at: at, in: db)
+        return owner
+      }
+      if let owner {
+        try? DurableRecordFiles.remove(
+          URL.cachesDirectory.appending(path: "RecordThumbnails").appending(path: owner))
+      }
     }
   }
 
@@ -345,10 +371,15 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
       }
       try protectFolder()
       try protect(file)
-      let queue = try SQLiteAccountDatabase.connect(path: file.path)
-      try SQLiteAccountDatabase.migrate(queue)
-      guard try queue.read({ try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }) == "ok"
-      else { return .unreadable("corruptDatabase") }
+      do {
+        // Check and migrate before a pool can change the journal mode of a rejected file.
+        let queue = try SQLiteAccountDatabase.connect(path: file.path)
+        try SQLiteAccountDatabase.migrate(queue)
+        guard try queue.read({ try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }) == "ok"
+        else { return .unreadable("corruptDatabase") }
+        try queue.close()
+      }
+      let queue = try SQLiteAccountDatabase.connectPool(path: file.path)
       let database = SQLiteAccountDatabase(
         queue: queue, recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
       _ = try database.snapshot()
@@ -377,8 +408,16 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
     try DurableRecordFiles.syncDirectory(folder)
     if pending != nil { try manager.removeItem(at: pendingRecovery) }
     return SQLiteAccountDatabase(
-      queue: try SQLiteAccountDatabase.connect(path: file.path),
+      queue: try SQLiteAccountDatabase.connectPool(path: file.path),
       recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
+  }
+
+  /// Removes one account's derivatives when its records are permanently deleted.
+  public func removeAccountPreviews(for accountID: UUID) throws {
+    let owner = accountID.recordKey
+    try DurableRecordFiles.remove(RecordStore.previewDirectory(parent: folder, owner: owner))
+    try DurableRecordFiles.remove(
+      URL.cachesDirectory.appending(path: "RecordThumbnails").appending(path: owner))
   }
 
   /// Isolates the photo tree, database and its sidecars before a replacement can open.

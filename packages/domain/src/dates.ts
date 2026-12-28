@@ -142,3 +142,41 @@ export function clockTime(at: Date): string {
 export function weekdayOf(day: DayKey): string {
   return weekdays[new Date(day.y, day.m - 1, day.d).getDay()] ?? ''
 }
+
+/** The capture clock, with an explicit recorded offset independent of the device zone. */
+export function recordDayClock(atMs: number, offsetMinutes: number | null) {
+  const day = dayOf(new Date(atMs), offsetMinutes)
+  if (day === null || offsetMinutes === null) return null
+  const withinDay =
+    (((atMs + offsetMinutes * 60000) % 86400000) + 86400000) % 86400000
+  const hour = Math.floor(withinDay / 3600000)
+  const minute = Math.floor(withinDay / 60000) % 60
+  return {
+    day,
+    hour,
+    minute,
+    minuteOfDay: minuteOfDay(hour, minute),
+    msWithinMinute: withinDay % 60000,
+  }
+}
+
+interface RecordDayMealOrder {
+  readonly id: string
+  readonly atMs: number
+  readonly clock: ReturnType<typeof recordDayClock>
+  readonly isCurrent: boolean
+}
+
+/** Orders meals within a day, using the first live capture for each meal. */
+export function compareRecordDayMeals(
+  a: RecordDayMealOrder,
+  b: RecordDayMealOrder,
+): number {
+  if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1
+  return (
+    (b.clock?.minuteOfDay ?? -1) - (a.clock?.minuteOfDay ?? -1) ||
+    (b.clock?.msWithinMinute ?? -1) - (a.clock?.msWithinMinute ?? -1) ||
+    b.atMs - a.atMs ||
+    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+  )
+}

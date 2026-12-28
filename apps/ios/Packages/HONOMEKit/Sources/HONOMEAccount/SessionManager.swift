@@ -56,6 +56,7 @@ public actor SessionManager {
   let api: (any AccountAPI)?
   let recordRemote: (any RecordWriteAPI)?
   var recordStorageCache: (ticket: SessionTicket, version: String, storage: RecordStorage)?
+  private(set) var recordPreviewsUnsupported = false
   let clock: any AccountClock
   private let files: any AccountDatabaseFiles
   private let secure: any SecureStore
@@ -85,6 +86,10 @@ public actor SessionManager {
   var diagnosticsRetryAt: Date?
   private var refreshTask: (ticket: SessionTicket, task: Task<StoredSession, any Error>)?
   private var observers: [UUID: AsyncStream<AccountState>.Continuation] = [:]
+
+  func markRecordPreviewsUnsupported() {
+    recordPreviewsUnsupported = true
+  }
 
   private enum SignInRetry: Sendable {
     case sameAttempt(PendingAttempt)

@@ -1,0 +1,103 @@
+{
+  "function": "recordDayClock",
+  "cases": [
+    {
+      "input": {
+        "atMs": 1835395200000,
+        "offsetMinutes": null
+      },
+      "expected": null,
+      "name": "Unknown offset"
+    },
+    {
+      "input": {
+        "atMs": 1835402399999,
+        "offsetMinutes": 180
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 28
+        },
+        "hour": 4,
+        "minute": 59,
+        "minuteOfDay": 1439,
+        "msWithinMinute": 59999
+      },
+      "name": "Before five on leap day"
+    },
+    {
+      "input": {
+        "atMs": 1835402400000,
+        "offsetMinutes": 180
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 29
+        },
+        "hour": 5,
+        "minute": 0,
+        "minuteOfDay": 0,
+        "msWithinMinute": 0
+      },
+      "name": "Five on leap day"
+    },
+    {
+      "input": {
+        "atMs": 1835438582100,
+        "offsetMinutes": 840
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 29
+        },
+        "hour": 2,
+        "minute": 3,
+        "minuteOfDay": 1263,
+        "msWithinMinute": 2100
+      },
+      "name": "Maximum offset"
+    },
+    {
+      "input": {
+        "atMs": 1835438582100,
+        "offsetMinutes": -840
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 28
+        },
+        "hour": 22,
+        "minute": 3,
+        "minuteOfDay": 1023,
+        "msWithinMinute": 2100
+      },
+      "name": "Minimum offset"
+    },
+    {
+      "input": {
+        "atMs": 1793514600000,
+        "offsetMinutes": -300
+      },
+      "expected": {
+        "day": {
+          "y": 2026,
+          "m": 10,
+          "d": 31
+        },
+        "hour": 1,
+        "minute": 30,
+        "minuteOfDay": 1230,
+        "msWithinMinute": 0
+      },
+      "name": "Winter offset after a repeated hour"
+    }
+  ]
+}

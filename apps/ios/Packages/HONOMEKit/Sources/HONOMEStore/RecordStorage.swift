@@ -27,6 +27,10 @@ public actor RecordStorage {
   var visibleOriginals: Set<String> = []
   var localOriginalBudget: Int64 = 1 << 30
   private var retentionTask: Task<Void, Never>?
+  var previewBackfill: Task<Void, Never>?
+  var previewTasks: [UUID: Task<URL?, Error>] = [:]
+  var previewObservers: [UUID: AsyncStream<UUID>.Continuation] = [:]
+  var knownPreviewIDs: Set<String>?
   private var state: DatabaseState = .ready
 
   private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
@@ -72,6 +76,7 @@ public actor RecordStorage {
     try retryUpdatedSyncDecoder()
     try clearAbandonedPhotoWork()
     let recovery = try access { try $0.recoverOnLaunch() }
+    requestPreviewBackfill()
     requestOriginalRetention()
     return recovery
   }

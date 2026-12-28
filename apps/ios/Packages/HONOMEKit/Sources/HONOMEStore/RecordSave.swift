@@ -166,6 +166,7 @@ extension RecordStorage {
   public func save(capture: CaptureContext, shown: RecordSaveView, atMs: Int64) throws -> UUID {
     guard capture.itemID == shown.itemID else { throw RecordStoreError.staleRevision }
     let save = try access { try $0.save(capture: capture, shown: shown, atMs: atMs) }
+    requestPreviewBackfill()
     requestOriginalRetention()
     return save
   }

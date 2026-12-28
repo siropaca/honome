@@ -1,0 +1,59 @@
+{
+  "function": "recordDayMealOrder",
+  "cases": [
+    {
+      "name": "current breakfast precedes an older overnight clock",
+      "input": [
+        {
+          "id": "a",
+          "atMs": 1835481540000,
+          "offsetMinutes": 0,
+          "isCurrent": false
+        },
+        {
+          "id": "b",
+          "atMs": 1835398800000,
+          "offsetMinutes": 0,
+          "isCurrent": true
+        }
+      ],
+      "expected": ["b", "a"]
+    },
+    {
+      "name": "local clock then subminute then UTC then identifier",
+      "input": [
+        {
+          "id": "a",
+          "atMs": 1835429400000,
+          "offsetMinutes": 0,
+          "isCurrent": false
+        },
+        {
+          "id": "b",
+          "atMs": 1835429400000,
+          "offsetMinutes": 0,
+          "isCurrent": false
+        },
+        {
+          "id": "c",
+          "atMs": 1835429400001,
+          "offsetMinutes": 0,
+          "isCurrent": false
+        },
+        {
+          "id": "d",
+          "atMs": 1835433000000,
+          "offsetMinutes": -60,
+          "isCurrent": false
+        },
+        {
+          "id": "e",
+          "atMs": 1835425800000,
+          "offsetMinutes": 120,
+          "isCurrent": false
+        }
+      ],
+      "expected": ["e", "c", "d", "b", "a"]
+    }
+  ]
+}

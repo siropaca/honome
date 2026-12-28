@@ -1,0 +1,323 @@
+import Foundation
+import GRDB
+import HONOMEDomain
+
+public struct RecordDayItem: Equatable, Sendable {
+  public let id: UUID
+  public let photoID: UUID?
+  public let atMs: Int64
+  public let offsetMinutes: Int?
+}
+
+public enum RecordDaysPlace: Equatable, Sendable {
+  case unknown, noPlace, home
+  case region(String)
+  case shop(String)
+}
+
+public struct RecordDayMeal: Equatable, Sendable {
+  public let id: UUID
+  public let items: [RecordDayItem]
+  public let clock: RecordDayClock?
+  public let place: RecordDaysPlace
+  public let isCurrent: Bool
+}
+
+public struct RecordDaySection: Equatable, Sendable {
+  public let day: DayKey
+  public let meals: [RecordDayMeal]
+}
+
+public struct RecordDaysSnapshot: Equatable, Sendable {
+  public let days: [RecordDaySection]
+  public let undatedMeals: [RecordDayMeal]
+  public let today: DayKey?
+  public let refreshAtMs: Int64?
+}
+
+public enum RecordPhotoState: String, Sendable {
+  case protecting, awaiting, available, corrupt, cleanup, evicted
+}
+
+public struct RecordPhotoAttributes: Equatable, Sendable {
+  public let photoID: UUID
+  public let pixelWidth: Int
+  public let pixelHeight: Int
+  public let orientation: Int
+  public let state: RecordPhotoState?
+  public var originalAvailable: Bool { state == .available }
+  public let publicationVersion: Int64?
+}
+
+public struct RecordDayItemAppearance: Equatable, Sendable {
+  public let itemID: UUID
+  public let feeling: Feeling?
+  public let photo: RecordPhotoAttributes?
+}
+
+public struct RecordMealReview: Equatable, Sendable {
+  public let id: UUID
+  public let clock: RecordDayClock?
+  public let place: RecordMealPlace
+  public let items: [RecordItemView]
+  public let appearances: [RecordDayItemAppearance]
+}
+
+extension RecordStorage {
+  public func daysSnapshot(_ request: RecordReadRequest, timeZone: TimeZone = .current) throws
+    -> RecordDaysSnapshot
+  {
+    let store = try access { $0 }
+    return try store.database.queue.read { db in
+      try store.authenticate(db)
+      return try store.daysSnapshot(
+        db, nowMs: request.nowMs, offset: request.offsetMinutes, timeZone: timeZone)
+    }
+  }
+
+  /// Tracks structural data separately from the visible photos and feelings.
+  public func observeDays(
+    now: @escaping @Sendable () -> Date = { .now },
+    timeZone: @escaping @Sendable () -> TimeZone = { .current }
+  ) throws -> AsyncThrowingStream<RecordDaysSnapshot, Error> {
+    let store = try access { $0 }
+    let writer = store.database.queue
+    let (changes, change) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let (values, value) = AsyncThrowingStream<RecordDaysSnapshot, Error>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    let observation = DatabaseRegionObservation(
+      tracking:
+        SQLRequest<Row>(sql: "SELECT item_id, at, offset_min FROM items"),
+      SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
+      SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
+      SQLRequest<Row>(sql: "SELECT item_id FROM removed_items"),
+      SQLRequest<Row>(
+        sql:
+          "SELECT decision_id, meal_id, origin, depth, previous_id, seq, local_order, kind, shop_id, label FROM place_decisions"
+      ),
+      SQLRequest<Row>(sql: "SELECT shop_id, name FROM shops"),
+      Table("signed_in_account"), Table("auth_state"))
+    // Register before the initial read. A commit while a reader has its snapshot queues another read.
+    let token = observation.start(in: writer) { error in
+      value.finish(throwing: error)
+      change.finish()
+    } onChange: { _ in
+      change.yield(())
+    }
+    change.yield(())
+    let task = Task.detached(priority: .userInitiated) {
+      var last: RecordDaysSnapshot?
+      do {
+        for await _ in changes {
+          if last != nil { try await Task.sleep(for: .milliseconds(16)) }
+          let snapshot = try await writer.read { db in
+            try store.authenticate(db)
+            let instant = now()
+            let zone = timeZone()
+            return try store.daysSnapshot(
+              db, nowMs: recordMilliseconds(instant),
+              offset: zone.secondsFromGMT(for: instant) / 60,
+              timeZone: zone)
+          }
+          if snapshot != last {
+            value.yield(snapshot)
+            last = snapshot
+          }
+        }
+        value.finish()
+      } catch {
+        value.finish(throwing: error)
+      }
+    }
+    value.onTermination = { _ in
+      token.cancel()
+      change.finish()
+      task.cancel()
+    }
+    return values
+  }
+
+  public func mealSnapshot(id: UUID) throws -> RecordMealReview? {
+    try access { store in try store.read { db, _ in try store.mealReview(db, id: id) } }
+  }
+
+  public func observeMeal(id: UUID) throws -> AsyncValueObservation<RecordMealReview?> {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try store.mealReview(db, id: id)
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+
+  /// Supply the item IDs from the visible window and its neighboring screens.
+  public func observeDayItemAppearances(itemIDs: [UUID]) throws
+    -> AsyncValueObservation<[RecordDayItemAppearance]>
+  {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try store.dayItemAppearances(db, itemIDs: itemIDs)
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+}
+
+extension RecordStore {
+  func daysSnapshot(_ db: Database, nowMs: Int64, offset: Int?, timeZone: TimeZone) throws
+    -> RecordDaysSnapshot
+  {
+    let rows = try Row.fetchCursor(
+      db,
+      sql: """
+        SELECT m.meal_id, i.item_id, p.photo_id, i.at, i.offset_min
+        FROM memberships m JOIN items i USING (account_id, item_id)
+        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+        WHERE m.account_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        ORDER BY i.at, i.item_id
+        """, arguments: [owner])
+    var grouped: [String: [RecordDayItem]] = [:]
+    var latest: (meal: String, at: Int64)?
+    while let row = try rows.next() {
+      let meal: String = row["meal_id"]
+      let item: String = row["item_id"]
+      guard let itemID = UUID(uuidString: item) else { continue }
+      let photo: String? = row["photo_id"]
+      let at: Int64 = row["at"]
+      let localOffset: Int? = row["offset_min"]
+      grouped[meal, default: []].append(
+        .init(
+          id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: at,
+          offsetMinutes: localOffset))
+      latest = (meal, at)
+    }
+    let current = try currentBandMeal(db, displayed: latest?.meal, nowMs: nowMs, offset: offset)
+    let places = try dayPlaces(db)
+    var dated: [DayKey: [RecordDayMeal]] = [:]
+    var undated: [RecordDayMeal] = []
+    for (key, items) in grouped {
+      guard let id = UUID(uuidString: key), let first = items.first else { continue }
+      let clock = recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
+      let meal = RecordDayMeal(
+        id: id, items: items, clock: clock, place: places[key] ?? .unknown,
+        isCurrent: key == current)
+      if let clock { dated[clock.day, default: []].append(meal) } else { undated.append(meal) }
+    }
+    let sections = dated.keys.sorted { ($0.y, $0.m, $0.d) > ($1.y, $1.m, $1.d) }.map { day in
+      RecordDaySection(day: day, meals: dated[day, default: []].sorted(by: Self.dayMealPrecedes))
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let boundary = calendar.nextDate(
+      after: recordDate(nowMs), matching: DateComponents(hour: dayStartHour, minute: 0, second: 0),
+      matchingPolicy: .nextTime
+    ).map(recordMilliseconds)
+    let band = latest.map { $0.at + 10_800_001 }.flatMap { $0 > nowMs ? $0 : nil }
+    return .init(
+      days: sections, undatedMeals: undated.sorted(by: Self.dayMealPrecedes),
+      today: dayOf(atMs: nowMs, offsetMinutes: offset),
+      refreshAtMs: [boundary, band].compactMap { $0 }.min())
+  }
+
+  private static func dayMealPrecedes(_ left: RecordDayMeal, _ right: RecordDayMeal) -> Bool {
+    recordDayMealPrecedes(
+      .init(
+        id: left.id.recordKey, atMs: left.items[0].atMs, clock: left.clock,
+        isCurrent: left.isCurrent),
+      .init(
+        id: right.id.recordKey, atMs: right.items[0].atMs, clock: right.clock,
+        isCurrent: right.isCurrent))
+  }
+
+  private func dayPlaces(_ db: Database) throws -> [String: RecordDaysPlace] {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT decision_id, meal_id, origin, depth, previous_id, seq, local_order, kind, shop_id, label
+        FROM place_decisions WHERE account_id = ?
+        """, arguments: [owner])
+    let decisions = rows.compactMap(decisionOrder)
+    let all = Dictionary(uniqueKeysWithValues: decisions.map { ($0.id, $0) })
+    let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0["decision_id"] as String, $0) })
+    let shops = try Row.fetchAll(
+      db, sql: "SELECT shop_id, name FROM shops WHERE account_id = ?", arguments: [owner])
+    let names = Dictionary(
+      uniqueKeysWithValues: shops.map { ($0["shop_id"] as String, $0["name"] as String) })
+    var places: [String: RecordDaysPlace] = [:]
+    for (meal, group) in Dictionary(grouping: decisions, by: \.mealId) {
+      let foreign = group.compactMap { decision -> RecordPlaceDecision? in
+        guard let key = decision.previousId, let parent = all[key], parent.mealId != meal else {
+          return nil
+        }
+        return parent
+      }
+      guard let id = winningPlace(mealID: meal, decisions: group + foreign), let row = byID[id]
+      else { continue }
+      let kind: String = row["kind"]
+      switch kind {
+      case "none": places[meal] = .noPlace
+      case "home": places[meal] = .home
+      case "region":
+        let label: String? = row["label"]
+        places[meal] = label.map(RecordDaysPlace.region)
+      case "shop":
+        let shop: String? = row["shop_id"]
+        places[meal] = shop.flatMap { names[$0] }.map(RecordDaysPlace.shop)
+      default: break
+      }
+    }
+    return places
+  }
+
+  func mealReview(_ db: Database, id: UUID) throws -> RecordMealReview? {
+    let items = Array(try recordItems(db, meal: id.recordKey).reversed())
+    guard let first = items.first else { return nil }
+    let place: RecordMealPlace
+    if let winner = try decisionWinner(db, meal: id.recordKey) {
+      place = .decided(winner.decision, shop: winner.shop)
+    } else {
+      place = items.contains(where: \.locating) ? .locating : .unknown
+    }
+    return .init(
+      id: id, clock: recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes),
+      place: place, items: items, appearances: try dayItemAppearances(db, itemIDs: items.map(\.id)))
+  }
+
+  fileprivate func dayItemAppearances(_ db: Database, itemIDs: [UUID]) throws
+    -> [RecordDayItemAppearance]
+  {
+    let keys = String(decoding: try JSONEncoder().encode(itemIDs.map(\.recordKey)), as: UTF8.self)
+    return try Row.fetchAll(
+      db,
+      sql: """
+        SELECT i.item_id, p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
+          (SELECT value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
+            AND e.field = 'feeling' ORDER BY e.changed_at DESC, e.op DESC LIMIT 1) AS feeling
+        FROM json_each(?) AS requested
+        JOIN items i ON i.account_id = ? AND i.item_id = requested.value
+        JOIN memberships m USING (account_id, item_id)
+        LEFT JOIN item_photos j ON j.account_id = i.account_id AND j.item_id = i.item_id AND j.ordinal = 0
+        LEFT JOIN photos p ON p.account_id = j.account_id AND p.photo_id = j.photo_id
+        LEFT JOIN local_photos l ON l.account_id = p.account_id AND l.photo_id = p.photo_id
+        WHERE NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        ORDER BY requested.key
+        """, arguments: [keys, owner]
+    ).compactMap { row in
+      guard let item = UUID(uuidString: row["item_id"]) else { return nil }
+      let photo: String? = row["photo_id"]
+      let feeling: String? = row["feeling"]
+      return .init(
+        itemID: item, feeling: feeling.flatMap(Feeling.init(rawValue:)),
+        photo:
+          photo
+          .flatMap(UUID.init(uuidString:)).map { id in
+            RecordPhotoAttributes(
+              photoID: id, pixelWidth: row["pixel_w"], pixelHeight: row["pixel_h"],
+              orientation: row["orientation"],
+              state: (row["state"] as String?).flatMap(RecordPhotoState.init(rawValue:)),
+              publicationVersion: row["publication_version"])
+          })
+    }
+  }
+}

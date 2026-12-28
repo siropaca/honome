@@ -328,18 +328,22 @@ extension RecordSyncStoreTests {
     let folder = try Fixture.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let (_, database) = try Fixture.create(folder)
+    let build = RecordBuild(version: "1", number: 478)
+    let staging = database.recordStorage(ticket: Fixture.ticket, build: build)
+    let at = try Fixture.capture().atMs
+    let saved = try await Self.queuedSyncSave(staging, at: at)
+    await staging.stopPreviewWork()
+
     let changes = Mutex<[Bool]>([])
     let pause = OriginalVerificationPause()
     let storage = RecordStorage(
-      database: database, ticket: Fixture.ticket, build: .init(version: "1", number: 478),
+      database: database, ticket: Fixture.ticket, build: build,
       verifySyncOriginalFiles: { paths, photo in
         let result = await RecordStorage.verifyOriginalFiles(paths, original: photo)
         await pause.pauseFirstResult()
         return result
       },
       setSyncBackupExclusion: { _, excluded in changes.withLock { $0.append(excluded) } })
-    let at = try Fixture.capture().atMs
-    let saved = try await Self.queuedSyncSave(storage, at: at)
     let owner = Fixture.ticket.accountId
     let epoch = UUID().recordKey
     try await storage.acceptSyncHead(

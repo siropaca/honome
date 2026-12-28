@@ -40,7 +40,9 @@ extension RecordStorage {
         if candidate.failed { continue }
         break
       }
-      if !visibleOriginals.contains(candidate.id) {
+      if !visibleOriginals.contains(candidate.id), let photoID = UUID(uuidString: candidate.id) {
+        _ = try? await recordPreviewURL(photoID: photoID)
+        guard !visibleOriginals.contains(candidate.id) else { continue }
         released += try access { try $0.releaseConfirmedOriginal(candidate.id) }
       }
       await Task.yield()
@@ -224,7 +226,8 @@ extension RecordStore {
   /// Rechecks current confirmation and all leases while holding the original-file lock.
   func releaseConfirmedOriginal(_ id: String) throws -> Int64 {
     guard try recoveryBatches().isEmpty,
-      let photo = try read({ db, _ in try syncPhoto(db, id: id) })
+      let photo = try read({ db, _ in try syncPhoto(db, id: id) }),
+      let photoID = UUID(uuidString: id), RecordPreviewImage.isPreview(previewURL(photoID))
     else { return 0 }
     let files = try syncOriginalPaths(photo)
     return try authenticatedWrite { db, _ in

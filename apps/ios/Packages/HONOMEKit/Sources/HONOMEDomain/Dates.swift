@@ -18,7 +18,7 @@ public func minuteOfDay(hour: Int, minute: Int) -> Int {
 }
 
 /// A local Gregorian day with a one-based month.
-public struct DayKey: Equatable, Codable, Sendable {
+public struct DayKey: Hashable, Codable, Sendable {
   public let y: Int
   public let m: Int
   public let d: Int
@@ -33,4 +33,48 @@ public func dayOf(atMs: Int64, offsetMinutes: Int?) -> DayKey? {
   let parts = calendar.dateComponents([.year, .month, .day], from: shifted)
   guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
   return DayKey(y: year, m: month, d: day)
+}
+
+/// Capture clock values used by the day list and meal review.
+public struct RecordDayClock: Equatable, Codable, Sendable {
+  public let day: DayKey
+  public let hour: Int
+  public let minute: Int
+  public let minuteOfDay: Int
+  public let msWithinMinute: Int
+}
+
+public func recordDayClock(atMs: Int64, offsetMinutes: Int?) -> RecordDayClock? {
+  guard let offsetMinutes, let day = dayOf(atMs: atMs, offsetMinutes: offsetMinutes) else {
+    return nil
+  }
+  let duration: Int64 = 86_400_000
+  let withinDay =
+    ((atMs % duration + Int64(offsetMinutes) * 60_000) % duration + duration) % duration
+  let hour = Int(withinDay / 3_600_000)
+  let minute = Int((withinDay / 60_000) % 60)
+  return .init(
+    day: day, hour: hour, minute: minute, minuteOfDay: minuteOfDay(hour: hour, minute: minute),
+    msWithinMinute: Int(withinDay % 60_000))
+}
+
+public struct RecordDayMealOrder: Sendable {
+  public let id: String
+  public let atMs: Int64
+  public let clock: RecordDayClock?
+  public let isCurrent: Bool
+
+  public init(id: String, atMs: Int64, clock: RecordDayClock?, isCurrent: Bool) {
+    self.id = id
+    self.atMs = atMs
+    self.clock = clock
+    self.isCurrent = isCurrent
+  }
+}
+
+/// Orders meals within a day, using the first live capture for each meal.
+public func recordDayMealPrecedes(_ a: RecordDayMealOrder, _ b: RecordDayMealOrder) -> Bool {
+  if a.isCurrent != b.isCurrent { return a.isCurrent }
+  return (a.clock?.minuteOfDay ?? -1, a.clock?.msWithinMinute ?? -1, a.atMs, a.id)
+    > (b.clock?.minuteOfDay ?? -1, b.clock?.msWithinMinute ?? -1, b.atMs, b.id)
 }

@@ -131,6 +131,36 @@
     }
   }
 
+  private actor FixturePreviewRemote: RecordPreviewReadAPI {
+    let saves: [String: String]
+    let unavailable: String
+    let jpeg: Data
+    var requested: Set<String> = []
+    var requests: [String] = []
+    var failure: HTTPFailure?
+
+    func failWith(_ failure: HTTPFailure?) { self.failure = failure }
+
+    init(saves: [String: String], unavailable: String, jpeg: Data) {
+      self.saves = saves
+      self.unavailable = unavailable
+      self.jpeg = jpeg
+    }
+
+    func readRecordPreview(_ input: RecordPreviewReadRequest, accessToken: String) throws
+      -> DownloadedRecordPhoto
+    {
+      requested.insert(input.photoId)
+      requests.append(input.photoId)
+      if let failure { throw failure }
+      if input.photoId == unavailable { throw RecordPreviewReadError.previewUnavailable }
+      guard let save = saves[input.photoId] else { throw URLError(.badServerResponse) }
+      return .init(
+        owner: input.owner, epoch: input.epoch, photoID: input.photoId, saveID: save,
+        mediaType: "image/jpeg", byteCount: jpeg.count, bytes: jpeg)
+    }
+  }
+
   struct Bench {
     let storage: RecordStorage
     let sync: RecordSync
@@ -223,6 +253,126 @@
             """, arguments: [owner])
       }
     }
+    @Test func visiblePreviewsOnlyFallBackToTheExplicitlyUnavailableOriginal() async throws {
+      let root = try folder("stage-four-preview")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "fixture-" + UUID().uuidString.lowercased()
+      let source = try await bench(root.appending(path: "source"), subject, clock)
+      let time = Int64(clock.now().timeIntervalSince1970 * 1_000) - 20_000
+      let first = try await shoot(source.storage, at: time, tone: 24)
+      let second = try await shoot(source.storage, at: time + 1, tone: 25)
+      let offscreen = try await shoot(source.storage, at: time + 2, tone: 26)
+      try await source.sync.settleFixtureUploads()
+      let firstWork = try #require(try await source.storage.previewWork(first.photo))
+      let secondWork = try #require(try await source.storage.previewWork(second.photo))
+      let preview = FixturePreviewRemote(
+        saves: [
+          firstWork.photo.id: firstWork.photo.saveID, secondWork.photo.id: secondWork.photo.saveID,
+        ],
+        unavailable: firstWork.photo.id, jpeg: second.bytes)
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      let worker = RecordSync(
+        storage: receiver.storage, ticket: receiver.ticket, sessions: receiver.manager,
+        remote: receiver.hooks, clock: clock, previewRemote: preview)
+      await worker.setPhotoPriority(
+        .init(visiblePreviews: [first.photo, second.photo]), for: UUID())
+      try await worker.synchronize()
+      #expect(await preview.requested == Set([firstWork.photo.id, secondWork.photo.id]))
+      #expect(await receiver.hooks.photoReads == [firstWork.photo.id])
+      #expect(try await receiver.storage.recordPreviewURL(photoID: first.photo) != nil)
+      #expect(try await receiver.storage.recordPreviewURL(photoID: second.photo) != nil)
+      #expect(try await receiver.storage.recordPreviewURL(photoID: offscreen.photo) == nil)
+      await worker.stop()
+    }
+
+    @Test(arguments: [400, nil])
+    func legacyPreviewFallbackOnlyReadsVisiblePhotos(status: Int?) async throws {
+      let root = try folder("preview-fallback")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "fixture-" + UUID().uuidString.lowercased()
+      let source = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 20_000
+      let shown = try await shoot(source.storage, at: at, tone: 36)
+      let offscreen = try await shoot(source.storage, at: at + 1, tone: 37)
+      try await source.sync.settleFixtureUploads()
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      let preview = FixturePreviewRemote(saves: [:], unavailable: "", jpeg: shown.bytes)
+      if let status { await preview.failWith(.init(status: status)) }
+      let worker = RecordSync(
+        storage: receiver.storage, ticket: receiver.ticket,
+        sessions: receiver.manager, remote: receiver.hooks, clock: clock,
+        downloadCapacity: { 8 << 20 }, previewRemote: status == nil ? nil : preview)
+      await worker.setPhotoPriority(.init(visiblePreviews: [shown.photo]), for: UUID())
+      await worker.setNetworkInterface(.wifi)
+      try await worker.synchronize()
+      try await worker.synchronize()
+      #expect(await receiver.hooks.photoReads == [shown.photo.uuidString.lowercased()])
+      if status != nil { #expect(await preview.requested == [shown.photo.uuidString.lowercased()]) }
+      #expect(try await receiver.storage.recordPreviewURL(photoID: shown.photo) != nil)
+      await worker.stop()
+
+      if status != nil {
+        let replacement = RecordSync(
+          storage: receiver.storage, ticket: receiver.ticket,
+          sessions: receiver.manager, remote: receiver.hooks, clock: clock,
+          downloadCapacity: { 8 << 20 }, previewRemote: preview)
+        await replacement.setPhotoPriority(.init(visiblePreviews: [offscreen.photo]), for: UUID())
+        try await replacement.synchronize()
+        #expect(await preview.requested == [shown.photo.uuidString.lowercased()])
+        #expect(try await receiver.storage.recordPreviewURL(photoID: offscreen.photo) != nil)
+        await replacement.stop()
+      }
+    }
+
+    @Test(arguments: [RecordSyncNetworkInterface.wifi, .cellular, .other])
+    func previewsRespectTheNetworkAndRetryAfter(interface: RecordSyncNetworkInterface) async throws
+    {
+      let root = try folder("preview-network")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "fixture-" + UUID().uuidString.lowercased()
+      let source = try await bench(root.appending(path: "source"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1000) - 20_000
+      let visible = try await shoot(source.storage, at: at, tone: 41)
+      let nearby = try await shoot(source.storage, at: at + 1, tone: 42)
+      let distant = try await shoot(source.storage, at: at + 2, tone: 43)
+      try await source.sync.settleFixtureUploads()
+      var saves: [String: String] = [:]
+      for shot in [visible, nearby, distant] {
+        let work = try #require(try await source.storage.previewWork(shot.photo))
+        saves[work.photo.id] = work.photo.saveID
+      }
+      let reader = FixturePreviewRemote(saves: saves, unavailable: "", jpeg: visible.bytes)
+      await reader.failWith(.init(status: 429, retryAfter: "60"))
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      let worker = RecordSync(
+        storage: receiver.storage, ticket: receiver.ticket,
+        sessions: receiver.manager, remote: receiver.hooks, clock: clock, previewRemote: reader)
+      await worker.setPhotoPriority(
+        .init(
+          visiblePreviews: [visible.photo], nearbyPreviews: [nearby.photo]), for: UUID())
+      await worker.setNetworkInterface(interface)
+      try await worker.synchronize()
+      clock.advance(59)
+      try await worker.synchronize()
+      #expect(await reader.requests == [visible.photo.uuidString.lowercased()])
+      #expect(await receiver.hooks.photoReads.isEmpty)
+      clock.advance(2)
+      await reader.failWith(nil)
+      try await worker.synchronize()
+      let expected =
+        switch interface {
+        case .wifi: [visible.photo, nearby.photo, distant.photo]
+        case .cellular: [visible.photo, nearby.photo]
+        default: [visible.photo]
+        }
+      #expect(await reader.requested == Set(expected.map { $0.uuidString.lowercased() }))
+      #expect(await receiver.hooks.photoReads.isEmpty)
+      await worker.stop()
+    }
+
     /// A standalone place for a meal whose only save is refused.
     @Test func reviewEmptyMealSpin() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
@@ -323,9 +473,10 @@
       let at = Int64(Date.now.timeIntervalSince1970 * 1000) - 100_000
       let oldest = try await shoot(a.storage, at: at, tone: 10)
       var visible: Set<UUID> = []
+      var remaining: [UUID] = []
       for i in 1..<8 {
         let shot = try await shoot(a.storage, at: at + Int64(i) * 1000, tone: 10 + i)
-        if i <= 3 { visible.insert(shot.photo) }
+        if i <= 3 { visible.insert(shot.photo) } else { remaining.append(shot.photo) }
       }
       try await a.sync.settleFixtureUploads()
       await b.hooks.set { _, call, after in
@@ -348,7 +499,10 @@
         try Task.checkCancellation()
       }
 
-      await b.sync.wake(.sheetOpened, preferredPhotos: visible)
+      await b.sync.setPhotoPriority(
+        .init(
+          expandedOriginals: visible.sorted { $0.uuidString > $1.uuidString },
+          openMealOriginals: remaining), for: UUID())
       await b.sync.start(online: true)
       do {
         try #require(
@@ -567,7 +721,7 @@
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("review-9")
       defer { try? FileManager.default.removeItem(at: root) }
-      let bytes = Mutex<Int64>(511 * 1024 * 1024)
+      let bytes = Mutex<Int64>(0)
       let source = try await bench(root.appending(path: "source"), subject, SystemAccountClock())
       let target = try await bench(root.appending(path: "target"), subject, SystemAccountClock()) {
         bytes.withLock { $0 }
@@ -586,7 +740,7 @@
       let server = try await shared.control(
         "projection", owner: target.ticket.accountId, subject: subject, lane: "review")
       #expect(server.items.contains(where: { $0.photo == outgoing.photo.uuidString.lowercased() }))
-      bytes.withLock { $0 = 520 * 1024 * 1024 }
+      bytes.withLock { $0 = 4 * 1024 * 1024 }
       try await target.sync.settleFixtureUploads()
       let received = try await target.storage.syncOriginalURL(photoID: earlier.photo)
       #expect(try Data(contentsOf: received) == earlier.bytes)
@@ -769,6 +923,10 @@
       try await first.sync.settleFixtureUploads()
       _ = try await first.storage.removeItem(
         removed.item, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
+      await first.sync.stop()
+      await first.storage.stopPreviewWork()
+      let database = try #require(await first.manager.database as? SQLiteAccountDatabase)
+      try database.queue.close()
       try SQLiteAccountFiles(folder: root).quarantine(at: .now)
       let recovered = try await bench(root, subject, clock)
       let kept = try await shoot(recovered.storage, at: at + 2_000, tone: 53)

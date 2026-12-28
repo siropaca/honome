@@ -35,6 +35,11 @@
         }
       }
       if let initialFailure { throw initialFailure }
+      // The historical fixtures open every missing photo after the records have arrived.
+      let visible = try await storage.syncDownloadCandidates().compactMap {
+        UUID(uuidString: $0.id)
+      }
+      if !visible.isEmpty { try await download(preferredPhotos: [], inOrder: visible) }
     }
   }
 #endif

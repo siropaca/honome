@@ -26,21 +26,23 @@ extension RecordStorage {
   }
 
   /// Gets visible missing originals newest first.
-  public func syncDownloadCandidates(preferred: Set<UUID> = []) throws -> [RecordSyncPhoto] {
+  public func syncDownloadCandidates(preferred: Set<UUID> = [], requestedOnly: Bool = false) throws
+    -> [RecordSyncPhoto]
+  {
     try access { store in
-      let keys = Set(preferred.map(\.recordKey)).union(visibleOriginals)
+      let keys = Set(preferred.map(\.recordKey)).union(requestedOnly ? [] : visibleOriginals)
       let wanted = String(decoding: try JSONEncoder().encode(keys.sorted()), as: UTF8.self)
       let candidates = try store.read { db, owner in
         try String.fetchAll(
           db,
           sql: """
             SELECT f.photo_id FROM photos f JOIN local_photos l USING (account_id, photo_id)
-            WHERE f.account_id = ? AND (
-              l.state IN ('awaiting', 'corrupt') OR
-              (l.state = 'evicted' AND f.photo_id IN (SELECT value FROM json_each(?)))
-            )
+            WHERE f.account_id = :owner
+              AND (NOT :limited OR f.photo_id IN (SELECT value FROM json_each(:wanted)))
+              AND (l.state IN ('awaiting', 'corrupt') OR
+                (l.state = 'evicted' AND f.photo_id IN (SELECT value FROM json_each(:wanted))))
             ORDER BY f.at DESC, f.photo_id DESC
-            """, arguments: [owner, wanted]
+            """, arguments: ["owner": owner, "limited": requestedOnly, "wanted": wanted]
         ).compactMap { try store.syncPhoto(db, id: $0) }
       }
       return candidates.filter { keys.contains($0.id) }
@@ -114,6 +116,7 @@ extension RecordStorage {
       }
       try excludeSyncOriginal(store, photo: photo, file: url)
     }
+    _ = try? await recordPreviewURL(photoID: photoID)
   }
 
   /// Releases only this attempt's lease after a completion or a recoverable failure.

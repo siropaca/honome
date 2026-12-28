@@ -5,11 +5,11 @@
   import HONOMEAPI
   import HONOMEDomain
   import HONOMELocation
-  import HONOMEStore
   import Synchronization
   import Testing
 
   @testable import HONOMEAccount
+  @testable import HONOMEStore
 
   struct SeedRandom {
     var state: UInt64
@@ -446,6 +446,10 @@
       try await first.sync.settleFixtureUploads()
       _ = try await first.storage.removeItem(
         capture.itemID, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
+      await first.sync.stop()
+      await first.storage.stopPreviewWork()
+      let database = try #require(await first.manager.database as? SQLiteAccountDatabase)
+      try database.queue.close()
       try SQLiteAccountFiles(folder: root).quarantine(at: .now)
       let hooks = Hooked(client)
       let recovered = try await device(

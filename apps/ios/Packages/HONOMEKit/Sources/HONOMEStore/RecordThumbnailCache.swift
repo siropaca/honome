@@ -1,50 +1,59 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 #if os(iOS)
   import UIKit
 #endif
 
-/// Regenerable thumbnails. Use one instance for a signed-in account and clear it on sign-out.
+/// Decoded thumbnails and the disposable sizes for one signed-in account.
 public actor RecordThumbnailCache {
   public enum Size: Int, Sendable {
     case band = 256
+    case days = 512
     case sheet = 1024
+    case detailOriginal = 2560
   }
 
   private struct Frame {
     let image: CGImage
-    let cost: Int
-    var accessed: UInt64
+    var cost: Int { image.bytesPerRow * image.height }
+  }
+
+  private struct Load {
+    let id: UUID
+    let task: Task<CGImage?, Never>
+  }
+
+  private struct DiskEntry {
+    let bytes: Int
+    var touched: Date
   }
 
   private let directory: URL
-  private let sharedDirectory: URL?
+  private let diskRoot: URL
   private let diskHigh: Int
   private let diskLow: Int
   private let memoryLimit: Int
   private var frames: [String: Frame] = [:]
-  private var accessOrder: UInt64 = 0
-  private var generation: UInt64 = 0
-  private var loading: [UUID: Set<UUID>] = [:]
+  private var frameOrder: [String] = []
+  private var memoryBytes = 0
+  private var diskEntries: [URL: DiskEntry]?
+  private var diskBytes = 0
+  private var loading: [String: Load] = [:]
   private var memoryWarning: Task<Void, Never>?
 
-  /// Scopes the disk cache to a signed-in account using its opaque account UUID.
   public init(account: UUID) {
     let root = URL.cachesDirectory.appending(path: "RecordThumbnails")
-    sharedDirectory = root
+    diskRoot = root
     directory = root.appending(path: account.uuidString.lowercased())
     diskHigh = 256 << 20
     diskLow = 192 << 20
     memoryLimit = 48 << 20
   }
 
-  /// Sets small limits in the cache regression tests.
   init(directory: URL, diskHigh: Int, diskLow: Int, memoryLimit: Int) {
     self.directory = directory
-    sharedDirectory = nil
+    diskRoot = directory
     self.diskHigh = diskHigh
     self.diskLow = diskLow
     self.memoryLimit = memoryLimit
@@ -52,89 +61,112 @@ public actor RecordThumbnailCache {
 
   deinit { memoryWarning?.cancel() }
 
-  /// Returns a cached thumbnail, or decodes a verified original supplied lazily by the caller.
+  /// Reads the durable preview through the supplied store; only the 256 and 1024 are disk-cached here.
   public func image(
-    photoID: UUID, size: Size, original: @Sendable () async throws -> URL?
+    photoID: UUID, size: Size, preview: @escaping @Sendable () async throws -> URL? = { nil },
+    original: @escaping @Sendable () async throws -> URL?
   ) async -> CGImage? {
     observeMemoryWarnings()
-    let key = "\(photoID.recordKey)-\(size.rawValue).jpg"
-    let file = directory.appending(path: key)
-    let started = generation
+    let key = key(photoID, size)
     if let frame = frames[key] {
       remember(frame.image, key: key)
-      touch(file)
+      touch(directory.appending(path: key))
       return frame.image
     }
-    if let image = Self.decode(file, limit: size.rawValue) {
-      remember(image, key: key)
-      touch(file)
-      return image
+    if let load = loading[key] { return await load.task.value }
+    let id = UUID()
+    let task = Task { [weak self] in
+      await self?.loadImage(
+        photoID, size: size, key: key, id: id, preview: preview, original: original)
     }
-    let request = UUID()
-    loading[photoID, default: []].insert(request)
-    defer {
-      loading[photoID]?.remove(request)
-      if loading[photoID]?.isEmpty == true { loading[photoID] = nil }
-    }
-    let image: CGImage?
-    if let source = try? await original() {
-      image = await Task.detached(priority: .utility) {
-        Self.decode(source, limit: size.rawValue)
-      }.value
-    } else {
-      image = nil
-    }
-    guard !Task.isCancelled, started == generation, loading[photoID]?.contains(request) == true
-    else { return nil }
-    guard let image else {
-      return cachedFallback(photoID: photoID, size: size == .sheet ? .band : .sheet)
-    }
-    remember(image, key: key)
-    if let bytes = Self.jpeg(image) {
-      try? DurableRecordFiles.directory(directory)
-      try? bytes.write(to: file, options: .atomic)
-      trimDisk()
-    }
-    return image
+    loading[key] = .init(id: id, task: task)
+    let result = await task.value
+    if loading[key]?.id == id { loading[key] = nil }
+    return result
   }
 
-  /// Reuses the other print size without persisting it as a higher-resolution result.
-  private func cachedFallback(photoID: UUID, size: Size) -> CGImage? {
-    let key = "\(photoID.recordKey)-\(size.rawValue).jpg"
-    let file = directory.appending(path: key)
-    let image = frames[key]?.image ?? Self.decode(file, limit: size.rawValue)
-    if let image {
-      remember(image, key: key)
-      touch(file)
+  private func loadImage(
+    _ photoID: UUID, size: Size, key: String, id: UUID,
+    preview: @Sendable () async throws -> URL?, original: @Sendable () async throws -> URL?
+  ) async -> CGImage? {
+    let path = directory.appending(path: key)
+    let disposable = size == .band || size == .sheet
+    var output: CGImage?
+    var shouldWrite = false
+    if disposable, FileManager.default.fileExists(atPath: path.path) {
+      output = await RecordPreviewImage.render(path, limit: size.rawValue)
     }
-    return image
+    if output == nil, size == .days || size == .band, let local = try? await preview() {
+      output = await RecordPreviewImage.render(local, limit: size.rawValue)
+      shouldWrite = size == .band
+    }
+    if output == nil, let local = try? await original() {
+      output = await RecordPreviewImage.render(local, limit: size.rawValue)
+      shouldWrite = disposable
+    }
+    guard !Task.isCancelled, loading[key]?.id == id else { return nil }
+    if let output {
+      remember(output, key: key)
+      if shouldWrite, let bytes = RecordPreviewImage.jpeg(output) {
+        write(bytes, to: path)
+      } else {
+        touch(path)
+      }
+      return output
+    }
+    if size != .days, let local = try? await preview(),
+      let small = await RecordPreviewImage.render(local, limit: min(size.rawValue, 512))
+    {
+      return loading[key]?.id == id ? small : nil
+    }
+    for fallback in [Size.band, .sheet] where fallback != size {
+      let other = self.key(photoID, fallback)
+      if let image = frames[other]?.image { return image }
+      let url = directory.appending(path: other)
+      if FileManager.default.fileExists(atPath: url.path),
+        let image = await RecordPreviewImage.render(
+          url, limit: min(fallback.rawValue, size.rawValue))
+      {
+        guard loading[key]?.id == id else { return nil }
+        touch(url)
+        return image
+      }
+    }
+    return nil
   }
 
-  /// Invalidates both thumbnail sizes and rejects in-flight decodes after a record is removed.
+  private func key(_ photoID: UUID, _ size: Size) -> String {
+    "\(photoID.recordKey)-\(size.rawValue).jpg"
+  }
+
   public func remove(photoID: UUID) {
-    loading[photoID] = nil
-    for size in [Size.band, .sheet] {
-      let key = "\(photoID.recordKey)-\(size.rawValue).jpg"
-      frames[key] = nil
-      try? DurableRecordFiles.remove(directory.appending(path: key))
+    for size in [Size.band, .days, .sheet, .detailOriginal] {
+      let key = key(photoID, size)
+      loading.removeValue(forKey: key)?.task.cancel()
+      forgetFrame(key)
+      let file = directory.appending(path: key)
+      try? DurableRecordFiles.remove(file)
+      diskBytes -= diskEntries?.removeValue(forKey: file)?.bytes ?? 0
     }
   }
 
-  /// Releases decoded pixels when the OS reports memory pressure.
   public func clearMemory() {
-    generation &+= 1
-    frames = [:]
+    for load in loading.values { load.task.cancel() }
+    loading.removeAll()
+    frames.removeAll()
+    frameOrder.removeAll()
+    memoryBytes = 0
   }
 
-  /// Drops account thumbnails and any in-flight publications at sign-out.
   public func clear() {
     clearMemory()
     memoryWarning?.cancel()
     memoryWarning = nil
     try? DurableRecordFiles.remove(directory)
+    diskBytes = 0
+    diskEntries = nil
   }
 
-  /// Listens for warnings once the cache is first used.
   private func observeMemoryWarnings() {
     #if os(iOS)
       guard memoryWarning == nil else { return }
@@ -148,66 +180,63 @@ public actor RecordThumbnailCache {
     #endif
   }
 
-  /// Caps decoded bytes, dropping least-recently used frames until within budget.
+  private func forgetFrame(_ key: String) {
+    if let frame = frames.removeValue(forKey: key) { memoryBytes -= frame.cost }
+    frameOrder.removeAll { $0 == key }
+  }
+
   private func remember(_ image: CGImage, key: String) {
-    accessOrder &+= 1
-    frames[key] = .init(image: image, cost: image.bytesPerRow * image.height, accessed: accessOrder)
-    var bytes = frames.values.reduce(0) { $0 + $1.cost }
-    for (id, frame) in frames.sorted(by: { $0.value.accessed < $1.value.accessed })
-    where bytes > memoryLimit {
-      frames[id] = nil
-      bytes -= frame.cost
-    }
+    forgetFrame(key)
+    let frame = Frame(image: image)
+    frames[key] = frame
+    frameOrder.append(key)
+    memoryBytes += frame.cost
+    while memoryBytes > memoryLimit, let oldest = frameOrder.first { forgetFrame(oldest) }
   }
 
-  /// Maintains LRU ordering on disk using each thumbnail's last access by the cache.
   private func touch(_ file: URL) {
-    try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: file.path)
+    let date = Date.now
+    try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+    diskEntries?[file]?.touched = date
   }
 
-  /// Drops the oldest generated files to the low-water mark when the cache grows too large.
-  private func trimDisk() {
-    let directories =
-      sharedDirectory.map { (try? DurableRecordFiles.contents($0)) ?? [] } ?? [directory]
-    let files = directories.flatMap { (try? DurableRecordFiles.contents($0)) ?? [] }
-    let entries = files.compactMap { url -> (URL, Date, Int)? in
-      guard url.pathExtension == "jpg",
-        let info = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-        let bytes = info.fileSize
-      else { return nil }
-      return (url, info.contentModificationDate ?? .distantPast, bytes)
-    }.sorted { ($0.1, $0.0.lastPathComponent) < ($1.1, $1.0.lastPathComponent) }
-    var bytes = entries.reduce(0) { $0 + $1.2 }
-    guard bytes > diskHigh else { return }
-    for (url, _, size) in entries where bytes > diskLow {
+  private func write(_ data: Data, to file: URL) {
+    if diskEntries == nil { readDiskUsage() }
+    do {
+      try DurableRecordFiles.directory(directory)
+      try data.write(to: file, options: .atomic)
+    } catch { return }
+    diskBytes -=
+      diskEntries?.updateValue(.init(bytes: data.count, touched: .now), forKey: file)?.bytes ?? 0
+    diskBytes += data.count
+    guard diskBytes > diskHigh, let entries = diskEntries else { return }
+    let oldest = entries.sorted {
+      ($0.value.touched, $0.key.path) < ($1.value.touched, $1.key.path)
+    }
+    for (file, entry) in oldest where diskBytes > diskLow {
       do {
-        try DurableRecordFiles.remove(url)
-        bytes -= size
+        try DurableRecordFiles.remove(file)
+        diskEntries?[file] = nil
+        diskBytes -= entry.bytes
       } catch {}
     }
   }
 
-  /// Decodes a bounded, oriented frame without caching a full-size source image.
-  private static func decode(_ file: URL, limit: Int) -> CGImage? {
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(
-      source, 0,
-      [
-        kCGImageSourceCreateThumbnailFromImageAlways: true,
-        kCGImageSourceCreateThumbnailWithTransform: true,
-        kCGImageSourceShouldCacheImmediately: true,
-        kCGImageSourceThumbnailMaxPixelSize: limit,
-      ] as CFDictionary)
-  }
-
-  /// Encodes only rendered pixels, dropping the source's embedded metadata.
-  private static func jpeg(_ image: CGImage) -> Data? {
-    let bytes = NSMutableData()
-    guard
-      let destination = CGImageDestinationCreateWithData(
-        bytes, UTType.jpeg.identifier as CFString, 1, nil)
-    else { return nil }
-    CGImageDestinationAddImage(destination, image, nil)
-    return CGImageDestinationFinalize(destination) ? bytes as Data : nil
+  private func readDiskUsage() {
+    let directories =
+      diskRoot == directory ? [directory] : (try? DurableRecordFiles.contents(diskRoot)) ?? []
+    var entries: [URL: DiskEntry] = [:]
+    for folder in directories {
+      for file in (try? DurableRecordFiles.contents(folder)) ?? [] where file.pathExtension == "jpg"
+      {
+        guard
+          let info = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+          let bytes = info.fileSize
+        else { continue }
+        entries[file] = .init(bytes: bytes, touched: info.contentModificationDate ?? .distantPast)
+      }
+    }
+    diskEntries = entries
+    diskBytes = entries.values.reduce(0) { $0 + $1.bytes }
   }
 }

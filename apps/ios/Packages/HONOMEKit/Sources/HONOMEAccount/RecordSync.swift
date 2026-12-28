@@ -10,6 +10,15 @@ public actor RecordSync {
   let ticket: SessionTicket
   let sessions: SessionManager
   let remote: any RecordWriteAPI
+  let previewRemote: (any RecordPreviewReadAPI)?
+  var photoPriorities: [UUID: RecordPhotoPriority] = [:]
+  var photoWindowOrder: [UUID] = []
+  var previewWaits: [String: PhotoWait] = [:]
+  var previewRateWait: PhotoWait?
+  var previewUnsupported = false
+  var previewContinuationNeeded = false
+  var originalRateWait: PhotoWait?
+  var lastPreviewPrefetch: ContinuousClock.Instant?
   let clock: any AccountClock
   var running = false
   private var clearedAbandonedPhotoWork = false
@@ -49,7 +58,7 @@ public actor RecordSync {
   struct PhotoWait: Sendable {
     let failures: SyncFailureCounts
     let window: Int64
-    let until: Int64
+    var until: Int64
     let serverDirected: Bool
   }
 
@@ -73,7 +82,8 @@ public actor RecordSync {
     storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
     remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock(),
     downloadCapacity: (@Sendable () async throws -> Int64?)? = nil,
-    usage: UsageRecorder? = nil, originalBudget: Int64? = nil
+    usage: UsageRecorder? = nil, originalBudget: Int64? = nil,
+    previewRemote: (any RecordPreviewReadAPI)? = nil
   ) {
     self.storage = storage
     self.usage = usage
@@ -81,6 +91,7 @@ public actor RecordSync {
     self.ticket = ticket
     self.sessions = sessions
     self.remote = remote
+    self.previewRemote = previewRemote ?? (remote as? any RecordPreviewReadAPI)
     self.clock = clock
     self.downloadCapacity = downloadCapacity ?? { try await storage.syncDownloadCapacity() }
   }
@@ -113,7 +124,10 @@ public actor RecordSync {
   /// Runs a bounded exchange. A reset restarts comparison against the newly observed epoch.
   public func synchronize(preferredPhotos: Set<UUID> = []) async throws {
     guard !running, !stopped else { return }
-    if runner == nil { pendingWake = false }
+    if runner == nil {
+      pendingWake = false
+      previewContinuationNeeded = false
+    }
     running = true
     defer {
       running = false
@@ -207,7 +221,7 @@ public actor RecordSync {
     }
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
-    try await download(preferredPhotos: preferredPhotos)
+    try await downloadByWindow(preferredPhotos: preferredPhotos)
     try await verifyRetentionCandidates(epoch: epoch, limit: &retentionChecks)
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
@@ -500,13 +514,16 @@ public actor RecordSync {
   }
 
   /// Retrieves the most visible missing originals first, with a two-photo limit.
-  private func download(preferredPhotos: Set<UUID>) async throws {
-    let position = try await storage.syncPosition()
-    guard let epoch = position.epoch else { return }
-    let requested = preferredPhotos.union(visiblePhotos ?? [])
-    let waiting = try await storage.syncDownloadCandidates(preferred: requested)
-    let wanted = Set(waiting.map(\.id))
-    photoWaits = photoWaits.filter { wanted.contains($0.key) }
+  func download(preferredPhotos: Set<UUID>, inOrder: [UUID]) async throws {
+    if let wait = originalRateWait, wait.until > nowMs {
+      originalRateWait?.until = min(wait.until, nowMs + wait.window)
+      return
+    }
+    guard !inOrder.isEmpty, let epoch = try await storage.syncPosition().epoch else { return }
+    let available = try await storage.syncDownloadCandidates(
+      preferred: Set(inOrder), requestedOnly: true)
+    let byID = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+    let waiting = inOrder.compactMap { byID[$0.uuidString.lowercased()] }
     for (id, wait) in photoWaits where wait.until > nowMs + wait.window {
       photoWaits[id] = .init(
         failures: wait.failures, window: wait.window, until: nowMs + wait.window,
@@ -516,34 +533,29 @@ public actor RecordSync {
     let candidates = waiting.filter {
       !uploading.contains($0.id) && (photoWaits[$0.id]?.until ?? 0) <= nowMs
     }
-    let preferredKeys = Set(requested.map { $0.uuidString.lowercased() })
-    let boundary = candidates.firstIndex { !preferredKeys.contains($0.id) } ?? candidates.count
-    let reserve = Int64(512 * 1024 * 1024)
-    // Let the last visible photo finish before an ordinary photo can use the other slot.
-    for tier in [0..<boundary, boundary..<candidates.count] {
-      for index in stride(from: tier.lowerBound, to: tier.upperBound, by: 2) {
-        try Task.checkCancellation()
-        let chunk = candidates[index..<min(index + 2, tier.upperBound)]
-        let required = chunk.reduce(reserve) { $0 + Int64($1.original.byteCount) }
-        let available = pendingWake ? nil : try await downloadCapacity()
-        // A save or a new visible photo can wake sync while capacity is being checked.
-        if pendingWake {
-          preferred.formUnion(preferredPhotos)
-          return
+    for index in stride(from: 0, to: candidates.count, by: 2) {
+      try Task.checkCancellation()
+      guard (originalRateWait?.until ?? 0) <= nowMs else { return }
+      let chunk = candidates[index..<min(index + 2, candidates.count)]
+      let capacity = pendingWake ? nil : try await downloadCapacity()
+      // A save or a new visible photo can wake sync while capacity is being checked.
+      if pendingWake {
+        preferred.formUnion(preferredPhotos)
+        return
+      }
+      guard var capacity, capacity > 0 else { return }
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        for photo in chunk where capacity >= Int64(photo.original.byteCount) {
+          capacity -= Int64(photo.original.byteCount)
+          group.addTask { try await self.download(photo, epoch: epoch) }
         }
-        guard let available, available >= required else { return }
-        try await withThrowingTaskGroup(of: Void.self) { group in
-          for photo in chunk {
-            group.addTask { try await self.download(photo, epoch: epoch) }
-          }
-          try await group.waitForAll()
-        }
+        try await group.waitForAll()
       }
     }
   }
 
   /// A stale download cannot republish an original after removal or sign-out.
-  private func download(_ photo: RecordSyncPhoto, epoch: String) async throws {
+  func download(_ photo: RecordSyncPhoto, epoch: String) async throws {
     guard let work = try await storage.beginSyncDownload(photo, epoch: epoch, atMs: nowMs) else {
       return
     }
@@ -561,10 +573,14 @@ public actor RecordSync {
       let attempt = failures.advance(error)
       let delay = RecordSyncRetry.schedule(
         attempt: attempt, error: error, now: clock.now(), jitter: Double.random(in: -0.2...0.2))
-      photoWaits[photo.id] = .init(
+      let wait = PhotoWait(
         failures: failures, window: syncInterval(delay.seconds),
         until: syncDeadline(after: delay.seconds),
         serverDirected: delay.serverDirected)
+      photoWaits[photo.id] = wait
+      if delay.serverDirected, wait.until > (originalRateWait?.until ?? 0) {
+        originalRateWait = wait
+      }
       if let error = error as? RecordStoreError, error == .invalidOriginal {
         let input = PhotosPrepareRequest(
           owner: ticket.accountId, epoch: epoch, photoId: photo.id, saveId: photo.saveID,
@@ -580,7 +596,7 @@ public actor RecordSync {
   }
 
   /// Escalates authentication changes and restore responses instead of resending in the old generation.
-  private func propagateSyncStop(_ error: any Error) throws {
+  func propagateSyncStop(_ error: any Error) throws {
     if error is CancellationError || error is AccountOperationError { throw error }
     if case RecordSyncError.reset = error { throw error }
     if let failure = error as? HTTPFailure,

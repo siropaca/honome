@@ -144,6 +144,10 @@ public actor UsageRecorder {
   public func remove() async { await append(.remove) }
   /// Records a successful explicit download to the camera roll.
   public func download() async { await append(.download) }
+  /// Counts an explicitly opened meal review after it is displayed.
+  public func mealReview() async { await append(.init(rawValue: "mealReview")) }
+  /// Counts one completed jump to a different month.
+  public func monthJump() async { await append(.init(rawValue: "monthJump")) }
   /// Records the system's result when a requested permission is answered.
   public func permission(_ result: UsagePermission) async {
     let (detail, answer) = result.fields

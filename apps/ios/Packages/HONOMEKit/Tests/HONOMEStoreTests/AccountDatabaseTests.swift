@@ -193,12 +193,14 @@ struct AccountDatabaseTests {
     let db = try #require(
       try files.create(build: 478, at: now, restoring: nil) as? SQLiteAccountDatabase)
     try db.queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations VALUES ('v999')") }
+    try db.queue.close()
     let before = try Data(contentsOf: files.file)
+    let filenames = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     do {
       _ = try files.openExisting()
       Issue.record("Expected the newer database to be left in place")
     } catch StoreError.unsupportedSchema {}
-    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["honome.sqlite"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == filenames)
     #expect(try Data(contentsOf: files.file) == before)
   }
 

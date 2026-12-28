@@ -17,7 +17,8 @@ extension RecordStorage {
           sql: """
             SELECT EXISTS (SELECT 1 FROM drafts
               WHERE account_id = ? AND status IN ('editing', 'recovered'))
-            """, arguments: [owner]) ?? false
+              OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ? AND payload IS NOT NULL)
+            """, arguments: [owner, owner]) ?? false
       return .init(
         unsentCount: try RecordStore.pendingTimes(db, owner: owner).count, hasDraft: hasDraft)
     }

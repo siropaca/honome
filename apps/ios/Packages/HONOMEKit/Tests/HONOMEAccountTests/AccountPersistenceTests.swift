@@ -144,14 +144,17 @@ struct AccountPersistenceTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appending(path: "honome.sqlite")
     let files = SQLiteAccountFiles(folder: folder)
-    let db = try files.create(build: testBuild, at: testNow, restoring: nil)
-    try db.saveSignIn(savedSession().account)
+    do {
+      let db = try files.create(build: testBuild, at: testNow, restoring: nil)
+      try db.saveSignIn(savedSession().account)
+    }
     let original = try Data(contentsOf: file)
+    let filenames = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
     let app = manager(files: files, secure: InMemorySecureStore())
     try await app.launch()
     #expect(await app.state.phase == .launching)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["honome.sqlite"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == filenames)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     #expect(try Data(contentsOf: file) == original)
     try await app.launch()
