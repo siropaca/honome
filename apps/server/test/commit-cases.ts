@@ -1194,4 +1194,52 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
       )
     },
   )
+
+  await t.test(
+    'decline is accepted with null only and changes returns the same edit',
+    async () => {
+      const saved = capture(owner)
+      await upload(saved)
+      const { high: after } = await result(await commit(command(saved)))
+      const edit = {
+        ...editItem(owner, saved.item.itemId),
+        memo: { value: 'fixture memo' },
+      }
+      const feeling = {
+        value: null,
+        declined: true,
+        answeredAt: at,
+        surface: 'card',
+      }
+      for (const invalid of [
+        { ...feeling, value: 'like' },
+        { ...feeling, declined: false },
+        { ...feeling, declined: null },
+      ]) {
+        const operation = command({ ...edit, feeling: invalid })
+        const rejected = await expectProblem(
+          await commit(operation),
+          'content_mismatch',
+        )
+        assert.equal('op' in rejected && rejected.op, operation.op)
+      }
+      const operation = command({ ...edit, feeling })
+      const receipt = await result(await commit(operation))
+      assert.equal(receipt.high, after + 1)
+      assert.deepEqual(receipt.results[0].entry, {
+        ...operation,
+        seq: receipt.high,
+      })
+      const response = await send(app, 'POST', routes['records-changes'].path, {
+        build: 861,
+        bearer: a.session.accessToken,
+        body: { owner, epoch, after, anchor: saved.op, through: receipt.high },
+      })
+      assert.equal(response.status, 200)
+      assert.deepEqual(
+        routes['records-changes'].response.parse(await response.json()).entries,
+        [receipt.results[0].entry],
+      )
+    },
+  )
 }

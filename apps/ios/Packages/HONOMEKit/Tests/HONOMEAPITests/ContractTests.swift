@@ -5,6 +5,61 @@ import Testing
 
 @Suite("Generated API contract")
 struct ContractTests {
+  // Matches the deployed four-value reader. It has no key for the new marker.
+  private struct LegacyEditFields: Decodable {
+    struct Feeling: Decodable {
+      enum Value: String, Decodable { case love, like, okay, notForMe }
+      let value: Value?
+      let answeredAt: Date
+      let surface: String
+
+      private enum CodingKeys: String, CodingKey { case value, answeredAt, surface }
+
+      init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        value = try container.decode(Value?.self, forKey: .value)
+        answeredAt = try container.decode(Date.self, forKey: .answeredAt)
+        surface = try container.decode(String.self, forKey: .surface)
+      }
+    }
+    let name: EditRecordBodyName?
+    let memo: EditRecordBodyMemo?
+    let feeling: Feeling?
+  }
+
+  @Test func legacyEditReadsNameAndMemoWithDeclinedMarker() throws {
+    let edit = EditRecordBody(
+      owner: UUID().uuidString.lowercased(), op: "00000000-0000-7000-8000-000000000001",
+      changedAt: Date(timeIntervalSince1970: 1), itemId: "00000000-0000-7000-8000-000000000002",
+      installId: UUID().uuidString.lowercased(), build: 862, offsetMin: 0,
+      name: .init(value: "fixture"), memo: .init(value: " fixture memo\n"),
+      feeling: .init(
+        value: nil, answeredAt: Date(timeIntervalSince1970: 1), surface: "card", declined: true))
+    let data = try APICodec.encoder().encode(edit)
+    let old = try APICodec.decoder().decode(LegacyEditFields.self, from: data)
+    #expect(old.name?.value == edit.name?.value)
+    #expect(old.memo?.value == edit.memo?.value)
+    let oldFeeling = try #require(old.feeling)
+    #expect(oldFeeling.value == nil)
+    #expect(oldFeeling.answeredAt == edit.feeling?.answeredAt)
+    #expect(oldFeeling.surface == edit.feeling?.surface)
+    #expect(try APICodec.decoder().decode(EditRecordBody.self, from: data) == edit)
+  }
+
+  @Test(arguments: ["true", "false", "null", "1", "\"true\"", "{}"])
+  func ignoresInvalidDeclinedMarker(_ marker: String) throws {
+    let decoder = APICodec.decoder()
+    for value in ["\"like\"", "null"] {
+      let data = Data(
+        """
+        {"value":\(value),"declined":\(marker),"answeredAt":"2026-12-29T01:00:00.000Z","surface":"card"}
+        """.utf8)
+      let answer = try decoder.decode(EditRecordBodyFeeling.self, from: data)
+      #expect(answer.value == (value == "null" ? nil : .like))
+      #expect(answer.declined == (value == "null" && marker == "true" ? true : nil))
+    }
+  }
+
   @Test(arguments: [
     "health", "app-status", "auth-attempts", "auth-google", "auth-refresh",
     "auth-revoke", "me", "diagnostics-reports", "problems",

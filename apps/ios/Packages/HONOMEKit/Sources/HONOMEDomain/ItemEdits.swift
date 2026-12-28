@@ -4,6 +4,23 @@ public enum Feeling: String, Codable, Sendable {
   case love, like, okay, notForMe
 }
 
+/// A saved answer can be a rating or a decision to leave the item unrated.
+public enum FeelingAnswer: String, Codable, Sendable {
+  case love, like, okay, notForMe, declined
+
+  public init(_ feeling: Feeling) {
+    self =
+      switch feeling {
+      case .love: .love
+      case .like: .like
+      case .okay: .okay
+      case .notForMe: .notForMe
+      }
+  }
+
+  public var feeling: Feeling? { Feeling(rawValue: rawValue) }
+}
+
 /// The presence of a field records an edit, including an explicit clear.
 public struct ItemEditValue<Value: Codable & Sendable>: Codable, Sendable {
   public let value: Value?
@@ -24,12 +41,17 @@ public struct ItemEditValue<Value: Codable & Sendable>: Codable, Sendable {
 }
 
 public struct ItemFeelingEdit<Instant: Codable & Sendable>: Codable, Sendable {
-  public let value: Feeling?
+  public let answer: FeelingAnswer?
+  public var value: Feeling? { answer?.feeling }
   public let answeredAt: Instant
   public let surface: String
 
   public init(value: Feeling?, answeredAt: Instant, surface: String) {
-    self.value = value
+    self.init(answer: value.map(FeelingAnswer.init), answeredAt: answeredAt, surface: surface)
+  }
+
+  public init(answer: FeelingAnswer?, answeredAt: Instant, surface: String) {
+    self.answer = answer
     self.answeredAt = answeredAt
     self.surface = surface
   }
@@ -38,14 +60,14 @@ public struct ItemFeelingEdit<Instant: Codable & Sendable>: Codable, Sendable {
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    value = try container.decode(Feeling?.self, forKey: .value)
+    answer = try container.decode(FeelingAnswer?.self, forKey: .value)
     answeredAt = try container.decode(Instant.self, forKey: .answeredAt)
     surface = try container.decode(String.self, forKey: .surface)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(value, forKey: .value)
+    try container.encode(answer, forKey: .value)
     try container.encode(answeredAt, forKey: .answeredAt)
     try container.encode(surface, forKey: .surface)
   }
@@ -88,14 +110,24 @@ public struct CurrentItemField<Value: Codable & Equatable & Sendable>: Codable, 
 }
 
 public struct CurrentItemFeeling: Codable, Equatable, Sendable {
-  public let value: Feeling?
+  public let answer: FeelingAnswer?
+  public var value: Feeling? { answer?.feeling }
   public let changedAt: Int64?
   public let answeredAt: Int64?
 
   public init(value: Feeling? = nil, changedAt: Int64? = nil, answeredAt: Int64? = nil) {
-    self.value = value
+    self.init(answer: value.map(FeelingAnswer.init), changedAt: changedAt, answeredAt: answeredAt)
+  }
+
+  public init(answer: FeelingAnswer?, changedAt: Int64? = nil, answeredAt: Int64? = nil) {
+    self.answer = answer
     self.changedAt = changedAt
     self.answeredAt = answeredAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case answer = "value"
+    case changedAt, answeredAt
   }
 }
 
@@ -128,7 +160,7 @@ public func resolveItemEdits(_ edits: [ItemEdit]) -> CurrentItemFields {
     name: .init(value: name?.name?.value, changedAt: name?.changedAt),
     memo: .init(value: memo?.memo?.value, changedAt: memo?.changedAt),
     feeling: .init(
-      value: feeling?.feeling?.value, changedAt: feeling?.changedAt,
+      answer: feeling?.feeling?.answer, changedAt: feeling?.changedAt,
       answeredAt: feeling?.feeling?.answeredAt))
 }
 

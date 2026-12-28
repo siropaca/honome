@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  feelingForAnswer,
+  feelingOrder,
   type ItemEdit,
   nextItemEditChangedAt,
   normalizeItemMemo,
   normalizeItemName,
   resolveItemEdits,
 } from './index.ts'
+
+test('only the existing four ratings become ranking inputs', () => {
+  assert.deepEqual(feelingOrder.map(feelingForAnswer), feelingOrder)
+  assert.equal(feelingForAnswer('declined'), null)
+  assert.equal(feelingForAnswer(null), null)
+})
 
 const firstOp = '00000000-0000-7000-8000-00000000000a'
 const secondOp = '00000000-0000-7000-8000-00000000000b'

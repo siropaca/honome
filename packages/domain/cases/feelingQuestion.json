@@ -1,0 +1,865 @@
+{
+  "function": "feelingQuestion",
+  "cases": [
+    {
+      "name": "starts for an unnamed single item",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "current meal cannot start",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "current",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "refreshAtMs": 700000500
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 700000500
+      }
+    },
+    {
+      "name": "changing the band without foregrounding cannot start",
+      "input": {
+        "nowMs": 700000000,
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "different meal is never substituted",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "other",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "notice hides a candidate without starting it",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": false,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "empty meal has no candidate",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "seven days exactly uses the first item and expires one millisecond later",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "later",
+            "atMs": 685600000,
+            "name": null,
+            "answer": null
+          },
+          {
+            "id": "first",
+            "atMs": 95200000,
+            "name": null,
+            "answer": null
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 700000001
+      }
+    },
+    {
+      "name": "first item one millisecond past seven days blocks a newer item",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "later",
+            "atMs": 685600000,
+            "name": null,
+            "answer": null
+          },
+          {
+            "id": "first",
+            "atMs": 95199999,
+            "name": null,
+            "answer": null
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "future meal is ineligible",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 700000001,
+            "name": null,
+            "answer": null
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "one rating blocks the entire meal",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": null,
+            "answer": "okay"
+          },
+          {
+            "id": "another",
+            "atMs": 685600000,
+            "name": null,
+            "answer": null
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "declined and already rated names leave no candidate",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": null,
+            "answer": "declined"
+          },
+          {
+            "id": "other",
+            "atMs": 685600000,
+            "name": "coffee",
+            "answer": null
+          }
+        ],
+        "ratedNames": ["coffee"],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "all declined is not a rating but leaves no candidate",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": null,
+            "answer": "declined"
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "one eligible item in a larger meal opens only the sheet",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": null,
+            "answer": "declined"
+          },
+          {
+            "id": "other",
+            "atMs": 685600000,
+            "name": "coffee",
+            "answer": null
+          },
+          {
+            "id": "unnamed",
+            "atMs": 685600000,
+            "name": null,
+            "answer": null
+          }
+        ],
+        "ratedNames": ["coffee"],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "compares width exactly",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": "Ａ",
+            "answer": null
+          }
+        ],
+        "ratedNames": ["A"],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "compares canonical equivalents by their saved spelling",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": "が",
+            "answer": null
+          }
+        ],
+        "ratedNames": ["が"],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "a normalized empty name is eligible",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000,
+            "name": "",
+            "answer": null
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "earliest future band refresh wins",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "refreshAtMs": 700000100
+      },
+      "expected": {
+        "display": "start",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 700000100
+      }
+    },
+    {
+      "name": "continues only on the starting device",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        }
+      },
+      "expected": {
+        "display": "continue",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "remote start suppresses display",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        }
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "already ended never restarts",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0,
+          "endedAtMs": 699999500
+        }
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": null,
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "first offset controls cutoff after moving",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 712800000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 60
+        }
+      },
+      "expected": {
+        "display": "continue",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 705600000
+      }
+    },
+    {
+      "name": "one millisecond before five remains visible",
+      "input": {
+        "nowMs": 709199999,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        }
+      },
+      "expected": {
+        "display": "continue",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 709200000
+      }
+    },
+    {
+      "name": "five o’clock ends at the cutoff",
+      "input": {
+        "nowMs": 709200000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        }
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": {
+          "mealId": "meal",
+          "endedAtMs": 709200000,
+          "reason": "dayChanged"
+        },
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "start at five yields the following day",
+      "input": {
+        "nowMs": 709200000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": true,
+        "nextDayAtMs": 795600000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 709200000,
+          "offsetMin": 0
+        }
+      },
+      "expected": {
+        "display": "continue",
+        "mealId": "meal",
+        "itemId": "dish",
+        "end": null,
+        "refreshAtMs": 795600000
+      }
+    },
+    {
+      "name": "answers end hidden questions for their own meal",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "current",
+        "mealId": "meal",
+        "canShow": false,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "other",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        },
+        "answeredAtMs": 699999500
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": {
+          "mealId": "other",
+          "endedAtMs": 699999500,
+          "reason": "answered"
+        },
+        "refreshAtMs": null
+      }
+    },
+    {
+      "name": "slow clock answers terminate no earlier than first asking",
+      "input": {
+        "nowMs": 700000000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        },
+        "answeredAtMs": 699995000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": {
+          "mealId": "meal",
+          "endedAtMs": 699999000,
+          "reason": "answered"
+        },
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "answer tied with five takes priority",
+      "input": {
+        "nowMs": 709200000,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        },
+        "answeredAtMs": 709200000
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": {
+          "mealId": "meal",
+          "endedAtMs": 709200000,
+          "reason": "answered"
+        },
+        "refreshAtMs": 1290400001
+      }
+    },
+    {
+      "name": "a later answer after the cutoff keeps the day ending",
+      "input": {
+        "nowMs": 709200010,
+        "candidateMealId": "meal",
+        "band": "previous",
+        "mealId": "meal",
+        "canShow": true,
+        "items": [
+          {
+            "id": "dish",
+            "atMs": 685600000
+          }
+        ],
+        "ratedNames": [],
+        "startedHere": false,
+        "nextDayAtMs": 709200000,
+        "question": {
+          "mealId": "meal",
+          "askedAtMs": 699999000,
+          "offsetMin": 0
+        },
+        "answeredAtMs": 709200010
+      },
+      "expected": {
+        "display": "none",
+        "mealId": null,
+        "itemId": null,
+        "end": {
+          "mealId": "meal",
+          "endedAtMs": 709200000,
+          "reason": "dayChanged"
+        },
+        "refreshAtMs": 1290400001
+      }
+    }
+  ]
+}

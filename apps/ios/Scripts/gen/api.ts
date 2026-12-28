@@ -89,12 +89,16 @@ interface Field {
 
 /** Writes an object with explicit coding where absent and null need different treatment. */
 function structure(type: string, fields: Field[]): string {
+  // The edit reader keeps otherwise valid edits when a rated answer carries the optional marker.
+  const isDeclineMarker = (key: string) =>
+    type === 'EditRecordBodyFeeling' && key === 'declined'
   const swiftType = (field: Field) =>
     field.type + (field.optional || field.nullable ? '?' : '')
   const parameters = fields.filter((field) => field.literal === undefined)
-  const assignments = fields.map(
-    ({ key, literal }) =>
-      `    self.${key} = ${typeof literal === 'string' ? swiftString(literal) : (literal ?? key)}`,
+  const assignments = fields.map(({ key, literal }) =>
+    isDeclineMarker(key)
+      ? '    self.declined = value == nil && declined == true ? true : nil'
+      : `    self.${key} = ${typeof literal === 'string' ? swiftString(literal) : (literal ?? key)}`,
   )
   const lines = [
     `public struct ${type}: Codable, Equatable, Sendable {`,
@@ -133,6 +137,13 @@ function structure(type: string, fields: Field[]): string {
       nullable,
       literal,
     } of fields) {
+      if (isDeclineMarker(key)) {
+        lines.push(
+          '    let marker = try? container.decode(Bool.self, forKey: .declined)',
+          '    declined = value == nil && marker == true ? true : nil',
+        )
+        continue
+      }
       if (optional || nullable) {
         lines.push(
           `    if ${optional ? 'container.contains' : 'try container.decodeNil'}(${nullable ? 'forKey: ' : ''}.${key}) {`,

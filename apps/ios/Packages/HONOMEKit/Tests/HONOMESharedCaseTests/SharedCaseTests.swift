@@ -29,11 +29,14 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
         "changedAt": result.memo.changedAt.map { .number(Double($0)) } ?? .null,
       ]),
       "feeling": .object([
-        "value": result.feeling.value.map { .string($0.rawValue) } ?? .null,
+        "value": result.feeling.answer.map { .string($0.rawValue) } ?? .null,
         "changedAt": result.feeling.changedAt.map { .number(Double($0)) } ?? .null,
         "answeredAt": result.feeling.answeredAt.map { .number(Double($0)) } ?? .null,
       ]),
     ])
+  },
+  "feelingQuestion": { input in
+    try .write(feelingQuestion(input.read(FeelingQuestionInput.self)))
   },
   "nextItemEditChangedAt": { input in
     struct Input: Decodable {

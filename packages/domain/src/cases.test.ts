@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import { effectiveConsent } from './consent.ts'
 import { dayOf, minuteOfDay } from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
+import { feelingQuestion } from './feelingQuestion.ts'
 import {
   nextItemEditChangedAt,
   normalizeItemName,
@@ -68,6 +69,8 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
   },
   resolveItemEdits: (input) =>
     resolveItemEdits(input as Parameters<typeof resolveItemEdits>[0]),
+  feelingQuestion: (input) =>
+    feelingQuestion(input as Parameters<typeof feelingQuestion>[0]),
   nextItemEditChangedAt: (input) => {
     const { nowMs, observedChangedAt } = input as {
       nowMs: number

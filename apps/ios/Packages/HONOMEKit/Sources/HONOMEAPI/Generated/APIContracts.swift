@@ -3304,21 +3304,25 @@ public struct EditRecordBodyFeeling: Codable, Equatable, Sendable {
   public let `value`: EditRecordBodyFeelingValue?
   public let `answeredAt`: Date
   public let `surface`: String
+  public let `declined`: Bool?
 
   public init(
     `value`: EditRecordBodyFeelingValue?,
     `answeredAt`: Date,
-    `surface`: String
+    `surface`: String,
+    `declined`: Bool? = nil
   ) {
     self.value = value
     self.answeredAt = answeredAt
     self.surface = surface
+    self.declined = value == nil && declined == true ? true : nil
   }
 
   private enum CodingKeys: String, CodingKey {
     case `value`
     case `answeredAt`
     case `surface`
+    case `declined`
   }
 
   public init(from decoder: any Decoder) throws {
@@ -3330,6 +3334,8 @@ public struct EditRecordBodyFeeling: Codable, Equatable, Sendable {
     }
     answeredAt = try container.decode(Date.self, forKey: .answeredAt)
     surface = try container.decode(String.self, forKey: .surface)
+    let marker = try? container.decode(Bool.self, forKey: .declined)
+    declined = value == nil && marker == true ? true : nil
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -3337,6 +3343,7 @@ public struct EditRecordBodyFeeling: Codable, Equatable, Sendable {
     try container.encode(value, forKey: .value)
     try container.encode(answeredAt, forKey: .answeredAt)
     try container.encode(surface, forKey: .surface)
+    try container.encodeIfPresent(declined, forKey: .declined)
   }
 }
 

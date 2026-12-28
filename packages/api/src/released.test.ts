@@ -1,15 +1,54 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { type TestContext, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { routes } from './contract.ts'
 import { examplesDirectory, readExamples } from './examples.ts'
 import { apiJsonSchema } from './jsonSchema.ts'
+import { editRecordBody } from './records.ts'
 import {
   assertReleasedProblem,
   assertReleasedResponse,
   checkReleasedContracts,
 } from './released.ts'
+
+test('archived builds still read changes containing an edit with a decline marker', () => {
+  const releases = checkReleasedContracts(831).filter(
+    ({ build }) => build === 831 || build === 857,
+  )
+  assert.deepEqual(
+    releases.map(({ build }) => build),
+    [831, 857],
+  )
+  const pages = readExamples(examplesDirectory, 'records-changes').map(
+    ({ response }) => routes['records-changes'].response.parse(response),
+  )
+  const page = pages.find(({ entries }) =>
+    entries.some(({ kind }) => kind === 'edit'),
+  )
+  assert.ok(page)
+  const entries = page.entries.map((entry) => {
+    if (entry.kind !== 'edit' || !entry.body) return entry
+    const edit = editRecordBody.parse(JSON.parse(entry.body))
+    const body = JSON.stringify({
+      ...edit,
+      feeling: {
+        value: null,
+        declined: true,
+        answeredAt: edit.changedAt,
+        surface: 'card',
+      },
+    })
+    return {
+      ...entry,
+      body,
+      digest: createHash('sha256').update(body).digest('hex'),
+    }
+  })
+  assertReleasedResponse(releases, 'records-changes', { ...page, entries })
+})
 
 /** Sets up a released-build snapshot in a temporary directory with no repository changes. */
 function snapshot(context: TestContext) {

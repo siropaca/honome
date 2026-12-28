@@ -544,7 +544,12 @@ export const editRecordBody = z
         value: z.enum(['love', 'like', 'okay', 'notForMe']).nullable(),
         answeredAt: instant,
         surface: editText,
+        declined: z.boolean().optional(),
       })
+      .refine(
+        ({ value, declined }) =>
+          declined === undefined || (value === null && declined === true),
+      )
       .optional(),
   })
   .refine(

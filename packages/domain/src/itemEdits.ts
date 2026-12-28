@@ -1,5 +1,15 @@
 import type { Feeling } from './model.ts'
 
+/** An answer to the feeling question, including opting out of rating the item. */
+export type FeelingAnswer = Feeling | 'declined'
+
+/** Projects an answer onto the ratings shared by rankings and taste summaries. */
+export function feelingForAnswer(
+  answer?: FeelingAnswer | null,
+): Feeling | null {
+  return answer === 'declined' ? null : (answer ?? null)
+}
+
 /** The fields written by an item edit, with times in UTC milliseconds. */
 export interface ItemEdit {
   /** Canonical lowercase operation ID. Retries carry the same edit. */
@@ -8,7 +18,7 @@ export interface ItemEdit {
   readonly name?: { readonly value: string | null }
   readonly memo?: { readonly value: string | null }
   readonly feeling?: {
-    readonly value: Feeling | null
+    readonly value: FeelingAnswer | null
     readonly answeredAt: number
     readonly surface: string
   }
@@ -24,7 +34,7 @@ interface CurrentField<T> {
 export interface CurrentItemFields {
   readonly name: CurrentField<string>
   readonly memo: CurrentField<string>
-  readonly feeling: CurrentField<Feeling> & {
+  readonly feeling: CurrentField<FeelingAnswer> & {
     readonly answeredAt: number | null
   }
 }

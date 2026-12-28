@@ -753,6 +753,156 @@
           "answeredAt": 250
         }
       }
+    },
+    {
+      "name": "declined beats a same-time rating by op",
+      "input": [
+        {
+          "op": "c",
+          "changedAt": 100,
+          "feeling": {
+            "value": "declined",
+            "answeredAt": 100,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "a",
+          "changedAt": 90,
+          "feeling": {
+            "value": "love",
+            "answeredAt": 90,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "b",
+          "changedAt": 100,
+          "feeling": {
+            "value": "okay",
+            "answeredAt": 100,
+            "surface": "card"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": null,
+          "changedAt": null
+        },
+        "memo": {
+          "value": null,
+          "changedAt": null
+        },
+        "feeling": {
+          "value": "declined",
+          "changedAt": 100,
+          "answeredAt": 100
+        }
+      }
+    },
+    {
+      "name": "rating replaces declined independently of arrival",
+      "input": [
+        {
+          "op": "d",
+          "changedAt": 110,
+          "feeling": {
+            "value": "like",
+            "answeredAt": 110,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "a",
+          "changedAt": 90,
+          "feeling": {
+            "value": "love",
+            "answeredAt": 90,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "c",
+          "changedAt": 100,
+          "feeling": {
+            "value": "declined",
+            "answeredAt": 100,
+            "surface": "card"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": null,
+          "changedAt": null
+        },
+        "memo": {
+          "value": null,
+          "changedAt": null
+        },
+        "feeling": {
+          "value": "like",
+          "changedAt": 110,
+          "answeredAt": 110
+        }
+      }
+    },
+    {
+      "name": "clearing a later rating does not revive declined",
+      "input": [
+        {
+          "op": "e",
+          "changedAt": 120,
+          "feeling": {
+            "value": null,
+            "answeredAt": 120,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "a",
+          "changedAt": 90,
+          "feeling": {
+            "value": "love",
+            "answeredAt": 90,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "c",
+          "changedAt": 100,
+          "feeling": {
+            "value": "declined",
+            "answeredAt": 100,
+            "surface": "card"
+          }
+        },
+        {
+          "op": "d",
+          "changedAt": 110,
+          "feeling": {
+            "value": "like",
+            "answeredAt": 110,
+            "surface": "card"
+          }
+        }
+      ],
+      "expected": {
+        "name": {
+          "value": null,
+          "changedAt": null
+        },
+        "memo": {
+          "value": null,
+          "changedAt": null
+        },
+        "feeling": {
+          "value": null,
+          "changedAt": 120,
+          "answeredAt": 120
+        }
+      }
     }
   ]
 }
