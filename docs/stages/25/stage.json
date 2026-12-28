@@ -125,7 +125,7 @@
     "ok": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "",
+    "commit": "8f29f995",
     "groups": [
       {
         "title": "帯で聞く",
