@@ -2,8 +2,8 @@
   "stage": 25,
   "title": "日々の好みの 1 問",
   "goal": "食べ終えたあとにアプリを開くと、画面の下の帯が「いかがでしたか？」と、ひとことだけ聞きます。押すとその食事が開き、好みを付けられます。無視しても、何も起きません。",
-  "phase": "mock",
-  "note": "範囲の OK のあと、聞く所を、日々のいちばん上のカードから、画面の下の帯に替えました。範囲の文も合わせています。「回答は、あなたにだけ見えます。」の添え書きは、ひとことだけ聞く形に合わないので出していません。好みがほかの人に見える機能を作る段 18 で、改めて考えます。",
+  "phase": "tech",
+  "note": "範囲の OK のあと、聞く所を、日々のいちばん上のカードから、画面の下の帯に替えました。範囲の文も合わせています。設定の「好みを聞く」のスイッチは、置かないことにしました。「回答は、あなたにだけ見えます。」の添え書きは、ひとことだけ聞く形に合わないので出していません。好みがほかの人に見える機能を作る段 18 で、改めて考えます。",
   "artifact": "https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7",
   "scope": {
     "status": "ok",
@@ -27,7 +27,7 @@
       },
       {
         "kinds": ["design"],
-        "text": "iPhone で: 編集するカードの好みを、画面の下に固定せず、名前やメモと一緒にスクロールする。見出しは「好み」にする。設定に、好みを聞くのを止めるスイッチを置く"
+        "text": "iPhone で: 編集するカードの好みを、画面の下に固定せず、名前やメモと一緒にスクロールする。見出しは「好み」にする。カードから「食事の場所」の行をなくす (なくすのは段 4 の版から)"
       },
       {
         "kinds": ["tech"],
@@ -121,11 +121,11 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-29",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "8f29f995",
+    "commit": "e9fea646",
     "groups": [
       {
         "title": "帯で聞く",
@@ -245,23 +245,6 @@
         ]
       },
       {
-        "title": "設定",
-        "shots": [
-          {
-            "id": "settings-ask",
-            "path": "/settings",
-            "caption": "「好みを聞く」がオン (はじめ)",
-            "tags": []
-          },
-          {
-            "id": "settings-ask-off",
-            "path": "/settings/ask-off",
-            "caption": "「好みを聞く」をオフにしたところ",
-            "tags": []
-          }
-        ]
-      },
-      {
         "title": "見え方",
         "shots": [
           {
@@ -275,13 +258,6 @@
             "id": "feeling-declined-dark",
             "path": "/days/feeling-declined-open?theme=dark",
             "caption": "写真の下で選ぶところ（暗い）",
-            "tags": ["暗い"],
-            "theme": "dark"
-          },
-          {
-            "id": "settings-ask-dark",
-            "path": "/settings?theme=dark",
-            "caption": "設定（暗い）",
             "tags": ["暗い"],
             "theme": "dark"
           },
@@ -301,12 +277,6 @@
             "id": "feeling-card-text",
             "path": "/days/feeling-declined-card?text=xxxl",
             "caption": "編集するカード（大きな文字）",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "settings-ask-text",
-            "path": "/settings?text=xxxl",
-            "caption": "設定（大きな文字）",
             "tags": ["大きな文字"]
           },
           {
@@ -371,13 +341,6 @@
             "caption": "開いた Duo の横の編集するカード",
             "tags": ["Duo"],
             "device": "duo-book"
-          },
-          {
-            "id": "settings-ask-duo-book",
-            "path": "/settings?device=duo-book",
-            "caption": "開いた Duo の横の設定",
-            "tags": ["Duo"],
-            "device": "duo-book"
           }
         ]
       }
@@ -396,13 +359,13 @@
           }
         ],
         "pick": "b",
-        "answer": ""
+        "answer": "b. 置かない。日々のいちばん上のカードで聞く案に戻すときは、一緒に戻す"
       }
     ],
     "requests": []
   },
   "tech": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "asks": [],
     "requests": []
