@@ -133,17 +133,6 @@
         }
       }
     },
-    "days.afterMidnight" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "深夜"
-          }
-        }
-      }
-    },
     "days.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -151,17 +140,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記録したものが、ここに並んでいきます。"
-          }
-        }
-      }
-    },
-    "days.firstDay" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "はじまりの日"
           }
         }
       }

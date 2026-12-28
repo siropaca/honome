@@ -9,7 +9,7 @@ import {
 } from '@honome/domain'
 import { referenceDate } from '../../mock/dayClock'
 import type { Meal } from '../../mock/records'
-import { mealTime, nightTime, nominalDate } from '../record/placeWords'
+import { mealTime, nominalDate } from '../record/placeWords'
 
 export interface DayGroup {
   readonly key: string
@@ -69,12 +69,12 @@ export function fullDate(day: DayKey): string {
 
 /** When the meal was, on its paper. */
 export function reviewWhen(meal: Meal): string {
-  return [dayWords(began(meal).day), nightTime(mealTime(meal))].join(' · ')
+  return [dayWords(began(meal).day), mealTime(meal)].join(' · ')
 }
 
 /** The date and time on the narrow paper after scrolling. */
 export function pinnedWhen(meal: Meal): string {
-  return `${dayWords(began(meal).day)} ${nightTime(mealTime(meal))}`
+  return `${dayWords(began(meal).day)} ${mealTime(meal)}`
 }
 
 /** IDs whose photos are already here, newest meals and photos first. */

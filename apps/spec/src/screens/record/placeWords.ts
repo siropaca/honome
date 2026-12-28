@@ -106,16 +106,14 @@ export function nominalDate(day: Meal['day']): Date {
   return new Date(Date.UTC(y, m - 1, d - (day === 'yesterday' ? 1 : 0)))
 }
 
-/** Shows when a clock time lies on the far side of midnight in the preceding record day. */
-export function nightTime(time: string): string {
-  const hour = Number(/^([0-9]{1,2}):/.exec(time)?.[1])
-  return hour < dayStartHour ? `${copy.days.afterMidnight}${time}` : time
+/** Whether a clock time is past midnight but still in the record day before. */
+export function isAfterMidnight(time: string): boolean {
+  return Number(/^([0-9]{1,2}):/.exec(time)?.[1]) < dayStartHour
 }
 
 /** The short date for the meal after applying the cutoff to its first dish. */
 export function recordMealDay(meal: Meal): string {
-  const time = mealTime(meal)
-  if (nightTime(time) === time) return mealDay(meal)
+  if (!isAfterMidnight(mealTime(meal))) return mealDay(meal)
   const date = nominalDate(meal.day)
   date.setUTCHours(0)
   const day = dayOf(date, 0)

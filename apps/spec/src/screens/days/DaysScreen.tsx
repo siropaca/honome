@@ -2,7 +2,6 @@ import { copy } from '@honome/copy'
 import {
   daysLayout,
   daysText,
-  line,
   monthThumb,
   printGap,
   radius,
@@ -21,7 +20,7 @@ import {
   type ScrollViewInstance,
   View,
 } from 'react-native'
-import { SymbolMark, Wordmark } from '../../components/Logo'
+import { Wordmark } from '../../components/Logo'
 import { BandButtons, navInset } from '../../components/NavButtons'
 import { Print } from '../../components/Print'
 import { Text } from '../../components/Text'
@@ -42,14 +41,8 @@ import { barsSpace } from '../../shell/barLayout'
 import { sampleInk } from '../../theme/sample'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
-import { mealPlaceName, mealTime, nightTime } from '../record/placeWords'
-import {
-  dayWords,
-  fullDate,
-  groupDays,
-  monthStarts,
-  receivedPhotos,
-} from './dayGroups'
+import { mealPlaceName, mealTime } from '../record/placeWords'
+import { dayWords, groupDays, monthStarts, receivedPhotos } from './dayGroups'
 import { MealReview } from './MealReview'
 import { MonthThumb, useMonthThumb } from './MonthThumb'
 import { StartHere } from './StartHere'
@@ -93,10 +86,8 @@ function MealRow({
     columns
   const height =
     daysText.place.lineHeight * tokenScale(daysText.place, textSize)
-  const time = nightTime(mealTime(meal))
+  const time = mealTime(meal)
   const memo = meal.memo?.match(/^[^。！？\n]*[。！？]?/u)?.[0]
-  const noPlace = meal.place.type === 'none' && !meal.locating
-  const placeVariant = noPlace ? 'footnote' : daysText.place
   const place = mealPlaceName(meal)
 
   /** Selects the meal in both narrow and open-book layouts. */
@@ -122,8 +113,8 @@ function MealRow({
           }}
         >
           <Text
-            variant={placeVariant}
-            color={noPlace ? 'inkSecondary' : 'ink'}
+            variant={daysText.place}
+            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
             numberOfLines={1}
             style={{ minWidth: 0, flexShrink: 1 }}
           >
@@ -182,40 +173,6 @@ function MealRow({
           </Pressable>
         ))}
       </ScrollView>
-    </View>
-  )
-}
-
-/** The last page of the record, even when the album has just one meal. */
-function DaysEnd({ day }: { readonly day: DayKey }) {
-  const { colors } = useTheme()
-  return (
-    <View
-      style={{
-        marginHorizontal: screenMargin,
-        marginTop: daysLayout.dayGap + daysLayout.dateGap,
-        borderColor: colors.ink,
-        borderTopWidth: line.noteRule,
-        borderBottomWidth: line.noteRule,
-        paddingVertical: space.space1,
-      }}
-    >
-      <View
-        style={{
-          borderTopWidth: line.hairline,
-          borderBottomWidth: line.hairline,
-          borderColor: colors.ink,
-          alignItems: 'center',
-          gap: space.space1,
-          paddingVertical: space.space6,
-        }}
-      >
-        <SymbolMark size={daysLayout.printReserve} />
-        <Wordmark />
-        <Text variant="footnote" color="inkSecondary">
-          {`${copy.days.firstDay}　${fullDate(day)}`}
-        </Text>
-      </View>
     </View>
   )
 }
@@ -368,7 +325,6 @@ export function DaysScreen({
   const [pinned, setPinned] = useState<string | undefined>()
   const [leftDetail, setLeftDetail] = useState(false)
   const startGroup = start?.dayKey
-  const last = groups.at(-1)
 
   /** Scrolls instantly to a day's heading, including when dragged to another month. */
   function goToDay(key: string): void {
@@ -510,7 +466,6 @@ export function DaysScreen({
               </View>
             </View>
           ))}
-          {last && !restoring ? <DaysEnd day={last.day} /> : null}
         </ScrollView>
         {pinnedDay ? (
           <View

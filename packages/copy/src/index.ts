@@ -117,9 +117,7 @@ export const copy = {
     empty: '記録したものが、ここに並んでいきます。',
     /** Before the first record: written by hand over the ＋, its two lines broken after the 「、」. */
     startHere: 'ここから食べたもの、\n飲んだものを記録できます',
-    firstDay: 'はじまりの日',
     monthYear: '年',
-    afterMidnight: '深夜',
     memoAdd: '食事のメモを追加',
     photoLoading: '写真を読み込んでいます…',
   },

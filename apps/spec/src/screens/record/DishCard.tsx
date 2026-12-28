@@ -58,7 +58,7 @@ import {
 import { tokenScale } from '../../theme/textSize'
 import { useSpace, useTheme } from '../../theme/theme'
 import { usePhotoStatus } from './photoStatus'
-import { mealPlaceName, nightTime, recordMealDay } from './placeWords'
+import { mealPlaceName, recordMealDay } from './placeWords'
 import { WritingField } from './WritingField'
 
 /** The line of when the photo was taken. */
@@ -536,7 +536,7 @@ export function DishCard({
     if (field instanceof HTMLElement) field.blur()
   })
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
-  const taken = `${recordMealDay(meal)} ${nightTime(dish.time)}${copy.meal.takenAt}`
+  const taken = `${recordMealDay(meal)} ${dish.time}${copy.meal.takenAt}`
   const topRow = screen.top + navRowHeight
   const topFrom = Math.max(0, photo - topRow)
   const done = <CardButton label={copy.dish.done} strong onPress={keep} />

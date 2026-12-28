@@ -222,7 +222,16 @@ export function MealMemoCard({
             >
               {reviewWhen(meal)}
             </Text>
-            <Text variant="title">{mealPlaceName(meal)}</Text>
+            <Text
+              variant="title"
+              style={
+                meal.place.type === 'none'
+                  ? { color: tone.secondary }
+                  : undefined
+              }
+            >
+              {mealPlaceName(meal)}
+            </Text>
             <View
               style={{
                 flexGrow: 1,

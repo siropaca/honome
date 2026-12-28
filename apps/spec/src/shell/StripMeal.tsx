@@ -14,10 +14,10 @@ import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
 import { type Box, countUnsent, type Meal } from '../mock/records'
 import {
+  isAfterMidnight,
   mealKind,
   mealPlaceName,
   mealTime,
-  nightTime,
   recordMealDay,
 } from '../screens/record/placeWords'
 import { tokenScale } from '../theme/textSize'
@@ -191,11 +191,9 @@ export function StripMeal({
   const place = mealPlaceName(meal)
   const time = mealTime(meal)
   const when =
-    meal.now || (meal.day === 'today' && nightTime(time) === time)
-      ? meal.day === 'today'
-        ? time
-        : `${recordMealDay(meal)} ${time}`
-      : `${recordMealDay(meal)} ${nightTime(time)}`
+    meal.day === 'today' && (meal.now || !isAfterMidnight(time))
+      ? time
+      : `${recordMealDay(meal)} ${time}`
   const sending = unsent > 0 ? [copy.meal.unsent] : []
   const over = [mealKind(meal), when, ...sending].join(' · ')
   // Where it is stands under 保存しました for the first dish, and for one whose 保存 gave the whole
