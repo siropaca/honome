@@ -132,8 +132,8 @@ extension RecordStorage {
         else { return }
         let event: RecordEditUsageEvent =
           (row["value"] as String?) == nil
-          ? .feelingCleared(closed.round.surface.rawValue)
-          : .feelingSet(closed.round.surface.rawValue)
+          ? .feelingCleared(.photo(closed.round.surface))
+          : .feelingSet(.photo(closed.round.surface))
         try store.recordEditUsage(db, events: [event], atMs: row["answered_at"], consent: usage)
       }
     }

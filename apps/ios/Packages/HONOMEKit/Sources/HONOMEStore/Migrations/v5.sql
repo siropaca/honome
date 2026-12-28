@@ -29,20 +29,20 @@ ALTER TABLE usage_events RENAME TO usage_events_v4;
 CREATE TABLE usage_events (
   account_id TEXT NOT NULL,
   event_id TEXT NOT NULL,
-  name TEXT NOT NULL CHECK (name IN (
-    'appOpen', 'cameraOpen', 'shutter', 'save', 'retake', 'placeChange', 'remove', 'download', 'permission',
-    'nameSet', 'feelingSet', 'feelingCleared', 'mealReview', 'monthJump', 'mealMemoSet', 'mealMemoCleared'
-  )),
+  name TEXT NOT NULL CHECK (
+    length(name) BETWEEN 1 AND 32 AND name NOT GLOB '*[^A-Za-z]*' AND instr(name, char(0)) = 0
+  ),
   occurred_at INTEGER NOT NULL,
-  detail TEXT CHECK (detail IS NULL OR detail IN ('shop', 'home', 'region', 'camera', 'location', 'photoLibraryAdd', 'card', 'underPhoto', 'reviewPhoto')),
+  detail TEXT CHECK (detail IS NULL OR (
+    length(detail) BETWEEN 1 AND 32 AND detail NOT GLOB '*[^A-Za-z]*' AND instr(detail, char(0)) = 0
+  )),
   answer TEXT CHECK (answer IS NULL OR answer IN ('allowed', 'denied', 'restricted', 'reduced')),
   build INTEGER NOT NULL,
   queued_at INTEGER NOT NULL,
   CHECK (CASE WHEN name = 'permission' THEN
     answer IS NOT NULL AND detail IS NOT NULL AND detail IN ('camera', 'location', 'photoLibraryAdd')
     AND (answer <> 'reduced' OR detail = 'location')
-  ELSE answer IS NULL AND (detail IS NULL OR (name = 'placeChange' AND detail IN ('shop', 'home', 'region'))
-    OR (name IN ('feelingSet', 'feelingCleared') AND detail IN ('card', 'underPhoto', 'reviewPhoto'))) END),
+  ELSE answer IS NULL END),
   PRIMARY KEY (account_id, event_id)
 ) STRICT;
 INSERT INTO usage_events (rowid, account_id, event_id, name, occurred_at, detail, answer, build, queued_at)
@@ -50,3 +50,8 @@ SELECT rowid, account_id, event_id, name, occurred_at, detail, answer, build, qu
 FROM usage_events_v4;
 DROP TABLE usage_events_v4;
 CREATE INDEX usage_events_by_age ON usage_events (account_id, queued_at);
+ALTER TABLE inbox ADD COLUMN removal_meal_id TEXT;
+CREATE INDEX inbox_meal_memos ON inbox (
+  account_id,
+  json_extract(CASE WHEN json_valid(CAST(raw AS TEXT)) THEN CAST(raw AS TEXT) END, '$.mealId')
+) WHERE kind = 'mealMemo';

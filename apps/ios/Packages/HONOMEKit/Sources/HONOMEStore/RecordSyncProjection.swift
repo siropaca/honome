@@ -308,6 +308,17 @@ extension RecordStore {
   ) throws {
     let item = value.itemId
     let meal = try liveItemMeal(db, item: item)
+    let removedFrom =
+      try meal
+      ?? String.fetchOne(
+        db, sql: "SELECT meal_id FROM outbox WHERE account_id = ? AND op = ? AND kind = 'remove'",
+        arguments: [owner, value.op])
+    if let removedFrom {
+      try db.execute(
+        sql:
+          "UPDATE inbox SET removal_meal_id = ? WHERE account_id = ? AND op = ? AND kind = 'remove'",
+        arguments: [removedFrom, owner, value.op])
+    }
     guard let itemID = UUID(uuidString: item) else { throw RecordSyncError.invalidBody }
     let visible =
       try Bool.fetchOne(

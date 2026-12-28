@@ -123,7 +123,7 @@ extension RecordStore {
             arguments: [owner, item])
         }
         try enqueue(
-          db, body: body, op: op, kind: body.kind, save: nil, meal: nil, atMs: request.nowMs,
+          db, body: body, op: op, kind: body.kind, save: nil, meal: meal, atMs: request.nowMs,
           items: [item])
         try relinkMealMemoOutbox(db, meal: meal)
         if context.isLastItem {

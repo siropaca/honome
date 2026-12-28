@@ -62,7 +62,7 @@ extension RecordStore {
       if feelingChanged {
         guard let answeredAt = payload.feelingAnsweredAt else { throw RecordEditError.invalidEdit }
         feeling = .init(value: payload.feeling, answeredAt: answeredAt, surface: "card")
-        events.append(payload.feeling == nil ? .feelingCleared("card") : .feelingSet("card"))
+        events.append(payload.feeling == nil ? .feelingCleared(.card) : .feelingSet(.card))
       } else {
         feeling = nil
       }

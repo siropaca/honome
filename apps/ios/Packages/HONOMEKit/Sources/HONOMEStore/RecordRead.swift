@@ -238,6 +238,7 @@ extension RecordStore {
         SELECT item_id, min(at) AS first_at FROM (
           SELECT x.item_id, b.enqueued_at AS at FROM outbox b JOIN outbox_items x USING (account_id, op)
           WHERE b.account_id = ? AND b.accepted_seq IS NULL
+            AND NOT (b.kind = 'mealMemo' AND coalesce(b.last_code, '') = 'emptyMeal')
           UNION ALL
           SELECT p.item_id, max(l.last_use, i.saved_at)
           FROM local_photos l JOIN item_photos p USING (account_id, photo_id)

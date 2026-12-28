@@ -165,24 +165,37 @@ public struct RecordEditUsageConsent: Sendable {
   }
 }
 
+enum RecordFeelingUsageSurface {
+  case card
+  case photo(RecordFeelingSurface)
+
+  var detail: UsageEventsRequestEventsItemDetail {
+    switch self {
+    case .card: .card
+    case .photo(.underPhoto): .underPhoto
+    case .photo(.reviewPhoto): .reviewPhoto
+    }
+  }
+}
+
 enum RecordEditUsageEvent {
   case nameSet, mealMemoSet, mealMemoCleared
-  case feelingSet(String)
-  case feelingCleared(String)
+  case feelingSet(RecordFeelingUsageSurface)
+  case feelingCleared(RecordFeelingUsageSurface)
 
-  var name: String {
+  var name: UsageEventsRequestEventsItemName {
     switch self {
-    case .nameSet: "nameSet"
-    case .mealMemoSet: "mealMemoSet"
-    case .mealMemoCleared: "mealMemoCleared"
-    case .feelingSet: "feelingSet"
-    case .feelingCleared: "feelingCleared"
+    case .nameSet: .nameSet
+    case .mealMemoSet: .mealMemoSet
+    case .mealMemoCleared: .mealMemoCleared
+    case .feelingSet: .feelingSet
+    case .feelingCleared: .feelingCleared
     }
   }
 
   var detail: UsageEventsRequestEventsItemDetail? {
     switch self {
-    case .feelingSet(let surface), .feelingCleared(let surface): return .init(rawValue: surface)
+    case .feelingSet(let surface), .feelingCleared(let surface): return surface.detail
     default: return nil
     }
   }
@@ -213,8 +226,8 @@ extension RecordStore {
         else { return .commit }
         let rows = try events.map {
           try UsageEventsRequestEventsItem(
-            eventId: UUID.recordID(atMs: atMs).recordKey, name: .init(rawValue: $0.name),
-            occurredAt: recordDate(atMs), detail: nil, answer: nil, build: build.number)
+            eventId: UUID.recordID(atMs: atMs).recordKey, name: $0.name,
+            occurredAt: recordDate(atMs), detail: $0.detail, answer: nil, build: build.number)
         }
         try insertUsageEvents(
           db, events: rows, wall: consent.wall, uptimeMs: consent.uptimeMs,
@@ -232,6 +245,9 @@ extension RecordStore {
   ) throws {
     let now = try advanceUsageClock(db, wall: wall, uptimeMs: uptimeMs, recorder: recorder)
     for event in events {
+      if case .unknown = event.name { continue }
+      if case .some(.unknown) = event.detail { continue }
+      if case .some(.unknown) = event.answer { continue }
       try db.execute(
         sql: """
           INSERT INTO usage_events (account_id, event_id, name, occurred_at, detail, answer, build, queued_at)

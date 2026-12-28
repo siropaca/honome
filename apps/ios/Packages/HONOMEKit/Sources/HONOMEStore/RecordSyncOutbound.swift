@@ -325,8 +325,9 @@ extension RecordStore {
   }
 
   private static let syncConfirmedEditSQL = """
-    ((q.kind = 'mealMemo' AND json_type(CAST(q.body AS TEXT), '$.memo.value') = 'null')
-    OR ((q.kind = 'edit' OR coalesce(q.last_code, '') <> 'emptyMeal') AND \(syncConfirmedEditItemSQL)))
+    ((q.kind = 'mealMemo' AND \(mealMemoValueTypeSQL(body: "q.body")) = 'null')
+    OR ((q.kind = 'edit' OR (\(mealMemoValueTypeSQL(body: "q.body")) = 'text'
+      AND coalesce(q.last_code, '') <> 'emptyMeal')) AND \(syncConfirmedEditItemSQL)))
     """
 
   private static let syncConfirmedEditItemSQL = """

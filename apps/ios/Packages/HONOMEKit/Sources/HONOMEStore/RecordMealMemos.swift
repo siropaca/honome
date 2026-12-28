@@ -38,6 +38,12 @@ public enum RecordMealMemoDraftRead: Equatable, Sendable {
   case unreadable(mealID: String, revision: Int64)
 }
 
+public struct RecordMealMemoDraftEntry: Equatable, Sendable {
+  public let mealID: String
+  public let isMealAvailable: Bool
+  public let draft: RecordMealMemoDraftRead
+}
+
 private struct StoredMealMemoDraft: Codable {
   var version = 1
   let payload: RecordMealMemoDraftPayload
@@ -52,9 +58,33 @@ private struct StoredMealMemoDraft: Codable {
       throw RecordEditError.unreadableDraft
     }
   }
+
+  static func status(_ row: Row) -> RecordMealMemoDraftRead {
+    if let draft = try? read(row) { return .read(draft) }
+    return .unreadable(mealID: row["meal_id"], revision: row["revision"])
+  }
 }
 
 extension RecordStorage {
+  /// One account's saved input, newest first, including meals with no current member.
+  public func mealMemoDrafts() throws -> [RecordMealMemoDraftEntry] {
+    try readRecordRows { db, owner in
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT d.*, EXISTS (\(RecordStore.liveMemoMealSQL(account: "d.account_id", meal: "d.meal_id")))
+            AS is_available
+          FROM meal_memo_drafts d WHERE d.account_id = ? AND d.payload IS NOT NULL
+          ORDER BY d.updated_at DESC, d.meal_id
+          """, arguments: [owner]
+      ).map {
+        .init(
+          mealID: $0["meal_id"], isMealAvailable: $0["is_available"],
+          draft: StoredMealMemoDraft.status($0))
+      }
+    }
+  }
+
   /// Opens the baseline, saved input and revision in the same read.
   public func openMealMemo(_ mealID: UUID) throws
     -> (context: RecordMealMemoContext?, draft: RecordMealMemoDraftRead?, revision: Int64)
@@ -66,8 +96,7 @@ extension RecordStorage {
         let revision: Int64 = row?["revision"] ?? 0
         let draft: RecordMealMemoDraftRead? = row.flatMap { row in
           guard (row["payload"] as Data?) != nil else { return nil }
-          if let value = try? StoredMealMemoDraft.read(row) { return .read(value) }
-          return .unreadable(mealID: meal, revision: revision)
+          return StoredMealMemoDraft.status(row)
         }
         guard try !store.liveItemKeys(db, meal: meal).isEmpty else {
           return (nil, draft, revision)
@@ -131,8 +160,10 @@ extension RecordStorage {
         }
         let changed = !(value ?? "").utf8.elementsEqual((payload.start.value ?? "").utf8)
         if changed {
+          let latest = try store.latestMealMemo(db, meal: meal)?.changedAt
+          let observed = [payload.start.changedAt, latest].compactMap { $0 }.max()
           try store.writeMealMemo(
-            db, meal: meal, value: value, after: payload.start.changedAt, atMs: atMs,
+            db, meal: meal, value: value, after: observed, atMs: atMs,
             offsetMinutes: offsetMinutes, items: items)
           try store.recordEditUsage(
             db, events: [value == nil ? .mealMemoCleared : .mealMemoSet], atMs: atMs, consent: usage
@@ -150,6 +181,20 @@ public enum RecordMemoError: Error, Equatable {
 }
 
 extension RecordStore {
+  static func mealMemoValueTypeSQL(body: String) -> String {
+    "CASE WHEN json_valid(CAST(\(body) AS TEXT)) THEN json_type(CAST(\(body) AS TEXT), '$.memo.value') END"
+  }
+
+  /// A reusable subquery for membership checks on account-scoped meal work.
+  static func liveMemoMealSQL(account: String, meal: String) -> String {
+    """
+    SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+    WHERE m.account_id = \(account) AND m.meal_id = \(meal)
+      AND NOT EXISTS (SELECT 1 FROM removed_items r
+        WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+    """
+  }
+
   func latestMealMemo(_ db: Database, meal: String) throws -> MealMemoEdit? {
     try Row.fetchOne(
       db,
@@ -235,7 +280,17 @@ extension RecordStore {
         DELETE FROM outbox_items WHERE account_id = ? AND op IN (
           SELECT op FROM outbox WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo')
         """, arguments: [owner, owner, meal])
-    for item in try liveItemKeys(db, meal: meal) {
+    let items = try liveItemKeys(db, meal: meal)
+    if items.isEmpty {
+      try db.execute(
+        sql: """
+          UPDATE outbox SET replay_order = NULL,
+            accepted_seq = CASE WHEN receipt_epoch IS NULL THEN NULL ELSE accepted_seq END
+          WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo' AND replay_order IS NOT NULL
+            AND coalesce(\(Self.mealMemoValueTypeSQL(body: "body")), '') <> 'null'
+          """, arguments: [owner, meal])
+    }
+    for item in items {
       try db.execute(
         sql: """
           INSERT INTO outbox_items (account_id, op, item_id)

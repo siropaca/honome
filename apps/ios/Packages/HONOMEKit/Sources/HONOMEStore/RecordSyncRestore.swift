@@ -180,9 +180,9 @@ extension RecordStore {
     let receipts = try Row.fetchAll(
       db,
       sql: """
-        SELECT op, kind, raw, digest, reason, applied, seq FROM inbox WHERE account_id = ?
+        SELECT op, kind, raw, digest, reason, applied, seq, removal_meal_id FROM inbox WHERE account_id = ?
         UNION ALL
-        SELECT o.op, o.kind, o.body, NULL, NULL, 1, o.accepted_seq FROM outbox o
+        SELECT o.op, o.kind, o.body, NULL, NULL, 1, o.accepted_seq, o.meal_id FROM outbox o
         WHERE o.account_id = ? AND o.receipt_epoch = ? AND o.accepted_seq IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op)
         ORDER BY seq
@@ -223,7 +223,8 @@ extension RecordStore {
       } else if let item = body.directItem, try isSyncRemoved(db, item: item) {
         continue
       }
-      let meal = try syncReplayMeal(db, body: body)
+      let meal =
+        try syncReplayMeal(db, body: body) ?? (kind == "remove" ? row["removal_meal_id"] : nil)
       let time = recordMilliseconds(.now)
       order += 1
       confirmed.insert(op)
@@ -345,23 +346,33 @@ extension RecordStore {
       sql: """
         UPDATE outbox AS o SET replay_order = NULL, accepted_seq = NULL
         WHERE account_id = ? AND kind = 'mealMemo' AND replay_order IS NOT NULL
-          AND json_type(CAST(o.body AS TEXT), '$.memo.value') = 'text'
-          AND NOT EXISTS (
-            SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
-            WHERE m.account_id = o.account_id AND m.meal_id = o.meal_id
-              AND NOT EXISTS (SELECT 1 FROM removed_items r
-                WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+          AND (
+            coalesce(\(Self.mealMemoValueTypeSQL(body: "o.body")), '') NOT IN ('text', 'null')
+            OR (\(Self.mealMemoValueTypeSQL(body: "o.body")) = 'text'
+              AND NOT EXISTS (\(Self.liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id"))))
+          )
         """, arguments: [owner])
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT op, kind, meal_id, save_id FROM outbox
+        SELECT op, kind, meal_id, save_id,
+          CASE WHEN kind = 'mealMemo' THEN body END AS memo_body
+        FROM outbox
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
         """, arguments: [owner])
     for row in rows {
       let op: String = row["op"]
       switch row["kind"] as String {
       case "mealMemo":
+        let raw: Data = row["memo_body"]
+        guard (try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner)) != nil else {
+          // Keep malformed bytes available for recovery without making them a replay dependency.
+          try db.execute(
+            sql:
+              "UPDATE outbox SET replay_order = NULL, accepted_seq = NULL WHERE account_id = ? AND op = ?",
+            arguments: [owner, op])
+          continue
+        }
         if let meal: String = row["meal_id"] { try relinkMealMemoOutbox(db, meal: meal) }
       case "place":
         if let meal: String = row["meal_id"] {

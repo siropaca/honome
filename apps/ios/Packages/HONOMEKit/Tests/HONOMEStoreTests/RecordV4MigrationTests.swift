@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 import Testing
 
 @testable import HONOMEStore
@@ -33,12 +34,19 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     let bytes = try originals.map { try Data(contentsOf: $0) }
     try await v3.write { db in
       try db.execute(
-        sql: """
-          INSERT INTO usage_events VALUES (?, 'retained', 'save', 10, NULL, NULL, 1, 10);
-          PRAGMA ignore_check_constraints = ON;
-          INSERT INTO usage_events VALUES (?, 'bad', 'invalid', 10, NULL, NULL, 1, 10);
-          PRAGMA ignore_check_constraints = OFF;
-          """, arguments: [ticket.accountId, ticket.accountId])
+        sql: "INSERT INTO usage_events VALUES (?, 'retained', 'save', 10, NULL, NULL, 1, 10)",
+        arguments: [ticket.accountId])
+      if from == "v3" {
+        try db.execute(
+          sql: """
+            PRAGMA ignore_check_constraints = ON;
+            INSERT INTO usage_events VALUES (?, 'bad', 'invalid', 10, NULL, NULL, 1, 10);
+            PRAGMA ignore_check_constraints = OFF;
+            """, arguments: [ticket.accountId])
+      } else {
+        // The name collision fails the last v5 statement, after all copies and schema writes.
+        try db.execute(sql: "CREATE INDEX inbox_meal_memos ON inbox(account_id)")
+      }
     }
     let beforeFailure = try contents(v3)
     try v3.close()
@@ -48,7 +56,11 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     #expect(recovered == beforeFailure)
     #expect(try originals.map { try Data(contentsOf: $0) } == bytes)
     try await afterFailure.write {
-      try $0.execute(sql: "DELETE FROM usage_events WHERE event_id = 'bad'")
+      if from == "v3" {
+        try $0.execute(sql: "DELETE FROM usage_events WHERE event_id = 'bad'")
+      } else {
+        try $0.execute(sql: "DROP INDEX inbox_meal_memos")
+      }
     }
     var expected = try contents(afterFailure)
     if from == "v3" { expected["grdb_migrations"]?.append([.int64(4), .string("v4")]) }
@@ -85,5 +97,62 @@ struct RecordV4MigrationTests: RecordReviewFixture {
           return (name, rows.map { row in row.map { $0.1.storage } })
         })
     }
+  }
+}
+
+extension RecordV4MigrationTests {
+  @Test func usageSchemaAcceptsNewLabelsButRejectsFreeTextAndInvalidAnswers() async throws {
+    let storage = try openStorage()
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO usage_events VALUES (?, 'future', 'askAnswered', 0, 'askedCard', NULL, 1, 0);
+          INSERT INTO usage_events VALUES (?, 'permission', 'permission', 0, 'location', 'reduced', 1, 0)
+          """, arguments: [owner, owner])
+      for (name, detail, answer) in [
+        ("not a label", "askedPhoto", nil as String?),
+        ("askOpened", "askedPhoto\0x", nil),
+        ("askOpened", String(repeating: "a", count: 33), nil),
+        ("permission", "camera", "reduced"),
+        ("permission", "location", nil),
+        ("askAnswered", "askedPhoto", "allowed"),
+        ("permission", "location", "fixture"),
+      ] {
+        #expect(throws: DatabaseError.self) {
+          try db.execute(
+            sql: "INSERT INTO usage_events VALUES (?, 'invalid', ?, 0, ?, ?, 1, 0)",
+            arguments: [owner, name, detail, answer])
+        }
+      }
+    }
+  }
+
+  @Test func usageWriterRejectsUnknownGeneratedValues() async throws {
+    let storage = try openStorage()
+    try await storage.updateUsageConsent(
+      recorder: "fixture", revision: 1, granted: true, discard: false)
+    let values:
+      [(
+        UsageEventsRequestEventsItemName, UsageEventsRequestEventsItemDetail?,
+        UsageEventsRequestEventsItemAnswer?
+      )] = [
+        (.unknown("askShown"), nil, nil),
+        (.feelingSet, .unknown("askedPhoto"), nil),
+        (.permission, .location, .unknown("fixture")),
+        (.feelingSet, .reviewPhoto, nil),
+      ]
+    for (name, detail, answer) in values {
+      try await storage.enqueueUsage(
+        .init(
+          eventId: rid().recordKey, name: name, occurredAt: recordDate(fixtureTime),
+          detail: detail, answer: answer, build: 478),
+        wall: fixtureTime, uptimeMs: nil, recorder: "fixture", revision: 1)
+    }
+    let names = try await storage.read { db, owner in
+      try String.fetchAll(
+        db, sql: "SELECT name FROM usage_events WHERE account_id = ?",
+        arguments: [owner])
+    }
+    #expect(names == ["feelingSet"])
   }
 }
