@@ -687,9 +687,6 @@ export function DishCard({
                   <FeelingStamps
                     feeling={dish.feeling}
                     declined={dish.declined}
-                    question={
-                      dish.feeling ? undefined : { ask: copy.dish.feelingAsk }
-                    }
                     onChoose={(answer) => writeDish(dish.id, answer)}
                   />
                 </View>
