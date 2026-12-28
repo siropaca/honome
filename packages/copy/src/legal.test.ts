@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   copy,
+  draftThreeBundle,
+  draftThreePrivacy,
   legalDocuments,
   publishedLegalDocuments,
   publishedWelcomeBundles,
@@ -39,7 +41,7 @@ for (const [doc, { version, ordinal, body }] of publishedLegalDocuments) {
   })
 }
 
-test('current documents have the newest ordinal, with no gaps in the archive', () => {
+test('published documents have each ordinal once, and the active documents stay in the archive', () => {
   for (const [doc, current] of Object.entries(legalDocuments)) {
     const versions = lock.documents[doc]
     assert.ok(versions)
@@ -47,13 +49,18 @@ test('current documents have the newest ordinal, with no gaps in the archive', (
       .filter(([name]) => name === doc)
       .map(([, document]) => document.version)
     assert.deepEqual(published.sort(), Object.keys(versions).sort())
-    const ordinals = Object.values(versions).map((value) => value.ordinal)
-    assert.equal(new Set(ordinals).size, ordinals.length)
-    assert.equal(current.ordinal, Math.max(...ordinals))
+    const ordinals = Object.values(versions)
+      .map((value) => value.ordinal)
+      .sort((a, b) => a - b)
+    assert.deepEqual(
+      ordinals,
+      ordinals.map((_, index) => index + 1),
+    )
+    assert.equal(versions[current.version]?.ordinal, current.ordinal)
   }
 })
 
-test('welcome: both versions and purposes match the locked bundles', () => {
+test('welcome: versions and purposes match the locked bundles', () => {
   assert.deepEqual(
     publishedWelcomeBundles.map(({ id }) => id).sort(),
     Object.keys(lock.bundles).sort(),
@@ -73,12 +80,16 @@ test('welcome: both versions and purposes match the locked bundles', () => {
   }
 })
 
-test('draft-2 keeps the welcome wording and presents the new privacy sections in order', () => {
+test('draft-2 remains active while draft-3 presents privacy in the new order', () => {
   assert.equal(welcomeConsentBundle.id, 'welcome-draft-2')
   assert.equal(legalDocuments.terms.ordinal, 2)
   assert.equal(legalDocuments.privacy.ordinal, 2)
   assert.equal(legalDocuments.welcome_consent.version, 'draft-1')
-  const headings = Object.values(copy.legal.privacy.sections).map((section) =>
+  assert.equal(copy.legal.privacy.sections.later.part, 'これから預かるもの')
+  assert.equal(draftThreeBundle.termsVersion, 'draft-2')
+  assert.equal(draftThreeBundle.promptVersion, 'draft-1')
+  assert.equal(draftThreeBundle.privacyVersion, 'draft-3')
+  const headings = Object.values(draftThreePrivacy.sections).map((section) =>
     'part' in section ? section.part : section.heading,
   )
   assert.deepEqual(headings, [
@@ -87,12 +98,11 @@ test('draft-2 keeps the welcome wording and presents the new privacy sections in
     'ログインの記録',
     '同意の記録',
     '記録したもの',
+    '品の名前、好み、メモ',
     '記録から外したもの',
     '使い方の記録',
     'アプリが落ちたときの記録',
     'サーバーの記録',
-    'これから預かるもの',
-    '品の名前と好み',
     '預ける会社と、写し',
     'データを預ける会社',
     '写しの期間',

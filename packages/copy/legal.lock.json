@@ -18,6 +18,10 @@
       "draft-2": {
         "ordinal": 2,
         "sha256": "dfe2b5135b3b5c8e36c7f556166c17e1beb48666e446c1a34a69cef201e22e08"
+      },
+      "draft-3": {
+        "ordinal": 3,
+        "sha256": "35d1e9b85bb55a6944a934eb1cce595ad783ed2b2959116a0299ab14df803bc9"
       }
     },
     "welcome_consent": {
@@ -29,6 +33,7 @@
   },
   "bundles": {
     "welcome-draft-1": "9507045cceb3c7b5e3f40e4983dccb10cf4afc56eae7fa200f9fb3f1c9812fb8",
-    "welcome-draft-2": "26d77a228662dcda74ab571469ac3637a10d48d93f97ead6aa1977fc9f10b179"
+    "welcome-draft-2": "26d77a228662dcda74ab571469ac3637a10d48d93f97ead6aa1977fc9f10b179",
+    "welcome-draft-3": "65198168823fedeeafc61cdf5857a1586f239ef078cc95a26636a299ae564deb"
   }
 }

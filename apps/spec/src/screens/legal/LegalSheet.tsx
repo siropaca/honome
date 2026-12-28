@@ -1,4 +1,4 @@
-import { copy } from '@honome/copy'
+import { copy, draftThreePrivacy } from '@honome/copy'
 import { radius } from '@honome/design'
 import { View } from 'react-native'
 import type { LegalDoc } from '../../components/Consent'
@@ -42,7 +42,7 @@ export function LegalSheet({
   readonly onClose?: () => void
 }) {
   const s = useSpace()
-  const words = copy.legal[doc]
+  const words = doc === 'privacy' ? draftThreePrivacy : copy.legal.terms
   const sections = Object.values(words.sections)
   return (
     <CardSheet onClose={onClose}>

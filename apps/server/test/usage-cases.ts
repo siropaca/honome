@@ -289,9 +289,11 @@ export async function usageCases(t: TestContext, db: Db) {
       values ('privacy', 'before-usage-fixture', 0, 'fixture','{}'),
              ('privacy', 'first-usage-fixture', 1, 'fixture','{}')
       on conflict (doc, ordinal) do nothing`)
-      await db.query(`insert into legal_documents (doc, version, ordinal, sha256, body)
+      const [{ ordinal: newerOrdinal }] = await db.query<{ ordinal: number }>(`
+        insert into legal_documents (doc, version, ordinal, sha256, body)
         select 'privacy', 'newer-fixture', max(ordinal) + 1, 'fixture', '{}'
-        from legal_documents where doc='privacy'`)
+        from legal_documents where doc='privacy'
+        returning ordinal`)
       const [{ version: firstVersion }] = await db.query<{ version: string }>(
         "select version from legal_documents where doc='privacy' and ordinal=1",
       )
@@ -307,7 +309,7 @@ export async function usageCases(t: TestContext, db: Db) {
             ['agree', 'welcome', 'newer-fixture'],
           ],
           allowed: false,
-          privacy: { allowed: false, confirmedOrdinal: 3 },
+          privacy: { allowed: false, confirmedOrdinal: newerOrdinal },
         },
         {
           history: [
@@ -325,7 +327,7 @@ export async function usageCases(t: TestContext, db: Db) {
         {
           history: [['agree', 'welcome', 'newer-fixture']],
           allowed: true,
-          privacy: { allowed: true, confirmedOrdinal: 3 },
+          privacy: { allowed: true, confirmedOrdinal: newerOrdinal },
         },
         {
           history: [['agree', 'welcome', firstVersion]],

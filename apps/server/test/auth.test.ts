@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
-import { authAttemptsResponse, meResponse } from '@honome/api'
+import {
+  authAttemptsResponse,
+  authGoogleResponse,
+  meResponse,
+  session,
+} from '@honome/api'
+import { welcomeConsentBundle } from '@honome/copy'
 import { effectiveConsent } from '@honome/domain'
 import { otherAccount } from '@honome/fixtures'
 import { startPGlite } from '../scripts/pglite.ts'
@@ -45,63 +51,71 @@ after(() => engine.close())
 const auth = '/v1/auth'
 const unknown = `hnm_rt_${randomSecret(systemRandom)}`
 
-test('registering draft-3 keeps the 861 welcome start on draft-2', async () => {
-  const bundle = {
-    id: 'welcome-draft-3',
-    promptDoc: 'welcome_consent',
-    promptVersion: 'draft-1',
-    termsVersion: 'draft-2',
-    privacyVersion: 'draft-3',
-    purposes: ['terms', 'privacy', 'photo_ai', 'improve'],
-  } as const
-  const catalog = {
-    documents: [
-      ['privacy', { version: 'draft-3', ordinal: 3, body: ['fixture'] }],
-    ],
-    bundles: [bundle],
-  } as const
-  const existing = await findBundle(db, bundle.id)
-  try {
-    if (!existing) {
-      await registerDocuments(db, catalog)
-      await registerDocuments(db, catalog)
-    }
-    assert.equal((await findBundle(db, bundle.id))?.privacy_version, 'draft-3')
-    assert.equal(welcomeStartBundleId, 'welcome-draft-2')
-    const t = harness(db)
+test('published draft-3 preserves new and existing sign-ins on draft-2', async () => {
+  const t = harness(db)
+  const existing = await login(t)
+  await registerDocuments(db)
+  const draft = await findBundle(db, 'welcome-draft-3')
+  assert.equal(draft?.privacy_version, 'draft-3')
+  assert.equal(draft?.terms_version, 'draft-2')
+  assert.equal(draft?.prompt_version, 'draft-1')
+  assert.equal(welcomeStartBundleId, 'welcome-draft-2')
+  assert.equal(welcomeConsentBundle.id, welcomeStartBundleId)
+
+  for (const build of [861, 862]) {
     const { body, secret } = await attemptInput(t.clock)
-    const start = (id: string) =>
+    const start = (bundle: string) =>
       send(t.app, 'POST', `${auth}/attempts`, {
-        build: 861,
+        build,
         body: {
           ...body,
-          consent: {
-            bundle: id,
-            agreedAt: new Date(t.clock.now()).toISOString(),
-          },
+          consent: { bundle, agreedAt: new Date(t.clock.now()).toISOString() },
         },
       })
-    await expectProblem(await start(bundle.id), 'client_too_old')
-    const started = await start(welcomeStartBundleId)
+    await expectProblem(await start('welcome-draft-3'), 'client_too_old')
+    const started = await start(welcomeConsentBundle.id)
     assert.equal(started.status, 200)
     const { nonce } = authAttemptsResponse.parse(await started.json())
     const signedIn = await send(t.app, 'POST', `${auth}/google`, {
-      build: 861,
+      build,
       body: {
         attemptId: body.attemptId,
         attemptSecret: secret,
-        idToken: await idToken(t.clock, { nonce }),
+        idToken: await idToken(t.clock, { nonce, sub: crypto.randomUUID() }),
       },
     })
     assert.equal(signedIn.status, 200)
-  } finally {
-    if (!existing) {
-      await db.query('delete from consent_bundles where id=$1', [bundle.id])
-      await db.query(
-        "delete from legal_documents where doc='privacy' and version='draft-3'",
-      )
-    }
+    const fresh = authGoogleResponse.parse(await signedIn.json())
+    assert.equal(fresh.account.createdNow, true)
+    const me = await send(t.app, 'GET', '/v1/me', {
+      build,
+      bearer: fresh.session.accessToken,
+    })
+    assert.equal(me.status, 200)
+    assert.equal(
+      meResponse.parse(await me.json()).consents?.privacy.confirmedOrdinal,
+      2,
+    )
   }
+
+  const beforeUpdate = await send(t.app, 'GET', '/v1/me', {
+    build: 861,
+    bearer: existing.session.accessToken,
+  })
+  assert.equal(beforeUpdate.status, 200)
+  const refreshed = await send(t.app, 'POST', `${auth}/refresh`, {
+    build: 862,
+    body: { refreshToken: existing.session.refreshToken },
+  })
+  assert.equal(refreshed.status, 200)
+  const afterUpdate = await send(t.app, 'GET', '/v1/me', {
+    build: 862,
+    bearer: session.parse(await refreshed.json()).accessToken,
+  })
+  assert.equal(afterUpdate.status, 200)
+  const state = meResponse.parse(await afterUpdate.json())
+  assert.equal(state.account.id, existing.account.id)
+  assert.equal(state.consents?.privacy.confirmedOrdinal, 2)
 })
 
 /** Sends the keys queued for logout. */
