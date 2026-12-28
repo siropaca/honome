@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>月のつまみ: place</title>
+<style>
+  @font-face {
+    font-family: "Cormorant Garamond";
+    font-weight: 500;
+    src: url("../../../../../node_modules/.pnpm/@expo-google-fonts+cormorant-garamond@0.4.1/node_modules/@expo-google-fonts/cormorant-garamond/500Medium/CormorantGaramond_500Medium.ttf");
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #26221d; color: #cfc6b8; font: 15px/20px -apple-system, "Hiragino Sans", sans-serif; }
+  .board { display: flex; gap: 40px; padding: 28px 37px; width: max-content; }
+  .cap { height: 40px; }
+  .phone { --paper: #F3EEE6; --ink: #16130F; --sub: #6B645B; --gold: #8F7832;
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: center / cover no-repeat; }
+  .phone.dark { --paper: #16130F; --ink: #F2EDE4; --sub: #A39B8F; --gold: #B8995F; }
+  .phone svg { position: absolute; inset: 0; width: 393px; height: 852px; }
+  .kanji { font-family: "Hiragino Mincho ProN", serif; font-weight: 400; fill: var(--sub); }
+  .numeral { font-family: "Cormorant Garamond", serif; font-weight: 500; font-feature-settings: "lnum"; fill: var(--ink); }
+  .edge { stroke: var(--paper); }
+  .tab { fill: var(--paper); }
+  .tick { stroke: var(--sub); stroke-width: 1; }
+  .tick.now { stroke: var(--gold); stroke-width: 2; }
+  .finger { fill: var(--ink); opacity: .13; }
+  .recede { fill: var(--paper); opacity: .55; }
+</style>
+<div class="board" id="board"></div>
+<script>
+  /** Months with records, newest first: 2026-12 down to 2025-10. */
+  const months = Array.from({ length: 15 }, (_, i) => ({ y: i < 12 ? 2026 : 2025, m: i < 12 ? 12 - i : 24 - i }))
+  const indexOf = (y, m) => months.findIndex((month) => month.y === y && month.m === m)
+
+  /** The part of the right edge the thumb reaches: the ruler opens only here. */
+  const track = { top: 332, step: 21, yearGap: 14 }
+  /** Height of a month on the open ruler. A new year leaves a gap. */
+  const trackY = (i) => track.top + track.step * i + (months[i].y === 2025 ? track.yearGap : 0)
+
+  /** One mark from the right edge, with a paper edge that only shows over a photo. */
+  function mark(y, length, now, opacity = 1) {
+    const line = (cls, x, extra) => `<line class="${cls}" x1="${x}" x2="396" y1="${y}" y2="${y}" ${extra}/>`
+    return {
+      edge: line('edge', 391.5 - length, `stroke-width="${now ? 5 : 4}"`),
+      tick: line(now ? 'tick now' : 'tick', 393 - length, `opacity="${opacity}"`),
+    }
+  }
+
+  /** At rest: the chosen month and two on either side, drawn close together. */
+  function closed(index, y) {
+    const shape = [[-2, 5], [-1, 9], [0, 15], [1, 9], [2, 5]]
+    return shape.filter(([d]) => months[index + d]).map(([d, length]) => mark(y + d * 6, length, d === 0))
+  }
+
+  /** Paper under the closed marks: the same color as the page, so it only shows over a photo. */
+  const tab = (y) => `<path class="tab" d="M393 ${y - 27} C393 ${y - 15} 373 ${y - 12} 373 ${y} C373 ${y + 12} 393 ${y + 15} 393 ${y + 27} Z"/>`
+
+  /** While held: every month, opened along the reach of the thumb. */
+  function open(index) {
+    return months.map((_, i) => mark(trackY(i), i === index ? 15 : 8, i === index))
+  }
+
+  /** Year and month at the right end of the heading that stays at the top. */
+  function label({ y, m }, { baseline, size, held }) {
+    if (!held) return `<text class="kanji" x="373" y="${baseline}" font-size="${size}" text-anchor="end">${y}年${m}月</text>`
+    return `<rect class="recede" x="16" y="${baseline - size - 2}" width="190" height="${size + 9}"/>
+      <text x="373" y="${baseline}" text-anchor="end"><tspan class="kanji" font-size="${size}">${y}年</tspan><tspan class="numeral" font-size="33" dx="4">${m}</tspan><tspan class="kanji" font-size="${size}" dx="2">月</tspan></text>`
+  }
+
+  const screens = [
+    { cap: '1. 出たところ', base: 'sep', at: [2026, 9] },
+    { cap: '2. 引いているところ (薄い円が指)', base: 'jul', at: [2026, 7], held: true },
+    { cap: '3. 写真に重なったところ', base: 'sep', at: [2026, 9], y: 536 },
+    { cap: '4. 暗い画面', base: 'sep-dark', at: [2026, 9], dark: true },
+    { cap: '5. 文字を大きくした画面', base: 'sep-text', at: [2026, 9], baseline: 87, size: 19 },
+  ]
+  document.getElementById('board').innerHTML = screens.map((s) => {
+    const index = indexOf(...s.at)
+    const y = s.y ?? trackY(index)
+    const marks = s.held ? open(index) : closed(index, y)
+    return `<div><p class="cap">${s.cap}</p>
+      <div class="phone${s.dark ? ' dark' : ''}" style="background-image:url(../base/${s.base}.jpg)"><svg viewBox="0 0 393 852">
+        ${label(months[index], { baseline: s.baseline ?? 79, size: s.size ?? 14, held: s.held })}
+        ${s.held ? marks.map((x) => x.edge).join('') : tab(y)}${marks.map((x) => x.tick).join('')}
+        ${s.held ? `<circle class="finger" cx="366" cy="${y}" r="23"/>` : ''}
+      </svg></div></div>`
+  }).join('')
+</script>
+</html>

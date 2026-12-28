@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>月のつまみ: place-2</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #26221d; color: #cfc6b8; font: 15px/20px -apple-system, "Hiragino Sans", sans-serif; }
+  .board { display: flex; gap: 40px; padding: 28px 37px; width: max-content; }
+  .cap { height: 40px; white-space: nowrap; }
+  .phone { --paper: #F3EEE6; --ink: #16130F; --sub: #6B645B; --gold: #8F7832;
+    position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: center / cover no-repeat; }
+  .phone.dark { --paper: #16130F; --ink: #F2EDE4; --sub: #A39B8F; --gold: #B8995F; }
+  .phone svg { position: absolute; inset: 0; width: 393px; height: 852px; }
+  /* The paper as the JPEG of the plain screen holds it, one step off the token. */
+  .cover { fill: #F3EFE7; }
+  .dark .cover { fill: var(--paper); }
+  .month { font-family: "Hiragino Mincho ProN", serif; font-weight: 400; fill: var(--ink); }
+  .edge { fill: var(--paper); }
+  .tick { fill: var(--sub); }
+  .now { fill: var(--gold); }
+  .finger { fill: var(--ink); opacity: .13; }
+</style>
+<div class="board" id="board"></div>
+<script>
+  /** Months with records, newest first: 2026-12 down to 2025-10. */
+  const months = Array.from({ length: 15 }, (_, i) => ({ y: i < 12 ? 2026 : 2025, m: i < 12 ? 12 - i : 24 - i }))
+  const indexOf = (y, m) => months.findIndex((month) => month.y === y && month.m === m)
+
+  /** The part of the right edge the thumb reaches: the scale opens only here. */
+  const track = { top: 332, step: 21, yearGap: 18 }
+  /** Height of a month on the scale. A new year leaves a gap. */
+  const trackY = (i) => track.top + track.step * i + (months[i].y === 2025 ? track.yearGap : 0)
+
+  /** A line from the right edge. Its paper edge is unseen on the page and parts it from a photo. */
+  function line(cls, y, length, weight, edge) {
+    const bar = (name, grow) => `<rect class="${name}" x="${393 - length - grow}" y="${y - weight / 2 - grow}" width="${length + grow + 9}" height="${weight + grow * 2}" rx="${weight / 2 + grow}"/>`
+    return { edge: bar('edge', edge), line: bar(cls, 0) }
+  }
+
+  /** The month shown now: the only line at rest, and the same line while held. */
+  const now = (y) => line('now', y, 16, 3, 1)
+
+  /**
+   * While held: every month opens above and below the same gold line. A new
+   * year is a gap in the scale; the heading says which year it is.
+   */
+  function scale(index) {
+    return months.map((_, i) => (i === index ? now(trackY(i)) : line('tick', trackY(i), 8, 1, 1)))
+  }
+
+  /** The month takes the place of the day in the heading that stays at the top. */
+  function heading({ y, m }, held, large) {
+    const size = (held ? 17 : 14) * (large ? 1.35 : 1)
+    const baseline = large ? 87.5 : held ? 80 : 79
+    return `<rect class="cover" y="59" width="393" height="${large ? 38 : 29}"/>
+      <text class="month" x="20" y="${baseline}" font-size="${size}">${y}年${m}月</text>`
+  }
+
+  const screens = [
+    { cap: '1. 出たところ', base: 'sep', at: [2026, 9] },
+    { cap: '2. 引いているところ (薄い円が指)', base: 'jul', at: [2026, 7], held: true },
+    { cap: '3. 4 枚の写真の段に線が重なったところ', base: 'sep', at: [2026, 9], y: 536 },
+    { cap: '4. 暗い画面で出たところ', base: 'sep-dark', at: [2026, 9], dark: true },
+    { cap: '5. 暗い画面で引いているところ', base: 'sep-dark', at: [2026, 9], dark: true, held: true },
+    { cap: '6. 文字を大きくした画面', base: 'sep-text', at: [2026, 9], large: true },
+    { cap: '7. 去年の 10 月まで引いたところ (見出しだけ替えた絵)', base: 'jul', at: [2025, 10], held: true },
+    { cap: '8. 消えたあと', base: 'sep' },
+  ]
+
+  /** The parts drawn over the plain screen. Nothing is drawn once the thumb is gone. */
+  function parts(s) {
+    if (!s.at) return ''
+    const index = indexOf(...s.at)
+    const y = s.y ?? trackY(index)
+    const lines = s.held ? scale(index) : [now(y)]
+    return `<svg viewBox="0 0 393 852">${heading(months[index], s.held, s.large)}
+      ${lines.map((x) => x.edge).join('')}${lines.map((x) => x.line).join('')}
+      ${s.held ? `<circle class="finger" cx="366" cy="${y}" r="23"/>` : ''}</svg>`
+  }
+
+  document.getElementById('board').innerHTML = screens.map((s) => `<div><p class="cap">${s.cap}</p>
+    <div class="phone${s.dark ? ' dark' : ''}" style="background-image:url(../base/${s.base}.jpg)">${parts(s)}</div></div>`).join('')
+</script>
+</html>
