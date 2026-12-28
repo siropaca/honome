@@ -537,13 +537,14 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
                 itemId: string
                 photoId: string
               },
+          raw?: string,
         ) =>
           source.db.transaction(async (sql) => {
             const state = await lockHead(sql, owner, epoch)
             const { results } = await commitCommands(
               sql,
               state,
-              [{ body, wire: { ...command(body), kind: body.kind } }],
+              [{ body, wire: { ...command(body, raw), kind: body.kind } }],
               {},
               clock,
             )
@@ -552,15 +553,47 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
           })
         await apply(earlyNull)
         const originalSeq = await apply(text)
+        const unreadable = memo(mealId, 'unreadable fixture', text.changedAt)
+        await apply(unreadable)
+        await source.db.query(
+          'update record_changes set body=$3 where account_id=$1 and op=$2',
+          [owner, unreadable.op, Buffer.from([0xff])],
+        )
         const target = await create('memo_target', source.name)
+        const voidTarget = await create('memo_void', source.name)
         const clear = memo(mealId, null, clock.toISOString())
         const sourceOnly = memo(keptMeal, 'source fixture', clock.toISOString())
         await apply(clear)
-        await apply(sourceOnly)
+        await apply(
+          sourceOnly,
+          `${JSON.stringify(sourceOnly).slice(0, -1)},"future":1e200000}`,
+        )
+        const other = await login(harness(source.db), {
+          sub: crypto.randomUUID(),
+        })
+        const broken = {
+          ...memo(id(), null, clock.toISOString()),
+          owner: other.account.id,
+        }
+        await source.db.transaction(async (sql) => {
+          const state = await lockHead(sql, broken.owner, epoch)
+          await commitCommands(
+            sql,
+            state,
+            [{ body: broken, wire: { ...command(broken), kind: 'mealMemo' } }],
+            {},
+            clock,
+          )
+          await sql.query(
+            'update record_changes set body=$3 where account_id=$1 and op=$2',
+            [broken.owner, broken.op, Buffer.from([0xff])],
+          )
+        })
+        const voidOp = id()
         for (const capture of [second, removed])
           await apply({
             owner,
-            op: id(),
+            op: capture === second ? voidOp : id(),
             kind: 'remove',
             changedAt: clock.toISOString(),
             removedAt: clock.toISOString(),
@@ -569,6 +602,7 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
           })
         const result = await restoreDatabase(target.db, target.db, source.db)
         assert.equal(result.mealMemoClearsRestored, 1)
+        assert.equal(result.unreadableMealMemosSkipped, 2)
         assert.equal(result.badMealMemos, 0)
         const restored = await target.db.query(
           `select seq::float8 as seq,kind,body,digest from record_changes
@@ -584,6 +618,23 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
           [owner, [earlyNull.op, clear.op, sourceOnly.op]],
         )
         assert.deepEqual(remaining, [command(earlyNull), command(clear)])
+        const withVoid = await restoreDatabase(
+          voidTarget.db,
+          voidTarget.db,
+          source.db,
+          undefined,
+          [{ accountId: owner, itemId: second.item.itemId, op: voidOp }],
+        )
+        assert.equal(withVoid.voidedMealsWithHiddenMemo, 1)
+        assert.deepEqual(withVoid.voidedMealIdsWithHiddenMemo, [mealId])
+        assert.equal(withVoid.mealMemoClearsRestored, 1)
+        assert.doesNotMatch(JSON.stringify(withVoid), /fixture/)
+        const hidden = await voidTarget.db.query(
+          `select op,kind,convert_from(body,'UTF8') as body,digest from record_changes
+            where account_id=$1 and op=any($2::uuid[]) order by seq`,
+          [owner, [text.op, clear.op]],
+        )
+        assert.deepEqual(hidden, [command(text), command(clear)])
         const beforeRepeat = await snapshot(target.db, owner)
         const repeated = await restoreDatabase(target.db, target.db, source.db)
         assert.equal(repeated.mealMemoClearsRestored, 0)

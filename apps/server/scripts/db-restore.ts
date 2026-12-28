@@ -141,6 +141,9 @@ export async function restoreDatabase(
             removalsRestored: 0,
             voidsRestored: 0,
             mealMemoClearsRestored: 0,
+            unreadableMealMemosSkipped: 0,
+            voidedMealsWithHiddenMemo: 0,
+            voidedMealIdsWithHiddenMemo: [],
             retirementTimeUnknown: 0,
           }
       if (!source && voids.length)

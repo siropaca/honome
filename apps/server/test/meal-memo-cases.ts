@@ -7,7 +7,11 @@ import { capture, command } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
-export async function mealMemoCases(t: TestContext, db: Db) {
+export async function mealMemoCases(
+  t: TestContext,
+  db: Db,
+  concurrent = false,
+) {
   const { a, app, b, clock, owner, head, post } = await recordClient(db)
   const { epoch } = await head()
   const at = new Date(clock.now()).toISOString()
@@ -176,6 +180,87 @@ export async function mealMemoCases(t: TestContext, db: Db) {
       assert.deepEqual(await receipt(text), saved)
     },
   )
+
+  await t.test(
+    'last removal skips an unreadable memo and purges valid raw text only for its owner',
+    async () => {
+      const mealId = id()
+      const remove = await addItem(mealId)
+      await addItem(mealId, b.account.id)
+      const foreign = command({
+        ...memo(mealId, 'other fixture'),
+        owner: b.account.id,
+      })
+      assert.equal(
+        (
+          await post(
+            routes['records-commit'].path,
+            {
+              owner: b.account.id,
+              epoch,
+              operations: [foreign],
+            },
+            b,
+          )
+        ).status,
+        200,
+      )
+      const text = memo(mealId, 'fixture')
+      const special = command(
+        text,
+        `${JSON.stringify(text).slice(0, -1)},"future":{"number":1e200000,"nested":${'['.repeat(12_000)}0${']'.repeat(12_000)}}}`,
+      )
+      assert.equal((await receipt(special)).result, 'committed')
+      const unreadable = command(memo(mealId, 'unreadable fixture'))
+      assert.equal((await receipt(unreadable)).result, 'committed')
+      await db.query(
+        `update record_changes set body=$3 where account_id=$1 and op=$2`,
+        [owner, unreadable.op, Buffer.from([0xff])],
+      )
+      const clear = command({
+        ...memo(mealId, null),
+        changedAt: new Date(clock.now() + 1).toISOString(),
+      })
+      assert.equal((await receipt(clear)).result, 'committed')
+      assert.equal((await receipt(remove)).result, 'committed')
+      assert.equal((await receipt(special)).result, 'purged')
+      const [other] = await db.query(
+        "select kind,convert_from(body,'UTF8') as body,digest from record_changes where account_id=$1 and op=$2",
+        [b.account.id, foreign.op],
+      )
+      assert.deepEqual(other, {
+        kind: foreign.kind,
+        body: foreign.body,
+        digest: foreign.digest,
+      })
+    },
+  )
+
+  if (concurrent)
+    await t.test(
+      'concurrent memo acceptance and last removal leave no text after an existing clear',
+      async () => {
+        const mealId = id()
+        const remove = await addItem(mealId)
+        const text = command(memo(mealId, 'fixture'))
+        const clear = command({
+          ...memo(mealId, null),
+          changedAt: new Date(clock.now() + 1).toISOString(),
+        })
+        assert.equal((await receipt(clear)).result, 'committed')
+        const [memoResult, removal] = await Promise.all([
+          receipt(text),
+          receipt(remove),
+        ])
+        assert.equal(removal.result, 'committed')
+        assert.ok(['committed', 'emptyMeal'].includes(memoResult.result))
+        const retry = await receipt(text)
+        assert.equal(
+          retry.result,
+          memoResult.result === 'committed' ? 'purged' : 'emptyMeal',
+        )
+      },
+    )
 
   await t.test(
     'validates canonical text and counts the UTF-8 bytes of the whole body',

@@ -26,6 +26,6 @@ test('photo preview protocol', (t) => photoPreviewCases(t, db))
 
 test('record operations', (t) => commitCases(t, db, true))
 
-test('meal memo operations', (t) => mealMemoCases(t, db))
+test('meal memo operations', (t) => mealMemoCases(t, db, true))
 
 test('shared place decisions', (t) => placeViewCases(t, db))

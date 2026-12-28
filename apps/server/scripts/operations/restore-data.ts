@@ -2,7 +2,13 @@ import { readRecordBody } from '@honome/api'
 import { sha256Hex } from '../../src/auth/tokens.ts'
 import type { Db, Sql } from '../../src/deps.ts'
 import { commitCommands } from '../../src/records/commit.ts'
-import { purgeMealMemos } from '../../src/records/meal-memos.ts'
+import {
+  hiddenMemoAfterVoid,
+  type MealMemoTarget,
+  purgeMealMemos,
+  readStoredMealMemo,
+  type StoredMealMemo,
+} from '../../src/records/meal-memos.ts'
 import { photoKey } from '../../src/records/photo-store.ts'
 import { lockHead } from '../../src/records/stream.ts'
 
@@ -36,35 +42,47 @@ export interface VoidRemoval {
 }
 
 /** Copies only the recovery inputs from a consistent, read-only snapshot. */
-async function stageArchive(target: Sql, source: Db): Promise<void> {
+async function stageArchive(target: Sql, source: Db) {
+  let unreadableMealMemosSkipped = 0
   await source.transaction(async (sql) => {
     await sql.query('set transaction isolation level repeatable read read only')
     for (const table of archive) {
       await target.query(
         `create temporary table restore_${table} on commit drop as table public.${table} with no data`,
       )
-      const filter =
-        table === 'record_changes'
-          ? `where case when kind='mealMemo'
-              then convert_from(body,'UTF8')::jsonb#>'{memo,value}'='null'::jsonb
-              else kind in ('remove','voidRemove') end`
-          : ''
+      const changes = table === 'record_changes'
+      const columns = changes
+        ? ',t.account_id,t.meal_id,t.op,t.kind,t.body'
+        : ''
+      const filter = changes
+        ? "where kind in ('remove','voidRemove','mealMemo')"
+        : ''
       await sql.query(
-        `declare restore_rows no scroll cursor for select row_to_json(t)::text as row from public.${table} t ${filter}`,
+        `declare restore_rows no scroll cursor for select row_to_json(t)::text as row${columns} from public.${table} t ${filter}`,
       )
       while (true) {
-        const rows = await sql.query<{ row: string }>(
-          'fetch 250 from restore_rows',
+        const rows = await sql.query<{ row: string } & StoredMealMemo>(
+          changes
+            ? 'fetch 64 from restore_rows'
+            : 'fetch 250 from restore_rows',
         )
         if (!rows.length) break
+        const selected = rows.filter((row) => {
+          if (!changes || row.kind !== 'mealMemo') return true
+          const memo = readStoredMealMemo(row)
+          if (!memo) unreadableMealMemosSkipped++
+          return memo?.value.memo.value === null
+        })
+        if (!selected.length) continue
         await target.query(
           `insert into restore_${table} select * from json_populate_recordset(null::public.${table},$1)`,
-          [`[${rows.map(({ row }) => row).join(',')}]`],
+          [`[${selected.map(({ row }) => row).join(',')}]`],
         )
       }
       await sql.query('close restore_rows')
     }
   })
+  return unreadableMealMemosSkipped
 }
 
 /** Rejects a mismatch without including database contents in its error. */
@@ -188,6 +206,18 @@ async function mergeRemovals(
   let voidsRestored = 0
   let retirementTimeUnknown = 0
   const approved = new Set(voids)
+  const voidedMeals = new Map<string, MealMemoTarget>()
+  async function rememberVoidedMeal(entry: ArchivedChange) {
+    const [member] = await sql.query<{ meal_id: string }>(
+      'select meal_id from memberships where account_id=$1 and item_id=$2',
+      [entry.account_id, entry.item_id],
+    )
+    if (member)
+      voidedMeals.set(`${entry.account_id}:${member.meal_id}`, {
+        owner: entry.account_id,
+        mealId: member.meal_id,
+      })
+  }
   for (const entry of entries) {
     const decoded = readRecordBody(entry, entry.account_id)
     if (
@@ -202,6 +232,7 @@ async function mergeRemovals(
           Date.parse(decoded.value.removedAt) !== entry.removed_at.getTime()))
     )
       throw new Error('Invalid archived removal')
+    if (entry.kind === 'voidRemove') await rememberVoidedMeal(entry)
     const [present] = await sql.query<{
       kind: string
       digest: string
@@ -233,6 +264,7 @@ async function mergeRemovals(
         [entry.account_id, entry.item_id],
       )
       if (!item) throw new Error('Restore data conflict')
+      await rememberVoidedMeal(entry)
       const body = JSON.stringify({
         owner: entry.account_id,
         op: entry.op,
@@ -318,39 +350,37 @@ async function mergeRemovals(
     removalsRestored++
   }
   if (approved.size) throw new Error('Restore data conflict')
-  return { removalsRestored, voidsRestored, retirementTimeUnknown }
+  return { removalsRestored, voidsRestored, retirementTimeUnknown, voidedMeals }
 }
 
 /** Restores clear receipts only. Text stays limited to the restored snapshot. */
 async function mergeMealMemoClears(sql: Sql, epoch: string) {
-  const clears = await sql.query<{
-    account_id: string
-    op: string
-    kind: 'mealMemo'
-    meal_id: string | null
-    item_id: string | null
-    save_id: string | null
-    photo_id: string | null
-    body: string
-    digest: string
-    committed_at: Date
-  }>(`select account_id,op,kind,meal_id,item_id,save_id,photo_id,
-      convert_from(body,'UTF8') as body,digest,committed_at
+  const clears = await sql.query<
+    StoredMealMemo & {
+      item_id: string | null
+      save_id: string | null
+      photo_id: string | null
+      digest: string
+      committed_at: Date
+    }
+  >(`select account_id,op,kind,meal_id,item_id,save_id,photo_id,
+      body,digest,committed_at
     from restore_record_changes where kind='mealMemo' order by account_id,seq`)
   let mealMemoClearsRestored = 0
+  let invalidClearsSkipped = 0
   for (const row of clears) {
-    const parsed = readRecordBody(row, row.account_id)
+    const parsed = readStoredMealMemo(row)
     if (
-      !parsed.ok ||
-      parsed.value.kind !== 'mealMemo' ||
+      !parsed ||
       parsed.value.memo.value !== null ||
-      parsed.value.mealId !== row.meal_id ||
       row.item_id ||
       row.save_id ||
       row.photo_id ||
-      (await sha256Hex(row.body)) !== row.digest
-    )
-      throw new Error('Invalid archived meal memo clear')
+      (await sha256Hex(parsed.body)) !== row.digest
+    ) {
+      invalidClearsSkipped++
+      continue
+    }
     const state = await lockHead(sql, row.account_id, epoch)
     const previousHigh = state.high
     const committed = await commitCommands(
@@ -360,9 +390,9 @@ async function mergeMealMemoClears(sql: Sql, epoch: string) {
         {
           body: parsed.value,
           wire: {
-            kind: row.kind,
+            kind: 'mealMemo',
             op: row.op,
-            body: row.body,
+            body: parsed.body,
             digest: row.digest,
           },
         },
@@ -376,7 +406,7 @@ async function mergeMealMemoClears(sql: Sql, epoch: string) {
     if (committed.high > previousHigh) mealMemoClearsRestored++
   }
   await purgeMealMemos(sql)
-  return { mealMemoClearsRestored }
+  return { mealMemoClearsRestored, invalidClearsSkipped }
 }
 
 /** Merges only account evidence and deletion receipts, or rolls back the entire target transaction. */
@@ -387,9 +417,26 @@ export async function mergeRestoreData(
   now: Date,
   voids: readonly VoidRemoval[],
 ) {
-  await stageArchive(sql, source)
+  const unreadableMealMemos = await stageArchive(sql, source)
   const accounts = await mergeAccounts(sql)
-  const removals = await mergeRemovals(sql, epoch, now, voids)
-  const memoClears = await mergeMealMemoClears(sql, epoch)
-  return { ...accounts, ...removals, ...memoClears }
+  const { voidedMeals, ...removals } = await mergeRemovals(
+    sql,
+    epoch,
+    now,
+    voids,
+  )
+  const { mealMemoClearsRestored, invalidClearsSkipped } =
+    await mergeMealMemoClears(sql, epoch)
+  const voidedMealIdsWithHiddenMemo = await hiddenMemoAfterVoid(
+    sql,
+    voidedMeals.values(),
+  )
+  return {
+    ...accounts,
+    ...removals,
+    mealMemoClearsRestored,
+    unreadableMealMemosSkipped: unreadableMealMemos + invalidClearsSkipped,
+    voidedMealsWithHiddenMemo: voidedMealIdsWithHiddenMemo.length,
+    voidedMealIdsWithHiddenMemo,
+  }
 }
