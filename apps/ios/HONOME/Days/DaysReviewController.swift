@@ -8,7 +8,9 @@ enum DaysField {
 struct DaysReviewActions {
   var photo: (DaysMeal, DaysDish, CGRect, @escaping () -> CGRect?) -> Void = { _, _, _, _ in }
   var edit: (DaysMeal, DaysDish, DaysField?) -> Void = { _, _, _ in }
+  var memo: (DaysMeal, String) -> Void = { _, _ in }
   var feeling: (DishFeelingSurface, DaysMeal, DaysDish, CGRect) -> Void = { _, _, _, _ in }
+  var remove: ((DaysMeal, DaysDish) -> Void)?
   var viewport: ([UUID]) -> Void = { _ in }
   var feelingItem: (DishFeelingSurface) -> String? = { _ in nil }
   var feelingSession: ObjectIdentifier?
@@ -159,12 +161,15 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let headingChanged =
       self.day.title != day.title || self.meal.place != meal.place
       || self.meal.placeKind != meal.placeKind || self.meal.time != meal.time
+      || self.meal.memo != meal.memo || self.meal.area != meal.area
+    let removalChanged = self.meal.current != meal.current
     let dishesChanged = self.meal.dishes != meal.dishes
     self.day = day
     self.meal = meal
-    guard isViewLoaded, headingChanged || dishesChanged else { return }
+    guard isViewLoaded, headingChanged || dishesChanged || removalChanged else { return }
     pendingAnchor = anchor()
     if headingChanged { updateHeading() }
+    if removalChanged { rows.forEach(installWords) }
     if dishesChanged {
       rebuild()
     } else {
@@ -222,12 +227,35 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       VStack(alignment: .leading, spacing: 0) {
         when.textStyle(Tokens.Typography.footnote)
         title.textStyle(Tokens.DaysText.mealTitle)
+          .fixedSize(horizontal: false, vertical: true)
+        if let area = meal.area {
+          Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
+        }
+        Button { [weak self] in
+          guard let self else { return }
+          actions.memo(meal, datePieces.joined(separator: " · "))
+        } label: {
+          Group {
+            if let memo = meal.memo {
+              Text(verbatim: memo).foregroundStyle(.ink)
+            } else {
+              Text(.daysMemoAdd).foregroundStyle(.inkSecondary)
+            }
+          }
+          .textStyle(Tokens.Typography.subhead)
+          .lineLimit(nil)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.vertical, Tokens.Space.space2)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("days.review.mealMemo")
       }
       .padding(.horizontal, Tokens.Layout.screenMargin)
       // This spacing belongs to the photo boundary, after any meal note.
-      .padding(.bottom, Tokens.Space.space3)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityIdentifier("days.review.head"))
+      .padding(.bottom, Tokens.Space.space1)
+      .frame(maxWidth: .infinity, alignment: .leading))
     pinned.rootView = AnyView(
       Button { [weak self] in
         self?.toTop()
@@ -241,7 +269,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
             .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, book || outerRail ? Tokens.Layout.screenMargin : 60)
+        .padding(.leading, book || outerRail ? Tokens.Layout.screenMargin : 68)
         .padding(.trailing, Tokens.Layout.screenMargin)
         .padding(.bottom, max(0, Tokens.Space.space1 - 3))
         .contentShape(.rect)
@@ -296,6 +324,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           guard let self else { return }
           actions.feeling(feelingSurface, meal, dish, frame)
         },
+        remove: meal.current
+          ? actions.remove.map { action in
+            { [weak self] in
+              guard let self else { return }
+              action(meal, dish)
+            }
+          } : nil,
         lineChanged: { [weak self, weak row] frame in
           guard let self, let row else { return }
           row.line = row.words.view.convert(frame, from: nil)
@@ -587,6 +622,7 @@ private struct DaysReviewWords: View {
   let fixedMenu: Bool
   let edit: (DaysField?) -> Void
   let feeling: (CGRect) -> Void
+  var remove: (() -> Void)?
   let lineChanged: (CGRect) -> Void
   @State private var line: CGRect = .zero
 
@@ -617,6 +653,12 @@ private struct DaysReviewWords: View {
             Label(.dishEdit, systemImage: "pencil")
           }
           .accessibilityIdentifier("record.dish.edit")
+          if let remove {
+            Button(role: .destructive, action: remove) {
+              Label(.mealRemove, systemImage: "nosign")
+            }
+            .accessibilityIdentifier("days.review.remove")
+          }
         } label: {
           RecordMealDots()
             .frame(width: 44, height: 44, alignment: .trailing)

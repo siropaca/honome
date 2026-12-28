@@ -18,41 +18,42 @@ struct RecordDaysObservationTests: RecordReviewFixture {
     let (started, start) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let completion = DispatchSemaphore(value: 0)
     let fetchCount = Mutex(0)
-    let waitExpired = Mutex(false)
-    defer { completion.signal() }
-    let observation = try await storage.observeDays(
-      now: {
-        let first = fetchCount.withLock { count in
-          count += 1
-          return count == 1
-        }
-        if first {
-          start.yield(())
-          let result = completion.wait(timeout: .now() + .seconds(3))
-          if result == .timedOut { waitExpired.withLock { $0 = true } }
-        }
-        return recordDate(fixtureTime + 1_000)
-      }, timeZone: { .gmt })
-    for await _ in started { break }
-    try await storage.write { db, owner in
-      try db.execute(
-        sql: "UPDATE items SET at = ? WHERE account_id = ?",
-        arguments: [fixtureTime + 23, owner])
+    try await withTaskCancellationHandler {
+      defer { completion.signal() }
+      let observation = try await storage.observeDays(
+        now: {
+          let first = fetchCount.withLock { count in
+            count += 1
+            return count == 1
+          }
+          if first {
+            start.yield(())
+            completion.wait()
+          }
+          return recordDate(fixtureTime + 1_000)
+        }, timeZone: { .gmt })
+      for await _ in started { break }
+      try await storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE items SET at = ? WHERE account_id = ?",
+          arguments: [fixtureTime + 23, owner])
+      }
+      try await storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE items SET at = ? WHERE account_id = ?",
+          arguments: [fixtureTime + 42, owner])
+      }
+      completion.signal()
+      var observations = observation.makeAsyncIterator()
+      let first = try #require(try await observations.next())
+      let firstTime = first.days.first?.meals.first?.items.first?.atMs
+      if firstTime != fixtureTime + 42 {
+        let latest = try #require(try await observations.next())
+        #expect(latest.days.first?.meals.first?.items.first?.atMs == fixtureTime + 42)
+      }
+    } onCancel: {
+      completion.signal()
     }
-    try await storage.write { db, owner in
-      try db.execute(
-        sql: "UPDATE items SET at = ? WHERE account_id = ?",
-        arguments: [fixtureTime + 42, owner])
-    }
-    completion.signal()
-    var observations = observation.makeAsyncIterator()
-    let first = try #require(try await observations.next())
-    let firstTime = first.days.first?.meals.first?.items.first?.atMs
-    if firstTime != fixtureTime + 42 {
-      let latest = try #require(try await observations.next())
-      #expect(latest.days.first?.meals.first?.items.first?.atMs == fixtureTime + 42)
-    }
-    #expect(!waitExpired.withLock { $0 })
   }
 
   @Test(.timeLimit(.minutes(1))) func displayChangesAreSeparateFromStructure() async throws {

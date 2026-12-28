@@ -274,6 +274,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var example: Bool { content.state == .empty }
   private var dateHeight: CGFloat { height(Tokens.DaysText.date) }
   private var placeHeight: CGFloat { height(Tokens.DaysText.place) }
+
+  private func mealTitleHeight(_ meal: DaysMeal) -> CGFloat {
+    placeHeight + (meal.memoExcerpt == nil ? 0 : height(Tokens.DaysText.memoPreview))
+  }
   private var edge: CGFloat {
     let columns: CGFloat = layoutWidth >= 550 && !book ? 4 : 3
     let reserve = columns == 3 ? Tokens.DaysLayout.printReserve : 0
@@ -297,7 +301,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       2 * Tokens.Space.space3 + 3 * Tokens.Space.space4 + 5 * Tokens.DaysLayout.dateGap
         + 2 * Tokens.Space.space5 + 3 * edge
     case .date: dateHeight + Tokens.DaysLayout.dateGap
-    case .meal: placeHeight + Tokens.DaysLayout.lineGap + edge
+    case .meal(let meal): mealTitleHeight(meal) + Tokens.DaysLayout.lineGap + edge
     }
   }
 
@@ -568,7 +572,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
         as? DaysTray
     {
       cell.configure(
-        meal: meal, example: example, edge: edge, titleHeight: placeHeight,
+        meal: meal, example: example, edge: edge, titleHeight: mealTitleHeight(meal),
         anchor: anchors[meal.id],
         startAtEnd: content.start.trayEnd == true, image: image, load: load,
         appearances: appearances, gesture: thumbGesture,
@@ -671,7 +675,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private func settle() {
     movingFast = false
     scheduleViewport()
-    if thumbVisible && grip == nil { scheduleThumbHide() }
+    if thumbVisible && grip == nil && content.start.thumb == nil { scheduleThumbHide() }
     if let pending = updates.takeWhenStill(moving: isMoving) { apply(pending) }
   }
 
@@ -772,7 +776,9 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   private func layoutThumb() {
     let hadCover = !thumb.view.isHidden
-    let show = thumbVisible && thumbAvailable && months.marks.indices.contains(monthIndex)
+    let show =
+      thumbVisible && (thumbAvailable || content.start.thumb != nil)
+      && months.marks.indices.contains(monthIndex)
     thumb.view.isHidden = !show
     ticks.view.isHidden = !show || !heldThumb || UIAccessibility.isReduceMotionEnabled
     defer {

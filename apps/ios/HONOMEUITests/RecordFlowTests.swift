@@ -1361,6 +1361,37 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(sheet.meal.items.contains { $0.id == target })
   }
 
+  func testLastItemRemovalReconfirmsAfterMealMemoChanges() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let sheet = try await mealSheet(flow)
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    await sheet.confirmRemoval(item.id, online: true)
+    let original = try XCTUnwrap(sheet.removalConfirmation)
+    XCTAssertFalse(original.context.hasMealMemo)
+
+    let storage = flow.band.storage
+    let opened = try await storage.openMealMemo(sheet.id)
+    let context = try XCTUnwrap(opened.context)
+    var draft = RecordMealMemoDraftPayload(start: context)
+    draft.text = "memo fixture"  // check-literals: allow test input
+    let now = RecordClock.milliseconds()
+    let revision = try await storage.writeMealMemoDraft(
+      draft, expectedRevision: opened.revision, updatedAt: now)
+    _ = try await storage.completeMealMemo(
+      draft, expectedRevision: revision, atMs: now,
+      offsetMinutes: TimeZone.current.secondsFromGMT() / 60)
+
+    sheet.remove(item.id, online: true, expected: original.context)
+    await until { sheet.removalConfirmation != nil && !sheet.working }
+    let revised = try XCTUnwrap(sheet.removalConfirmation)
+    XCTAssertTrue(revised.context.isLastItem)
+    XCTAssertTrue(revised.context.hasMealMemo)
+    XCTAssertFalse(sheet.closed)
+  }
+
   /// The earlier meal loses its confirmation and cannot enqueue a removal.
   func testMealBecomingPreviousCancelsRemoval() async throws {
     let flow = try fixture()

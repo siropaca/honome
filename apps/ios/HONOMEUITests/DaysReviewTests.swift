@@ -2,6 +2,23 @@ import XCTest
 
 @MainActor
 final class DaysReviewTests: XCTestCase {
+  func testMealMemoOpensFromReviewAndReturnsAfterDiscard() {
+    let app = open("detail")
+    let memo = app.buttons["days.review.mealMemo"]
+    guard memo.waitForExistence(timeout: 6) else { return XCTFail("Meal memo entry is missing") }
+    memo.tap()
+    let input = app.textViews["days.memo.input"]
+    XCTAssertTrue(input.waitForExistence(timeout: 6))
+    input.tap()
+    input.typeText("memo fixture")
+    app.buttons["record.dish.cancel"].tap()
+    let alert = app.alerts.firstMatch
+    XCTAssertTrue(alert.waitForExistence(timeout: 5))
+    alert.buttons[String(localized: .dishDiscardYes)].tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(memo.exists)
+  }
+
   func testPlaceOpensFirstItemAndBackKeepsTheList() {
     let app = open("list")
     let place = app.buttons.matching(identifier: "days.meal").firstMatch

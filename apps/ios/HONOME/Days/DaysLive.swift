@@ -518,7 +518,7 @@ nonisolated enum DaysRecordProjection {
       current: source.isCurrent, time: clock(source.clock),
       dishes: source.items.map {
         .init(id: $0.id.uuidString, time: "", photo: photo(id: $0.photoID))
-      })
+      }, memoExcerpt: source.memoExcerpt)
   }
 
   static func review(
@@ -526,6 +526,12 @@ nonisolated enum DaysRecordProjection {
   ) -> DaysMeal {
     let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
     let place = place(reviewPlace(source.place))
+    let area: String?
+    if case .decided(let decision, _) = source.place, decision.kind == .shop {
+      area = decision.region?.label
+    } else {
+      area = nil
+    }
     return .init(
       id: source.id.uuidString, place: place.0, placeKind: place.1, current: current,
       time: clock(source.clock),
@@ -538,7 +544,7 @@ nonisolated enum DaysRecordProjection {
           photo: photo(
             id: $0.photoID, attributes: appearances[$0.id]?.photo,
             version: $0.photoID.flatMap { versions[$0] }), unsent: unsent.contains($0.id))
-      })
+      }, memo: source.memo, area: area)
   }
 
   private static func reviewPlace(_ value: RecordMealPlace) -> RecordDaysPlace {

@@ -65,7 +65,8 @@ final class DaysTests: XCTestCase {
     try Hinge.setAngle(Hinge.open)
     XCTAssertTrue(
       waitFor { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height })
-    XCTAssertTrue(gear.waitForExistence(timeout: 7))
+    XCTAssertTrue(app.buttons["days.review.back"].waitForExistence(timeout: 7))
+    XCTAssertTrue(gear.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
     let nextMeal = app.buttons.matching(identifier: "days.meal").element(boundBy: 1)
     XCTAssertTrue(nextMeal.waitForExistence(timeout: 5))

@@ -83,6 +83,9 @@ export const copy = {
     remove: '記録から外す',
     removeAsk: 'この品を記録から外しますか？',
     removeNote: '写真も消え、元には戻せません。',
+    removeMemoNote: '写真と食事のメモも消え、元には戻せません。',
+    removeMemoNoteInRoll:
+      'カメラロールの写真は、そのまま残ります。記録と食事のメモは元に戻せません。',
     /** The photo was written into カメラロール too. */
     removeNoteInRoll:
       'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',
@@ -123,6 +126,8 @@ export const copy = {
     startHere: 'ここから食べたもの、\n飲んだものを記録できます',
     monthYear: '年',
     memoAdd: '食事のメモを追加',
+    memoGone: '食事が記録から外されました',
+    memoGoneNote: '書きかけを、必要ならコピーしてから閉じてください。',
     photoLoading: '写真を読み込んでいます…',
   },
   /**

@@ -52,7 +52,7 @@ final class RecordMealFlow {
 
   private enum Write {
     case place(RecordPlace, shown: RecordMealView)
-    case removal(UUID, online: Bool)
+    case removal(UUID, online: Bool, expected: RecordRemovalContext?)
 
     /// Maps a missing removal target to a silent dismissal.
     func problem(for error: any Error) -> Problem? {
@@ -70,7 +70,20 @@ final class RecordMealFlow {
   private(set) var closed = false
   private(set) var working = false
   var shownPhoto: UUID?
+  struct RemovalConfirmation {
+    let item: RecordItemView
+    let context: RecordRemovalContext
+
+    var note: LocalizedStringResource {
+      if context.isLastItem, context.hasMealMemo {
+        return item.isInCameraRoll ? .mealRemoveMemoNoteInRoll : .mealRemoveMemoNote
+      }
+      return item.isInCameraRoll ? .mealRemoveNoteInRoll : .mealRemoveNote
+    }
+  }
+
   var removing: UUID?
+  var removalConfirmation: RemovalConfirmation?
   var editingPlace = false
   var problem: Problem?
   var unsentItemIDs: Set<UUID> { meal.visibleUnsentItemIDs }
@@ -125,22 +138,22 @@ final class RecordMealFlow {
 
   /// Closes a confirmation when the band no longer considers this meal current.
   func currentMealChanged() {
-    if !isCurrent { removing = nil }
+    if !isCurrent { cancelRemoval() }
   }
 
   /// Changes the observed meal without switching another open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
-    if value.band != .current || value.meal?.id != id { removing = nil }
+    if value.band != .current || value.meal?.id != id { cancelRemoval() }
     guard let next = value.sheet, !next.items.isEmpty else {
       // Keep the place picker mounted for the shared exit animation.
-      removing = nil
+      cancelRemoval()
       hidePhoto()
       closed = true
       return
     }
     snapshot = value
     meal = next
-    if let removing, !next.items.contains(where: { $0.id == removing }) { self.removing = nil }
+    if let removing, !next.items.contains(where: { $0.id == removing }) { cancelRemoval() }
     if let shownPhoto, !next.items.contains(where: { $0.id == shownPhoto }) { hidePhoto() }
   }
 
@@ -188,15 +201,42 @@ final class RecordMealFlow {
     enqueue(.place(place, shown: meal))
   }
 
-  /// Queues the exact item named by the confirmation, preserving Photos.
-  func remove(_ itemID: UUID, online: Bool) {
+  func cancelRemoval() {
     removing = nil
+    removalConfirmation = nil
+  }
+
+  func confirmRemoval(_ itemID: UUID, online: Bool) async {
+    guard !closed, isCurrent, let item = meal.items.first(where: { $0.id == itemID }) else {
+      return
+    }
+    removing = itemID
+    do {
+      let context = try await storage.removalContext(itemID, request: request(online: online))
+      guard removing == itemID, !closed, isCurrent else { return }
+      guard let context, context.mealID == id, context.isCurrentMeal else {
+        cancelRemoval()
+        return
+      }
+      removalConfirmation = .init(item: item, context: context)
+    } catch {
+      guard removing == itemID else { return }
+      cancelRemoval()
+      problem = .removal(.init(error: error))
+    }
+  }
+
+  /// Queues the exact item and context named by the confirmation, preserving Photos.
+  func remove(
+    _ itemID: UUID, online: Bool, expected: RecordRemovalContext? = nil
+  ) {
+    cancelRemoval()
     guard !closed, meal.items.contains(where: { $0.id == itemID }) else { return }
     guard isCurrent else {
       problem = .removal(.mealChanged)
       return
     }
-    enqueue(.removal(itemID, online: online))
+    enqueue(.removal(itemID, online: online, expected: expected))
   }
 
   /// Runs one writer at a time and revalidates queued operations against the visible meal.
@@ -212,7 +252,7 @@ final class RecordMealFlow {
           try await beforeWrite()
           guard !closed else { continue }
           guard isCurrent else {
-            if case .removal(let itemID, _) = next,
+            if case .removal(let itemID, _, _) = next,
               !meal.items.contains(where: { $0.id == itemID })
             {
               continue
@@ -221,6 +261,10 @@ final class RecordMealFlow {
             continue
           }
           try await perform(next)
+        } catch RecordMemoError.removalConfirmationChanged {
+          if case .removal(let itemID, let online, _) = next {
+            await confirmRemoval(itemID, online: online)
+          }
         } catch {
           if let failure = next.problem(for: error), !closed { problem = failure }
         }
@@ -234,9 +278,10 @@ final class RecordMealFlow {
     case .place(let place, let shown):
       _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
       band.recordPlaceUsage(place)
-    case .removal(let itemID, let online):
+    case .removal(let itemID, let online, let expected):
       guard meal.items.contains(where: { $0.id == itemID }) else { return }
-      let result = try await storage.removeItem(itemID, request: request(online: online))
+      let result = try await storage.removeItem(
+        itemID, request: request(online: online), expected: expected)
       if result.committedRemoval { band.recordUsage { await $0.remove() } }
       apply(result.snapshot)
       band.snapshot = result.snapshot

@@ -8,7 +8,8 @@ import SwiftUI
 @MainActor @Observable
 final class RecordDishWindow {
   let band: RecordBandModel
-  var worker: RecordSync?
+  var worker: RecordSync? { didSet { mealMemo.worker = worker } }
+  let mealMemo: RecordMealMemoWindow
   let windows: RecordWindowFlows
   weak var owner: RecordFlow?
   let feelings = DishFeelingPanelModel()
@@ -30,6 +31,8 @@ final class RecordDishWindow {
   ) {
     self.band = band
     self.worker = worker
+    mealMemo = .init(band: band, windows: windows, owner: owner)
+    mealMemo.worker = worker
     self.windows = windows
     self.owner = owner
     self.failSave = failSave
@@ -37,7 +40,7 @@ final class RecordDishWindow {
   }
 
   var storage: RecordStorage { band.storage }
-  var isBusy: Bool { presentingEdit || retained != nil }
+  var isBusy: Bool { presentingEdit || retained != nil || mealMemo.isBusy }
   var presentingEdit: Bool { card != nil || feelings.hasWork || opening }
   private var online: Bool { owner?.online ?? true }
   var admitsEditing: Bool {
@@ -106,7 +109,8 @@ final class RecordDishWindow {
   }
 
   var canRestore: Bool {
-    guard let owner, card == nil, !feelings.hasWork, windows.canRestoreEditing(in: owner),
+    guard let owner, card == nil, !mealMemo.presenting, !feelings.hasWork,
+      windows.canRestoreEditing(in: owner),
       windows.cameraPresenter(for: owner)?.showingCamera != true
     else { return false }
     return admitsEditing || retained != nil
@@ -165,7 +169,7 @@ final class RecordDishWindow {
   func open(_ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil) async
     -> OpenResult
   {
-    guard admitsEditing, card == nil, !opening, let owner else { return .retry }
+    guard admitsEditing, card == nil, !mealMemo.isBusy, !opening, let owner else { return .retry }
     opening = true
     defer {
       opening = false
@@ -275,12 +279,14 @@ final class RecordDishWindow {
 
   /// Keeps the card in this window while making accepted input durable.
   func checkpoint() async {
+    await mealMemo.checkpoint()
     await card?.handle?.controller?.checkpointDraft()
     await feelings.finishAll()
   }
 
   /// Finishes the panel's accepted presses before retiring the window's card.
   func prepare(forRescue: Bool = false) async -> Bool {
+    guard await mealMemo.park(forRescue: forRescue) else { return false }
     await feelings.finishAll()
     while opening && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)) }
     guard !Task.isCancelled else { return false }
@@ -350,8 +356,8 @@ final class RecordDishWindow {
   private func apply(_ snapshot: RecordSnapshot?, to requestID: UUID) {
     guard var request = card, request.id == requestID else { return }
     request.itemGone = snapshot == nil
-    let photo = snapshot?.sheet?.items.first { $0.id == request.photo.id }
-    request.photo.originalRevision = photo?.originalRevision
+    let photo = snapshot?.sheet?.items.first { $0.id == request.photo?.id }
+    request.photo?.originalRevision = photo?.originalRevision
     visiblePhoto = photo?.photoID
     card = request
     if let controller = request.handle?.controller, !controller.isClosing {

@@ -17,7 +17,8 @@ final class DishCardHandle {
 
 struct DishCardRequest: Identifiable {
   let id = UUID()
-  var photo: RecordMealPrint
+  var photo: RecordMealPrint?
+  var mealMemo: MealMemoCardContent?
   let when: String
   let initial: DishCardDraft
   var original: DishCardDraft?

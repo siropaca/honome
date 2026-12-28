@@ -28,7 +28,7 @@ test('the hand-drawn note matches the copy', () => {
   assert.match(vector, /<path d="/)
 })
 
-test('the native development scenes match the days mock without meal notes', () => {
+test('the native development scenes match the days mock with meal notes', () => {
   assert.equal(readFileSync(daysSceneFile, 'utf8'), daysScenesSwift())
   const fixture: { scenes: Record<string, unknown> } = JSON.parse(
     daysScenesJSON(),
@@ -43,5 +43,7 @@ test('the native development scenes match the days mock without meal notes', () 
   for (const state of Object.keys(fixture.scenes)) {
     assert.ok(swift.includes(`"/days/${state}"`), state)
   }
-  assert.doesNotMatch(daysScenesJSON(), /"memo-(?:start|writing|discarding)"/)
+  for (const state of ['start', 'writing', 'discarding']) {
+    assert.ok(Object.hasOwn(fixture.scenes, `memo-${state}`))
+  }
 })

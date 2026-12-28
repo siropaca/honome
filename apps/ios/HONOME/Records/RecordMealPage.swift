@@ -64,7 +64,7 @@ struct RecordMealPage: View {
         show: { id in
           model.showPhoto(id)
         },
-        remove: { model.removing = $0 },
+        remove: { item in Task { await model.confirmRemoval(item, online: online) } },
         dishActions: dishes?.sheetActions,
         openReview: openReview.map { action in { action(model.id) } },
         canEditDishes: dishes?.admitsEditing ?? true,
@@ -102,35 +102,41 @@ struct RecordMealPage: View {
           reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
       }
     }
-    .alert(.mealRemoveAsk, isPresented: removalPresented, presenting: removalTarget) { item in
-      Button(.mealRemoveNo, role: .cancel) {}
-      Button(.mealRemoveYes, role: .destructive) { model.remove(item.id, online: online) }
-    } message: { item in
-      Text(item.isInCameraRoll ? .mealRemoveNoteInRoll : .mealRemoveNote)
-    }
-    .alert(
-      model.problem?.title ?? .mealRemoveFailed, isPresented: problemPresented,
-      presenting: model.problem
-    ) { _ in
-      Button(.mealOk) {}.keyboardShortcut(.defaultAction)
-    } message: { problem in
-      Text(problem.note)
-    }
+    .modifier(RecordMealRemovalAlerts(model: model, online: online))
   }
+}
 
-  private var removalTarget: RecordItemView? {
-    guard model.isCurrent else { return nil }
-    return model.meal.items.first { $0.id == model.removing }
+struct RecordMealRemovalAlerts: ViewModifier {
+  let model: RecordMealFlow
+  let online: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        .mealRemoveAsk,
+        isPresented: Binding(
+          get: { model.removalConfirmation != nil },
+          set: { if !$0 { model.cancelRemoval() } }),
+        presenting: model.removalConfirmation
+      ) { confirmation in
+        Button(.mealRemoveNo, role: .cancel) {}
+        Button(.mealRemoveYes, role: .destructive) {
+          model.remove(confirmation.item.id, online: online, expected: confirmation.context)
+        }
+      } message: { confirmation in
+        Text(confirmation.note)
+      }
+      .alert(
+        model.problem?.title ?? .mealRemoveFailed,
+        isPresented: Binding(
+          get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
+        presenting: model.problem
+      ) { _ in
+        Button(.mealOk) {}.keyboardShortcut(.defaultAction)
+      } message: { problem in
+        Text(problem.note)
+      }
   }
-
-  private var removalPresented: Binding<Bool> {
-    Binding(get: { removalTarget != nil }, set: { if !$0 { model.removing = nil } })
-  }
-
-  private var problemPresented: Binding<Bool> {
-    Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
-  }
-
 }
 
 extension RecordMealPrint {

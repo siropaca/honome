@@ -801,9 +801,6 @@ async function main(argv: readonly string[]): Promise<number> {
   const dir = stageDir(args.stage)
   const stage = readStage(dir)
   const excluded = Object.keys(stage.impl?.skip ?? {})
-  // The meal-note card belongs to the second release of stage 4.
-  if (String(stage.stage) === '4')
-    excluded.push('memo-start', 'memo-writing', 'memo-discarding')
   const requestedSkip = args.ids.find((id) => excluded.includes(id))
   if (requestedSkip)
     throw new Error(`iOS screenshot excluded for "${requestedSkip}"`)

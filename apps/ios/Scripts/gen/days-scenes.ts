@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { mealMemoExcerpt } from '../../../../packages/domain/src/mealMemos.ts'
 import {
   type DaysStart,
   daysScenes,
@@ -28,6 +29,9 @@ function mealRow(meal: Meal, received?: ReadonlySet<string>) {
     placeKind: meal.place.type,
     current: meal.now,
     time: mealTime(meal),
+    memo: meal.memo,
+    area: meal.area,
+    memoExcerpt: mealMemoExcerpt(meal.memo ?? null) ?? undefined,
     dishes: [...meal.dishes].reverse().map((dish) => ({
       id: dish.id,
       time: dish.time,
@@ -72,6 +76,7 @@ function scene(
       pinned: selected?.pinned,
       sheet: records.open === 'meal',
       viewer: start?.viewer,
+      memo: start?.memo,
       editing: records.editing,
       field: records.cardStart?.writing,
       menu: records.dishMenu,
@@ -83,12 +88,9 @@ function scene(
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
     Object.entries(daysScenes)
-      // Meal notes and stage 25's feeling prompts have their own native delivery.
+      // Stage 25's feeling prompts have their own native delivery.
       .filter(
-        ([name]) =>
-          !name.startsWith('memo-') &&
-          !name.startsWith('feeling-') &&
-          !name.startsWith('strip-'),
+        ([name]) => !name.startsWith('feeling-') && !name.startsWith('strip-'),
       )
       .map(([name, value]) => {
         const pattern: { records: Partial<Records>; start?: DaysStart } = value

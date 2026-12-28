@@ -8,6 +8,7 @@ struct DishCardDraft: Equatable {
   var feeling: DishFeeling?
   var feelingAnsweredAt: Int64?
   var focus: RecordEditDraftPayload.Focus?
+  var selection: Range<Int>?
 
   var words: String { [name, memo].filter { !$0.isEmpty }.joined(separator: "\n") }
 
@@ -18,7 +19,7 @@ struct DishCardDraft: Equatable {
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.sameWords(as: rhs) && lhs.feeling == rhs.feeling
       && lhs.feelingAnsweredAt == rhs.feelingAnsweredAt
-      && lhs.focus == rhs.focus
+      && lhs.focus == rhs.focus && lhs.selection == rhs.selection
   }
 
   private func sameWords(as other: Self) -> Bool {

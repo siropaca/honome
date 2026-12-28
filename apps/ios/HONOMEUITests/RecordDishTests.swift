@@ -110,6 +110,72 @@ final class RecordDishTests: XCTestCase {
     expectName(String(localized: .dishUnnamed), in: app)
   }
 
+  func testMealMemoDraftRestoresAndSavesToReviewAndList() {
+    let app = launch()
+    let place = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 10))
+    place.tap()
+    let memo = app.buttons["days.review.mealMemo"]
+    XCTAssertTrue(memo.waitForExistence(timeout: 8))
+    memo.tap()
+    let input = app.textViews["days.memo.input"]
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    type("first line\nsecond line", into: input)
+    XCUIDevice.shared.press(.home)
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(input.waitForExistence(timeout: 10))
+    XCTAssertEqual(input.value as? String, "first line\nsecond line")
+    app.buttons["record.dish.done"].tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 8))
+    let list = app.collectionViews["days.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 8))
+    XCTAssertTrue(waitFor { place.label.contains("first line") })
+    XCTAssertFalse(place.label.contains("second line"))
+    place.tap()
+    XCTAssertTrue(memo.waitForExistence(timeout: 8))
+    XCTAssertTrue(memo.label.contains("second line"))
+  }
+
+  func testLastItemConfirmationMentionsMemoFromReviewAndSheet() {
+    let app = launch()
+    openMeal(app)
+    let title = app.buttons["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    title.tap()
+    let memo = app.buttons["days.review.mealMemo"]
+    XCTAssertTrue(memo.waitForExistence(timeout: 8))
+    memo.tap()
+    let input = app.textViews["days.memo.input"]
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    type("meal memo", into: input)
+    app.buttons["record.dish.done"].tap()
+    XCTAssertTrue(waitFor { memo.label.contains("meal memo") })
+    let review = app.scrollViews["days.review.scroll"]
+    let reviewMore = app.buttons["days.review.more"].firstMatch
+    for _ in 0..<3 {
+      if reviewMore.isHittable && reviewMore.frame.midY < app.buttons["record.meal.open"].frame.minY
+      {
+        break
+      }
+      review.swipeUp(velocity: .slow)
+    }
+    reviewMore.tap()
+    app.buttons["days.review.remove"].firstMatch.tap()
+    let alert = app.alerts.firstMatch
+    let note = alert.staticTexts[String(localized: .mealRemoveMemoNote)]
+    XCTAssertTrue(note.waitForExistence(timeout: 6))
+    alert.buttons[String(localized: .mealRemoveNo)].tap()
+
+    openMeal(app)
+    app.descendants(matching: .any)["record.meal.more"].firstMatch.tap()
+    app.buttons["record.meal.remove"].firstMatch.tap()
+    XCTAssertTrue(note.waitForExistence(timeout: 6))
+    alert.buttons[String(localized: .mealRemoveYes)].tap()
+    XCTAssertTrue(note.waitForNonExistence(timeout: 8))
+    XCTAssertFalse(app.buttons["record.meal.open"].exists)
+  }
+
   func testLiveReviewEditsTheDishDisplayedInTheSheet() {
     let app = launch()
     XCTAssertTrue(

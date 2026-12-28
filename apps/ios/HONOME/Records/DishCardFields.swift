@@ -90,10 +90,11 @@ extension DishCardController {
     nameHint.text = String(localized: .dishNameAdd)
     memo.text = draft.memo
     memo.allowedWritingToolsResultOptions = .plainText
-    memo.accessibilityIdentifier = "record.dish.memoInput"
-    memoHint.text = String(localized: .dishMemoAdd)
+    memo.accessibilityIdentifier =
+      request.mealMemo == nil ? "record.dish.memoInput" : "days.memo.input"
+    memoHint.text = String(localized: request.mealMemo == nil ? .dishMemoAdd : .daysMemoAdd)
     memo.emptyBackspace = { [weak self] in
-      guard let self, !composing,
+      guard let self, request.mealMemo == nil, !composing,
         let end = DishTextEdit.memoBackspace(memo: memo.text, name: name.text)
       else { return false }
       focus(name, at: end)
@@ -261,6 +262,12 @@ extension DishCardController {
     current.name = name.text
     current.memo = memo.text
     current.focus = name.isFirstResponder ? .name : memo.isFirstResponder ? .memo : nil
+    if request.mealMemo != nil {
+      let selection = memo.selectedRange
+      if selection.location != NSNotFound, NSMaxRange(selection) <= memo.text.utf16.count {
+        current.selection = selection.location..<NSMaxRange(selection)
+      }
+    }
     return current
   }
 

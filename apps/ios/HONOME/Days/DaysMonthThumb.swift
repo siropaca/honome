@@ -45,7 +45,20 @@ struct DaysMonthSlip: View {
       .frame(width: Tokens.MonthThumb.line, height: Tokens.MonthThumb.lineWeight)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
       .background {
-        if expanded {
+        if !expanded {
+          let padding = Tokens.MonthThumb.textGap + Tokens.MonthThumb.slip
+          let name = Tokens.Typography.name
+          let year = Tokens.Typography.caption2
+          let above =
+            name.size * name.scale(at: textSize, placeCap: Tokens.MonthThumb.maxScale) + padding
+          let below =
+            year.size * year.scale(at: textSize, placeCap: Tokens.MonthThumb.maxScale) + padding
+          let width = Tokens.MonthThumb.line + 2 * Tokens.MonthThumb.slip
+          slipPaper
+            .frame(width: width, height: above + below)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .offset(y: (below - above) / 2)
+        } else {
           let padding = Tokens.MonthThumb.textGap + Tokens.MonthThumb.slip
           let above = Tokens.DaysText.monthHeld.size + 2 + padding
           let below = Tokens.Typography.caption2.size + padding
@@ -73,9 +86,6 @@ struct DaysMonthSlip: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("days.month")
         .padding(.horizontal, Tokens.MonthThumb.slip)
-        .background {
-          if !expanded { slipPaper }
-        }
         .alignmentGuide(VerticalAlignment.center) { $0[.bottom] + Tokens.MonthThumb.textGap }
       }
       .overlay(alignment: .leading) {
@@ -90,9 +100,6 @@ struct DaysMonthSlip: View {
         .foregroundStyle(.inkSecondary)
         .fixedSize()
         .padding(.horizontal, Tokens.MonthThumb.slip)
-        .background {
-          if !expanded { slipPaper }
-        }
         .alignmentGuide(VerticalAlignment.center) { $0[.top] - Tokens.MonthThumb.textGap }
       }
       .foregroundStyle(.ink)

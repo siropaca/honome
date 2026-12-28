@@ -42,6 +42,7 @@ struct MainTabs: View {
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   @State private var dishWindow: RecordDishWindow?
+  @State private var reviewRemoval: RecordMealFlow?
   @State private var daysLive: DaysLive?
   @State private var liveReviewCommand: DaysNavigationCommand?
   @State private var liveReviewTab: TabKey = .days
@@ -254,9 +255,14 @@ struct MainTabs: View {
       await recordFlow.recover()
     }
     .onChange(of: dishRecovery, initial: true) { _, request in
-      if request.ready { Task { await dishWindow?.restore() } }
+      if request.ready {
+        Task {
+          await dishWindow?.restore()
+          if dishWindow?.card == nil { await dishWindow?.mealMemo.restore(load: daysLive?.loader) }
+        }
+      }
     }
-    .background { DishCardPresentation(request: dishWindow?.card) }
+    .background { DishCardPresentation(request: dishWindow?.card ?? dishWindow?.mealMemo.card) }
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
@@ -268,6 +274,7 @@ struct MainTabs: View {
     mealFlow = nil
     recordWorker = nil
     dishWindow = nil
+    reviewRemoval = nil
     daysLive = nil
     daysReviewID = nil
     liveReviewCommand = nil
@@ -433,13 +440,12 @@ struct MainTabs: View {
               RecordMealBandLayout.closePosition(
                 in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
             )
-            .offset(y: hasBookLayout ? RecordMealBandLayout.closeSize + Tokens.Space.space2 : 0)
           }
           .ignoresSafeArea()
         }
         if daysSettingsInBand, !daysCovered, !isShowingSettings,
           model.selectedTab == .days
-            ? !daysShowingReview : reviewCommands[model.selectedTab] == nil,
+            ? !daysShowingReview && !daysRailBack : reviewCommands[model.selectedTab] == nil,
           let settings = settingsEntry(for: model.selectedTab)
         {
           GeometryReader { full in
@@ -462,6 +468,11 @@ struct MainTabs: View {
         }
         Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
         liveReviewFeeling
+        if let reviewRemoval {
+          Color.clear.allowsHitTesting(false)
+            .modifier(
+              RecordMealRemovalAlerts(model: reviewRemoval, online: recordFlow?.online ?? true))
+        }
         if let mealFlow {
           RecordMealPage(
             model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
@@ -478,7 +489,7 @@ struct MainTabs: View {
         TabNotice(
           account: account, band: recordBand, patternNotice: patternNotice,
           visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
-            && dishWindow?.card == nil
+            && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
             && presentedCameraFlow?.showingCamera != true
             && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
             && mealFlow?.problem == nil && account?.asksSignOut != true
@@ -497,8 +508,13 @@ struct MainTabs: View {
       .alert(
         dishProblemTitle,
         isPresented: Binding(
-          get: { dishWindow?.problem != nil },
-          set: { if !$0 { dishWindow?.problem = nil } })
+          get: { dishWindow?.problem != nil || dishWindow?.mealMemo.problem != nil },
+          set: {
+            if !$0 {
+              dishWindow?.problem = nil
+              dishWindow?.mealMemo.problem = nil
+            }
+          })
       ) {
         Button(.mealOk) {}
       } message: {
@@ -576,6 +592,35 @@ struct MainTabs: View {
       }
       Task { await dishWindow.open(item, focus: focus) }
     }
+    action.remove = { meal, dish in
+      guard let band = recordBand, let item = UUID(uuidString: dish.id),
+        let mealID = UUID(uuidString: meal.id)
+      else { return }
+      let online = recordFlow?.online ?? true
+      Task {
+        let request = RecordReadRequest(
+          nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+          online: online, mealID: mealID)
+        guard let snapshot = try? await band.storage.recordSnapshot(request),
+          let sheet = snapshot.sheet, recordBand === band
+        else { return }
+        let flow = RecordMealFlow(
+          meal: sheet, snapshot: snapshot, band: band, resolver: BundledRecordRegions.shared)
+        reviewRemoval = flow
+        await flow.confirmRemoval(item, online: online)
+      }
+    }
+    action.memo = { [weak dishWindow, weak daysLive] meal, title in
+      guard let dishWindow, !dishWindow.presentingEdit, let id = UUID(uuidString: meal.id)
+      else { return }
+      Task {
+        await dishWindow.mealMemo.open(
+          id,
+          content: .init(
+            title: title, place: meal.place, placeKind: meal.placeKind,
+            photos: meal.dishes, load: daysLive?.loader))
+      }
+    }
     action.viewport = { [weak daysLive] in daysLive?.setReviewVisible($0) }
     action.feeling = { [weak daysLive, weak dishWindow] surface, _, dish, frame in
       guard let dishWindow, dishWindow.admitsEditing, let id = UUID(uuidString: dish.id)
@@ -645,8 +690,8 @@ struct MainTabs: View {
   }
 
   private var dishProblemTitle: LocalizedStringResource {
-    switch dishWindow?.problem {
-    case .gone: .dishGone
+    switch dishWindow?.problem ?? dishWindow?.mealMemo.problem {
+    case .gone: dishWindow?.mealMemo.problem == .gone ? .daysMemoGone : .dishGone
     case .busy: .dishEditingElsewhere
     default: .dishFailed
     }

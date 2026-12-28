@@ -22,6 +22,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let paperCover = UIView()
   private let line = UIView()
   private let time = UILabel()
+  private let mealPlace = UILabel()
   private let guideProbe = UIView()
   private let moving = UIView()
   private let photo = UIHostingController(rootView: AnyView(EmptyView()))
@@ -60,6 +61,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var pendingDraft: DishCardDraft?
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
+  private var fadesTravel: Bool { appearance.reduced || (book && request.mealMemo != nil) }
   private var typingFields: Bool { name.isFirstResponder || memo.isFirstResponder }
   var isClosing: Bool { travel.isClosing }
   var acceptsCardInput: Bool { !finishing && !isClosing }
@@ -89,8 +91,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     self.draft = request.initial
     self.lastReported = request.initial
     self.original = request.original ?? request.initial
-    self.photograph = request.photo.image
-    self.brightPhoto = request.photo.image.map(Self.brightTop) ?? false
+    self.photograph = request.photo?.image
+    self.brightPhoto = request.photo?.image.map(Self.brightTop) ?? false
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -113,7 +115,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     moving.clipsToBounds = true
     mount(background, in: moving)
     photo.safeAreaRegions = []
-    mount(photo, in: moving)
+    mount(photo, in: request.mealMemo == nil ? moving : words)
     paper.contentInsetAdjustmentBehavior = .never
     paper.keyboardDismissMode = .none
     paper.showsVerticalScrollIndicator = false
@@ -123,8 +125,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     moving.addSubview(paper)
     paper.addSubview(words)
     words.addSubview(paperCover)
+    if request.mealMemo != nil { words.sendSubviewToBack(paperCover) }
     mount(grain, in: paperCover)
-    for piece in [time, name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
+    for piece in [time, name, memo, nameHint, memoHint, line, mealPlace] { words.addSubview(piece) }
     setupFields()
     mount(stamps, in: moving)
     zoom.accessibilityIdentifier = "record.dish.zoom"
@@ -187,7 +190,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       placeBeforeEntrance()
       UIView.animate(
         .easeOut(
-          duration: appearance.reduced
+          duration: fadesTravel
             ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.openMs / 1000)
       ) {
         self.moving.transform = .identity
@@ -195,7 +198,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         self.updateScrollAppearance()
       }
     }
-    if let field = request.initial.focus { focus(field == .name ? name : memo) }
+    if let field = request.initial.focus {
+      focus(field == .name ? name : memo)
+      if let selection = request.initial.selection, selection.lowerBound >= 0,
+        selection.upperBound <= memo.text.utf16.count
+      {
+        memo.selectedRange = NSRange(selection)
+      }
+    }
     if request.scrollToEnd { scrollToBottom() }
     request.shown()
     if let problem = request.problem {
@@ -206,9 +216,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   /// Hides the first drawn frame, which UIKit commits before the entrance can start.
   private func placeBeforeEntrance() {
     moving.transform =
-      appearance.reduced
-      ? .identity : CGAffineTransform(translationX: 0, y: view.bounds.height)
-    moving.alpha = appearance.reduced ? 0 : 1
+      fadesTravel ? .identity : CGAffineTransform(translationX: 0, y: view.bounds.height)
+    moving.alpha = fadesTravel ? 0 : 1
   }
 
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
@@ -217,7 +226,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
-      || self.request.photo.originalRevision != request.photo.originalRevision
+      || self.request.photo?.originalRevision != request.photo?.originalRevision
       || appearance.reduced != environment.reduced
       || appearance.scenePhase != environment.scenePhase
       || appearance.accountWindow !== environment.accountWindow
@@ -271,6 +280,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
     let writing = typingFields || guideProbe.frame.minY < size.height - safe.bottom - 1
     let bottom = writing ? min(size.height - safe.bottom, guideProbe.frame.minY) : size.height
+    if let meal = request.mealMemo {
+      layoutMealMemo(
+        meal, pageX: pageX, width: pageWidth, top: top, bottom: bottom,
+        writing: writing, safeBottom: safe.bottom)
+      layoutButtons(edge: contentEdge, size: size, top: top)
+      updateScrollAppearance()
+      return
+    }
     let margin = isBook ? 24.0 : Tokens.Layout.screenMargin
     let column = min(Tokens.Layout.controlMaxWidth, max(1, pageWidth - 2 * margin))
     let inset = (pageWidth - column) / 2
@@ -332,6 +349,50 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     updateScrollAppearance()
   }
 
+  private func layoutMealMemo(
+    _ meal: MealMemoCardContent, pageX: CGFloat, width: CGFloat, top: CGFloat, bottom: CGFloat,
+    writing: Bool, safeBottom: CGFloat
+  ) {
+    if book {
+      background.view.frame = CGRect(x: pageX, y: 0, width: width, height: moving.bounds.height)
+    }
+    let gutter = Tokens.Layout.screenMargin
+    let column = max(1, width - 2 * gutter)
+    let grid = MealMemoPhotoGrid.Layout(count: meal.photos.count, width: width)
+    let start = band ? top : top + Tokens.DaysLayout.mealNav
+    photoFrame = CGRect(x: 0, y: start, width: width, height: grid.height)
+    photo.view.frame = photoFrame
+    var y = photoFrame.maxY
+    time.frame = CGRect(x: gutter, y: y, width: column, height: 44)
+    y += 44
+    let placeHeight = max(
+      lineHeight(Tokens.Typography.title),
+      ceil(mealPlace.sizeThatFits(CGSize(width: column, height: .greatestFiniteMagnitude)).height))
+    mealPlace.frame = CGRect(x: gutter, y: y, width: column, height: placeHeight)
+    y += placeHeight + 8
+    line.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Line.hairline)
+    y += 9
+    let memoLine = lineHeight(Tokens.Typography.body)
+    let height = max(1, bottom)
+    let padding = (writing ? 0 : safeBottom) + Tokens.Space.space4
+    let textHeight = max(
+      memoLine + Tokens.Space.space3, height - y - padding,
+      fieldHeight(memo, width: column, lineHeight: memoLine))
+    memo.frame = CGRect(x: gutter, y: y, width: column, height: textHeight)
+    memoHint.frame = CGRect(x: gutter, y: y, width: column, height: memoLine)
+    paper.frame = CGRect(x: pageX, y: 0, width: width, height: height)
+    words.frame = CGRect(x: 0, y: 0, width: width, height: y + textHeight + padding)
+    paper.contentSize = words.bounds.size
+    paperCover.frame = CGRect(x: 0, y: 0, width: width, height: words.bounds.height)
+    grain.view.frame = paperCover.bounds
+    stamps.view.isHidden = true
+    zoom.isHidden = true
+    name.isHidden = true
+    nameHint.isHidden = true
+    topShade.frame = CGRect(x: pageX, y: 0, width: width, height: topShadeDepth)
+    lowerShade.frame = CGRect(x: pageX, y: height - shadeDepth, width: width, height: shadeDepth)
+  }
+
   private func layoutButtons(edge: CGFloat, size: CGSize, top: CGFloat) {
     let height = RecordMealBandLayout.closeSize
     let width = band ? RecordMealBandLayout.railWidth : 128
@@ -348,12 +409,20 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   func refresh() {
     background.rootView = appearance.apply(PaperBackground())
     grain.rootView = appearance.apply(PaperBackground())
-    if request.itemGone {
+    if let meal = request.mealMemo {
+      photo.rootView =
+        request.itemGone
+        ? appearance.apply(Color.surface) : appearance.apply(MealMemoPhotoGrid(meal: meal))
+      mealPlace.text = meal.place
+      mealPlace.font = fieldFont(Tokens.Typography.title)
+      mealPlace.textColor = UIColor(meal.placeKind == .none ? Color.inkPlaceholder : Color.ink)
+      mealPlace.numberOfLines = 0
+    } else if request.itemGone {
       photo.rootView = appearance.apply(Color.surface)
-    } else {
+    } else if let print = request.photo {
       photo.rootView = appearance.apply(
         RecordMealImage(
-          print: request.photo,
+          print: print,
           pixels: 2048, fit: true,
           onBitmap: { [weak self] image in
             guard let self, let image, photograph !== image else { return }
@@ -448,10 +517,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       view.endEditing(true)
       return
     }
-    guard let photograph else { return }
+    guard let photograph, var print = request.photo else { return }
     showingViewer = true
     setNeedsStatusBarAppearanceUpdate()
-    var print = request.photo
     print.image = photograph
     showOverlay(
       AnyView(
@@ -494,10 +562,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let scroll = max(0, paper.contentOffset.y)
     let factor =
       appearance.reduced || request.freezesMotion ? 1 : Tokens.Motion.DishCardMotion.photoTravel
-    photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
+    if request.mealMemo == nil {
+      photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
+    }
     if !book { zoom.center.y = max(0, photoFrame.height - scroll - 22) }
     zoom.alpha = book || photoFrame.height - scroll > navigationBottom + 32 ? 1 : 0
-    let overlap = scroll - max(0, photoFrame.height - navigationBottom)
+    let overlap =
+      request.mealMemo == nil ? scroll - max(0, photoFrame.height - navigationBottom) : scroll
     let cap = book || band ? 0 : min(1, max(0, overlap / 16))
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -736,10 +807,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     UIView.animate(
       .easeOut(
-        duration: appearance.reduced
+        duration: fadesTravel
           ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.closeMs / 1000)
     ) {
-      if self.appearance.reduced {
+      if self.fadesTravel {
         self.moving.alpha = 0
       } else {
         self.moving.transform = CGAffineTransform(
@@ -754,14 +825,18 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     guard acceptsCardInput, presentedViewController == nil else { return }
     let field = [name, memo].first(where: \.isFirstResponder)
     let selection = field?.selectedRanges ?? []
-    let words = currentDraft().words
+    let words = request.mealMemo == nil ? currentDraft().words : currentDraft().memo
     let resources: (LocalizedStringResource, LocalizedStringResource?)
     switch problem {
     case .discard: resources = (.dishDiscardAsk, .dishDiscardNote)
     case .discardFailed: resources = (.dishDiscardFailed, .dishDiscardFailedNote)
     case .failed:
       resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
-    case .gone: resources = (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
+    case .gone:
+      resources =
+        request.mealMemo != nil
+        ? (.daysMemoGone, words.isEmpty ? nil : .daysMemoGoneNote)
+        : (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
     case .tooLong: resources = (.dishTextTooLong, nil)
     case .busy: resources = (.dishEditingElsewhere, nil)
     case .draftUnreadable: resources = (.dishDraftUnreadable, nil)

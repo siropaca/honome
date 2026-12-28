@@ -38,7 +38,8 @@
       if benchmark {
         DaysBenchmark()
       } else if let sample {
-        let ready = sample.content.start.editing == nil || sample.firstCardShown
+        let startsInCard = sample.content.start.editing != nil || sample.content.start.memo != nil
+        let ready = !startsInCard || sample.firstCardShown
         MainTabs(
           model: shell, patternStrip: AnyView(strip(sample)), showsPatternSettings: true,
           showsPatternMeal: sample.sheet != nil, pausesNotices: sample.card != nil,
@@ -220,6 +221,11 @@
         }
       }
       if content.start.sheet == true { sheetID = bandMeal?.id }
+      if let id = content.start.mealID, let start = content.start.memo,
+        let (day, meal) = content.meal(id: id)
+      {
+        editMemo(meal, title: day.title + " · " + meal.time, start: start)
+      }
       if let id = content.start.editing, let (meal, dish) = findDish(id) {
         edit(meal, dish, field: content.start.field == "name" ? .name : nil, atLaunch: true)
       }
@@ -253,6 +259,7 @@
           self?.reviewFeelings.leave()
           self?.edit(meal, dish, field: field)
         },
+        memo: { [weak self] meal, title in self?.editMemo(meal, title: title) },
         feeling: { [weak self] surface, meal, dish, frame in
           guard let self else { return }
           feelingSurface = surface
@@ -341,6 +348,38 @@
         content.days[day].meals[index].placeKind = .none
       default: break
       }
+    }
+
+    private func editMemo(_ meal: DaysMeal, title: String, start: String? = nil) {
+      guard card == nil else { return }
+      let original = meal.memo ?? ""
+      let words =
+        start == "discarding"
+        ? String(original.unicodeScalars.prefix { $0.value != 0x3001 }) : original
+      card = DishCardRequest(
+        mealMemo: .init(
+          title: title, place: meal.place, placeKind: meal.placeKind,
+          photos: meal.dishes, image: photos.load),
+        when: title, initial: .init(memo: words, focus: start == "writing" ? .memo : nil),
+        original: .init(memo: original), problem: start == "discarding" ? .discard : nil,
+        staticFixture: start != nil,
+        freezesMotion: start != nil && LaunchOptions.freezesPatternMotion,
+        shown: { [weak self] in self?.firstCardShown = true },
+        save: { [weak self] draft, _ in
+          guard let self, let (day, index) = mealIndices(meal.id) else { return .gone }
+          do {
+            let words = try normalizeMealMemo(draft.memo)
+            content.days[day].meals[index].memo = words
+            content.days[day].meals[index].memoExcerpt = mealMemoExcerpt(words)
+            return .saved
+          } catch {
+            return .failed
+          }
+        },
+        discard: {},
+        closed: { [weak self] id, _ in
+          if self?.card?.id == id { self?.card = nil }
+        })
     }
 
     private func edit(_ meal: DaysMeal, _ dish: DaysDish, field: DaysField?, atLaunch: Bool = false)

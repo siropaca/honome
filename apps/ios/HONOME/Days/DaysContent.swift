@@ -34,6 +34,9 @@ nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
   let current: Bool
   let time: String
   var dishes: [DaysDish]
+  var memo: String?
+  var memoExcerpt: String?
+  var area: String?
 }
 
 nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {
@@ -68,6 +71,7 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
     var field: String?
     var menu: String?
     var feeling: String?
+    var memo: String?
 
     enum Thumb: String, Decodable, Sendable { case shown, held }
   }
