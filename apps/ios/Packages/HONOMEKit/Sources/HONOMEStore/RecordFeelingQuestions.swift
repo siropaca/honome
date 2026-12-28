@@ -178,8 +178,10 @@ extension RecordStorage {
   }
 
   package func showFeelingQuestion(
-    _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil
-  ) throws -> FeelingQuestionResult? {
+    _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil,
+    canShow: @MainActor @Sendable () -> Bool = { true }
+  ) async throws -> FeelingQuestionResult? {
+    guard await canShow() else { return nil }
     try Task.checkCancellation()
     return try access { store in
       try store.writeWithEditUsage(usage) { db, usage in
@@ -199,8 +201,10 @@ extension RecordStorage {
 
   /// Rechecks the displayed question before granting the sheet its question origin.
   package func openFeelingQuestion(
-    _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil
-  ) throws -> RecordFeelingQuestionOpening? {
+    _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil,
+    canOpen: @MainActor @Sendable () -> Bool = { true }
+  ) async throws -> RecordFeelingQuestionOpening? {
+    guard await canOpen() else { return nil }
     try Task.checkCancellation()
     return try access { store in
       try store.writeWithEditUsage(usage) { db, usage in

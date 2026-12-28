@@ -9,6 +9,25 @@ import Testing
 @Suite struct RecordFeelingQuestionTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
+  @Test func coverageBeforeWritingLeavesTheQuestionAvailable() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    let saved = try await take(storage, capture)
+    let at = fixtureTime + 14_400_000
+    let context = RecordFeelingQuestionContext(
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
+    #expect(try await storage.showFeelingQuestion(context, atMs: at, canShow: { false }) == nil)
+    #expect(try await storage.feelingQuestionDecision(context, atMs: at).display == .start)
+    #expect(try await storage.showFeelingQuestion(context, atMs: at)?.display == .start)
+    #expect(try await storage.openFeelingQuestion(context, atMs: at, canOpen: { false }) == nil)
+    #expect(try await storage.feelingQuestionDecision(context, atMs: at).display == .continue)
+    let opening = try #require(try await storage.openFeelingQuestion(context, atMs: at))
+    #expect(opening.mealID == saved.mealID)
+    #expect(opening.itemID == capture.itemID)
+    #expect(try await storage.openFeelingQuestion(context, atMs: at) == nil)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func observationOnlyProposesAStartAndStopsAtFiveEvenOffBand() async throws {
     let storage = try openStorage()

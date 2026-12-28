@@ -776,23 +776,7 @@ final class RecordScreenTests: XCTestCase {
       continueAfterFailure = false
       let base = try syncFixtureBase()
       let subject = syncSubject()
-      let owner = try await peer(base, subject: subject)
-      let now = RecordClock.milliseconds()
-      let time = now - 4 * 60 * 60 * 1_000
-      let capture = CaptureContext(
-        itemID: RecordClock.id(at: time), photoID: RecordClock.id(at: time), atMs: time,
-        offsetMinutes: TimeZone.current.secondsFromGMT() / 60, timeZone: nil, position: nil,
-        appVersion: "1", build: 478, installID: try await owner.storage.recordInstallID())
-      let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 32))
-        .jpegData(withCompressionQuality: 0.9) { _ in }
-      _ = try await owner.storage.protect(image, capture: capture)
-      let request = RecordReadRequest(
-        nowMs: time, offsetMinutes: capture.offsetMinutes, online: false,
-        preview: .init(capture: capture, newMealID: RecordClock.id(at: time)))
-      let projected = try await owner.storage.recordSnapshot(request)
-      let shown = try XCTUnwrap(projected.preview)
-      _ = try await owner.storage.save(capture: capture, shown: shown, atMs: time)
-      try await publishPeerChanges(owner)
+      try await publishEarlierSingleDish(base, subject: subject, rated: true)
 
       let app = launchSync(base, installation: UUID(), subject: subject)
       signIn(app)
@@ -807,6 +791,62 @@ final class RecordScreenTests: XCTestCase {
       menu.tap()
       XCTAssertTrue(app.buttons["record.dish.edit"].waitForExistence(timeout: 5))
       XCTAssertFalse(app.buttons["record.meal.remove"].exists)
+    }
+
+    func testLiveSyncSingleDishQuestionOpensTheFeelingPickerOnce() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      try await publishEarlierSingleDish(base, subject: subject)
+      let app = launchSync(base, installation: UUID(), subject: subject)
+      signIn(app)
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(
+        waitFor(timeout: 20) {
+          strip.exists && strip.label.contains(String(localized: .dishFeelingAsk))
+        })
+      strip.tap()
+      let decline = app.buttons["record.feeling.declined"]
+      XCTAssertTrue(decline.waitForExistence(timeout: 8))
+      decline.tap()
+      XCTAssertTrue(decline.waitForNonExistence(timeout: 8))
+      app.buttons["record.meal.backdrop"].tap()
+      XCTAssertTrue(
+        waitFor(timeout: 8) {
+          strip.isHittable && !strip.label.contains(String(localized: .dishFeelingAsk))
+        })
+      strip.tap()
+      XCTAssertTrue(app.buttons["record.dish.feeling"].firstMatch.waitForExistence(timeout: 8))
+      XCTAssertFalse(decline.exists)
+    }
+
+    private func publishEarlierSingleDish(_ base: URL, subject: String, rated: Bool = false)
+      async throws
+    {
+      let owner = try await peer(base, subject: subject)
+      let time = RecordClock.milliseconds() - 4 * 60 * 60 * 1_000
+      let capture = CaptureContext(
+        itemID: RecordClock.id(at: time), photoID: RecordClock.id(at: time), atMs: time,
+        offsetMinutes: TimeZone.current.secondsFromGMT() / 60, timeZone: nil, position: nil,
+        appVersion: "1", build: 478, installID: try await owner.storage.recordInstallID())
+      let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 32))
+        .jpegData(withCompressionQuality: 0.9) { _ in }
+      _ = try await owner.storage.protect(image, capture: capture)
+      let request = RecordReadRequest(
+        nowMs: time, offsetMinutes: capture.offsetMinutes, online: false,
+        preview: .init(capture: capture, newMealID: RecordClock.id(at: time)))
+      let projected = try await owner.storage.recordSnapshot(request)
+      let shown = try XCTUnwrap(projected.preview)
+      _ = try await owner.storage.save(capture: capture, shown: shown, atMs: time)
+      if rated {
+        var edit = RecordEditDraftPayload(
+          start: try await owner.storage.itemEditContext(capture.itemID))
+        edit.setFeelingAnswer(.like, answeredAt: time)
+        _ = try await owner.storage.completeItemEdit(
+          edit, expectedRevision: 0, unnamedLabel: "", atMs: time,
+          offsetMinutes: capture.offsetMinutes)
+      }
+      try await publishPeerChanges(owner)
     }
 
     func testLiveSyncDishDraftMovesToForegroundWindow() throws {

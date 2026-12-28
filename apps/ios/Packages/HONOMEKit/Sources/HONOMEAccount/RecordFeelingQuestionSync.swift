@@ -32,9 +32,9 @@ extension RecordSync {
   }
 
   /// Gives reconciliation a brief chance only before the first display of a question.
-  public func showFeelingQuestion(_ context: RecordFeelingQuestionContext) async
-    -> FeelingQuestionResult?
-  {
+  public func showFeelingQuestion(
+    _ context: RecordFeelingQuestionContext, canShow: @MainActor @Sendable () -> Bool = { true }
+  ) async -> FeelingQuestionResult? {
     guard registerQuestionForeground(context) else { return nil }
     let local = try? await storage.feelingQuestionDecision(context, atMs: nowMs)
     if local?.display == .start {
@@ -46,7 +46,8 @@ extension RecordSync {
     }
     let consent = await usage?.editUsageConsent()
     guard context.foregroundID == questionForegroundID,
-      let decision = try? await storage.showFeelingQuestion(context, atMs: nowMs, usage: consent)
+      let decision = try? await storage.showFeelingQuestion(
+        context, atMs: nowMs, usage: consent, canShow: canShow)
     else { return nil }
     if decision.display == .start {
       startScreenQuestionExchange(context)
@@ -56,12 +57,13 @@ extension RecordSync {
 
   /// A stale decision opens the ordinary sheet without a question origin.
   public func openFeelingQuestion(
-    _ context: RecordFeelingQuestionContext
+    _ context: RecordFeelingQuestionContext, canOpen: @MainActor @Sendable () -> Bool = { true }
   ) async -> RecordFeelingQuestionOpening? {
     guard registerQuestionForeground(context) else { return nil }
     let consent = await usage?.editUsageConsent()
     guard context.foregroundID == questionForegroundID,
-      let opening = try? await storage.openFeelingQuestion(context, atMs: nowMs, usage: consent)
+      let opening = try? await storage.openFeelingQuestion(
+        context, atMs: nowMs, usage: consent, canOpen: canOpen)
     else { return nil }
     startScreenQuestionExchange(context)
     return opening

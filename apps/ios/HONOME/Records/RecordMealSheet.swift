@@ -1,5 +1,6 @@
 import HONOMECamera
 import HONOMEDesign
+import HONOMEShell
 import HONOMEStore
 import SwiftUI
 
@@ -41,11 +42,12 @@ struct RecordMealSheet: View {
   var canEditDishes = true
   var initiallyOpenFeeling: UUID?
   var autoOpenSingle = false
+  var cardPresented = false
   @State var feelings = DishFeelingPanelModel()
   @State private var feelingSurface = DishFeelingSurface(entry: .sheet, id: UUID())
   @State private var feelingFrames: [UUID: CGRect] = [:]
   @State private var photoFrames: [UUID: CGRect] = [:]
-  @State private var usedAutoOpening = false
+  @State private var autoOpening = RecordBandAutoOpening()
   @State private var bookPanel: (session: ObjectIdentifier, frame: CGRect)?
   @State private var nameFrames: [UUID: CGRect] = [:]
   @Environment(\.scenePhase) private var scenePhase
@@ -54,14 +56,46 @@ struct RecordMealSheet: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    RecordMealSurface(
-      close: close, footer: current ? AnyView(footer) : nil, travel: travel,
-      decoration: dishActions.map { actions in
-        { page, global, bottom, visible in
-          AnyView(
-            feelingOverlay(actions, page: page, global: global, bottom: bottom, visible: visible))
+    mealSurface
+      .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
+      .onChange(of: prints.map(\.id)) { _, items in
+        feelings.retainItems(Set(items), on: feelingSurface)
+        if autoOpenSingle, let initiallyOpenFeeling, items != [initiallyOpenFeeling] {
+          cancelAutoOpening()
         }
       }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .background {
+          cancelAutoOpening()
+          feelings.leave(on: feelingSurface)
+        }
+      }
+      .onChange(of: cardPresented) { _, presented in
+        if presented { cancelAutoOpening() }
+      }
+      .onDisappear { feelings.leave(on: feelingSurface) }
+      .onChange(of: readyAutoOpening, initial: true) { _, id in
+        guard let id, readyAutoOpening == id, let dishActions else { return }
+        cancelAutoOpening()
+        openFeeling(id, actions: dishActions)
+      }
+      .alert(
+        item: Binding(
+          get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
+          set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } })
+      ) { $0.alert }
+  }
+
+  private var mealSurface: some View {
+    let decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)? = dishActions.map { actions in
+      { page, global, bottom, visible in
+        AnyView(
+          feelingOverlay(actions, page: page, global: global, bottom: bottom, visible: visible))
+      }
+    }
+    return RecordMealSurface(
+      close: close, footer: current ? AnyView(footer) : nil, travel: travel,
+      decoration: decoration, onInteraction: cancelAutoOpening
     ) { width in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(
@@ -87,39 +121,25 @@ struct RecordMealSheet: View {
         }
       #endif
     }
-    .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
-    .onChange(of: prints.map(\.id)) { _, items in
-      feelings.retainItems(Set(items), on: feelingSurface)
-      if autoOpenSingle, let initiallyOpenFeeling, items != [initiallyOpenFeeling] {
-        usedAutoOpening = true
-      }
-    }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .background {
-        usedAutoOpening = true
-        feelings.leave(on: feelingSurface)
-      }
-    }
-    .onDisappear { feelings.leave(on: feelingSurface) }
-    .onChange(of: readyAutoOpening, initial: true) { _, id in
-      guard let id, let dishActions else { return }
-      usedAutoOpening = true
-      openFeeling(id, actions: dishActions)
-    }
-    .alert(
-      item: Binding(
-        get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
-        set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } })
-    ) { $0.alert }
   }
 
+  private var autoOpeningPending: Bool { initiallyOpenFeeling != nil && !autoOpening.consumed }
+
   private var readyAutoOpening: UUID? {
-    guard !usedAutoOpening, scenePhase == .active, travel.finishedOpening,
+    guard
+      autoOpening.permits(
+        sceneActive: scenePhase == .active, photoExpanded: expandedID != nil,
+        cardPresented: cardPresented || feelings.hasWork),
+      travel.finishedOpening,
       travel.acceptsAction, canEditDishes, let id = initiallyOpenFeeling,
       !autoOpenSingle || prints.map(\.id) == [id],
       photoFrames[id]?.isEmpty == false, feelingFrames[id]?.isEmpty == false
     else { return nil }
     return id
+  }
+
+  private func cancelAutoOpening() {
+    if autoOpeningPending { autoOpening.consume() }
   }
 
   private func openFeeling(_ id: UUID, actions: DishSheetActions) {
@@ -189,6 +209,7 @@ struct RecordMealSheet: View {
       columns {
         if let openReview {
           Button {
+            cancelAutoOpening()
             if travel.acceptsAction {
               feelings.leave(on: feelingSurface)
               travel.dismiss(reduced: reduced, close: openReview)
@@ -211,6 +232,7 @@ struct RecordMealSheet: View {
         }
         if current {
           Button(.placeChange) {
+            cancelAutoOpening()
             if travel.acceptsAction { changePlace() }
           }
           .buttonStyle(.plain)
@@ -240,6 +262,7 @@ struct RecordMealSheet: View {
   /// Fits the add button to the same width as the grid.
   private var footer: some View {
     Button {
+      cancelAutoOpening()
       guard travel.acceptsAction else { return }
       travel.dismiss(reduced: reduced, close: add)
     } label: {
@@ -276,6 +299,7 @@ struct RecordMealSheet: View {
       RecordMealTile(
         print: print, size: size, hidden: expandedID == print.id,
         showsZoom: ownedFeeling == nil,
+        onTap: cancelAutoOpening,
         show: { image, frame in
           guard travel.acceptsAction else { return }
           if let expand { expand(print, image, frame) } else { show(print.id) }
@@ -288,6 +312,7 @@ struct RecordMealSheet: View {
       HStack(alignment: .top, spacing: 0) {
         if let dishActions {
           Button {
+            cancelAutoOpening()
             if canEditDishes, travel.acceptsAction {
               feelings.edit(print.id, actions: dishActions, startingName: true)
             }
@@ -320,6 +345,7 @@ struct RecordMealSheet: View {
           Menu {
             if canEditDishes, let dishActions {
               Button {
+                cancelAutoOpening()
                 if travel.shown, !travel.isClosing { feelings.edit(print.id, actions: dishActions) }
               } label: {
                 Label(.dishEdit, systemImage: "pencil")
@@ -328,6 +354,7 @@ struct RecordMealSheet: View {
             }
             if current {
               Button(role: .destructive) {
+                cancelAutoOpening()
                 // A native menu selection can end with a drag from its source button.
                 if travel.shown, !travel.isClosing { remove(print.id) }
               } label: {
@@ -341,6 +368,9 @@ struct RecordMealSheet: View {
               .contentShape(.rect.inset(by: -6))
           }
           .buttonStyle(.plain)
+          .simultaneousGesture(
+            TapGesture().onEnded { cancelAutoOpening() }, isEnabled: autoOpeningPending
+          )
           .accessibilityIdentifier("record.meal.more")
         }
       }
@@ -353,6 +383,7 @@ struct RecordMealSheet: View {
       .zIndex(menuItem == print.id ? 1 : 0)
       if let dishActions {
         DishFeelingLine(feeling: print.feeling) {
+          cancelAutoOpening()
           if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
         }
         .background {
@@ -386,12 +417,14 @@ struct RecordMealSheet: View {
   {
     VStack(spacing: 0) {
       Button {
+        cancelAutoOpening()
         edit(print.id)
       } label: {
         patternMenuRow(.dishEdit, icon: "pencil", color: .ink)
       }
       if current {
         Button(role: .destructive) {
+          cancelAutoOpening()
           remove(print.id)
         } label: {
           patternMenuRow(.mealRemove, icon: "nosign", color: .shu)
@@ -438,6 +471,7 @@ private struct RecordMealTile: View {
   let size: CGFloat
   let hidden: Bool
   let showsZoom: Bool
+  let onTap: () -> Void
   let show: (CGImage?, CGRect) -> Void
   let visibility: (Bool) -> Void
   let frameChanged: (CGRect?) -> Void
@@ -447,6 +481,7 @@ private struct RecordMealTile: View {
 
   var body: some View {
     Button {
+      onTap()
       if let bitmap { show(bitmap, frame) }
     } label: {
       RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
@@ -579,6 +614,7 @@ struct RecordMealSurface<Content: View>: View {
   var footer: AnyView?
   let travel: SheetTravel
   var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
+  var onInteraction: (() -> Void)?
   @ViewBuilder let content: (CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -591,7 +627,10 @@ struct RecordMealSurface<Content: View>: View {
   @State private var visibleScrollFrame = CGRect.zero
   @Environment(\.accessibilityReduceMotion) private var reduced
 
-  private func dismiss() { travel.dismiss(reduced: reduced, close: close) }
+  private func dismiss() {
+    onInteraction?()
+    travel.dismiss(reduced: reduced, close: close)
+  }
 
   var body: some View {
     GeometryReader { safe in
@@ -626,6 +665,9 @@ struct RecordMealSurface<Content: View>: View {
             SheetTravelEffect(
               travel: travel, distance: size.height, horizontal: book, canPull: atTop, close: close)
           )
+          .onChange(of: travel.pulling) { _, distance in
+            if distance > 0 { onInteraction?() }
+          }
           if book {
             Button(action: dismiss) {
               Image(.cameraCloseGlyph)
@@ -685,6 +727,9 @@ struct RecordMealSurface<Content: View>: View {
         geometry.contentOffset.y + geometry.contentInsets.top <= 1
       } action: { _, value in
         atTop = value
+      }
+      .onScrollPhaseChange { _, phase in
+        if phase == .tracking || phase == .interacting { onInteraction?() }
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)

@@ -61,6 +61,7 @@ async function runUI(
     'ReleasedOriginalOnScreen',
     'ReopensRemovedMealMemoAfterRelaunch',
     'SaveTiming',
+    'SingleDishQuestionOpensTheFeelingPickerOnce',
   ]
   const child = spawn(
     'xcodebuild',

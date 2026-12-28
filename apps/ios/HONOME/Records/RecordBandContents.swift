@@ -15,6 +15,7 @@ struct RecordBandContents: View {
   var removed = false
   var historyLoading = false
   var asks = false
+  var canPresentMeal: () -> Bool = { true }
   @Environment(\.accessibilityReduceMotion) private var reduced
   private var swap: Animation {
     .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.StripMotion.swapMs / 1000)
@@ -47,10 +48,12 @@ struct RecordBandContents: View {
       let visible = Set(printedItems(width: geometry.size.width).compactMap(\.photoID))
       let canOpen = !showingHistoryLoading && records?.meal != nil && openMeal != nil
       Button {
-        guard let records, canOpen else { return }
+        guard let records, canOpen, !model.openingQuestion else { return }
         if asks {
           Task {
-            if await model.prepareQuestionOpening(records) { openMeal?(records) }
+            if await model.prepareQuestionOpening(records), canPresentMeal() {
+              openMeal?(records)
+            }
           }
         } else {
           model.discardMealOpening()

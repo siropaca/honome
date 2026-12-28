@@ -14,14 +14,12 @@ final class RecordBandModel {
   let thumbnails: RecordThumbnailCache
   var usage: UsageRecorder?
   var visiblePhotos: Set<UUID> = []
+  private var displayedSnapshot: RecordSnapshot?
   var snapshot: RecordSnapshot? {
-    didSet {
-      if let snapshot {
-        let previous = snapshot.band == .previous ? snapshot.meal?.id : nil
-        questionScope.bandChanged(to: previous)
-      }
-    }
+    get { displayedSnapshot }
+    set { applyBandSnapshot(newValue, startedAt: .now) }
   }
+  private var bandReadStartedAt: ContinuousClock.Instant?
   var receivingInitialRecords = false
   var keptPlaceChanged = false
   var notice: Notice?
@@ -38,8 +36,17 @@ final class RecordBandModel {
   private var questionContext: RecordFeelingQuestionContext?
   private var questionWorker: RecordSync?
   private var shownQuestionMealID: UUID?
-  private var openingQuestion = false
+  private(set) var openingQuestion = false
   private var nextMealOpening: RecordBandMealOpening?
+  private var questionSurfaces = RecordBandQuestionSurfaces<QuestionSurface>()
+  private var questionDriver: Task<Void, Never>?
+
+  struct QuestionSurface: Equatable {
+    let entry: RecordBandForeground.Entry?
+    let online: Bool
+    let uncovered: Bool
+    let previousMealID: UUID?
+  }
 
   struct RecordBandMealOpening {
     let mealID: UUID
@@ -97,20 +104,60 @@ final class RecordBandModel {
 
   /// Reads the current meal even when the camera has never been opened.
   func observe(online: Bool) async {
-    await RecordSnapshotObservation.read(storage: storage, online: online) { value in
-      snapshot = value
-      return true
+    var startedAt = ContinuousClock.now
+    await RecordSnapshotObservation.read(
+      storage: storage, online: online,
+      willRead: { startedAt = .now },
+      apply: { value in
+        applyBandSnapshot(value, startedAt: startedAt)
+        return true
+      })
+  }
+
+  private var previousMealID: UUID? { snapshot?.band == .previous ? snapshot?.meal?.id : nil }
+
+  private func applyBandSnapshot(_ value: RecordSnapshot?, startedAt: ContinuousClock.Instant) {
+    displayedSnapshot = value
+    bandReadStartedAt = value == nil ? nil : startedAt
+    reconcileQuestionWithBand()
+  }
+
+  private func reconcileQuestionWithBand() {
+    guard snapshot != nil, let bandReadStartedAt, let questionEntry else { return }
+    questionScope.bandChanged(
+      to: previousMealID, readStartedAt: bandReadStartedAt, in: questionEntry)
+  }
+
+  /// SwiftUI may keep both accessory placements alive through a transition.
+  func setQuestionSurface(
+    _ surface: QuestionSurface?, id: UUID, worker: @escaping @MainActor () async -> RecordSync?
+  ) {
+    guard questionSurfaces.update(surface, for: id) else { return }
+    questionDriver?.cancel()
+    questionDriver = nil
+    questionObservationID = nil
+    questionContext = nil
+    guard let surface = questionSurfaces.current, let entry = surface.entry else {
+      shownQuestionMealID = nil
+      return
+    }
+    questionDriver = Task { [weak self] in
+      guard let worker = await worker(), !Task.isCancelled else { return }
+      await self?.observeQuestion(worker: worker, entry: entry, online: surface.online)
     }
   }
 
   /// Captures the previous meal at the foreground clock, even when initial receipt took longer.
-  func observeQuestion(
-    worker: RecordSync, entry: RecordBandForeground.Entry, online: Bool, uncovered: Bool
+  private func observeQuestion(
+    worker: RecordSync, entry: RecordBandForeground.Entry, online: Bool
   ) async {
     let observation = UUID()
     questionObservationID = observation
     defer {
-      if questionObservationID == observation { hideQuestion() }
+      if questionObservationID == observation {
+        questionContext = nil
+        shownQuestionMealID = nil
+      }
     }
     if questionEntry != entry {
       questionEntry = entry
@@ -132,11 +179,10 @@ final class RecordBandModel {
         && meal?.items.last.map { $0.atMs <= entry.atMs } == true
       questionScope.capture(previousMealID: previous ? meal?.id : nil)
       questionSnapshot = captured
-      questionScope.bandChanged(to: snapshot?.band == .previous ? snapshot?.meal?.id : nil)
+      reconcileQuestionWithBand()
     }
     guard let questionSnapshot, questionScope.candidateID != nil else { return }
-    let canShow = questionScope.permits(
-      mealID: snapshot?.meal?.id, uncovered: uncovered, notice: notice != nil || toast != nil)
+    let canShow = permitsQuestion(in: entry, mealID: previousMealID)
     let context = RecordFeelingQuestionContext(
       foreground: questionSnapshot, foregroundID: entry.id, online: online,
       canShow: canShow, offsetMinutes: entry.offsetMinutes)
@@ -148,12 +194,13 @@ final class RecordBandModel {
         guard !Task.isCancelled, questionObservationID == observation else { return }
         let mealID = decision.mealId.flatMap(UUID.init(uuidString:))
         if decision.display == .none
-          || !questionScope.permits(
-            mealID: mealID, uncovered: canShow, notice: notice != nil || toast != nil)
+          || !canShow || !permitsQuestion(in: entry, mealID: mealID)
         {
           shownQuestionMealID = nil
         } else if shownQuestionMealID != mealID {
-          let shown = await worker.showFeelingQuestion(context)
+          let shown = await worker.showFeelingQuestion(context) { [weak self] in
+            self?.permitsQuestion(in: entry, mealID: mealID) == true
+          }
           guard !Task.isCancelled, questionObservationID == observation else { return }
           shownQuestionMealID = shown?.mealId.flatMap(UUID.init(uuidString:))
         }
@@ -169,29 +216,29 @@ final class RecordBandModel {
       mealID: shownQuestionMealID, uncovered: uncovered, notice: notice != nil || toast != nil)
   }
 
-  func hideQuestion() {
-    questionObservationID = nil
-    questionContext = nil
-    shownQuestionMealID = nil
+  private func permitsQuestion(in entry: RecordBandForeground.Entry, mealID: UUID?) -> Bool {
+    guard let surface = questionSurfaces.current, surface.entry == entry,
+      previousMealID == mealID
+    else { return false }
+    return questionScope.permits(
+      mealID: mealID, uncovered: surface.uncovered, notice: notice != nil || toast != nil)
   }
 
   /// Resolves the origin before the existing sheet opens. Its presenter may consume it once.
   func prepareQuestionOpening(_ tapped: RecordSnapshot) async -> Bool {
     guard !openingQuestion, let meal = tapped.meal else { return false }
     discardMealOpening()
-    guard let context = questionContext, let worker = questionWorker else { return true }
-    let entry = questionEntry
+    guard let context = questionContext, let worker = questionWorker,
+      let entry = questionEntry, permitsQuestion(in: entry, mealID: meal.id)
+    else { return true }
     openingQuestion = true
     defer { openingQuestion = false }
-    let origin = await worker.openFeelingQuestion(context)
-    guard !Task.isCancelled, questionEntry == entry, questionContext?.canShow == true,
-      questionScope.permits(
-        mealID: snapshot?.meal?.id, uncovered: true, notice: notice != nil || toast != nil),
-      snapshot?.meal?.id == meal.id
-    else {
-      return false
+    let origin = await worker.openFeelingQuestion(context) { [weak self] in
+      self?.permitsQuestion(in: entry, mealID: meal.id) == true
     }
-    if let origin, origin.mealID == meal.id {
+    if let origin, origin.mealID == meal.id, questionSurfaces.current?.entry == entry,
+      snapshot?.meal?.id == meal.id
+    {
       let items = snapshot?.meal?.items.map(\.id) ?? []
       nextMealOpening = RecordBandMealOpening(
         mealID: meal.id,
@@ -267,9 +314,11 @@ final class RecordBandModel {
     storage: RecordStorage, online: Bool, mealID: UUID? = nil,
     now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
     retryDelay: Duration = .seconds(1),
+    willRead: () -> Void = {},
     apply: (RecordSnapshot) -> Bool
   ) async {
     while !Task.isCancelled {
+      willRead()
       let request = RecordReadRequest(
         nowMs: now(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
         online: online, mealID: mealID)

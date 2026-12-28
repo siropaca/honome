@@ -1,3 +1,4 @@
+import HONOMEAccount
 import HONOMEDesign
 import HONOMEShell
 import HONOMEStore
@@ -17,25 +18,26 @@ struct NowStrip: View {
   var questionUncovered: Bool?
   @Environment(\.scenePhase) private var phase
   @Environment(\.recordQuestionAccount) private var account
+  @State private var questionSurfaceID = UUID()
+  @State private var registeredModel: RecordBandModel?
 
   private struct QuestionObservationKey: Equatable {
     let model: ObjectIdentifier?
-    let entry: RecordBandForeground.Entry?
-    let online: Bool
-    let ready: Bool
-    let uncovered: Bool?
-    let noticesClear: Bool
+    let surface: RecordBandModel.QuestionSurface
   }
 
   private var questionObservation: QuestionObservationKey {
-    .init(
+    let ready =
+      account?.recordsCanSync == true && records?.snapshot != nil
+      && records?.receivingInitialRecords == false && !historyLoading
+    return .init(
       model: records.map(ObjectIdentifier.init),
-      entry: phase == .active ? account?.recordBandForeground.entry : nil,
-      online: account?.recordsOnline == true,
-      ready: account?.recordsCanSync == true && records?.snapshot != nil
-        && records?.receivingInitialRecords == false && !historyLoading,
-      uncovered: questionUncovered,
-      noticesClear: records?.notice == nil && records?.toast == nil && account?.signInToast == nil)
+      surface: .init(
+        entry: ready && phase == .active ? account?.recordBandForeground.entry : nil,
+        online: account?.recordsOnline == true,
+        uncovered: questionUncovered == true && records?.notice == nil && records?.toast == nil
+          && account?.signInToast == nil,
+        previousMealID: records?.snapshot?.band == .previous ? records?.snapshot?.meal?.id : nil))
   }
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
@@ -74,10 +76,11 @@ struct NowStrip: View {
             model: records, records: records.snapshot, openMeal: openMeal,
             leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing,
             removed: removed, historyLoading: historyLoading,
-            asks: observation.ready
-              && records.showsQuestion(
-                in: observation.entry,
-                uncovered: observation.uncovered == true && observation.noticesClear)
+            asks: records.showsQuestion(
+              in: observation.surface.entry, uncovered: observation.surface.uncovered),
+            canPresentMeal: { [generation = account?.generation] in
+              account?.generation == generation
+            }
           )
         } else {
           Text(.stripEmpty)
@@ -99,22 +102,26 @@ struct NowStrip: View {
       }
 
     }
-    .task(id: observation) {
-      guard let records else { return }
-      guard observation.ready, let entry = observation.entry, let uncovered = observation.uncovered,
-        let worker = await account?.openRecordSync(), !Task.isCancelled
-      else {
-        if !Task.isCancelled { records.hideQuestion() }
-        return
-      }
-      await records.observeQuestion(
-        worker: worker, entry: entry, online: observation.online,
-        uncovered: uncovered && observation.noticesClear)
+    .onAppear { updateQuestionSurface(observation.surface) }
+    .onChange(of: observation) { _, next in updateQuestionSurface(next.surface) }
+    .onDisappear {
+      registeredModel?.setQuestionSurface(nil, id: questionSurfaceID, worker: questionWorker)
+      registeredModel = nil
     }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .leading) { RecordViewIdentityProbe(name: "tests.record.bandIdentity") }
     #endif
   }
+
+  private func updateQuestionSurface(_ surface: RecordBandModel.QuestionSurface) {
+    if registeredModel !== records {
+      registeredModel?.setQuestionSurface(nil, id: questionSurfaceID, worker: questionWorker)
+      registeredModel = records
+    }
+    records?.setQuestionSurface(surface, id: questionSurfaceID, worker: questionWorker)
+  }
+
+  private func questionWorker() async -> RecordSync? { await account?.openRecordSync() }
 }
 
 /// The gold ＋, where every record starts (docs/ux/recording.md). It opens the ways to record

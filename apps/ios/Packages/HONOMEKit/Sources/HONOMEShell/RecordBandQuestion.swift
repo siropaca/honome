@@ -6,6 +6,7 @@ public struct RecordBandForeground: Equatable, Sendable {
     public let id: UInt64
     public let atMs: Int64
     public let offsetMinutes: Int
+    public let beganAt: ContinuousClock.Instant
   }
 
   public private(set) var entry: Entry?
@@ -16,7 +17,7 @@ public struct RecordBandForeground: Equatable, Sendable {
   public mutating func setActive(atMs: Int64, offsetMinutes: Int) {
     guard entry == nil else { return }
     lastID += 1
-    entry = .init(id: lastID, atMs: atMs, offsetMinutes: offsetMinutes)
+    entry = .init(id: lastID, atMs: atMs, offsetMinutes: offsetMinutes, beganAt: .now)
   }
 
   public mutating func setBackground() {
@@ -37,7 +38,10 @@ public struct RecordBandQuestionScope: Sendable {
     candidateID = previousMealID
   }
 
-  public mutating func bandChanged(to mealID: UUID?) {
+  public mutating func bandChanged(
+    to mealID: UUID?, readStartedAt: ContinuousClock.Instant, in entry: RecordBandForeground.Entry
+  ) {
+    guard readStartedAt >= entry.beganAt, hasCaptured else { return }
     if candidateID != mealID { candidateID = nil }
   }
 
@@ -49,6 +53,36 @@ public struct RecordBandQuestionScope: Sendable {
   public static func itemToOpen(recommended: UUID?, items: [UUID]) -> UUID? {
     guard items.count == 1, items.first == recommended else { return nil }
     return recommended
+  }
+}
+
+/// The current accessory inputs survive the removal of another identical placement.
+public struct RecordBandQuestionSurfaces<Value: Equatable> {
+  private var entries: [(id: UUID, value: Value)] = []
+
+  public init() {}
+
+  public var current: Value? { entries.last?.value }
+
+  @discardableResult
+  public mutating func update(_ value: Value?, for id: UUID) -> Bool {
+    guard entries.first(where: { $0.id == id })?.value != value else { return false }
+    let previous = current
+    entries.removeAll { $0.id == id }
+    if let value { entries.append((id, value)) }
+    return previous != current
+  }
+}
+
+public struct RecordBandAutoOpening {
+  public private(set) var consumed = false
+
+  public init() {}
+
+  public mutating func consume() { consumed = true }
+
+  public func permits(sceneActive: Bool, photoExpanded: Bool, cardPresented: Bool) -> Bool {
+    !consumed && sceneActive && !photoExpanded && !cardPresented
   }
 }
 
