@@ -77,6 +77,19 @@
           }
         } catch { return nil }
       }
+      if let storage {
+        do {
+          let position = try await storage.syncPosition()
+          if position.epoch == nil {
+            try await storage.acceptSyncHead(
+              .init(
+                owner: id.uuidString.lowercased(), epoch: UUID().uuidString.lowercased(),
+                high: position.cursor, needPhotoIds: [], more: false))
+          }
+          try await storage.finishSyncRead(
+            through: position.cursor, atMs: RecordClock.milliseconds())
+        } catch { return nil }
+      }
       return storage
     }
 

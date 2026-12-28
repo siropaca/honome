@@ -918,6 +918,7 @@ test('install copies the film into the archive and rebuilds when it changes', (t
   assert.equal(repeated.status, 0, repeated.stderr)
   assert.ok(!repeated.calls.some(([command]) => command === 'xcodebuild'))
   writeFileSync(join(first.film, 'welcome-cards.mp4'), 'replacement')
+  writeFileSync(join(first.film, 'days-latte.jpg'), 'days photo')
   const rebuilt = install('First iPhone')
   assert.equal(rebuilt.status, 0, rebuilt.stderr)
   assert.ok(
@@ -928,6 +929,10 @@ test('install copies the film into the archive and rebuilds when it changes', (t
   assert.equal(
     readFileSync(join(app, 'Film/welcome-cards.mp4'), 'utf8'),
     'replacement',
+  )
+  assert.equal(
+    readFileSync(join(app, 'Film/days-latte.jpg'), 'utf8'),
+    'days photo',
   )
 })
 

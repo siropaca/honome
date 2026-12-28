@@ -11,6 +11,8 @@ struct RecordBandContents: View {
   var openMeal: ((RecordSnapshot) -> Void)?
   var leading: CGFloat = 0
   var trailing: CGFloat = 0
+  var removed = false
+  var historyLoading = false
   @Environment(\.accessibilityReduceMotion) private var reduced
   private var swap: Animation {
     .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.StripMotion.swapMs / 1000)
@@ -26,6 +28,7 @@ struct RecordBandContents: View {
   }
 
   private var meaning: String {
+    if showingHistoryLoading { return "receiving" }
     guard let meal = records?.meal else {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
     }
@@ -33,11 +36,12 @@ struct RecordBandContents: View {
       "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
+  private var showingHistoryLoading: Bool { historyLoading && model.notice != .kept }
 
   var body: some View {
     GeometryReader { geometry in
       let visible = Set(printedItems(width: geometry.size.width).compactMap(\.photoID))
-      let canOpen = records?.meal != nil && openMeal != nil
+      let canOpen = !showingHistoryLoading && records?.meal != nil && openMeal != nil
       Button {
         if let records, canOpen { openMeal?(records) }
       } label: {
@@ -77,13 +81,16 @@ struct RecordBandContents: View {
             RecordStripName(text: Text(.stripKept))
             let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
+          } else if showingHistoryLoading {
+            RecordStripEmpty(restoring: true)
           } else if let records, let meal = records.meal {
             RecordStripCaption(value: caption(meal, in: records))
             RecordStripName(
               text: Text(verbatim: RecordWords.place(meal.place)),
               muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
           } else {
-            RecordStripEmpty(restoring: records == nil || model.receivingInitialRecords)
+            RecordStripEmpty(
+              restoring: records == nil || model.receivingInitialRecords, removed: removed)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +105,7 @@ struct RecordBandContents: View {
 
   /// Uses the actual layout budget when telling retention which prints are visible.
   private func printedItems(width: CGFloat) -> [RecordItemView] {
-    guard let records, let meal = records.meal else { return [] }
+    guard !showingHistoryLoading, let records, let meal = records.meal else { return [] }
     let count = RecordStripPrintLayout.count(
       meal.items.count, width: width, name: RecordWords.place(meal.place),
       caption: caption(meal, in: records),
@@ -233,11 +240,23 @@ private struct RecordPrint: View {
           pixels = nil
           return
         }
-        let thumbnail = await cache.image(photoID: photo, size: .band) {
-          try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        let changes = await storage.recordPreviewChanges()
+        await load(photo)
+        if pixels == nil {
+          for await changed in changes where changed == photo {
+            await load(photo)
+            if pixels != nil { return }
+          }
         }
-        if !Task.isCancelled { pixels = thumbnail }
       }
+  }
+
+  private func load(_ photo: UUID) async {
+    let thumbnail = await cache.image(
+      photoID: photo, size: .band,
+      preview: { try await storage.recordPreviewURL(photoID: photo) },
+      original: { try await storage.recordPhotoURL(itemID: item.id, photoID: photo) })
+    if !Task.isCancelled { pixels = thumbnail }
   }
 }
 
@@ -342,11 +361,12 @@ struct RecordStripCaption: View {
 struct RecordStripEmpty: View {
   let restoring: Bool
   var staticFixture = false
+  var removed = false
 
   var body: some View {
     HStack(spacing: 10) {
       if restoring { RecordSpinner(staticFixture: staticFixture) }
-      Text(restoring ? .stripRestoring : .stripEmpty)
+      Text(restoring ? .stripRestoring : (removed ? .stripEmptyAfterRemoval : .stripEmpty))
         .textStyle(
           Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
         )

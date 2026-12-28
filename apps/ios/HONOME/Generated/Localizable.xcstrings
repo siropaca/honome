@@ -177,6 +177,17 @@
         }
       }
     },
+    "days.removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これまでの品は、すべて記録から外れています。"
+          }
+        }
+      }
+    },
     "days.startHere" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -184,6 +195,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ここから食べたもの、\n飲んだものを記録できます"
+          }
+        }
+      }
+    },
+    "days.storageBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端末の空き容量を増やしてから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "days.storageTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量が足りません"
           }
         }
       }
@@ -2406,6 +2439,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "＋から、食べたもの、飲んだものを記録できます。"
+          }
+        }
+      }
+    },
+    "strip.emptyAfterRemoval" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "＋から、新しい食事を記録できます。"
           }
         }
       }

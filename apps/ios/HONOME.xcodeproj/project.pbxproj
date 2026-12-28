@@ -325,6 +325,12 @@
 				"$(SRCROOT)/Film/welcome-noon.heic",
 				"$(SRCROOT)/Film/welcome-night.heic",
 				"$(SRCROOT)/Film/welcome-table.heic",
+				"$(SRCROOT)/Film/days-latte.jpg",
+				"$(SRCROOT)/Film/days-ramen.jpg",
+				"$(SRCROOT)/Film/days-tea.jpg",
+				"$(SRCROOT)/Film/days-toast.jpg",
+				"$(SRCROOT)/Film/days-fruit.jpg",
+				"$(SRCROOT)/Film/days-yogurt.jpg",
 			);
 			name = "Bundle Welcome Film";
 			outputPaths = (
@@ -335,6 +341,12 @@
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-noon.heic",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-night.heic",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/welcome-table.heic",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-latte.jpg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-ramen.jpg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-tea.jpg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-toast.jpg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-fruit.jpg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Film/days-yogurt.jpg",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

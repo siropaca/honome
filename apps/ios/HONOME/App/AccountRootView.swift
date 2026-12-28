@@ -1,4 +1,5 @@
 import HONOMEAPI
+import HONOMEDesign
 import HONOMEShell
 import SwiftUI
 
@@ -97,7 +98,20 @@ struct AccountRootView: View {
 
   @ViewBuilder
   private var accountContent: some View {
-    if start.screen == .launchScreen {
+    if model.launchStorageIssue == .insufficientSpace {
+      VStack(spacing: Tokens.Space.space5) {
+        Text(.daysStorageTitle).textStyle(Tokens.Typography.title)
+        Text(.daysStorageBody).textStyle(Tokens.Typography.body)
+        Button(.cameraRetry) { Task { await model.activate() } }
+          .buttonStyle(.bordered)
+          .accessibilityIdentifier("launch.storage.retry")
+      }
+      .multilineTextAlignment(.center)
+      .foregroundStyle(.ink)
+      .padding(.horizontal, Tokens.Layout.screenMargin)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background { PaperBackground().ignoresSafeArea() }
+    } else if start.screen == .launchScreen {
       LaunchScreen()
     } else {
       switch model.underlying {

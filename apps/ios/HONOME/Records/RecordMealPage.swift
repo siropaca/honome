@@ -11,6 +11,7 @@ struct RecordMealPage: View {
   let close: () -> Void
   let add: () -> Void
   var dishes: RecordDishWindow?
+  var openReview: ((UUID) -> Void)?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var travel = SheetTravel()
@@ -64,7 +65,9 @@ struct RecordMealPage: View {
           model.showPhoto(id)
         },
         remove: { model.removing = $0 },
-        dishActions: dishes?.sheetActions, canEditDishes: dishes?.admitsEditing ?? true,
+        dishActions: dishes?.sheetActions,
+        openReview: openReview.map { action in { action(model.id) } },
+        canEditDishes: dishes?.admitsEditing ?? true,
         feelings: dishes?.feelings ?? DishFeelingPanelModel(),
         travel: travel
       )
@@ -95,7 +98,6 @@ struct RecordMealPage: View {
     .onChange(of: model.isCurrent) { model.currentMealChanged() }
     .onChange(of: model.closed, initial: true) { _, closed in
       if closed {
-        dishes?.feelings.leave()
         travel.dismiss(
           reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
       }
@@ -137,7 +139,8 @@ extension RecordMealPrint {
     let storage = band.storage
     let cache = band.thumbnails
     self.init(
-      id: item.id, time: RecordWords.dishTime(item), unsent: unsent, name: item.name ?? "",
+      id: item.id, time: RecordWords.dishTime(item), photoID: item.photoID,
+      photoAbsent: item.photoID == nil, unsent: unsent, name: item.name ?? "",
       feeling: item.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
       originalRevision: item.originalRevision,
       url: {
@@ -146,10 +149,21 @@ extension RecordMealPrint {
       },
       thumbnail: {
         guard let photo = item.photoID else { return nil }
-        return await cache.image(photoID: photo, size: .sheet) {
-          try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        if let image = await cache.image(
+          photoID: photo, size: .sheet,
+          original: {
+            try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+          })
+        {
+          return image
         }
-      })
+        return await cache.image(
+          photoID: photo, size: .days,
+          preview: {
+            try await storage.recordPreviewURL(photoID: photo)
+          }, original: { nil })
+      },
+      previewEvents: { await storage.recordPreviewChanges() })
   }
 }
 

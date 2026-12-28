@@ -39,11 +39,29 @@ struct DishSheetActions {
   var editName: ((UUID) -> Void)?
 }
 
+struct DishFeelingSurface: Equatable {
+  enum Entry: Equatable { case sheet, review }
+  let entry: Entry
+  let id: UUID
+}
+
 @MainActor @Observable
 final class DishFeelingPanelModel {
   struct Notice: Identifiable {
     let id = UUID()
     let failure: DishFeelingFailure
+    let entry: DishFeelingSurface.Entry
+
+    var alert: Alert {
+      if failure == .busy {
+        return Alert(title: Text(.dishEditingElsewhere), dismissButton: .cancel(Text(.mealOk)))
+      }
+      let gone = failure == .gone
+      return Alert(
+        title: Text(gone ? .dishGone : .dishFailed),
+        message: Text(gone ? .dishGoneNoteFeeling : .dishFailedNoteFeeling),
+        dismissButton: .cancel(Text(.mealOk)))
+    }
   }
 
   @MainActor @Observable
@@ -56,14 +74,17 @@ final class DishFeelingPanelModel {
     var finishing = false
     var timer: Task<Void, Never>?
     let actions: DishSheetActions
+    let surface: DishFeelingSurface?
 
     var item: UUID { handle.item }
 
     init(
-      handle: DishSheetFeelingRound, name: String, at now: Duration, actions: DishSheetActions
+      handle: DishSheetFeelingRound, name: String, at now: Duration, actions: DishSheetActions,
+      surface: DishFeelingSurface?
     ) {
       self.handle = handle
       self.actions = actions
+      self.surface = surface
       self.round = FeelingRound(initial: handle.initial, openedAt: now)
       question =
         handle.initial == nil
@@ -77,7 +98,7 @@ final class DishFeelingPanelModel {
   private let clock = ContinuousClock()
   private let epoch = ContinuousClock.now
   private let sleepUntil: (ContinuousClock.Instant) async throws -> Void
-  private var desired: (item: UUID, token: UUID)?
+  private var desired: (item: UUID, token: UUID, surface: DishFeelingSurface?)?
   private var editPending = false
   private var occupied: Set<UUID> = []
   private var waiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
@@ -85,7 +106,9 @@ final class DishFeelingPanelModel {
   private(set) var active: Session?
   var hasWork: Bool { desired != nil || !occupied.isEmpty }
   var activityChanged: (() -> Void)?
-  var notice: Notice? { notices.first }
+  func notice(for entry: DishFeelingSurface.Entry) -> Notice? {
+    notices.first { $0.entry == entry }
+  }
   private var now: Duration { epoch.duration(to: clock.now) }
   private var wallTime: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
@@ -97,11 +120,15 @@ final class DishFeelingPanelModel {
     self.sleepUntil = sleepUntil
   }
 
-  func open(item: UUID, name: String, actions: DishSheetActions) {
-    guard !editPending, desired?.item != item, active?.item != item else { return }
+  func open(item: UUID, name: String, actions: DishSheetActions, surface: DishFeelingSurface? = nil)
+  {
+    guard !editPending,
+      !(desired?.item == item && desired?.surface == surface),
+      !(active?.item == item && active?.surface == surface)
+    else { return }
     leave()
     let token = UUID()
-    desired = (item, token)
+    desired = (item, token, surface)
     activityChanged?()
     Task {
       guard await reserve(item, token: token) else { return }
@@ -109,14 +136,16 @@ final class DishFeelingPanelModel {
       case .success(let handle):
         if desired?.token == token {
           desired = nil
-          active = Session(handle: handle, name: name, at: now, actions: actions)
+          active = Session(handle: handle, name: name, at: now, actions: actions, surface: surface)
         } else {
           await actions.endFeeling(handle)
           release(item)
         }
       case .failure(let failure):
         if desired?.token == token { desired = nil }
-        if failure != .inactive { notices.append(Notice(failure: failure)) }
+        if failure != .inactive {
+          notices.append(Notice(failure: failure, entry: surface?.entry ?? .sheet))
+        }
         release(item)
       }
     }
@@ -134,13 +163,23 @@ final class DishFeelingPanelModel {
     }
   }
 
-  func retainItems(_ items: Set<UUID>) {
-    if let item = desired?.item, !items.contains(item) { desired = nil }
-    if let item = active?.item, !items.contains(item) { leave() }
+  func retainItems(_ items: Set<UUID>, on surface: DishFeelingSurface? = nil) {
+    if let pending = desired, pending.surface == surface, !items.contains(pending.item) {
+      desired = nil
+    }
+    if let session = active, session.surface == surface, !items.contains(session.item) {
+      leave()
+    }
   }
 
-  func dismissFailure() {
-    if !notices.isEmpty { notices.removeFirst() }
+  func leave(on surface: DishFeelingSurface) {
+    retainItems([], on: surface)
+  }
+
+  func dismissFailure(on entry: DishFeelingSurface.Entry) {
+    if let index = notices.firstIndex(where: { $0.entry == entry }) {
+      notices.remove(at: index)
+    }
   }
 
   func press(_ value: DishFeeling?, in session: Session) {
@@ -188,10 +227,10 @@ final class DishFeelingPanelModel {
         switch result {
         case .saved: break
         case .gone:
-          notices.append(Notice(failure: .gone))
+          notices.append(Notice(failure: .gone, entry: session.surface?.entry ?? .sheet))
           session.round.leave()
         case .failed:
-          notices.append(Notice(failure: .failed))
+          notices.append(Notice(failure: .failed, entry: session.surface?.entry ?? .sheet))
         }
       }
       session.draining = false

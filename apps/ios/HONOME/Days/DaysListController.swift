@@ -1,4 +1,5 @@
 import HONOMEDesign
+import HONOMEShell
 import SwiftUI
 
 /// A flat collection of dates and meal trays. All vertical positions are known before cells exist.
@@ -19,6 +20,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private let paper = UIHostingController(rootView: PaperBackground())
   private let accessoryPaper = DaysAccessoryPaper()
   private let datePaper = UIHostingController(rootView: AnyView(EmptyView()))
+  private lazy var headerSettings = UIHostingController(
+    rootView: DaysSettingsButton { [weak self] in self?.settings?() })
   private let thumb = UIHostingController(rootView: AnyView(EmptyView()))
   private let ticks = UIHostingController(rootView: AnyView(EmptyView()))
   private let thumbGesture = DaysThumbGesture()
@@ -28,6 +31,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var drawnThumb: (month: String, held: Bool)?
   private var grip: CGPoint?
   private var gripSlot: CGFloat = 0
+  private var gripScaleOffset: CGFloat = 0
+  private var gripMonth: String?
   private var finger: CGPoint?
   private var edgeOffset: CGFloat = 0
   private var scaleOffset: CGFloat = 0
@@ -35,10 +40,12 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var hideThumb: Task<Void, Never>?
   private var autoscroll: Task<Void, Never>?
   private var positioning = false
+  private var scrollingToStart = false
   private let note = UIHostingController(rootView: DaysStartNote())
   private var rows: [Row] = []
   private var offsets: [CGFloat] = []
   private var dates: [(day: DaysDate, row: Int)] = []
+  private var undatedStart: Int?
   private var mealRows: [String: Int] = [:]
   private var anchors: [String: DaysTray.Anchor] = [:]
   private var layoutWidth: CGFloat = 0
@@ -48,19 +55,34 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var textSize: DynamicTypeSize = .large
   private var pinned: String?
   private var initiallyPlaced = false
-  private var pendingContent: DaysContent?
+  private var updates = DaysListUpdates<DaysContent>()
   private var content = DaysContent.unavailable
 
   var image: DaysImage = { _, _ in nil }
-  var settings: (() -> Void)?
+  var load: DaysPhotoLoader?
+  var appearances: [String: DaysPhoto] = [:] {
+    didSet {
+      guard oldValue != appearances, isViewLoaded else { return }
+      for case let tray as DaysTray in list.visibleCells { tray.updatePhotos(appearances) }
+    }
+  }
+  var viewportChanged: (DaysViewport) -> Void = { _ in }
+  var monthJumped: () -> Void = {}
+  private var lastViewport = DaysViewport()
+  private var viewportTask: Task<Void, Never>?
+  private var movingFast = false
+  private var direction: CGFloat = 1
+  var settings: (() -> Void)? {
+    didSet {
+      if (oldValue == nil) != (settings == nil), isViewLoaded { layoutSettings() }
+    }
+  }
   var open: (DaysMeal, DaysDish?, UIView?) -> Void = { _, _, _ in }
   var book = false
   var showsGrain = true
   var settingsInBand = false {
     didSet {
-      if oldValue != settingsInBand, isViewLoaded, !rows.isEmpty {
-        list.reloadItems(at: [IndexPath(item: 0, section: 0)])
-      }
+      if oldValue != settingsInBand { viewIfLoaded?.setNeedsLayout() }
     }
   }
   var accessoryTop: CGFloat? {
@@ -68,26 +90,30 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
   var interactionsEnabled = true {
     didSet {
-      guard isViewLoaded else { return }
+      guard isViewLoaded, oldValue != interactionsEnabled else { return }
       list.isUserInteractionEnabled = interactionsEnabled
       thumbGesture.isEnabled = interactionsEnabled
+      headerSettings.view.isUserInteractionEnabled = interactionsEnabled
       layoutThumb()
     }
   }
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    view.clipsToBounds = true
     flow.minimumLineSpacing = 0
     flow.minimumInteritemSpacing = 0
     install(paper)
     view.addSubview(list)
     view.addSubview(accessoryPaper)
+    install(headerSettings)
     install(datePaper)
     install(note)
     install(ticks)
     install(thumb)
     ticks.view.isUserInteractionEnabled = false
     thumb.view.isUserInteractionEnabled = false
+    thumb.view.isHidden = true
     thumbGesture.canBegin = { [weak self] point in self?.canHold(at: point) == true }
     thumbGesture.stoppedMomentum = { [weak self] in self?.list.isDecelerating == true }
     thumbGesture.held = { [weak self] in self?.hold(at: $0) }
@@ -110,6 +136,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     note.view.isUserInteractionEnabled = false
     datePaper.view.isHidden = true
     note.view.isHidden = true
+    headerSettings.view.isHidden = true
+    headerSettings.view.isUserInteractionEnabled = interactionsEnabled
+    list.isUserInteractionEnabled = interactionsEnabled
+    thumbGesture.isEnabled = interactionsEnabled
   }
 
   private func install<Content: View>(_ host: UIHostingController<Content>) {
@@ -130,16 +160,20 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     let bottom = list.bounds.height - view.accessoryBoundary(accessoryTop)
     let size = min(
       DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large, .xxxLarge)
-    if layoutWidth != list.bounds.width || top != layoutTop || size != textSize {
+    if layoutWidth != list.bounds.width || size != textSize {
       let previous = captureAnchor()
       layoutWidth = list.bounds.width
       layoutTop = top
       layoutBottom = bottom
       textSize = size
       rebuild(around: previous)
-    } else if layoutBottom != bottom {
+    } else if layoutBottom != bottom || layoutTop != top {
+      let oldPosition = position
+      let topChanged = layoutTop != top
+      layoutTop = top
       layoutBottom = bottom
       updateInsets()
+      if topChanged, !scrollingToStart { setPosition(oldPosition) }
     }
     if !initiallyPlaced, layoutWidth > 0, content.state != .unavailable {
       initiallyPlaced = true
@@ -147,29 +181,42 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       thumbVisible = content.start.thumb != nil
     }
     updatePinnedDate()
+    layoutSettings()
     layoutThumb()
     note.view.frame = CGRect(
       x: 0, y: view.accessoryBoundary(accessoryTop) - 149, width: layoutWidth,
       height: 145)
     note.view.isHidden = content.state != .empty || book
+    scheduleViewport()
+  }
+
+  /// Moves the window's settings control with the header, across collection cell reloads.
+  private func layoutSettings() {
+    let side: CGFloat = 44
+    let frame = CGRect(
+      x: list.frame.maxX - Tokens.Layout.screenMargin - side,
+      y: list.frame.minY - list.contentOffset.y + (Tokens.DaysLayout.header - side) / 2,
+      width: side, height: side)
+    let hidden = settingsInBand || settings == nil || frame.maxY <= 0
+    if headerSettings.view.isHidden != hidden { headerSettings.view.isHidden = hidden }
+    if !hidden, headerSettings.view.frame != frame { headerSettings.view.frame = frame }
   }
 
   func update(_ next: DaysContent) {
-    guard next != pendingContent, next != content else { return }
-    if isMoving {
-      pendingContent = next
+    switch updates.submit(next, current: content, moving: isMoving) {
+    case .ignore: break
+    case .maskRemoved:
       for case let tray as DaysTray in list.visibleCells {
         let remaining = tray.representedMealID.flatMap { next.meal(id: $0)?.1.dishes } ?? []
         tray.hideRemoved(keeping: Set(remaining.map(\.id)))
       }
-    } else {
-      pendingContent = nil
+    case .apply:
       apply(next)
     }
   }
 
   private var isMoving: Bool {
-    list.isDragging || list.isDecelerating || grip != nil
+    scrollingToStart || list.isDragging || list.isDecelerating || grip != nil
       || list.visibleCells.contains { ($0 as? DaysTray)?.isInteracting == true }
   }
 
@@ -244,25 +291,38 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private func rebuild(around anchor: Anchor?) {
     rows = [.header]
     dates = []
+    undatedStart = nil
     mealRows = [:]
     if content.state == .loading { rows.append(.loading) }
+    if content.state == .removed { rows.append(.notice(.daysRemoved)) }
     if example {
       rows.append(.notice(.daysEmpty))
       rows.append(.gap(Tokens.Space.space2))
     }
-    if content.hasWaitingPhoto { rows.append(.notice(.daysPhotoLoading)) }
+    if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {
+      rows.append(.notice(.daysPhotoLoading))
+    }
     let sections: [DaysDate]
     if example, var first = content.example?.first {
       first.meals = content.example?.flatMap(\.meals) ?? []
       sections = [first]
     } else {
-      sections = content.days
+      sections = content.state == .records ? content.days : []
     }
     for (index, day) in sections.enumerated() {
       if index > 0 { rows.append(.gap(Tokens.DaysLayout.dayGap)) }
       dates.append((day, rows.count))
       rows.append(.date(day))
       for (index, meal) in day.meals.enumerated() {
+        if index > 0 { rows.append(.gap(Tokens.Space.space5)) }
+        mealRows[meal.id] = rows.count
+        rows.append(.meal(meal))
+      }
+    }
+    if content.state == .records, let undated = content.undated, !undated.isEmpty {
+      if !sections.isEmpty { rows.append(.gap(Tokens.DaysLayout.dayGap)) }
+      undatedStart = rows.count
+      for (index, meal) in undated.enumerated() {
         if index > 0 { rows.append(.gap(Tokens.Space.space5)) }
         mealRows[meal.id] = rows.count
         rows.append(.meal(meal))
@@ -303,7 +363,11 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     lastScroll = nil
   }
 
-  func scrollToStart() { setPosition(0, animated: !UIAccessibility.isReduceMotionEnabled) }
+  func scrollToStart() {
+    guard position > 1 else { return }
+    scrollingToStart = !UIAccessibility.isReduceMotionEnabled
+    setPosition(0, animated: scrollingToStart)
+  }
 
   func jump(to day: String) {
     guard let row = dates.first(where: { $0.day.id == day })?.row else { return }
@@ -338,8 +402,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       let middle = (first + end) / 2
       if offsets[dates[middle].row] <= y { first = middle + 1 } else { end = middle }
     }
-    let date = first > 0 && !example ? dates[first - 1].day : nil
-    if let month = date?.month ?? dates.first?.day.month,
+    let lastDated = first > 0 && !example ? dates[first - 1].day : nil
+    let atUndated = undatedStart.map { y >= offsets[$0] } ?? false
+    let date = atUndated ? nil : lastDated
+    if let month = lastDated?.month ?? dates.first?.day.month,
       let index = months.marks.firstIndex(where: { $0.day.month == month })
     {
       monthIndex = index
@@ -395,10 +461,18 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       cell.configure(
         meal: meal, example: example, edge: edge, titleHeight: placeHeight,
         anchor: anchors[meal.id],
-        startAtEnd: content.start.trayEnd == true, image: image, gesture: thumbGesture,
+        startAtEnd: content.start.trayEnd == true, image: image, load: load,
+        appearances: appearances, gesture: thumbGesture,
         open: { [weak self] in self?.open($0, $1, $2) },
-        onScroll: { [weak self] in self?.anchors[$0] = $1 },
+        onScroll: { [weak self] in
+          self?.anchors[$0] = $1
+          self?.scheduleViewport()
+        },
         onStop: { [weak self] in self?.settle() })
+      if let pending = updates.pending {
+        let remaining = pending.meal(id: meal.id)?.1.dishes ?? []
+        cell.hideRemoved(keeping: Set(remaining.map(\.id)))
+      }
       cell.coverTime(at: monthCover)
       if example,
         let index = content.example?.flatMap(\.meals).firstIndex(where: { $0.id == meal.id })
@@ -414,7 +488,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     let content: AnyView
     cell.contentView.isHidden = false
     switch row {
-    case .header: content = AnyView(DaysHeader(settings: settingsInBand ? nil : settings))
+    case .header:
+      content = AnyView(DaysHeader())
     case .date(let day):
       content = AnyView(
         DaysDateLabel(title: day.title).frame(maxHeight: .infinity, alignment: .top))
@@ -440,10 +515,18 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     updatePinnedDate()
+    layoutSettings()
     let now = CACurrentMediaTime()
+    if !positioning, let before = lastScroll, now > before.time, before.position != position {
+      direction = position > before.position ? 1 : -1
+      let speed = abs(position - before.position) / (now - before.time)
+      if speed >= 1_600 { movingFast = true }
+    }
+    scheduleViewport()
     if !positioning, grip == nil, scrollView.isTracking || scrollView.isDecelerating,
       let before = lastScroll,
-      abs(position - before.position) / max(now - before.time, 1 / 60) >= 1_600,
+      now > before.time,
+      abs(position - before.position) / (now - before.time) >= 1_600,
       thumbAvailable
     {
       thumbVisible = true
@@ -461,16 +544,80 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
 
+  func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+    scrollingToStart = false
+    settle()
+  }
+
+  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { scrollingToStart = false }
+
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
     if !decelerate { settle() }
   }
 
   private func settle() {
+    movingFast = false
+    scheduleViewport()
     if thumbVisible && grip == nil { scheduleThumbHide() }
-    if !isMoving, let pendingContent {
-      self.pendingContent = nil
-      apply(pendingContent)
+    if let pending = updates.takeWhenStill(moving: isMoving) { apply(pending) }
+  }
+
+  private func scheduleViewport() {
+    guard viewportTask == nil else { return }
+    viewportTask = Task { @MainActor [weak self] in
+      guard let self else { return }
+      viewportTask = nil
+      sendViewport()
     }
+  }
+
+  private func sendViewport() {
+    guard !example, content.state == .records, list.bounds.height > layoutBottom, !rows.isEmpty
+    else {
+      if lastViewport != DaysViewport() {
+        lastViewport = DaysViewport()
+        viewportChanged(lastViewport)
+      }
+      return
+    }
+    let height = list.bounds.height - layoutBottom
+    let first = position
+    let last = first + height
+    let trays = list.indexPathsForVisibleItems.sorted().compactMap { index in
+      list.cellForItem(at: index) as? DaysTray
+    }
+    let visible = trays.flatMap(\.visibleDishes)
+    let screen = max(1, Int(ceil(layoutWidth / max(1, edge + Tokens.Layout.printGap))))
+    func dishes(from start: CGFloat, to end: CGFloat, surrounding: Bool) -> [DaysDish] {
+      let low = lowerBound(at: start)
+      let high = lowerBound(at: end)
+      guard low <= high else { return [] }
+      return rows[low...high].flatMap { row -> [DaysDish] in
+        guard case .meal(let meal) = row else { return [] }
+        if let tray = trays.first(where: { $0.representedMealID == meal.id }) {
+          return surrounding ? tray.observedDishes : []
+        }
+        let anchor =
+          anchors[meal.id].flatMap { anchor in
+            meal.dishes.firstIndex { $0.id == anchor.id }
+          } ?? 0
+        let lower = surrounding ? max(0, anchor - screen) : anchor
+        let upper = min(meal.dishes.count, anchor + (surrounding ? 2 : 1) * screen)
+        return Array(meal.dishes[lower..<upper])
+      }
+    }
+    let observed = dishes(from: first - height, to: last + height, surrounding: true)
+    let verticalAhead =
+      direction > 0
+      ? dishes(from: last, to: last + height / 2, surrounding: false)
+      : dishes(from: first - height / 2, to: first, surrounding: false)
+    let nearby = trays.flatMap(\.nearbyDishes) + verticalAhead
+    let next = DaysViewport(
+      visible: visible, observed: observed, nearby: nearby,
+      fast: movingFast || grip != nil || trays.contains(where: \.movingFast))
+    guard next != lastViewport else { return }
+    lastViewport = next
+    viewportChanged(next)
   }
 
   private var thumbAvailable: Bool {
@@ -503,11 +650,14 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   private func layoutThumb() {
+    let hadCover = !thumb.view.isHidden
     let show = thumbVisible && thumbAvailable && months.marks.indices.contains(monthIndex)
     thumb.view.isHidden = !show
     ticks.view.isHidden = !show || !heldThumb || UIAccessibility.isReduceMotionEnabled
     defer {
-      for case let tray as DaysTray in list.visibleCells { tray.coverTime(at: monthCover) }
+      if show || hadCover {
+        for case let tray as DaysTray in list.visibleCells { tray.coverTime(at: monthCover) }
+      }
     }
     guard show else { return }
     let month = months.marks[monthIndex].day.month
@@ -540,14 +690,17 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     hideThumb?.cancel()
     grip = point
     gripSlot = CGFloat(months.marks[monthIndex].slot)
+    gripMonth = months.marks[monthIndex].day.month
     edgeOffset = 0
-    scaleOffset = max(0, gripSlot * step - scaleBottom + scaleTop + Tokens.MonthThumb.lift)
+    gripScaleOffset = max(0, gripSlot * step - scaleBottom + scaleTop)
+    scaleOffset = gripScaleOffset
     layoutThumb()
     autoscroll?.cancel()
     autoscroll = Task { [weak self] in
       while !Task.isCancelled {
         do { try await Task.sleep(for: .milliseconds(17)) } catch { return }
-        guard let self, let finger = self.finger else { continue }
+        guard let self else { return }
+        guard let finger = self.finger else { continue }
         self.moveHold(to: finger, auto: true)
       }
     }
@@ -562,17 +715,24 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       let last = CGFloat(months.marks.last?.slot ?? 0)
       let local = gripSlot + (point.y - grip.y) / step
       edgeOffset = min(last - local, max(-local, edgeOffset + (bottom - top) * 0.2))
+      scaleOffset = min(
+        max(0, last * step - scaleBottom + scaleTop), max(0, gripScaleOffset + edgeOffset * step))
     }
     let nearest = months.nearest(
       to: gripSlot + (point.y - grip.y) / step + edgeOffset, keeping: monthIndex)
     guard nearest != monthIndex else { return }
     let mark = months.marks[nearest]
-    scaleOffset = max(
-      0, CGFloat(mark.slot) * step - scaleBottom + scaleTop + Tokens.MonthThumb.lift)
     jump(to: mark.day.id)
   }
 
   private func releaseHold() {
+    guard grip != nil else { return }
+    if let gripMonth, months.marks.indices.contains(monthIndex),
+      months.marks[monthIndex].day.month != gripMonth
+    {
+      monthJumped()
+    }
+    gripMonth = nil
     autoscroll?.cancel()
     grip = nil
     finger = nil
@@ -599,4 +759,16 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       }
     }
   }
+
+  #if INTERNAL
+    func benchmarkScroll(fraction: CGFloat) {
+      let end = max(0, list.contentSize.height - list.bounds.height + layoutBottom + layoutTop)
+      setPosition(end * fraction)
+    }
+
+    func benchmarkMonth(_ step: Int) {
+      guard !months.marks.isEmpty else { return }
+      jump(to: months.marks[(step * 7) % months.marks.count].day.id)
+    }
+  #endif
 }

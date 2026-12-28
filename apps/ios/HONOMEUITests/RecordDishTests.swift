@@ -121,6 +121,35 @@ final class RecordDishTests: XCTestCase {
     expectName(String(localized: .dishUnnamed), in: app)
   }
 
+  func testLiveReviewEditsTheDishDisplayedInTheSheet() {
+    let app = launch()
+    XCTAssertTrue(
+      app.buttons.matching(identifier: "days.meal").firstMatch.waitForExistence(timeout: 10))
+    openMeal(app)
+    let title = app.buttons["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5))
+    title.tap()
+    XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 8))
+    let dish = app.buttons["days.review.name"].firstMatch
+    let accessory = app.buttons["record.meal.open"]
+    for _ in 0..<3 {
+      if dish.isHittable, dish.frame.maxY < accessory.frame.minY { break }
+      let start = review.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.64))
+      let end = review.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27))
+      start.press(forDuration: 0, thenDragTo: end)
+    }
+    XCTAssertTrue(dish.isHittable, "Review name must scroll above the accessory")
+    dish.tap()
+    XCTAssertTrue(name(app).waitForExistence(timeout: 8))
+    type("review fixture", into: name(app))
+    app.buttons["record.dish.done"].tap()
+    XCTAssertTrue(waitFor { dish.label.contains("review fixture") })
+    openMeal(app)
+    expectName("review fixture", in: app)
+  }
+
   func testDraftRestoresAfterRelaunch() {
     let app = launch()
     openMeal(app)
@@ -179,7 +208,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
     expectName(String(localized: .dishUnnamed), in: app)
     // The fixture may still be locating the meal, so only the discarded choice is ruled out.
-    let title = app.staticTexts["record.meal.title"]
+    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
     XCTAssertTrue(title.waitForExistence(timeout: 8))
     XCTAssertNotEqual(title.label, String(localized: .placeHome))
     XCTAssertTrue(
@@ -203,7 +232,9 @@ final class RecordDishTests: XCTestCase {
     type("place fixture", into: name(app))
     app.buttons["record.dish.done"].tap()
     expectName("place fixture", in: app)
-    XCTAssertEqual(app.staticTexts["record.meal.title"].label, String(localized: .placeHome))
+    XCTAssertEqual(
+      app.descendants(matching: .any)["record.meal.title"].firstMatch.label,
+      String(localized: .placeHome))
     edit(app)
     app.buttons["record.dish.place"].tap()
     XCTAssertTrue(home.waitForExistence(timeout: 8))
@@ -292,7 +323,8 @@ final class RecordDishTests: XCTestCase {
     let meal = app.buttons["record.meal.open"]
     XCTAssertTrue(meal.waitForExistence(timeout: 12))
     meal.tap()
-    XCTAssertTrue(app.staticTexts["record.meal.title"].waitForExistence(timeout: 8))
+    XCTAssertTrue(
+      app.descendants(matching: .any)["record.meal.title"].firstMatch.waitForExistence(timeout: 8))
   }
 
   private func edit(_ app: XCUIApplication) {

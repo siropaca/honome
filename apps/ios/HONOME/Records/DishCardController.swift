@@ -892,7 +892,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     present(alert, animated: !request.staticFixture)
   }
 
-  static func brightTop(_ image: CGImage) -> Bool {
+  nonisolated static func brightTop(_ image: CGImage) -> Bool {
     let width = image.width / 3
     let height = max(1, Int(CGFloat(image.height) * 0.08))
     guard width > 0, let linear = CGColorSpace(name: CGColorSpace.linearSRGB) else { return false }

@@ -1,0 +1,584 @@
+import Foundation
+import HONOMEAccount
+import HONOMEDomain
+import HONOMEStore
+import SwiftUI
+
+/// One window's authenticated projections and photo demand.
+@MainActor @Observable
+final class DaysLive {
+  let band: RecordBandModel
+  let windowID = UUID()
+  private(set) var content = DaysContent(state: .loading, days: [])
+  private(set) var appearances: [String: DaysPhoto] = [:]
+  private(set) var review: DaysMeal?
+  private(set) var reviewID: UUID?
+  private(set) var reviewLoading = false
+  private(set) var expanded: ReviewEnlargement?
+  private var feelingAnchor: CGRect?
+  private var feelingOwner: DishFeelingSurface?
+
+  @ObservationIgnored private var snapshot: RecordDaysSnapshot?
+  @ObservationIgnored private var status: RecordDaysAvailability = .loading
+  @ObservationIgnored private var viewport = DaysViewport()
+  @ObservationIgnored private var listVisible = true
+  @ObservationIgnored private var initialPhotos: Set<UUID>?
+  @ObservationIgnored private var initialPhotoTask: Task<Void, Never>?
+  @ObservationIgnored private var reviewVisible: [UUID] = []
+  @ObservationIgnored private var reviewSource: RecordMealReview?
+  @ObservationIgnored private var versions: [UUID: Int] = [:]
+  @ObservationIgnored private var itemAppearances: [RecordDayItemAppearance] = []
+  @ObservationIgnored private var appearanceTask: Task<Void, Never>?
+  @ObservationIgnored private var reviewTask: Task<Void, Never>?
+  @ObservationIgnored private var reviewSyncTask: Task<Void, Never>?
+  @ObservationIgnored private var reviewUnsent: Set<UUID> = []
+  @ObservationIgnored private var priorityTask: Task<Void, Never>?
+  @ObservationIgnored private var clockTask: Task<Void, Never>?
+  @ObservationIgnored private var worker: RecordSync?
+  @ObservationIgnored private var online: Bool
+  @ObservationIgnored private var nameTasks: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var names: [String: String] = [:]
+  @ObservationIgnored private var observedIDs: Set<UUID> = []
+  @ObservationIgnored private var explicitReview: UUID?
+  @ObservationIgnored private var sheetPriority: [UUID] = []
+  @ObservationIgnored private var stripPriority: [UUID] = []
+  @ObservationIgnored private var active = false
+  @ObservationIgnored private var runID = UUID()
+  @ObservationIgnored private var clockRevision = 0
+
+  struct ReviewEnlargement {
+    let item: UUID
+    let print: RecordMealPrint
+    let frame: CGRect
+    let returnFrame: () -> CGRect?
+  }
+
+  init(band: RecordBandModel, online: Bool = true) {
+    self.band = band
+    self.online = online
+  }
+
+  var removed: Bool { content.state == .removed }
+
+  func run(worker: RecordSync?, active: Bool) async {
+    let run = UUID()
+    runID = run
+    let previous = self.worker
+    stop()
+    self.worker = worker
+    self.active = active
+    if previous !== worker { await previous?.setPhotoPriority(nil, for: windowID) }
+    guard runID == run, !Task.isCancelled else { return }
+    guard active else {
+      await worker?.setPhotoPriority(nil, for: windowID)
+      return
+    }
+    observeAppearances()
+    observeNames()
+    observeReview()
+    schedulePriority()
+    defer { if runID == run { stop() } }
+    async let values: Void = observeDays()
+    async let receipts: Void = observeStatus()
+    async let photos: Void = observePreviews()
+    _ = await (values, receipts, photos)
+    if Task.isCancelled, runID == run { await worker?.setPhotoPriority(nil, for: windowID) }
+  }
+
+  private func stop() {
+    active = false
+    observedIDs = []
+    appearanceTask?.cancel()
+    for task in nameTasks.values { task.cancel() }
+    nameTasks = [:]
+    reviewTask?.cancel()
+    reviewSyncTask?.cancel()
+    if reviewLoading {
+      reviewLoading = false
+      reviewTask = nil
+    }
+    priorityTask?.cancel()
+    initialPhotoTask?.cancel()
+    clockTask?.cancel()
+  }
+
+  private func observeDays() async {
+    do {
+      for try await value in try await band.storage.observeDays() {
+        guard !Task.isCancelled else { return }
+        await apply(value)
+      }
+    } catch {
+      // Keep the last authenticated projection when a read fails.
+    }
+  }
+
+  private func apply(_ value: RecordDaysSnapshot) async {
+    clockRevision += 1
+    let revision = clockRevision
+    let projection = await Task.detached(priority: .userInitiated) {
+      DaysRecordProjection.content(value)
+    }.value
+    guard !Task.isCancelled, revision == clockRevision else { return }
+    snapshot = value
+    applyState(to: projection)
+    if let selected = reviewSource { publish(selected) }
+    clockTask?.cancel()
+    if let deadline = value.refreshAtMs {
+      let delay = max(1, deadline - RecordClock.milliseconds())
+      clockTask = Task { [weak self] in
+        do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+        await self?.refreshClock()
+      }
+    }
+  }
+
+  private func applyState(to projection: DaysContent) {
+    var next = projection
+    switch status {
+    case .loading: next.state = .loading
+    case .empty: next.state = snapshot == nil ? .loading : .empty
+    case .removed: next.state = snapshot == nil ? .loading : .removed
+    case .records: next.state = snapshot == nil ? .loading : .records
+    }
+    next.example = next.state == .empty ? DaysExample.content : nil
+    next.photoLoading = content.photoLoading ?? false
+    if next != content { content = next }
+    checkInitialPhotos()
+  }
+
+  func refreshClock() async {
+    guard active else { return }
+    if let value = try? await band.storage.daysSnapshot(request()) {
+      await apply(value)
+    }
+  }
+
+  private func observeStatus() async {
+    do {
+      for try await value in try await band.storage.observeSyncStatus() {
+        guard !Task.isCancelled else { return }
+        status = value.daysAvailability
+        applyState(to: content)
+      }
+    } catch {}
+  }
+
+  private func observePreviews() async {
+    for await id in await band.storage.recordPreviewChanges() {
+      guard !Task.isCancelled else { return }
+      versions[id, default: 0] += 1
+      if initialPhotos?.contains(id) == true { checkInitialPhotos() }
+      if itemAppearances.contains(where: { $0.photo?.photoID == id }) { publishAppearances() }
+      if let source = reviewSource, source.items.contains(where: { $0.photoID == id }) {
+        publish(source)
+      }
+    }
+  }
+
+  func setViewport(_ next: DaysViewport) {
+    guard viewport != next else { return }
+    let firstVisible = viewport.visible.isEmpty && !next.visible.isEmpty && !next.fast
+    viewport = next
+    if initialPhotos == nil, content.state == .records, !next.visible.isEmpty {
+      initialPhotos = Set(next.visible.compactMap { UUID(uuidString: $0.photo.id) })
+      checkInitialPhotos()
+    }
+    observeAppearances()
+    observeNames()
+    schedulePriority(immediate: firstVisible)
+  }
+
+  func setListVisible(_ visible: Bool) {
+    guard listVisible != visible else { return }
+    listVisible = visible
+    observeAppearances()
+    observeNames()
+    schedulePriority(immediate: visible)
+  }
+
+  func setOnline(_ online: Bool) {
+    guard self.online != online else { return }
+    self.online = online
+    observeReviewReceipts()
+  }
+
+  private func observeAppearances() {
+    guard active else { return }
+    let ids =
+      listVisible
+      ? Set((viewport.observed + viewport.visible).compactMap { UUID(uuidString: $0.id) })
+      : []
+    guard ids != observedIDs else { return }
+    observedIDs = ids
+    appearanceTask?.cancel()
+    if ids.isEmpty {
+      if listVisible {
+        itemAppearances = []
+        publishAppearances()
+      }
+      return
+    }
+    appearanceTask = Task { [weak self, storage = band.storage] in
+      do {
+        for try await value in try await storage.observeDayItemAppearances(itemIDs: Array(ids)) {
+          guard let self, !Task.isCancelled else { return }
+          itemAppearances = value
+          publishAppearances()
+          checkInitialPhotos()
+        }
+      } catch {}
+    }
+  }
+
+  private func observeNames() {
+    guard active else { return }
+    let ids =
+      listVisible
+      ? Set(
+        viewport.visible.compactMap { dish in
+          dish.photo.state == .none ? UUID(uuidString: dish.id) : nil
+        }) : []
+    for id in nameTasks.keys where !ids.contains(id) {
+      nameTasks.removeValue(forKey: id)?.cancel()
+      names[id.uuidString] = nil
+    }
+    for id in ids where nameTasks[id] == nil {
+      nameTasks[id] = Task { [weak self, storage = band.storage] in
+        do {
+          let values = try await storage.observeEditedItem(
+            id, online: true, nowMs: { RecordClock.milliseconds() })
+          for try await snapshot in values {
+            guard let self, !Task.isCancelled else { return }
+            let name = snapshot?.meal?.items.first { $0.id == id }?.name
+            if names[id.uuidString] != name {
+              names[id.uuidString] = name
+              publishAppearances()
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  private func publishAppearances() {
+    var photos: [String: DaysPhoto] = Dictionary(
+      uniqueKeysWithValues: itemAppearances.compactMap { appearance in
+        guard let photo = appearance.photo else { return nil }
+        return (
+          appearance.itemID.uuidString,
+          DaysRecordProjection.photo(
+            id: photo.photoID, attributes: photo, version: versions[photo.photoID])
+        )
+      })
+    for (id, name) in names {
+      photos[id] = DaysPhoto(id: "", state: .none, aspectRatio: 1, caption: name)
+    }
+    if appearances != photos { appearances = photos }
+  }
+
+  private func checkInitialPhotos() {
+    guard active, let ids = initialPhotos, !ids.isEmpty else { return }
+    var candidates: [UUID: DaysPhoto] = [:]
+    for photo in appearances.values {
+      if let id = UUID(uuidString: photo.id), ids.contains(id) { candidates[id] = photo }
+    }
+    guard candidates.count == ids.count else { return }
+    initialPhotoTask?.cancel()
+    initialPhotoTask = Task { [weak self, load = loader] in
+      var missing = false
+      for photo in candidates.values {
+        if await load(photo, false) == nil { missing = true }
+        guard !Task.isCancelled else { return }
+      }
+      guard let self else { return }
+      if content.photoLoading != missing { content.photoLoading = missing }
+      if !missing { initialPhotos = [] }
+    }
+  }
+
+  func setReview(_ id: UUID?, explicit: Bool) {
+    if id != reviewID {
+      reviewTask?.cancel()
+      reviewSyncTask?.cancel()
+      reviewSource = nil
+      reviewUnsent = []
+      review = nil
+      reviewVisible = []
+      reviewID = id
+      reviewLoading = id != nil
+      explicitReview = explicit ? id : nil
+      observeReview()
+    } else if explicit, id != nil, explicitReview == nil {
+      explicitReview = id
+      recordReviewWhenReady()
+    }
+    schedulePriority()
+  }
+
+  private func observeReview() {
+    guard active, let id = reviewID else { return }
+    reviewTask?.cancel()
+    observeReviewReceipts()
+    reviewTask = Task { [weak self, storage = band.storage] in
+      do {
+        for try await value in try await storage.observeMeal(id: id) {
+          guard let self, reviewID == id, !Task.isCancelled else { return }
+          reviewSource = value
+          reviewLoading = false
+          if let value { publish(value) } else { review = nil }
+          recordReviewWhenReady()
+          schedulePriority()
+        }
+      } catch {
+        // Keep a displayed meal across a transient read failure.
+      }
+    }
+  }
+
+  private func observeReviewReceipts() {
+    reviewSyncTask?.cancel()
+    guard active, let id = reviewID else { return }
+    reviewSyncTask = Task { [weak self, storage = band.storage, online] in
+      await RecordSnapshotObservation.read(storage: storage, online: online, mealID: id) {
+        [weak self] projection in
+        guard let self, reviewID == id, !Task.isCancelled else { return false }
+        let ids = projection.sheet?.visibleUnsentItemIDs ?? []
+        if reviewUnsent != ids {
+          reviewUnsent = ids
+          if let source = reviewSource { publish(source) }
+        }
+        return true
+      }
+    }
+  }
+
+  private func publish(_ source: RecordMealReview) {
+    let versions = self.versions
+    let current = content.currentMeal?.id == source.id.uuidString
+    review = DaysRecordProjection.review(
+      source, current: current, versions: versions, unsent: reviewUnsent)
+  }
+
+  private func recordReviewWhenReady() {
+    guard let id = explicitReview, review?.id == id.uuidString else { return }
+    explicitReview = nil
+    Task { await band.usage?.mealReview() }
+  }
+
+  func setReviewVisible(_ photos: [UUID]) {
+    guard reviewVisible != photos else { return }
+    reviewVisible = photos
+    schedulePriority()
+  }
+
+  func setSheetPriority(_ photos: Set<UUID>) {
+    let next = photos.sorted { $0.uuidString < $1.uuidString }
+    guard sheetPriority != next else { return }
+    sheetPriority = next
+    schedulePriority()
+  }
+
+  func setStripPriority(_ photos: Set<UUID>) {
+    let next = photos.sorted { $0.uuidString < $1.uuidString }
+    guard stripPriority != next else { return }
+    stripPriority = next
+    schedulePriority()
+  }
+
+  var visiblePhotos: Set<UUID> {
+    Set(visibleListPhotos + reviewVisible)
+  }
+
+  private var visibleListPhotos: [UUID] {
+    listVisible ? viewport.visible.compactMap { UUID(uuidString: $0.photo.id) } : []
+  }
+
+  private func schedulePriority(immediate: Bool = false) {
+    priorityTask?.cancel()
+    guard let worker, active else { return }
+    let fast = listVisible && viewport.fast
+    let expandedID = expanded?.print.photoID
+    let priority = RecordPhotoPriority(
+      expandedOriginals: expandedID.map { [$0] } ?? [],
+      visiblePreviews: fast
+        ? []
+        : visibleListPhotos + stripPriority,
+      openMealOriginals: sheetPriority + reviewVisible,
+      nearbyPreviews: listVisible && !fast
+        ? viewport.nearby.compactMap { UUID(uuidString: $0.photo.id) } : [],
+      allowsNetwork: !fast || expandedID != nil)
+    priorityTask = Task {
+      if !fast && !immediate {
+        do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+      }
+      guard !Task.isCancelled else { return }
+      await worker.setPhotoPriority(priority, for: windowID)
+    }
+  }
+
+  var loader: DaysPhotoLoader {
+    let storage = band.storage
+    let thumbnails = band.thumbnails
+    return { photo, detail in
+      guard let id = UUID(uuidString: photo.id), !Task.isCancelled else { return nil }
+      let original: @Sendable () async throws -> URL? = {
+        try await storage.syncOriginalURL(photoID: id)
+      }
+      let preview: @Sendable () async throws -> URL? = {
+        try await storage.recordPreviewURL(photoID: id)
+      }
+      let size: RecordThumbnailCache.Size =
+        detail ? (photo.originalAvailable == true ? .detailOriginal : .sheet) : .days
+      guard
+        let image = await thumbnails.image(
+          photoID: id, size: size, preview: preview, original: original), !Task.isCancelled
+      else { return nil }
+      let bright = detail ? await Task.detached { DishCardController.brightTop(image) }.value : nil
+      return DaysLoadedPhoto(image: image, bright: bright)
+    }
+  }
+
+  func openPhoto(_ dish: DaysDish, frame: CGRect, returnFrame: @escaping () -> CGRect?) {
+    guard let id = UUID(uuidString: dish.id),
+      let item = reviewSource?.items.first(where: { $0.id == id })
+    else { return }
+    expanded = .init(
+      item: id, print: RecordMealPrint(item: item, band: band, unsent: dish.unsent == true),
+      frame: frame, returnFrame: returnFrame)
+    schedulePriority(immediate: true)
+  }
+
+  func closePhoto() {
+    expanded = nil
+    schedulePriority()
+  }
+
+  func setFeelingAnchor(_ frame: CGRect?, on surface: DishFeelingSurface) {
+    if feelingOwner != surface { feelingOwner = surface }
+    if feelingAnchor != frame { feelingAnchor = frame }
+  }
+
+  func feelingFrame(on surface: DishFeelingSurface) -> CGRect? {
+    feelingOwner == surface ? feelingAnchor : nil
+  }
+
+  private func request() -> RecordReadRequest {
+    let now = Date.now
+    return .init(
+      nowMs: Int64(now.timeIntervalSince1970 * 1000),
+      offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60,
+      online: online)
+  }
+}
+
+nonisolated enum DaysRecordProjection {
+  static func content(_ snapshot: RecordDaysSnapshot) -> DaysContent {
+    .init(
+      state: .records,
+      days: snapshot.days.map {
+        .init(
+          id: key($0.day), title: title($0.day, today: snapshot.today), meals: $0.meals.map(meal))
+      }, undated: snapshot.undatedMeals.map(meal))
+  }
+
+  private static func meal(_ source: RecordDayMeal) -> DaysMeal {
+    let place = place(source.place)
+    return .init(
+      id: source.id.uuidString, place: place.0, placeKind: place.1,
+      current: source.isCurrent, time: clock(source.clock),
+      dishes: source.items.map {
+        .init(id: $0.id.uuidString, time: "", photo: photo(id: $0.photoID))
+      })
+  }
+
+  static func review(
+    _ source: RecordMealReview, current: Bool, versions: [UUID: Int], unsent: Set<UUID>
+  ) -> DaysMeal {
+    let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
+    let place = place(reviewPlace(source.place))
+    return .init(
+      id: source.id.uuidString, place: place.0, placeKind: place.1, current: current,
+      time: clock(source.clock),
+      dishes: source.items.map {
+        .init(
+          id: $0.id.uuidString,
+          time: clock(recordDayClock(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes)),
+          name: $0.name, memo: $0.memo,
+          feeling: $0.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
+          photo: photo(
+            id: $0.photoID, attributes: appearances[$0.id]?.photo,
+            version: $0.photoID.flatMap { versions[$0] }), unsent: unsent.contains($0.id))
+      })
+  }
+
+  private static func reviewPlace(_ value: RecordMealPlace) -> RecordDaysPlace {
+    switch value {
+    case .locating, .unknown: return .unknown
+    case .decided(let decision, let shop):
+      switch decision.kind {
+      case .home: return .home
+      case .none: return .noPlace
+      case .region: return decision.region.map { .region($0.label) } ?? .noPlace
+      case .shop: return shop.map { .shop($0.name) } ?? .noPlace
+      }
+    }
+  }
+
+  private static func place(_ value: RecordDaysPlace) -> (String, DaysMeal.PlaceKind) {
+    switch value {
+    case .unknown, .noPlace: (String(localized: .placeNone), .none)
+    case .home: (String(localized: .placeHome), .home)
+    case .region(let title): (title, .area)
+    case .shop(let title): (title, .shop)
+    }
+  }
+
+  static func photo(
+    id: UUID?, attributes: RecordPhotoAttributes? = nil, version: Int? = nil
+  ) -> DaysPhoto {
+    guard let id else { return .init(id: "", state: .none, aspectRatio: 1) }
+    let ratio: CGFloat
+    if let attributes, attributes.pixelWidth > 0, attributes.pixelHeight > 0 {
+      let size = CGFloat(attributes.pixelWidth) / CGFloat(attributes.pixelHeight)
+      ratio = (5...8).contains(attributes.orientation) ? 1 / size : size
+    } else {
+      ratio = 0.75
+    }
+    return .init(
+      id: id.uuidString,
+      state: attributes?.originalAvailable == true || version != nil ? .ready : .waiting,
+      aspectRatio: ratio, originalRevision: attributes?.publicationVersion,
+      originalAvailable: attributes?.originalAvailable, previewVersion: version)
+  }
+
+  private static func clock(_ value: RecordDayClock?) -> String {
+    guard let value else { return "" }
+    return "\(value.hour):" + String(format: "%02d", value.minute)
+  }
+
+  private static func key(_ value: DayKey) -> String {
+    String(format: "%04d-%02d-%02d", value.y, value.m, value.d)
+  }
+
+  private static func title(_ value: DayKey, today: DayKey?) -> String {
+    if value == today { return String(localized: .mealToday) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    func date(_ key: DayKey) -> Date? {
+      calendar.date(from: DateComponents(year: key.y, month: key.m, day: key.d))
+    }
+    guard let dateValue = date(value) else { return "" }
+    if let today, let current = date(today),
+      calendar.date(byAdding: .day, value: -1, to: current) == dateValue
+    {
+      return String(localized: .mealYesterday)
+    }
+    let format = DateFormatter()
+    format.calendar = calendar
+    format.timeZone = .gmt
+    format.locale = Locale(identifier: "ja_JP")
+    format.setLocalizedDateFormatFromTemplate(value.y == today?.y ? "MdEEEE" : "yMdEEEE")
+    return format.string(from: dateValue)
+  }
+}

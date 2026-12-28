@@ -18,7 +18,11 @@ final class AccountWALMaintenance: Sendable {
   private let pending = Mutex(false)
   private let observation = Mutex<AnyDatabaseCancellable?>(nil)
   #if canImport(UIKit)
-    private let backgroundObserver = Mutex<NSObjectProtocol?>(nil)
+    /// The token is opaque and only handed back to the notification center, which is thread safe.
+    private struct ObserverToken: @unchecked Sendable {
+      let value: any NSObjectProtocol
+    }
+    private let backgroundObserver = Mutex<ObserverToken?>(nil)
   #endif
 
   init(
@@ -41,7 +45,7 @@ final class AccountWALMaintenance: Sendable {
     observation.withLock { $0 = nil }
     #if canImport(UIKit)
       backgroundObserver.withLock { observer in
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let observer { NotificationCenter.default.removeObserver(observer.value) }
         observer = nil
       }
     #endif
@@ -58,11 +62,12 @@ final class AccountWALMaintenance: Sendable {
     }
     observation.withLock { $0 = token }
     #if canImport(UIKit)
-      let observer = NotificationCenter.default.addObserver(
-        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
-      ) { [weak self] _ in
-        self?.scheduleCheckpoint()
-      }
+      let observer = ObserverToken(
+        value: NotificationCenter.default.addObserver(
+          forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+          self?.scheduleCheckpoint()
+        })
       backgroundObserver.withLock { $0 = observer }
     #endif
   }

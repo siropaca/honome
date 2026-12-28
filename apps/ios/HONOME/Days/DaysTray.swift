@@ -15,20 +15,69 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
   private var meal: DaysMeal?
   private var open: ((DaysMeal, DaysDish?, UIView?) -> Void)?
   private var image: DaysImage = { _, _ in nil }
+  private var load: DaysPhotoLoader?
+  private var appearances: [String: DaysPhoto] = [:]
+  private var retainedDishIDs: Set<String>?
   private var onStop: (() -> Void)?
   private var onScroll: ((String, Anchor) -> Void)?
   private var edge: CGFloat = 0
   private var titleHeight: CGFloat = 0
+  private var lastScroll: (position: CGFloat, time: CFTimeInterval)?
+  private var direction: CGFloat = 1
+  private(set) var movingFast = false
   var example = false
   var isInteracting: Bool { photos.isDragging || photos.isDecelerating }
   var representedMealID: String? { meal?.id }
   private let timeVisibility = DaysTimeVisibility()
 
-  func coverTime(at rect: CGRect?) { timeVisibility.cover = rect }
+  func coverTime(at rect: CGRect?) { timeVisibility.update(cover: rect) }
+
+  var visibleDishes: [DaysDish] {
+    guard let meal else { return [] }
+    return photos.indexPathsForVisibleItems.sorted().compactMap { index in
+      guard meal.dishes.indices.contains(index.item) else { return nil }
+      let dish = meal.dishes[index.item]
+      return retainedDishIDs?.contains(dish.id) == false ? nil : dish
+    }
+  }
+
+  var observedDishes: [DaysDish] {
+    let width = photos.bounds.width
+    let x = photos.contentOffset.x
+    return dishes(from: x - width, to: x + 2 * width)
+  }
+
+  var nearbyDishes: [DaysDish] {
+    guard isInteracting else { return [] }
+    let width = photos.bounds.width
+    let x = photos.contentOffset.x
+    return direction > 0
+      ? dishes(from: x + width, to: x + 1.5 * width)
+      : dishes(from: x - width / 2, to: x)
+  }
+
+  private func dishes(from start: CGFloat, to end: CGFloat) -> [DaysDish] {
+    guard let meal, edge > 0 else { return [] }
+    let step = edge + Tokens.Layout.printGap
+    let origin = layout.sectionInset.left
+    let lower = min(meal.dishes.count, max(0, Int(floor((start - origin) / step))))
+    let upper = min(meal.dishes.count, max(lower, Int(ceil((end - origin) / step))))
+    return Array(meal.dishes[lower..<upper])
+  }
+
+  func updatePhotos(_ next: [String: DaysPhoto]) {
+    guard appearances != next else { return }
+    appearances = next
+    for index in photos.indexPathsForVisibleItems {
+      guard let cell = photos.cellForItem(at: index) as? DaysPrintCell else { continue }
+      configurePhoto(cell, item: index.item)
+    }
+  }
 
   func hideRemoved(keeping visible: Set<String>) {
+    retainedDishIDs = visible
     for case let cell as DaysPrintCell in photos.visibleCells {
-      if let id = cell.dishID, !visible.contains(id) { cell.contentView.isHidden = true }
+      if let id = cell.dishID { cell.contentView.isHidden = !visible.contains(id) }
     }
   }
 
@@ -63,16 +112,22 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
 
   func configure(
     meal: DaysMeal, example: Bool, edge: CGFloat, titleHeight: CGFloat, anchor: Anchor?,
-    startAtEnd: Bool, image: @escaping DaysImage, gesture: UIGestureRecognizer?,
+    startAtEnd: Bool, image: @escaping DaysImage, load: DaysPhotoLoader?,
+    appearances: [String: DaysPhoto], gesture: UIGestureRecognizer?,
     open: @escaping (DaysMeal, DaysDish?, UIView?) -> Void,
     onScroll: @escaping (String, Anchor) -> Void, onStop: @escaping () -> Void
   ) {
     self.onScroll = nil
     self.onStop = nil
+    movingFast = false
+    lastScroll = nil
     self.meal = meal
+    retainedDishIDs = nil
     self.edge = edge
     self.titleHeight = titleHeight
     self.image = image
+    self.load = load
+    self.appearances = appearances
     self.open = open
     self.example = example
     title.rootView = AnyView(
@@ -101,8 +156,7 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
   }
 
   func sourceView(dishID: String, photoID: String) -> UIView? {
-    guard let dish = meal?.dishes.first(where: { $0.id == dishID }), dish.photo.id == photoID,
-      dish.photo.state == .ready
+    guard let dish = meal?.dishes.first(where: { $0.id == dishID }), dish.photo.id == photoID
     else { return nil }
     return photos.visibleCells.compactMap { $0 as? DaysPrintCell }.first {
       $0.dishID == dishID && $0.hasPicture && $0.button.bounds.width > 0
@@ -111,9 +165,9 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
 
   func photo(at point: CGPoint) -> (DaysMeal, DaysDish, UIView)? {
     guard let meal, let index = photos.indexPathForItem(at: photos.convert(point, from: nil)),
-      let cell = photos.cellForItem(at: index) as? DaysPrintCell
+      let cell = photos.cellForItem(at: index) as? DaysPrintCell, !cell.contentView.isHidden
     else { return nil }
-    return (meal, meal.dishes[index.item], cell.button)
+    return (meal, resolved(meal.dishes[index.item]), cell.button)
   }
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int)
@@ -126,25 +180,80 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     -> UICollectionViewCell
   {
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "photo", for: indexPath)
-    guard let cell = cell as? DaysPrintCell, let meal else { return cell }
-    let dish = meal.dishes[indexPath.item]
-    cell.configure(dish: dish, image: image(dish.photo, true)) { [weak self, weak cell] in
-      self?.open?(meal, dish, cell?.button)
-    }
+    guard let cell = cell as? DaysPrintCell else { return cell }
+    configurePhoto(cell, item: indexPath.item)
     cell.button.isAccessibilityElement = !example
     return cell
   }
 
-  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-    if !decelerate { onStop?() }
+  private func resolved(_ source: DaysDish) -> DaysDish {
+    var dish = source
+    if let appearance = appearances[dish.id], appearance.id == dish.photo.id {
+      dish.photo = appearance
+    }
+    return dish
   }
 
-  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { onStop?() }
+  private func configurePhoto(_ cell: DaysPrintCell, item: Int) {
+    guard let meal, meal.dishes.indices.contains(item) else { return }
+    let dish = resolved(meal.dishes[item])
+    cell.configure(
+      dish: dish, image: image(dish.photo, true), load: load,
+      loaded: { [weak self] in
+        self?.showReadyPrints()
+      },
+      open: { [weak self, weak cell] in
+        self?.open?(meal, dish, cell?.hasPicture == true ? cell?.button : nil)
+      })
+    cell.contentView.isHidden = retainedDishIDs?.contains(dish.id) == false
+  }
+
+  func collectionView(
+    _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
+    forItemAt indexPath: IndexPath
+  ) {
+    Task { @MainActor [weak self] in self?.showReadyPrints() }
+  }
+
+  func collectionView(
+    _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
+    forItemAt indexPath: IndexPath
+  ) {
+    Task { @MainActor [weak self] in self?.showReadyPrints() }
+  }
+
+  private func showReadyPrints() {
+    for index in photos.indexPathsForVisibleItems.sorted() {
+      guard let cell = photos.cellForItem(at: index) as? DaysPrintCell,
+        !cell.contentView.isHidden
+      else { continue }
+      guard cell.reveal() else { break }
+    }
+  }
+
+  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+    if !decelerate { settle() }
+  }
+
+  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
+
+  private func settle() {
+    lastScroll = nil
+    movingFast = false
+    onStop?()
+  }
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     guard let meal, !meal.dishes.isEmpty, edge > 0 else { return }
+    let x = scrollView.contentOffset.x
+    let now = CACurrentMediaTime()
+    if isInteracting, let before = lastScroll, now > before.time, x != before.position {
+      direction = x > before.position ? 1 : -1
+      if abs(x - before.position) / (now - before.time) >= 1_600 { movingFast = true }
+    }
+    lastScroll = (x, now)
     let stride = edge + Tokens.Layout.printGap
-    let position = max(0, scrollView.contentOffset.x / stride)
+    let position = max(0, x / stride)
     let index = min(Int(position), meal.dishes.count - 1)
     let end = max(0, scrollView.contentSize.width - scrollView.bounds.width)
     onScroll?(
@@ -159,6 +268,10 @@ private final class DaysPrintCell: UICollectionViewCell {
   let button = UIButton(type: .custom)
   private let picture = UIImageView()
   private let waiting = UIImageView(image: UIImage(resource: .logoSymbol))
+  private var representedPhoto: DaysPhoto?
+  private var loading: Task<Void, Never>?
+  private var received = false
+  private var pendingImage: UIImage?
   private var action: (() -> Void)?
   private(set) var dishID: String?
   var hasPicture: Bool { picture.image != nil }
@@ -174,6 +287,11 @@ private final class DaysPrintCell: UICollectionViewCell {
     waiting.tintColor = UIColor(Color.rule)
     button.addSubview(picture)
     button.addSubview(waiting)
+    button.titleLabel?.numberOfLines = 3
+    button.titleLabel?.lineBreakMode = .byWordWrapping
+    button.titleLabel?.textAlignment = .center
+    button.setTitleColor(UIColor(Color.inkSecondary), for: .normal)
+    button.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
     contentView.addSubview(button)
   }
 
@@ -187,13 +305,53 @@ private final class DaysPrintCell: UICollectionViewCell {
     waiting.frame = DaysWaitingPhoto.markFrame(in: bounds)
   }
 
-  func configure(dish: DaysDish, image: UIImage?, open: @escaping () -> Void) {
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    loading?.cancel()
+    dishID = nil
+    representedPhoto = nil
+    received = false
+    pendingImage = nil
+    picture.image = nil
+  }
+
+  func configure(
+    dish: DaysDish, image: UIImage?, load: DaysPhotoLoader?, loaded: @escaping () -> Void,
+    open: @escaping () -> Void
+  ) {
+    let changed = dishID != dish.id || representedPhoto != dish.photo
     dishID = dish.id
     contentView.isHidden = false
-    picture.image = dish.photo.state == .ready ? image : nil
-    waiting.isHidden = picture.image != nil
+    action = open
+    guard changed else { return }
+    representedPhoto = dish.photo
+    loading?.cancel()
+    pendingImage = nil
+    received = image != nil || load == nil || dish.photo.state == .none
+    picture.image = image
+    waiting.isHidden = picture.image != nil || dish.photo.state == .none
     backgroundColor = .clear
     button.backgroundColor = UIColor(Color.surface)
-    action = open
+    let caption = dish.photo.caption ?? dish.name ?? String(localized: .dishUnnamed)
+    button.setTitle(dish.photo.state == .none ? caption : nil, for: .normal)
+    if image == nil, let load, dish.photo.state != .none {
+      loading = Task { [weak self] in
+        let result = await load(dish.photo, false)
+        guard !Task.isCancelled, let self, dishID == dish.id, representedPhoto == dish.photo
+        else { return }
+        pendingImage = result.map { UIImage(cgImage: $0.image) }
+        received = true
+        loaded()
+      }
+    }
+  }
+
+  func reveal() -> Bool {
+    if let pendingImage {
+      picture.image = pendingImage
+      waiting.isHidden = true
+      self.pendingImage = nil
+    }
+    return received
   }
 }

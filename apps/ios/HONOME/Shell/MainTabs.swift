@@ -29,6 +29,7 @@ struct MainTabs: View {
   @State private var daysReselections = 0
   @State private var accessoryTop: CGFloat?
   @State private var daysShowingReview = false
+  @State private var daysReviewID: UUID?
   @State private var tabRegions = CameraRegions()
   @State private var tabSize = CGSize.zero
   @State private var reviewCommands: [TabKey: DaysNavigationCommand] = [:]
@@ -39,6 +40,9 @@ struct MainTabs: View {
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   @State private var dishWindow: RecordDishWindow?
+  @State private var daysLive: DaysLive?
+  @State private var liveReviewCommand: DaysNavigationCommand?
+  @State private var liveReviewTab: TabKey = .days
   #if INTERNAL && targetEnvironment(simulator)
     @Environment(\.recordWindowTest) private var windowTest
     @State private var recoveryTest = RecordRecoveryTestHook()
@@ -77,9 +81,7 @@ struct MainTabs: View {
     self._askingSignOut = State(initialValue: account?.asksSignOut == true)
   }
 
-  var body: some View {
-    let recovery = RecordWindowFlows.ForegroundRecovery(
-      flow: recordFlow, presenter: presentedCameraFlow, active: scenePhase == .active)
+  private var tabShell: some View {
     TabView(selection: tabSelection) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
@@ -109,6 +111,16 @@ struct MainTabs: View {
         .accessibilityIdentifier("tab.\(tab.rawValue)")
       }
     }
+    .onChange(of: model.selectedTab) { _, tab in
+      guard daysContent == nil else { return }
+      let meal =
+        tab == .days
+        ? daysReviewID
+        : reviewCommands[tab].flatMap {
+          UUID(uuidString: $0.mealID)
+        }
+      daysLive?.setReview(meal, explicit: false)
+    }
     .onChange(of: daysCommand) { _, command in
       if let command, daysCommandTab != .days { reviewCommands[daysCommandTab] = command }
     }
@@ -130,7 +142,11 @@ struct MainTabs: View {
         if let patternStrip {
           patternStrip
         } else {
-          NowStrip(records: recordBand, openMeal: openMeal)
+          NowStrip(
+            records: recordBand, openMeal: openMeal, removed: daysLive?.removed == true,
+            historyLoading: daysLive?.content.state == .loading,
+            example: model.selectedTab == .days
+              ? daysLive?.content.example?.first?.meals.first : nil)
         }
       }
       .onGeometryChange(for: CGFloat.self) {
@@ -139,14 +155,15 @@ struct MainTabs: View {
         accessoryTop = top
       }
     }
-    .task(id: surfaceKey) {
+  }
+
+  private var recordTabs: some View {
+    let recovery = RecordWindowFlows.ForegroundRecovery(
+      flow: recordFlow, presenter: presentedCameraFlow, active: scenePhase == .active)
+    return tabShell.task(id: surfaceKey) {
       let surface = surfaceKey
       guard surface.admitted else {
-        recordFlow = nil
-        recordBand = nil
-        mealFlow = nil
-        recordWorker = nil
-        dishWindow = nil
+        clearRecordSurface()
         return
       }
       guard let account, let storage = await account.openRecordStorage(), !Task.isCancelled
@@ -198,6 +215,7 @@ struct MainTabs: View {
       flow.reduceMotion = reduceMotion
       mealFlow = nil
       recordBand = band
+      daysLive = DaysLive(band: band, online: account.recordsOnline)
       recordFlow = flow
       windows.attach(flow)
       let dishes = RecordDishWindow(
@@ -210,7 +228,10 @@ struct MainTabs: View {
           park: { await dishes.prepare() },
           parkForRescue: { await dishes.prepare(forRescue: true) }), to: flow)
       windows.update(flow, foreground: scenePhase != .background, photos: [])
-      defer { windows.detach(flow) }
+      defer {
+        windows.detach(flow)
+        if recordFlow === flow { clearRecordSurface() }
+      }
       flow.setScene(scenePhase)
       let lifetime = AsyncStream<Void>.makeStream()
       defer { lifetime.continuation.finish() }
@@ -230,37 +251,58 @@ struct MainTabs: View {
     .task(id: syncReady) {
       if syncReady { await observeRecordSync() }
     }
+  }
+
+  private func clearRecordSurface() {
+    recordFlow = nil
+    recordBand = nil
+    mealFlow = nil
+    recordWorker = nil
+    dishWindow = nil
+    daysLive = nil
+    daysReviewID = nil
+    liveReviewCommand = nil
+    if daysContent == nil { reviewCommands = [:] }
+  }
+
+  private var accountTabs: some View {
+    let live = daysLive
+    let worker = recordWorker
+    let active = scenePhase == .active
+    let listVisible = daysListVisible
+    return recordTabs.task(
+      id: DaysObservationKey(
+        band: live.map(ObjectIdentifier.init),
+        worker: worker.map(ObjectIdentifier.init), active: active)
+    ) {
+      live?.setListVisible(listVisible)
+      await live?.run(worker: worker, active: active)
+    }
+    .onChange(of: daysListVisible) { _, visible in daysLive?.setListVisible(visible) }
+    .onChange(of: account?.recordsOnline) { _, online in daysLive?.setOnline(online ?? true) }
+    .onChange(of: missingTabReview) { _, tab in
+      guard let tab else { return }
+      reviewCommands[tab] = nil
+      daysLive?.setReview(nil, explicit: false)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+      recordClockChange += 1
+    }
+    .onChange(of: recordClockChange) { _, _ in Task { await daysLive?.refreshClock() } }
+    .onChange(of: recordBand?.snapshot?.band) { _, _ in Task { await daysLive?.refreshClock() } }
     .onChange(of: visibility, initial: true) { _, next in
       guard let recordFlow else { return }
       account?.recordWindows.update(
         recordFlow, foreground: next.foreground, photos: next.photos)
     }
+    .onChange(of: mealFlow?.visiblePhotos, initial: true) { _, photos in
+      daysLive?.setSheetPriority(photos ?? [])
+    }
+    .onChange(of: recordBand?.visiblePhotos, initial: true) { _, photos in
+      daysLive?.setStripPriority(photos ?? [])
+    }
     #if INTERNAL && targetEnvironment(simulator)
-      .task {
-        guard let fixture = RecordSyncUITestFixture.current else { return }
-        for await event in fixture.events([
-          "dismiss-camera", "trim-originals", "probe-eviction", "probe-original",
-        ]) {
-          switch event {
-          case "dismiss-camera":
-            presentedCameraFlow?.showingCamera = false
-          case "trim-originals", "probe-eviction":
-            if fixture.zeroOriginalBudget, let band = recordBand,
-              let photo = band.snapshot?.meal?.items.first?.photoID
-            {
-              evictedOriginal =
-                (try? await band.storage.simulatorOriginalWasEvicted(
-                  photoID: photo, sweep: event == "trim-originals")) == true
-            }
-          default:
-            if fixture.zeroOriginalBudget, let band = recordBand,
-              let photo = band.snapshot?.meal?.items.first?.photoID
-            {
-              probedOriginal = (try? await band.storage.syncOriginalURL(photoID: photo)) != nil
-            }
-          }
-        }
-      }
+      .task { await runPhotoFixture() }
     #endif
     .task(id: account?.recordConnection) {
       guard !Task.isCancelled, let connection = account?.recordConnection else { return }
@@ -271,7 +313,12 @@ struct MainTabs: View {
       presentedCameraFlow?.setScene(scenePhase)
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .background { dishWindow?.stopObservation() }
+      if phase == .background {
+        dishWindow?.stopObservation()
+        if let surface = dishWindow?.feelings.active?.surface, surface.entry == .review {
+          dishWindow?.feelings.leave(on: surface)
+        }
+      }
       if phase == .active { dishWindow?.resumeObservation() }
     }
     .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {
@@ -283,18 +330,52 @@ struct MainTabs: View {
     ) { _ in
       recordClockChange += 1
     }
-    .fullScreenCover(
-      isPresented: Binding(
-        get: { presentedCameraFlow?.showingCamera ?? false },
-        set: { presentedCameraFlow?.showingCamera = $0 }),
-      onDismiss: {
-        let dismissed = coverFlow
-        coverFlow = nil
-        dismissed?.cameraDismissed()
+  }
+
+  #if INTERNAL && targetEnvironment(simulator)
+    private func runPhotoFixture() async {
+      guard let fixture = RecordSyncUITestFixture.current else { return }
+      for await event in fixture.events([
+        "dismiss-camera", "trim-originals", "probe-eviction", "probe-original",
+      ]) {
+        switch event {
+        case "dismiss-camera":
+          presentedCameraFlow?.showingCamera = false
+        case "trim-originals", "probe-eviction":
+          if fixture.zeroOriginalBudget, let band = recordBand,
+            let photo = band.snapshot?.meal?.items.first?.photoID
+          {
+            evictedOriginal =
+              (try? await band.storage.simulatorOriginalWasEvicted(
+                photoID: photo, sweep: event == "trim-originals")) == true
+          }
+        default:
+          if fixture.zeroOriginalBudget, let band = recordBand,
+            let photo = band.snapshot?.meal?.items.first?.photoID
+          {
+            probedOriginal = (try? await band.storage.syncOriginalURL(photoID: photo)) != nil
+          }
+        }
       }
-    ) {
-      if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
-        RecordCameraPage(flow: recordFlow, model: camera, borrowed: recordFlow !== self.recordFlow)
+    }
+  #endif
+
+  var body: some View {
+    accountTabs
+      .fullScreenCover(
+        isPresented: Binding(
+          get: { presentedCameraFlow?.showingCamera ?? false },
+          set: { presentedCameraFlow?.showingCamera = $0 }),
+        onDismiss: {
+          let dismissed = coverFlow
+          coverFlow = nil
+          dismissed?.cameraDismissed()
+        }
+      ) {
+        if let recordFlow = presentedCameraFlow, let camera = recordFlow.camera {
+          RecordCameraPage(
+            flow: recordFlow, model: camera, borrowed: recordFlow !== self.recordFlow
+          )
           .opacity(recordFlow.fadingSavedCamera ? 0 : 1)
           .animation(.easeOut(duration: RecordMotionView.fade), value: recordFlow.fadingSavedCamera)
           .presentationBackground(.clear)
@@ -314,73 +395,192 @@ struct MainTabs: View {
               }
             #endif
           }
-      }
-    }
-    .overlay {
-      if model.selectedTab == .days, daysSettingsInBand, !daysShowingReview,
-        !daysCovered, !isShowingSettings,
-        let settings = settingsEntry(for: .days)
-      {
-        GeometryReader { full in
-          DaysSettingsButton(open: settings)
-            .position(
-              RecordMealBandLayout.closePosition(
-                in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions))
         }
-        .ignoresSafeArea()
       }
-      if let mealFlow {
-        RecordMealPage(
-          model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
-          close: { self.mealFlow = nil },
-          add: {
-            self.mealFlow = nil
-            Task { await recordFlow?.openCamera() }
-          }, dishes: dishWindow)
-      }
-      if let recordFlow { RecordFlightLayer(flow: recordFlow) }
+      .overlay {
+        if model.selectedTab == .days, daysSettingsInBand, !daysShowingReview,
+          !daysCovered, !isShowingSettings,
+          let settings = settingsEntry(for: .days)
+        {
+          GeometryReader { full in
+            DaysSettingsButton(open: settings)
+              .position(
+                RecordMealBandLayout.closePosition(
+                  in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions))
+          }
+          .ignoresSafeArea()
+        }
+        if let daysLive, let expanded = daysLive.expanded {
+          RecordMealViewer(
+            print: expanded.print, seed: nil, source: expanded.frame,
+            returnFrame: expanded.returnFrame,
+            removed: !daysLive.reviewLoading
+              && daysLive.review?.dishes.contains(where: {
+                UUID(uuidString: $0.id) == expanded.item
+              }) != true,
+            close: daysLive.closePhoto)
+        }
+        Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
+        liveReviewFeeling
+        if let mealFlow {
+          RecordMealPage(
+            model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
+            close: { self.mealFlow = nil },
+            add: {
+              self.mealFlow = nil
+              Task { await recordFlow?.openCamera() }
+            }, dishes: dishWindow, openReview: openLiveReview)
+        }
+        if let recordFlow { RecordFlightLayer(flow: recordFlow) }
 
-    }
-    .overlay(alignment: .top) {
-      TabNotice(
-        account: account, band: recordBand, patternNotice: patternNotice,
-        visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
-          && dishWindow?.card == nil
-          && presentedCameraFlow?.showingCamera != true
-          && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
-          && mealFlow?.problem == nil && account?.asksSignOut != true
-      )
-    }
-    #if INTERNAL && targetEnvironment(simulator)
-      .overlay(alignment: .topLeading) { recoveryTest.indicator }
-      .overlay(alignment: .bottomLeading) {
-        if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
-          UITestSignal("tests.originalPresent", probedOriginal ? "1" : "0")
-          .allowsHitTesting(false)
-        }
       }
-    #endif
-    .statusBarHidden(mealFlow?.shownPhoto != nil)
-    .alert(
-      dishProblemTitle,
-      isPresented: Binding(
-        get: { dishWindow?.problem != nil },
-        set: { if !$0 { dishWindow?.problem = nil } })
-    ) {
-      Button(.mealOk) {}
-    } message: {
-      if dishWindow?.problem == .gone { Text(.dishGoneNoteFeeling) }
-      if dishWindow?.problem == .failed { Text(.dishFailedNoteFeeling) }
-    }
-    .modifier(
-      AccountSettingsAlerts(account: account, visible: isShowingSettings, asking: $askingSignOut)
+      .overlay(alignment: .top) {
+        TabNotice(
+          account: account, band: recordBand, patternNotice: patternNotice,
+          visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
+            && dishWindow?.card == nil
+            && presentedCameraFlow?.showingCamera != true
+            && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
+            && mealFlow?.problem == nil && account?.asksSignOut != true
+        )
+      }
+      #if INTERNAL && targetEnvironment(simulator)
+        .overlay(alignment: .topLeading) { recoveryTest.indicator }
+        .overlay(alignment: .bottomLeading) {
+          if RecordSyncUITestFixture.current?.zeroOriginalBudget == true {
+            UITestSignal("tests.originalPresent", probedOriginal ? "1" : "0")
+            .allowsHitTesting(false)
+          }
+        }
+      #endif
+      .statusBarHidden(mealFlow?.shownPhoto != nil)
+      .alert(
+        dishProblemTitle,
+        isPresented: Binding(
+          get: { dishWindow?.problem != nil },
+          set: { if !$0 { dishWindow?.problem = nil } })
+      ) {
+        Button(.mealOk) {}
+      } message: {
+        if dishWindow?.problem == .gone { Text(.dishGoneNoteFeeling) }
+        if dishWindow?.problem == .failed { Text(.dishFailedNoteFeeling) }
+      }
+      .modifier(
+        AccountSettingsAlerts(account: account, visible: isShowingSettings, asking: $askingSignOut)
+      )
+      .onChange(of: isShowingSettings) { _, shown in
+        if !shown { askingSignOut = false }
+      }
+      .task(id: observationKey) {
+        guard scenePhase == .active, let recordBand else { return }
+        await recordBand.observe(online: account?.recordsOnline ?? true)
+      }
+  }
+
+  private var reviewFeelingNotice: Binding<DishFeelingPanelModel.Notice?> {
+    Binding(
+      get: {
+        guard scenePhase == .active, mealFlow == nil else { return nil }
+        return dishWindow?.feelings.notice(for: .review)
+      },
+      set: {
+        if $0 == nil, scenePhase == .active { dishWindow?.feelings.dismissFailure(on: .review) }
+      }
     )
-    .onChange(of: isShowingSettings) { _, shown in
-      if !shown { askingSignOut = false }
+  }
+
+  private var missingTabReview: TabKey? {
+    let tab = model.selectedTab
+    guard daysContent == nil, tab != .days, let command = reviewCommands[tab],
+      let content = daysLive?.content, content.state != .unavailable, content.state != .loading,
+      content.meal(id: command.mealID) == nil
+    else { return nil }
+    return tab
+  }
+
+  private var daysListVisible: Bool {
+    model.selectedTab == .days && (hasBookLayout || !daysShowingReview)
+      && mealFlow == nil && !isShowingSettings
+  }
+
+  private struct DaysObservationKey: Equatable {
+    let band: ObjectIdentifier?
+    let worker: ObjectIdentifier?
+    let active: Bool
+  }
+
+  private func openLiveReview(_ meal: UUID) {
+    mealFlow = nil
+    let command = DaysNavigationCommand(mealID: meal.uuidString)
+    liveReviewTab = model.selectedTab
+    if liveReviewTab == .days {
+      liveReviewCommand = command
+    } else {
+      daysLive?.setReview(meal, explicit: true)
+      reviewCommands[liveReviewTab] = command
     }
-    .task(id: observationKey) {
-      guard scenePhase == .active, let recordBand else { return }
-      await recordBand.observe(online: account?.recordsOnline ?? true)
+  }
+
+  private var liveReviewActions: DaysReviewActions {
+    var action = DaysReviewActions()
+    action.photo = { [weak daysLive] _, dish, frame, destination in
+      daysLive?.openPhoto(dish, frame: frame, returnFrame: destination)
+    }
+    action.edit = { [weak dishWindow] _, dish, field in
+      guard let dishWindow, let item = UUID(uuidString: dish.id) else { return }
+      let focus: RecordEditDraftPayload.Focus?
+      switch field {
+      case .name: focus = .name
+      case .memo: focus = .memo
+      case nil: focus = nil
+      }
+      Task { await dishWindow.open(item, focus: focus) }
+    }
+    action.viewport = { [weak daysLive] in daysLive?.setReviewVisible($0) }
+    action.feeling = { [weak daysLive, weak dishWindow] surface, _, dish, frame in
+      guard let dishWindow, dishWindow.admitsEditing, let id = UUID(uuidString: dish.id)
+      else { return }
+      dishWindow.feelings.open(
+        item: id, name: dish.name ?? "", actions: dishWindow.actions(surface: .reviewPhoto),
+        surface: surface)
+      daysLive?.setFeelingAnchor(frame, on: surface)
+    }
+    action.feelingItem = { [weak dishWindow] surface in
+      guard let session = dishWindow?.feelings.active, session.surface == surface else {
+        return nil
+      }
+      return session.item.uuidString
+    }
+    action.feelingAnchor = { [weak daysLive] surface, frame in
+      daysLive?.setFeelingAnchor(frame, on: surface)
+    }
+    action.closeFeeling = { [weak dishWindow] surface in dishWindow?.feelings.leave(on: surface) }
+    action.retainFeelings = { [weak dishWindow] surface, items in
+      dishWindow?.feelings.retainItems(Set(items.compactMap(UUID.init(uuidString:))), on: surface)
+    }
+    return action
+  }
+
+  @ViewBuilder private var liveReviewFeeling: some View {
+    if let dishWindow, let session = dishWindow.feelings.active,
+      let surface = session.surface, surface.entry == .review,
+      let line = daysLive?.feelingFrame(on: surface), mealFlow == nil
+    {
+      GeometryReader { geometry in
+        let global = geometry.frame(in: .global)
+        let band = hasBookLayout || daysSettingsInBand ? RecordMealBandLayout.railWidth : 0
+        let usable = max(0, geometry.size.width - band)
+        let pages = AccountSpread(contentWidth: usable, screenWidth: geometry.size.width)
+        let page = CGRect(
+          x: hasBookLayout ? pages.rightStart : 0, y: 0,
+          width: hasBookLayout ? pages.right : usable, height: geometry.size.height)
+        FeelingPanel(
+          session: session, model: dishWindow.feelings,
+          line: line.offsetBy(dx: -global.minX, dy: -global.minY),
+          page: page, safeBottom: geometry.safeAreaInsets.bottom
+        ) { _ in dishWindow.feelings.leave(on: surface) }
+      }
+      .ignoresSafeArea()
     }
   }
 
@@ -448,7 +648,8 @@ struct MainTabs: View {
     } else if dishWindow?.card != nil {
       photos = dishWindow?.visiblePhoto.map { [$0] } ?? []
     } else {
-      photos = mealFlow?.visiblePhotos ?? recordBand?.visiblePhotos ?? []
+      photos = (mealFlow?.visiblePhotos ?? recordBand?.visiblePhotos ?? [])
+        .union(daysLive?.visiblePhotos ?? [])
     }
     return .init(
       foreground: foreground, owner: recordFlow.map(ObjectIdentifier.init), photos: photos)
@@ -561,18 +762,36 @@ struct MainTabs: View {
       screens = []
     }
     return DaysNavigation(
-      content: daysContent ?? .unavailable, image: daysImage, book: hasBookLayout,
+      content: daysContent ?? daysLive?.content ?? .unavailable,
+      image: daysContent == nil ? DaysExample.image : daysImage,
+      load: daysContent == nil ? daysLive?.loader : nil,
+      appearances: daysLive?.appearances ?? [:], liveReview: daysLive?.review,
+      viewportChanged: { [weak daysLive] in daysLive?.setViewport($0) },
+      selected: { [weak daysLive, weak model, selection = $daysReviewID] id, explicit in
+        guard let daysLive else { return }
+        let mealID = id.flatMap(UUID.init(uuidString:))
+        selection.wrappedValue = mealID
+        if model?.selectedTab == .days {
+          daysLive.setReview(mealID, explicit: explicit)
+        }
+      },
+      monthJumped: { [weak recordBand] in Task { await recordBand?.usage?.monthJump() } },
+      book: hasBookLayout,
       settingsInBand: daysSettingsInBand, settings: settingsEntry(for: .days),
       settingsScreens: screens,
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
-      command: daysCommandTab == .days ? daysCommand : nil, reselected: daysReselections,
+      command: daysContent == nil
+        ? liveReviewCommand : (daysCommandTab == .days ? daysCommand : nil),
+      reselected: daysReselections,
       covered: daysCovered || mealFlow != nil || showsPatternMeal,
-      actions: daysActions,
-      reviewVisibilityChanged: { daysShowingReview = $0 },
+      actions: daysContent == nil ? liveReviewActions : daysActions,
+      reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
       initialViewer: daysInitialViewer,
       accessoryTop: showsStrip ? accessoryTop : nil
     )
-    .ignoresSafeArea(.container, edges: .bottom)
+    .ignoresSafeArea(
+      .container, edges: hasBookLayout && !screens.isEmpty ? [.bottom, .horizontal] : .bottom
+    )
     .background { PaperBackground() }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) {
@@ -582,15 +801,26 @@ struct MainTabs: View {
   }
 
   private func reviewBinding(for tab: TabKey) -> Binding<DaysNavigationCommand?> {
-    Binding(get: { reviewCommands[tab] }, set: { reviewCommands[tab] = $0 })
+    Binding(
+      get: { reviewCommands[tab] },
+      set: { selection in
+        reviewCommands[tab] = selection
+        if selection == nil, daysContent == nil, model.selectedTab == tab {
+          daysLive?.setReview(nil, explicit: false)
+        }
+      })
   }
 
   @ViewBuilder
   private func reviewPage(_ command: DaysNavigationCommand) -> some View {
-    if let (day, meal) = daysContent?.meal(id: command.mealID) {
+    if let (day, meal) = (daysContent ?? daysLive?.content)?.meal(id: command.mealID) {
       DaysTabReview(
-        day: day, meal: meal, image: daysImage, actions: daysActions,
-        accessoryTop: showsStrip ? accessoryTop : nil
+        day: day, meal: daysLive?.review.flatMap { $0.id == meal.id ? $0 : nil } ?? meal,
+        image: daysImage,
+        actions: daysContent == nil ? liveReviewActions : daysActions,
+        load: daysContent == nil ? daysLive?.loader : nil,
+        accessoryTop: showsStrip ? accessoryTop : nil,
+        outerRail: daysSettingsInBand && !hasBookLayout
       )
       .ignoresSafeArea(.container, edges: .bottom)
       .background { PaperBackground() }
@@ -599,14 +829,18 @@ struct MainTabs: View {
   }
 
   private func settingsPath(for tab: TabKey) -> Binding<[SettingsDestination]> {
-    Binding(
-      get: { settingsPaths[tab] ?? [] },
-      set: { settingsPaths[tab] = $0.isEmpty ? nil : $0 })
+    let paths = $settingsPaths
+    return Binding(
+      get: { paths.wrappedValue[tab] ?? [] },
+      set: { paths.wrappedValue[tab] = $0.isEmpty ? nil : $0 })
   }
 
   private func settingsEntry(for tab: TabKey) -> (() -> Void)? {
     guard !mealFillsBook else { return nil }
-    if account != nil { return { settingsPaths[tab] = [.settings] } }
+    if account != nil {
+      let path = settingsPath(for: tab)
+      return { path.wrappedValue = [.settings] }
+    }
     return showsPatternSettings ? {} : nil
   }
 

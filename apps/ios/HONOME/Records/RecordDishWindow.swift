@@ -50,11 +50,15 @@ final class RecordDishWindow {
   }
 
   var sheetActions: DishSheetActions {
+    actions(surface: .underPhoto)
+  }
+
+  func actions(surface: RecordFeelingSurface) -> DishSheetActions {
     DishSheetActions(
       edit: { [weak self] item in Task { await self?.open(item) } },
       beginFeeling: { [weak self] item in
         guard let self else { return .failure(.inactive) }
-        return await beginFeeling(item)
+        return await beginFeeling(item, surface: surface)
       },
       writeFeeling: { [weak self] round, value, at in
         guard let self, case .record(let handle) = round else { return .failed }
@@ -81,8 +85,9 @@ final class RecordDishWindow {
       editName: { [weak self] item in Task { await self?.open(item, focus: .name) } })
   }
 
-  private func beginFeeling(_ item: UUID) async -> Result<DishSheetFeelingRound, DishFeelingFailure>
-  {
+  private func beginFeeling(_ item: UUID, surface: RecordFeelingSurface) async -> Result<
+    DishSheetFeelingRound, DishFeelingFailure
+  > {
     do {
       return .success(
         .record(
@@ -91,7 +96,7 @@ final class RecordDishWindow {
             guard !self.windows.cardOwns(item) else {
               throw RecordEditError.feelingInProgress
             }
-            return try await self.storage.beginUnderPhotoFeeling(itemID: item)
+            return try await self.storage.beginUnderPhotoFeeling(itemID: item, surface: surface)
           }))
     } catch is CancellationError {
       return .failure(.inactive)

@@ -64,7 +64,7 @@ struct DaysSettingsButton: View {
         .font(.system(size: 15))
         .foregroundStyle(.ink)
         .frame(width: 44, height: 44)
-        .contentShape(.circle)
+        .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .glassEffect(.regular.interactive(), in: .circle)
@@ -73,8 +73,6 @@ struct DaysSettingsButton: View {
 }
 
 struct DaysHeader: View {
-  let settings: (() -> Void)?
-
   var body: some View {
     HStack {
       Image(.logoWordmark)
@@ -83,9 +81,6 @@ struct DaysHeader: View {
         .foregroundStyle(.gold)
         .frame(height: Tokens.Layout.wordmarkHeight)
       Spacer()
-      if let settings {
-        DaysSettingsButton(open: settings)
-      }
     }
     .padding(.horizontal, Tokens.Layout.screenMargin)
   }
@@ -93,7 +88,20 @@ struct DaysHeader: View {
 
 @Observable
 final class DaysTimeVisibility {
-  var cover: CGRect?
+  @ObservationIgnored var frame: CGRect = .zero
+  @ObservationIgnored private var cover: CGRect?
+  private(set) var hidden = false
+
+  func update(cover: CGRect?) {
+    self.cover = cover
+    let next = cover?.intersects(frame) == true
+    if hidden != next { hidden = next }
+  }
+
+  func update(frame: CGRect) {
+    self.frame = frame
+    update(cover: cover)
+  }
 }
 
 struct DaysPlaceLine: View {
@@ -101,7 +109,6 @@ struct DaysPlaceLine: View {
   let example: Bool
   let timeVisibility: DaysTimeVisibility
   let open: () -> Void
-  @State private var timeFrame: CGRect = .zero
 
   var body: some View {
     Group {
@@ -128,11 +135,11 @@ struct DaysPlaceLine: View {
           .foregroundStyle(.inkSecondary)
           .fixedSize()
           .accessibilityIdentifier("days.time")
-          .opacity(timeVisibility.cover?.intersects(timeFrame) == true ? 0 : 1)
+          .opacity(timeVisibility.hidden ? 0 : 1)
           .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
           } action: {
-            timeFrame = $0
+            timeVisibility.update(frame: $0)
           }
       }
       Spacer(minLength: 0)

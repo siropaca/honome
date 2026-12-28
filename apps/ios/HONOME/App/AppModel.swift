@@ -33,6 +33,7 @@ enum SettingsDestination: String, Codable {
 final class AppModel {
   private(set) var phase = AppPhase.launching
   private(set) var underlying = AppPhase.launching
+  private(set) var launchStorageIssue: AccountLaunchStorageIssue?
   private(set) var generation = 0
   private(set) var signingIn = false
   private(set) var email: String?
@@ -371,6 +372,7 @@ final class AppModel {
   }
 
   private func apply(_ state: AccountState) {
+    launchStorageIssue = state.launchStorageIssue
     let presentation = AccountPresentation(state, dismissedNotice: dismissedNotice)
     recovery = state.databaseRecovery
     email = state.account?.email

@@ -1,24 +1,29 @@
 import SwiftUI
 
 /// The list and review consume display values independently of the record database.
-nonisolated struct DaysPhoto: Decodable, Equatable {
-  enum State: String, Decodable { case ready, waiting }
+nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
+  enum State: String, Decodable, Sendable { case ready, waiting, none }
   let id: String
   let state: State
   let aspectRatio: CGFloat
+  var originalRevision: Int64?
+  var originalAvailable: Bool?
+  var previewVersion: Int?
+  var caption: String?
 }
 
-nonisolated struct DaysDish: Decodable, Identifiable, Equatable {
+nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   let id: String
   let time: String
   var name: String?
   var memo: String?
   var feeling: DishFeeling?
-  let photo: DaysPhoto
+  var photo: DaysPhoto
+  var unsent: Bool?
 }
 
-nonisolated struct DaysMeal: Decodable, Identifiable, Equatable {
-  enum PlaceKind: String, Decodable { case home, area, shop, none }
+nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
+  enum PlaceKind: String, Decodable, Sendable { case home, area, shop, none }
   let id: String
   var place: String
   var placeKind: PlaceKind
@@ -27,7 +32,7 @@ nonisolated struct DaysMeal: Decodable, Identifiable, Equatable {
   var dishes: [DaysDish]
 }
 
-nonisolated struct DaysDate: Decodable, Identifiable, Equatable {
+nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {
   let id: String
   let title: String
   var meals: [DaysMeal]
@@ -35,15 +40,17 @@ nonisolated struct DaysDate: Decodable, Identifiable, Equatable {
   var month: String { String(id.prefix(7)) }
 }
 
-nonisolated struct DaysContent: Decodable, Equatable {
-  enum State: String, Decodable { case unavailable, empty, loading, records }
+nonisolated struct DaysContent: Decodable, Equatable, Sendable {
+  enum State: String, Decodable, Sendable { case unavailable, empty, loading, removed, records }
 
   var state: State
   var days: [DaysDate]
   var start = Start()
   var example: [DaysDate]?
+  var undated: [DaysMeal]?
+  var photoLoading: Bool?
 
-  struct Start: Decodable, Equatable {
+  struct Start: Decodable, Equatable, Sendable {
     var dayID: String?
     var thumb: Thumb?
     var thumbOverPhoto: Bool?
@@ -58,11 +65,11 @@ nonisolated struct DaysContent: Decodable, Equatable {
     var menu: String?
     var feeling: String?
 
-    enum Thumb: String, Decodable { case shown, held }
+    enum Thumb: String, Decodable, Sendable { case shown, held }
   }
 
   static let unavailable = Self(state: .unavailable, days: [])
-  var firstMealID: String? { days.first?.meals.first?.id }
+  var firstMealID: String? { days.first?.meals.first?.id ?? undated?.first?.id }
   var currentMeal: DaysMeal? { days.lazy.flatMap(\.meals).first(where: \.current) }
   var hasWaitingPhoto: Bool {
     days.contains { $0.meals.contains { $0.dishes.contains { $0.photo.state == .waiting } } }
@@ -72,8 +79,22 @@ nonisolated struct DaysContent: Decodable, Equatable {
     for day in days {
       if let meal = day.meals.first(where: { $0.id == id }) { return (day, meal) }
     }
-    return nil
+    guard let meal = undated?.first(where: { $0.id == id }) else { return nil }
+    return (.init(id: "", title: "", meals: []), meal)
   }
 }
 
 typealias DaysImage = (DaysPhoto, _ print: Bool) -> UIImage?
+typealias DaysPhotoLoader = @Sendable (DaysPhoto, _ detail: Bool) async -> DaysLoadedPhoto?
+
+nonisolated struct DaysLoadedPhoto: Sendable {
+  let image: CGImage
+  var bright: Bool?
+}
+
+struct DaysViewport: Equatable {
+  var visible: [DaysDish] = []
+  var observed: [DaysDish] = []
+  var nearby: [DaysDish] = []
+  var fast = false
+}

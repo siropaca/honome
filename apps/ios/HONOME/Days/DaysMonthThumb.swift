@@ -1,38 +1,13 @@
 import CoreText
 import HONOMEDesign
+import HONOMEShell
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-struct DaysMonthScale {
-  struct Mark: Equatable {
-    let day: DaysDate
-    let slot: Int
-  }
+typealias DaysMonthScale = HONOMEShell.DaysMonthScale<DaysDate>
 
-  let marks: [Mark]
-
-  init(_ dates: [DaysDate]) {
-    var marks: [Mark] = []
-    var previous = ""
-    var slot = 0
-    for day in dates where day.month != previous {
-      if !previous.isEmpty, previous.prefix(4) != day.month.prefix(4) { slot += 1 }
-      marks.append(.init(day: day, slot: slot))
-      previous = day.month
-      slot += 1
-    }
-    self.marks = marks
-  }
-
-  func nearest(to value: CGFloat, keeping selected: Int) -> Int {
-    guard !marks.isEmpty else { return 0 }
-    var nearest = min(selected, marks.count - 1)
-    for (index, mark) in marks.enumerated()
-    where abs(CGFloat(mark.slot) - value) < abs(CGFloat(marks[nearest].slot) - value) {
-      nearest = index
-    }
-    return nearest
-  }
+extension HONOMEShell.DaysMonthScale where Day == DaysDate {
+  init(_ dates: [DaysDate]) { self.init(dates, month: \.month) }
 }
 
 /// A passive drawing. The recognizer belongs to the page so taps and pans can pass underneath.
@@ -166,7 +141,7 @@ final class DaysThumbGesture: UIGestureRecognizer {
 
   private var origin: CGPoint?
   private var time: TimeInterval = 0
-  private var momentum = false
+  private var interaction = DaysThumbInteraction()
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard origin == nil, touches.count == 1, let touch = touches.first,
@@ -177,7 +152,7 @@ final class DaysThumbGesture: UIGestureRecognizer {
     }
     origin = touch.location(in: view)
     time = touch.timestamp
-    momentum = stoppedMomentum()
+    interaction.begin(stoppedMomentum: stoppedMomentum())
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -192,6 +167,7 @@ final class DaysThumbGesture: UIGestureRecognizer {
         state = .failed
         return
       }
+      interaction.startHold()
       state = .began
       held(origin)
     }
@@ -201,7 +177,7 @@ final class DaysThumbGesture: UIGestureRecognizer {
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-    if state == .possible, let origin, momentum {
+    if state == .possible, let origin, interaction.endTap() {
       state = .recognized
       missedTap(origin)
     } else {
@@ -216,16 +192,18 @@ final class DaysThumbGesture: UIGestureRecognizer {
   private func finish(cancelled: Bool) {
     switch state {
     case .began, .changed:
+      if interaction.endHold() { released() }
       state = cancelled ? .cancelled : .ended
-      released()
-    case .possible: state = .failed
+    case .possible:
+      _ = interaction.reset()
+      state = .failed
     default: break
     }
   }
 
   override func reset() {
     origin = nil
-    momentum = false
+    if interaction.reset() { released() }
     super.reset()
   }
 }

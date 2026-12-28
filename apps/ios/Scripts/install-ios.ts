@@ -79,6 +79,15 @@ const filmFiles = [
   'welcome-table.heic',
 ]
 
+const daysPhotoFiles = [
+  'days-latte.jpg',
+  'days-ramen.jpg',
+  'days-tea.jpg',
+  'days-toast.jpg',
+  'days-fruit.jpg',
+  'days-yogurt.jpg',
+]
+
 /** Where the builds are kept, one folder for each build number. */
 export const buildsFolder = join(homedir(), 'Library/Developer/HONOME/builds')
 
@@ -606,6 +615,17 @@ function filmDigest(folder: string): string {
       )
     hash.update(createHash('sha256').update(readFileSync(path)).digest())
   }
+  for (const name of daysPhotoFiles) {
+    const path = join(folder, name)
+    if (
+      existsSync(path) &&
+      statSync(path).isFile() &&
+      statSync(path).size > 0
+    ) {
+      hash.update(name)
+      hash.update(createHash('sha256').update(readFileSync(path)).digest())
+    }
+  }
   return hash.digest('hex')
 }
 
@@ -620,6 +640,15 @@ function copyFilm(checkout: string, digest: string | undefined): void {
   mkdirSync(target, { recursive: true })
   for (const name of filmFiles)
     copyFileSync(join(repoRoot, filmPath, name), join(target, name))
+  for (const name of daysPhotoFiles) {
+    const source = join(repoRoot, filmPath, name)
+    if (
+      existsSync(source) &&
+      statSync(source).isFile() &&
+      statSync(source).size > 0
+    )
+      copyFileSync(source, join(target, name))
+  }
   if (filmDigest(target) !== digest)
     throw new Error(
       'Welcome film changed while being copied. Run the install again.',
@@ -1104,6 +1133,10 @@ async function installOnSimulator(
 async function main(args: readonly string[]): Promise<number> {
   const request = parseArgs(args)
   const onDevice = request.platform === 'iphoneos'
+  const prepare = join(repoRoot, 'apps/ios/Scripts/days/prepare.sh')
+  if (existsSync(prepare)) {
+    await exitCode('sh', [prepare], { cwd: repoRoot })
+  }
   const digest = filmDigest(join(repoRoot, filmPath))
   const git = async (...gitArgs: string[]) =>
     (await run('git', gitArgs, { cwd: repoRoot })).trim()

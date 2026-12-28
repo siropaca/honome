@@ -7,6 +7,7 @@
   import SwiftUI
 
   struct DaysPatternPage: View {
+    private let benchmark: Bool
     @State private var shell = ShellModel()
     @State private var sample: DaysSample?
     @Environment(\.scenePhase) private var phase
@@ -22,58 +23,21 @@
       Fixtures.self, from: Data(DaysPatternData.json.utf8))
 
     init(pattern: RecordPattern) {
+      benchmark = pattern == .daysBenchmark
       let scene = Self.fixtures.flatMap { fixtures -> DaysContent? in
-        if pattern == .daysBenchmark, let sample = fixtures.scenes["list"] {
-          return Self.benchmark(from: sample)
-        }
         guard var scene = fixtures.scenes[String(pattern.rawValue.dropFirst("/days/".count))]
         else { return nil }
         scene.example = fixtures.example
         return scene
       }
-      let today =
-        pattern == .daysBenchmark ? scene?.days.first : Self.fixtures?.scenes["list"]?.days.first
+      let today = Self.fixtures?.scenes["list"]?.days.first
       _sample = State(initialValue: scene.map { DaysSample(content: $0, today: today?.id) })
     }
 
-    private static func benchmark(from source: DaysContent) -> DaysContent {
-      let calendar = Calendar(identifier: .gregorian)
-      let date = calendar.startOfDay(for: Date())
-      let template = source.days.prefix(5).flatMap(\.meals)
-      guard !template.isEmpty else { return .unavailable }
-      let sampleDishes = template.flatMap(\.dishes)
-      let format = DateFormatter()
-      format.calendar = calendar
-      format.locale = Locale(identifier: "ja_JP")
-      format.setLocalizedDateFormatFromTemplate("MdEEEE")
-      var remaining = 5_000
-      let days = (0..<1_667).compactMap { ago -> DaysDate? in
-        guard let when = calendar.date(byAdding: .day, value: -ago, to: date) else { return nil }
-        let components = calendar.dateComponents([.year, .month, .day], from: when)
-        let id = String(
-          format: "%04d-%02d-%02d", components.year ?? 0,
-          components.month ?? 0, components.day ?? 0)
-        let meals = (0..<min(3, remaining)).map { index -> DaysMeal in
-          let sample = template[(ago + index) % template.count]
-          let key = "\(id)-\(index)"
-          let dishes = (0..<4).map { item -> DaysDish in
-            let original = sampleDishes[(ago + index + item) % sampleDishes.count]
-            return .init(
-              id: "\(key)-\(item)", time: original.time, name: original.name,
-              memo: original.memo, feeling: original.feeling, photo: original.photo)
-          }
-          return .init(
-            id: key, place: sample.place, placeKind: sample.placeKind,
-            current: ago == 0 && index == 0, time: sample.time, dishes: dishes)
-        }
-        remaining -= meals.count
-        return .init(id: id, title: format.string(from: when), meals: meals)
-      }
-      return .init(state: .records, days: days)
-    }
-
     var body: some View {
-      if let sample {
+      if benchmark {
+        DaysBenchmark()
+      } else if let sample {
         let ready = sample.content.start.editing == nil || sample.firstCardShown
         MainTabs(
           model: shell, patternStrip: AnyView(strip(sample)), showsPatternSettings: true,
@@ -115,18 +79,21 @@
 
     private func reviewFeeling(_ sample: DaysSample) -> some View {
       GeometryReader { geometry in
-        if let session = sample.reviewFeelings.active {
+        if let session = sample.reviewFeelings.active,
+          let surface = session.surface, sample.feelingSurface == surface,
+          let frame = sample.feelingFrame
+        {
           let size = geometry.size
           let global = geometry.frame(in: .global)
           let book = widthClass == .regular && size.width > size.height
           let spread = AccountSpread(contentWidth: size.width, screenWidth: nil)
           let x = book ? spread.rightStart : 0
           let page = CGRect(x: x, y: 0, width: size.width - x, height: size.height)
-          let line = sample.feelingFrame.offsetBy(dx: -global.minX, dy: -global.minY)
+          let line = frame.offsetBy(dx: -global.minX, dy: -global.minY)
           FeelingPanel(
             session: session, model: sample.reviewFeelings, line: line, page: page,
             safeBottom: geometry.safeAreaInsets.bottom + 52,
-            outside: { _ in sample.reviewFeelings.leave() })
+            outside: { _ in sample.reviewFeelings.leave(on: surface) })
         }
       }
       .allowsHitTesting(sample.reviewFeelings.active != nil)
@@ -231,7 +198,8 @@
     let photos = DaysFixturePhotos()
     let reviewFeelings = DishFeelingPanelModel()
     let sheetFeelings = DishFeelingPanelModel()
-    var feelingFrame: CGRect = .zero
+    var feelingFrame: CGRect?
+    var feelingSurface: DishFeelingSurface?
     var sheetID: String?
     var command: DaysNavigationCommand?
     var commandTab: TabKey = .days
@@ -284,11 +252,28 @@
           self?.reviewFeelings.leave()
           self?.edit(meal, dish, field: field)
         },
-        feeling: { [weak self] meal, dish, frame in
+        feeling: { [weak self] surface, meal, dish, frame in
           guard let self else { return }
+          feelingSurface = surface
           feelingFrame = frame
           reviewFeelings.open(
-            item: key(dish.id), name: dish.name ?? "", actions: actions(for: meal))
+            item: key(dish.id), name: dish.name ?? "", actions: actions(for: meal),
+            surface: surface)
+        },
+        feelingItem: { [weak self] surface in
+          guard let self, let active = reviewFeelings.active, active.surface == surface else {
+            return nil
+          }
+          return keys.first { $0.value == active.item }?.key
+        },
+        feelingAnchor: { [weak self] surface, frame in
+          guard let self, feelingSurface == surface else { return }
+          if feelingFrame != frame { feelingFrame = frame }
+        },
+        closeFeeling: { [weak self] in self?.reviewFeelings.leave(on: $0) },
+        retainFeelings: { [weak self] surface, ids in
+          guard let self else { return }
+          reviewFeelings.retainItems(Set(ids.compactMap { keys[$0] }), on: surface)
         },
         fixtureMenu: content.start.menu, fixtureFeeling: content.start.feeling)
     }
@@ -317,7 +302,8 @@
 
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
-        id: key(dish.id), time: dish.time, name: dish.name ?? "", feeling: dish.feeling,
+        id: key(dish.id), time: dish.time, unsent: dish.unsent == true,
+        name: dish.name ?? "", feeling: dish.feeling,
         image: photos.load(dish.photo, print: !full)?.cgImage)
     }
 

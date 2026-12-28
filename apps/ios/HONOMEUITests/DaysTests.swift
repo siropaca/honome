@@ -67,6 +67,19 @@ final class DaysTests: XCTestCase {
       waitFor { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height })
     XCTAssertTrue(gear.waitForExistence(timeout: 7))
     XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
+
+    try Hinge.setAngle(Hinge.closed)
+    XCTAssertTrue(
+      waitFor { app.windows.firstMatch.frame.height > app.windows.firstMatch.frame.width })
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 5))
+    XCTAssertTrue(gear.waitForNonExistence(timeout: 5))
+    let edge = review.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.45))
+    edge.press(
+      forDuration: 0,
+      thenDragTo: review.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
+    XCTAssertTrue(review.waitForNonExistence(timeout: 6))
+    XCTAssertTrue(gear.waitForExistence(timeout: 5))
     app.terminate()
   }
 

@@ -4,6 +4,12 @@ import SwiftUI
 struct DaysNavigation: UIViewControllerRepresentable {
   let content: DaysContent
   let image: DaysImage
+  var load: DaysPhotoLoader?
+  var appearances: [String: DaysPhoto] = [:]
+  var liveReview: DaysMeal?
+  var viewportChanged: (DaysViewport) -> Void = { _ in }
+  var selected: (String?, Bool) -> Void = { _, _ in }
+  var monthJumped: () -> Void = {}
   var book = false
   var settingsInBand = false
   var settings: (() -> Void)?
@@ -16,6 +22,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var reviewVisibilityChanged: (Bool) -> Void = { _ in }
   var initialViewer: String?
   var accessoryTop: CGFloat?
+  #if INTERNAL
+    var benchmarkList: ((DaysListController) -> Void)?
+  #endif
   @Environment(\.showsPaperGrain) private var grain
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -53,6 +62,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var syncingStack = false
     private var layoutScheduled = false
     private var reviewVisible = false
+    private var reportedMeal: String?
+    private var explicitCommand: UUID?
 
     override init() {
       super.init()
@@ -67,6 +78,10 @@ struct DaysNavigation: UIViewControllerRepresentable {
     func update(_ input: DaysNavigation) {
       self.input = input
       root.list.image = input.image
+      root.list.load = input.load
+      root.list.appearances = input.appearances
+      root.list.viewportChanged = input.viewportChanged
+      root.list.monthJumped = input.monthJumped
       root.list.settings = input.settings
       root.list.settingsInBand = input.settingsInBand
       root.settingsInBand = input.settingsInBand
@@ -74,16 +89,25 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.accessoryTop = input.accessoryTop
       root.accessoryTop = input.accessoryTop
       root.list.update(input.content)
-      root.list.interactionsEnabled = !input.covered && input.settingsScreens.isEmpty
+      #if INTERNAL
+        input.benchmarkList?(root.list)
+      #endif
+      root.list.interactionsEnabled =
+        !input.covered && input.settingsScreens.isEmpty && (reviewWorldIsBook || review == nil)
       root.viewIfLoaded?.setNeedsLayout()
       if let command = input.command, command.id != lastCommand {
         lastCommand = command.id
         selection = command
+        explicitCommand = command.id
         zoomSource = nil
       }
       if let review, let displayedMeal, let (day, meal) = input.content.meal(id: displayedMeal) {
         review.actions = input.actions
-        review.update(day: day, meal: meal)
+        if let live = input.liveReview, live.id == meal.id {
+          review.update(day: day, meal: live)
+        } else if input.load == nil {
+          review.update(day: day, meal: meal)
+        }
       }
       if let source = zoomSource, let review,
         root.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo) == nil
@@ -124,7 +148,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
 
     private func choose(_ meal: DaysMeal, _ dish: DaysDish?, _ source: UIView?) {
       selection = .init(mealID: meal.id, dishID: dish?.id)
-      if let dish, source != nil, dish.photo.state == .ready {
+      explicitCommand = selection?.id
+      if let dish, source != nil {
         zoomSource = (meal.id, dish.id, dish.photo.id)
       } else {
         zoomSource = nil
@@ -161,16 +186,18 @@ struct DaysNavigation: UIViewControllerRepresentable {
         review = desired.flatMap { id in
           guard let (day, meal) = input.content.meal(id: id) else { return nil }
           return DaysReviewController(
-            day: day, meal: meal, startDish: selection?.dishID,
+            day: day, meal: input.liveReview?.id == id ? input.liveReview ?? meal : meal,
+            startDish: selection?.dishID,
             startsPinned: input.content.start.pinned == true
               && selection?.dishID == input.content.start.dishID,
-            image: input.image)
+            image: input.image, load: input.load)
         }
       }
 
       let movingBetweenPages = reviewWorldIsBook != book
       reviewWorldIsBook = book
       review?.book = book
+      review?.outerRail = input.settingsInBand && !book
       review?.actions = input.actions
       review?.showsGrain = input.grain
       review?.accessoryTop = input.accessoryTop
@@ -202,7 +229,12 @@ struct DaysNavigation: UIViewControllerRepresentable {
       stack += activeSettings
       let differentStack = stack != navigation.viewControllers
       if differentStack {
-        if animated, !movingBetweenPages, let review, stack.last === review,
+        if !movingBetweenPages, !book, stack.count == navigation.viewControllers.count + 1,
+          let settings = activeSettings.last, stack.last === settings,
+          Array(stack.dropLast()) == navigation.viewControllers
+        {
+          navigation.pushViewController(settings, animated: !UIAccessibility.isReduceMotionEnabled)
+        } else if animated, !movingBetweenPages, let review, stack.last === review,
           navigation.topViewController === root
         {
           configureZoom(review)
@@ -221,6 +253,15 @@ struct DaysNavigation: UIViewControllerRepresentable {
       navigation.updateBottomEdge(
         stack.last === root ? root.list.list : (stack.last as? DaysReviewController)?.scroll)
       reportReviewVisibility(!book && review != nil, to: input)
+      if reportedMeal != desired || explicitCommand != nil {
+        let explicit = explicitCommand != nil && selection?.mealID == desired
+        reportedMeal = desired
+        explicitCommand = nil
+        Task { @MainActor [weak self] in
+          guard self?.reportedMeal == desired else { return }
+          input.selected(desired, explicit)
+        }
+      }
       if !checkedInitialViewer, let id = input.initialViewer, let review {
         checkedInitialViewer = true
         Task { @MainActor [weak review] in
@@ -280,11 +321,13 @@ struct DaysNavigation: UIViewControllerRepresentable {
       _ navigationController: UINavigationController,
       didShow viewController: UIViewController, animated: Bool
     ) {
-      guard !syncingStack, let input else { return }
+      guard !syncingStack, var input else { return }
       let keptSettings = activeSettings.prefix { navigationController.viewControllers.contains($0) }
       if keptSettings.count < activeSettings.count {
-        input.settingsDidPop(keptSettings.count)
         activeSettings = Array(keptSettings)
+        input.settingsScreens = Array(input.settingsScreens.prefix(keptSettings.count))
+        self.input = input
+        input.settingsDidPop(keptSettings.count)
       }
       if viewController === root, !reviewWorldIsBook, review != nil,
         !navigationController.viewControllers.contains(where: { $0 === review })
@@ -294,11 +337,13 @@ struct DaysNavigation: UIViewControllerRepresentable {
         selection = nil
         zoomSource = nil
         reportReviewVisibility(false, to: input)
+        scheduleArrange()
       }
       navigation?.updateBottomEdge(
         viewController === root ? root.list.list : (viewController as? DaysReviewController)?.scroll
       )
-      root.list.interactionsEnabled = !input.covered && (reviewWorldIsBook || review == nil)
+      root.list.interactionsEnabled =
+        !input.covered && input.settingsScreens.isEmpty && (reviewWorldIsBook || review == nil)
     }
   }
 }
@@ -470,20 +515,24 @@ struct DaysTabReview: UIViewControllerRepresentable {
   let meal: DaysMeal
   let image: DaysImage
   let actions: DaysReviewActions
+  var load: DaysPhotoLoader?
   var accessoryTop: CGFloat?
+  var outerRail = false
 
   func makeUIViewController(context: Context) -> DaysReviewController {
     let review = DaysReviewController(
-      day: day, meal: meal, startDish: nil, startsPinned: false, image: image)
+      day: day, meal: meal, startDish: nil, startsPinned: false, image: image, load: load)
     review.isTabReview = true
     review.actions = actions
     review.accessoryTop = accessoryTop
+    review.outerRail = outerRail
     return review
   }
 
   func updateUIViewController(_ review: DaysReviewController, context: Context) {
     review.actions = actions
     review.accessoryTop = accessoryTop
+    review.outerRail = outerRail
     review.update(day: day, meal: meal)
   }
 }

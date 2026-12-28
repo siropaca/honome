@@ -7,6 +7,8 @@ import SwiftUI
 struct RecordMealPrint: Identifiable {
   let id: UUID
   let time: String
+  var photoID: UUID?
+  var photoAbsent = false
   var unsent = false
   var name = ""
   var feeling: DishFeeling?
@@ -14,6 +16,7 @@ struct RecordMealPrint: Identifiable {
   var originalRevision: Int64?
   var url: (@Sendable () async -> URL?)?
   var thumbnail: (@Sendable () async -> CGImage?)?
+  var previewEvents: (@Sendable () async -> AsyncStream<UUID>)?
 }
 
 /// Draws the fixed two-column grid and keeps the footer outside its scroll view.
@@ -38,6 +41,7 @@ struct RecordMealSheet: View {
   var canEditDishes = true
   var initiallyOpenFeeling: UUID?
   @State var feelings = DishFeelingPanelModel()
+  @State private var feelingSurface = DishFeelingSurface(entry: .sheet, id: UUID())
   @State private var feelingFrames: [UUID: CGRect] = [:]
   @Environment(\.scenePhase) private var scenePhase
   @State var travel = SheetTravel()
@@ -58,7 +62,7 @@ struct RecordMealSheet: View {
         heading.padding(
           .bottom, space(dishActions == nil ? Tokens.Space.space4 : Tokens.Space.space5)
         )
-        .opacity(feelings.active == nil ? 1 : 0.32)
+        .opacity(ownedFeeling == nil ? 1 : 0.32)
         .animation(Self.feelingFade, value: openPanel)
         LazyVGrid(
           columns: Array(
@@ -79,11 +83,13 @@ struct RecordMealSheet: View {
       #endif
     }
     .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
-    .onChange(of: prints.map(\.id)) { _, items in feelings.retainItems(Set(items)) }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .background { feelings.leave() }
+    .onChange(of: prints.map(\.id)) { _, items in
+      feelings.retainItems(Set(items), on: feelingSurface)
     }
-    .onDisappear { feelings.leave() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { feelings.leave(on: feelingSurface) }
+    }
+    .onDisappear { feelings.leave(on: feelingSurface) }
     .task(id: initiallyOpenFeeling) {
       if let initiallyOpenFeeling, let dishActions {
         openFeeling(initiallyOpenFeeling, actions: dishActions)
@@ -91,28 +97,23 @@ struct RecordMealSheet: View {
     }
     .alert(
       item: Binding(
-        get: { scenePhase == .active ? feelings.notice : nil },
-        set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure() } })
-    ) { notice in
-      if notice.failure == .busy {
-        return Alert(title: Text(.dishEditingElsewhere), dismissButton: .cancel(Text(.mealOk)))
-      }
-      let gone = notice.failure == .gone
-      return Alert(
-        title: Text(gone ? .dishGone : .dishFailed),
-        message: Text(gone ? .dishGoneNoteFeeling : .dishFailedNoteFeeling),
-        dismissButton: .cancel(Text(.mealOk)))
-    }
+        get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
+        set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } })
+    ) { $0.alert }
   }
 
   private func openFeeling(_ id: UUID, actions: DishSheetActions) {
     guard let print = prints.first(where: { $0.id == id }) else { return }
-    feelings.open(item: id, name: print.name, actions: actions)
+    feelings.open(item: id, name: print.name, actions: actions, surface: feelingSurface)
   }
 
   /// One fade carries the panel and everything it dims, keyed to the round that is open.
   private static let feelingFade = Animation.easeInOut(duration: SurfaceMotion.fadeSeconds)
-  private var openPanel: ObjectIdentifier? { feelings.active.map(ObjectIdentifier.init) }
+  private var ownedFeeling: DishFeelingPanelModel.Session? {
+    guard let session = feelings.active, session.surface == feelingSurface else { return nil }
+    return session
+  }
+  private var openPanel: ObjectIdentifier? { ownedFeeling.map(ObjectIdentifier.init) }
 
   private func feelingOverlay(
     _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
@@ -131,7 +132,7 @@ struct RecordMealSheet: View {
   )
     -> some View
   {
-    if let session = feelings.active, let line = feelingFrames[session.item] {
+    if let session = ownedFeeling, let line = feelingFrames[session.item] {
       FeelingPanel(
         session: session, model: feelings,
         line: line.offsetBy(dx: -global.minX, dy: -global.minY),
@@ -146,7 +147,7 @@ struct RecordMealSheet: View {
         {
           openFeeling(target, actions: actions)
         } else {
-          feelings.leave()
+          feelings.leave(on: feelingSurface)
         }
       }
       .id(ObjectIdentifier(session))
@@ -165,7 +166,7 @@ struct RecordMealSheet: View {
         if let openReview {
           Button {
             if travel.acceptsAction {
-              feelings.leave()
+              feelings.leave(on: feelingSurface)
               travel.dismiss(reduced: reduced, close: openReview)
             }
           } label: {
@@ -233,9 +234,9 @@ struct RecordMealSheet: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.add")
-    .opacity(feelings.active == nil ? 1 : 0)
+    .opacity(ownedFeeling == nil ? 1 : 0)
     .animation(Self.feelingFade, value: openPanel)
-    .allowsHitTesting(feelings.active == nil)
+    .allowsHitTesting(ownedFeeling == nil)
   }
 
   /// Puts the name, menu and feeling under a same-sized print.
@@ -266,6 +267,13 @@ struct RecordMealSheet: View {
           .disabled(!canEditDishes)
         } else {
           Spacer(minLength: 0)
+        }
+        if print.unsent, dishActions != nil {
+          Text(.mealUnsent)
+            .textStyle(Tokens.Typography.caption2)
+            .foregroundStyle(.inkSecondary)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("record.dish.unsent")
         }
         if current || (dishActions != nil && canEditDishes) {
           Menu {
@@ -315,7 +323,7 @@ struct RecordMealSheet: View {
         .disabled(!canEditDishes)
       }
     }
-    .opacity(feelings.active.map { $0.item == print.id ? 1 : 0.32 } ?? 1)
+    .opacity(ownedFeeling.map { $0.item == print.id ? 1 : 0.32 } ?? 1)
     .animation(Self.feelingFade, value: openPanel)
     .overlay(alignment: .bottomTrailing) {
       if menuItem == print.id, dishActions == nil {
@@ -397,18 +405,20 @@ private struct RecordMealTile: View {
 
   var body: some View {
     Button {
-      show(bitmap, frame)
+      if let bitmap { show(bitmap, frame) }
     } label: {
       RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
-          Image(.mealZoomGlyph).resizable()
-            .frame(width: 16, height: 16)
-            .foregroundStyle(.ink)
-            .frame(width: 28, height: 28)
-            .background(.paper.opacity(0.88), in: Circle())
-            .padding(Tokens.Space.space2)
+          if bitmap != nil {
+            Image(.mealZoomGlyph).resizable()
+              .frame(width: 16, height: 16)
+              .foregroundStyle(.ink)
+              .frame(width: 28, height: 28)
+              .background(.paper.opacity(0.88), in: Circle())
+              .padding(Tokens.Space.space2)
+          }
         }
         .opacity(hidden ? 0 : 1)
     }
@@ -452,6 +462,16 @@ struct RecordMealImage: View {
           .resizable().aspectRatio(contentMode: fit && !fillsFrame ? .fit : .fill)
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
+      } else if print.photoAbsent {
+        Text(verbatim: print.name.isEmpty ? String(localized: .dishUnnamed) : print.name)
+          .textStyle(Tokens.Typography.name)
+          .foregroundStyle(.inkSecondary)
+          .multilineTextAlignment(.center)
+          .padding(Tokens.Space.space2)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(.surface)
+      } else if print.photoID != nil {
+        DaysWaitingPhoto()
       } else {
         Rectangle().fill(Color.surface)
       }
@@ -465,13 +485,24 @@ struct RecordMealImage: View {
       onBitmap?(displayed)
     }
     .task(id: print.originalRevision) {
-      if print.image == nil, let thumbnail = await print.thumbnail?(), !Task.isCancelled {
-        loaded = thumbnail
+      let changes = await print.previewEvents?()
+      await load()
+      if let changes, let photo = print.photoID, loaded == nil, original == nil {
+        for await changed in changes where changed == photo {
+          await load()
+          if loaded != nil || original != nil { return }
+        }
       }
-      guard fit, !Task.isCancelled, let url = await print.url?() else { return }
-      let image = await RecordImages.thumbnail(url, maxPixels: pixels)
-      if !Task.isCancelled, let image { original = image }
     }
+  }
+
+  private func load() async {
+    if print.image == nil, let thumbnail = await print.thumbnail?(), !Task.isCancelled {
+      loaded = thumbnail
+    }
+    guard fit, !Task.isCancelled, let url = await print.url?() else { return }
+    let image = await RecordImages.thumbnail(url, maxPixels: pixels)
+    if !Task.isCancelled, let image { original = image }
   }
 }
 

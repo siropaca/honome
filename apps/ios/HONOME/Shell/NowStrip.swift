@@ -9,6 +9,9 @@ import SwiftUI
 struct NowStrip: View {
   var records: RecordBandModel?
   var openMeal: ((RecordSnapshot) -> Void)?
+  var removed = false
+  var historyLoading = false
+  var example: DaysMeal?
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
   private static let leading: CGFloat = 1.3
@@ -22,10 +25,29 @@ struct NowStrip: View {
     GeometryReader { strip in
       let plus = max(strip.size.height - AddButton.inset, 0)
       Group {
-        if let records {
+        if let example, records?.snapshot?.meal == nil {
+          HStack(spacing: Self.gap) {
+            if let photo = example.dishes.first?.photo,
+              let pixels = DaysExample.image(photo, print: true)?.cgImage
+            {
+              RecordStripPrint(pixels: pixels, overlaps: false)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+              RecordStripCaption(
+                value: RecordWords.stripCaption(current: true, clock: example.time))
+              RecordStripName(text: Text(verbatim: example.place))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .opacity(0.3)
+          .padding(.leading, Tokens.Layout.CapsuleInset.regular)
+          .padding(.trailing, Self.gap + plus + Self.trailing)
+          .allowsHitTesting(false)
+        } else if let records {
           RecordBandContents(
             model: records, records: records.snapshot, openMeal: openMeal,
-            leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing)
+            leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing,
+            removed: removed, historyLoading: historyLoading)
         } else {
           Text(.stripEmpty)
             .textStyle(

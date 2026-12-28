@@ -38,7 +38,7 @@ final class RecordScreenTests: XCTestCase {
     let meal = app.buttons["record.meal.open"]
     XCTAssertTrue(meal.waitForExistence(timeout: 10))
     meal.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.5)).tap()
-    let title = app.staticTexts["record.meal.title"]
+    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
     XCTAssertTrue(title.waitForExistence(timeout: 8))
     let head = title.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
     let y = title.frame.midY
@@ -65,7 +65,7 @@ final class RecordScreenTests: XCTestCase {
     let meal = app.buttons["record.meal.open"]
     XCTAssertTrue(meal.waitForExistence(timeout: 10))
     meal.tap()
-    let title = app.staticTexts["record.meal.title"]
+    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
     let add = app.buttons["record.meal.add"]
     XCTAssertTrue(add.waitForExistence(timeout: 8))
     XCTAssertTrue(title.exists)
@@ -151,7 +151,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(home.waitForExistence(timeout: 6))
     let name = home.label
     home.tap()
-    let title = app.staticTexts["record.meal.title"]
+    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
     waitForLabel(name, on: title)
     app.descendants(matching: .any)["record.meal.more"].firstMatch.tap()
     let remove = app.buttons["record.meal.remove"]
@@ -302,7 +302,7 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(grid.waitForExistence(timeout: 8))
     let gridBefore = grid.identifier
     let photos = app.buttons.matching(identifier: "record.meal.photo")
-    let title = app.staticTexts["record.meal.title"]
+    let title = app.descendants(matching: .any)["record.meal.title"].firstMatch
     let initialY = title.frame.midY
     let sheet = app.scrollViews.containing(
       NSPredicate(format: "identifier == %@", "record.meal.photo")
@@ -621,7 +621,8 @@ final class RecordScreenTests: XCTestCase {
       continueAfterFailure = false
       let base = try syncFixtureBase()
       let subject = syncSubject()
-      let app = launchSync(base, installation: UUID(), subject: subject)
+      let installation = UUID()
+      let app = launchSync(base, installation: installation, subject: subject)
       signIn(app)
       openCamera(app)
       take(app)
@@ -640,9 +641,13 @@ final class RecordScreenTests: XCTestCase {
       let item = try XCTUnwrap(meal.items.first?.id)
       _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
       try await publishPeerChanges(owner)
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
 
       XCTAssertTrue(query.waitForNonExistence(timeout: 15))
-      XCTAssertTrue(app.staticTexts["record.meal.title"].waitForNonExistence(timeout: 6))
+      XCTAssertTrue(
+        app.descendants(matching: .any)["record.meal.title"].firstMatch.waitForNonExistence(
+          timeout: 6))
       XCTAssertTrue(band.waitForNonExistence(timeout: 6))
       XCTAssertTrue(app.buttons["record.add"].isHittable)
     }
@@ -661,6 +666,8 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(
         waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended })
       app.activate()
+      XCTAssertTrue(save.waitForNonExistence(timeout: 8))
+      XCTAssertTrue(app.buttons["camera.close"].waitForNonExistence(timeout: 8))
       openCamera(app)
       app.buttons["camera.close"].tap()
       let band = app.buttons["record.meal.open"]
@@ -741,7 +748,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(home.waitForExistence(timeout: 8))
       let homeLabel = home.label
       home.tap()
-      let title = received.staticTexts["record.meal.title"]
+      let title = received.descendants(matching: .any)["record.meal.title"].firstMatch
       waitForLabel(homeLabel, on: title)
       let peerPlace = "Fixture Cafe"
       _ = try await owner.storage.changeMealPlace(
@@ -954,9 +961,8 @@ final class RecordScreenTests: XCTestCase {
       home.tap()
       XCTAssertTrue(home.waitForNonExistence(timeout: 8))
       app.buttons["record.dish.done"].tap()
-      let title = app.staticTexts.matching(identifier: "record.meal.title")
-        .matching(NSPredicate(format: "label == %@", homeLabel)).firstMatch
-      XCTAssertTrue(title.waitForExistence(timeout: 8))
+      let title = app.buttons["record.meal.title"]
+      XCTAssertTrue(waitFor(timeout: 8) { title.exists && title.label == homeLabel })
     }
 
     func testLiveSyncDishCardClosesAfterRemoteRemoval() async throws {
@@ -999,6 +1005,31 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(edit.waitForExistence(timeout: 5))
       edit.tap()
       XCTAssertTrue(window.textViews["record.dish.nameInput"].waitForExistence(timeout: 8))
+    }
+
+    func testLiveSyncReviewShowsOfflineDishBadgeUntilSynced() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let app = launchSync(base, installation: installation, subject: syncSubject())
+      signIn(app)
+      setFixtureOnline(false, installation: installation, app: app)
+      openCamera(app)
+      take(app)
+      permitSystemQuestion()
+      let save = app.buttons["record.save"]
+      XCTAssertTrue(waitFor { save.exists && save.isEnabled })
+      save.tap()
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 10))
+      strip.tap()
+      let sheetBadge = app.staticTexts["record.dish.unsent"]
+      XCTAssertTrue(sheetBadge.waitForExistence(timeout: 5))
+      app.buttons["record.meal.title"].tap()
+      let reviewBadge = app.staticTexts["days.review.unsent"]
+      XCTAssertTrue(reviewBadge.waitForExistence(timeout: 3))
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(reviewBadge.waitForNonExistence(timeout: 15))
     }
 
     /// Reconnects without relaunching and counts an offline deletion in the logout warning.
