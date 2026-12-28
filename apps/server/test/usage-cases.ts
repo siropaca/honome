@@ -185,15 +185,24 @@ export async function usageCases(t: TestContext, db: Db) {
   })
 
   await t.test(
-    'accepts memo event names and only the allowed preference surfaces',
+    'accepts memo and question events and only the allowed preference surfaces',
     async () => {
+      const questionNames = ['askShown', 'askOpened', 'askAnswered']
       const good = [
         ...['mealMemoSet', 'mealMemoCleared'].map((name) => ({
           ...event(now),
           name,
         })),
+        ...questionNames.map((name) => ({ ...event(now), name })),
         ...['feelingSet', 'feelingCleared'].flatMap((name) =>
-          [null, 'card', 'underPhoto', 'reviewPhoto'].map((detail) => ({
+          [
+            null,
+            'card',
+            'underPhoto',
+            'reviewPhoto',
+            'askedPhoto',
+            'askedCard',
+          ].map((detail) => ({
             ...event(now),
             name,
             detail,
@@ -201,6 +210,13 @@ export async function usageCases(t: TestContext, db: Db) {
         ),
       ]
       const bad = [
+        ...questionNames.flatMap((name) => [
+          { ...event(now), name, detail: 'askedCard' },
+          { ...event(now), name, answer: 'allowed' },
+          { ...event(now), name, mealId: id() },
+          { ...event(now), name, itemId: id() },
+          { ...event(now), name, value: 'fixture' },
+        ]),
         { ...event(now), name: 'mealMemoSet', memo: 'fixture' },
         { ...event(now), name: 'mealMemoCleared', mealId: id() },
         { ...event(now), name: 'mealMemoSet', detail: 'reviewPhoto' },

@@ -38,6 +38,16 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
   "feelingQuestion": { input in
     try .write(feelingQuestion(input.read(FeelingQuestionInput.self)))
   },
+  "mergeMealQuestion": { input in
+    struct Input: Decodable {
+      let left: MealQuestionState?
+      let right: MealQuestionState?
+    }
+    let value = try input.read(Input.self)
+    let merged = mergeMealQuestion(value.left, value.right)
+    #expect(mergeMealQuestion(value.right, value.left) == merged)
+    return try .write(merged)
+  },
   "nextItemEditChangedAt": { input in
     struct Input: Decodable {
       let nowMs: Int64

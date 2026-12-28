@@ -1,0 +1,284 @@
+{
+  "function": "mergeMealQuestion",
+  "cases": [
+    {
+      "name": "both missing",
+      "input": {
+        "left": null,
+        "right": null
+      },
+      "expected": null
+    },
+    {
+      "name": "only one state",
+      "input": {
+        "left": null,
+        "right": {
+          "askedAtMs": 4000,
+          "offsetMin": -60,
+          "end": {
+            "endedAtMs": 6000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 4000,
+        "offsetMin": -60,
+        "end": {
+          "endedAtMs": 6000,
+          "reason": "opened"
+        }
+      }
+    },
+    {
+      "name": "a retry preserves both pairs",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 480,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "answered"
+        }
+      }
+    },
+    {
+      "name": "start and end can come from different devices",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540
+        },
+        "right": {
+          "askedAtMs": 4000,
+          "offsetMin": -60,
+          "end": {
+            "endedAtMs": 6000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 540,
+        "end": {
+          "endedAtMs": 6000,
+          "reason": "opened"
+        }
+      }
+    },
+    {
+      "name": "equal starts take the smaller offset",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 480,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "answered"
+        }
+      }
+    },
+    {
+      "name": "equal ends prefer answered over dayChanged",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "dayChanged"
+          }
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 480,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "answered"
+        }
+      }
+    },
+    {
+      "name": "equal ends prefer opened over answered",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 480,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "opened"
+        }
+      }
+    },
+    {
+      "name": "equal ends prefer opened over dayChanged",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "dayChanged"
+          }
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 540,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "opened"
+        }
+      }
+    },
+    {
+      "name": "earlier end wins before reason priority",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 480,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "answered"
+          }
+        },
+        "right": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7001,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 480,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "answered"
+        }
+      }
+    },
+    {
+      "name": "earlier start keeps its own offset even when larger",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540
+        },
+        "right": {
+          "askedAtMs": 4000,
+          "offsetMin": 0,
+          "end": {
+            "endedAtMs": 8000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 540,
+        "end": {
+          "endedAtMs": 8000,
+          "reason": "opened"
+        }
+      }
+    },
+    {
+      "name": "earliest finish wins even with lower priority",
+      "input": {
+        "left": {
+          "askedAtMs": 2000,
+          "offsetMin": 540,
+          "end": {
+            "endedAtMs": 7000,
+            "reason": "dayChanged"
+          }
+        },
+        "right": {
+          "askedAtMs": 4000,
+          "offsetMin": 0,
+          "end": {
+            "endedAtMs": 8000,
+            "reason": "opened"
+          }
+        }
+      },
+      "expected": {
+        "askedAtMs": 2000,
+        "offsetMin": 540,
+        "end": {
+          "endedAtMs": 7000,
+          "reason": "dayChanged"
+        }
+      }
+    }
+  ]
+}

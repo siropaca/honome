@@ -15,6 +15,7 @@ import { addDiagnostics } from './routes/diagnostics.ts'
 import { addHealth } from './routes/health.ts'
 import { addMe } from './routes/me.ts'
 import { addPhotoRoutes } from './routes/photos.ts'
+import { addQuestions } from './routes/questions.ts'
 import { addRecordReads } from './routes/records.ts'
 import { addUsage } from './routes/usage.ts'
 
@@ -135,6 +136,7 @@ export function createApp(deps: Deps) {
   addDiagnostics(app, services)
   if (development) {
     addRecordReads(app, services)
+    addQuestions(app, services)
     addRecordCommit(app, services)
     addPhotoRoutes(app, services)
     addUsage(app, services)

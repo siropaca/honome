@@ -67,6 +67,11 @@ begin
     grant select on usage_events to backup_reader;
   end if;
 
+  if to_regclass('public.meal_questions') is not null then
+    grant select, insert, update on meal_questions to app;
+    grant select on meal_questions to backup_reader;
+  end if;
+
   grant select on schema_migrations, accounts, account_identities, legal_documents, consent_bundles,
     auth_attempts, sessions, refresh_tokens, access_tokens, consent_events,
     remote_config, remote_config_history, diagnostic_reports to backup_reader;

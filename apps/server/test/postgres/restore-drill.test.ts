@@ -175,7 +175,17 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
     await addEdit(live.db, keptEdit)
     await addEdit(live.db, removedEdit)
     await addEdit(live.db, voidedRemovalEdit)
+    const questionMeal = id()
+    await live.db.query(
+      `insert into meal_questions(account_id,meal_id,asked_at,offset_min)
+       values($1,$2,$3,540)`,
+      [before.account.id, questionMeal, clock],
+    )
     const point = await create('point', live.name)
+    await live.db.query(
+      "update meal_questions set ended_at=asked_at,reason='opened' where meal_id=$1",
+      [questionMeal],
+    )
     const store = localBackupStorage(folder)
     const backupLogin = new URL(live.url)
     const reader = `restore_reader_${random}`
@@ -342,6 +352,19 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
           assert.equal(result.photoLinks, 2)
           assert.equal(result.removals, 2)
           assert.equal(result.activeSessions, 0)
+          assert.deepEqual(
+            await target.db.query(
+              'select asked_at,ended_at,reason from meal_questions where account_id=$1 and meal_id=$2',
+              [before.account.id, questionMeal],
+            ),
+            [
+              {
+                asked_at: clock,
+                ended_at: target === point ? null : clock,
+                reason: target === point ? null : 'opened',
+              },
+            ],
+          )
           assert.notEqual(
             (await snapshot(target.db, before.account.id)).epoch,
             initial.epoch,

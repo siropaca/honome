@@ -18,6 +18,8 @@ import {
   recordsCommitResponse,
   recordsHeadRequest,
   recordsHeadResponse,
+  recordsQuestionsRequest,
+  recordsQuestionsResponse,
   usageEventsRequest,
   usageEventsResponse,
 } from './records.ts'
@@ -235,6 +237,16 @@ export const routes = {
     status: 200,
     request: recordsChangesRequest,
     response: recordsChangesResponse,
+  },
+  'records-questions': {
+    method: 'POST',
+    path: '/v1/records/questions',
+    auth: 'accessToken',
+    minimumBuild: true,
+    timeoutSeconds: 30,
+    status: 200,
+    request: recordsQuestionsRequest,
+    response: recordsQuestionsResponse,
   },
   'records-commit': {
     method: 'POST',

@@ -20,6 +20,10 @@ import {
 } from './itemEdits.ts'
 import { launchDecision } from './launchDecision.ts'
 import {
+  type MealQuestionState,
+  mergeMealQuestion,
+} from './mergeMealQuestion.ts'
+import {
   mealCandidate,
   offeredShops,
   shopName,
@@ -71,6 +75,15 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     resolveItemEdits(input as Parameters<typeof resolveItemEdits>[0]),
   feelingQuestion: (input) =>
     feelingQuestion(input as Parameters<typeof feelingQuestion>[0]),
+  mergeMealQuestion: (input) => {
+    const { left, right } = input as {
+      left: MealQuestionState | null
+      right: MealQuestionState | null
+    }
+    const merged = mergeMealQuestion(left, right)
+    assert.deepEqual(mergeMealQuestion(right, left), merged)
+    return merged
+  },
   nextItemEditChangedAt: (input) => {
     const { nowMs, observedChangedAt } = input as {
       nowMs: number

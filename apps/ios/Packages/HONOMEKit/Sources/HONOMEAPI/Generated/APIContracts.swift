@@ -842,6 +842,274 @@ public struct RecordsChangesResponse: Codable, Equatable, Sendable {
   }
 }
 
+public enum RecordsQuestionsRequestMealsItemStateReason: Codable, Equatable, Sendable {
+  case `opened`
+  case `answered`
+  case `dayChanged`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "opened": .opened
+    case "answered": .answered
+    case "dayChanged": .dayChanged
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .opened: "opened"
+    case .answered: "answered"
+    case .dayChanged: "dayChanged"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct RecordsQuestionsRequestMealsItemState: Codable, Equatable, Sendable {
+  public let `askedAt`: Date
+  public let `offsetMin`: Int
+  public let `endedAt`: Date?
+  public let `reason`: RecordsQuestionsRequestMealsItemStateReason?
+
+  public init(
+    `askedAt`: Date,
+    `offsetMin`: Int,
+    `endedAt`: Date?,
+    `reason`: RecordsQuestionsRequestMealsItemStateReason?
+  ) {
+    self.askedAt = askedAt
+    self.offsetMin = offsetMin
+    self.endedAt = endedAt
+    self.reason = reason
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `askedAt`
+    case `offsetMin`
+    case `endedAt`
+    case `reason`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    askedAt = try container.decode(Date.self, forKey: .askedAt)
+    offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    if try container.decodeNil(forKey: .endedAt) {
+      endedAt = nil
+    } else {
+      endedAt = try container.decode(Date.self, forKey: .endedAt)
+    }
+    if try container.decodeNil(forKey: .reason) {
+      reason = nil
+    } else {
+      reason = try container.decode(RecordsQuestionsRequestMealsItemStateReason.self, forKey: .reason)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(askedAt, forKey: .askedAt)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encode(endedAt, forKey: .endedAt)
+    try container.encode(reason, forKey: .reason)
+  }
+}
+
+public struct RecordsQuestionsRequestMealsItem: Codable, Equatable, Sendable {
+  public let `mealId`: String
+  public let `state`: RecordsQuestionsRequestMealsItemState?
+
+  public init(
+    `mealId`: String,
+    `state`: RecordsQuestionsRequestMealsItemState? = nil
+  ) {
+    self.mealId = mealId
+    self.state = state
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `mealId`
+    case `state`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    mealId = try container.decode(String.self, forKey: .mealId)
+    if container.contains(.state) {
+      state = try container.decode(RecordsQuestionsRequestMealsItemState.self, forKey: .state)
+    } else {
+      state = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encodeIfPresent(state, forKey: .state)
+  }
+}
+
+public struct RecordsQuestionsRequest: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `meals`: [RecordsQuestionsRequestMealsItem]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `meals`: [RecordsQuestionsRequestMealsItem]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.meals = meals
+  }
+}
+
+public enum RecordsQuestionsResponseMealsItemStateReason: Codable, Equatable, Sendable {
+  case `opened`
+  case `answered`
+  case `dayChanged`
+  case unknown(String)
+
+  public init(rawValue: String) {
+    self = switch rawValue {
+    case "opened": .opened
+    case "answered": .answered
+    case "dayChanged": .dayChanged
+    default: .unknown(rawValue)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .opened: "opened"
+    case .answered: "answered"
+    case .dayChanged: "dayChanged"
+    case .unknown(let value): value
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(rawValue)
+  }
+}
+
+public struct RecordsQuestionsResponseMealsItemState: Codable, Equatable, Sendable {
+  public let `askedAt`: Date
+  public let `offsetMin`: Int
+  public let `endedAt`: Date?
+  public let `reason`: RecordsQuestionsResponseMealsItemStateReason?
+
+  public init(
+    `askedAt`: Date,
+    `offsetMin`: Int,
+    `endedAt`: Date?,
+    `reason`: RecordsQuestionsResponseMealsItemStateReason?
+  ) {
+    self.askedAt = askedAt
+    self.offsetMin = offsetMin
+    self.endedAt = endedAt
+    self.reason = reason
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `askedAt`
+    case `offsetMin`
+    case `endedAt`
+    case `reason`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    askedAt = try container.decode(Date.self, forKey: .askedAt)
+    offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    if try container.decodeNil(forKey: .endedAt) {
+      endedAt = nil
+    } else {
+      endedAt = try container.decode(Date.self, forKey: .endedAt)
+    }
+    if try container.decodeNil(forKey: .reason) {
+      reason = nil
+    } else {
+      reason = try container.decode(RecordsQuestionsResponseMealsItemStateReason.self, forKey: .reason)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(askedAt, forKey: .askedAt)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encode(endedAt, forKey: .endedAt)
+    try container.encode(reason, forKey: .reason)
+  }
+}
+
+public struct RecordsQuestionsResponseMealsItem: Codable, Equatable, Sendable {
+  public let `mealId`: String
+  public let `state`: RecordsQuestionsResponseMealsItemState?
+
+  public init(
+    `mealId`: String,
+    `state`: RecordsQuestionsResponseMealsItemState?
+  ) {
+    self.mealId = mealId
+    self.state = state
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `mealId`
+    case `state`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    mealId = try container.decode(String.self, forKey: .mealId)
+    if try container.decodeNil(forKey: .state) {
+      state = nil
+    } else {
+      state = try container.decode(RecordsQuestionsResponseMealsItemState.self, forKey: .state)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encode(state, forKey: .state)
+  }
+}
+
+public struct RecordsQuestionsResponse: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `epoch`: String
+  public let `meals`: [RecordsQuestionsResponseMealsItem]
+
+  public init(
+    `owner`: String,
+    `epoch`: String,
+    `meals`: [RecordsQuestionsResponseMealsItem]
+  ) {
+    self.owner = owner
+    self.epoch = epoch
+    self.meals = meals
+  }
+}
+
 public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable {
   case `save`
   case `place`
@@ -1302,6 +1570,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
   case `monthJump`
   case `mealMemoSet`
   case `mealMemoCleared`
+  case `askShown`
+  case `askOpened`
+  case `askAnswered`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1322,6 +1593,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case "monthJump": .monthJump
     case "mealMemoSet": .mealMemoSet
     case "mealMemoCleared": .mealMemoCleared
+    case "askShown": .askShown
+    case "askOpened": .askOpened
+    case "askAnswered": .askAnswered
     default: .unknown(rawValue)
     }
   }
@@ -1344,6 +1618,9 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case .monthJump: "monthJump"
     case .mealMemoSet: "mealMemoSet"
     case .mealMemoCleared: "mealMemoCleared"
+    case .askShown: "askShown"
+    case .askOpened: "askOpened"
+    case .askAnswered: "askAnswered"
     case .unknown(let value): value
     }
   }
@@ -1368,6 +1645,8 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
   case `card`
   case `underPhoto`
   case `reviewPhoto`
+  case `askedPhoto`
+  case `askedCard`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1381,6 +1660,8 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
     case "card": .card
     case "underPhoto": .underPhoto
     case "reviewPhoto": .reviewPhoto
+    case "askedPhoto": .askedPhoto
+    case "askedCard": .askedCard
     default: .unknown(rawValue)
     }
   }
@@ -1396,6 +1677,8 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
     case .card: "card"
     case .underPhoto: "underPhoto"
     case .reviewPhoto: "reviewPhoto"
+    case .askedPhoto: "askedPhoto"
+    case .askedCard: "askedCard"
     case .unknown(let value): value
     }
   }
@@ -3823,6 +4106,7 @@ enum APIRoute {
   case diagnosticsReports
   case recordsHead
   case recordsChanges
+  case recordsQuestions
   case recordsCommit
   case photosPrepare
   case photosContent
@@ -3841,6 +4125,7 @@ enum APIRoute {
     case .diagnosticsReports: ("POST", "/v1/diagnostics/reports", 30, 200)
     case .recordsHead: ("POST", "/v1/records/head", 30, 200)
     case .recordsChanges: ("POST", "/v1/records/changes", 30, 200)
+    case .recordsQuestions: ("POST", "/v1/records/questions", 30, 200)
     case .recordsCommit: ("POST", "/v1/records/commit", 30, 200)
     case .photosPrepare: ("POST", "/v1/photos/prepare", 30, 200)
     case .photosContent: ("PUT", "/v1/photos/content", 630, 201)

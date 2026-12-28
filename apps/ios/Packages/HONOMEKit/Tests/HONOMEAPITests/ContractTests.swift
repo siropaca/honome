@@ -63,7 +63,8 @@ struct ContractTests {
   @Test(arguments: [
     "health", "app-status", "auth-attempts", "auth-google", "auth-refresh",
     "auth-revoke", "me", "diagnostics-reports", "problems",
-    "records-head", "records-changes", "records-commit", "photos-prepare", "photos-content",
+    "records-head", "records-changes", "records-questions", "records-commit", "photos-prepare",
+    "photos-content",
     "photos-read", "usage-events",
   ])
   func examples(route: String) throws {
@@ -240,6 +241,9 @@ struct ContractTests {
       case "records-changes":
         try roundTrip(RecordsChangesRequest.self, request)
         try roundTrip(RecordsChangesResponse.self, response)
+      case "records-questions":
+        try roundTrip(RecordsQuestionsRequest.self, request)
+        try roundTrip(RecordsQuestionsResponse.self, response)
       case "records-commit":
         try roundTrip(RecordsCommitRequest.self, request)
         try roundTrip(RecordsCommitResponse.self, response)

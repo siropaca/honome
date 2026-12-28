@@ -185,6 +185,56 @@ export const photosPrepareResponse = z.looseObject({
   state: z.enum(['ready', 'upload']),
   verifiedLive: z.boolean().optional(),
 })
+const mealQuestionStateFields = {
+  askedAt: instant,
+  offsetMin: offsetMinutes,
+  endedAt: instant.nullable(),
+  reason: z.enum(['opened', 'answered', 'dayChanged']).nullable(),
+}
+const hasPairedQuestionEnd = ({
+  endedAt,
+  reason,
+}: {
+  endedAt: string | null
+  reason: string | null
+}) => (endedAt === null) === (reason === null)
+const mealsPerQuestionRequest = 32
+const questionMeals = <Entry extends z.ZodType<{ mealId: string }>>(
+  entry: Entry,
+) =>
+  z
+    .array(entry)
+    .min(1)
+    .max(mealsPerQuestionRequest)
+    .refine(
+      (meals) =>
+        new Set(meals.map(({ mealId }) => mealId)).size === meals.length,
+    )
+
+export const recordsQuestionsRequest = z.strictObject({
+  ...common,
+  meals: questionMeals(
+    z.strictObject({
+      mealId: uuid7,
+      state: z
+        .strictObject(mealQuestionStateFields)
+        .refine(hasPairedQuestionEnd)
+        .optional(),
+    }),
+  ),
+})
+export const recordsQuestionsResponse = z.looseObject({
+  ...common,
+  meals: questionMeals(
+    z.looseObject({
+      mealId: uuid7,
+      state: z
+        .looseObject(mealQuestionStateFields)
+        .refine(hasPairedQuestionEnd)
+        .nullable(),
+    }),
+  ),
+})
 export const photoPreviewSize = 512
 export const photosReadRequest = z.strictObject({
   ...common,
@@ -211,6 +261,9 @@ const usageEventShape = {
     'monthJump',
     'mealMemoSet',
     'mealMemoCleared',
+    'askShown',
+    'askOpened',
+    'askAnswered',
   ]),
   occurredAt: instant,
   detail: z
@@ -224,6 +277,8 @@ const usageEventShape = {
       'card',
       'underPhoto',
       'reviewPhoto',
+      'askedPhoto',
+      'askedCard',
     ])
     .nullable(),
   answer: z.enum(['allowed', 'denied', 'restricted', 'reduced']).nullable(),
@@ -249,7 +304,9 @@ export const usageEvent = z.strictObject(usageEventShape).refine((value) => {
       ((value.name === 'feelingSet' || value.name === 'feelingCleared') &&
         (value.detail === 'card' ||
           value.detail === 'underPhoto' ||
-          value.detail === 'reviewPhoto')))
+          value.detail === 'reviewPhoto' ||
+          value.detail === 'askedPhoto' ||
+          value.detail === 'askedCard')))
   )
 })
 export const usageEventsRequest = z.strictObject({

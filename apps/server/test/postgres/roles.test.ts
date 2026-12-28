@@ -206,6 +206,13 @@ for (const method of ['upgrade', 'restore', 'view-upgrade'] as const) {
         ],
         ['app', 'delete from usage_events where false'],
         ['backup_reader', 'select * from usage_events where false'],
+        ['app', 'select * from meal_questions where false'],
+        [
+          'app',
+          'insert into meal_questions select * from meal_questions where false',
+        ],
+        ['app', 'update meal_questions set ended_at=null where false'],
+        ['backup_reader', 'select * from meal_questions where false'],
         ['backup_reader', 'select * from current_meal_places where false'],
         [
           'app',
@@ -245,6 +252,16 @@ for (const method of ['upgrade', 'restore', 'view-upgrade'] as const) {
         ['app', 'select name from usage_events where false'],
         ['app', 'update usage_events set detail=null where false'],
         ['backup_reader', 'delete from usage_events where false'],
+        ['app', 'delete from meal_questions where false'],
+        [
+          'backup_reader',
+          'update meal_questions set ended_at=null where false',
+        ],
+        [
+          'backup_reader',
+          'insert into meal_questions select * from meal_questions where false',
+        ],
+        ['photo_eraser', 'select * from meal_questions where false'],
         ['photo_eraser', 'delete from usage_events where false'],
         ['backup_reader', 'select * from unrelated_fixture'],
         ['app', 'select * from unrelated_fixture'],
