@@ -4,6 +4,30 @@ import Testing
 @testable import HONOMEDesign
 
 struct DishEditingTests {
+  @Test func aRepeatedAnswerClearsAfterTheDoublePressBoundaryAndStaysOpen() {
+    var round = FeelingRound<String>(initial: nil, openedAt: .zero)
+    let first = round.choose(
+      "answer", beganAt: .milliseconds(310), endedAt: .milliseconds(320), answeredAt: 1)
+    #expect(first)
+    let chosen = round.beginWrite()
+    round.finishWrite(chosen?.id, succeeded: true)
+
+    let boundary = round.choose(
+      "answer", beganAt: .milliseconds(820), endedAt: .milliseconds(830), answeredAt: 2)
+    #expect(!boundary)
+    #expect(round.visible == "answer")
+    let repeated = round.choose(
+      "answer", beganAt: .milliseconds(821), endedAt: .milliseconds(831), answeredAt: 3)
+    #expect(repeated)
+    let cleared = round.beginWrite()
+    #expect(cleared?.id != nil)
+    #expect(cleared?.value == nil)
+    round.finishWrite(cleared?.id, succeeded: true)
+    #expect(round.visible == nil)
+    #expect(round.deadline == nil)
+    #expect(!round.shouldClose(at: .seconds(2)))
+  }
+
   @Test func pressesAreMeasuredFromTouchDown() {
     var round = FeelingRound<String>(initial: nil, openedAt: .zero)
     let early = round.choose(
@@ -63,7 +87,7 @@ struct DishEditingTests {
     let retry = round.beginWrite()
     round.finishWrite(retry?.id, succeeded: true)
     #expect(round.visible == nil)
-    #expect(round.shouldClose(at: .seconds(6)))
+    #expect(!round.shouldClose(at: .seconds(6)))
   }
 
   @Test func leavingForAnotherDishOrBackgroundDrainsOnlyTheOldRound() {

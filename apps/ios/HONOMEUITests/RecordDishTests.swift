@@ -216,7 +216,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(name(app).value as? String, "draft fixture")
   }
 
-  func testFeelingSavesAndClearsUnderPhoto() {
+  func testReopeningAndClearingFeelingKeepsThePanelOpen() {
     let app = launch()
     openMeal(app)
     let feeling = app.buttons["record.dish.feeling"].firstMatch
@@ -228,11 +228,30 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(love.waitForNonExistence(timeout: 8))
     XCTAssertTrue(feeling.label.contains(String(localized: .feelingLove)))
     feeling.tap()
-    let clear = app.buttons["record.feeling.clear"]
-    XCTAssertTrue(clear.waitForExistence(timeout: 8))
-    clear.tap()
-    XCTAssertTrue(clear.waitForNonExistence(timeout: 8))
-    XCTAssertTrue(feeling.label.contains(String(localized: .dishFeelingAdd)))
+    XCTAssertTrue(love.waitForExistence(timeout: 8))
+    love.tap()
+    let cleared = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label CONTAINS %@", String(localized: .dishFeelingAdd)),
+      object: feeling)
+    XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 8), .completed)
+    let decline = app.buttons["record.feeling.declined"]
+    XCTAssertTrue(decline.waitForExistence(timeout: 8))
+    decline.tap()
+    XCTAssertTrue(decline.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(feeling.label.contains(String(localized: .dishFeelingDecline)))
+  }
+
+  func testTheSingleDishQuestionOpensTheFeelingPanel() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-route", "/days/strip-asks-one"]
+    app.launch()
+    openMeal(app)
+    let decline = app.buttons["record.feeling.declined"]
+    XCTAssertTrue(decline.waitForExistence(timeout: 8))
+    decline.tap()
+    XCTAssertTrue(decline.waitForNonExistence(timeout: 8))
+    let feeling = app.buttons["record.dish.feeling"].firstMatch
+    XCTAssertTrue(feeling.label.contains(String(localized: .dishFeelingDecline)))
   }
 
   func testCancelContinueAndDiscard() {
@@ -334,7 +353,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(name(app).value as? String, "retained fixture")
   }
 
-  func testNameAndFeelingStayVisibleWhileTypingAtBothTextSizes() {
+  func testNameStaysAboveKeyboardWhileTypingAtBothTextSizes() {
     var nameHeights: [CGFloat] = []
     for size in ["UICTContentSizeCategoryXS", "UICTContentSizeCategoryXXXL"] {
       let app = launch(flags: ["-UIPreferredContentSizeCategoryName", size])
@@ -342,9 +361,10 @@ final class RecordDishTests: XCTestCase {
       edit(app)
       let field = name(app)
       type("size fixture", into: field)
-      XCTAssertTrue(app.keyboards.firstMatch.exists)
+      let keyboard = app.keyboards.firstMatch
+      XCTAssertTrue(keyboard.exists)
       XCTAssertTrue(field.isHittable)
-      XCTAssertTrue(app.buttons["record.feeling.love"].isHittable)
+      XCTAssertLessThan(field.frame.midY, keyboard.frame.minY)
       nameHeights.append(field.frame.height)
       app.terminate()
     }

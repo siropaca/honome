@@ -24,7 +24,7 @@ extension RecordStorage {
       offsetMinutes: offsetMinutes, usage: usage, question: nil)
   }
 
-  package func completeItemEdit(
+  public func completeItemEdit(
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
     offsetMinutes: Int,
     usage: RecordEditUsageConsent? = nil, question: RecordFeelingQuestionOpening?

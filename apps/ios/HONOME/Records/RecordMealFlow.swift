@@ -43,6 +43,7 @@ final class RecordMealFlow {
   }
 
   let id: UUID
+  let questionOpening: RecordBandModel.RecordBandMealOpening?
   private let band: RecordBandModel
   private let resolver: any RegionResolving
   private let now: @Sendable () -> Int64
@@ -113,10 +114,12 @@ final class RecordMealFlow {
   init(
     meal: RecordMealView, snapshot: RecordSnapshot, band: RecordBandModel,
     resolver: any RegionResolving,
+    questionOpening: RecordBandModel.RecordBandMealOpening? = nil,
     now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() },
     beforeWrite: @escaping @MainActor () async throws -> Void = {}
   ) {
     id = meal.id
+    self.questionOpening = questionOpening
     self.meal = meal
     self.snapshot = snapshot
     self.band = band

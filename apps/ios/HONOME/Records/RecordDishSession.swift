@@ -1,11 +1,12 @@
 import Foundation
+import HONOMEAccount
 import HONOMEDomain
 import HONOMEStore
 
 struct DishCardDraft: Equatable {
   var name = ""
   var memo = ""
-  var feeling: DishFeeling?
+  var feeling: FeelingAnswer?
   var feelingAnsweredAt: Int64?
   var focus: RecordEditDraftPayload.Focus?
   var selection: Range<Int>?
@@ -31,7 +32,7 @@ extension DishCardDraft {
   init(payload: RecordEditDraftPayload) {
     self.init(
       name: payload.name, memo: payload.memo,
-      feeling: payload.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
+      feeling: payload.feelingAnswer,
       feelingAnsweredAt: payload.feelingAnsweredAt,
       focus: payload.focus)
   }
@@ -42,11 +43,16 @@ extension DishCardDraft {
 final class RecordDishSession {
   let storage: RecordStorage
   let base: RecordItemEditContext
+  let question: RecordFeelingQuestionOpening?
   private(set) var revision: Int64
   private(set) var latest: DishCardDraft
   private var finished = false
 
-  init(storage: RecordStorage, payload: RecordEditDraftPayload, revision: Int64) {
+  init(
+    storage: RecordStorage, payload: RecordEditDraftPayload, revision: Int64,
+    question: RecordFeelingQuestionOpening? = nil
+  ) {
+    self.question = question
     self.storage = storage
     base = payload.start
     self.revision = revision
@@ -61,9 +67,8 @@ final class RecordDishSession {
     payload.name = draft.name
     payload.memo = draft.memo
     payload.focus = draft.focus
-    if let answeredAt = draft.feelingAnsweredAt {
-      payload.setFeeling(
-        draft.feeling.flatMap { Feeling(rawValue: $0.rawValue) }, answeredAt: answeredAt)
+    if draft.feeling != base.fields.feeling.answer, let answeredAt = draft.feelingAnsweredAt {
+      payload.setFeelingAnswer(draft.feeling, answeredAt: answeredAt)
     }
     return payload
   }
@@ -91,21 +96,29 @@ final class RecordDishSession {
   }
 
   func complete(
-    _ draft: DishCardDraft, at now: Int64, offset: Int, usage: RecordEditUsageConsent?
+    _ draft: DishCardDraft, at now: Int64, offset: Int, usage: RecordEditUsageConsent?,
+    worker: RecordSync? = nil
   ) async throws -> RecordEditCompletion {
     guard !finished else { return .unchanged }
     latest = draft
     let next = payload(draft)
+    func commit() async throws -> RecordEditCompletion {
+      let label = String(localized: .dishUnnamed)
+      if let worker {
+        return try await worker.completeItemEdit(
+          next, expectedRevision: revision, unnamedLabel: label, atMs: now,
+          offsetMinutes: offset, question: question)
+      }
+      return try await storage.completeItemEdit(
+        next, expectedRevision: revision, unnamedLabel: label, atMs: now,
+        offsetMinutes: offset, usage: usage, question: question)
+    }
     let result: RecordEditCompletion
     do {
-      result = try await storage.completeItemEdit(
-        next, expectedRevision: revision, unnamedLabel: String(localized: .dishUnnamed),
-        atMs: now, offsetMinutes: offset, usage: usage)
+      result = try await commit()
     } catch RecordEditError.staleDraftRevision {
       try await reloadRevision()
-      result = try await storage.completeItemEdit(
-        next, expectedRevision: revision, unnamedLabel: String(localized: .dishUnnamed),
-        atMs: now, offsetMinutes: offset, usage: usage)
+      result = try await commit()
     }
     if result != .itemGone { finished = true }
     return result

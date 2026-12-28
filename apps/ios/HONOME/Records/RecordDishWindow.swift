@@ -48,23 +48,26 @@ final class RecordDishWindow {
     return windows.admitsEditing(in: owner)
   }
 
-  var sheetActions: DishSheetActions {
-    actions(surface: .underPhoto)
-  }
-
-  func actions(surface: RecordFeelingSurface) -> DishSheetActions {
+  func actions(
+    surface: RecordFeelingSurface, question: RecordFeelingQuestionOpening? = nil
+  ) -> DishSheetActions {
     DishSheetActions(
-      edit: { [weak self] item in Task { await self?.open(item) } },
+      edit: { [weak self] item in Task { await self?.open(item, question: question) } },
       beginFeeling: { [weak self] item in
         guard let self else { return .failure(.inactive) }
-        return await beginFeeling(item, surface: surface)
+        return await beginFeeling(item, surface: surface, question: question)
       },
       writeFeeling: { [weak self] round, value, at in
         guard let self, case .record(let handle) = round else { return .failed }
         do {
-          try await storage.saveUnderPhotoFeeling(
-            value.flatMap { Feeling(rawValue: $0.rawValue) }, in: handle, atMs: at,
-            offsetMinutes: Self.offset(at: at))
+          if let worker {
+            try await worker.saveUnderPhotoFeelingAnswer(
+              value, in: handle, atMs: at, offsetMinutes: Self.offset(at: at))
+          } else {
+            try await storage.saveUnderPhotoFeelingAnswer(
+              value, in: handle, atMs: at, offsetMinutes: Self.offset(at: at),
+              usage: await band.usage?.editUsageConsent())
+          }
           return .saved
         } catch RecordEditError.itemGone {
           return .gone
@@ -81,10 +84,14 @@ final class RecordDishWindow {
           await storage.finishUnderPhotoFeeling(handle, usage: usage)
         }
       },
-      editName: { [weak self] item in Task { await self?.open(item, focus: .name) } })
+      editName: { [weak self] item in
+        Task { await self?.open(item, focus: .name, question: question) }
+      })
   }
 
-  private func beginFeeling(_ item: UUID, surface: RecordFeelingSurface) async -> Result<
+  private func beginFeeling(
+    _ item: UUID, surface: RecordFeelingSurface, question: RecordFeelingQuestionOpening?
+  ) async -> Result<
     DishSheetFeelingRound, DishFeelingFailure
   > {
     do {
@@ -95,7 +102,12 @@ final class RecordDishWindow {
             guard !self.windows.cardOwns(item) else {
               throw RecordEditError.feelingInProgress
             }
-            return try await self.storage.beginUnderPhotoFeeling(itemID: item, surface: surface)
+            if let worker = self.worker {
+              return try await worker.beginUnderPhotoFeeling(
+                itemID: item, surface: surface, question: question)
+            }
+            return try await self.storage.beginUnderPhotoFeeling(
+              itemID: item, surface: surface, question: question)
           }))
     } catch is CancellationError {
       return .failure(.inactive)
@@ -166,7 +178,10 @@ final class RecordDishWindow {
   enum OpenResult { case opened, missing, retry }
 
   @discardableResult
-  func open(_ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil) async
+  func open(
+    _ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil,
+    question: RecordFeelingQuestionOpening? = nil
+  ) async
     -> OpenResult
   {
     guard admitsEditing, card == nil, !mealMemo.isBusy, !opening, let owner else { return .retry }
@@ -227,7 +242,7 @@ final class RecordDishWindow {
       if restoring, !canRestore { return .retry }
       if let focus { payload.focus = focus }
       let current = RecordDishSession(
-        storage: storage, payload: payload, revision: revision)
+        storage: storage, payload: payload, revision: revision, question: question)
       windows.deferDraft(item, revision: nil)
       present(
         current, snapshot: gone ? nil : snapshot, photo: photo, unreadable: unreadable)
@@ -370,15 +385,13 @@ final class RecordDishWindow {
   {
     do {
       if failSave { throw RecordStoreError.insufficientSpace }
-      let usage = await band.usage?.editUsageConsent()
+      let usage = worker == nil ? await band.usage?.editUsageConsent() : nil
       let result = try await waitForFeeling {
         try await session.complete(
-          draft, at: pressedAt, offset: Self.offset(at: pressedAt), usage: usage)
+          draft, at: pressedAt, offset: Self.offset(at: pressedAt), usage: usage, worker: worker)
       }
       switch result {
-      case .saved:
-        await worker?.wake(.committed)
-        return .saved
+      case .saved: return .saved
       case .unchanged: return .saved
       case .itemGone: return .gone
       }

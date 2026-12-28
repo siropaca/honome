@@ -507,17 +507,6 @@
         }
       }
     },
-    "dish.feelingClear" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好みを外す"
-          }
-        }
-      }
-    },
     "dish.feelingDecline" : {
       "extractionState" : "manual",
       "localizations" : {

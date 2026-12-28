@@ -540,7 +540,7 @@ nonisolated enum DaysRecordProjection {
           id: $0.id.uuidString,
           time: clock(recordDayClock(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes)),
           name: $0.name, memo: $0.memo,
-          feeling: $0.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
+          feeling: $0.feelingAnswer,
           photo: photo(
             id: $0.photoID, attributes: appearances[$0.id]?.photo,
             version: $0.photoID.flatMap { versions[$0] }), unsent: unsent.contains($0.id))

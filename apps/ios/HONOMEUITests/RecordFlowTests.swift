@@ -50,6 +50,43 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(duplicate)
   }
 
+  func testRenamingDeclinedItemKeepsItsAnswer() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    let item = try await take(camera, in: flow).itemID
+    try await keep(flow)
+    let storage = flow.band.storage
+    let at = RecordClock.milliseconds()
+    let context = try await storage.itemEditContext(item)
+    var answer = RecordEditDraftPayload(start: context)
+    answer.setFeelingAnswer(.declined, answeredAt: at)
+    let offset = TimeZone.current.secondsFromGMT() / 60
+    let revision = try await storage.itemEditDraftRevision(item)
+    _ = try await storage.completeItemEdit(
+      answer, expectedRevision: revision, unnamedLabel: "", atMs: at, offsetMinutes: offset)
+    let fresh = try await storage.itemEditContext(item)
+    let nextRevision = try await storage.itemEditDraftRevision(item)
+    let session = RecordDishSession(
+      storage: storage, payload: .init(start: fresh), revision: nextRevision)
+    var renamed = session.latest
+    renamed.name = "renamed fixture"
+    XCTAssertEqual(session.payload(renamed).feelingAnswer, .declined)
+    let persisted = await session.persist(renamed)
+    XCTAssertTrue(persisted)
+    let draft = try await storage.itemEditDraft(item)
+    let stored = try XCTUnwrap(draft)
+    XCTAssertEqual(stored.payload.feelingAnswer, .declined)
+    let restored = RecordDishSession(
+      storage: storage, payload: stored.payload, revision: stored.revision)
+    let result = try await restored.complete(
+      restored.latest, at: at + 1, offset: offset, usage: nil)
+    XCTAssertEqual(result, .saved)
+    let after = try await storage.itemEditContext(item)
+    XCTAssertEqual(after.fields.feeling.answer, .declined)
+    XCTAssertEqual(after.fields.feeling.answeredAt, at)
+    XCTAssertEqual(after.fields.name.value, "renamed fixture")
+  }
+
   func testFinishedCardCannotRecreateItsDraft() async throws {
     let flow = try fixture()
     let camera = try await open(flow)

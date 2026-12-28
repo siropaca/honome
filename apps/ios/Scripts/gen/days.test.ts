@@ -28,7 +28,7 @@ test('the hand-drawn note matches the copy', () => {
   assert.match(vector, /<path d="/)
 })
 
-test('the native development scenes match the days mock with meal notes', () => {
+test('the native development scenes match the days mock', () => {
   assert.equal(readFileSync(daysSceneFile, 'utf8'), daysScenesSwift())
   const fixture: { scenes: Record<string, unknown> } = JSON.parse(
     daysScenesJSON(),
@@ -46,4 +46,28 @@ test('the native development scenes match the days mock with meal notes', () => 
   for (const state of ['start', 'writing', 'discarding']) {
     assert.ok(Object.hasOwn(fixture.scenes, `memo-${state}`))
   }
+})
+
+test('the native feeling scenes include the question, decline and scrolled card', () => {
+  const {
+    scenes,
+  }: {
+    scenes: Record<
+      string,
+      {
+        days: { meals: { asks?: boolean; dishes: { feeling?: string }[] }[] }[]
+        start: { cardScrollEnd?: boolean; feeling?: string }
+      }
+    >
+  } = JSON.parse(daysScenesJSON())
+  assert.ok(scenes['strip-asks-one']?.days[0]?.meals[0]?.asks)
+  assert.ok(scenes['strip-opened-one']?.start.feeling)
+  assert.ok(scenes['feeling-card-end']?.start.cardScrollEnd)
+  assert.ok(
+    scenes['feeling-declined-card']?.days.some((day) =>
+      day.meals.some((meal) =>
+        meal.dishes.some((dish) => dish.feeling === 'declined'),
+      ),
+    ),
+  )
 })

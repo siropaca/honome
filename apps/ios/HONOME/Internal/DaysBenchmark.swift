@@ -262,8 +262,8 @@
 
     func changeFeeling() async throws {
       guard let item = UUID(uuidString: lastItem) else { throw BenchFailure.setup }
-      let round = try await storage.beginUnderPhotoFeeling(itemID: item)
-      try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: now, offsetMinutes: 540)
+      let round = try await storage.beginUnderPhotoFeeling(itemID: item, question: nil)
+      try await storage.saveUnderPhotoFeelingAnswer(.like, in: round, atMs: now, offsetMinutes: 540)
       await storage.finishUnderPhotoFeeling(round, usage: nil)
     }
 

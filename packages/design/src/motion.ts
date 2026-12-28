@@ -133,7 +133,11 @@ export const place = {
 export const sheetMotion = { openMs: 380, closeMs: 280 } as const
 
 /** Touch guard and time to show the latest ink under the photo before closing. */
-export const dishFeelingMotion = { pressGuardMs: 300, chosenMs: 260 } as const
+export const dishFeelingMotion = {
+  pressGuardMs: 300,
+  chosenMs: 260,
+  repeatGuardMs: 500,
+} as const
 
 /**
  * The card a dish is edited in comes and goes faster than a sheet: it is opened to write in, not

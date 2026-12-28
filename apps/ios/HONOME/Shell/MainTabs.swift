@@ -153,7 +153,8 @@ struct MainTabs: View {
             records: recordBand, openMeal: openMeal, removed: daysLive?.removed == true,
             historyLoading: daysLive?.content.state == .loading,
             example: model.selectedTab == .days
-              ? daysLive?.content.example?.first?.meals.first : nil)
+              ? daysLive?.content.example?.first?.meals.first : nil,
+            questionUncovered: questionUncovered)
         }
       }
       .onPreferenceChange(StripAddCenter.self) { point in
@@ -670,13 +671,24 @@ struct MainTabs: View {
     }
   }
 
+  private var questionUncovered: Bool {
+    showsStrip && !isShowingSettings && scenePhase == .active
+      && !daysCovered && !showsPatternMeal && mealFlow == nil && reviewRemoval?.removing == nil
+      && reviewRemoval?.problem == nil && coverFlow == nil
+      && presentedCameraFlow?.showingCamera != true
+      && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
+      && dishWindow?.feelings.active == nil && daysLive?.expanded == nil
+      && recordFlow?.rollFlow.askingPermission != true && account?.asksSignOut != true
+  }
+
   /// Opens the exact meal whose caption was tapped on the strip.
   private func openMeal(_ snapshot: RecordSnapshot) {
     guard let meal = snapshot.meal, let recordBand else { return }
+    let opening = recordBand.takeMealOpening(for: meal.id)
     recordBand.clearSaveConfirmation()
     mealFlow = RecordMealFlow(
       meal: meal, snapshot: snapshot, band: recordBand,
-      resolver: BundledRecordRegions.shared)
+      resolver: BundledRecordRegions.shared, questionOpening: opening)
     Task { await recordWorker?.wake(.sheetOpened) }
   }
 

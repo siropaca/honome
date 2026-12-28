@@ -15,7 +15,7 @@ enum DishSheetFeelingRound {
 
   var initial: DishFeeling? {
     switch self {
-    case .record(let round): round.start.value.flatMap { DishFeeling(rawValue: $0.rawValue) }
+    case .record(let round): round.start.answer
     case .fixture(_, let initial): initial
     }
   }
@@ -294,19 +294,24 @@ struct FeelingPanel: View {
   let line: CGRect
   let page: CGRect
   let safeBottom: CGFloat
+  var measured: ((CGRect) -> Void)?
   let outside: (CGPoint) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
   private let inset: CGFloat = 12
 
-  var body: some View {
+  private var panelFrame: CGRect {
     let width = min(
       page.width, Tokens.Layout.controlMaxWidth + 2 * inset,
       page.width - 2 * (Tokens.Layout.screenMargin - inset))
     let height = FeelingStamps.height(at: textSize) + inset
     let bottom = page.maxY - max(safeBottom, inset)
     let top = max(page.minY, min(line.minY, bottom - height))
+    return CGRect(x: page.midX - width / 2, y: top, width: max(0, width), height: height)
+  }
 
+  var body: some View {
+    let frame = panelFrame
     ZStack(alignment: .topLeading) {
       Color.clear.contentShape(.rect)
         .onTapGesture { outside($0) }
@@ -318,12 +323,13 @@ struct FeelingPanel: View {
       )
       .padding(.horizontal, inset)
       .padding(.bottom, inset)
-      .frame(width: max(0, width))
+      .frame(width: frame.width)
       .background { PaperBackground().clipShape(.rect(cornerRadius: 14)) }
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.ink.opacity(0.14)) }
       .shadow(color: .black.opacity(0.22), radius: 13, y: 8)
-      .offset(x: page.midX - width / 2, y: top)
+      .offset(x: frame.minX, y: frame.minY)
     }
+    .onChange(of: frame, initial: true) { _, frame in measured?(frame) }
     // While it fades out, presses belong to the sheet again.
     .allowsHitTesting(model.active === session)
   }

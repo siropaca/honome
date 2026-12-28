@@ -31,13 +31,14 @@ function mealRow(meal: Meal, received?: ReadonlySet<string>) {
     time: mealTime(meal),
     memo: meal.memo,
     area: meal.area,
+    asks: meal.asks,
     memoExcerpt: mealMemoExcerpt(meal.memo ?? null) ?? undefined,
     dishes: [...meal.dishes].reverse().map((dish) => ({
       id: dish.id,
       time: dish.time,
       name: dish.name,
       memo: dish.memo,
-      feeling: dish.feeling,
+      feeling: dish.declined ? 'declined' : dish.feeling,
       unsent: dish.sync === 'waiting' || undefined,
       photo: {
         id: dish.photo.key,
@@ -79,6 +80,7 @@ function scene(
       memo: start?.memo,
       editing: records.editing,
       field: records.cardStart?.writing,
+      cardScrollEnd: records.cardStart?.scrolled,
       menu: records.dishMenu,
       feeling: records.feelingOpen,
     },
@@ -87,18 +89,13 @@ function scene(
 
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
-    Object.entries(daysScenes)
-      // Stage 25's feeling prompts have their own native delivery.
-      .filter(
-        ([name]) => !name.startsWith('feeling-') && !name.startsWith('strip-'),
-      )
-      .map(([name, value]) => {
-        const pattern: { records: Partial<Records>; start?: DaysStart } = value
-        return [
-          name,
-          scene(pattern.records, pattern.start, name === 'month-on-photo'),
-        ]
-      }),
+    Object.entries(daysScenes).map(([name, value]) => {
+      const pattern: { records: Partial<Records>; start?: DaysStart } = value
+      return [
+        name,
+        scene(pattern.records, pattern.start, name === 'month-on-photo'),
+      ]
+    }),
   )
   const example = groupDays(exampleMeals).map(({ key, day, meals }) => ({
     id: key,

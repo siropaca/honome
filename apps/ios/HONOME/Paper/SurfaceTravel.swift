@@ -10,6 +10,7 @@ enum RecordMotionView {
 @MainActor @Observable
 final class SheetTravel {
   var shown = false
+  private(set) var finishedOpening = false
   var pulling: CGFloat = 0
   var isClosing = false
   private var recognizedPull: Bool?
@@ -25,9 +26,12 @@ final class SheetTravel {
   func open(reduced: Bool) {
     guard !shown, !isClosing else { return }
     withAnimation(
-      .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.SheetMotion.openMs / 1000)
+      .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.SheetMotion.openMs / 1000),
+      completionCriteria: .removed
     ) {
       shown = true
+    } completion: {
+      if self.shown, !self.isClosing { self.finishedOpening = true }
     }
   }
 

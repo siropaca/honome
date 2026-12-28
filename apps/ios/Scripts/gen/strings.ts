@@ -74,16 +74,18 @@ export function writeStrings(folder: string): void {
     [
       swiftHeader,
       'import Foundation',
+      'import HONOMEDomain',
       '',
-      'enum DishFeeling: String, CaseIterable, Codable, Sendable {',
-      ...feelingOrder.map((feeling) => `  case ${feeling}`),
+      'typealias DishFeeling = FeelingAnswer',
       '',
+      'extension FeelingAnswer {',
       '  var label: LocalizedStringResource {',
       '    switch self {',
       ...feelingOrder.map(
         (feeling) =>
           `    case .${feeling}: .feeling${feeling[0]?.toUpperCase()}${feeling.slice(1)}`,
       ),
+      '    case .declined: .dishFeelingDecline',
       '    }',
       '  }',
       '}',

@@ -1,7 +1,7 @@
 import HONOMEDesign
 import SwiftUI
 
-/// The same four seals appear in the card and the panel.
+/// The same five choices appear in the card and the panel.
 struct FeelingStamps: View {
   struct Question {
     var about: String?
@@ -18,49 +18,50 @@ struct FeelingStamps: View {
   private var scale: CGFloat { Tokens.Typography.nameSmall.scale(at: textSize) }
 
   static func height(at size: DynamicTypeSize) -> CGFloat {
-    Style.headHeight
-      + (Style.heightBase + Style.heightScale * Tokens.Typography.nameSmall.scale(at: size))
-      .rounded()
+    let scale = Tokens.Typography.nameSmall.scale(at: size)
+    return Style.headHeight + 2 * (Style.heightBase + Style.heightScale * scale).rounded()
+      + Style.rowGap
   }
 
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 0) {
         if let question {
-          if let about = question.about {
+          if let about = question.about, scale <= Style.largeWordScale {
             Text(verbatim: about).lineLimit(1).truncationMode(.tail)
           }
-          Text(question.phrase).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+          Text(scale > Style.largeWordScale ? .dishFeelingAsk : question.phrase)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
         } else {
           Text(.dishFeeling)
             .textStyle(Tokens.Typography.footnote)
             .foregroundStyle(.inkSecondary)
         }
         Spacer(minLength: 0)
-        if feeling != nil, question == nil {
-          Button {
-            choose(nil)
-          } label: {
-            Text(.dishFeelingClear)
-              .textStyle(Tokens.Typography.subhead)
-              .foregroundStyle(.shu)
-              .frame(minHeight: Style.headHeight)
-              .contentShape(.rect)
-          }
-          .buttonStyle(FeelingPressStyle { pressBegan(nil) })
-          .accessibilityIdentifier("record.feeling.clear")
-        }
       }
       .textStyle(Tokens.Typography.subhead)
       .foregroundStyle(.ink)
       .frame(height: Style.headHeight)
-      FeelingStampLayout(gap: scale > Style.largeWordScale ? Style.tightGap : Style.gap) {
-        ForEach(DishFeeling.allCases, id: \.self) { value in
-          stamp(value)
+      VStack(spacing: Style.rowGap) {
+        row([.love, .like, .okay])
+        row([.notForMe, .declined])
+      }
+    }
+  }
+
+  private func row(_ values: [DishFeeling]) -> some View {
+    GeometryReader { geometry in
+      let gap = scale > Style.largeWordScale ? Style.tightGap : Style.gap
+      let width = max(
+        0, (geometry.size.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count))
+      HStack(spacing: gap) {
+        ForEach(values, id: \.self) { value in
+          stamp(value).frame(width: width)
         }
       }
-      .frame(height: (Style.heightBase + Style.heightScale * scale).rounded())
     }
+    .frame(height: (Style.heightBase + Style.heightScale * scale).rounded())
   }
 
   private func stamp(_ value: DishFeeling) -> some View {
@@ -94,40 +95,6 @@ struct FeelingStamps: View {
     .buttonStyle(FeelingPressStyle { pressBegan(value) })
     .accessibilityIdentifier("record.feeling.\(value.rawValue)")
   }
-}
-
-/// Gives each seal its word's width plus the same share of the remaining space.
-private struct FeelingStampLayout: Layout {
-  let gap: CGFloat
-
-  func sizeThatFits(
-    proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) -> CGSize {
-    let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-    return CGSize(
-      width: proposal.width ?? ideal.reduce(0) { $0 + $1.width } + gaps(subviews.count),
-      height: proposal.height ?? ideal.map(\.height).max() ?? 0)
-  }
-
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
-    let total = ideal.reduce(0, +)
-    let available = max(0, bounds.width - gaps(ideal.count))
-    let share = max(0, available - total) / CGFloat(max(1, ideal.count))
-    let ratio = total > 0 ? min(1, available / total) : 1
-    var x = bounds.minX
-    for (subview, width) in zip(subviews, ideal) {
-      let actual = width * ratio + share
-      subview.place(
-        at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
-        proposal: ProposedViewSize(width: actual, height: bounds.height))
-      x += actual + gap
-    }
-  }
-
-  private func gaps(_ count: Int) -> CGFloat { CGFloat(max(0, count - 1)) * gap }
 }
 
 private struct FeelingPressStyle: ButtonStyle {

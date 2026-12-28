@@ -142,6 +142,21 @@ final class DishPatternTests: XCTestCase {
     }
   }
 
+  func testDuoBookShowsOnlyTheSheetsFeelingPanel() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    XCUIDevice.shared.orientation = .portrait
+    try Hinge.setAngle(Hinge.open)
+    let app = XCUIApplication()
+    app.launchArguments = ["-route", "/days/feeling-asked"]
+    app.launch()
+    let window = app.windows.firstMatch
+    XCTAssertTrue(waitFor(timeout: 8) { window.frame.width > window.frame.height })
+    let stamps = app.buttons.matching(identifier: "record.feeling.love")
+    XCTAssertTrue(stamps.firstMatch.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["record.meal.close"].exists)
+    XCTAssertEqual(stamps.count, 1)
+  }
+
   private func open(_ state: String, options: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/dish/\(state)"] + options

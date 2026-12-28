@@ -257,6 +257,7 @@ public enum Tokens {
     public enum DishFeelingMotion {
       public static let pressGuardMs: Double = 300
       public static let chosenMs: Double = 260
+      public static let repeatGuardMs: Double = 500
     }
     /// `photoMotion`
     public enum PhotoMotion {
@@ -333,6 +334,7 @@ public enum Tokens {
   public enum FeelingStamp {
     public static let fontSize: CGFloat = 13
     public static let headHeight: CGFloat = 44
+    public static let rowGap: CGFloat = 8
     public static let heightBase: CGFloat = 28
     public static let heightScale: CGFloat = 16
     public static let outerInk: CGFloat = 0.62

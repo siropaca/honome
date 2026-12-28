@@ -39,7 +39,12 @@
         DaysBenchmark()
       } else if let sample {
         let startsInCard = sample.content.start.editing != nil || sample.content.start.memo != nil
-        let ready = !startsInCard || sample.firstCardShown
+        let startsInSheetFeeling =
+          sample.content.start.sheet == true
+          && sample.content.start.feeling != nil
+        let ready =
+          (!startsInCard || sample.firstCardShown)
+          && (!startsInSheetFeeling || sample.sheetFeelings.active != nil)
         MainTabs(
           model: shell, patternStrip: AnyView(strip(sample)), showsPatternSettings: true,
           showsPatternMeal: sample.sheet != nil, pausesNotices: sample.card != nil,
@@ -117,6 +122,8 @@
           sample.commandTab = shell.selectedTab
           sample.command = .init(mealID: meal.id)
         },
+        initiallyOpenFeeling: sample.sheetAutoFeeling,
+        autoOpenSingle: sample.autoOpenSingle,
         feelings: sample.sheetFeelings
       )
     }
@@ -128,12 +135,19 @@
           if let meal = sample.bandMeal {
             let caption = sample.bandCaption(meal)
             let ready = meal.dishes.filter { $0.photo.state == .ready }
-            let count = RecordStripPrintLayout.count(
-              ready.count, width: geometry.size.width, name: meal.place,
-              caption: caption, kept: nil, textSize: textSize)
+            let question = sample.bandQuestion(meal)
+            let count =
+              meal.asks == true
+              ? RecordStripPrintLayout.questionCount(
+                ready.count,
+                room: geometry.size.width - Tokens.Layout.CapsuleInset.regular
+                  - AddButton.inset / 2 - size - Tokens.Space.space2,
+                place: question.place, suffix: question.suffix, textSize: textSize)
+              : RecordStripPrintLayout.count(
+                ready.count, width: geometry.size.width, name: meal.place,
+                caption: caption, kept: nil, textSize: textSize)
             Button {
-              sample.reviewFeelings.leave()
-              sample.sheetID = meal.id
+              sample.openBandMeal(meal)
             } label: {
               HStack(spacing: count == 0 ? 0 : 10) {
                 RecordStripPrintStack(items: Array(ready.suffix(count).reversed()), id: \.id) {
@@ -142,9 +156,14 @@
                     pixels: sample.photos.load(dish.photo, print: true)?.cgImage, overlaps: overlaps
                   )
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                  RecordStripCaption(value: caption)
-                  RecordStripName(text: Text(verbatim: meal.place), muted: meal.placeKind == .none)
+                if meal.asks == true {
+                  RecordStripQuestionWords(place: question.place, suffix: question.suffix)
+                } else {
+                  VStack(alignment: .leading, spacing: 0) {
+                    RecordStripCaption(value: caption)
+                    RecordStripName(
+                      text: Text(verbatim: meal.place), muted: meal.placeKind == .none)
+                  }
                 }
               }
               .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,6 +222,8 @@
     var feelingFrame: CGRect?
     var feelingSurface: DishFeelingSurface?
     var sheetID: String?
+    var sheetAutoFeeling: UUID?
+    var autoOpenSingle = false
     var command: DaysNavigationCommand?
     var commandTab: TabKey = .days
     var placeMeal: DaysMeal?
@@ -220,14 +241,23 @@
           for dish in meal.dishes { keys[dish.id] = UUID() }
         }
       }
-      if content.start.sheet == true { sheetID = bandMeal?.id }
+      if content.start.sheet == true {
+        sheetID = bandMeal?.id
+        sheetAutoFeeling = content.start.feeling.map(key)
+      }
       if let id = content.start.mealID, let start = content.start.memo,
         let (day, meal) = content.meal(id: id)
       {
         editMemo(meal, title: day.title + " · " + meal.time, start: start)
       }
       if let id = content.start.editing, let (meal, dish) = findDish(id) {
-        edit(meal, dish, field: content.start.field == "name" ? .name : nil, atLaunch: true)
+        let field: DaysField? =
+          switch content.start.field {
+          case "name": .name
+          case "memo": .memo
+          default: nil
+          }
+        edit(meal, dish, field: field, atLaunch: true)
       }
     }
 
@@ -237,6 +267,21 @@
       RecordWords.stripCaption(
         current: meal.current, clock: meal.time,
         day: content.meal(id: meal.id).flatMap { Self.dayComponents($0.0.id) }, today: today)
+    }
+
+    func bandQuestion(_ meal: DaysMeal) -> (place: String, suffix: String) {
+      let place = meal.placeKind == .none ? String(localized: .mealEarlier) : meal.place
+      let unsent = meal.dishes.contains { $0.unsent == true }
+      return (place, " · " + meal.time + (unsent ? " · " + String(localized: .mealUnsent) : ""))
+    }
+
+    func openBandMeal(_ meal: DaysMeal) {
+      reviewFeelings.leave()
+      sheetAutoFeeling = nil
+      autoOpenSingle = meal.asks == true && meal.dishes.count == 1
+      if autoOpenSingle, let dish = meal.dishes.first { sheetAutoFeeling = key(dish.id) }
+      if let (day, index) = mealIndices(meal.id) { content.days[day].meals[index].asks = nil }
+      sheetID = meal.id
     }
 
     private static func dayComponents(_ id: String) -> DateComponents? {
@@ -284,7 +329,8 @@
           guard let self else { return }
           reviewFeelings.retainItems(Set(ids.compactMap { keys[$0] }), on: surface)
         },
-        fixtureMenu: content.start.menu, fixtureFeeling: content.start.feeling)
+        fixtureMenu: content.start.menu,
+        fixtureFeeling: content.start.sheet == true ? nil : content.start.feeling)
     }
 
     func actions(for meal: DaysMeal) -> DishSheetActions {
@@ -392,6 +438,7 @@
       let request = DishCardRequest(
         photo: print(dish, full: true),
         when: date + " " + dish.time + String(localized: .mealTakenAt), initial: draft,
+        scrollToEnd: atLaunch && content.start.cardScrollEnd == true,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         shown: { [weak self] in self?.firstCardShown = true },
         save: { [weak self] value, _ in

@@ -47,6 +47,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private var finishing = false
   private var stampStartedProtected = false
   private var stampAnsweredAt: Int64?
+  private let stampEpoch = ContinuousClock().now
+  private var stampBegan: Duration?
+  private var stampRepeatGuard = FeelingRepeatGuard()
   private var outsideCloseRequested = false
   private var dismissed = false
   private var dismissalWaiters: [CheckedContinuation<Void, Never>] = []
@@ -129,7 +132,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     mount(grain, in: paperCover)
     for piece in [time, name, memo, nameHint, memoHint, line, mealPlace] { words.addSubview(piece) }
     setupFields()
-    mount(stamps, in: moving)
+    mount(stamps, in: words)
     zoom.accessibilityIdentifier = "record.dish.zoom"
     let glyphSize = CGSize(width: 16, height: 16)
     let glyph = UIGraphicsImageRenderer(size: glyphSize).image { _ in
@@ -247,9 +250,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     moving.bounds = view.bounds
     moving.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
     background.view.frame = moving.bounds
+    let previousViewport = paper.bounds.size
     layoutPaper()
     if !ready, !request.staticFixture { placeBeforeEntrance() }
-    if typingFields, travel.pulling == 0 { keepCaretInPaper() }
+    if typingFields, travel.pulling == 0, previousViewport != paper.bounds.size {
+      keepCaretInPaper()
+    }
   }
 
   private func layoutPaper() {
@@ -304,11 +310,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let extra = nameHeight - nameLine + memoHeight - memoFloor
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
-    let foot = stampHeight + (writing ? 16 : max(safe.bottom, 8) + 8)
+    let foot = stampHeight + max(safe.bottom, 8) + 8
     let fold = posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
     let visiblePhoto =
-      isBook ? size.height : max(0, min(maxPhoto, bottom - foot - minimumWords - squeeze, fold))
+      isBook
+      ? size.height
+      : max(0, min(maxPhoto, bottom - (writing ? 0 : foot) - minimumWords - squeeze, fold))
     photoFrame = CGRect(x: 0, y: 0, width: photographWidth, height: visiblePhoto)
     photo.view.bounds = CGRect(origin: .zero, size: photoFrame.size)
     photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
@@ -327,14 +335,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
     y += memoHeight
     y += overFeeling
-    let footTop = max(0, isBook ? min(y, bottom - foot) : bottom - foot)
-    words.frame = CGRect(x: 0, y: 0, width: pageWidth, height: max(y, footTop))
-    paperCover.frame = CGRect(x: 0, y: start, width: pageWidth, height: max(y, footTop) - start)
-    grain.view.frame = paperCover.bounds
-    paper.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: footTop)
-    paper.contentSize = words.bounds.size
     stamps.view.frame = CGRect(
-      x: pageX + inset, y: footTop, width: column, height: stampHeight + hairline)
+      x: inset, y: y, width: column, height: stampHeight + hairline)
+    let paperHeight = max(bottom, y + foot)
+    words.frame = CGRect(x: 0, y: 0, width: pageWidth, height: paperHeight)
+    paperCover.frame = CGRect(x: 0, y: start, width: pageWidth, height: paperHeight - start)
+    grain.view.frame = paperCover.bounds
+    paper.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: bottom)
+    paper.contentSize = words.bounds.size
     zoom.isHidden = request.itemGone || writing || visiblePhoto < 58
     zoom.frame = CGRect(
       x: max(0, photographWidth - 44),
@@ -343,7 +351,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       width: 44, height: 44)
     topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: topShadeDepth)
     lowerShade.frame = CGRect(
-      x: pageX, y: max(0, footTop - shadeDepth), width: pageWidth, height: shadeDepth)
+      x: pageX, y: max(0, bottom - shadeDepth), width: pageWidth, height: shadeDepth)
     layoutButtons(edge: contentEdge, size: size, top: top)
     overlay?.view.frame = moving.bounds
     updateScrollAppearance()
@@ -434,10 +442,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     stamps.rootView = appearance.apply(
       FeelingStamps(
         feeling: draft.feeling,
-        question: draft.feeling == nil ? .init(phrase: .dishFeelingAsk) : nil,
+        question: nil,
         pressBegan: { [weak self] _ in
           guard let self, acceptsCardInput else { return }
           stampStartedProtected = composing
+          stampBegan = stampEpoch.duration(to: ContinuousClock().now)
           stampAnsweredAt = Int64(Date().timeIntervalSince1970 * 1000)
         },
         choose: { [weak self] value in self?.chooseFeeling(value) }
@@ -502,10 +511,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     defer {
       stampStartedProtected = false
       stampAnsweredAt = nil
+      stampBegan = nil
     }
     guard !stampStartedProtected, !composing, acceptsCardInput, travel.acceptsAction else { return }
-    if draft.feeling == value { return }
-    draft.feeling = value
+    let end = stampEpoch.duration(to: ContinuousClock().now)
+    let repeating = value != nil && value == draft.feeling
+    guard stampRepeatGuard.accept(repeating: repeating, beganAt: stampBegan ?? end, endedAt: end)
+    else { return }
+    draft.feeling = repeating ? nil : value
     draft.feelingAnsweredAt = stampAnsweredAt ?? Int64(Date().timeIntervalSince1970 * 1000)
     reportDraft()
     refresh()

@@ -45,7 +45,7 @@ extension RecordStorage {
     try beginUnderPhotoFeeling(itemID: itemID, surface: surface, question: nil)
   }
 
-  package func beginUnderPhotoFeeling(
+  public func beginUnderPhotoFeeling(
     itemID: UUID, surface: RecordFeelingSurface = .underPhoto,
     question: RecordFeelingQuestionOpening?
   ) throws -> RecordUnderPhotoFeelingRound {
@@ -79,7 +79,7 @@ extension RecordStorage {
       feeling.map(FeelingAnswer.init), in: round, atMs: atMs, offsetMinutes: offsetMinutes)
   }
 
-  package func saveUnderPhotoFeelingAnswer(
+  public func saveUnderPhotoFeelingAnswer(
     _ answer: FeelingAnswer?, in round: RecordUnderPhotoFeelingRound, atMs: Int64,
     offsetMinutes: Int,
     usage: RecordEditUsageConsent? = nil

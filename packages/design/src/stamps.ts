@@ -287,6 +287,7 @@ export function stampDate(date: Date): string {
 export const feelingStamp = {
   fontSize: 13,
   headHeight: 44,
+  rowGap: 8,
   heightBase: 28,
   heightScale: 16,
   outerInk: 0.62,

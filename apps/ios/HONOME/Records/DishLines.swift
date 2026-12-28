@@ -26,10 +26,11 @@ struct DishFeelingLine: View {
   var body: some View {
     Button(action: open) {
       let token = Tokens.Typography.nameSmall
+      let subdued = feeling == nil || feeling == .declined
       HStack(spacing: 3) {
         Text(feeling?.label ?? .dishFeelingAdd)
           .textStyle(feeling == nil ? Tokens.Typography.footnote : token)
-          .foregroundStyle(feeling == nil ? Color.inkSecondary : .ink)
+          .foregroundStyle(subdued ? Color.inkSecondary : .ink)
           .lineLimit(1)
         Image(systemName: "chevron.down")
           .font(.system(size: 10, weight: .medium))

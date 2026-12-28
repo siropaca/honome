@@ -2,19 +2,18 @@
 // and run `task gen:ios`.
 
 import Foundation
+import HONOMEDomain
 
-enum DishFeeling: String, CaseIterable, Codable, Sendable {
-  case love
-  case like
-  case okay
-  case notForMe
+typealias DishFeeling = FeelingAnswer
 
+extension FeelingAnswer {
   var label: LocalizedStringResource {
     switch self {
     case .love: .feelingLove
     case .like: .feelingLike
     case .okay: .feelingOkay
     case .notForMe: .feelingNotForMe
+    case .declined: .dishFeelingDecline
     }
   }
 }

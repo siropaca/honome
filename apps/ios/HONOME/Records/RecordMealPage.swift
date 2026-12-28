@@ -65,9 +65,12 @@ struct RecordMealPage: View {
           model.showPhoto(id)
         },
         remove: { item in Task { await model.confirmRemoval(item, online: online) } },
-        dishActions: dishes?.sheetActions,
+        dishActions: dishes?.actions(
+          surface: .underPhoto, question: model.questionOpening?.question),
         openReview: openReview.map { action in { action(model.id) } },
         canEditDishes: dishes?.admitsEditing ?? true,
+        initiallyOpenFeeling: model.questionOpening?.itemID,
+        autoOpenSingle: true,
         feelings: dishes?.feelings ?? DishFeelingPanelModel(),
         travel: travel
       )
@@ -147,7 +150,7 @@ extension RecordMealPrint {
     self.init(
       id: item.id, time: RecordWords.dishTime(item), photoID: item.photoID,
       photoAbsent: item.photoID == nil, unsent: unsent, name: item.name ?? "",
-      feeling: item.feeling.flatMap { DishFeeling(rawValue: $0.rawValue) },
+      feeling: item.feelingAnswer,
       originalRevision: item.originalRevision,
       url: {
         guard let photo = item.photoID else { return nil }

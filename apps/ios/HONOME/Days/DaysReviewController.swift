@@ -343,7 +343,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.bright = result?.bright
     let waiting = result == nil && row.dish.photo.state != .none
     row.watermark.isHidden = !waiting
-    row.badge.isHidden = result == nil
+    row.badge.isHidden = result == nil || actions.feelingItem(feelingSurface) != nil
     row.photo.isEnabled = result != nil
     row.photo.accessibilityIdentifier = waiting ? "days.review.waitingPhoto" : "days.review.photo"
     row.photo.setTitle(
@@ -441,6 +441,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let alpha: CGFloat = item == nil || item == row.id ? 1 : 0.32
       row.photo.alpha = alpha
       row.words.view.alpha = alpha
+      row.badge.isHidden = item != nil || row.picture.image == nil
     }
   }
 

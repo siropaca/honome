@@ -1,5 +1,22 @@
 import Foundation
 
+/// The same touch-down guard is used by the card and by one panel opening.
+public struct FeelingRepeatGuard {
+  private var lastChoice: Duration?
+
+  public init() {}
+
+  public mutating func accept(repeating: Bool, beganAt: Duration, endedAt: Duration) -> Bool {
+    if repeating, let lastChoice,
+      beganAt - lastChoice <= .milliseconds(Tokens.Motion.DishFeelingMotion.repeatGuardMs)
+    {
+      return false
+    }
+    lastChoice = endedAt
+    return true
+  }
+}
+
 /// One panel opening. All times are offsets from the caller's monotonic clock.
 public struct FeelingRound<Value: Equatable> {
   public struct Write: Equatable {
@@ -22,6 +39,7 @@ public struct FeelingRound<Value: Equatable> {
   private var pending: [Write] = []
   private var writing: Write?
   private var nextID = 0
+  private var repeatGuard = FeelingRepeatGuard()
 
   public init(initial: Value?, openedAt: Duration) {
     self.initial = initial
@@ -36,11 +54,15 @@ public struct FeelingRound<Value: Equatable> {
     _ value: Value?, beganAt: Duration, endedAt: Duration, answeredAt: Int64
   ) -> Bool {
     guard !leaving, beganAt - openedAt > Self.pressGuard else { return false }
-    deadline = endedAt + Self.chosenTime
-    if failed || value != visible {
-      visible = value
+    let repeating = value != nil && value == visible
+    guard repeatGuard.accept(repeating: repeating, beganAt: beganAt, endedAt: endedAt)
+    else { return false }
+    let next = repeating ? nil : value
+    deadline = next == nil ? nil : endedAt + Self.chosenTime
+    if failed || next != visible {
+      visible = next
       nextID += 1
-      pending.append(Write(id: nextID, value: value, answeredAt: answeredAt))
+      pending.append(Write(id: nextID, value: next, answeredAt: answeredAt))
     }
     failed = false
     return true

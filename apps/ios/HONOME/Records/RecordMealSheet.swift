@@ -40,9 +40,14 @@ struct RecordMealSheet: View {
   var openReview: (() -> Void)?
   var canEditDishes = true
   var initiallyOpenFeeling: UUID?
+  var autoOpenSingle = false
   @State var feelings = DishFeelingPanelModel()
   @State private var feelingSurface = DishFeelingSurface(entry: .sheet, id: UUID())
   @State private var feelingFrames: [UUID: CGRect] = [:]
+  @State private var photoFrames: [UUID: CGRect] = [:]
+  @State private var usedAutoOpening = false
+  @State private var bookPanel: (session: ObjectIdentifier, frame: CGRect)?
+  @State private var nameFrames: [UUID: CGRect] = [:]
   @Environment(\.scenePhase) private var scenePhase
   @State var travel = SheetTravel()
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -85,21 +90,36 @@ struct RecordMealSheet: View {
     .onPreferenceChange(DishFeelingAnchors.self) { feelingFrames = $0 }
     .onChange(of: prints.map(\.id)) { _, items in
       feelings.retainItems(Set(items), on: feelingSurface)
+      if autoOpenSingle, let initiallyOpenFeeling, items != [initiallyOpenFeeling] {
+        usedAutoOpening = true
+      }
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .background { feelings.leave(on: feelingSurface) }
+      if phase == .background {
+        usedAutoOpening = true
+        feelings.leave(on: feelingSurface)
+      }
     }
     .onDisappear { feelings.leave(on: feelingSurface) }
-    .task(id: initiallyOpenFeeling) {
-      if let initiallyOpenFeeling, let dishActions {
-        openFeeling(initiallyOpenFeeling, actions: dishActions)
-      }
+    .onChange(of: readyAutoOpening, initial: true) { _, id in
+      guard let id, let dishActions else { return }
+      usedAutoOpening = true
+      openFeeling(id, actions: dishActions)
     }
     .alert(
       item: Binding(
         get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
         set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } })
     ) { $0.alert }
+  }
+
+  private var readyAutoOpening: UUID? {
+    guard !usedAutoOpening, scenePhase == .active, travel.finishedOpening,
+      travel.acceptsAction, canEditDishes, let id = initiallyOpenFeeling,
+      !autoOpenSingle || prints.map(\.id) == [id],
+      photoFrames[id]?.isEmpty == false, feelingFrames[id]?.isEmpty == false
+    else { return nil }
+    return id
   }
 
   private func openFeeling(_ id: UUID, actions: DishSheetActions) {
@@ -136,7 +156,11 @@ struct RecordMealSheet: View {
       FeelingPanel(
         session: session, model: feelings,
         line: line.offsetBy(dx: -global.minX, dy: -global.minY),
-        page: page, safeBottom: bottom
+        page: page, safeBottom: bottom,
+        measured: { frame in
+          let absolute = frame.offsetBy(dx: global.minX, dy: global.minY)
+          bookPanel = page.minX > 0 ? (ObjectIdentifier(session), absolute) : nil
+        }
       ) { point in
         let globalPoint = CGPoint(x: point.x + global.minX, y: point.y + global.minY)
         if canEditDishes,
@@ -240,16 +264,27 @@ struct RecordMealSheet: View {
   }
 
   /// Puts the name, menu and feeling under a same-sized print.
+  private func hidesNameBesidePanel(_ id: UUID) -> Bool {
+    guard let session = ownedFeeling, let bookPanel, bookPanel.session == openPanel,
+      session.item != id, let frame = nameFrames[id]
+    else { return false }
+    return frame.intersects(bookPanel.frame) && !bookPanel.frame.contains(frame)
+  }
+
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
     return VStack(alignment: .leading, spacing: 0) {
       RecordMealTile(
         print: print, size: size, hidden: expandedID == print.id,
+        showsZoom: ownedFeeling == nil,
         show: { image, frame in
           guard travel.acceptsAction else { return }
           if let expand { expand(print, image, frame) } else { show(print.id) }
         },
         visibility: { photoVisibility?(print.id, $0) },
-        frameChanged: { frameChanged?(print.id, $0) })
+        frameChanged: {
+          photoFrames[print.id] = $0
+          frameChanged?(print.id, $0)
+        })
       HStack(alignment: .top, spacing: 0) {
         if let dishActions {
           Button {
@@ -258,6 +293,12 @@ struct RecordMealSheet: View {
             }
           } label: {
             DishNameLine(name: print.name)
+              .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+              } action: {
+                nameFrames[print.id] = $0
+              }
+              .opacity(hidesNameBesidePanel(print.id) ? 0 : 1)
               .padding(.vertical, space(Tokens.Space.space5) / 2)
               .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
               .contentShape(.rect)
@@ -396,6 +437,7 @@ private struct RecordMealTile: View {
   let print: RecordMealPrint
   let size: CGFloat
   let hidden: Bool
+  let showsZoom: Bool
   let show: (CGImage?, CGRect) -> Void
   let visibility: (Bool) -> Void
   let frameChanged: (CGRect?) -> Void
@@ -411,7 +453,7 @@ private struct RecordMealTile: View {
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
-          if bitmap != nil {
+          if bitmap != nil, showsZoom {
             Image(.mealZoomGlyph).resizable()
               .frame(width: 16, height: 16)
               .foregroundStyle(.ink)

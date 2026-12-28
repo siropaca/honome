@@ -37,6 +37,7 @@ nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
   var memo: String?
   var memoExcerpt: String?
   var area: String?
+  var asks: Bool?
 }
 
 nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {
@@ -69,6 +70,7 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
     var viewer: String?
     var editing: String?
     var field: String?
+    var cardScrollEnd: Bool?
     var menu: String?
     var feeling: String?
     var memo: String?
