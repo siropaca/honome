@@ -1,0 +1,180 @@
+<!doctype html>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&display=block">
+<html lang="ja"><meta charset="utf-8"><title>日々 — chapter-2</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+.board{gap:24px 36px;padding:20px 36px}
+.phone{word-break:normal;line-break:strict}
+.phone.light{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.phone.bright .status{color:#16130F}
+.phone{--m:16px}
+svg.s{width:15px;height:15px}
+/* 上の段 */
+.scroll{position:absolute;inset:0;padding-top:var(--top)}
+.bar{height:48px;padding:0 var(--m);display:flex;align-items:center;justify-content:space-between}
+.logo{font:400 26px/1 "Cormorant Garamond","Hiragino Mincho ProN",serif;letter-spacing:.16em;color:var(--gold)}
+.lg{background:rgba(255,253,249,.72);backdrop-filter:blur(16px) saturate(1.7);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.95),0 0 0 .5px rgba(60,48,30,.14),0 8px 26px rgba(60,48,30,.2);color:#16130F}
+.phone:not(.light) .lg{background:rgba(60,53,45,.66);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.2),0 8px 26px rgba(0,0,0,.4);color:#F2EDE4}
+.wait{background:#E4DBCB}.phone:not(.light) .wait{background:#2A251F}
+.line{padding:2px var(--m) 0;font-size:calc(13px*var(--t));line-height:1.5;color:var(--sub)}
+/* 帯とタブバー */
+.strip{position:absolute;z-index:30;left:21px;right:21px;bottom:85px;height:50px;border-radius:25px;display:flex;align-items:center;gap:10px;padding:0 7px 0 18px}
+.strip .photo{width:32px;height:32px;border-radius:3px;flex:none}
+.strip div.w{flex:1;min-width:0;line-height:1.3}
+.strip div.w small{display:block;font-size:11.5px;opacity:.68}.strip div.w b{display:block;font:600 15px/1.3 "Hiragino Mincho ProN",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip div.w p{font-size:11.5px;margin-right:-6px;white-space:nowrap;line-height:1.35}
+.plus{width:36px;height:36px;border-radius:50%;background:var(--gold);color:var(--on-gold);display:grid;place-items:center;flex:none}
+.tabs{position:absolute;z-index:30;left:21px;right:21px;bottom:15px;height:62px;border-radius:31px;display:flex;align-items:center;padding:0 5px}
+.tabs span{flex:1;height:52px;border-radius:26px;display:grid;place-items:center}.tabs .on{background:rgba(120,108,90,.22);color:var(--gold)}
+.mini{position:absolute;z-index:30;left:21px;bottom:22px;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;color:var(--gold)!important}
+.strip.small{left:81px;bottom:22px;padding-left:12px}
+.se .strip{bottom:74px}.se .tabs{bottom:6px}.se .mini,.se .strip.small{bottom:10px}
+/* B 見返す */
+.nav{position:absolute;z-index:40;top:calc(var(--top) + 0px);left:16px;right:16px;height:44px;display:flex;align-items:center;justify-content:space-between}
+.nav .round{flex:none}
+.cap2{height:40px;padding:0 18px;border-radius:20px;display:flex;align-items:center;gap:9px;font:600 14px "Hiragino Mincho ProN",serif;white-space:nowrap}
+.cap2 small{font:400 12px -apple-system,"Hiragino Sans",sans-serif;opacity:.7}
+.pill{height:44px;padding:0 18px;border-radius:22px;display:grid;place-items:center;font-size:16px;font-weight:500}
+.head{padding:58px 20px 18px}
+.head .when{font-size:calc(13px*var(--t));line-height:1.5;color:var(--sub);font-variant-numeric:tabular-nums}
+.head h2{font:400 calc(26px*var(--t))/1.4 "Hiragino Mincho ProN",serif;margin-top:2px}
+.head h2.none,.empty{color:var(--sub)}
+.head .memo{font:400 calc(16px*var(--t))/1.75 "Hiragino Mincho ProN",serif;padding:8px 0;min-height:44px}
+.tog{min-height:44px;display:flex;align-items:center;gap:5px;font-size:calc(14px*var(--t));font-weight:600;font-family:"Hiragino Mincho ProN",serif}
+.tog svg{width:13px;height:13px;color:var(--sub)}.tog small{font:400 calc(13px*var(--t)) -apple-system,"Hiragino Sans",sans-serif;color:var(--sub);margin-right:6px}
+.tog.empty{font:400 calc(13px*var(--t)) -apple-system,"Hiragino Sans",sans-serif}
+.dish .photo{width:100%;aspect-ratio:3/4;position:relative}.dish .photo.wide{aspect-ratio:4/3}
+.zoom{position:absolute;right:10px;bottom:10px;width:28px;height:28px;border-radius:50%;background:rgba(243,238,230,.82);box-shadow:0 0 0 1px #fff;display:grid;place-items:center;color:#16130F}.zoom svg{width:15px;height:15px}
+.dish+.dish{margin-top:28px}
+.under{padding:0 20px}
+.under .t{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:calc(13px*var(--t));color:var(--sub);font-variant-numeric:tabular-nums}
+.under h4{font:400 calc(21px*var(--t))/1.45 "Hiragino Mincho ProN",serif;margin-top:-6px}
+.under p{font-size:calc(15px*var(--t));line-height:1.65;margin-top:6px}
+.dim{opacity:.32}
+.open{position:absolute;z-index:35;left:8px;right:8px;padding:0 12px 12px;border-radius:14px;background:var(--paper);box-shadow:0 0 0 .75px rgba(22,19,15,.14),0 8px 26px rgba(0,0,0,.22)}
+.open h4{height:44px;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:400}.open h4 a{color:var(--shu);font-weight:600}
+.seals{display:flex;gap:8px}
+.seals b{position:relative;flex:1 1 auto;height:44px;display:grid;place-items:center;border-radius:3px;box-shadow:inset 0 0 0 1.4px var(--ink);font:600 13px "Hiragino Mincho ProN",serif;white-space:nowrap}
+.seals b::after{content:"";position:absolute;inset:3.6px;border:.8px solid var(--ink);border-radius:1px}
+.seals b.on{background:var(--ink);color:var(--paper)}.seals b.on::after{border-color:var(--paper)}
+.caret{display:inline-block;width:2px;height:1.2em;background:var(--gold);vertical-align:-.2em;margin-left:1px}
+.kbd{position:absolute;z-index:25;left:0;right:0;bottom:0;height:300px;background:#D5D3CE;border-radius:26px 26px 0 0;color:#16130F;padding:0 6px}
+.cand{height:44px;display:flex;align-items:center;font-size:17px;padding:0 8px}.cand span{flex:1;text-align:center}.cand span+span{border-left:.75px solid #b3afa7}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:6px;height:214px}.keys k{border-radius:8px;background:#fff;display:grid;place-items:center;font-size:21px}.keys .f{background:#BDBAB3;font-size:15px}.keys .ret{grid-row:span 2}
+.end{padding:52px 20px 0;text-align:center}.end .logo{font-size:22px}.end p{font:400 15px/1.9 "Hiragino Mincho ProN",serif;margin-top:10px}
+
+.logo{font-size:30px}
+/* 日々: 左の細い列は日だけ、右の列に場所の名前と写真。日は日が変わる所に 1 度、場所の名前はその日のその場所ごとに出す */
+.phone{--right:0px;--in:calc(var(--w) - var(--right) - 2*var(--m));--day:104px;--g:3px;--c:calc((var(--in) - var(--day) - 8*var(--g))/3 - .1px)}
+.e{display:grid;grid-template-columns:var(--day) 1fr;padding:18px var(--m) 0;width:calc(var(--w) - var(--right))}
+.e.new{padding-top:42px}.e:first-child{padding-top:6px}
+.day{font-size:calc(12px*var(--t));line-height:calc(18px*var(--t));font-weight:500;letter-spacing:-.035em}
+.day b{display:block;font:400 calc(17px*var(--t))/calc(22px*var(--t)) "Hiragino Mincho ProN",serif;letter-spacing:0}
+.day u{text-decoration:none;white-space:nowrap;display:inline-block}
+.e .day{padding-top:calc(15px*var(--n,1))}.e .day.rel{padding-top:calc(10px*var(--n,1))}
+.e h2{font:400 calc(33px*var(--n,1))/calc(40px*var(--n,1)) "Hiragino Mincho ProN",serif;margin:0 -6px 2px -1px;word-break:auto-phrase;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.e h2.no{font:400 calc(15px*var(--t))/calc(40px*var(--n,1)) -apple-system,"Hiragino Sans",sans-serif;color:var(--sub);margin-left:0}
+.ms{display:flex;flex-wrap:wrap;justify-content:var(--j,flex-start);gap:10px calc(4*var(--g))}
+.meal2{display:grid;gap:var(--g);align-content:start}
+.meal2>.photo,.meal2>.wait,.meal2>.plate{width:var(--c);height:var(--c);border-radius:2px}
+.meal2 .at{grid-column:1/-1;width:0;min-width:100%;height:calc(18px*var(--t));margin-bottom:1px;display:flex;gap:9px;align-items:baseline;white-space:nowrap;font-size:calc(12px*var(--t));line-height:calc(18px*var(--t));color:var(--sub);font-variant-numeric:tabular-nums}
+.meal2 .at em{min-width:0;overflow:hidden;text-overflow:ellipsis;font:400 calc(14px*var(--t))/calc(18px*var(--t)) "Hiragino Mincho ProN",serif;color:var(--ink)}
+.meal2:last-child .at{min-width:calc(var(--in) - var(--day))}.ms:has(.meal2+.meal2) .at{min-width:100%}
+.plate{width:var(--c);height:var(--c);border-radius:2px}
+.meal2 time{grid-column:1/-1;font-size:calc(12px*var(--t));line-height:calc(18px*var(--t));height:24px;padding-top:3px;color:var(--sub);font-variant-numeric:tabular-nums}
+.plate{background:var(--surface);display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font:400 calc(13px*var(--t))/1.5 "Hiragino Mincho ProN",serif}
+.line{padding:2px var(--m) 4px;font-size:calc(13px*var(--t));line-height:1.5;color:var(--sub)}
+/* 上に留まるのは、下の一覧と同じ 2 つの列 */
+.pin{position:absolute;z-index:20;inset:0 0 auto 0;height:calc(var(--top) + 56px);padding:calc(var(--top) + 4px) var(--m) 0;display:grid;grid-template-columns:var(--day) 1fr;align-items:start;background:linear-gradient(var(--paper) 84%,color-mix(in srgb,var(--paper) 60%,transparent) 93%,transparent)}
+.pin h2{font:400 24px/40px "Hiragino Mincho ProN",serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin .day b{font-size:15px;line-height:20px}.pin .day:not(.rel){padding-top:12px}
+.ghost{opacity:.42;filter:saturate(.5);-webkit-mask:linear-gradient(#000 45%,transparent 94%)}
+.ask{margin:6px var(--m) 14px;padding:12px;background:var(--surface);border-radius:4px}
+.ask div{display:flex;align-items:center;gap:12px;margin-bottom:12px;font:400 calc(16px*var(--t))/1.5 "Hiragino Mincho ProN",serif}.ask .photo{width:48px;height:60px;border-radius:2px;flex:none}
+.sw{display:flex;gap:8px}.sw>.lg:first-child{display:flex;border-radius:22px;padding:0 3px;align-items:center}.sw i,.sw b{width:40px;height:38px;border-radius:19px;display:grid;place-items:center}.sw b{background:rgba(120,108,90,.2);color:var(--gold)}
+.end{padding:56px 20px 0;text-align:center}.end .logo{font-size:28px}.end p{font:400 15px/1.9 "Hiragino Mincho ProN",serif;margin-top:8px}
+/* 右のページ: detail の 1 枚目 */
+.fore{background:#E8DFD0;box-shadow:0 .75px 0 rgba(70,55,30,.2),0 3px 9px rgba(70,55,30,.1);padding:24px 104px 8px 24px;margin-bottom:20px;color:var(--ink)}
+.fore .when{font-size:13px;line-height:1.5;color:#5F584F;font-variant-numeric:tabular-nums}.fore h2{font:400 26px/1.4 "Hiragino Mincho ProN",serif;margin-top:2px}
+.fore .note{font:400 16px/1.75 "Hiragino Mincho ProN",serif;padding:8px 0}.fore .tog small{color:#5F584F}
+/* Duo */
+.wide{grid-column:1/-1;width:max-content}
+.phone.outer{--w:466px;--h:678px;--top:24px;--bottom:34px;--right:84px;border-radius:44px}
+.phone.duo{--w:951px;--h:669px;--top:24px;--bottom:34px;border-radius:44px}
+.rail{position:absolute;z-index:40;right:18px;display:grid;place-items:center}
+.rail.tb{bottom:22px;width:48px;height:214px;border-radius:24px;grid-template-rows:repeat(4,1fr);padding:4px}.rail.tb span{width:40px;height:50px;border-radius:20px;display:grid;place-items:center}.rail.tb .on{background:rgba(120,108,90,.22);color:var(--gold)}
+.outer .status,.duo .status{height:140px}.outer .isle,.duo .isle{display:none}
+.outer .status .time,.duo .status .time{left:auto;right:26px;top:88px;font-size:15px}.outer .status .bat,.duo .status .bat{right:31px;top:114px}
+.outer .strip{left:46px;right:130px;bottom:30px}.duo .strip{left:46px;right:130px;bottom:30px}
+.page{position:absolute;top:0;bottom:0;overflow:hidden}
+.page.l{--in:calc(var(--w) - var(--right) - 2*var(--m));--c:calc((var(--in) - var(--day) - 8*var(--g))/3 - .1px);left:0;width:452px;--w:452px;--right:8px}.page.r{left:476px;width:475px}
+.page .scroll{width:100%}.page.r .scroll{padding-top:0}.page.r .photo{margin-left:24px;width:347px;height:463px;position:relative}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const ph = (p, inner = '', cls = '') => { const [k, pos = 'center', size = 'cover'] = p.split('|'); return `<div class="photo ${cls}" data-photo="${k}" style="background-position:${pos};background-size:${size}">${inner}</div>` }
+const WAIT = '<div class="wait"></div>'
+// 1 食: 1 枚目の上に時刻とメモ。写真は 3 列で、半端は最後の段。食事の中は割らない
+const eat = (time, d, memo = '', o = {}) => `<div class="meal2" style="grid-template-columns:repeat(${Math.min(3, d.length)},var(--c))"><div class="at">${time}${memo ? `<em>${memo}</em>` : ''}</div>${d.map(p => o.wait ? WAIT : p[0] === '#' ? `<div class="plate">${p.slice(1)}</div>` : ph(p)).join('')}</div>`
+const REL = { '12月28日 月曜日': '今日', '12月27日 日曜日': '昨日' }
+const dayOf = d => `<div class="day ${REL[d] ? 'rel' : ''}">${REL[d] ? `<b>${REL[d]}</b>` : ''}${d.split(' ').map(w => `<u>${w}</u>`).join(' ')}</div>`
+// 一覧: [日, 場所, ...食事]。日は、前と変わったときだけ書く。場所の名前は、いつも書く
+const list = rows => `<div>${rows.map(([d, place, ...meals], i) => { const nd = !i || rows[i - 1][0] !== d
+  return `<section class="e ${nd ? 'new' : ''}">${nd ? dayOf(d) : '<div></div>'}<div><h2 class="${place ? '' : 'no'}">${place || '場所なし'}</h2><div class="ms">${meals.join('')}</div></div></section>` }).join('')}</div>`
+const pin = (d, place) => `<div class="pin">${dayOf(d)}<h2>${place}</h2></div>`
+const LOGO = '<span class="logo">HONOME</span>'
+const TOP = `<div class="bar">${LOGO}<span class="round lg">${ic('settings')}</span></div>`
+const TOP3 = `<div class="bar">${LOGO}<div class="sw"><span class="lg"><b>${ic('viewDays')}</b><i>${ic('calendar')}</i><i>${ic('map')}</i></span><span class="round lg">${ic('settings')}</span></div></div>`
+const strip = (o = {}) => o.none
+  ? `<div class="strip lg"><div class="w"><p>＋から、食べたもの、飲んだものを記録できます。</p></div><span class="plus">${ic('plus')}</span></div>`
+  : `<div class="strip lg ${o.small ? 'small' : ''}">${o.wait ? '' : ph('latte')}<div class="w">${o.small ? '' : `<small>${o.label ?? 'いまの食事'} · 9:12</small>`}<b>喫茶 こはく</b></div><span class="plus">${ic('plus')}</span></div>`
+const TAB = `<span class="on">${ic('days')}</span><span>${ic('library')}</span><span>${ic('friends')}</span><span>${ic('search')}</span>`
+const FULL = strip() + `<div class="tabs lg">${TAB}</div>`
+const MINI = `<span class="mini lg">${ic('days')}</span>` + strip({ small: true })
+const RAIL = b => `<span class="rail round lg" style="top:148px">${ic(b)}</span><div class="rail tb lg">${TAB}</div>`
+const A = (body, y = 0, low = FULL, top = TOP) => `<div class="scroll" style="top:${-y}px;bottom:auto">${top}${body}</div>${low}`
+
+const TEN = ['sashimi', 'redWine|66% 60%', 'fruit|40% 60%', 'tea', 'whisky|50% 60%', 'toast', 'ramen', 'latte|50% 60%', 'sashimi|80% 70%|170%', 'fruit|70% 30%|160%']
+const T = '12月28日 月曜日', Y = '12月27日 日曜日'
+const FIRST = o => [[T, '喫茶 こはく', eat('9:12', ['latte|50% 60%'], '', o)], [Y, '酒場 つきあかり', eat('19:30', TEN, '母の誕生日。', o)], [Y, '中目黒', eat('12:10', ['ramen', 'tea'], '', o)]]
+const first = o => list(FIRST(o))
+const MORE = [[Y, '家', eat('8:20', ['toast|50% 60%'])], ['12月26日 土曜日', '家', eat('8:45', ['fruit']), eat('19:10', ['redWine|66% 60%', 'sashimi'])], ['12月25日 金曜日', '家', eat('7:40', ['toast']), eat('19:05', ['redWine|62% 50%', 'fruit', 'tea'])]]
+
+// 見返す (Duo の右のページ。中身は detail の 1 枚目)
+const B = `<div class="scroll"><header class="fore"><div class="when">昨日 · 12月27日 日曜日 · 19:30 · 10品</div><h2>酒場 つきあかり</h2><div class="note">母の誕生日。はじめての個室で、2人で11,800円</div><div class="tog"><small>食事の好み</small>大好き${ic('down')}</div></header>${ph('sashimi', `<span class="zoom">${ic('zoom')}</span>`)}</div>`
+
+const P = 'phone light'
+const top0 = (body, low = MINI) => A(body, 0, low, ' ')
+const W = '日月火水木金土'
+const dec = n => `12月${n}日 ${W[(n + 1) % 7]}曜日`
+const CELLS = [
+  ['開いたところ', P, A(first())],
+  ['下へスクロールしたところ', P, A(list([...FIRST(), ...MORE]), 520, MINI) + pin(Y, '酒場 つきあかり')],
+  ['名前もメモもない、写真1枚の食事ばかりの週', P, top0(list([
+    [dec(22), '家', eat('19:20', ['redWine|66% 60%'])], [dec(22), '食堂 みなも', eat('12:15', ['ramen'])], [dec(22), '家', eat('7:35', ['toast'])],
+    [dec(21), '家', eat('18:50', ['sashimi'])], [dec(21), 'うどん ひより', eat('12:40', ['ramen|70% 40%|150%'])], [dec(21), '家', eat('7:30', ['latte'])],
+    [dec(20), '酒場 つきあかり', eat('18:20', ['whisky|50% 60%'])], [dec(20), '家', eat('8:40', ['fruit'])]]))],
+  ['場所のない食事が続くとき', P, top0(list([[dec(20), '', eat('8:10', ['fruit']), eat('12:31', ['sashimi', 'tea'])], [dec(19), '', eat('21:05', ['whisky|50% 60%'])], [dec(19), '甘味 すずね', eat('15:20', ['fruit|60% 30%', 'tea'])], [dec(19), '', eat('8:02', ['toast']), eat('11:40', ['ramen'])], [dec(18), '', eat('19:44', ['redWine|66% 60%'])]]))],
+  ['枚数くらべ: 1、2、3、4、5、7、10枚', P, top0(list([['バー 灯', '22:10', ['whisky|50% 60%']], ['中目黒', '12:10', ['ramen', 'tea']], ['甘味 すずね', '15:20', ['fruit', 'tea', 'latte|50% 60%']], ['定食 ひなた', '12:02', ['ramen', 'tea', 'fruit', 'whisky|50% 60%']], ['鮨 いさな', '19:15', ['sashimi', 'tea', 'redWine|66% 60%', 'sashimi|80% 70%|170%', 'fruit']], ['喫茶 こはく', '9:30', ['latte|50% 60%', 'toast', 'fruit', 'tea', 'latte', 'toast|60% 60%|160%', 'fruit|70% 30%|160%']], ['酒場 つきあかり', '19:30', TEN]].map(([p, t, d], i) => [dec(19 - i), p, eat(t, d)]))), '--h:1970px'],
+  ['家の食事ばかりの週 (1日3食)', P, top0(list([
+    [dec(13), '家', eat('8:40', ['toast']), eat('12:20', ['ramen']), eat('19:10', ['redWine|66% 60%'])],
+    [dec(12), '家', eat('8:15', ['latte|50% 60%']), eat('12:45', ['tea']), eat('18:50', ['sashimi', 'redWine|62% 50%', 'fruit', 'ramen|60% 50%|140%'])],
+    [dec(11), '家', eat('7:32', ['fruit']), eat('12:10', ['ramen|60% 50%|140%']), eat('20:12', ['whisky|50% 60%'])],
+    [dec(10), '家', eat('7:35', ['toast|60% 60%|150%']), eat('12:31', ['sashimi']), eat('19:30', ['tea'])],
+    [dec(9), '家', eat('7:30', ['latte']), eat('12:05', ['fruit|60% 30%']), eat('19:42', ['ramen'])]]))],
+  ['英字の長い店名と、日本語の長い店名', P, top0(list([[dec(16), 'The Lantern Coffee Roasters 代々木上原店', eat('15:02', ['latte|50% 60%', 'fruit'])], [dec(15), '炭火とおでんと季節の小鉢 つむぎ屋', eat('19:22', ['sashimi', 'whisky|50% 60%', 'tea'])], [dec(15), '家', eat('7:40', ['toast'])]]))],
+  ['はしごの夜 (同じ夜に3軒)', P, top0(list([[dec(11), 'ラーメン 八起', eat('0:40', ['ramen'])], [dec(11), 'バー 灯', eat('22:10', ['whisky|50% 60%', 'redWine|66% 60%'])], [dec(11), '鮨 いさな', eat('19:05', ['sashimi', 'tea', 'sashimi|80% 70%|170%', 'fruit'])], [dec(11), '家', eat('7:20', ['toast'])]]))],
+  ['まだ何も記録していない', P, A(`<p class="line" style="margin:4px 0 14px">口にしたものが、ここに並んでいきます。</p><div class="ghost">${list([[T, 'うどん みなも', eat('12:20', ['ramen', 'tea'])], [T, '家', eat('7:50', ['toast', 'latte|50% 60%', 'fruit'])], [Y, '家', eat('8:10', ['latte']), eat('19:20', ['sashimi', 'redWine|66% 60%'])]])}</div>`, 0, strip({ none: true }) + `<div class="tabs lg">${TAB}</div>`)],
+  ['写真がまだ届いていない', P, A(first({ wait: true }), 0, strip({ wait: true, label: '前の食事' }) + `<div class="tabs lg">${TAB}</div>`)],
+  ['あとの段で増えたとき', P, A(`<div class="ask"><div>${ph('latte')}本日のブレンドは、いかがでしたか？</div><div class="seals" style="margin:0;gap:8px">${['大好き', '好き', 'ふつう', '合わなかった'].map(w => `<b>${w}</b>`).join('')}</div></div>` + list([[T, '喫茶 こはく', eat('9:12', ['latte|50% 60%', '#厚切りの<br>トースト', 'fruit'])], ...FIRST().slice(1)]), 0, FULL, TOP3)],
+  ['1を暗い紙面で', 'phone', A(first())],
+  ['1を文字1.35倍で', P, A(first()), '--t:1.35;--n:1.07'],
+  ['1を小さいiPhoneで', 'phone se light', A(first())],
+  ['1をiPhone Duoの閉じた外の画面で', P + ' outer', A(first(), 0, strip() + RAIL('settings'), `<div class="bar">${LOGO}</div>`)],
+  ['1を開いたiPhone Duoの横で', P + ' duo', `<div class="page l">${A(first(), 0, '', `<div class="bar">${LOGO}</div>`)}</div><div class="page r">${B}</div>${strip()}${RAIL('settings')}`],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([c, cls, b, st = ''], i) => `<div class="cell ${/duo/.test(cls) ? 'wide' : ''}"><div class="cap">${i + 1} ${c}</div><div class="${cls}" style="${st}"${cls.includes('light') ? ' data-paper-status' : ''}>${b}</div></div>`).join('')
+</script>
+<script src="../kit.js"></script>
+</html>
