@@ -1,4 +1,3 @@
-import { space } from '@honome/design'
 import { type StyleProp, View, type ViewStyle } from 'react-native'
 import { useTheme } from '../theme/theme'
 import { SymbolMark } from './Logo'
@@ -13,7 +12,7 @@ const markSmallest = 48
 /**
  * Where a photo still on its way will be: its face, with the symbol 皿と箸 as a watermark.
  * @param short - The shorter side of the photo.
- * @param words - What it waits for, under the symbol.
+ * @param words - What it waits for, over the middle of the symbol.
  */
 export function WaitingPhoto({
   short,
@@ -25,7 +24,6 @@ export function WaitingPhoto({
   readonly style?: StyleProp<ViewStyle>
 }) {
   const { colors } = useTheme()
-  const mark = Math.round(short * markShare)
   return (
     <View
       style={[
@@ -37,17 +35,11 @@ export function WaitingPhoto({
         style,
       ]}
     >
-      {short < markSmallest ? null : <SymbolMark size={mark} color="rule" />}
+      {short < markSmallest ? null : (
+        <SymbolMark size={Math.round(short * markShare)} color="rule" />
+      )}
       {words ? (
-        <Text
-          variant="footnote"
-          color="inkSecondary"
-          style={{
-            position: 'absolute',
-            top: '50%',
-            marginTop: mark / 2 + space.space4,
-          }}
-        >
+        <Text variant="footnote" color="ink" style={{ position: 'absolute' }}>
           {words}
         </Text>
       ) : null}
