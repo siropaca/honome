@@ -194,6 +194,14 @@ export function releasedRecordFixture(
               photoKey({ owner, photoId: body.photo.photoId }),
               body.photo,
             )
+          } else if (body.kind === 'mealMemo' && body.memo.value !== null) {
+            await db.transaction((sql) =>
+              saveCapture(sql, {
+                ...captured,
+                owner,
+                membership: { ...captured.membership, mealId: body.mealId },
+              }),
+            )
           } else if (
             body.kind === 'locate' ||
             body.kind === 'roll' ||

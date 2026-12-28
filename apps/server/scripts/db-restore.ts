@@ -140,6 +140,7 @@ export async function restoreDatabase(
             consentsRestored: 0,
             removalsRestored: 0,
             voidsRestored: 0,
+            mealMemoClearsRestored: 0,
             retirementTimeUnknown: 0,
           }
       if (!source && voids.length)

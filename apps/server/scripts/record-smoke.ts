@@ -11,13 +11,15 @@ import {
   routes,
   type saveRecordBody,
 } from '@honome/api'
-import { welcomeConsentBundle } from '@honome/copy'
 import { winningPlace } from '@honome/domain'
 import * as z from 'zod'
 import { createApp } from '../src/app.ts'
 import { developmentVerifier, googleVerifier } from '../src/auth/google.ts'
 import { minute, randomSecret, timeId } from '../src/auth/tokens.ts'
-import { registerDocuments } from '../src/consent/bundles.ts'
+import {
+  registerDocuments,
+  welcomeStartBundleId,
+} from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { type LogEntry, systemClock, systemRandom } from '../src/deps.ts'
 import { isPrivateRecordPath } from '../src/log.ts'
@@ -307,7 +309,7 @@ export async function runRecordSmoke(
             ? { intent: 'reauth', expectedAccountId: owner }
             : {
                 intent: 'welcome',
-                consent: { bundle: welcomeConsentBundle.id, agreedAt: now() },
+                consent: { bundle: welcomeStartBundleId, agreedAt: now() },
               }),
         }),
         'ログイン準備',

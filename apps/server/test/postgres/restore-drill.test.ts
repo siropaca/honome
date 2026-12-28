@@ -500,6 +500,109 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
         }
       },
     )
+    await t.test(
+      'restores only memo clears, then purges text while retaining anchors',
+      async () => {
+        const source = await create('memo_source', weekly.name)
+        const owner = before.account.id
+        const { epoch } = await snapshot(source.db, owner)
+        const memo = (
+          mealId: string,
+          value: string | null,
+          changedAt: string,
+        ) => ({
+          owner,
+          op: id(),
+          kind: 'mealMemo' as const,
+          changedAt,
+          mealId,
+          installId: crypto.randomUUID(),
+          build: 862,
+          offsetMin: 0,
+          memo: { value },
+        })
+        const mealId = second.membership.mealId
+        const keptMeal = first.membership.mealId
+        const earlyNull = memo(mealId, null, '2026-12-22T00:00:00.000Z')
+        const text = memo(mealId, 'fixture', '2026-12-23T00:00:00.000Z')
+        const apply = async (
+          body:
+            | typeof text
+            | {
+                owner: string
+                op: string
+                kind: 'remove'
+                changedAt: string
+                removedAt: string
+                itemId: string
+                photoId: string
+              },
+        ) =>
+          source.db.transaction(async (sql) => {
+            const state = await lockHead(sql, owner, epoch)
+            const { results } = await commitCommands(
+              sql,
+              state,
+              [{ body, wire: { ...command(body), kind: body.kind } }],
+              {},
+              clock,
+            )
+            assert.equal(results[0].result, 'committed')
+            return results[0].entry?.seq
+          })
+        await apply(earlyNull)
+        const originalSeq = await apply(text)
+        const target = await create('memo_target', source.name)
+        const clear = memo(mealId, null, clock.toISOString())
+        const sourceOnly = memo(keptMeal, 'source fixture', clock.toISOString())
+        await apply(clear)
+        await apply(sourceOnly)
+        for (const capture of [second, removed])
+          await apply({
+            owner,
+            op: id(),
+            kind: 'remove',
+            changedAt: clock.toISOString(),
+            removedAt: clock.toISOString(),
+            itemId: capture.item.itemId,
+            photoId: capture.photo.photoId,
+          })
+        const result = await restoreDatabase(target.db, target.db, source.db)
+        assert.equal(result.mealMemoClearsRestored, 1)
+        assert.equal(result.badMealMemos, 0)
+        const restored = await target.db.query(
+          `select seq::float8 as seq,kind,body,digest from record_changes
+         where account_id=$1 and op=$2`,
+          [owner, text.op],
+        )
+        assert.deepEqual(restored, [
+          { seq: originalSeq, kind: 'purged', body: null, digest: null },
+        ])
+        const remaining = await target.db.query(
+          `select op,kind,convert_from(body,'UTF8') as body,digest from record_changes
+         where account_id=$1 and op=any($2::uuid[]) order by seq`,
+          [owner, [earlyNull.op, clear.op, sourceOnly.op]],
+        )
+        assert.deepEqual(remaining, [command(earlyNull), command(clear)])
+        const beforeRepeat = await snapshot(target.db, owner)
+        const repeated = await restoreDatabase(target.db, target.db, source.db)
+        assert.equal(repeated.mealMemoClearsRestored, 0)
+        assert.equal((await snapshot(target.db, owner)).high, beforeRepeat.high)
+        const { body, digest } = command(text)
+        await assert.rejects(
+          target.db.transaction(async (sql) => {
+            await sql.query(
+              `update record_changes set kind='mealMemo',body=convert_to($3,'UTF8'),digest=$4
+            where account_id=$1 and op=$2`,
+              [owner, text.op, body, digest],
+            )
+            await sql.query('set local role migrator')
+            await verifySnapshot(sql, true)
+          }),
+          { message: /badMealMemos/ },
+        )
+      },
+    )
     const conflicted = await create('conflict', point.name)
     const conflictEpoch = (await snapshot(conflicted.db, before.account.id))
       .epoch

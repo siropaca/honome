@@ -11,10 +11,13 @@ import {
   checkReleasedContracts,
   type ReleasedBuild,
 } from '@honome/api/released'
-import { publishedWelcomeBundles, welcomeConsentBundle } from '@honome/copy'
+import { publishedWelcomeBundles } from '@honome/copy'
 import { startPGlite } from '../scripts/pglite.ts'
 import { decodeBase64url, sha256 } from '../src/auth/tokens.ts'
-import { registerDocuments } from '../src/consent/bundles.ts'
+import {
+  registerDocuments,
+  welcomeStartBundleId,
+} from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { type Db, systemRandom } from '../src/deps.ts'
 import { releasedRecordFixture } from './released-records.ts'
@@ -120,7 +123,7 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
           const request = routes[name].request.parse(example.request)
           if (
             request.intent === 'welcome' &&
-            request.consent.bundle !== welcomeConsentBundle.id &&
+            request.consent.bundle !== welcomeStartBundleId &&
             publishedWelcomeBundles.some(
               ({ id }) => id === request.consent.bundle,
             )
@@ -211,7 +214,7 @@ test('active released API snapshots are replayed through the current server', as
       await readFile(attemptsPath, 'utf8'),
     )
     const oldExamples = JSON.stringify(currentExamples).replace(
-      welcomeConsentBundle.id,
+      welcomeStartBundleId,
       'welcome-draft-1',
     )
     await writeFile(attemptsPath, oldExamples)

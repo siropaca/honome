@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict'
+import type { TestContext } from 'node:test'
+import { routes, saveRecordBody } from '@honome/api'
+import type { Db } from '../src/deps.ts'
+import { saveCapture } from '../src/records/record-data.ts'
+import { capture, command } from './commit-cases.ts'
+import { id, recordClient } from './record-cases.ts'
+import { expectProblem, send } from './support.ts'
+
+export async function mealMemoCases(t: TestContext, db: Db) {
+  const { a, app, b, clock, owner, head, post } = await recordClient(db)
+  const { epoch } = await head()
+  const at = new Date(clock.now()).toISOString()
+  const memo = (mealId: string, value: string | null) => ({
+    owner,
+    op: id(),
+    kind: 'mealMemo' as const,
+    mealId,
+    installId: crypto.randomUUID(),
+    build: 862,
+    changedAt: at,
+    offsetMin: 0,
+    memo: { value },
+  })
+  async function addItem(mealId: string, account = owner) {
+    const save = capture(account)
+    save.membership.mealId = mealId
+    await db.transaction((sql) => saveCapture(sql, saveRecordBody.parse(save)))
+    return command({
+      owner: account,
+      op: id(),
+      kind: 'remove',
+      changedAt: at,
+      itemId: save.item.itemId,
+      removedAt: at,
+      photoId: save.photo.photoId,
+    })
+  }
+  const commit = (operation: ReturnType<typeof command>, actor = a) =>
+    post(
+      routes['records-commit'].path,
+      { owner, epoch, operations: [operation] },
+      actor,
+    )
+  async function receipt(operation: ReturnType<typeof command>) {
+    const response = await commit(operation)
+    assert.equal(response.status, 200)
+    return routes['records-commit'].response.parse(await response.json())
+      .results[0]
+  }
+
+  await t.test(
+    'retries a text only after membership arrives and keeps exact bytes and receipts',
+    async () => {
+      const mealId = id()
+      const operation = command({
+        ...memo(mealId, '  fixture\n '),
+        saveId: id(),
+        itemId: id(),
+        photoId: id(),
+      })
+      const before = (await head()).high
+      await addItem(mealId, b.account.id)
+      await expectProblem(await commit(operation, b), 'owner_mismatch')
+      assert.equal((await receipt(operation)).result, 'emptyMeal')
+      assert.equal((await head()).high, before)
+      await addItem(mealId)
+      const accepted = await receipt(operation)
+      assert.equal(accepted.result, 'committed')
+      assert.equal(accepted.entry?.body, operation.body)
+      assert.equal(accepted.entry?.digest, operation.digest)
+      assert.deepEqual(await receipt(operation), accepted)
+      const [identity] = await db.query(
+        'select meal_id,item_id,save_id,photo_id from record_changes where account_id=$1 and op=$2',
+        [owner, operation.op],
+      )
+      assert.deepEqual(identity, {
+        meal_id: mealId,
+        item_id: null,
+        save_id: null,
+        photo_id: null,
+      })
+      const changed = command({
+        ...memo(mealId, 'other fixture'),
+        op: operation.op,
+      })
+      await expectProblem(await commit(changed), 'request_mismatch')
+      const response = await send(app, 'POST', routes['records-changes'].path, {
+        bearer: a.session.accessToken,
+        build: 861,
+        body: {
+          owner,
+          epoch,
+          after: 0,
+          anchor: null,
+          through: accepted.entry?.seq,
+        },
+      })
+      assert.equal(response.status, 200)
+      assert.deepEqual(
+        routes['records-changes'].response
+          .parse(await response.json())
+          .entries.at(-1),
+        accepted.entry,
+      )
+    },
+  )
+
+  for (const clearFirst of [false, true]) {
+    await t.test(
+      `purges only when the last removal and newest null have both landed (${clearFirst})`,
+      async () => {
+        const mealId = id()
+        const remove = await addItem(mealId)
+        const removeFirst = await addItem(mealId)
+        const text = command(memo(mealId, 'fixture'))
+        const olderNull = command({
+          ...memo(mealId, null),
+          changedAt: '2026-12-01T00:00:00.000Z',
+        })
+        const clear = command({
+          ...memo(mealId, null),
+          op: 'ffffffff-ffff-7fff-bfff-ffffffffffff',
+        })
+        // Give each meal a distinct tie-breaking operation under the same owner.
+        const finalNull = clearFirst
+          ? command({
+              ...memo(mealId, null),
+              op: 'ffffffff-ffff-7fff-bfff-fffffffffffe',
+            })
+          : clear
+        assert.equal((await receipt(olderNull)).result, 'committed')
+        const original = await receipt(text)
+        assert.equal(original.result, 'committed')
+        if (clearFirst) await receipt(finalNull)
+        await receipt(removeFirst)
+        assert.deepEqual(await receipt(text), original)
+        if (!clearFirst) await receipt(remove)
+        assert.deepEqual(await receipt(text), original)
+        await receipt(clearFirst ? remove : finalNull)
+        const purged = await receipt(text)
+        assert.equal(purged.result, 'purged')
+        assert.deepEqual(purged.entry, {
+          seq: original.entry?.seq,
+          op: text.op,
+          kind: 'purged',
+          body: null,
+          digest: null,
+        })
+        assert.equal((await receipt(olderNull)).result, 'committed')
+        assert.equal((await receipt(finalNull)).result, 'committed')
+      },
+    )
+  }
+
+  await t.test(
+    'a newer text survives a late null while the meal is temporarily empty',
+    async () => {
+      const mealId = id()
+      const remove = await addItem(mealId)
+      const text = command(memo(mealId, 'fixture'))
+      const saved = await receipt(text)
+      await receipt(remove)
+      assert.equal(
+        (
+          await receipt(
+            command({
+              ...memo(mealId, null),
+              changedAt: '2026-12-01T00:00:00.000Z',
+            }),
+          )
+        ).result,
+        'committed',
+      )
+      await addItem(mealId)
+      assert.deepEqual(await receipt(text), saved)
+    },
+  )
+
+  await t.test(
+    'validates canonical text and counts the UTF-8 bytes of the whole body',
+    async () => {
+      const mealId = id()
+      await addItem(mealId)
+      for (const value of ['', 'a\rb', 'a\u2028b', '\u0000', '\ud800'])
+        await expectProblem(
+          await commit(command(memo(mealId, value))),
+          'content_mismatch',
+        )
+      const empty = memo(mealId, '')
+      const length = 65_536 - Buffer.byteLength(JSON.stringify(empty))
+      const text = '文'.repeat(Math.floor(length / 3)) + ' '.repeat(length % 3)
+      assert.equal(
+        (await receipt(command({ ...empty, memo: { value: text } }))).result,
+        'committed',
+      )
+      await expectProblem(
+        await commit(command({ ...empty, memo: { value: `${text} ` } })),
+        'payload_too_large',
+      )
+    },
+  )
+}

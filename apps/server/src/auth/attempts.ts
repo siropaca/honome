@@ -3,9 +3,8 @@ import type {
   authGoogleRequest,
   authGoogleResponse,
 } from '@honome/api'
-import { welcomeConsentBundle } from '@honome/copy'
 import type { infer as Infer } from 'zod'
-import { findBundle } from '../consent/bundles.ts'
+import { findBundle, welcomeStartBundleId } from '../consent/bundles.ts'
 import { recordWelcome } from '../consent/record.ts'
 import type { Deps, GoogleIdentity, Sql } from '../deps.ts'
 import { ApiError, fail, systemErrorCode } from '../errors.ts'
@@ -68,7 +67,7 @@ export async function createAttempt(
     if (!row) {
       if (bundle !== null) {
         if (!(await findBundle(sql, bundle))) fail('unknown_document')
-        if (bundle !== welcomeConsentBundle.id)
+        if (bundle !== welcomeStartBundleId)
           throw new ApiError({
             code: 'client_too_old',
             minBuild,

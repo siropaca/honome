@@ -185,6 +185,46 @@ export async function usageCases(t: TestContext, db: Db) {
   })
 
   await t.test(
+    'accepts memo event names and only the allowed preference surfaces',
+    async () => {
+      const good = [
+        ...['mealMemoSet', 'mealMemoCleared'].map((name) => ({
+          ...event(now),
+          name,
+        })),
+        ...['feelingSet', 'feelingCleared'].flatMap((name) =>
+          [null, 'card', 'underPhoto', 'reviewPhoto'].map((detail) => ({
+            ...event(now),
+            name,
+            detail,
+          })),
+        ),
+      ]
+      const bad = [
+        { ...event(now), name: 'mealMemoSet', memo: 'fixture' },
+        { ...event(now), name: 'mealMemoCleared', mealId: id() },
+        { ...event(now), name: 'mealMemoSet', detail: 'reviewPhoto' },
+        { ...event(now), name: 'feelingSet', detail: 'preview' },
+        {
+          ...event(now),
+          name: 'feelingCleared',
+          detail: 'card',
+          answer: 'allowed',
+        },
+      ]
+      const response = await result(await submit([...good, ...bad]))
+      assert.deepEqual(
+        response.accepted,
+        good.map(({ eventId }) => eventId),
+      )
+      assert.deepEqual(
+        response.rejected,
+        bad.map(({ eventId }) => eventId),
+      )
+    },
+  )
+
+  await t.test(
     'rejects a prototype field without dropping neighboring events',
     async () => {
       const clean = event(now)
@@ -361,10 +401,15 @@ export async function usageCases(t: TestContext, db: Db) {
       from consent_events where account_id=$1 and purpose='privacy'`,
         [b.account.id, id(), id()],
       )
+      const memoEvent = { ...event(now), name: 'mealMemoSet' }
       const refused = await result(
-        await post(route, { owner: b.account.id, epoch, events: [value] }, b),
+        await post(
+          route,
+          { owner: b.account.id, epoch, events: [value, memoEvent] },
+          b,
+        ),
       )
-      assert.deepEqual(refused.rejected, [value.eventId])
+      assert.deepEqual(refused.rejected, [value.eventId, memoEvent.eventId])
       assert.deepEqual(refused.accepted, [])
       await db.query(
         "delete from consent_events where account_id=$1 and purpose='privacy'",

@@ -849,6 +849,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
   case `roll`
   case `remove`
   case `edit`
+  case `mealMemo`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -859,6 +860,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case "roll": .roll
     case "remove": .remove
     case "edit": .edit
+    case "mealMemo": .mealMemo
     default: .unknown(rawValue)
     }
   }
@@ -871,6 +873,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case .roll: "roll"
     case .remove: "remove"
     case .edit: "edit"
+    case .mealMemo: "mealMemo"
     case .unknown(let value): value
     }
   }
@@ -1297,6 +1300,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
   case `feelingCleared`
   case `mealReview`
   case `monthJump`
+  case `mealMemoSet`
+  case `mealMemoCleared`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1315,6 +1320,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case "feelingCleared": .feelingCleared
     case "mealReview": .mealReview
     case "monthJump": .monthJump
+    case "mealMemoSet": .mealMemoSet
+    case "mealMemoCleared": .mealMemoCleared
     default: .unknown(rawValue)
     }
   }
@@ -1335,6 +1342,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case .feelingCleared: "feelingCleared"
     case .mealReview: "mealReview"
     case .monthJump: "monthJump"
+    case .mealMemoSet: "mealMemoSet"
+    case .mealMemoCleared: "mealMemoCleared"
     case .unknown(let value): value
     }
   }
@@ -1356,6 +1365,9 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
   case `camera`
   case `location`
   case `photoLibraryAdd`
+  case `card`
+  case `underPhoto`
+  case `reviewPhoto`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1366,6 +1378,9 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
     case "camera": .camera
     case "location": .location
     case "photoLibraryAdd": .photoLibraryAdd
+    case "card": .card
+    case "underPhoto": .underPhoto
+    case "reviewPhoto": .reviewPhoto
     default: .unknown(rawValue)
     }
   }
@@ -1378,6 +1393,9 @@ public enum UsageEventsRequestEventsItemDetail: Codable, Equatable, Sendable {
     case .camera: "camera"
     case .location: "location"
     case .photoLibraryAdd: "photoLibraryAdd"
+    case .card: "card"
+    case .underPhoto: "underPhoto"
+    case .reviewPhoto: "reviewPhoto"
     case .unknown(let value): value
     }
   }
@@ -3417,6 +3435,108 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
     try container.encodeIfPresent(name, forKey: .name)
     try container.encodeIfPresent(memo, forKey: .memo)
     try container.encodeIfPresent(feeling, forKey: .feeling)
+  }
+}
+
+public struct MealMemoRecordBodyMemo: Codable, Equatable, Sendable {
+  public let `value`: String?
+
+  public init(
+    `value`: String?
+  ) {
+    self.value = value
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `value`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    if try container.decodeNil(forKey: .value) {
+      value = nil
+    } else {
+      value = try container.decode(String.self, forKey: .value)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(value, forKey: .value)
+  }
+}
+
+public struct MealMemoRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `mealId`: String
+  public let `installId`: String
+  public let `build`: Int
+  public let `offsetMin`: Int
+  public let `memo`: MealMemoRecordBodyMemo
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `mealId`: String,
+    `installId`: String,
+    `build`: Int,
+    `offsetMin`: Int,
+    `memo`: MealMemoRecordBodyMemo
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "mealMemo"
+    self.mealId = mealId
+    self.installId = installId
+    self.build = build
+    self.offsetMin = offsetMin
+    self.memo = memo
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `mealId`
+    case `installId`
+    case `build`
+    case `offsetMin`
+    case `memo`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "mealMemo" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    mealId = try container.decode(String.self, forKey: .mealId)
+    installId = try container.decode(String.self, forKey: .installId)
+    build = try container.decode(Int.self, forKey: .build)
+    offsetMin = try container.decode(Int.self, forKey: .offsetMin)
+    memo = try container.decode(MealMemoRecordBodyMemo.self, forKey: .memo)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(mealId, forKey: .mealId)
+    try container.encode(installId, forKey: .installId)
+    try container.encode(build, forKey: .build)
+    try container.encode(offsetMin, forKey: .offsetMin)
+    try container.encode(memo, forKey: .memo)
   }
 }
 

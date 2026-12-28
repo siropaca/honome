@@ -5,6 +5,7 @@ import { startPGlite } from '../scripts/pglite.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { commitCases } from './commit-cases.ts'
+import { mealMemoCases } from './meal-memo-cases.ts'
 import { photoCases } from './photo-cases.ts'
 import { photoPreviewCases } from './photo-preview-cases.ts'
 import { placeViewCases } from './place-view-cases.ts'
@@ -32,6 +33,8 @@ test('photo transfer protocol', (t) => photoCases(t, engine.db))
 test('photo preview protocol', (t) => photoPreviewCases(t, engine.db))
 
 test('record operations', (t) => commitCases(t, engine.db))
+
+test('meal memo operations', (t) => mealMemoCases(t, engine.db))
 
 test('stage 2 roles enforce column permissions with actual SQL', async () => {
   const { db } = engine

@@ -81,6 +81,28 @@ struct ContractTests {
     #expect(try APICodec.encoder().encode(date) == encoded)
   }
 
+  @Test(arguments: ["  fixture\n ", nil] as [String?])
+  func mealMemoContract(value: String?) throws {
+    let body = MealMemoRecordBody(
+      owner: UUID().uuidString.lowercased(), op: "00000000-0000-7000-8000-000000000001",
+      changedAt: Date(timeIntervalSince1970: 1), mealId: "00000000-0000-7000-8000-000000000002",
+      installId: UUID().uuidString.lowercased(), build: 862, offsetMin: 0, memo: .init(value: value)
+    )
+    let encoder = APICodec.encoder()
+    let data = try encoder.encode(body)
+    let decoded = try APICodec.decoder().decode(MealMemoRecordBody.self, from: data)
+    #expect(decoded == body)
+    let encodedMemo = try #require(
+      (JSONSerialization.jsonObject(with: data) as? [String: Any])?["memo"] as? [String: Any])
+    if value == nil { #expect(encodedMemo["value"] is NSNull) }
+    let operation = RecordsCommitRequestOperationsItem(
+      op: body.op, kind: .mealMemo, body: String(decoding: data, as: UTF8.self),
+      digest: String(repeating: "0", count: 64))
+    #expect(
+      try APICodec.decoder().decode(
+        RecordsCommitRequestOperationsItem.self, from: encoder.encode(operation)) == operation)
+  }
+
   /// Checks all known bodies independently and verifies the reset token can be sent back unchanged.
   @Test func knownRecordBodiesAndResetEpoch() throws {
     let folder = try Self.apiFolder().appending(path: "examples")

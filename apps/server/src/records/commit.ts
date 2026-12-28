@@ -7,6 +7,7 @@ import type {
 import type { infer as Infer } from 'zod'
 import type { Deps, Sql } from '../deps.ts'
 import { fail, failRecordOperation } from '../errors.ts'
+import { purgeMealMemos } from './meal-memos.ts'
 import {
   type PhotoObject,
   photoObject,
@@ -61,6 +62,7 @@ export async function commitCommands(
   requests: Command[],
   probe: Probe,
   now: Date,
+  options?: { deferMealMemoPurge: true },
 ) {
   const primary =
     requests.find((command) => command.body.kind !== 'place') ?? requests[0]
@@ -72,6 +74,7 @@ export async function commitCommands(
     probe,
     now,
     paired?.body.kind === 'place' ? paired.body.decision.mealId : undefined,
+    options,
   )
   if (!paired) return { ...state, results: [first] }
   const second =
@@ -98,6 +101,7 @@ function receipt(
 async function relatedItem(sql: Sql, body: Command['body']) {
   switch (body.kind) {
     case 'place':
+    case 'mealMemo':
       return null
     case 'save':
       return body.item.itemId
@@ -127,6 +131,7 @@ async function apply(
   probe: Probe,
   now: Date,
   pairedMeal?: string,
+  options?: { deferMealMemoPurge: true },
 ): Promise<Receipt> {
   const { owner, op } = body
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
@@ -234,6 +239,17 @@ async function apply(
       if (!present) fail('record_not_found')
       break
     }
+    case 'mealMemo': {
+      mealId = body.mealId
+      if (body.memo.value !== null) {
+        const [present] = await sql.query(
+          'select 1 from memberships where account_id=$1 and meal_id=$2 limit 1',
+          [owner, mealId],
+        )
+        if (!present) return receipt(wire, 'emptyMeal')
+      }
+      break
+    }
   }
   await sql.query(
     `insert into record_changes(account_id, seq, op, kind, save_id,
@@ -244,7 +260,9 @@ async function apply(
       seq,
       op,
       body.kind,
-      body.kind !== 'edit' && 'saveId' in body ? body.saveId : null,
+      body.kind !== 'edit' && body.kind !== 'mealMemo' && 'saveId' in body
+        ? body.saveId
+        : null,
       itemId,
       mealId,
       photoId,
@@ -253,6 +271,13 @@ async function apply(
       now,
     ],
   )
+  if (
+    mealId &&
+    !options?.deferMealMemoPurge &&
+    (body.kind === 'remove' ||
+      (body.kind === 'mealMemo' && body.memo.value === null))
+  )
+    await purgeMealMemos(sql, { owner, mealId })
   await sql.query('update sync_heads set high=$2 where account_id=$1', [
     owner,
     seq,

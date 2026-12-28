@@ -86,6 +86,7 @@ export const outboundRecordKinds = [
   'roll',
   'remove',
   'edit',
+  'mealMemo',
 ] as const
 const encoder = new TextEncoder()
 /** A command with the exact UTF-8 body that must also appear in the change log. */
@@ -208,10 +209,22 @@ const usageEventShape = {
     'feelingCleared',
     'mealReview',
     'monthJump',
+    'mealMemoSet',
+    'mealMemoCleared',
   ]),
   occurredAt: instant,
   detail: z
-    .enum(['shop', 'home', 'region', 'camera', 'location', 'photoLibraryAdd'])
+    .enum([
+      'shop',
+      'home',
+      'region',
+      'camera',
+      'location',
+      'photoLibraryAdd',
+      'card',
+      'underPhoto',
+      'reviewPhoto',
+    ])
     .nullable(),
   answer: z.enum(['allowed', 'denied', 'restricted', 'reduced']).nullable(),
   build: buildNumber,
@@ -232,7 +245,11 @@ export const usageEvent = z.strictObject(usageEventShape).refine((value) => {
       (value.name === 'placeChange' &&
         (value.detail === 'shop' ||
           value.detail === 'home' ||
-          value.detail === 'region')))
+          value.detail === 'region')) ||
+      ((value.name === 'feelingSet' || value.name === 'feelingCleared') &&
+        (value.detail === 'card' ||
+          value.detail === 'underPhoto' ||
+          value.detail === 'reviewPhoto')))
   )
 })
 export const usageEventsRequest = z.strictObject({
@@ -492,6 +509,9 @@ function validString(value: string): boolean {
 }
 
 const editText = z.string().min(1).refine(validString)
+const memoValue = editText
+  .refine((value) => !/[\r\u2028\u2029]/u.test(value))
+  .nullable()
 
 /** Accepts the client's canonical text without altering the synchronized bytes. */
 export const editRecordBody = z
@@ -516,9 +536,7 @@ export const editRecordBody = z
       .optional(),
     memo: z
       .looseObject({
-        value: editText
-          .refine((value) => !/[\r\u2028\u2029]/u.test(value))
-          .nullable(),
+        value: memoValue,
       })
       .optional(),
     feeling: z
@@ -533,6 +551,17 @@ export const editRecordBody = z
     ({ name, memo, feeling }) =>
       name !== undefined || memo !== undefined || feeling !== undefined,
   )
+
+/** Stores the exact body of one meal-wide memo change, including a clear. */
+export const mealMemoRecordBody = z.looseObject({
+  ...recordBody,
+  kind: z.literal('mealMemo'),
+  mealId: uuid7,
+  installId: uuid4,
+  build: buildNumber,
+  offsetMin: offsetMinutes,
+  memo: z.looseObject({ value: memoValue }),
+})
 
 /** Server-authored correction. It is intentionally absent from outboundRecordKinds. */
 export const voidRemoveRecordBody = z.looseObject({
@@ -549,6 +578,7 @@ export const recordBodies = {
   roll: rollRecordBody,
   remove: removeRecordBody,
   edit: editRecordBody,
+  mealMemo: mealMemoRecordBody,
   voidRemove: voidRemoveRecordBody,
 } as const
 export type RecordEntry = z.infer<typeof recordEntry>

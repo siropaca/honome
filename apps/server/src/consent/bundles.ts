@@ -3,6 +3,9 @@ import type { ConsentPurpose } from '@honome/domain'
 import { sha256Hex } from '../auth/tokens.ts'
 import type { Db, Sql } from '../deps.ts'
 
+// Advance only after both devices have the build that displays the next documents.
+export const welcomeStartBundleId = 'welcome-draft-2'
+
 export interface ConsentBundle {
   id: string
   prompt_doc: 'welcome_consent'
@@ -10,6 +13,21 @@ export interface ConsentBundle {
   terms_version: string
   privacy_version: string
   purposes: ConsentPurpose[]
+}
+
+interface LegalCatalog {
+  documents: readonly (readonly [
+    string,
+    { version: string; ordinal: number; body: readonly string[] },
+  ])[]
+  bundles: readonly {
+    id: string
+    promptDoc: string
+    promptVersion: string
+    termsVersion: string
+    privacyVersion: string
+    purposes: readonly ConsentPurpose[]
+  }[]
 }
 
 /** Returns the exact published bundle named by the client. */
@@ -26,16 +44,22 @@ export async function findBundle(
 }
 
 /** Registers the immutable copy, checking persisted fields on every repeated deployment. */
-export async function registerDocuments(db: Db): Promise<void> {
+export async function registerDocuments(
+  db: Db,
+  catalog: LegalCatalog = {
+    documents: publishedLegalDocuments,
+    bundles: publishedWelcomeBundles,
+  },
+): Promise<void> {
   const documents = await Promise.all(
-    publishedLegalDocuments.map(async ([doc, value]) => ({
+    catalog.documents.map(async ([doc, value]) => ({
       doc,
       ...value,
       sha256: await sha256Hex(JSON.stringify(value.body)),
     })),
   )
   const bundles = await Promise.all(
-    publishedWelcomeBundles.map(async (bundle) => ({
+    catalog.bundles.map(async (bundle) => ({
       ...bundle,
       hash: await sha256Hex(JSON.stringify(bundle)),
     })),

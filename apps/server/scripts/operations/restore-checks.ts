@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { sha256Hex } from '../../src/auth/tokens.ts'
 import { readMigrations } from '../../src/db/migrate.ts'
 import type { Sql } from '../../src/deps.ts'
+import { countUnpurgedMealMemos } from '../../src/records/meal-memos.ts'
 
 export const databaseRoles = [
   'app',
@@ -214,11 +215,14 @@ export async function verifySnapshot(sql: Sql, mustBeRevoked: boolean) {
       assert.equal(value, 0)
   }
   assert.equal(counts.epochs, 1)
+  const badMealMemos = await countUnpurgedMealMemos(sql)
+  assert.equal(badMealMemos, 0, `badMealMemos: ${badMealMemos}`)
   return {
     migrations,
     documents: docs.length,
     bundles: bundles.length,
     ...privileges,
     ...counts,
+    badMealMemos,
   }
 }

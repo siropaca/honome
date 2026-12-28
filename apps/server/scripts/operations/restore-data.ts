@@ -2,6 +2,7 @@ import { readRecordBody } from '@honome/api'
 import { sha256Hex } from '../../src/auth/tokens.ts'
 import type { Db, Sql } from '../../src/deps.ts'
 import { commitCommands } from '../../src/records/commit.ts'
+import { purgeMealMemos } from '../../src/records/meal-memos.ts'
 import { photoKey } from '../../src/records/photo-store.ts'
 import { lockHead } from '../../src/records/stream.ts'
 
@@ -44,7 +45,9 @@ async function stageArchive(target: Sql, source: Db): Promise<void> {
       )
       const filter =
         table === 'record_changes'
-          ? "where kind in ('remove','voidRemove')"
+          ? `where case when kind='mealMemo'
+              then convert_from(body,'UTF8')::jsonb#>'{memo,value}'='null'::jsonb
+              else kind in ('remove','voidRemove') end`
           : ''
       await sql.query(
         `declare restore_rows no scroll cursor for select row_to_json(t)::text as row from public.${table} t ${filter}`,
@@ -180,7 +183,7 @@ async function mergeRemovals(
     convert_from(c.body,'UTF8') body,c.digest,c.committed_at,r.accepted_at,r.removed_at,r.photo_id
     from restore_record_changes c left join restore_removed_items r
     on r.account_id=c.account_id and r.item_id=c.item_id and r.op=c.op
-    order by c.account_id,c.seq`)
+    where c.kind in ('remove','voidRemove') order by c.account_id,c.seq`)
   let removalsRestored = 0
   let voidsRestored = 0
   let retirementTimeUnknown = 0
@@ -286,6 +289,7 @@ async function mergeRemovals(
       ],
       {},
       accepted,
+      { deferMealMemoPurge: true },
     )
     if (result.results[0].result !== 'committed')
       throw new Error('Restore data conflict')
@@ -317,6 +321,64 @@ async function mergeRemovals(
   return { removalsRestored, voidsRestored, retirementTimeUnknown }
 }
 
+/** Restores clear receipts only. Text stays limited to the restored snapshot. */
+async function mergeMealMemoClears(sql: Sql, epoch: string) {
+  const clears = await sql.query<{
+    account_id: string
+    op: string
+    kind: 'mealMemo'
+    meal_id: string | null
+    item_id: string | null
+    save_id: string | null
+    photo_id: string | null
+    body: string
+    digest: string
+    committed_at: Date
+  }>(`select account_id,op,kind,meal_id,item_id,save_id,photo_id,
+      convert_from(body,'UTF8') as body,digest,committed_at
+    from restore_record_changes where kind='mealMemo' order by account_id,seq`)
+  let mealMemoClearsRestored = 0
+  for (const row of clears) {
+    const parsed = readRecordBody(row, row.account_id)
+    if (
+      !parsed.ok ||
+      parsed.value.kind !== 'mealMemo' ||
+      parsed.value.memo.value !== null ||
+      parsed.value.mealId !== row.meal_id ||
+      row.item_id ||
+      row.save_id ||
+      row.photo_id ||
+      (await sha256Hex(row.body)) !== row.digest
+    )
+      throw new Error('Invalid archived meal memo clear')
+    const state = await lockHead(sql, row.account_id, epoch)
+    const previousHigh = state.high
+    const committed = await commitCommands(
+      sql,
+      state,
+      [
+        {
+          body: parsed.value,
+          wire: {
+            kind: row.kind,
+            op: row.op,
+            body: row.body,
+            digest: row.digest,
+          },
+        },
+      ],
+      {},
+      row.committed_at,
+      { deferMealMemoPurge: true },
+    )
+    if (committed.results[0].result !== 'committed')
+      throw new Error('Restore data conflict')
+    if (committed.high > previousHigh) mealMemoClearsRestored++
+  }
+  await purgeMealMemos(sql)
+  return { mealMemoClearsRestored }
+}
+
 /** Merges only account evidence and deletion receipts, or rolls back the entire target transaction. */
 export async function mergeRestoreData(
   sql: Sql,
@@ -328,5 +390,6 @@ export async function mergeRestoreData(
   await stageArchive(sql, source)
   const accounts = await mergeAccounts(sql)
   const removals = await mergeRemovals(sql, epoch, now, voids)
-  return { ...accounts, ...removals }
+  const memoClears = await mergeMealMemoClears(sql, epoch)
+  return { ...accounts, ...removals, ...memoClears }
 }

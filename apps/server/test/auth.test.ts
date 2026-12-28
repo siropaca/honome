@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { authAttemptsResponse, meResponse } from '@honome/api'
-import { welcomeConsentBundle } from '@honome/copy'
 import { effectiveConsent } from '@honome/domain'
 import { otherAccount } from '@honome/fixtures'
 import { startPGlite } from '../scripts/pglite.ts'
@@ -13,7 +12,11 @@ import {
   sha256,
   timeId,
 } from '../src/auth/tokens.ts'
-import { registerDocuments } from '../src/consent/bundles.ts'
+import {
+  findBundle,
+  registerDocuments,
+  welcomeStartBundleId,
+} from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { systemRandom } from '../src/deps.ts'
 import {
@@ -41,6 +44,65 @@ after(() => engine.close())
 
 const auth = '/v1/auth'
 const unknown = `hnm_rt_${randomSecret(systemRandom)}`
+
+test('registering draft-3 keeps the 861 welcome start on draft-2', async () => {
+  const bundle = {
+    id: 'welcome-draft-3',
+    promptDoc: 'welcome_consent',
+    promptVersion: 'draft-1',
+    termsVersion: 'draft-2',
+    privacyVersion: 'draft-3',
+    purposes: ['terms', 'privacy', 'photo_ai', 'improve'],
+  } as const
+  const catalog = {
+    documents: [
+      ['privacy', { version: 'draft-3', ordinal: 3, body: ['fixture'] }],
+    ],
+    bundles: [bundle],
+  } as const
+  const existing = await findBundle(db, bundle.id)
+  try {
+    if (!existing) {
+      await registerDocuments(db, catalog)
+      await registerDocuments(db, catalog)
+    }
+    assert.equal((await findBundle(db, bundle.id))?.privacy_version, 'draft-3')
+    assert.equal(welcomeStartBundleId, 'welcome-draft-2')
+    const t = harness(db)
+    const { body, secret } = await attemptInput(t.clock)
+    const start = (id: string) =>
+      send(t.app, 'POST', `${auth}/attempts`, {
+        build: 861,
+        body: {
+          ...body,
+          consent: {
+            bundle: id,
+            agreedAt: new Date(t.clock.now()).toISOString(),
+          },
+        },
+      })
+    await expectProblem(await start(bundle.id), 'client_too_old')
+    const started = await start(welcomeStartBundleId)
+    assert.equal(started.status, 200)
+    const { nonce } = authAttemptsResponse.parse(await started.json())
+    const signedIn = await send(t.app, 'POST', `${auth}/google`, {
+      build: 861,
+      body: {
+        attemptId: body.attemptId,
+        attemptSecret: secret,
+        idToken: await idToken(t.clock, { nonce }),
+      },
+    })
+    assert.equal(signedIn.status, 200)
+  } finally {
+    if (!existing) {
+      await db.query('delete from consent_bundles where id=$1', [bundle.id])
+      await db.query(
+        "delete from legal_documents where doc='privacy' and version='draft-3'",
+      )
+    }
+  }
+})
 
 /** Sends the keys queued for logout. */
 async function revoke(
@@ -85,7 +147,7 @@ test('attempt resend preserves nonce and compares the secret, intent, approval a
       body: {
         ...attempt.body,
         consent: {
-          bundle: welcomeConsentBundle.id,
+          bundle: welcomeStartBundleId,
           agreedAt: new Date(t.clock.now() + 1000).toISOString(),
         },
       },

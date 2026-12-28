@@ -14,7 +14,6 @@ import {
   assertReleasedProblem,
   checkReleasedContracts,
 } from '@honome/api/released'
-import { welcomeConsentBundle } from '@honome/copy'
 import { mainAccount } from '@honome/fixtures'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { createApp } from '../src/app.ts'
@@ -24,6 +23,7 @@ import {
   testIssuer,
 } from '../src/auth/google.ts'
 import { base64url, randomSecret, sha256, timeId } from '../src/auth/tokens.ts'
+import { welcomeStartBundleId } from '../src/consent/bundles.ts'
 import type { Clock, Db, Deps, LogEntry, ServerConfig } from '../src/deps.ts'
 import { systemRandom } from '../src/deps.ts'
 import type { Metadata } from '../src/routes/context.ts'
@@ -186,7 +186,7 @@ export async function attemptInput(clock: Clock, expectedAccountId?: string) {
         ...base,
         intent: 'welcome' as const,
         consent: {
-          bundle: welcomeConsentBundle.id,
+          bundle: welcomeStartBundleId,
           agreedAt: new Date(clock.now()).toISOString(),
         },
       }
