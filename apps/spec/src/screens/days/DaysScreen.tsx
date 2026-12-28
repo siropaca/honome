@@ -11,7 +11,6 @@ import {
   withAlpha,
 } from '@honome/design'
 import type { DayKey } from '@honome/domain'
-import { useRouter } from 'expo-router'
 import { type ReactNode, useRef, useState } from 'react'
 import {
   type LayoutChangeEvent,
@@ -22,7 +21,6 @@ import {
   type ScrollViewInstance,
   View,
 } from 'react-native'
-import { PrimaryButton } from '../../components/Buttons'
 import { SymbolMark, Wordmark } from '../../components/Logo'
 import { BandButtons, navInset } from '../../components/NavButtons'
 import { Print } from '../../components/Print'
@@ -37,39 +35,36 @@ import {
 import {
   type Meal,
   mealKey,
-  openCamera,
   updateRecords,
   useRecords,
 } from '../../mock/records'
 import { barsSpace } from '../../shell/barLayout'
 import { moveDaysBars } from '../../shell/daysScroll'
+import { sampleInk } from '../../theme/sample'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { mealPlaceName, mealTime, nightTime } from '../record/placeWords'
-import { dayWords, groupDays, monthStarts, receivedPhotos } from './dayGroups'
+import {
+  dayWords,
+  fullDate,
+  groupDays,
+  monthStarts,
+  receivedPhotos,
+} from './dayGroups'
 import { MealReview } from './MealReview'
 import { MonthThumb, useMonthThumb } from './MonthThumb'
+import { StartHere } from './StartHere'
 
 /** A day is a locator in the list; its place names carry the stronger type. */
 function DayHeading({ day }: { readonly day: DayKey }) {
-  const [relative, full] = dayWords(day)
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        gap: space.space2,
-        paddingHorizontal: screenMargin,
-      }}
+    <Text
+      variant={daysText.date}
+      color="inkSecondary"
+      style={{ paddingHorizontal: screenMargin }}
     >
-      {relative ? (
-        <Text variant={daysText.date} color="inkSecondary">
-          {relative}
-        </Text>
-      ) : null}
-      <Text variant={daysText.date} color="inkSecondary">
-        {full}
-      </Text>
-    </View>
+      {dayWords(day)}
+    </Text>
   )
 }
 
@@ -104,8 +99,6 @@ function MealRow({
   const noPlace = meal.place.type === 'none' && !meal.locating
   const placeVariant = noPlace ? 'footnote' : daysText.place
   const place = mealPlaceName(meal)
-  const [wordsWidth, setWordsWidth] = useState(Infinity)
-  const showMemo = !example && memo && wordsWidth <= width - screenMargin * 2
 
   /** Selects the meal in both narrow and open-book layouts. */
   function open(dishId?: string): void {
@@ -120,65 +113,40 @@ function MealRow({
       <Pressable
         disabled={example}
         onPress={() => open()}
-        style={{
-          height,
-          flexDirection: 'row',
-          alignItems: 'baseline',
-          gap: space.space2,
-          paddingHorizontal: screenMargin,
-        }}
+        style={{ paddingHorizontal: screenMargin }}
       >
-        <Text
-          variant={placeVariant}
-          color={noPlace ? 'inkSecondary' : 'ink'}
-          numberOfLines={1}
-          style={{ minWidth: 0, flexShrink: 1 }}
+        <View
+          style={{
+            height,
+            flexDirection: 'row',
+            alignItems: 'baseline',
+            gap: space.space2,
+          }}
         >
-          {place}
-        </Text>
-        {!example ? (
-          <Text variant="caption" color="inkSecondary">
-            {time}
+          <Text
+            variant={placeVariant}
+            color={noPlace ? 'inkSecondary' : 'ink'}
+            numberOfLines={1}
+            style={{ minWidth: 0, flexShrink: 1 }}
+          >
+            {place}
           </Text>
-        ) : null}
-        {showMemo ? (
+          {!example ? (
+            <Text variant="caption" color="inkSecondary">
+              {time}
+            </Text>
+          ) : null}
+        </View>
+        {!example && memo ? (
           <Text
             variant={daysText.memoPreview}
+            color="inkSecondary"
             numberOfLines={1}
-            style={{ flexShrink: 0 }}
           >
             {memo}
           </Text>
         ) : null}
       </Pressable>
-      {!example && memo ? (
-        <View
-          pointerEvents="none"
-          onLayout={(event) => setWordsWidth(event.nativeEvent.layout.width)}
-          style={
-            {
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: 'max-content',
-              maxWidth: 'none',
-              flexDirection: 'row',
-              gap: space.space2,
-              visibility: 'hidden',
-            } as object
-          }
-        >
-          <Text variant={placeVariant} numberOfLines={1}>
-            {place}
-          </Text>
-          <Text variant="caption" numberOfLines={1}>
-            {time}
-          </Text>
-          <Text variant={daysText.memoPreview} numberOfLines={1}>
-            {memo}
-          </Text>
-        </View>
-      ) : null}
       <ScrollView
         ref={tray}
         horizontal
@@ -247,7 +215,7 @@ function DaysEnd({ day }: { readonly day: DayKey }) {
         <SymbolMark size={daysLayout.printReserve} />
         <Wordmark />
         <Text variant="footnote" color="inkSecondary">
-          {`${copy.days.firstDay}　${dayWords(day)[1]}`}
+          {`${copy.days.firstDay}　${fullDate(day)}`}
         </Text>
       </View>
     </View>
@@ -265,26 +233,17 @@ function FirstDay({
   const { appearance, colors } = useTheme()
   return (
     <>
-      <DayHeading day={referenceDate} />
       <Text
         variant="footnote"
         color="inkSecondary"
-        style={{
-          marginHorizontal: screenMargin,
-          marginTop: space.space2,
-          marginBottom: space.space5,
-        }}
+        style={{ marginHorizontal: screenMargin, marginBottom: space.space5 }}
       >
         {copy.days.empty}
       </Text>
       {showExample ? (
-        <View pointerEvents="none" style={{ gap: space.space5 }}>
-          <View
-            style={[
-              { opacity: appearance === 'dark' ? 0.5 : 0.4, gap: space.space5 },
-              { filter: 'saturate(0.5)' } as object,
-            ]}
-          >
+        <View pointerEvents="none" style={{ gap: daysLayout.dateGap }}>
+          <DayHeading day={referenceDate} />
+          <View style={[{ gap: space.space5 }, sampleInk(appearance)]}>
             {exampleMeals.map((meal) => (
               <MealRow key={mealKey(meal)} meal={meal} width={width} example />
             ))}
@@ -304,39 +263,6 @@ function FirstDay({
         </View>
       ) : null}
     </>
-  )
-}
-
-/** Keeps the first spread useful by offering the action that makes its first page. */
-function FirstRecord({
-  page,
-}: {
-  readonly page: { readonly left: number; readonly width: number }
-}) {
-  const router = useRouter()
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        bottom: 0,
-        ...page,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: screenMargin,
-        gap: space.space6,
-      }}
-    >
-      <SymbolMark size={daysLayout.printReserve} />
-      <PrimaryButton
-        label={copy.record.shoot}
-        icon="camera"
-        onPress={() => {
-          openCamera()
-          router.push('/camera')
-        }}
-      />
-    </View>
   )
 }
 
@@ -634,7 +560,7 @@ export function DaysScreen({
           onBack={selected ? () => setLeftDetail(true) : undefined}
         />
       ) : null}
-      {example && book ? <FirstRecord page={book.right} /> : null}
+      {example ? <StartHere /> : null}
     </View>
   )
 }

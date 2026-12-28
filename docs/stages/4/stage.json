@@ -458,6 +458,33 @@
             "device": "duo-book"
           },
           {
+            "id": "days-empty-dark",
+            "path": "/days/empty?theme=dark",
+            "caption": "暗い画面で最初の記録の前",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "days-empty-text",
+            "path": "/days/empty?text=xxxl",
+            "caption": "文字を大きくして最初の記録の前",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "days-empty-se",
+            "path": "/days/empty?device=se",
+            "caption": "SE で最初の記録の前",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "days-empty-duo-outer",
+            "path": "/days/empty?device=duo-outer",
+            "caption": "閉じた Duo で最初の記録の前",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
             "id": "days-duo-book-empty",
             "path": "/days/empty?device=duo-book",
             "caption": "開いた Duo で最初の記録の前",

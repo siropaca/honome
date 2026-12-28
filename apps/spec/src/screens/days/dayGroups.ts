@@ -54,27 +54,27 @@ export function monthStarts(groups: readonly DayGroup[]): readonly DayGroup[] {
   })
 }
 
-/** The relative label and full date on the day's heading and the meal paper. */
-export function dayWords(day: DayKey): readonly [string, string] {
+/** 今日 or 昨日 alone, and the date with its weekday for the days before (作り手の指摘、2026-12-28). */
+export function dayWords(day: DayKey): string {
   const diff = daysBetween(day, referenceDate)
-  return [
-    diff === 0 ? copy.meal.today : diff === 1 ? copy.meal.yesterday : '',
-    dayNote(day, referenceDate),
-  ]
+  if (diff === 0) return copy.meal.today
+  if (diff === 1) return copy.meal.yesterday
+  return fullDate(day)
 }
 
-/** The full date on the meal paper. */
+/** The date with its weekday, for a day told apart from today. */
+export function fullDate(day: DayKey): string {
+  return dayNote(day, referenceDate)
+}
+
+/** When the meal was, on its paper. */
 export function reviewWhen(meal: Meal): string {
-  return [
-    ...dayWords(began(meal).day).filter(Boolean),
-    nightTime(mealTime(meal)),
-  ].join(' · ')
+  return [dayWords(began(meal).day), nightTime(mealTime(meal))].join(' · ')
 }
 
 /** The date and time on the narrow paper after scrolling. */
 export function pinnedWhen(meal: Meal): string {
-  const [relative, date] = dayWords(began(meal).day)
-  return `${relative || date} ${nightTime(mealTime(meal))}`
+  return `${dayWords(began(meal).day)} ${nightTime(mealTime(meal))}`
 }
 
 /** IDs whose photos are already here, newest meals and photos first. */

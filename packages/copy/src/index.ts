@@ -114,7 +114,9 @@ export const copy = {
   },
   /** The days list and the pages for looking back at a meal. */
   days: {
-    empty: '口にしたものが、ここに並んでいきます。',
+    empty: '記録したものが、ここに並んでいきます。',
+    /** Before the first record: written by hand over the ＋, its two lines broken after the 「、」. */
+    startHere: 'ここから食べたもの、\n飲んだものを記録できます',
     firstDay: 'はじまりの日',
     monthYear: '年',
     afterMidnight: '深夜',

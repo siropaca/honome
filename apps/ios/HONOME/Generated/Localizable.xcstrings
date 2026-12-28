@@ -150,7 +150,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "口にしたものが、ここに並んでいきます。"
+            "value" : "記録したものが、ここに並んでいきます。"
           }
         }
       }
@@ -195,6 +195,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真を読み込んでいます…"
+          }
+        }
+      }
+    },
+    "days.startHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここから食べたもの、\n飲んだものを記録できます"
           }
         }
       }

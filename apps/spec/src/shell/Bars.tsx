@@ -5,8 +5,10 @@ import { Glass } from '../components/Glass'
 import { Icon } from '../components/Icon'
 import { bookPages } from '../frame/pages'
 import { contentWidth, listPage, useScreen } from '../frame/screen'
+import { exampleMeals } from '../mock/dayScenes'
 import { updateRecords, useRecords } from '../mock/records'
 import { groupDays, receivedPhotos } from '../screens/days/dayGroups'
+import { sampleInk } from '../theme/sample'
 import { useTheme } from '../theme/theme'
 import { type BarFrame, stripFrame, tabBarFrame } from './barLayout'
 import { RecordLayers } from './RecordLayers'
@@ -55,7 +57,7 @@ export function Bars({
   onReviewMeal,
 }: BarsProps) {
   const screen = useScreen()
-  const { colors } = useTheme()
+  const { appearance, colors } = useTheme()
   const {
     meal,
     open,
@@ -66,12 +68,18 @@ export function Bars({
     photosReceived,
     mealSelection,
     past,
+    hasRecorded,
   } = useRecords()
   const compact = reviewDays && withStrip && !screen.band && daysCompact
   const strip = stripFrame(screen, compact)
   const received =
     reviewDays && photosReceived !== undefined
       ? receivedPhotos(groupDays(meal ? [meal, ...past] : past), photosReceived)
+      : undefined
+  // Before the first record, the strip of 日々 shows a sample too: the ＋ is told by the note over it.
+  const sample =
+    reviewDays && !meal && !past.length && !restoring && !hasRecorded
+      ? { ...exampleMeals[0], now: true }
       : undefined
   // Opened as a book, the meal's sheet is the right page and would cut the strip in two.
   const opened =
@@ -85,7 +93,8 @@ export function Bars({
   const icon = tabOrder.find((tab) => tab.key === active)?.icon ?? 'days'
   return (
     <>
-      {reviewDays && (!mealSelection || bookPages(screen)) ? (
+      {reviewDays &&
+      (bookPages(screen) !== undefined || (!sample && !mealSelection)) ? (
         <View
           pointerEvents="none"
           style={
@@ -119,6 +128,22 @@ export function Bars({
                 received={received}
                 onPress={() => updateRecords({ open: 'meal', said: null })}
               />
+            ) : sample ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  { flex: 1, alignSelf: 'stretch', flexDirection: 'row' },
+                  sampleInk(appearance),
+                ]}
+              >
+                <StripMeal
+                  meal={sample}
+                  kept={false}
+                  flying={false}
+                  width={strip.width}
+                  onPress={() => undefined}
+                />
+              </View>
             ) : undefined}
           </Strip>
         </View>

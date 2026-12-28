@@ -21,7 +21,9 @@ export const daysText = {
   date: { ...textStyles.footnote, font: 'mincho', size: 14, lineHeight: 22 },
   month: { ...textStyles.name, font: 'minchoBold', size: 17 },
   place: { ...textStyles.heading, font: 'minchoBold', lineHeight: 26 },
-  memoPreview: { ...textStyles.footnote, font: 'mincho', lineHeight: 26 },
+  memoPreview: { ...textStyles.footnote, font: 'mincho', lineHeight: 20 },
+  /** The note written by hand over the ＋ before the first record. */
+  handNote: { ...textStyles.name, size: 16, lineHeight: 25 },
   mealTitle: { ...textStyles.title, size: 26, lineHeight: 36 },
   mealMemo: { ...textStyles.name, lineHeight: 28 },
   memoField: { ...textStyles.name, size: 17, lineHeight: 30 },
