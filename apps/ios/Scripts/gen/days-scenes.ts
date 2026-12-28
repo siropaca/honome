@@ -88,7 +88,7 @@ export function daysScenesJSON(): string {
         ([name]) =>
           !name.startsWith('memo-') &&
           !name.startsWith('feeling-') &&
-          !name.startsWith('strip-asks'),
+          !name.startsWith('strip-'),
       )
       .map(([name, value]) => {
         const pattern: { records: Partial<Records>; start?: DaysStart } = value

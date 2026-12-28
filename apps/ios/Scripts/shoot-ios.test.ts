@@ -161,7 +161,7 @@ test('the lock is let go only once the command a wait stopped at its limit has e
 
 test('all stage 3 shots point to a native dish pattern with fixture values', () => {
   const plans = planShots(pickShots(readStage(stageDir('3')), []))
-  assert.equal(plans.length, 39)
+  assert.equal(plans.length, 38)
   const values: Record<string, unknown> = JSON.parse(
     readFileSync(
       new URL('../HONOME/Internal/RecordPatterns.json', import.meta.url),
