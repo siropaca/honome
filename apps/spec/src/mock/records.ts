@@ -33,6 +33,7 @@ export type Sync =
 
 /** A day before yesterday, by its date. */
 export interface PastDate {
+  readonly year?: number
   readonly month: number
   readonly day: number
 }
@@ -52,6 +53,8 @@ export interface Dish {
   readonly sync: Sync
   /** Whether its photo was really written into カメラロール. */
   readonly inRoll: boolean
+  /** Width divided by height, when different from the camera’s default. */
+  readonly aspectRatio?: number
   /** Keeping it changed the place of the whole meal. */
   readonly movedMeal?: boolean
   /** Keeping it named this shop for the first time. */
@@ -68,6 +71,9 @@ export type Written = Pick<Dish, 'name' | 'memo' | 'feeling'>
 
 /** One meal, its dishes newest first. */
 export interface Meal {
+  readonly id?: string
+  readonly area?: string
+  readonly memo?: string
   /** Whether the next shot goes into it (いまの食事), or starts another (前の食事). */
   readonly now: boolean
   readonly day: 'today' | 'yesterday' | PastDate
@@ -75,6 +81,42 @@ export interface Meal {
   /** Where it is is still being found: the shot was kept before the answer came. */
   readonly locating?: boolean
   readonly dishes: readonly Dish[]
+}
+
+/** A meal selected in 日々, optionally opened at a particular photo. */
+export interface MealSelection {
+  readonly mealId: string
+  readonly dishId?: string
+  /** Start with the paper pinned even if this is the first dish (patterns). */
+  readonly pinned?: boolean
+}
+
+/** A meal keeps the same key as dishes are added or edited. */
+export function mealKey(meal: Meal): string {
+  return meal.id ?? meal.dishes.at(-1)?.id ?? ''
+}
+
+/** Updates a meal's memo without changing its place in the record. */
+export function writeMealMemo(key: string, memo: string | undefined): void {
+  updateMeal(key, (meal) => ({ ...meal, memo }))
+}
+
+/** Applies a change to the current or any earlier meal. */
+function updateMeal(key: string, change: (meal: Meal) => Meal): void {
+  const { meal, past } = records
+  if (meal && mealKey(meal) === key) updateRecords({ meal: change(meal) })
+  else
+    updateRecords({
+      past: past.map((item) => (mealKey(item) === key ? change(item) : item)),
+    })
+}
+
+/** The meal which contains a given dish, current or earlier. */
+function mealOfDish(id: string): Meal | undefined {
+  return [records.meal, ...records.past].find(
+    (meal): meal is Meal =>
+      meal?.dishes.some((dish) => dish.id === id) === true,
+  )
 }
 
 /** What is known of where the photo was taken. */
@@ -157,6 +199,12 @@ export interface Records {
   readonly meal: Meal | null
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
+  readonly mealSelection: MealSelection | null
+  readonly daysCompact: boolean
+  /** Number of photos received, newest first. Absent when all photos are here. */
+  readonly photosReceived?: number
+  /** Whether any dish has been saved, even if all were later taken back. */
+  readonly hasRecorded: boolean
   /** The account's records are coming from the server, none here yet. */
   readonly restoring: boolean
   readonly said: Said | null
@@ -227,6 +275,9 @@ export interface Records {
 export const freshRecords: Records = {
   meal: null,
   past: [],
+  mealSelection: null,
+  daysCompact: false,
+  hasRecorded: false,
   restoring: false,
   said: null,
   dishShown: null,
@@ -303,7 +354,13 @@ export function setScene(patch: Partial<Records>): void {
   clearTimeout(photoSaidTimer)
   for (const timer of sendTimers) clearTimeout(timer)
   sendTimers.clear()
-  updateRecords({ ...freshRecords, cardStart: undefined, ...patch })
+  updateRecords({
+    ...freshRecords,
+    cardStart: undefined,
+    photosReceived: undefined,
+    hasRecorded: Boolean(patch.meal || patch.past?.length),
+    ...patch,
+  })
 }
 
 /**
@@ -801,10 +858,12 @@ export function keep(flight: Flight | null): void {
     said: 'kept',
     shops: withShop(shops, draft.place),
     recentShops: withRecent(records.recentShops, draft.place),
-    past: joined || !meal ? past : [meal, ...past],
+    hasRecorded: true,
+    past: joined || !meal ? past : [{ ...meal, now: false }, ...past],
     meal: joined
       ? { ...joined, place: draft.place, dishes: [dish, ...joined.dishes] }
       : {
+          id: dish.id,
           now: !draft.earlier,
           day: draft.day,
           place: draft.place,
@@ -887,14 +946,12 @@ export function removeDish(id: string): void {
  * @param written - What changes; an empty name or memo is none.
  */
 export function writeDish(id: string, written: Written): void {
-  const { meal } = records
+  const meal = mealOfDish(id)
   if (!meal) return
-  updateRecords({
-    meal: {
-      ...meal,
-      dishes: meal.dishes.map((d) => (d.id === id ? { ...d, ...written } : d)),
-    },
-  })
+  updateMeal(mealKey(meal), (item) => ({
+    ...item,
+    dishes: item.dishes.map((d) => (d.id === id ? { ...d, ...written } : d)),
+  }))
 }
 
 /** What a dish's card can change, as it was when the card opened. */
@@ -917,8 +974,8 @@ export function dropWritten(id: string, opened: CardOpened): void {
     memo: written.memo,
     feeling: written.feeling,
   })
-  const { meal } = records
-  if (!meal || samePlace(meal.place, place)) return
+  const meal = mealOfDish(id)
+  if (!meal || meal !== records.meal || samePlace(meal.place, place)) return
   updateRecords({ meal: { ...meal, place }, shops, recentShops })
 }
 
@@ -936,22 +993,21 @@ export function closeFeeling(id: string): void {
  * @param id - The dish.
  */
 export function sendWritten(id: string): void {
-  const { meal, online } = records
+  const { online } = records
+  const meal = mealOfDish(id)
   if (!meal) return
-  updateRecords({
-    meal: {
-      ...meal,
-      dishes: meal.dishes.map((d) =>
-        d.id === id
-          ? {
-              ...d,
-              name: d.name?.trim() || undefined,
-              memo: d.memo?.trim() || undefined,
-              sync: online ? 'sending' : 'waiting',
-            }
-          : d,
-      ),
-    },
-  })
+  updateMeal(mealKey(meal), (item) => ({
+    ...item,
+    dishes: item.dishes.map((d) =>
+      d.id === id
+        ? {
+            ...d,
+            name: d.name?.trim() || undefined,
+            memo: d.memo?.trim() || undefined,
+            sync: online ? 'sending' : 'waiting',
+          }
+        : d,
+    ),
+  }))
   if (online) send(id)
 }

@@ -1,4 +1,6 @@
 import { copy } from '@honome/copy'
+import { dayOf, dayStartHour, daysBetween } from '@honome/domain'
+import { referenceDate } from '../../mock/dayClock'
 import type { Meal, Place, Position } from '../../mock/records'
 
 /**
@@ -94,4 +96,32 @@ export function mealLine(meal: Meal): string {
     `${mealDay(meal)} ${mealTime(meal)}`,
     `${meal.dishes.length}${copy.meal.dishes}`,
   ].join(' · ')
+}
+
+/** The fixture date before applying the early-morning cutoff. */
+export function nominalDate(day: Meal['day']): Date {
+  const { y, m, d } = referenceDate
+  if (typeof day === 'object')
+    return new Date(Date.UTC(day.year ?? y, day.month - 1, day.day))
+  return new Date(Date.UTC(y, m - 1, d - (day === 'yesterday' ? 1 : 0)))
+}
+
+/** Shows when a clock time lies on the far side of midnight in the preceding record day. */
+export function nightTime(time: string): string {
+  const hour = Number(/^([0-9]{1,2}):/.exec(time)?.[1])
+  return hour < dayStartHour ? `${copy.days.afterMidnight}${time}` : time
+}
+
+/** The short date for the meal after applying the cutoff to its first dish. */
+export function recordMealDay(meal: Meal): string {
+  const time = mealTime(meal)
+  if (nightTime(time) === time) return mealDay(meal)
+  const date = nominalDate(meal.day)
+  date.setUTCHours(0)
+  const day = dayOf(date, 0)
+  if (!day) return mealDay(meal)
+  const diff = daysBetween(day, referenceDate)
+  return diff === 1
+    ? copy.meal.yesterday
+    : dayWord({ month: day.m, day: day.d })
 }

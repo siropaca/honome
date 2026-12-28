@@ -20,7 +20,7 @@ export function Glass({
       style={[
         {
           backgroundColor: light
-            ? 'rgba(252, 250, 246, 0.72)'
+            ? 'rgba(252, 250, 246, 0.86)'
             : 'rgba(44, 40, 35, 0.62)',
           borderColor: light
             ? 'rgba(255, 255, 255, 0.9)'

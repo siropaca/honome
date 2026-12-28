@@ -26,10 +26,12 @@ import { RoundButton } from './RoundButton'
  */
 export function PhotoViewer({
   photo,
+  aspectRatio = photoRatio.photoCapture,
   from,
   onClose,
 }: {
   readonly photo: SamplePhoto
+  readonly aspectRatio?: number
   /** The photo in the page it grows from. */
   readonly from?: RefObject<ViewInstance | null>
   readonly onClose: () => void
@@ -62,8 +64,8 @@ export function PhotoViewer({
   const leave = () => go(0, onClose)
   const { y, handlers } = usePull(leave)
   const room = screen.height - screen.top - screen.bottom
-  const width = Math.min(screen.width, room * photoRatio.photoCapture)
-  const height = width / photoRatio.photoCapture
+  const width = Math.min(screen.width, room * aspectRatio)
+  const height = width / aspectRatio
   const full = {
     left: (screen.width - width) / 2,
     top: screen.top + (room - height) / 2,
@@ -129,7 +131,11 @@ export function PhotoViewer({
                 transform: [{ translateY: y }],
               }}
             >
-              <PhotoFill photo={photo} style={{ flex: 1 }} />
+              <PhotoFill
+                photo={photo}
+                aspectRatio={aspectRatio}
+                style={{ flex: 1 }}
+              />
             </Animated.View>
           </View>
           <Animated.View

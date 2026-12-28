@@ -125,10 +125,345 @@
   "mock": {
     "status": "doing",
     "ok": "",
-    "base": "",
-    "url": "",
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
     "commit": "",
-    "groups": [],
+    "groups": [
+      {
+        "title": "日々の一覧",
+        "shots": [
+          {
+            "id": "days-list",
+            "path": "/days/list",
+            "caption": "いまの食事と前の食事",
+            "tags": []
+          },
+          {
+            "id": "days-scrolled",
+            "path": "/days/scrolled",
+            "caption": "下へスクロールしたときの帯とタブバー",
+            "tags": []
+          },
+          {
+            "id": "days-month-shown",
+            "path": "/days/month-shown",
+            "caption": "速くスクロールして月のつまみが出たところ",
+            "tags": []
+          },
+          {
+            "id": "days-month-held",
+            "path": "/days/month-held",
+            "caption": "つまみを引いて離れた月へ動かしているところ",
+            "tags": []
+          },
+          {
+            "id": "days-empty",
+            "path": "/days/empty",
+            "caption": "最初の記録の前",
+            "tags": ["空"]
+          },
+          {
+            "id": "days-few",
+            "path": "/days/few",
+            "caption": "1 食だけ記録した日々",
+            "tags": []
+          },
+          {
+            "id": "days-no-place",
+            "path": "/days/no-place",
+            "caption": "場所のない食事が並ぶ日々",
+            "tags": []
+          },
+          {
+            "id": "days-long-place",
+            "path": "/days/long-place",
+            "caption": "長い店名と時刻",
+            "tags": []
+          },
+          {
+            "id": "days-same-place",
+            "path": "/days/same-place",
+            "caption": "家での朝食と夕食が別々に並ぶ日々",
+            "tags": []
+          },
+          {
+            "id": "days-late-night",
+            "path": "/days/late-night",
+            "caption": "午前 2 時の一杯が前の日に並ぶ日々",
+            "tags": []
+          },
+          {
+            "id": "days-many-photos",
+            "path": "/days/many-photos",
+            "caption": "10 枚の写真を横にスクロールしたところ",
+            "tags": []
+          },
+          {
+            "id": "days-loading-records",
+            "path": "/days/loading-records",
+            "caption": "記録の読み込み中",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "days-loading-photos",
+            "path": "/days/loading-photos",
+            "caption": "場所と時刻が先に届いた日々",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "days-receiving-photos",
+            "path": "/days/receiving-photos",
+            "caption": "新しい写真から届いている日々",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "days-last-year",
+            "path": "/days/last-year",
+            "caption": "去年の日付の見出し",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "食事を見返す",
+        "shots": [
+          {
+            "id": "detail-top",
+            "path": "/days/detail",
+            "caption": "食事を上から開いたところ",
+            "tags": []
+          },
+          {
+            "id": "detail-from-photo",
+            "path": "/days/detail-from-photo",
+            "caption": "一覧の写真から品の位置を開いたところ",
+            "tags": []
+          },
+          {
+            "id": "detail-pinned",
+            "path": "/days/detail-pinned",
+            "caption": "上に細く残った食事の紙",
+            "tags": []
+          },
+          {
+            "id": "detail-one",
+            "path": "/days/detail-one",
+            "caption": "横向きの写真を撮った 1 品の食事",
+            "tags": []
+          },
+          {
+            "id": "detail-long",
+            "path": "/days/detail-long",
+            "caption": "長い店名と食事のメモ",
+            "tags": []
+          },
+          {
+            "id": "detail-no-place",
+            "path": "/days/detail-no-place",
+            "caption": "場所のない食事を開いたところ",
+            "tags": []
+          },
+          {
+            "id": "detail-loading",
+            "path": "/days/detail-loading",
+            "caption": "写真を待つ品",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "detail-late",
+            "path": "/days/detail-late",
+            "caption": "午前 2 時の食事を開いたところ",
+            "tags": []
+          },
+          {
+            "id": "detail-bright",
+            "path": "/days/detail-bright",
+            "caption": "明るい写真に帯が重なるところ",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "写真・メモ・好み",
+        "shots": [
+          {
+            "id": "meal-sheet",
+            "path": "/days/meal-sheet",
+            "caption": "名前のある品と、まだの品が並ぶシート",
+            "tags": []
+          },
+          {
+            "id": "meal-sheet-name",
+            "path": "/days/meal-sheet-name",
+            "caption": "シートで名前を押し、キーボードが出たところ",
+            "tags": []
+          },
+          {
+            "id": "photo-viewer",
+            "path": "/days/photo-viewer",
+            "caption": "品の写真の拡大",
+            "tags": []
+          },
+          {
+            "id": "dish-menu",
+            "path": "/days/dish-menu",
+            "caption": "品の「…」のメニュー",
+            "tags": []
+          },
+          {
+            "id": "dish-edit",
+            "path": "/days/dish-edit",
+            "caption": "品の名前とメモを編集するカード",
+            "tags": []
+          },
+          {
+            "id": "dish-feeling",
+            "path": "/days/dish-feeling",
+            "caption": "写真の下の品の好み",
+            "tags": []
+          },
+          {
+            "id": "memo-writing",
+            "path": "/days/memo-writing",
+            "caption": "キーボードで食事のメモを書いているところ",
+            "tags": []
+          },
+          {
+            "id": "memo-discarding",
+            "path": "/days/memo-discarding",
+            "caption": "食事のメモの破棄の確かめ",
+            "tags": []
+          },
+          {
+            "id": "memo-start",
+            "path": "/days/memo-start",
+            "caption": "食事のメモを書き始めたところ",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "days-dark",
+            "path": "/days/list?theme=dark",
+            "caption": "日々の一覧（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "detail-dark",
+            "path": "/days/detail?theme=dark",
+            "caption": "食事を見返す画面（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "days-month-dark",
+            "path": "/days/month-shown?theme=dark",
+            "caption": "月のつまみ（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "days-text",
+            "path": "/days/list?text=xxxl",
+            "caption": "日々の一覧（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "detail-text",
+            "path": "/days/detail?text=xxxl",
+            "caption": "食事を見返す画面（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "days-se",
+            "path": "/days/list?device=se",
+            "caption": "日々の一覧（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "detail-se",
+            "path": "/days/detail?device=se",
+            "caption": "食事を見返す画面（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "days-duo-outer",
+            "path": "/days/list?device=duo-outer",
+            "caption": "日々の一覧（Duo の外）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "detail-duo-outer",
+            "path": "/days/detail?device=duo-outer",
+            "caption": "食事を見返す画面（Duo の外）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "detail-duo-book",
+            "path": "/days/detail?device=duo-book",
+            "caption": "左の日々と右の食事（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "days-duo-book-default",
+            "path": "/days/list?device=duo-book",
+            "caption": "開いた Duo で右にいちばん新しい食事",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "days-duo-book-month",
+            "path": "/days/duo-month?device=duo-book",
+            "caption": "開いた Duo の左に月のつまみ",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "days-duo-book-empty",
+            "path": "/days/empty?device=duo-book",
+            "caption": "開いた Duo で最初の記録の前",
+            "tags": ["Duo", "空"],
+            "device": "duo-book"
+          },
+          {
+            "id": "days-duo-open",
+            "path": "/days/list?device=duo-open",
+            "caption": "開いた Duo の縦で日々の一覧",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "days-duo-outer-month",
+            "path": "/days/month-shown?device=duo-outer",
+            "caption": "閉じた Duo の月のつまみ",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "meal-sheet-dark",
+            "path": "/days/meal-sheet?theme=dark",
+            "caption": "いまの食事のシート（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "detail-pinned-text",
+            "path": "/days/detail-pinned?text=xxxl",
+            "caption": "食事の細い紙（大きな文字）",
+            "tags": ["大きな文字"]
+          }
+        ]
+      }
+    ],
     "asks": [],
     "requests": []
   },

@@ -1,4 +1,8 @@
-import { type TextStyleName, textStyles } from '@honome/design'
+import {
+  type TextStyleName,
+  type TextStyleToken,
+  textStyles,
+} from '@honome/design'
 import type { Ref } from 'react'
 import {
   TextInput,
@@ -36,6 +40,8 @@ export function WritingField({
   variant,
   minHeight,
   onHeight,
+  placeholderColor = 'inkSecondary',
+  fill = false,
   ...rest
 }: Pick<
   TextInputProps,
@@ -44,17 +50,19 @@ export function WritingField({
   readonly ref?: Ref<TextInputInstance>
   readonly value: string
   readonly placeholder: string
-  readonly variant: TextStyleName
+  readonly variant: TextStyleName | TextStyleToken
   readonly minHeight?: number
+  readonly placeholderColor?: 'inkSecondary' | 'inkPlaceholder'
+  readonly fill?: boolean
   /** Told how tall it is with what is written in it. */
   readonly onHeight?: (height: number) => void
 }) {
   const { colors, textSize, platform } = useTheme()
-  const token = textStyles[variant]
+  const token = typeof variant === 'string' ? textStyles[variant] : variant
   const scale = tokenScale(token, textSize)
   return (
     <View
-      style={{ minHeight }}
+      style={{ minHeight, flexGrow: fill ? 1 : undefined }}
       onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
     >
       <Text
@@ -75,7 +83,7 @@ export function WritingField({
         multiline
         value={value}
         placeholder={placeholder}
-        placeholderTextColor={colors.inkSecondary}
+        placeholderTextColor={colors[placeholderColor]}
         {...rest}
         style={[
           {

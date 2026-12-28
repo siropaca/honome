@@ -11,7 +11,13 @@ import { AddMenu } from './AddMenu'
  * meal, and 場所を変更 of the meal, which goes back to its sheet, or to the card of the dish it was
  * opened from.
  */
-export function RecordLayers() {
+export function RecordLayers({
+  onReviewMeal,
+  compact = false,
+}: {
+  readonly onReviewMeal?: () => void
+  readonly compact?: boolean
+}) {
   const router = useRouter()
   const { open, editing } = useRecords()
   if (open === 'meal' || open === 'mealPlace')
@@ -19,7 +25,7 @@ export function RecordLayers() {
       <>
         {open === 'meal' || editing ? (
           <Overlay key="meal">
-            <MealSheet />
+            <MealSheet onReviewMeal={onReviewMeal} />
           </Overlay>
         ) : null}
         {open === 'mealPlace' ? (
@@ -49,6 +55,7 @@ export function RecordLayers() {
     return (
       <Overlay>
         <AddMenu
+          compact={compact}
           onShoot={() => {
             openCamera()
             router.push('/camera')

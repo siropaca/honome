@@ -1,0 +1,95 @@
+import { copy } from '@honome/copy'
+import {
+  type DayKey,
+  dayId,
+  dayNote,
+  dayOf,
+  daysBetween,
+  minuteOfDay,
+} from '@honome/domain'
+import { referenceDate } from '../../mock/dayClock'
+import type { Meal } from '../../mock/records'
+import { mealTime, nightTime, nominalDate } from '../record/placeWords'
+
+export interface DayGroup {
+  readonly key: string
+  readonly day: DayKey
+  readonly meals: Meal[]
+}
+
+/** The day and ordering time of the meal's first dish, in the mock's calendar. */
+function began(meal: Meal): { readonly day: DayKey; readonly minute: number } {
+  const [hour = 0, minute = 0] = mealTime(meal).split(':').map(Number)
+  const date = nominalDate(meal.day)
+  date.setUTCHours(hour, minute)
+  const day = dayOf(date, 0) ?? referenceDate
+  return { day, minute: minuteOfDay(hour, minute) }
+}
+
+/** Newest days and meals first, with meals after midnight still under the day they belong to. */
+export function groupDays(meals: readonly Meal[]): DayGroup[] {
+  const groups = new Map<string, DayGroup>()
+  const dated = meals
+    .map((meal) => ({ meal, ...began(meal) }))
+    .sort(
+      (a, b) =>
+        dayId(b.day).localeCompare(dayId(a.day)) ||
+        Number(b.meal.now) - Number(a.meal.now) ||
+        b.minute - a.minute,
+    )
+  for (const { meal, day } of dated) {
+    const key = dayId(day)
+    const group = groups.get(key)
+    if (group) group.meals.push(meal)
+    else groups.set(key, { key, day, meals: [meal] })
+  }
+  return [...groups.values()]
+}
+
+/** The first day available in each month, in the list's order. */
+export function monthStarts(groups: readonly DayGroup[]): readonly DayGroup[] {
+  return groups.filter((group, index) => {
+    const before = groups[index - 1]?.day
+    return before?.y !== group.day.y || before.m !== group.day.m
+  })
+}
+
+/** The relative label and full date on the day's heading and the meal paper. */
+export function dayWords(day: DayKey): readonly [string, string] {
+  const diff = daysBetween(day, referenceDate)
+  return [
+    diff === 0 ? copy.meal.today : diff === 1 ? copy.meal.yesterday : '',
+    dayNote(day, referenceDate),
+  ]
+}
+
+/** The full date on the meal paper. */
+export function reviewWhen(meal: Meal): string {
+  return [
+    ...dayWords(began(meal).day).filter(Boolean),
+    nightTime(mealTime(meal)),
+  ].join(' · ')
+}
+
+/** The date and time on the narrow paper after scrolling. */
+export function pinnedWhen(meal: Meal): string {
+  const [relative, date] = dayWords(began(meal).day)
+  return `${relative || date} ${nightTime(mealTime(meal))}`
+}
+
+/** IDs whose photos are already here, newest meals and photos first. */
+export function receivedPhotos(
+  groups: readonly DayGroup[],
+  count?: number,
+): ReadonlySet<string> | undefined {
+  if (count === undefined) return undefined
+  return new Set(
+    groups
+      .flatMap(({ meals }) =>
+        meals.flatMap(({ dishes }) =>
+          [...dishes].reverse().map(({ id }) => id),
+        ),
+      )
+      .slice(0, count),
+  )
+}

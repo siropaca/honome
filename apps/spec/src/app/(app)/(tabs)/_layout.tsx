@@ -8,6 +8,7 @@ import {
   useTabTrigger,
 } from 'expo-router/ui'
 import { useScreen } from '../../../frame/screen'
+import { mealKey, readRecords, updateRecords } from '../../../mock/records'
 import { Bars } from '../../../shell/Bars'
 
 /** The route group of each tab: the name its trigger is registered by. */
@@ -50,7 +51,24 @@ function TabsBody() {
   const screen = useScreen()
   const { switchTab } = useTabTrigger({ name: groupOf.days })
   const inSettings = (segments as readonly string[]).includes('settings')
+  const route: readonly string[] = segments
+  const daysChild = route[route.indexOf(groupOf.days) + 1]
+  const reviewDays =
+    active === 'days' &&
+    (!daysChild || daysChild === 'index' || daysChild === 'days')
   const covered = screen.fold?.axis === 'vertical' && inSettings
+  /** Opens the band’s meal in the same days list used for the historical meals. */
+  function reviewMeal(): void {
+    const { meal } = readRecords()
+    if (!meal) return
+    updateRecords({
+      open: null,
+      mealSelection: { mealId: mealKey(meal) },
+      daysCompact: false,
+    })
+    if (active !== 'days') router.navigate('/')
+  }
+
   return (
     <>
       <TabSlot style={{ flex: 1 }} />
@@ -58,9 +76,17 @@ function TabsBody() {
         <Bars
           active={active}
           withStrip={!inSettings}
+          reviewDays={reviewDays}
+          onReviewMeal={
+            reviewDays || active !== 'days' ? reviewMeal : undefined
+          }
           onSelect={(k) => {
-            if (k === active) router.navigate(hrefOf[k])
-            else switchTab(groupOf[k], { resetOnFocus: false })
+            if (k === active) {
+              if (reviewDays)
+                updateRecords({ mealSelection: null, daysCompact: false })
+              if (!reviewDays || daysChild !== 'days')
+                router.navigate(hrefOf[k])
+            } else switchTab(groupOf[k], { resetOnFocus: false })
           }}
         />
       )}

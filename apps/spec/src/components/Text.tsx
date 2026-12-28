@@ -1,4 +1,9 @@
-import { type ColorName, type TextStyleName, textStyles } from '@honome/design'
+import {
+  type ColorName,
+  type TextStyleName,
+  type TextStyleToken,
+  textStyles,
+} from '@honome/design'
 import {
   Text as RNText,
   type TextProps as RNTextProps,
@@ -10,7 +15,7 @@ import { fontOf, useTheme } from '../theme/theme'
 /** Props of Text. */
 export interface TextProps extends RNTextProps {
   /** Step of the type scale. */
-  readonly variant: TextStyleName
+  readonly variant: TextStyleName | TextStyleToken
   /** A color token. */
   readonly color?: ColorName
   readonly align?: TextStyle['textAlign']
@@ -52,7 +57,7 @@ export function Text({
   ...rest
 }: TextProps) {
   const theme = useTheme()
-  const token = textStyles[variant]
+  const token = typeof variant === 'string' ? textStyles[variant] : variant
   const scale = tokenScale(token, theme.textSize, maxScale)
   const size = token.size * scale
   return (

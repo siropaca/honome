@@ -7,8 +7,10 @@ import { BandButtons, navInset } from '../components/NavButtons'
 import { RoundButton } from '../components/RoundButton'
 import { Text } from '../components/Text'
 import { listPage, useScreen } from '../frame/screen'
+import type { DaysStart } from '../mock/dayScenes'
 import { barsSpace } from '../shell/barLayout'
 import { useSpace } from '../theme/theme'
+import { DaysScreen } from './days/DaysScreen'
 
 /**
  * Height of the row at the top of a tab's page, where the logo sits at the left and the tab's
@@ -37,7 +39,22 @@ function SettingsGear() {
  * like a book, the page is the left page of the spread; the right page stays empty, since
  * nothing can be opened on it yet.
  */
-export function TabHomeScreen({ tab }: { readonly tab: TabKey }) {
+export function TabHomeScreen({
+  tab,
+  review = false,
+  start,
+}: {
+  readonly tab: TabKey
+  readonly review?: boolean
+  readonly start?: DaysStart
+}) {
+  if (tab === 'days' && review)
+    return <DaysScreen gear={<SettingsGear />} start={start} />
+  return <EmptyTabHome tab={tab} />
+}
+
+/** Tabs and pattern scenes kept at the earlier stages' first page. */
+function EmptyTabHome({ tab }: { readonly tab: TabKey }) {
   const screen = useScreen()
   const page = listPage(screen)
   const s = useSpace()

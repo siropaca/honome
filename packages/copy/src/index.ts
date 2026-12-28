@@ -48,7 +48,7 @@ export const copy = {
      * In place of the words that point to the ＋, while the records of the account come from the
      * server (installed again, a second iPhone): they are not gone, and there may be some.
      */
-    restoring: '記録を受け取っています…',
+    restoring: '記録を読み込んでいます…',
     /** Just after 保存. */
     kept: '保存しました',
     /** The last dish of a meal was taken away; then, where the photo is in カメラロール. */
@@ -111,6 +111,15 @@ export const copy = {
       '変更している間に、この食事の内容が変わりました。いまの内容をご確認ください。',
     tryAgainNote: 'もう一度お試しください。',
     ok: 'OK',
+  },
+  /** The days list and the pages for looking back at a meal. */
+  days: {
+    empty: '口にしたものが、ここに並んでいきます。',
+    firstDay: 'はじまりの日',
+    monthYear: '年',
+    afterMidnight: '深夜',
+    memoAdd: '食事のメモを追加',
+    photoLoading: '写真を読み込んでいます…',
   },
   /**
    * One dish: the lines under its photo on the meal's sheet, and the card 編集する opens

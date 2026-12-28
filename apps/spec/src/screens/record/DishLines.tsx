@@ -1,10 +1,12 @@
 import { copy } from '@honome/copy'
-import { textStyles } from '@honome/design'
+import { daysText, space, textStyles } from '@honome/design'
 import { feelingLabel } from '@honome/domain'
 import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { Icon } from '../../components/Icon'
+import { Menu, type MenuItem } from '../../components/Menu'
 import { Overlay } from '../../components/Overlay'
+import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import {
   closeFeeling,
@@ -21,39 +23,168 @@ import { FeelingPanel } from './FeelingPanel'
 /** How long a chosen word is seen filled before the panel closes by itself. */
 const chosenMs = 260
 
-/** The place the 好み takes a press in (HIG: 44pt), its word at the top of it. */
-const feelingLineHeight = 44
+/** Opens the shared editing card, optionally with its name field focused. */
+export function editDish(id: string, writing?: 'name' | 'memo'): void {
+  updateRecords({
+    dishMenu: null,
+    feelingOpen: null,
+    editing: id,
+    cardStart: writing ? { writing } : undefined,
+  })
+}
 
-/**
- * The two lines under a photo after when it was taken: its name, and its 好み. The name is only
- * read here, 名前なし in the same letters while there is none, and written from 編集する of the 「…」;
- * the 好み opens the four words where it stands, so it carries the ⌄ chosen or not, and while none
- * is chosen says 好みを付ける in the letters of the controls, not to be taken for 好き (作り手の指摘、
- * 2026-12-27). A dish with neither is of the same height as one with both.
- */
-export function DishLines({ dish }: { readonly dish: Dish }) {
-  const { feelingOpen } = useRecords()
+/** The menu aligned with the dish name, or with the timestamp in the stage 2 patterns. */
+export function DishMenu({
+  dish,
+  removable = false,
+  legacy = false,
+  enabled = true,
+  edge = false,
+  drop = 0,
+}: {
+  readonly dish: Dish
+  readonly removable?: boolean
+  readonly legacy?: boolean
+  readonly enabled?: boolean
+  /** Puts the dots on the page margin. In two columns they stay inside, clear of the next name. */
+  readonly edge?: boolean
+  /** How far the first line of a larger name moves the dots down. */
+  readonly drop?: number
+}) {
+  const { dishMenu } = useRecords()
+  const button = useRef<ViewInstance>(null)
+  const items: MenuItem[] = []
+  if (!legacy)
+    items.push({
+      label: copy.dish.edit,
+      icon: 'edit',
+      onPress: () => editDish(dish.id),
+    })
+  if (removable)
+    items.push({
+      label: copy.meal.remove,
+      icon: 'exclude',
+      destructive: true,
+      onPress: () => updateRecords({ dishMenu: null, removing: dish.id }),
+    })
+  return (
+    <>
+      <Pressable
+        role="button"
+        ref={button}
+        testID={`dish-menu-${dish.id}`}
+        onPress={() => updateRecords({ dishMenu: dish.id })}
+        style={({ pressed }) => ({
+          width: roundButtonSize,
+          height: roundButtonSize,
+          marginRight: legacy ? -12 : undefined,
+          marginTop: legacy ? -4 : drop,
+          marginBottom: legacy ? -4 : undefined,
+          alignItems: legacy ? 'center' : 'flex-end',
+          justifyContent: 'center',
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        <View
+          pointerEvents="none"
+          style={{ marginRight: legacy ? 0 : edge ? -3 : space.space2 }}
+        >
+          <Icon name="more" size={20} color="inkSecondary" />
+        </View>
+      </Pressable>
+      {enabled && dishMenu === dish.id ? (
+        <Overlay>
+          <Menu
+            items={items}
+            from={button}
+            onClose={() => updateRecords({ dishMenu: null })}
+          />
+        </Overlay>
+      ) : null}
+    </>
+  )
+}
+
+/** Shared name, menu and feeling under a photo on the meal sheet and its review page. */
+export function DishLines({
+  dish,
+  reviewing = false,
+  removable = false,
+}: {
+  readonly dish: Dish
+  readonly reviewing?: boolean
+  readonly removable?: boolean
+}) {
+  const { feelingOpen, open } = useRecords()
+  const enabled = !reviewing || open === null
   const s = useSpace()
   const { textSize } = useTheme()
   const line = useRef<ViewInstance>(null)
+  const nameInset = s('space5') / 2
+  const nameStyle = reviewing ? daysText.dishTitle : textStyles.name
+  const nameLine = nameStyle.lineHeight * tokenScale(nameStyle, textSize)
   const word = dish.feeling && feelingLabel[dish.feeling]
-  const choose = (feeling: Dish['feeling']) => {
+  /** Keeps the choice and lets the filled words show for a beat. */
+  function choose(feeling: Dish['feeling']): void {
     writeDish(dish.id, { feeling })
     sendWritten(dish.id)
     setTimeout(() => closeFeeling(dish.id), chosenMs)
   }
   return (
     <>
-      <Text variant="name" numberOfLines={2} style={{ fontWeight: '600' }}>
-        {dish.name || copy.dish.unnamed}
-      </Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          gap: s('space1'),
+        }}
+      >
+        <Pressable
+          role="button"
+          testID={`dish-name-${dish.id}`}
+          onPress={() => editDish(dish.id, 'name')}
+          style={({ pressed }) => ({
+            flex: 1,
+            minWidth: 0,
+            minHeight: roundButtonSize,
+            justifyContent: 'flex-start',
+            paddingVertical: nameInset,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Text
+            variant={reviewing ? daysText.dishTitle : 'name'}
+            numberOfLines={reviewing ? undefined : 2}
+            color={dish.name ? 'ink' : 'inkPlaceholder'}
+            style={{ fontWeight: '600' }}
+          >
+            {dish.name || copy.dish.unnamed}
+          </Text>
+        </Pressable>
+        {!reviewing && dish.sync === 'waiting' ? (
+          <Text
+            variant="caption2"
+            color="inkSecondary"
+            style={{ alignSelf: 'center' }}
+          >
+            {copy.meal.unsent}
+          </Text>
+        ) : null}
+        <DishMenu
+          dish={dish}
+          removable={removable}
+          enabled={enabled}
+          edge={reviewing}
+          drop={Math.max(0, nameInset + nameLine / 2 - roundButtonSize / 2)}
+        />
+      </View>
       <Pressable
         role="button"
         ref={line}
         {...({ dataSet: { feelingOf: dish.id } } as object)}
         onPress={() => updateRecords({ feelingOpen: dish.id })}
         style={({ pressed }) => ({
-          minHeight: feelingLineHeight,
+          minHeight: roundButtonSize,
           paddingTop: s('space1'),
           flexDirection: 'row',
           alignItems: 'flex-start',
@@ -80,7 +211,7 @@ export function DishLines({ dish }: { readonly dish: Dish }) {
           <Icon name="down" size={12} color="inkSecondary" />
         </View>
       </Pressable>
-      {feelingOpen === dish.id ? (
+      {enabled && feelingOpen === dish.id ? (
         <Overlay>
           <FeelingPanel dish={dish} line={line} onChoose={choose} />
         </Overlay>

@@ -57,7 +57,8 @@ import {
 } from '../../mock/records'
 import { tokenScale } from '../../theme/textSize'
 import { useSpace, useTheme } from '../../theme/theme'
-import { mealDay, mealPlaceName } from './placeWords'
+import { usePhotoStatus } from './photoStatus'
+import { mealPlaceName, nightTime, recordMealDay } from './placeWords'
 import { WritingField } from './WritingField'
 
 /** The line of when the photo was taken. */
@@ -91,9 +92,6 @@ const lowScreen = 700
 const topFill = 16
 const topFade = 14
 
-/** Photos light at their top, where the clock then stands in black. */
-const lightPhotos: ReadonlySet<string> = new Set(['toast'])
-
 /**
  * How tall the parts of the card are at a text size, and from them how much of the screen is
  * left to the photo: when it was taken, a line of the name, two of the memo, the place and the
@@ -102,6 +100,7 @@ const lightPhotos: ReadonlySet<string> = new Set(['toast'])
 function useCardLayout(
   writing: boolean,
   tall: { readonly name: number; readonly memo: number },
+  aspectRatio = photoRatio.photoCapture,
 ) {
   const screen = useScreen()
   const { textSize } = useTheme()
@@ -133,7 +132,7 @@ function useCardLayout(
     (writing ? footGap : overPlace + place)
   const page: Span = book?.right ?? { left: 0, width: contentWidth(screen) }
   const photoPage: Span = book?.left ?? page
-  const whole = photoPage.width / photoRatio.photoCapture
+  const whole = photoPage.width / aspectRatio
   const rest = screen.height - keyboard - foot - words
   const over =
     Math.max(0, tall.name - name) + Math.max(0, tall.memo - memo * lines)
@@ -163,19 +162,24 @@ function useCardLayout(
  * キャンセル or 完了, in glass tinted with the paper, so that the word reads the same over any
  * photo.
  */
-function CardButton({
+export function CardButton({
   label,
   strong = false,
   onPress,
+  keepFocus = false,
 }: {
   readonly label: string
   /** The one that keeps what was written. */
   readonly strong?: boolean
+  readonly keepFocus?: boolean
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
   return (
     <Pressable
+      {...(keepFocus
+        ? { onMouseDown: (event: MouseEvent) => event.preventDefault() }
+        : {})}
       role="button"
       onPress={onPress}
       style={({ pressed }) => [
@@ -323,7 +327,7 @@ function CardAlert({
  * Goes on writing in a field, after what is in it already.
  * @param field - The field.
  */
-function writeAtEnd(field: TextInputInstance | null): void {
+export function writeAtEnd(field: TextInputInstance | null): void {
   field?.focus()
   const area = field as unknown as HTMLTextAreaElement | null
   area?.setSelectionRange(area.value.length, area.value.length)
@@ -392,6 +396,7 @@ function Words({
           variant="title"
           value={dish.name ?? ''}
           placeholder={copy.dish.nameAdd}
+          placeholderColor="inkPlaceholder"
           onHeight={(height) => onHeight('name', height)}
           onChangeText={(text) => {
             const [first = '', ...rest] = text.split('\n')
@@ -444,11 +449,14 @@ export function DishCard({
   dish,
   meal,
   start = {},
+  reviewing = false,
 }: {
   readonly dish: Dish
   readonly meal: Meal
   /** What it opens with (the patterns). */
   readonly start?: Records['cardStart']
+  /** Place changes are made from the current meal sheet. */
+  readonly reviewing?: boolean
 }) {
   const { colors, reduceMotion } = useTheme()
   const [writing, setWriting] = useState(start.writing !== undefined)
@@ -467,17 +475,20 @@ export function DishCard({
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
-  const layout = useCardLayout(writing, tall)
+  const layout = useCardLayout(writing, tall, dish.aspectRatio)
   const { screen, book, page, photoPage, photo, foot, keyboard } = layout
   // On the side band the clock stands on the paper, and so it does once the paper is drawn up
   // over the photo's top.
   const [covered, setCovered] = useState(false)
+  const photoStatus = usePhotoStatus(
+    dish.photo,
+    photoPage.width,
+    photo,
+    screen.top,
+    dish.aspectRatio,
+  )
   useStatusBarStyle(
-    screen.band || covered
-      ? 'auto'
-      : lightPhotos.has(dish.photo.key)
-        ? 'darkContent'
-        : 'lightContent',
+    screen.band || covered || photo <= screen.top ? 'auto' : photoStatus,
     'auto',
   )
   const scroll = useRef(new Animated.Value(0)).current
@@ -525,7 +536,7 @@ export function DishCard({
     if (field instanceof HTMLElement) field.blur()
   })
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
-  const taken = `${mealDay(meal)} ${dish.time}${copy.meal.takenAt}`
+  const taken = `${recordMealDay(meal)} ${nightTime(dish.time)}${copy.meal.takenAt}`
   const topRow = screen.top + navRowHeight
   const topFrom = Math.max(0, photo - topRow)
   const done = <CardButton label={copy.dish.done} strong onPress={keep} />
@@ -564,6 +575,7 @@ export function DishCard({
       >
         <PhotoFill
           photo={dish.photo}
+          aspectRatio={dish.aspectRatio}
           style={{ width: photoPage.width, height: photo }}
         />
       </Animated.View>
@@ -660,7 +672,10 @@ export function DishCard({
                 {writing ? (
                   <View style={{ height: footGap }} />
                 ) : (
-                  <PlaceLine meal={meal} height={layout.place} />
+                  <PlaceLine
+                    meal={reviewing ? { ...meal, now: false } : meal}
+                    height={layout.place}
+                  />
                 )}
               </View>
             </View>
@@ -734,7 +749,11 @@ export function DishCard({
       )}
       {writing ? <KeyboardStandIn across /> : null}
       {large ? (
-        <PhotoViewer photo={dish.photo} onClose={() => setLarge(false)} />
+        <PhotoViewer
+          photo={dish.photo}
+          aspectRatio={dish.aspectRatio}
+          onClose={() => setLarge(false)}
+        />
       ) : null}
       <CardAlert
         dish={dish}

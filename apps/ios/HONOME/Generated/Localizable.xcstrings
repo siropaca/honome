@@ -133,6 +133,72 @@
         }
       }
     },
+    "days.afterMidnight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深夜"
+          }
+        }
+      }
+    },
+    "days.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "口にしたものが、ここに並んでいきます。"
+          }
+        }
+      }
+    },
+    "days.firstDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はじまりの日"
+          }
+        }
+      }
+    },
+    "days.memoAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事のメモを追加"
+          }
+        }
+      }
+    },
+    "days.monthYear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年"
+          }
+        }
+      }
+    },
+    "days.photoLoading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を読み込んでいます…"
+          }
+        }
+      }
+    },
     "dish.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2383,7 +2449,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "記録を受け取っています…"
+            "value" : "記録を読み込んでいます…"
           }
         }
       }

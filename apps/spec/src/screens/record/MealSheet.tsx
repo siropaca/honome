@@ -1,12 +1,14 @@
 import { copy } from '@honome/copy'
 import { controlMaxWidth, screenMargin } from '@honome/design'
 import { useRouter } from 'expo-router'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { BottomSheet } from '../../components/BottomSheet'
 import { PrimaryButton } from '../../components/Buttons'
 import { Caution } from '../../components/Caution'
+import { Icon } from '../../components/Icon'
 import { OsAlert } from '../../components/OsAlert'
 import { Overlay } from '../../components/Overlay'
+import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { bookPages } from '../../frame/pages'
@@ -25,16 +27,17 @@ import { MealBoard, steppedBack } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
- * What the sheet holds: when the meal was, its place with 場所を変更 for いまの食事, and its
- * photos.
+ * The meal sheet starts with its place, with 場所を変更 for いまの食事, then the photos.
  */
 function MealContent({
   meal,
   stacked,
+  onReviewMeal,
 }: {
   readonly meal: Meal
   /** Large text: what stands side by side goes one under the other. */
   readonly stacked: boolean
+  readonly onReviewMeal?: () => void
 }) {
   const screen = useScreen()
   const s = useSpace()
@@ -42,32 +45,56 @@ function MealContent({
   const page = book?.right.width ?? contentWidth(screen)
   const width = Math.min(page - screenMargin * 2, controlMaxWidth)
   const unsent = countUnsent(meal)
-  const { feelingOpen } = useRecords()
+  const { feelingOpen, naming } = useRecords()
   return (
     <>
       <View
         style={{
-          paddingBottom: s('space4'),
+          paddingBottom: s(naming ? 'space5' : 'space4'),
           opacity: feelingOpen ? steppedBack : 1,
         }}
       >
-        <Text variant="caption" color="inkSecondary">
-          {mealLine(meal)}
-        </Text>
+        {naming ? null : (
+          <Text variant="caption" color="inkSecondary">
+            {mealLine(meal)}
+          </Text>
+        )}
         <View
           style={{
             flexDirection: stacked ? 'column' : 'row',
             alignItems: stacked ? 'flex-start' : 'center',
             columnGap: s('space4'),
+            minHeight: naming ? roundButtonSize : undefined,
           }}
         >
-          <Text
-            variant="title"
-            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-            style={stacked ? undefined : { flex: 1, minWidth: 0 }}
-          >
-            {mealPlaceName(meal)}
-          </Text>
+          {onReviewMeal ? (
+            <Pressable
+              onPress={onReviewMeal}
+              style={{
+                ...(stacked ? {} : { flex: 1, minWidth: 0 }),
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: s('space2'),
+              }}
+            >
+              <Text
+                variant="title"
+                style={{ flexShrink: 1 }}
+                color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+              >
+                {mealPlaceName(meal)}
+              </Text>
+              <Icon name="forward" size={14} color="inkSecondary" />
+            </Pressable>
+          ) : (
+            <Text
+              variant="title"
+              color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+              style={stacked ? undefined : { flex: 1, minWidth: 0 }}
+            >
+              {mealPlaceName(meal)}
+            </Text>
+          )}
           {meal.now ? (
             <TextButton
               label={copy.place.change}
@@ -140,7 +167,11 @@ function MealAlert({ meal }: { readonly meal: Meal }) {
  * its own 「…」, and 品を足す at the foot. A meal that is over (前の食事) is looked at and written on:
  * dishes are added to it from stage 7, taken away from stage 5. 編集する opens a dish's card over it.
  */
-export function MealSheet() {
+export function MealSheet({
+  onReviewMeal,
+}: {
+  readonly onReviewMeal?: () => void
+}) {
   const router = useRouter()
   const { meal, editing, cardStart, feelingOpen } = useRecords()
   const { textSize } = useTheme()
@@ -166,7 +197,11 @@ export function MealSheet() {
           ) : undefined
         }
       >
-        <MealContent meal={meal} stacked={textSize.startsWith('ax')} />
+        <MealContent
+          meal={meal}
+          stacked={textSize.startsWith('ax')}
+          onReviewMeal={onReviewMeal}
+        />
       </BottomSheet>
       <MealAlert meal={meal} />
       {edited ? (

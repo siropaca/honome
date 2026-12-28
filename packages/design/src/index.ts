@@ -1,4 +1,5 @@
 export * from './colors.ts'
+export * from './days.ts'
 export * from './grain.ts'
 export * from './groupMarks.ts'
 export * from './icons.ts'
