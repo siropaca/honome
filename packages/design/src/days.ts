@@ -1,10 +1,10 @@
-import { space } from './layout.ts'
 import { textStyles } from './type.ts'
 
 /** Steps specific to 日々 and the page of a meal, measured from the stage 4 sketches. */
 export const daysText = {
   date: { ...textStyles.footnote, font: 'mincho', size: 14, lineHeight: 22 },
-  month: { ...textStyles.name, font: 'minchoBold', size: 17 },
+  /** The month's number while the thumb is held. */
+  monthHeld: { ...textStyles.rank, size: 28, lineHeight: 28, maxScale: 1 },
   place: { ...textStyles.heading, font: 'minchoBold', lineHeight: 26 },
   memoPreview: { ...textStyles.footnote, lineHeight: 20 },
   /** The note written by hand over the ＋ before the first record. */
@@ -30,12 +30,30 @@ export const daysLayout = {
   memoPhotoGap: 2,
 } as const
 
-/** Shape of the month thumb in the days sketch. */
+/**
+ * The month thumb: a hairline from the right edge, with the month over it and the year under it.
+ * While it is held it rises above the finger, and a scale of the months comes out of the edge.
+ */
 export const monthThumb = {
-  height: 48,
-  handle: 52,
-  inset: space.space5,
-  gap: 6,
-  icon: 16,
-  iconGap: 2,
+  /** From the safe area to the first month of the scale, clear of the gear while held. */
+  top: 97,
+  /** The most a month takes on the scale. */
+  step: 32,
+  /** How far the month stands above the finger. */
+  lift: 44,
+  line: 56,
+  lineWeight: 1,
+  tick: 7,
+  tickWeight: 0.75,
+  /** Paper around a tick, which parts it from a photo. */
+  tickEdge: 1,
+  /** Between the hairline and the words over and under it. */
+  textGap: 4,
+  /** Paper around the words, just enough to read them over a photo. */
+  slip: 4,
+  slipRadius: 3,
+  /** Where a finger takes hold of it. */
+  hitWidth: 64,
+  hitHeight: 48,
+  maxScale: 1.2,
 } as const

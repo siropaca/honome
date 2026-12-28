@@ -191,8 +191,13 @@ const olderOpenings = [
   [homeMorning, dinner, lunch],
   [lunch, tavern, homeNight],
 ] as const
-const earlierMonths = olderOpenings.flatMap((meals, index) => {
-  const month = 11 - index
+const earlierMonths = Array.from({ length: 14 }, (_, index) => {
+  // November back to October of the year before, so that the thumb crosses a year.
+  const { year, month } =
+    index < 11
+      ? { year: 2026, month: 11 - index }
+      : { year: 2025, month: 23 - index }
+  const meals = olderOpenings[index % olderOpenings.length] ?? olderOpenings[0]
   const [first, second, next] = meals
   return [
     { meal: first, day: 14 },
@@ -201,15 +206,15 @@ const earlierMonths = olderOpenings.flatMap((meals, index) => {
     { meal: homeCafe, day: 8 },
     { meal: homeTea, day: 5 },
   ].map(({ meal, day }) => {
-    const id = `${month}-${day}-${mealKey(meal)}`
+    const id = `${year}-${month}-${day}-${mealKey(meal)}`
     return {
       ...meal,
       id,
-      day: { month, day },
+      day: { year, month, day },
       dishes: meal.dishes.map((dish) => ({ ...dish, id: `${id}-${dish.id}` })),
     }
   })
-})
+}).flat()
 const monthsOfMeals = [...history, ...earlierMonths]
 
 /** What is open above the meal when a pattern is first opened. */
@@ -295,6 +300,24 @@ export const daysScenes = {
   'month-held': list(
     { past: monthsOfMeals },
     { dayKey: '2026-07-14', monthThumb: 'held' },
+  ),
+  'month-on-photo': list(
+    { past: monthsOfMeals },
+    { dayKey: '2026-03-14', monthThumb: 'shown' },
+  ),
+  'month-long-place': list(
+    {
+      past: monthsOfMeals.map((meal) =>
+        meal.id?.startsWith('2026-4-13-')
+          ? { ...long, id: 'april-long', day: meal.day, now: false }
+          : meal,
+      ),
+    },
+    { dayKey: '2026-04-14', monthThumb: 'shown' },
+  ),
+  'month-last-year': list(
+    { past: monthsOfMeals },
+    { dayKey: '2025-10-14', monthThumb: 'held' },
   ),
   empty: list({ meal: null, past: [] }),
   few: list({ past: [] }),

@@ -45,7 +45,7 @@ import { useTheme } from '../../theme/theme'
 import { mealPlaceName, mealTime } from '../record/placeWords'
 import { dayWords, groupDays, monthStarts, receivedPhotos } from './dayGroups'
 import { MealReview } from './MealReview'
-import { MonthThumb, useMonthThumb } from './MonthThumb'
+import { clearTimesUnderThumb, MonthThumb, useMonthThumb } from './MonthThumb'
 import { StartHere } from './StartHere'
 
 /** A day is a locator in the list; its place names carry the stronger type. */
@@ -122,7 +122,7 @@ function MealRow({
             {place}
           </Text>
           {!example ? (
-            <Text variant="caption" color="inkSecondary">
+            <Text testID="meal-time" variant="caption" color="inkSecondary">
               {time}
             </Text>
           ) : null}
@@ -361,6 +361,7 @@ export function DaysScreen({
       return top <= y + screen.top + space.space2
     })
     setPinned(latest?.key)
+    clearTimesUnderThumb()
     if (scrollTarget.current) {
       const target = scrollTarget.current
       scrollTarget.current = null
@@ -383,11 +384,6 @@ export function DaysScreen({
   const visibleDay = pinnedDay ?? groups[0]?.day
   const monthIndex = months.findIndex(
     ({ day }) => day.y === visibleDay?.y && day.m === visibleDay.m,
-  )
-  const thumbTop = screen.top + space.space8 + space.space1
-  const thumbSpan = Math.max(
-    0,
-    screen.height - barsSpace(screen) - thumbTop - monthThumb.height,
   )
   return (
     <View style={{ flex: 1 }}>
@@ -483,17 +479,17 @@ export function DaysScreen({
             <DayHeading day={pinnedDay} />
           </View>
         ) : null}
-        {thumbEnabled && visibleDay && monthIndex >= 0 ? (
+        {thumbEnabled && monthIndex >= 0 ? (
           <MonthThumb
-            top={thumbTop}
-            span={thumbSpan}
-            width={page.width}
-            day={visibleDay}
+            top={screen.top + monthThumb.top}
+            bottom={
+              screen.height - barsSpace(screen) - monthThumb.hitHeight / 2
+            }
+            right={page.left + page.width}
+            days={months.map(({ day }) => day)}
             index={monthIndex}
-            count={months.length}
             visible={thumb.visible}
             held={thumb.held}
-            rounded={screen.band !== undefined}
             onHold={thumb.hold}
             onMonth={goToMonth}
           />

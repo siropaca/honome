@@ -2,7 +2,7 @@
   "stage": 4,
   "title": "日々で見返す",
   "goal": "これまでに食べたもの、飲んだものを、日ごとにさかのぼって見返せるようになります。前の食事を開いて、付け忘れた名前や好みを、あとから付けることもできます。",
-  "phase": "mock",
+  "phase": "tech",
   "note": "段 3 を作っている間に、デザインを先に合わせます。段 3 を実機で試して分かったことは、あとからこの段に入れます。範囲から、食事の全体に付ける好みを外し、遠い月まで飛べるつまみと、帯を押して開く画面の直しを足しました (2026-12-28)。",
   "artifact": "https://claude.ai/artifact/Eu2B5Zoo7u7syMqGe7xJVU",
   "scope": {
@@ -11,7 +11,7 @@
     "do": [
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 日々のタブに、これまでの食事が日ごとに並ぶ。上から今日、昨日、その前の日と、過去へ続く。1 つの食事に、場所と時刻、その食事の写真がすべて並ぶ。いまの食事も、記録するとすぐいちばん上に加わる。1 日は朝 5 時で区切り、夜ふけの一杯は前の日に並ぶ。速くスクロールすると右の端に「2026年9月」のようなつまみが出て、つまんで動かすと遠い月まで飛べる"
+        "text": "iPhone で: 日々のタブに、これまでの食事が日ごとに並ぶ。上から今日、昨日、その前の日と、過去へ続く。1 つの食事に、場所と時刻、その食事の写真がすべて並ぶ。いまの食事も、記録するとすぐいちばん上に加わる。1 日は朝 5 時で区切り、夜ふけの一杯は前の日に並ぶ。速くスクロールすると右の端に「9月 2026年」と月が出て、つまんで動かすと遠い月まで飛べる"
       },
       {
         "kinds": ["spec", "design"],
@@ -123,8 +123,8 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-28",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
     "commit": "ecf32fef",
@@ -154,6 +154,24 @@
             "id": "days-month-held",
             "path": "/days/month-held",
             "caption": "つまみを引いて離れた月へ動かしているところ",
+            "tags": []
+          },
+          {
+            "id": "days-month-on-photo",
+            "path": "/days/month-on-photo",
+            "caption": "月のつまみが写真に重なったところ",
+            "tags": []
+          },
+          {
+            "id": "days-month-long-place",
+            "path": "/days/month-long-place",
+            "caption": "月のつまみが長い店の名前に重なったところ",
+            "tags": ["長い名前"]
+          },
+          {
+            "id": "days-month-last-year",
+            "path": "/days/month-last-year",
+            "caption": "つまみを去年の 10 月まで引いたところ",
             "tags": []
           },
           {
@@ -404,6 +422,26 @@
             "theme": "dark"
           },
           {
+            "id": "days-month-held-dark",
+            "path": "/days/month-last-year?theme=dark",
+            "caption": "つまみを引いているところ（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "days-month-text",
+            "path": "/days/month-shown?text=xxxl",
+            "caption": "月のつまみ（文字を大きく）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "days-month-se",
+            "path": "/days/month-last-year?device=se",
+            "caption": "つまみを引いているところ（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
             "id": "days-text",
             "path": "/days/list?text=xxxl",
             "caption": "日々の一覧（大きな文字）",
@@ -532,7 +570,7 @@
     "requests": []
   },
   "tech": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "asks": [],
     "requests": []
