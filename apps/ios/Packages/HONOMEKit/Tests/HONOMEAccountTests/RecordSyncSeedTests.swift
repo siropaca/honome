@@ -34,7 +34,7 @@
     func advance(_ seconds: Double) { value.withLock { $0 = $0.addingTimeInterval(seconds) } }
   }
 
-  actor SeedFaults: RecordWriteAPI {
+  actor SeedFaults: RecordWriteAPI, RecordQuestionAPI {
     enum Fault {
       case head
       case commit(Int)
@@ -42,17 +42,31 @@
       case editMismatch
       case put(Int)
       case lostCommit, lostPut, badPage, expiredAccess
+      case lostQuestionReply
       case waitForHead(ReplyGate<RecordsHeadResponse>)
       case waitForPut(ReplyGate<Bool>)
     }
     let client: HTTPClient
     var fault: Fault?
+    private(set) var questionExchanges = 0
 
     /// Wraps only the record calls of the real local HTTP client.
     init(_ client: HTTPClient) { self.client = client }
 
     /// Makes the next matching call fail exactly once.
     func inject(_ fault: Fault?) { self.fault = fault }
+
+    func exchangeRecordQuestions(
+      _ input: RecordsQuestionsRequest, accessToken: String
+    ) async throws -> RecordsQuestionsResponse {
+      questionExchanges += 1
+      let reply = try await client.exchangeRecordQuestions(input, accessToken: accessToken)
+      if case .lostQuestionReply = fault {
+        fault = nil
+        throw URLError(.networkConnectionLost)
+      }
+      return reply
+    }
 
     /// Can interrupt the read or exercise the account refresh using a rejected access token.
     func recordsHead(_ input: RecordsHeadRequest, accessToken: String) async throws

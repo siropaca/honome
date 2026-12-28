@@ -145,7 +145,7 @@ enum SyncRecordBody {
   }
 
   /// Restricts parsed timestamps to the API's four-digit years before conversion to milliseconds.
-  private static func safeDate(_ date: Date) -> Bool {
+  static func safeDate(_ date: Date) -> Bool {
     (-62_135_596_800..<253_402_300_800).contains(date.timeIntervalSince1970)
   }
 

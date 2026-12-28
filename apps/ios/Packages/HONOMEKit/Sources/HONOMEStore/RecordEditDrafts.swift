@@ -16,30 +16,40 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   public let start: RecordItemEditContext
   public var name: String
   public var memo: String
-  public private(set) var feeling: Feeling?
+  public private(set) var feelingAnswer: FeelingAnswer?
+  public var feeling: Feeling? { feelingAnswer?.feeling }
   public private(set) var feelingAnsweredAt: Int64?
   public var focus: Focus?
 
   public var hasEdits: Bool {
     !name.utf8.elementsEqual((start.fields.name.value ?? "").utf8)
       || !memo.utf8.elementsEqual((start.fields.memo.value ?? "").utf8)
-      || feeling != start.fields.feeling.value
+      || feelingAnswer != start.fields.feeling.answer
   }
 
   public init(start: RecordItemEditContext) {
     self.start = start
     name = start.fields.name.value ?? ""
     memo = start.fields.memo.value ?? ""
-    feeling = start.fields.feeling.value
+    feelingAnswer = start.fields.feeling.answer
     feelingAnsweredAt = start.fields.feeling.answeredAt
   }
 
   /// Changes the answer and its timestamp together, including when clearing it.
   public mutating func setFeeling(_ feeling: Feeling?, answeredAt: Int64) {
-    self.feeling = feeling
+    setFeelingAnswer(feeling.map(FeelingAnswer.init), answeredAt: answeredAt)
+  }
+
+  public mutating func setFeelingAnswer(_ answer: FeelingAnswer?, answeredAt: Int64) {
+    feelingAnswer = answer
     feelingAnsweredAt = answeredAt
   }
 
+  private enum CodingKeys: String, CodingKey {
+    case start, name, memo
+    case feelingAnswer = "feeling"
+    case feelingAnsweredAt, focus
+  }
 }
 
 public struct RecordItemEditDraft: Equatable, Sendable {

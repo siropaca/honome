@@ -107,7 +107,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   let headRequests = RecordHeadRequests()
   let feelingRounds = RecordFeelingRounds()
 
-  static let migrations = ["v1", "v2", "v3", "v4", "v5"]
+  static let migrations = ["v1", "v2", "v3", "v4", "v5", "v6"]
 
   /// Opens SQLite with the durability settings shared by account and record writes.
   private static var connectionConfiguration: Configuration {

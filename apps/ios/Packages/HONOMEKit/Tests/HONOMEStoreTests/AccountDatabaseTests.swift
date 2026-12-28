@@ -92,6 +92,60 @@ struct AccountDatabaseTests {
     #expect(try database.signInPeriods().first?.endedAt == now.addingTimeInterval(1))
   }
 
+  @Test(arguments: ["v3", "v4", "v5"])
+  func upgradeRestoresDeclinedAnswers(from version: String) throws {
+    let queue = try SQLiteAccountDatabase.connect()
+    try SQLiteAccountDatabase.migrate(queue, through: version)
+    try queue.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO items VALUES ('fixture', 'item', 'save', 100, 0, NULL, 'capture', NULL,
+            101, 'camera', 'ios', '1', 1, 'install');
+          """)
+      let markers = ["true", "true", "true", "1", "false", "null", "true", "", ""]
+      for (index, marker) in markers.enumerated() {
+        let op = "edit-\(index)"
+        let owner = index == 6 ? "other" : "fixture"
+        let raw = Data(
+          """
+          {"kind":"edit","owner":"\(owner)","op":"\(op)","itemId":"item","feeling":{"value":null,"declined":\(marker)}}
+          """.utf8)
+        try db.execute(
+          sql: "INSERT INTO item_edits VALUES ('fixture', ?, 'feeling', 'item', NULL, ?, ?)",
+          arguments: [op, index, index])
+        switch index {
+        case 1:
+          try db.execute(
+            sql:
+              "INSERT INTO retained_changes VALUES ('fixture', ?, 'edit', ?, NULL, 'dependency')",
+            arguments: [op, raw])
+        case 2:
+          try db.execute(
+            sql: """
+              INSERT INTO outbox (account_id, op, kind, body, enqueued_at, attempts, next_at, build)
+              VALUES ('fixture', ?, 'edit', ?, 1, 0, 1, 1)
+              """, arguments: [op, raw])
+        case 7: break
+        default:
+          try db.execute(
+            sql: """
+              INSERT INTO inbox (account_id, seq, op, kind, raw, applied)
+              VALUES ('fixture', ?, ?, 'edit', ?, 1)
+              """, arguments: [index + 1, op, raw])
+        }
+      }
+    }
+    try SQLiteAccountDatabase.migrate(queue)
+    try queue.write { db in
+      let answers = try Optional<String>.fetchAll(
+        db, sql: "SELECT value FROM item_edits ORDER BY op")
+      #expect(answers == ["declined", "declined", "declined", nil, nil, nil, nil, nil, nil])
+      #expect(try db.tableExists("meal_questions"))
+      try db.execute(sql: "DELETE FROM items WHERE account_id = 'fixture'")
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM item_edits") == 0)
+    }
+  }
+
   @Test(arguments: ["v1", "v2"])
   func upgradeToItemEdits(from version: String) throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

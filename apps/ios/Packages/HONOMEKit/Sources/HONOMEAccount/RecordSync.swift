@@ -44,6 +44,11 @@ public actor RecordSync {
   var recoveredLocal = false
   var readWaitUntil: Int64?
   var readWaitWindow: Int64?
+  var questionFlight: Task<Void, any Error>?
+  var lastQuestionLookup: RecordQuestionLookup?
+  var questionForegroundCycle: UInt64 = 0
+  var questionWaitUntil: Int64?
+  var questionFailures = SyncFailureCounts()
   let downloadCapacity: @Sendable () async throws -> Int64?
   var photoWaits: [String: PhotoWait] = [:]
   var retentionWaits: [String: PhotoWait] = [:]
@@ -97,6 +102,7 @@ public actor RecordSync {
   deinit {
     runner?.cancel()
     timer?.cancel()
+    questionFlight?.cancel()
     sessionObserver?.cancel()
     for job in uploads.values { job.task?.cancel() }
   }
@@ -223,6 +229,9 @@ public actor RecordSync {
     try await verifyRetentionCandidates(epoch: epoch, limit: &retentionChecks)
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
+    if foreground || runner == nil {
+      try await synchronizeFeelingQuestions()
+    }
   }
 
   /// Probes only the space deficit after record traffic and visible downloads have finished.

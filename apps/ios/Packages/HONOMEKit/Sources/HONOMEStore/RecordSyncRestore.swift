@@ -169,6 +169,11 @@ extension RecordStore {
     guard syncID(epoch, version: 4) else { throw RecordSyncError.invalidReply }
     let previous = try syncPosition(db)
     try ensureSyncState(db, epoch: epoch)
+    if previous.epoch != epoch {
+      try db.execute(
+        sql: "UPDATE meal_questions SET dirty = 1 WHERE account_id = ? AND dirty = 0",
+        arguments: [owner])
+    }
     try freezeRedactedSyncPlaces(db)
     // Confirmations from the current server rank before any remaining previous-generation work.
     let ranked = try String.fetchAll(

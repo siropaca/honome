@@ -9,6 +9,30 @@ import Testing
   let workspace = ReviewWorkspace()
   let label = "Fixture unnamed"
 
+  @Test func declinedRepairsAlreadyProjectedLegacyEdit() async throws {
+    let target = try openStorage()
+    let capture = try cap()
+    let saved = try await take(target, capture)
+    let body = try EditRecordBody(
+      owner: ticket.accountId, op: rid().recordKey, changedAt: recordDate(fixtureTime + 1),
+      itemId: capture.itemID.recordKey, installId: install.recordKey, build: 478, offsetMin: 0,
+      name: .init(value: "fixture"), memo: .init(value: "memo"),
+      feeling: .init(
+        value: nil, answeredAt: recordDate(fixtureTime), surface: "card", declined: true))
+    try await target.access { store in
+      try store.write { db, _ in
+        try store.projectItemEdit(db, body)
+        try db.execute(sql: "UPDATE item_edits SET value = NULL WHERE field = 'feeling'")
+        try store.projectItemEdit(db, body)
+      }
+    }
+    let item = try #require(
+      try await target.recordSnapshot(req(fixtureTime + 1, sheet: saved.mealID)).sheet?.items.first)
+    #expect(item.editFields.feeling.answer == .declined)
+    #expect(item.name == "fixture")
+    #expect(item.memo == "memo")
+  }
+
   @Test func lateSaveReleasesReverseOrderedEdits() async throws {
     let source = try openStorage()
     let target = try openStorage()

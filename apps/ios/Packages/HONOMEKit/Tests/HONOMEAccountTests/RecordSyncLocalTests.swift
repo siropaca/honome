@@ -191,6 +191,75 @@
       #expect(try await left.storage.syncPosition().mode == .normal)
     }
 
+    @Test func questionsAndDeclinedConvergeAfterALostReply() async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 478))
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "question-fixture-" + UUID().uuidString.lowercased()
+      let clock = SeedClock(.now)
+      let otherClock = SeedClock(clock.now().addingTimeInterval(-600))
+      let faults = SeedFaults(client)
+      let left = try await device(
+        root: root.appending(path: "left"), subject: subject, api: client, syncClock: clock,
+        transport: faults)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client, syncClock: otherClock)
+      let now = Int64((clock.now().timeIntervalSince1970 * 1000).rounded())
+      let capturedAt = now - 18_000_000
+      let capture = try CaptureContext(
+        itemID: id(capturedAt), photoID: id(capturedAt), atMs: capturedAt, offsetMinutes: 0,
+        timeZone: nil, position: nil, appVersion: "1", build: 478, installID: UUID())
+      let meal = try id(capturedAt)
+      _ = try await left.storage.protect(jpeg(), capture: capture)
+      let request = RecordReadRequest(
+        nowMs: capturedAt, offsetMinutes: 0, online: false,
+        preview: .init(capture: capture, newMealID: meal))
+      let preview = try #require(try await left.storage.recordSnapshot(request).preview)
+      _ = try await left.storage.save(capture: capture, shown: preview, atMs: capturedAt)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      let unchanged = await faults.questionExchanges
+      try await left.sync.synchronize()
+      #expect(await faults.questionExchanges == unchanged)
+
+      // Both devices decide without communicating, with the right device's clock behind.
+      let context = RecordFeelingQuestionContext(
+        candidateMealID: meal, canShow: true, offsetMinutes: 0)
+      #expect(await left.sync.showFeelingQuestion(context)?.display == .start)
+      #expect(await right.sync.showFeelingQuestion(context)?.display == .start)
+      await faults.inject(.lostQuestionReply)
+      try await left.sync.synchronize()
+      let epoch = try #require(try await left.storage.syncPosition().epoch)
+      #expect(
+        try await left.storage.prepareFeelingQuestionSync(
+          epoch: epoch, bandMealID: nil, lookupBand: false, atMs: now) != nil)
+      let opening = try #require(await right.sync.openFeelingQuestion(context))
+      #expect(opening.itemID == capture.itemID)
+      var card = RecordEditDraftPayload(
+        start: try await right.storage.itemEditContext(capture.itemID))
+      card.setFeelingAnswer(.declined, answeredAt: now - 599_000)
+      _ = try await right.storage.completeItemEdit(
+        card, expectedRevision: 0, unnamedLabel: "fixture", atMs: now - 599_000,
+        offsetMinutes: 0, question: opening)
+      otherClock.advance(2)
+      try await right.sync.settleFixtureUploads()
+      #expect(try await right.storage.syncStatus().unsentCount == 0)
+
+      clock.advance(90)
+      try await left.sync.settleFixtureUploads()
+      let leftFields = try await left.storage.itemEditContext(capture.itemID).fields
+      #expect(leftFields.feeling.answer == .declined)
+      #expect(await left.sync.showFeelingQuestion(context) == nil)
+      let merged = try await left.storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT reason FROM meal_questions WHERE account_id = ?", arguments: [owner])
+      }
+      #expect(merged == "opened")
+      #expect(
+        try await left.storage.prepareFeelingQuestionSync(
+          epoch: epoch, bandMealID: nil, lookupBand: false, atMs: now + 90_000) == nil)
+    }
+
     private func editBytes(_ storage: RecordStorage) async throws -> Data? {
       try await storage.read { db, owner in
         try Data.fetchOne(

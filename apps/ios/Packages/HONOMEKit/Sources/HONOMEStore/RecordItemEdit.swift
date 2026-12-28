@@ -18,14 +18,14 @@ extension RecordStorage {
   public func completeItemEdit(
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
     offsetMinutes: Int,
-    usage: RecordEditUsageConsent? = nil
+    usage: RecordEditUsageConsent? = nil, question: RecordFeelingQuestionOpening? = nil
   ) throws -> RecordEditCompletion {
     try access { store in
       try store.writeWithEditUsage(usage) { db, usage in
         try store.completeItemEdit(
           db, payload: payload, expectedRevision: expectedRevision, unnamedLabel: unnamedLabel,
           atMs: atMs,
-          offsetMinutes: offsetMinutes, usage: usage)
+          offsetMinutes: offsetMinutes, usage: usage, question: question)
       }
     }
   }
@@ -35,12 +35,12 @@ extension RecordStore {
   func completeItemEdit(
     _ db: Database, payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String,
     atMs: Int64,
-    offsetMinutes: Int, usage: RecordEditUsageConsent?
+    offsetMinutes: Int, usage: RecordEditUsageConsent?, question: RecordFeelingQuestionOpening?
   ) throws -> RecordEditCompletion {
     let start = payload.start
     let item = start.itemID.recordKey
     let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
-    guard try liveItemMeal(db, item: item) != nil else { return .itemGone }
+    guard let meal = try liveItemMeal(db, item: item) else { return .itemGone }
     guard !hasUnderPhotoFeeling(itemID: start.itemID) else {
       throw RecordEditError.feelingInProgress
     }
@@ -54,15 +54,25 @@ extension RecordStore {
     }
     let nameChanged = !sameItemText(name, start.fields.name.value)
     let memoChanged = !sameItemText(memo, start.fields.memo.value)
-    let feelingChanged = payload.feeling != start.fields.feeling.value
+    let feelingChanged = payload.feelingAnswer != start.fields.feeling.answer
+    let fromQuestion = question?.matches(meal: meal, ticket: ticket) == true
 
     var events: [RecordEditUsageEvent] = []
     if nameChanged || memoChanged || feelingChanged {
       let feeling: ItemFeelingEdit<Int64>?
       if feelingChanged {
         guard let answeredAt = payload.feelingAnsweredAt else { throw RecordEditError.invalidEdit }
-        feeling = .init(value: payload.feeling, answeredAt: answeredAt, surface: "card")
-        events.append(payload.feeling == nil ? .feelingCleared(.card) : .feelingSet(.card))
+        feeling = .init(
+          answer: payload.feelingAnswer, answeredAt: answeredAt,
+          surface: fromQuestion ? "askedCard" : "card")
+        let surface: RecordFeelingUsageSurface = fromQuestion ? .askedCard : .card
+        events.append(
+          payload.feelingAnswer == nil ? .feelingCleared(surface) : .feelingSet(surface))
+        if payload.feelingAnswer != nil,
+          try claimMealQuestionAnswer(db, meal: meal, atMs: atMs, fromOpenedQuestion: fromQuestion)
+        {
+          events.append(.askAnswered)
+        }
       } else {
         feeling = nil
       }
@@ -76,7 +86,8 @@ extension RecordStore {
         changedAt: nextItemEditChangedAt(nowMs: atMs, observedChangedAt: observed),
         name: nameChanged ? .init(value: name) : nil,
         memo: memoChanged ? .init(value: memo) : nil, feeling: feeling)
-      try writeItemEdit(db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
+      try writeItemEdit(
+        db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
     }
     try invalidateItemEditDraft(db, item: item, revision: revision, atMs: atMs)
     try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
@@ -100,7 +111,8 @@ extension RecordStore {
       let value = answer.value.flatMap { EditRecordBodyFeelingValue(rawValue: $0.rawValue) }
       guard answer.value == nil || value != nil else { throw RecordEditError.invalidEdit }
       feeling = .init(
-        value: value, answeredAt: recordDate(answer.answeredAt), surface: answer.surface)
+        value: value, answeredAt: recordDate(answer.answeredAt), surface: answer.surface,
+        declined: answer.answer == .declined ? true : nil)
     } else {
       feeling = nil
     }
@@ -117,16 +129,23 @@ extension RecordStore {
       db, bytes: bytes, op: edit.op, kind: body.kind, save: nil, meal: nil, atMs: atMs,
       items: [item])
 
-    try projectItemEdit(db, body)
+    try projectItemEdit(db, body, local: true)
   }
 
   /// Uses the same immutable projection for local writes, received bodies and recovery.
-  func projectItemEdit(_ db: Database, _ body: EditRecordBody) throws {
+  func projectItemEdit(
+    _ db: Database, _ body: EditRecordBody, local: Bool = false
+  ) throws {
     var fields: [(field: String, value: String?, answeredAt: Int64?)] = []
     if let value = body.name { fields.append(("name", value.value, nil)) }
     if let value = body.memo { fields.append(("memo", value.value, nil)) }
     if let value = body.feeling {
-      fields.append(("feeling", value.value?.rawValue, recordMilliseconds(value.answeredAt)))
+      fields.append(
+        (
+          "feeling",
+          value.declined == true ? FeelingAnswer.declined.rawValue : value.value?.rawValue,
+          recordMilliseconds(value.answeredAt)
+        ))
     }
     let previous = try Row.fetchAll(
       db,
@@ -143,10 +162,24 @@ extension RecordStore {
               && row["item_id"] as String == body.itemId
               && row["changed_at"] as Int64 == changedAt
               && row["answered_at"] as Int64? == field.answeredAt
-              && sameItemText(row["value"], field.value)
+              && (sameItemText(row["value"], field.value)
+                || (field.field == "feeling" && field.value == FeelingAnswer.declined.rawValue
+                  && (row["value"] as String?) == nil))
           }
         })
       else { throw RecordSyncError.invalidBody }
+      if body.feeling?.declined == true {
+        try db.execute(
+          sql: """
+            UPDATE item_edits SET value = 'declined'
+            WHERE account_id = ? AND op = ? AND field = 'feeling' AND value IS NULL
+            """, arguments: [owner, body.op])
+        if db.changesCount > 0, let feeling = body.feeling {
+          try answerMealQuestion(
+            db, item: body.itemId, answeredAt: recordMilliseconds(feeling.answeredAt),
+            local: local)
+        }
+      }
       return
     }
     for field in fields {
@@ -159,6 +192,11 @@ extension RecordStore {
           owner, body.op, field.field, body.itemId, field.value, changedAt,
           field.answeredAt,
         ])
+    }
+    if let feeling = body.feeling, feeling.value != nil || feeling.declined == true {
+      try answerMealQuestion(
+        db, item: body.itemId, answeredAt: recordMilliseconds(feeling.answeredAt),
+        local: local)
     }
   }
 
@@ -208,7 +246,7 @@ extension RecordStore {
       name: .init(value: row["edit_name"], changedAt: row["name_changed_at"]),
       memo: .init(value: row["edit_memo"], changedAt: row["memo_changed_at"]),
       feeling: .init(
-        value: (row["edit_feeling"] as String?).flatMap(Feeling.init(rawValue:)),
+        answer: (row["edit_feeling"] as String?).flatMap(FeelingAnswer.init(rawValue:)),
         changedAt: row["feeling_changed_at"], answeredAt: row["feeling_answered_at"]))
   }
 }

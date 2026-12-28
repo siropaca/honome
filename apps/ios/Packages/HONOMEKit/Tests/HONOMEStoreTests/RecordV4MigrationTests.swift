@@ -65,8 +65,10 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     var expected = try contents(afterFailure)
     if from == "v3" { expected["grdb_migrations"]?.append([.int64(4), .string("v4")]) }
     expected["grdb_migrations"]?.append([.int64(5), .string("v5")])
+    expected["grdb_migrations"]?.append([.int64(6), .string("v6")])
     expected["meal_memos"] = []
     expected["meal_memo_drafts"] = []
+    expected["meal_questions"] = []
     try afterFailure.close()
 
     for _ in 0..<2 {

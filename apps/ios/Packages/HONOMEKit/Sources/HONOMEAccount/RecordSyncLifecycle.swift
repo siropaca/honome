@@ -93,6 +93,7 @@ extension RecordSync {
     if connected { wake(.connectivityRestored) }
     if !online {
       pendingBackgroundSave = false
+      questionFlight?.cancel()
       interruptRunningUploads()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
@@ -117,6 +118,7 @@ extension RecordSync {
     let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
     if resumed {
+      questionForegroundCycle &+= 1
       Task { await storage.requestPreviewBackfill() }
       pendingBackgroundSave = false
       uploadExecutionExpired = false
@@ -198,6 +200,7 @@ extension RecordSync {
     if let usage { Task { await usage.stop() } }
     Task { await storage.stopPreviewWork() }
     runner?.cancel()
+    questionFlight?.cancel()
     timer?.cancel()
     sessionObserver?.cancel()
     timer = nil
@@ -317,12 +320,15 @@ extension RecordSync {
       await usage?.scheduleIdleUpload()
     }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
+    let questions = questionWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
     let transferWaits = [previewRateWait, originalRateWait].compactMap { $0 }
     let photo =
       (Array(photoWaits.values) + Array(retentionWaits.values)
       + Array(previewWaits.values) + transferWaits)
       .map(\.until).filter { $0 > nowMs }.min()
-    let next = min(wakeAt ?? .max, read ?? .max, outgoing ?? .max, photo ?? .max, nowMs + 60_000)
+    let next = min(
+      wakeAt ?? .max, read ?? .max, questions ?? .max, outgoing ?? .max, photo ?? .max,
+      nowMs + 60_000)
     schedulePass(at: next)
   }
 

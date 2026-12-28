@@ -166,12 +166,14 @@ public struct RecordEditUsageConsent: Sendable {
 }
 
 enum RecordFeelingUsageSurface {
-  case card
+  case card, askedCard, askedPhoto
   case photo(RecordFeelingSurface)
 
   var detail: UsageEventsRequestEventsItemDetail {
     switch self {
     case .card: .card
+    case .askedCard: .askedCard
+    case .askedPhoto: .askedPhoto
     case .photo(.underPhoto): .underPhoto
     case .photo(.reviewPhoto): .reviewPhoto
     }
@@ -180,6 +182,7 @@ enum RecordFeelingUsageSurface {
 
 enum RecordEditUsageEvent {
   case nameSet, mealMemoSet, mealMemoCleared
+  case askShown, askOpened, askAnswered
   case feelingSet(RecordFeelingUsageSurface)
   case feelingCleared(RecordFeelingUsageSurface)
 
@@ -188,6 +191,9 @@ enum RecordEditUsageEvent {
     case .nameSet: .nameSet
     case .mealMemoSet: .mealMemoSet
     case .mealMemoCleared: .mealMemoCleared
+    case .askShown: .askShown
+    case .askOpened: .askOpened
+    case .askAnswered: .askAnswered
     case .feelingSet: .feelingSet
     case .feelingCleared: .feelingCleared
     }

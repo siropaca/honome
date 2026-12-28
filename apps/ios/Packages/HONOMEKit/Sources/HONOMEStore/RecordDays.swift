@@ -52,7 +52,8 @@ public struct RecordPhotoAttributes: Equatable, Sendable {
 
 public struct RecordDayItemAppearance: Equatable, Sendable {
   public let itemID: UUID
-  public let feeling: Feeling?
+  public let feelingAnswer: FeelingAnswer?
+  public var feeling: Feeling? { feelingAnswer?.feeling }
   public let photo: RecordPhotoAttributes?
 }
 
@@ -341,7 +342,7 @@ extension RecordStore {
       let photo: String? = row["photo_id"]
       let feeling: String? = row["feeling"]
       return .init(
-        itemID: item, feeling: feeling.flatMap(Feeling.init(rawValue:)),
+        itemID: item, feelingAnswer: feeling.flatMap(FeelingAnswer.init(rawValue:)),
         photo:
           photo
           .flatMap(UUID.init(uuidString:)).map { id in

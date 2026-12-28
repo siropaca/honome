@@ -82,6 +82,7 @@ public struct RecordItemView: Equatable, Sendable {
   public var name: String? { editFields.name.value }
   public var memo: String? { editFields.memo.value }
   public var feeling: Feeling? { editFields.feeling.value }
+  public var feelingAnswer: FeelingAnswer? { editFields.feeling.answer }
   public var feelingAnsweredAt: Int64? { editFields.feeling.answeredAt }
 }
 

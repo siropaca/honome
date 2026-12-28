@@ -95,7 +95,7 @@ public struct FeelingQuestionResult: Codable, Equatable, Sendable {
   }
 }
 
-private func dayEnd(_ question: FeelingQuestionState) -> Int64? {
+package func feelingQuestionDayEnd(_ question: FeelingQuestionState) -> Int64? {
   let offsetFromDayStart = (Int64(question.offsetMin) - Int64(dayStartHour) * 60) * 60_000
   let shifted = (question.askedAtMs % dayMs) + offsetFromDayStart
   let elapsed = ((shifted % dayMs) + dayMs) % dayMs
@@ -116,7 +116,7 @@ private func questionEnd(_ input: FeelingQuestionInput, dayEndAtMs: Int64?) -> F
 
 /// Decides the question for the previous meal captured at foreground entry. Names are pretrimmed.
 public func feelingQuestion(_ input: FeelingQuestionInput) -> FeelingQuestionResult {
-  let dayEndAtMs = input.question.flatMap(dayEnd)
+  let dayEndAtMs = input.question.flatMap(feelingQuestionDayEnd)
   let end = questionEnd(input, dayEndAtMs: dayEndAtMs)
   let firstAtMs = input.items.lazy.map(\.atMs).min()
   let waitingForEnd = input.question != nil && input.question?.endedAtMs == nil && end == nil

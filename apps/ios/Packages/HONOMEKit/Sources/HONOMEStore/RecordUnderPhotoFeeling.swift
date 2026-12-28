@@ -12,6 +12,7 @@ public struct RecordUnderPhotoFeelingRound: Equatable, Sendable {
   public let itemID: UUID
   public let start: CurrentItemFeeling
   public let surface: RecordFeelingSurface
+  fileprivate let question: RecordFeelingQuestionOpening?
 }
 
 /// Shared across the windows and sync worker using the same database.
@@ -21,6 +22,7 @@ final class RecordFeelingRounds: Sendable {
     let ticket: SessionTicket
     var op: String?
     var stagedOp: String?
+    var fromQuestion = false
   }
 
   fileprivate let active = Mutex<[UUID: Active]>([:])
@@ -38,7 +40,8 @@ final class RecordFeelingRounds: Sendable {
 extension RecordStorage {
   /// Freezes the current feeling and prevents opening another round for this item.
   public func beginUnderPhotoFeeling(
-    itemID: UUID, surface: RecordFeelingSurface = .underPhoto
+    itemID: UUID, surface: RecordFeelingSurface = .underPhoto,
+    question: RecordFeelingQuestionOpening? = nil
   ) throws -> RecordUnderPhotoFeelingRound {
     try access { store in
       try store.read { db, _ in
@@ -49,7 +52,8 @@ extension RecordStorage {
           throw RecordEditError.feelingInProgress
         }
         let round = RecordUnderPhotoFeelingRound(
-          id: UUID(), itemID: itemID, start: context.fields.feeling, surface: surface)
+          id: UUID(), itemID: itemID, start: context.fields.feeling, surface: surface,
+          question: question)
         store.database.feelingRounds.active.withLock { active in
           active = active.filter {
             $0.value.ticket.accountId != store.owner || $0.value.ticket == store.ticket
@@ -65,17 +69,29 @@ extension RecordStorage {
   public func saveUnderPhotoFeeling(
     _ feeling: Feeling?, in round: RecordUnderPhotoFeelingRound, atMs: Int64, offsetMinutes: Int
   ) throws {
+    try saveUnderPhotoFeelingAnswer(
+      feeling.map(FeelingAnswer.init), in: round, atMs: atMs, offsetMinutes: offsetMinutes)
+  }
+
+  public func saveUnderPhotoFeelingAnswer(
+    _ answer: FeelingAnswer?, in round: RecordUnderPhotoFeelingRound, atMs: Int64,
+    offsetMinutes: Int,
+    usage: RecordEditUsageConsent? = nil
+  ) throws {
     try access { store in
       let current = try store.activeFeelingRound(round)
       let rounds = store.database.feelingRounds
       let replacement =
-        feeling == round.start.value ? nil : try UUID.recordID(atMs: atMs).recordKey
+        answer == round.start.answer ? nil : try UUID.recordID(atMs: atMs).recordKey
       rounds.active.withLock { $0[round.id]?.stagedOp = replacement }
       defer { rounds.active.withLock { $0[round.id]?.stagedOp = nil } }
 
-      try store.write { db, _ in
+      let fromQuestion = try store.writeWithEditUsage(usage) { db, usage in
         let item = round.itemID.recordKey
-        guard try store.liveItemMeal(db, item: item) != nil else { throw RecordEditError.itemGone }
+        guard let meal = try store.liveItemMeal(db, item: item) else {
+          throw RecordEditError.itemGone
+        }
+        let fromQuestion = round.question?.matches(meal: meal, ticket: store.ticket) == true
         if let previous = current.op {
           try store.removeUnsentFeeling(db, op: previous, item: item)
         }
@@ -84,12 +100,24 @@ extension RecordStorage {
             op: replacement,
             changedAt: nextItemEditChangedAt(
               nowMs: atMs, observedChangedAt: [round.start.changedAt]),
-            feeling: .init(value: feeling, answeredAt: atMs, surface: round.surface.rawValue))
+            feeling: .init(
+              answer: answer, answeredAt: atMs,
+              surface: fromQuestion ? "askedPhoto" : round.surface.rawValue))
+          if answer != nil,
+            try store.claimMealQuestionAnswer(
+              db, meal: meal, atMs: atMs, fromOpenedQuestion: fromQuestion)
+          {
+            try store.recordEditUsage(db, events: [.askAnswered], atMs: atMs, consent: usage)
+          }
           try store.writeItemEdit(
             db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
         }
+        return fromQuestion
       }
-      rounds.active.withLock { $0[round.id]?.op = replacement }
+      rounds.active.withLock {
+        $0[round.id]?.op = replacement
+        $0[round.id]?.fromQuestion = fromQuestion
+      }
     }
   }
 
@@ -130,10 +158,12 @@ extension RecordStorage {
               WHERE account_id = ? AND op = ? AND field = 'feeling'
               """, arguments: [store.owner, op])
         else { return }
+        let surface: RecordFeelingUsageSurface =
+          closed.fromQuestion ? .askedPhoto : .photo(closed.round.surface)
         let event: RecordEditUsageEvent =
           (row["value"] as String?) == nil
-          ? .feelingCleared(.photo(closed.round.surface))
-          : .feelingSet(.photo(closed.round.surface))
+          ? .feelingCleared(surface)
+          : .feelingSet(surface)
         try store.recordEditUsage(db, events: [event], atMs: row["answered_at"], consent: usage)
       }
     }
