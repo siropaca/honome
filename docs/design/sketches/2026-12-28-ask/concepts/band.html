@@ -1,0 +1,37 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>下の帯でひとことだけ聞く</title>
+<link rel="stylesheet" href="../../2026-12-28-days/kit.css"><style>
+.phone { --img: url(../base/list.jpg); --card: 168px; --shift: calc(var(--card) + 24px); }
+.phone.dark { --img: url(../base/list-dark.jpg); }
+.whole { position: absolute; inset: 0; background: var(--img) 0 0 / 393px 852px no-repeat; }
+.slice { position: absolute; left: 0; width: 393px; background: var(--img) 0 0 / 393px 852px no-repeat; }
+.head { top: 0; height: 118px; z-index: 3; }
+.days { top: calc(118px + var(--shift)); height: 580px; background-position: 0 -118px; }
+.blank { width: 163px; height: 110px; background: var(--img) -230px -330px / 393px 852px; }
+.fade { position: absolute; z-index: 3; left: 0; right: 0; top: 688px; height: 24px; background: linear-gradient(transparent, var(--paper) 90%); }
+.bars { top: 711px; height: 141px; background-position: 0 -711px; z-index: 4; }
+/* The card of the v0.1 mock, as it is (apps/mobile Card.tsx, FeelingStamp.tsx). */
+.card { position: absolute; z-index: 2; left: 20px; top: 122px; width: 353px; height: var(--card); border-radius: 6px; background: var(--surface); padding: 16px; }
+.when { font-size: 12px; line-height: 18px; color: var(--sub); }
+.dots { position: absolute; right: 10px; top: 12px; width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.dots svg.i { width: 14px; height: 14px; }
+.row { display: flex; gap: 12px; align-items: center; margin-top: 11px; }
+.row > .t { width: 60px; height: 60px; border-radius: 3px; flex: none; }
+.gyoza { background: url(../base/list.jpg) -104.6px -157px / 334px 724px no-repeat; }
+.q { font-size: 18px; line-height: 27px; }
+.seals { display: flex; gap: 8px; margin-top: 12px; }
+.seal { flex: 1 1 auto; height: 37px; padding: 1.75px; border: 1.25px solid color-mix(in srgb, var(--ink) 80%, transparent); border-radius: 3px; }
+.seal > span { height: 100%; padding: 0 9px; display: grid; place-items: center; white-space: nowrap; border: .5px solid color-mix(in srgb, var(--ink) 60%, transparent); border-radius: 1.5px; font: 600 13px/1.2 "Hiragino Mincho ProN", serif; }
+.seal.on { background: var(--ink); color: var(--paper); } .seal.on > span { border-color: var(--paper); }
+/* The words of the bar, over the bar as it is. */
+.words { position: absolute; z-index: 5; left: 88px; top: 715px; width: 226px; height: 42px; padding: 3px 0 0 4px; background: #faf9f4; }
+.dark .words { background: #25221b; }
+.words .s { font-size: 11.5px; line-height: 17px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.words .l { font: 600 16px/19px "Hiragino Mincho ProN", serif; }
+.phone .status, .phone .homebar { display: none }
+</style><body><div class="board" style="--cols:5">
+<div class="cell"><div class="cap">1. 食べ終えたあと。下の帯の言葉だけが替わる</div><div class="phone light"><div class="whole"></div><div class="words"><div class="s">麺処 すずかけ · 12:18</div><div class="l">いかがでしたか？</div></div></div></div>
+<div class="cell"><div class="cap">2. 帯を押すと、いまと同じ、その食事の画面が開く</div><div class="phone light"><div class="whole" style="--img:url(../base/sheet.jpg)"></div></div></div>
+<div class="cell"><div class="cap">3. 「好みを付ける」を押すと、いまと同じように選べる</div><div class="phone light"><div class="whole" style="--img:url(../base/sheet-feeling.jpg)"></div></div></div>
+<div class="cell"><div class="cap">4. 1 品でも付けるか、放っておくと、ふだんの帯に戻る</div><div class="phone light"><div class="whole"></div></div></div>
+<div class="cell"><div class="cap">5. 暗い画面</div><div class="phone dark"><div class="whole"></div><div class="words"><div class="s">麺処 すずかけ · 12:18</div><div class="l">いかがでしたか？</div></div></div></div>
+</div><script src="../../2026-12-28-days/kit.js"></script></body></html>
