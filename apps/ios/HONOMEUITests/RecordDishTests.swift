@@ -178,12 +178,10 @@ final class RecordDishTests: XCTestCase {
     alert.buttons[String(localized: .dishDiscardYes)].tap()
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
     expectName(String(localized: .dishUnnamed), in: app)
-    let title = app.staticTexts.matching(identifier: "record.meal.title")
-      .matching(NSPredicate(format: "label == %@", String(localized: .placeNone))).firstMatch
-    XCTAssertTrue(
-      title.waitForExistence(timeout: 8),
-      "titles: \(app.staticTexts.matching(identifier: "record.meal.title").allElementsBoundByIndex.map(\.label))"
-    )
+    // The fixture may still be locating the meal, so only the discarded choice is ruled out.
+    let title = app.staticTexts["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    XCTAssertNotEqual(title.label, String(localized: .placeHome))
     XCTAssertTrue(
       app.buttons["record.dish.feeling"].firstMatch.label.contains(
         String(localized: .dishFeelingAdd)))

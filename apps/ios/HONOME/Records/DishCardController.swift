@@ -187,14 +187,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     ready = true
     travel.shown = true
     if !request.staticFixture {
-      let distance = view.bounds.height
-      moving.transform =
-        appearance.reduced ? .identity : CGAffineTransform(translationX: 0, y: distance)
-      moving.alpha = appearance.reduced ? 0 : 1
-      if !appearance.reduced {
-        photo.view.transform = CGAffineTransform(
-          translationX: 0, y: -distance * Tokens.Motion.DishCardMotion.photoTravel)
-      }
+      placeBeforeEntrance()
       UIView.animate(
         .easeOut(
           duration: appearance.reduced ? SurfaceMotion.fadeSeconds : SurfaceMotion.flightSeconds)
@@ -211,6 +204,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     if let problem = request.problem {
       Task { @MainActor [weak self] in self?.showProblem(problem) }
     }
+  }
+
+  /// Hides the first drawn frame, which UIKit commits before the entrance can start.
+  private func placeBeforeEntrance() {
+    moving.transform =
+      appearance.reduced
+      ? .identity : CGAffineTransform(translationX: 0, y: view.bounds.height)
+    moving.alpha = appearance.reduced ? 0 : 1
   }
 
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
@@ -246,6 +247,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     moving.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
     background.view.frame = moving.bounds
     layoutPaper()
+    if !ready, !request.staticFixture { placeBeforeEntrance() }
     if typingFields, travel.pulling == 0 { keepCaretInPaper() }
   }
 
@@ -808,10 +810,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       if self.appearance.reduced {
         self.moving.alpha = 0
       } else {
-        let distance = self.view.bounds.height
-        self.moving.transform = CGAffineTransform(translationX: 0, y: distance)
-        self.photo.view.transform = CGAffineTransform(
-          translationX: 0, y: -distance * Tokens.Motion.DishCardMotion.photoTravel)
+        self.moving.transform = CGAffineTransform(
+          translationX: 0, y: self.view.bounds.height)
       }
     } completion: {
       finish()

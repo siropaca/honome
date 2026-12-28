@@ -283,5 +283,7 @@ struct FeelingPanel: View {
       .shadow(color: .black.opacity(0.22), radius: 13, y: 8)
       .offset(x: page.midX - width / 2, y: top)
     }
+    // While it fades out, presses belong to the sheet again.
+    .allowsHitTesting(model.active === session)
   }
 }

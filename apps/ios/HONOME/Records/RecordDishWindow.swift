@@ -130,9 +130,10 @@ final class RecordDishWindow {
       do {
         let snapshot = try await storage.editedItemSnapshot(
           retained.item, online: online, nowMs: RecordClock.milliseconds())
+        let photo = await photo(of: retained.item, in: snapshot)
         guard canRestore, self.retained === retained else { return }
         self.retained = nil
-        present(retained, snapshot: snapshot)
+        present(retained, snapshot: snapshot, photo: photo)
       } catch {
         // Keep the live copy until the window can read its authenticated store again.
       }
@@ -220,11 +221,14 @@ final class RecordDishWindow {
         shop = nil
       }
       guard admitsEditing, !Task.isCancelled else { return .retry }
+      let photo = gone ? nil : await photo(of: item, in: snapshot)
+      guard admitsEditing, !Task.isCancelled else { return .retry }
       if restoring, !canRestore { return .retry }
       let current = RecordDishSession(
         storage: storage, payload: payload, revision: revision, shop: shop)
       windows.deferDraft(item, revision: nil)
-      present(current, snapshot: gone ? nil : snapshot, unreadable: unreadable)
+      present(
+        current, snapshot: gone ? nil : snapshot, photo: photo, unreadable: unreadable)
       opened = true
       return .opened
     } catch RecordEditError.feelingInProgress {
@@ -236,19 +240,26 @@ final class RecordDishWindow {
     }
   }
 
+  /// Reads the bitmap the sheet has cached, so the card can rise with its photo in place.
+  private func photo(of item: UUID, in snapshot: RecordSnapshot?) async -> RecordMealPrint? {
+    guard let liveItem = snapshot?.sheet?.items.first(where: { $0.id == item }) else { return nil }
+    var print = RecordMealPrint(item: liveItem, band: band)
+    print.image = await print.thumbnail?()
+    return print
+  }
+
   private func present(
-    _ current: RecordDishSession, snapshot: RecordSnapshot?, unreadable: Bool = false
+    _ current: RecordDishSession, snapshot: RecordSnapshot?, photo: RecordMealPrint?,
+    unreadable: Bool = false
   ) {
     session = current
     let item = current.item
     let liveItem = snapshot?.sheet?.items.first { $0.id == item }
     visiblePhoto = liveItem?.photoID
-    let print =
-      liveItem.map { RecordMealPrint(item: $0, band: band) }
-      ?? RecordMealPrint(id: item, time: "")
     let place = snapshot?.sheet?.place ?? .unknown
     var request = DishCardRequest(
-      photo: print, when: liveItem.map(RecordWords.dishTakenAt) ?? "",
+      photo: photo ?? RecordMealPrint(id: item, time: ""),
+      when: liveItem.map(RecordWords.dishTakenAt) ?? "",
       initial: current.latest,
       observedPlace: DishCardPlace(label: RecordWords.place(place), muted: place == .unknown),
       original: current.original,

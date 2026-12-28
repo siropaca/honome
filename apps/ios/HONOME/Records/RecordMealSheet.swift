@@ -57,6 +57,7 @@ struct RecordMealSheet: View {
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(.bottom, space(Tokens.Space.space4))
           .opacity(feelings.active == nil ? 1 : 0.32)
+          .animation(Self.feelingFade, value: openPanel)
         LazyVGrid(
           columns: Array(
             repeating: GridItem(
@@ -106,8 +107,23 @@ struct RecordMealSheet: View {
     feelings.open(item: id, name: print.name, actions: actions)
   }
 
-  @ViewBuilder
+  /// One fade carries the panel and everything it dims, keyed to the round that is open.
+  private static let feelingFade = Animation.easeInOut(duration: SurfaceMotion.fadeSeconds)
+  private var openPanel: ObjectIdentifier? { feelings.active.map(ObjectIdentifier.init) }
+
   private func feelingOverlay(
+    _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
+  )
+    -> some View
+  {
+    ZStack {
+      feelingPanel(actions, page: page, global: global, bottom: bottom, visible: visible)
+    }
+    .animation(Self.feelingFade, value: openPanel)
+  }
+
+  @ViewBuilder
+  private func feelingPanel(
     _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
   )
     -> some View
@@ -130,6 +146,8 @@ struct RecordMealSheet: View {
           feelings.leave()
         }
       }
+      .id(ObjectIdentifier(session))
+      .transition(.opacity)
     }
   }
 
@@ -195,6 +213,7 @@ struct RecordMealSheet: View {
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.add")
     .opacity(feelings.active == nil ? 1 : 0)
+    .animation(Self.feelingFade, value: openPanel)
     .allowsHitTesting(feelings.active == nil)
   }
 
@@ -259,6 +278,7 @@ struct RecordMealSheet: View {
       }
     }
     .opacity(feelings.active.map { $0.item == print.id ? 1 : 0.32 } ?? 1)
+    .animation(Self.feelingFade, value: openPanel)
     .overlay(alignment: .bottomTrailing) {
       if menuItem == print.id, dishActions == nil {
         Label(.mealRemove, systemImage: "nosign")
