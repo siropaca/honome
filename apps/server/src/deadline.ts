@@ -18,6 +18,21 @@ export async function withinDeadline<T>(
   }
 }
 
+/** Bounds preview work independently of original transfers. */
+export async function withPhotoPreviewDeadline<T>(
+  connection: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 30_000)
+  const signal = AbortSignal.any([connection, abort.signal])
+  try {
+    return await withinDeadline(signal, () => work(signal))
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Starts prepare with the metadata deadline and allows an authenticated full reread to extend it. */
 export function prepareDeadline(connection: AbortSignal, faultDelayMs: number) {
   const abort = new AbortController()

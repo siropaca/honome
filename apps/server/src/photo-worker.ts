@@ -1,9 +1,18 @@
-import { photoTransferHeaders, recordLimits } from '@honome/api'
+import {
+  headers,
+  photoPreviewSize,
+  photoTransferHeaders,
+  recordLimits,
+} from '@honome/api'
+import { withinDeadline, withPhotoPreviewDeadline } from './deadline.ts'
 import { originalChecksum } from './records/photo-checksum.ts'
 import {
   deferPhotoBody,
+  matchesPhoto,
   photoBodyRequired,
   photoKey,
+  photoObjectChecksum,
+  photoObjectLength,
   verifyPhotoBody,
 } from './records/photo-store.ts'
 
@@ -31,8 +40,161 @@ declare const FixedLengthStream: new (
   length: number,
 ) => TransformStream<Uint8Array, Uint8Array>
 
+interface ImagesBinding {
+  input(body: ReadableStream<Uint8Array>): {
+    transform(options: { width: number; height: number; fit: 'scale-down' }): {
+      output(options: { format: 'image/jpeg'; quality: number }): Promise<{
+        response(): Response
+      }>
+    }
+  }
+}
+
 const uuid = photoTransferHeaders.shape
-const checksumHeader = 'X-Checksum-Sha256'
+const maxPreviewInputBytes = 20_000_000
+
+/** Converts only bytes from the R2 object verified against the reservation. */
+async function createPreview(
+  request: Request,
+  bucket: PhotoBucket,
+  key: string,
+  images: ImagesBinding | undefined,
+  signal: AbortSignal,
+) {
+  if (!images) return new Response(null, { status: 503 })
+  const length = request.headers.get(photoObjectLength) ?? ''
+  const sha256 = request.headers.get(photoObjectChecksum) ?? ''
+  const expected = { byteCount: Number(length), sha256 }
+  if (
+    request.headers.get(headers.preview) !== String(photoPreviewSize) ||
+    !/^[1-9][0-9]*$/.test(length) ||
+    expected.byteCount > recordLimits.photoBytes ||
+    !/^[a-f0-9]{64}$/.test(sha256)
+  )
+    return new Response(null, { status: 400 })
+  const original = await bucket.get(key)
+  if (!original) return new Response(null, { status: 404 })
+  let body = original.body
+  try {
+    signal.throwIfAborted()
+    if (original.size !== expected.byteCount)
+      return new Response(null, { status: 409 })
+    const canTransform = original.size <= maxPreviewInputBytes
+    const checksum = original.checksums.sha256
+    if (!checksum || Buffer.from(checksum).toString('hex') !== sha256) {
+      // Legacy objects may lack R2 checksum metadata. Verify the same stream before converting.
+      let check = body
+      if (canTransform) [body, check] = body.tee()
+      const actual = await originalChecksum(
+        { size: original.size, body: check },
+        signal,
+      )
+      if (!matchesPhoto(expected, actual))
+        return new Response(null, { status: 409 })
+    }
+    if (!canTransform) return new Response(null, { status: 422 })
+    return await transformPreview(body, original.size, images, signal)
+  } finally {
+    void body.cancel().catch(() => undefined)
+  }
+}
+
+/** Owns the R2 reader so a failed converter cannot hide a read error or hold the source open. */
+async function transformPreview(
+  body: ReadableStream<Uint8Array>,
+  size: number,
+  images: ImagesBinding,
+  signal: AbortSignal,
+) {
+  const reader = body.getReader()
+  let count = 0
+  let complete = false
+  let storageFailed = false
+  let cancelled = false
+  function cancelSource() {
+    cancelled = true
+    return reader.cancel()
+  }
+  const source = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read()
+          if (cancelled) return
+          if (done) {
+            if (count !== size) throw new Error('Incomplete original')
+            complete = true
+            controller.close()
+          } else {
+            count += value.byteLength
+            if (count > size) throw new Error('Invalid original length')
+            controller.enqueue(value)
+          }
+        } catch (error) {
+          if (cancelled) return
+          storageFailed = true
+          controller.error(error)
+        }
+      },
+      cancel: cancelSource,
+    },
+    { highWaterMark: 0 },
+  )
+  try {
+    const response = await withinDeadline(signal, async () => {
+      const transformed = await images
+        .input(source)
+        .transform({
+          width: photoPreviewSize,
+          height: photoPreviewSize,
+          fit: 'scale-down',
+        })
+        .output({ format: 'image/jpeg', quality: 82 })
+      const result = transformed.response()
+      if (signal.aborted) void result.body?.cancel().catch(() => undefined)
+      return result
+    })
+    if (storageFailed) {
+      void response.body?.cancel().catch(() => undefined)
+      return new Response(null, { status: 503 })
+    }
+    if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg') {
+      void response.body?.cancel().catch(() => undefined)
+      const bindingError = /^err=(\d{4})$/.exec(
+        response.headers.get('cf-images-binding') ?? '',
+      )
+      if (bindingError) console.warn(Number(bindingError[1]))
+      return new Response(null, { status: 422 })
+    }
+    const bytes = await withinDeadline(signal, () => response.arrayBuffer())
+    if (!bytes.byteLength) return new Response(null, { status: 422 })
+    if (!complete) return new Response(null, { status: 503 })
+    return new Response(bytes, {
+      headers: {
+        [headers.preview]: String(photoPreviewSize),
+        'Content-Type': 'image/jpeg',
+        'Content-Length': String(bytes.byteLength),
+        'Cache-Control': 'no-store',
+      },
+    })
+  } catch (error) {
+    if (storageFailed || signal.aborted)
+      return new Response(null, { status: 503 })
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      typeof error.code === 'number' &&
+      Number.isInteger(error.code) &&
+      error.code >= 1000 &&
+      error.code <= 9999
+    )
+      console.warn(error.code)
+    return new Response(null, { status: 422 })
+  } finally {
+    void cancelSource().catch(() => undefined)
+    reader.releaseLock()
+  }
+}
 
 /** Supplies a known length to R2 and preserves source cancellation. */
 async function createOriginal(
@@ -66,7 +228,7 @@ export default {
   /** Accepts only service-bound operations on canonical photo keys. */
   async fetch(
     request: Request,
-    env: { PHOTOS: PhotoBucket },
+    env: { PHOTOS: PhotoBucket; IMAGES?: ImagesBinding },
   ): Promise<Response> {
     const [empty, owner, photoId, ...extra] = new URL(
       request.url,
@@ -84,7 +246,7 @@ export default {
         case 'PUT': {
           const size = request.headers.get('Content-Length') ?? ''
           const length = Number(size)
-          const sha = request.headers.get(checksumHeader) ?? ''
+          const sha = request.headers.get(photoObjectChecksum) ?? ''
           if (
             !request.body ||
             !/^[1-9][0-9]*$/.test(size) ||
@@ -120,19 +282,23 @@ export default {
           return new Response(null, {
             headers: {
               'Content-Length': String(length),
-              'X-Object-Length': String(length),
-              [checksumHeader]: digest,
+              [photoObjectLength]: String(length),
+              [photoObjectChecksum]: digest,
               'Cache-Control': 'no-store',
             },
           })
         }
         case 'GET': {
+          if (request.headers.has(headers.preview))
+            return await withPhotoPreviewDeadline(request.signal, (signal) =>
+              createPreview(request, env.PHOTOS, key, env.IMAGES, signal),
+            )
           const obj = await env.PHOTOS.get(key)
           if (!obj) return new Response(null, { status: 404 })
           return new Response(obj.body, {
             headers: {
               'Content-Length': String(obj.size),
-              'X-Object-Length': String(obj.size),
+              [photoObjectLength]: String(obj.size),
               'Cache-Control': 'no-store',
             },
           })

@@ -226,7 +226,7 @@ public struct HTTPClient: AccountAPI {
       url: base.appending(path: endpoint.path), cachePolicy: .reloadIgnoringLocalCacheData,
       timeoutInterval: timeout ?? endpoint.timeout)
     if route == .photosRead {
-      request.timeoutInterval = min(30, session.configuration.timeoutIntervalForRequest)
+      request.timeoutInterval = min(timeout ?? 30, session.configuration.timeoutIntervalForRequest)
     }
     request.httpMethod = endpoint.method
     if route == .usageEvents { request.networkServiceType = .background }

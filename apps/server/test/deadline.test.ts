@@ -1,9 +1,33 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { prepareDeadline } from '../src/deadline.ts'
+import { prepareDeadline, withPhotoPreviewDeadline } from '../src/deadline.ts'
 import photoWorker from '../src/photo-worker.ts'
 import { boundPhotoStore } from '../src/records/photo-binding.ts'
+
+test('the preview deadline aborts an unfinished operation at 30 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let expired = false
+  const preview = withPhotoPreviewDeadline(
+    new AbortController().signal,
+    (signal) => {
+      signal.addEventListener(
+        'abort',
+        () => {
+          expired = true
+        },
+        { once: true },
+      )
+      return new Promise<never>(() => {})
+    },
+  )
+  const rejected = assert.rejects(preview, { message: 'unavailable' })
+  t.mock.timers.tick(29_999)
+  assert.equal(expired, false)
+  t.mock.timers.tick(1)
+  assert.equal(expired, true)
+  await rejected
+})
 
 test('prepare extends only for a reread and still honors disconnection', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

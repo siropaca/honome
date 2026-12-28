@@ -6,6 +6,7 @@ import {
 } from '@honome/api'
 import type { Hono } from 'hono'
 import * as z from 'zod'
+import { withPhotoPreviewDeadline } from '../deadline.ts'
 import type { Deps, Sql } from '../deps.ts'
 import { fail } from '../errors.ts'
 import {
@@ -22,7 +23,12 @@ import {
   photoKey,
 } from '../records/photo-store.ts'
 import { snapshot } from '../records/stream.ts'
-import { type Environment, parseBody, type Services } from './context.ts'
+import {
+  type Environment,
+  parseBody,
+  type RequestContext,
+  type Services,
+} from './context.ts'
 import { recordAccess, withRecordLock } from './record-access.ts'
 
 declare const FixedLengthStream: new (
@@ -32,6 +38,7 @@ declare const FixedLengthStream: new (
 const reservationMs = 24 * 60 * 60 * 1000
 type Prepare = z.infer<(typeof routes)['photos-prepare']['request']>
 type Target = PhotoTarget & { epoch: string }
+type Read = z.infer<(typeof routes)['photos-read']['request']>
 
 /** Opens photo requests only against the configured private storage adapter. */
 function photoStore(deps: Deps): PhotoStore {
@@ -162,67 +169,113 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
   const read = routes['photos-read']
   app.post(read.path, async (c) => {
     const input = await parseBody(c, read.request)
-    const authorization = await recordAccess(
-      c,
-      deps,
-      input.owner,
-      'photoTransfer',
+    if (input.size === undefined) return readPhoto(c, deps, input)
+    return withPhotoPreviewDeadline(
+      c.env?.deadline ?? c.req.raw.signal,
+      (signal) => {
+        const work = () => readPhoto(c, deps, input, signal)
+        return c.env?.runWithDeadline
+          ? c.env.runWithDeadline(signal, work)
+          : work()
+      },
     )
-    const store = photoStore(deps)
-    await snapshot(deps.db, input.owner, input.epoch)
-    const before = await readablePhoto(deps.db, input)
-    const original = await store.get(input)
-    try {
-      const expected = { byteCount: before.byteCount, sha256: before.sha256 }
-      let inspected = original ? await store.inspect(input) : null
-      if (
-        inspected &&
-        (!matchesPhoto(expected, inspected) ||
-          original?.byteCount !== before.byteCount)
-      )
-        inspected = await store.inspect(input, true)
-      const outcome = await withRecordLock(
-        deps,
-        input,
-        authorization,
-        async (sql) => {
-          const after = await readablePhoto(sql, input, true)
-          if (!samePhotoObject(before, after)) fail('busy')
-          if (!original || !inspected) {
-            await markPhoto(sql, input, 'missing', null)
-            return 'photo_missing'
-          }
-          if (!matchesPhoto(expected, inspected)) {
-            await markPhoto(sql, input, 'corrupt', null)
-            return 'photo_corrupt'
-          }
-          if (original.byteCount !== after.byteCount) fail('unavailable')
-          return null
-        },
-      )
-      if (outcome) fail(outcome)
-      if (!original) fail('photo_missing')
-      const body = downloadBody(
-        original.body,
-        before.byteCount,
-        c.env?.deadline,
-      )
-      return new Response(body, {
-        headers: {
-          [headers.owner]: input.owner,
-          [headers.epoch]: input.epoch,
-          [headers.photoId]: input.photoId,
-          [headers.saveId]: before.saveId,
-          'Content-Length': String(before.byteCount),
-          'Content-Type': before.mediaType,
-          'Cache-Control': 'no-store',
-        },
-      })
-    } catch (error) {
-      void original?.body.cancel().catch(() => undefined)
-      throw error
-    }
   })
+}
+
+/** Checks the original before returning either representation. */
+async function readPhoto(
+  c: RequestContext,
+  deps: Deps,
+  input: Read,
+  previewDeadline?: AbortSignal,
+) {
+  const preview = input.size !== undefined
+  const authorization = await recordAccess(
+    c,
+    deps,
+    input.owner,
+    preview ? 'photoPreview' : 'photoTransfer',
+  )
+  const store = photoStore(deps)
+  await snapshot(deps.db, input.owner, input.epoch)
+  const before = await readablePhoto(deps.db, input)
+  const expected = { byteCount: before.byteCount, sha256: before.sha256 }
+  const replyHeaders = {
+    [headers.owner]: input.owner,
+    [headers.epoch]: input.epoch,
+    [headers.photoId]: input.photoId,
+    [headers.saveId]: before.saveId,
+    'Cache-Control': 'no-store',
+  }
+  if (preview) {
+    if (!store.preview) fail('unavailable')
+    const result = await store.preview(input, expected, previewDeadline)
+    if (previewDeadline?.aborted) fail('unavailable')
+    await withRecordLock(deps, input, authorization, async (sql) => {
+      if (previewDeadline?.aborted) fail('unavailable')
+      const after = await readablePhoto(sql, input, true)
+      if (previewDeadline?.aborted) fail('unavailable')
+      if (!samePhotoObject(before, after) || !matchesPhoto(expected, after))
+        fail('busy')
+      if (result.state === 'missing' || result.state === 'corrupt')
+        await markPhoto(sql, input, result.state, null)
+    })
+    if (result.state !== 'ready') {
+      if (result.state === 'missing') fail('photo_missing')
+      if (result.state === 'corrupt') fail('photo_corrupt')
+      fail('preview_unavailable')
+    }
+    return new Response(result.bytes, {
+      headers: {
+        ...replyHeaders,
+        [headers.preview]: String(input.size),
+        'Content-Length': String(result.bytes.byteLength),
+        'Content-Type': 'image/jpeg',
+      },
+    })
+  }
+  const original = await store.get(input)
+  try {
+    let inspected = original ? await store.inspect(input) : null
+    if (
+      inspected &&
+      (!matchesPhoto(expected, inspected) ||
+        original?.byteCount !== before.byteCount)
+    )
+      inspected = await store.inspect(input, true)
+    const outcome = await withRecordLock(
+      deps,
+      input,
+      authorization,
+      async (sql) => {
+        const after = await readablePhoto(sql, input, true)
+        if (!samePhotoObject(before, after)) fail('busy')
+        if (!original || !inspected) {
+          await markPhoto(sql, input, 'missing', null)
+          return 'photo_missing'
+        }
+        if (!matchesPhoto(expected, inspected)) {
+          await markPhoto(sql, input, 'corrupt', null)
+          return 'photo_corrupt'
+        }
+        if (original.byteCount !== after.byteCount) fail('unavailable')
+        return null
+      },
+    )
+    if (outcome) fail(outcome)
+    if (!original) fail('photo_missing')
+    const body = downloadBody(original.body, before.byteCount, c.env?.deadline)
+    return new Response(body, {
+      headers: {
+        ...replyHeaders,
+        'Content-Length': String(before.byteCount),
+        'Content-Type': before.mediaType,
+      },
+    })
+  } catch (error) {
+    void original?.body.cancel().catch(() => undefined)
+    throw error
+  }
 }
 
 /** Inserts or renews only a reservation for the same capture and bytes. */

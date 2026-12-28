@@ -52,6 +52,33 @@ test('the declared deploy sequence creates the bound Worker first', () => {
   )
 })
 
+test('only the photo Worker can transform photos and the preview budget matches local', async () => {
+  const [[, photos], [, api], [, eraser]] = developmentConfigs(
+    '0'.repeat(32),
+    '1'.repeat(32),
+  )
+  assert.deepEqual(photos.images, { binding: 'IMAGES' })
+  assert.equal('images' in api, false)
+  assert.equal('images' in eraser, false)
+  const preview = api.ratelimits.find(
+    ({ name }) => name === 'PHOTO_PREVIEW_LIMIT',
+  )
+  const original = api.ratelimits.find(
+    ({ name }) => name === 'PHOTO_TRANSFER_LIMIT',
+  )
+  assert.ok(preview && original)
+  assert.deepEqual(preview.simple, { limit: 600, period: 60 })
+  assert.notEqual(preview.namespace_id, original.namespace_id)
+  const local = await readFile(
+    new URL('../scripts/local.ts', import.meta.url),
+    'utf8',
+  )
+  assert.equal(
+    Number(/\bphotoPreview:\s*(\d+)/.exec(local)?.[1]),
+    preview.simple.limit,
+  )
+})
+
 test('an enabled job with missing credentials fails at prerequisites', () => {
   const result = spawnSync(
     process.execPath,

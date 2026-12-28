@@ -32,6 +32,7 @@ export const headers = {
   epoch: 'X-HONOME-Epoch',
   photoId: 'X-HONOME-Photo-Id',
   saveId: 'X-HONOME-Save-Id',
+  preview: 'X-HONOME-Preview',
   retryAfter: 'Retry-After',
   developmentFault: 'X-HONOME-Fault',
 } as const

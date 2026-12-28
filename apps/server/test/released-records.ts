@@ -15,7 +15,12 @@ import * as z from 'zod'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { sha256Hex } from '../src/auth/tokens.ts'
 import type { Db } from '../src/deps.ts'
-import { type PhotoChecksum, photoKey } from '../src/records/photo-store.ts'
+import {
+  matchesPhoto,
+  type PhotoChecksum,
+  type PhotoStore,
+  photoKey,
+} from '../src/records/photo-store.ts'
 import { type Save, saveCapture } from '../src/records/record-data.ts'
 
 type ReleasedRoute = NonNullable<
@@ -64,6 +69,10 @@ export function releasedRecordFixture(
     name === 'photos-read'
       ? photoTransferHeaders.parse(example.responseHeaders)
       : transfer
+  const previewSize =
+    name === 'photos-read'
+      ? routes[name].request.parse(example.request).size
+      : undefined
   const input = z
     .object({ owner: z.uuid(), epoch: z.uuid().optional() })
     .parse(
@@ -130,13 +139,19 @@ export function releasedRecordFixture(
     const wire = photoTransferHeaders.parse(binary)
     const photoId = wire[headers.photoId]
     const saveId = wire[headers.saveId]
-    const byteCount = Number(wire['Content-Length'])
+    const byteCount =
+      previewSize === undefined
+        ? Number(wire['Content-Length'])
+        : captured.photo.byteCount
     const bytes = Buffer.alloc(byteCount, 'a')
     const photo = {
       ...captured.photo,
       photoId,
       byteCount,
-      mediaType: wire['Content-Type'],
+      mediaType:
+        previewSize === undefined
+          ? wire['Content-Type']
+          : captured.photo.mediaType,
       sha256: await sha256Hex(bytes.toString('ascii')),
     }
     await reserve(
@@ -237,7 +252,17 @@ export function releasedRecordFixture(
       ...storage,
       inspect: async (target: Parameters<typeof storage.inspect>[0]) =>
         metadata.get(photoKey(target)) ?? storage.inspect(target),
-    },
+      preview: async (target, expected) => {
+        const actual = await storage.inspect(target)
+        assert.ok(actual && matchesPhoto(expected, actual))
+        assert.equal(previewSize, 512)
+        const wire = photoTransferHeaders.parse(binary)
+        return {
+          state: 'ready',
+          bytes: new ArrayBuffer(Number(wire['Content-Length'])),
+        }
+      },
+    } satisfies PhotoStore & Pick<typeof storage, 'objects'>,
     prepare: async () => {
       const response = z
         .object({ epoch: z.uuid(), high: z.int() })

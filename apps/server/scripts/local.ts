@@ -144,6 +144,7 @@ function localRateLimiter(): Deps['rateLimiter'] {
           recordRead: 240,
           recordWrite: 240,
           photoTransfer: 120,
+          photoPreview: 600,
           usage: 10,
         }[bucket]
       )

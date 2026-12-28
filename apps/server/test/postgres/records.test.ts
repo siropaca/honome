@@ -3,6 +3,7 @@ import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
 import { commitCases } from '../commit-cases.ts'
 import { photoCases } from '../photo-cases.ts'
+import { photoPreviewCases } from '../photo-preview-cases.ts'
 import { placeViewCases } from '../place-view-cases.ts'
 import { readCases } from '../record-cases.ts'
 import { postgresTestDatabase } from './database.ts'
@@ -19,6 +20,8 @@ after(async () => {
 test('record reads on PostgreSQL', (t) => readCases(t, db))
 
 test('photo transfer protocol', (t) => photoCases(t, db))
+
+test('photo preview protocol', (t) => photoPreviewCases(t, db))
 
 test('record operations', (t) => commitCases(t, db, true))
 

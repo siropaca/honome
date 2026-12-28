@@ -10,6 +10,10 @@ export interface Metadata {
   ip?: string
   colo?: string
   deadline?: AbortSignal
+  runWithDeadline?: <T>(
+    signal: AbortSignal,
+    work: () => Promise<T>,
+  ) => Promise<T>
   extendForPhotoReread?: () => void
 }
 

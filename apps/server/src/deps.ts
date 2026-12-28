@@ -74,6 +74,7 @@ export interface RateLimiter {
       | 'recordRead'
       | 'recordWrite'
       | 'photoTransfer'
+      | 'photoPreview'
       | 'usage',
     key: string,
   ): Promise<boolean>

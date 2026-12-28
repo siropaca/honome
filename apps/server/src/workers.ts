@@ -38,6 +38,7 @@ export interface Bindings {
   RECORD_READ_LIMIT?: RateLimitBinding
   RECORD_WRITE_LIMIT?: RateLimitBinding
   PHOTO_TRANSFER_LIMIT?: RateLimitBinding
+  PHOTO_PREVIEW_LIMIT?: RateLimitBinding
   USAGE_LIMIT?: RateLimitBinding
   GOOGLE_CLIENT_IDS?: string
   UPDATE_URL?: string
@@ -127,6 +128,7 @@ export function createWorkerDeps(env: Bindings): Deps {
           recordRead: env.RECORD_READ_LIMIT,
           recordWrite: env.RECORD_WRITE_LIMIT,
           photoTransfer: env.PHOTO_TRANSFER_LIMIT,
+          photoPreview: env.PHOTO_PREVIEW_LIMIT,
           usage: env.USAGE_LIMIT,
         }[bucket]
         if (!limiter) fail('unavailable')
@@ -185,6 +187,8 @@ export default {
             ip: request.headers.get('CF-Connecting-IP') ?? undefined,
             colo: request.cf?.colo,
             deadline,
+            runWithDeadline: (signal, work) =>
+              requestDeadline.run(signal, work),
             extendForPhotoReread: prepare?.extendForReread,
           }),
         )

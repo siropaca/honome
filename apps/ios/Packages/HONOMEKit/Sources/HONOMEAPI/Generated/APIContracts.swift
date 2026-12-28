@@ -1240,15 +1240,45 @@ public struct PhotosReadRequest: Codable, Equatable, Sendable {
   public let `owner`: String
   public let `epoch`: String
   public let `photoId`: String
+  public let `size`: Int?
 
   public init(
     `owner`: String,
     `epoch`: String,
-    `photoId`: String
+    `photoId`: String,
+    `size`: Int? = nil
   ) {
     self.owner = owner
     self.epoch = epoch
     self.photoId = photoId
+    self.size = size
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `photoId`
+    case `size`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    epoch = try container.decode(String.self, forKey: .epoch)
+    photoId = try container.decode(String.self, forKey: .photoId)
+    if container.contains(.size) {
+      size = try container.decode(Int.self, forKey: .size)
+    } else {
+      size = nil
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(epoch, forKey: .epoch)
+    try container.encode(photoId, forKey: .photoId)
+    try container.encodeIfPresent(size, forKey: .size)
   }
 }
 
@@ -1265,6 +1295,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
   case `nameSet`
   case `feelingSet`
   case `feelingCleared`
+  case `mealReview`
+  case `monthJump`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1281,6 +1313,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case "nameSet": .nameSet
     case "feelingSet": .feelingSet
     case "feelingCleared": .feelingCleared
+    case "mealReview": .mealReview
+    case "monthJump": .monthJump
     default: .unknown(rawValue)
     }
   }
@@ -1299,6 +1333,8 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case .nameSet: "nameSet"
     case .feelingSet: "feelingSet"
     case .feelingCleared: "feelingCleared"
+    case .mealReview: "mealReview"
+    case .monthJump: "monthJump"
     case .unknown(let value): value
     }
   }
@@ -3459,6 +3495,7 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
   case `payloadTooLarge`
   case `unknownDocument`
   case `contentMismatch`
+  case `previewUnavailable`
   case `rateLimited`
   case `serverError`
   case `unavailable`
@@ -3490,6 +3527,7 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case "payload_too_large": .payloadTooLarge
     case "unknown_document": .unknownDocument
     case "content_mismatch": .contentMismatch
+    case "preview_unavailable": .previewUnavailable
     case "rate_limited": .rateLimited
     case "server_error": .serverError
     case "unavailable": .unavailable
@@ -3523,6 +3561,7 @@ public enum APIProblemCode: Codable, Equatable, Sendable {
     case .payloadTooLarge: "payload_too_large"
     case .unknownDocument: "unknown_document"
     case .contentMismatch: "content_mismatch"
+    case .previewUnavailable: "preview_unavailable"
     case .rateLimited: "rate_limited"
     case .serverError: "server_error"
     case .unavailable: "unavailable"
@@ -3694,6 +3733,7 @@ enum APIHeader {
   static let epoch = "X-HONOME-Epoch"
   static let photoId = "X-HONOME-Photo-Id"
   static let saveId = "X-HONOME-Save-Id"
+  static let preview = "X-HONOME-Preview"
   static let retryAfter = "Retry-After"
   static let developmentFault = "X-HONOME-Fault"
 }

@@ -184,7 +184,12 @@ export const photosPrepareResponse = z.looseObject({
   state: z.enum(['ready', 'upload']),
   verifiedLive: z.boolean().optional(),
 })
-export const photosReadRequest = z.strictObject({ ...common, photoId: uuid7 })
+export const photoPreviewSize = 512
+export const photosReadRequest = z.strictObject({
+  ...common,
+  photoId: uuid7,
+  size: z.int().min(photoPreviewSize).max(photoPreviewSize).optional(),
+})
 
 const usageEventShape = {
   eventId: uuid7,
@@ -201,6 +206,8 @@ const usageEventShape = {
     'nameSet',
     'feelingSet',
     'feelingCleared',
+    'mealReview',
+    'monthJump',
   ]),
   occurredAt: instant,
   detail: z

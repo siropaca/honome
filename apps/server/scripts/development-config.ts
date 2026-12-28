@@ -38,6 +38,7 @@ export function developmentConfigs(
         workers_dev: false,
         preview_urls: false,
         r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'honome-dev-photos' }],
+        images: { binding: 'IMAGES' },
         triggers: { crons: [] },
       },
     ],
@@ -60,6 +61,7 @@ export function developmentConfigs(
           ['RECORD_WRITE_LIMIT', '104', 240],
           ['PHOTO_TRANSFER_LIMIT', '105', 120],
           ['USAGE_LIMIT', '106', 10],
+          ['PHOTO_PREVIEW_LIMIT', '107', 600],
         ].map(([name, namespace_id, limit]) => ({
           name,
           namespace_id,

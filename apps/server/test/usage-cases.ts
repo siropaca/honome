@@ -165,6 +165,24 @@ export async function usageCases(t: TestContext, db: Db) {
       assert.doesNotMatch(JSON.stringify(rows), /private fixture/)
     },
   )
+  await t.test('accepts history events alongside an older event', async () => {
+    const names = ['mealReview', 'monthJump']
+    const good = [event(now), ...names.map((name) => ({ ...event(now), name }))]
+    const bad = names.flatMap((name) => [
+      { ...event(now), name, detail: 'shop' },
+      { ...event(now), name, answer: 'allowed' },
+      { ...event(now), name, month: '2026-12' },
+    ])
+    const response = await result(await submit([...good, ...bad]))
+    assert.deepEqual(
+      response.accepted,
+      good.map(({ eventId }) => eventId),
+    )
+    assert.deepEqual(
+      response.rejected,
+      bad.map(({ eventId }) => eventId),
+    )
+  })
 
   await t.test(
     'rejects a prototype field without dropping neighboring events',

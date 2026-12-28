@@ -27,6 +27,7 @@ export const errorStatuses = {
   payload_too_large: 413,
   unknown_document: 422,
   content_mismatch: 422,
+  preview_unavailable: 422,
   rate_limited: 429,
   server_error: 500,
   unavailable: 503,

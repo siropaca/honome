@@ -1,9 +1,12 @@
+import { headers, photoPreviewSize } from '@honome/api'
 import { fail } from '../errors.ts'
 import {
   deferPhotoBody,
   type PhotoStore,
   type PhotoTarget,
   photoBodyRequired,
+  photoObjectChecksum,
+  photoObjectLength,
   verifyPhotoBody,
 } from './photo-store.ts'
 
@@ -25,15 +28,19 @@ export function boundPhotoStore(
   async function send(
     target: PhotoTarget,
     init: RequestInit & { duplex?: 'half' },
+    preview = false,
+    deadline = signal(),
   ) {
     const response = await binding
       .fetch(
         new Request(
           `https://photos.internal/${target.owner}/${target.photoId}`,
-          { ...init, signal: signal() },
+          { ...init, signal: deadline },
         ),
       )
       .catch(() => fail('unavailable'))
+    if (preview && (response.status === 422 || response.status === 409))
+      return response
     if (response.status === 422) fail('content_mismatch')
     if (!response.ok && response.status !== 404 && response.status !== 412)
       fail('unavailable')
@@ -56,8 +63,8 @@ export function boundPhotoStore(
         })
       }
       if (res.status === 404) return null
-      const byteCount = Number(res.headers.get('X-Object-Length') ?? NaN)
-      const sha256 = res.headers.get('X-Checksum-Sha256') ?? ''
+      const byteCount = Number(res.headers.get(photoObjectLength) ?? NaN)
+      const sha256 = res.headers.get(photoObjectChecksum) ?? ''
       if (
         !Number.isSafeInteger(byteCount) ||
         byteCount < 0 ||
@@ -84,7 +91,7 @@ export function boundPhotoStore(
           body: fixed.readable,
           headers: {
             'Content-Length': String(expected.byteCount),
-            'X-Checksum-Sha256': expected.sha256,
+            [photoObjectChecksum]: expected.sha256,
           },
         })
         if (res.status === 201) {
@@ -103,8 +110,41 @@ export function boundPhotoStore(
       if (!res.body) fail('unavailable')
       return {
         body: res.body,
-        byteCount: Number(res.headers.get('X-Object-Length') ?? NaN),
+        byteCount: Number(res.headers.get(photoObjectLength) ?? NaN),
       }
+    },
+    preview: async (target, expected, deadline) => {
+      const res = await send(
+        target,
+        {
+          method: 'GET',
+          headers: {
+            [headers.preview]: String(photoPreviewSize),
+            [photoObjectLength]: String(expected.byteCount),
+            [photoObjectChecksum]: expected.sha256,
+          },
+        },
+        true,
+        deadline,
+      )
+      if (res.status === 404) return { state: 'missing' }
+      if (res.status === 409) return { state: 'corrupt' }
+      if (res.status === 422) return { state: 'unavailable' }
+      if (
+        res.status !== 200 ||
+        res.headers.get(headers.preview) !== String(photoPreviewSize) ||
+        res.headers.get('Content-Type') !== 'image/jpeg'
+      ) {
+        void res.body?.cancel().catch(() => undefined)
+        fail('unavailable')
+      }
+      const bytes = await res.arrayBuffer().catch(() => fail('unavailable'))
+      if (
+        !bytes.byteLength ||
+        res.headers.get('Content-Length') !== String(bytes.byteLength)
+      )
+        fail('unavailable')
+      return { state: 'ready', bytes }
     },
   }
 }

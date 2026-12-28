@@ -190,8 +190,19 @@ export function assertPhotoExampleHeaders(
 ): void {
   if (route === binaryTransfer.upload.route)
     photoTransferHeaders.parse(example.requestHeaders)
-  if (route === binaryTransfer.download.route)
-    photoTransferHeaders.parse(example.responseHeaders)
+  if (route === binaryTransfer.download.route) {
+    const transfer = photoTransferHeaders.parse(example.responseHeaders)
+    const size = routes[route].request.parse(example.request).size
+    const marker = example.responseHeaders?.[headers.preview]
+    if (
+      size === undefined
+        ? marker !== undefined
+        : marker !== String(size) ||
+          transfer['Content-Type'] !== 'image/jpeg' ||
+          example.responseHeaders?.['Cache-Control'] !== 'no-store'
+    )
+      throw new Error('Invalid photo representation in example')
+  }
 }
 
 /** Verifies archived outgoing commands against both the archived body shapes and today's API. */
