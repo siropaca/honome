@@ -844,7 +844,7 @@ final class RecordScreenTests: XCTestCase {
         edit.setFeelingAnswer(.like, answeredAt: time)
         _ = try await owner.storage.completeItemEdit(
           edit, expectedRevision: 0, unnamedLabel: "", atMs: time,
-          offsetMinutes: capture.offsetMinutes)
+          offsetMinutes: TimeZone.current.secondsFromGMT() / 60)
       }
       try await publishPeerChanges(owner)
     }
