@@ -158,8 +158,10 @@ final class DeviceTests: XCTestCase {
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(waitFor { window.frame.width > window.frame.height })
     XCTAssertTrue(close.waitForExistence(timeout: 5))
-    XCTAssertTrue(signOut.isHittable)
-    signOut.tap()
+    // The rotated book can report no AX hit point for a button which is on screen.
+    // Tap its center and check what the person should actually see.
+    XCTAssertTrue(signOut.exists)
+    signOut.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     let prompt = app.alerts.firstMatch
     XCTAssertTrue(prompt.waitForExistence(timeout: 5))
     let logout = prompt.buttons[String(localized: .settingsSignOut)]

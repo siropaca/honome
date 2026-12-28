@@ -1,7 +1,7 @@
 import { copy } from '@honome/copy'
 import { dayOf, dayStartHour, daysBetween } from '@honome/domain'
-import { referenceDate } from '../../mock/dayClock'
-import type { Meal, Place, Position } from '../../mock/records'
+import { referenceDate } from '../../mock/dayClock.ts'
+import type { Meal, Place, Position } from '../../mock/records.ts'
 
 /**
  * A place in words: the shop's or the area's name, 家, or 場所なし.

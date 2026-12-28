@@ -7,9 +7,9 @@ import {
   daysBetween,
   minuteOfDay,
 } from '@honome/domain'
-import { referenceDate } from '../../mock/dayClock'
-import type { Meal } from '../../mock/records'
-import { mealTime, nominalDate } from '../record/placeWords'
+import { referenceDate } from '../../mock/dayClock.ts'
+import type { Meal } from '../../mock/records.ts'
+import { mealTime, nominalDate } from '../record/placeWords.ts'
 
 export interface DayGroup {
   readonly key: string

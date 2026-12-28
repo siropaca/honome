@@ -82,7 +82,11 @@ struct AccountRootView: View {
       if let pattern = LaunchOptions.dishPattern {
         DishPatternPage(pattern: pattern)
       } else if let pattern = LaunchOptions.recordPattern {
-        RecordPatternPage(pattern: pattern)
+        if pattern.rawValue.hasPrefix("/days/") {
+          DaysPatternPage(pattern: pattern)
+        } else {
+          RecordPatternPage(pattern: pattern)
+        }
       } else {
         accountContent
       }

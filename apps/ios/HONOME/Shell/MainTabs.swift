@@ -11,14 +11,27 @@ struct MainTabs: View {
   @Bindable var model: ShellModel
   var account: AppModel?
   var patternStrip: AnyView?
+  private let daysContent: DaysContent?
+  private let daysImage: DaysImage
+  private let daysActions: DaysReviewActions
+  private let daysInitialViewer: String?
+  private let daysCommand: DaysNavigationCommand?
+  private let daysCommandTab: TabKey
+  private let daysCovered: Bool
   private let patternNotice: AppNotice?
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   private let pausesNotices: Bool
-  @Binding var settingsPath: [SettingsDestination]
+  @Binding var settingsPaths: [TabKey: [SettingsDestination]]
   @State private var askingSignOut: Bool
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
+  @State private var daysReselections = 0
+  @State private var accessoryTop: CGFloat?
+  @State private var daysReviewing: String?
+  @State private var tabRegions = CameraRegions()
+  @State private var tabSize = CGSize.zero
+  @State private var reviewCommands: [TabKey: DaysNavigationCommand] = [:]
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
   @State private var recordFlow: RecordFlow?
@@ -37,40 +50,57 @@ struct MainTabs: View {
 
   init(
     model: ShellModel, account: AppModel? = nil,
-    settingsPath: Binding<[SettingsDestination]> = .constant([]),
+    settingsPaths: Binding<[TabKey: [SettingsDestination]]> = .constant([:]),
     patternStrip: AnyView? = nil, patternNotice: AppNotice? = nil,
     showsPatternSettings: Bool = false, showsPatternMeal: Bool = false,
-    pausesNotices: Bool = false
+    pausesNotices: Bool = false, daysContent: DaysContent? = nil,
+    daysImage: @escaping DaysImage = { _, _ in nil },
+    daysActions: DaysReviewActions = .init(), daysInitialViewer: String? = nil,
+    daysCommand: DaysNavigationCommand? = nil, daysCommandTab: TabKey = .days,
+    daysCovered: Bool = false
   ) {
     self.model = model
     self.account = account
     self.patternStrip = patternStrip
+    self.daysContent = daysContent
+    self.daysImage = daysImage
+    self.daysActions = daysActions
+    self.daysInitialViewer = daysInitialViewer
+    self.daysCommand = daysCommand
+    self.daysCommandTab = daysCommandTab
+    self.daysCovered = daysCovered
     self.patternNotice = patternNotice
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
     self.pausesNotices = pausesNotices
-    self._settingsPath = settingsPath
+    self._settingsPaths = settingsPaths
     self._askingSignOut = State(initialValue: account?.asksSignOut == true)
   }
 
   var body: some View {
     let recovery = RecordWindowFlows.ForegroundRecovery(
       flow: recordFlow, presenter: presentedCameraFlow, active: scenePhase == .active)
-    TabView(selection: $model.selectedTab) {
+    TabView(selection: tabSelection) {
       ForEach(TabKey.allCases, id: \.self) { tab in
         Tab(value: tab) {
-          if tab == .days, let account, !hasBookLayout {
-            NavigationStack(path: $settingsPath) {
+          if tab == .days {
+            daysTab
+          } else if let account {
+            NavigationStack(path: settingsPath(for: tab)) {
               TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
+                .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
                 .navigationDestination(for: SettingsDestination.self) { destination in
                   AccountSettings(
-                    model: account, path: $settingsPath, destination: destination,
-                    book: false, askSignOut: askSignOut)
+                    model: account, path: settingsPath(for: tab), destination: destination,
+                    book: hasBookLayout, askSignOut: askSignOut
+                  )
+                  .toolbarVisibility(hasBookLayout ? .hidden : .automatic, for: .navigationBar)
                 }
             }
           } else {
             NavigationStack(path: model.path(of: tab)) {
               TabHomePage(tab: tab, openSettings: settingsEntry(for: tab))
+                .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
             }
           }
         } label: {
@@ -79,24 +109,36 @@ struct MainTabs: View {
         .accessibilityIdentifier("tab.\(tab.rawValue)")
       }
     }
+    .onChange(of: daysCommand) { _, command in
+      if let command, daysCommandTab != .days { reviewCommands[daysCommandTab] = command }
+    }
+    .tabBarMinimizeBehavior(.never)
     .tint(.gold)
-    .onGeometryChange(for: Bool.self) {
-      $0.size.width > $0.size.height
+    .onGeometryChange(for: CGSize.self) {
+      $0.size
     } action: {
-      wide = $0
+      wide = $0.width > $0.height
+      tabSize = $0
+    }
+    .background {
+      CameraRegionReader { tabRegions = $0 }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
     .tabViewBottomAccessory(isEnabled: showsStrip) {
-      if let patternStrip {
-        patternStrip
-      } else {
-        NowStrip(
-          records: recordBand,
-          openMeal: openMeal
-        )
+      Group {
+        if let patternStrip {
+          patternStrip
+        } else {
+          NowStrip(records: recordBand, openMeal: openMeal)
+        }
+      }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.frame(in: .global).minY
+      } action: { top in
+        accessoryTop = top
       }
     }
-    .opacity(showsBookSettings ? 0 : 1)
-    .allowsHitTesting(!showsBookSettings)
     .task(id: surfaceKey) {
       let surface = surfaceKey
       guard surface.admitted else {
@@ -275,6 +317,18 @@ struct MainTabs: View {
       }
     }
     .overlay {
+      if model.selectedTab == .days, daysSettingsInBand, daysReviewing == nil,
+        !daysCovered, !isShowingSettings,
+        let settings = settingsEntry(for: .days)
+      {
+        GeometryReader { full in
+          DaysSettingsButton(open: settings)
+            .position(
+              RecordMealBandLayout.closePosition(
+                in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions))
+        }
+        .ignoresSafeArea()
+      }
       if let mealFlow {
         RecordMealPage(
           model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
@@ -285,11 +339,7 @@ struct MainTabs: View {
           }, dishes: dishWindow)
       }
       if let recordFlow { RecordFlightLayer(flow: recordFlow) }
-      if showsBookSettings, let account {
-        AccountSettings(
-          model: account, path: $settingsPath, destination: .settings,
-          book: true, askSignOut: askSignOut)
-      }
+
     }
     .overlay(alignment: .top) {
       TabNotice(
@@ -478,12 +528,81 @@ struct MainTabs: View {
 
   private var hasBookLayout: Bool { wide && widthClass == .regular }
 
-  private var showsBookSettings: Bool { hasBookLayout && isShowingSettings }
+  private var tabSelection: Binding<TabKey> {
+    Binding(
+      get: { model.selectedTab },
+      set: { tab in
+        if tab == .days, model.selectedTab == .days { daysReselections += 1 }
+        model.selectedTab = tab
+      })
+  }
 
-  /// Opens the same settings path in the navigation stack or the book overlay.
+  private var daysSettingsInBand: Bool {
+    hasBookLayout || tabRegions.posture(size: tabSize, regular: widthClass == .regular) == .outer
+  }
+
+  private var daysTab: some View {
+    let path = settingsPath(for: .days)
+    let screens: [AnyView]
+    if let account, hasBookLayout, !path.wrappedValue.isEmpty {
+      screens = [
+        AnyView(
+          AccountSettings(
+            model: account, path: path, destination: .settings, book: true, askSignOut: askSignOut))
+      ]
+    } else if let account {
+      screens = path.wrappedValue.map { destination in
+        AnyView(
+          AccountSettings(
+            model: account, path: path, destination: destination, book: false,
+            askSignOut: askSignOut))
+      }
+    } else {
+      screens = []
+    }
+    return DaysNavigation(
+      content: daysContent ?? .unavailable, image: daysImage, book: hasBookLayout,
+      settingsInBand: daysSettingsInBand, settings: settingsEntry(for: .days),
+      settingsScreens: screens,
+      settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
+      command: daysCommandTab == .days ? daysCommand : nil, reselected: daysReselections,
+      covered: daysCovered || mealFlow != nil || showsPatternMeal,
+      actions: daysActions, initialViewer: daysInitialViewer
+    )
+    .background { PaperBackground() }
+    #if INTERNAL && targetEnvironment(simulator)
+      .overlay(alignment: .topLeading) {
+        RecordViewIdentityProbe(name: "tests.record.pageIdentity")
+      }
+    #endif
+  }
+
+  private func reviewBinding(for tab: TabKey) -> Binding<DaysNavigationCommand?> {
+    Binding(get: { reviewCommands[tab] }, set: { reviewCommands[tab] = $0 })
+  }
+
+  @ViewBuilder
+  private func reviewPage(_ command: DaysNavigationCommand) -> some View {
+    if let (day, meal) = daysContent?.meal(id: command.mealID) {
+      DaysTabReview(
+        day: day, meal: meal, image: daysImage, actions: daysActions,
+        accessoryTop: showsStrip ? accessoryTop : nil
+      )
+      .ignoresSafeArea(.container, edges: .bottom)
+      .background { PaperBackground() }
+      .navigationBarTitleDisplayMode(.inline)
+    }
+  }
+
+  private func settingsPath(for tab: TabKey) -> Binding<[SettingsDestination]> {
+    Binding(
+      get: { settingsPaths[tab] ?? [] },
+      set: { settingsPaths[tab] = $0.isEmpty ? nil : $0 })
+  }
+
   private func settingsEntry(for tab: TabKey) -> (() -> Void)? {
-    guard tab == .days, !mealFillsBook else { return nil }
-    if account != nil { return { settingsPath = [.settings] } }
+    guard !mealFillsBook else { return nil }
+    if account != nil { return { settingsPaths[tab] = [.settings] } }
     return showsPatternSettings ? {} : nil
   }
 
@@ -491,7 +610,9 @@ struct MainTabs: View {
     !mealFillsBook && !isShowingSettings
   }
 
-  private var isShowingSettings: Bool { model.selectedTab == .days && !settingsPath.isEmpty }
+  private var isShowingSettings: Bool {
+    settingsPaths[model.selectedTab]?.isEmpty == false
+  }
 
   /// Ignores a summary that arrives after Settings has been dismissed.
   private func askSignOut() {

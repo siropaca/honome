@@ -2,7 +2,7 @@ import { toastMs } from '@honome/design'
 import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
-import { cameraRoll } from './meals'
+import { cameraRoll } from './meals.ts'
 
 /**
  * The records of the mock while it is clicked through, in memory only: the meal of いまの食事の帯,

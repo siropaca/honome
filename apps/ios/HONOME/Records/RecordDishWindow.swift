@@ -77,7 +77,8 @@ final class RecordDishWindow {
         } else {
           await storage.finishUnderPhotoFeeling(handle, usage: usage)
         }
-      })
+      },
+      editName: { [weak self] item in Task { await self?.open(item, focus: .name) } })
   }
 
   private func beginFeeling(_ item: UUID) async -> Result<DishSheetFeelingRound, DishFeelingFailure>
@@ -160,7 +161,9 @@ final class RecordDishWindow {
   enum OpenResult { case opened, missing, retry }
 
   @discardableResult
-  func open(_ item: UUID, restoring: Bool = false) async -> OpenResult {
+  func open(_ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil) async
+    -> OpenResult
+  {
     guard admitsEditing, card == nil, !opening, let owner else { return .retry }
     opening = true
     defer {
@@ -201,7 +204,7 @@ final class RecordDishWindow {
         unreadable = true
       }
       if restoring, saved == nil { return .missing }
-      guard let payload = saved?.payload ?? live.map(RecordEditDraftPayload.init(start:)) else {
+      guard var payload = saved?.payload ?? live.map(RecordEditDraftPayload.init(start:)) else {
         if !restoring { problem = .gone }
         return .missing
       }
@@ -224,6 +227,7 @@ final class RecordDishWindow {
       let photo = gone ? nil : await photo(of: item, in: snapshot)
       guard admitsEditing, !Task.isCancelled else { return .retry }
       if restoring, !canRestore { return .retry }
+      if let focus { payload.focus = focus }
       let current = RecordDishSession(
         storage: storage, payload: payload, revision: revision, shop: shop)
       windows.deferDraft(item, revision: nil)

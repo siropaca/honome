@@ -326,7 +326,7 @@ final class RecordDishTests: XCTestCase {
   }
 
   private func expectName(_ label: String, in app: XCUIApplication) {
-    let field = app.staticTexts.matching(identifier: "record.dish.name")
+    let field = app.buttons.matching(identifier: "record.dish.openName")
       .matching(NSPredicate(format: "label == %@", label)).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 8))
   }

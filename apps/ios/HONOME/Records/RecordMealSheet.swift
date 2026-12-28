@@ -19,7 +19,6 @@ struct RecordMealPrint: Identifiable {
 /// Draws the fixed two-column grid and keeps the footer outside its scroll view.
 struct RecordMealSheet: View {
   let title: String
-  let caption: String
   let current: Bool
   var muted = false
   var unsentCount = 0
@@ -35,6 +34,7 @@ struct RecordMealSheet: View {
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
   var dishActions: DishSheetActions?
+  var openReview: (() -> Void)?
   var canEditDishes = true
   var initiallyOpenFeeling: UUID?
   @State var feelings = DishFeelingPanelModel()
@@ -55,14 +55,17 @@ struct RecordMealSheet: View {
       }
     ) { width in
       VStack(alignment: .leading, spacing: 0) {
-        heading.padding(.bottom, space(Tokens.Space.space4))
-          .opacity(feelings.active == nil ? 1 : 0.32)
-          .animation(Self.feelingFade, value: openPanel)
+        heading.padding(
+          .bottom, space(dishActions == nil ? Tokens.Space.space4 : Tokens.Space.space5)
+        )
+        .opacity(feelings.active == nil ? 1 : 0.32)
+        .animation(Self.feelingFade, value: openPanel)
         LazyVGrid(
           columns: Array(
             repeating: GridItem(
               .flexible(minimum: 0), spacing: Tokens.Layout.printGap, alignment: .top), count: 2),
-          alignment: .leading, spacing: space(Tokens.Space.space3)
+          alignment: .leading,
+          spacing: space(dishActions == nil ? Tokens.Space.space3 : Tokens.Space.space5)
         ) {
           ForEach(prints) { print in
             cell(print, size: max(0, (width - Tokens.Layout.printGap) / 2))
@@ -154,21 +157,33 @@ struct RecordMealSheet: View {
   /// Uses the mock's compact heading and room for the place change action.
   private var heading: some View {
     VStack(alignment: .leading, spacing: 0) {
-      let captionToken = Tokens.Typography.caption
-      JapaneseCounter.display(
-        caption, pointSize: captionToken.size * captionToken.scale(at: textSize)
-      )
-      .textStyle(captionToken).foregroundStyle(.inkSecondary)
       let columns =
         textSize.isAccessibilitySize
         ? AnyLayout(VStackLayout(alignment: .leading))
         : AnyLayout(HStackLayout(spacing: space(Tokens.Space.space4)))
       columns {
-        Text(verbatim: title)
-          .textStyle(Tokens.Typography.title)
-          .foregroundStyle(muted ? Color.inkPlaceholder : .ink)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        if let openReview {
+          Button {
+            if travel.acceptsAction {
+              feelings.leave()
+              travel.dismiss(reduced: reduced, close: openReview)
+            }
+          } label: {
+            HStack(spacing: Tokens.Space.space2) {
+              headingName
+              Image(systemName: "chevron.right").font(.system(size: 11))
+                .foregroundStyle(.inkSecondary)
+              Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
           .accessibilityIdentifier("record.meal.title")
+        } else {
+          headingName
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("record.meal.title")
+        }
         if current {
           Button(.placeChange) {
             if travel.acceptsAction { changePlace() }
@@ -189,6 +204,12 @@ struct RecordMealSheet: View {
           .accessibilityIdentifier("record.meal.unsentCaution")
       }
     }
+  }
+
+  private var headingName: some View {
+    Text(verbatim: title)
+      .textStyle(Tokens.Typography.title)
+      .foregroundStyle(muted ? .inkPlaceholder : .ink)
   }
 
   /// Fits the add button to the same width as the grid.
@@ -217,9 +238,8 @@ struct RecordMealSheet: View {
     .allowsHitTesting(feelings.active == nil)
   }
 
-  /// Puts the time and actions under a same-sized print.
+  /// Puts the name, menu and feeling under a same-sized print.
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
-    let words = print.time.isEmpty ? "" : print.time + String(localized: .mealTakenAt)
     return VStack(alignment: .leading, spacing: 0) {
       RecordMealTile(
         print: print, size: size, hidden: expandedID == print.id,
@@ -229,10 +249,24 @@ struct RecordMealSheet: View {
         },
         visibility: { photoVisibility?(print.id, $0) },
         frameChanged: { frameChanged?(print.id, $0) })
-      HStack(spacing: 0) {
-        Text(verbatim: words + (print.unsent ? " · " + String(localized: .mealUnsent) : ""))
-          .textStyle(Tokens.Typography.caption).foregroundStyle(.inkSecondary)
-        Spacer(minLength: 0)
+      HStack(alignment: .top, spacing: 0) {
+        if let dishActions {
+          Button {
+            if canEditDishes, travel.acceptsAction {
+              feelings.edit(print.id, actions: dishActions, startingName: true)
+            }
+          } label: {
+            DishNameLine(name: print.name)
+              .padding(.vertical, space(Tokens.Space.space5) / 2)
+              .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("record.dish.openName")
+          .disabled(!canEditDishes)
+        } else {
+          Spacer(minLength: 0)
+        }
         if current || (dishActions != nil && canEditDishes) {
           Menu {
             if canEditDishes, let dishActions {
@@ -254,25 +288,29 @@ struct RecordMealSheet: View {
             }
           } label: {
             RecordMealDots()
-              .frame(width: 44, height: 44, alignment: .trailing)
-              .contentShape(.rect)
+              .frame(width: 36, height: 44, alignment: .trailing)
+              .contentShape(.rect.inset(by: -6))
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("record.meal.more")
-          .padding(.vertical, -4)
         }
       }
-      .frame(minHeight: 36)
       .overlay(alignment: .topTrailing) {
         if menuItem == print.id, let dishActions {
           patternDishMenu(print) { feelings.edit($0, actions: dishActions) }
-            .offset(y: 44)
+            .offset(y: 32)
         }
       }
       .zIndex(menuItem == print.id ? 1 : 0)
       if let dishActions {
-        DishLines(name: print.name, feeling: print.feeling, id: print.id) {
+        DishFeelingLine(feeling: print.feeling) {
           if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
+        }
+        .background {
+          GeometryReader { geometry in
+            Color.clear.preference(
+              key: DishFeelingAnchors.self, value: [print.id: geometry.frame(in: .global)])
+          }
         }
         .disabled(!canEditDishes)
       }
@@ -445,9 +483,18 @@ enum RecordMealBandLayout {
   static let closeSize: CGFloat = 44
   static let railWidth: CGFloat = 84
 
-  /// Places a book close control at the center of the side band.
-  static func closePosition(in size: CGSize) -> CGPoint {
-    CGPoint(x: size.width - railWidth / 2, y: buttonCenter)
+  /// The upper control clears the status indicators, including the margins reserved by UIKit.
+  static func controlTop(in size: CGSize, occlusions: [CGRect]) -> CGFloat {
+    let baseline = buttonCenter - closeSize / 2
+    let upperBand = CGRect(x: size.width - railWidth, y: 0, width: railWidth, height: baseline)
+    let occupiedBottom = occlusions.filter { upperBand.intersects($0) }.map(\.maxY).max() ?? 0
+    return max(baseline, occupiedBottom + 2)
+  }
+
+  static func closePosition(in size: CGSize, occlusions: [CGRect] = []) -> CGPoint {
+    CGPoint(
+      x: size.width - railWidth / 2, y: controlTop(in: size, occlusions: occlusions) + closeSize / 2
+    )
   }
 }
 

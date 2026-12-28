@@ -86,7 +86,7 @@ final class DishPatternTests: XCTestCase {
     done.tap()
     XCTAssertTrue(name.waitForNonExistence(timeout: 5))
     XCTAssertTrue(
-      app.staticTexts.matching(identifier: "record.dish.name").allElementsBoundByIndex
+      app.buttons.matching(identifier: "record.dish.openName").allElementsBoundByIndex
         .contains { $0.label.contains("x") })
   }
 

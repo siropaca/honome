@@ -97,12 +97,8 @@
 
     private func sheet(_ fixture: DishPatternValues) -> some View {
       let meal = fixture.meal
-      let kind = String(localized: meal.now ? .mealNow : .mealEarlier)
-      let count = JapaneseCounter.join(prints.count, counter: String(localized: .mealDishes))
-      let caption = [kind, meal.day.label + " " + (prints.last?.time ?? ""), count].joined(
-        separator: " · ")
       return RecordMealSheet(
-        title: place?.label ?? meal.place.label, caption: caption, current: meal.now,
+        title: place?.label ?? meal.place.label, current: meal.now,
         muted: place?.muted ?? (meal.place.type == "none"),
         unsentCount: prints.filter(\.unsent).count, prints: prints, menuItem: menu,
         close: { showingSheet = false }, add: {}, changePlace: {},

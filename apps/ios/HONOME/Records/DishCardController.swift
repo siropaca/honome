@@ -353,19 +353,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let cancelWidth = band ? width : 132
     let cancelX = band ? edge : 16
     let doneX = band ? edge : size.width - 16 - width
-    let y = band ? bandButtonsTop(edge: edge, size: size) : top + 4
+    let y =
+      band
+      ? RecordMealBandLayout.controlTop(in: size, occlusions: regions.occlusions) : top + 4
     cancelButton.view.frame = CGRect(x: cancelX, y: y, width: cancelWidth, height: height)
     doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: height)
-  }
-
-  private func bandButtonsTop(edge: CGFloat, size: CGSize) -> CGFloat {
-    let baseline = RecordMealBandLayout.buttonCenter - RecordMealBandLayout.closeSize / 2
-    let upperBand = CGRect(x: edge, y: 0, width: size.width - edge, height: baseline)
-    // UIKit reserves the rail's status indicators as an occlusion, including its own margins.
-    let occupiedBottom =
-      regions.occlusions.filter { upperBand.intersects($0) }.map(\.maxY).max() ?? 0
-    let toolbarClearance: CGFloat = 2
-    return max(baseline, occupiedBottom + toolbarClearance)
   }
 
   func refresh() {
@@ -900,7 +892,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     present(alert, animated: !request.staticFixture)
   }
 
-  private static func brightTop(_ image: CGImage) -> Bool {
+  static func brightTop(_ image: CGImage) -> Bool {
     let width = image.width / 3
     let height = max(1, Int(CGFloat(image.height) * 0.08))
     guard width > 0, let linear = CGColorSpace(name: CGColorSpace.linearSRGB) else { return false }

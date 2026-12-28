@@ -14,6 +14,8 @@ import {
   buttonStackGap,
   capsuleInset,
   controlMaxWidth,
+  daysLayout,
+  daysText,
   dishCardMotion,
   dishFeelingMotion,
   dynamicTypeSizes,
@@ -25,6 +27,7 @@ import {
   iconLabelRatio,
   keepMotion,
   line,
+  monthThumb,
   paperGrain,
   photo,
   photoMotion,
@@ -154,6 +157,10 @@ export function tokensSwift(): string {
     const [first, ...rest] = textStyle(token).split('\n')
     return [`public static let ${name} = ${first}`, ...rest]
   })
+  const dayStyles = Object.entries(daysText).flatMap(([name, token]) => {
+    const [first, ...rest] = textStyle(token).split('\n')
+    return [`public static let ${name} = ${first}`, ...rest]
+  })
   const layout: ValueTree = {
     printGap: space[printGap],
     iconLabelGap,
@@ -216,6 +223,24 @@ export function tokensSwift(): string {
         radius,
         'CGFloat',
       ),
+      '',
+      ...valueEnum(
+        'DaysLayout',
+        'The geometry of the days and meal rows.',
+        daysLayout,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'MonthThumb',
+        'The geometry of the month thumb and scale.',
+        monthThumb,
+        'CGFloat',
+      ),
+      '',
+      'public enum DaysText {',
+      ...indent(dayStyles),
+      '}',
       '',
       ...valueEnum('Line', 'Line widths (layout.ts `line`).', line, 'CGFloat'),
       '',

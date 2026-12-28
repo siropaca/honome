@@ -36,6 +36,7 @@ struct DishSheetActions {
   var writeFeeling:
     (DishSheetFeelingRound, DishFeeling?, _ answeredAt: Int64) async -> DishFeelingWrite
   var endFeeling: (DishSheetFeelingRound) async -> Void
+  var editName: ((UUID) -> Void)?
 }
 
 @MainActor @Observable
@@ -121,14 +122,15 @@ final class DishFeelingPanelModel {
     }
   }
 
-  func edit(_ item: UUID, actions: DishSheetActions) {
+  func edit(_ item: UUID, actions: DishSheetActions, startingName: Bool = false) {
     guard !editPending else { return }
     editPending = true
     leave()
     Task {
       while occupied.contains(item) { await waitForEnd(item) }
       editPending = false
-      actions.edit(item)
+      let open = startingName ? actions.editName ?? actions.edit : actions.edit
+      open(item)
     }
   }
 

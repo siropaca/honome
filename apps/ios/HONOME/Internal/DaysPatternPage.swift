@@ -1,0 +1,439 @@
+#if INTERNAL
+  import HONOMEDesign
+  import HONOMEDomain
+  import HONOMEInternal
+  import HONOMEStore
+  import HONOMEShell
+  import SwiftUI
+
+  struct DaysPatternPage: View {
+    @State private var shell = ShellModel()
+    @State private var sample: DaysSample?
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    private struct Fixtures: Decodable {
+      let scenes: [String: DaysContent]
+      let example: [DaysDate]
+    }
+
+    private static let fixtures = try? JSONDecoder().decode(
+      Fixtures.self, from: Data(DaysPatternData.json.utf8))
+
+    init(pattern: RecordPattern) {
+      let scene = Self.fixtures.flatMap { fixtures -> DaysContent? in
+        if pattern == .daysBenchmark, let sample = fixtures.scenes["list"] {
+          return Self.benchmark(from: sample)
+        }
+        guard var scene = fixtures.scenes[String(pattern.rawValue.dropFirst("/days/".count))]
+        else { return nil }
+        scene.example = fixtures.example
+        return scene
+      }
+      _sample = State(initialValue: scene.map { DaysSample(content: $0) })
+    }
+
+    private static func benchmark(from source: DaysContent) -> DaysContent {
+      let calendar = Calendar(identifier: .gregorian)
+      let date = calendar.startOfDay(for: Date())
+      let template = source.days.prefix(5).flatMap(\.meals)
+      guard !template.isEmpty else { return .unavailable }
+      let sampleDishes = template.flatMap(\.dishes)
+      let format = DateFormatter()
+      format.calendar = calendar
+      format.locale = Locale(identifier: "ja_JP")
+      format.setLocalizedDateFormatFromTemplate("MdEEEE")
+      var remaining = 5_000
+      let days = (0..<1_667).compactMap { ago -> DaysDate? in
+        guard let when = calendar.date(byAdding: .day, value: -ago, to: date) else { return nil }
+        let components = calendar.dateComponents([.year, .month, .day], from: when)
+        let id = String(
+          format: "%04d-%02d-%02d", components.year ?? 0,
+          components.month ?? 0, components.day ?? 0)
+        let meals = (0..<min(3, remaining)).map { index -> DaysMeal in
+          let sample = template[(ago + index) % template.count]
+          let key = "\(id)-\(index)"
+          let dishes = (0..<4).map { item -> DaysDish in
+            let original = sampleDishes[(ago + index + item) % sampleDishes.count]
+            return .init(
+              id: "\(key)-\(item)", time: original.time, name: original.name,
+              memo: original.memo, feeling: original.feeling, photo: original.photo)
+          }
+          return .init(
+            id: key, place: sample.place, placeKind: sample.placeKind,
+            current: ago == 0 && index == 0, time: sample.time, dishes: dishes)
+        }
+        remaining -= meals.count
+        return .init(id: id, title: format.string(from: when), meals: meals)
+      }
+      return .init(state: .records, days: days)
+    }
+
+    var body: some View {
+      if let sample {
+        let ready = sample.content.start.editing == nil || sample.firstCardShown
+        MainTabs(
+          model: shell, patternStrip: AnyView(strip(sample)), showsPatternSettings: true,
+          showsPatternMeal: sample.sheet != nil, pausesNotices: sample.card != nil,
+          daysContent: sample.content, daysImage: sample.photos.load,
+          daysActions: sample.reviewActions, daysInitialViewer: sample.content.start.viewer,
+          daysCommand: sample.command, daysCommandTab: sample.commandTab,
+          daysCovered: sample.covered
+        )
+        .overlay { reviewFeeling(sample) }
+        .overlay { if let sheet = sample.sheet { mealSheet(sheet, sample) } }
+        .overlay {
+          if let viewer = sample.viewer {
+            RecordMealViewer(
+              print: viewer.print, seed: viewer.print.image, source: viewer.source,
+              returnFrame: viewer.returnFrame, close: { sample.viewer = nil })
+          }
+          if let meal = sample.placeMeal {
+            RecordMealPlacePicker(
+              count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
+              fixedShops: [meal.place], fixedAreaName: meal.place,
+              close: { sample.placeMeal = nil },
+              select: { place in
+                sample.choosePlace(place, meal: meal)
+                sample.placeMeal = nil
+              })
+          }
+        }
+        .background { DishCardPresentation(request: sample.card) }
+        .onChange(of: phase) { _, phase in
+          if phase == .background { sample.reviewFeelings.leave() }
+        }
+        .onChange(of: shell.selectedTab) { _, _ in
+          sample.reviewFeelings.leave()
+        }
+        .marksPatternShown(when: ready)
+      }
+    }
+
+    private func reviewFeeling(_ sample: DaysSample) -> some View {
+      GeometryReader { geometry in
+        if let session = sample.reviewFeelings.active {
+          let size = geometry.size
+          let global = geometry.frame(in: .global)
+          let book = widthClass == .regular && size.width > size.height
+          let spread = AccountSpread(contentWidth: size.width, screenWidth: nil)
+          let x = book ? spread.rightStart : 0
+          let page = CGRect(x: x, y: 0, width: size.width - x, height: size.height)
+          let line = sample.feelingFrame.offsetBy(dx: -global.minX, dy: -global.minY)
+          FeelingPanel(
+            session: session, model: sample.reviewFeelings, line: line, page: page,
+            safeBottom: geometry.safeAreaInsets.bottom + 52,
+            outside: { _ in sample.reviewFeelings.leave() })
+        }
+      }
+      .allowsHitTesting(sample.reviewFeelings.active != nil)
+    }
+
+    private func mealSheet(_ meal: DaysMeal, _ sample: DaysSample) -> some View {
+      RecordMealSheet(
+        title: meal.place, current: meal.current, muted: meal.placeKind == .none,
+        prints: meal.dishes.reversed().map { sample.print($0) },
+        expand: { print, _, source in
+          sample.openPhoto(print.id, at: source, returnFrame: { nil })
+        },
+        close: { sample.sheetID = nil }, add: { sample.sheetID = nil },
+        changePlace: { sample.placeMeal = meal },
+        show: { sample.openPhoto($0, at: nil, returnFrame: { nil }) },
+        remove: { sample.remove($0, from: meal.id) },
+        dishActions: sample.actions(for: meal),
+        openReview: {
+          sample.sheetID = nil
+          sample.commandTab = shell.selectedTab
+          sample.command = .init(mealID: meal.id)
+        },
+        feelings: sample.sheetFeelings
+      )
+    }
+
+    private func strip(_ sample: DaysSample) -> some View {
+      GeometryReader { geometry in
+        let size = geometry.size.height - AddButton.inset
+        HStack(spacing: Tokens.Space.space2) {
+          if let meal = sample.bandMeal {
+            Button {
+              sample.reviewFeelings.leave()
+              sample.sheetID = meal.id
+            } label: {
+              HStack(spacing: Tokens.Space.space2) {
+                if let photo = meal.dishes.last?.photo,
+                  let image = sample.photos.load(photo, print: true)
+                {
+                  Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                  RecordStripCaption(
+                    value:
+                      "\(String(localized: meal.current ? .mealNow : .mealEarlier)) · \(meal.time)")
+                  RecordStripName(text: Text(verbatim: meal.place), muted: meal.placeKind == .none)
+                }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("record.meal.open")
+          } else if sample.content.state == .empty,
+            let example = sample.content.example?.first?.meals.first
+          {
+            HStack(spacing: Tokens.Space.space2) {
+              if let photo = example.dishes.first?.photo,
+                let image = sample.photos.load(photo, print: true)
+              {
+                Image(uiImage: image).resizable().scaledToFill()
+                  .frame(width: size, height: size)
+                  .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
+              }
+              VStack(alignment: .leading, spacing: 0) {
+                RecordStripCaption(value: String(localized: .mealNow))
+                RecordStripName(text: Text(verbatim: example.place))
+              }
+              Spacer(minLength: 0)
+            }
+            .opacity(0.3)
+          } else {
+            RecordStripEmpty(restoring: sample.content.state == .loading, staticFixture: true)
+              .accessibilityIdentifier(
+                sample.content.state == .loading ? "days.loading" : "days.emptyStrip")
+            Spacer(minLength: 0)
+          }
+          AddButton(stripHeight: geometry.size.height)
+        }
+        .frame(maxHeight: .infinity)
+        .padding(.horizontal, AddButton.inset / 2)
+        .allowsHitTesting(sample.card == nil)
+      }
+    }
+  }
+
+  @Observable
+  private final class DaysSample {
+    struct Viewer {
+      let print: RecordMealPrint
+      let source: CGRect?
+      let returnFrame: () -> CGRect?
+    }
+
+    var content: DaysContent
+    let photos = DaysFixturePhotos()
+    let reviewFeelings = DishFeelingPanelModel()
+    let sheetFeelings = DishFeelingPanelModel()
+    var feelingFrame: CGRect = .zero
+    var sheetID: String?
+    var command: DaysNavigationCommand?
+    var commandTab: TabKey = .days
+    var placeMeal: DaysMeal?
+    var viewer: Viewer?
+    var card: DishCardRequest?
+    var firstCardShown = false
+    private var keys: [String: UUID] = [:]
+
+    init(content: DaysContent) {
+      self.content = content
+      for day in content.days {
+        for meal in day.meals {
+          keys[meal.id] = UUID()
+          for dish in meal.dishes { keys[dish.id] = UUID() }
+        }
+      }
+      if content.start.sheet == true { sheetID = bandMeal?.id }
+      if let id = content.start.editing, let (meal, dish) = findDish(id) {
+        edit(meal, dish, field: content.start.field == "name" ? .name : nil, atLaunch: true)
+      }
+    }
+
+    var bandMeal: DaysMeal? { content.currentMeal ?? content.days.first?.meals.first }
+    var sheet: DaysMeal? { sheetID.flatMap { content.meal(id: $0)?.1 } }
+    var covered: Bool {
+      sheet != nil || card != nil || viewer != nil || reviewFeelings.active != nil
+    }
+
+    var reviewActions: DaysReviewActions {
+      .init(
+        photo: { [weak self] _, dish, source, returnFrame in
+          self?.openPhoto(dish, at: source, returnFrame: returnFrame)
+        },
+        edit: { [weak self] meal, dish, field in
+          self?.reviewFeelings.leave()
+          self?.edit(meal, dish, field: field)
+        },
+        feeling: { [weak self] meal, dish, frame in
+          guard let self else { return }
+          feelingFrame = frame
+          reviewFeelings.open(
+            item: key(dish.id), name: dish.name ?? "", actions: actions(for: meal))
+        },
+        fixtureMenu: content.start.menu, fixtureFeeling: content.start.feeling)
+    }
+
+    func actions(for meal: DaysMeal) -> DishSheetActions {
+      .init(
+        edit: { [weak self] id in
+          guard let self, let (_, dish) = findDish(id) else { return }
+          edit(meal, dish, field: nil)
+        },
+        beginFeeling: { [weak self] id in
+          guard let self, let (_, dish) = findDish(id) else { return .failure(.gone) }
+          return .success(.fixture(item: id, initial: dish.feeling))
+        },
+        writeFeeling: { [weak self] round, feeling, _ in
+          guard let self, let (_, dish) = findDish(round.item) else { return .gone }
+          changeDish(dish.id, meal: meal.id) { $0.feeling = feeling }
+          return .saved
+        },
+        endFeeling: { _ in },
+        editName: { [weak self] id in
+          guard let self, let (_, dish) = findDish(id) else { return }
+          edit(meal, dish, field: .name)
+        })
+    }
+
+    func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
+      .init(
+        id: key(dish.id), time: dish.time, name: dish.name ?? "", feeling: dish.feeling,
+        image: photos.load(dish.photo, print: !full)?.cgImage)
+    }
+
+    func openPhoto(_ id: UUID, at source: CGRect?, returnFrame: @escaping () -> CGRect?) {
+      guard let (_, dish) = findDish(id) else { return }
+      openPhoto(dish, at: source, returnFrame: returnFrame)
+    }
+
+    private func openPhoto(
+      _ dish: DaysDish, at source: CGRect?, returnFrame: @escaping () -> CGRect?
+    ) {
+      viewer = .init(print: print(dish, full: true), source: source, returnFrame: returnFrame)
+    }
+
+    func remove(_ id: UUID, from mealID: String) {
+      guard let (_, dish) = findDish(id), let (day, index) = mealIndices(mealID) else { return }
+      content.days[day].meals[index].dishes.removeAll { $0.id == dish.id }
+      if content.days[day].meals[index].dishes.isEmpty {
+        content.days[day].meals.remove(at: index)
+        if content.days[day].meals.isEmpty { content.days.remove(at: day) }
+        if sheetID == mealID { sheetID = nil }
+      }
+    }
+
+    func choosePlace(_ place: RecordPlace, meal: DaysMeal) {
+      guard let (day, index) = mealIndices(meal.id) else { return }
+      switch place {
+      case .home:
+        content.days[day].meals[index].place = String(localized: .placeHome)
+        content.days[day].meals[index].placeKind = .home
+      case .noPlace:
+        content.days[day].meals[index].place = String(localized: .placeNone)
+        content.days[day].meals[index].placeKind = .none
+      default: break
+      }
+    }
+
+    private func edit(_ meal: DaysMeal, _ dish: DaysDish, field: DaysField?, atLaunch: Bool = false)
+    {
+      guard card == nil else { return }
+      let draft = DishCardDraft(
+        name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
+        focus: field.map { $0 == .name ? .name : .memo })
+      let date = content.meal(id: meal.id)?.0.title ?? ""
+      var request = DishCardRequest(
+        photo: print(dish, full: true),
+        when: date + " " + dish.time + String(localized: .mealTakenAt), initial: draft,
+        observedPlace: .init(label: meal.place, muted: meal.placeKind == .none),
+        staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
+        shown: { [weak self] in self?.firstCardShown = true },
+        save: { [weak self] value, _ in
+          guard let self, findDish(dish.id) != nil else { return .gone }
+          changeDish(dish.id, meal: meal.id) {
+            $0.name = value.name
+            $0.memo = value.memo
+            $0.feeling = value.feeling
+          }
+          if let place = value.place?.selection?.place { choosePlace(place, meal: meal) }
+          return .saved
+        }, discard: {},
+        closed: { [weak self] id, _ in
+          if self?.card?.id == id { self?.card = nil }
+        })
+      if meal.current {
+        request.placePicker = { [weak self] before, select, close in
+          AnyView(
+            RecordMealPlacePicker(
+              count: meal.dishes.count, selected: before.selection?.place, area: nil, catalog: nil,
+              fixedShops: [meal.place], fixedAreaName: meal.place, close: close,
+              select: { place in
+                guard let self else { return }
+                let home = place == .home
+                select(
+                  .init(
+                    label: String(localized: home ? .placeHome : .placeNone), muted: !home,
+                    selection: .init(mealID: self.key(meal.id), place: place, parentDecisionID: nil)
+                  ))
+              }))
+        }
+      }
+      card = request
+    }
+
+    private func key(_ id: String) -> UUID {
+      if let key = keys[id] { return key }
+      let key = UUID()
+      keys[id] = key
+      return key
+    }
+
+    private func findDish(_ id: UUID) -> (DaysMeal, DaysDish)? {
+      keys.first { $0.value == id }.flatMap { findDish($0.key) }
+    }
+
+    private func findDish(_ id: String) -> (DaysMeal, DaysDish)? {
+      for day in content.days {
+        for meal in day.meals {
+          if let dish = meal.dishes.first(where: { $0.id == id }) { return (meal, dish) }
+        }
+      }
+      return nil
+    }
+
+    private func mealIndices(_ mealID: String) -> (Int, Int)? {
+      for (day, date) in content.days.enumerated() {
+        if let index = date.meals.firstIndex(where: { $0.id == mealID }) { return (day, index) }
+      }
+      return nil
+    }
+
+    private func changeDish(_ id: String, meal: String, change: (inout DaysDish) -> Void) {
+      guard let (day, row) = mealIndices(meal),
+        let item = content.days[day].meals[row].dishes.firstIndex(where: { $0.id == id })
+      else { return }
+      change(&content.days[day].meals[row].dishes[item])
+    }
+  }
+
+  private final class DaysFixturePhotos {
+    private let cache: NSCache<NSString, UIImage> = {
+      let cache = NSCache<NSString, UIImage>()
+      cache.totalCostLimit = 56 * 1_024 * 1_024
+      return cache
+    }()
+
+    func load(_ photo: DaysPhoto, print: Bool) -> UIImage? {
+      guard photo.state == .ready else { return nil }
+      let name = "record-fixture-" + (print ? "print-" : "") + photo.id
+      if let image = cache.object(forKey: name as NSString) { return image }
+      guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+        let image = UIImage(contentsOfFile: url.path)
+      else { return nil }
+      let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+      cache.setObject(image, forKey: name as NSString, cost: bytes)
+      return image
+    }
+  }
+#endif

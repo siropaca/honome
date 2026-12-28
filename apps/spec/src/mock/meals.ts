@@ -1,5 +1,5 @@
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
-import type { Dish, Meal, Place, Sync, Written } from './records'
+import type { Dish, Meal, Place, Sync, Written } from './records.ts'
 
 /** The sample meals of stage 2: home, cafés and an izakaya, dishes and drinks. */
 

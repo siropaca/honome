@@ -1,9 +1,9 @@
 import type { Feeling } from '@honome/domain'
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
-import { writtenMeal } from './meals'
-import { type Meal, mealKey, type Place, type Records } from './records'
+import { writtenMeal } from './meals.ts'
+import { type Meal, mealKey, type Place, type Records } from './records.ts'
 
-export { referenceDate } from './dayClock'
+export { referenceDate } from './dayClock.ts'
 
 interface DishSample {
   readonly photo: SamplePhoto

@@ -31,6 +31,81 @@ public enum Tokens {
     public static let radiusField: CGFloat = 12
   }
 
+  /// The geometry of the days and meal rows.
+  public enum DaysLayout {
+    public static let header: CGFloat = 64
+    public static let dateGap: CGFloat = 10
+    public static let dayGap: CGFloat = 36
+    public static let lineGap: CGFloat = 6
+    public static let printReserve: CGFloat = 52
+    public static let mealNav: CGFloat = 58
+    public static let memoPhotos: CGFloat = 168
+    public static let memoPhotoGap: CGFloat = 2
+  }
+
+  /// The geometry of the month thumb and scale.
+  public enum MonthThumb {
+    public static let top: CGFloat = 97
+    public static let step: CGFloat = 32
+    public static let lift: CGFloat = 44
+    public static let line: CGFloat = 56
+    public static let lineWeight: CGFloat = 1
+    public static let tick: CGFloat = 7
+    public static let tickWeight: CGFloat = 0.75
+    public static let tickEdge: CGFloat = 1
+    public static let textGap: CGFloat = 4
+    public static let slip: CGFloat = 4
+    public static let slipRadius: CGFloat = 3
+    public static let hitWidth: CGFloat = 64
+    public static let hitHeight: CGFloat = 48
+    public static let maxScale: CGFloat = 1.2
+  }
+
+  public enum DaysText {
+    public static let date = TextStyleToken(
+      font: .mincho, size: 14, lineHeight: 22,
+      dynamicType: .footnote, maxScale: 3.38,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let monthHeld = TextStyleToken(
+      font: .latin, size: 28, lineHeight: 28,
+      dynamicType: .title1, maxScale: 1,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let place = TextStyleToken(
+      font: .minchoBold, size: 18, lineHeight: 26,
+      dynamicType: .title3, maxScale: 2.75,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let memoPreview = TextStyleToken(
+      font: .sans, size: 13, lineHeight: 20,
+      dynamicType: .footnote, maxScale: 3.38,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let handNote = TextStyleToken(
+      font: .mincho, size: 16, lineHeight: 25,
+      dynamicType: .callout, maxScale: 3.19,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let mealTitle = TextStyleToken(
+      font: .mincho, size: 26, lineHeight: 36,
+      dynamicType: .title2, maxScale: 2.55,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let dishTitle = TextStyleToken(
+      font: .minchoBold, size: 19, lineHeight: 28,
+      dynamicType: .callout, maxScale: 3.19,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
+  }
+
   /// Line widths (layout.ts `line`).
   public enum Line {
     public static let hairline: CGFloat = 1

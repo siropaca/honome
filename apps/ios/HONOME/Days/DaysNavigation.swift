@@ -1,0 +1,391 @@
+import SwiftUI
+
+struct DaysNavigation: UIViewControllerRepresentable {
+  let content: DaysContent
+  let image: DaysImage
+  var book = false
+  var settingsInBand = false
+  var settings: (() -> Void)?
+  var settingsScreens: [AnyView] = []
+  var settingsDidPop: (Int) -> Void = { _ in }
+  var command: DaysNavigationCommand?
+  var reselected = 0
+  var covered = false
+  var actions = DaysReviewActions()
+  var changedMeal: (String?) -> Void = { _ in }
+  var initialViewer: String?
+  var accessoryTop: CGFloat?
+  @Environment(\.showsPaperGrain) private var grain
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeUIViewController(context: Context) -> UINavigationController {
+    let coordinator = context.coordinator
+    let root = coordinator.root
+    let navigation = DaysNavController(rootViewController: root)
+    coordinator.navigation = navigation
+    navigation.onLayout = { [weak coordinator] in coordinator?.arrange() }
+    coordinator.update(self)
+    navigation.delegate = coordinator
+    navigation.setNavigationBarHidden(true, animated: false)
+    return navigation
+  }
+
+  func updateUIViewController(_ navigation: UINavigationController, context: Context) {
+    context.coordinator.update(self)
+  }
+
+  final class Coordinator: NSObject, UINavigationControllerDelegate {
+    let root = DaysRootController()
+    weak var navigation: UINavigationController?
+    private var input: DaysNavigation?
+    private var activeSettings: [UIHostingController<AnyView>] = []
+    private var review: DaysReviewController?
+    private var displayedMeal: String?
+    private var selection: DaysNavigationCommand?
+    private var lastCommand: UUID?
+    private var reselections = 0
+    private var initialOpen = false
+    private var checkedInitialViewer = false
+    private var reviewWorldIsBook = false
+    private var zoomSource: (meal: String, dish: String, photo: String)?
+    private var syncingStack = false
+
+    override init() {
+      super.init()
+      root.onLayout = { [weak self] in self?.arrange() }
+      root.list.open = { [weak self] meal, dish, source in self?.choose(meal, dish, source) }
+      let back = UIBarButtonItem()
+      back.accessibilityIdentifier = "days.review.back"
+      root.navigationItem.backBarButtonItem = back
+      root.navigationItem.backButtonDisplayMode = .minimal
+    }
+
+    func update(_ input: DaysNavigation) {
+      self.input = input
+      root.list.image = input.image
+      root.list.settings = input.settings
+      root.list.settingsInBand = input.settingsInBand
+      root.list.showsGrain = input.grain
+      root.list.accessoryTop = input.accessoryTop
+      root.accessoryTop = input.accessoryTop
+      root.list.update(input.content)
+      root.list.interactionsEnabled = !input.covered && input.settingsScreens.isEmpty
+      root.viewIfLoaded?.setNeedsLayout()
+      if let command = input.command, command.id != lastCommand {
+        lastCommand = command.id
+        selection = command
+        zoomSource = nil
+      }
+      if let review, let displayedMeal, let (day, meal) = input.content.meal(id: displayedMeal) {
+        review.actions = input.actions
+        review.update(day: day, meal: meal)
+      }
+      if let source = zoomSource, let review,
+        root.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo) == nil
+      {
+        review.preferredTransition = nil
+      }
+      if input.reselected != reselections {
+        reselections = input.reselected
+        Task { @MainActor [weak self] in self?.reselect() }
+      }
+      if navigation?.viewIfLoaded?.window != nil {
+        // SwiftUI can issue an update while its parent is assigning layout or path state.
+        Task { @MainActor [weak self] in self?.arrange() }
+      }
+    }
+
+    private func reselect() {
+      guard let input, input.settingsScreens.isEmpty, !input.covered else { return }
+      if let review, navigation?.topViewController === review {
+        navigation?.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+      } else if selection != nil {
+        selection = nil
+        arrange()
+      } else {
+        root.list.scrollToStart()
+      }
+    }
+
+    private func choose(_ meal: DaysMeal, _ dish: DaysDish?, _ source: UIView?) {
+      selection = .init(mealID: meal.id, dishID: dish?.id)
+      if let dish, source != nil, dish.photo.state == .ready {
+        zoomSource = (meal.id, dish.id, dish.photo.id)
+      } else {
+        zoomSource = nil
+      }
+      arrange(animated: !reviewWorldIsBook)
+    }
+
+    fileprivate func arrange(animated: Bool = false) {
+      guard let input, let navigation, !syncingStack, root.isViewLoaded, root.view.bounds.width > 1
+      else { return }
+      if let transition = navigation.transitionCoordinator, transition.isAnimated {
+        transition.animate(alongsideTransition: nil) { [weak self] context in
+          if !context.isCancelled { Task { @MainActor in self?.arrange() } }
+        }
+        return
+      }
+      syncingStack = true
+      defer { syncingStack = false }
+      let wide = navigation.view.bounds.width > navigation.view.bounds.height
+      let book = input.book && wide
+      if !initialOpen, input.content.state != .unavailable {
+        initialOpen = true
+        if let id = input.content.start.mealID {
+          selection = .init(mealID: id, dishID: input.content.start.dishID)
+        }
+      }
+      if let picked = selection, input.content.meal(id: picked.mealID) == nil { selection = nil }
+      let desired = selection?.mealID ?? (book ? input.content.firstMealID : nil)
+      let changed = displayedMeal != desired
+      if changed {
+        root.show(nil, book: book)
+        displayedMeal = desired
+        review = desired.flatMap { id in
+          guard let (day, meal) = input.content.meal(id: id) else { return nil }
+          return DaysReviewController(
+            day: day, meal: meal, startDish: selection?.dishID,
+            startsPinned: input.content.start.pinned == true
+              && selection?.dishID == input.content.start.dishID,
+            image: input.image)
+        }
+      }
+
+      let movingBetweenPages = reviewWorldIsBook != book
+      reviewWorldIsBook = book
+      review?.book = book
+      review?.actions = input.actions
+      review?.showsGrain = input.grain
+      review?.accessoryTop = input.accessoryTop
+      if book || movingBetweenPages { review?.preferredTransition = nil }
+      if book {
+        if let review, navigation.viewControllers.contains(review) {
+          navigation.setViewControllers([root], animated: false)
+        }
+        root.show(review, book: true)
+        root.showsEmptyNote = input.content.state == .empty
+      } else {
+        root.showsEmptyNote = false
+        root.show(nil, book: false)
+      }
+
+      showSettings(input.settingsScreens)
+      var stack: [UIViewController] = [root]
+      if let review, !book { stack.append(review) }
+      stack += activeSettings
+      let differentStack = stack != navigation.viewControllers
+      if differentStack {
+        if animated, !movingBetweenPages, let review, stack.last === review,
+          navigation.topViewController === root
+        {
+          configureZoom(review)
+          navigation.pushViewController(review, animated: !UIAccessibility.isReduceMotionEnabled)
+        } else {
+          navigation.setViewControllers(stack, animated: false)
+        }
+      }
+      let hidesNavigation = stack.last === root || (book && !activeSettings.isEmpty)
+      if navigation.isNavigationBarHidden != hidesNavigation {
+        navigation.setNavigationBarHidden(hidesNavigation, animated: animated)
+      }
+      root.list.interactionsEnabled =
+        !input.covered && input.settingsScreens.isEmpty && (book || review == nil)
+
+      if changed {
+        let explicit = selection?.mealID
+        Task { @MainActor in input.changedMeal(explicit) }
+      }
+      if !checkedInitialViewer, let id = input.initialViewer, let review {
+        checkedInitialViewer = true
+        Task { @MainActor [weak review] in
+          review?.view.layoutIfNeeded()
+          review?.openPhoto(id)
+        }
+      }
+    }
+
+    private func configureZoom(_ review: DaysReviewController) {
+      guard !UIAccessibility.isReduceMotionEnabled, let source = zoomSource,
+        root.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo) != nil
+      else { return }
+      let options = UIViewController.Transition.ZoomOptions()
+      options.alignmentRectProvider = { [weak review] context in
+        review?.view.layoutIfNeeded()
+        return review?.photoRect(source.dish, in: context.zoomedViewController.view) ?? .null
+      }
+      review.preferredTransition = .zoom(options: options) { [weak root] _ in
+        root?.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo)
+      }
+    }
+
+    private func showSettings(_ screens: [AnyView]) {
+      if activeSettings.count > screens.count {
+        activeSettings.removeLast(activeSettings.count - screens.count)
+      }
+      for (index, screen) in screens.enumerated() {
+        if activeSettings.indices.contains(index) {
+          activeSettings[index].rootView = screen
+        } else {
+          activeSettings.append(UIHostingController(rootView: screen))
+        }
+      }
+    }
+
+    func navigationController(
+      _ navigationController: UINavigationController,
+      willShow viewController: UIViewController, animated: Bool
+    ) {
+      navigationController.setNavigationBarHidden(
+        viewController === root
+          || (reviewWorldIsBook && activeSettings.contains { $0 === viewController }),
+        animated: animated)
+    }
+
+    func navigationController(
+      _ navigationController: UINavigationController,
+      didShow viewController: UIViewController, animated: Bool
+    ) {
+      guard !syncingStack, let input else { return }
+      let keptSettings = activeSettings.prefix { navigationController.viewControllers.contains($0) }
+      if keptSettings.count < activeSettings.count {
+        input.settingsDidPop(keptSettings.count)
+        activeSettings = Array(keptSettings)
+      }
+      if viewController === root, !reviewWorldIsBook, review != nil,
+        !navigationController.viewControllers.contains(where: { $0 === review })
+      {
+        review = nil
+        displayedMeal = nil
+        selection = nil
+        zoomSource = nil
+        input.changedMeal(nil)
+      }
+      root.list.interactionsEnabled = !input.covered && (reviewWorldIsBook || review == nil)
+    }
+  }
+}
+
+struct DaysNavigationCommand: Hashable {
+  let id = UUID()
+  let mealID: String
+  var dishID: String?
+}
+
+private final class DaysNavController: UINavigationController {
+  var onLayout: () -> Void = {}
+  override var childForStatusBarStyle: UIViewController? { topViewController }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    let appearance = UINavigationBarAppearance()
+    appearance.configureWithTransparentBackground()
+    navigationBar.standardAppearance = appearance
+    navigationBar.scrollEdgeAppearance = appearance
+    navigationBar.tintColor = UIColor(Color.ink)
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    onLayout()
+  }
+}
+
+/// Owns the two pages. The left controller and its scroll state stay mounted in every posture.
+final class DaysRootController: UIViewController {
+  let list = DaysListController()
+  var onLayout: () -> Void = {}
+  var accessoryTop: CGFloat?
+  var showsEmptyNote = false {
+    didSet { note.view.isHidden = !showsEmptyNote }
+  }
+  private let note = UIHostingController(rootView: DaysStartNote())
+  private weak var review: DaysReviewController?
+  private var book = false
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = UIColor(Color.paper)
+    attach(list)
+    attach(note)
+    note.safeAreaRegions = []
+    note.view.backgroundColor = .clear
+    note.view.isHidden = true
+    note.view.isUserInteractionEnabled = false
+  }
+
+  func show(_ next: DaysReviewController?, book: Bool) {
+    let changed = self.book != book || review !== next
+    self.book = book
+    list.book = book
+    guard changed else { return }
+    review?.willMove(toParent: nil)
+    review?.view.removeFromSuperview()
+    review?.removeFromParent()
+    review = next
+    if let next { attach(next) }
+    view.setNeedsLayout()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    let bounds = view.bounds
+    if book {
+      let origin = view.convert(CGPoint.zero, to: nil)
+      let screen = view.window?.bounds.width ?? bounds.width
+      let usable = max(0, min(bounds.width, screen - origin.x - RecordMealBandLayout.railWidth))
+      let pages = AccountSpread(contentWidth: usable, screenWidth: screen)
+      list.view.frame = CGRect(x: 0, y: 0, width: pages.left, height: bounds.height)
+      review?.view.frame = CGRect(
+        x: pages.rightStart, y: 0, width: pages.right, height: bounds.height)
+      note.view.frame = CGRect(
+        x: pages.rightStart, y: view.accessoryBoundary(accessoryTop) - 145,
+        width: pages.right, height: 145)
+    } else {
+      let safe = view.safeAreaInsets
+      list.view.frame = bounds.inset(
+        by: UIEdgeInsets(top: 0, left: safe.left, bottom: 0, right: safe.right))
+    }
+    onLayout()
+  }
+
+  private func attach(_ child: UIViewController) {
+    addChild(child)
+    view.addSubview(child.view)
+    child.didMove(toParent: self)
+  }
+}
+
+/// Reviews opened from the strip use the navigation stack of the tab that opened the sheet.
+struct DaysTabReview: UIViewControllerRepresentable {
+  let day: DaysDate
+  let meal: DaysMeal
+  let image: DaysImage
+  let actions: DaysReviewActions
+  var accessoryTop: CGFloat?
+
+  func makeUIViewController(context: Context) -> DaysReviewController {
+    let review = DaysReviewController(
+      day: day, meal: meal, startDish: nil, startsPinned: false, image: image)
+    review.actions = actions
+    review.accessoryTop = accessoryTop
+    return review
+  }
+
+  func updateUIViewController(_ review: DaysReviewController, context: Context) {
+    review.actions = actions
+    review.accessoryTop = accessoryTop
+    review.update(day: day, meal: meal)
+  }
+}
+
+extension UIView {
+  /// The accessory stays outside the scroll view; only the last row needs clearance.
+  func accessoryBoundary(_ windowY: CGFloat?) -> CGFloat {
+    let safeBottom = bounds.height - safeAreaInsets.bottom
+    guard let windowY, windowY > 0 else { return safeBottom }
+    let local = convert(CGPoint(x: 0, y: windowY), from: nil).y
+    return max(0, min(safeBottom, local))
+  }
+}

@@ -1,27 +1,29 @@
 import HONOMEDesign
 import SwiftUI
 
-struct DishLines: View {
+struct DishNameLine: View {
   let name: String
+  var reviewing = false
+
+  var body: some View {
+    Group {
+      if name.isEmpty { Text(.dishUnnamed) } else { Text(verbatim: name) }
+    }
+    .textStyle(reviewing ? Tokens.DaysText.dishTitle : Tokens.Typography.name)
+    .fontWeight(.semibold)
+    .lineLimit(2)
+    .fixedSize(horizontal: false, vertical: true)
+    .foregroundStyle(name.isEmpty ? .inkPlaceholder : .ink)
+    .accessibilityIdentifier("record.dish.name")
+  }
+}
+
+struct DishFeelingLine: View {
   let feeling: DishFeeling?
-  let id: UUID
   let open: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    Group {
-      if name.isEmpty {
-        Text(.dishUnnamed)
-      } else {
-        Text(verbatim: name)
-      }
-    }
-    .textStyle(Tokens.Typography.name).fontWeight(.semibold)
-    .lineLimit(2)
-    .fixedSize(horizontal: false, vertical: true)
-    .foregroundStyle(.ink)
-    .accessibilityIdentifier("record.dish.name")
-
     Button(action: open) {
       let token = Tokens.Typography.nameSmall
       HStack(spacing: 3) {
@@ -40,12 +42,6 @@ struct DishLines: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.dish.feeling")
-    .background {
-      GeometryReader { geometry in
-        Color.clear.preference(
-          key: DishFeelingAnchors.self, value: [id: geometry.frame(in: .global)])
-      }
-    }
   }
 }
 

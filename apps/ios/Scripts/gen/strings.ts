@@ -75,7 +75,7 @@ export function writeStrings(folder: string): void {
       swiftHeader,
       'import Foundation',
       '',
-      'enum DishFeeling: String, CaseIterable, Sendable {',
+      'enum DishFeeling: String, CaseIterable, Codable, Sendable {',
       ...feelingOrder.map((feeling) => `  case ${feeling}`),
       '',
       '  var label: LocalizedStringResource {',

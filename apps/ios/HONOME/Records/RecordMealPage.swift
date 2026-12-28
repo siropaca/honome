@@ -43,8 +43,6 @@ struct RecordMealPage: View {
       }
       RecordMealSheet(
         title: RecordWords.place(model.meal.place),
-        caption: RecordWords.mealCaption(
-          model.meal, in: model.snapshot, current: model.isCurrent),
         current: model.closed
           ? model.snapshot.band == .current && model.snapshot.meal?.id == model.id
           : model.isCurrent,

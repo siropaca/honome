@@ -300,11 +300,6 @@
             fixedShops: values.shops ?? [], fixedAreaName: values.area ?? meal.place.label,
             close: {}, select: { _ in })
         } else {
-          let kind = String(localized: meal.now ? .mealNow : .mealEarlier)
-          let first = meal.dishes.last?.time ?? ""
-          let count = JapaneseCounter.join(
-            meal.dishes.count, counter: String(localized: .mealDishes))
-          let caption = [kind, meal.day.label + " " + first, count].joined(separator: " · ")
           let menu = meal.dishes.firstIndex(where: {
             $0.id == values.dishMenu && values.dishMenu != nil
           })
@@ -315,7 +310,7 @@
             $0.id == values.removing && values.removing != nil
           })
           RecordMealSheet(
-            title: meal.place.label, caption: caption, current: meal.now,
+            title: meal.place.label, current: meal.now,
             muted: meal.place.type == "none",
             unsentCount: prints.filter(\.unsent).count, prints: prints,
             menuItem: menu.map { prints[$0].id }, close: {}, add: {}, changePlace: {},

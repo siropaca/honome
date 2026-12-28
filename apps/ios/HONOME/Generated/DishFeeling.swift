@@ -3,7 +3,7 @@
 
 import Foundation
 
-enum DishFeeling: String, CaseIterable, Sendable {
+enum DishFeeling: String, CaseIterable, Codable, Sendable {
   case love
   case like
   case okay

@@ -829,7 +829,7 @@ final class RecordScreenTests: XCTestCase {
       let strip = first.buttons["record.meal.open"]
       XCTAssertTrue(waitFor(timeout: 10) { strip.exists && strip.isHittable })
       strip.tap()
-      let name = first.staticTexts["record.dish.name"].firstMatch
+      let name = first.buttons["record.dish.openName"].firstMatch
       XCTAssertTrue(waitFor(timeout: 8) { name.exists && name.label == "window fixture" })
     }
 

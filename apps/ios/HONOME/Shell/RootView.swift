@@ -14,7 +14,7 @@ struct RootView: View {
   @State private var restoredShell = false
   @State private var restoredSettings = false
   @Environment(\.scenePhase) private var scenePhase
-  @State private var settingsPath: [SettingsDestination]
+  @State private var settingsPaths: [TabKey: [SettingsDestination]]
   let account: AppModel?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -35,17 +35,17 @@ struct RootView: View {
     }
     _model = State(initialValue: shell)
     if !start.isPattern, let data = storedSettings.wrappedValue,
-      let path = try? JSONDecoder().decode([SettingsDestination].self, from: data)
+      let paths = Self.decodeSettings(data)
     {
-      _settingsPath = State(initialValue: path)
+      _settingsPaths = State(initialValue: paths)
       _restoredSettings = State(initialValue: true)
     } else {
-      _settingsPath = State(initialValue: account?.settingsPath ?? [])
+      _settingsPaths = State(initialValue: [.days: account?.settingsPath ?? []])
     }
   }
 
   var body: some View {
-    MainTabs(model: model, account: account, settingsPath: $settingsPath)
+    MainTabs(model: model, account: account, settingsPaths: $settingsPaths)
       .onAppear(perform: restore)
       .onChange(of: stored) { restore() }
       .onChange(of: storedSettings) { restore() }
@@ -67,10 +67,10 @@ struct RootView: View {
         // Navigation stacks can write their default empty paths during the first layout.
         if old.filter({ !$0.value.isEmpty }) != new.filter({ !$0.value.isEmpty }) { save() }
       }
-      .onChange(of: settingsPath) {
+      .onChange(of: settingsPaths) {
         if !start.isPattern {
           restoredSettings = true
-          storedSettings = try? JSONEncoder().encode(settingsPath)
+          storedSettings = try? JSONEncoder().encode(settingsPaths)
         }
       }
       .onChange(of: horizontalSizeClass, initial: true) { old, new in
@@ -88,11 +88,19 @@ struct RootView: View {
       model.restore(from: stored)
     }
     if !restoredSettings, let storedSettings,
-      let path = try? JSONDecoder().decode([SettingsDestination].self, from: storedSettings)
+      let paths = Self.decodeSettings(storedSettings)
     {
       restoredSettings = true
-      settingsPath = path
+      settingsPaths = paths
     }
+  }
+
+  private static func decodeSettings(_ data: Data) -> [TabKey: [SettingsDestination]]? {
+    let decoder = JSONDecoder()
+    if let paths = try? decoder.decode([TabKey: [SettingsDestination]].self, from: data) {
+      return paths
+    }
+    return (try? decoder.decode([SettingsDestination].self, from: data)).map { [.days: $0] }
   }
 
   /// Writes the place to the scene's storage, unless the window started on a pattern.
