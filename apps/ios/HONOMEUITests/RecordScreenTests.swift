@@ -955,6 +955,106 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(app.buttons["record.meal.open"].waitForNonExistence(timeout: 8))
     }
 
+    func testLiveSyncReopensRemovedMealMemoAfterRelaunch() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let owner = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(owner, count: 1)
+
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 12))
+      strip.tap()
+      let title = app.buttons["record.meal.title"]
+      XCTAssertTrue(title.waitForExistence(timeout: 8))
+      title.tap()
+      let memo = app.buttons["days.review.mealMemo"]
+      XCTAssertTrue(memo.waitForExistence(timeout: 8))
+      memo.tap()
+      let input = app.textViews["days.memo.input"]
+      XCTAssertTrue(input.waitForExistence(timeout: 8))
+      input.tap()
+      input.typeText("uncommitted meal memo")
+      XCUIDevice.shared.press(.home)
+      app.terminate()
+
+      let item = try XCTUnwrap(meal.items.first?.id)
+      _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
+      try await publishPeerChanges(owner)
+      app.launch()
+      let alert = app.alerts[String(localized: .daysMemoGone)]
+      XCTAssertTrue(alert.waitForExistence(timeout: 18))
+      XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
+      XCTAssertEqual(input.value as? String, "uncommitted meal memo")
+      alert.buttons[String(localized: .dishGoneClose)].tap()
+      XCTAssertTrue(input.waitForNonExistence(timeout: 8))
+    }
+
+    func testLiveSyncMealMemoResumesAfterAReplacementArrives() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let remover = try await peer(base, subject: subject)
+      let meal = try await waitForPeerItems(remover, count: 1)
+      let replacing = try await peer(base, subject: subject)
+      _ = try await waitForPeerItems(replacing, count: 1)
+      let time = RecordClock.milliseconds()
+      let capture = CaptureContext(
+        itemID: RecordClock.id(at: time), photoID: RecordClock.id(at: time), atMs: time,
+        offsetMinutes: TimeZone.current.secondsFromGMT() / 60, timeZone: nil, position: nil,
+        appVersion: "1", build: 478, installID: try await replacing.storage.recordInstallID())
+      let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 32))
+        .jpegData(withCompressionQuality: 0.9) { _ in }
+      _ = try await replacing.storage.protect(image, capture: capture, intent: .init(mode: .join))
+      let projection = try await replacing.storage.recordSnapshot(
+        .init(
+          nowMs: time, offsetMinutes: capture.offsetMinutes, online: false,
+          preview: .init(capture: capture, newMealID: RecordClock.id(at: time))))
+      let shown = try XCTUnwrap(projection.preview)
+      XCTAssertEqual(shown.mealID, meal.id)
+      _ = try await replacing.storage.save(capture: capture, shown: shown, atMs: time)
+
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 12))
+      strip.tap()
+      let title = app.buttons["record.meal.title"]
+      XCTAssertTrue(title.waitForExistence(timeout: 8))
+      title.tap()
+      let memo = app.buttons["days.review.mealMemo"]
+      XCTAssertTrue(memo.waitForExistence(timeout: 8))
+      memo.tap()
+      let input = app.textViews["days.memo.input"]
+      XCTAssertTrue(input.waitForExistence(timeout: 8))
+      input.tap()
+      input.typeText("before replacement")
+
+      let item = try XCTUnwrap(meal.items.first?.id)
+      _ = try await remover.storage.removeItem(item, request: readRequest(mealID: meal.id))
+      try await publishPeerChanges(remover)
+      let gone = app.alerts[String(localized: .daysMemoGone)]
+      XCTAssertTrue(gone.waitForExistence(timeout: 15))
+      try await publishPeerChanges(replacing)
+      XCTAssertTrue(gone.waitForNonExistence(timeout: 15))
+      XCTAssertTrue(input.exists)
+      XCTAssertEqual(input.value as? String, "before replacement")
+      input.tap()
+      input.typeText(" and after")
+      app.buttons["record.dish.done"].tap()
+      XCTAssertTrue(input.waitForNonExistence(timeout: 8))
+    }
+
     private func openDishCard(in window: XCUIElement) {
       let strip = window.buttons["record.meal.open"]
       XCTAssertTrue(strip.waitForExistence(timeout: 12))

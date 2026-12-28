@@ -44,6 +44,19 @@ public struct RecordMealMemoDraftEntry: Equatable, Sendable {
   public let draft: RecordMealMemoDraftRead
 }
 
+public enum RecordMealMemoPresence: Equatable, Sendable {
+  case available, waitingForSync, gone
+}
+
+public struct RecordCardDraftCandidate: Equatable, Sendable {
+  public enum Target: Equatable, Sendable {
+    case item(UUID)
+    case mealMemo(UUID)
+  }
+  public let target: Target
+  public let revision: Int64
+}
+
 private struct StoredMealMemoDraft: Codable {
   var version = 1
   let payload: RecordMealMemoDraftPayload
@@ -66,6 +79,48 @@ private struct StoredMealMemoDraft: Codable {
 }
 
 extension RecordStorage {
+  /// The shared recovery order for both cards. Unreadable rows remain available for manual recovery.
+  public func cardDraftRecoveryOrder() throws -> [RecordCardDraftCandidate] {
+    try readRecordRows { db, owner in
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT 0 AS kind, item_id, meal_id, revision, updated_at, payload FROM edit_drafts
+          WHERE account_id = ? AND payload IS NOT NULL
+          UNION ALL
+          SELECT 1, NULL, meal_id, revision, updated_at, payload FROM meal_memo_drafts
+          WHERE account_id = ? AND payload IS NOT NULL
+          ORDER BY updated_at DESC, kind, item_id, meal_id
+          """, arguments: [owner, owner]
+      ).compactMap { row in
+        if (row["kind"] as Int) == 0 {
+          guard let draft = try? StoredItemEditDraft.read(row) else { return nil }
+          return .init(target: .item(draft.payload.start.itemID), revision: draft.revision)
+        }
+        guard let draft = try? StoredMealMemoDraft.read(row) else { return nil }
+        return .init(target: .mealMemo(draft.payload.start.mealID), revision: draft.revision)
+      }
+    }
+  }
+
+  public func mealMemoPresence(_ mealID: UUID) throws -> RecordMealMemoPresence {
+    try readRecordRows { db, owner in
+      try RecordStore.mealMemoPresence(db, owner: owner, meal: mealID.recordKey)
+    }
+  }
+
+  /// Watches both the meal's membership and the end of the current server read.
+  public func observeMealMemoPresence(_ mealID: UUID) throws
+    -> AsyncValueObservation<RecordMealMemoPresence>
+  {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try RecordStore.mealMemoPresence(db, owner: store.owner, meal: mealID.recordKey)
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+
   /// One account's saved input, newest first, including meals with no current member.
   public func mealMemoDrafts() throws -> [RecordMealMemoDraftEntry] {
     try readRecordRows { db, owner in
@@ -117,9 +172,6 @@ extension RecordStorage {
         let meal = payload.start.mealID.recordKey
         let row = try store.mealMemoDraftRow(db, meal: meal)
         let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
-        guard try !store.liveItemKeys(db, meal: meal).isEmpty else {
-          throw RecordMemoError.mealGone
-        }
         if !payload.hasEdits, (row?["payload"] as Data?) == nil { return expectedRevision }
         let raw =
           payload.hasEdits ? try JSONEncoder().encode(StoredMealMemoDraft(payload: payload)) : nil
@@ -130,7 +182,7 @@ extension RecordStorage {
   }
 
   public func discardMealMemoDraft(
-    _ mealID: UUID, expectedRevision: Int64, atMs: Int64
+    _ mealID: UUID, expectedRevision: Int64, atMs: Int64, onlyIfGone: Bool = false
   ) throws {
     try access { store in
       try store.write { db, _ in
@@ -138,6 +190,12 @@ extension RecordStorage {
         let row = try store.mealMemoDraftRow(db, meal: meal)
         let next = try store.nextMealMemoRevision(
           row, expected: expectedRevision, allowUnreadable: true)
+        if (row?["payload"] as Data?) != nil {
+          let presence = try RecordStore.mealMemoPresence(db, owner: store.owner, meal: meal)
+          if presence == .waitingForSync || (onlyIfGone && presence != .gone) {
+            throw RecordMemoError.mealAvailabilityChanged
+          }
+        }
         try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: atMs, payload: nil)
       }
     }
@@ -177,10 +235,31 @@ extension RecordStorage {
 }
 
 public enum RecordMemoError: Error, Equatable {
-  case mealGone, removalConfirmationChanged
+  case mealGone, mealAvailabilityChanged, removalConfirmationChanged
 }
 
 extension RecordStore {
+  static func mealMemoPresence(_ db: Database, owner: String, meal: String) throws
+    -> RecordMealMemoPresence
+  {
+    if try Bool.fetchOne(
+      db, sql: "SELECT EXISTS (\(liveMemoMealSQL(account: "?", meal: "?")))",
+      arguments: [owner, meal]) == true
+    {
+      return .available
+    }
+    let reading =
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (
+            SELECT 1 FROM sync_state WHERE account_id = ?
+            AND (missing_check_id IS NOT NULL
+              OR (epoch IS NOT NULL AND (initial_done = 0 OR mode <> 'normal'))))
+          """, arguments: [owner]) == true
+    return reading ? .waitingForSync : .gone
+  }
+
   static func mealMemoValueTypeSQL(body: String) -> String {
     "CASE WHEN json_valid(CAST(\(body) AS TEXT)) THEN json_type(CAST(\(body) AS TEXT), '$.memo.value') END"
   }

@@ -3,6 +3,7 @@ import HONOMECamera
 import HONOMEDomain
 import HONOMELocation
 @_spi(RecordTests) import HONOMEStore
+import Synchronization
 import XCTest
 
 /// Exercises the shipping record coordinator against disposable storage without a screen.
@@ -1427,6 +1428,8 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertTrue(revised.context.isLastItem)
     XCTAssertTrue(revised.context.hasMealMemo)
     XCTAssertFalse(sheet.closed)
+    sheet.dismissRemovalConfirmation(original.id)
+    XCTAssertEqual(sheet.removalConfirmation?.id, revised.id)
   }
 
   /// The earlier meal loses its confirmation and cannot enqueue a removal.
@@ -1447,6 +1450,26 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNil(sheet.removing)
     sheet.remove(item.id, online: false)
     XCTAssertFalse(sheet.working)
+    XCTAssertEqual(sheet.problem, .removal(.mealChanged))
+  }
+
+  func testRemovalReportsAClockBoundaryBeforeTheBandUpdates() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let time = Mutex(RecordClock.milliseconds())
+    let sheet = try await mealSheet(flow, now: { time.withLock { $0 } })
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    await sheet.confirmRemoval(item.id, online: false)
+    let initial = try XCTUnwrap(sheet.removalConfirmation)
+    time.withLock { $0 = max($0, item.atMs + 10_800_001) }
+    sheet.remove(item.id, online: false, expected: initial.context)
+    await until { !sheet.working }
+    XCTAssertEqual(sheet.problem, .removal(.mealChanged))
+    XCTAssertNil(sheet.removalConfirmation)
+    let existing = try await flow.band.storage.mealSnapshot(id: sheet.id)
+    XCTAssertEqual(existing?.items.map(\.id), [item.id])
   }
 
   /// A meal that became earlier rejects the edit and releases the picker.
@@ -1493,11 +1516,7 @@ final class RecordFlowTests: XCTestCase {
       sheet.remove(item, online: true)
       await until { !sheet.working }
       XCTAssertNil(sheet.removing)
-      if case RecordStoreError.notFound = error {
-        XCTAssertNil(sheet.problem)
-      } else {
-        XCTAssertEqual(sheet.problem, .removal(reason))
-      }
+      XCTAssertEqual(sheet.problem, .removal(reason))
       sheet.problem = nil
     }
   }

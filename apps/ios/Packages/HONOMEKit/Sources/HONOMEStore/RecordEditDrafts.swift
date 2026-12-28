@@ -198,7 +198,7 @@ extension RecordStorage {
 }
 
 extension StoredItemEditDraft {
-  fileprivate static func read(_ row: Row) throws -> RecordItemEditDraft {
+  static func read(_ row: Row) throws -> RecordItemEditDraft {
     guard let bytes: Data = row["payload"],
       let stored = try? JSONDecoder().decode(Self.self, from: bytes),
       stored.payload.start.itemID.recordKey == (row["item_id"] as String),

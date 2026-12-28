@@ -53,6 +53,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private var outsideCloseRequested = false
   private var dismissed = false
   private var dismissalWaiters: [CheckedContinuation<Void, Never>] = []
+  private weak var mealGoneAlert: UIAlertController?
   private var photograph: CGImage?
   private var brightPhoto = false
   var writingTools = false
@@ -226,10 +227,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
   func update(_ request: DishCardRequest, environment: DishCardEnvironment) {
     let removed = request.itemGone && !self.request.itemGone
+    let returned = request.mealMemo != nil && self.request.itemGone && !request.itemGone
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
       || self.request.photo?.originalRevision != request.photo?.originalRevision
+      || self.request.mealMemo?.photos != request.mealMemo?.photos
+      || self.request.mealMemo?.place != request.mealMemo?.place
       || appearance.reduced != environment.reduced
       || appearance.scenePhase != environment.scenePhase
       || appearance.accountWindow !== environment.accountWindow
@@ -241,7 +245,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       markRemoved()
       return
     }
-    guard changed, isViewLoaded else { return }
+    if returned, let alert = mealGoneAlert, presentedViewController === alert {
+      alert.dismiss(animated: false)
+    }
+    guard changed || returned, isViewLoaded else { return }
     refresh()
   }
 
@@ -684,7 +691,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       await draftWrite?.value
       switch await request.save(current, pressedAt) {
       case .saved:
-        if request.itemGone { completeFailure(.gone) } else { close() }
+        if request.itemGone, request.mealMemo == nil { completeFailure(.gone) } else { close() }
       case .failed: completeFailure(.failed)
       case .gone: completeFailure(.gone)
       case .tooLong: completeFailure(.tooLong)
@@ -901,11 +908,19 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .busy, .draftUnreadable:
       action(.mealOk, .cancel, resume)
     case .gone:
-      action(.dishGoneClose, .cancel, discard)
+      if request.mealMemo != nil {
+        guard request.itemGone else { return }
+        mealGoneAlert = alert
+      }
+      let closeGone: () -> Void = { [weak self] in
+        guard let self, request.mealMemo == nil || request.itemGone else { return }
+        discard()
+      }
+      action(.dishGoneClose, .cancel, closeGone)
       if !words.isEmpty {
         action(.dishGoneCopy, preferred: true) {
           copy()
-          discard()
+          closeGone()
         }
       }
     case .tooLong:

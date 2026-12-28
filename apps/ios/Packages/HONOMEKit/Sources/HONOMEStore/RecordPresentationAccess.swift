@@ -18,9 +18,8 @@ extension RecordStorage {
             SELECT EXISTS (SELECT 1 FROM drafts
               WHERE account_id = ? AND status IN ('editing', 'recovered'))
               OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ? AND payload IS NOT NULL)
-              OR EXISTS (SELECT 1 FROM meal_memo_drafts d
-                WHERE d.account_id = ? AND d.payload IS NOT NULL
-                AND EXISTS (\(RecordStore.liveMemoMealSQL(account: "d.account_id", meal: "d.meal_id"))))
+              OR EXISTS (SELECT 1 FROM meal_memo_drafts
+                WHERE account_id = ? AND payload IS NOT NULL)
               OR EXISTS (SELECT 1 FROM outbox o
                 WHERE o.account_id = ? AND o.kind = 'mealMemo' AND o.last_code = 'emptyMeal'
                 AND \(RecordStore.mealMemoValueTypeSQL(body: "o.body")) = 'text'

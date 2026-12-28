@@ -399,11 +399,13 @@ extension RecordMealMemoTests {
     let storage = try openStorage()
     let (capture, meal) = try await saved(storage)
     let epoch = try await startSync(storage)
+    try await storage.finishSyncRead(through: 0, atMs: fixtureTime)
     var input = RecordMealMemoDraftPayload(
       start: try #require(try await storage.openMealMemo(meal).context))
     input.text = "fixture draft"  // check-literals: allow test input
     let rev = try await storage.writeMealMemoDraft(
       input, expectedRevision: 0, updatedAt: fixtureTime)
+    let refresh = try await storage.beginSyncMissingPhotoCheck()
     let deletion = try removal(capture)
     try await receive(
       storage, epoch: epoch, entries: [change(1, kind: "remove", op: deletion.op, body: deletion)])
@@ -417,15 +419,90 @@ extension RecordMealMemoTests {
       return
     }
     #expect(draft.payload == input && draft.revision == rev)
-    #expect(try await !storage.recordSignOutSummary().hasDraft)
+    #expect(try await storage.recordSignOutSummary().hasDraft)
+    #expect(try await storage.mealMemoPresence(meal) == .waitingForSync)
+
+    input.text = "typed while empty"  // check-literals: allow test input
+    let newRevision = try await storage.writeMealMemoDraft(
+      input, expectedRevision: rev, updatedAt: fixtureTime + 2)
+    await #expect(throws: RecordMemoError.mealAvailabilityChanged) {
+      try await storage.discardMealMemoDraft(
+        meal, expectedRevision: newRevision, atMs: fixtureTime + 3, onlyIfGone: true)
+    }
 
     let other = try openStorage()
     let (member, _) = try await saved(other, in: meal)
     try await receive(
       storage, epoch: epoch, entries: [entry(2, try await saveWire(other, item: member.itemID))])
+    try await storage.finishSyncMissingPhotoCheck(refresh, epoch: epoch)
+    #expect(try await storage.mealMemoPresence(meal) == .available)
+    await #expect(throws: RecordMemoError.mealAvailabilityChanged) {
+      try await storage.discardMealMemoDraft(
+        meal, expectedRevision: newRevision, atMs: fixtureTime + 4, onlyIfGone: true)
+    }
     let visible = try #require(try await storage.mealMemoDrafts().first)
-    #expect(visible.isMealAvailable && visible.draft == unavailable.draft)
+    #expect(visible.isMealAvailable)
+    guard case .read(let resumed) = visible.draft else {
+      Issue.record("Draft could not be reopened")
+      return
+    }
+    #expect(resumed.payload == input && resumed.revision == newRevision)
     #expect(try await storage.recordSignOutSummary().hasDraft)
+  }
+
+  @Test func removedMealKeepsCopyableDraftAfterTheReadFinishes() async throws {
+    let storage = try openStorage()
+    let (capture, meal) = try await saved(storage)
+    let epoch = try await startSync(storage)
+    var input = RecordMealMemoDraftPayload(
+      start: try #require(try await storage.openMealMemo(meal).context))
+    input.text = "copyable input"  // check-literals: allow test input
+    let revision = try await storage.writeMealMemoDraft(
+      input, expectedRevision: 0, updatedAt: fixtureTime)
+    let values = try await storage.observeMealMemoPresence(meal)
+    var iterator = values.makeAsyncIterator()
+    #expect(try await iterator.next() == .available)
+    let refresh = try await storage.beginSyncMissingPhotoCheck()
+    let deletion = try removal(capture)
+    try await receive(
+      storage, epoch: epoch, entries: [change(1, kind: "remove", op: deletion.op, body: deletion)])
+    #expect(try await iterator.next() == .waitingForSync)
+    try await storage.finishSyncRead(through: 1, atMs: fixtureTime + 1)
+    try await storage.finishSyncMissingPhotoCheck(refresh, epoch: epoch)
+    #expect(try await iterator.next() == .gone)
+    let reopened = try await storage.openMealMemo(meal)
+    #expect(reopened.context == nil)
+    guard case .read(let draft) = reopened.draft else {
+      Issue.record("Removed meal lost its draft")
+      return
+    }
+    #expect(draft.payload == input)
+    #expect(try await storage.recordSignOutSummary().hasDraft)
+    try await storage.discardMealMemoDraft(
+      meal, expectedRevision: revision, atMs: fixtureTime + 2, onlyIfGone: true)
+    #expect(try await !storage.recordSignOutSummary().hasDraft)
+  }
+
+  @Test func cardRecoveryRanksBothTypesAndRejectsAStaleMemoDiscard() async throws {
+    let storage = try openStorage()
+    let (capture, meal) = try await saved(storage)
+    var item = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
+    item.memo = "item draft"
+    _ = try await storage.updateItemEditDraft(item, expectedRevision: 0, updatedAt: fixtureTime)
+    var memo = RecordMealMemoDraftPayload(
+      start: try #require(try await storage.openMealMemo(meal).context))
+    memo.text = "meal draft"  // check-literals: allow test input
+    let before = try await storage.writeMealMemoDraft(
+      memo, expectedRevision: 0, updatedAt: fixtureTime + 1)
+    memo.text = "updated in another window"  // check-literals: allow test input
+    let latest = try await storage.writeMealMemoDraft(
+      memo, expectedRevision: before, updatedAt: fixtureTime)
+    await #expect(throws: RecordEditError.staleDraftRevision) {
+      try await storage.discardMealMemoDraft(meal, expectedRevision: before, atMs: fixtureTime + 2)
+    }
+    let order = try await storage.cardDraftRecoveryOrder()
+    #expect(order.map(\.target) == [.mealMemo(meal), .item(capture.itemID)])
+    #expect(order.first?.revision == latest)
   }
 
   @Test func resetReplaysBothTextAndClearWithOriginalBytes() async throws {
