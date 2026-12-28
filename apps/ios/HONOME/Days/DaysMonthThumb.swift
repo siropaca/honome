@@ -1,3 +1,4 @@
+import CoreText
 import HONOMEDesign
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
@@ -39,39 +40,93 @@ struct DaysMonthSlip: View {
   let month: String
   let held: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  private var heldNumberFont: Font {
+    let token = Tokens.DaysText.monthHeld
+    let size = token.size * token.scale(at: textSize)
+    BundledFonts.register()
+    guard let name = token.font.fontName, let font = UIFont(name: name, size: size) else {
+      return token.font.font(size: size)
+    }
+    // Cormorant defaults to old-style digits, which would descend into the gold rule.
+    let descriptor = font.fontDescriptor.addingAttributes([
+      .featureSettings: [
+        [
+          UIFontDescriptor.FeatureKey.type: kNumberCaseType,
+          UIFontDescriptor.FeatureKey.selector: kUpperCaseNumbersSelector,
+        ]
+      ]
+    ])
+    return Font(UIFont(descriptor: descriptor, size: size))
+  }
 
   var body: some View {
     let words = month.split(separator: "-")
     let year = String(words.first ?? "")
     let number = words.last.flatMap { Int($0) }.map(String.init) ?? ""
     let expanded = held && !reduced
-    VStack(alignment: .leading, spacing: Tokens.MonthThumb.textGap) {
-      HStack(alignment: .firstTextBaseline, spacing: 0) {
-        Text(verbatim: number)
-          .textStyle(
-            expanded ? Tokens.DaysText.monthHeld : Tokens.Typography.name,
-            placeCap: Tokens.MonthThumb.maxScale)
-        Text(.mealMonth).textStyle(Tokens.Typography.caption)
+    Rectangle().fill(.gold)
+      .frame(width: Tokens.MonthThumb.line, height: Tokens.MonthThumb.lineWeight)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+      .background {
+        if expanded {
+          let padding = Tokens.MonthThumb.textGap + Tokens.MonthThumb.slip
+          let above = Tokens.DaysText.monthHeld.size + padding
+          let below = Tokens.Typography.caption2.size + padding
+          RoundedRectangle(cornerRadius: Tokens.MonthThumb.slipRadius)
+            .fill(.paper)
+            .frame(height: above + below)
+            .offset(y: (below - above) / 2)
+        }
       }
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("days.month")
-      .padding(.horizontal, Tokens.MonthThumb.slip)
-      .background(.paper, in: .rect(cornerRadius: Tokens.MonthThumb.slipRadius))
-      Rectangle().fill(.inkSecondary)
-        .frame(width: Tokens.MonthThumb.line, height: Tokens.MonthThumb.lineWeight)
-      HStack(spacing: 0) {
-        Text(verbatim: year)
-        Text(.daysMonthYear)
+      .overlay(alignment: .leading) {
+        HStack(alignment: .firstTextBaseline, spacing: expanded ? Tokens.MonthThumb.textGap : 0) {
+          if expanded {
+            let name = Tokens.Typography.name
+            Text(verbatim: number).font(heldNumberFont)
+            Text(.mealMonth).font(
+              name.font.font(size: name.size * name.scale(at: textSize, placeCap: 1)))
+          } else {
+            Text(verbatim: number)
+              .textStyle(Tokens.Typography.name, placeCap: Tokens.MonthThumb.maxScale, leading: 1)
+            Text(.mealMonth)
+              .textStyle(Tokens.Typography.name, placeCap: Tokens.MonthThumb.maxScale, leading: 1)
+          }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("days.month")
+        .padding(.horizontal, Tokens.MonthThumb.slip)
+        .background {
+          if !expanded { slipPaper }
+        }
+        .alignmentGuide(VerticalAlignment.center) { $0[.bottom] + Tokens.MonthThumb.textGap }
       }
-      .textStyle(Tokens.Typography.caption2)
-      .foregroundStyle(.inkSecondary)
-      .padding(.horizontal, Tokens.MonthThumb.slip)
-      .background(.paper, in: .rect(cornerRadius: Tokens.MonthThumb.slipRadius))
-    }
-    .offset(x: 1)
-    .foregroundStyle(.ink)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("days.monthThumb")
+      .overlay(alignment: .leading) {
+        HStack(spacing: 0) {
+          Text(verbatim: year)
+          Text(.daysMonthYear)
+        }
+        .textStyle(
+          Tokens.Typography.caption2, placeCap: expanded ? 1 : Tokens.MonthThumb.maxScale,
+          leading: 1
+        )
+        .foregroundStyle(.inkSecondary)
+        .fixedSize()
+        .padding(.horizontal, Tokens.MonthThumb.slip)
+        .background {
+          if !expanded { slipPaper }
+        }
+        .alignmentGuide(VerticalAlignment.center) { $0[.top] - Tokens.MonthThumb.textGap }
+      }
+      .foregroundStyle(.ink)
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("days.monthThumb")
+  }
+
+  private var slipPaper: some View {
+    RoundedRectangle(cornerRadius: Tokens.MonthThumb.slipRadius).fill(.paper)
   }
 }
 

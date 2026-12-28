@@ -23,9 +23,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
 
   private let paper = UIHostingController(rootView: PaperBackground())
+  private let accessoryPaper = DaysAccessoryPaper()
   private let head = UIHostingController(rootView: AnyView(EmptyView()))
   private let pinned = UIHostingController(rootView: AnyView(EmptyView()))
-  private let scroll = UIScrollView()
+  let scroll = UIScrollView()
+  private let waitingCaption = UILabel()
+  private let bottomEdge = DaysBottomScrollEdge()
   private var rows: [Row] = []
   private var laidOutWidth: CGFloat = 0
   private var laidOutHeight: CGFloat = 0
@@ -45,6 +48,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let startDish: String?
   private let startsPinned: Bool
   var actions = DaysReviewActions()
+  var isTabReview = false
+  var onDetach: (() -> Void)?
   var showsGrain = true
   var accessoryTop: CGFloat? {
     didSet { if oldValue != accessoryTop { viewIfLoaded?.setNeedsLayout() } }
@@ -75,15 +80,32 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   override var preferredStatusBarStyle: UIStatusBarStyle { style }
 
+  override func didMove(toParent parent: UIViewController?) {
+    super.didMove(toParent: parent)
+    if parent == nil {
+      let detached = onDetach
+      onDetach = nil
+      detached?()
+    }
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
     view.accessibilityIdentifier = "days.review"
     scroll.accessibilityIdentifier = "days.review.scroll"
     scroll.showsVerticalScrollIndicator = false
     scroll.contentInsetAdjustmentBehavior = .never
+    scroll.bottomEdgeEffect.style = .soft
+    setContentScrollView(scroll, for: .bottom)
     scroll.delegate = self
     install(paper, in: view)
     view.addSubview(scroll)
+    view.addSubview(accessoryPaper)
+    waitingCaption.text = String(localized: .daysPhotoLoading)
+    waitingCaption.textColor = UIColor(Color.ink)
+    waitingCaption.textAlignment = .center
+    waitingCaption.accessibilityIdentifier = "days.review.photoLoading"
+    scroll.addSubview(waitingCaption)
     install(head, in: scroll)
     install(pinned, in: view)
     rebuild()
@@ -122,6 +144,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.photo.removeFromSuperview()
     }
     rows = meal.dishes.map(makeRow)
+    scroll.bringSubviewToFront(waitingCaption)
     let title = Text(verbatim: meal.place)
       .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
     let when = Text(verbatim: day.title + " · " + meal.time)
@@ -132,7 +155,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         title.textStyle(Tokens.DaysText.mealTitle)
       }
       .padding(.horizontal, Tokens.Layout.screenMargin)
-      .padding(.bottom, Tokens.Space.space1)
+      // This spacing belongs to the photo boundary, after any meal note.
+      .padding(.bottom, Tokens.Space.space3)
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityIdentifier("days.review.head"))
     pinned.rootView = AnyView(
@@ -142,7 +166,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         VStack(alignment: .leading, spacing: 0) {
           title.textStyle(Tokens.Typography.name)
             .fontWeight(.semibold).lineLimit(1)
-          when.textStyle(Tokens.Typography.caption).lineLimit(1)
+          Text(verbatim: day.title + " " + meal.time)
+            .foregroundStyle(.inkSecondary)
+            .textStyle(Tokens.Typography.caption)
+            .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(.leading, book ? Tokens.Layout.screenMargin : 66)
@@ -198,15 +225,17 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     } else {
       let waiting = UIImageView(image: UIImage(resource: .logoSymbol))
       waiting.translatesAutoresizingMaskIntoConstraints = false
-      waiting.tintColor = UIColor(Color.inkPlaceholder)
-      waiting.alpha = 0.32
+      waiting.tintColor = UIColor(Color.rule)
       waiting.contentMode = .scaleAspectFit
       photo.backgroundColor = UIColor(Color.surface)
       photo.addSubview(waiting)
       NSLayoutConstraint.activate([
         waiting.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
         waiting.centerYAnchor.constraint(equalTo: photo.centerYAnchor),
-        waiting.widthAnchor.constraint(equalTo: photo.widthAnchor, multiplier: 0.25),
+        waiting.widthAnchor.constraint(
+          equalTo: photo.widthAnchor,
+          multiplier: DaysWaitingPhoto.markShare
+            * min(1, 1 / max(dish.photo.aspectRatio, 0.1))),
         waiting.heightAnchor.constraint(equalTo: waiting.widthAnchor),
       ])
       photo.isEnabled = false
@@ -273,7 +302,14 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     super.viewDidLayoutSubviews()
     paper.view.frame = view.bounds
     scroll.frame = view.bounds
+    accessoryPaper.place(accessoryTop: book ? nil : accessoryTop)
     reflowIfNeeded()
+    if isTabReview { bottomEdge.connect(scroll, from: self) }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    if isTabReview { bottomEdge.detachAccessory() }
   }
 
   private func reflowIfNeeded() {
@@ -310,12 +346,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     headEnd = begin + headHeight
     let name = Tokens.Typography.name
     let caption = Tokens.Typography.caption
-    pinnedHeight = max(
-      begin,
+    pinnedHeight =
       top
-        + ceil(
-          name.lineHeight * name.scale(at: size)
-            + caption.lineHeight * caption.scale(at: size)) + Tokens.Space.space3)
+      + ceil(name.lineHeight * name.scale(at: size) + caption.lineHeight * caption.scale(at: size))
+      + Tokens.Space.space3
     pinned.view.frame = CGRect(x: 0, y: 0, width: width, height: pinnedHeight)
     var y = headEnd
     for row in rows {
@@ -325,6 +359,14 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let words = measuredHeight(of: row.words)
       row.words.view.frame = CGRect(x: 0, y: y, width: width, height: words)
       y += words
+    }
+    let selected = rows.first(where: { $0.id == startDish }) ?? rows.first
+    let waiting = selected?.photo
+    waitingCaption.isHidden = waiting?.isEnabled != false
+    if let waiting, !waiting.isEnabled {
+      let style = Tokens.Typography.footnote
+      waitingCaption.font = .systemFont(ofSize: style.size * style.scale(at: size))
+      waitingCaption.frame = waiting.frame
     }
     let lastStart = rows.last?.photo.frame.minY ?? 0
     scroll.contentSize = CGSize(

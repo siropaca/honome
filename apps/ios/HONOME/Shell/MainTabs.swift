@@ -28,7 +28,7 @@ struct MainTabs: View {
   @State private var wide = false
   @State private var daysReselections = 0
   @State private var accessoryTop: CGFloat?
-  @State private var daysReviewing: String?
+  @State private var daysShowingReview = false
   @State private var tabRegions = CameraRegions()
   @State private var tabSize = CGSize.zero
   @State private var reviewCommands: [TabKey: DaysNavigationCommand] = [:]
@@ -317,7 +317,7 @@ struct MainTabs: View {
       }
     }
     .overlay {
-      if model.selectedTab == .days, daysSettingsInBand, daysReviewing == nil,
+      if model.selectedTab == .days, daysSettingsInBand, !daysShowingReview,
         !daysCovered, !isShowingSettings,
         let settings = settingsEntry(for: .days)
       {
@@ -567,8 +567,12 @@ struct MainTabs: View {
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysCommandTab == .days ? daysCommand : nil, reselected: daysReselections,
       covered: daysCovered || mealFlow != nil || showsPatternMeal,
-      actions: daysActions, initialViewer: daysInitialViewer
+      actions: daysActions,
+      reviewVisibilityChanged: { daysShowingReview = $0 },
+      initialViewer: daysInitialViewer,
+      accessoryTop: showsStrip ? accessoryTop : nil
     )
+    .ignoresSafeArea(.container, edges: .bottom)
     .background { PaperBackground() }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) {

@@ -171,8 +171,7 @@ private final class DaysPrintCell: UICollectionViewCell {
     button.addAction(UIAction { [weak self] _ in self?.action?() }, for: .touchUpInside)
     picture.contentMode = .scaleAspectFill
     waiting.contentMode = .scaleAspectFit
-    waiting.tintColor = UIColor(Color.inkPlaceholder)
-    waiting.alpha = 0.35
+    waiting.tintColor = UIColor(Color.rule)
     button.addSubview(picture)
     button.addSubview(waiting)
     contentView.addSubview(button)
@@ -185,7 +184,7 @@ private final class DaysPrintCell: UICollectionViewCell {
     super.layoutSubviews()
     button.frame = bounds
     picture.frame = bounds
-    waiting.frame = bounds.insetBy(dx: bounds.width / 3, dy: bounds.height / 3)
+    waiting.frame = DaysWaitingPhoto.markFrame(in: bounds)
   }
 
   func configure(dish: DaysDish, image: UIImage?, open: @escaping () -> Void) {

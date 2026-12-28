@@ -15,8 +15,9 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   private let flow = UICollectionViewFlowLayout()
-  private lazy var list = UICollectionView(frame: .zero, collectionViewLayout: flow)
+  lazy var list = UICollectionView(frame: .zero, collectionViewLayout: flow)
   private let paper = UIHostingController(rootView: PaperBackground())
+  private let accessoryPaper = DaysAccessoryPaper()
   private let datePaper = UIHostingController(rootView: AnyView(EmptyView()))
   private let thumb = UIHostingController(rootView: AnyView(EmptyView()))
   private let ticks = UIHostingController(rootView: AnyView(EmptyView()))
@@ -80,6 +81,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     flow.minimumInteritemSpacing = 0
     install(paper)
     view.addSubview(list)
+    view.addSubview(accessoryPaper)
     install(datePaper)
     install(note)
     install(ticks)
@@ -97,6 +99,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     list.backgroundColor = .clear
     list.showsVerticalScrollIndicator = false
     list.contentInsetAdjustmentBehavior = .never
+    list.bottomEdgeEffect.style = .soft
+    setContentScrollView(list, for: .bottom)
     list.dataSource = self
     list.delegate = self
     list.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "row")
@@ -120,8 +124,9 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     super.viewDidLayoutSubviews()
     paper.view.frame = view.bounds
     list.frame = view.bounds
+    accessoryPaper.place(accessoryTop: content.state == .records ? accessoryTop : nil)
     let safe = view.safeAreaInsets
-    let top = max(safe.top, book ? 24 : 0)
+    let top = max(safe.top, settingsInBand ? RecordMealBandLayout.pageTop : 0)
     let bottom = list.bounds.height - view.accessoryBoundary(accessoryTop)
     let size = min(
       DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large, .xxxLarge)
@@ -241,7 +246,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     dates = []
     mealRows = [:]
     if content.state == .loading { rows.append(.loading) }
-    if example { rows.append(.notice(.daysEmpty)) }
+    if example {
+      rows.append(.notice(.daysEmpty))
+      rows.append(.gap(Tokens.Space.space2))
+    }
     if content.hasWaitingPhoto { rows.append(.notice(.daysPhotoLoading)) }
     let sections: [DaysDate]
     if example, var first = content.example?.first {
@@ -472,7 +480,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   private var scaleTop: CGFloat { layoutTop + Tokens.MonthThumb.top }
   private var scaleBottom: CGFloat {
-    max(scaleTop + 1, list.bounds.height - max(layoutBottom, 88) - 24)
+    max(scaleTop + 1, list.bounds.height - layoutBottom - 24)
   }
   private var step: CGFloat {
     let slots = CGFloat(max(1, months.marks.last?.slot ?? 0))
@@ -487,7 +495,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     let lift = heldThumb && !UIAccessibility.isReduceMotionEnabled ? 0 : Tokens.MonthThumb.lift
     let previewOffset: CGFloat = content.start.thumbOverPhoto == true && grip == nil ? 22 : 0
     return min(
-      scaleBottom, max(scaleTop, scaleTop + slot * step - scaleOffset + lift + previewOffset + 12))
+      scaleBottom, max(scaleTop, scaleTop + slot * step - scaleOffset + lift + previewOffset))
   }
 
   private var monthCover: CGRect? {
@@ -509,8 +517,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       drawnThumb = (month, heldThumb)
     }
     thumb.view.frame = CGRect(
-      x: layoutWidth - Tokens.MonthThumb.line, y: thumbY - height * 0.55,
-      width: Tokens.MonthThumb.line, height: height)
+      x: layoutWidth - Tokens.MonthThumb.line - Tokens.MonthThumb.slip, y: thumbY - height / 2,
+      width: Tokens.MonthThumb.line + Tokens.MonthThumb.slip, height: height)
     if !ticks.view.isHidden {
       ticks.rootView = AnyView(DaysMonthTicks(marks: months.marks, step: step, offset: scaleOffset))
       ticks.view.frame = CGRect(

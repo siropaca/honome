@@ -1,3 +1,4 @@
+import HONOMEDesign
 import SwiftUI
 
 struct DaysNavigation: UIViewControllerRepresentable {
@@ -12,7 +13,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var reselected = 0
   var covered = false
   var actions = DaysReviewActions()
-  var changedMeal: (String?) -> Void = { _ in }
+  var reviewVisibilityChanged: (Bool) -> Void = { _ in }
   var initialViewer: String?
   var accessoryTop: CGFloat?
   @Environment(\.showsPaperGrain) private var grain
@@ -24,7 +25,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     let root = coordinator.root
     let navigation = DaysNavController(rootViewController: root)
     coordinator.navigation = navigation
-    navigation.onLayout = { [weak coordinator] in coordinator?.arrange() }
+    navigation.onLayout = { [weak coordinator] in coordinator?.scheduleArrange() }
     coordinator.update(self)
     navigation.delegate = coordinator
     navigation.setNavigationBarHidden(true, animated: false)
@@ -37,7 +38,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
 
   final class Coordinator: NSObject, UINavigationControllerDelegate {
     let root = DaysRootController()
-    weak var navigation: UINavigationController?
+    fileprivate weak var navigation: DaysNavController?
     private var input: DaysNavigation?
     private var activeSettings: [UIHostingController<AnyView>] = []
     private var review: DaysReviewController?
@@ -50,10 +51,12 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var reviewWorldIsBook = false
     private var zoomSource: (meal: String, dish: String, photo: String)?
     private var syncingStack = false
+    private var layoutScheduled = false
+    private var reviewVisible = false
 
     override init() {
       super.init()
-      root.onLayout = { [weak self] in self?.arrange() }
+      root.onLayout = { [weak self] in self?.scheduleArrange() }
       root.list.open = { [weak self] meal, dish, source in self?.choose(meal, dish, source) }
       let back = UIBarButtonItem()
       back.accessibilityIdentifier = "days.review.back"
@@ -66,6 +69,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.image = input.image
       root.list.settings = input.settings
       root.list.settingsInBand = input.settingsInBand
+      root.settingsInBand = input.settingsInBand
       root.list.showsGrain = input.grain
       root.list.accessoryTop = input.accessoryTop
       root.accessoryTop = input.accessoryTop
@@ -92,7 +96,17 @@ struct DaysNavigation: UIViewControllerRepresentable {
       }
       if navigation?.viewIfLoaded?.window != nil {
         // SwiftUI can issue an update while its parent is assigning layout or path state.
-        Task { @MainActor [weak self] in self?.arrange() }
+        scheduleArrange()
+      }
+    }
+
+    fileprivate func scheduleArrange() {
+      guard !layoutScheduled else { return }
+      layoutScheduled = true
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        layoutScheduled = false
+        arrange()
       }
     }
 
@@ -119,7 +133,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
     }
 
     fileprivate func arrange(animated: Bool = false) {
-      guard let input, let navigation, !syncingStack, root.isViewLoaded, root.view.bounds.width > 1
+      guard let input, let navigation, navigation.sizeChange == nil, !syncingStack,
+        root.isViewLoaded, root.view.bounds.width > 1
       else { return }
       if let transition = navigation.transitionCoordinator, transition.isAnimated {
         transition.animate(alongsideTransition: nil) { [weak self] context in
@@ -161,8 +176,18 @@ struct DaysNavigation: UIViewControllerRepresentable {
       review?.accessoryTop = input.accessoryTop
       if book || movingBetweenPages { review?.preferredTransition = nil }
       if book {
-        if let review, navigation.viewControllers.contains(review) {
-          navigation.setViewControllers([root], animated: false)
+        if let review, review.parent !== root {
+          // A fold can change the stack before UIKit detaches its departing controller.
+          if review.parent != nil {
+            review.onDetach = { [weak self] in self?.scheduleArrange() }
+          }
+          if navigation.viewControllers.contains(review) {
+            navigation.setViewControllers([root], animated: false)
+          }
+          guard review.parent == nil else { return }
+          review.onDetach = nil
+          // UIKit can leave the departing view in its transition container after clearing parent.
+          review.viewIfLoaded?.removeFromSuperview()
         }
         root.show(review, book: true)
         root.showsEmptyNote = input.content.state == .empty
@@ -193,16 +218,24 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.interactionsEnabled =
         !input.covered && input.settingsScreens.isEmpty && (book || review == nil)
 
-      if changed {
-        let explicit = selection?.mealID
-        Task { @MainActor in input.changedMeal(explicit) }
-      }
+      navigation.updateBottomEdge(
+        stack.last === root ? root.list.list : (stack.last as? DaysReviewController)?.scroll)
+      reportReviewVisibility(!book && review != nil, to: input)
       if !checkedInitialViewer, let id = input.initialViewer, let review {
         checkedInitialViewer = true
         Task { @MainActor [weak review] in
           review?.view.layoutIfNeeded()
           review?.openPhoto(id)
         }
+      }
+    }
+
+    private func reportReviewVisibility(_ visible: Bool, to input: DaysNavigation) {
+      guard reviewVisible != visible else { return }
+      reviewVisible = visible
+      Task { @MainActor [weak self] in
+        guard self?.reviewVisible == visible else { return }
+        input.reviewVisibilityChanged(visible)
       }
     }
 
@@ -260,8 +293,11 @@ struct DaysNavigation: UIViewControllerRepresentable {
         displayedMeal = nil
         selection = nil
         zoomSource = nil
-        input.changedMeal(nil)
+        reportReviewVisibility(false, to: input)
       }
+      navigation?.updateBottomEdge(
+        viewController === root ? root.list.list : (viewController as? DaysReviewController)?.scroll
+      )
       root.list.interactionsEnabled = !input.covered && (reviewWorldIsBook || review == nil)
     }
   }
@@ -275,12 +311,18 @@ struct DaysNavigationCommand: Hashable {
 
 private final class DaysNavController: UINavigationController {
   var onLayout: () -> Void = {}
+  private(set) var sizeChange: UUID?
+  private let bottomEdge = DaysBottomScrollEdge()
   override var childForStatusBarStyle: UIViewController? { topViewController }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     let appearance = UINavigationBarAppearance()
     appearance.configureWithTransparentBackground()
+    let configuration = UIImage.SymbolConfiguration(pointSize: 14, weight: .light)
+    if let back = UIImage(systemName: "chevron.backward", withConfiguration: configuration) {
+      appearance.setBackIndicatorImage(back, transitionMaskImage: back)
+    }
     navigationBar.standardAppearance = appearance
     navigationBar.scrollEdgeAppearance = appearance
     navigationBar.tintColor = UIColor(Color.ink)
@@ -290,6 +332,64 @@ private final class DaysNavController: UINavigationController {
     super.viewDidLayoutSubviews()
     onLayout()
   }
+
+  override func viewWillTransition(
+    to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator
+  ) {
+    let change = UUID()
+    sizeChange = change
+    super.viewWillTransition(to: size, with: coordinator)
+    if !coordinator.animate(
+      alongsideTransition: nil,
+      completion: { [weak self] _ in
+        guard let self, sizeChange == change else { return }
+        sizeChange = nil
+        onLayout()
+      })
+    {
+      sizeChange = nil
+      onLayout()
+    }
+  }
+
+  func updateBottomEdge(_ scroll: UIScrollView?) {
+    bottomEdge.connect(scroll, from: self)
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    bottomEdge.detachAccessory()
+  }
+}
+
+/// Registers the native scroll view with the tab host and the accessory that overlays it.
+final class DaysBottomScrollEdge {
+  private let accessory = UIScrollEdgeElementContainerInteraction()
+
+  func connect(_ scroll: UIScrollView?, from controller: UIViewController) {
+    if controller.contentScrollView(for: .bottom) !== scroll {
+      controller.setContentScrollView(scroll, for: .bottom)
+    }
+    let tabs = controller.tabBarController
+    let selected = tabs?.selectedViewController
+    guard let host = selected?.viewIfLoaded, let page = controller.viewIfLoaded,
+      page === host || page.isDescendant(of: host)
+    else { return }
+    if selected?.contentScrollView(for: .bottom) !== scroll {
+      selected?.setContentScrollView(scroll, for: .bottom)
+    }
+    let contents = scroll == nil ? nil : tabs?.bottomAccessory?.contentView
+    if accessory.scrollView !== scroll { accessory.scrollView = scroll }
+    if contents !== accessory.view {
+      detachAccessory()
+      accessory.edge = .bottom
+      contents?.addInteraction(accessory)
+    }
+  }
+
+  func detachAccessory() {
+    accessory.view?.removeInteraction(accessory)
+  }
 }
 
 /// Owns the two pages. The left controller and its scroll state stay mounted in every posture.
@@ -297,6 +397,7 @@ final class DaysRootController: UIViewController {
   let list = DaysListController()
   var onLayout: () -> Void = {}
   var accessoryTop: CGFloat?
+  var settingsInBand = false
   var showsEmptyNote = false {
     didSet { note.view.isHidden = !showsEmptyNote }
   }
@@ -308,6 +409,7 @@ final class DaysRootController: UIViewController {
     super.viewDidLoad()
     view.backgroundColor = UIColor(Color.paper)
     attach(list)
+    setContentScrollView(list.list, for: .bottom)
     attach(note)
     note.safeAreaRegions = []
     note.view.backgroundColor = .clear
@@ -342,6 +444,11 @@ final class DaysRootController: UIViewController {
       note.view.frame = CGRect(
         x: pages.rightStart, y: view.accessoryBoundary(accessoryTop) - 145,
         width: pages.right, height: 145)
+    } else if settingsInBand, let window = view.window {
+      let origin = view.convert(CGPoint.zero, to: window)
+      let width = max(
+        0, min(bounds.width, window.bounds.width - origin.x - RecordMealBandLayout.railWidth))
+      list.view.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
     } else {
       let safe = view.safeAreaInsets
       list.view.frame = bounds.inset(
@@ -368,6 +475,7 @@ struct DaysTabReview: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> DaysReviewController {
     let review = DaysReviewController(
       day: day, meal: meal, startDish: nil, startsPinned: false, image: image)
+    review.isTabReview = true
     review.actions = actions
     review.accessoryTop = accessoryTop
     return review

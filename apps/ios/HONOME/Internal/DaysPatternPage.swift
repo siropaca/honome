@@ -11,6 +11,7 @@
     @State private var sample: DaysSample?
     @Environment(\.scenePhase) private var phase
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private struct Fixtures: Decodable {
       let scenes: [String: DaysContent]
@@ -30,7 +31,9 @@
         scene.example = fixtures.example
         return scene
       }
-      _sample = State(initialValue: scene.map { DaysSample(content: $0) })
+      let today =
+        pattern == .daysBenchmark ? scene?.days.first : Self.fixtures?.scenes["list"]?.days.first
+      _sample = State(initialValue: scene.map { DaysSample(content: $0, today: today?.id) })
     }
 
     private static func benchmark(from source: DaysContent) -> DaysContent {
@@ -155,24 +158,24 @@
         let size = geometry.size.height - AddButton.inset
         HStack(spacing: Tokens.Space.space2) {
           if let meal = sample.bandMeal {
+            let caption = sample.bandCaption(meal)
+            let ready = meal.dishes.filter { $0.photo.state == .ready }
+            let count = RecordStripPrintLayout.count(
+              ready.count, width: geometry.size.width, name: meal.place,
+              caption: caption, kept: nil, textSize: textSize)
             Button {
               sample.reviewFeelings.leave()
               sample.sheetID = meal.id
             } label: {
-              HStack(spacing: Tokens.Space.space2) {
-                if let photo = meal.dishes.last?.photo,
-                  let image = sample.photos.load(photo, print: true)
-                {
-                  Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
+              HStack(spacing: count == 0 ? 0 : 10) {
+                RecordStripPrintStack(items: Array(ready.suffix(count).reversed()), id: \.id) {
+                  dish, overlaps in
+                  RecordStripPrint(
+                    pixels: sample.photos.load(dish.photo, print: true)?.cgImage, overlaps: overlaps
+                  )
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                  RecordStripCaption(
-                    value:
-                      "\(String(localized: meal.current ? .mealNow : .mealEarlier)) · \(meal.time)")
+                  RecordStripCaption(value: caption)
                   RecordStripName(text: Text(verbatim: meal.place), muted: meal.placeKind == .none)
                 }
               }
@@ -193,7 +196,8 @@
                   .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
               }
               VStack(alignment: .leading, spacing: 0) {
-                RecordStripCaption(value: String(localized: .mealNow))
+                RecordStripCaption(
+                  value: RecordWords.stripCaption(current: true, clock: example.time))
                 RecordStripName(text: Text(verbatim: example.place))
               }
               Spacer(minLength: 0)
@@ -223,6 +227,7 @@
     }
 
     var content: DaysContent
+    private let today: DateComponents?
     let photos = DaysFixturePhotos()
     let reviewFeelings = DishFeelingPanelModel()
     let sheetFeelings = DishFeelingPanelModel()
@@ -236,8 +241,9 @@
     var firstCardShown = false
     private var keys: [String: UUID] = [:]
 
-    init(content: DaysContent) {
+    init(content: DaysContent, today: String?) {
       self.content = content
+      self.today = today.flatMap(Self.dayComponents)
       for day in content.days {
         for meal in day.meals {
           keys[meal.id] = UUID()
@@ -251,6 +257,19 @@
     }
 
     var bandMeal: DaysMeal? { content.currentMeal ?? content.days.first?.meals.first }
+
+    func bandCaption(_ meal: DaysMeal) -> String {
+      RecordWords.stripCaption(
+        current: meal.current, clock: meal.time,
+        day: content.meal(id: meal.id).flatMap { Self.dayComponents($0.0.id) }, today: today)
+    }
+
+    private static func dayComponents(_ id: String) -> DateComponents? {
+      let parts = id.split(separator: "-").compactMap { Int($0) }
+      guard parts.count == 3 else { return nil }
+      return DateComponents(year: parts[0], month: parts[1], day: parts[2])
+    }
+
     var sheet: DaysMeal? { sheetID.flatMap { content.meal(id: $0)?.1 } }
     var covered: Bool {
       sheet != nil || card != nil || viewer != nil || reviewFeelings.active != nil

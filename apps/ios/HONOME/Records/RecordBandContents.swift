@@ -125,20 +125,37 @@ struct RecordBandContents: View {
 
   /// Stacks the newest prints first and leaves its position empty until the photo lands.
   private func prints(_ items: [RecordItemView]) -> some View {
-    ZStack(alignment: .leading) {
-      ForEach(Array(items.enumerated().reversed()), id: \.element.id) {
-        index, item in
-        RecordPrint(
-          storage: model.storage, cache: model.thumbnails, item: item,
-          overlaps: index < items.count - 1
-        )
-        .offset(x: CGFloat(index) * 10)
-        .animation(reduced ? nil : swap, value: index)
-        .transition(.opacity)
+    RecordStripPrintStack(items: items, id: \.id, motion: reduced ? nil : swap) { item, overlaps in
+      RecordPrint(storage: model.storage, cache: model.thumbnails, item: item, overlaps: overlaps)
         .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
-      }
     }
     .animation(swap, value: items.map(\.id))
+  }
+}
+
+/// Shares the accessory's ordering, seams and footprint with its offline patterns.
+struct RecordStripPrintStack<Item, ID: Hashable, Print: View>: View {
+  private struct Entry: Identifiable {
+    let id: ID
+    let index: Int
+    let item: Item
+  }
+
+  let items: [Item]
+  let id: KeyPath<Item, ID>
+  var motion: Animation?
+  let draw: (Item, Bool) -> Print
+
+  var body: some View {
+    let entries = items.enumerated().map { Entry(id: $1[keyPath: id], index: $0, item: $1) }
+    ZStack(alignment: .leading) {
+      ForEach(entries.reversed()) { entry in
+        draw(entry.item, entry.index < items.count - 1)
+          .offset(x: CGFloat(entry.index) * 10)
+          .animation(motion, value: entry.index)
+          .transition(.opacity)
+      }
+    }
     .frame(
       width: items.isEmpty ? 0 : 32 + CGFloat(max(0, items.count - 1)) * 10, alignment: .leading
     )
@@ -227,26 +244,44 @@ private struct RecordPrint: View {
 enum RecordWords {
   /// Formats the meal's first capture time without deriving the membership of the meal.
   static func detail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
-    let title = String(localized: snapshot.band == .current ? .mealNow : .mealEarlier)
-    guard let first = meal.items.last, let offset = first.offsetMinutes else { return title }
+    let current = snapshot.band == .current
+    guard let first = meal.items.last, let offset = first.offsetMinutes else {
+      return stripCaption(current: current)
+    }
     let shifted = Date(timeIntervalSince1970: Double(first.atMs) / 1000 + Double(offset * 60))
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .gmt
     let parts = calendar.dateComponents([.hour, .minute], from: shifted)
     let clock = "\(parts.hour ?? 0):" + String(format: "%02d", parts.minute ?? 0)
-    guard let day = dayOf(atMs: first.atMs, offsetMinutes: offset), day != snapshot.today
+    return stripCaption(
+      current: current, clock: clock,
+      day: dayOf(atMs: first.atMs, offsetMinutes: offset).map(dayComponents),
+      today: snapshot.today.map(dayComponents))
+  }
+
+  private static func dayComponents(_ day: DayKey) -> DateComponents {
+    DateComponents(year: day.y, month: day.m, day: day.d)
+  }
+
+  static func stripCaption(
+    current: Bool, clock: String? = nil, day: DateComponents? = nil, today: DateComponents? = nil
+  ) -> String {
+    let title = String(localized: current ? .mealNow : .mealEarlier)
+    guard let clock else { return title }
+    guard let day, let month = day.month, let date = day.day, day != today
     else { return title + " · " + clock }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
     let label: String
-    if let today = snapshot.today,
-      let todayDate = calendar.date(
-        from: DateComponents(year: today.y, month: today.m, day: today.d)),
+    if let today,
+      let todayDate = calendar.date(from: today),
       let prior = calendar.date(byAdding: .day, value: -1, to: todayDate),
-      let dayDate = calendar.date(from: DateComponents(year: day.y, month: day.m, day: day.d)),
+      let dayDate = calendar.date(from: day),
       prior == dayDate
     {
       label = String(localized: .mealYesterday)
     } else {
-      label = "\(day.m)" + String(localized: .mealMonth) + "\(day.d)" + String(localized: .mealDay)
+      label = "\(month)" + String(localized: .mealMonth) + "\(date)" + String(localized: .mealDay)
     }
     return title + " · " + label + " " + clock
   }

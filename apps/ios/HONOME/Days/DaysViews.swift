@@ -1,6 +1,47 @@
 import HONOMEDesign
 import SwiftUI
 
+/// The system softens the tab bar's edge. The paper keeps photo contrast out of the accessory's
+/// caption too, starting one space8 above the accessory as in the mock.
+final class DaysAccessoryPaper: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (paper: Self, _) in
+      paper.updateColors()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  func place(accessoryTop: CGFloat?) {
+    guard let page = superview, let accessoryTop, let gradient = layer as? CAGradientLayer else {
+      isHidden = true
+      return
+    }
+    let start = max(0, page.accessoryBoundary(accessoryTop) - Tokens.Space.space8)
+    let height = page.bounds.height - start
+    guard height > 0 else {
+      isHidden = true
+      return
+    }
+    isHidden = false
+    frame = CGRect(x: 0, y: start, width: page.bounds.width, height: height)
+    gradient.locations = [0, NSNumber(value: Double(min(1, Tokens.Space.space10 / height))), 1]
+    updateColors()
+  }
+
+  private func updateColors() {
+    let paper = UIColor(Color.paper).resolvedColor(with: traitCollection)
+    (layer as? CAGradientLayer)?.colors = [
+      paper.withAlphaComponent(0).cgColor, paper.cgColor, paper.cgColor,
+    ]
+  }
+}
+
 struct DaysDateLabel: View {
   let title: String
 
@@ -101,17 +142,24 @@ struct DaysPlaceLine: View {
 }
 
 struct DaysWaitingPhoto: View {
+  static let markShare: CGFloat = 0.4
+  static let minimumSide: CGFloat = 48
+
+  static func markFrame(in bounds: CGRect) -> CGRect {
+    let side = min(bounds.width, bounds.height)
+    let edge = side >= minimumSide ? (side * markShare).rounded() : 0
+    return CGRect(x: bounds.midX - edge / 2, y: bounds.midY - edge / 2, width: edge, height: edge)
+  }
   var body: some View {
     Rectangle()
       .fill(.surface)
       .overlay {
         GeometryReader { geometry in
-          let edge = min(geometry.size.width, geometry.size.height) / 4
+          let edge = Self.markFrame(in: CGRect(origin: .zero, size: geometry.size)).width
           Image(.logoSymbol)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(.inkPlaceholder)
-            .opacity(0.35)
+            .foregroundStyle(.rule)
             .frame(width: edge, height: edge)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

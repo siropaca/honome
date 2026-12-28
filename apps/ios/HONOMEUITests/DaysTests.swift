@@ -19,6 +19,57 @@ final class DaysTests: XCTestCase {
     XCTAssertFalse(loading.otherElements["days.startHere"].exists)
   }
 
+  func testListAndReviewExtendUnderTheTabBar() {
+    for (route, isList) in [("list", true), ("detail-pinned", false)] {
+      let app = open(route)
+      let scroll =
+        isList
+        ? app.collectionViews["days.list"]
+        : app.scrollViews["days.review.scroll"]
+      XCTAssertTrue(scroll.waitForExistence(timeout: 7))
+      XCTAssertEqual(scroll.frame.maxY, app.windows.firstMatch.frame.maxY, accuracy: 2, route)
+      app.terminate()
+    }
+  }
+
+  func testReviewLabelsOnlyTheSelectedWaitingPhoto() {
+    let app = open("detail-loading")
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 7))
+    let caption = review.staticTexts.matching(identifier: "days.review.photoLoading")
+    XCTAssertTrue(caption.firstMatch.waitForExistence(timeout: 5))
+    XCTAssertEqual(caption.count, 1)
+  }
+
+  func testPreviousMealAccessoryIncludesItsDate() {
+    let app = open("last-year")
+    let strip = app.buttons["record.meal.open"]
+    XCTAssertTrue(strip.waitForExistence(timeout: 7))
+    XCTAssertTrue(strip.label.contains("12月23日"))
+  }
+
+  func testDuoOuterUsesThePageWidthAndHidesSettingsInReview() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.closed)
+    defer { try? Hinge.setAngle(Hinge.open) }
+    let app = open("list")
+    let gear = app.buttons["settings.open"]
+    XCTAssertTrue(gear.waitForExistence(timeout: 7))
+    let photo = app.buttons.matching(identifier: "days.photo").firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 5))
+    XCTAssertEqual(photo.frame.width, 91.33, accuracy: 2)
+    photo.tap()
+    XCTAssertTrue(app.scrollViews["days.review.scroll"].waitForExistence(timeout: 5))
+    XCTAssertTrue(gear.waitForNonExistence(timeout: 5))
+
+    try Hinge.setAngle(Hinge.open)
+    XCTAssertTrue(
+      waitFor { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height })
+    XCTAssertTrue(gear.waitForExistence(timeout: 7))
+    XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
+    app.terminate()
+  }
+
   private func open(_ state: String) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/days/\(state)"]
