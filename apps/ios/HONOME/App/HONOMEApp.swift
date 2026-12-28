@@ -33,6 +33,9 @@ struct HONOMEApp: App {
   var body: some Scene {
     WindowGroup {
       AccountRootView(model: model, start: LaunchOptions.start)
+        .onChange(of: scenePhase, initial: true) { _, phase in
+          model.updateRecordBandForeground(phase)
+        }
         .task { model.observe() }
         .task(id: scenePhase) {
           if scenePhase == .active { await model.activate() }

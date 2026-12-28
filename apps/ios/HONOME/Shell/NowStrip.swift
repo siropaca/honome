@@ -1,4 +1,5 @@
 import HONOMEDesign
+import HONOMEShell
 import HONOMEStore
 import SwiftUI
 
@@ -12,6 +13,30 @@ struct NowStrip: View {
   var removed = false
   var historyLoading = false
   var example: DaysMeal?
+  /// The sheet, card and camera are owned by the tab shell.
+  var questionUncovered: Bool?
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.recordQuestionAccount) private var account
+
+  private struct QuestionObservationKey: Equatable {
+    let model: ObjectIdentifier?
+    let entry: RecordBandForeground.Entry?
+    let online: Bool
+    let ready: Bool
+    let uncovered: Bool?
+    let noticesClear: Bool
+  }
+
+  private var questionObservation: QuestionObservationKey {
+    .init(
+      model: records.map(ObjectIdentifier.init),
+      entry: phase == .active ? account?.recordBandForeground.entry : nil,
+      online: account?.recordsOnline == true,
+      ready: account?.recordsCanSync == true && records?.snapshot != nil
+        && records?.receivingInitialRecords == false && !historyLoading,
+      uncovered: questionUncovered,
+      noticesClear: records?.notice == nil && records?.toast == nil && account?.signInToast == nil)
+  }
   /// The line height of the words as a ratio of their size: the running-text leading of the
   /// token would not let two lines fit (the spec mock's `stripLeading`).
   private static let leading: CGFloat = 1.3
@@ -22,6 +47,7 @@ struct NowStrip: View {
   private static let trailing: CGFloat = AddButton.inset / 2
 
   var body: some View {
+    let observation = questionObservation
     GeometryReader { strip in
       let plus = max(strip.size.height - AddButton.inset, 0)
       Group {
@@ -47,7 +73,12 @@ struct NowStrip: View {
           RecordBandContents(
             model: records, records: records.snapshot, openMeal: openMeal,
             leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing,
-            removed: removed, historyLoading: historyLoading)
+            removed: removed, historyLoading: historyLoading,
+            asks: observation.ready
+              && records.showsQuestion(
+                in: observation.entry,
+                uncovered: observation.uncovered == true && observation.noticesClear)
+          )
         } else {
           Text(.stripEmpty)
             .textStyle(
@@ -67,6 +98,18 @@ struct NowStrip: View {
           .padding(.trailing, Self.trailing)
       }
 
+    }
+    .task(id: observation) {
+      guard let records else { return }
+      guard observation.ready, let entry = observation.entry, let uncovered = observation.uncovered,
+        let worker = await account?.openRecordSync(), !Task.isCancelled
+      else {
+        if !Task.isCancelled { records.hideQuestion() }
+        return
+      }
+      await records.observeQuestion(
+        worker: worker, entry: entry, online: observation.online,
+        uncovered: uncovered && observation.noticesClear)
     }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .leading) { RecordViewIdentityProbe(name: "tests.record.bandIdentity") }

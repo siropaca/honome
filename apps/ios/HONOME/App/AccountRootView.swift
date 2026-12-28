@@ -36,6 +36,7 @@ struct AccountRootView: View {
       }
     }
     .environment(\.accountWindow, presentationWindow)
+    .environment(\.recordQuestionAccount, model)
     #if INTERNAL && targetEnvironment(simulator)
       .environment(\.recordWindowTest, windowTest)
       .transformEnvironment(\.scenePhase) { [phase = windowTest.fixturePhase] value in
@@ -181,6 +182,7 @@ final class AccountWindow {
 
 extension EnvironmentValues {
   @Entry var accountWindow: AccountWindow?
+  @Entry var recordQuestionAccount: AppModel?
 }
 
 /// Supplies the window of the view initiating authentication, even in another scene.

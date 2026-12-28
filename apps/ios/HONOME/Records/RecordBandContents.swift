@@ -1,6 +1,7 @@
 import Foundation
 import HONOMEDesign
 import HONOMEDomain
+import HONOMEShell
 import HONOMEStore
 import SwiftUI
 
@@ -13,6 +14,7 @@ struct RecordBandContents: View {
   var trailing: CGFloat = 0
   var removed = false
   var historyLoading = false
+  var asks = false
   @Environment(\.accessibilityReduceMotion) private var reduced
   private var swap: Animation {
     .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.StripMotion.swapMs / 1000)
@@ -33,7 +35,7 @@ struct RecordBandContents: View {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
     }
     return
-      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)"
+      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)-\(asks)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
   private var showingHistoryLoading: Bool {
@@ -45,7 +47,15 @@ struct RecordBandContents: View {
       let visible = Set(printedItems(width: geometry.size.width).compactMap(\.photoID))
       let canOpen = !showingHistoryLoading && records?.meal != nil && openMeal != nil
       Button {
-        if let records, canOpen { openMeal?(records) }
+        guard let records, canOpen else { return }
+        if asks {
+          Task {
+            if await model.prepareQuestionOpening(records) { openMeal?(records) }
+          }
+        } else {
+          model.discardMealOpening()
+          openMeal?(records)
+        }
       } label: {
         hitArea(width: geometry.size.width)
       }
@@ -86,10 +96,15 @@ struct RecordBandContents: View {
           } else if showingHistoryLoading {
             RecordStripEmpty(restoring: true)
           } else if let records, let meal = records.meal {
-            RecordStripCaption(value: caption(meal, in: records))
-            RecordStripName(
-              text: Text(verbatim: RecordWords.place(meal.place)),
-              muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
+            if asks {
+              let words = questionCaption(meal, in: records)
+              RecordStripQuestionWords(place: words.place, suffix: words.suffix)
+            } else {
+              RecordStripCaption(value: caption(meal, in: records))
+              RecordStripName(
+                text: Text(verbatim: RecordWords.place(meal.place)),
+                muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
+            }
           } else {
             RecordStripEmpty(
               restoring: records == nil || model.receivingInitialRecords, removed: removed)
@@ -108,11 +123,31 @@ struct RecordBandContents: View {
   /// Uses the actual layout budget when telling retention which prints are visible.
   private func printedItems(width: CGFloat) -> [RecordItemView] {
     guard !showingHistoryLoading, let records, let meal = records.meal else { return [] }
+    if asks {
+      let caption = questionCaption(meal, in: records)
+      let photos = meal.items.filter { $0.photoID != nil }
+      let count = RecordStripPrintLayout.questionCount(
+        photos.count, room: width - leading - trailing,
+        place: caption.place, suffix: caption.suffix, textSize: textSize)
+      return Array(photos.prefix(count))
+    }
     let count = RecordStripPrintLayout.count(
       meal.items.count, width: width, name: RecordWords.place(meal.place),
       caption: caption(meal, in: records),
       kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
     return Array(meal.items.prefix(count))
+  }
+
+  private func questionCaption(_ meal: RecordMealView, in snapshot: RecordSnapshot)
+    -> (place: String, suffix: String)
+  {
+    let time = RecordWords.timeDetail(meal, in: snapshot)
+    let tail = [time, meal.showsUnsent ? String(localized: .mealUnsent) : nil]
+      .compactMap { $0 }
+    return (
+      RecordWords.placeName(meal.place) ?? String(localized: .mealEarlier),
+      tail.isEmpty ? "" : " · " + tail.joined(separator: " · ")
+    )
   }
 
   /// Formats the caption without hiding the unsent label.
@@ -188,11 +223,27 @@ enum RecordStripPrintLayout {
       emWidth(kept == nil ? name : String(localized: .stripKept)) * namePoints,
       kept.map { emWidth($0) * captionPoints } ?? over)
     let room = width - Tokens.Layout.CapsuleInset.regular - 6 - 10 - 36
-    for count in stride(from: min(3, available), through: 1, by: -1) {
-      let printWidth = 42 + CGFloat(count - 1) * 10
-      if printWidth + words <= room { return count }
-    }
-    return 42 + over <= room ? 1 : 0
+    return RecordStripPrintBudget.count(
+      available: available, room: room, widestLine: words, protectedCaption: over,
+      keepsNewest: false)
+  }
+
+  static func questionCount(
+    _ available: Int, room: CGFloat, place: String, suffix: String, textSize: DynamicTypeSize
+  ) -> Int {
+    guard textSize != .accessibility5 else { return 0 }
+    let cap = Tokens.Typography.stripTextCap
+    let caption = Tokens.Typography.caption
+    let name = Tokens.Typography.name
+    let captionPoints = caption.size * caption.scale(at: textSize, placeCap: cap)
+    let namePoints = name.size * name.scale(at: textSize, placeCap: cap)
+    let fixed = emWidth(suffix) * captionPoints
+    let line = max(
+      emWidth(place) * captionPoints + fixed,
+      emWidth(String(localized: .dishFeelingAsk)) * namePoints)
+    return RecordStripPrintBudget.count(
+      available: available, room: room, widestLine: line, protectedCaption: fixed,
+      keepsNewest: textSize <= .xxxLarge)
   }
 
   /// Estimates character widths in em using the same ranges as the web mock.
@@ -266,17 +317,19 @@ private struct RecordPrint: View {
 enum RecordWords {
   /// Formats the meal's first capture time without deriving the membership of the meal.
   static func detail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
-    let current = snapshot.band == .current
-    guard let first = meal.items.last, let offset = first.offsetMinutes else {
-      return stripCaption(current: current)
-    }
+    let title = stripCaption(current: snapshot.band == .current)
+    return timeDetail(meal, in: snapshot).map { title + " · " + $0 } ?? title
+  }
+
+  static func timeDetail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String? {
+    guard let first = meal.items.last, let offset = first.offsetMinutes else { return nil }
     let shifted = Date(timeIntervalSince1970: Double(first.atMs) / 1000 + Double(offset * 60))
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .gmt
     let parts = calendar.dateComponents([.hour, .minute], from: shifted)
     let clock = "\(parts.hour ?? 0):" + String(format: "%02d", parts.minute ?? 0)
-    return stripCaption(
-      current: current, clock: clock,
+    return datedClock(
+      clock,
       day: dayOf(atMs: first.atMs, offsetMinutes: offset).map(dayComponents),
       today: snapshot.today.map(dayComponents))
   }
@@ -290,8 +343,14 @@ enum RecordWords {
   ) -> String {
     let title = String(localized: current ? .mealNow : .mealEarlier)
     guard let clock else { return title }
+    return title + " · " + datedClock(clock, day: day, today: today)
+  }
+
+  private static func datedClock(_ clock: String, day: DateComponents?, today: DateComponents?)
+    -> String
+  {
     guard let day, let month = day.month, let date = day.day, day != today
-    else { return title + " · " + clock }
+    else { return clock }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .gmt
     let label: String
@@ -305,7 +364,7 @@ enum RecordWords {
     } else {
       label = "\(month)" + String(localized: .mealMonth) + "\(date)" + String(localized: .mealDay)
     }
-    return title + " · " + label + " " + clock
+    return label + " " + clock
   }
 
   /// Formats the captured day and time for a preview restored from disk.
@@ -331,16 +390,41 @@ enum RecordWords {
 
   /// Converts projected place values to the common labels.
   static func place(_ place: RecordMealPlace) -> String {
+    if place == .locating { return String(localized: .placeLocating) }
+    return placeName(place) ?? String(localized: .placeNone)
+  }
+
+  static func placeName(_ place: RecordMealPlace) -> String? {
     switch place {
-    case .locating: String(localized: .placeLocating)
-    case .unknown: String(localized: .placeNone)
+    case .locating, .unknown: nil
     case .decided(let decision, let shop):
       switch decision.kind {
       case .home: String(localized: .placeHome)
-      case .none: String(localized: .placeNone)
-      case .shop: shop?.name ?? String(localized: .placeNone)
-      case .region: decision.region?.label ?? String(localized: .placeNone)
+      case .none: nil
+      case .shop: shop?.name
+      case .region: decision.region?.label
       }
+    }
+  }
+}
+
+/// Keeps the time and sync status at their intrinsic width, leaving the place to truncate.
+struct RecordStripQuestionWords: View {
+  let place: String
+  let suffix: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        RecordStripCaption(value: place)
+          .truncationMode(.tail)
+        if !suffix.isEmpty {
+          RecordStripCaption(value: suffix)
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
+        }
+      }
+      RecordStripName(text: Text(.dishFeelingAsk))
     }
   }
 }

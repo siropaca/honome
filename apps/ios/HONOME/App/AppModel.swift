@@ -3,6 +3,7 @@ import HONOMEAccount
 import HONOMEDesign
 import HONOMEDomain
 import HONOMEInternal
+import HONOMEShell
 import HONOMEStore
 import Observation
 import SwiftUI
@@ -58,6 +59,7 @@ final class AppModel {
   @ObservationIgnored private var pendingReplacement: AccountState?
   @ObservationIgnored private var replacementTask: Task<Void, Never>?
   private(set) var recordsCanSync = false
+  private(set) var recordBandForeground = RecordBandForeground()
   var signOutPrompt = RecordSignOutPrompt()
   #if INTERNAL
     var testingChannel: Distribution?
@@ -104,6 +106,18 @@ final class AppModel {
 
   /// Keeps the sign-in trigger available even if local recovery outlives the sign-in strip.
   var recordsSignedInThisLaunch: Bool { lastStrip != nil }
+
+  /// Uses the app's aggregate scene phase so windows share the same foreground entry.
+  func updateRecordBandForeground(_ phase: ScenePhase) {
+    if phase == .active {
+      let date = Date.now
+      recordBandForeground.setActive(
+        atMs: RecordClock.milliseconds(date),
+        offsetMinutes: TimeZone.current.secondsFromGMT(for: date) / 60)
+    } else if phase == .background {
+      recordBandForeground.setBackground()
+    }
+  }
 
   private static var bundleVersion: String {
     let marketing =

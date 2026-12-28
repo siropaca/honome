@@ -2,6 +2,7 @@ import Foundation
 import HONOMEAccount
 import HONOMEDesign
 import HONOMEDomain
+import HONOMEShell
 import HONOMEStore
 import Observation
 import SwiftUI
@@ -13,7 +14,14 @@ final class RecordBandModel {
   let thumbnails: RecordThumbnailCache
   var usage: UsageRecorder?
   var visiblePhotos: Set<UUID> = []
-  var snapshot: RecordSnapshot?
+  var snapshot: RecordSnapshot? {
+    didSet {
+      if let snapshot {
+        let previous = snapshot.band == .previous ? snapshot.meal?.id : nil
+        questionScope.bandChanged(to: previous)
+      }
+    }
+  }
   var receivingInitialRecords = false
   var keptPlaceChanged = false
   var notice: Notice?
@@ -23,6 +31,21 @@ final class RecordBandModel {
   var printFrame: CGRect = .zero
   var inFlight: Set<UUID> = []
   private var expiry: Task<Void, Never>?
+  private var questionEntry: RecordBandForeground.Entry?
+  private var questionScope = RecordBandQuestionScope()
+  private var questionSnapshot: RecordSnapshot?
+  private var questionObservationID: UUID?
+  private var questionContext: RecordFeelingQuestionContext?
+  private var questionWorker: RecordSync?
+  private var shownQuestionMealID: UUID?
+  private var openingQuestion = false
+  private var nextMealOpening: RecordBandMealOpening?
+
+  struct RecordBandMealOpening {
+    let mealID: UUID
+    let itemID: UUID?
+    let question: RecordFeelingQuestionOpening
+  }
 
   enum Notice: Equatable {
     case kept, removed, removedInRoll, rollFailed, recoveryFailed
@@ -78,6 +101,114 @@ final class RecordBandModel {
       snapshot = value
       return true
     }
+  }
+
+  /// Captures the previous meal at the foreground clock, even when initial receipt took longer.
+  func observeQuestion(
+    worker: RecordSync, entry: RecordBandForeground.Entry, online: Bool, uncovered: Bool
+  ) async {
+    let observation = UUID()
+    questionObservationID = observation
+    defer {
+      if questionObservationID == observation { hideQuestion() }
+    }
+    if questionEntry != entry {
+      questionEntry = entry
+      questionScope = .init()
+      questionSnapshot = nil
+      questionContext = nil
+      shownQuestionMealID = nil
+      nextMealOpening = nil
+    }
+    if !questionScope.hasCaptured {
+      let request = RecordReadRequest(
+        nowMs: entry.atMs, offsetMinutes: entry.offsetMinutes, online: online)
+      guard let captured = try? await storage.recordSnapshot(request),
+        !Task.isCancelled, questionObservationID == observation
+      else { return }
+      let meal = captured.meal
+      let previous =
+        captured.band == .previous
+        && meal?.items.last.map { $0.atMs <= entry.atMs } == true
+      questionScope.capture(previousMealID: previous ? meal?.id : nil)
+      questionSnapshot = captured
+      questionScope.bandChanged(to: snapshot?.band == .previous ? snapshot?.meal?.id : nil)
+    }
+    guard let questionSnapshot, questionScope.candidateID != nil else { return }
+    let canShow = questionScope.permits(
+      mealID: snapshot?.meal?.id, uncovered: uncovered, notice: notice != nil || toast != nil)
+    let context = RecordFeelingQuestionContext(
+      foreground: questionSnapshot, foregroundID: entry.id, online: online,
+      canShow: canShow, offsetMinutes: entry.offsetMinutes)
+    questionContext = context
+    questionWorker = worker
+    if !canShow { shownQuestionMealID = nil }
+    do {
+      for try await decision in try await worker.observeFeelingQuestion(context) {
+        guard !Task.isCancelled, questionObservationID == observation else { return }
+        let mealID = decision.mealId.flatMap(UUID.init(uuidString:))
+        if decision.display == .none
+          || !questionScope.permits(
+            mealID: mealID, uncovered: canShow, notice: notice != nil || toast != nil)
+        {
+          shownQuestionMealID = nil
+        } else if shownQuestionMealID != mealID {
+          let shown = await worker.showFeelingQuestion(context)
+          guard !Task.isCancelled, questionObservationID == observation else { return }
+          shownQuestionMealID = shown?.mealId.flatMap(UUID.init(uuidString:))
+        }
+      }
+    } catch {}
+  }
+
+  func showsQuestion(in entry: RecordBandForeground.Entry?, uncovered: Bool) -> Bool {
+    guard let entry, questionEntry == entry, snapshot?.band == .previous,
+      shownQuestionMealID == snapshot?.meal?.id
+    else { return false }
+    return questionScope.permits(
+      mealID: shownQuestionMealID, uncovered: uncovered, notice: notice != nil || toast != nil)
+  }
+
+  func hideQuestion() {
+    questionObservationID = nil
+    questionContext = nil
+    shownQuestionMealID = nil
+  }
+
+  /// Resolves the origin before the existing sheet opens. Its presenter may consume it once.
+  func prepareQuestionOpening(_ tapped: RecordSnapshot) async -> Bool {
+    guard !openingQuestion, let meal = tapped.meal else { return false }
+    discardMealOpening()
+    guard let context = questionContext, let worker = questionWorker else { return true }
+    let entry = questionEntry
+    openingQuestion = true
+    defer { openingQuestion = false }
+    let origin = await worker.openFeelingQuestion(context)
+    guard !Task.isCancelled, questionEntry == entry, questionContext?.canShow == true,
+      questionScope.permits(
+        mealID: snapshot?.meal?.id, uncovered: true, notice: notice != nil || toast != nil),
+      snapshot?.meal?.id == meal.id
+    else {
+      return false
+    }
+    if let origin, origin.mealID == meal.id {
+      let items = snapshot?.meal?.items.map(\.id) ?? []
+      nextMealOpening = RecordBandMealOpening(
+        mealID: meal.id,
+        itemID: RecordBandQuestionScope.itemToOpen(recommended: origin.itemID, items: items),
+        question: origin)
+      shownQuestionMealID = nil
+    }
+    return true
+  }
+
+  func takeMealOpening(for mealID: UUID) -> RecordBandMealOpening? {
+    defer { discardMealOpening() }
+    return nextMealOpening?.mealID == mealID ? nextMealOpening : nil
+  }
+
+  func discardMealOpening() {
+    nextMealOpening = nil
   }
 
   /// Displays a transient notice without shifting the accessory.
