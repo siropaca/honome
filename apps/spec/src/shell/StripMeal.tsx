@@ -12,7 +12,7 @@ import { Animated, Easing, Pressable, View } from 'react-native'
 import { Print } from '../components/Print'
 import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
-import { type Box, countUnsent, type Meal } from '../mock/records'
+import { type Box, countUnsent, type Meal, useRecords } from '../mock/records'
 import {
   isAfterMidnight,
   mealKind,
@@ -197,7 +197,8 @@ export function StripMeal({
       : `${recordMealDay(meal)} ${time}`
   const sending = unsent > 0 ? [copy.meal.unsent] : []
   // Asking how it was, the place goes over the question; with none, which meal it was still does.
-  const asks = meal.asks === true && !meal.now
+  const { askFeeling } = useRecords()
+  const asks = askFeeling && meal.asks === true && !meal.now
   const about = asks && meal.place.type !== 'none' ? place : mealKind(meal)
   const over = [about, when, ...sending].join(' · ')
   const under = asks ? copy.dish.feelingAsk : place

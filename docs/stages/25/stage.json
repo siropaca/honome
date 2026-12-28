@@ -1,9 +1,9 @@
 {
   "stage": 25,
   "title": "日々の好みの 1 問",
-  "goal": "食べたあとにアプリを開くと、日々のいちばん上で「〇〇は、いかがでしたか？」と、好みがまだの品を 1 つだけ聞かれます。4 つから選ぶだけで、その場で好みを付けられます。",
+  "goal": "食べ終えたあとにアプリを開くと、画面の下の帯が「いかがでしたか？」と、ひとことだけ聞きます。押すとその食事が開き、好みを付けられます。無視しても、何も起きません。",
   "phase": "mock",
-  "note": "",
+  "note": "範囲の OK のあと、聞く所を、日々のいちばん上のカードから、画面の下の帯に替えました。範囲の文も合わせています。",
   "artifact": "https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7",
   "scope": {
     "status": "ok",
@@ -11,27 +11,27 @@
     "do": [
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 日々のいちばん上に、1 枚のカードで「〇〇は、いかがでしたか？」と聞く。品の写真、どこでいつ食べたか、大好き・好き・ふつう・合わなかったの 4 つを出す。1 つ押すと、その場で好みが付く。食事の中では、名前を付けた品を先に、なければ最後に撮った品を聞く。名前のない品は「この品は、いかがでしたか？」と聞き、写真と場所で、どの品のことかが分かるようにする"
+        "text": "iPhone で: 画面の下の帯の言葉を、食べ終えたあとだけ「いかがでしたか？」に替える。上に、どこでいつ食べたかを添える。帯の写真、＋、大きさは変えない。日々の一覧の中には、問いもボタンもはさまない"
       },
       {
         "kinds": ["spec"],
-        "text": "iPhone で: 聞くのは、食べ終えたあと。画面の下の帯が「いまの食事」の間 (食べている途中や、続けて飲んでいる夜) は聞かない。アプリを開いたときに 1 つだけで、続けて何問も聞かない。新しい食事から聞き、食べてから 7 日を過ぎた品と、前に好みを付けた品と同じ名前の品は聞かない。聞く品がなければ、カードは出さず、日々はいまのまま"
+        "text": "iPhone で: 聞くのは、帯が「いまの食事」から「前の食事」に替わったあと、はじめて開いたときから。食べている途中や、続けて飲んでいる夜は聞かない。食べてから 7 日を過ぎた食事、もう好みを付けた食事、前に好みを付けた品と同じ名前の品しかない食事のことは聞かない"
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 答えなくてもよい。そのまま下へスクロールでき、片付けることもできる。片付けた品 (家族の皿など) は、二度と聞かない。答えずに置いた問いも、日が替わると下がる。「未回答 3 件」のようにためて見せない"
+        "text": "iPhone で: 答えなくてもよい。帯を一度押すか、日が替わると、いつもの帯に戻り、その食事のことは二度と聞かない。「未回答 3 件」のようにためて見せない"
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 押し間違えたら、その場で選び直せる。同じ食事のほかの品にも付けたい人が、そのまま進める道を用意する。形はデザインで決める"
+        "text": "iPhone で: 好みを選ぶ所を 2 段にし、「付けない」を足す。家族の皿や水のように、好みを付けたくない品に選ぶ。選んだものをもう一度押すと外れる。写真の下と、編集するカードの両方で同じ形にする"
       },
       {
         "kinds": ["design"],
-        "text": "iPhone で: 答えたとき、片付けたときの動き。下の一覧が急に動いて、押し間違えないようにする。まだどの品にも好みを付けていない人にだけ「回答は、あなたにだけ見えます。」と添える"
+        "text": "iPhone で: 編集するカードの好みを、画面の下に固定せず、名前やメモと一緒にスクロールする。見出しは「好み」にする。設定に、好みを聞くのを止めるスイッチを置く"
       },
       {
         "kinds": ["tech"],
-        "text": "裏で: 電波がなくても聞け、答えられる。付けた好みは、段 3 と同じ仕組みで同期する。同期が済んでいれば、1 台で答えたり片付けたりした品を、もう 1 台でまた聞かない。どのくらい答えられたかを、品の中身を含めずに数え、聞き方を見直す材料にする。片付けたことも新しく預かるので、プライバシーポリシーの仮の文に足すかを確かめる"
+        "text": "裏で: 電波がなくても聞け、答えられる。好みと「付けない」は、段 3 と同じ仕組みで同期する。同期が済んでいれば、1 台で聞いた食事のことを、もう 1 台でまた聞かない。どのくらい答えられたかを、品の中身を含めずに数え、聞き方を見直す材料にする。「付けない」も新しく預かるので、プライバシーポリシーの仮の文に足すかを確かめる"
       }
     ],
     "dont": [
@@ -40,7 +40,7 @@
         "stage": "段 13"
       },
       {
-        "text": "品を「好みに入れない」にすること。順位や種類のページと一緒に作る。それまでは、問いを片付ければ、その品はもう聞かれない",
+        "text": "もう好みを付けた品や、期間を、まとめて好みから外すこと (「好みに入れない」)。順位や種類のページと一緒に作る",
         "stage": "段 12"
       },
       {
@@ -52,7 +52,7 @@
         "stage": "作らない"
       },
       {
-        "text": "日々のいちばん上に出る、ほかの知らせ (はじめてのヒントは段 9、順位は段 13、アルバムは段 17、お知らせは段 20、しるしは段 21)",
+        "text": "聞く形の、別の案 (日々のいちばん上のカード)。いまは作らず、案として残す",
         "stage": ""
       }
     ],
@@ -123,11 +123,264 @@
   "mock": {
     "status": "doing",
     "ok": "",
-    "base": "",
-    "url": "",
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
     "commit": "",
-    "groups": [],
-    "asks": [],
+    "groups": [
+      {
+        "title": "帯で聞く",
+        "shots": [
+          {
+            "id": "strip-asks",
+            "path": "/days/strip-asks",
+            "caption": "食べ終えたあと、はじめて開いたとき",
+            "tags": []
+          },
+          {
+            "id": "strip-asks-no-place",
+            "path": "/days/strip-asks-no-place",
+            "caption": "場所のない食事のことを聞くとき",
+            "tags": []
+          },
+          {
+            "id": "strip-asked",
+            "path": "/days/strip-asked",
+            "caption": "帯を一度押したあとと、次の日",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "写真の下で選ぶ",
+        "shots": [
+          {
+            "id": "feeling-asked",
+            "path": "/days/feeling-asked",
+            "caption": "名前のない品の「好みを付ける」を押したところ",
+            "tags": []
+          },
+          {
+            "id": "feeling-asked-long",
+            "path": "/days/feeling-asked-long",
+            "caption": "名前の長い品",
+            "tags": []
+          },
+          {
+            "id": "feeling-chosen",
+            "path": "/days/feeling-chosen",
+            "caption": "好みを付けた品をもう一度開いたところ",
+            "tags": []
+          },
+          {
+            "id": "feeling-declined-open",
+            "path": "/days/feeling-declined-open",
+            "caption": "「付けない」を選んだ品をもう一度開いたところ",
+            "tags": []
+          },
+          {
+            "id": "feeling-declined",
+            "path": "/days/feeling-declined",
+            "caption": "写真の下に「付けない」と出た品",
+            "tags": []
+          },
+          {
+            "id": "dish-feeling",
+            "path": "/days/dish-feeling",
+            "caption": "食事を見返す画面で選ぶところ",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "編集するカードで選ぶ",
+        "shots": [
+          {
+            "id": "feeling-card",
+            "path": "/days/feeling-card",
+            "caption": "まだ選んでいない品",
+            "tags": []
+          },
+          {
+            "id": "feeling-declined-card",
+            "path": "/days/feeling-declined-card",
+            "caption": "「付けない」を選んだ品",
+            "tags": []
+          },
+          {
+            "id": "feeling-card-long",
+            "path": "/days/feeling-card-long",
+            "caption": "長いメモのある品を開いたところ",
+            "tags": []
+          },
+          {
+            "id": "feeling-card-end",
+            "path": "/days/feeling-card-end",
+            "caption": "長いメモを終わりまでスクロールしたところ",
+            "tags": []
+          },
+          {
+            "id": "feeling-card-writing",
+            "path": "/days/feeling-card-writing",
+            "caption": "名前を書いている間",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "設定",
+        "shots": [
+          {
+            "id": "settings-ask",
+            "path": "/settings",
+            "caption": "「好みを聞く」がオン (はじめ)",
+            "tags": []
+          },
+          {
+            "id": "settings-ask-off",
+            "path": "/settings/ask-off",
+            "caption": "「好みを聞く」をオフにしたところ",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "strip-asks-dark",
+            "path": "/days/strip-asks?theme=dark",
+            "caption": "帯で聞くとき（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "feeling-declined-dark",
+            "path": "/days/feeling-declined-open?theme=dark",
+            "caption": "写真の下で選ぶところ（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "settings-ask-dark",
+            "path": "/settings?theme=dark",
+            "caption": "設定（暗い）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "strip-asks-text",
+            "path": "/days/strip-asks?text=xxxl",
+            "caption": "帯で聞くとき（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "feeling-asked-text",
+            "path": "/days/feeling-asked-long?text=xxxl",
+            "caption": "写真の下で選ぶところ（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "feeling-card-text",
+            "path": "/days/feeling-declined-card?text=xxxl",
+            "caption": "編集するカード（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "settings-ask-text",
+            "path": "/settings?text=xxxl",
+            "caption": "設定（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "strip-asks-se",
+            "path": "/days/strip-asks?device=se",
+            "caption": "帯で聞くとき（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "feeling-asked-se",
+            "path": "/days/feeling-asked?device=se",
+            "caption": "写真の下で選ぶところ（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "feeling-card-se",
+            "path": "/days/feeling-declined-card?device=se",
+            "caption": "編集するカード（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "strip-asks-duo-outer",
+            "path": "/days/strip-asks?device=duo-outer",
+            "caption": "閉じた Duo の帯で聞くとき",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "feeling-asked-duo-outer",
+            "path": "/days/feeling-asked?device=duo-outer",
+            "caption": "閉じた Duo で選ぶところ",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "strip-asks-duo-open",
+            "path": "/days/strip-asks?device=duo-open",
+            "caption": "開いた Duo の縦の帯で聞くとき",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "strip-asks-duo-book",
+            "path": "/days/strip-asks?device=duo-book",
+            "caption": "開いた Duo の横の帯で聞くとき",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "feeling-asked-duo-book",
+            "path": "/days/feeling-asked?device=duo-book",
+            "caption": "開いた Duo の横で選ぶところ",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "feeling-card-duo-book",
+            "path": "/days/feeling-declined-card?device=duo-book",
+            "caption": "開いた Duo の横の編集するカード",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "settings-ask-duo-book",
+            "path": "/settings?device=duo-book",
+            "caption": "開いた Duo の横の設定",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          }
+        ]
+      }
+    ],
+    "asks": [
+      {
+        "q": "帯でひとことだけ聞く形になったので、設定の「好みを聞く」のスイッチは、残しますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "残す。前のお答えのとおり。帯のひとことも気になる人が、止められる。設定の項目が 1 つ増える"
+          },
+          {
+            "key": "b",
+            "text": "置かない。帯は、無視すれば次の日には戻り、同じ食事のことは二度と聞かないので、止めなくても困りにくい。設定は少ないまま。使ってみて、気になったら足す"
+          }
+        ],
+        "pick": "b",
+        "answer": ""
+      }
+    ],
     "requests": []
   },
   "tech": {

@@ -14,6 +14,7 @@ import {
   countAllUnsent,
   freshRecords,
   setScene,
+  updateRecords,
   useRecords,
 } from '../../mock/records'
 import { clearSignedInNotice, useSession } from '../../mock/session'
@@ -25,6 +26,7 @@ import {
   PageRow,
   SettingsGroup,
   SettingsPage,
+  ToggleRow,
 } from './parts'
 
 /**
@@ -51,7 +53,7 @@ function close(router: ReturnType<typeof useRouter>): void {
 type SettingsPart = 'account' | 'sources'
 
 /**
- * What 設定 holds, in this stage only the section アカウント; then, after every section, the way
+ * What 設定 holds so far: 好みを聞く (stage 25) and the section アカウント; then, after every section, the way
  * to another account and ログアウト as a quiet button, so it is reached without opening a page
  * (作り手の指摘、2026-12-24); last, whose data the names of the towns are made from (作り手の判断、
  * 2026-12-27).
@@ -71,8 +73,17 @@ function SettingsRows({
   readonly onSignOut: () => void
 }) {
   const s = useSpace()
+  const { askFeeling } = useRecords()
   return (
     <>
+      <SettingsGroup title={copy.settings.tasteSection}>
+        <ToggleRow
+          label={copy.settings.askFeeling}
+          note={copy.settings.askFeelingNote}
+          value={askFeeling}
+          onChange={(value) => updateRecords({ askFeeling: value })}
+        />
+      </SettingsGroup>
       <SettingsGroup title={copy.settings.accountSection}>
         <AccountRow
           email={email}

@@ -10,6 +10,7 @@ import { navRowHeight } from '../../components/NavButtons'
 import { SelectionRibbon } from '../../components/Ribbon'
 import { SectionHeading } from '../../components/Rule'
 import { Text } from '../../components/Text'
+import { Toggle } from '../../components/Toggle'
 import { type Span, useScreen } from '../../frame/screen'
 import { tokenScale } from '../../theme/textSize'
 import { useSpace, useTheme } from '../../theme/theme'
@@ -173,6 +174,47 @@ export function PageRow({
         {label}
       </Text>
     </OpeningRow>
+  )
+}
+
+/** A row of 設定 that is on or off, pressed anywhere, with what it does under it. */
+export function ToggleRow({
+  label,
+  note,
+  value,
+  onChange,
+}: {
+  readonly label: string
+  readonly note: string
+  readonly value: boolean
+  readonly onChange: (value: boolean) => void
+}) {
+  const { colors } = useTheme()
+  const s = useSpace()
+  return (
+    <View style={{ gap: s('space3') }}>
+      <Pressable
+        role="switch"
+        onPress={() => onChange(!value)}
+        style={{
+          minHeight: rowMinHeight,
+          paddingVertical: s('space3'),
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: s('space3'),
+          borderBottomWidth: line.hairline,
+          borderBottomColor: colors.rule,
+        }}
+      >
+        <Text variant="body" style={{ flex: 1 }}>
+          {label}
+        </Text>
+        <Toggle value={value} />
+      </Pressable>
+      <Text variant="footnote" color="inkSecondary">
+        {note}
+      </Text>
+    </View>
   )
 }
 

@@ -238,6 +238,8 @@ export interface Records {
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null
+  /** 設定's 好みを聞く: whether the strip asks how a meal was. */
+  readonly askFeeling: boolean
   /** What stands in the way of the card: the iPhone could not keep it, or the dish is gone. */
   readonly cardTrouble: 'failed' | 'gone' | null
   /** The dish the sheet asks about: この品を記録から外しますか？ */
@@ -290,6 +292,7 @@ export const freshRecords: Records = {
   naming: true,
   editing: null,
   feelingOpen: null,
+  askFeeling: true,
   cardTrouble: null,
   removing: null,
   open: null,
@@ -955,6 +958,8 @@ export function writeDish(id: string, written: Written): void {
   if (!meal) return
   updateMeal(mealKey(meal), (item) => ({
     ...item,
+    // Once a dish of the meal has its answer, the strip does not ask about the meal any more.
+    asks: written.feeling || written.declined ? undefined : item.asks,
     dishes: item.dishes.map((d) => (d.id === id ? { ...d, ...written } : d)),
   }))
 }

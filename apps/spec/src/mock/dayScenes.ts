@@ -278,6 +278,24 @@ function asked(records: Partial<Records>): DaysPattern {
   })
 }
 
+/** The same lunch with a memo longer than the card has room for. */
+const longMemoLunch: Meal = {
+  ...endedLunch,
+  dishes: endedLunch.dishes.map((dish) => ({
+    ...dish,
+    memo:
+      dish.name &&
+      [
+        'スープは魚介が強めで、あとからしょうゆの香りが来る。',
+        '麺は細めで、かたさはふつうにした。次はかためにしてみたい。',
+        'チャーシューは2枚。1枚は炙ってあって香ばしい。',
+        '味玉は黄身がとろっとしていて、スープと合わせるとおいしい。',
+        '12時を過ぎると外まで並ぶので、11時半には着きたい。',
+        '次に来たら、つけ麺も食べてみる。',
+      ].join('\n'),
+  })),
+}
+
 /** A pattern opening into a meal, optionally at a dish. */
 function detail(
   meal = tavern,
@@ -325,6 +343,8 @@ export const daysScenes = {
   'strip-asks-no-place': asked({
     meal: { ...endedLunch, asks: true, place: { type: 'none' } },
   }),
+  /** Its sheet was opened once, or the day changed: the strip names the meal again. */
+  'strip-asked': asked({}),
   'feeling-asked': asked({
     open: 'meal',
     feelingOpen: endedLunch.dishes[0]?.id,
@@ -355,6 +375,21 @@ export const daysScenes = {
     meal: declinedLunch,
     open: 'meal',
     feelingOpen: declinedLunch.dishes[1]?.id,
+  }),
+  'feeling-card': asked({
+    open: 'meal',
+    editing: endedLunch.dishes[0]?.id,
+  }),
+  'feeling-card-long': asked({
+    meal: longMemoLunch,
+    open: 'meal',
+    editing: longMemoLunch.dishes[1]?.id,
+  }),
+  'feeling-card-end': asked({
+    meal: longMemoLunch,
+    open: 'meal',
+    editing: longMemoLunch.dishes[1]?.id,
+    cardStart: { scrolled: true },
   }),
   'feeling-card-writing': asked({
     meal: declinedLunch,
