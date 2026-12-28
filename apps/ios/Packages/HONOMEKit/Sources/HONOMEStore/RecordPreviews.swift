@@ -119,14 +119,13 @@ extension RecordStorage {
     }
   }
 
-  package func finishSyncPreview(
-    _ work: RecordPreviewWork, response: DownloadedRecordPhoto
-  ) async throws {
-    guard response.epoch == work.epoch, response.photoID == work.photo.id,
+  /// Publishes an API-validated preview only for the matching local record.
+  package func finishSyncPreview(_ work: RecordPreviewWork, response: DownloadedRecordPhoto) throws
+  {
+    guard response.previewSize == 512,
+      response.epoch == work.epoch, response.photoID == work.photo.id,
       response.owner == (try access { $0.owner }), response.saveID == work.photo.saveID,
-      response.mediaType == "image/jpeg", response.byteCount == response.bytes.count,
-      response.byteCount <= 2 << 20,
-      await Task.detached(operation: { RecordPreviewImage.isPreview(response.bytes) }).value
+      response.bytes.count <= 2 << 20
     else { throw RecordStoreError.invalidOriginal }
     _ = try publishPreview(work, bytes: response.bytes)
   }

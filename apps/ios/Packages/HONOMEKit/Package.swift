@@ -64,7 +64,7 @@ let package = Package(
       dependencies: [
         "HONOMEAccount", "HONOMEStore", "HONOMEAPI", "HONOMEDomain", "HONOMEDiagnostics",
         .product(name: "GRDB", package: "GRDB.swift"),
-      ]),
+      ], resources: [.copy("Fixtures")]),
     .target(name: "HONOMEDesign", resources: [.copy("Generated/Fonts")]),
     .target(name: "HONOMEDomain"),
     .target(name: "HONOMEShell"),

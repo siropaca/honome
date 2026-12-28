@@ -10,7 +10,6 @@ public actor RecordSync {
   let ticket: SessionTicket
   let sessions: SessionManager
   let remote: any RecordWriteAPI
-  let previewRemote: (any RecordPreviewReadAPI)?
   var photoPriorities: [UUID: RecordPhotoPriority] = [:]
   var photoWindowOrder: [UUID] = []
   var previewWaits: [String: PhotoWait] = [:]
@@ -82,8 +81,7 @@ public actor RecordSync {
     storage: RecordStorage, ticket: SessionTicket, sessions: SessionManager,
     remote: any RecordWriteAPI, clock: any AccountClock = SystemAccountClock(),
     downloadCapacity: (@Sendable () async throws -> Int64?)? = nil,
-    usage: UsageRecorder? = nil, originalBudget: Int64? = nil,
-    previewRemote: (any RecordPreviewReadAPI)? = nil
+    usage: UsageRecorder? = nil, originalBudget: Int64? = nil
   ) {
     self.storage = storage
     self.usage = usage
@@ -91,7 +89,6 @@ public actor RecordSync {
     self.ticket = ticket
     self.sessions = sessions
     self.remote = remote
-    self.previewRemote = previewRemote ?? (remote as? any RecordPreviewReadAPI)
     self.clock = clock
     self.downloadCapacity = downloadCapacity ?? { try await storage.syncDownloadCapacity() }
   }

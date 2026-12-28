@@ -24,6 +24,13 @@
     var omitsLiveProof = false
     var beforePrepare: (@Sendable (String) async throws -> Void)?
     var beforePut: (@Sendable (String) async throws -> Void)?
+    var previewReader: (@Sendable (PhotosReadRequest) async throws -> DownloadedRecordPhoto)?
+
+    func setPreviewReader(
+      _ reader: @escaping @Sendable (PhotosReadRequest) async throws -> DownloadedRecordPhoto
+    ) {
+      previewReader = reader
+    }
 
     /// Enables a transport experiment for an exact photo without relying on parallel order.
     func setBeforePut(_ handler: @escaping @Sendable (String) async throws -> Void) {
@@ -91,9 +98,10 @@
     func readRecordPhoto(_ i: PhotosReadRequest, accessToken: String) async throws
       -> DownloadedRecordPhoto
     {
-      photoReads.append(i.photoId)
-      return try await run("read") { [client] in
-        try await client.readRecordPhoto(i, accessToken: accessToken)
+      if i.size == nil { photoReads.append(i.photoId) }
+      return try await run(i.size == nil ? "read" : "read:preview") { [client, previewReader] in
+        if i.size == 512, let previewReader { return try await previewReader(i) }
+        return try await client.readRecordPhoto(i, accessToken: accessToken)
       }
     }
     /// Reserves the transfer through the request hook.
@@ -131,7 +139,7 @@
     }
   }
 
-  private actor FixturePreviewRemote: RecordPreviewReadAPI {
+  private actor FixturePreviewReader {
     let saves: [String: String]
     let unavailable: String
     let jpeg: Data
@@ -147,17 +155,23 @@
       self.jpeg = jpeg
     }
 
-    func readRecordPreview(_ input: RecordPreviewReadRequest, accessToken: String) throws
+    func read(_ input: PhotosReadRequest) throws
       -> DownloadedRecordPhoto
     {
       requested.insert(input.photoId)
       requests.append(input.photoId)
       if let failure { throw failure }
-      if input.photoId == unavailable { throw RecordPreviewReadError.previewUnavailable }
+      if input.photoId == unavailable {
+        throw HTTPFailure(
+          status: 422,
+          problem: .init(
+            type: "urn:honome:error:preview_unavailable", title: "", status: 422,
+            code: .previewUnavailable))
+      }
       guard let save = saves[input.photoId] else { throw URLError(.badServerResponse) }
       return .init(
         owner: input.owner, epoch: input.epoch, photoID: input.photoId, saveID: save,
-        mediaType: "image/jpeg", byteCount: jpeg.count, bytes: jpeg)
+        mediaType: "image/jpeg", byteCount: jpeg.count, bytes: jpeg, previewSize: input.size)
     }
   }
 
@@ -266,15 +280,14 @@
       try await source.sync.settleFixtureUploads()
       let firstWork = try #require(try await source.storage.previewWork(first.photo))
       let secondWork = try #require(try await source.storage.previewWork(second.photo))
-      let preview = FixturePreviewRemote(
+      let preview = FixturePreviewReader(
         saves: [
           firstWork.photo.id: firstWork.photo.saveID, secondWork.photo.id: secondWork.photo.saveID,
         ],
         unavailable: firstWork.photo.id, jpeg: second.bytes)
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      let worker = RecordSync(
-        storage: receiver.storage, ticket: receiver.ticket, sessions: receiver.manager,
-        remote: receiver.hooks, clock: clock, previewRemote: preview)
+      await receiver.hooks.setPreviewReader { try await preview.read($0) }
+      let worker = receiver.sync
       await worker.setPhotoPriority(
         .init(visiblePreviews: [first.photo, second.photo]), for: UUID())
       try await worker.synchronize()
@@ -286,8 +299,7 @@
       await worker.stop()
     }
 
-    @Test(arguments: [400, nil])
-    func legacyPreviewFallbackOnlyReadsVisiblePhotos(status: Int?) async throws {
+    @Test func legacyPreviewFallbackOnlyReadsVisiblePhotos() async throws {
       let root = try folder("preview-fallback")
       defer { try? FileManager.default.removeItem(at: root) }
       let clock = SeedClock(.now)
@@ -297,33 +309,30 @@
       let shown = try await shoot(source.storage, at: at, tone: 36)
       let offscreen = try await shoot(source.storage, at: at + 1, tone: 37)
       try await source.sync.settleFixtureUploads()
-      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      let preview = FixturePreviewRemote(saves: [:], unavailable: "", jpeg: shown.bytes)
-      if let status { await preview.failWith(.init(status: status)) }
-      let worker = RecordSync(
-        storage: receiver.storage, ticket: receiver.ticket,
-        sessions: receiver.manager, remote: receiver.hooks, clock: clock,
-        downloadCapacity: { 8 << 20 }, previewRemote: status == nil ? nil : preview)
+      let receiver = try await bench(
+        root.appending(path: "receiver"), subject, clock, capacity: { 8 << 20 })
+      let preview = FixturePreviewReader(saves: [:], unavailable: "", jpeg: shown.bytes)
+      await preview.failWith(.init(status: 400))
+      await receiver.hooks.setPreviewReader { try await preview.read($0) }
+      let worker = receiver.sync
       await worker.setPhotoPriority(.init(visiblePreviews: [shown.photo]), for: UUID())
       await worker.setNetworkInterface(.wifi)
       try await worker.synchronize()
       try await worker.synchronize()
       #expect(await receiver.hooks.photoReads == [shown.photo.uuidString.lowercased()])
-      if status != nil { #expect(await preview.requested == [shown.photo.uuidString.lowercased()]) }
+      #expect(await preview.requested == [shown.photo.uuidString.lowercased()])
       #expect(try await receiver.storage.recordPreviewURL(photoID: shown.photo) != nil)
       await worker.stop()
 
-      if status != nil {
-        let replacement = RecordSync(
-          storage: receiver.storage, ticket: receiver.ticket,
-          sessions: receiver.manager, remote: receiver.hooks, clock: clock,
-          downloadCapacity: { 8 << 20 }, previewRemote: preview)
-        await replacement.setPhotoPriority(.init(visiblePreviews: [offscreen.photo]), for: UUID())
-        try await replacement.synchronize()
-        #expect(await preview.requested == [shown.photo.uuidString.lowercased()])
-        #expect(try await receiver.storage.recordPreviewURL(photoID: offscreen.photo) != nil)
-        await replacement.stop()
-      }
+      let replacement = RecordSync(
+        storage: receiver.storage, ticket: receiver.ticket,
+        sessions: receiver.manager, remote: receiver.hooks, clock: clock,
+        downloadCapacity: { 8 << 20 })
+      await replacement.setPhotoPriority(.init(visiblePreviews: [offscreen.photo]), for: UUID())
+      try await replacement.synchronize()
+      #expect(await preview.requested == [shown.photo.uuidString.lowercased()])
+      #expect(try await receiver.storage.recordPreviewURL(photoID: offscreen.photo) != nil)
+      await replacement.stop()
     }
 
     @Test(arguments: [RecordSyncNetworkInterface.wifi, .cellular, .other])
@@ -344,12 +353,11 @@
         let work = try #require(try await source.storage.previewWork(shot.photo))
         saves[work.photo.id] = work.photo.saveID
       }
-      let reader = FixturePreviewRemote(saves: saves, unavailable: "", jpeg: visible.bytes)
+      let reader = FixturePreviewReader(saves: saves, unavailable: "", jpeg: visible.bytes)
       await reader.failWith(.init(status: 429, retryAfter: "60"))
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
-      let worker = RecordSync(
-        storage: receiver.storage, ticket: receiver.ticket,
-        sessions: receiver.manager, remote: receiver.hooks, clock: clock, previewRemote: reader)
+      await receiver.hooks.setPreviewReader { try await reader.read($0) }
+      let worker = receiver.sync
       await worker.setPhotoPriority(
         .init(
           visiblePreviews: [visible.photo], nearbyPreviews: [nearby.photo]), for: UUID())

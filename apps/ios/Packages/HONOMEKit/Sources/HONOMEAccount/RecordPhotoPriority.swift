@@ -50,7 +50,7 @@ extension RecordSync {
       inOrder: uniquePhotos(
         windows.flatMap(\.openMealOriginals)
           + legacyVisible.sorted { $0.uuidString < $1.uuidString }))
-    guard !pendingWake, !windows.isEmpty, previewRemote != nil, !previewUnsupported else { return }
+    guard !pendingWake, !windows.isEmpty, !previewUnsupported else { return }
     switch networkInterface {
     case .wifi:
       try await downloadPreviews(ordered: nil, prefetch: true)
@@ -67,7 +67,7 @@ extension RecordSync {
   }
 
   private func downloadPreviews(ordered: [UUID]?, prefetch: Bool) async throws {
-    if previewRemote == nil || previewUnsupported {
+    if previewUnsupported {
       if !prefetch, let ordered { try await downloadVisibleWithoutPreviewSupport(ordered) }
       return
     }
@@ -131,21 +131,23 @@ extension RecordSync {
     let key = id.uuidString.lowercased()
     do {
       if try await storage.recordPreviewURL(photoID: id) != nil { return }
-      guard let previewRemote, !pendingWake, !previewUnsupported,
+      guard !pendingWake, !previewUnsupported,
         (previewRateWait?.until ?? 0) <= nowMs,
         let work = try await storage.previewWork(id), work.epoch == epoch
       else { return }
-      let input = RecordPreviewReadRequest(owner: ticket.accountId, epoch: epoch, photoId: key)
+      let input = PhotosReadRequest(owner: ticket.accountId, epoch: epoch, photoId: key, size: 512)
       do {
-        let reply = try await authorized { token in
-          try await previewRemote.readRecordPreview(input, accessToken: token)
+        let reply = try await authorized { [remote] token in
+          try await remote.readRecordPhoto(input, accessToken: token)
         }
         try await storage.finishSyncPreview(work, response: reply)
       } catch let error as HTTPFailure where error.status == 400 {
         previewUnsupported = true
         await sessions.markRecordPreviewsUnsupported()
         return
-      } catch RecordPreviewReadError.previewUnavailable {
+      } catch let error as HTTPFailure
+        where error.status == 422 && error.problem?.code == .previewUnavailable
+      {
         guard !pendingWake, sessionObserver == nil || (online && foreground) else { return }
         if let wait = originalRateWait, wait.until > nowMs {
           previewWaits[key] = wait

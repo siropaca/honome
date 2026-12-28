@@ -15,7 +15,7 @@ extension SessionManager {
   /// Supplies the storage and synchronization ports for this signed-in generation.
   public func recordSync(
     version: String, expected: SessionTicket? = nil, collectDevelopmentUsage: Bool = false,
-    originalBudget: Int64? = nil, previewRemote: (any RecordPreviewReadAPI)? = nil
+    originalBudget: Int64? = nil
   ) -> (storage: RecordStorage, worker: RecordSync)? {
     guard let ticket = sessionTicket, syncSessionIsActive(ticket),
       let storage = recordStorage(version: version, expected: expected), let remote = recordRemote
@@ -34,7 +34,7 @@ extension SessionManager {
       RecordSync(
         storage: storage, ticket: ticket, sessions: self, remote: remote, clock: clock,
         usage: usage,
-        originalBudget: originalBudget, previewRemote: previewRemote
+        originalBudget: originalBudget
       )
     )
   }

@@ -236,15 +236,15 @@
     }
 
     /// Encodes real image bytes to exercise the same decoder as the app.
-    func jpeg(tone: Int = 0) throws -> Data {
+    func jpeg(tone: Int = 0, width: Int = 12, height: Int = 8) throws -> Data {
       let bitmap = try #require(
         CGContext(
-          data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+          data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
       bitmap.setFillColor(
         red: CGFloat(tone % 256) / 255, green: CGFloat(tone / 256 % 256) / 255,
         blue: CGFloat(tone / 65_536 % 256) / 255, alpha: 1)
-      bitmap.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
+      bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
       let image = try #require(bitmap.makeImage())
       let result = NSMutableData()
       let writer = try #require(
