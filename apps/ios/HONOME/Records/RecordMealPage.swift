@@ -71,6 +71,7 @@ struct RecordMealPage: View {
         canEditDishes: dishes?.admitsEditing ?? true,
         initiallyOpenFeeling: model.questionOpening?.itemID,
         autoOpenSingle: true,
+        cardPresented: dishes?.presentingEdit == true || dishes?.mealMemo.presenting == true,
         feelings: dishes?.feelings ?? DishFeelingPanelModel(),
         travel: travel
       )

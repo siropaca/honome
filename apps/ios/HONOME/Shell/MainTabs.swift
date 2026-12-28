@@ -652,7 +652,8 @@ struct MainTabs: View {
       && !daysCovered && !showsPatternMeal && mealFlow == nil
       && coverFlow == nil
       && presentedCameraFlow?.showingCamera != true
-      && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
+      && dishWindow?.presentingEdit != true && dishWindow?.mealMemo.presenting != true
+      && dishWindow?.problem == nil && dishWindow?.mealMemo.problem == nil
       && dishWindow?.feelings.active == nil && daysLive?.expanded == nil
       && recordFlow?.rollFlow.askingPermission != true && account?.asksSignOut != true
   }
