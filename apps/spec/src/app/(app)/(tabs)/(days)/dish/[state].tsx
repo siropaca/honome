@@ -10,6 +10,6 @@ import { TabHomeScreen } from '../../../../../screens/TabHomeScreen'
 export default function DishStateRoute() {
   const { state } = useLocalSearchParams<{ state: string }>()
   const scene = dishScenes[isSceneOf(dishScenes, state) ? state : 'mixed']
-  useScene({ ...scene, open: state === 'place' ? 'mealPlace' : 'meal' })
+  useScene({ ...scene, open: 'meal' })
   return <TabHomeScreen tab="days" />
 }

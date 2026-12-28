@@ -2080,28 +2080,6 @@
         }
       }
     },
-    "settings.askFeeling" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好みを聞く"
-          }
-        }
-      }
-    },
-    "settings.askFeelingNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "食べ終えたあとに、画面の下で「いかがでしたか？」と聞きます。オフにしても、好みはいつでも付けられます。"
-          }
-        }
-      }
-    },
     "settings.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2219,17 +2197,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "出典：デジタル庁\nhttps://www.digital.go.jp/policies/base_registry_address"
-          }
-        }
-      }
-    },
-    "settings.tasteSection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好みと思い出"
           }
         }
       }

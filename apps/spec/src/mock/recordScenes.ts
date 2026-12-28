@@ -198,7 +198,6 @@ export const dishScenes = {
   },
   empty: { meal: bareMeal, editing: bareId },
   filled: { meal: writtenMeal(shop), editing: sandwich },
-  place: { meal: writtenMeal(shop), editing: sandwich },
   name: {
     meal: newestWritten({ name: sandwichWords.name }),
     editing: bareId,

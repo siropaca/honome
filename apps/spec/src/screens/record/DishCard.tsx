@@ -19,7 +19,6 @@ import {
 import { usePull } from '../../components/BottomSheet'
 import { controlMaxWidth } from '../../components/Buttons'
 import { FeelingStamps, stampsHeight } from '../../components/FeelingStamps'
-import { Icon } from '../../components/Icon'
 import { MoreBelow, useMoreBelow } from '../../components/MoreBelow'
 import {
   BandButtons,
@@ -39,22 +38,21 @@ import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
-  type CardOpened,
   type Dish,
   dropWritten,
   type Meal,
   type Records,
   removeDish,
-  samePlace,
   sendWritten,
   updateRecords,
   useRecords,
+  type Written,
   writeDish,
 } from '../../mock/records'
 import { tokenScale } from '../../theme/textSize'
-import { useSpace, useTheme } from '../../theme/theme'
+import { useTheme } from '../../theme/theme'
 import { usePhotoStatus } from './photoStatus'
-import { mealPlaceName, recordMealDay } from './placeWords'
+import { recordMealDay } from './placeWords'
 import { WritingField } from './WritingField'
 
 /** The line of when the photo was taken. */
@@ -64,8 +62,8 @@ export const whenRow = 44
 export const underName = 8
 export const overMemo = 9
 
-/** Between the memo and the line of the place. */
-const overPlace = 14
+/** Between the memo and the line over the 好み. */
+const overFeeling = 14
 
 /** Between the 好み and the end of the screen, over the home indicator. */
 const footGap = 8
@@ -87,8 +85,8 @@ const topFade = 14
 
 /**
  * How tall the parts of the card are at a text size, and from them how much of the screen is
- * left to the photo: when it was taken, a line of the name, two of the memo, the place and the
- * 好み always show (recording.md "編集するカード").
+ * left to the photo: when it was taken, a line of the name, two of the memo and the 好み always
+ * show (recording.md "編集するカード").
  */
 function useCardLayout(
   writing: boolean,
@@ -98,11 +96,10 @@ function useCardLayout(
   const screen = useScreen()
   const { textSize } = useTheme()
   const book = bookPages(screen)
-  const scale = (name: 'title' | 'body' | 'nameSmall' | 'name') =>
+  const scale = (name: 'title' | 'body' | 'nameSmall') =>
     tokenScale(textStyles[name], textSize)
   const name = textStyles.title.lineHeight * scale('title')
   const memo = textStyles.body.lineHeight * scale('body')
-  const place = Math.round(36 + 14 * scale('name'))
   const stamps = stampsHeight(scale('nameSmall'))
   const tight = screen.height < lowScreen && scale('body') > 1.2
   const lines = writing
@@ -114,15 +111,16 @@ function useCardLayout(
       : memoLines
   const foot = stamps + Math.max(screen.bottom, footGap) + footGap
   const keyboard = writing ? keyboardHeight(screen) : 0
-  const words = whenRow + name + underName + overMemo + memo * lines + overPlace
+  const words =
+    whenRow + name + underName + overMemo + memo * lines + overFeeling
   const page: Span = book?.right ?? { left: 0, width: contentWidth(screen) }
   const photoPage: Span = book?.left ?? page
   const whole = photoPage.width / aspectRatio
-  // Over the keyboard, the name and the memo; without it, the place and the 好み too.
-  const rest = screen.height - words - (writing ? keyboard : place + foot)
+  // Over the keyboard, the name and the memo; without it, the 好み too.
+  const rest = screen.height - words - (writing ? keyboard : foot)
   const over =
     Math.max(0, tall.name - name) + Math.max(0, tall.memo - memo * lines)
-  // A line or two more take their room from the photo, so that the place still shows; longer
+  // A line or two more take their room from the photo, so that the 好み still shows; longer
   // words are drawn up over it.
   const spare = !writing && over <= memo * squeezeLines ? over : 0
   // One photo does not lie across the fold (layouts.md "机の形").
@@ -140,7 +138,6 @@ function useCardLayout(
     foot,
     keyboard,
     memoHeight: memo * lines,
-    place,
   }
 }
 
@@ -191,49 +188,6 @@ export function CardButton({
       >
         {label}
       </Text>
-    </Pressable>
-  )
-}
-
-/** The place of the whole meal, pressed to change it while the meal is いまの食事. */
-function PlaceLine({
-  meal,
-  height,
-}: {
-  readonly meal: Meal
-  readonly height: number
-}) {
-  const { colors } = useTheme()
-  const s = useSpace()
-  return (
-    <Pressable
-      role={meal.now ? 'button' : undefined}
-      onPress={() => updateRecords({ open: 'mealPlace' })}
-      disabled={!meal.now}
-      style={({ pressed }) => ({
-        height,
-        marginTop: overPlace,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: s('space3'),
-        borderTopWidth: line.hairline,
-        borderTopColor: colors.rule,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <Text variant="footnote" color="inkSecondary">
-        {copy.dish.place}
-      </Text>
-      <Text
-        variant="name"
-        color={meal.place.type === 'none' ? 'inkSecondary' : 'ink'}
-        align="right"
-        numberOfLines={1}
-        style={{ flex: 1, minWidth: 0 }}
-      >
-        {mealPlaceName(meal)}
-      </Text>
-      {meal.now ? <Icon name="forward" size={14} color="inkSecondary" /> : null}
     </Pressable>
   )
 }
@@ -432,7 +386,7 @@ function Words({
 
 /**
  * The card of one dish (編集する): its photo over the width of the screen and, under it, the
- * paper with its name over a line, the memo, the meal's place, and its 好み, all scrolling as one.
+ * paper with its name over a line, the memo, and its 好み, all scrolling as one.
  * 完了 keeps what was written; キャンセル closes it without, and asks first when something was
  * changed (作り手の指摘、2026-12-27). Longer
  * words draw the paper up over the photo. On the iPhone Duo opened like a book, the photo is the
@@ -442,29 +396,22 @@ export function DishCard({
   dish,
   meal,
   start = {},
-  reviewing = false,
 }: {
   readonly dish: Dish
   readonly meal: Meal
   /** What it opens with (the patterns). */
   readonly start?: Records['cardStart']
-  /** Place changes are made from the current meal sheet. */
-  readonly reviewing?: boolean
 }) {
   const { colors, reduceMotion } = useTheme()
   const [writing, setWriting] = useState(start.writing !== undefined)
-  const { shops, recentShops } = useRecords()
-  const [opened] = useState<CardOpened>({
-    written: start.before ?? {
+  const [opened] = useState<Written>(
+    start.before ?? {
       name: dish.name,
       memo: dish.memo,
       feeling: dish.feeling,
       declined: dish.declined,
     },
-    place: meal.place,
-    shops,
-    recentShops,
-  })
+  )
   const [asking, setAsking] = useState(start.discarding ?? false)
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
@@ -500,11 +447,10 @@ export function DishCard({
     if (start.scrolled) paper.current?.scrollToEnd({ animated: false })
   }, [start.scrolled])
   const changed =
-    (dish.name ?? '') !== (opened.written.name ?? '') ||
-    (dish.memo ?? '') !== (opened.written.memo ?? '') ||
-    dish.feeling !== opened.written.feeling ||
-    dish.declined !== opened.written.declined ||
-    !samePlace(meal.place, opened.place)
+    (dish.name ?? '') !== (opened.name ?? '') ||
+    (dish.memo ?? '') !== (opened.memo ?? '') ||
+    dish.feeling !== opened.feeling ||
+    dish.declined !== opened.declined
   const leave = () => goDown()
   const keep = () => {
     if (changed) sendWritten(dish.id)
@@ -530,10 +476,10 @@ export function DishCard({
     const field = document.activeElement
     if (field instanceof HTMLElement) field.blur()
   })
-  // The end of the words stays over the keyboard; the place and the 好み go under it.
+  // The end of the words stays over the keyboard; the 好み goes under it.
   const toWordsEnd = (end: number) => {
     const top = book ? screen.top : photo
-    const over = top + end + overPlace - (screen.height - keyboard)
+    const over = top + end + overFeeling - (screen.height - keyboard)
     paper.current?.scrollTo({ y: Math.max(0, over), animated: false })
   }
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
@@ -669,10 +615,6 @@ export function DishCard({
                   }
                   toEnd={toWordsEnd}
                 />
-                <PlaceLine
-                  meal={reviewing ? { ...meal, now: false } : meal}
-                  height={layout.place}
-                />
                 <View
                   // A press on a word does not take the keyboard away.
                   {...({
@@ -680,6 +622,7 @@ export function DishCard({
                   } as object)}
                   style={{
                     height: foot,
+                    marginTop: overFeeling,
                     borderTopWidth: line.hairline,
                     borderTopColor: colors.rule,
                   }}

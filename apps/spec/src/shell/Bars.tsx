@@ -66,7 +66,6 @@ export function Bars({
     mealSelection,
     past,
     hasRecorded,
-    askFeeling,
   } = useRecords()
   const strip = stripFrame(screen)
   const received =
@@ -125,7 +124,7 @@ export function Bars({
                   })
                   // Asked about its only dish, the words are open once the sheet has risen.
                   const only = meal.dishes.length === 1 && meal.dishes[0]?.id
-                  if (askFeeling && meal.asks && !meal.now && only)
+                  if (meal.asks && !meal.now && only)
                     setTimeout(() => openFeeling(only), sheetMotion.openMs)
                 }}
               />

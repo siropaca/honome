@@ -352,7 +352,7 @@ export function MealReview({
       ) : null}
       {edited ? (
         <Overlay>
-          <DishCard dish={edited} meal={meal} start={cardStart} reviewing />
+          <DishCard dish={edited} meal={meal} start={cardStart} />
         </Overlay>
       ) : null}
     </View>

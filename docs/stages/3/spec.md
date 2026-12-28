@@ -2,6 +2,8 @@
 
 エンジニアに渡す、この段の仕様。画面に出すもの、流れ、言葉の正は仕様のモックで、この文書は、モックを見ても分からないことと、確かめ方を足す。決まりと理由の正は [`../../ux/recording.md`](../../ux/recording.md) の「確認カード」と「いまの食事のシート」、好みは [`../../ux/compare.md`](../../ux/compare.md)。
 
+> 品のカードの「食事の場所」の行は、段 4 の 1 本目でなくす (作り手の指摘、2026-12-29)。下の場所の決まりのうち、カードから変える所は使わない。いまの決まりは [`recording.md`](../../ux/recording.md) の「確認カード」
+
 - 範囲: カルテの「範囲」(`stage.json` の `scope`)
 - パターン: `stage.json` の `mock.groups`。id はモックと iOS で同じものを使う
 - 仕様のモック: `apps/spec`。`/dish/<state>` で開く。画面は `src/screens/record` の `DishCard`、`DishLines`、`FeelingPanel`

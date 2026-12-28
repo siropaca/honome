@@ -373,11 +373,6 @@ export const copy = {
     account: 'アカウント',
     accountNote:
       '記録は、このアカウントに保存されます。機種を変えても、同じアカウントでログインすると、記録が戻ります。',
-    /** The section of the 好み and of looking back, and its switch for the strip's question. */
-    tasteSection: '好みと思い出',
-    askFeeling: '好みを聞く',
-    askFeelingNote:
-      '食べ終えたあとに、画面の下で「いかがでしたか？」と聞きます。オフにしても、好みはいつでも付けられます。',
     /** Over ログアウト: the way to another account, as signing in chooses one. */
     signOutNote:
       '別のアカウントで使うときは、ログアウトしてから、アカウントを選び直してください。',

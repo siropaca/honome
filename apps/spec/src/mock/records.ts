@@ -238,8 +238,6 @@ export interface Records {
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null
-  /** 設定's 好みを聞く: whether the strip asks how a meal was. */
-  readonly askFeeling: boolean
   /** What stands in the way of the card: the iPhone could not keep it, or the dish is gone. */
   readonly cardTrouble: 'failed' | 'gone' | null
   /** The dish the sheet asks about: この品を記録から外しますか？ */
@@ -292,7 +290,6 @@ export const freshRecords: Records = {
   naming: true,
   editing: null,
   feelingOpen: null,
-  askFeeling: true,
   cardTrouble: null,
   removing: null,
   open: null,
@@ -964,30 +961,18 @@ export function writeDish(id: string, written: Written): void {
   }))
 }
 
-/** What a dish's card can change, as it was when the card opened. */
-export interface CardOpened {
-  readonly written: Written
-  readonly place: Place
-  readonly shops: Records['shops']
-  readonly recentShops: Records['recentShops']
-}
-
 /**
- * Drops what was changed on a dish's card, the place of its meal too.
+ * Drops what was changed on a dish's card.
  * @param id - The dish.
- * @param opened - What it was when the card opened.
+ * @param written - What it was when the card opened.
  */
-export function dropWritten(id: string, opened: CardOpened): void {
-  const { written, place, shops, recentShops } = opened
+export function dropWritten(id: string, written: Written): void {
   writeDish(id, {
     name: written.name,
     memo: written.memo,
     feeling: written.feeling,
     declined: written.declined,
   })
-  const meal = mealOfDish(id)
-  if (!meal || meal !== records.meal || samePlace(meal.place, place)) return
-  updateRecords({ meal: { ...meal, place }, shops, recentShops })
 }
 
 /**
