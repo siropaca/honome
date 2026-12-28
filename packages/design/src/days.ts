@@ -1,22 +1,7 @@
-import type { Appearance } from './colors.ts'
 import { space } from './layout.ts'
 import { textStyles } from './type.ts'
 
-/** The paper for the whole meal, and the ink used for small writing on it. */
-export const mealPaper = {
-  light: { background: '#E8DFD0', secondary: '#5F584F' },
-  dark: { background: '#2E2820', secondary: '#ADA599' },
-} as const satisfies Readonly<
-  Record<
-    Appearance,
-    {
-      readonly background: string
-      readonly secondary: string
-    }
-  >
->
-
-/** Steps specific to 日々 and the meal paper, measured from the stage 4 sketches. */
+/** Steps specific to 日々 and the page of a meal, measured from the stage 4 sketches. */
 export const daysText = {
   date: { ...textStyles.footnote, font: 'mincho', size: 14, lineHeight: 22 },
   month: { ...textStyles.name, font: 'minchoBold', size: 17 },
@@ -35,7 +20,7 @@ export const daysText = {
   },
 } as const
 
-/** Geometry of the rows and memo paper in the approved sketches. */
+/** Geometry of the rows and the memo card in the approved sketches. */
 export const daysLayout = {
   header: 64,
   dateGap: 10,
@@ -44,7 +29,6 @@ export const daysLayout = {
   printReserve: 52,
   mealNav: 58,
   memoPhotos: 168,
-  mealPhotoGap: space.space5,
   memoPhotoGap: 2,
 } as const
 

@@ -3,7 +3,6 @@ import {
   daysLayout,
   daysText,
   line,
-  mealPaper,
   photo,
   screenMargin,
   space,
@@ -48,8 +47,8 @@ import { mealPlaceName } from '../record/placeWords'
 import { pinnedWhen, reviewWhen } from './dayGroups'
 import { MealMemoCard } from './MealMemoCard'
 
-/** The header paper shows the date, place and memo of the meal. */
-function MealPaper({
+/** The date, place and memo of the meal, on the page's own paper right above its first photo. */
+function MealHead({
   meal,
   onMemo,
   onLayout,
@@ -59,39 +58,26 @@ function MealPaper({
   readonly onLayout: (event: LayoutChangeEvent) => void
 }) {
   const screen = useScreen()
-  const { appearance, colors } = useTheme()
-  const tone = mealPaper[appearance]
-
   return (
     <View
       onLayout={onLayout}
       style={{
         paddingTop: screen.top + (screen.band ? 0 : daysLayout.mealNav),
         paddingHorizontal: screenMargin,
-        paddingBottom: space.space2,
-        backgroundColor: tone.background,
-        borderBottomColor: withAlpha(colors.ink, 0.12),
-        borderBottomWidth: line.hairline,
+        paddingBottom: space.space1,
       }}
     >
-      <PaperGrain />
-      <Text
-        variant="footnote"
-        color="inkSecondary"
-        style={{ color: tone.secondary }}
-      >
+      <Text variant="footnote" color="inkSecondary">
         {reviewWhen(meal)}
       </Text>
       <Text
         variant={daysText.mealTitle}
-        style={
-          meal.place.type === 'none' ? { color: tone.secondary } : undefined
-        }
+        color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
       >
         {mealPlaceName(meal)}
       </Text>
       {meal.area ? (
-        <Text variant="footnote" style={{ color: tone.secondary }}>
+        <Text variant="footnote" color="inkSecondary">
           {meal.area}
         </Text>
       ) : null}
@@ -105,7 +91,7 @@ function MealPaper({
       >
         <Text
           variant={meal.memo ? daysText.mealMemo : 'subhead'}
-          style={meal.memo ? undefined : { color: tone.secondary }}
+          color={meal.memo ? 'ink' : 'inkSecondary'}
         >
           {meal.memo || copy.days.memoAdd}
         </Text>
@@ -205,10 +191,9 @@ export function MealReview({
   readonly onBack?: () => void
 }) {
   const screen = useScreen()
-  const { appearance, colors, reduceMotion, textSize } = useTheme()
+  const { colors, reduceMotion, textSize } = useTheme()
   const book = bookPages(screen)
   const page = book?.right ?? { left: 0, width: contentWidth(screen) }
-  const tone = mealPaper[appearance]
   const { editing, cardStart, feelingOpen, open } = useRecords()
   const dishes = [...meal.dishes].reverse()
   const edited = open ? undefined : dishes.find((dish) => dish.id === editing)
@@ -246,7 +231,7 @@ export function MealReview({
     onBack?.()
   }
 
-  /** Returns to the full paper when the small paper is pressed. */
+  /** Returns to the head of the page when the pinned one is pressed. */
   function toTop(): void {
     vertical.current?.scrollTo({ y: 0, animated: !reduceMotion })
   }
@@ -262,7 +247,7 @@ export function MealReview({
     })
   }
 
-  /** Pins the paper as the photos slide beneath it. */
+  /** Pins the place as the photos slide beneath it. */
   function scroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
     const y = Math.max(0, event.nativeEvent.contentOffset.y)
     setPinned(y >= header.current - pinnedHeight)
@@ -289,7 +274,7 @@ export function MealReview({
         onScroll={scroll}
         onContentSizeChange={openAtPhoto}
       >
-        <MealPaper
+        <MealHead
           meal={meal}
           onMemo={() => setMemo('writing')}
           onLayout={(event) => {
@@ -300,7 +285,7 @@ export function MealReview({
           <View
             key={dish.id}
             style={{
-              marginTop: index ? space.space8 : daysLayout.mealPhotoGap,
+              marginTop: index ? space.space8 : 0,
             }}
             onLayout={(event) => {
               if (dish.id !== anchor) return
@@ -340,7 +325,7 @@ export function MealReview({
               ? screenMargin
               : navInset + roundButtonSize + space.space3,
             paddingRight: screenMargin,
-            backgroundColor: tone.background,
+            backgroundColor: colors.paper,
             borderBottomWidth: line.hairline,
             borderBottomColor: withAlpha(colors.ink, 0.12),
           }}
@@ -349,12 +334,7 @@ export function MealReview({
           <Text variant="name" numberOfLines={1} style={{ fontWeight: '600' }}>
             {mealPlaceName(meal)}
           </Text>
-          <Text
-            variant="caption"
-            color="inkSecondary"
-            numberOfLines={1}
-            style={{ color: tone.secondary }}
-          >
+          <Text variant="caption" color="inkSecondary" numberOfLines={1}>
             {pinnedWhen(meal)}
           </Text>
         </Pressable>

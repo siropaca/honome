@@ -4,7 +4,6 @@ import {
   daysText,
   dishCardMotion,
   line,
-  mealPaper,
   screenMargin,
   space,
   withAlpha,
@@ -97,10 +96,9 @@ export function MealMemoCard({
   readonly onClose: () => void
 }) {
   const screen = useScreen()
-  const { appearance, colors, reduceMotion } = useTheme()
+  const { colors, reduceMotion } = useTheme()
   const book = bookPages(screen)
   const page = book?.right ?? { left: 0, width: contentWidth(screen) }
-  const tone = mealPaper[appearance]
   const [initial] = useState(meal.memo ?? '')
   const [memo, setMemo] = useState(() =>
     start === 'discarding' ? (initial.split('、')[0] ?? initial) : initial,
@@ -175,7 +173,7 @@ export function MealMemoCard({
           top: 0,
           bottom: 0,
           ...page,
-          backgroundColor: tone.background,
+          backgroundColor: colors.paper,
           opacity: travel && !book ? 1 : up,
           transform:
             reduceMotion || book || !travel
@@ -215,20 +213,12 @@ export function MealMemoCard({
               gap: space.space1,
             }}
           >
-            <Text
-              variant="footnote"
-              color="inkSecondary"
-              style={{ color: tone.secondary }}
-            >
+            <Text variant="footnote" color="inkSecondary">
               {reviewWhen(meal)}
             </Text>
             <Text
               variant="title"
-              style={
-                meal.place.type === 'none'
-                  ? { color: tone.secondary }
-                  : undefined
-              }
+              color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
             >
               {mealPlaceName(meal)}
             </Text>
@@ -237,7 +227,7 @@ export function MealMemoCard({
                 flexGrow: 1,
                 marginTop: space.space2,
                 borderTopWidth: line.hairline,
-                borderColor: withAlpha(tone.secondary, 0.34),
+                borderColor: colors.inkPlaceholder,
               }}
             >
               <WritingField
