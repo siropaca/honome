@@ -38,6 +38,15 @@ function goBack(router: ReturnType<typeof useRouter>, parent: Href): void {
   else router.replace(parent)
 }
 
+/**
+ * Closes the spread of 設定, back to the first page of the tab it was opened from.
+ * @param router - The router.
+ */
+function close(router: ReturnType<typeof useRouter>): void {
+  if (router.canDismiss()) router.dismissAll()
+  else router.navigate('/')
+}
+
 /** The pages 設定 opens. */
 type SettingsPart = 'account' | 'sources'
 
@@ -189,7 +198,7 @@ function useSignOut(initiallyAsking: boolean): {
 /**
  * 設定 and its アカウント on the iPhone Duo opened like a book: a screen covering both pages
  * (layouts.md "本の形"), 設定 on the left with the ribbon at アカウント, アカウント on the right,
- * and × at the top of the side band, back to 日々.
+ * and × at the top of the side band, back to the tab it was opened from.
  */
 function SettingsSpread({
   email,
@@ -238,14 +247,14 @@ function SettingsSpread({
         )}
       </SettingsPage>
       <BandButtons>
-        <RoundButton icon="close" onPress={() => router.navigate('/')} />
+        <RoundButton icon="close" onPress={() => close(router)} />
       </BandButtons>
     </View>
   )
 }
 
 /**
- * A page of 設定 opened in 日々: back at the top left (or at the top of the side band on the
+ * A page of 設定, opened in the tab whose gear was pressed: back at the top left (or at the top of the side band on the
  * closed iPhone Duo), the bars staying under it.
  */
 function SettingsPageInDays({

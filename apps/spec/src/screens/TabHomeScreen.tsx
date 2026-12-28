@@ -14,13 +14,13 @@ import { DaysScreen } from './days/DaysScreen'
 
 /**
  * Height of the row at the top of a tab's page, where the logo sits at the left and the tab's
- * buttons sit at the right (patterns.md "上の段"). 日々's 設定 comes in stage 1, the others in
- * later stages.
+ * buttons sit at the right (patterns.md "上の段"). The other tabs' own buttons come in later stages,
+ * at the left of 設定.
  */
 const topRowHeight = 52
 
 /**
- * 日々's gear, opening 設定 (navigation.md "上の段のボタン"): at the right of the row at the
+ * The gear of every tab, opening 設定 as a page of that tab (navigation.md "上の段のボタン"): at the right of the row at the
  * top, or, where the OS moves the row's buttons to the side band (the iPhone Duo, closed and
  * open like a book), at the top of the band (layouts.md "右の縦の帯").
  */
@@ -34,7 +34,7 @@ function SettingsGear() {
 /**
  * The first page of a tab (段 0: the shell, with nothing in it yet). The logo stays at the top
  * left in the row of the buttons, the large title (ライブラリ, 友だち, 検索) is set under it and
- * moves with the page (navigation.md "上の段のボタン"). 日々 shows no title; at its right is the gear of
+ * moves with the page (navigation.md "上の段のボタン"). 日々 shows no title. At the right is the gear of
  * 設定. On the iPhone Duo opened
  * like a book, the page is the left page of the spread; the right page stays empty, since
  * nothing can be opened on it yet.
@@ -90,12 +90,11 @@ function EmptyTabHome({ tab }: { readonly tab: TabKey }) {
       >
         <Wordmark />
       </View>
-      {tab === 'days' && screen.band ? (
+      {screen.band ? (
         <BandButtons>
           <SettingsGear />
         </BandButtons>
-      ) : null}
-      {tab === 'days' && !screen.band ? (
+      ) : (
         <View
           style={{
             position: 'absolute',
@@ -107,7 +106,7 @@ function EmptyTabHome({ tab }: { readonly tab: TabKey }) {
         >
           <SettingsGear />
         </View>
-      ) : null}
+      )}
     </View>
   )
 }
