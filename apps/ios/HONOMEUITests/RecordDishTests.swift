@@ -38,6 +38,18 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(older.waitForExistence(timeout: 12))
   }
 
+  func testNewestMealMemoRestoresBeforeAnOlderItemDraft() {
+    let app = launch(flags: ["-record-test-mixed-drafts"])
+    let memo = app.textViews["days.memo.input"]
+    XCTAssertTrue(memo.waitForExistence(timeout: 12))
+    XCTAssertEqual(memo.value as? String, "newer memo fixture")
+    XCTAssertFalse(name(app).exists)
+    app.buttons["record.dish.done"].tap()
+    let item = name(app)
+    XCTAssertTrue(item.waitForExistence(timeout: 12))
+    XCTAssertEqual(item.value as? String, "draft 0")
+  }
+
   func testDraftRecoverySkipsAnItemWithAnOpenFeelingRound() {
     let app = launch(flags: ["-record-test-two-drafts", "-record-test-busy-newest-draft"])
     let input = name(app)
@@ -137,7 +149,33 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(memo.label.contains("second line"))
   }
 
-  func testLastItemConfirmationMentionsMemoFromReviewAndSheet() {
+  func testWhitespaceMealMemoDoesNotAddAListLine() {
+    let app = launch()
+    let place = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 10))
+    let original = place.frame.height
+    place.tap()
+    let memo = app.buttons["days.review.mealMemo"]
+    XCTAssertTrue(memo.waitForExistence(timeout: 8))
+    memo.tap()
+    let input = app.textViews["days.memo.input"]
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    type("   ", into: input)
+    let spaces = input.value as? String ?? ""
+    XCTAssertFalse(spaces.isEmpty)
+    XCTAssertTrue(spaces.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    app.buttons["record.dish.done"].tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 8))
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 8))
+    let edge = review.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.45))
+    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 256, dy: 0)))
+    XCTAssertTrue(place.waitForExistence(timeout: 8))
+    XCTAssertEqual(place.frame.height, original, accuracy: 1)
+    XCTAssertFalse(app.descendants(matching: .any)["days.meal.memoExcerpt"].firstMatch.exists)
+  }
+
+  func testReviewOnlyEditsAndSheetRemovalMentionsTheMemo() {
     let app = launch()
     openMeal(app)
     let title = app.buttons["record.meal.title"]
@@ -161,13 +199,21 @@ final class RecordDishTests: XCTestCase {
       review.swipeUp(velocity: .slow)
     }
     reviewMore.tap()
-    app.buttons["days.review.remove"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["record.dish.edit"].exists)
+    XCTAssertFalse(app.buttons["days.review.remove"].exists)
+    app.buttons["record.dish.edit"].tap()
+    XCTAssertTrue(name(app).waitForExistence(timeout: 8))
+    app.buttons["record.dish.cancel"].tap()
+    XCTAssertTrue(name(app).waitForNonExistence(timeout: 8))
     let alert = app.alerts.firstMatch
     let note = alert.staticTexts[String(localized: .mealRemoveMemoNote)]
-    XCTAssertTrue(note.waitForExistence(timeout: 6))
-    alert.buttons[String(localized: .mealRemoveNo)].tap()
 
     openMeal(app)
+    app.descendants(matching: .any)["record.meal.more"].firstMatch.tap()
+    app.buttons["record.meal.remove"].firstMatch.tap()
+    XCTAssertTrue(note.waitForExistence(timeout: 6))
+    alert.buttons[String(localized: .mealRemoveNo)].tap()
+    XCTAssertTrue(note.waitForNonExistence(timeout: 6))
     app.descendants(matching: .any)["record.meal.more"].firstMatch.tap()
     app.buttons["record.meal.remove"].firstMatch.tap()
     XCTAssertTrue(note.waitForExistence(timeout: 6))

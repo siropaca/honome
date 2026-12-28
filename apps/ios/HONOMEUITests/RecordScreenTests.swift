@@ -988,6 +988,8 @@ final class RecordScreenTests: XCTestCase {
       _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
       try await publishPeerChanges(owner)
       app.launch()
+      // The loopback fixture's in-memory credentials do not survive a process restart.
+      signIn(app)
       let alert = app.alerts[String(localized: .daysMemoGone)]
       XCTAssertTrue(alert.waitForExistence(timeout: 18))
       XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
@@ -1041,11 +1043,15 @@ final class RecordScreenTests: XCTestCase {
       input.typeText("before replacement")
 
       let item = try XCTUnwrap(meal.items.first?.id)
+      setFixtureOnline(false, installation: installation, app: app)
       _ = try await remover.storage.removeItem(item, request: readRequest(mealID: meal.id))
       try await publishPeerChanges(remover)
+      setFixtureOnline(true, installation: installation, app: app)
       let gone = app.alerts[String(localized: .daysMemoGone)]
       XCTAssertTrue(gone.waitForExistence(timeout: 15))
+      setFixtureOnline(false, installation: installation, app: app)
       try await publishPeerChanges(replacing)
+      setFixtureOnline(true, installation: installation, app: app)
       XCTAssertTrue(gone.waitForNonExistence(timeout: 15))
       XCTAssertTrue(input.exists)
       XCTAssertEqual(input.value as? String, "before replacement")

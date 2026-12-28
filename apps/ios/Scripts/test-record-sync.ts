@@ -42,6 +42,7 @@ async function runUI(
   manifest: string,
   simulator: string,
   result: string,
+  selected: readonly string[],
   register: (child: ChildProcess) => void,
 ) {
   const tests = [
@@ -52,11 +53,13 @@ async function runUI(
     'EarlierMeal',
     'ExpiryWaitsForPreviewSave',
     'OnlineClearsBadgeAndCountsRemoval',
+    'MealMemoResumesAfterAReplacementArrives',
     'OpenCardPlacePickerRebasesOnReceivedPlace',
     'OpenFeelingCanSaveAfterSessionExpiry',
     'OtherAccountSignOutWarning',
     'ReconnectAndAccountIsolation',
     'ReleasedOriginalOnScreen',
+    'ReopensRemovedMealMemoAfterRelaunch',
     'SaveTiming',
   ]
   const child = spawn(
@@ -71,7 +74,7 @@ async function runUI(
       'NO',
       '-resultBundlePath',
       result,
-      ...tests.map(
+      ...(selected.length ? selected : tests).map(
         (test) =>
           `-only-testing:HONOMEUITests/RecordScreenTests/testLiveSync${test}`,
       ),
@@ -110,17 +113,17 @@ async function warmLanes(port: string, lanes: string[]) {
 async function main() {
   const all = process.argv[2] === '--all'
   const ui = process.argv[2] === '--ui'
-  const [, , , manifest, simulator, result] = process.argv
+  const [, , , manifest, simulator, result, ...selected] = process.argv
   if (
     ui
-      ? process.argv.length !== 6 ||
-        !manifest ||
+      ? !manifest ||
         !simulator?.match(/^[0-9a-f-]{36}$/i) ||
-        !result
+        !result ||
+        selected.some((name) => !/^[A-Za-z][A-Za-z0-9]*$/.test(name))
       : process.argv.length !== (all ? 3 : 2)
   )
     throw new Error(
-      'Expected --all or --ui <xctestrun> <simulator UUID> <xcresult>',
+      'Expected --all or --ui <xctestrun> <simulator UUID> <xcresult> [test suffix ...]',
     )
   const server = spawn(
     process.execPath,
@@ -162,7 +165,7 @@ async function main() {
     ])
     if (ui && manifest && simulator && result) {
       await warmLanes(port, [''])
-      await runUI(port, manifest, simulator, result, register)
+      await runUI(port, manifest, simulator, result, selected, register)
       return
     }
     if (!all) {

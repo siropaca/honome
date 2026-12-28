@@ -128,8 +128,8 @@ final class RecordDishWindow {
     return admitsEditing || retained != nil
   }
 
-  func restore() async {
-    guard canRestore else { return }
+  func restore(load: DaysPhotoLoader?, canPresent: @escaping () -> Bool) async {
+    guard canRestore, canPresent() else { return }
     if scanningDrafts {
       scanRequested = true
       return
@@ -138,18 +138,20 @@ final class RecordDishWindow {
     defer { scanningDrafts = false }
     repeat {
       scanRequested = false
-      await restoreNextDraft()
-    } while scanRequested && canRestore && !Task.isCancelled
+      await restoreNextDraft(load: load, canPresent: canPresent)
+    } while scanRequested && canRestore && canPresent() && !Task.isCancelled
   }
 
-  private func restoreNextDraft() async {
-    guard !opening else { return }
+  private func restoreNextDraft(
+    load: DaysPhotoLoader?, canPresent: @escaping () -> Bool
+  ) async {
+    guard !presentingEdit else { return }
     if let retained {
       do {
         let snapshot = try await storage.editedItemSnapshot(
           retained.item, online: online, nowMs: RecordClock.milliseconds())
         let photo = await photo(of: retained.item, in: snapshot)
-        guard canRestore, self.retained === retained else { return }
+        guard canRestore, canPresent(), !presentingEdit, self.retained === retained else { return }
         self.retained = nil
         present(retained, snapshot: snapshot, photo: photo)
       } catch {
@@ -157,19 +159,34 @@ final class RecordDishWindow {
       }
       return
     }
+    let allowsMemo = { [weak self] in
+      guard let self else { return false }
+      return canPresent() && !presentingEdit && retained == nil
+    }
+    if let id = mealMemo.retainedMealID {
+      await mealMemo.restore(load: load, only: id, canRestore: allowsMemo)
+      if mealMemo.isBusy { return }
+    }
     await windows.retryDetachedEdits()
-    guard canRestore, let owner, let drafts = try? await storage.itemEditDrafts() else { return }
-    for row in drafts {
-      guard canRestore, !opening, !Task.isCancelled else { return }
-      guard case .read(let draft) = row else { continue }
-      let item = draft.payload.start.itemID
-      guard !windows.cardOwns(item), !windows.defersDraft(item, revision: draft.revision) else {
-        continue
+    guard canRestore, canPresent(), let drafts = try? await storage.cardDraftRecoveryOrder()
+    else { return }
+    for draft in drafts {
+      guard canRestore, canPresent(), !presentingEdit, !Task.isCancelled else { return }
+      switch draft.target {
+      case .item(let item):
+        await restoreItem(only: item, revision: draft.revision, canPresent: canPresent)
+      case .mealMemo(let meal):
+        await mealMemo.restore(load: load, only: meal, canRestore: allowsMemo)
       }
-      guard windows.claimDraftRecovery(in: owner) else { return }
-      restoringLease = true
-      let result = await open(item, restoring: true)
-      if result == .opened { return }
+    }
+  }
+
+  private func restoreItem(only item: UUID, revision: Int64, canPresent: () -> Bool) async {
+    guard let owner, !mealMemo.isBusy, !windows.cardOwns(item),
+      !windows.defersDraft(item, revision: revision), windows.claimDraftRecovery(in: owner)
+    else { return }
+    restoringLease = true
+    if await open(item, restoring: true, canPresent: canPresent) != .opened {
       restoringLease = false
       windows.releaseDraftRecovery(in: owner)
     }
@@ -180,7 +197,7 @@ final class RecordDishWindow {
   @discardableResult
   func open(
     _ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil,
-    question: RecordFeelingQuestionOpening? = nil
+    question: RecordFeelingQuestionOpening? = nil, canPresent: () -> Bool = { true }
   ) async
     -> OpenResult
   {
@@ -239,7 +256,7 @@ final class RecordDishWindow {
       guard admitsEditing, !Task.isCancelled else { return .retry }
       let photo = gone ? nil : await photo(of: item, in: snapshot)
       guard admitsEditing, !Task.isCancelled else { return .retry }
-      if restoring, !canRestore { return .retry }
+      if restoring, !canRestore || !canPresent() { return .retry }
       if let focus { payload.focus = focus }
       let current = RecordDishSession(
         storage: storage, payload: payload, revision: revision, question: question)

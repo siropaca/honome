@@ -19,10 +19,11 @@ final class RecordMealMemoWindow {
   @ObservationIgnored private var observation: Task<Void, Never>?
   @ObservationIgnored private var recovery = false
   @ObservationIgnored private var restoringLease = false
-  @ObservationIgnored private var waitingToRestore: Task<Void, Never>?
+  @ObservationIgnored private var waitingToRestore: [UUID: Task<Void, Never>] = [:]
 
   var presenting: Bool { card != nil || opening }
   var isBusy: Bool { presenting || retained != nil }
+  var retainedMealID: UUID? { retained?.0.payload.start.mealID }
 
   init(band: RecordBandModel, windows: RecordWindowFlows, owner: RecordFlow) {
     self.band = band
@@ -32,7 +33,7 @@ final class RecordMealMemoWindow {
 
   deinit {
     observation?.cancel()
-    waitingToRestore?.cancel()
+    for task in waitingToRestore.values { task.cancel() }
   }
 
   func open(_ id: UUID, content: MealMemoCardContent) async {
@@ -118,7 +119,7 @@ final class RecordMealMemoWindow {
           allowsRecovery(owner, alongside: canRestore)
         else { return }
         if presence == .waitingForSync {
-          waitForRecovery(id, load: load, only: mealID, canRestore: canRestore)
+          waitForRecovery(id)
           return
         }
         guard windows.claimDraftRecovery(in: owner) else { return }
@@ -138,7 +139,7 @@ final class RecordMealMemoWindow {
         let presence = try? await band.storage.mealMemoPresence(id)
       else { continue }
       if presence == .waitingForSync {
-        waitForRecovery(id, load: load, only: mealID, canRestore: canRestore)
+        waitForRecovery(id)
         continue
       }
       let content: MealMemoCardContent
@@ -156,28 +157,25 @@ final class RecordMealMemoWindow {
       restoringLease = false
       windows.releaseDraftRecovery(in: owner)
       if let state = try? await band.storage.mealMemoPresence(id), state == .waitingForSync {
-        waitForRecovery(id, load: load, only: mealID, canRestore: canRestore)
+        waitForRecovery(id)
       }
     }
   }
 
-  private func waitForRecovery(
-    _ id: UUID, load: DaysPhotoLoader?, only: UUID?, canRestore: @escaping () -> Bool
-  ) {
-    guard waitingToRestore == nil else { return }
+  private func waitForRecovery(_ id: UUID) {
+    guard waitingToRestore[id] == nil else { return }
     let storage = band.storage
-    waitingToRestore = Task { [weak self] in
+    waitingToRestore[id] = Task { [weak self] in
+      defer { self?.waitingToRestore[id] = nil }
       do {
         for try await state in try await storage.observeMealMemoPresence(id) {
           guard !Task.isCancelled else { break }
           if state != .waitingForSync {
-            self?.waitingToRestore = nil
-            await self?.restore(load: load, only: only, canRestore: canRestore)
+            self?.windows.retryDraftRecovery()
             return
           }
         }
       } catch {}
-      self?.waitingToRestore = nil
     }
   }
 

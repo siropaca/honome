@@ -85,7 +85,7 @@ export const copy = {
     removeNote: '写真も消え、元には戻せません。',
     removeMemoNote: '写真と食事のメモも消え、元には戻せません。',
     removeMemoNoteInRoll:
-      'カメラロールの写真は、そのまま残ります。記録と食事のメモは元に戻せません。',
+      'カメラロールの写真は、そのまま残ります。記録と食事のメモは消え、元には戻せません。',
     /** The photo was written into カメラロール too. */
     removeNoteInRoll:
       'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',

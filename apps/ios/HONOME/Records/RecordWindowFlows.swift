@@ -108,6 +108,8 @@ final class RecordWindowFlows {
     deferredDrafts[item] == revision
   }
 
+  func retryDraftRecovery() { editRecoveryGeneration += 1 }
+
   func deferDraft(_ item: UUID, revision: Int64?) {
     deferredDrafts[item] = revision
   }

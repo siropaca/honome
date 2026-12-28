@@ -36,8 +36,15 @@ nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
   var dishes: [DaysDish]
   var memo: String?
   var memoExcerpt: String?
+  var memoPending: Bool?
   var area: String?
   var asks: Bool?
+
+  var visibleMemoExcerpt: String? {
+    guard let memoExcerpt, !memoExcerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { return nil }
+    return memoExcerpt
+  }
 }
 
 nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {

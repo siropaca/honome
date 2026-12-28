@@ -50,10 +50,11 @@
       let args = ProcessInfo.processInfo.arguments
       if let storage, args.contains("-record-test-view-identity") {
         let twoDrafts = args.contains("-record-test-two-drafts")
+        let mixedDrafts = args.contains("-record-test-mixed-drafts")
         let count = args.contains("-record-test-long-meal") ? 12 : (twoDrafts ? 2 : 1)
         do {
           try await seedMeal(in: storage, count: count)
-          if twoDrafts {
+          if twoDrafts || mixedDrafts {
             let snapshot = try await storage.recordSnapshot(
               .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
             for (index, item) in (snapshot.meal?.items ?? []).reversed().enumerated()
@@ -63,6 +64,15 @@
               _ = try await storage.writeItemEditDraft(draft, expectedRevision: 0, updatedAt: 1)
               if index == 1, args.contains("-record-test-busy-newest-draft") {
                 _ = try await storage.beginUnderPhotoFeeling(itemID: item.id, question: nil)
+              }
+            }
+            if mixedDrafts, let meal = snapshot.meal {
+              let read = try await storage.openMealMemo(meal.id)
+              if read.revision == 0, let context = read.context {
+                var draft = RecordMealMemoDraftPayload(start: context)
+                let words = "newer memo fixture"
+                draft.text = words
+                _ = try await storage.writeMealMemoDraft(draft, expectedRevision: 0, updatedAt: 2)
               }
             }
           }

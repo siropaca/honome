@@ -518,7 +518,7 @@ nonisolated enum DaysRecordProjection {
       current: source.isCurrent, time: clock(source.clock),
       dishes: source.items.map {
         .init(id: $0.id.uuidString, time: "", photo: photo(id: $0.photoID))
-      }, memoExcerpt: source.memoExcerpt)
+      }, memoExcerpt: source.memoExcerpt, memoPending: true)
   }
 
   static func review(

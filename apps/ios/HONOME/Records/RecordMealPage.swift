@@ -115,19 +115,25 @@ struct RecordMealRemovalAlerts: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .alert(
-        .mealRemoveAsk,
-        isPresented: Binding(
-          get: { model.removalConfirmation != nil },
-          set: { if !$0 { model.cancelRemoval() } }),
-        presenting: model.removalConfirmation
-      ) { confirmation in
-        Button(.mealRemoveNo, role: .cancel) {}
-        Button(.mealRemoveYes, role: .destructive) {
-          model.remove(confirmation.item.id, online: online, expected: confirmation.context)
+      .overlay {
+        if let confirmation = model.removalConfirmation {
+          Color.clear.allowsHitTesting(false)
+            .alert(
+              .mealRemoveAsk,
+              isPresented: Binding(
+                get: { model.removalConfirmation?.id == confirmation.id },
+                set: { if !$0 { model.dismissRemovalConfirmation(confirmation.id) } })
+            ) {
+              Button(.mealRemoveNo, role: .cancel) {}
+              Button(.mealRemoveYes, role: .destructive) {
+                guard model.removalConfirmation?.id == confirmation.id else { return }
+                model.remove(confirmation.item.id, online: online, expected: confirmation.context)
+              }
+            } message: {
+              Text(confirmation.note)
+            }
+            .id(confirmation.id)
         }
-      } message: { confirmation in
-        Text(confirmation.note)
       }
       .alert(
         model.problem?.title ?? .mealRemoveFailed,

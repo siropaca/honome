@@ -42,7 +42,6 @@ struct MainTabs: View {
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
   @State private var dishWindow: RecordDishWindow?
-  @State private var reviewRemoval: RecordMealFlow?
   @State private var daysLive: DaysLive?
   @State private var liveReviewCommand: DaysNavigationCommand?
   @State private var liveReviewTab: TabKey = .days
@@ -256,10 +255,11 @@ struct MainTabs: View {
       await recordFlow.recover()
     }
     .onChange(of: dishRecovery, initial: true) { _, request in
-      if request.ready {
-        Task {
-          await dishWindow?.restore()
-          if dishWindow?.card == nil { await dishWindow?.mealMemo.restore(load: daysLive?.loader) }
+      guard request.ready, let window = dishWindow else { return }
+      Task { [window] in
+        await window.restore(load: daysLive?.loader) { [weak window] in
+          guard let window else { return false }
+          return dishWindow === window && mayPresentRecoveredEdit
         }
       }
     }
@@ -275,7 +275,6 @@ struct MainTabs: View {
     mealFlow = nil
     recordWorker = nil
     dishWindow = nil
-    reviewRemoval = nil
     daysLive = nil
     daysReviewID = nil
     liveReviewCommand = nil
@@ -469,11 +468,6 @@ struct MainTabs: View {
         }
         Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
         liveReviewFeeling
-        if let reviewRemoval {
-          Color.clear.allowsHitTesting(false)
-            .modifier(
-              RecordMealRemovalAlerts(model: reviewRemoval, online: recordFlow?.online ?? true))
-        }
         if let mealFlow {
           RecordMealPage(
             model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
@@ -593,24 +587,6 @@ struct MainTabs: View {
       }
       Task { await dishWindow.open(item, focus: focus) }
     }
-    action.remove = { meal, dish in
-      guard let band = recordBand, let item = UUID(uuidString: dish.id),
-        let mealID = UUID(uuidString: meal.id)
-      else { return }
-      let online = recordFlow?.online ?? true
-      Task {
-        let request = RecordReadRequest(
-          nowMs: RecordClock.milliseconds(), offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
-          online: online, mealID: mealID)
-        guard let snapshot = try? await band.storage.recordSnapshot(request),
-          let sheet = snapshot.sheet, recordBand === band
-        else { return }
-        let flow = RecordMealFlow(
-          meal: sheet, snapshot: snapshot, band: band, resolver: BundledRecordRegions.shared)
-        reviewRemoval = flow
-        await flow.confirmRemoval(item, online: online)
-      }
-    }
     action.memo = { [weak dishWindow, weak daysLive] meal, title in
       guard let dishWindow, !dishWindow.presentingEdit, let id = UUID(uuidString: meal.id)
       else { return }
@@ -673,8 +649,8 @@ struct MainTabs: View {
 
   private var questionUncovered: Bool {
     showsStrip && !isShowingSettings && scenePhase == .active
-      && !daysCovered && !showsPatternMeal && mealFlow == nil && reviewRemoval?.removing == nil
-      && reviewRemoval?.problem == nil && coverFlow == nil
+      && !daysCovered && !showsPatternMeal && mealFlow == nil
+      && coverFlow == nil
       && presentedCameraFlow?.showingCamera != true
       && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
       && dishWindow?.feelings.active == nil && daysLive?.expanded == nil
@@ -716,9 +692,14 @@ struct MainTabs: View {
 
   private var dishRecovery: DishRecovery {
     .init(
-      ready: scenePhase == .active && recordFlow?.recoveryReady == true && coverFlow == nil
-        && presentedCameraFlow?.showingCamera != true && dishWindow?.canRestore == true,
+      ready: mayPresentRecoveredEdit && dishWindow?.canRestore == true
+        && dishWindow?.presentingEdit == false,
       generation: account?.recordWindows.editRecoveryGeneration)
+  }
+
+  private var mayPresentRecoveredEdit: Bool {
+    scenePhase == .active && recordFlow?.recoveryReady == true && coverFlow == nil
+      && presentedCameraFlow?.showingCamera != true
   }
 
   private var syncReady: Bool {

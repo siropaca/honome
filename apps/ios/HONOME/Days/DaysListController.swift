@@ -276,7 +276,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var placeHeight: CGFloat { height(Tokens.DaysText.place) }
 
   private func mealTitleHeight(_ meal: DaysMeal) -> CGFloat {
-    placeHeight + (meal.memoExcerpt == nil ? 0 : height(Tokens.DaysText.memoPreview))
+    placeHeight + (meal.visibleMemoExcerpt == nil ? 0 : height(Tokens.DaysText.memoPreview))
   }
   private var edge: CGFloat {
     let columns: CGFloat = layoutWidth >= 550 && !book ? 4 : 3

@@ -126,7 +126,7 @@ struct DaysPlaceLine: View {
   private var words: some View {
     VStack(alignment: .leading, spacing: 0) {
       heading
-      if let excerpt = meal.memoExcerpt {
+      if let excerpt = meal.visibleMemoExcerpt {
         Text(verbatim: excerpt)
           .textStyle(Tokens.DaysText.memoPreview)
           .foregroundStyle(.inkSecondary)

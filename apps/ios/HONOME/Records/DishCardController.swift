@@ -342,6 +342,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
     y += memoHeight
     y += overFeeling
+    if memoHeight - memoFloor > memoLine * 2.5 { y += Tokens.Space.space4 }
     stamps.view.frame = CGRect(
       x: inset, y: y, width: column, height: stampHeight + hairline)
     let paperHeight = max(bottom, y + foot)
