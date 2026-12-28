@@ -104,6 +104,26 @@ const lunch = mealSample({
   place: area,
   dishes: [shot(photos.ramen, '12:10'), shot(photos.tea, '12:24')],
 })
+
+/** A meal that has ended today, whose dish the card at the top of 日々 asks about. */
+const endedLunch = mealSample({
+  id: 'ended-lunch',
+  day: 'today',
+  place: '麺処 すずかけ',
+  dishes: [
+    { ...shot(photos.ramen, '12:18'), name: 'しょうゆラーメン' },
+    shot(photos.gyoza, '12:21'),
+  ],
+})
+/** The same lunch: the ramen has its 好み, the other is to have none. */
+const declinedLunch = {
+  ...endedLunch,
+  dishes: endedLunch.dishes.map((dish) =>
+    dish.name
+      ? { ...dish, feeling: 'love' as const }
+      : { ...dish, declined: true },
+  ),
+}
 const homeNight = mealSample({
   id: 'home-night',
   day: date(25),
@@ -249,6 +269,15 @@ function list(records: Partial<Records> = {}, start?: DaysStart): DaysPattern {
   return { records: { meal: cafe, past: history, ...records }, start }
 }
 
+/** A lunch that is over, with a coffee before it: what the strip asks about. */
+function asked(records: Partial<Records>): DaysPattern {
+  return list({
+    meal: endedLunch,
+    past: [{ ...cafe, now: false }, ...history],
+    ...records,
+  })
+}
+
 /** A pattern opening into a meal, optionally at a dish. */
 function detail(
   meal = tavern,
@@ -292,6 +321,36 @@ export const exampleMeals = [
 /** Direct entries to the list, the pages and the things opened from them. */
 export const daysScenes = {
   list: list({ past: monthsOfMeals }),
+  'strip-asks': asked({ meal: { ...endedLunch, asks: true } }),
+  'strip-asks-no-place': asked({
+    meal: { ...endedLunch, asks: true, place: { type: 'none' } },
+  }),
+  'feeling-asked': asked({
+    open: 'meal',
+    feelingOpen: endedLunch.dishes[0]?.id,
+  }),
+  'feeling-asked-long': asked({
+    meal: {
+      ...endedLunch,
+      dishes: endedLunch.dishes.map((dish) => ({
+        ...dish,
+        name: dish.name && '燻製しょうゆの濃厚つけ麺 大盛り',
+      })),
+    },
+    open: 'meal',
+    feelingOpen: endedLunch.dishes[1]?.id,
+  }),
+  'feeling-declined': asked({ meal: declinedLunch, open: 'meal' }),
+  'feeling-declined-open': asked({
+    meal: declinedLunch,
+    open: 'meal',
+    feelingOpen: declinedLunch.dishes[0]?.id,
+  }),
+  'feeling-declined-card': asked({
+    meal: declinedLunch,
+    open: 'meal',
+    editing: declinedLunch.dishes[0]?.id,
+  }),
   scrolled: list({ past: monthsOfMeals }, { dayKey: '2026-12-27' }),
   'month-shown': list(
     { past: monthsOfMeals },

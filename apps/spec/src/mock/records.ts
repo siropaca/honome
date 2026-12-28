@@ -64,10 +64,12 @@ export interface Dish {
   /** What is written after the first line. */
   readonly memo?: string
   readonly feeling?: Feeling
+  /** 付けない was chosen: it is not asked about again. Never with a 好み. */
+  readonly declined?: boolean
 }
 
 /** What is written of a dish. */
-export type Written = Pick<Dish, 'name' | 'memo' | 'feeling'>
+export type Written = Pick<Dish, 'name' | 'memo' | 'feeling' | 'declined'>
 
 /** One meal, its dishes newest first. */
 export interface Meal {
@@ -76,6 +78,11 @@ export interface Meal {
   readonly memo?: string
   /** Whether the next shot goes into it (いまの食事), or starts another (前の食事). */
   readonly now: boolean
+  /**
+   * The strip asks how it was, in place of naming it: once it is over, until its sheet is opened
+   * or the day changes (compare.md "そのときの好み").
+   */
+  readonly asks?: boolean
   readonly day: 'today' | 'yesterday' | PastDate
   readonly place: Place
   /** Where it is is still being found: the shot was kept before the answer came. */
@@ -971,6 +978,7 @@ export function dropWritten(id: string, opened: CardOpened): void {
     name: written.name,
     memo: written.memo,
     feeling: written.feeling,
+    declined: written.declined,
   })
   const meal = mealOfDish(id)
   if (!meal || meal !== records.meal || samePlace(meal.place, place)) return

@@ -168,7 +168,8 @@ function StripPrints({
  * place: over, whose meal it is, when it began, and 未送信 while some of it is on this iPhone
  * only; under, the place in mincho with the whole width of its line (店名, 家, 地域名, or 場所なし
  * in pencil). For a beat after 保存 the lines say 「保存しました」 and where; from the second dish of a
- * meal, without where unless this 保存 changed it (recording.md "保存したあと").
+ * meal, without where unless this 保存 changed it (recording.md "保存したあと"). Once the meal is
+ * over it asks how it was, with the place over the question (compare.md "そのときの好み").
  */
 export function StripMeal({
   meal,
@@ -195,7 +196,11 @@ export function StripMeal({
       ? time
       : `${recordMealDay(meal)} ${time}`
   const sending = unsent > 0 ? [copy.meal.unsent] : []
-  const over = [mealKind(meal), when, ...sending].join(' · ')
+  // Asking how it was, the place goes over the question; with none, which meal it was still does.
+  const asks = meal.asks === true && !meal.now
+  const about = asks && meal.place.type !== 'none' ? place : mealKind(meal)
+  const over = [about, when, ...sending].join(' · ')
+  const under = asks ? copy.dish.feelingAsk : place
   // Where it is stands under 保存しました for the first dish, and for one whose 保存 gave the whole
   // meal its place, with how many dishes it now holds for.
   const where =
@@ -214,7 +219,7 @@ export function StripMeal({
       )
     : Math.max(
         emWidth(over) * textStyles.caption.size * small,
-        emWidth(place) * textStyles.name.size * large,
+        emWidth(under) * textStyles.name.size * large,
       )
   const room = width - capsuleInset.regular - addInset / 2 - wordsGap - 36
   const prints = received
@@ -254,7 +259,7 @@ export function StripMeal({
           flying={flying}
         />
       ) : null}
-      <Swap what={kept ? 'kept' : `${mealKind(meal)} ${place}`}>
+      <Swap what={kept ? 'kept' : `${about} ${under}`}>
         {kept ? (
           <Text
             variant="name"
@@ -280,13 +285,15 @@ export function StripMeal({
         {kept ? null : (
           <Text
             variant="name"
-            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+            color={
+              !asks && meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'
+            }
             maxScale={stripTextCap}
             leading={lineLeading}
             numberOfLines={1}
             style={{ fontWeight: '600' }}
           >
-            {place}
+            {under}
           </Text>
         )}
       </Swap>

@@ -86,12 +86,18 @@ export function FeelingStamps({
   feeling,
   question,
   onChoose,
+  declined = false,
+  onDecline,
 }: {
   readonly feeling: Feeling | undefined
   /** Asked over the words, in place of their name and 好みを外す. */
   readonly question?: { readonly about?: string; readonly ask: string }
   /** Given nothing by 好みを外す. */
   readonly onChoose: (feeling: Feeling | undefined) => void
+  /** 付けない was chosen before: it is checked, and pressing it again takes it back. */
+  readonly declined?: boolean
+  /** 付けない, at the end of the question: this dish is to have none. */
+  readonly onDecline: () => void
 }) {
   const s = useSpace()
   const { textSize } = useTheme()
@@ -109,9 +115,10 @@ export function FeelingStamps({
         }}
       >
         {question ? (
-          // A long name gives way, so that the question is always read to its end.
+          // A long name gives way, so that the question is always read to its end. In larger words
+          // next to nothing would be left of it, and the photo asked about stands right above.
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
-            {question.about ? (
+            {question.about && !large ? (
               <Text
                 variant="subhead"
                 numberOfLines={1}
@@ -121,7 +128,7 @@ export function FeelingStamps({
               </Text>
             ) : null}
             <Text variant="subhead" numberOfLines={1} style={{ flexShrink: 0 }}>
-              {question.ask}
+              {large ? copy.dish.feelingAsk : question.ask}
             </Text>
           </View>
         ) : (
@@ -134,6 +141,14 @@ export function FeelingStamps({
             label={copy.dish.feelingClear}
             color="shu"
             onPress={() => onChoose(undefined)}
+          />
+        ) : null}
+        {question ? (
+          <TextButton
+            label={copy.dish.feelingDecline}
+            color={declined ? 'ink' : 'inkSecondary'}
+            icon={declined ? 'check' : undefined}
+            onPress={onDecline}
           />
         ) : null}
       </View>

@@ -49,10 +49,12 @@ export function FeelingPanel({
   dish,
   line,
   onChoose,
+  onDecline,
 }: {
   readonly dish: Dish
   readonly line: RefObject<ViewInstance | null>
   readonly onChoose: (feeling: Dish['feeling']) => void
+  readonly onDecline: () => void
 }) {
   const screen = useScreen()
   const { colors, textSize } = useTheme()
@@ -132,6 +134,10 @@ export function FeelingPanel({
             }
             onChoose={(feeling) => {
               if (Date.now() - openedAt.current > settleMs) onChoose(feeling)
+            }}
+            declined={dish.declined}
+            onDecline={() => {
+              if (Date.now() - openedAt.current > settleMs) onDecline()
             }}
           />
         </View>

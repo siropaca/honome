@@ -147,6 +147,11 @@ export const copy = {
     feelingAskAfter: 'は、いかがでしたか？',
     feelingAsk: 'いかがでしたか？',
     feelingClear: '好みを外す',
+    /**
+     * At the end of the question, for a dish that is to have none (a dish of the family's, water);
+     * then in the 好み's place under its photo. The same word in both, as with the four.
+     */
+    feelingDecline: '付けない',
     /** The place is the whole meal's, not of this dish alone. */
     place: '食事の場所',
     placeUnavailable: '食事の場所は変更できませんでした',

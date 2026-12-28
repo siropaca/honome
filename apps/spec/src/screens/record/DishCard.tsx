@@ -466,6 +466,7 @@ export function DishCard({
       name: dish.name,
       memo: dish.memo,
       feeling: dish.feeling,
+      declined: dish.declined,
     },
     place: meal.place,
     shops,
@@ -509,6 +510,7 @@ export function DishCard({
     (dish.name ?? '') !== (opened.written.name ?? '') ||
     (dish.memo ?? '') !== (opened.written.memo ?? '') ||
     dish.feeling !== opened.written.feeling ||
+    dish.declined !== opened.written.declined ||
     !samePlace(meal.place, opened.place)
   const leave = () => goDown()
   const keep = () => {
@@ -707,7 +709,11 @@ export function DishCard({
                 dish.feeling ? undefined : { ask: copy.dish.feelingAsk }
               }
               onChoose={(feeling) => {
-                writeDish(dish.id, { feeling })
+                writeDish(dish.id, { feeling, declined: undefined })
+              }}
+              declined={dish.declined}
+              onDecline={() => {
+                writeDish(dish.id, { declined: !dish.declined || undefined })
               }}
             />
           </View>

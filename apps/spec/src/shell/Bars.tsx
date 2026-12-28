@@ -115,7 +115,14 @@ export function Bars({
                 flying={flight !== null}
                 width={strip.width}
                 received={received}
-                onPress={() => updateRecords({ open: 'meal', said: null })}
+                // Opened from its question, it has been asked: it is not asked again.
+                onPress={() =>
+                  updateRecords({
+                    open: 'meal',
+                    said: null,
+                    meal: { ...meal, asks: undefined },
+                  })
+                }
               />
             ) : sample ? (
               <View
