@@ -135,8 +135,16 @@ export const sheetMotion = { openMs: 380, closeMs: 280 } as const
 /** Touch guard and time to show the latest ink under the photo before closing. */
 export const dishFeelingMotion = { pressGuardMs: 300, chosenMs: 260 } as const
 
-/** The photo follows the moving paper by this fraction. */
-export const dishCardMotion = { photoTravel: 0.5, pullThreshold: 12 } as const
+/**
+ * The card a dish is edited in comes and goes faster than a sheet: it is opened to write in, not
+ * to look at. Scrolled, its photo follows the moving paper by a fraction.
+ */
+export const dishCardMotion = {
+  openMs: 240,
+  closeMs: 200,
+  photoTravel: 0.5,
+  pullThreshold: 12,
+} as const
 
 /** An enlarged print travels between its grid cell and the photo viewer. */
 export const photoMotion = { openMs: 240, closeMs: 200 } as const

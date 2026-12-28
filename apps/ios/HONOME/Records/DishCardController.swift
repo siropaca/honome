@@ -190,7 +190,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       placeBeforeEntrance()
       UIView.animate(
         .easeOut(
-          duration: appearance.reduced ? SurfaceMotion.fadeSeconds : SurfaceMotion.flightSeconds)
+          duration: appearance.reduced
+            ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.openMs / 1000)
       ) {
         self.moving.transform = .identity
         self.moving.alpha = 1
@@ -577,7 +578,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .ended, .cancelled, .failed:
       let velocity = pan.velocity(in: view).y
       let dismiss = travel.endCardPull(velocity: velocity, cancelled: pan.state != .ended)
-      UIView.animate(.smooth(duration: Tokens.Motion.SheetMotion.closeMs / 1000)) {
+      UIView.animate(.smooth(duration: Tokens.Motion.DishCardMotion.closeMs / 1000)) {
         self.moving.transform = .identity
       }
       if dismiss {
@@ -805,7 +806,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     UIView.animate(
       .easeOut(
         duration: appearance.reduced
-          ? SurfaceMotion.fadeSeconds : Tokens.Motion.SheetMotion.closeMs / 1000)
+          ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.closeMs / 1000)
     ) {
       if self.appearance.reduced {
         self.moving.alpha = 0

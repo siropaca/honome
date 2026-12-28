@@ -1,5 +1,6 @@
 import { copy } from '@honome/copy'
 import {
+  dishCardMotion,
   line,
   photo as photoRatio,
   screenMargin,
@@ -485,8 +486,10 @@ export function DishCard({
     up,
     travel,
     leave: goDown,
-  } = useSheetMotion(() =>
-    updateRecords({ editing: null, cardStart: undefined, cardTrouble: null }),
+  } = useSheetMotion(
+    () =>
+      updateRecords({ editing: null, cardStart: undefined, cardTrouble: null }),
+    dishCardMotion,
   )
   useEffect(() => {
     if (start.scrolled) paper.current?.scrollToEnd({ animated: false })

@@ -173,6 +173,8 @@ public enum Tokens {
     }
     /// `dishCardMotion`
     public enum DishCardMotion {
+      public static let openMs: Double = 240
+      public static let closeMs: Double = 200
       public static let photoTravel: Double = 0.5
       public static let pullThreshold: Double = 12
     }
