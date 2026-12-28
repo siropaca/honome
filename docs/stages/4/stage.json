@@ -123,11 +123,11 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "",
+    "commit": "a4d88f43",
     "groups": [
       {
         "title": "日々の一覧",
