@@ -553,6 +553,15 @@ import Testing
     _ = try await completeDraft(
       storage, draft, unnamedLabel: label, atMs: fixtureTime + 2, offsetMinutes: 0, usage: consent)
     #expect(try await usageNames(storage) == ["feelingSet", "feelingCleared", "nameSet"])
+    let surfaces = try await storage.read { db, owner in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT detail FROM usage_events WHERE account_id = ?
+          AND name IN ('feelingSet', 'feelingCleared') ORDER BY rowid
+          """, arguments: [owner])
+    }
+    #expect(surfaces == ["underPhoto", "card"])
 
     try await storage.write { db, _ in
       try db.execute(
@@ -577,7 +586,7 @@ import Testing
       try String.fetchAll(
         db,
         sql: """
-          SELECT name FROM usage_events WHERE account_id = ? AND detail IS NULL AND answer IS NULL
+          SELECT name FROM usage_events WHERE account_id = ? AND answer IS NULL
           ORDER BY rowid
           """, arguments: [owner])
     }

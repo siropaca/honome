@@ -1,0 +1,335 @@
+import Foundation
+import GRDB
+import HONOMEAPI
+import HONOMEDomain
+
+public struct RecordMealMemoContext: Codable, Equatable, Sendable {
+  public let mealID: UUID
+  public let value: String?
+  public let changedAt: Int64?
+}
+
+public struct RecordMealMemoDraftPayload: Codable, Equatable, Sendable {
+  public let start: RecordMealMemoContext
+  public var text: String
+  /// UTF-16 offsets in the unnormalized text.
+  public var selection: Range<Int>?
+
+  public init(start: RecordMealMemoContext) {
+    self.start = start
+    text = start.value ?? ""
+  }
+
+  public var hasEdits: Bool { !text.utf8.elementsEqual((start.value ?? "").utf8) }
+}
+
+public struct RecordMealMemoDraft: Equatable, Sendable {
+  public let payload: RecordMealMemoDraftPayload
+  public let updatedAt: Int64
+  public let revision: Int64
+}
+
+public enum RecordMealMemoCompletion: Equatable, Sendable {
+  case saved, unchanged, mealGone
+}
+
+public enum RecordMealMemoDraftRead: Equatable, Sendable {
+  case read(RecordMealMemoDraft)
+  case unreadable(mealID: String, revision: Int64)
+}
+
+private struct StoredMealMemoDraft: Codable {
+  var version = 1
+  let payload: RecordMealMemoDraftPayload
+
+  static func read(_ row: Row) throws -> RecordMealMemoDraft {
+    do {
+      let stored = try JSONDecoder().decode(Self.self, from: row["payload"])
+      guard stored.version == 1, stored.payload.start.mealID.recordKey == (row["meal_id"] as String)
+      else { throw RecordEditError.unreadableDraft }
+      return .init(payload: stored.payload, updatedAt: row["updated_at"], revision: row["revision"])
+    } catch {
+      throw RecordEditError.unreadableDraft
+    }
+  }
+}
+
+extension RecordStorage {
+  /// Opens the baseline, saved input and revision in the same read.
+  public func openMealMemo(_ mealID: UUID) throws
+    -> (context: RecordMealMemoContext?, draft: RecordMealMemoDraftRead?, revision: Int64)
+  {
+    try access { store in
+      try store.read { db, _ in
+        let meal = mealID.recordKey
+        let row = try store.mealMemoDraftRow(db, meal: meal)
+        let revision: Int64 = row?["revision"] ?? 0
+        let draft: RecordMealMemoDraftRead? = row.flatMap { row in
+          guard (row["payload"] as Data?) != nil else { return nil }
+          if let value = try? StoredMealMemoDraft.read(row) { return .read(value) }
+          return .unreadable(mealID: meal, revision: revision)
+        }
+        guard try !store.liveItemKeys(db, meal: meal).isEmpty else {
+          return (nil, draft, revision)
+        }
+        let value = try store.latestMealMemo(db, meal: meal)
+        return (
+          .init(mealID: mealID, value: value?.value, changedAt: value?.changedAt), draft, revision
+        )
+      }
+    }
+  }
+
+  public func writeMealMemoDraft(
+    _ payload: RecordMealMemoDraftPayload, expectedRevision: Int64, updatedAt: Int64
+  ) throws -> Int64 {
+    try access { store in
+      try store.write { db, _ in
+        let meal = payload.start.mealID.recordKey
+        let row = try store.mealMemoDraftRow(db, meal: meal)
+        let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
+        guard try !store.liveItemKeys(db, meal: meal).isEmpty else {
+          throw RecordMemoError.mealGone
+        }
+        if !payload.hasEdits, (row?["payload"] as Data?) == nil { return expectedRevision }
+        let raw =
+          payload.hasEdits ? try JSONEncoder().encode(StoredMealMemoDraft(payload: payload)) : nil
+        try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: updatedAt, payload: raw)
+        return next
+      }
+    }
+  }
+
+  public func discardMealMemoDraft(
+    _ mealID: UUID, expectedRevision: Int64, atMs: Int64
+  ) throws {
+    try access { store in
+      try store.write { db, _ in
+        let meal = mealID.recordKey
+        let row = try store.mealMemoDraftRow(db, meal: meal)
+        let next = try store.nextMealMemoRevision(
+          row, expected: expectedRevision, allowUnreadable: true)
+        try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: atMs, payload: nil)
+      }
+    }
+  }
+
+  public func completeMealMemo(
+    _ payload: RecordMealMemoDraftPayload, expectedRevision: Int64, atMs: Int64,
+    offsetMinutes: Int, usage: RecordEditUsageConsent? = nil
+  ) throws -> RecordMealMemoCompletion {
+    try access { store in
+      try store.writeWithEditUsage(usage) { db, usage in
+        let meal = payload.start.mealID.recordKey
+        let items = try store.liveItemKeys(db, meal: meal)
+        guard !items.isEmpty else { return .mealGone }
+        let row = try store.mealMemoDraftRow(db, meal: meal)
+        let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
+        let value: String?
+        do { value = try normalizeMealMemo(payload.text) } catch {
+          throw RecordEditError.invalidText
+        }
+        let changed = !(value ?? "").utf8.elementsEqual((payload.start.value ?? "").utf8)
+        if changed {
+          try store.writeMealMemo(
+            db, meal: meal, value: value, after: payload.start.changedAt, atMs: atMs,
+            offsetMinutes: offsetMinutes, items: items)
+          try store.recordEditUsage(
+            db, events: [value == nil ? .mealMemoCleared : .mealMemoSet], atMs: atMs, consent: usage
+          )
+        }
+        try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: atMs, payload: nil)
+        return changed ? .saved : .unchanged
+      }
+    }
+  }
+}
+
+public enum RecordMemoError: Error, Equatable {
+  case mealGone, removalConfirmationChanged
+}
+
+extension RecordStore {
+  func latestMealMemo(_ db: Database, meal: String) throws -> MealMemoEdit? {
+    try Row.fetchOne(
+      db,
+      sql: """
+        SELECT op, value, changed_at FROM meal_memos WHERE account_id = ? AND meal_id = ?
+        ORDER BY changed_at DESC, op DESC LIMIT 1
+        """, arguments: [owner, meal]
+    ).map { .init(op: $0["op"], changedAt: $0["changed_at"], value: $0["value"]) }
+  }
+
+  func mealMemoDraftRow(_ db: Database, meal: String) throws -> Row? {
+    try Row.fetchOne(
+      db,
+      sql: """
+        SELECT meal_id, revision, updated_at, payload FROM meal_memo_drafts
+        WHERE account_id = ? AND meal_id = ?
+        """, arguments: [owner, meal])
+  }
+
+  func nextMealMemoRevision(
+    _ row: Row?, expected: Int64, allowUnreadable: Bool = false
+  ) throws -> Int64 {
+    let current: Int64 = row?["revision"] ?? 0
+    guard current == expected else { throw RecordEditError.staleDraftRevision }
+    if !allowUnreadable, let row, (row["payload"] as Data?) != nil {
+      _ = try StoredMealMemoDraft.read(row)
+    }
+    guard current < Int64.max else { throw RecordEditError.invalidEdit }
+    return current + 1
+  }
+
+  func setMealMemoDraft(
+    _ db: Database, meal: String, revision: Int64, atMs: Int64, payload: Data?
+  ) throws {
+    let previous: Int64? = try mealMemoDraftRow(db, meal: meal)?["updated_at"]
+    let order = previous.map { max($0 == .max ? $0 : $0 + 1, atMs) } ?? atMs
+    try db.execute(
+      sql: """
+        INSERT INTO meal_memo_drafts VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, meal_id) DO UPDATE SET revision = excluded.revision,
+          updated_at = excluded.updated_at, payload = excluded.payload
+        """, arguments: [owner, meal, revision, order, payload])
+  }
+
+  func writeMealMemo(
+    _ db: Database, meal: String, value: String?, after: Int64?, atMs: Int64,
+    offsetMinutes: Int, items: [String]
+  ) throws {
+    guard let build, (-840...840).contains(offsetMinutes),
+      let install = try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1"),
+      after != Int64.max
+    else { throw RecordEditError.invalidEdit }
+    let changed = max(atMs, after.map { $0 + 1 } ?? atMs)
+    guard (0...253_402_300_799_999).contains(changed) else { throw RecordEditError.invalidEdit }
+    let op = try UUID.recordID(atMs: atMs).recordKey
+    let body = MealMemoRecordBody(
+      owner: owner, op: op, changedAt: recordDate(changed), mealId: meal, installId: install,
+      build: build.number, offsetMin: offsetMinutes, memo: .init(value: value))
+    let bytes = try APICodec.encoder().encode(body)
+    guard bytes.count <= RecordLimits.operationBytes else {
+      throw RecordEditError.operationTooLarge
+    }
+    try enqueue(
+      db, bytes: bytes, op: op, kind: body.kind, save: nil, meal: meal, atMs: atMs, items: items)
+    try projectMealMemo(db, body)
+  }
+
+  func projectMealMemo(_ db: Database, _ value: MealMemoRecordBody) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO meal_memos VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, op) DO NOTHING
+        """,
+      arguments: [
+        owner, value.op, value.mealId, value.memo.value, recordMilliseconds(value.changedAt),
+      ])
+    try purgeEmptyMealMemo(db, meal: value.mealId)
+  }
+
+  func relinkMealMemoOutbox(_ db: Database, meal: String) throws {
+    try db.execute(
+      sql: """
+        DELETE FROM outbox_items WHERE account_id = ? AND op IN (
+          SELECT op FROM outbox WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo')
+        """, arguments: [owner, owner, meal])
+    for item in try liveItemKeys(db, meal: meal) {
+      try db.execute(
+        sql: """
+          INSERT INTO outbox_items (account_id, op, item_id)
+          SELECT account_id, op, ? FROM outbox WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo'
+          """, arguments: [item, owner, meal])
+    }
+  }
+
+  func purgeEmptyMealMemo(_ db: Database, meal: String) throws {
+    guard let latest = try latestMealMemo(db, meal: meal), latest.value == nil,
+      try liveItemKeys(db, meal: meal).isEmpty
+    else { return }
+    try db.execute(
+      sql: """
+        DELETE FROM meal_memos WHERE account_id = ? AND meal_id = ? AND value IS NOT NULL
+        """, arguments: [owner, meal])
+    let dateBytes = try APICodec.encoder().encode(recordDate(latest.changedAt))
+    let cutoff = try JSONDecoder().decode(String.self, from: dateBytes)
+    // Earlier text is erased even if a valid JSON body's digest or envelope was rejected.
+    for table in ["outbox", "retained_changes", "inbox"] {
+      let raw = table == "outbox" ? "body" : "raw"
+      let json = "CASE WHEN json_valid(CAST(\(raw) AS TEXT)) THEN CAST(\(raw) AS TEXT) END"
+      let mutation =
+        table == "inbox"
+        ? "UPDATE inbox SET kind = 'purged', raw = NULL, digest = NULL, reason = NULL, applied = 1"
+        : "DELETE FROM \(table)"
+      try db.execute(
+        sql: """
+          \(mutation) WHERE account_id = ? AND kind = 'mealMemo'
+          AND json_extract(\(json), '$.mealId') = ? AND json_type(\(json), '$.memo.value') IS NOT 'null'
+          AND (json_extract(\(json), '$.changedAt') IS NULL
+            OR (json_extract(\(json), '$.changedAt'), op) < (?, ?))
+          """, arguments: [owner, meal, cutoff, latest.op])
+    }
+  }
+}
+
+extension RecordStore {
+  func restoreMealMemoDraft(_ db: Database, row: Row) throws {
+    let meal: String = try row.decode(forColumn: "meal_id")
+    let revision: Int64 = try row.decode(forColumn: "revision")
+    let updatedAt: Int64? = try row.decode(forColumn: "updated_at")
+    let payload: Data? = try row.decode(forColumn: "payload")
+    guard (1..<Int64.max).contains(revision), payload == nil || updatedAt != nil else { return }
+    let current = try mealMemoDraftRow(db, meal: meal)
+    let currentRevision: Int64 = current?["revision"] ?? 0
+    let currentTime: Int64? = current?["updated_at"]
+    guard current == nil || (updatedAt ?? .min, revision) > (currentTime ?? .min, currentRevision),
+      currentRevision < Int64.max
+    else { return }
+    try setMealMemoDraft(
+      db, meal: meal, revision: max(revision, currentRevision) + 1,
+      atMs: updatedAt ?? .min, payload: payload)
+  }
+
+  func restoreRetainedMealMemos(_ db: Database, atMs: Int64) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, raw, digest FROM retained_changes
+        WHERE account_id = ? AND kind = 'mealMemo' AND reason IN ('dependency', 'unknown_kind')
+        ORDER BY op
+        """, arguments: [owner])
+    for row in rows {
+      let op: String = row["op"]
+      let raw: Data = row["raw"]
+      let digest: String? = row["digest"]
+      guard OriginalPhoto.digest(raw) == digest,
+        let body = try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner),
+        case .mealMemo(let memo) = body
+      else { continue }
+      let received = try Row.fetchOne(
+        db, sql: "SELECT kind, raw, applied FROM inbox WHERE account_id = ? AND op = ?",
+        arguments: [owner, op])
+      if let received {
+        guard received["applied"] as Bool,
+          (received["kind"] as String) == "purged"
+            || ((received["kind"] as String) == "mealMemo" && (received["raw"] as Data?) == raw)
+        else { continue }
+      } else {
+        let existing = try Data.fetchOne(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, op])
+        guard existing == nil || existing == raw else { continue }
+        if existing == nil {
+          try enqueue(
+            db, bytes: raw, op: op, kind: "mealMemo", save: nil, meal: memo.mealId,
+            atMs: atMs, items: liveItemKeys(db, meal: memo.mealId))
+        }
+        try projectMealMemo(db, memo)
+      }
+      try db.execute(
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?",
+        arguments: [owner, op])
+    }
+  }
+}

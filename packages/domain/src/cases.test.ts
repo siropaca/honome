@@ -25,9 +25,16 @@ import {
 } from './itemEdits.ts'
 import { launchDecision } from './launchDecision.ts'
 import {
+  type MealMemoEdit,
+  mealMemoExcerpt,
+  normalizeMealMemo,
+  resolveMealMemo,
+} from './mealMemos.ts'
+import {
   type MealQuestionState,
   mergeMealQuestion,
 } from './mergeMealQuestion.ts'
+
 import {
   mealCandidate,
   offeredShops,
@@ -69,6 +76,12 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  mealMemos: (input) => {
+    const value = input as { text: string } | { edits: MealMemoEdit[] }
+    if ('edits' in value) return resolveMealMemo(value.edits)?.op ?? null
+    const normalized = normalizeMealMemo(value.text)
+    return { value: normalized, excerpt: mealMemoExcerpt(normalized) }
+  },
   normalizeItemName: (input) => {
     const { text, unnamedLabel } = input as {
       text: string

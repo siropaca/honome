@@ -8,6 +8,7 @@ enum SyncRecordBody {
 
   case save(SaveRecordBody)
   case edit(EditRecordBody)
+  case mealMemo(MealMemoRecordBody)
   case place(PlaceRecordBody)
   case locate(LocateRecordBody)
   case roll(RollRecordBody)
@@ -16,7 +17,9 @@ enum SyncRecordBody {
 
   /// Verifies the body binding and keeps unknown fields in the separately stored original.
   init(kind: String, op: String, body: Data, owner: String) throws {
-    guard ["save", "edit", "place", "locate", "roll", "remove", "voidRemove"].contains(kind) else {
+    guard
+      ["save", "edit", "mealMemo", "place", "locate", "roll", "remove", "voidRemove"].contains(kind)
+    else {
       throw ReadError.unknownKind
     }
     guard body.count <= RecordLimits.operationBytes, let bytes = String(data: body, encoding: .utf8)
@@ -56,6 +59,18 @@ enum SyncRecordBody {
         else { throw ReadError.invalid }
       }
       self = .edit(value)
+    case "mealMemo":
+      let value = try decoder.decode(MealMemoRecordBody.self, from: body)
+      guard syncID(value.mealId), syncID(value.installId, version: 4),
+        (1...syncMaxNumber).contains(value.build), (-840...840).contains(value.offsetMin),
+        Self.safeDate(value.changedAt)
+      else { throw ReadError.invalid }
+      if let memo = value.memo.value {
+        guard let normalized = try normalizeMealMemo(memo),
+          memo.utf8.elementsEqual(normalized.utf8)
+        else { throw ReadError.invalid }
+      }
+      self = .mealMemo(value)
     case "place":
       let value = try decoder.decode(PlaceRecordBody.self, from: body)
       guard value.op == value.decision.decisionId, value.saveId == value.decision.saveId else {
@@ -240,7 +255,7 @@ enum SyncRecordBody {
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
     case .roll(let value): value.saveId
-    case .edit, .remove, .voidRemove: nil
+    case .edit, .mealMemo, .remove, .voidRemove: nil
     }
   }
 
@@ -251,7 +266,7 @@ enum SyncRecordBody {
     case .locate(let value): value.itemId
     case .remove(let value): value.itemId
     case .voidRemove(let value): value.itemId
-    case .place, .roll: nil
+    case .place, .roll, .mealMemo: nil
     }
   }
 }

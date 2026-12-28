@@ -21,6 +21,7 @@ public struct RecordDayMeal: Equatable, Sendable {
   public let clock: RecordDayClock?
   public let place: RecordDaysPlace
   public let isCurrent: Bool
+  public let memoExcerpt: String?
 }
 
 public struct RecordDaySection: Equatable, Sendable {
@@ -61,6 +62,7 @@ public struct RecordMealReview: Equatable, Sendable {
   public let place: RecordMealPlace
   public let items: [RecordItemView]
   public let appearances: [RecordDayItemAppearance]
+  public let memo: String?
 }
 
 extension RecordStorage {
@@ -96,7 +98,7 @@ extension RecordStorage {
           "SELECT decision_id, meal_id, origin, depth, previous_id, seq, local_order, kind, shop_id, label FROM place_decisions"
       ),
       SQLRequest<Row>(sql: "SELECT shop_id, name FROM shops"),
-      Table("signed_in_account"), Table("auth_state"))
+      Table("meal_memos"), Table("signed_in_account"), Table("auth_state"))
     // Register before the initial read. A commit while a reader has its snapshot queues another read.
     let token = observation.start(in: writer) { error in
       value.finish(throwing: error)
@@ -194,6 +196,7 @@ extension RecordStore {
     }
     let current = try currentBandMeal(db, displayed: latest?.meal, nowMs: nowMs, offset: offset)
     let places = try dayPlaces(db)
+    let memos = try dayMemoExcerpts(db, liveMeals: Set(grouped.keys))
     var dated: [DayKey: [RecordDayMeal]] = [:]
     var undated: [RecordDayMeal] = []
     for (key, items) in grouped {
@@ -201,7 +204,7 @@ extension RecordStore {
       let clock = recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
       let meal = RecordDayMeal(
         id: id, items: items, clock: clock, place: places[key] ?? .unknown,
-        isCurrent: key == current)
+        isCurrent: key == current, memoExcerpt: memos[key])
       if let clock { dated[clock.day, default: []].append(meal) } else { undated.append(meal) }
     }
     let sections = dated.keys.sorted { ($0.y, $0.m, $0.d) > ($1.y, $1.m, $1.d) }.map { day in
@@ -228,6 +231,35 @@ extension RecordStore {
       .init(
         id: right.id.recordKey, atMs: right.items[0].atMs, clock: right.clock,
         isCurrent: right.isCurrent))
+  }
+
+  private func dayMemoExcerpts(_ db: Database, liveMeals: Set<String>) throws -> [String: String] {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT meal.meal_id, substr(winner.value, 1, 256) AS prefix
+        FROM (SELECT DISTINCT account_id, meal_id FROM meal_memos WHERE account_id = ?) meal
+        JOIN meal_memos winner ON winner.account_id = meal.account_id AND winner.op = (
+          SELECT m.op FROM meal_memos m WHERE m.account_id = meal.account_id
+            AND m.meal_id = meal.meal_id ORDER BY m.changed_at DESC, m.op DESC LIMIT 1)
+        WHERE winner.value IS NOT NULL
+        """, arguments: [owner])
+    var excerpts: [String: String] = [:]
+    for row in rows {
+      let meal: String = row["meal_id"]
+      guard liveMeals.contains(meal) else { continue }
+      let prefix: String = row["prefix"]
+      let excerpt = mealMemoExcerpt(prefix)
+      if prefix.unicodeScalars.count == 256,
+        excerpt == prefix,
+        prefix.unicodeScalars.last.map({ ![0x3002, 0xFF01, 0xFF1F].contains($0.value) }) == true
+      {
+        excerpts[meal] = try mealMemoExcerpt(latestMealMemo(db, meal: meal)?.value)
+      } else {
+        excerpts[meal] = excerpt
+      }
+    }
+    return excerpts
   }
 
   private func dayPlaces(_ db: Database) throws -> [String: RecordDaysPlace] {
@@ -281,7 +313,8 @@ extension RecordStore {
     }
     return .init(
       id: id, clock: recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes),
-      place: place, items: items, appearances: try dayItemAppearances(db, itemIDs: items.map(\.id)))
+      place: place, items: items, appearances: try dayItemAppearances(db, itemIDs: items.map(\.id)),
+      memo: try latestMealMemo(db, meal: id.recordKey)?.value)
   }
 
   fileprivate func dayItemAppearances(_ db: Database, itemIDs: [UUID]) throws

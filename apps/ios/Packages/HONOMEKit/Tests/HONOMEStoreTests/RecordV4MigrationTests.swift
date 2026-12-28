@@ -7,7 +7,8 @@ import Testing
 struct RecordV4MigrationTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
-  @Test func v3RollsBackADamagedUsageCopyAndThenReopensWithAllRecords() async throws {
+  @Test(arguments: ["v3", "v4"])
+  func usageMigrationRollsBackAndReopensWithAllRecords(from: String) async throws {
     let directory = workspace.directory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let files = SQLiteAccountFiles(folder: directory)
@@ -15,7 +16,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     _ = try SQLiteAccountDatabase.make(
       queue: v3, build: 1, at: .now,
       restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now),
-      through: "v3")
+      through: from)
     let account = SQLiteAccountDatabase(queue: v3, recordsFolder: files.recordsDirectory)
     let storage = account.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
     let saved = try cap()
@@ -50,7 +51,10 @@ struct RecordV4MigrationTests: RecordReviewFixture {
       try $0.execute(sql: "DELETE FROM usage_events WHERE event_id = 'bad'")
     }
     var expected = try contents(afterFailure)
-    expected["grdb_migrations"]?.append([.int64(4), .string("v4")])
+    if from == "v3" { expected["grdb_migrations"]?.append([.int64(4), .string("v4")]) }
+    expected["grdb_migrations"]?.append([.int64(5), .string("v5")])
+    expected["meal_memos"] = []
+    expected["meal_memo_drafts"] = []
     try afterFailure.close()
 
     for _ in 0..<2 {

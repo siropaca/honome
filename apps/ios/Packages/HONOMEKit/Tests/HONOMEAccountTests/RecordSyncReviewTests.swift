@@ -267,6 +267,87 @@
             """, arguments: [owner])
       }
     }
+    @Test func mealMemoRoundTripsAndPurgesAfterALostReply() async throws {
+      let root = try folder("meal-memo-wire")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "fixture-" + UUID().uuidString.lowercased()
+      let source = try await bench(root.appending(path: "source"), subject, clock)
+      let target = try await bench(root.appending(path: "target"), subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 20_000
+      let item = try await shoot(source.storage, at: at, tone: 31)
+      let request = RecordReadRequest(nowMs: at + 4, offsetMinutes: 0, online: true)
+      let meal = try #require(try await source.storage.recordSnapshot(request).meal?.id)
+      let card = try await source.storage.openMealMemo(meal)
+      var memo = RecordMealMemoDraftPayload(start: try #require(card.context))
+      memo.text = "  fixture\r\ntext  "  // check-literals: allow test input
+      _ = try await source.storage.completeMealMemo(
+        memo, expectedRevision: card.revision, atMs: at + 1, offsetMinutes: 0)
+      await source.hooks.set { _, call, after in
+        if call == "commit:mealMemo", after { throw URLError(.networkConnectionLost) }
+      }
+      try await source.sync.settleFixtureUploads()
+      try await target.sync.settleFixtureUploads()
+      #expect(try await target.storage.mealSnapshot(id: meal)?.memo == "  fixture\ntext  ")
+      #expect(await source.hooks.log.contains("commit:mealMemo"))
+      await source.hooks.set(nil)
+      try await source.sync.synchronize()
+      let shown = try #require(try await target.storage.removalContext(item.item, request: request))
+      #expect(shown.isLastItem && shown.hasMealMemo)
+      _ = try await target.storage.removeItem(item.item, request: request, expected: shown)
+      try await target.sync.settleFixtureUploads()
+      try await source.sync.settleFixtureUploads()
+      #expect(try await source.storage.mealSnapshot(id: meal) == nil)
+      #expect(try await target.storage.recordSignOutSummary().unsentCount == 0)
+      let hasText = try await source.storage.read { db, owner in
+        try Bool.fetchOne(
+          db,
+          sql:
+            "SELECT EXISTS (SELECT 1 FROM meal_memos WHERE account_id = ? AND value IS NOT NULL)",
+          arguments: [owner]) == true
+      }
+      #expect(!hasText)
+    }
+
+    @Test func isolatedDatabaseRestoresUnsentMealMemoAndDraft() async throws {
+      let root = try folder("meal-memo-recovery")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let clock = SeedClock(.now)
+      let subject = "fixture-" + UUID().uuidString.lowercased()
+      let source = try await bench(root, subject, clock)
+      let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 20_000
+      _ = try await shoot(source.storage, at: at, tone: 44)
+      try await source.sync.settleFixtureUploads()
+      let request = RecordReadRequest(nowMs: at + 3, offsetMinutes: 0, online: true)
+      let meal = try #require(try await source.storage.recordSnapshot(request).meal?.id)
+      let card = try await source.storage.openMealMemo(meal)
+      var memo = RecordMealMemoDraftPayload(start: try #require(card.context))
+      memo.text = "fixture saved memo"  // check-literals: allow test input
+      _ = try await source.storage.completeMealMemo(
+        memo, expectedRevision: card.revision, atMs: at + 1, offsetMinutes: 0)
+      let reopened = try await source.storage.openMealMemo(meal)
+      var draft = RecordMealMemoDraftPayload(start: try #require(reopened.context))
+      draft.text = "fixture unfinished memo"  // check-literals: allow test input
+      draft.selection = 8..<10
+      _ = try await source.storage.writeMealMemoDraft(
+        draft, expectedRevision: reopened.revision, updatedAt: at + 2)
+      await source.sync.stop()
+      await source.storage.stopPreviewWork()
+      let database = try #require(await source.manager.database as? SQLiteAccountDatabase)
+      try database.queue.close()
+      try SQLiteAccountFiles(folder: root).quarantine(at: .now)
+      let recovered = try await bench(root, subject, clock)
+      try await recovered.sync.settleFixtureUploads()
+      #expect(try await recovered.storage.mealSnapshot(id: meal)?.memo == memo.text)
+      let state = try await recovered.storage.openMealMemo(meal)
+      guard case .read(let restored)? = state.draft else {
+        Issue.record("Missing recovered meal memo draft")
+        return
+      }
+      #expect(restored.payload == draft)
+      #expect(try await recovered.storage.recoveryBatches().isEmpty)
+    }
+
     @Test func visiblePreviewsOnlyFallBackToTheExplicitlyUnavailableOriginal() async throws {
       let root = try folder("stage-four-preview")
       defer { try? FileManager.default.removeItem(at: root) }
@@ -678,7 +759,7 @@
         .init(nowMs: at + 2_000, offsetMinutes: 0, online: false))
       #expect(local.meal?.items.map(\.id) == [new.item])
       #expect(try await a.storage.syncStatus().removedItemIDs == [one.item])
-      #expect(try await a.storage.syncPosition().cursor == 2)
+      #expect(try await a.storage.syncPosition().cursor == 3)
       let remote = try await shared.control(
         "projection", owner: a.ticket.accountId, subject: subject, lane: "review")
       #expect(remote.items.contains { $0.item == one.item.uuidString.lowercased() })
@@ -1028,8 +1109,8 @@
       }
       try await device.sync.settleFixtureUploads()
       let reads = await device.hooks.changeReads
-      #expect(reads.map(\.after) == [0, 1, 2, 3, 0, 1, 2])
-      #expect(reads.map(\.through) == [4, 4, 4, 4, 1, 2, 3])
+      #expect(reads.map(\.after) == [0, 1, 2, 3, 0, 1, 2, 4])
+      #expect(reads.map(\.through) == [4, 4, 4, 4, 1, 2, 3, 5])
       let facts = try await device.storage.read { db, owner in
         let coordinates = try Row.fetchOne(
           db, sql: "SELECT lat, lon FROM shops WHERE account_id = ? AND shop_id = ?",

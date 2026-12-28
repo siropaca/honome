@@ -283,6 +283,7 @@ extension RecordStore {
         shownDecision: try kept.map { try recordWireCopy($0.decision) },
         shownShop: try kept?.shop.map { try recordWireCopy($0) })
       try insertSave(db, body: body)
+      try relinkMealMemoOutbox(db, meal: body.membership.mealId)
       try enqueue(
         db, body: body, op: save, kind: body.kind, save: save, meal: meal, atMs: atMs,
         items: [name.item])

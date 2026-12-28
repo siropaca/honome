@@ -14,5 +14,9 @@
   {
     "name": "v4",
     "sha256": "db199cd38698ced5645f268d4716c79954b48995660be546726b45df5ff7f183"
+  },
+  {
+    "name": "v5",
+    "sha256": "518dbf8b3483605c79e1ca0f11853cdc96102b2babbbcae43f018f2e3ceed9f6"
   }
 ]

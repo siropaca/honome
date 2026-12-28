@@ -18,9 +18,19 @@ extension RecordStorage {
             SELECT EXISTS (SELECT 1 FROM drafts
               WHERE account_id = ? AND status IN ('editing', 'recovered'))
               OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ? AND payload IS NOT NULL)
-            """, arguments: [owner, owner]) ?? false
+              OR EXISTS (SELECT 1 FROM meal_memo_drafts WHERE account_id = ? AND payload IS NOT NULL)
+            """, arguments: [owner, owner, owner]) ?? false
+      let unlinked =
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT count(*) FROM outbox o WHERE account_id = ? AND kind = 'mealMemo'
+              AND accepted_seq IS NULL AND NOT EXISTS (
+                SELECT 1 FROM outbox_items x WHERE x.account_id = o.account_id AND x.op = o.op)
+            """, arguments: [owner]) ?? 0
       return .init(
-        unsentCount: try RecordStore.pendingTimes(db, owner: owner).count, hasDraft: hasDraft)
+        unsentCount: try RecordStore.pendingTimes(db, owner: owner).count + unlinked,
+        hasDraft: hasDraft)
     }
   }
 

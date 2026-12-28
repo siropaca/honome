@@ -1,0 +1,116 @@
+{
+  "function": "mealMemos",
+  "cases": [
+    {
+      "name": "text 1",
+      "input": {
+        "text": ""
+      },
+      "expected": {
+        "value": null,
+        "excerpt": null
+      }
+    },
+    {
+      "name": "text 2",
+      "input": {
+        "text": "  "
+      },
+      "expected": {
+        "value": "  ",
+        "excerpt": "  "
+      }
+    },
+    {
+      "name": "text 3",
+      "input": {
+        "text": "  最初。 次"
+      },
+      "expected": {
+        "value": "  最初。 次",
+        "excerpt": "  最初。"
+      }
+    },
+    {
+      "name": "text 4",
+      "input": {
+        "text": "a\r\nb"
+      },
+      "expected": {
+        "value": "a\nb",
+        "excerpt": "a"
+      }
+    },
+    {
+      "name": "text 5",
+      "input": {
+        "text": " a"
+      },
+      "expected": {
+        "value": "\na",
+        "excerpt": null
+      }
+    },
+    {
+      "name": "text 6",
+      "input": {
+        "text": "a？b"
+      },
+      "expected": {
+        "value": "a？b",
+        "excerpt": "a？"
+      }
+    },
+    {
+      "name": "competing clear",
+      "input": {
+        "edits": [
+          {
+            "op": "c",
+            "changedAt": 10,
+            "value": "older"
+          },
+          {
+            "op": "b",
+            "changedAt": 12,
+            "value": null
+          },
+          {
+            "op": "a",
+            "changedAt": 12,
+            "value": "losing"
+          }
+        ]
+      },
+      "expected": "b"
+    },
+    {
+      "name": "reverse receipt and duplicate",
+      "input": {
+        "edits": [
+          {
+            "op": "a",
+            "changedAt": 12,
+            "value": "losing"
+          },
+          {
+            "op": "b",
+            "changedAt": 12,
+            "value": null
+          },
+          {
+            "op": "c",
+            "changedAt": 10,
+            "value": "older"
+          },
+          {
+            "op": "b",
+            "changedAt": 12,
+            "value": null
+          }
+        ]
+      },
+      "expected": "b"
+    }
+  ]
+}

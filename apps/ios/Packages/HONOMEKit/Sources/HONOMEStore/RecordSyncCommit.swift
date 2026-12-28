@@ -93,9 +93,15 @@ extension RecordStore {
         guard let entry, entry.op == op.op, entry.kind == "purged" else {
           throw RecordSyncError.invalidReply
         }
-        try db.execute(
-          sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND body = ?",
-          arguments: [owner, op.op, Data(op.body.utf8)])
+        if case .mealMemo(let memo) = sent {
+          guard memo.memo.value != nil else { throw RecordSyncError.invalidReply }
+          try forgetPurgedSyncOperation(db, op: op.op)
+          try purgeEmptyMealMemo(db, meal: memo.mealId)
+        } else {
+          try db.execute(
+            sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND body = ?",
+            arguments: [owner, op.op, Data(op.body.utf8)])
+        }
       case .voidRemove:
         guard let entry, entry.op == op.op, entry.kind == "voidRemove",
           case .remove(let local) = sent,
@@ -125,10 +131,16 @@ extension RecordStore {
         if let photo = try syncPhoto(db, id: found.photo.photoId) { recoverable.append(photo) }
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
-        guard entry == nil, case .place = sent else { throw RecordSyncError.invalidReply }
+        guard entry == nil else { throw RecordSyncError.invalidReply }
+        switch sent {
+        case .place: break
+        case .mealMemo(let memo) where memo.memo.value != nil: break
+        default: throw RecordSyncError.invalidReply
+        }
         try db.execute(
           sql: """
-            UPDATE outbox SET last_code = 'emptyMeal', next_at = ?
+            UPDATE outbox SET last_code = 'emptyMeal', next_at = ?,
+              replay_order = CASE WHEN kind = 'mealMemo' THEN NULL ELSE replay_order END
             WHERE account_id = ? AND op = ? AND body = ?
             """, arguments: [atMs + 60_000, owner, op.op, Data(op.body.utf8)])
       case .unknown:
@@ -144,7 +156,7 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE outbox SET next_at = ?, last_code = NULL WHERE account_id = ? AND meal_id = ?
-        AND kind = 'place' AND last_code = 'emptyMeal'
+        AND kind IN ('place', 'mealMemo') AND last_code = 'emptyMeal'
         """, arguments: [atMs, owner, meal])
   }
 

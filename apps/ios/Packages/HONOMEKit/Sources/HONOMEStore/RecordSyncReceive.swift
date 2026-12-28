@@ -70,7 +70,8 @@ extension RecordStorage {
     // Keep corrections with the saves they revive and removals with edits they suppress.
     let kinds = Set(page.entries.map(\.kind))
     let indivisible =
-      kinds.contains("voidRemove") || (kinds.contains("remove") && kinds.contains("edit"))
+      kinds.contains("voidRemove")
+      || (kinds.contains("remove") && !kinds.isDisjoint(with: ["edit", "mealMemo"]))
     let size = indivisible ? max(1, page.entries.count) : 16
     for start in stride(from: 0, to: page.entries.count, by: size) {
       try Task.checkCancellation()
@@ -154,7 +155,7 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-let syncDecoderVersion = 2
+let syncDecoderVersion = 3
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -247,7 +248,8 @@ extension RecordStore {
           owner, entry.seq, entry.op, entry.kind, entry.body.map { Data($0.utf8) }, entry.digest,
         ])
       try db.execute(
-        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind <> 'edit'",
+        sql:
+          "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind NOT IN ('edit', 'mealMemo')",
         arguments: [owner, entry.op])
     }
     let removed = try applySyncInbox(db, retryUnreadable: false)
@@ -329,7 +331,13 @@ extension RecordStore {
       return "invalid_body"
     }
     do {
-      if case .edit(let edit) = body, try !isSyncRemoved(db, item: edit.itemId),
+      let checksLocalBody: Bool
+      switch body {
+      case .edit(let edit): checksLocalBody = try !isSyncRemoved(db, item: edit.itemId)
+      case .mealMemo: checksLocalBody = true
+      default: checksLocalBody = false
+      }
+      if checksLocalBody,
         let queued = try Data.fetchOne(
           db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
           arguments: [owner, entry.op]),
@@ -360,11 +368,11 @@ extension RecordStore {
   /// Clears a sender only on a byte-identical stream entry.
   private func matchSyncReceipt(_ db: Database, entry: ReceivedRecord) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
-    if entry.kind == "edit" {
+    if ["edit", "mealMemo"].contains(entry.kind) {
       try db.execute(
         sql: """
-          DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind = 'edit'
-          """, arguments: [owner, entry.op])
+          DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind = ?
+          """, arguments: [owner, entry.op, entry.kind])
     }
     try db.execute(
       sql: """
@@ -375,9 +383,16 @@ extension RecordStore {
   }
 
   /// Removes purged bytes without changing the numbered placeholder.
-  private func forgetPurgedSyncOperation(_ db: Database, op: String) throws {
+  func forgetPurgedSyncOperation(_ db: Database, op: String) throws {
     try db.execute(
       sql: "DELETE FROM item_edits WHERE account_id = ? AND op = ?", arguments: [owner, op])
+    try db.execute(
+      sql: "DELETE FROM meal_memos WHERE account_id = ? AND op = ?", arguments: [owner, op])
+    try db.execute(
+      sql: """
+        UPDATE inbox SET kind = 'purged', raw = NULL, digest = NULL, reason = NULL, applied = 1
+        WHERE account_id = ? AND op = ?
+        """, arguments: [owner, op])
     for table in ["outbox", "superseded", "retained_changes"] {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND op = ?", arguments: [owner, op])

@@ -414,7 +414,7 @@ struct RecordStorageTests {
       )
       .reduce(into: [String: Data]()) { $0[$1["kind"]] = $1["body"] }
     }
-    #expect(Set(bodies.keys) == ["remove", "place"])
+    #expect(Set(bodies.keys) == ["remove", "place", "mealMemo"])
     let remove = try APICodec.decoder().decode(
       RemoveRecordBody.self, from: #require(bodies["remove"]))
     let place = try APICodec.decoder().decode(PlaceRecordBody.self, from: #require(bodies["place"]))
@@ -554,8 +554,8 @@ struct RecordStorageTests {
     #expect(
       try await storage.read { db, owner in
         try String.fetchAll(
-          db, sql: "SELECT kind FROM outbox WHERE account_id = ?", arguments: [owner])
-      } == ["remove"])
+          db, sql: "SELECT kind FROM outbox WHERE account_id = ? ORDER BY kind", arguments: [owner])
+      } == ["mealMemo", "remove"])
   }
 
   /// Splits for a different place, still offers joining, and restores the decided home on join.

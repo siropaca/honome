@@ -253,7 +253,7 @@ extension RecordStore {
       sql: """
         WITH ignored AS (SELECT value FROM json_each(:ignored))
         SELECT q.* FROM outbox AS q INDEXED BY outbox_non_edits
-        WHERE q.account_id = :owner AND q.kind <> 'edit'
+        WHERE q.account_id = :owner AND q.kind NOT IN ('edit', 'mealMemo')
         AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
@@ -299,11 +299,11 @@ extension RecordStore {
       db,
       sql: """
         SELECT q.* FROM outbox AS q INDEXED BY outbox_edits_in_order
-        WHERE q.account_id = ? AND q.kind = 'edit' AND q.receipt_epoch IS NULL
+        WHERE q.account_id = ? AND q.kind IN ('edit', 'mealMemo') AND q.receipt_epoch IS NULL
           AND q.accepted_seq IS NULL AND q.next_at <= ?
           AND (q.next_at, q.enqueued_at, q.op) > (?, ?, ?)
           AND q.op NOT IN (SELECT value FROM json_each(?))
-          AND \(Self.syncConfirmedEditItemSQL)
+          AND \(Self.syncConfirmedEditSQL)
         ORDER BY q.next_at, q.enqueued_at, q.op
         """,
       arguments: [
@@ -323,6 +323,11 @@ extension RecordStore {
     }
     return batches
   }
+
+  private static let syncConfirmedEditSQL = """
+    ((q.kind = 'mealMemo' AND json_type(CAST(q.body AS TEXT), '$.memo.value') = 'null')
+    OR ((q.kind = 'edit' OR coalesce(q.last_code, '') <> 'emptyMeal') AND \(syncConfirmedEditItemSQL)))
+    """
 
   private static let syncConfirmedEditItemSQL = """
     EXISTS (
@@ -355,7 +360,7 @@ extension RecordStore {
           SELECT EXISTS (
             SELECT 1 FROM outbox AS q
             WHERE q.account_id = ? AND q.op = ? AND q.body = ? AND q.receipt_epoch IS NULL
-              AND (q.kind <> 'edit' OR \(Self.syncConfirmedEditItemSQL)))
+              AND (q.kind NOT IN ('edit', 'mealMemo') OR \(Self.syncConfirmedEditSQL)))
           """, arguments: [owner, op.op, Data(op.body.utf8)])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }

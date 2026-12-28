@@ -50,7 +50,9 @@ extension RecordStore {
       if FileManager.default.fileExists(atPath: captureFolder(in: batch.tree).path) { return true }
       if try !recoveryRemovals(in: batch).isEmpty { return true }
       guard let archive = try archivedDatabase(batch) else { return false }
-      return try !archivedQueue(archive).isEmpty || hasArchivedItemEditDrafts(archive)
+      return try !archivedQueue(archive).isEmpty
+        || hasArchivedEditDrafts(archive, table: "edit_drafts")
+        || hasArchivedEditDrafts(archive, table: "meal_memo_drafts")
     }
   }
 
@@ -178,7 +180,10 @@ extension RecordStore {
         }
       }
       let queueDone = try archive.map { try restoreRemainingQueue($0) } ?? true
-      if let archive { try restoreItemEditDrafts(archive) }
+      if let archive {
+        try restoreEditDrafts(archive, table: "edit_drafts")
+        try restoreEditDrafts(archive, table: "meal_memo_drafts")
+      }
       if damaged.isEmpty, queueDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
       }
@@ -521,34 +526,34 @@ private enum ArchivedProjectionError: Error { case unreadable }
 
 extension RecordStore {
   /// Discovers draft-only archives without opening payload pages.
-  private func hasArchivedItemEditDrafts(_ archive: DatabaseQueue) throws -> Bool {
+  private func hasArchivedEditDrafts(_ archive: DatabaseQueue, table: String) throws -> Bool {
     try recoverableRead(archive) { db in
-      guard try db.tableExists("edit_drafts") else { return false }
+      guard try db.tableExists(table) else { return false }
       return try Bool.fetchOne(
-        db, sql: "SELECT EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ?)",
+        db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE account_id = ?)",
         arguments: [owner]) == true
     } ?? true
   }
 
   /// Finds row IDs separately so a damaged payload cannot hide the following draft.
-  private func restoreItemEditDrafts(_ archive: DatabaseQueue) throws {
+  private func restoreEditDrafts(_ archive: DatabaseQueue, table: String) throws {
     var rowIDs: Set<Int64> = []
     func collectRowIDs(_ db: Database, sql: String) throws {
       let rows = try Int64.fetchCursor(db, sql: sql, arguments: [owner])
       while let rowID = try rows.next() { rowIDs.insert(rowID) }
     }
     let indexed: Void? = try recoverableRead(archive) { db in
-      guard try db.tableExists("edit_drafts") else { return }
+      guard try db.tableExists(table) else { return }
       try collectRowIDs(
         db,
         sql: """
-          SELECT rowid FROM edit_drafts INDEXED BY sqlite_autoindex_edit_drafts_1
+          SELECT rowid FROM \(table) INDEXED BY sqlite_autoindex_\(table)_1
           WHERE account_id = ?
           """)
     }
     if indexed == nil {
       _ = try recoverableRead(archive) { db in
-        try collectRowIDs(db, sql: "SELECT rowid FROM edit_drafts NOT INDEXED WHERE account_id = ?")
+        try collectRowIDs(db, sql: "SELECT rowid FROM \(table) NOT INDEXED WHERE account_id = ?")
       }
     }
     let drafts = try rowIDs.sorted().compactMap { rowID in
@@ -556,7 +561,7 @@ extension RecordStore {
         try Row.fetchOne(
           db,
           sql: """
-            SELECT item_id, meal_id, payload, updated_at, revision FROM edit_drafts NOT INDEXED
+            SELECT * FROM \(table) NOT INDEXED
             WHERE rowid = ? AND account_id = ?
             """, arguments: [rowID, owner])
       } ?? nil
@@ -565,7 +570,11 @@ extension RecordStore {
     try authenticatedWrite { db, _ in
       for draft in drafts {
         do {
-          try restoreItemEditDraft(db, row: draft)
+          if table == "meal_memo_drafts" {
+            try restoreMealMemoDraft(db, row: draft)
+          } else {
+            try restoreItemEditDraft(db, row: draft)
+          }
         } catch is RowDecodingError {
           // Keep a malformed envelope in the isolated database.
         }
@@ -581,7 +590,7 @@ extension RecordStore {
         db,
         sql: """
           SELECT * FROM outbox WHERE account_id = ?
-          ORDER BY CASE WHEN kind = 'edit' THEN 1 ELSE 0 END,
+          ORDER BY CASE WHEN kind IN ('edit', 'mealMemo') THEN 1 ELSE 0 END,
             coalesce(replay_order, accepted_seq) IS NULL, coalesce(replay_order, accepted_seq), enqueued_at, op
           """,
         arguments: [owner])
@@ -646,13 +655,15 @@ extension RecordStore {
       guard existing == row["body"] as Data else { throw RecordStoreError.conflictingCapture }
       return true
     }
-    if (row["kind"] as String) == "edit" {
+    let kind: String = row["kind"]
+    if ["edit", "mealMemo"].contains(kind) {
       return try Bool.fetchOne(
         db,
         sql: """
           SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?
-            AND kind = 'edit' AND raw = ? AND applied = 1)
-          """, arguments: [owner, op, row["body"] as Data]) == true
+            AND ((kind = ? AND raw = ?) OR (? = 'mealMemo' AND kind = 'purged'))
+            AND applied = 1)
+          """, arguments: [owner, op, kind, row["body"] as Data, kind]) == true
     }
     return try Bool.fetchOne(
       db,
@@ -666,6 +677,19 @@ extension RecordStore {
     _ row: Row, body: [String: Any], pair: Row?, from source: Database, to db: Database
   ) throws -> Bool {
     let op: String = row["op"]
+    if (row["kind"] as String) == "mealMemo" {
+      let raw: Data = row["body"]
+      guard let decoded = try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner),
+        case .mealMemo(let memo) = decoded
+      else { return false }
+      let items = try liveItemKeys(db, meal: memo.mealId)
+      if memo.memo.value != nil, items.isEmpty { return true }
+      try enqueue(
+        db, bytes: raw, op: op, kind: "mealMemo", save: nil, meal: memo.mealId,
+        atMs: row["enqueued_at"], items: items)
+      try projectMealMemo(db, memo)
+      return true
+    }
     let targets = try archivedRows(source, table: "outbox_items", key: "op", value: op)
     if try !targets.isEmpty
       && targets.allSatisfy({ target in

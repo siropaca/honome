@@ -12,14 +12,33 @@ public struct RecordRemoval: Sendable {
   public let retiredPhotos: [UUID]
 }
 
+public struct RecordRemovalContext: Equatable, Sendable {
+  public let mealID: UUID
+  public let isCurrentMeal: Bool
+  public let isLastItem: Bool
+  public let hasMealMemo: Bool
+}
+
 enum RecordMutationBoundary: Codable, CaseIterable, Sendable {
   case beforeCommit, afterCommit
 }
 
 extension RecordStorage {
+  public func removalContext(_ itemID: UUID, request: RecordReadRequest) throws
+    -> RecordRemovalContext?
+  {
+    try access { store in
+      try store.read { db, _ in
+        try store.removalContext(db, item: itemID.recordKey, request: request)
+      }
+    }
+  }
+
   /// Removes the selected item and returns the next band state from the committed transaction.
-  public func removeItem(_ itemID: UUID, request: RecordReadRequest) throws -> RecordRemoval {
-    let removal = try access { try $0.removeItem(itemID, request: request) }
+  public func removeItem(
+    _ itemID: UUID, request: RecordReadRequest, expected: RecordRemovalContext? = nil
+  ) throws -> RecordRemoval {
+    let removal = try access { try $0.removeItem(itemID, request: request, expected: expected) }
     notifyLocation(.cancelled(itemID))
     return removal
   }
@@ -29,6 +48,7 @@ extension RecordStore {
   /// Commits the tombstone and unlink before cleaning any original files.
   func removeItem(
     _ itemID: UUID, request: RecordReadRequest,
+    expected: RecordRemovalContext? = nil,
     probe: (RecordMutationBoundary) throws -> Void = { _ in }
   ) throws -> RecordRemoval {
     let item = itemID.recordKey
@@ -48,7 +68,13 @@ extension RecordStore {
       var transfers: [UUID] = []
       var written = false
       if !removed {
-        guard meal != nil else { throw RecordStoreError.notFound }
+        guard let meal, let context = try removalContext(db, item: item, request: request)
+        else { throw RecordStoreError.notFound }
+        if let expected {
+          guard expected == context else { throw RecordMemoError.removalConfirmationChanged }
+        } else if context.isLastItem && context.hasMealMemo {
+          throw RecordMemoError.removalConfirmationChanged
+        }
         written = try hasWrittenRoll(db, item: item)
         let keys = try String.fetchAll(
           db,
@@ -99,6 +125,17 @@ extension RecordStore {
         try enqueue(
           db, body: body, op: op, kind: body.kind, save: nil, meal: nil, atMs: request.nowMs,
           items: [item])
+        try relinkMealMemoOutbox(db, meal: meal)
+        if context.isLastItem {
+          let memo = try latestMealMemo(db, meal: meal)
+          try writeMealMemo(
+            db, meal: meal, value: nil, after: memo?.changedAt, atMs: request.nowMs,
+            offsetMinutes: request.offsetMinutes ?? 0, items: [])
+          let draft = try mealMemoDraftRow(db, meal: meal)
+          let revision: Int64 = draft?["revision"] ?? 0
+          let next = try nextMealMemoRevision(draft, expected: revision, allowUnreadable: true)
+          try setMealMemoDraft(db, meal: meal, revision: next, atMs: request.nowMs, payload: nil)
+        }
         try pruneUnusedPlaces(db)
         try probe(.beforeCommit)
       }
@@ -118,6 +155,20 @@ extension RecordStore {
       try? finishRemovedPhoto(item: itemID, photo: photo)
     }
     return result
+  }
+
+  func removalContext(
+    _ db: Database, item: String, request: RecordReadRequest
+  ) throws -> RecordRemovalContext? {
+    guard let meal = try liveItemMeal(db, item: item), let id = UUID(uuidString: meal)
+    else { return nil }
+    let displayed = try latestMealKey(db, through: .max)
+    let current = try currentBandMeal(
+      db, displayed: displayed, nowMs: request.nowMs, offset: request.offsetMinutes)
+    return try .init(
+      mealID: id, isCurrentMeal: current == meal,
+      isLastItem: liveItemKeys(db, meal: meal).count == 1,
+      hasMealMemo: latestMealMemo(db, meal: meal)?.value != nil)
   }
 
   /// Inspects only this installation's successful add result.

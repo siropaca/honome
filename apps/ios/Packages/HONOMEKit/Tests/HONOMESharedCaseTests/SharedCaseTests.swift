@@ -9,6 +9,19 @@ import Testing
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "mealMemos": { input in
+    struct Input: Decodable {
+      let text: String?
+      let edits: [MealMemoEdit]?
+    }
+    let value = try input.read(Input.self)
+    if let edits = value.edits { return try .write(resolveMealMemo(edits)?.op) }
+    let normalized = try normalizeMealMemo(value.text ?? "")
+    return .object([
+      "value": normalized.map(JSONValue.string) ?? .null,
+      "excerpt": mealMemoExcerpt(normalized).map(JSONValue.string) ?? .null,
+    ])
+  },
   "normalizeItemName": { input in
     struct Input: Decodable {
       let text: String

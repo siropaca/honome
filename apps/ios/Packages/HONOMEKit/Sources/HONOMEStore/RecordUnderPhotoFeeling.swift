@@ -119,7 +119,7 @@ extension RecordStorage {
         return active.removeValue(forKey: entry.key)
       }
     }
-    guard let usage, let op = closed?.op else { return }
+    guard let usage, let closed, let op = closed.op else { return }
     try? accessUsage { store in
       try store.authenticatedWrite { db, _ in
         guard
@@ -131,7 +131,9 @@ extension RecordStorage {
               """, arguments: [store.owner, op])
         else { return }
         let event: RecordEditUsageEvent =
-          (row["value"] as String?) == nil ? .feelingCleared : .feelingSet
+          (row["value"] as String?) == nil
+          ? .feelingCleared(closed.round.surface.rawValue)
+          : .feelingSet(closed.round.surface.rawValue)
         try store.recordEditUsage(db, events: [event], atMs: row["answered_at"], consent: usage)
       }
     }

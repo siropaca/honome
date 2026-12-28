@@ -202,7 +202,8 @@ extension RecordStore {
       let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner)
       let applied: Bool = row["applied"]
       let digest: String? = row["digest"]
-      let matchesEditDigest = kind != "edit" || digest == nil || OriginalPhoto.digest(raw) == digest
+      let matchesEditDigest =
+        !["edit", "mealMemo"].contains(kind) || digest == nil || OriginalPhoto.digest(raw) == digest
       guard applied, matchesEditDigest, let body else {
         try db.execute(
           sql: """
@@ -260,7 +261,7 @@ extension RecordStore {
       sql: """
         UPDATE outbox SET receipt_epoch = NULL,
           edit_recheck = CASE WHEN edit_recheck = 1 THEN 2 ELSE edit_recheck END,
-          next_at = CASE WHEN kind <> 'edit' AND replay_order IS NOT NULL
+          next_at = CASE WHEN kind NOT IN ('edit', 'mealMemo') AND replay_order IS NOT NULL
             AND coalesce(last_code, '') <> 'retryAfter'
             THEN 0 ELSE next_at END
         WHERE account_id = ?
@@ -278,6 +279,7 @@ extension RecordStore {
     switch body {
     case .save(let save): return save.membership.mealId
     case .place(let place): return place.decision.mealId
+    case .mealMemo(let memo): return memo.mealId
     case .edit(let edit):
       return try liveItemMeal(db, item: edit.itemId)
     case .locate(let locate):
@@ -291,6 +293,7 @@ extension RecordStore {
 
   /// Replays older decoder holds only after comparing the current generation.
   func restoreRetainedEdits(_ db: Database, atMs: Int64) throws {
+    try restoreRetainedMealMemos(db, atMs: atMs)
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -337,6 +340,18 @@ extension RecordStore {
 
   /// Restores affected item sets and restarts their visible pending time at comparison completion.
   func activateSyncReplay(_ db: Database, atMs: Int64) throws {
+    // A hidden text has no replay dependency until a live member arrives.
+    try db.execute(
+      sql: """
+        UPDATE outbox AS o SET replay_order = NULL, accepted_seq = NULL
+        WHERE account_id = ? AND kind = 'mealMemo' AND replay_order IS NOT NULL
+          AND json_type(CAST(o.body AS TEXT), '$.memo.value') = 'text'
+          AND NOT EXISTS (
+            SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+            WHERE m.account_id = o.account_id AND m.meal_id = o.meal_id
+              AND NOT EXISTS (SELECT 1 FROM removed_items r
+                WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+        """, arguments: [owner])
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -346,6 +361,8 @@ extension RecordStore {
     for row in rows {
       let op: String = row["op"]
       switch row["kind"] as String {
+      case "mealMemo":
+        if let meal: String = row["meal_id"] { try relinkMealMemoOutbox(db, meal: meal) }
       case "place":
         if let meal: String = row["meal_id"] {
           for item in try liveItemKeys(db, meal: meal) {
@@ -373,9 +390,9 @@ extension RecordStore {
               AND i.kind = 'save' AND i.applied = 1
           ) THEN 0 ELSE repair END,
           enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
-          next_at = CASE WHEN kind IN ('remove', 'edit') OR last_code = 'retryAfter'
+          next_at = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'
             THEN max(next_at, ?) ELSE ? END,
-          last_code = CASE WHEN kind IN ('remove', 'edit') OR last_code = 'retryAfter'
+          last_code = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'
             THEN last_code ELSE NULL END
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
         """, arguments: [atMs, atMs, atMs, owner])

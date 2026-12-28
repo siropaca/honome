@@ -25,6 +25,8 @@ extension RecordStore {
       guard try liveItemMeal(db, item: value.itemId) != nil
       else { throw RecordSyncError.missingDependency }
       try projectItemEdit(db, value)
+    case .mealMemo(let value):
+      try projectMealMemo(db, value)
     case .place(let value):
       try receiveSyncPlace(db, value, seq: seq)
     case .locate(let value):
@@ -137,6 +139,7 @@ extension RecordStore {
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value)
     }
+    try relinkMealMemoOutbox(db, meal: value.membership.mealId)
     try requestRedactedSyncShops(db, meal: value.membership.mealId, item: item)
     try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: recordMilliseconds(.now))
     try db.execute(
@@ -304,6 +307,7 @@ extension RecordStore {
     removals: inout SyncRemovals
   ) throws {
     let item = value.itemId
+    let meal = try liveItemMeal(db, item: item)
     guard let itemID = UUID(uuidString: item) else { throw RecordSyncError.invalidBody }
     let visible =
       try Bool.fetchOne(
@@ -366,6 +370,10 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?",
         arguments: [owner, item])
+    }
+    if let meal {
+      try relinkMealMemoOutbox(db, meal: meal)
+      try purgeEmptyMealMemo(db, meal: meal)
     }
     if let saved {
       try db.execute(

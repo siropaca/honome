@@ -114,6 +114,12 @@ extension RecordStore {
         owner, item, m.op, meal, accepted.saveId, m.action.rawValue, m.basis.rawValue,
         m.rule, m.dayKey, m.shownDecisionId, m.choice.rawValue, recordMilliseconds(m.decidedAt),
       ])
+    try relinkMealMemoOutbox(db, meal: meal)
+    let oldMeal = previous.membership.mealId
+    if oldMeal != meal {
+      try relinkMealMemoOutbox(db, meal: oldMeal)
+      try purgeEmptyMealMemo(db, meal: oldMeal)
+    }
     try rebindDependentWork(db, accepted: accepted, previous: previous, atMs: atMs)
     try db.execute(
       sql: "UPDATE local_photos SET needs_upload = 0 WHERE account_id = ? AND photo_id = ?",

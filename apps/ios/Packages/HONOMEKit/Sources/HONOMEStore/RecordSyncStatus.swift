@@ -75,6 +75,7 @@ extension RecordStorage {
             SELECT min(next_at) FROM outbox WHERE account_id = ? AND receipt_epoch IS NULL
             AND next_at > ? AND (accepted_seq IS NULL OR (? AND kind = 'remove'))
             AND (NOT ? OR kind = 'remove')
+            AND NOT (kind = 'mealMemo' AND coalesce(last_code, '') = 'emptyMeal')
             """, arguments: [owner, atMs, mode == .compare, mode == .compare])
       }
     }

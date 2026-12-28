@@ -166,16 +166,26 @@ public struct RecordEditUsageConsent: Sendable {
 }
 
 enum RecordEditUsageEvent {
-  case nameSet, feelingSet, feelingCleared
+  case nameSet, mealMemoSet, mealMemoCleared
+  case feelingSet(String)
+  case feelingCleared(String)
 
   var name: String {
     switch self {
     case .nameSet: "nameSet"
+    case .mealMemoSet: "mealMemoSet"
+    case .mealMemoCleared: "mealMemoCleared"
     case .feelingSet: "feelingSet"
     case .feelingCleared: "feelingCleared"
     }
   }
 
+  var detail: UsageEventsRequestEventsItemDetail? {
+    switch self {
+    case .feelingSet(let surface), .feelingCleared(let surface): return .init(rawValue: surface)
+    default: return nil
+    }
+  }
 }
 
 private enum EditUsageFailure: Error { case transactionAborted }
