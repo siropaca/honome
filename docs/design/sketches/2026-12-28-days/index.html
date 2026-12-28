@@ -21,14 +21,15 @@
 </style>
 <main>
   <h1>日々と、食事を見返す画面の案</h1>
-  <p>日々のタブの並べ方を、d、e、f から選びます。場所をいちばん目立たせ、品の名前がなくても成り立ち、写真をほどほどの大きさにして描き直しました。はじめに見せた a、b、c は、下の「見送った案」にあります。</p>
+  <p>日々のタブの並べ方を、g、h、i から選びます。モックの日々を土台に、どの食事も同じ高さで、場所の名前をほどほどの大きさにして描き直しました。前に見せた a〜f は、下の「見送った案」にあります。</p>
   <div id="body"></div>
 </main>
 <script>
-const shot = (key, n) => `<div class="shot"><iframe loading="lazy" src="concepts/${key}.html?only=${n}" title="${key} ${n}"></iframe></div>`
+const shot = (key, n) => `<div class="shot"><iframe loading="lazy" src="concepts/${key.includes('?') ? `${key}&` : `${key}.html?`}only=${n}" title="${key} ${n}"></iframe></div>`
 const fig = (cap, key, n) => `<figure><figcaption>${cap}</figcaption>${shot(key, n)}</figure>`
 const row = (figs) => `<div class="row">${figs.join('')}</div>`
-const DAYS = [['d', 'chapter-2', '日は左、場所は右'], ['e', 'columns-2', '左に場所、右に写真'], ['f', 'lead', '場所の下に写真']]
+const DAYS = [['g', 'rows.html?v=g', '写真はモックのまま'], ['h', 'rows.html?v=h', '写真を一回り小さく'], ['i', 'rows.html?v=i', '同じ場所を 1 つに']]
+const PLACES = [['d', 'chapter-2', '日は左、場所は右'], ['e', 'columns-2', '左に場所、右に写真'], ['f', 'lead', '場所の下に写真']]
 const OLD = [['a', 'page-2', '余白に縦書き'], ['b', 'native-2', 'ひとことの題'], ['c', 'hand-2', '1 食を 1 枚に']]
 const compare = (title, n) => `<h3>${title}</h3>${row(DAYS.map(([l, k, name]) => fig(`<span class="key">${l}</span><b>${name}</b>`, k, n)))}`
 const more = ([letter, key, name], text) => `<h2><span class="key">${letter}</span>${name}</h2><p>${text}</p>${row(
@@ -43,16 +44,16 @@ document.getElementById('body').innerHTML =
   row([fig('<span class="key">a</span><b>2 品になるまで出さない</b>', 'detail', 3), fig('<span class="key">b</span><b>いつも両方出す</b>', 'detail', 4)]) +
   `<h2>遠い日へ移る</h2><p>速くスクロールすると、右端に月のつまみが出ます。引くと、その月まで飛べます。絵は前の並べ方のままで、つまみの形だけを見てください。</p>` +
   row([fig('月のつまみ', 'page-2', 10)]) +
-  more(DAYS[0], '日付は左の細い列に小さく置き、右に場所の名前を大きく置きます。写真は場所の名前のすぐ下に、小さく並びます。') +
-  more(DAYS[1], '左の列に場所の名前、右の列に写真を置きます。名前は写真のすぐ隣に寄せます。') +
-  more(DAYS[2], '日、場所、写真を、左の端にそろえて縦に重ねます。日と日の間には細い線を引きます。') +
-  `<h2>見送った案</h2><p>はじめに見せた 3 案です。場所が写真の脇役になり、写真が大きすぎて一覧で見渡せないため、見送りました。</p>${row(OLD.map(([l, k, name]) => fig(`<span class="key">${l}</span><b>${name}</b>`, k, 2)))}<table>
+  more(DAYS[0], '場所と時刻の下に、写真が 1 段で並びます。写真の大きさはモックと同じで、多いときは横にスクロールします。') +
+  more(DAYS[1], '並べ方は g と同じで、写真を一回り小さくします。1 画面に入る食事が増えます。') +
+  more(DAYS[2], '写真の大きさは h と同じです。同じ日に同じ場所が続くとき (家の朝、昼、夜など) は 1 つにまとめ、時刻と写真を夜から朝へ並べます。') +
+  `<h2>見送った案</h2><p>2 回目に見せた 3 案です。写真の枚数でグループの高さが変わり、場所の名前が大きすぎるため、見送りました。</p>${row(PLACES.map(([l, k, name]) => fig(`<span class="key">${l}</span><b>${name}</b>`, k, 2)))}<p>はじめに見せた 3 案です。場所が写真の脇役になり、写真が大きすぎて一覧で見渡せないため、見送りました。</p>${row(OLD.map(([l, k, name]) => fig(`<span class="key">${l}</span><b>${name}</b>`, k, 2)))}<table>
     <tr><td><a href="concepts/flow.html">写真を文字のように流す</a></td><td>場所の名前のすぐ右から写真が続き、行の終わりで折り返す。写真が名前の下へ回り込むので、枚数によって右に大きな空きが出る。</td></tr>
     <tr><td><a href="concepts/chapter.html">場所の章</a>、<a href="concepts/index-3.html">目次</a></td><td>d と e の直す前の形。場所の章は、続く「家」を何日もまとめると、名前のない日が入れ忘れに見えた。目次は、名前と写真の間に大きな空きが出た。</td></tr>
     <tr><td><a href="concepts/play.html">蛇腹のアルバム</a></td><td>1 日だけが開き、残りの写真は細くたたまれる。たたまれた写真が何の料理か分からず、開くまで読めない日が並ぶ。横になぞる動きが、画面を戻る動きとぶつかる。</td></tr>
     <tr><td>直す前の形</td><td><a href="concepts/page.html">a</a>、<a href="concepts/native.html">b</a>、<a href="concepts/hand.html">c</a> の 1 回目。a は 4、7、10 枚の食事に大きな空きが出た。b はほかの写真の日記と見分けがつきにくく、時刻を大きな見出しにした 2 回目は、見返すときにいちばん要らない時刻が主役になった。c は 10 品のうち 9 品が細い筋になり、何の料理か分からなかった。</td></tr>
   </table>
-  <p style="margin-top:18px;color:#cfc6b8">確かめ: <a href="reviews/art.md">見た目</a> (<a href="reviews/art-2.md">2 回目</a>、<a href="reviews/art-3.md">3 回目</a>、<a href="reviews/art-4.md">4 回目</a>)、<a href="reviews/users.md">使う人</a> (<a href="reviews/users-2.md">2 回目</a>、<a href="reviews/users-3.md">3 回目</a>、<a href="reviews/users-4.md">4 回目</a>)、<a href="reviews/ios.md">iOS の操作</a>。下調べ: <a href="research.md">同じ種類の画面</a>、<a href="research-places.md">場所が主役の画面</a>。</p>`
+  <p style="margin-top:18px;color:#cfc6b8">確かめ: <a href="reviews/art.md">見た目</a> (<a href="reviews/art-2.md">2 回目</a>、<a href="reviews/art-3.md">3 回目</a>、<a href="reviews/art-4.md">4 回目</a>、<a href="reviews/art-5.md">5 回目</a>)、<a href="reviews/users.md">使う人</a> (<a href="reviews/users-2.md">2 回目</a>、<a href="reviews/users-3.md">3 回目</a>、<a href="reviews/users-4.md">4 回目</a>、<a href="reviews/users-5.md">5 回目</a>)、<a href="reviews/ios.md">iOS の操作</a>。下調べ: <a href="research.md">同じ種類の画面</a>、<a href="research-places.md">場所が主役の画面</a>。</p>`
 // Each phone has its own size (small, long, Duo), so the frame follows the drawing inside it.
 for (const frame of document.querySelectorAll('.shot iframe')) frame.addEventListener('load', () => {
   const phone = frame.contentDocument.querySelector('.phone')
