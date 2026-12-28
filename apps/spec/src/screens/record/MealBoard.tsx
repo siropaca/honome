@@ -75,6 +75,7 @@ function DishPrint({
   readonly shown: boolean
 }) {
   const print = useRef<ViewInstance>(null)
+  const { feelingOpen } = useRecords()
   return (
     <>
       <Pressable
@@ -83,7 +84,8 @@ function DishPrint({
         style={{ opacity: shown ? 0 : 1 }}
       >
         <Print photo={dish.photo} size={size} />
-        <ZoomMark />
+        {/* The panel would cut it in two. */}
+        {feelingOpen ? null : <ZoomMark />}
       </Pressable>
       {shown ? (
         <PhotoViewer

@@ -991,6 +991,15 @@ export function dropWritten(id: string, opened: CardOpened): void {
 }
 
 /**
+ * Opens the 好み under a photo of the meal's sheet, unless the sheet was closed in the meantime.
+ * @param id - The dish.
+ */
+export function openFeeling(id: string): void {
+  if (records.open === 'meal' && !records.editing)
+    updateRecords({ feelingOpen: id })
+}
+
+/**
  * Closes the 好み under a photo, unless another dish's was opened in the meantime.
  * @param id - The dish it was opened for.
  */

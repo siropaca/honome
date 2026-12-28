@@ -200,7 +200,8 @@ export function StripMeal({
   const { askFeeling } = useRecords()
   const asks = askFeeling && meal.asks === true && !meal.now
   const about = asks && meal.place.type !== 'none' ? place : mealKind(meal)
-  const over = [about, when, ...sending].join(' · ')
+  const tail = [when, ...sending].join(' · ')
+  const over = `${about} · ${tail}`
   const under = asks ? copy.dish.feelingAsk : place
   // Where it is stands under 保存しました for the first dish, and for one whose 保存 gave the whole
   // meal its place, with how many dishes it now holds for.
@@ -232,7 +233,10 @@ export function StripMeal({
       meal,
       room,
       words,
-      kept ? 0 : emWidth(over) * textStyles.caption.size * small,
+      // A place over the question gives way before the time, 未同期 and the last print do.
+      kept
+        ? 0
+        : emWidth(asks ? ` · ${tail}` : over) * textStyles.caption.size * small,
       textSize === 'ax5',
     ),
   )
@@ -272,7 +276,30 @@ export function StripMeal({
             {copy.strip.kept}
           </Text>
         ) : null}
-        {!kept || afterKeep.length > 0 ? (
+        {!kept ? (
+          <View style={{ flexDirection: 'row' }}>
+            <Text
+              variant="caption"
+              color="inkSecondary"
+              maxScale={stripTextCap}
+              leading={lineLeading}
+              numberOfLines={1}
+              style={{ flexShrink: 1, minWidth: 0 }}
+            >
+              {about}
+            </Text>
+            <Text
+              variant="caption"
+              color="inkSecondary"
+              maxScale={stripTextCap}
+              leading={lineLeading}
+              numberOfLines={1}
+              style={{ flexShrink: 0, whiteSpace: 'pre' } as object}
+            >
+              {` · ${tail}`}
+            </Text>
+          </View>
+        ) : afterKeep.length > 0 ? (
           <Text
             variant="caption"
             color="inkSecondary"
@@ -280,7 +307,7 @@ export function StripMeal({
             leading={lineLeading}
             numberOfLines={1}
           >
-            {kept ? afterKeep.join(' · ') : over}
+            {afterKeep.join(' · ')}
           </Text>
         ) : null}
         {kept ? null : (

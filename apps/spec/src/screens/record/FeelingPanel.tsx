@@ -60,7 +60,7 @@ export function FeelingPanel({
   const panel = useFocusOnOpen()
   const openedAt = useRef(Date.now())
   // Asked until it closes: the words over it do not change under the finger that answers.
-  const [asked] = useState(dish.feeling === undefined)
+  const [asked] = useState(dish.feeling === undefined && !dish.declined)
   // Closed, it hands the focus back to the line it was opened from.
   useEffect(() => {
     const from = line.current

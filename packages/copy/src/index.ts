@@ -377,7 +377,7 @@ export const copy = {
     tasteSection: '好みと思い出',
     askFeeling: '好みを聞く',
     askFeelingNote:
-      '食べ終えたあとに、画面の下の帯で「いかがでしたか？」と聞きます。オフにしても、好みはいつでも付けられます。',
+      '食べ終えたあとに、画面の下で「いかがでしたか？」と聞きます。オフにしても、好みはいつでも付けられます。',
     /** Over ログアウト: the way to another account, as signing in chooses one. */
     signOutNote:
       '別のアカウントで使うときは、ログアウトしてから、アカウントを選び直してください。',

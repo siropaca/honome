@@ -343,6 +343,25 @@ export const daysScenes = {
   'strip-asks-no-place': asked({
     meal: { ...endedLunch, asks: true, place: { type: 'none' } },
   }),
+  'strip-asks-long': asked({
+    meal: {
+      ...endedLunch,
+      asks: true,
+      place: long.place,
+      dishes: endedLunch.dishes.map((dish) => ({ ...dish, sync: 'waiting' })),
+    },
+  }),
+  /** Pressed, it opens as far as the words of its only dish. */
+  'strip-asks-one': asked({
+    meal: { ...endedLunch, asks: true, dishes: endedLunch.dishes.slice(1) },
+  }),
+  /** Pressed: the sheet with all of its dishes, or with the words open over its only one. */
+  'strip-opened': asked({ open: 'meal' }),
+  'strip-opened-one': asked({
+    meal: { ...endedLunch, dishes: endedLunch.dishes.slice(1) },
+    open: 'meal',
+    feelingOpen: endedLunch.dishes[1]?.id,
+  }),
   /** Its sheet was opened once, or the day changed: the strip names the meal again. */
   'strip-asked': asked({}),
   'feeling-asked': asked({

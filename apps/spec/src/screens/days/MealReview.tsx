@@ -118,6 +118,7 @@ function ReviewedDish({
   readonly dimmed: boolean
 }) {
   const image = useRef<ViewInstance>(null)
+  const { feelingOpen } = useRecords()
   const aspectRatio = dish.aspectRatio ?? photo.photoCapture
 
   return (
@@ -133,7 +134,7 @@ function ReviewedDish({
             aspectRatio={aspectRatio}
             style={{ flex: 1 }}
           />
-          <ZoomMark />
+          {feelingOpen ? null : <ZoomMark />}
         </Pressable>
       ) : (
         <WaitingPhoto

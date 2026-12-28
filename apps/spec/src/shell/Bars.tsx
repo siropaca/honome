@@ -1,10 +1,10 @@
 import type { TabKey } from '@honome/copy'
-import { space, withAlpha } from '@honome/design'
+import { sheetMotion, space, withAlpha } from '@honome/design'
 import { View } from 'react-native'
 import { bookPages } from '../frame/pages'
 import { contentWidth, listPage, useScreen } from '../frame/screen'
 import { exampleMeals } from '../mock/dayScenes'
-import { updateRecords, useRecords } from '../mock/records'
+import { openFeeling, updateRecords, useRecords } from '../mock/records'
 import { groupDays, receivedPhotos } from '../screens/days/dayGroups'
 import { sampleInk } from '../theme/sample'
 import { useTheme } from '../theme/theme'
@@ -66,6 +66,7 @@ export function Bars({
     mealSelection,
     past,
     hasRecorded,
+    askFeeling,
   } = useRecords()
   const strip = stripFrame(screen)
   const received =
@@ -116,13 +117,17 @@ export function Bars({
                 width={strip.width}
                 received={received}
                 // Opened from its question, it has been asked: it is not asked again.
-                onPress={() =>
+                onPress={() => {
                   updateRecords({
                     open: 'meal',
                     said: null,
                     meal: { ...meal, asks: undefined },
                   })
-                }
+                  // Asked about its only dish, the words are open once the sheet has risen.
+                  const only = meal.dishes.length === 1 && meal.dishes[0]?.id
+                  if (askFeeling && meal.asks && !meal.now && only)
+                    setTimeout(() => openFeeling(only), sheetMotion.openMs)
+                }}
               />
             ) : sample ? (
               <View

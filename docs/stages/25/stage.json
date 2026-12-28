@@ -3,7 +3,7 @@
   "title": "日々の好みの 1 問",
   "goal": "食べ終えたあとにアプリを開くと、画面の下の帯が「いかがでしたか？」と、ひとことだけ聞きます。押すとその食事が開き、好みを付けられます。無視しても、何も起きません。",
   "phase": "mock",
-  "note": "範囲の OK のあと、聞く所を、日々のいちばん上のカードから、画面の下の帯に替えました。範囲の文も合わせています。",
+  "note": "範囲の OK のあと、聞く所を、日々のいちばん上のカードから、画面の下の帯に替えました。範囲の文も合わせています。「回答は、あなたにだけ見えます。」の添え書きは、ひとことだけ聞く形に合わないので出していません。好みがほかの人に見える機能を作る段 18 で、改めて考えます。",
   "artifact": "https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7",
   "scope": {
     "status": "ok",
@@ -121,7 +121,7 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
@@ -143,9 +143,27 @@
             "tags": []
           },
           {
+            "id": "strip-asks-long",
+            "caption": "長い名前の店で、まだ同期していないとき",
+            "path": "/days/strip-asks-long",
+            "tags": []
+          },
+          {
+            "id": "strip-opened",
+            "caption": "帯を押して開いたところ",
+            "path": "/days/strip-opened",
+            "tags": []
+          },
+          {
+            "id": "strip-opened-one",
+            "caption": "1 品だけの食事は、好みを選ぶ所まで開く",
+            "path": "/days/strip-opened-one",
+            "tags": []
+          },
+          {
             "id": "strip-asked",
             "path": "/days/strip-asked",
-            "caption": "帯を一度押したあとと、次の日",
+            "caption": "帯を一度押したあと",
             "tags": []
           }
         ]

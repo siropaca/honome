@@ -125,11 +125,15 @@ export function DishLines({
   const nameStyle = reviewing ? daysText.dishTitle : textStyles.name
   const nameLine = nameStyle.lineHeight * tokenScale(nameStyle, textSize)
   const word = dish.feeling && feelingLabel[dish.feeling]
-  /** Keeps the choice and lets the filled words show for a beat. */
+  /**
+   * Keeps the choice and lets the filled words show for a beat. One taken away leaves the panel
+   * open: what was there is seen to be gone, and a press puts it back.
+   */
   function choose(answer: FeelingAnswer): void {
     writeDish(dish.id, answer)
     sendWritten(dish.id)
-    setTimeout(() => closeFeeling(dish.id), chosenMs)
+    if (answer.feeling || answer.declined)
+      setTimeout(() => closeFeeling(dish.id), chosenMs)
   }
   return (
     <>
@@ -204,7 +208,8 @@ export function DishLines({
           }}
         >
           <Text
-            variant={word ? 'nameSmall' : 'footnote'}
+            // 付けない is an answer too: in the words' own face, only lighter.
+            variant={word || dish.declined ? 'nameSmall' : 'footnote'}
             color={word ? 'ink' : 'inkSecondary'}
           >
             {word ??
