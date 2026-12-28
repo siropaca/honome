@@ -24,6 +24,7 @@ import { Wordmark } from '../../components/Logo'
 import { BandButtons, navInset } from '../../components/NavButtons'
 import { Print } from '../../components/Print'
 import { Text } from '../../components/Text'
+import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { bookPages } from '../../frame/pages'
 import { listPage, useScreen } from '../../frame/screen'
 import {
@@ -74,7 +75,7 @@ function MealRow({
   readonly received?: ReadonlySet<string>
   readonly startAtEnd?: boolean
 }) {
-  const { colors, textSize } = useTheme()
+  const { textSize } = useTheme()
   const tray = useRef<ScrollViewInstance>(null)
   const started = useRef(false)
   const columns = useScreen().fold?.axis === 'horizontal' ? 4 : 3
@@ -159,12 +160,12 @@ function MealRow({
             onPress={() => open(dish.id)}
           >
             {received && !received.has(dish.id) ? (
-              <View
+              <WaitingPhoto
+                short={size}
                 style={{
                   width: size,
                   height: size,
                   borderRadius: radius.radiusPhoto,
-                  backgroundColor: colors.surface,
                 }}
               />
             ) : (
@@ -251,12 +252,12 @@ function LoadingRows({ width }: { readonly width: number }) {
           />
           <View style={{ flexDirection: 'row', gap: space[printGap] }}>
             {['first', 'second', 'third'].slice(0, count).map((slot) => (
-              <View
+              <WaitingPhoto
                 key={slot}
+                short={size}
                 style={{
                   width: size,
                   height: size,
-                  backgroundColor: colors.surface,
                   borderRadius: radius.radiusPhoto,
                 }}
               />

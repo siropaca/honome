@@ -27,6 +27,7 @@ import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton, roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
+import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
@@ -89,10 +90,7 @@ function MealHead({
           paddingVertical: space.space2,
         }}
       >
-        <Text
-          variant={meal.memo ? daysText.mealMemo : 'subhead'}
-          color={meal.memo ? 'ink' : 'inkSecondary'}
-        >
+        <Text variant="subhead" color={meal.memo ? 'ink' : 'inkSecondary'}>
           {meal.memo || copy.days.memoAdd}
         </Text>
       </Pressable>
@@ -103,6 +101,7 @@ function MealHead({
 /** One photo with its name, menu, feeling and memo below it. */
 function ReviewedDish({
   dish,
+  width,
   ready,
   showWaiting,
   viewer,
@@ -110,13 +109,14 @@ function ReviewedDish({
   dimmed,
 }: {
   readonly dish: Dish
+  /** Width of the page, which the photo fills. */
+  readonly width: number
   readonly ready: boolean
   readonly showWaiting: boolean
   readonly viewer: boolean
   readonly onViewer: (open: boolean) => void
   readonly dimmed: boolean
 }) {
-  const { colors } = useTheme()
   const image = useRef<ViewInstance>(null)
   const aspectRatio = dish.aspectRatio ?? photo.photoCapture
 
@@ -136,20 +136,11 @@ function ReviewedDish({
           <ZoomMark />
         </Pressable>
       ) : (
-        <View
-          style={{
-            aspectRatio,
-            backgroundColor: colors.surface,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {showWaiting ? (
-            <Text variant="footnote" color="inkSecondary">
-              {copy.days.photoLoading}
-            </Text>
-          ) : null}
-        </View>
+        <WaitingPhoto
+          short={width * Math.min(1, 1 / aspectRatio)}
+          words={showWaiting ? copy.days.photoLoading : undefined}
+          style={{ aspectRatio }}
+        />
       )}
       <View style={{ paddingHorizontal: screenMargin }}>
         <DishLines dish={dish} reviewing />
@@ -301,6 +292,7 @@ export function MealReview({
           >
             <ReviewedDish
               dish={dish}
+              width={page.width}
               ready={received?.has(dish.id) ?? true}
               showWaiting={dish.id === showing}
               viewer={viewer === dish.id}

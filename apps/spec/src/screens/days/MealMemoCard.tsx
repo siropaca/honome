@@ -1,11 +1,11 @@
 import { copy } from '@honome/copy'
 import {
   daysLayout,
-  daysText,
   dishCardMotion,
   line,
   screenMargin,
   space,
+  textStyles,
   withAlpha,
 } from '@honome/design'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -24,13 +24,20 @@ import { PhotoFill } from '../../components/Print'
 import { RoundButton } from '../../components/RoundButton'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
+import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import type { DaysStart } from '../../mock/dayScenes'
 import { type Meal, mealKey, writeMealMemo } from '../../mock/records'
 import { useTheme } from '../../theme/theme'
-import { CardButton, writeAtEnd } from '../record/DishCard'
+import {
+  CardButton,
+  overMemo,
+  underName,
+  whenRow,
+  writeAtEnd,
+} from '../record/DishCard'
 import { mealPlaceName } from '../record/placeWords'
 import { WritingField } from '../record/WritingField'
 import { reviewWhen } from './dayGroups'
@@ -45,7 +52,6 @@ function MemoPhotos({
   readonly meal: Meal
   readonly received?: ReadonlySet<string>
 }) {
-  const { colors } = useTheme()
   const photos = [...meal.dishes].reverse()
   const rows = photos.length <= 3 ? 1 : photos.length <= 10 ? 2 : 3
   const columns = Math.ceil(photos.length / rows)
@@ -69,7 +75,7 @@ function MemoPhotos({
     >
       {photos.map((dish) =>
         received && !received.has(dish.id) ? (
-          <View key={dish.id} style={{ backgroundColor: colors.surface }} />
+          <WaitingPhoto key={dish.id} short={size} />
         ) : (
           <PhotoFill
             key={dish.id}
@@ -209,13 +215,13 @@ export function MealMemoCard({
             style={{
               marginHorizontal: screenMargin,
               flexGrow: 1,
-              marginTop: space.space4,
-              gap: space.space1,
             }}
           >
-            <Text variant="footnote" color="inkSecondary">
-              {reviewWhen(meal)}
-            </Text>
+            <View style={{ height: whenRow, justifyContent: 'center' }}>
+              <Text variant="footnote" color="inkSecondary">
+                {reviewWhen(meal)}
+              </Text>
+            </View>
             <Text
               variant="title"
               color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
@@ -225,7 +231,8 @@ export function MealMemoCard({
             <View
               style={{
                 flexGrow: 1,
-                marginTop: space.space2,
+                marginTop: underName,
+                paddingTop: overMemo,
                 borderTopWidth: line.hairline,
                 borderColor: colors.inkPlaceholder,
               }}
@@ -235,8 +242,8 @@ export function MealMemoCard({
                 fill
                 value={memo}
                 placeholder={copy.days.memoAdd}
-                variant={daysText.memoField}
-                minHeight={daysText.memoField.lineHeight + space.space3}
+                variant="body"
+                minHeight={textStyles.body.lineHeight + space.space3}
                 onChangeText={write}
                 onFocus={() => {
                   setWriting(true)

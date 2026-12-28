@@ -390,6 +390,13 @@
             "theme": "dark"
           },
           {
+            "id": "detail-loading-dark",
+            "path": "/days/detail-loading?theme=dark",
+            "caption": "暗い画面で写真を待つ間",
+            "tags": ["暗い", "読み込み中"],
+            "theme": "dark"
+          },
+          {
             "id": "days-month-dark",
             "path": "/days/month-shown?theme=dark",
             "caption": "月のつまみ（暗い）",

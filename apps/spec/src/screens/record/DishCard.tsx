@@ -62,11 +62,11 @@ import { mealPlaceName, recordMealDay } from './placeWords'
 import { WritingField } from './WritingField'
 
 /** The line of when the photo was taken. */
-const whenRow = 44
+export const whenRow = 44
 
 /** Between the name, its line, and the memo. */
-const underName = 8
-const overMemo = 9
+export const underName = 8
+export const overMemo = 9
 
 /** Between the memo and the line of the place. */
 const overPlace = 14
