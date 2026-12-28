@@ -126,7 +126,7 @@
 
 ### 端末のデータベースとキーチェーン
 
-- データベースは Application Support の `honome.sqlite`。表は [`v1.sql`](../../apps/ios/Packages/HONOMEKit/Sources/HONOMEStore/Migrations/v1.sql)。このインストール、世代、覚えたアカウント、いつどのアカウントでログインしていたか、最低のビルド番号の答えを持つ
+- データベースは Application Support の `honome.sqlite`。GRDB の `DatabasePool` (WAL) で開き、読み取りが書き込みを待たないようにする。書き込みは `synchronous=FULL` と `fullfsync` で確定し、記録に関わる確定のあとは WAL を `F_FULLFSYNC` で書き切る (電源断に備えるため)。実機から取り出すときは `-wal` も一緒に取る。表は [`v1.sql`](../../apps/ios/Packages/HONOMEKit/Sources/HONOMEStore/Migrations/v1.sql)。このインストール、世代、覚えたアカウント、いつどのアカウントでログインしていたか、最低のビルド番号の答えを持つ
   - ファイルの保護は `completeUntilFirstUserAuthentication`。キーチェーンと同じく、再起動のあと 1 度ロックを解けば、裏でも読めるようにするため
   - iCloud のバックアップに含める。戻した端末では、鍵がなくアカウントだけがあるので、バックアップから戻したと見分けられる
   - 新しいファイルは、別の名前で作り終えてから、正しい名前に移す。作りかけのファイルを、使えるものと見ないため
@@ -290,6 +290,7 @@ iPhone 16 Pro で、手元のサーバーでのログインを確かめた。次
 
 ## 経緯
 
+- 2026-12-29: データベースを `DatabasePool` (WAL) で開くようにした。前は `DatabaseQueue` で、一覧の読み取りが保存を待たせていた
 - 2026-12-27: ログインの知らせを、帯から画面の上のトーストに移した (経緯は [`../design/patterns.md`](../design/patterns.md))
 - 2026-12-27: 読み上げ (VoiceOver) の決まりを外した。前は、読む順、名前、フォーカスを決めていた。理由は [`AGENTS.md`](../../AGENTS.md) の「提案の姿勢」(作り手「読み上げのアクセシビリティは実装のしなくていい」)
 - 2026-12-24: 段 1 を閉じるのに合わせ、段 1 の技術仕様から、アカウントとようこその続く決めごとを移して作った ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段のフォルダの技術仕様で引いていた。節の名前は、できるだけ技術仕様と同じにした

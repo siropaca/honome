@@ -45,6 +45,7 @@
 - **Duo の組み**: 外の画面は幅の段 (`horizontalSizeClass`) が compact、内の画面は縦も横も regular になる。タブバーと帯を右の帯へ移すのは OS がし、タブの名前はどの組みでも記号だけなので、いまアプリが組みで切り替えるものはない。帯のある画面 (外の画面、本の形) では、OS がナビの段を上から 24pt に置き、モックの「上から 24pt 下げて始める」([`../design/layouts.md`](../design/layouts.md) の「右の縦の帯」) と合う
 - **時刻と電池**: シミュレータでは、Duo の外の画面で、右の帯のいちばん上にカメラの穴があり、時刻はその下、電池はさらに下に出て、モック (上から 88pt) とほぼ合った。本の形ではカメラの穴がなく、時刻は帯の上の端に出た。モックは本の形でも 88pt に置いている。実機の見え方は、作り手の Duo で確かめる ([`../design/layouts.md`](../design/layouts.md) の「右の縦の帯」)
 - **状態**: 選んだタブと、各タブのページの道 (`NavigationPath`) を、`NavigationStack` と `NavigationSplitView` の外に、画面 (scene) ごとの `@Observable` のモデル (`HONOMEShell` の `ShellModel`) で持つ。Duo を開くと 1 段多く左右に並べる組み (`NavigationSplitView`)、閉じると 1 段ずつの組み (`NavigationStack`) になるが、どちらも同じモデルから組み直すので、いまの場所が残る ([`../design/layouts.md`](../design/layouts.md) の「開いたり閉じたり、横にしたりしても、いまの場所はそのままにする」)。モデルは `@SceneStorage` に符号にして書き、OS がアプリを裏で閉じたあとも戻す。利用者がアプリを閉じて開き直すと、日々で開く ([`../ux/navigation.md`](../ux/navigation.md) の「タブ」)
+- **日々のタブだけは UIKit**: 一覧は `UICollectionView`、食事を見返す画面へは `UINavigationController` で進む。何万枚の写真でも滑らかに動かし、押した写真がそのまま育つ動き (`preferredTransition` の `.zoom`) と、右への払いで戻る動きをそろえるため。タブ、帯、シート、カードはほかのタブと同じ作り。選んだ食事と一覧の位置は `ShellModel` と行き来する ([段 4 の技術仕様](../stages/4/tech.md))
   - 符号にするとき (`ShellModel.encoded()`)、書けないページ (Codable でないもの) のあるタブの道だけを落とし、選んだタブとほかのタブの道は残す。1 つのページが書けないだけで、選んだタブまで失わないため
   - スクロールの位置は、`TabView` がタブの画面を持ち続けるので残る。シミュレータで、Duo を開いた縦で検索のタブを下までスクロールしてから閉じると、外の画面でも検索のタブとスクロールの位置のまま出た
 - **紙の肌理**: モックの肌理 (`apps/spec/src/components/PaperGrain.tsx` の SVG のタイル。`feTurbulence` の雑音) を、同じ元から同じバイトの PNG に書き出す。SVG の仕様にある雑音の式を Node で計算し、Node の標準の `zlib` で PNG に書く。外の描画の道具に頼らないので、どの Mac でも同じものになる。@2x と @3x を書き出し、同じ重ね方で敷く
@@ -298,6 +299,7 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
 
 ## 経緯
 
+- 2026-12-29: 日々のタブを UIKit で作ると書いた。前は、どのタブも SwiftUI の `NavigationStack` で進むとしていた。段 4 の技術仕様で決め、実装した
 - 2026-12-27: 読み上げのテスト (`ReadOutTests`) をやめ、CI の UI テストを端末ごとに 5 組から 3 組にした。前は、要素の名前と見出し、VoiceOver の発話も確かめていた。読み上げのためのラベルやフォーカスも外した (作り手「読み上げのアクセシビリティは実装のしなくていい」「今までの実装とテストも削除」)。あわせて、CI で地域辞書を作るのをやめた。前は、キャッシュがなければ原本を取り寄せて作り直し、403 で落ちていた
 - 2026-12-24: 段 1 を閉じるのに合わせ、アカウントとようこその作りを [`ios-account.md`](ios-account.md) に分けて書き、この文書からリンクした。段 1 で決めるとしていた所 (サーバーの宛先、依存のパッケージ、ログインの戻り先、App Attest、落ちたときの記録の送り先) を、決まった形にした ([段 1 のカルテ](https://claude.ai/artifact/M7wLMYhNRuVX4uohnvR2SU)、技術仕様の記録 [`records/stages/1/tech.md`](../records/stages/1/tech.md))。前は、段 1 で決めるとだけ書いていた
 - 2026-12-18: 段 0 の技術仕様から、段のあとも続く決めごとを移して作った ([段 0 のカルテ](https://claude.ai/artifact/DT1rmXWWUd3aiM5qJa5uGA)、技術仕様の記録 [`records/stages/0/tech.md`](../records/stages/0/tech.md))。節の名前は技術仕様と同じにし、コードのコメントは節の名前でこの文書を指す
