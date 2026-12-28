@@ -18,6 +18,9 @@ extension SQLiteAccountDatabase {
 
 /// Runs record database and file work off the main actor, one operation at a time.
 public actor RecordStorage {
+  package static let diskWriteReserve: Int64 = 32 << 20
+  package static let previewByteLimit: Int64 = 2 << 20
+
   private let database: SQLiteAccountDatabase
   private let ticket: SessionTicket
   private let build: RecordBuild
@@ -247,6 +250,7 @@ public actor RecordStorage {
       }
       if state == .closePending {
         try database.queue.close()
+        database.walMaintenance?.stop()
         state = .isolationPending
       }
       if state == .isolationPending {

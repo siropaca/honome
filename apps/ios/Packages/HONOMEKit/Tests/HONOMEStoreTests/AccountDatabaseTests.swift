@@ -10,6 +10,33 @@ import Testing
 struct AccountDatabaseTests {
   private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+  @Test func persistentWritersUseFullSyncInWAL() throws {
+    let workspace = ReviewWorkspace()
+    let files = SQLiteAccountFiles(folder: workspace.directory)
+    let created = try #require(
+      files.create(build: 478, at: now, restoring: nil) as? SQLiteAccountDatabase)
+    try verifyWriter(created)
+    try created.queue.close()
+    guard case .ready(let opened) = try files.openExisting() else {
+      Issue.record("Database did not reopen")
+      return
+    }
+    let reopened = try #require(opened as? SQLiteAccountDatabase)
+    try verifyWriter(reopened)
+    try reopened.queue.close()
+  }
+
+  private func verifyWriter(_ database: SQLiteAccountDatabase) throws {
+    try database.queue.writeWithoutTransaction { db in
+      let journalMode = try String.fetchOne(db, sql: "PRAGMA journal_mode")
+      let synchronous = try Int.fetchOne(db, sql: "PRAGMA synchronous")
+      let fullFSync = try Int.fetchOne(db, sql: "PRAGMA fullfsync")
+      #expect(journalMode == "wal")
+      #expect(synchronous == 2)
+      #expect(fullFSync == 1)
+    }
+  }
+
   @Test func migrationLock() throws {
     struct Entry: Decodable {
       let name: String

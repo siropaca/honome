@@ -3,10 +3,47 @@ import HONOMEAPI
 import HONOMEAccount
 import HONOMEDomain
 import HONOMEStore
+import Synchronization
 import Testing
 
 @Suite("Account persistence")
 struct AccountPersistenceTests {
+  private final class FullBeforeOpen: AccountDatabaseFiles {
+    let backing: FixedFiles
+    let full = Mutex(true)
+
+    init(backing: FixedFiles) { self.backing = backing }
+
+    func openExisting() throws -> DatabaseAccess {
+      if full.withLock({ $0 }) { throw POSIXError(.ENOSPC) }
+      return backing.openExisting()
+    }
+
+    func create(build: Int, at: Date, restoring: RememberedAccount?) throws -> any AccountDatabase {
+      try backing.create(build: build, at: at, restoring: restoring)
+    }
+
+    func quarantine(at: Date) throws { try backing.quarantine(at: at) }
+  }
+
+  @Test func fullDatabasePublishesAnOpeningFailureAndCanRetry() async throws {
+    let database = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    try database.saveSignIn(savedSession().account)
+    let files = FullBeforeOpen(backing: .init(database: database))
+    let secure = InMemorySecureStore()
+    secure.saveSession(savedSession())
+    let app = manager(files: files, secure: secure)
+    let before = await app.state
+    try await app.launch()
+    let blocked = await app.state
+    #expect(blocked != before)
+    #expect(blocked.launchStorageIssue == .insufficientSpace)
+    #expect(secure.session() == savedSession())
+    files.full.withLock { $0 = false }
+    try await app.launch()
+    #expect(await app.state.phase == .tabs(nil))
+    #expect(await app.state.launchStorageIssue == nil)
+  }
   enum NetworkBoundary: CaseIterable, Sendable {
     case openingAttempt, choosingAccount, sendingIdentity
   }

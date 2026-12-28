@@ -285,11 +285,21 @@
           firstWork.photo.id: firstWork.photo.saveID, secondWork.photo.id: secondWork.photo.saveID,
         ],
         unavailable: firstWork.photo.id, jpeg: second.bytes)
-      let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
+      let capacity = Mutex<Int64>(32 << 20)
+      let receiver = try await bench(root.appending(path: "receiver"), subject, clock) {
+        capacity.withLock { $0 }
+      }
       await receiver.hooks.setPreviewReader { try await preview.read($0) }
       let worker = receiver.sync
       await worker.setPhotoPriority(
         .init(visiblePreviews: [first.photo, second.photo]), for: UUID())
+      try await worker.synchronize()
+      #expect(await preview.requested.isEmpty)
+      capacity.withLock { $0 = 34 << 20 }
+      try await worker.synchronize()
+      #expect(await receiver.hooks.photoReads.isEmpty)
+      capacity.withLock { $0 = 40 << 20 }
+      clock.advance(120)
       try await worker.synchronize()
       #expect(await preview.requested == Set([firstWork.photo.id, secondWork.photo.id]))
       #expect(await receiver.hooks.photoReads == [firstWork.photo.id])
@@ -310,7 +320,7 @@
       let offscreen = try await shoot(source.storage, at: at + 1, tone: 37)
       try await source.sync.settleFixtureUploads()
       let receiver = try await bench(
-        root.appending(path: "receiver"), subject, clock, capacity: { 8 << 20 })
+        root.appending(path: "receiver"), subject, clock, capacity: { 40 << 20 })
       let preview = FixturePreviewReader(saves: [:], unavailable: "", jpeg: shown.bytes)
       await preview.failWith(.init(status: 400))
       await receiver.hooks.setPreviewReader { try await preview.read($0) }
@@ -327,7 +337,7 @@
       let replacement = RecordSync(
         storage: receiver.storage, ticket: receiver.ticket,
         sessions: receiver.manager, remote: receiver.hooks, clock: clock,
-        downloadCapacity: { 8 << 20 })
+        downloadCapacity: { 40 << 20 })
       await replacement.setPhotoPriority(.init(visiblePreviews: [offscreen.photo]), for: UUID())
       try await replacement.synchronize()
       #expect(await preview.requested == [shown.photo.uuidString.lowercased()])
@@ -729,7 +739,7 @@
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("review-9")
       defer { try? FileManager.default.removeItem(at: root) }
-      let bytes = Mutex<Int64>(0)
+      let bytes = Mutex<Int64>(32 << 20)
       let source = try await bench(root.appending(path: "source"), subject, SystemAccountClock())
       let target = try await bench(root.appending(path: "target"), subject, SystemAccountClock()) {
         bytes.withLock { $0 }
@@ -748,7 +758,7 @@
       let server = try await shared.control(
         "projection", owner: target.ticket.accountId, subject: subject, lane: "review")
       #expect(server.items.contains(where: { $0.photo == outgoing.photo.uuidString.lowercased() }))
-      bytes.withLock { $0 = 4 * 1024 * 1024 }
+      bytes.withLock { $0 = 36 << 20 }
       try await target.sync.settleFixtureUploads()
       let received = try await target.storage.syncOriginalURL(photoID: earlier.photo)
       #expect(try Data(contentsOf: received) == earlier.bytes)

@@ -38,6 +38,10 @@ public struct SignInProgress: Equatable, Identifiable, Sendable {
   public let stage: SignInStage
 }
 
+public enum AccountLaunchStorageIssue: Equatable, Sendable {
+  case insufficientSpace
+}
+
 public struct AccountState: Equatable, Sendable {
   public let phase: AccountPhase
   public let account: RememberedAccount?
@@ -47,6 +51,7 @@ public struct AccountState: Equatable, Sendable {
   public let signInProgress: SignInProgress?
   public var signingIn: Bool { signInProgress != nil }
   public let databaseRecovery: String?
+  public let launchStorageIssue: AccountLaunchStorageIssue?
   public let usageConsent: UsageConsent
 }
 
@@ -69,6 +74,7 @@ public actor SessionManager {
   private var account: RememberedAccount?
   private var generation = 0
   private var phase = AccountPhase.launching
+  private var launchStorageIssue: AccountLaunchStorageIssue?
   private var status: BuildStatus?
   private var recovery: String?
   private var operation: SignInProgress?
@@ -129,6 +135,7 @@ public actor SessionManager {
     return .init(
       phase: displayed, account: account, generation: generation,
       underlyingPhase: phase, notice: notice, signInProgress: operation, databaseRecovery: recovery,
+      launchStorageIssue: launchStorageIssue,
       usageConsent: checkedUsageConsent?.ticket == sessionTicket
         ? checkedUsageConsent?.value ?? .unknown : .unknown)
   }
@@ -163,10 +170,17 @@ public actor SessionManager {
       try openLocal()
     } catch SecureStoreError.protectedData {
       return
+    } catch let error where StoreError.isOutOfSpace(error) {
+      if launchStorageIssue != .insufficientSpace {
+        launchStorageIssue = .insufficientSpace
+        publish()
+      }
+      return
     } catch {
       guard StoreError.shouldRetryOpening(error) else { throw error }
       return
     }
+    launchStorageIssue = nil
     publish()
   }
 

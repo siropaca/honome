@@ -191,9 +191,10 @@ struct RecordStore: Sendable {
 
   /// Gives the capture caller a conservative estimate for two writes and SQLite overhead.
   static func requiredCaptureCapacity(recentOriginalSizes: [Int64]) -> Int64 {
+    let reserve = RecordStorage.diskWriteReserve
     let photo = min(
-      (Int64.max - 32 * 1024 * 1024) / 2, max(24 * 1024 * 1024, recentOriginalSizes.max() ?? 0))
-    return photo * 2 + 32 * 1024 * 1024
+      (Int64.max - reserve) / 2, max(24 * 1024 * 1024, recentOriginalSizes.max() ?? 0))
+    return photo * 2 + reserve
   }
 
   /// Reads the preferred disk capacity, with the regular capacity as a fallback.

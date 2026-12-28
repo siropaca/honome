@@ -125,7 +125,7 @@ extension RecordStorage {
     guard response.previewSize == 512,
       response.epoch == work.epoch, response.photoID == work.photo.id,
       response.owner == (try access { $0.owner }), response.saveID == work.photo.saveID,
-      response.bytes.count <= 2 << 20
+      response.bytes.count <= Self.previewByteLimit
     else { throw RecordStoreError.invalidOriginal }
     _ = try publishPreview(work, bytes: response.bytes)
   }
@@ -225,10 +225,24 @@ extension RecordStorage {
   }
 
   private func mayBackfillPreviews() -> Bool {
-    guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+    let process = ProcessInfo.processInfo
+    guard
+      Self.permitsPreviewBackfill(
+        lowPower: process.isLowPowerModeEnabled, thermalState: process.thermalState),
       let capacity = try? access({ try $0.availableCaptureCapacity() })
     else { return false }
     return capacity >= (512 << 20)
+  }
+
+  static func permitsPreviewBackfill(
+    lowPower: Bool, thermalState: ProcessInfo.ThermalState
+  ) -> Bool {
+    guard !lowPower else { return false }
+    switch thermalState {
+    case .nominal, .fair: return true
+    case .serious, .critical: return false
+    @unknown default: return false
+    }
   }
 
   package func stopPreviewWork() async {

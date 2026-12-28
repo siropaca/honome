@@ -16,6 +16,7 @@ public actor RecordSync {
   var previewRateWait: PhotoWait?
   var previewUnsupported = false
   var previewContinuationNeeded = false
+  var previewTransferBytes: Int64 = 0
   var originalRateWait: PhotoWait?
   var lastPreviewPrefetch: ContinuousClock.Instant?
   let clock: any AccountClock
@@ -540,10 +541,13 @@ public actor RecordSync {
         preferred.formUnion(preferredPhotos)
         return
       }
-      guard var capacity, capacity > 0 else { return }
+      guard let capacity, capacity > RecordStorage.diskWriteReserve else { return }
+      var available = capacity - RecordStorage.diskWriteReserve
       try await withThrowingTaskGroup(of: Void.self) { group in
-        for photo in chunk where capacity >= Int64(photo.original.byteCount) {
-          capacity -= Int64(photo.original.byteCount)
+        for photo in chunk {
+          let bytes = Int64(photo.original.byteCount) + RecordStorage.previewByteLimit
+          guard available >= bytes else { continue }
+          available -= bytes
           group.addTask { try await self.download(photo, epoch: epoch) }
         }
         try await group.waitForAll()

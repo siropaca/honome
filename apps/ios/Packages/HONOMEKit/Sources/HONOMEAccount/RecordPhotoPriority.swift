@@ -96,14 +96,15 @@ extension RecordSync {
         else { return }
         lastPreviewPrefetch = .now
       }
-      let reserve = prefetch ? Int64(512 << 20) : 0
-      let previewBytes = Int64(2 << 20)
+      let reserve = prefetch ? Int64(512 << 20) : RecordStorage.diskWriteReserve
+      let previewBytes = RecordStorage.previewByteLimit
       guard let capacity = try await downloadCapacity(), capacity >= reserve + previewBytes,
         !pendingWake, !previewUnsupported
       else { return }
       let slots = capacity >= reserve + 2 * previewBytes ? 2 : 1
       let batch = ids[start..<min(start + slots, ids.count)]
       start += batch.count
+      previewTransferBytes += Int64(batch.count) * previewBytes
       try await withThrowingTaskGroup(of: Void.self) { group in
         for id in batch {
           group.addTask { try await self.downloadPreview(id, epoch: epoch, reserve: reserve) }
@@ -128,6 +129,7 @@ extension RecordSync {
   }
 
   private func downloadPreview(_ id: UUID, epoch: String, reserve: Int64) async throws {
+    defer { previewTransferBytes -= RecordStorage.previewByteLimit }
     let key = id.uuidString.lowercased()
     do {
       if try await storage.recordPreviewURL(photoID: id) != nil { return }
@@ -153,9 +155,13 @@ extension RecordSync {
           previewWaits[key] = wait
           return
         }
+        let bytes = Int64(work.photo.original.byteCount)
         guard let capacity = try await downloadCapacity(),
-          capacity >= reserve + Int64(work.photo.original.byteCount)
+          capacity >= reserve + previewTransferBytes + bytes,
+          !pendingWake, sessionObserver == nil || (online && foreground)
         else { throw RecordStoreError.insufficientSpace }
+        previewTransferBytes += bytes
+        defer { previewTransferBytes -= bytes }
         try await download(work.photo, epoch: epoch)
         // A fallback that could not finish should not re-request the thumbnail in a tight loop.
         guard try await storage.recordPreviewURL(photoID: id) != nil else {

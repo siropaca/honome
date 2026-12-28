@@ -101,6 +101,7 @@ struct AccountPresentationTests {
   ) -> AccountState {
     .init(
       phase: phase, account: nil, generation: 0, underlyingPhase: phase, notice: notice,
-      signInProgress: progress, databaseRecovery: nil, usageConsent: .unknown)
+      signInProgress: progress, databaseRecovery: nil, launchStorageIssue: nil,
+      usageConsent: .unknown)
   }
 }

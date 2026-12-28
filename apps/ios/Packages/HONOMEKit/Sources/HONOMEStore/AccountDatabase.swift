@@ -53,6 +53,7 @@ public protocol AccountDatabaseFiles: Sendable {
 
 public enum StoreError: Error {
   case protectedData, unsupportedSchema, invalidGeneration, migrationFailed
+  case insufficientSpace
 
   /// Identifies structural SQLite damage without treating I/O failures as corruption.
   static func isCorrupt(_ error: any Error) -> Bool {
@@ -62,15 +63,18 @@ public enum StoreError: Error {
 
   /// Detects capacity exhaustion on either side of the SQLite and file boundary.
   public static func isOutOfSpace(_ error: any Error) -> Bool {
+    if case StoreError.insufficientSpace = error { return true }
     if let error = error as? DatabaseError { return error.resultCode == .SQLITE_FULL }
     let error = error as NSError
     return (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC))
       || (error.domain == NSCocoaErrorDomain
         && error.code == CocoaError.fileWriteOutOfSpace.rawValue)
+      || (error.userInfo[NSUnderlyingErrorKey] as? any Error).map(isOutOfSpace) == true
   }
 
   /// Storage can become available again while leaving the existing files intact.
   public static func shouldRetryOpening(_ error: any Error) -> Bool {
+    if isOutOfSpace(error) { return true }
     if case StoreError.protectedData = error { return true }
     if case StoreError.migrationFailed = error { return true }
     if let error = error as? DatabaseError {
@@ -98,6 +102,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   let queue: any DatabaseWriter
   var recovered = false
   var recordsFolder: URL?
+  var walMaintenance: AccountWALMaintenance?
   let recordsLock = NSRecursiveLock()
   let headRequests = RecordHeadRequests()
   let feelingRounds = RecordFeelingRounds()
@@ -119,12 +124,23 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   }
 
   static func connect(path: String? = nil) throws -> DatabaseQueue {
-    if let path { return try DatabaseQueue(path: path, configuration: connectionConfiguration) }
+    if let path {
+      do {
+        return try DatabaseQueue(path: path, configuration: connectionConfiguration)
+      } catch {
+        throw classifyOpeningError(error, path: path)
+      }
+    }
     return try DatabaseQueue(configuration: connectionConfiguration)
   }
 
   static func connectPool(path: String) throws -> DatabasePool {
-    let pool = try DatabasePool(path: path, configuration: connectionConfiguration)
+    let pool: DatabasePool
+    do {
+      pool = try DatabasePool(path: path, configuration: connectionConfiguration)
+    } catch {
+      throw classifyOpeningError(error, path: path)
+    }
     // GRDB configures WAL with NORMAL synchronous mode. Keep the record writer durable.
     try pool.writeWithoutTransaction { db in
       try db.execute(sql: "PRAGMA synchronous = FULL")
@@ -133,6 +149,25 @@ public struct SQLiteAccountDatabase: AccountDatabase {
       }
     }
     return pool
+  }
+
+  /// SQLite may report a failed sidecar extension as an I/O or open failure.
+  static func classifyOpeningError(_ error: any Error, path: String) -> any Error {
+    guard let sqlite = error as? DatabaseError,
+      [.SQLITE_IOERR, .SQLITE_CANTOPEN].contains(sqlite.resultCode),
+      let volume = try? FileManager.default.attributesOfFileSystem(
+        forPath: URL(fileURLWithPath: path).deletingLastPathComponent().path),
+      let bytes = (volume[.systemFreeSize] as? NSNumber)?.int64Value, bytes < (1 << 20)
+    else { return error }
+    return StoreError.insufficientSpace
+  }
+
+  static func persistent(file: URL, recovered: Bool, recordsFolder: URL) throws -> Self {
+    let pool = try connectPool(path: file.path)
+    let maintenance = AccountWALMaintenance(file: file)
+    maintenance.observe(pool)
+    return Self(
+      queue: pool, recovered: recovered, recordsFolder: recordsFolder, walMaintenance: maintenance)
   }
 
   static func sql(named name: String) throws -> String {
@@ -379,13 +414,14 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
         else { return .unreadable("corruptDatabase") }
         try queue.close()
       }
-      let queue = try SQLiteAccountDatabase.connectPool(path: file.path)
-      let database = SQLiteAccountDatabase(
-        queue: queue, recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
+      let database = try SQLiteAccountDatabase.persistent(
+        file: file, recovered: quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
       _ = try database.snapshot()
       return .ready(database)
     } catch let error where StoreError.isCorrupt(error) {
       return .unreadable("corruptDatabase")
+    } catch {
+      throw SQLiteAccountDatabase.classifyOpeningError(error, path: file.path)
     }
   }
 
@@ -407,9 +443,8 @@ public struct SQLiteAccountFiles: AccountDatabaseFiles {
     try manager.moveItem(at: temporary, to: file)
     try DurableRecordFiles.syncDirectory(folder)
     if pending != nil { try manager.removeItem(at: pendingRecovery) }
-    return SQLiteAccountDatabase(
-      queue: try SQLiteAccountDatabase.connectPool(path: file.path),
-      recovered: try quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
+    return try SQLiteAccountDatabase.persistent(
+      file: file, recovered: quarantinedDatabase() != nil, recordsFolder: recordsDirectory)
   }
 
   /// Removes one account's derivatives when its records are permanently deleted.
