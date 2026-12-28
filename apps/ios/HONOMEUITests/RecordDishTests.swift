@@ -180,7 +180,10 @@ final class RecordDishTests: XCTestCase {
     expectName(String(localized: .dishUnnamed), in: app)
     let title = app.staticTexts.matching(identifier: "record.meal.title")
       .matching(NSPredicate(format: "label == %@", String(localized: .placeNone))).firstMatch
-    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    XCTAssertTrue(
+      title.waitForExistence(timeout: 8),
+      "titles: \(app.staticTexts.matching(identifier: "record.meal.title").allElementsBoundByIndex.map(\.label))"
+    )
     XCTAssertTrue(
       app.buttons["record.dish.feeling"].firstMatch.label.contains(
         String(localized: .dishFeelingAdd)))

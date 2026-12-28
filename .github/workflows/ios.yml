@@ -93,9 +93,12 @@ jobs:
           - name: development place
             scheme: HONOME Dev
             filters: -only-testing:HONOMEUITests/PlaceTests
+          - name: development dishes
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/RecordDishTests -only-testing:HONOMEUITests/DishPatternTests
           - name: development UI
             scheme: HONOME Dev
-            filters: -skip-testing:HONOMEUITests/PlaceTests
+            filters: -skip-testing:HONOMEUITests/PlaceTests -skip-testing:HONOMEUITests/RecordDishTests -skip-testing:HONOMEUITests/DishPatternTests
             first_attempt: AccountTests/testExpiredUsesRememberedAddressAndCanSignInAgain()
           - name: daily place
             scheme: HONOME
@@ -203,8 +206,9 @@ jobs:
               sys.exit("The reviewed test failed. See the first attempt in the result bundle.")
           '
 
-      - name: Keep the UI test results when they fail
-        if: failure()
+      # A run cut off by the time limit counts as cancelled, not failed.
+      - name: Keep the UI test results when they fail or run out of time
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-tests-${{ strategy.job-index }}-${{ github.run_attempt }}
