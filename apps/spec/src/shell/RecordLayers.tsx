@@ -13,10 +13,8 @@ import { AddMenu } from './AddMenu'
  */
 export function RecordLayers({
   onReviewMeal,
-  compact = false,
 }: {
   readonly onReviewMeal?: () => void
-  readonly compact?: boolean
 }) {
   const router = useRouter()
   const { open, editing } = useRecords()
@@ -55,7 +53,6 @@ export function RecordLayers({
     return (
       <Overlay>
         <AddMenu
-          compact={compact}
           onShoot={() => {
             openCamera()
             router.push('/camera')

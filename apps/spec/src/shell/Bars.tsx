@@ -1,8 +1,6 @@
 import type { TabKey } from '@honome/copy'
-import { daysLayout, space, withAlpha } from '@honome/design'
-import { Pressable, View } from 'react-native'
-import { Glass } from '../components/Glass'
-import { Icon } from '../components/Icon'
+import { space, withAlpha } from '@honome/design'
+import { View } from 'react-native'
 import { bookPages } from '../frame/pages'
 import { contentWidth, listPage, useScreen } from '../frame/screen'
 import { exampleMeals } from '../mock/dayScenes'
@@ -14,7 +12,7 @@ import { type BarFrame, stripFrame, tabBarFrame } from './barLayout'
 import { RecordLayers } from './RecordLayers'
 import { Strip } from './Strip'
 import { StripMeal } from './StripMeal'
-import { TabBar, tabOrder } from './TabBar'
+import { TabBar } from './TabBar'
 import { TabNotice } from './TabNotice'
 
 /**
@@ -64,14 +62,12 @@ export function Bars({
     said,
     flight,
     restoring,
-    daysCompact,
     photosReceived,
     mealSelection,
     past,
     hasRecorded,
   } = useRecords()
-  const compact = reviewDays && withStrip && !screen.band && daysCompact
-  const strip = stripFrame(screen, compact)
+  const strip = stripFrame(screen)
   const received =
     reviewDays && photosReceived !== undefined
       ? receivedPhotos(groupDays(meal ? [meal, ...past] : past), photosReceived)
@@ -85,12 +81,6 @@ export function Bars({
   const opened =
     (open === 'meal' || open === 'mealPlace') && bookPages(screen) !== undefined
   const tabs = tabBarFrame(screen)
-  const compactTabs = {
-    ...tabs,
-    width: daysLayout.compactTab,
-    height: daysLayout.compactTab,
-  }
-  const icon = tabOrder.find((tab) => tab.key === active)?.icon ?? 'days'
   return (
     <>
       {reviewDays &&
@@ -124,7 +114,6 @@ export function Bars({
                 kept={said === 'kept'}
                 flying={flight !== null}
                 width={strip.width}
-                compact={compact}
                 received={received}
                 onPress={() => updateRecords({ open: 'meal', said: null })}
               />
@@ -148,31 +137,14 @@ export function Bars({
           </Strip>
         </View>
       )}
-      {compact ? (
-        <View style={placed(compactTabs)}>
-          <Glass style={{ flex: 1, borderRadius: daysLayout.compactTab / 2 }}>
-            <Pressable
-              onPress={() => updateRecords({ daysCompact: false })}
-              style={{
-                flex: 1,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Icon name={icon} size={24} color="gold" />
-            </Pressable>
-          </Glass>
-        </View>
-      ) : (
-        <View pointerEvents="box-none" style={placed(tabs)}>
-          <TabBar
-            active={active}
-            onSelect={onSelect}
-            upright={screen.band !== undefined}
-          />
-        </View>
-      )}
-      <RecordLayers onReviewMeal={onReviewMeal} compact={compact} />
+      <View pointerEvents="box-none" style={placed(tabs)}>
+        <TabBar
+          active={active}
+          onSelect={onSelect}
+          upright={screen.band !== undefined}
+        />
+      </View>
+      <RecordLayers onReviewMeal={onReviewMeal} />
       <TabNotice />
     </>
   )

@@ -64,7 +64,6 @@ function TabsBody() {
     updateRecords({
       open: null,
       mealSelection: { mealId: mealKey(meal) },
-      daysCompact: false,
     })
     if (active !== 'days') router.navigate('/')
   }
@@ -82,8 +81,7 @@ function TabsBody() {
           }
           onSelect={(k) => {
             if (k === active) {
-              if (reviewDays)
-                updateRecords({ mealSelection: null, daysCompact: false })
+              if (reviewDays) updateRecords({ mealSelection: null })
               if (!reviewDays || daysChild !== 'days')
                 router.navigate(hrefOf[k])
             } else switchTab(groupOf[k], { resetOnFocus: false })

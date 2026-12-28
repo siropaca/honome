@@ -4,7 +4,6 @@ import {
   emWidth,
   quietMotion,
   radius,
-  space,
   stripTextCap,
   textStyles,
 } from '@honome/design'
@@ -13,7 +12,7 @@ import { Animated, Easing, Pressable, View } from 'react-native'
 import { Print } from '../components/Print'
 import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
-import { type Box, countUnsent, type Meal, readRecords } from '../mock/records'
+import { type Box, countUnsent, type Meal } from '../mock/records'
 import {
   mealKind,
   mealPlaceName,
@@ -48,10 +47,9 @@ const lineLeading = 1.22
  * @returns The print's place on the screen.
  */
 export function stripPrintBox(screen: ScreenLayout): Box {
-  const compact = !screen.band && readRecords().daysCompact
-  const strip = stripFrame(screen, compact)
+  const strip = stripFrame(screen)
   return {
-    left: strip.left + (compact ? capsuleInset.inline : capsuleInset.regular),
+    left: strip.left + capsuleInset.regular,
     top: screen.height - strip.bottom - strip.height / 2 - printSize / 2,
     width: printSize,
     height: printSize,
@@ -177,7 +175,6 @@ export function StripMeal({
   kept,
   flying,
   width,
-  compact = false,
   received,
   onPress,
 }: {
@@ -186,7 +183,6 @@ export function StripMeal({
   readonly flying: boolean
   /** Width of the strip. */
   readonly width: number
-  readonly compact?: boolean
   readonly received?: ReadonlySet<string>
   readonly onPress: () => void
 }) {
@@ -228,15 +224,13 @@ export function StripMeal({
     : meal.dishes
   const count = Math.min(
     prints.length,
-    compact
-      ? Math.min(1, meal.dishes.length)
-      : fittingPrints(
-          meal,
-          room,
-          words,
-          kept ? 0 : emWidth(over) * textStyles.caption.size * small,
-          textSize === 'ax5',
-        ),
+    fittingPrints(
+      meal,
+      room,
+      words,
+      kept ? 0 : emWidth(over) * textStyles.caption.size * small,
+      textSize === 'ax5',
+    ),
   )
   return (
     <Pressable
@@ -249,7 +243,7 @@ export function StripMeal({
         flexDirection: 'row',
         alignItems: 'center',
         gap: wordsGap,
-        paddingLeft: compact ? capsuleInset.inline : capsuleInset.regular,
+        paddingLeft: capsuleInset.regular,
         paddingRight: wordsGap,
         opacity: pressed ? 0.6 : 1,
       })}
@@ -262,68 +256,42 @@ export function StripMeal({
           flying={flying}
         />
       ) : null}
-      {compact ? (
-        <View
-          style={{
-            flex: 1,
-            minWidth: 0,
-            flexDirection: 'row',
-            alignItems: 'baseline',
-            gap: space.space1,
-          }}
-        >
+      <Swap what={kept ? 'kept' : `${mealKind(meal)} ${place}`}>
+        {kept ? (
           <Text
             variant="name"
             maxScale={stripTextCap}
+            leading={lineLeading}
             numberOfLines={1}
-            style={{ fontWeight: '600', flexShrink: 1 }}
+            style={{ fontWeight: '600' }}
           >
-            {kept ? copy.strip.kept : place}
+            {copy.strip.kept}
           </Text>
-          {unsent > 0 ? (
-            <Text variant="caption2" maxScale={stripTextCap}>
-              {copy.meal.unsent}
-            </Text>
-          ) : null}
-        </View>
-      ) : (
-        <Swap what={kept ? 'kept' : `${mealKind(meal)} ${place}`}>
-          {kept ? (
-            <Text
-              variant="name"
-              maxScale={stripTextCap}
-              leading={lineLeading}
-              numberOfLines={1}
-              style={{ fontWeight: '600' }}
-            >
-              {copy.strip.kept}
-            </Text>
-          ) : null}
-          {!kept || afterKeep.length > 0 ? (
-            <Text
-              variant="caption"
-              color="inkSecondary"
-              maxScale={stripTextCap}
-              leading={lineLeading}
-              numberOfLines={1}
-            >
-              {kept ? afterKeep.join(' · ') : over}
-            </Text>
-          ) : null}
-          {kept ? null : (
-            <Text
-              variant="name"
-              color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-              maxScale={stripTextCap}
-              leading={lineLeading}
-              numberOfLines={1}
-              style={{ fontWeight: '600' }}
-            >
-              {place}
-            </Text>
-          )}
-        </Swap>
-      )}
+        ) : null}
+        {!kept || afterKeep.length > 0 ? (
+          <Text
+            variant="caption"
+            color="inkSecondary"
+            maxScale={stripTextCap}
+            leading={lineLeading}
+            numberOfLines={1}
+          >
+            {kept ? afterKeep.join(' · ') : over}
+          </Text>
+        ) : null}
+        {kept ? null : (
+          <Text
+            variant="name"
+            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+            maxScale={stripTextCap}
+            leading={lineLeading}
+            numberOfLines={1}
+            style={{ fontWeight: '600' }}
+          >
+            {place}
+          </Text>
+        )}
+      </Swap>
     </Pressable>
   )
 }

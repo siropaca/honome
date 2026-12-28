@@ -134,7 +134,7 @@ export const bottomEdgeMin = space.space3
 /**
  * Left inset inside a capsule (いまの食事の帯), the same whatever comes first: deep enough that
  * prints, slips and text clear the round end, and stamps keep the same line (作り手の判断).
- * `regular` is the strip above the tab bar, `inline` the strip folded into the tab bar.
+ * `regular` is the strip above the tab bar, `inline` the strip folded into the tab bar (v0.1 only).
  */
 export const capsuleInset = { regular: 18, inline: 12 } as const
 

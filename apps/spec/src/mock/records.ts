@@ -200,7 +200,6 @@ export interface Records {
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
   readonly mealSelection: MealSelection | null
-  readonly daysCompact: boolean
   /** Number of photos received, newest first. Absent when all photos are here. */
   readonly photosReceived?: number
   /** Whether any dish has been saved, even if all were later taken back. */
@@ -276,7 +275,6 @@ export const freshRecords: Records = {
   meal: null,
   past: [],
   mealSelection: null,
-  daysCompact: false,
   hasRecorded: false,
   restoring: false,
   said: null,

@@ -287,16 +287,13 @@ export const exampleMeals = [
 /** Direct entries to the list, the pages and the things opened from them. */
 export const daysScenes = {
   list: list({ past: monthsOfMeals }),
-  scrolled: list(
-    { daysCompact: true, past: monthsOfMeals },
-    { dayKey: '2026-12-27' },
-  ),
+  scrolled: list({ past: monthsOfMeals }, { dayKey: '2026-12-27' }),
   'month-shown': list(
-    { daysCompact: true, past: monthsOfMeals },
+    { past: monthsOfMeals },
     { dayKey: '2026-09-14', monthThumb: 'shown' },
   ),
   'month-held': list(
-    { daysCompact: true, past: monthsOfMeals },
+    { past: monthsOfMeals },
     { dayKey: '2026-07-14', monthThumb: 'held' },
   ),
   empty: list({ meal: null, past: [] }),

@@ -14,14 +14,12 @@ const menuGap = 8
 export function AddMenu({
   onShoot,
   onClose,
-  compact = false,
 }: {
   readonly onShoot: () => void
   readonly onClose: () => void
-  readonly compact?: boolean
 }) {
   const screen = useScreen()
-  const strip = stripFrame(screen, compact)
+  const strip = stripFrame(screen)
   return (
     <Menu
       items={[{ label: copy.record.shoot, icon: 'camera', onPress: onShoot }]}

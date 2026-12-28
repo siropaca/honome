@@ -40,7 +40,6 @@ import {
   useRecords,
 } from '../../mock/records'
 import { barsSpace } from '../../shell/barLayout'
-import { moveDaysBars } from '../../shell/daysScroll'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { DishCard } from '../record/DishCard'
@@ -224,7 +223,6 @@ export function MealReview({
   const header = useRef(0)
   const jump = useRef<number | null>(null)
   const jumped = useRef(false)
-  const pivot = useRef(0)
   const [pinned, setPinned] = useState(false)
   const [memo, setMemo] = useState<DaysStart['memo']>(start?.memo)
   const [viewer, setViewer] = useState(start?.viewer)
@@ -244,7 +242,7 @@ export function MealReview({
 
   /** Leaves the detail in place on a book or returns to the same point in the list. */
   function back(): void {
-    updateRecords({ mealSelection: null, daysCompact: false })
+    updateRecords({ mealSelection: null })
     onBack?.()
   }
 
@@ -259,18 +257,15 @@ export function MealReview({
     jumped.current = true
     const y = jump.current
     requestAnimationFrame(() => {
-      pivot.current = y
       vertical.current?.scrollTo({ y, animated: false })
       setPinned(true)
-      updateRecords({ daysCompact: true })
     })
   }
 
-  /** Pins the paper and updates the bars as the photos slide beneath it. */
+  /** Pins the paper as the photos slide beneath it. */
   function scroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
     const y = Math.max(0, event.nativeEvent.contentOffset.y)
     setPinned(y >= header.current - pinnedHeight)
-    moveDaysBars(y, pivot)
   }
 
   const backButton = onBack ? <RoundButton icon="back" onPress={back} /> : null

@@ -46,7 +46,6 @@ export const daysLayout = {
   memoPhotos: 168,
   mealPhotoGap: space.space5,
   memoPhotoGap: 2,
-  compactTab: 48,
 } as const
 
 /** Shape of the month thumb in the days sketch. */

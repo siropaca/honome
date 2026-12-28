@@ -39,7 +39,6 @@ import {
   useRecords,
 } from '../../mock/records'
 import { barsSpace } from '../../shell/barLayout'
-import { moveDaysBars } from '../../shell/daysScroll'
 import { sampleInk } from '../../theme/sample'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
@@ -104,7 +103,6 @@ function MealRow({
   function open(dishId?: string): void {
     updateRecords({
       mealSelection: { mealId: mealKey(meal), dishId },
-      daysCompact: false,
     })
   }
 
@@ -366,7 +364,6 @@ export function DaysScreen({
   const paper = useRef<ScrollViewInstance>(null)
   const positions = useRef(new Map<string, number>())
   const jumped = useRef(false)
-  const pivot = useRef(0)
   const scrollTarget = useRef<string | null>(null)
   const [pinned, setPinned] = useState<string | undefined>()
   const [leftDetail, setLeftDetail] = useState(false)
@@ -379,7 +376,6 @@ export function DaysScreen({
     if (top === undefined) return
     const y = Math.max(0, top - screen.top - space.space1)
     scrollTarget.current = key
-    pivot.current = y
     thumb.place(y)
     setPinned(key)
     paper.current?.scrollTo({ y, animated: false })
@@ -399,7 +395,7 @@ export function DaysScreen({
     openAtDay()
   }
 
-  /** Keeps the date and the bars in step with the list. */
+  /** Keeps the date in step with the list. */
   function scroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
     const y = Math.max(0, contentOffset.y)
@@ -413,7 +409,6 @@ export function DaysScreen({
       scrollTarget.current = null
       if (latest?.key === target) return
     }
-    if (!selected && groups.length > 0 && !thumb.held) moveDaysBars(y, pivot)
     thumb.scroll(
       y,
       contentSize.height - layoutMeasurement.height,

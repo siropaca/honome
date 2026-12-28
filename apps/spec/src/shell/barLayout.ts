@@ -1,4 +1,4 @@
-import { bottomEdgeMin, daysLayout } from '@honome/design'
+import { bottomEdgeMin } from '@honome/design'
 import { compactMaxWidth } from '../frame/devices'
 import { contentWidth, type ScreenLayout, type Span } from '../frame/screen'
 
@@ -89,7 +89,7 @@ export interface BarFrame extends Span {
  * @param screen - The screen.
  * @returns The strip's frame.
  */
-export function stripFrame(screen: ScreenLayout, compact = false): BarFrame {
+export function stripFrame(screen: ScreenLayout): BarFrame {
   const bottom = barsBottom(screen)
   if (screen.band) {
     const content = contentWidth(screen)
@@ -101,11 +101,10 @@ export function stripFrame(screen: ScreenLayout, compact = false): BarFrame {
     }
   }
   const span = bottomBarSpan(screen.width)
-  const inset = compact ? daysLayout.compactTab + stripGap : 0
   return {
-    left: span.left + inset,
-    width: span.width - inset,
-    bottom: compact ? bottom : bottom + tabBarHeight + stripGap,
+    left: span.left,
+    width: span.width,
+    bottom: bottom + tabBarHeight + stripGap,
     height: stripHeight,
   }
 }
