@@ -43,12 +43,16 @@
       case put(Int)
       case lostCommit, lostPut, badPage, expiredAccess
       case lostQuestionReply
+      case questionFailure(HTTPFailure)
+      case expiredQuestionAccess
+      case waitForQuestion(ReplyGate<RecordsQuestionsResponse>)
       case waitForHead(ReplyGate<RecordsHeadResponse>)
       case waitForPut(ReplyGate<Bool>)
     }
     let client: HTTPClient
     var fault: Fault?
     private(set) var questionExchanges = 0
+    private(set) var questionBatchSizes: [Int] = []
 
     /// Wraps only the record calls of the real local HTTP client.
     init(_ client: HTTPClient) { self.client = client }
@@ -60,6 +64,19 @@
       _ input: RecordsQuestionsRequest, accessToken: String
     ) async throws -> RecordsQuestionsResponse {
       questionExchanges += 1
+      questionBatchSizes.append(input.meals.count)
+      if case .waitForQuestion(let gate) = fault {
+        fault = nil
+        return try await gate.request()
+      }
+      if case .questionFailure(let failure) = fault {
+        fault = nil
+        throw failure
+      }
+      if case .expiredQuestionAccess = fault {
+        fault = nil
+        return try await client.exchangeRecordQuestions(input, accessToken: "expired")
+      }
       let reply = try await client.exchangeRecordQuestions(input, accessToken: accessToken)
       if case .lostQuestionReply = fault {
         fault = nil

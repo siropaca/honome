@@ -218,17 +218,20 @@
       _ = try await left.storage.save(capture: capture, shown: preview, atMs: capturedAt)
       try await left.sync.settleFixtureUploads()
       try await right.sync.settleFixtureUploads()
+      await exchangeQuestions(left.sync)
       let unchanged = await faults.questionExchanges
-      try await left.sync.synchronize()
+      await exchangeQuestions(left.sync)
       #expect(await faults.questionExchanges == unchanged)
 
       // Both devices decide without communicating, with the right device's clock behind.
       let context = RecordFeelingQuestionContext(
-        candidateMealID: meal, canShow: true, offsetMinutes: 0)
+        foreground: try await left.storage.recordSnapshot(
+          .init(nowMs: now, offsetMinutes: 0, online: false)),
+        foregroundID: 1, online: false, canShow: true, offsetMinutes: 0)
       #expect(await left.sync.showFeelingQuestion(context)?.display == .start)
       #expect(await right.sync.showFeelingQuestion(context)?.display == .start)
       await faults.inject(.lostQuestionReply)
-      try await left.sync.synchronize()
+      await exchangeQuestions(left.sync)
       let epoch = try #require(try await left.storage.syncPosition().epoch)
       #expect(
         try await left.storage.prepareFeelingQuestionSync(
@@ -244,9 +247,11 @@
       otherClock.advance(2)
       try await right.sync.settleFixtureUploads()
       #expect(try await right.storage.syncStatus().unsentCount == 0)
+      await exchangeQuestions(right.sync)
 
       clock.advance(90)
       try await left.sync.settleFixtureUploads()
+      await exchangeQuestions(left.sync)
       let leftFields = try await left.storage.itemEditContext(capture.itemID).fields
       #expect(leftFields.feeling.answer == .declined)
       #expect(await left.sync.showFeelingQuestion(context) == nil)
@@ -258,6 +263,11 @@
       #expect(
         try await left.storage.prepareFeelingQuestionSync(
           epoch: epoch, bandMealID: nil, lookupBand: false, atMs: now + 90_000) == nil)
+    }
+
+    func exchangeQuestions(_ sync: RecordSync) async {
+      await sync.startQuestionExchange()
+      await sync.questionFlight?.value
     }
 
     private func editBytes(_ storage: RecordStorage) async throws -> Data? {

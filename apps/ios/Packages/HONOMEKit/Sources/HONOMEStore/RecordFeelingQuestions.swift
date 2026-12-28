@@ -2,16 +2,44 @@ import Foundation
 import GRDB
 import HONOMEDomain
 
-/// The candidate is captured once per foreground entry, only when the band shows a previous meal.
+/// Use a strictly increasing foreground ID and reuse it when only visibility changes.
 public struct RecordFeelingQuestionContext: Sendable {
-  public let candidateMealID: UUID?
+  package let candidateMealID: UUID?
+  package let foregroundID: UInt64
+  package let online: Bool
   public let canShow: Bool
   public let offsetMinutes: Int?
 
-  public init(candidateMealID: UUID?, canShow: Bool, offsetMinutes: Int?) {
+  /// Takes the candidate only from a snapshot captured on foreground entry.
+  public init(
+    foreground snapshot: RecordSnapshot, foregroundID: UInt64, online: Bool,
+    canShow: Bool, offsetMinutes: Int?
+  ) {
+    self.init(
+      candidateMealID: snapshot.band == .previous ? snapshot.meal?.id : nil,
+      foregroundID: foregroundID, online: online, canShow: canShow, offsetMinutes: offsetMinutes)
+  }
+
+  private init(
+    candidateMealID: UUID?, foregroundID: UInt64, online: Bool, canShow: Bool, offsetMinutes: Int?
+  ) {
     self.candidateMealID = candidateMealID
+    self.foregroundID = foregroundID
+    self.online = online
     self.canShow = canShow
     self.offsetMinutes = offsetMinutes
+  }
+
+  public func withVisibility(_ canShow: Bool) -> Self {
+    .init(
+      candidateMealID: candidateMealID, foregroundID: foregroundID, online: online,
+      canShow: canShow, offsetMinutes: offsetMinutes)
+  }
+
+  fileprivate func withoutCandidate() -> Self {
+    .init(
+      candidateMealID: nil, foregroundID: foregroundID, online: online,
+      canShow: canShow, offsetMinutes: offsetMinutes)
   }
 }
 
@@ -64,7 +92,7 @@ extension RecordStorage {
   }
 
   /// Reading starts no question. The caller commits the start just before changing the band.
-  public func observeFeelingQuestion(
+  package func observeFeelingQuestion(
     _ context: RecordFeelingQuestionContext,
     nowMs: @escaping @Sendable () -> Int64 = {
       Int64((Date.now.timeIntervalSince1970 * 1000).rounded())
@@ -88,18 +116,16 @@ extension RecordStorage {
       var timer: Task<Void, Never>?
       defer { timer?.cancel() }
       var last: FeelingQuestionResult?
-      var candidate = context.candidateMealID
+      var current = context
       do {
         for await _ in changes {
           guard !Task.isCancelled, let self else { break }
           timer?.cancel()
           let now = nowMs()
-          let observation = try await self.readFeelingQuestion(
-            .init(
-              candidateMealID: candidate, canShow: context.canShow,
-              offsetMinutes: context.offsetMinutes),
-            atMs: now)
-          if observation.bandMeal != candidate?.recordKey { candidate = nil }
+          let observation = try await self.readFeelingQuestion(current, atMs: now)
+          if observation.bandMeal != current.candidateMealID?.recordKey {
+            current = current.withoutCandidate()
+          }
           if observation.result != last {
             value.yield(observation.result)
             last = observation.result
@@ -145,7 +171,13 @@ extension RecordStorage {
   }
 
   /// Rechecks the current band and persists a start only when it will actually be displayed.
-  public func showFeelingQuestion(
+  package func feelingQuestionDecision(
+    _ context: RecordFeelingQuestionContext, atMs: Int64
+  ) throws -> FeelingQuestionResult {
+    try readFeelingQuestion(context, atMs: atMs).result
+  }
+
+  package func showFeelingQuestion(
     _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil
   ) throws -> FeelingQuestionResult? {
     try Task.checkCancellation()
@@ -166,7 +198,7 @@ extension RecordStorage {
   }
 
   /// Rechecks the displayed question before granting the sheet its question origin.
-  public func openFeelingQuestion(
+  package func openFeelingQuestion(
     _ context: RecordFeelingQuestionContext, atMs: Int64, usage: RecordEditUsageConsent? = nil
   ) throws -> RecordFeelingQuestionOpening? {
     try Task.checkCancellation()
@@ -198,7 +230,9 @@ extension RecordStore {
 
   fileprivate func unendedMealQuestions(_ db: Database) throws -> [StoredMealQuestion] {
     try Row.fetchAll(
-      db, sql: "SELECT * FROM meal_questions WHERE account_id = ? AND ended_at IS NULL",
+      db,
+      sql:
+        "SELECT * FROM meal_questions WHERE account_id = ? AND asked_here = 1 AND ended_at IS NULL",
       arguments: [owner]
     ).map(StoredMealQuestion.init)
   }
@@ -257,7 +291,7 @@ extension RecordStore {
     if local, question.state.end?.reason == .opened { return }
     let answer = max(answeredAt, question.state.askedAtMs)
     let end: MealQuestionEnd
-    if let dayEnd = feelingQuestionDayEnd(question.input), dayEnd < answer {
+    if question.askedHere, let dayEnd = feelingQuestionDayEnd(question.input), dayEnd < answer {
       end = .init(endedAtMs: dayEnd, reason: .dayChanged)
     } else {
       end = .init(endedAtMs: answer, reason: .answered)

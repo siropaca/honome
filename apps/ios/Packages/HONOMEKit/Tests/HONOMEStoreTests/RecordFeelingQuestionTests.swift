@@ -16,7 +16,8 @@ import Testing
     let saved = try await take(storage, capture)
     let at = fixtureTime + 14_400_000
     let context = RecordFeelingQuestionContext(
-      candidateMealID: saved.mealID, canShow: true, offsetMinutes: 0)
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
     let values = try await storage.observeFeelingQuestion(context, nowMs: { at })
     var sequence = values.makeAsyncIterator()
     #expect(try await sequence.next()?.display == .start)
@@ -56,7 +57,8 @@ import Testing
     let consent = RecordEditUsageConsent(
       recorder: "fixture-recorder", revision: 1, wall: at, uptimeMs: nil)
     let context = RecordFeelingQuestionContext(
-      candidateMealID: saved.mealID, canShow: true, offsetMinutes: 0)
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
     #expect(
       try await storage.showFeelingQuestion(context, atMs: at, usage: consent)?.display == .start)
     #expect(
@@ -106,7 +108,8 @@ import Testing
     let saved = try await take(storage, capture)
     let at = fixtureTime + 14_400_000
     let context = RecordFeelingQuestionContext(
-      candidateMealID: saved.mealID, canShow: true, offsetMinutes: 0)
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
     let epoch = UUID().recordKey
     try await storage.resetSync(epoch: epoch)
     _ = try await storage.showFeelingQuestion(context, atMs: at)
@@ -163,7 +166,8 @@ import Testing
         offsetMinutes: 0)
     }
     let context = RecordFeelingQuestionContext(
-      candidateMealID: saved.mealID, canShow: true, offsetMinutes: 0)
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
     #expect(try await storage.showFeelingQuestion(context, atMs: at) == nil)
     var card = RecordEditDraftPayload(start: try await storage.itemEditContext(earlier.itemID))
     card.setFeelingAnswer(.declined, answeredAt: at)
@@ -191,6 +195,17 @@ import Testing
     #expect(
       try await storage.prepareFeelingQuestionSync(
         epoch: epoch, bandMealID: nil, lookupBand: false, atMs: at) == nil)
+    let tomorrow = at + 86_400_000
+    _ = try await storage.readFeelingQuestion(context, atMs: tomorrow)
+    let remoteEnd = try await storage.read { db, owner in
+      try Int64.fetchOne(
+        db, sql: "SELECT ended_at FROM meal_questions WHERE account_id = ?",
+        arguments: [owner])
+    }
+    #expect(remoteEnd == nil)
+    #expect(
+      try await storage.prepareFeelingQuestionSync(
+        epoch: epoch, bandMealID: nil, lookupBand: false, atMs: tomorrow) == nil)
   }
 
   @Test func newEpochMarksOnlyTheCurrentAccountsQuestionsDirty() async throws {

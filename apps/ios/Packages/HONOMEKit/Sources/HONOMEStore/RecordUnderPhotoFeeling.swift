@@ -40,8 +40,14 @@ final class RecordFeelingRounds: Sendable {
 extension RecordStorage {
   /// Freezes the current feeling and prevents opening another round for this item.
   public func beginUnderPhotoFeeling(
+    itemID: UUID, surface: RecordFeelingSurface = .underPhoto
+  ) throws -> RecordUnderPhotoFeelingRound {
+    try beginUnderPhotoFeeling(itemID: itemID, surface: surface, question: nil)
+  }
+
+  package func beginUnderPhotoFeeling(
     itemID: UUID, surface: RecordFeelingSurface = .underPhoto,
-    question: RecordFeelingQuestionOpening? = nil
+    question: RecordFeelingQuestionOpening?
   ) throws -> RecordUnderPhotoFeelingRound {
     try access { store in
       try store.read { db, _ in
@@ -73,7 +79,7 @@ extension RecordStorage {
       feeling.map(FeelingAnswer.init), in: round, atMs: atMs, offsetMinutes: offsetMinutes)
   }
 
-  public func saveUnderPhotoFeelingAnswer(
+  package func saveUnderPhotoFeelingAnswer(
     _ answer: FeelingAnswer?, in round: RecordUnderPhotoFeelingRound, atMs: Int64,
     offsetMinutes: Int,
     usage: RecordEditUsageConsent? = nil

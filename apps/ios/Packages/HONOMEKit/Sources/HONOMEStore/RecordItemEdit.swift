@@ -17,8 +17,17 @@ extension RecordStorage {
   /// Saves the card's committed input and outgoing work as one transaction.
   public func completeItemEdit(
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
+    offsetMinutes: Int, usage: RecordEditUsageConsent? = nil
+  ) throws -> RecordEditCompletion {
+    try completeItemEdit(
+      payload, expectedRevision: expectedRevision, unnamedLabel: unnamedLabel, atMs: atMs,
+      offsetMinutes: offsetMinutes, usage: usage, question: nil)
+  }
+
+  package func completeItemEdit(
+    _ payload: RecordEditDraftPayload, expectedRevision: Int64, unnamedLabel: String, atMs: Int64,
     offsetMinutes: Int,
-    usage: RecordEditUsageConsent? = nil, question: RecordFeelingQuestionOpening? = nil
+    usage: RecordEditUsageConsent? = nil, question: RecordFeelingQuestionOpening?
   ) throws -> RecordEditCompletion {
     try access { store in
       try store.writeWithEditUsage(usage) { db, usage in

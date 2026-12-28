@@ -146,6 +146,39 @@ struct AccountDatabaseTests {
     }
   }
 
+  @Test func v6RollsBackAfterTheNewTablesAreCreatedAndCanRetry() throws {
+    let queue = try SQLiteAccountDatabase.connect()
+    try SQLiteAccountDatabase.migrate(queue, through: "v5")
+    try queue.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO items VALUES ('fixture', 'item', 'save', 100, 0, NULL, 'capture', NULL,
+            101, 'camera', 'ios', '1', 1, 'install');
+          INSERT INTO item_edits VALUES ('fixture', 'valid', 'feeling', 'item', 'like', 100, 100);
+          PRAGMA ignore_check_constraints = ON;
+          INSERT INTO item_edits VALUES ('fixture', 'invalid', 'feeling', 'item', 'invalid', 101, 101);
+          PRAGMA ignore_check_constraints = OFF;
+          """)
+    }
+    #expect(throws: StoreError.migrationFailed) { try SQLiteAccountDatabase.migrate(queue) }
+    try queue.write { db in
+      #expect(try !db.tableExists("meal_questions"))
+      #expect(try !db.tableExists("item_edits_v5"))
+      #expect(try db.indexes(on: "item_edits").contains { $0.name == "item_edits_current" })
+      let original = try String.fetchAll(
+        db, sql: "SELECT value FROM item_edits ORDER BY changed_at")
+      #expect(original == ["like", "invalid"])
+      try db.execute(sql: "DELETE FROM item_edits WHERE op = 'invalid'")
+    }
+    try SQLiteAccountDatabase.migrate(queue)
+    try queue.read { db in
+      let hasQuestions = try db.tableExists("meal_questions")
+      let retained = try String.fetchOne(db, sql: "SELECT value FROM item_edits")
+      #expect(hasQuestions)
+      #expect(retained == "like")
+    }
+  }
+
   @Test(arguments: ["v1", "v2"])
   func upgradeToItemEdits(from version: String) throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

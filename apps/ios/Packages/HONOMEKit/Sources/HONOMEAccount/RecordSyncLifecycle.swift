@@ -90,10 +90,13 @@ extension RecordSync {
   public func setOnline(_ connected: Bool) {
     guard connected != online else { return }
     online = connected
-    if connected { wake(.connectivityRestored) }
+    if connected {
+      wake(.connectivityRestored)
+      if foreground { startQuestionExchange() }
+    }
     if !online {
       pendingBackgroundSave = false
-      questionFlight?.cancel()
+      cancelQuestionExchange()
       interruptRunningUploads()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
@@ -118,13 +121,21 @@ extension RecordSync {
     let resumed = active && (!foreground || uploadExecutionExpired)
     foreground = active
     if resumed {
-      questionForegroundCycle &+= 1
+      if questionContextBeforeResume {
+        questionContextBeforeResume = false
+        releaseQuestionRetry()
+      } else {
+        advanceQuestionForeground()
+      }
       Task { await storage.requestPreviewBackfill() }
       pendingBackgroundSave = false
       uploadExecutionExpired = false
       wake(.foreground)
+      if online { startQuestionExchange() }
     }
     if !foreground {
+      questionContextBeforeResume = false
+      cancelQuestionExchange()
       retentionProbe?.cancel()
       if let usage { Task { await usage.pauseUpload() } }
       timer?.cancel()
@@ -152,6 +163,7 @@ extension RecordSync {
       if online, !uploadExecutionExpired { pendingBackgroundSave = true }
     case .connectivityRestored, .reauthenticated:
       releaseWait = true
+      releaseQuestionRetry()
       photoWaits = photoWaits.filter { $0.value.serverDirected }
       previewWaits = previewWaits.filter { $0.value.serverDirected }
     default: break
@@ -172,6 +184,7 @@ extension RecordSync {
   /// Cancels in-flight network work after removal has invalidated any of its photo leases.
   public func cancelTransfers(_ workIDs: [UUID]) {
     guard !workIDs.isEmpty else { return }
+    cancelQuestionExchange()
     if discardRemovedUploads(workIDs) { runner?.cancel() }
     wake(.committed)
   }
@@ -200,7 +213,7 @@ extension RecordSync {
     if let usage { Task { await usage.stop() } }
     Task { await storage.stopPreviewWork() }
     runner?.cancel()
-    questionFlight?.cancel()
+    cancelQuestionExchange()
     timer?.cancel()
     sessionObserver?.cancel()
     timer = nil
@@ -320,7 +333,7 @@ extension RecordSync {
       await usage?.scheduleIdleUpload()
     }
     let read = readWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
-    let questions = questionWaitUntil.flatMap { $0 > nowMs ? $0 : nil }
+    let questions = questionRetryDeadline()
     let transferWaits = [previewRateWait, originalRateWait].compactMap { $0 }
     let photo =
       (Array(photoWaits.values) + Array(retentionWaits.values)
@@ -337,6 +350,7 @@ extension RecordSync {
     guard id == runID, !foreground else { return }
     pendingBackgroundSave = false
     uploadExecutionExpired = true
+    cancelQuestionExchange()
     runner?.cancel()
   }
 

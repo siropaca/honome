@@ -31,6 +31,15 @@ struct AccountWALTests {
     }
     worker.sync {}
     #expect(calls.withLock { $0 == ["honome.sqlite-wal"] })
+    try database.queue.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO meal_questions (account_id, meal_id, asked_at, offset_min, asked_here, dirty)
+          VALUES ('fixture', 'one', 100, 0, 1, 1)
+          """)
+    }
+    worker.sync {}
+    #expect(calls.withLock { $0.count } == 2)
   }
 
   @Test func checkpointSkipsBusyReadersAndWritersThenTruncates() throws {
