@@ -52,13 +52,9 @@
 - 7 日を過ぎた品は聞かない。日々の 1 問と同じく、数週間前の品は味を覚えていないことがあり、ためると義務になるため。好みがまだのまま、自分の順位の「まだ」の段に並ぶ
 - 付ける好みは、日々のカードと同じ 4 段。付けた品は、自分の順位のその好みの段に、まだ比べていない品として入る (下の「ランキング」)。付け終えて、比べられる品ができたら、続けて比べるへ進める
 
-## 食事の好み
+## 食事の全体には付けない
 
-食事の詳細から、食事全体にも好み (4 段) を付けられる (作り手の判断、2026-12-26。段 4 で作る)。コースやおまかせのように、1 品ずつより、食事全体で覚えておきたいときのため。
-
-- 日々のカードでは聞かない。付けなくてよい
-- 品の好みとは別に持つ。品のランキングには使わない
-- 食事どうしを並べるランキングは、今は作らない
+好みは品にだけ付け、食事の全体には付けない (作り手の判断、2026-12-28)。品の好みと並ぶと、同じことを 2 度聞いて見え、順位にも使わないので付けても返るものが少ないため。コースやおまかせの全体の感想は、食事のメモに書く ([`days.md`](days.md))。
 
 ## ランキング
 
@@ -148,12 +144,9 @@ PHASE 1 の合否は作り手の手応えで決める ([`../concept.md`](../conc
 
 出典: [Netflix (2017)](https://about.netflix.com/en/news/goodbye-stars-hello-thumbs)、[Netflix (2022)](https://techcrunch.com/2022/04/11/netflix-adds-a-two-thumbs-up-button-in-effort-to-learn-what-users-love-not-just-like)、[Beli (Spoon University)](https://spoonuniversity.com/school/emory/rate-save-and-recommend-restaurants-on-app-beli/)、[Beli (The Crimson)](https://www.thecrimson.com/article/2026/2/26/beli-inquiry/)、[Beli のデザイン批評](https://ixd.prattsi.org/2022/02/design-critique-beli-ios-app/)、[Letterboxd](https://uclpimedia.com/online/letterboxd-and-the-quantification-of-the-film)、[苦手の信号 (arXiv 1607.04228)](https://arxiv.org/abs/1607.04228)、[YouTube の低評価 (arXiv 2308.12256)](https://arxiv.org/abs/2308.12256)、[2 択と点数 (arXiv 1406.6618)](https://arxiv.org/abs/1406.6618)、[組み合わせ (arXiv 2602.08033)](https://arxiv.org/abs/2602.08033)。Beli の仕様の一部は第三者の記事による (アプリでは確かめていない)
 
-## 決めていないこと
-
-- 食事の好みの使い道 (コースやおまかせの店どうしを並べるかなど)。作ることと、品の順位に使わないことは決めた (上の「食事の好み」)
-
 ## 経緯
 
+- 2026-12-28: 食事の全体に付ける好みをやめた。前は、段 4 で作ると決めていた (2026-12-26)。1 品だけの食事で、品の好みと 2 度聞くことをどうするかを聞いたのがきっかけ (作り手「そんな仕様入れてましたっけ？」「やめる」)
 - 2026-12-27: 好みを、いまの食事のシートの写真の下でも付けられるようにした (作り手の判断、[段 3 のカルテ](https://claude.ai/artifact/SyXkjiVG2uDabhPiF5Ket3))
 - 2026-12-26: 好みを、確認カードでも付けられるようにした。前は、日々の 1 問、種類のページ、食事の詳細だけだった。食事の全体に付ける好みを作ると決めた。前は、モックになく判断待ちだった (作り手の判断、[段 3 のカルテ](https://claude.ai/artifact/SyXkjiVG2uDabhPiF5Ket3))
 - 2026-12-12: 文書を整理した。種類のページでの細部 (畳まずに見せる範囲、好みがまだの品の見せ方) は [`taste-tab.md`](taste-tab.md) に移し、順位の数え方と比べる決まりだけをここに残した。モックにある決まり (同じ名前で同じ店の記録をまとめる、置く品は新しい順、相手は名前の違う品を先に、問いに添える残りの数、決まったときの続け方) を書き足した
