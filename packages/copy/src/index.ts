@@ -146,10 +146,11 @@ export const copy = {
     feelingAskThis: 'この品',
     feelingAskAfter: 'は、いかがでしたか？',
     feelingAsk: 'いかがでしたか？',
+    /** Only the iOS app before stage 25; the spec takes a 好み back by pressing it again. */
     feelingClear: '好みを外す',
     /**
-     * At the end of the question, for a dish that is to have none (a dish of the family's, water);
-     * then in the 好み's place under its photo. The same word in both, as with the four.
+     * The fifth answer, for a dish that is to have none (a dish of the family's, water); then in
+     * the 好み's place under its photo. The same word in both, as with the four.
      */
     feelingDecline: '付けない',
     /** The place is the whole meal's, not of this dish alone. */

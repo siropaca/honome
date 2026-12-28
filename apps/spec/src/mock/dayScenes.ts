@@ -351,6 +351,17 @@ export const daysScenes = {
     open: 'meal',
     editing: declinedLunch.dishes[0]?.id,
   }),
+  'feeling-chosen': asked({
+    meal: declinedLunch,
+    open: 'meal',
+    feelingOpen: declinedLunch.dishes[1]?.id,
+  }),
+  'feeling-card-writing': asked({
+    meal: declinedLunch,
+    open: 'meal',
+    editing: declinedLunch.dishes[0]?.id,
+    cardStart: { writing: 'name' },
+  }),
   scrolled: list({ past: monthsOfMeals }, { dayKey: '2026-12-27' }),
   'month-shown': list(
     { past: monthsOfMeals },

@@ -3,6 +3,7 @@ import { daysText, space, textStyles } from '@honome/design'
 import { feelingLabel } from '@honome/domain'
 import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
+import type { FeelingAnswer } from '../../components/FeelingStamps'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { Overlay } from '../../components/Overlay'
@@ -125,19 +126,10 @@ export function DishLines({
   const nameLine = nameStyle.lineHeight * tokenScale(nameStyle, textSize)
   const word = dish.feeling && feelingLabel[dish.feeling]
   /** Keeps the choice and lets the filled words show for a beat. */
-  function choose(feeling: Dish['feeling']): void {
-    writeDish(dish.id, { feeling, declined: undefined })
+  function choose(answer: FeelingAnswer): void {
+    writeDish(dish.id, answer)
     sendWritten(dish.id)
     setTimeout(() => closeFeeling(dish.id), chosenMs)
-  }
-  /** Is to have no 好み, or is again: closes at once, as the line under the photo says it. */
-  function decline(): void {
-    writeDish(dish.id, {
-      feeling: undefined,
-      declined: !dish.declined || undefined,
-    })
-    sendWritten(dish.id)
-    closeFeeling(dish.id)
   }
   return (
     <>
@@ -223,12 +215,7 @@ export function DishLines({
       </Pressable>
       {enabled && feelingOpen === dish.id ? (
         <Overlay>
-          <FeelingPanel
-            dish={dish}
-            line={line}
-            onChoose={choose}
-            onDecline={decline}
-          />
+          <FeelingPanel dish={dish} line={line} onChoose={choose} />
         </Overlay>
       ) : null}
     </>

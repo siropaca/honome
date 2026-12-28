@@ -18,11 +18,7 @@ import {
 } from 'react-native'
 import { usePull } from '../../components/BottomSheet'
 import { controlMaxWidth } from '../../components/Buttons'
-import {
-  FeelingStamps,
-  feelingHead,
-  stampHeight,
-} from '../../components/FeelingStamps'
+import { FeelingStamps, stampsHeight } from '../../components/FeelingStamps'
 import { Icon } from '../../components/Icon'
 import { MoreBelow, useMoreBelow } from '../../components/MoreBelow'
 import {
@@ -74,9 +70,6 @@ const overPlace = 14
 /** Between the 好み and the end of the screen, over the home indicator. */
 const footGap = 8
 
-/** Between the 好み and the keyboard: its candidates are pressed right under it. */
-const keyboardGap = 16
-
 /** Lines of the memo that always show, without the keyboard and over it. */
 const memoLines = 2
 const memoLinesWriting = 3
@@ -110,7 +103,7 @@ function useCardLayout(
   const name = textStyles.title.lineHeight * scale('title')
   const memo = textStyles.body.lineHeight * scale('body')
   const place = Math.round(36 + 14 * scale('name'))
-  const stamps = feelingHead + stampHeight(scale('nameSmall'))
+  const stamps = stampsHeight(scale('nameSmall'))
   const tight = screen.height < lowScreen && scale('body') > 1.2
   const lines = writing
     ? tight
@@ -119,21 +112,14 @@ function useCardLayout(
     : book
       ? memoLinesWriting
       : memoLines
-  const foot = writing
-    ? stamps + keyboardGap
-    : stamps + Math.max(screen.bottom, footGap) + footGap
+  const foot = stamps + Math.max(screen.bottom, footGap) + footGap
   const keyboard = writing ? keyboardHeight(screen) : 0
-  const words =
-    whenRow +
-    name +
-    underName +
-    overMemo +
-    memo * lines +
-    (writing ? footGap : overPlace + place)
+  const words = whenRow + name + underName + overMemo + memo * lines + overPlace
   const page: Span = book?.right ?? { left: 0, width: contentWidth(screen) }
   const photoPage: Span = book?.left ?? page
   const whole = photoPage.width / aspectRatio
-  const rest = screen.height - keyboard - foot - words
+  // Over the keyboard, the name and the memo; without it, the place and the 好み too.
+  const rest = screen.height - words - (writing ? keyboard : place + foot)
   const over =
     Math.max(0, tall.name - name) + Math.max(0, tall.memo - memo * lines)
   // A line or two more take their room from the photo, so that the place still shows; longer
@@ -348,8 +334,8 @@ function Words({
   readonly writing?: 'name' | 'memo'
   /** Whether either field is being written in. */
   readonly onWriting: (writing: boolean) => void
-  /** Shows the end of the memo, where its next line is written. */
-  readonly toEnd: () => void
+  /** Shows the end of the memo, where its next line is written, given how far down it is. */
+  readonly toEnd: (end: number) => void
   /** Told how tall each field is with what is written in it. */
   readonly onHeight: (field: 'name' | 'memo', height: number) => void
 }) {
@@ -357,6 +343,7 @@ function Words({
   const name = useRef<TextInputInstance>(null)
   const memo = useRef<TextInputInstance>(null)
   const left = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const end = useRef(0)
   useEffect(() => {
     if (writing) writeAtEnd(writing === 'name' ? name.current : memo.current)
     return () => clearTimeout(left.current)
@@ -368,7 +355,7 @@ function Words({
       document.activeElement === area &&
       area.selectionEnd === area.value.length
     )
-      toEnd()
+      toEnd(end.current)
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: it follows what is written.
   useEffect(followEnd, [dish.memo])
@@ -383,7 +370,13 @@ function Words({
     },
   }
   return (
-    <>
+    <View
+      onLayout={({ nativeEvent: { layout } }) => {
+        end.current = layout.y + layout.height
+        // A new line makes the fields taller only after it was written.
+        followEnd()
+      }}
+    >
       <View
         style={{
           paddingBottom: underName,
@@ -433,13 +426,13 @@ function Words({
           }}
         />
       </View>
-    </>
+    </View>
   )
 }
 
 /**
  * The card of one dish (編集する): its photo over the width of the screen and, under it, the
- * paper with its name over a line, the memo, the meal's place, and its 好み always at the foot.
+ * paper with its name over a line, the memo, the meal's place, and its 好み, all scrolling as one.
  * 完了 keeps what was written; キャンセル closes it without, and asks first when something was
  * changed (作り手の指摘、2026-12-27). Longer
  * words draw the paper up over the photo. On the iPhone Duo opened like a book, the photo is the
@@ -537,6 +530,12 @@ export function DishCard({
     const field = document.activeElement
     if (field instanceof HTMLElement) field.blur()
   })
+  // The end of the words stays over the keyboard; the place and the 好み go under it.
+  const toWordsEnd = (end: number) => {
+    const top = book ? screen.top : photo
+    const over = top + end + overPlace - (screen.height - keyboard)
+    paper.current?.scrollTo({ y: Math.max(0, over), animated: false })
+  }
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
   const taken = `${recordMealDay(meal)} ${dish.time}${copy.meal.takenAt}`
   const topRow = screen.top + navRowHeight
@@ -605,12 +604,11 @@ export function DishCard({
           bottom: keyboard,
         }}
       >
-        {/* Beside the photo, the 好み comes right under the words; under it, at the foot. */}
-        <View style={{ flexGrow: book ? 0 : 1, flexShrink: 1 }}>
+        <View style={{ flex: 1 }}>
           <ScrollView
             ref={paper}
             {...below.watch}
-            style={{ flexGrow: book ? 0 : 1, flexShrink: 1 }}
+            style={{ flex: 1 }}
             contentContainerStyle={{ flexGrow: 1 }}
             scrollEventThrottle={16}
             onScroll={(event) => {
@@ -669,54 +667,36 @@ export function DishCard({
                   onHeight={(field, height) =>
                     setTall((now) => ({ ...now, [field]: height }))
                   }
-                  toEnd={() => paper.current?.scrollToEnd({ animated: false })}
+                  toEnd={toWordsEnd}
                 />
-                {writing ? (
-                  <View style={{ height: footGap }} />
-                ) : (
-                  <PlaceLine
-                    meal={reviewing ? { ...meal, now: false } : meal}
-                    height={layout.place}
+                <PlaceLine
+                  meal={reviewing ? { ...meal, now: false } : meal}
+                  height={layout.place}
+                />
+                <View
+                  // A press on a word does not take the keyboard away.
+                  {...({
+                    onMouseDown: (e: Event) => e.preventDefault(),
+                  } as object)}
+                  style={{
+                    height: foot,
+                    borderTopWidth: line.hairline,
+                    borderTopColor: colors.rule,
+                  }}
+                >
+                  <FeelingStamps
+                    feeling={dish.feeling}
+                    declined={dish.declined}
+                    question={
+                      dish.feeling ? undefined : { ask: copy.dish.feelingAsk }
+                    }
+                    onChoose={(answer) => writeDish(dish.id, answer)}
                   />
-                )}
+                </View>
               </View>
             </View>
           </ScrollView>
           {below.more ? <MoreBelow /> : null}
-        </View>
-        <View
-          // A press on a word does not take the keyboard away.
-          {...({ onMouseDown: (e: Event) => e.preventDefault() } as object)}
-          style={{
-            height: foot,
-            alignItems: 'center',
-            paddingHorizontal: margin,
-            backgroundColor: book ? undefined : colors.paper,
-          }}
-        >
-          {book ? null : <PaperGrain />}
-          <View
-            style={{
-              width: '100%',
-              maxWidth: controlMaxWidth,
-              borderTopWidth: line.hairline,
-              borderTopColor: colors.rule,
-            }}
-          >
-            <FeelingStamps
-              feeling={dish.feeling}
-              question={
-                dish.feeling ? undefined : { ask: copy.dish.feelingAsk }
-              }
-              onChoose={(feeling) => {
-                writeDish(dish.id, { feeling, declined: undefined })
-              }}
-              declined={dish.declined}
-              onDecline={() => {
-                writeDish(dish.id, { declined: !dish.declined || undefined })
-              }}
-            />
-          </View>
         </View>
       </View>
       {screen.band ? null : (

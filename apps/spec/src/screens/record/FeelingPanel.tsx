@@ -6,9 +6,9 @@ import { useAnchor } from '../../components/anchor'
 import { useFocusOnOpen } from '../../components/Behind'
 import { controlMaxWidth } from '../../components/Buttons'
 import {
+  type FeelingAnswer,
   FeelingStamps,
-  feelingHead,
-  stampHeight,
+  stampsHeight,
 } from '../../components/FeelingStamps'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
@@ -49,12 +49,10 @@ export function FeelingPanel({
   dish,
   line,
   onChoose,
-  onDecline,
 }: {
   readonly dish: Dish
   readonly line: RefObject<ViewInstance | null>
-  readonly onChoose: (feeling: Dish['feeling']) => void
-  readonly onDecline: () => void
+  readonly onChoose: (answer: FeelingAnswer) => void
 }) {
   const screen = useScreen()
   const { colors, textSize } = useTheme()
@@ -75,9 +73,7 @@ export function FeelingPanel({
   const width =
     Math.min(page.width - screenMargin * 2, controlMaxWidth) + inset * 2
   const height =
-    feelingHead +
-    stampHeight(tokenScale(textStyles.nameSmall, textSize)) +
-    inset
+    stampsHeight(tokenScale(textStyles.nameSmall, textSize)) + inset
   const floor = screen.height - Math.max(screen.bottom, inset) - height
   return (
     <View
@@ -132,13 +128,10 @@ export function FeelingPanel({
                   }
                 : undefined
             }
-            onChoose={(feeling) => {
-              if (Date.now() - openedAt.current > settleMs) onChoose(feeling)
+            onChoose={(answer) => {
+              if (Date.now() - openedAt.current > settleMs) onChoose(answer)
             }}
             declined={dish.declined}
-            onDecline={() => {
-              if (Date.now() - openedAt.current > settleMs) onDecline()
-            }}
           />
         </View>
       ) : null}
