@@ -18,6 +18,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { build, readStage, repoRoot } from './build.mjs'
+import { checkRetro } from './retro.mjs'
 
 const MAX_SIDE = 960
 const QUALITY = 70
@@ -78,6 +79,11 @@ function main() {
     throw new Error(`no folder ${path.relative(repoRoot, from)}`)
   if (existsSync(to))
     throw new Error(`${path.relative(repoRoot, to)} already exists`)
+  const retro = path.join(from, 'retro.md')
+  const problems = checkRetro(
+    existsSync(retro) ? readFileSync(retro, 'utf8') : null,
+  )
+  if (problems.length) throw new Error(problems.join('\n'))
   const stage = readStage(from)
   if (stage.phase !== 'done')
     console.warn(`warning: phase is ${stage.phase}, not done`)
