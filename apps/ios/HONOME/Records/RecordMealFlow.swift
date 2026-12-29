@@ -145,14 +145,15 @@ final class RecordMealFlow {
 
   /// Changes the observed meal without switching another open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
-    if value.band != .current || value.meal?.id != id { invalidateRemoval() }
     guard let next = value.sheet, !next.items.isEmpty else {
-      // Keep the place picker mounted for the shared exit animation.
-      invalidateRemoval()
+      // Keep the place picker mounted for the shared exit animation. A leaving sheet raises no
+      // alert: the item it would name is already gone with the meal.
+      cancelRemoval()
       hidePhoto()
       closed = true
       return
     }
+    if value.band != .current || value.meal?.id != id { invalidateRemoval() }
     snapshot = value
     meal = next
     if let removing, !next.items.contains(where: { $0.id == removing }) { invalidateRemoval() }
@@ -222,7 +223,8 @@ final class RecordMealFlow {
   }
 
   func confirmRemoval(_ itemID: UUID, online: Bool) async {
-    guard !closed, isCurrent, let item = meal.items.first(where: { $0.id == itemID }) else {
+    guard !closed else { return }
+    guard isCurrent, let item = meal.items.first(where: { $0.id == itemID }) else {
       cancelRemoval()
       problem = .removal(.mealChanged)
       return
@@ -233,7 +235,7 @@ final class RecordMealFlow {
     do {
       let context = try await storage.removalContext(itemID, request: request(online: online))
       guard removalRead == read else { return }
-      guard !closed, isCurrent, let context, context.mealID == id, context.isCurrentMeal else {
+      guard isCurrent, let context, context.mealID == id, context.isCurrentMeal else {
         invalidateRemoval()
         return
       }
@@ -250,7 +252,8 @@ final class RecordMealFlow {
     _ itemID: UUID, online: Bool, expected: RecordRemovalContext? = nil
   ) {
     cancelRemoval()
-    guard !closed, isCurrent, meal.items.contains(where: { $0.id == itemID }) else {
+    guard !closed else { return }
+    guard isCurrent, meal.items.contains(where: { $0.id == itemID }) else {
       problem = .removal(.mealChanged)
       return
     }

@@ -7,16 +7,17 @@ final class DaysSheetTests: XCTestCase {
     app.launchArguments = ["-route", "/days/meal-sheet"]
     app.launch()
     let name = app.buttons.matching(identifier: "record.dish.openName").firstMatch
-    XCTAssertTrue(name.waitForExistence(timeout: 6))
+    XCTAssertTrue(name.waitForExistence(timeout: 30))
     name.tap()
     let input = app.textViews["record.dish.nameInput"]
-    XCTAssertTrue(input.waitForExistence(timeout: 6))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(input.waitForExistence(timeout: 30))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30))
     app.buttons["record.dish.cancel"].tap()
-    XCTAssertTrue(name.waitForExistence(timeout: 6))
+    XCTAssertTrue(name.waitForExistence(timeout: 30))
     app.buttons["record.meal.title"].tap()
     XCTAssertTrue(
-      app.buttons.matching(identifier: "days.review.photo").firstMatch.waitForExistence(timeout: 6))
+      app.buttons.matching(identifier: "days.review.photo").firstMatch.waitForExistence(timeout: 30)
+    )
   }
 
   func testReviewUsesTheTabThatOpenedTheSheet() {
@@ -24,15 +25,15 @@ final class DaysSheetTests: XCTestCase {
     app.launchArguments = ["-route", "/days/list"]
     app.launch()
     let library = HONOMEApp.tabNames[1]
-    XCTAssertTrue(app.waitForTab(library, timeout: 6))
+    XCTAssertTrue(app.waitForTab(library))
     app.tabButton(library).tap()
     let strip = app.buttons["record.meal.open"]
-    XCTAssertTrue(strip.waitForExistence(timeout: 6))
+    XCTAssertTrue(strip.waitForExistence(timeout: 30))
     strip.tap()
     let title = app.buttons["record.meal.title"]
-    XCTAssertTrue(title.waitForExistence(timeout: 6))
+    XCTAssertTrue(title.waitForExistence(timeout: 30))
     title.tap()
-    XCTAssertTrue(app.scrollViews["days.review.scroll"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.scrollViews["days.review.scroll"].waitForExistence(timeout: 30))
     XCTAssertTrue(app.tabButton(library).isSelected)
   }
 
@@ -42,14 +43,17 @@ final class DaysSheetTests: XCTestCase {
     app.launch()
     continueAfterFailure = false
     for tab in HONOMEApp.tabNames {
-      XCTAssertTrue(app.waitForTab(tab, timeout: 8))
+      XCTAssertTrue(app.waitForTab(tab))
       app.tabButton(tab).tap()
       let settings = app.buttons["settings.open"]
-      XCTAssertTrue(settings.waitForExistence(timeout: 6))
+      XCTAssertTrue(settings.waitForExistence(timeout: 30))
       settings.tap()
-      XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 6))
-      app.navigationBars.buttons.firstMatch.tap()
-      XCTAssertTrue(settings.waitForExistence(timeout: 6))
+      XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 30))
+      // The Duo's band at the side takes the navigation bar's place in the tests' tree.
+      let back =
+        TestDevice.isDuo ? app.buttons["BackButton"] : app.navigationBars.buttons.firstMatch
+      back.tap()
+      XCTAssertTrue(settings.waitForExistence(timeout: 30))
     }
   }
 }

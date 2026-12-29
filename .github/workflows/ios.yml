@@ -96,9 +96,16 @@ jobs:
           - name: development dishes
             scheme: HONOME Dev
             filters: -only-testing:HONOMEUITests/RecordDishTests -only-testing:HONOMEUITests/DishPatternTests
+          - name: development days
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/DaysTests -only-testing:HONOMEUITests/DaysMonthTests -only-testing:HONOMEUITests/DaysReviewTests -only-testing:HONOMEUITests/DaysSheetTests
+          - name: development record
+            scheme: HONOME Dev
+            filters: -only-testing:HONOMEUITests/RecordScreenTests
+          # The rest, by leaving the other groups out, so that a new file is never forgotten.
           - name: development UI
             scheme: HONOME Dev
-            filters: -skip-testing:HONOMEUITests/PlaceTests -skip-testing:HONOMEUITests/RecordDishTests -skip-testing:HONOMEUITests/DishPatternTests
+            filters: -skip-testing:HONOMEUITests/PlaceTests -skip-testing:HONOMEUITests/RecordDishTests -skip-testing:HONOMEUITests/DishPatternTests -skip-testing:HONOMEUITests/DaysTests -skip-testing:HONOMEUITests/DaysMonthTests -skip-testing:HONOMEUITests/DaysReviewTests -skip-testing:HONOMEUITests/DaysSheetTests -skip-testing:HONOMEUITests/RecordScreenTests
             first_attempt: AccountTests/testExpiredUsesRememberedAddressAndCanSignInAgain()
           - name: daily place
             scheme: HONOME

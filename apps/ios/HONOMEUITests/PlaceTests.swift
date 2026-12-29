@@ -29,6 +29,9 @@ final class PlaceTests: XCTestCase {
     XCTAssertTrue(
       waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended },
       "the app did not go to the background")
+    // The storage is written by the time the app is suspended. A busy Mac takes longer than a fixed
+    // pause; a suspension that never comes is left to the check of the tab below.
+    _ = waitFor(timeout: 30) { app.state == .runningBackgroundSuspended }
     RunLoop.current.run(until: .now.addingTimeInterval(2))
     // End only the background process. XCTest's terminate() asks SpringBoard to end the app
     // and can discard the scene with it, as if the user had closed it from the app switcher.
