@@ -464,7 +464,7 @@ export const copy = {
    * edition comes. Each section is a heading and a paragraph, in the order shown; a section
    * with only `part` starts a part of the document.
    */
-  legal: draftTwoCopy,
+  legal: { ...draftTwoCopy, privacy: draftThreePrivacy },
 } as const
 
 /**
@@ -557,14 +557,19 @@ export const developmentCopyTable = Object.fromEntries(
 
 /** The versions of the documents and the consent prompt currently shown on welcome. */
 export const legalVersions = {
-  terms: draftTwoBundle.termsVersion,
-  privacy: draftTwoBundle.privacyVersion,
-  welcome_consent: draftTwoBundle.promptVersion,
+  terms: draftThreeBundle.termsVersion,
+  privacy: draftThreeBundle.privacyVersion,
+  welcome_consent: draftThreeBundle.promptVersion,
 } as const
 
 /** Bodies in display order. Keep this order when registering or hashing the documents. */
 export const legalDocuments = {
-  ...draftTwoDocuments,
+  terms: draftTwoDocuments.terms,
+  privacy: {
+    version: legalVersions.privacy,
+    ordinal: 3,
+    body: legalBody(copy.legal.draft, copy.legal.privacy),
+  },
   welcome_consent: {
     version: legalVersions.welcome_consent,
     ordinal: 1,
@@ -579,26 +584,19 @@ export const legalDocuments = {
 } as const
 
 /** The document versions and four purposes registered together for welcome sign-in. */
-export const welcomeConsentBundle = draftTwoBundle
+export const welcomeConsentBundle = draftThreeBundle
 
 /** Published documents in registration order, including versions no longer shown. */
 export const publishedLegalDocuments = [
   ...Object.entries(draftOneDocuments),
   ...Object.entries(draftTwoDocuments),
   ['welcome_consent', legalDocuments.welcome_consent],
-  [
-    'privacy',
-    {
-      version: draftThreeBundle.privacyVersion,
-      ordinal: 3,
-      body: legalBody(draftTwoCopy.draft, draftThreePrivacy),
-    },
-  ],
+  ['privacy', legalDocuments.privacy],
 ] as const
 
 /** All published welcome bundles, including those used by in-flight attempts. */
 export const publishedWelcomeBundles = [
   draftOneBundle,
+  draftTwoBundle,
   welcomeConsentBundle,
-  draftThreeBundle,
 ] as const

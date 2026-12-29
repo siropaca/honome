@@ -3,7 +3,7 @@ import { draftTwoBundle, draftTwoCopy } from './legal-draft-2.ts'
 const previous = draftTwoCopy.privacy
 const sections = previous.sections
 
-/** The next privacy text, kept apart from the one shown before the current sign-in. */
+/** The privacy text shown on welcome and in Settings. */
 export const draftThreePrivacy = {
   title: previous.title,
   lead: previous.lead,
@@ -38,7 +38,7 @@ export const draftThreePrivacy = {
   },
 } as const
 
-/** The registered bundle can advance independently of the active welcome bundle. */
+/** The exact document versions and purposes of the third welcome bundle. */
 export const draftThreeBundle = {
   ...draftTwoBundle,
   id: 'welcome-draft-3',

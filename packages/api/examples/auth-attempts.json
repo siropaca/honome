@@ -6,7 +6,7 @@
       "secretHash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
       "intent": "welcome",
       "consent": {
-        "bundle": "welcome-draft-2",
+        "bundle": "welcome-draft-3",
         "agreedAt": "2026-12-21T08:20:00+09:00"
       }
     },

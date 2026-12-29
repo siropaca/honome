@@ -43,7 +43,8 @@ export function stageDir(arg) {
   if (!/^\d+$/.test(arg)) return path.resolve(arg)
   for (const base of ['docs/stages', 'docs/records/stages']) {
     const dir = path.join(repoRoot, base, arg)
-    if (existsSync(dir)) return dir
+    // A closed stage can leave its untracked shots behind in docs/stages.
+    if (existsSync(path.join(dir, 'stage.json'))) return dir
   }
   throw new Error(
     `no folder for stage ${arg} in docs/stages or docs/records/stages`,

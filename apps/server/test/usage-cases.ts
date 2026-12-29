@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { headers, meResponse, routes, usageEventsResponse } from '@honome/api'
+import { legalDocuments } from '@honome/copy'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { day } from '../src/auth/tokens.ts'
 import type { Db } from '../src/deps.ts'
@@ -317,7 +318,10 @@ export async function usageCases(t: TestContext, db: Db) {
             ['resume', 'settings', null],
           ],
           allowed: true,
-          privacy: { allowed: true, confirmedOrdinal: 2 },
+          privacy: {
+            allowed: true,
+            confirmedOrdinal: legalDocuments.privacy.ordinal,
+          },
         },
         {
           history: [['agree', 'welcome', 'before-usage-fixture']],

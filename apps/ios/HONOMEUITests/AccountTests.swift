@@ -45,8 +45,8 @@ final class AccountTests: XCTestCase {
       (
         .legalPrivacyTitle,
         [
-          .legalPrivacySectionsLoginHeading, .legalPrivacySectionsRemovedHeading,
-          .legalPrivacySectionsLaterPart, .legalPrivacySectionsStoragePart,
+          .legalPrivacySectionsLoginHeading, .legalPrivacySectionsPreferencesHeading,
+          .legalPrivacySectionsRemovedHeading, .legalPrivacySectionsStoragePart,
           .legalPrivacySectionsUsesPart, .legalPrivacySectionsDeletingBody,
         ]
       ),

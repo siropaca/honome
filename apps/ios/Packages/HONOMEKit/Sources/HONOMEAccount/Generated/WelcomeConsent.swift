@@ -2,8 +2,8 @@
 // and run `task gen:ios`.
 
 public enum WelcomeConsent {
-  public static let bundle = "welcome-draft-2"
+  public static let bundle = "welcome-draft-3"
   public static let terms = "draft-2"
-  public static let privacy = "draft-2"
+  public static let privacy = "draft-3"
   public static let prompt = "draft-1"
 }

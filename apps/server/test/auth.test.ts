@@ -6,7 +6,7 @@ import {
   meResponse,
   session,
 } from '@honome/api'
-import { welcomeConsentBundle } from '@honome/copy'
+import { legalDocuments, welcomeConsentBundle } from '@honome/copy'
 import { effectiveConsent } from '@honome/domain'
 import { otherAccount } from '@honome/fixtures'
 import { startPGlite } from '../scripts/pglite.ts'
@@ -51,15 +51,20 @@ after(() => engine.close())
 const auth = '/v1/auth'
 const unknown = `hnm_rt_${randomSecret(systemRandom)}`
 
-test('published draft-3 preserves new and existing sign-ins on draft-2', async () => {
+test('new sign-ins agree to draft-3 while draft-2 is refused and sessions remain', async () => {
   const t = harness(db)
   const existing = await login(t)
   await registerDocuments(db)
+  // The account that agreed before the documents changed.
+  await db.query(
+    "update consent_events set version = 'draft-2' where account_id = $1 and doc = 'privacy'",
+    [existing.account.id],
+  )
   const draft = await findBundle(db, 'welcome-draft-3')
   assert.equal(draft?.privacy_version, 'draft-3')
   assert.equal(draft?.terms_version, 'draft-2')
   assert.equal(draft?.prompt_version, 'draft-1')
-  assert.equal(welcomeStartBundleId, 'welcome-draft-2')
+  assert.equal(welcomeStartBundleId, 'welcome-draft-3')
   assert.equal(welcomeConsentBundle.id, welcomeStartBundleId)
 
   for (const build of [861, 862]) {
@@ -72,8 +77,8 @@ test('published draft-3 preserves new and existing sign-ins on draft-2', async (
           consent: { bundle, agreedAt: new Date(t.clock.now()).toISOString() },
         },
       })
-    await expectProblem(await start('welcome-draft-3'), 'client_too_old')
-    const started = await start(welcomeConsentBundle.id)
+    await expectProblem(await start('welcome-draft-2'), 'client_too_old')
+    const started = await start(welcomeStartBundleId)
     assert.equal(started.status, 200)
     const { nonce } = authAttemptsResponse.parse(await started.json())
     const signedIn = await send(t.app, 'POST', `${auth}/google`, {
@@ -94,7 +99,7 @@ test('published draft-3 preserves new and existing sign-ins on draft-2', async (
     assert.equal(me.status, 200)
     assert.equal(
       meResponse.parse(await me.json()).consents?.privacy.confirmedOrdinal,
-      2,
+      legalDocuments.privacy.ordinal,
     )
   }
 
@@ -368,7 +373,12 @@ test('Google email changes without changing the account or using email as an ide
     account: { id: first.account.id, email: 'updated@example.com' },
     session: { id: first.session.id },
     features: { premium: true },
-    consents: { privacy: { allowed: true, confirmedOrdinal: 2 } },
+    consents: {
+      privacy: {
+        allowed: true,
+        confirmedOrdinal: legalDocuments.privacy.ordinal,
+      },
+    },
   })
   const third = await login(t, {
     sub: 'third-subject',
@@ -478,7 +488,7 @@ test('welcome appends four linked documents in order and preserves a settings wi
     events.map((event) => [event.seq, event.doc, event.version, event.purpose]),
     [
       ['1', 'terms', 'draft-2', 'terms'],
-      ['2', 'privacy', 'draft-2', 'privacy'],
+      ['2', 'privacy', 'draft-3', 'privacy'],
       ['3', 'welcome_consent', 'draft-1', 'photo_ai'],
       ['4', 'welcome_consent', 'draft-1', 'improve'],
     ],

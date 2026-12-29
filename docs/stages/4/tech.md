@@ -258,8 +258,8 @@ memo { value: text | null }
 
 [実機に入れる道具](../../../apps/ios/README.md) は main 限定で、main の更新は自動配備も起こしうる。次の順で同意の文を切り替える。
 
-1. 2 本目の受信と draft-3 の文を用意する。`auth/attempts.ts` と `record-smoke.ts` の新規開始だけは一時的に draft-2 に固定する。
-2. `WelcomeConsent.bundle` が draft-3 の版を両端末に上書きする。同日中に固定を外し、配備と新規開始を確認する。
+1. 2 本目の受信と draft-3 の文を用意する。新規開始は、切り替えの日まで draft-2 で受ける。
+2. アプリの `WelcomeConsent.bundle` とサーバーの `welcomeStartBundleId` を、同じ変更で draft-3 にする。main に入れたら、配備が終わる前に両端末へ上書きし、配備のあとに新規開始を確認する。
 3. 新旧がずれる間は「ようこそ」から新規開始しない。ログイン済み、開始済みの試み、再認証は保つ。
 
 旧版は `unknown_kind` で原本解放が止まる。両端末の更新後にメモを使い始める。2 本目は `syncDecoderVersion=3` に上げ、圏外でも起動時に `retryUpdatedSyncDecoder` で保留原文を読む。

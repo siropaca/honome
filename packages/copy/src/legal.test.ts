@@ -80,12 +80,12 @@ test('welcome: versions and purposes match the locked bundles', () => {
   }
 })
 
-test('draft-2 remains active while draft-3 presents privacy in the new order', () => {
-  assert.equal(welcomeConsentBundle.id, 'welcome-draft-2')
+test('draft-3 is active and presents privacy in the new order', () => {
+  assert.equal(welcomeConsentBundle.id, 'welcome-draft-3')
   assert.equal(legalDocuments.terms.ordinal, 2)
-  assert.equal(legalDocuments.privacy.ordinal, 2)
+  assert.equal(legalDocuments.privacy.ordinal, 3)
   assert.equal(legalDocuments.welcome_consent.version, 'draft-1')
-  assert.equal(copy.legal.privacy.sections.later.part, 'これから預かるもの')
+  assert.equal(copy.legal.privacy, draftThreePrivacy)
   assert.equal(draftThreeBundle.termsVersion, 'draft-2')
   assert.equal(draftThreeBundle.promptVersion, 'draft-1')
   assert.equal(draftThreeBundle.privacyVersion, 'draft-3')

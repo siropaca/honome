@@ -3,8 +3,8 @@ import type { ConsentPurpose } from '@honome/domain'
 import { sha256Hex } from '../auth/tokens.ts'
 import type { Db, Sql } from '../deps.ts'
 
-// Advance only after both devices have the build that displays the next documents.
-export const welcomeStartBundleId = 'welcome-draft-2'
+// Advance together with the app that shows the documents, and install it before this deploys.
+export const welcomeStartBundleId = 'welcome-draft-3'
 
 export interface ConsentBundle {
   id: string
