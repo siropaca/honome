@@ -57,6 +57,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var style: UIStatusBarStyle = .default
   private var firstLayout = true
   private var openedFixtureFeeling = false
+  /// Where the back button ends. UIKit sometimes makes the bar deeper while the screen stays open,
+  /// for example after a cover closes, and the heading must not move with it.
+  private static let backButtonDepth: CGFloat = 54
   private var needsReflow = true
   private var pendingAnchor: Anchor?
   private var textSize: DynamicTypeSize = .large
@@ -530,7 +533,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     let bar = navigationController?.navigationBar
     let barBottom = bar.map { $0.convert($0.bounds, to: view).maxY } ?? 0
-    let begin = book || outerRail ? top : max(top, barBottom, view.safeAreaInsets.top)
+    let bars = min(max(barBottom, view.safeAreaInsets.top), top + Self.backButtonDepth)
+    let begin = book || outerRail ? top : max(top, bars)
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight

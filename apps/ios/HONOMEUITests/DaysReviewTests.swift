@@ -6,6 +6,7 @@ final class DaysReviewTests: XCTestCase {
     let app = open("detail")
     let memo = app.buttons["days.review.mealMemo"]
     guard memo.waitForExistence(timeout: 30) else { return XCTFail("Meal memo entry is missing") }
+    let original = memo.frame
     memo.tap()
     let input = app.textViews["days.memo.input"]
     XCTAssertTrue(input.waitForExistence(timeout: 30))
@@ -17,6 +18,8 @@ final class DaysReviewTests: XCTestCase {
     alert.buttons[String(localized: .dishDiscardYes)].tap()
     XCTAssertTrue(input.waitForNonExistence(timeout: 30))
     XCTAssertTrue(memo.exists)
+    // The heading stays where it was when the screen over it closes.
+    XCTAssertTrue(waitFor(timeout: 10) { abs(memo.frame.minY - original.minY) < 1 })
   }
 
   func testPlaceOpensFirstItemAndBackKeepsTheList() {

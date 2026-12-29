@@ -304,7 +304,11 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let options = UIViewController.Transition.ZoomOptions()
       options.alignmentRectProvider = { [weak review] context in
         review?.view.layoutIfNeeded()
-        return review?.photoRect(source.dish, in: context.zoomedViewController.view) ?? .null
+        guard
+          let photo = review?.photoRect(source.dish, in: context.zoomedViewController.view)
+        else { return .null }
+        // The list shows the middle of the photo, so the two only overlap on that part.
+        return photo.middle(shapedLike: context.sourceView.bounds.size)
       }
       review.preferredTransition = .zoom(options: options) { [weak root] _ in
         root?.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo)
@@ -602,5 +606,15 @@ extension UIView {
     guard let windowY, windowY > 0 else { return safeBottom }
     let local = convert(CGPoint(x: 0, y: windowY), from: nil).y
     return max(0, min(safeBottom, local))
+  }
+}
+
+extension CGRect {
+  /// The largest centered part with the shape of `size`, which is what aspect fill shows.
+  func middle(shapedLike size: CGSize) -> CGRect {
+    guard size.width > 0, size.height > 0 else { return self }
+    let scale = min(width / size.width, height / size.height)
+    return insetBy(
+      dx: (width - size.width * scale) / 2, dy: (height - size.height * scale) / 2)
   }
 }
