@@ -68,6 +68,49 @@ final class DaysReviewTests: XCTestCase {
     XCTAssertTrue(app.buttons["record.viewer.close"].waitForExistence(timeout: 30))
   }
 
+  /// The back button keeps its size at every text size, so the strip under it must not get
+  /// shallower with small text, and the place stands beside the button.
+  func testPinnedPlaceHoldsTheBackButtonAtEveryTextSize() throws {
+    try XCTSkipIf(TestDevice.isDuo, "the band of the iPhone Duo holds its back button")
+    for size in ["XS", "S", "L", "XXXL"] {
+      let app = open(
+        "detail-pinned",
+        arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory" + size])
+      let pinned = app.buttons["days.review.pinned"]
+      XCTAssertTrue(pinned.waitForExistence(timeout: 30))
+      let back = app.navigationBars.buttons.firstMatch
+      XCTAssertTrue(back.waitForExistence(timeout: 30))
+      XCTAssertTrue(
+        waitFor(timeout: 10) { pinned.frame.maxY >= back.frame.maxY + 3 },
+        "\(size): the strip ends at \(pinned.frame.maxY), the button at \(back.frame.maxY)")
+    }
+  }
+
+  /// The list knows neither the memo nor the shapes of the photos. The page must have read them
+  /// before it opens, so that the tapped photo is never laid out in two places.
+  func testRecordedPhotosDoNotMoveWhileThePageOpens() throws {
+    try XCTSkipIf(TestDevice.isDuo, "the open Duo shows the page beside the list")
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-record-test", UUID().uuidString, "-record-test-view-identity", "-record-test-long-meal",
+    ]
+    app.launch()
+    let place = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 30))
+    let review = app.scrollViews["days.review.scroll"]
+    for (index, x) in [70.0, 174].enumerated() {
+      let photo = CGVector(dx: x - place.frame.minX, dy: place.frame.height + 40)
+      place.coordinate(withNormalizedOffset: .zero).withOffset(photo).tap()
+      XCTAssertTrue(review.waitForExistence(timeout: 30))
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertEqual(review.value as? String, "steady", "photo \(index + 1)")
+      XCTAssertEqual(app.buttons["days.review.pinned"].isHittable, index > 0)
+      app.navigationBars.buttons.firstMatch.tap()
+      XCTAssertTrue(waitFor(timeout: 10) { !review.exists && place.isHittable })
+    }
+  }
+
   func testTappingDaysAgainReturnsFromReview() {
     let app = open("detail")
     let review = app.scrollViews["days.review.scroll"]
@@ -79,9 +122,9 @@ final class DaysReviewTests: XCTestCase {
     XCTAssertFalse(review.isHittable)
   }
 
-  private func open(_ state: String) -> XCUIApplication {
+  private func open(_ state: String, arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-route", "/days/\(state)"]
+    app.launchArguments = ["-route", "/days/\(state)"] + arguments
     app.launch()
     return app
   }

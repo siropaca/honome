@@ -68,6 +68,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var railBackVisible = false
     private var reportedMeal: String?
     private var explicitCommand: UUID?
+    /// The page that waits for its record before it opens.
+    private var waitingToOpen: UUID?
 
     override init() {
       super.init()
@@ -106,6 +108,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         selection = command
         explicitCommand = command.id
         zoomSource = nil
+        waitingToOpen = nil
       }
       if let review, let displayedMeal, let (day, meal) = input.content.meal(id: displayedMeal) {
         review.actions = input.actions
@@ -124,7 +127,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
         reselections = input.reselected
         Task { @MainActor [weak self] in self?.reselect() }
       }
-      if navigation?.viewIfLoaded?.window != nil {
+      if let opening = waitingToOpen, input.liveReview?.id == selection?.mealID {
+        Task { @MainActor [weak self] in self?.openWaiting(opening) }
+      } else if navigation?.viewIfLoaded?.window != nil {
         // SwiftUI can issue an update while its parent is assigning layout or path state.
         scheduleArrange()
       }
@@ -145,6 +150,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       if let review, navigation?.topViewController === review {
         navigation?.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
       } else if selection != nil {
+        waitingToOpen = nil
         selection = nil
         arrange()
       } else {
@@ -160,12 +166,36 @@ struct DaysNavigation: UIViewControllerRepresentable {
       } else {
         zoomSource = nil
       }
+      guard let input, input.load != nil, !reviewWorldIsBook, input.liveReview?.id != meal.id
+      else {
+        waitingToOpen = nil
+        arrange(animated: !reviewWorldIsBook)
+        return
+      }
+      // The list knows neither the memo nor the shapes of the photos. Opening with them missing
+      // moves the photos while the page is still growing out of the one that was tapped.
+      let opening = selection?.id
+      waitingToOpen = opening
+      reportedMeal = meal.id
+      // Only starts the reading. The visit counts when the page opens, through `explicitCommand`.
+      input.selected(meal.id, false)
+      guard let opening else { return }
+      Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .milliseconds(250))
+        self?.openWaiting(opening)
+      }
+    }
+
+    /// Does nothing for a tap that another tap has replaced.
+    private func openWaiting(_ opening: UUID) {
+      guard waitingToOpen == opening else { return }
+      waitingToOpen = nil
       arrange(animated: !reviewWorldIsBook)
     }
 
     fileprivate func arrange(animated: Bool = false) {
       guard let input, let navigation, navigation.sizeChange == nil, !syncingStack,
-        root.isViewLoaded, root.view.bounds.width > 1
+        waitingToOpen == nil, root.isViewLoaded, root.view.bounds.width > 1
       else { return }
       if let transition = navigation.transitionCoordinator, transition.isAnimated {
         transition.animate(alongsideTransition: nil) { [weak self] context in
@@ -243,6 +273,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
         } else if animated, !movingBetweenPages, let review, stack.last === review,
           navigation.topViewController === root
         {
+          review.openingTop = navigation.view.clockDepth
+          review.loadViewIfNeeded()
+          review.view.frame = navigation.view.bounds
           configureZoom(review)
           navigation.pushViewController(review, animated: !UIAccessibility.isReduceMotionEnabled)
         } else {

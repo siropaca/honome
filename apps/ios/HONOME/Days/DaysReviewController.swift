@@ -57,9 +57,16 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var style: UIStatusBarStyle = .default
   private var firstLayout = true
   private var openedFixtureFeeling = false
-  /// Where the back button ends. UIKit sometimes makes the bar deeper while the screen stays open,
-  /// for example after a cover closes, and the heading must not move with it.
-  private static let backButtonDepth: CGFloat = 54
+  #if INTERNAL
+    /// Where the opened photo was laid out first, for the test that it does not move afterwards.
+    private var openedPhotoTop: CGFloat?
+  #endif
+  /// The back button's box. It is 44pt at every text size, and starts 10pt under the clock.
+  private static let backButton: CGFloat = 44
+  private static let backButtonTop: CGFloat = 10
+  /// The `clockDepth` of the place where the page will settle. A page that opens out of a photo is
+  /// laid out before it gets there, and must not be laid out differently afterwards.
+  var openingTop: CGFloat?
   private var needsReflow = true
   private var pendingAnchor: Anchor?
   private var textSize: DynamicTypeSize = .large
@@ -87,6 +94,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   var outerRail = false {
     didSet {
       if oldValue != outerRail {
+        if isViewLoaded { updateHeading() }
         needsReflow = true
         viewIfLoaded?.setNeedsLayout()
       }
@@ -230,6 +238,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       .contentShape(.rect)
   }
 
+  /// The back button floats over the page, except where the iPhone Duo has it in the band.
+  private var besideButton: Bool { !book && !outerRail }
+
   private func updateHeading() {
     let title = Text(verbatim: meal.place)
       .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
@@ -245,9 +256,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
         if meal.memoPending == true {
-          if let excerpt = meal.visibleMemoExcerpt {
-            memoLine(Text(verbatim: excerpt))
-          }
+          // Takes the room of the line that follows, so that the photo under it stays put.
+          memoLine(
+            meal.visibleMemoExcerpt.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
+            muted: meal.visibleMemoExcerpt == nil)
         } else {
           Button { [weak self] in
             guard let self else { return }
@@ -277,10 +289,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
             .textStyle(Tokens.Typography.caption)
             .lineLimit(1)
         }
+        // Beside the back button, the words stand at the button's height.
+        .frame(minHeight: besideButton ? Self.backButton : nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, book || outerRail ? Tokens.Layout.screenMargin : 68)
+        .padding(.leading, besideButton ? 68 : Tokens.Layout.screenMargin)
         .padding(.trailing, Tokens.Layout.screenMargin)
-        .padding(.bottom, max(0, Tokens.Space.space1 - 3))
+        .padding(.bottom, besideButton ? Tokens.Space.space1 : max(0, Tokens.Space.space1 - 3))
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -412,6 +426,14 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.loading = Task { [weak self, weak row, load] in
         let result: DaysLoadedPhoto?
         if let load {
+          // The list has usually shown this photo already. Its small print stands in for the large
+          // one, so that a page growing out of a photo never turns into the waiting mark.
+          if !full, row?.picture.image == nil, let small = await load(photo, .tray),
+            let self, let row, !Task.isCancelled, row.dish.photo.id == photo.id
+          {
+            updatePhoto(row, result: small)
+            refreshWaitingCaption()
+          }
           result = await load(photo, full ? .focused : .detail)
         } else if let fixture {
           let bright = await Task.detached { DishCardController.brightTop(fixture) }.value
@@ -499,6 +521,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     if isTabReview { bottomEdge.connect(scroll, from: self) }
   }
 
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    openingTop = nil
+    view.setNeedsLayout()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     if isTabReview { bottomEdge.detachAccessory() }
@@ -508,11 +536,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private func reflowIfNeeded() {
     let width = view.bounds.width
     let height = view.bounds.height
-    let windowTop = max(
-      0,
-      (view.window?.safeAreaInsets.top ?? 0)
-        - view.convert(CGPoint.zero, to: nil).y)
-    let top = max(windowTop, book ? 24 : 0)
+    let windowTop = view.clockDepth
+    // While the page grows out of a photo it is scaled, and its place in the window is not its own.
+    let opening = besideButton && (view.window == nil || transitionCoordinator != nil)
+    let top = max((opening ? openingTop : nil) ?? windowTop, book ? 24 : 0)
     let bottom = height - view.accessoryBoundary(accessoryTop)
     guard width > 0, height > 0,
       needsReflow || width != laidOutWidth || height != laidOutHeight || top != lastTop
@@ -531,19 +558,22 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     func measuredHeight(of host: UIHostingController<AnyView>) -> CGFloat {
       ceil(host.sizeThatFits(in: CGSize(width: width, height: 10_000)).height)
     }
-    let bar = navigationController?.navigationBar
-    let barBottom = bar.map { $0.convert($0.bounds, to: view).maxY } ?? 0
-    let bars = min(max(barBottom, view.safeAreaInsets.top), top + Self.backButtonDepth)
-    let begin = book || outerRail ? top : max(top, bars)
+    // Not the height of UIKit's bar, which changes while the page opens and after a cover closes.
+    let begin = besideButton ? top + Tokens.DaysLayout.mealNav : top
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight
     let name = Tokens.Typography.name
     let caption = Tokens.Typography.caption
+    let words = ceil(
+      name.lineHeight * name.scale(at: size) + caption.lineHeight * caption.scale(at: size))
     pinnedHeight =
-      top
-      + ceil(name.lineHeight * name.scale(at: size) + caption.lineHeight * caption.scale(at: size))
-      + Tokens.Space.space3
+      besideButton
+      ? top
+        + max(
+          Tokens.DaysLayout.mealNav,
+          Self.backButtonTop + max(Self.backButton, words) + Tokens.Space.space1)
+      : top + words + Tokens.Space.space3
     pinned.view.frame = CGRect(x: 0, y: 0, width: width, height: pinnedHeight)
     var y = headEnd
     for row in rows {
@@ -579,6 +609,16 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           0, row.photo.frame.minY + row.photo.frame.height * at.progress - pinnedHeight)
       }
     }
+    #if INTERNAL
+      if let row = rows.first(where: { $0.id == startDish }) ?? rows.first {
+        let photoTop = row.photo.frame.minY - scroll.contentOffset.y
+        let moved = openedPhotoTop.map { abs($0 - photoTop) > 1 } ?? false
+        if openedPhotoTop == nil { openedPhotoTop = photoTop }
+        if scroll.accessibilityValue != "moved" {
+          scroll.accessibilityValue = moved ? "moved" : "steady"
+        }
+      }
+    #endif
     scrollViewDidScroll(scroll)
     if !openedFixtureFeeling, let id = actions.fixtureFeeling,
       let dish = meal.dishes.first(where: { $0.id == id }),
@@ -618,6 +658,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       setNeedsStatusBarAppearanceUpdate()
       navigationController?.setNeedsStatusBarAppearanceUpdate()
     }
+  }
+}
+
+extension UIView {
+  /// How far the clock's area reaches into this view, which may itself start below the clock.
+  var clockDepth: CGFloat {
+    max(0, (window?.safeAreaInsets.top ?? 0) - convert(CGPoint.zero, to: nil).y)
   }
 }
 
