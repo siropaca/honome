@@ -31,7 +31,7 @@ final class DaysReviewTests: XCTestCase {
     XCTAssertTrue(photo.waitForExistence(timeout: 30))
     let scroll = app.scrollViews["days.review.scroll"]
     let edge = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.45))
-    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 256, dy: 0)))
+    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)))
     XCTAssertTrue(place.waitForExistence(timeout: 30))
   }
 
@@ -108,6 +108,36 @@ final class DaysReviewTests: XCTestCase {
       XCTAssertEqual(app.buttons["days.review.pinned"].isHittable, index > 0)
       app.navigationBars.buttons.firstMatch.tap()
       XCTAssertTrue(waitFor(timeout: 10) { !review.exists && place.isHittable })
+    }
+  }
+
+  /// A swipe back that is given up leaves the page as it was, its back button included.
+  func testBackButtonStaysAfterGivingUpTheSwipeBack() throws {
+    try XCTSkipIf(TestDevice.isDuo, "the open Duo shows the page beside the list")
+    continueAfterFailure = false
+    let app = open("list")
+    let place = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 30))
+    let list = place.frame
+    let review = app.scrollViews["days.review.scroll"]
+    let back = app.navigationBars.buttons.firstMatch
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    for start in [2.0, 60] {
+      place.tap()
+      XCTAssertTrue(review.waitForExistence(timeout: 30))
+      XCTAssertTrue(waitFor(timeout: 10) { back.exists && back.isHittable })
+      let settled = back.frame
+      let from = origin.withOffset(CGVector(dx: start, dy: 450))
+      from.press(
+        forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 90, dy: 0)),
+        withVelocity: 200, thenHoldForDuration: 0.6)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(review.exists, "the page closed from \(start)")
+      XCTAssertTrue(back.exists && back.isHittable, "no back button from \(start)")
+      XCTAssertEqual(back.frame, settled)
+      back.tap()
+      XCTAssertTrue(waitFor(timeout: 10) { !review.exists && place.isHittable })
+      XCTAssertEqual(place.frame.minY, list.minY, accuracy: 1)
     }
   }
 

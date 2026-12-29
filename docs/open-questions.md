@@ -63,7 +63,7 @@
   - 店名を自動で入れる「自分の記録に合った」とみなす距離と、GPS の誤差のしきい値。実際に撮った写真の位置で測る
 - 画面の構造 (2026-11-29) で、最初に試すこと ([`ux/navigation.md`](ux/navigation.md)、[`records/proposals/2026-11-29-structure/index.html`](records/proposals/2026-11-29-structure/index.html) の「TO VERIFY」)
   - 帯の中身。iOS 26 の間、帯の中の状態がタブの切り替えで消える報告があったので、状態は帯の外に置く。帯の中身の差し替えと、帯からシートへのズームの動きを試す
-- Duo の閉じた外の画面で、下へスクロールすると、OS がロゴの段を上へ隠す (iPhone では隠れない)。OS に任せるか、ロゴをページの上に留める作りにするかを、中身が入ってページが流れる段 4 で、作り手の Duo で見てから決める ([`tech/ios.md`](tech/ios.md) の「画面」のロゴ、[`design/patterns.md`](design/patterns.md) のボタンの行の決まり)
+- タブの最初のページのロゴと歯車の行は、ページと一緒に流れて上へ隠れる。このままにするか、ページの上に留める作りにするかを、段 4 の実機で、作り手の Duo で見てから決める ([`tech/ios.md`](tech/ios.md) の「画面」のロゴ、[`design/patterns.md`](design/patterns.md) のボタンの行の決まり)
 - Duo を開閉すると、日々のタブの中身が作り直される (`MainTabs` が、見開きかどうかで `NavigationStack` を替えるため)。いまは中身が空なので影響はない。日々に一覧を入れると、送った位置と開いているページが開閉で失われるので、段 4 で `NavigationStack` を 1 つに保つ組みにする
 - 設定の「ライセンス」の一覧の作り方。本番は SwiftUI なので、ビルドのときに依存 (Swift Package) から自前で一覧を作り、ほかの設定と同じ紙面で見せるか、既製の道具を使うか (依存が増える)。行から開く全文のページもここで作る ([`ux/settings.md`](ux/settings.md))
 

@@ -298,6 +298,9 @@ struct FeelingPanel: View {
   let outside: (CGPoint) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
+  /// One fade carries the panel and everything it dims, keyed to the round that is open.
+  static let fade = Animation.easeInOut(duration: SurfaceMotion.fadeSeconds)
+
   private let inset: CGFloat = 12
 
   private var panelFrame: CGRect {

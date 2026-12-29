@@ -169,7 +169,7 @@ final class RecordDishTests: XCTestCase {
     let review = app.scrollViews["days.review.scroll"]
     XCTAssertTrue(review.waitForExistence(timeout: 8))
     let edge = review.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.45))
-    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 256, dy: 0)))
+    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)))
     XCTAssertTrue(place.waitForExistence(timeout: 8))
     XCTAssertEqual(place.frame.height, original, accuracy: 1)
     XCTAssertFalse(app.descendants(matching: .any)["days.meal.memoExcerpt"].firstMatch.exists)

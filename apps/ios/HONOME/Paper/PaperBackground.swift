@@ -18,7 +18,8 @@ struct PaperBackground: View {
     Color.paper
       .overlay {
         if showsGrain {
-          Image(.paperGrain)
+          // Decorative: as a picture of its own it lies over the whole page for the UI tests.
+          Image(decorative: "paperGrain")  // check-literals: allow has no symbol form
             .resizable(resizingMode: .tile)
             .blendMode(.overlay)
             .opacity(

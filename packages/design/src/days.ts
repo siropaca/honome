@@ -25,7 +25,7 @@ export const daysLayout = {
   dayGap: 36,
   lineGap: 6,
   printReserve: 52,
-  mealNav: 58,
+  mealNav: 68,
   memoPhotos: 168,
   memoPhotoGap: 2,
 } as const

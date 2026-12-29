@@ -132,8 +132,12 @@ export const place = {
 /** Sheets travel from their edge and settle without overshoot. */
 export const sheetMotion = { openMs: 380, closeMs: 280 } as const
 
-/** Touch guard and time to show the latest ink under the photo before closing. */
+/**
+ * Touch guard and time to show the latest ink under the photo before closing. While the 好み of one
+ * dish is open, the other dishes keep only `othersOpacity`.
+ */
 export const dishFeelingMotion = {
+  othersOpacity: 0.12,
   pressGuardMs: 300,
   chosenMs: 260,
   repeatGuardMs: 500,

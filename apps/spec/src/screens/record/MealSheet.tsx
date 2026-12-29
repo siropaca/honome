@@ -1,5 +1,9 @@
 import { copy } from '@honome/copy'
-import { controlMaxWidth, screenMargin } from '@honome/design'
+import {
+  controlMaxWidth,
+  dishFeelingMotion,
+  screenMargin,
+} from '@honome/design'
 import { useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { BottomSheet } from '../../components/BottomSheet'
@@ -23,7 +27,7 @@ import {
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
 import { DishCard } from './DishCard'
-import { MealBoard, steppedBack } from './MealBoard'
+import { MealBoard } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
@@ -51,7 +55,7 @@ function MealContent({
       <View
         style={{
           paddingBottom: s(naming ? 'space5' : 'space4'),
-          opacity: feelingOpen ? steppedBack : 1,
+          opacity: feelingOpen ? dishFeelingMotion.othersOpacity : 1,
         }}
       >
         {naming ? null : (

@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import { printGap, space } from '@honome/design'
+import { dishFeelingMotion, printGap, space } from '@honome/design'
 import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { PhotoViewer } from '../../components/PhotoViewer'
@@ -20,9 +20,6 @@ const gap = space[printGap]
 
 /** How many photos stand in a row of the meal's sheet, however many there are. */
 const sheetColumns = 2
-
-/** How much is left of the other dishes while the 好み of one is open. */
-export const steppedBack = 0.32
 
 /** The timestamp and removal menu in the stage 2 patterns. */
 function LegacyDishLine({
@@ -128,7 +125,10 @@ export function MealBoard({
             key={dish.id}
             style={{
               width: cell,
-              opacity: feelingOpen && feelingOpen !== dish.id ? steppedBack : 1,
+              opacity:
+                feelingOpen && feelingOpen !== dish.id
+                  ? dishFeelingMotion.othersOpacity
+                  : 1,
             }}
           >
             <DishPrint dish={dish} size={cell} shown={dishShown === dish.id} />

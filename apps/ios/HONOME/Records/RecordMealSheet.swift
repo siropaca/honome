@@ -101,8 +101,8 @@ struct RecordMealSheet: View {
         heading.padding(
           .bottom, space(dishActions == nil ? Tokens.Space.space4 : Tokens.Space.space5)
         )
-        .opacity(ownedFeeling == nil ? 1 : 0.32)
-        .animation(Self.feelingFade, value: openPanel)
+        .opacity(ownedFeeling == nil ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity)
+        .animation(FeelingPanel.fade, value: openPanel)
         LazyVGrid(
           columns: Array(
             repeating: GridItem(
@@ -147,8 +147,6 @@ struct RecordMealSheet: View {
     feelings.open(item: id, name: print.name, actions: actions, surface: feelingSurface)
   }
 
-  /// One fade carries the panel and everything it dims, keyed to the round that is open.
-  private static let feelingFade = Animation.easeInOut(duration: SurfaceMotion.fadeSeconds)
   private var ownedFeeling: DishFeelingPanelModel.Session? {
     guard let session = feelings.active, session.surface == feelingSurface else { return nil }
     return session
@@ -163,7 +161,7 @@ struct RecordMealSheet: View {
     ZStack {
       feelingPanel(actions, page: page, global: global, bottom: bottom, visible: visible)
     }
-    .animation(Self.feelingFade, value: openPanel)
+    .animation(FeelingPanel.fade, value: openPanel)
   }
 
   @ViewBuilder
@@ -282,7 +280,7 @@ struct RecordMealSheet: View {
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.add")
     .opacity(ownedFeeling == nil ? 1 : 0)
-    .animation(Self.feelingFade, value: openPanel)
+    .animation(FeelingPanel.fade, value: openPanel)
     .allowsHitTesting(ownedFeeling == nil)
   }
 
@@ -395,8 +393,12 @@ struct RecordMealSheet: View {
         .disabled(!canEditDishes)
       }
     }
-    .opacity(ownedFeeling.map { $0.item == print.id ? 1 : 0.32 } ?? 1)
-    .animation(Self.feelingFade, value: openPanel)
+    .opacity(
+      ownedFeeling.map {
+        $0.item == print.id ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity
+      } ?? 1
+    )
+    .animation(FeelingPanel.fade, value: openPanel)
     .overlay(alignment: .bottomTrailing) {
       if menuItem == print.id, dishActions == nil {
         Label(.mealRemove, systemImage: "nosign")

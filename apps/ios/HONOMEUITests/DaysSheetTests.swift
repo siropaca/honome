@@ -42,11 +42,20 @@ final class DaysSheetTests: XCTestCase {
     app.launchArguments = ["-uiTestState", "signedIn", "-uiTestFreshWindow"]
     app.launch()
     continueAfterFailure = false
+    var place: CGRect?
     for tab in HONOMEApp.tabNames {
       XCTAssertTrue(app.waitForTab(tab))
       app.tabButton(tab).tap()
       let settings = app.buttons["settings.open"]
       XCTAssertTrue(settings.waitForExistence(timeout: 30))
+      // The button must not jump when the tab changes.
+      let expected = place ?? settings.frame
+      place = expected
+      XCTAssertTrue(
+        waitFor(timeout: 10) {
+          abs(settings.frame.midX - expected.midX) < 1
+            && abs(settings.frame.midY - expected.midY) < 1
+        }, "\(tab): \(settings.frame), not \(expected)")
       settings.tap()
       XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 30))
       // The Duo's band at the side takes the navigation bar's place in the tests' tree.

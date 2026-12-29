@@ -38,7 +38,7 @@ public enum Tokens {
     public static let dayGap: CGFloat = 36
     public static let lineGap: CGFloat = 6
     public static let printReserve: CGFloat = 52
-    public static let mealNav: CGFloat = 58
+    public static let mealNav: CGFloat = 68
     public static let memoPhotos: CGFloat = 168
     public static let memoPhotoGap: CGFloat = 2
   }
@@ -255,6 +255,7 @@ public enum Tokens {
     }
     /// `dishFeelingMotion`
     public enum DishFeelingMotion {
+      public static let othersOpacity: Double = 0.12
       public static let pressGuardMs: Double = 300
       public static let chosenMs: Double = 260
       public static let repeatGuardMs: Double = 500

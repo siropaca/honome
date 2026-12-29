@@ -2,6 +2,7 @@ import { copy } from '@honome/copy'
 import {
   daysLayout,
   daysText,
+  dishFeelingMotion,
   line,
   photo,
   screenMargin,
@@ -122,7 +123,7 @@ function ReviewedDish({
   const aspectRatio = dish.aspectRatio ?? photo.photoCapture
 
   return (
-    <View style={{ opacity: dimmed ? 0.32 : 1 }}>
+    <View style={{ opacity: dimmed ? dishFeelingMotion.othersOpacity : 1 }}>
       {ready ? (
         <Pressable
           ref={image}

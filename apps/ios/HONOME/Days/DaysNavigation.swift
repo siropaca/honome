@@ -35,12 +35,13 @@ struct DaysNavigation: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> UINavigationController {
     let coordinator = context.coordinator
     let root = coordinator.root
-    let navigation = DaysNavController(rootViewController: root)
+    let navigation = DaysNavController(navigationBarClass: DaysNavBar.self, toolbarClass: nil)
+    navigation.viewControllers = [root]
     coordinator.navigation = navigation
     navigation.onLayout = { [weak coordinator] in coordinator?.scheduleArrange() }
     coordinator.update(self)
     navigation.delegate = coordinator
-    navigation.setNavigationBarHidden(true, animated: false)
+    coordinator.settleBar()
     return navigation
   }
 
@@ -264,6 +265,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       if let review, !book { stack.append(review) }
       stack += activeSettings
       let differentStack = stack != navigation.viewControllers
+      if let next = stack.last, !hidesBar(over: next) { showBar() }
       if differentStack {
         if !movingBetweenPages, !book, stack.count == navigation.viewControllers.count + 1,
           let settings = activeSettings.last, stack.last === settings,
@@ -282,12 +284,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
           navigation.setViewControllers(stack, animated: false)
         }
       }
-      let hidesNavigation =
-        stack.last === root || (book && !activeSettings.isEmpty)
-        || (input.settingsInBand && stack.last is DaysReviewController)
-      if navigation.isNavigationBarHidden != hidesNavigation {
-        navigation.setNavigationBarHidden(hidesNavigation, animated: animated)
-      }
+      settleBar()
       navigation.enableOuterReviewPop()
       root.list.interactionsEnabled =
         !input.covered && input.settingsScreens.isEmpty && (book || review == nil)
@@ -365,11 +362,33 @@ struct DaysNavigation: UIViewControllerRepresentable {
       _ navigationController: UINavigationController,
       willShow viewController: UIViewController, animated: Bool
     ) {
-      navigationController.setNavigationBarHidden(
-        viewController === root
-          || (input?.settingsInBand == true && viewController is DaysReviewController)
-          || (reviewWorldIsBook && activeSettings.contains { $0 === viewController }),
-        animated: animated)
+      if !hidesBar(over: viewController) { showBar() }
+    }
+
+    /// On the iPhone the bar stays over the list, empty. Hiding it there moves the back button at
+    /// the end of a push, and leaves the button invisible after a swipe back that is given up.
+    private func hidesBar(over page: UIViewController) -> Bool {
+      let band = input?.settingsInBand == true
+      if page === root { return band || reviewWorldIsBook }
+      if page is DaysReviewController { return band }
+      return reviewWorldIsBook
+    }
+
+    /// Before a page comes in, so that its back button appears where it will stay.
+    private func showBar() {
+      guard let navigation, navigation.isNavigationBarHidden else { return }
+      navigation.setNavigationBarHidden(false, animated: false)
+    }
+
+    /// Hides the bar only between two moves. By then no button is left on it.
+    fileprivate func settleBar() {
+      guard let navigation, navigation.transitionCoordinator == nil,
+        let page = navigation.topViewController
+      else { return }
+      let hidden = hidesBar(over: page)
+      if navigation.isNavigationBarHidden != hidden {
+        navigation.setNavigationBarHidden(hidden, animated: false)
+      }
     }
 
     func navigationController(
@@ -377,6 +396,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       didShow viewController: UIViewController, animated: Bool
     ) {
       guard !syncingStack, var input else { return }
+      defer { settleBar() }
       let keptSettings = activeSettings.prefix { navigationController.viewControllers.contains($0) }
       if keptSettings.count < activeSettings.count {
         activeSettings = Array(keptSettings)
@@ -407,6 +427,13 @@ struct DaysNavigationCommand: Hashable {
   let id = UUID()
   let mealID: String
   var dishID: String?
+}
+
+/// Over the list the bar is empty, and the list's own header under it takes the touches.
+private final class DaysNavBar: UINavigationBar {
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    (items?.count ?? 0) > 1 ? super.hitTest(point, with: event) : nil
+  }
 }
 
 private final class DaysNavController: UINavigationController, UIGestureRecognizerDelegate {
@@ -566,6 +593,15 @@ final class DaysRootController: UIViewController {
     review = next
     if let next { attach(next) }
     view.setNeedsLayout()
+  }
+
+  /// The bar over the list is empty, so it takes no room from the list: only the clock does.
+  override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    guard let navigation = navigationController, view.window != nil else { return }
+    let given = view.safeAreaInsets.top - additionalSafeAreaInsets.top
+    let extra = navigation.isNavigationBarHidden ? 0 : navigation.view.clockDepth - given
+    if abs(additionalSafeAreaInsets.top - extra) > 0.5 { additionalSafeAreaInsets.top = extra }
   }
 
   override func viewDidLayoutSubviews() {

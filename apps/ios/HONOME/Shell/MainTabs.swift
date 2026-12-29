@@ -467,7 +467,8 @@ struct MainTabs: View {
             close: daysLive.closePhoto)
         }
         Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
-        liveReviewFeeling
+        ZStack { liveReviewFeeling }
+          .animation(FeelingPanel.fade, value: openReviewFeeling)
         if let mealFlow {
           RecordMealPage(
             model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
@@ -624,6 +625,12 @@ struct MainTabs: View {
     return action
   }
 
+  private var openReviewFeeling: ObjectIdentifier? {
+    guard let session = dishWindow?.feelings.active, session.surface?.entry == .review
+    else { return nil }
+    return ObjectIdentifier(session)
+  }
+
   @ViewBuilder private var liveReviewFeeling: some View {
     if let dishWindow, let session = dishWindow.feelings.active,
       let surface = session.surface, surface.entry == .review,
@@ -644,6 +651,8 @@ struct MainTabs: View {
         ) { _ in dishWindow.feelings.leave(on: surface) }
       }
       .ignoresSafeArea()
+      .id(ObjectIdentifier(session))
+      .transition(.opacity)
     }
   }
 

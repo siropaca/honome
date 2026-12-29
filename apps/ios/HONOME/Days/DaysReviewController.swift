@@ -80,7 +80,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let startsPinned: Bool
   var actions = DaysReviewActions() {
     didSet {
-      if oldValue.feelingSession != actions.feelingSession { refreshFeelingDisplay() }
+      if oldValue.feelingSession != actions.feelingSession, isViewLoaded {
+        // The panel over the page fades in SwiftUI, for the same time.
+        UIView.animate(
+          withDuration: SurfaceMotion.fadeSeconds, delay: 0,
+          options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]
+        ) { self.refreshFeelingDisplay() }
+      }
     }
   }
   var isTabReview = false
@@ -359,7 +365,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.bright = result?.bright
     let waiting = result == nil && row.dish.photo.state != .none
     row.watermark.isHidden = !waiting
-    row.badge.isHidden = result == nil || actions.feelingItem(feelingSurface) != nil
+    row.badge.isHidden = result == nil
     row.photo.isEnabled = result != nil
     row.photo.accessibilityIdentifier = waiting ? "days.review.waitingPhoto" : "days.review.photo"
     row.photo.setTitle(
@@ -462,10 +468,11 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private func refreshFeelingDisplay() {
     let item = actions.feelingItem(feelingSurface)
     for row in rows {
-      let alpha: CGFloat = item == nil || item == row.id ? 1 : 0.32
+      let alpha =
+        item == nil || item == row.id ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity
       row.photo.alpha = alpha
       row.words.view.alpha = alpha
-      row.badge.isHidden = item != nil || row.picture.image == nil
+      row.badge.alpha = item == nil ? 1 : 0
     }
   }
 
@@ -569,10 +576,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       name.lineHeight * name.scale(at: size) + caption.lineHeight * caption.scale(at: size))
     pinnedHeight =
       besideButton
-      ? top
-        + max(
-          Tokens.DaysLayout.mealNav,
-          Self.backButtonTop + max(Self.backButton, words) + Tokens.Space.space1)
+      ? top + Self.backButtonTop + max(Self.backButton, words) + Tokens.Space.space1
       : top + words + Tokens.Space.space3
     pinned.view.frame = CGRect(x: 0, y: 0, width: width, height: pinnedHeight)
     var y = headEnd
