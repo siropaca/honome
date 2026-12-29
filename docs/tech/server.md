@@ -251,7 +251,7 @@ create index on diagnostic_reports (received_at);
 ### 品の編集
 
 - `POST /v1/records/commit` は、本人の品と所属を確認して `edit` を単独で受ける。名前、メモ、好みのうち指定された 1〜3 欄を検査する。未着の品には `record_not_found`、取り外し済みの品には `removed` を返す。確定済みの編集は同じ操作 ID と原文と digest で再送すれば同じ明細を返し、内容が違えば `request_mismatch` とする。
-- サーバーは編集時刻によらず受理し、`record_changes` に品 ID、原文と digest を保存する。`changes` は未知の `surface` も含めて原文を返す。原文は UTF-8 で 65,536 バイトまで。品を記録から外すと、その品の編集は同じ取引で `purged` となり、本文と digest は消える。受理を始めた後に切り戻す場合は、編集の消去に対応した版を使う。 [段 3 の技術仕様](../stages/3/tech.md#サーバーで受け取る)
+- サーバーは編集時刻によらず受理し、`record_changes` に品 ID、原文と digest を保存する。`changes` は未知の `surface` も含めて原文を返す。原文は UTF-8 で 65,536 バイトまで。品を記録から外すと、その品の編集は同じ取引で `purged` となり、本文と digest は消える。受理を始めた後に切り戻す場合は、編集の消去に対応した版を使う。決まりの全体は [`dish-edit.md`](dish-edit.md)。
 
 ### 落ちたときの記録を送る
 

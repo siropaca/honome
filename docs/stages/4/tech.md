@@ -1,6 +1,6 @@
 # 段 4 技術仕様 (日々で見返す)
 
-[仕様書](spec.md) を実現するための [段 2](../2/tech.md)・[段 3](../3/tech.md) からの変更を書く。
+[仕様書](spec.md) を実現するための [段 2](../2/tech.md)・[段 3](../../records/stages/3/tech.md) からの変更を書く。
 
 ## 要点
 
@@ -167,7 +167,7 @@ owner, op, kind="mealMemo", mealId, installId, build, changedAt, offsetMin
 memo { value: text | null }
 ```
 
-全キー必須。`mealId` は食事の UUID v7。ほかは [品の編集](../3/tech.md#品の編集-1-件) に従う。改行は LF、空文字だけ null、空白は保つ。不正文字と原文 65,536 バイト超は拒む。
+全キー必須。`mealId` は食事の UUID v7。ほかは [品の編集](../../records/stages/3/tech.md#品の編集-1-件) に従う。改行は LF、空文字だけ null、空白は保つ。不正文字と原文 65,536 バイト超は拒む。
 
 2 本目で `SQLiteAccountDatabase.migrations` とロックに v5 を追記する。STRICT 表の主キー (括弧内) と索引は `account_id` で始める。時刻・数は INTEGER、ID・文字は TEXT、? は NULL 可。
 

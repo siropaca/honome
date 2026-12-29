@@ -1,6 +1,6 @@
 # 段 3 技術仕様 (名前と好みを付ける)
 
-[仕様書](spec.md) を実現するために [段 2](../2/tech.md) に足す決まりを示す。
+[仕様書](spec.md) を実現するために [段 2](../../../stages/2/tech.md) に足す決まりを示す。
 
 ## 要点
 
@@ -18,7 +18,7 @@
 
 ### 品の編集 1 件
 
-`packages/api/src/records.ts` の `outboundRecordKinds, recordBodies` に `edit` を足す。[共通の型](../2/tech.md#共通の値) で `/v1/records/commit` に単独で渡し、`changes` で同じ原文を返す。
+`packages/api/src/records.ts` の `outboundRecordKinds, recordBodies` に `edit` を足す。[共通の型](../../../stages/2/tech.md#共通の値) で `/v1/records/commit` に単独で渡し、`changes` で同じ原文を返す。
 
 ```text
 owner, op, kind="edit", itemId, installId, build, changedAt, offsetMin
@@ -30,7 +30,7 @@ feeling? { value: Feeling | null, answeredAt, surface }
 - `op` は編集ごとの UUID v7 で、`changedAt` からではなく実際の今の時刻から作る。`installId` はインストールの UUID v4、`build` は正の整数。`changedAt` は「完了」か写真の下で選んだ時刻 (新旧を比べる値。決め方は下の「2 台で別々に書いたとき」)、`offsetMin` はそのときの時差 (±840 分)。
 - 1〜3 欄を指定する。省略した欄は変えず、`value: null` で外す。指定した欄の中は全キー必須。
 - 名前の前後の空白は保存時に `String.trim` で落とす。空と「名前なし」は null。表示用の「名前なし」は保存も送信もしない。メモは長さ 0 だけ null とし、空白を保つ。CRLF、CR、U+2028、U+2029 を LF にそろえ、NUL と不正な Unicode は拒む。
-- 好みは [Feeling](../../../packages/domain/src/model.ts) の 4 値。`answeredAt` は付けた、付け直した、外した瞬間。`surface` は `card` または `underPhoto` (好みだけを送る)。空でない文字列で持ち、日々の問いなど未知の値も両側でそのまま適用する。
+- 好みは [Feeling](../../../../packages/domain/src/model.ts) の 4 値。`answeredAt` は付けた、付け直した、外した瞬間。`surface` は `card` または `underPhoto` (好みだけを送る)。空でない文字列で持ち、日々の問いなど未知の値も両側でそのまま適用する。
 
 ### 端末の表と移行
 
@@ -102,7 +102,7 @@ v1・v2 は変えず、`usage_events` の CHECK に後述の 3 種を足して�
 
 端末は `removeItem` と `receiveSyncRemoval` の両方で、`item_edits`、`dropItemWork` の送信待ちを片付ける。`purgeRemovedInbox` は `edit` の原文を消す前に `suppressed_item_id` を記録し、保留を解いて適用済みにする。再取得の位置と照合用 digest は保ち、一致する `voidRemove` のときだけ再読する。`dropRetainedRemovedDependencies` では `dependency` と旧版の `unknown_kind` の編集を、本人と原文の品 ID で消す。更新直後も既存の取り外しを照合し、表示や再送より先に掃除する。
 
-**サーバーの写し。** `backup.ts` の `pg_dump` は public 全体を取る。取り外し前の写しには原文があり、既存の保持期間 (30 日間保護、31 日で消去) が満ちるまで残る。[戻す手順](../../tech/server.md#戻す手順) の `restore-data.ts` は旧 DB の変更から `remove, voidRemove` だけを移し、有効な取り外しを `commitCommands` で適用する。写しにあった編集もここで消える。証拠も端末の控えもなければ、写しの後の取り外しは分からない。
+**サーバーの写し。** `backup.ts` の `pg_dump` は public 全体を取る。取り外し前の写しには原文があり、既存の保持期間 (30 日間保護、31 日で消去) が満ちるまで残る。[戻す手順](../../../tech/server.md#戻す手順) の `restore-data.ts` は旧 DB の変更から `remove, voidRemove` だけを移し、有効な取り外しを `commitCommands` で適用する。写しにあった編集もここで消える。証拠も端末の控えもなければ、写しの後の取り外しは分からない。
 
 `restore-checks.ts` の `verifySnapshot` で、外した品や存在しない品の `edit` を `badEdits` に数える。本文は出さず、1 件でもあれば切り替えない。戻す練習と週次の最新の写しで検査する。
 
@@ -146,7 +146,7 @@ v1・v2 は変えず、`usage_events` の CHECK に後述の 3 種を足して�
 
 手で選ぶまでは測位で分かった場所を見せ、選んだ後は選択を保つ。自動入力は変更に数えず、破棄でも戻さない。元の手選択に戻せば差はない。自動と同じ地域の明示的な選択も `user` とする。
 
-「完了」で同じ食事の現存品と位置を読み直し、`RecordStore.writePlace` で店と決定を作る。`saveId=null, origin=user, surface=sheet` とし、選ぶときに見た決定を親にして [段 2 の規則](../2/tech.md#どの場所を使うか) を使う。途中で前の食事になれば新しい選択を止め、それまでに選んだ分だけ確定できる。品の所属が替わった場合は本文を保ち、仮選択を取り消すか選び直すまで保存を待つ。
+「完了」で同じ食事の現存品と位置を読み直し、`RecordStore.writePlace` で店と決定を作る。`saveId=null, origin=user, surface=sheet` とし、選ぶときに見た決定を親にして [段 2 の規則](../../../stages/2/tech.md#どの場所を使うか) を使う。途中で前の食事になれば新しい選択を止め、それまでに選んだ分だけ確定できる。品の所属が替わった場合は本文を保ち、仮選択を取り消すか選び直すまで保存を待つ。
 
 ## 写真の下の好み
 
@@ -208,13 +208,13 @@ v1・v2 は変えず、`usage_events` の CHECK に後述の 3 種を足して�
 
 `UsageRecorder` と受付に `nameSet` (なしから付けた)、`feelingSet` (付け直しも含む)、`feelingCleared` を足す。`detail, answer` は NULL。答え、名前、メモ、品 ID、付けた所は含めず、診断ログにも出さない。本人の操作が確定したときだけ数え、失敗、同値、再送、受信、復元を除く。場所も確定後だけ `placeChange` を記録する。
 
-[段 2 の同意](../../tech/server.md#使い方の記録) に従い、開発版で `/me` の privacy が有効かつ確認順 1 以上のときだけ集め、サーバーでも照合する。不明なら停止し、撤回時は待機分も消す。使い方の記録に失敗しても品は保存する。
+[段 2 の同意](../../../tech/server.md#使い方の記録) に従い、開発版で `/me` の privacy が有効かつ確認順 1 以上のときだけ集め、サーバーでも照合する。不明なら停止し、撤回時は待機分も消す。使い方の記録に失敗しても品は保存する。
 
 `packages/copy` の privacy を `draft-3` (順 3) とし、`preferences` を `records` の次に移して空の `later` を外す。名前・メモと、編集前の文、2 台で書いて画面に出なかったほうの文、好みと履歴、時刻と時差、付けた所、編集したアプリのバージョンとアプリを入れるごとの番号、本人の見返しと同期、書きかけは同期しないこと、集計に入る範囲を書く。`LegalCard` とモックを同順にする。旧本文と組は保ち、`legal.lock.json` に追記する。`welcome-draft-3` は規約 2、privacy 3、同意文 1 で目的は変えない。
 
 ## テストと実装の分け方
 
-次の順に、各変更にテストを添えて main に入れる。[開発用の自動配備](../../../.github/workflows/ci.yml) が有効なら main への取り込みで DB の準備、文書登録、API 配備まで進む。
+次の順に、各変更にテストを添えて main に入れる。[開発用の自動配備](../../../../.github/workflows/ci.yml) が有効なら main への取り込みで DB の準備、文書登録、API 配備まで進む。
 
 1. 技術 OK 後、段 2 実機 OK 前に入れるのは `packages/domain` の関数と Node の試験だけ。上の例、全受信順、重複、同時刻、時計の遅れを試す。再配備されても通信とログインは変わらない。共有 JSON は Swift の読み手と同時に入れる。
 2. **段 2 実機 OK 後**に API、生成物、編集の受理と消去、復元検査を一緒に入れる。PGlite と PostgreSQL 17 で本人分離、並行、応答喪失、削除先着、長さの境界、未知の `surface` を試す。受理開始後に消去未対応の版へ戻さない。

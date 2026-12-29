@@ -1,6 +1,6 @@
 # 段 25 技術仕様 (日々の好みの 1 問)
 
-[仕様書](spec.md) と [帯の問い・付けない](../../ux/compare.md#そのときの好み-帯の問い) を実現するために、[段 3](../3/tech.md)・[段 4](../4/tech.md) から変える所を書く。
+[仕様書](spec.md) と [帯の問い・付けない](../../ux/compare.md#そのときの好み-帯の問い) を実現するために、[段 3](../../records/stages/3/tech.md)・[段 4](../4/tech.md) から変える所を書く。
 
 ## 要点
 
@@ -16,7 +16,7 @@
 
 `packages/domain/src/itemEdits.ts` と `HONOMEDomain/ItemEdits.swift` の `FeelingAnswer` は `Feeling` の 4 値 (`love / like / okay / notForMe`) と `declined` のうち 1 つ、未選択は null。`feelingOrder` は 4 値のまま。「付けない」は好みの材料・順位・「好みがまだの品」に入れない。Swift の `ItemFeelingEdit` と `CurrentItemFeeling` では `value` が 4 値しか返さないので、保存・控え・表示・判定には `answer` を使う。
 
-[品の編集](../3/tech.md#品の編集-1-件) の `kind="edit"` を使い、`packages/api/src/records.ts` の `editRecordBody.feeling` に `declined: z.boolean().optional()` を足す。`answeredAt, surface` と [欄ごとの勝敗](../3/tech.md#2-台で別々に書いたとき) は変えない。
+[品の編集](../../records/stages/3/tech.md#品の編集-1-件) の `kind="edit"` を使い、`packages/api/src/records.ts` の `editRecordBody.feeling` に `declined: z.boolean().optional()` を足す。`answeredAt, surface` と [欄ごとの勝敗](../../records/stages/3/tech.md#2-台で別々に書いたとき) は変えない。
 
 | 操作           | 通信の `feeling`              | 861・段 4  | 段 25      |
 | -------------- | ----------------------------- | ---------- | ---------- |
@@ -70,7 +70,7 @@
 - [段 4 の帯](../4/tech.md#帯好みとカード) の `RecordBandContents.meaning` に問いの有無を足し、行き帰りとも既存の言葉の切り替えを使う。上は場所 (なければ「前の食事」) と時刻、下は「いかがでしたか？」。写真 1 枚、時刻、「未同期」、＋を確保し、長い場所だけを縮める。
 - `MainTabs.openMeal` から問いの食事 ID と、食事全体で 1 品なら品 ID を渡す。`SheetTravel.open` の開始時はまだシートが動いている。動きの完了と `DishFeelingAnchors` の実測を待ち、同じ窓・同じ回・同じ 1 品なら 1 度だけ選ぶ所を開く。途中で閉じる、背景に回る、品数が変わる場合は取り消す。通常の帯では予約しない。
 - 写真の下とカードで `FeelingStamps` を共用する。上に「大好き」「好き」「ふつう」、下に「合わなかった」「付けない」。同じ枠と墨の塗りで、選択後の「付けない」は写真の下に薄い字で出す。開いている間は拡大のアイコンと、Duo の見開きで端にかかる隣の品名を隠す。
-- 同じ選択肢の押し直しで外す。選んでから 500 ms 以内は外さない。写真の下では [段 3 の保存の回](../3/tech.md#押し直した答えを-1-件にする) を閉じるまで保ち、外したら自動で閉じる予約だけを取り消す。[見出し](spec.md#好みを選ぶ所) は開いたときのまま。カードでは常に「好み」。`copy.dish.feelingClear` とボタン、参照、旧テストを外して再生成する。
+- 同じ選択肢の押し直しで外す。選んでから 500 ms 以内は外さない。写真の下では [段 3 の保存の回](../../records/stages/3/tech.md#押し直した答えを-1-件にする) を閉じるまで保ち、外したら自動で閉じる予約だけを取り消す。[見出し](spec.md#好みを選ぶ所) は開いたときのまま。カードでは常に「好み」。`copy.dish.feelingClear` とボタン、参照、旧テストを外して再生成する。
 - `DishCardController` の `stamps.view` を `paper` の中のメモの下へ移す。好みの高さを表示範囲から引かず、入力・選択位置・キーボードの変化時に `keepCaretInPaper` で書いている行を見える所まで動かす。手で好みまで送ったときに引き戻さない。
 
 ## 使い方の集計と同意
