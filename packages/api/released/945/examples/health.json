@@ -1,0 +1,9 @@
+[
+  {
+    "name": "database reachable",
+    "request": null,
+    "response": {
+      "ok": true
+    }
+  }
+]
