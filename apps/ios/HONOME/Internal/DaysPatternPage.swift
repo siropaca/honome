@@ -502,12 +502,25 @@
       guard photo.state == .ready else { return nil }
       let name = "record-fixture-" + (print ? "print-" : "") + photo.id
       if let image = cache.object(forKey: name as NSString) { return image }
-      guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
-        let image = UIImage(contentsOfFile: url.path)
-      else { return nil }
+      let image =
+        Bundle.main.url(forResource: name, withExtension: "jpg")
+        .flatMap { UIImage(contentsOfFile: $0.path) } ?? plain(print: print)
       let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
       cache.setObject(image, forKey: name as NSString, cost: bytes)
       return image
+    }
+
+    /// Stands in for a photo that is not on this Mac. The photos are kept out of git, so a fresh
+    /// checkout (CI) has none, and the screens would wait for them forever.
+    private func plain(print: Bool) -> UIImage {
+      let size = print ? CGSize(width: 360, height: 360) : CGSize(width: 900, height: 1200)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = true
+      return UIGraphicsImageRenderer(size: size, format: format).image { context in
+        UIColor(Color.inkSecondary).setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+      }
     }
   }
 #endif
