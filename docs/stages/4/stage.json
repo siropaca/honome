@@ -127,7 +127,7 @@
     "ok": "2026-12-28",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "5bfddec",
+    "commit": "e13ea0a",
     "groups": [
       {
         "title": "日々の一覧",
@@ -578,8 +578,8 @@
   "impl": {
     "status": "ok",
     "ok": "2026-12-29",
-    "commit": "5bfddec",
-    "build": "952",
+    "commit": "1098ce7",
+    "build": "957",
     "notes": {
       "memo-discarding": "ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう",
       "days-many-photos": "ちがい: 写真の並びを、横にスクロールする前の姿で撮った",
