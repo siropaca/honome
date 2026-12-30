@@ -21,8 +21,9 @@ import {
   View,
 } from 'react-native'
 import { Wordmark } from '../../components/Logo'
-import { BandButtons, navInset, TopButtons } from '../../components/NavButtons'
+import { BandButtons, navInset } from '../../components/NavButtons'
 import { Print } from '../../components/Print'
+import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { bookPages } from '../../frame/pages'
@@ -497,10 +498,17 @@ export function DaysScreen({
           />
         ) : null}
         {gearStays ? (
-          <TopButtons
-            span={{ left: page.left, width: page.width }}
-            right={gear}
-          />
+          <View
+            style={{
+              position: 'absolute',
+              top: screen.top,
+              left: page.left + page.width - navInset - roundButtonSize,
+              height: daysLayout.header,
+              justifyContent: 'center',
+            }}
+          >
+            {gear}
+          </View>
         ) : null}
         {screen.band && (!selected || book) ? (
           <BandButtons>{gear}</BandButtons>
