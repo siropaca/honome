@@ -33,7 +33,7 @@ HONOME のサーバー (`apps/server`)、データベース、API の契約 (`pa
 - アカウント (`accounts`) とログインの手段 (`account_identities`) を分け、1 つのアカウントに手段を複数結べるようにする。あとから Apple を足しても、アカウントを作り直さないため。見分けるのは `(provider, subject)` だけで、メールアドレスは表示と問い合わせの返事に使い、見分けには使わない
 - 名前とプロフィールの写真の列は作らない
 - `auth_attempts.expected_account_id` には外部キーを付けない。データベースを戻したあとで、そのアカウントがなくても試みを作り、Google の確認のあとに `account_not_found` を返せるようにするため
-- 外部キーに `on delete cascade` を付けない。アカウントの削除 (段 20) は、決めた手順で表ごとに消す。いまは消す操作を作らない ([`../data.md`](../data.md) の「ためたものは利用者のもの」)
+- 記録の表の外部キーには `on delete cascade` を付けない (付けるのは、使い方の記録と、好みを聞いたことの表だけ。どちらも本人の行が消えたら要らないため)。アカウントの削除 (段 20) は、決めた手順で表ごとに消す。いまは消す操作を作らない ([`../data.md`](../data.md) の「ためたものは利用者のもの」)
 
 **索引**: 理由と一緒に並べる。`apps/server` のテストが、移し替えの索引がこの並びにあることを照らし合わせるので、索引を足したらここにも理由を書く。
 
@@ -252,6 +252,10 @@ create index on diagnostic_reports (received_at);
 
 - `POST /v1/records/commit` は、本人の品と所属を確認して `edit` を単独で受ける。名前、メモ、好みのうち指定された 1〜3 欄を検査する。未着の品には `record_not_found`、取り外し済みの品には `removed` を返す。確定済みの編集は同じ操作 ID と原文と digest で再送すれば同じ明細を返し、内容が違えば `request_mismatch` とする。
 - サーバーは編集時刻によらず受理し、`record_changes` に品 ID、原文と digest を保存する。`changes` は未知の `surface` も含めて原文を返す。原文は UTF-8 で 65,536 バイトまで。品を記録から外すと、その品の編集は同じ取引で `purged` となり、本文と digest は消える。受理を始めた後に切り戻す場合は、編集の消去に対応した版を使う。決まりの全体は [`dish-edit.md`](dish-edit.md)。
+
+### 好みを聞いたことをそろえる
+
+`POST /v1/records/questions` は、どの食事についていつ聞き、いつ終えたかを、2 台でそろえる。決まりは [`feeling-question.md`](feeling-question.md) の「2 台の同期」。
 
 ### 落ちたときの記録を送る
 

@@ -1,6 +1,6 @@
 # 段 25 技術仕様 (日々の好みの 1 問)
 
-[仕様書](spec.md) と [帯の問い・付けない](../../ux/compare.md#そのときの好み-帯の問い) を実現するために、[段 3](../../records/stages/3/tech.md)・[段 4](../../records/stages/4/tech.md) から変える所を書く。
+[仕様書](spec.md) と [帯の問い・付けない](../../../ux/compare.md#そのときの好み-帯の問い) を実現するために、[段 3](../../../records/stages/3/tech.md)・[段 4](../../../records/stages/4/tech.md) から変える所を書く。
 
 ## 要点
 
@@ -16,7 +16,7 @@
 
 `packages/domain/src/itemEdits.ts` と `HONOMEDomain/ItemEdits.swift` の `FeelingAnswer` は `Feeling` の 4 値 (`love / like / okay / notForMe`) と `declined` のうち 1 つ、未選択は null。`feelingOrder` は 4 値のまま。「付けない」は好みの材料・順位・「好みがまだの品」に入れない。Swift の `ItemFeelingEdit` と `CurrentItemFeeling` では `value` が 4 値しか返さないので、保存・控え・表示・判定には `answer` を使う。
 
-[品の編集](../../records/stages/3/tech.md#品の編集-1-件) の `kind="edit"` を使い、`packages/api/src/records.ts` の `editRecordBody.feeling` に `declined: z.boolean().optional()` を足す。`answeredAt, surface` と [欄ごとの勝敗](../../records/stages/3/tech.md#2-台で別々に書いたとき) は変えない。
+[品の編集](../../../records/stages/3/tech.md#品の編集-1-件) の `kind="edit"` を使い、`packages/api/src/records.ts` の `editRecordBody.feeling` に `declined: z.boolean().optional()` を足す。`answeredAt, surface` と [欄ごとの勝敗](../../../records/stages/3/tech.md#2-台で別々に書いたとき) は変えない。
 
 | 操作           | 通信の `feeling`              | 861・段 4  | 段 25      |
 | -------------- | ----------------------------- | ---------- | ---------- |
@@ -30,7 +30,7 @@
 
 ## いつ聞くか
 
-起動時と背景から戻った時点で、`RecordRead.snapshot` がすでに `.previous` なら、その食事 ID だけを候補にする。[初回受信](../../records/stages/4/tech.md#初回の受け取り) を待った場合も前面に出た時刻で判定する。段 2 の `currentBandMeal` と `mealCandidate(band: true)` を使い、前面での切り替えやタブ移動では聞き始めない。別の食事に替われば候補を外す。
+起動時と背景から戻った時点で、`RecordRead.snapshot` がすでに `.previous` なら、その食事 ID だけを候補にする。[初回受信](../../../records/stages/4/tech.md#初回の受け取り) を待った場合も前面に出た時刻で判定する。段 2 の `currentBandMeal` と `mealCandidate(band: true)` を使い、前面での切り替えやタブ移動では聞き始めない。別の食事に替われば候補を外す。
 
 `packages/domain/src/feelingQuestion.ts` の純粋な関数 `feelingQuestion` と `HONOMEDomain/FeelingQuestion.swift` で次の入力を共用する。時刻は UTC の整数ミリ秒。
 
@@ -60,22 +60,22 @@
 ## 移行
 
 - サーバーは `0007_meal_questions.sql` で問いの表だけを作る。本人の外部キーで連動削除し、食事への外部キーは張らない。`grants.sql` は `app` に読取・追加・更新、`backup_reader` に読取。段 4 の食事メモはサーバー移行がなく、先に作れる。
-- 端末は段 4 の 1 本目の v4 → 2 本目の v5 → 段 25 の v6。v5 の `usage_events` では `name, detail` の CHECK を外す。表全体の CHECK にも両欄の列挙があり、これも外さないと `askedCard` などが保存できない。許可への回答の制約を保ち、操作の組は Swift とサーバーの Zod で検査する。[配布済みなら v5 は変えず](../../tech/ios-account.md#移し替えの仕組み) v6 で一度だけ移す。
+- 端末は段 4 の 1 本目の v4 → 2 本目の v5 → 段 25 の v6。v5 の `usage_events` では `name, detail` の CHECK を外す。表全体の CHECK にも両欄の列挙があり、これも外さないと `askedCard` などが保存できない。許可への回答の制約を保ち、操作の組は Swift とサーバーの Zod で検査する。[配布済みなら v5 は変えず](../../../tech/ios-account.md#移し替えの仕組み) v6 で一度だけ移す。
 - v6 は SQL だけで問いの表を作り、`item_edits` の好みの制約に `declined` を足して作り直す。主キー、品の連動削除、`item_edits_current` を保つ。両側の `migrations.lock.json` に追記する。
 - 旧版が適用済みの好みの NULL 行は、過去の分も本人・op が一致する `inbox.raw / retained_changes.raw / outbox.body` を調べる。原文を TEXT に変え、`CASE WHEN json_valid(原文) THEN … END` の中で `json_type(原文, '$.feeling.value') = 'null'` かつ `json_type(原文, '$.feeling.declined') = 'true'` のときだけ `declined` に更新する。数値の 1 と true を区別し、原文なし・通常の null は変えない。
 - 再受信時は `projectItemEdit` で既存の好みだけが NULL、届いた原文が「付けない」で、品・欄の数・ほかの値・時刻がすべて一致するときに限り補正する。ほかの不一致は従来どおり拒む。依存待ちは毎回再読するので `syncDecoderVersion` は段 4 の 3 のまま。
 
 ## 画面
 
-- [段 4 の帯](../../records/stages/4/tech.md#帯好みとカード) の `RecordBandContents.meaning` に問いの有無を足し、行き帰りとも既存の言葉の切り替えを使う。上は場所 (なければ「前の食事」) と時刻、下は「いかがでしたか？」。写真 1 枚、時刻、「未同期」、＋を確保し、長い場所だけを縮める。
+- [段 4 の帯](../../../records/stages/4/tech.md#帯好みとカード) の `RecordBandContents.meaning` に問いの有無を足し、行き帰りとも既存の言葉の切り替えを使う。上は場所 (なければ「前の食事」) と時刻、下は「いかがでしたか？」。写真 1 枚、時刻、「未同期」、＋を確保し、長い場所だけを縮める。
 - `MainTabs.openMeal` から問いの食事 ID と、食事全体で 1 品なら品 ID を渡す。`SheetTravel.open` の開始時はまだシートが動いている。動きの完了と `DishFeelingAnchors` の実測を待ち、同じ窓・同じ回・同じ 1 品なら 1 度だけ選ぶ所を開く。途中で閉じる、背景に回る、品数が変わる場合は取り消す。通常の帯では予約しない。
 - 写真の下とカードで `FeelingStamps` を共用する。上に「大好き」「好き」「ふつう」、下に「合わなかった」「付けない」。同じ枠と墨の塗りで、選択後の「付けない」は写真の下に薄い字で出す。開いている間は拡大のアイコンと、Duo の見開きで端にかかる隣の品名を隠す。
-- 同じ選択肢の押し直しで外す。選んでから 500 ms 以内は外さない。写真の下では [段 3 の保存の回](../../records/stages/3/tech.md#押し直した答えを-1-件にする) を閉じるまで保ち、外したら自動で閉じる予約だけを取り消す。[見出し](spec.md#好みを選ぶ所) は開いたときのまま。カードでは常に「好み」。`copy.dish.feelingClear` とボタン、参照、旧テストを外して再生成する。
+- 同じ選択肢の押し直しで外す。選んでから 500 ms 以内は外さない。写真の下では [段 3 の保存の回](../../../records/stages/3/tech.md#押し直した答えを-1-件にする) を閉じるまで保ち、外したら自動で閉じる予約だけを取り消す。[見出し](spec.md#好みを選ぶ所) は開いたときのまま。カードでは常に「好み」。`copy.dish.feelingClear` とボタン、参照、旧テストを外して再生成する。
 - `DishCardController` の `stamps.view` を `paper` の中のメモの下へ移す。好みの高さを表示範囲から引かず、入力・選択位置・キーボードの変化時に `keepCaretInPaper` で書いている行を見える所まで動かす。手で好みまで送ったときに引き戻さない。
 
 ## 使い方の集計と同意
 
-[段 4 の同意と使い方](../../records/stages/4/tech.md#同意と使い方) に従い、端末ごとに 1 食につき各 1 回まで数える。3 種とも `detail, answer` は null。食事や品の ID、名前、店、選んだ中身は集計・ログに入れない。サーバーの `usage_events` に列は足さない。
+[段 4 の同意と使い方](../../../records/stages/4/tech.md#同意と使い方) に従い、端末ごとに 1 食につき各 1 回まで数える。3 種とも `detail, answer` は null。食事や品の ID、名前、店、選んだ中身は集計・ログに入れない。サーバーの `usage_events` に列は足さない。
 
 - `askShown` はこの端末で初めて問いを表示したとき、`askOpened` はその帯からシートを開いたとき。再表示や同期で数え直さない。
 - `askAnswered` は、この端末で聞いている間に同じ食事に答えたときに数える。帯から開いて問いが終わった場合は、そのシートとそこから開いたカードを通して最初の回答保存だけを数える。「付けない」も含む。外すだけ、失敗、破棄、別端末からの受信は除く。
@@ -83,7 +83,7 @@
 
 ### プライバシーポリシーの仮の文案
 
-[段 4 の 2 本目](../../records/stages/4/tech.md#同意と使い方) で `welcome-draft-3` を固定する前に、食事のメモの文と一緒に次を足す。固定済みなら同じ版を書き換えず、draft-4 に入れる。
+[段 4 の 2 本目](../../../records/stages/4/tech.md#同意と使い方) で `welcome-draft-3` を固定する前に、食事のメモの文と一緒に次を足す。固定済みなら同じ版を書き換えず、draft-4 に入れる。
 
 - `preferences` への追記案　「付けない」を選んだことも、好みと同じように、選んだ時刻や変更前の答えと一緒に預かります。ほかの端末で同じ食事について繰り返しお聞きしないように、どの食事についていつお聞きしたかを同期します。答えなかった場合も、質問を終えた時刻と理由を一緒に同期します。この質問の記録は、すべての品を記録から外したあとも、アカウントを削除するまで預かります。
 - `usage` への追記案　使い方の記録に同意いただいた場合は、帯でお聞きしたこと、帯から食事を開いたこと、どの画面で答えたかを数え、お聞きする頻度を見直すために使います。この集計に、品や店の名前、答えの中身は含めません。
@@ -92,7 +92,7 @@
 
 - 問いを保存できなければ通常の帯を出す。`RecordRetention` は `recoveryBatches()` が空になるまで写真の原本を解放しないので、問いは救出対象から外す。未同期の問いを失うともう一度聞くことがある。
 - 2 台が圏外で同時に聞くことは許す。先にどちらかで終われば同期後は両方で終わる。7 日を過ぎても未同期分を送る。
-- 新しい DB に旧版を入れ直すのは `hasBeenSuperseded` が拒むため対象外。[段 4 の食事メモ](../../records/stages/4/tech.md#実装を分ける順) は両端末の更新後に使う。
+- 新しい DB に旧版を入れ直すのは `hasBeenSuperseded` が拒むため対象外。[段 4 の食事メモ](../../../records/stages/4/tech.md#実装を分ける順) は両端末の更新後に使う。
 
 ## 実装を分ける順
 
@@ -126,4 +126,4 @@
 
 ## 前の決めごととのずれ
 
-[段 4 のカード](../../records/stages/4/tech.md#帯好みとカード) の「食事の場所」は1 本目から外す (作り手の判断、2026-12-29)。連打の境目はモックが 500 ms 未満、[仕様書](spec.md#好みを選ぶ所) は 0.5 秒以内なので、ちょうども外さない。
+[段 4 のカード](../../../records/stages/4/tech.md#帯好みとカード) の「食事の場所」は1 本目から外す (作り手の判断、2026-12-29)。連打の境目はモックが 500 ms 未満、[仕様書](spec.md#好みを選ぶ所) は 0.5 秒以内なので、ちょうども外さない。
