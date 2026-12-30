@@ -108,7 +108,29 @@ typealias DaysPhotoLoader = @Sendable (DaysPhoto, DaysPhotoQuality) async -> Day
 
 nonisolated struct DaysLoadedPhoto: Sendable {
   let image: CGImage
-  var bright: Bool?
+  /// How light it is from its top to its bottom, where the clock may lie on it.
+  var light: [Double]?
+
+  /// Measures the outer thirds of the photo, in strips. The middle lies under the camera.
+  static func light(of image: CGImage) -> [Double]? {
+    let strips = 24
+    let columns = [0, 1, 4, 5]
+    guard let linear = CGColorSpace(name: CGColorSpace.linearSRGB),
+      let context = CGContext(
+        data: nil, width: 6, height: strips, bitsPerComponent: 8, bytesPerRow: 24, space: linear,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+      let data = context.data?.assumingMemoryBound(to: UInt8.self)
+    else { return nil }
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(x: 0, y: 0, width: 6, height: strips))
+    return (0..<strips).map { strip in
+      columns.reduce(0.0) { sum, column in
+        let pixel = strip * 24 + column * 4
+        return sum + 0.2126 * Double(data[pixel]) + 0.7152 * Double(data[pixel + 1])
+          + 0.0722 * Double(data[pixel + 2])
+      } / (Double(columns.count) * 255)
+    }
+  }
 }
 
 struct DaysViewport: Equatable {

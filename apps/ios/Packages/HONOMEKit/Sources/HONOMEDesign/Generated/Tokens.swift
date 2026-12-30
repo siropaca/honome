@@ -185,6 +185,12 @@ public enum Tokens {
       weight: nil, letterSpacing: nil,
       tabularNums: false
     )
+    public static let nameField = TextStyleToken(
+      font: .sans, size: 20, lineHeight: 30,
+      dynamicType: .title2, maxScale: 2.55,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
+    )
     public static let body = TextStyleToken(
       font: .sans, size: 17, lineHeight: 27,
       dynamicType: .body, maxScale: 3.12,

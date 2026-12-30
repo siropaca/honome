@@ -48,6 +48,7 @@ struct TabHomePage: View {
     #endif
     .background {
       PaperBackground()
+      ThinBackButton()
     }
     .navigationTitle(Text(tab.name))
     .navigationBarTitleDisplayMode(.inline)

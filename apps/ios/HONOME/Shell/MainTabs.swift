@@ -99,9 +99,10 @@ struct MainTabs: View {
               .navigationDestination(for: SettingsDestination.self) { destination in
                 AccountSettings(
                   model: account, path: settingsPath(for: tab), destination: destination,
-                  book: hasBookLayout, askSignOut: askSignOut
+                  book: hasBookLayout, band: daysSettingsInBand, askSignOut: askSignOut
                 )
-                .toolbarVisibility(hasBookLayout ? .hidden : .automatic, for: .navigationBar)
+                .background { if daysSettingsInBand { SwipeBackWithoutBar() } }
+                .toolbarVisibility(daysSettingsInBand ? .hidden : .automatic, for: .navigationBar)
               }
             }
           } else {
@@ -420,13 +421,9 @@ struct MainTabs: View {
         }
       }
       .overlay {
-        if model.selectedTab == .days, daysSettingsInBand, daysRailBack,
-          !daysCovered, !isShowingSettings
-        {
+        if daysSettingsInBand, !daysCovered, let back = railBack {
           GeometryReader { full in
-            Button {
-              daysReselections += 1
-            } label: {
+            Button(action: back.go) {
               Image(systemName: "chevron.backward")
                 .font(.system(size: 14, weight: .light))
                 .foregroundStyle(.ink)
@@ -437,7 +434,7 @@ struct MainTabs: View {
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityIdentifier("days.review.back")
+            .accessibilityIdentifier(back.identifier)
             .position(
               RecordMealBandLayout.closePosition(
                 in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
@@ -849,13 +846,15 @@ struct MainTabs: View {
       screens = [
         AnyView(
           AccountSettings(
-            model: account, path: path, destination: .settings, book: true, askSignOut: askSignOut))
+            model: account, path: path, destination: .settings, book: true, band: true,
+            askSignOut: askSignOut))
       ]
     } else if let account {
       screens = path.wrappedValue.map { destination in
         AnyView(
           AccountSettings(
             model: account, path: path, destination: destination, book: false,
+            band: daysSettingsInBand,
             askSignOut: askSignOut))
       }
     } else {
@@ -893,8 +892,10 @@ struct MainTabs: View {
       accessoryTop: showsStrip ? accessoryTop : nil
     )
     .ignoresSafeArea(
-      .container, edges: hasBookLayout && !screens.isEmpty ? [.bottom, .horizontal] : .bottom
+      .container, edges: hasBookLayout && !screens.isEmpty ? .all : .vertical
     )
+    // The keyboard belongs to the card over the page. The page must not shrink behind it.
+    .ignoresSafeArea(.keyboard)
     .background { PaperBackground() }
     #if INTERNAL && targetEnvironment(simulator)
       .overlay(alignment: .topLeading) {
@@ -925,9 +926,15 @@ struct MainTabs: View {
         accessoryTop: showsStrip ? accessoryTop : nil,
         outerRail: daysSettingsInBand && !hasBookLayout
       )
-      .ignoresSafeArea(.container, edges: .bottom)
-      .background { PaperBackground() }
+      .ignoresSafeArea(.container, edges: .vertical)
+      .ignoresSafeArea(.keyboard)
+      .background {
+        PaperBackground()
+        if daysSettingsInBand, !hasBookLayout { SwipeBackWithoutBar() }
+      }
       .navigationBarTitleDisplayMode(.inline)
+      .toolbarVisibility(
+        daysSettingsInBand && !hasBookLayout ? .hidden : .automatic, for: .navigationBar)
     }
   }
 
@@ -949,6 +956,21 @@ struct MainTabs: View {
 
   private var showsStrip: Bool {
     !mealFillsBook && !isShowingSettings
+  }
+
+  /// The way back from the page on screen, where the iPhone Duo has it in the band. The open book
+  /// shows settings with a close button of its own.
+  private var railBack: (identifier: String, go: () -> Void)? {
+    guard !mealFillsBook else { return nil }
+    let tab = model.selectedTab
+    if isShowingSettings {
+      let path = settingsPath(for: tab)
+      return hasBookLayout ? nil : ("settings.back", { path.wrappedValue.removeLast() })
+    }
+    if tab == .days { return daysRailBack ? ("days.review.back", { daysReselections += 1 }) : nil }
+    guard !hasBookLayout, reviewCommands[tab] != nil else { return nil }
+    let review = reviewBinding(for: tab)
+    return ("days.review.back", { review.wrappedValue = nil })
   }
 
   private var isShowingSettings: Bool {

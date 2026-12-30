@@ -22,6 +22,33 @@ final class DaysReviewTests: XCTestCase {
     XCTAssertTrue(waitFor(timeout: 10) { abs(memo.frame.minY - original.minY) < 1 })
   }
 
+  /// The end of the page is where a page that shrinks behind the keyboard would lose its place.
+  func testLastDishStaysAfterItsCardCloses() {
+    continueAfterFailure = false
+    let app = open("detail")
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 30))
+    let menus = app.descendants(matching: .any).matching(identifier: "days.review.more")
+    guard let menu = menus.allElementsBoundByIndex.last else { return XCTFail("No dish") }
+    var end = menu.frame.minY + 1
+    while menu.frame.minY < end - 0.5 {
+      end = menu.frame.minY
+      review.swipeUp(velocity: .fast)
+      Thread.sleep(forTimeInterval: 1)
+    }
+    let settled = menu.frame
+    menu.tap()
+    app.buttons["record.dish.edit"].firstMatch.tap()
+    let input = app.textViews["record.dish.nameInput"]
+    XCTAssertTrue(input.waitForExistence(timeout: 30))
+    input.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30))
+    app.buttons["record.dish.cancel"].tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(menu.frame.minY, settled.minY, accuracy: 1)
+  }
+
   func testPlaceOpensFirstItemAndBackKeepsTheList() {
     let app = open("list")
     let place = app.buttons.matching(identifier: "days.meal").firstMatch
@@ -68,9 +95,9 @@ final class DaysReviewTests: XCTestCase {
     XCTAssertTrue(app.buttons["record.viewer.close"].waitForExistence(timeout: 30))
   }
 
-  /// The back button keeps its size at every text size, so the strip under it must not get
-  /// shallower with small text, and the place stands beside the button.
-  func testPinnedPlaceHoldsTheBackButtonAtEveryTextSize() throws {
+  /// The back button keeps its size at every text size. The place stands level with it, on the
+  /// middle of the page, and never under it.
+  func testPinnedPlaceStandsBesideTheBackButtonAtEveryTextSize() throws {
     try XCTSkipIf(TestDevice.isDuo, "the band of the iPhone Duo holds its back button")
     for size in ["XS", "S", "L", "XXXL"] {
       let app = open(
@@ -81,8 +108,12 @@ final class DaysReviewTests: XCTestCase {
       let back = app.navigationBars.buttons.firstMatch
       XCTAssertTrue(back.waitForExistence(timeout: 30))
       XCTAssertTrue(
-        waitFor(timeout: 10) { pinned.frame.maxY >= back.frame.maxY + 3 },
-        "\(size): the strip ends at \(pinned.frame.maxY), the button at \(back.frame.maxY)")
+        waitFor(timeout: 10) {
+          abs(pinned.frame.minY - back.frame.minY) < 2
+            && pinned.frame.height >= back.frame.height - 1
+            && pinned.frame.minX >= back.frame.maxX + 8
+            && abs(pinned.frame.midX - app.frame.midX) < 1
+        }, "\(size): the place is at \(pinned.frame), the button at \(back.frame)")
     }
   }
 

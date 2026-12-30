@@ -20,6 +20,27 @@ final class DaysSheetTests: XCTestCase {
     )
   }
 
+  /// A name that is there already is edited from the menu alone.
+  func testWrittenNameDoesNotOpenTheCard() {
+    for route in ["/days/meal-sheet", "/days/detail"] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-route", route]
+      app.launch()
+      let sheet = route.hasSuffix("sheet")
+      let names = app.staticTexts.matching(
+        identifier: sheet ? "record.dish.name" : "days.review.name")
+      XCTAssertTrue(names.firstMatch.waitForExistence(timeout: 30), route)
+      if !sheet { app.scrollViews["days.review.scroll"].swipeUp(velocity: .slow) }
+      guard let name = names.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+        XCTFail("No visible name: \(route)")
+        continue
+      }
+      name.tap()
+      XCTAssertFalse(
+        app.textViews["record.dish.nameInput"].waitForExistence(timeout: 3), route)
+    }
+  }
+
   func testReviewUsesTheTabThatOpenedTheSheet() {
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/days/list"]
@@ -58,9 +79,8 @@ final class DaysSheetTests: XCTestCase {
         }, "\(tab): \(settings.frame), not \(expected)")
       settings.tap()
       XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 30))
-      // The Duo's band at the side takes the navigation bar's place in the tests' tree.
       let back =
-        TestDevice.isDuo ? app.buttons["BackButton"] : app.navigationBars.buttons.firstMatch
+        TestDevice.isDuo ? app.buttons["settings.back"] : app.navigationBars.buttons.firstMatch
       back.tap()
       XCTAssertTrue(settings.waitForExistence(timeout: 30))
     }

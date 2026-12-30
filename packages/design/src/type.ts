@@ -126,6 +126,7 @@ export type TextStyleName =
   | 'heading'
   | 'name'
   | 'nameSmall'
+  | 'nameField'
   | 'body'
   | 'subhead'
   | 'footnote'
@@ -199,6 +200,14 @@ export const textStyles: Readonly<Record<TextStyleName, TextStyleToken>> = {
     lineHeight: 19,
     maxScale: 3.38,
     dynamicType: 'footnote',
+  },
+  /** The name where it is written. The words of a form are all in the OS's own face. */
+  nameField: {
+    font: 'sans',
+    size: 20,
+    lineHeight: 30,
+    maxScale: 2.55,
+    dynamicType: 'title2',
   },
   body: {
     font: 'sans',

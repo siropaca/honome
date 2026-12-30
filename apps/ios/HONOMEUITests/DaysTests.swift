@@ -92,6 +92,78 @@ final class DaysTests: XCTestCase {
     app.terminate()
   }
 
+  /// The band's own buttons stand on the line of the tabs under them, and the pages beside it use
+  /// the whole width and start below the corner of the screen.
+  func testDuoOuterPagesFitBesideTheBand() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.closed)
+    defer { try? Hinge.setAngle(Hinge.open) }
+    continueAfterFailure = false
+    var app = open("list")
+    let meal = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(meal.waitForExistence(timeout: 30))
+    let line = app.descendants(matching: .any)["tab.days"].firstMatch.frame.midX
+    XCTAssertEqual(app.buttons["settings.open"].frame.midX, line, accuracy: 1)
+    meal.tap()
+    let date = app.staticTexts["days.review.date"]
+    XCTAssertTrue(date.waitForExistence(timeout: 30))
+    XCTAssertGreaterThanOrEqual(date.frame.minY, 24)
+    XCTAssertEqual(app.buttons["days.review.back"].frame.midX, line, accuracy: 1)
+    app.terminate()
+
+    app = XCUIApplication()
+    app.launchArguments = ["-uiTestState", "signedIn", "-uiTestFreshWindow"]
+    app.launch()
+    let width = app.windows.firstMatch.frame.width
+    for tab in HONOMEApp.tabNames.prefix(2) {
+      XCTAssertTrue(app.waitForTab(tab))
+      app.tabButton(tab).tap()
+      app.buttons["settings.open"].tap()
+      let signOut = app.buttons["settings.signOut"]
+      XCTAssertTrue(signOut.waitForExistence(timeout: 30))
+      let back = app.buttons["settings.back"]
+      XCTAssertEqual(back.frame.midX, line, accuracy: 1, tab)
+      // The band takes 84 points and each side of the page a margin of 20.
+      XCTAssertTrue(
+        waitFor { abs(signOut.frame.maxX - (width - 104)) < 1 && signOut.frame.minX == 20 },
+        "\(tab): \(signOut.frame)")
+      app.buttons["settings.sources"].tap()
+      XCTAssertTrue(signOut.waitForNonExistence(timeout: 30))
+      back.tap()
+      XCTAssertTrue(signOut.waitForExistence(timeout: 30))
+      // The swipe back works without the bar too.
+      let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.7))
+        .withOffset(CGVector(dx: 2, dy: 0))
+      edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)))
+      XCTAssertTrue(back.waitForNonExistence(timeout: 30), tab)
+    }
+    app.terminate()
+
+    // The meal page of the other tabs has the same button and the same swipe.
+    app = open("list")
+    let library = HONOMEApp.tabNames[1]
+    XCTAssertTrue(app.waitForTab(library))
+    app.tabButton(library).tap()
+    app.buttons["record.meal.open"].tap()
+    let title = app.buttons["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 30))
+    // The sheet is still rising. Its title is pressed once it stands still.
+    var last = CGRect.null
+    XCTAssertTrue(
+      waitFor {
+        defer { last = title.frame }
+        return title.frame == last
+      })
+    title.tap()
+    let review = app.scrollViews["days.review.scroll"]
+    XCTAssertTrue(review.waitForExistence(timeout: 30))
+    XCTAssertEqual(app.buttons["days.review.back"].frame.midX, line, accuracy: 1)
+    let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.7))
+      .withOffset(CGVector(dx: 2, dy: 0))
+    edge.press(forDuration: 0, thenDragTo: edge.withOffset(CGVector(dx: 330, dy: 0)))
+    XCTAssertTrue(review.waitForNonExistence(timeout: 30))
+  }
+
   func testDuoKeepsSettingsWhileTheUprightListScrolls() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     try Hinge.setAngle(Hinge.open)

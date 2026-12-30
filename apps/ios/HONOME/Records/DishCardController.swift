@@ -304,7 +304,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let margin = isBook ? 24.0 : Tokens.Layout.screenMargin
     let column = min(Tokens.Layout.controlMaxWidth, max(1, pageWidth - 2 * margin))
     let inset = (pageWidth - column) / 2
-    let nameLine = lineHeight(Tokens.Typography.title)
+    let nameLine = lineHeight(Tokens.Typography.nameField)
+    let overName = Tokens.Space.space5
     let memoLine = lineHeight(Tokens.Typography.body)
     let bodyScale = Tokens.Typography.body.scale(at: appearance.textSize)
     let memoLines: CGFloat =
@@ -313,7 +314,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let nameHeight = fieldHeight(name, width: column, lineHeight: nameLine)
     let memoHeight = max(memoFloor, fieldHeight(memo, width: column, lineHeight: memoLine))
     let overFeeling: CGFloat = 14
-    let minimumWords = 44 + nameLine + 8 + 9 + memoFloor + overFeeling
+    let minimumWords = overName + nameLine + 8 + 9 + memoFloor + overFeeling
     let extra = nameHeight - nameLine + memoHeight - memoFloor
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
@@ -329,9 +330,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
 
     let start = isBook ? top : visiblePhoto
-    var y = start
-    time.frame = CGRect(x: inset, y: y, width: column, height: 44)
-    y += 44
+    var y = start + overName
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     nameHint.frame = CGRect(x: inset, y: y, width: column, height: nameLine)
     y += nameHeight + 8
@@ -411,7 +410,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   private func layoutButtons(edge: CGFloat, size: CGSize, top: CGFloat) {
     let height = RecordMealBandLayout.closeSize
-    let width = band ? RecordMealBandLayout.railWidth : 128
+    // Centered on the line of the clock over them.
+    let width =
+      band ? 2 * (RecordMealBandLayout.railWidth - RecordMealBandLayout.railCenter) : 128
     let cancelWidth = band ? width : 132
     let cancelX = band ? edge : 16
     let doneX = band ? edge : size.width - 16 - width
@@ -470,7 +471,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     topShade.locations = [0, 0.86, 1]
     lowerShade.colors = [paperColor.withAlphaComponent(0).cgColor, paperColor.cgColor]
     line.backgroundColor = UIColor(resource: .inkPlaceholder)
-    time.text = request.when
+    time.text = request.mealMemo?.title
+    time.isHidden = request.mealMemo == nil
     time.font = fieldFont(Tokens.Typography.footnote)
     time.textColor = UIColor(resource: .inkSecondary)
     updateFieldStyle()

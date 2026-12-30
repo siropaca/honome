@@ -462,9 +462,9 @@ final class DaysLive {
           repairPreview: { try await storage.repairRecordPreview(photoID: id, failedURL: $0) },
           original: original), !Task.isCancelled
       else { return nil }
-      let bright =
-        quality != .tray ? await Task.detached { DishCardController.brightTop(image) }.value : nil
-      return DaysLoadedPhoto(image: image, bright: bright)
+      let light =
+        quality != .tray ? await Task.detached { DaysLoadedPhoto.light(of: image) }.value : nil
+      return DaysLoadedPhoto(image: image, light: light)
     }
   }
 

@@ -71,9 +71,10 @@ final class DaysMonthTests: XCTestCase {
     start.press(
       forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -90)),
       withVelocity: .fast, thenHoldForDuration: 0)
-    // Where the photos stand after the flick depends on the device's screen.
+    // Where the photos stand after the flick depends on the device's screen. The paper under the
+    // clock and the pinned date covers the top of the list.
     let photo = app.buttons.matching(identifier: "days.photo").allElementsBoundByIndex.first {
-      $0.isHittable && list.frame.contains($0.frame)
+      $0.isHittable && $0.frame.minY > 120 && list.frame.contains($0.frame)
     }
     guard let photo else { return XCTFail("No whole photo after the flick") }
     point(photo.frame.midX, photo.frame.midY, in: app).tap()

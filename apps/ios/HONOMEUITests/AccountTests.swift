@@ -161,8 +161,8 @@ final class AccountTests: XCTestCase {
     let page = app.descendants(matching: .any)["sources.page"].firstMatch
     XCTAssertTrue(page.waitForExistence(timeout: 5))
     XCTAssertTrue(page.staticTexts[String(localized: .settingsSourcesNote)].exists)
-    // The closed Duo places the native Back button in the side rail outside the navigation bar.
-    let back = TestDevice.isDuo ? app.buttons["BackButton"] : app.navigationBars.buttons.firstMatch
+    let back =
+      TestDevice.isDuo ? app.buttons["settings.back"] : app.navigationBars.buttons.firstMatch
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     back.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 5))

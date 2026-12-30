@@ -150,7 +150,7 @@ extension DishCardController {
   func updateFieldStyle() {
     guard !composing else { return }
     for (field, hint, token) in [
-      (name, nameHint, Tokens.Typography.title), (memo, memoHint, Tokens.Typography.body),
+      (name, nameHint, Tokens.Typography.nameField), (memo, memoHint, Tokens.Typography.body),
     ] {
       let font = fieldFont(token)
       // TextKit puts the fixed line height's extra space above the glyphs.

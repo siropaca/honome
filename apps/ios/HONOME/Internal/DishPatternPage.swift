@@ -180,7 +180,6 @@
       }
       let request = DishCardRequest(
         photo: print,
-        when: meal.day.label + " " + print.time + String(localized: .mealTakenAt),
         initial: draft, original: original,
         scrollToEnd: start?.scrolled == true, problem: problem,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,

@@ -292,7 +292,6 @@ final class RecordDishWindow {
     visiblePhoto = liveItem?.photoID
     let request = DishCardRequest(
       photo: photo ?? RecordMealPrint(id: item, time: ""),
-      when: liveItem.map(RecordWords.dishTakenAt) ?? "",
       initial: current.latest,
       original: current.original,
       problem: snapshot == nil ? .gone : unreadable ? .draftUnreadable : nil,

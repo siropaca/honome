@@ -406,7 +406,7 @@
         mealMemo: .init(
           title: title, place: meal.place, placeKind: meal.placeKind,
           photos: meal.dishes, image: photos.load),
-        when: title, initial: .init(memo: words, focus: start == "writing" ? .memo : nil),
+        initial: .init(memo: words, focus: start == "writing" ? .memo : nil),
         original: .init(memo: original), problem: start == "discarding" ? .discard : nil,
         staticFixture: start != nil,
         freezesMotion: start != nil && LaunchOptions.freezesPatternMotion,
@@ -434,10 +434,9 @@
       let draft = DishCardDraft(
         name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
         focus: field.map { $0 == .name ? .name : .memo })
-      let date = content.meal(id: meal.id)?.0.title ?? ""
       let request = DishCardRequest(
         photo: print(dish, full: true),
-        when: date + " " + dish.time + String(localized: .mealTakenAt), initial: draft,
+        initial: draft,
         scrollToEnd: atLaunch && content.start.cardScrollEnd == true,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         shown: { [weak self] in self?.firstCardShown = true },

@@ -292,6 +292,19 @@ struct RecordMealSheet: View {
     return frame.intersects(bookPanel.frame) && !bookPanel.frame.contains(frame)
   }
 
+  private func nameLine(_ print: RecordMealPrint) -> some View {
+    DishNameLine(name: print.name)
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        nameFrames[print.id] = $0
+      }
+      .opacity(hidesNameBesidePanel(print.id) ? 0 : 1)
+      .padding(.vertical, space(Tokens.Space.space5) / 2)
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+      .contentShape(.rect)
+  }
+
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
     return VStack(alignment: .leading, spacing: 0) {
       RecordMealTile(
@@ -309,26 +322,22 @@ struct RecordMealSheet: View {
         })
       HStack(alignment: .top, spacing: 0) {
         if let dishActions {
-          Button {
-            cancelAutoOpening()
-            if canEditDishes, travel.acceptsAction {
-              feelings.edit(print.id, actions: dishActions, startingName: true)
-            }
-          } label: {
-            DishNameLine(name: print.name)
-              .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-              } action: {
-                nameFrames[print.id] = $0
+          // Only a dish without a name opens here. One with a name is edited from its menu.
+          if print.name.isEmpty {
+            Button {
+              cancelAutoOpening()
+              if canEditDishes, travel.acceptsAction {
+                feelings.edit(print.id, actions: dishActions, startingName: true)
               }
-              .opacity(hidesNameBesidePanel(print.id) ? 0 : 1)
-              .padding(.vertical, space(Tokens.Space.space5) / 2)
-              .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-              .contentShape(.rect)
+            } label: {
+              nameLine(print)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("record.dish.openName")
+            .disabled(!canEditDishes)
+          } else {
+            nameLine(print)
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("record.dish.openName")
-          .disabled(!canEditDishes)
         } else {
           Spacer(minLength: 0)
         }
@@ -593,6 +602,8 @@ enum RecordMealBandLayout {
   static let buttonCenter: CGFloat = 170
   static let closeSize: CGFloat = 44
   static let railWidth: CGFloat = 84
+  /// The OS stands its tab bar and the clock on this line, a little inside the middle of the band.
+  static let railCenter: CGFloat = 48
 
   /// The upper control clears the status indicators, including the margins reserved by UIKit.
   static func controlTop(in size: CGSize, occlusions: [CGRect]) -> CGFloat {
@@ -604,7 +615,7 @@ enum RecordMealBandLayout {
 
   static func closePosition(in size: CGSize, occlusions: [CGRect] = []) -> CGPoint {
     CGPoint(
-      x: size.width - railWidth / 2, y: controlTop(in: size, occlusions: occlusions) + closeSize / 2
+      x: size.width - railCenter, y: controlTop(in: size, occlusions: occlusions) + closeSize / 2
     )
   }
 }
@@ -678,7 +689,9 @@ struct RecordMealSurface<Content: View>: View {
                 .frame(
                   width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize
                 )
-                .background(.regularMaterial, in: Circle())
+                .foregroundStyle(.ink)
+                .recordGlass()
+                .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("\(controlID).close")

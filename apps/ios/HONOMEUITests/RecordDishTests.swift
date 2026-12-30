@@ -233,7 +233,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(title.waitForNonExistence(timeout: 5))
     let review = app.scrollViews["days.review.scroll"]
     XCTAssertTrue(review.waitForExistence(timeout: 8))
-    let dish = app.buttons["days.review.name"].firstMatch
+    let dish = app.descendants(matching: .any)["days.review.name"].firstMatch
     let accessory = app.buttons["record.meal.open"]
     for _ in 0..<3 {
       if dish.isHittable, dish.frame.maxY < accessory.frame.minY { break }
@@ -463,7 +463,9 @@ final class RecordDishTests: XCTestCase {
   }
 
   private func expectName(_ label: String, in app: XCUIApplication) {
-    let field = app.buttons.matching(identifier: "record.dish.openName")
+    // A dish without a name is a button, which opens the card.
+    let field = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier IN {'record.dish.name', 'record.dish.openName'}"))
       .matching(NSPredicate(format: "label == %@", label)).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 8))
   }

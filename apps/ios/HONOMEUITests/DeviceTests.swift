@@ -254,7 +254,7 @@ final class DeviceTests: XCTestCase {
     try Hinge.setAngle(Hinge.closed)
     XCTAssertTrue(close.waitForNonExistence(timeout: 6))
     XCTAssertTrue(accountPage.waitForExistence(timeout: 6))
-    let back = app.buttons["BackButton"]
+    let back = app.buttons["settings.back"]
     XCTAssertTrue(back.waitForExistence(timeout: 6))
     back.tap()
     XCTAssertTrue(sourcesRow.waitForExistence(timeout: 6))

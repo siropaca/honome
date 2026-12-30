@@ -81,7 +81,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let badge = UIView()
     let zoomIcon = UIImageView(image: UIImage(resource: .mealZoomGlyph))
     let words = UIHostingController(rootView: AnyView(EmptyView()))
-    var bright: Bool?
+    /// How light the photo is from its top to its bottom, for the clock over it.
+    var light: [Double]?
     var requested: DaysPhoto?
     var fullSize = false
     var standard: DaysLoadedPhoto?
@@ -103,7 +104,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var laidOutWidth: CGFloat = 0
   private var laidOutHeight: CGFloat = 0
   private var headEnd: CGFloat = 0
-  private var pinnedHeight: CGFloat = 0
+  /// Where the place's name ends in the page.
+  private var titleEnd: CGFloat = 0
+  private let capsule = DaysReviewCapsuleState()
+  private var clock: CGFloat = 0
   private var lastTop: CGFloat = -1
   private var lastBottom: CGFloat = -1
   private var style: UIStatusBarStyle = .default
@@ -113,9 +117,15 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     /// Where the opened photo was laid out first, for the test that it does not move afterwards.
     private var openedPhotoTop: CGFloat?
   #endif
-  /// The back button's box. It is 44pt at every text size, and starts 10pt under the clock.
+  /// The back button's box. It is 44pt at every text size. In 日々 it starts 10pt under the clock,
+  /// level with the settings button of the list. The OS places it higher in the other tabs.
   private static let backButton: CGFloat = 44
-  private static let backButtonTop: CGFloat = 10
+  static let backButtonTop: CGFloat = 10
+  private static let backButtonInset: CGFloat = 16
+  /// Where the page is free of the back button.
+  static let besideBackButton = backButtonInset + backButton + Tokens.Space.space3
+  /// How softly the words end under the clock.
+  private static let clockFade: CGFloat = 12
   /// The `clockDepth` of the place where the page will settle. A page that opens out of a photo is
   /// laid out before it gets there, and must not be laid out differently afterwards.
   var openingTop: CGFloat?
@@ -143,16 +153,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
   var isTabReview = false
   var onDetach: (() -> Void)?
-  var showsGrain = true {
-    didSet { if oldValue != showsGrain, isViewLoaded { updateHeading() } }
-  }
   var accessoryTop: CGFloat? {
     didSet { if oldValue != accessoryTop { viewIfLoaded?.setNeedsLayout() } }
   }
   var outerRail = false {
     didSet {
       if oldValue != outerRail {
-        if isViewLoaded { updateHeading() }
         needsReflow = true
         viewIfLoaded?.setNeedsLayout()
       }
@@ -161,7 +167,6 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   var book = false {
     didSet {
       if oldValue != book {
-        if isViewLoaded { updateHeading() }
         needsReflow = true
         viewIfLoaded?.setNeedsLayout()
       }
@@ -203,6 +208,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     scroll.showsVerticalScrollIndicator = false
     scroll.contentInsetAdjustmentBehavior = .never
     scroll.bottomEdgeEffect.style = .soft
+    // The photos go up to the edge of the screen as they are.
+    scroll.topEdgeEffect.isHidden = true
     setContentScrollView(scroll, for: .bottom)
     scroll.delegate = self
     install(paper, in: view)
@@ -300,16 +307,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var besideButton: Bool { !book && !outerRail }
 
   private func updateHeading() {
-    let title = Text(verbatim: meal.place)
-      .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
-    let datePieces = [day.title, meal.time].filter { !$0.isEmpty }
-    let when = Text(verbatim: datePieces.joined(separator: " · "))
-      .foregroundStyle(.inkSecondary)
     head.rootView = AnyView(
       VStack(alignment: .leading, spacing: 0) {
-        when.textStyle(Tokens.Typography.footnote)
-        title.textStyle(Tokens.DaysText.mealTitle)
-          .fixedSize(horizontal: false, vertical: true)
+        headingLines
         if let area = meal.area {
           Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
@@ -337,28 +337,41 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       .padding(.bottom, Tokens.Space.space1)
       .frame(maxWidth: .infinity, alignment: .leading))
     pinned.rootView = AnyView(
-      Button { [weak self] in
-        self?.toTop()
-      } label: {
-        VStack(alignment: .leading, spacing: 0) {
-          title.textStyle(Tokens.Typography.name)
-            .fontWeight(.semibold).lineLimit(1)
-          Text(verbatim: datePieces.joined(separator: " "))
-            .foregroundStyle(.inkSecondary)
-            .textStyle(Tokens.Typography.caption)
-            .lineLimit(1)
-        }
-        // Beside the back button, the words stand at the button's height.
-        .frame(minHeight: besideButton ? Self.backButton : nil)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, besideButton ? 68 : Tokens.Layout.screenMargin)
-        .padding(.trailing, Tokens.Layout.screenMargin)
-        .padding(.bottom, besideButton ? Tokens.Space.space1 : max(0, Tokens.Space.space1 - 3))
-        .contentShape(.rect)
+      DaysReviewCapsule(state: capsule, label: capsuleLabel) { [weak self] in self?.toTop() })
+  }
+
+  private var headingTitle: some View {
+    Text(verbatim: meal.place)
+      .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
+  }
+
+  private var datePieces: [String] { [day.title, meal.time].filter { !$0.isEmpty } }
+
+  /// When and where, at the top of the page. The capsule takes over once this has gone under it.
+  private var headingLines: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(verbatim: datePieces.joined(separator: " · "))
+        .foregroundStyle(.inkSecondary)
+        .textStyle(Tokens.Typography.footnote)
+        .accessibilityIdentifier("days.review.date")
+      headingTitle.textStyle(Tokens.DaysText.mealTitle)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var capsuleLabel: AnyView {
+    AnyView(
+      VStack(spacing: 0) {
+        // The glass turns dark over a dark photo. Only the OS's own two colors turn with it.
+        Text(verbatim: meal.place).textStyle(Tokens.Typography.name)
+          .foregroundStyle(meal.placeKind == .none ? .secondary : .primary)
+          .fontWeight(.semibold).lineLimit(1)
+        Text(verbatim: datePieces.joined(separator: " "))
+          .foregroundStyle(.primary.opacity(0.75))
+          .textStyle(Tokens.Typography.caption)
+          .lineLimit(1)
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("days.review.pinned")
-      .background { PaperBackground().environment(\.showsPaperGrain, showsGrain) })
+      .padding(.horizontal, Tokens.Space.space5))
   }
 
   private func makeRow(_ dish: DaysDish) -> Row {
@@ -412,7 +425,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   private func updatePhoto(_ row: Row, result: DaysLoadedPhoto?) {
     row.picture.image = result.map { UIImage(cgImage: $0.image) }
-    row.bright = result?.bright
+    row.light = result?.light
     let waiting = result == nil && row.dish.photo.state != .none
     row.watermark.isHidden = !waiting
     row.badge.isHidden = result == nil
@@ -433,8 +446,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   private func updateLoads() {
     let visible = CGRect(
-      x: 0, y: scroll.bounds.minY + (pinned.view.isHidden ? 0 : pinnedHeight),
-      width: scroll.bounds.width, height: max(0, scroll.bounds.height - max(lastBottom, 0)))
+      x: 0, y: scroll.bounds.minY, width: scroll.bounds.width,
+      height: max(0, scroll.bounds.height - max(lastBottom, 0)))
     let inView = rows.indices.filter { rows[$0].photo.frame.intersects(visible) }
     let ids = Array(inView.reversed().compactMap { UUID(uuidString: rows[$0].dish.photo.id) })
     if ids != lastVisiblePhotos {
@@ -490,8 +503,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           }
           result = await load(photo, full ? .focused : .detail)
         } else if let fixture {
-          let bright = await Task.detached { DishCardController.brightTop(fixture) }.value
-          result = .init(image: fixture, bright: bright)
+          let light = await Task.detached { DaysLoadedPhoto.light(of: fixture) }.value
+          result = .init(image: fixture, light: light)
         } else {
           result = nil
         }
@@ -556,7 +569,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
 
   private func anchor() -> Anchor? {
-    let y = scroll.contentOffset.y + pinnedHeight
+    let y = scroll.contentOffset.y
     guard y >= headEnd,
       let index = rows.firstIndex(where: { $0.photo.frame.maxY + $0.words.view.bounds.height > y })
     else { return nil }
@@ -570,9 +583,11 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    // Before the new size, which can cut the offset at the page's end.
+    let place = anchor()
     paper.view.frame = view.bounds
     scroll.frame = view.bounds
-    reflowIfNeeded()
+    reflowIfNeeded(keeping: place)
     if isTabReview { bottomEdge.connect(scroll, from: self) }
   }
 
@@ -588,19 +603,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     actions.closeFeeling(feelingSurface)
   }
 
-  private func reflowIfNeeded() {
+  private func reflowIfNeeded(keeping place: Anchor?) {
     let width = view.bounds.width
     let height = view.bounds.height
     let windowTop = view.clockDepth
     // While the page grows out of a photo it is scaled, and its place in the window is not its own.
     let opening = besideButton && (view.window == nil || transitionCoordinator != nil)
-    let top = max((opening ? openingTop : nil) ?? windowTop, book ? 24 : 0)
+    let top = max(
+      (opening ? openingTop : nil) ?? windowTop,
+      book || outerRail ? RecordMealBandLayout.pageTop : 0)
     let bottom = height - view.accessoryBoundary(accessoryTop)
     guard width > 0, height > 0,
       needsReflow || width != laidOutWidth || height != laidOutHeight || top != lastTop
         || bottom != lastBottom
     else { return }
-    let at = pendingAnchor ?? anchor()
+    // The page may have scrolled on since the update. What it held then is only needed when the
+    // dish that was in view is gone.
+    let at =
+      pendingAnchor.flatMap { held in
+        rows.contains { $0.id == held.id } ? nil : held
+      } ?? place
     pendingAnchor = nil
     needsReflow = false
     let size = min(
@@ -615,18 +637,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     // Not the height of UIKit's bar, which changes while the page opens and after a cover closes.
     let begin = besideButton ? top + Tokens.DaysLayout.mealNav : top
+    // The iPhone Duo has the clock in its side band, over the paper.
+    clock = besideButton ? top : 0
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight
-    let name = Tokens.Typography.name
-    let caption = Tokens.Typography.caption
-    let words = ceil(
-      name.lineHeight * name.scale(at: size) + caption.lineHeight * caption.scale(at: size))
-    pinnedHeight =
-      besideButton
-      ? top + Self.backButtonTop + max(Self.backButton, words) + Tokens.Space.space1
-      : top + words + Tokens.Space.space3
-    pinned.view.frame = CGRect(x: 0, y: 0, width: width, height: pinnedHeight)
+    titleEnd = begin + measured(headingLines, in: width - Tokens.Layout.screenMargin * 2).height
+    layOutCapsule(width: width, top: top)
     var y = headEnd
     for row in rows {
       let depth = width / row.ratio
@@ -644,21 +661,22 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     refreshWaitingCaption()
     let lastStart = rows.last?.photo.frame.minY ?? 0
     scroll.contentSize = CGSize(
-      width: width, height: max(y + bottom, lastStart - pinnedHeight + view.bounds.height))
+      width: width, height: max(y + bottom, lastStart + view.bounds.height))
     if firstLayout {
       firstLayout = false
       if let startDish, startDish != rows.first?.id,
         let row = rows.first(where: { $0.id == startDish })
       {
-        let remainder = startsPinned ? max(0, row.photo.frame.height - 120) : 0
+        let remainder = startsPinned ? max(0, row.photo.frame.height - 240) : 0
         let offset = actions.fixtureFeeling != nil || actions.fixtureMenu != nil ? 8.0 : 0
-        scroll.contentOffset.y = row.photo.frame.minY - pinnedHeight + remainder - offset
+        scroll.contentOffset.y = row.photo.frame.minY + remainder - offset
       }
     } else if let at {
       let ids = [at.id] + at.neighbors
       if let row = ids.lazy.compactMap({ id in self.rows.first(where: { $0.id == id }) }).first {
-        scroll.contentOffset.y = max(
-          0, row.photo.frame.minY + row.photo.frame.height * at.progress - pinnedHeight)
+        let offset = max(0, row.photo.frame.minY + row.photo.frame.height * at.progress)
+        // Setting it again would stop a page that is still moving.
+        if abs(offset - scroll.contentOffset.y) > 0.5 { scroll.contentOffset.y = offset }
       }
     }
     #if INTERNAL
@@ -685,26 +703,75 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
   }
 
-  private func keepZoomAboveAccessory() {
-    guard accessoryTop != nil else { return }
-    let boundary = view.accessoryBoundary(accessoryTop) - Tokens.Space.space5
-    let visible = scroll.bounds
-    for row in rows where row.photo.frame.intersects(visible) {
-      let depth = row.photo.frame.height
-      let upper = boundary + visible.minY - row.photo.frame.minY - row.badge.bounds.height
-      row.badge.frame.origin.y = max(0, min(depth - 36, upper))
+  private func measured(_ content: some View, in width: CGFloat) -> CGSize {
+    let host = UIHostingController(
+      rootView: content.environment(\.dynamicTypeSize, textSize))
+    host.safeAreaRegions = []
+    let size = host.sizeThatFits(in: CGSize(width: width, height: 10_000))
+    return CGSize(width: ceil(size.width), height: ceil(size.height))
+  }
+
+  /// Stands the capsule on the middle of the page, level with the back button and clear of it.
+  private func layOutCapsule(width: CGFloat, top: CGFloat) {
+    let side =
+      besideButton
+      ? Self.besideBackButton : Tokens.Layout.screenMargin
+    let label = measured(capsuleLabel, in: width - side * 2)
+    let height = max(Self.backButton, label.height + Tokens.Space.space1)
+    let size = CGSize(width: min(label.width, width - side * 2), height: height)
+    let above =
+      besideButton ? top + (isTabReview ? 0 : Self.backButtonTop) : max(top, Tokens.Space.space3)
+    pinned.view.frame = CGRect(
+      x: ((width - size.width) / 2).rounded(), y: above, width: size.width, height: size.height)
+  }
+
+  /// Ends the words where the clock begins. The photos go on under it.
+  private func fadeUnderClock() {
+    let edge = scroll.contentOffset.y + clock
+    for words in ([head.view] + rows.map(\.words.view)).compactMap(\.self) {
+      let frame = words.frame
+      guard clock > 0, frame.height > 0, frame.minY < edge, frame.maxY > scroll.contentOffset.y
+      else {
+        words.layer.mask = nil
+        continue
+      }
+      let mask = words.layer.mask as? CAGradientLayer ?? CAGradientLayer()
+      let end = (edge - frame.minY) / frame.height
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      mask.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+      mask.startPoint = CGPoint(x: 0.5, y: end - Self.clockFade / frame.height)
+      mask.endPoint = CGPoint(x: 0.5, y: end)
+      mask.frame = words.bounds
+      words.layer.mask = mask
+      CATransaction.commit()
     }
   }
 
+  /// Whether the photo is light where the clock lies on it. Nil while the clock is on the paper.
+  private var photoUnderClock: Bool? {
+    guard clock > 0 else { return nil }
+    let y = scroll.contentOffset.y + clock / 2
+    guard let row = rows.first(where: { $0.photo.frame.minY <= y && $0.photo.frame.maxY > y }),
+      let light = row.light, !light.isEmpty
+    else { return nil }
+    let depth = row.photo.frame.height
+    func index(_ at: CGFloat) -> Int {
+      min(light.count - 1, max(0, Int((at - row.photo.frame.minY) / depth * CGFloat(light.count))))
+    }
+    let under = light[index(y - clock / 2)...index(y + clock / 2)]
+    // At this crossover black has at least as much contrast as white.
+    return under.reduce(0, +) / Double(under.count) >= 0.18
+  }
+
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    keepZoomAboveAccessory()
     let y = scroll.contentOffset.y
-    pinned.view.isHidden = y + pinnedHeight < headEnd - 1 || y <= 0
+    capsule.show(y > 0 && y + pinned.view.frame.minY >= titleEnd)
+    pinned.view.isUserInteractionEnabled = capsule.shown
+    fadeUnderClock()
     updateLoads()
     sendFeelingAnchor()
-    let photo = rows.first { $0.photo.frame.minY <= y && $0.photo.frame.maxY > y }
-    let bright = !book && pinned.view.isHidden ? photo?.bright : nil
-    let next = bright.map { $0 ? UIStatusBarStyle.darkContent : .lightContent } ?? .default
+    let next = photoUnderClock.map { $0 ? UIStatusBarStyle.darkContent : .lightContent } ?? .default
     if style != next {
       style = next
       setNeedsStatusBarAppearanceUpdate()
@@ -720,6 +787,41 @@ extension UIView {
   }
 }
 
+@Observable
+private final class DaysReviewCapsuleState {
+  private(set) var shown = false
+
+  func show(_ next: Bool) {
+    guard shown != next else { return }
+    withAnimation(.easeInOut(duration: SurfaceMotion.fadeSeconds)) { shown = next }
+  }
+}
+
+/// Where and when the meal was, in glass over the photos. A press goes back to the top.
+private struct DaysReviewCapsule: View {
+  let state: DaysReviewCapsuleState
+  let label: AnyView
+  let press: () -> Void
+
+  var body: some View {
+    // Glass ignores a plain fade: it stays whole and then is gone. It has a fade of its own.
+    GlassEffectContainer {
+      if state.shown {
+        Button(action: press) {
+          label
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectTransition(.materialize)
+        .accessibilityIdentifier("days.review.pinned")
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
 private struct DaysReviewWords: View {
   let dish: DaysDish
   let fixedMenu: Bool
@@ -731,15 +833,18 @@ private struct DaysReviewWords: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top, spacing: Tokens.Space.space2) {
-        Button {
-          edit(.name)
-        } label: {
-          DishNameLine(name: dish.name ?? "", reviewing: true)
-            .padding(.vertical, Tokens.Space.space5 / 2)
-            .frame(minHeight: 44, alignment: .topLeading)
+        // Only a dish without a name opens here. One with a name is edited from its menu.
+        if let name = dish.name, !name.isEmpty {
+          nameLine(name).accessibilityIdentifier("days.review.name")
+        } else {
+          Button {
+            edit(.name)
+          } label: {
+            nameLine("")
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("days.review.name")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("days.review.name")
         Spacer(minLength: 0)
         if dish.unsent == true {
           Text(.mealUnsent)
@@ -780,6 +885,14 @@ private struct DaysReviewWords: View {
         }
       }
       .zIndex(fixedMenu ? 1 : 0)
+      // In the order of the card that edits them.
+      if let memo = dish.memo, !memo.isEmpty {
+        Text(verbatim: memo).textStyle(Tokens.Typography.subhead).foregroundStyle(.ink)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("days.review.memo")
+          .padding(.bottom, Tokens.Space.space2)
+      }
       DishFeelingLine(feeling: dish.feeling) { feeling(line) }
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
@@ -787,19 +900,16 @@ private struct DaysReviewWords: View {
           line = $0
           lineChanged($0)
         }
-      if let memo = dish.memo, !memo.isEmpty {
-        Button {
-          edit(.memo)
-        } label: {
-          Text(verbatim: memo).textStyle(Tokens.Typography.subhead).foregroundStyle(.ink)
-            .multilineTextAlignment(.leading)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("days.review.memo")
-        .padding(.bottom, Tokens.Space.space2)
-      }
     }
     .padding(.horizontal, Tokens.Layout.screenMargin)
+    // The name must not press against the photo above it.
+    .padding(.top, Tokens.Space.space2)
     .padding(.bottom, Tokens.Space.space8)
+  }
+
+  private func nameLine(_ name: String) -> some View {
+    DishNameLine(name: name, reviewing: true)
+      .padding(.vertical, Tokens.Space.space5 / 2)
+      .frame(minHeight: 44, alignment: .topLeading)
   }
 }

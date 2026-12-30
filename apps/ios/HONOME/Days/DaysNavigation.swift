@@ -55,7 +55,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     let root = DaysRootController()
     fileprivate weak var navigation: DaysNavController?
     private var input: DaysNavigation?
-    private var activeSettings: [UIHostingController<AnyView>] = []
+    private var activeSettings: [DaysSettingsHost] = []
     private var review: DaysReviewController?
     private var displayedMeal: String?
     private var selection: DaysNavigationCommand?
@@ -239,7 +239,6 @@ struct DaysNavigation: UIViewControllerRepresentable {
       review?.book = book
       review?.outerRail = input.settingsInBand && !book
       review?.actions = input.actions
-      review?.showsGrain = input.grain
       review?.accessoryTop = input.accessoryTop
       if book || movingBetweenPages { review?.preferredTransition = nil }
       if book {
@@ -263,6 +262,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
         root.show(nil, book: false)
       }
 
+      navigation.additionalSafeAreaInsets.top =
+        input.settingsInBand ? 0 : DaysReviewController.backButtonTop
       showSettings(input.settingsScreens)
       var stack: [UIViewController] = [root]
       if let review, !book { stack.append(review) }
@@ -275,6 +276,12 @@ struct DaysNavigation: UIViewControllerRepresentable {
           Array(stack.dropLast()) == navigation.viewControllers
         {
           navigation.pushViewController(settings, animated: !UIAccessibility.isReduceMotionEnabled)
+        } else if !movingBetweenPages, !book, let last = stack.last,
+          navigation.topViewController is DaysSettingsHost,
+          Array(navigation.viewControllers.dropLast()) == stack
+        {
+          // The band's own back button. The one of the bar has moved the page already.
+          navigation.popToViewController(last, animated: !UIAccessibility.isReduceMotionEnabled)
         } else if animated, !movingBetweenPages, let review, stack.last === review,
           navigation.topViewController === root
         {
@@ -362,7 +369,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         if activeSettings.indices.contains(index) {
           activeSettings[index].rootView = screen
         } else {
-          activeSettings.append(UIHostingController(rootView: screen))
+          activeSettings.append(DaysSettingsHost(rootView: screen))
         }
       }
     }
@@ -380,7 +387,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let band = input?.settingsInBand == true
       if page === root { return band || reviewWorldIsBook }
       if page is DaysReviewController { return band }
-      return reviewWorldIsBook
+      return reviewWorldIsBook || band
     }
 
     /// Before a page comes in, so that its back button appears where it will stay.
@@ -438,10 +445,28 @@ struct DaysNavigationCommand: Hashable {
   var dishID: String?
 }
 
+/// The tab bar at the side of the iPhone Duo reserves its band in every page, also in one that
+/// already ends beside it. This page keeps clear of the band only once.
+private final class DaysSettingsHost: UIHostingController<AnyView> {
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    // Not this page's own place, which is somewhere else while it slides in.
+    guard let stack = navigationController?.view, let window = stack.window else { return }
+    let end = stack.convert(CGPoint(x: stack.bounds.maxX, y: 0), to: window).x
+    let needed = max(0, end - (window.bounds.width - window.safeAreaInsets.right))
+    let given = view.safeAreaInsets.right - additionalSafeAreaInsets.right
+    if abs(additionalSafeAreaInsets.right - (needed - given)) > 0.5 {
+      additionalSafeAreaInsets.right = needed - given
+    }
+  }
+}
+
 /// Over the list the bar is empty, and the list's own header under it takes the touches.
 private final class DaysNavBar: UINavigationBar {
-  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    (items?.count ?? 0) > 1 ? super.hitTest(point, with: event) : nil
+  /// Beside its button the bar is empty too, and the capsule of the page lies under it.
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    (items?.count ?? 0) > 1 && point.x <= DaysReviewController.besideBackButton
+      && super.point(inside: point, with: event)
   }
 }
 
@@ -455,15 +480,7 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    let appearance = UINavigationBarAppearance()
-    appearance.configureWithTransparentBackground()
-    let configuration = UIImage.SymbolConfiguration(pointSize: 14, weight: .light)
-    if let back = UIImage(systemName: "chevron.backward", withConfiguration: configuration) {
-      appearance.setBackIndicatorImage(back, transitionMaskImage: back)
-    }
-    navigationBar.standardAppearance = appearance
-    navigationBar.scrollEdgeAppearance = appearance
-    navigationBar.tintColor = UIColor(Color.ink)
+    navigationBar.showOnlyThinBackButton()
     interactivePopGestureRecognizer?.delegate = self
     contentPopDelegate = interactiveContentPopGestureRecognizer?.delegate
   }
@@ -507,11 +524,18 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
 
   /// On a review, any drag that goes more to the side than up or down swipes back, before the page
   /// can take it for a scroll. UIKit alone gives up on a finger that is only slightly aslant. It
-  /// also turns the swipe off while the bar is hidden, where the rail of the iPhone Duo has Back.
+  /// also turns the swipe off while the bar is hidden, where the rail of the iPhone Duo has Back,
+  /// for settings too.
   func enableReviewPop() {
     let contentPop = interactiveContentPopGestureRecognizer
     guard let review = topViewController as? DaysReviewController else {
-      if contentPop?.delegate === self { contentPop?.delegate = contentPopDelegate }
+      if isNavigationBarHidden, topViewController is DaysSettingsHost {
+        interactivePopGestureRecognizer?.isEnabled = true
+        contentPop?.delegate = self
+        contentPop?.isEnabled = true
+      } else if contentPop?.delegate === self {
+        contentPop?.delegate = contentPopDelegate
+      }
       return
     }
     interactivePopGestureRecognizer?.isEnabled = true
@@ -699,6 +723,78 @@ struct DaysTabReview: UIViewControllerRepresentable {
     review.accessoryTop = accessoryTop
     review.outerRail = outerRail
     review.update(day: day, meal: meal)
+  }
+}
+
+extension UINavigationBar {
+  /// The bar of every tab: no surface of its own, and the thin back button of HONOME.
+  fileprivate func showOnlyThinBackButton() {
+    let appearance = UINavigationBarAppearance()
+    appearance.configureWithTransparentBackground()
+    let configuration = UIImage.SymbolConfiguration(pointSize: 14, weight: .light)
+    if let back = UIImage(systemName: "chevron.backward", withConfiguration: configuration) {
+      appearance.setBackIndicatorImage(back, transitionMaskImage: back)
+    }
+    standardAppearance = appearance
+    scrollEdgeAppearance = appearance
+    tintColor = UIColor(Color.ink)
+  }
+}
+
+/// Gives the SwiftUI stack of a tab the bar that 日々 has. It goes behind the stack's first page.
+struct ThinBackButton: UIViewControllerRepresentable {
+  func makeUIViewController(context: Context) -> Finder { Finder() }
+  func updateUIViewController(_ finder: Finder, context: Context) {}
+
+  final class Finder: UIViewController {
+    override func viewWillAppear(_ animated: Bool) {
+      super.viewWillAppear(animated)
+      navigationController?.navigationBar.showOnlyThinBackButton()
+    }
+  }
+}
+
+/// Keeps the swipe back of a page in a SwiftUI stack whose bar is hidden, because the band of the
+/// iPhone Duo has its back button. UIKit turns the swipe off together with the bar.
+struct SwipeBackWithoutBar: UIViewControllerRepresentable {
+  func makeUIViewController(context: Context) -> Keeper { Keeper() }
+  func updateUIViewController(_ keeper: Keeper, context: Context) {}
+
+  final class Keeper: UIViewController, UIGestureRecognizerDelegate {
+    private weak var edgeDelegate: UIGestureRecognizerDelegate?
+    private weak var contentDelegate: UIGestureRecognizerDelegate?
+    private weak var stack: UINavigationController?
+
+    override func viewDidAppear(_ animated: Bool) {
+      super.viewDidAppear(animated)
+      guard stack == nil, let navigation = navigationController else { return }
+      stack = navigation
+      let edge = navigation.interactivePopGestureRecognizer
+      let content = navigation.interactiveContentPopGestureRecognizer
+      edgeDelegate = edge?.delegate
+      contentDelegate = content?.delegate
+      for gesture in [edge, content] {
+        gesture?.delegate = self
+        gesture?.isEnabled = true
+      }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      stack?.interactivePopGestureRecognizer?.delegate = edgeDelegate
+      stack?.interactiveContentPopGestureRecognizer?.delegate = contentDelegate
+      stack = nil
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+      guard let stack, stack.viewControllers.count > 1, stack.transitionCoordinator == nil
+      else { return false }
+      guard gestureRecognizer === stack.interactiveContentPopGestureRecognizer,
+        let pan = gestureRecognizer as? UIPanGestureRecognizer
+      else { return true }
+      let velocity = pan.velocity(in: stack.view)
+      return velocity == .zero || DaysNavController.isSwipeBack(velocity.x, velocity.y)
+    }
   }
 }
 

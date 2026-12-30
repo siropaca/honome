@@ -200,7 +200,7 @@ final class RecordMealMemoWindow {
     let initial = session.payload
     let gone = presence == .gone
     let request = DishCardRequest(
-      mealMemo: content, when: content.title,
+      mealMemo: content,
       initial: .init(
         memo: initial.text, focus: reopen && !gone ? .memo : nil, selection: initial.selection),
       original: .init(memo: initial.start.value ?? ""), problem: gone ? .gone : notice,

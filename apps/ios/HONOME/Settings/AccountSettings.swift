@@ -61,6 +61,8 @@ struct AccountSettings: View {
   @Binding var path: [SettingsDestination]
   let destination: SettingsDestination
   let book: Bool
+  /// The clock and the way back are in the band at the side, so nothing holds the page down.
+  let band: Bool
   let askSignOut: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -70,6 +72,7 @@ struct AccountSettings: View {
         bookPage
       } else {
         compactPage
+          .safeAreaPadding(.top, band ? RecordMealBandLayout.pageTop : 0)
           .navigationBarTitleDisplayMode(.inline)
           .toolbar(removing: .title)
       }
