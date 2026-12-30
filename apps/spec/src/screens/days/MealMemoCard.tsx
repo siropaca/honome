@@ -31,16 +31,13 @@ import { contentWidth, useScreen } from '../../frame/screen'
 import type { DaysStart } from '../../mock/dayScenes'
 import { type Meal, mealKey, writeMealMemo } from '../../mock/records'
 import { useTheme } from '../../theme/theme'
-import {
-  CardButton,
-  overMemo,
-  underName,
-  whenRow,
-  writeAtEnd,
-} from '../record/DishCard'
+import { CardButton, overMemo, underName, writeAtEnd } from '../record/DishCard'
 import { mealPlaceName } from '../record/placeWords'
 import { WritingField } from '../record/WritingField'
 import { reviewWhen } from './dayGroups'
+
+/** The line of when the meal was. */
+const whenRow = 44
 
 /** All of the meal's photos, in rows of equal prints. */
 function MemoPhotos({

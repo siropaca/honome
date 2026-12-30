@@ -40,7 +40,6 @@ import { useStatusBarStyle } from '../../frame/statusBar'
 import {
   type Dish,
   dropWritten,
-  type Meal,
   type Records,
   removeDish,
   sendWritten,
@@ -52,11 +51,10 @@ import {
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { usePhotoStatus } from './photoStatus'
-import { recordMealDay } from './placeWords'
 import { WritingField } from './WritingField'
 
-/** The line of when the photo was taken. */
-export const whenRow = 44
+/** Between the photo and the name. */
+const overName = 20
 
 /** Between the name, its line, and the memo. */
 export const underName = 8
@@ -85,7 +83,7 @@ const topFade = 14
 
 /**
  * How tall the parts of the card are at a text size, and from them how much of the screen is
- * left to the photo: when it was taken, a line of the name, two of the memo and the 好み always
+ * left to the photo: a line of the name, two of the memo and the 好み always
  * show (recording.md "編集するカード").
  */
 function useCardLayout(
@@ -96,9 +94,9 @@ function useCardLayout(
   const screen = useScreen()
   const { textSize } = useTheme()
   const book = bookPages(screen)
-  const scale = (name: 'title' | 'body' | 'nameSmall') =>
+  const scale = (name: 'nameField' | 'body' | 'nameSmall') =>
     tokenScale(textStyles[name], textSize)
-  const name = textStyles.title.lineHeight * scale('title')
+  const name = textStyles.nameField.lineHeight * scale('nameField')
   const memo = textStyles.body.lineHeight * scale('body')
   const stamps = stampsHeight(scale('nameSmall'))
   const tight = screen.height < lowScreen && scale('body') > 1.2
@@ -112,7 +110,7 @@ function useCardLayout(
   const foot = stamps + Math.max(screen.bottom, footGap) + footGap
   const keyboard = writing ? keyboardHeight(screen) : 0
   const words =
-    whenRow + name + underName + overMemo + memo * lines + overFeeling
+    overName + name + underName + overMemo + memo * lines + overFeeling
   const page: Span = book?.right ?? { left: 0, width: contentWidth(screen) }
   const photoPage: Span = book?.left ?? page
   const whole = photoPage.width / aspectRatio
@@ -340,7 +338,7 @@ function Words({
       >
         <WritingField
           ref={name}
-          variant="title"
+          variant="nameField"
           value={dish.name ?? ''}
           placeholder={copy.dish.nameAdd}
           placeholderColor="inkPlaceholder"
@@ -394,11 +392,9 @@ function Words({
  */
 export function DishCard({
   dish,
-  meal,
   start = {},
 }: {
   readonly dish: Dish
-  readonly meal: Meal
   /** What it opens with (the patterns). */
   readonly start?: Records['cardStart']
 }) {
@@ -483,7 +479,6 @@ export function DishCard({
     paper.current?.scrollTo({ y: Math.max(0, over), animated: false })
   }
   // Words drawn up under the buttons at the top would lie half behind キャンセル.
-  const taken = `${recordMealDay(meal)} ${dish.time}${copy.meal.takenAt}`
   const topRow = screen.top + navRowHeight
   const topFrom = Math.max(0, photo - topRow)
   const done = <CardButton label={copy.dish.done} strong onPress={keep} />
@@ -598,13 +593,9 @@ export function DishCard({
                   width: '100%',
                   maxWidth: controlMaxWidth,
                   flexGrow: 1,
+                  paddingTop: overName,
                 }}
               >
-                <View style={{ height: whenRow, justifyContent: 'center' }}>
-                  <Text variant="footnote" color="inkSecondary">
-                    {taken}
-                  </Text>
-                </View>
                 <Words
                   dish={dish}
                   memoHeight={layout.memoHeight}

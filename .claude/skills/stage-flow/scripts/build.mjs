@@ -21,6 +21,8 @@ export const repoRoot = path.resolve(here, '../../../..')
 
 const PHASES = ['scope', 'mock', 'tech', 'impl', 'device']
 const STATUSES = ['todo', 'doing', 'review', 'ok']
+/** Phases whose screens go through checklist.md before they are shown. */
+const CHECKED = ['mock', 'impl', 'device']
 const CAPTION_MAX = 40
 const STAGE_SLOT = '<script id="stage" type="application/json">{}</script>'
 /** Text from templates/tech.html that must not reach a published page. */
@@ -241,6 +243,21 @@ export function parseShootArgs(args, known = {}) {
 }
 
 /**
+ * Finds the phases that are shown without having gone through the checklist of past remarks.
+ *
+ * @param {object} stage
+ * @returns {string[]} warnings
+ */
+export function checkChecklist(stage) {
+  return CHECKED.filter(
+    (key) => stage[key]?.status === 'review' && !stage[key].checked,
+  ).map(
+    (key) =>
+      `${key} is shown but has no checked date (go through checklist.md first)`,
+  )
+}
+
+/**
  * Checks the stage data and returns problems as warnings.
  * @param {Record<string, any>} stage stage data
  * @param {string} dir stage folder
@@ -319,7 +336,11 @@ function check(stage, dir) {
       if (!text) warn.push(`a request in ${key} has no text`)
     }
   }
-  warn.push(...checkPhases(stage), ...checkDeviceChecks(stage.device?.checks))
+  warn.push(
+    ...checkPhases(stage),
+    ...checkChecklist(stage),
+    ...checkDeviceChecks(stage.device?.checks),
+  )
   if (shown(stage, 'scope')) {
     for (const k of ['title', 'goal']) if (!stage[k]) warn.push(`${k} is empty`)
     const n = stage.scope?.do?.length ?? 0

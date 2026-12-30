@@ -3,16 +3,13 @@ import {
   daysLayout,
   daysText,
   dishFeelingMotion,
-  line,
   photo,
   screenMargin,
   space,
   textStyles,
-  withAlpha,
 } from '@honome/design'
 import { useEffect, useRef, useState } from 'react'
 import {
-  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -21,7 +18,13 @@ import {
   View,
   type ViewInstance,
 } from 'react-native'
-import { BandButtons, navInset, TopButtons } from '../../components/NavButtons'
+import { Glass } from '../../components/Glass'
+import {
+  BandButtons,
+  navInset,
+  navRowHeight,
+  TopButtons,
+} from '../../components/NavButtons'
 import { Overlay } from '../../components/Overlay'
 import { PaperGrain } from '../../components/PaperGrain'
 import { PhotoViewer } from '../../components/PhotoViewer'
@@ -32,6 +35,7 @@ import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { useStatusBarStyle } from '../../frame/statusBar'
 import type { DaysStart } from '../../mock/dayScenes'
 import {
   type Dish,
@@ -44,25 +48,48 @@ import { barsSpace } from '../../shell/barLayout'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { DishCard } from '../record/DishCard'
-import { DishLines, editDish } from '../record/DishLines'
+import { DishLines } from '../record/DishLines'
+import { usePhotoStatus } from '../record/photoStatus'
 import { mealPlaceName } from '../record/placeWords'
 import { pinnedWhen, reviewWhen } from './dayGroups'
 import { MealMemoCard } from './MealMemoCard'
+
+/** Marks the words that end where the clock begins. The photos go on under it. */
+const underClockWords = { dataSet: { underClock: 'words' } } as object
+
+/** How softly the words end under the clock. */
+const clockFade = 12
+
+/** Ends the words of the page where the clock begins. */
+function fadeWords(page: HTMLElement | null, clock: number): void {
+  if (!page) return
+  const top = page.getBoundingClientRect().top + clock
+  for (const words of page.querySelectorAll<HTMLElement>(
+    '[data-under-clock]',
+  )) {
+    const end = top - words.getBoundingClientRect().top
+    words.style.maskImage =
+      clock > 0 && end > 0
+        ? `linear-gradient(to bottom, transparent ${end - clockFade}px, black ${end}px)`
+        : ''
+  }
+}
 
 /** The date, place and memo of the meal, on the page's own paper right above its first photo. */
 function MealHead({
   meal,
   onMemo,
-  onLayout,
+  onTitleEnd,
 }: {
   readonly meal: Meal
   readonly onMemo: () => void
-  readonly onLayout: (event: LayoutChangeEvent) => void
+  /** Told where the place's name ends in the page. */
+  readonly onTitleEnd: (y: number) => void
 }) {
   const screen = useScreen()
   return (
     <View
-      onLayout={onLayout}
+      {...underClockWords}
       style={{
         paddingTop: screen.top + (screen.band ? 0 : daysLayout.mealNav),
         paddingHorizontal: screenMargin,
@@ -75,6 +102,10 @@ function MealHead({
       <Text
         variant={daysText.mealTitle}
         color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout
+          onTitleEnd(y + height)
+        }}
       >
         {mealPlaceName(meal)}
       </Text>
@@ -101,7 +132,24 @@ function MealHead({
   )
 }
 
-/** One photo with its name, menu, feeling and memo below it. */
+/** Keeps the clock readable while this photo lies under it. */
+function ClockOnPhoto({
+  dish,
+  width,
+}: {
+  readonly dish: Dish
+  readonly width: number
+}) {
+  const screen = useScreen()
+  const ratio = dish.aspectRatio ?? photo.photoCapture
+  useStatusBarStyle(
+    usePhotoStatus(dish.photo, width, width / ratio, screen.top, ratio),
+    'auto',
+  )
+  return null
+}
+
+/** One photo with its name, menu, memo and feeling below it. */
 function ReviewedDish({
   dish,
   width,
@@ -146,16 +194,12 @@ function ReviewedDish({
           style={{ aspectRatio }}
         />
       )}
-      <View style={{ paddingHorizontal: screenMargin }}>
+      <View
+        {...underClockWords}
+        // The name must not press against the photo above it.
+        style={{ paddingHorizontal: screenMargin, paddingTop: space.space2 }}
+      >
         <DishLines dish={dish} reviewing />
-        {dish.memo ? (
-          <Pressable
-            testID={`dish-memo-${dish.id}`}
-            onPress={() => editDish(dish.id, 'memo')}
-          >
-            <Text variant="subhead">{dish.memo}</Text>
-          </Pressable>
-        ) : null}
       </View>
       {viewer && ready ? (
         <PhotoViewer
@@ -200,20 +244,28 @@ export function MealReview({
   const showing =
     dishes.find((dish) => dish.id === selection.dishId)?.id ?? first
   const vertical = useRef<ScrollViewInstance>(null)
-  const header = useRef(0)
+  const titleEnd = useRef(0)
+  const paper = useRef<ViewInstance>(null)
   const jump = useRef<number | null>(null)
   const jumped = useRef(false)
   const [pinned, setPinned] = useState(false)
+  const photos = useRef(new Map<string, { top: number; bottom: number }>())
+  const [underClock, setUnderClock] = useState<string>()
   const [memo, setMemo] = useState<DaysStart['memo']>(start?.memo)
   const [viewer, setViewer] = useState(start?.viewer)
-  const pinnedHeight =
-    screen.top +
+  const titleHeight = Math.max(
+    roundButtonSize,
     Math.ceil(
       textStyles.name.lineHeight * tokenScale(textStyles.name, textSize) +
         textStyles.caption.lineHeight *
           tokenScale(textStyles.caption, textSize),
-    ) +
-    space.space3
+    ) + space.space1,
+  )
+  // The capsule stands on the middle of the row of buttons, and keeps clear of both its ends.
+  const titleTop = screen.top + Math.max(0, (navRowHeight - titleHeight) / 2)
+  const titleSide = screen.band
+    ? screenMargin
+    : navInset + roundButtonSize + space.space3
   const covered = Boolean(memo || viewer)
   useEffect(() => {
     onCoverChange(covered)
@@ -242,15 +294,25 @@ export function MealReview({
     })
   }
 
-  /** Pins the place as the photos slide beneath it. */
+  /** Shows the place in the row of buttons once the page's own has gone under it. */
   function scroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
     const y = Math.max(0, event.nativeEvent.contentOffset.y)
-    setPinned(y >= header.current - pinnedHeight)
+    const clock = y + screen.top / 2
+    const under = [...photos.current].find(
+      ([, place]) => place.top <= clock && place.bottom > clock,
+    )
+    setUnderClock(under?.[0])
+    setPinned(y > 0 && y + titleTop >= titleEnd.current)
+    fadeWords(
+      paper.current as unknown as HTMLElement | null,
+      screen.band ? 0 : screen.top,
+    )
   }
 
   const backButton = onBack ? <RoundButton icon="back" onPress={back} /> : null
   return (
     <View
+      ref={paper}
       style={{
         position: 'absolute',
         top: 0,
@@ -272,8 +334,8 @@ export function MealReview({
         <MealHead
           meal={meal}
           onMemo={() => setMemo('writing')}
-          onLayout={(event) => {
-            header.current = event.nativeEvent.layout.height
+          onTitleEnd={(y) => {
+            titleEnd.current = y
           }}
         />
         {dishes.map((dish, index) => (
@@ -283,17 +345,19 @@ export function MealReview({
               marginTop: index ? space.space8 : 0,
             }}
             onLayout={(event) => {
-              if (dish.id !== anchor) return
               const { y } = event.nativeEvent.layout
               const photoHeight =
                 page.width / (dish.aspectRatio ?? photo.photoCapture)
+              photos.current.set(dish.id, { top: y, bottom: y + photoHeight })
+              if (dish.id !== anchor) return
               jump.current =
-                y -
-                pinnedHeight +
-                (selection.pinned ? Math.max(0, photoHeight - 120) : 0)
+                y + (selection.pinned ? Math.max(0, photoHeight - 240) : 0)
               openAtPhoto()
             }}
           >
+            {underClock === dish.id && !screen.band ? (
+              <ClockOnPhoto dish={dish} width={page.width} />
+            ) : null}
             <ReviewedDish
               dish={dish}
               width={page.width}
@@ -307,33 +371,40 @@ export function MealReview({
         ))}
       </ScrollView>
       {pinned ? (
-        <Pressable
-          onPress={toTop}
+        <View
+          pointerEvents="box-none"
           style={{
             position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: pinnedHeight,
-            justifyContent: 'center',
-            paddingTop: screen.top,
-            paddingLeft: screen.band
-              ? screenMargin
-              : navInset + roundButtonSize + space.space3,
-            paddingRight: screenMargin,
-            backgroundColor: colors.paper,
-            borderBottomWidth: line.hairline,
-            borderBottomColor: withAlpha(colors.ink, 0.12),
+            top: titleTop,
+            left: titleSide,
+            right: titleSide,
+            alignItems: 'center',
+            zIndex: 20,
           }}
         >
-          <PaperGrain />
-          <Text variant="name" numberOfLines={1} style={{ fontWeight: '600' }}>
-            {mealPlaceName(meal)}
-          </Text>
-          <Text variant="caption" color="inkSecondary" numberOfLines={1}>
-            {pinnedWhen(meal)}
-          </Text>
-        </Pressable>
+          <Pressable onPress={toTop} style={{ maxWidth: '100%' }}>
+            <Glass
+              style={{
+                height: titleHeight,
+                borderRadius: titleHeight / 2,
+                paddingHorizontal: space.space5,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text
+                variant="name"
+                numberOfLines={1}
+                style={{ fontWeight: '600' }}
+              >
+                {mealPlaceName(meal)}
+              </Text>
+              <Text variant="caption" color="inkSecondary" numberOfLines={1}>
+                {pinnedWhen(meal)}
+              </Text>
+            </Glass>
+          </Pressable>
+        </View>
       ) : null}
       {!backButton || screen.band ? null : (
         <TopButtons span={{ left: 0, width: page.width }} left={backButton} />
@@ -356,7 +427,7 @@ export function MealReview({
       ) : null}
       {edited ? (
         <Overlay>
-          <DishCard dish={edited} meal={meal} start={cardStart} />
+          <DishCard dish={edited} start={cardStart} />
         </Overlay>
       ) : null}
     </View>

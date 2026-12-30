@@ -210,7 +210,7 @@ export function MealSheet({
       <MealAlert meal={meal} />
       {edited ? (
         <Overlay>
-          <DishCard dish={edited} meal={meal} start={cardStart} />
+          <DishCard dish={edited} start={cardStart} />
         </Overlay>
       ) : null}
     </>

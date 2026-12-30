@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  checkChecklist,
   checkDeviceChecks,
   checkPhases,
   parseShootArgs,
@@ -166,5 +167,17 @@ test('the phases after the current one are todo, unless the stage went back with
   assert.deepEqual(
     checkPhases({ ...ahead, scope: { status: 'review' }, note: 'went back' }),
     ['scope comes before phase mock but is not ok'],
+  )
+})
+
+test('screens are not shown before they went through the checklist of past remarks', () => {
+  assert.deepEqual(
+    checkChecklist({
+      mock: { status: 'review' },
+      tech: { status: 'review' },
+      impl: { status: 'review', checked: '2026-12-31' },
+      device: { status: 'todo' },
+    }),
+    ['mock is shown but has no checked date (go through checklist.md first)'],
   )
 })

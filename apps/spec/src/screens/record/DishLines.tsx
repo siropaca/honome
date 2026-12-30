@@ -25,7 +25,7 @@ import { FeelingPanel } from './FeelingPanel'
 const chosenMs = 260
 
 /** Opens the shared editing card, optionally with its name field focused. */
-export function editDish(id: string, writing?: 'name' | 'memo'): void {
+export function editDish(id: string, writing?: 'name'): void {
   updateRecords({
     dishMenu: null,
     feelingOpen: null,
@@ -106,7 +106,7 @@ export function DishMenu({
   )
 }
 
-/** Shared name, menu and feeling under a photo on the meal sheet and its review page. */
+/** Shared name, menu and feeling under a photo on the meal sheet and its page, which adds the memo. */
 export function DishLines({
   dish,
   reviewing = false,
@@ -147,6 +147,8 @@ export function DishLines({
         <Pressable
           role="button"
           testID={`dish-name-${dish.id}`}
+          // Only a dish without a name opens here. One with a name is edited from its menu.
+          disabled={Boolean(dish.name)}
           onPress={() => editDish(dish.id, 'name')}
           style={({ pressed }) => ({
             flex: 1,
@@ -183,6 +185,12 @@ export function DishLines({
           drop={Math.max(0, nameInset + nameLine / 2 - roundButtonSize / 2)}
         />
       </View>
+      {/* In the order of the card that edits them: the name, the memo, the 好み. */}
+      {reviewing && dish.memo ? (
+        <Text variant="subhead" style={{ marginBottom: s('space2') }}>
+          {dish.memo}
+        </Text>
+      ) : null}
       <Pressable
         role="button"
         ref={line}
