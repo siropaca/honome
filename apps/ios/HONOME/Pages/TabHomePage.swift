@@ -16,6 +16,8 @@ struct TabHomePage: View {
   var openSettings: (() -> Void)?
   /// The settings button stays when the page scrolls (the iPhone Duo held open upright).
   var settingsStays = false
+  /// The iPhone Duo has the clock in its side band, and the OS lets the page start at the edge.
+  var band = false
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -36,6 +38,7 @@ struct TabHomePage: View {
         }
       }
     }
+    .safeAreaPadding(.top, band ? RecordMealBandLayout.pageTop : 0)
     .overlay(alignment: .topTrailing) {
       if settingsStays { settingsButton.frame(height: Tokens.DaysLayout.header) }
     }

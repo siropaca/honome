@@ -93,7 +93,7 @@ struct MainTabs: View {
             NavigationStack(path: settingsPath(for: tab)) {
               TabHomePage(
                 tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
-                settingsStays: settingsStays
+                settingsStays: settingsStays, band: daysSettingsInBand
               )
               .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
               .navigationDestination(for: SettingsDestination.self) { destination in
@@ -109,7 +109,7 @@ struct MainTabs: View {
             NavigationStack(path: model.path(of: tab)) {
               TabHomePage(
                 tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
-                settingsStays: settingsStays
+                settingsStays: settingsStays, band: daysSettingsInBand
               )
               .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
             }

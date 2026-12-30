@@ -80,6 +80,7 @@ struct DaysHeader: View {
         .scaledToFit()
         .foregroundStyle(.gold)
         .frame(height: Tokens.Layout.wordmarkHeight)
+        .accessibilityIdentifier("page.logo")
       Spacer()
     }
     .padding(.horizontal, Tokens.Layout.screenMargin)

@@ -631,7 +631,13 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     case .loading: content = AnyView(DaysLoadingRows(edge: edge))
     case .meal: content = AnyView(EmptyView())
     }
-    cell.contentConfiguration = UIHostingConfiguration { content }.margins(.all, 0)
+    // The OS reserves the band of the iPhone Duo in every row, also in a list that ends beside it.
+    // So the row takes the width of the list, and not the room that it is offered.
+    cell.contentConfiguration = UIHostingConfiguration {
+      Color.clear.overlay(alignment: .topLeading) {
+        content.frame(width: layoutWidth, height: height(of: row), alignment: .leading)
+      }
+    }.margins(.all, 0)
     return cell
   }
 

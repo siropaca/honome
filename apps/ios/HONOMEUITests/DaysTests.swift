@@ -115,9 +115,15 @@ final class DaysTests: XCTestCase {
     app.launchArguments = ["-uiTestState", "signedIn", "-uiTestFreshWindow"]
     app.launch()
     let width = app.windows.firstMatch.frame.width
+    let logo = app.images["page.logo"].firstMatch
+    XCTAssertTrue(logo.waitForExistence(timeout: 30))
+    // In 日々 the logo is reported as its whole row, so the height is what can be compared.
+    let height = logo.frame.midY
     for tab in HONOMEApp.tabNames.prefix(2) {
       XCTAssertTrue(app.waitForTab(tab))
       app.tabButton(tab).tap()
+      XCTAssertTrue(
+        waitFor { logo.exists && abs(logo.frame.midY - height) < 1 }, "\(tab): \(logo.frame)")
       app.buttons["settings.open"].tap()
       let signOut = app.buttons["settings.signOut"]
       XCTAssertTrue(signOut.waitForExistence(timeout: 30))
