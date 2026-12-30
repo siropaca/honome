@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>段 4 日々で見返す</title>
+<meta name="claude:search" content="HONOME の段のカルテ。段 4「日々で見返す」の範囲、仕様のモックのスクショ、技術の要点、実装のスクショ、実機で試したことを、工程ごとのタブで見る。">
+<style>
+:root{color-scheme:light dark;
+--paper:light-dark(#F3EEE6,#16130F);--surface:light-dark(#EAE4D9,#221E19);--ink:light-dark(#16130F,#F2EDE4);
+--ink2:light-dark(#6B645B,#A39B8F);--rule:light-dark(#D6CEC0,#3A342C);--shu:light-dark(#A23F2E,#D6694F);
+--on-shu:light-dark(#F3EEE6,#16130F);--gold:light-dark(#8F7832,#B8995F);
+--mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+--sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+html{scroll-padding-top:64px}
+h1,h2,h3{font-family:var(--mincho);font-weight:600;line-height:1.25;margin:0}
+p{margin:0}
+.top{background:var(--surface);border-bottom:1px solid var(--rule);padding:28px 0 22px}
+.top .num{font-family:var(--mincho);color:var(--shu);font-size:15px;margin-bottom:6px}
+.top h1{font-size:clamp(30px,6vw,44px)}
+.top .goal{margin-top:10px;font-size:17px;max-width:46em}
+.top .now{margin-top:14px;font-size:14px;color:var(--ink2)}
+.top .now b{color:var(--ink);font-weight:600}
+.note{margin-top:12px;font-size:13px;color:var(--shu)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule)}
+.tabs .wrap{display:flex;gap:2px;overflow-x:auto;padding:0 8px}
+.tab{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:0 6px;
+color:var(--ink2);text-decoration:none;font-size:15px;border-bottom:2px solid transparent}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--shu);font-weight:600}
+.tab:focus-visible{outline:2px solid var(--shu);outline-offset:-2px}
+.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--rule);flex:none}
+.dot.doing{border-color:var(--ink2)}.dot.review{border-color:var(--shu)}.dot.ok{background:var(--shu);border-color:var(--shu)}
+main.wrap{padding-top:32px;padding-bottom:80px}
+section.panel[hidden]{display:none}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:6px}
+.head h2{font-size:26px}
+.lede{color:var(--ink2);font-size:14px;margin-bottom:22px}
+.pill{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--rule);color:var(--ink2)}
+.pill.review{border-color:var(--shu);color:var(--shu)}
+.stamp{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid var(--shu);
+color:var(--shu);font:700 13px/1 var(--mincho);transform:rotate(-8deg)}
+.date{font-size:13px;color:var(--ink2)}
+h3{font-size:19px;margin:30px 0 12px}
+ul.plain{margin:0;padding-left:1.2em}ul.plain li{margin:4px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 32px}
+.dont li span{color:var(--ink2);font-size:14px;margin-left:.4em}
+.kind{display:inline-block;font-size:12px;line-height:1.5;border:1px solid;border-radius:4px;padding:0 6px;margin-right:5px;white-space:nowrap;vertical-align:1px}
+.kind.spec{color:var(--shu)}.kind.design{color:var(--gold)}.kind.tech{color:var(--ink2)}.kind.biz{color:var(--ink2);border-style:dashed}
+.swaps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.swap{background:var(--surface);border-radius:10px;padding:14px 16px}
+.swap h4{margin:0 0 6px;font:600 17px/1.3 var(--mincho)}
+.swap p{font-size:14px;margin-top:4px}.swap .k{color:var(--ink2);margin-right:.4em}
+.rec{margin-top:16px;padding-left:14px;border-left:3px solid var(--shu)}
+.asks{margin-top:34px;background:var(--surface);border-radius:12px;padding:6px 18px 18px}
+.asks h3{margin-top:14px}
+.asks ol{margin:0;padding:0;list-style:none}.ask{margin:14px 0}.pickset{border:0;padding:0;margin:0;min-width:0}
+.q{font-weight:600;padding:0}
+.opts{list-style:none;margin:6px 0 0;padding:0}.opt{margin:3px 0;font-size:15px}
+label.opt{display:flex;align-items:baseline;gap:8px;padding:6px 0;cursor:pointer}
+label.opt input{accent-color:var(--shu);flex:none;transform:translateY(2px)}
+.opt.pick{font-weight:600}
+.memo{display:block;width:100%;margin-top:6px;font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px 10px}
+.memo[hidden]{display:none}.reqs{list-style:none;margin:0;padding:0}label.req{display:flex;align-items:baseline;gap:10px;padding:7px 0;font-size:15px;cursor:pointer}
+label.req input{accent-color:var(--shu);flex:none;width:18px;height:18px;transform:translateY(3px)}label.req input:disabled+span{color:var(--ink2)}.req-ans{margin:-4px 0 8px 28px}.reqs .memo{margin:0 0 8px 28px;width:calc(100% - 28px)}
+.opt-img{display:block;width:100%;max-width:420px;margin:8px 0 4px;border-radius:8px;border:1px solid var(--line, rgba(0,0,0,.12))}
+.hint{font-size:14px;color:var(--ink2);margin:-4px 0 4px}
+.reply{margin-top:18px;border-top:1px solid var(--rule);padding-top:14px}
+.reply textarea{display:block;width:100%;min-height:7em;font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;resize:vertical}
+.reply .row{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
+.reply button{font:inherit;font-size:15px;font-weight:600;color:var(--on-shu);background:var(--shu);border:0;border-radius:10px;min-height:44px;padding:0 18px;cursor:pointer}
+.reply .done{font-size:14px;color:var(--ink2)}.badge{font-size:12px;color:var(--on-shu);background:var(--shu);border-radius:4px;padding:1px 6px;margin-left:8px}
+.ans{margin-top:6px;color:var(--shu);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chip{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--rule);border-radius:99px;padding:6px 12px;min-height:36px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 16px}
+.grid.pairs{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+figure.shot{margin:0}
+button.img{all:unset;display:block;cursor:zoom-in;width:100%}
+button.img:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
+.frame{background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;aspect-ratio:393/852}
+.frame img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.frame.missing{display:grid;place-items:center;color:var(--ink2);font-size:13px}
+.frame.missing img{display:none}.frame.missing::after{content:"まだ撮っていません"}
+.frame.skip{display:grid;place-items:center;color:var(--ink2);font-size:13px}.frame.skip::after{content:"撮りません"}
+#lb .skip{display:grid;place-items:center;color:var(--ink2);font-size:13px;min-height:8em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair small{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
+figcaption{font-size:14px;line-height:1.5;margin-top:8px}
+.tag{display:inline-block;font-size:12px;color:var(--shu);border:1px solid var(--shu);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+.diff{display:block;color:var(--shu);font-size:13px;margin-top:3px}
+.tech{max-width:760px;counter-reset:detail}
+.tech h2{font-size:22px;margin:34px 0 10px}
+.tech h3{font-size:17px;margin:20px 0 6px}
+.tech p{margin:8px 0}.tech ul{padding-left:1.2em}
+.tech .points h2{margin-top:6px}
+.tech .points ol{list-style:none;padding:0;margin:0;counter-reset:point}
+.tech .points li{counter-increment:point;position:relative;margin:0;padding:12px 0 12px 1.9em;border-top:1px solid var(--rule)}
+.tech .points li:last-child{border-bottom:1px solid var(--rule)}
+.tech .points li::before{content:counter(point);position:absolute;left:0;top:12px;font-family:var(--mincho);font-weight:600;color:var(--shu)}
+.tech .points b{display:block;font-family:var(--mincho);font-weight:600;font-size:17px;line-height:1.45}
+.tech .points p{margin:4px 0 0;color:var(--ink2);font-size:15px;line-height:1.6}
+.tech .part{margin:44px 0 -18px;font-size:13px;color:var(--ink2);letter-spacing:.12em}
+.tech .detail{counter-increment:detail}
+.tech .detail h2::before{content:counter(detail) ". ";color:var(--shu)}
+.tech figure{margin:16px 0;padding:16px;background:var(--surface);border-radius:12px;color:var(--ink)}
+.tech svg{display:block;width:100%;height:auto;max-width:420px;margin:0 auto}
+.tech .pic img{display:block;width:100%;height:auto;max-width:560px;margin:0 auto;border-radius:8px}
+.tech figcaption{color:var(--ink2);font-size:14px;margin-top:10px}
+.tech .accent{color:var(--shu)}
+.checks{list-style:none;padding:0;margin:0}
+.check{padding:10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.check-line{display:flex;gap:8px;align-items:baseline}
+.check-num{flex:none;width:2em;font-variant-numeric:tabular-nums}
+.check-fields{margin-left:calc(2em + 8px)}
+.mark{flex:none;min-width:1.4em;font-size:13px;color:var(--ink2)}.mark.ok{color:var(--shu);font-weight:600}.mark.ng{color:var(--shu)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--ink2);margin-bottom:8px}
+.empty{color:var(--ink2);font-size:15px;padding:24px 0}
+#lb{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--paper) 94%,transparent);display:grid;grid-template-rows:1fr auto;padding:14px}
+#lb[hidden]{display:none}
+#lb .pics{display:flex;gap:10px;justify-content:center;align-items:center;min-height:0}
+#lb .pics div{height:100%;display:flex;flex-direction:column;align-items:center;min-height:0}
+#lb .pics small{font-size:12px;color:var(--ink2);margin-bottom:4px}
+#lb img{max-height:100%;max-width:100%;min-height:0;border-radius:14px;border:1px solid var(--rule);background:var(--surface);object-fit:contain}
+#lb .bar{display:flex;align-items:center;gap:10px;padding-top:10px;max-width:720px;margin:0 auto;width:100%}
+#lb .cap{flex:1;font-size:15px}
+#lb button{font:inherit;font-size:15px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:10px;min-width:44px;min-height:44px;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.tab{transition:color .15s}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<p class="num" id="num"></p>
+<h1 id="title">段 4 日々で見返す</h1>
+<p class="goal" id="goal"></p>
+<p class="now" id="now"></p>
+<p class="note" id="note" hidden></p>
+</div></header>
+<nav class="tabs" aria-label="工程"><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main class="wrap" id="main">
+<section class="panel" id="p-scope" role="tabpanel"></section>
+<section class="panel" id="p-mock" role="tabpanel"></section>
+<section class="panel" id="p-tech" role="tabpanel"></section>
+<section class="panel" id="p-impl" role="tabpanel"></section>
+<section class="panel" id="p-device" role="tabpanel"></section>
+</main>
+<template id="tech-html"><section class="points">
+  <h2>要点</h2>
+  <ol>
+    <li>
+      <b>「日々」と食事のメモを 2 回に分けて届けます</b>
+      <p>1 本目で過去の食事を開き、品ごとに名前、メモ、好みを付けられます。2 本目で食事全体にもメモを書けます。</p>
+    </li>
+    <li>
+      <b>月を選ぶと、その月のいちばん新しい日が開きます</b>
+      <p>速くスクロールすると右端に月が出ます。つまんで動かすと、写真を待たずに場所と時刻が見えます。</p>
+    </li>
+    <li>
+      <b>写真を押すと、その品から見返せます</b>
+      <p>一覧でも食事を開いても、写真は撮った順に並びます。途中の写真を押すと、その写真が大きくなって開きます。</p>
+    </li>
+    <li>
+      <b>機内モードでも、受け取った写真を見返せます</b>
+      <p>2 台目や機種変更の後も、一覧を早く見られるよう、見えている写真から小さくして受け取ります。大きく見るときは電波が必要なことがあります。</p>
+    </li>
+    <li>
+      <b>Duo を閉じても、自分で開いた品を見続けられます</b>
+      <p>開いた Duo を横にすると、左に一覧、右に食事が並びます。自分で食事を選んでいなければ、閉じたときは一覧に戻ります。</p>
+    </li>
+    <li>
+      <b>食事のメモは「完了」でほかの端末と同期します</b>
+      <p>書きかけは、この端末にだけ控えます。最後の品を記録から外すと、食事のメモも一緒に消えます。</p>
+    </li>
+  </ol>
+</section>
+
+<p class="part">詳しく</p>
+
+<section class="detail">
+  <h2>「日々」と食事のメモを 2 回に分けて届けます</h2>
+  <figure>
+    <svg viewBox="0 0 360 184" role="img" aria-label="1 本目で過去の品を編集でき、2 本目で食事全体にも書き込めます。">
+      <text x="180" y="19" text-anchor="middle" font-size="15" fill="currentColor">1 本目</text>
+      <g class="accent">
+        <rect x="12" y="29" width="100" height="39" rx="7" stroke="currentColor" fill="none"/>
+        <rect x="126" y="29" width="108" height="39" rx="7" stroke="currentColor" fill="none"/>
+        <rect x="248" y="29" width="100" height="39" rx="7" stroke="currentColor" fill="none"/>
+        <text x="62" y="54" font-size="15" text-anchor="middle" fill="currentColor">日々の一覧</text>
+        <text x="180" y="54" font-size="15" text-anchor="middle" fill="currentColor">食事の写真</text>
+        <text x="298" y="54" font-size="15" text-anchor="middle" fill="currentColor">品の編集</text>
+      </g>
+      <path d="M180 78v28m-5 -5 5 5 5 -5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <text x="229" y="97" font-size="14" text-anchor="middle" fill="currentColor">更新する</text>
+      <text x="180" y="129" text-anchor="middle" font-size="15" fill="currentColor">2 本目で追加</text>
+      <rect x="96" y="138" width="168" height="39" rx="7" stroke="currentColor" fill="none"/>
+      <text x="180" y="163" text-anchor="middle" font-size="15" fill="currentColor">食事のメモ</text>
+    </svg>
+    <figcaption>1 本目で過去の品を編集でき、2 本目で食事全体にも書き込めます。</figcaption>
+  </figure>
+  <p>1 本目では、どのタブからも設定を開けます。2 本目を両方の iPhone に入れた日に、プライバシーポリシーにも食事のメモを加えます。</p>
+</section>
+
+<section class="detail">
+  <h2>月を選ぶと、その月のいちばん新しい日が開きます</h2>
+  <figure>
+    <svg viewBox="0 0 360 183" role="img" aria-label="4月まで引くと、記録のある最後の日が上に来ます。">
+      <text x="136" y="21" font-size="15" text-anchor="middle" fill="currentColor">6月12日　金曜日</text>
+      <path d="M36 37H236" stroke="currentColor" fill="none" opacity="0.3" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="96" y="66" font-size="15" text-anchor="middle" fill="currentColor">喫茶店</text>
+      <text x="196" y="66" font-size="15" text-anchor="middle" fill="currentColor">15:10</text>
+      <path d="M266 35v78m-5 -5l5 5 5 -5" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="308" y="80" font-size="15" text-anchor="middle" fill="currentColor">引く</text>
+      <g class="accent">
+        <path d="M276 130H348" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+        <text x="312" y="119" font-size="16" text-anchor="middle" fill="currentColor">4月</text>
+        <text x="312" y="151" font-size="14" text-anchor="middle" fill="currentColor">2026年</text>
+        <text x="136" y="118" font-size="15" text-anchor="middle" fill="currentColor">4月28日　火曜日</text>
+      </g>
+      <path d="M36 134H236" stroke="currentColor" fill="none" opacity="0.3" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="96" y="162" font-size="15" text-anchor="middle" fill="currentColor">定食屋</text>
+      <text x="196" y="162" font-size="15" text-anchor="middle" fill="currentColor">12:30</text>
+    </svg>
+    <figcaption>4月まで引くと、記録のある最後の日が上に来ます。</figcaption>
+  </figure>
+  <p>右端の月は、いちばん上に見えている日とそろえます。月の上から横に払うと写真の列が動き、押して離すと下の写真が開きます。スクロール中に届いた記録は、見ている場所がずれないように、止まったところで一覧に加えます。</p>
+</section>
+
+<section class="detail">
+  <h2>写真を押すと、その品から見返せます</h2>
+  <figure>
+    <svg viewBox="0 0 360 184" role="img" aria-label="一覧の途中の写真を押すと、その品から食事が開きます。">
+      <text x="180" y="18" font-size="14" text-anchor="middle" fill="currentColor">撮った順に並ぶ一覧</text>
+      <rect x="12" y="29" width="100" height="38" rx="6" fill="none" stroke="currentColor"/>
+      <text x="62" y="53" font-size="15" text-anchor="middle" fill="currentColor">前菜の皿</text>
+      <rect x="248" y="29" width="100" height="38" rx="6" fill="none" stroke="currentColor"/>
+      <text x="298" y="53" font-size="15" text-anchor="middle" fill="currentColor">デザート</text>
+      <g class="accent">
+        <rect x="126" y="29" width="108" height="38" rx="6" fill="none" stroke="currentColor"/>
+        <text x="180" y="53" font-size="15" text-anchor="middle" fill="currentColor">主菜の皿</text>
+        <path d="M180 75v27m-5 -5 5 5 5 -5" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="236" y="94" font-size="14" text-anchor="middle" fill="currentColor">写真を押す</text>
+        <rect x="58" y="112" width="244" height="64" rx="7" fill="currentColor" opacity=".1"/>
+        <text x="180" y="150" font-size="16" text-anchor="middle" fill="currentColor">主菜の皿</text>
+      </g>
+    </svg>
+    <figcaption>一覧の途中の写真を押すと、その品から食事が開きます。</figcaption>
+  </figure>
+  <p>写真が増えても一覧の 1 食分の高さは変わりません。店名や時刻を押すと、最初の品から見返せます。右へ払うと一覧の同じ所に戻ります。</p>
+</section>
+
+<section class="detail">
+  <h2>機内モードでも、受け取った写真を見返せます</h2>
+  <figure>
+    <svg viewBox="0 0 360 211" role="img" aria-label="記録の一覧がそろうと、写真を待つ間にも場所と時刻が分かります。">
+      <text x="180" y="21" font-size="15" text-anchor="middle" fill="currentColor">記録を受け取る間</text>
+      <rect x="21" y="35" width="98" height="30" rx="5" fill="currentColor" opacity="0.1"/>
+      <rect x="131" y="35" width="98" height="30" rx="5" fill="currentColor" opacity="0.1"/>
+      <rect x="241" y="35" width="98" height="30" rx="5" fill="currentColor" opacity="0.1"/>
+      <path d="M180 78v26m-5 -5l5 5 5 -5" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="250" y="96" font-size="14" text-anchor="middle" fill="currentColor">一覧がそろう</text>
+      <text x="66" y="138" font-size="15" text-anchor="middle" fill="currentColor">喫茶店</text>
+      <text x="293" y="138" font-size="15" text-anchor="middle" fill="currentColor">15:10</text>
+      <g class="accent">
+        <rect x="21" y="148" width="98" height="50" rx="5" fill="currentColor" opacity="0.14"/>
+        <text x="70" y="179" font-size="15" text-anchor="middle" fill="currentColor">写真あり</text>
+      </g>
+      <rect x="131" y="148" width="98" height="50" rx="5" fill="currentColor" opacity="0.1"/>
+      <rect x="241" y="148" width="98" height="50" rx="5" fill="currentColor" opacity="0.1"/>
+      <text x="180" y="179" font-size="14" text-anchor="middle" fill="currentColor">読み込み中</text>
+      <text x="290" y="179" font-size="14" text-anchor="middle" fill="currentColor">読み込み中</text>
+    </svg>
+    <figcaption>記録の一覧がそろうと、写真を待つ間にも場所と時刻が分かります。</figcaption>
+  </figure>
+  <p>携帯回線では少し先まで、Wi-Fi では残りの日も順に読み込みます。受け取りが済めば圏外でもどの日の写真も見返せます。写真を小さくする処理は月 5,000 件まで無料です。超えても追加料金はかかりませんが、元の写真を受け取る分、通信量が増えます。</p>
+</section>
+
+<section class="detail">
+  <h2>Duo を閉じても、自分で開いた品を見続けられます</h2>
+  <figure>
+    <svg viewBox="0 0 360 177" role="img" aria-label="同じ見開きでも、自分で食事を選んだかどうかで、閉じた先が変わります。">
+      <text x="90" y="21" font-size="15" text-anchor="middle" fill="currentColor">自分で選んだ</text>
+      <text x="270" y="21" font-size="15" text-anchor="middle" fill="currentColor">選んでいない</text>
+      <path d="M180 10V168" stroke="currentColor" fill="none" opacity="0.25" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <rect x="10" y="36" width="160" height="48" rx="6" stroke="currentColor" fill="none"/>
+      <path d="M82 36v48" stroke="currentColor" fill="none" opacity="0.5" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="46" y="66" font-size="14" text-anchor="middle" fill="currentColor">一覧</text>
+      <text x="126" y="66" font-size="14" text-anchor="middle" fill="currentColor">選んだ品</text>
+      <path d="M70 91v24m-5 -5l5 5 5 -5" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="110" y="110" font-size="14" text-anchor="middle" fill="currentColor">閉じる</text>
+      <rect x="190" y="36" width="160" height="48" rx="6" stroke="currentColor" fill="none"/>
+      <path d="M262 36v48" stroke="currentColor" fill="none" opacity="0.5" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="226" y="66" font-size="14" text-anchor="middle" fill="currentColor">一覧</text>
+      <text x="306" y="66" font-size="14" text-anchor="middle" fill="currentColor">最新の食事</text>
+      <path d="M250 91v24m-5 -5l5 5 5 -5" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="290" y="110" font-size="14" text-anchor="middle" fill="currentColor">閉じる</text>
+      <g class="accent">
+        <rect x="22.5" y="126" width="135" height="40" rx="8" fill="none" stroke="currentColor" />
+        <text x="90" y="152" font-size="15" text-anchor="middle" fill="currentColor">選んだ品</text>
+      </g>
+      <rect x="202.5" y="126" width="135" height="40" rx="8" fill="none" stroke="currentColor" />
+      <text x="270" y="152" font-size="15" text-anchor="middle" fill="currentColor">日々の一覧</text>
+    </svg>
+    <figcaption>同じ見開きでも、自分で食事を選んだかどうかで、閉じた先が変わります。</figcaption>
+  </figure>
+  <p>何も選んでいないときは、右に最新の食事が開きます。別のタブや設定から戻っても、見ていた食事と品の位置を保ちます。アプリを終了して開き直したときは、一覧の先頭から始まります。</p>
+</section>
+
+<section class="detail">
+  <h2>食事のメモは「完了」でほかの端末と同期します</h2>
+  <figure>
+    <svg viewBox="0 0 360 176" role="img" aria-label="途中で閉じても、端末に控えられたところから書き続けられます。">
+      <rect x="101" y="6" width="158" height="40" rx="8" fill="none" stroke="currentColor" />
+      <text x="180" y="32" font-size="15" text-anchor="middle" fill="currentColor">この端末だけ</text>
+      <path d="M180 52v41m-5 -5l5 5 5 -5" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <text x="239" y="79" font-size="14" text-anchor="middle" fill="currentColor">「完了」</text>
+      <path d="M180 93v10M88 118v-15h184v15" stroke="currentColor" fill="none" opacity="1" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"/>
+      <g class="accent">
+        <rect x="16" y="119" width="144" height="40" rx="8" fill="none" stroke="currentColor" />
+        <text x="88" y="145" font-size="15" text-anchor="middle" fill="currentColor">この端末</text>
+        <rect x="200" y="119" width="144" height="40" rx="8" fill="none" stroke="currentColor" />
+        <text x="272" y="145" font-size="15" text-anchor="middle" fill="currentColor">もう 1 台</text>
+      </g>
+    </svg>
+    <figcaption>途中で閉じても、端末に控えられたところから書き続けられます。</figcaption>
+  </figure>
+  <p>2 台で別々に書くと、あとから書いた文を表示します。メモは友だちには見せず、使い方の集計にも本文を入れません。ごくまれに、画面から消えたメモがサーバーに残ることがあります。2 台がどちらも圏外のまま、同じ食事の品を別々に外したときなどです。残った分も、アカウントを削除すると消えます。</p>
+</section></template>
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="スクショを大きく見る">
+<div class="pics"></div>
+<div class="bar"><button type="button" data-lb="prev" aria-label="前へ">‹</button><p class="cap"></p><button type="button" data-lb="next" aria-label="次へ">›</button><button type="button" data-lb="close">閉じる</button></div>
+</div>
+<script id="stage" type="application/json">{"stage":4,"title":"日々で見返す","goal":"これまでに食べたもの、飲んだものを、日ごとにさかのぼって見返せるようになります。前の食事を開いて、付け忘れた名前や好みを、あとから付けることもできます。","phase":"done","note":"","artifact":"https://claude.ai/artifact/Eu2B5Zoo7u7syMqGe7xJVU","scope":{"status":"ok","ok":"2026-12-28","do":[{"kinds":["spec","design"],"text":"iPhone で: 日々のタブに、これまでの食事が日ごとに並ぶ。上から今日、昨日、その前の日と、過去へ続く。1 つの食事に、場所と時刻、その食事の写真がすべて並ぶ。いまの食事も、記録するとすぐいちばん上に加わる。1 日は朝 5 時で区切り、夜ふけの一杯は前の日に並ぶ。速くスクロールすると右の端に「9月 2026年」と月が出て、つまんで動かすと遠い月まで飛べる"},{"kinds":["spec","design"],"text":"iPhone で: 食事を押すと、その食事を見返す画面が開く。撮ったままの形の写真を大きく、名前、好み、メモと一緒に、撮った順に見せる。日々で写真を押したときは、その品の所から始まる。写真を押すと、さらに拡大できる"},{"kinds":["spec","design"],"text":"iPhone で: 食事を見返す画面から、どの日の品にも、名前、メモ、好みを付けたり編集したりできる。好みは写真の下からすぐに、名前とメモは、名前を押すか「…」の「編集する」で開く、段 3 と同じカードで付ける"},{"kinds":["spec","design"],"text":"iPhone で: 食事の全体にも、メモ (誰と、何の日、いくらなど) を付けられる。付けなくてよい。書く所と見せ方は、デザインで決める"},{"kinds":["spec","design"],"text":"iPhone で: 帯を押して開く、いまの食事の画面からも、場所の名前を押すと、食事を見返す画面が開く。いまの食事の品を記録から外すのと、場所の変更は、これまでどおり帯を押して開く画面でする。その画面のいちばん上の「いまの食事 · 今日 15:16 · 4品」の行と、「15:20に撮影」を消し、「…」を名前の行へ移す。「名前なし」は薄い色にし、好みとの間を空ける"},{"kinds":["spec","design"],"text":"iPhone で: いつもと違うときの見せ方。まだ何も記録していない、記録が少ない、名前や場所がない、品が多い。機種を替えたときや 2 台目では、記録を読み込んでいる間、「まだ記録がない」とは見せず、場所と時刻を先に並べ、写真は新しい順に入れる。下へスクロールしても、画面の下のタブバーと、その上の帯の形は変えない"},{"kinds":["spec","design"],"text":"iPhone で: 右上の設定のボタンを、日々だけでなく、ライブラリ、友だち、検索のトップページにも出す"},{"kinds":["tech","biz"],"text":"裏で: 記録が増えても、なめらかにスクロールできるようにする。電波がなくても、端末にある記録は見返せる。iPhone Duo を開閉しても、見ていた所を失わない。食事の全体のメモを、品と同じ仕組みで同期する。新しく預かるものなので、プライバシーポリシーの仮の文にも足す"}],"dont":[{"text":"食べたあとにアプリを開くと、日々のいちばん上で「〇〇は、いかがでしたか？」と好みを 1 つだけ聞くこと。この段のすぐあとに作る","stage":"段 25"},{"text":"前の食事や、その品を、記録から外すこと。待っても写真や記録が届かないときの見せ方","stage":"段 5"},{"text":"前の食事の場所や時刻を変えること、品を足すこと、食事をまとめ直すこと","stage":"段 6"},{"text":"種類 (ラーメン、日本酒など) を出すこと","stage":"段 9"},{"text":"地図で見ること","stage":"段 11"},{"text":"好みがまだの品に、続けて好みを付けること","stage":"段 13"},{"text":"カレンダーで見ること。この段の日々は、日ごとの並びだけになる","stage":"段 14"},{"text":"名前や店で探すこと","stage":"段 15"},{"text":"前にも食べた品だと知らせること","stage":"段 16"},{"text":"食事を友だちに見せること","stage":"段 18"},{"text":"日々のいちばん上に出る、ほかの知らせ (順位は段 13、アルバムは段 17、お知らせは段 20、しるしは段 21)","stage":""}],"swaps":[{"stage":"段 20 設定とお知らせ","ready":"先に要る段 1 が済んでいるので、始められる","good":"アカウントの削除まで、早く試せる","bad":"帯に出ている食事より前は、見返せないままになる。前の品に好みを付けられず、その間の好みは思い出せなくなる"},{"stage":"段 21 しるし","ready":"先に要る段 2 の開発の版が OK なので、始められる","good":"記録する楽しみが、早く増える","bad":"種類や店で数えるしるしは、段 9 と段 10 のあとまで作れない。前の食事を見返せないのは、段 20 と同じ"}],"recommend":"このまま段 4 に進むのをおすすめします。いまは、次の食事を記録すると前の食事が見えなくなり、名前や好みも付けられません。先に見返せるようにして、「いかがでしたか？」と聞く問いは、すぐ次の段で足します。","asks":[{"q":"「いかがでしたか？」と好みを 1 つだけ聞く問いは、段 4 と分けて、すぐ次に作りますか？","options":[{"key":"a","text":"分ける。先に、日々の並びと、食事を見返す画面を iPhone に入れる。前の品に名前や好みを付けられるようになるのが早い。問いができるまでは、自分から食事を開いて付ける"},{"key":"b","text":"分けない。問いまでそろってから iPhone に入れる。1 回で全部試せる。そのかわり、段が大きくなり、試せるのが遅くなる"}],"pick":"a","answer":"a. 分ける"}],"requests":[]},"mock":{"status":"ok","ok":"2026-12-28","base":"http://localhost:8082","url":"http://localhost:8082","commit":"272b308","checked":"2026-12-31","groups":[{"title":"日々の一覧","shots":[{"id":"days-list","path":"/days/list","caption":"いまの食事と前の食事","tags":[]},{"id":"days-scrolled","path":"/days/scrolled","caption":"下へスクロールしたとき","tags":[]},{"id":"days-month-shown","path":"/days/month-shown","caption":"速くスクロールして月のつまみが出たところ","tags":[]},{"id":"days-month-held","path":"/days/month-held","caption":"つまみを引いて離れた月へ動かしているところ","tags":[]},{"id":"days-month-on-photo","path":"/days/month-on-photo","caption":"月のつまみが写真に重なったところ","tags":[]},{"id":"days-month-long-place","path":"/days/month-long-place","caption":"月のつまみが長い店の名前に重なったところ","tags":["長い名前"]},{"id":"days-month-last-year","path":"/days/month-last-year","caption":"つまみを去年の 10 月まで引いたところ","tags":[]},{"id":"days-empty","path":"/days/empty","caption":"最初の記録の前","tags":["空"]},{"id":"days-few","path":"/days/few","caption":"1 食だけ記録した日々","tags":[]},{"id":"days-no-place","path":"/days/no-place","caption":"場所のない食事が並ぶ日々","tags":[]},{"id":"days-long-place","path":"/days/long-place","caption":"長い店名と時刻","tags":[]},{"id":"days-same-place","path":"/days/same-place","caption":"家での朝食と夕食が別々に並ぶ日々","tags":[]},{"id":"days-late-night","path":"/days/late-night","caption":"午前 2 時の一杯が前の日に並ぶ日々","tags":[]},{"id":"days-many-photos","path":"/days/many-photos","caption":"10 枚の写真を横にスクロールしたところ","tags":[]},{"id":"days-loading-records","path":"/days/loading-records","caption":"記録の読み込み中","tags":["読み込み中"]},{"id":"days-loading-photos","path":"/days/loading-photos","caption":"場所と時刻が先に届いた日々","tags":["読み込み中"]},{"id":"days-receiving-photos","path":"/days/receiving-photos","caption":"新しい写真から届いている日々","tags":["読み込み中"]},{"id":"days-last-year","path":"/days/last-year","caption":"去年の日付の見出し","tags":[]}]},{"title":"食事を見返す","shots":[{"id":"detail-top","path":"/days/detail","caption":"食事を上から開いたところ","tags":[]},{"id":"detail-from-photo","path":"/days/detail-from-photo","caption":"一覧の写真から品の位置を開いたところ","tags":[]},{"id":"detail-pinned","path":"/days/detail-pinned","caption":"上に細く残った食事の紙","tags":[]},{"id":"detail-one","path":"/days/detail-one","caption":"横向きの写真を撮った 1 品の食事","tags":[]},{"id":"detail-long","path":"/days/detail-long","caption":"長い店名と食事のメモ","tags":[]},{"id":"detail-no-place","path":"/days/detail-no-place","caption":"場所のない食事を開いたところ","tags":[]},{"id":"detail-loading","path":"/days/detail-loading","caption":"写真を待つ品","tags":["読み込み中"]},{"id":"detail-late","path":"/days/detail-late","caption":"午前 2 時の食事を開いたところ","tags":[]},{"id":"detail-bright","path":"/days/detail-bright","caption":"明るい写真に帯が重なるところ","tags":[]}]},{"title":"写真・メモ・好み","shots":[{"id":"meal-sheet","path":"/days/meal-sheet","caption":"名前のある品と、まだの品が並ぶシート","tags":[]},{"id":"meal-sheet-name","path":"/days/meal-sheet-name","caption":"シートで名前を押し、キーボードが出たところ","tags":[]},{"id":"photo-viewer","path":"/days/photo-viewer","caption":"品の写真の拡大","tags":[]},{"id":"dish-menu","path":"/days/dish-menu","caption":"品の「…」のメニュー","tags":[]},{"id":"dish-edit","path":"/days/dish-edit","caption":"品の名前とメモを編集するカード","tags":[]},{"id":"dish-feeling","path":"/days/dish-feeling","caption":"写真の下の品の好み","tags":[]},{"id":"memo-writing","path":"/days/memo-writing","caption":"キーボードで食事のメモを書いているところ","tags":[]},{"id":"memo-discarding","path":"/days/memo-discarding","caption":"食事のメモの破棄の確かめ","tags":[]},{"id":"memo-start","path":"/days/memo-start","caption":"食事のメモを書き始めたところ","tags":[]}]},{"title":"設定のボタン","shots":[{"id":"library-top","path":"/library","caption":"ライブラリのトップページ (中身はまだ)","tags":[]},{"id":"friends-top","path":"/friends","caption":"友だちのトップページ (中身はまだ)","tags":[]},{"id":"search-top","path":"/search","caption":"検索のトップページ (中身はまだ)","tags":[]},{"id":"library-duo-book","path":"/library?device=duo-book","caption":"開いた Duo の横のライブラリ (中身はまだ)","tags":["Duo"],"device":"duo-book"}]},{"title":"見え方","shots":[{"id":"days-dark","path":"/days/list?theme=dark","caption":"日々の一覧（暗い）","tags":["暗い"],"theme":"dark"},{"id":"detail-dark","path":"/days/detail?theme=dark","caption":"食事を見返す画面（暗い）","tags":["暗い"],"theme":"dark"},{"id":"detail-loading-dark","path":"/days/detail-loading?theme=dark","caption":"暗い画面で写真を待つ間","tags":["暗い","読み込み中"],"theme":"dark"},{"id":"days-month-dark","path":"/days/month-shown?theme=dark","caption":"月のつまみ（暗い）","tags":["暗い"],"theme":"dark"},{"id":"days-month-held-dark","path":"/days/month-last-year?theme=dark","caption":"つまみを引いているところ（暗い）","tags":["暗い"],"theme":"dark"},{"id":"days-month-text","path":"/days/month-shown?text=xxxl","caption":"月のつまみ（文字を大きく）","tags":["大きな文字"]},{"id":"days-month-se","path":"/days/month-last-year?device=se","caption":"つまみを引いているところ（SE）","tags":["SE"],"device":"se"},{"id":"days-text","path":"/days/list?text=xxxl","caption":"日々の一覧（大きな文字）","tags":["大きな文字"]},{"id":"detail-text","path":"/days/detail?text=xxxl","caption":"食事を見返す画面（大きな文字）","tags":["大きな文字"]},{"id":"days-se","path":"/days/list?device=se","caption":"日々の一覧（SE）","tags":["SE"],"device":"se"},{"id":"detail-se","path":"/days/detail?device=se","caption":"食事を見返す画面（SE）","tags":["SE"],"device":"se"},{"id":"days-duo-outer","path":"/days/list?device=duo-outer","caption":"日々の一覧（Duo の外）","tags":["Duo"],"device":"duo-outer"},{"id":"detail-duo-outer","path":"/days/detail?device=duo-outer","caption":"食事を見返す画面（Duo の外）","tags":["Duo"],"device":"duo-outer"},{"id":"detail-duo-book","path":"/days/detail?device=duo-book","caption":"左の日々と右の食事（開いた Duo の横）","tags":["Duo"],"device":"duo-book"},{"id":"days-duo-book-default","path":"/days/list?device=duo-book","caption":"開いた Duo で右にいちばん新しい食事","tags":["Duo"],"device":"duo-book"},{"id":"days-duo-book-month","path":"/days/duo-month?device=duo-book","caption":"開いた Duo の左に月のつまみ","tags":["Duo"],"device":"duo-book"},{"id":"days-empty-dark","path":"/days/empty?theme=dark","caption":"暗い画面で最初の記録の前","tags":["暗い"],"theme":"dark"},{"id":"days-empty-text","path":"/days/empty?text=xxxl","caption":"文字を大きくして最初の記録の前","tags":["大きな文字"]},{"id":"days-empty-se","path":"/days/empty?device=se","caption":"SE で最初の記録の前","tags":["SE"],"device":"se"},{"id":"days-empty-duo-outer","path":"/days/empty?device=duo-outer","caption":"閉じた Duo で最初の記録の前","tags":["Duo"],"device":"duo-outer"},{"id":"days-duo-book-empty","path":"/days/empty?device=duo-book","caption":"開いた Duo で最初の記録の前","tags":["Duo","空"],"device":"duo-book"},{"id":"days-duo-open","path":"/days/list?device=duo-open","caption":"開いた Duo の縦で日々の一覧","tags":["Duo"],"device":"duo-open"},{"id":"days-duo-outer-month","path":"/days/month-shown?device=duo-outer","caption":"閉じた Duo の月のつまみ","tags":["Duo"],"device":"duo-outer"},{"id":"meal-sheet-dark","path":"/days/meal-sheet?theme=dark","caption":"いまの食事のシート（暗い）","tags":["暗い"],"theme":"dark"},{"id":"detail-pinned-text","path":"/days/detail-pinned?text=xxxl","caption":"食事の細い紙（大きな文字）","tags":["大きな文字"]}]}],"asks":[],"requests":[]},"tech":{"status":"ok","ok":"2026-12-28","asks":[],"requests":[]},"impl":{"status":"ok","ok":"2026-12-29","commit":"7692b1f","build":"963","checked":"2026-12-31","notes":{"memo-discarding":"ちがい: 確かめの小窓は iPhone が出すので、文が左にそろう","days-many-photos":"ちがい: 写真の並びを、横にスクロールする前の姿で撮った","detail-one":"ちがい: 写真の切り取られる所が少しちがう"},"skip":{},"asks":[],"requests":[]},"device":{"status":"ok","ok":"2026-12-31","build":"16 Pro と Duo に 963 (f9a32f4) の開発用の版","installed":"2026-12-31","checked":"2026-12-31","checks":[{"text":"前の版に上書きで入れたあとも、これまでの記録と写真がそのまま出る","result":"ok","note":""},{"text":"日々の一覧をスクロールしても引っかからず、速くスクロールすると右の端に月が出る","result":"","note":""},{"text":"一覧の写真を押すと、その写真が大きくなって食事が開き、戻ると一覧の同じ所に戻る","result":"ok","note":"スワイプで戻ると、押した写真が遅れて出る (issue #5)"},{"text":"食事を開いて「食事のメモを追加」から書くと、一覧の店の名前の下にも出る","result":"ok","note":"メモの終わりの空白と改行を取り除く (issue #6)"},{"text":"4 つのタブのどれからも、右上の歯車で設定を開ける","result":"","note":""},{"text":"食べ終えた食事のあとに開くと、下の帯が「いかがでしたか？」と聞き、押すとその食事が開く (段 25)","result":"","note":"段 25 の実機で確かめる"},{"text":"好みを選ぶ所で「付けない」を選べる。もう一度押すと外れる (段 25)","result":"","note":"段 25 の実機で確かめる"},{"text":"機内モードで名前と好みを付け、機内モードを切ると、もう 1 台にも出る (段 3 から移したもの)","result":"","note":"段 5 の実機で確かめる"},{"text":"2 台で同じ品のメモを別々に書くと、どちらの iPhone にも、後から書いたほうが出る (段 3 から移したもの)","result":"","note":"段 5 の実機で確かめる"}],"issues":[{"text":"日々とほかのタブで、上の HONOME の文字と歯車の位置が少し違い、タブを切り替えると跳ねて見える","next":"直して、版 952 で入れた"},{"text":"食事を見返す画面をスクロールすると、左上の戻るボタンが、店の名前の帯から写真の上へはみ出す","next":"直して、版 950 で入れた"},{"text":"日々の一覧から食事を開くとき、開いている途中で写真の位置がずれる","next":"直して、版 950 で入れた"},{"text":"アプリを起動してすぐに食事を開くと、写真が出るまで「写真を読み込んでいます...」に替わることがある (シミュレータでの確かめで見つけた)","next":"直して、版 950 で入れた"},{"text":"日々の一覧から食事を開くと、開き終わりに左上の戻るボタンが下へ跳ねる (版 950)","next":"直して、版 952 で入れた"},{"text":"食事を見返す画面で、少し戻しかけて止めると、左上の戻るボタンが消える (版 950)","next":"直して、版 952 で入れた"},{"text":"食事を見返す画面で、好みの欄がフェードで出ない (版 950)","next":"直して、版 952 で入れた"},{"text":"好みの欄を出している間、ほかの写真をもっと暗くする","next":"直して、版 952 で入れた"},{"text":"食事を見返す画面で、戻るボタンと、その下の日時の間が近すぎる","next":"直して、版 952 で入れた"},{"text":"「食事のメモを追加」と好みの行が、文字のない所を押しても開く (版 952)","next":"直して、版 958 で入れた"},{"text":"食事を見返す画面で、写真の上から右へスワイプしても戻れないことがある (版 952)","next":"直して、版 958 で入れた"},{"text":"Duo で、設定の歯車が隠れることがある。いつも出しておく (版 952)","next":"直して、版 958 で入れた"},{"text":"いまの食事のシートと編集のカードで、写真を読み込んでいる間に押すと、拡大が開かない (シミュレータでの確かめで見つけた)","next":"直して、版 958 で入れた"},{"text":"写真の拡大のアイコンが、スクロールに付いて動く (版 958)","next":"直して、版 963 で入れた"},{"text":"付いている名前やメモを押しても、編集のカードが開く (版 958)","next":"直して、版 963 で入れた"},{"text":"食事を見返す画面の上の場所と日時に、帯の背景がある。iPhone の写真アプリのような形にする (版 958)","next":"直して、版 963 で入れた"},{"text":"編集のカードの「名前を追加」だけ、書体が違う (版 958)","next":"直して、版 963 で入れた"},{"text":"編集のカードに撮った時刻が出る (版 958)","next":"直して、版 963 で入れた"},{"text":"いちばん下の品だけ、編集のカードを閉じたあとに写真の位置がずれる (版 958)","next":"直して、版 963 で入れた"},{"text":"食事を見返す画面の並びが、編集のカードの順 (名前、メモ、好み) と違う (版 958)","next":"直して、版 963 で入れた"},{"text":"閉じた Duo で、食事を見返す画面の上に余白がなく、戻るボタンがタブとそろわず、設定の幅が足りない (版 958)","next":"直して、版 963 で入れた"},{"text":"食事を見返す画面で、写真と名前の間が近い (版 958)","next":"直して、版 963 で入れた"},{"text":"スクロールの途中で写真が届くと、位置が少し戻ることがある (シミュレータでの確かめで見つけた)","next":"直して、版 963 で入れた"},{"text":"Duo で、ライブラリなどのタブのロゴが日々より上に出る。閉じた Duo で、読み込み中の四角が左に寄る (モックとの見比べで見つけた)","next":"直して、版 963 で入れた"},{"text":"一覧の写真を押して開き、スワイプで戻ると、押した写真が空白になり、遅れて出る (版 963)","next":"あとで直す (issue #5)"},{"text":"食事と品のメモの、終わりの空白と改行を取り除く (版 963)","next":"あとで直す (issue #6)"},{"text":"前の食事の場所を変えられない (版 963)","next":"段 6 で作る"}],"asks":[],"requests":[]},"pageName":"段のカルテ"}</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('stage').textContent)
+const NAME = D.pageName ?? ''
+const PHASES = [
+  ['scope', '範囲', 'この段でやることと、やらないこと'],
+  ['mock', 'デザイン', '仕様のモックで決めた、この段の全パターン'],
+  ['tech', '技術', 'どう作るかの要点'],
+  ['impl', '実装', 'iOS に作った画面を、モックと並べたもの'],
+  ['device', '実機', '作り手の iPhone に入れて試したこと'],
+]
+const STATUS = { todo: 'まだ', doing: '作っています', review: '確認待ち', ok: 'OK' }
+/** Labels of what a line of the scope is about. */
+const KINDS = { spec: '仕様', design: 'デザイン', tech: '技術', biz: '事業' }
+
+/** Escapes a value for use inside HTML. */
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+}
+
+/** Returns the phase data, or an empty one. */
+function ph(key) {
+  return D[key] ?? { status: 'todo' }
+}
+
+/** Renders the status of a phase: a red stamp when OK, otherwise a pill. */
+function status(p) {
+  const s = p.status ?? 'todo'
+  if (s === 'ok') return `<span class="stamp" aria-label="OK">OK</span><span class="date">${esc(p.ok)}</span>`
+  return `<span class="pill ${esc(s)}">${esc(STATUS[s] ?? s)}</span>`
+}
+
+/** The OK question of each phase the maker gives an OK to: question, yes, no. */
+const OKQ = {
+  scope: ['範囲はこれでよいですか？', 'OK', '直してほしい'],
+  mock: ['デザインはこれでよいですか？', 'OK', '直してほしい'],
+  tech: ['技術はこれでよいですか？', 'OK', '直してほしい'],
+  device: ['実機で試して、問題はありませんでしたか？', '問題ない', '問題があった'],
+}
+
+/** Device checks in stage.json order. */
+const DEVICE_CHECKS = ph('device').checks ?? []
+/** Labels shared by the device check controls and the reply. */
+const CHECK_OPTIONS = { ok: 'a. 問題ない', ng: 'b. 問題があった' }
+const CHECK_MEMO = '気づいたこと (なくてもよい)'
+
+/** Returns the requests of a phase as objects. */
+function reqs(key) {
+  return (ph(key).requests ?? []).map((r) => (typeof r === 'string' ? { text: r, done: false } : r))
+}
+
+/** Hashes text with a prefix to make a stable db document id. */
+function reqId(key, text) {
+  let h = 0
+  for (const c of text) h = (Math.imul(h, 31) + c.codePointAt(0)) | 0
+  return `${key}-${(h >>> 0).toString(36)}`
+}
+
+/**
+ * Renders what the maker answers in one phase: its OK while it is in review, the
+ * questions, and the requests as a checklist. Open device checks also need a reply box.
+ */
+function answers(key, hasOpenChecks = false) {
+  const qs = questions(key)
+  const rs = reqs(key)
+  if (!qs.length && !rs.length && !hasOpenChecks) return ''
+  const badge = (q, o) => (q.pick && o.key === q.pick ? '<span class="badge">推し</span>' : '')
+  const pic = (o) => (o.image ? `<img class="opt-img" src="${esc(o.image)}" alt="${esc(o.key)} の見本" loading="lazy">` : '')
+  const items = qs.map((q, n) => {
+    if (q.answer) {
+      const opts = q.options.map((o) => `<li class="opt${q.pick === o.key ? ' pick' : ''}">${esc(o.key)}. ${esc(o.text)}${badge(q, o)}${pic(o)}</li>`).join('')
+      return `<li class="ask"><p class="q">${n + 1}. ${esc(q.q)}</p>${opts ? `<ul class="opts">${opts}</ul>` : ''}<p class="ans">答え: ${esc(q.answer)}</p></li>`
+    }
+    const name = `${key}-q-${q.id}`
+    const opts = q.options.map((o) => `<label class="opt${q.pick === o.key ? ' pick' : ''}"><input type="radio" name="${name}" value="${esc(o.key)}"><span>${esc(o.key)}. ${esc(o.text)}${badge(q, o)}${pic(o)}</span></label>`).join('')
+    const other = `<label class="opt"><input type="radio" name="${name}" value="other"><span>${otherKey(q)}. その他</span></label><input class="memo" type="text" data-other="${q.id}" placeholder="答えを書いてください" aria-label="${esc(q.q)} のその他の答え" hidden>`
+    const memo = `<input class="memo" type="text" data-memo="${q.id}" placeholder="${esc(q.memo ?? 'ひとこと (なくてもよい)')}" aria-label="${esc(q.q)} へのひとこと">`
+    return `<li class="ask"><fieldset class="pickset"><legend class="q">${n + 1}. ${esc(q.q)}</legend>${opts}${other}${memo}</fieldset></li>`
+  }).join('')
+  const decide = qs.length ? `<h3>決めてほしいこと</h3><ol>${items}</ol>` : ''
+  const todo = rs.length
+    ? `<h3>お願いすること</h3><p class="hint">済んだものに、チェックを入れてください。</p><ol class="reqs">${rs.map((r, n) => {
+      const id = esc(reqId(key, r.text))
+      const memo = r.ask && !r.done ? `<input class="memo" type="text" data-req-memo="${id}" placeholder="答え" aria-label="${n + 1} の答え">` : ''
+      const ans = r.done && r.answer ? `<p class="ans req-ans">答え: ${esc(r.answer)}</p>` : ''
+      return `<li><label class="req"><input type="checkbox" data-req="${id}"${r.done ? ' checked disabled' : ''}><span>${n + 1}. ${esc(r.text)}</span></label>${memo}${ans}</li>`
+    }).join('')}</ol>`
+    : ''
+  const open = hasOpenChecks || qs.some((q) => !q.answer) || rs.some((r) => !r.done)
+  const reply = open
+    ? `<div class="reply"><textarea readonly aria-label="答えの文" placeholder="選んだり、チェックを入れたりすると、チャットに貼る答えの文がここにできます。" data-reply></textarea><div class="row"><button type="button" data-copy>答えをコピー</button><span class="done" role="status" data-done></span></div></div>`
+    : ''
+  return `<section class="asks" data-asks="${key}">${decide}${todo}${reply}</section>`
+}
+
+/**
+ * Returns the questions of a phase, numbered in order: its OK while it is in review,
+ * then the questions written in stage.json.
+ */
+function questions(key) {
+  const p = ph(key)
+  const ok = p.status === 'review' && OKQ[key]
+    ? [{ id: 'ok', q: OKQ[key][0], options: [{ key: 'a', text: OKQ[key][1] }, { key: 'b', text: OKQ[key][2] }], memo: '直してほしい所があれば (なくてもよい)' }]
+    : []
+  return ok.concat((p.asks ?? []).map((a, i) => ({ ...a, id: String(i), options: a.options ?? [] })))
+}
+
+/** Returns the key of the "other" choice: the letter after the last option. */
+function otherKey(q) {
+  const last = q.options.at(-1)?.key ?? ''
+  return /^[a-y]$/.test(last) ? String.fromCharCode(last.charCodeAt(0) + 1) : 'その他'
+}
+
+/** Reads the current result and note of an open device check. */
+function checkAnswer(field) {
+  return {
+    result: field.querySelector('input[type="radio"]:checked')?.value ?? '',
+    note: field.querySelector('.memo').value.trim(),
+  }
+}
+
+/** Lists the device checks the maker picked or wrote a note for. */
+function checkReplies(panel) {
+  return [...panel.querySelectorAll('[data-check]')].flatMap((field) => {
+    const n = Number(field.dataset.check)
+    const { result, note } = checkAnswer(field)
+    if (!result && !note) return []
+    const pick = CHECK_OPTIONS[result] ?? 'まだ選んでいません'
+    return [`${n}. ${DEVICE_CHECKS[n - 1].text}\n→ ${pick}${note ? `\n  気づいたこと: ${note}` : ''}`]
+  })
+}
+
+/** Builds the reply text from what is picked and checked in one phase. */
+function replyText(sec) {
+  const key = sec.dataset.asks
+  const label = PHASES.find(([k]) => k === key)?.[1] ?? key
+  const lines = []
+  questions(key).forEach((q, n) => {
+    if (q.answer) return
+    const picked = sec.querySelector(`input[name="${key}-q-${q.id}"]:checked`)?.value
+    const memo = sec.querySelector(`[data-memo="${q.id}"]`)?.value.trim()
+    const other = sec.querySelector(`[data-other="${q.id}"]`)?.value.trim()
+    if (!picked && !memo) return
+    const opt = q.options.find((o) => o.key === picked)
+    const ans = picked === 'other' ? `${otherKey(q)}. その他: ${other || '(まだ書いていません)'}` : opt ? `${opt.key}. ${opt.text}` : 'ほか'
+    lines.push(`${n + 1}. ${q.q}\n→ ${ans}${memo ? `\n  ひとこと: ${memo}` : ''}`)
+  })
+  if (key === 'device') {
+    const tested = checkReplies(sec.closest('#p-device'))
+    if (tested.length) lines.push(`試したこと:\n${tested.join('\n')}`)
+  }
+  const rs = reqs(key)
+  const done = rs.map((r, n) => ({ ...r, n })).filter((r) => !r.done && sec.querySelector(`[data-req="${reqId(key, r.text)}"]`)?.checked)
+  const answer = (r) => sec.querySelector(`[data-req-memo="${reqId(key, r.text)}"]`)?.value.trim()
+  if (done.length) lines.push(`済んだお願い:\n${done.map((r) => `${r.n + 1}. ${r.text}${answer(r) ? `\n  答え: ${answer(r)}` : ''}`).join('\n')}`)
+  if (!lines.length) return ''
+  return `段 ${D.stage}「${D.title}」の${NAME}、${label}の答えです。\n${lines.join('\n')}`
+}
+
+/** Writes the reply text of one phase section. */
+function fill(sec) {
+  const box = sec.querySelector('[data-reply]')
+  if (!box) return
+  box.value = replyText(sec)
+  sec.querySelector('[data-done]').textContent = ''
+}
+
+/** Prompts for what happened when a device check found a problem. */
+function updateCheckMemo(field) {
+  const problem = field.querySelector('input[value="ng"]').checked
+  field.querySelector('.memo').placeholder = problem ? 'どうなったかを書いてください' : CHECK_MEMO
+}
+
+/** Refreshes the reply text for the phase with the changed control. */
+function refreshReply(e) {
+  const check = e.target.closest('[data-check]')
+  if (check) {
+    if (e.target.type === 'radio') updateCheckMemo(check)
+    fill(check.closest('#p-device').querySelector('[data-asks="device"]'))
+    return
+  }
+  if (e.target.type === 'radio') {
+    const field = e.target.closest('fieldset').querySelector('[data-other]')
+    if (field) field.hidden = e.target.value !== 'other'
+  }
+  const memo = e.target.closest('[data-req-memo]')
+  if (memo) main.querySelector(`[data-req="${memo.dataset.reqMemo}"]`).checked = memo.value.trim() !== ''
+  const sec = e.target.closest('[data-asks]')
+  if (sec) fill(sec)
+}
+
+/**
+ * Keeps the request checks in the page's db when the page has one, so a check made on
+ * one device shows on another and the PM can read it. Without a db, checks live in the page.
+ */
+function syncRequests(db) {
+  db.collection('requests').onSnapshot((snap) => {
+    for (const d of snap.docs) {
+      const r = d.data()
+      const id = CSS.escape(String(r.id ?? ''))
+      const box = main.querySelector(`[data-req="${id}"]`)
+      if (box && !box.disabled) box.checked = r.done === true
+      const memo = main.querySelector(`[data-req-memo="${id}"]`)
+      if (memo && memo !== document.activeElement) memo.value = r.answer ?? ''
+    }
+    for (const sec of main.querySelectorAll('[data-asks]')) fill(sec)
+  }, () => {})
+  main.addEventListener('change', (e) => {
+    const id = e.target.dataset.req ?? e.target.dataset.reqMemo
+    if (!id) return
+    const box = main.querySelector(`[data-req="${id}"]`)
+    const answer = main.querySelector(`[data-req-memo="${id}"]`)?.value.trim() ?? ''
+    db.doc(`requests/${id}`).set({ id, text: box.parentElement.textContent, done: box.checked, answer, at: new Date().toISOString() }).catch(() => {})
+  })
+}
+
+/** Restores and saves device check results and notes in the artifact db. */
+function syncChecks(db) {
+  const panel = main.querySelector('#p-device')
+  if (!panel.querySelector('[data-check]')) return
+  const sec = panel.querySelector('[data-asks="device"]')
+  db.collection('checks').onSnapshot((snap) => {
+    for (const d of snap.docs) {
+      const check = d.data()
+      const id = CSS.escape(String(check.id ?? ''))
+      const field = panel.querySelector(`[data-check-id="${id}"]`)
+      if (!field) continue
+      const active = document.activeElement
+      const radios = [...field.querySelectorAll('input[type="radio"]')]
+      if (!radios.includes(active)) {
+        for (const radio of radios) radio.checked = radio.value === check.result
+      }
+      const memo = field.querySelector('.memo')
+      if (memo !== active) memo.value = check.note ?? ''
+      updateCheckMemo(field)
+    }
+    fill(sec)
+  }, () => {})
+  panel.addEventListener('change', (e) => {
+    const field = e.target.closest('[data-check]')
+    if (!field) return
+    const id = field.dataset.checkId
+    const text = DEVICE_CHECKS[Number(field.dataset.check) - 1].text
+    const answer = checkAnswer(field)
+    db.doc(`checks/${id}`).set({ id, text, ...answer, at: new Date().toISOString() }).catch(() => {})
+  })
+}
+
+/** Connects the answer controls when the page runs inside an artifact with a db. */
+async function syncAnswers() {
+  let db
+  try {
+    db = await window.claude?.use?.('db')
+  } catch {
+    return
+  }
+  if (!db) return
+  syncRequests(db)
+  syncChecks(db)
+}
+
+/** Copies the reply text of a section to the clipboard. */
+async function copyReply(sec) {
+  const box = sec.querySelector('[data-reply]')
+  const done = sec.querySelector('[data-done]')
+  if (!box.value) {
+    done.textContent = 'まだ何も選んでいません。'
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(box.value)
+  } catch {
+    box.select()
+    document.execCommand('copy')
+  }
+  done.textContent = 'コピーしました。チャットに貼ってください。'
+}
+
+/** Renders the heading block shared by every panel. */
+function head(key, p) {
+  const [, label, lede] = PHASES.find((x) => x[0] === key)
+  return `<div class="head"><h2>${label}</h2>${status(p)}</div><p class="lede">${lede}</p>`
+}
+
+/** Returns every shot of the mock in order. */
+function shots() {
+  return (ph('mock').groups ?? []).flatMap((g) => g.shots ?? [])
+}
+
+/** Renders the tags of a shot. */
+function tags(s) {
+  return (s.tags ?? []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')
+}
+
+/** Renders the jump links and grouped cards for the mock or the implementation. */
+function gallery(kind) {
+  const groups = ph('mock').groups ?? []
+  if (!groups.length || (ph(kind).status ?? 'todo') === 'todo') return '<p class="empty">まだありません。</p>'
+  const notes = ph('impl').notes ?? {}
+  const skip = ph('impl').skip ?? {}
+  const chips = groups.length > 1
+    ? `<nav class="chips">${groups.map((g, i) => `<a class="chip" href="#${kind}-g${i}">${esc(g.title)} ${(g.shots ?? []).length}</a>`).join('')}</nav>`
+    : ''
+  const body = groups.map((g, i) => {
+    const cards = (g.shots ?? []).map((s) => {
+      const mock = `<div class="frame"><img loading="lazy" src="shots/mock/${esc(s.id)}.jpg" alt="${esc(s.caption)}"></div>`
+      if (kind === 'mock') {
+        return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}">${mock}</button><figcaption>${esc(s.caption)}${tags(s)}</figcaption></figure>`
+      }
+      const impl = skip[s.id]
+        ? '<div class="frame skip"></div>'
+        : `<div class="frame"><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
+      const why = skip[s.id] ? `<span class="diff">撮らない理由: ${esc(skip[s.id])}</span>` : ''
+      const diff = (notes[s.id] ? `<span class="diff">${esc(notes[s.id])}</span>` : '') + why
+      return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}"><div class="pair"><div><small>デザイン</small>${mock}</div><div><small>実装</small>${impl}</div></div></button><figcaption>${esc(s.caption)}${tags(s)}${diff}</figcaption></figure>`
+    }).join('')
+    return `<h3 id="${kind}-g${i}">${esc(g.title)}</h3><div class="grid${kind === 'impl' ? ' pairs' : ''}">${cards}</div>`
+  }).join('')
+  return chips + body
+}
+
+/** Renders the scope panel. */
+function scope() {
+  const p = ph('scope')
+  const doList = (p.do ?? []).map((t) => {
+    const d = typeof t === 'string' ? { text: t } : t
+    const kinds = (d.kinds ?? []).map((k) => `<span class="kind ${esc(k)}">${esc(KINDS[k] ?? k)}</span>`).join('')
+    return `<li>${kinds}${esc(d.text)}</li>`
+  }).join('')
+  const dontList = (p.dont ?? []).map((d) => `<li>${esc(d.text)}${d.stage ? `<span>→ ${esc(d.stage)}</span>` : ''}</li>`).join('')
+  const swaps = (p.swaps ?? []).map((s) => `<article class="swap"><h4>${esc(s.stage)}</h4>${s.ready ? `<p><span class="k">始められるか</span>${esc(s.ready)}</p>` : ''}${s.good ? `<p><span class="k">良い所</span>${esc(s.good)}</p>` : ''}${s.bad ? `<p><span class="k">気になる所</span>${esc(s.bad)}</p>` : ''}</article>`).join('')
+  return head('scope', p)
+    + `<div class="cols"><div><h3>やること</h3><ul class="plain">${doList}</ul></div><div class="dont"><h3>やらないこと</h3><ul class="plain">${dontList}</ul></div></div>`
+    + `<h3>差し替えの候補</h3>${swaps ? `<div class="swaps">${swaps}</div>` : '<p class="empty">差し替えの候補はありません。</p>'}`
+    + (p.recommend ? `<p class="rec">${esc(p.recommend)}</p>` : '')
+    + answers('scope')
+}
+
+/** Renders the mock panel. */
+function mock() {
+  const p = ph('mock')
+  const meta = [p.commit ? `撮ったコミット ${esc(p.commit)}` : '', p.url ? `<a href="${esc(p.url)}">モックを開く</a>` : ''].filter(Boolean).join('</span><span>')
+  return head('mock', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '') + gallery('mock') + answers('mock')
+}
+
+/** Renders the technical panel from the authored fragment. */
+function tech() {
+  const p = ph('tech')
+  const html = document.getElementById('tech-html').innerHTML.trim()
+  return head('tech', p) + (html ? `<div class="tech">${html}</div>` : '<p class="empty">まだありません。</p>') + answers('tech')
+}
+
+/** Renders the implementation panel. */
+function impl() {
+  const p = ph('impl')
+  const meta = [p.commit ? `撮ったコミット ${esc(p.commit)}` : '', p.build ? `版 ${esc(p.build)}` : ''].filter(Boolean).join('</span><span>')
+  return head('impl', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '') + gallery('impl') + answers('impl')
+}
+
+/** Renders a numbered result or the controls for an open device check. */
+function deviceCheck(check, n) {
+  const number = `<span class="check-num">${n}.</span>`
+  const text = String(check?.text ?? '')
+  if (check?.result !== '') {
+    const marks = { ok: ['ok', '済'], ng: ['ng', '✕'] }
+    const [cls, mark] = marks[check?.result] ?? ['', '―']
+    const note = check?.note ? `<span class="diff">${esc(check.note)}</span>` : ''
+    return `<li class="check"><div class="check-line">${number}<span class="mark ${cls}">${mark}</span><span>${esc(text)}${note}</span></div></li>`
+  }
+  const options = Object.entries(CHECK_OPTIONS).map(([result, label]) => `<label class="opt"><input type="radio" name="device-check-${n}" value="${result}"><span>${label}</span></label>`).join('')
+  return `<li class="check"><fieldset class="pickset" data-check="${n}" data-check-id="${reqId('check', text)}"><legend class="q"><span class="check-line">${number}<span>${esc(text)}</span></span></legend><div class="check-fields">${options}<input class="memo" type="text" placeholder="${CHECK_MEMO}" aria-label="${n} の気づいたこと"></div></fieldset></li>`
+}
+
+/** Renders the on-device panel. */
+function device() {
+  const p = ph('device')
+  const checks = DEVICE_CHECKS.map((check, i) => deviceCheck(check, i + 1)).join('')
+  const hasOpenChecks = DEVICE_CHECKS.some((check) => check?.result === '')
+  const hint = hasOpenChecks ? '<p class="hint">試したものから、問題ないか、問題があったかを選んでください。</p>' : ''
+  const issues = (p.issues ?? []).map((i) => `<li>${esc(i.text)}${i.next ? `<span class="diff">→ ${esc(i.next)}</span>` : ''}</li>`).join('')
+  const meta = [p.build ? `版 ${esc(p.build)}` : '', p.installed ? `入れた日 ${esc(p.installed)}` : ''].filter(Boolean).join('</span><span>')
+  return head('device', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '')
+    + (checks ? `<h3>確かめること</h3>${hint}<ol class="checks" role="list">${checks}</ol>` : '<p class="empty">まだありません。</p>')
+    + (issues ? `<h3>見つかったこと</h3><ul class="plain">${issues}</ul>` : '')
+    + answers('device', hasOpenChecks)
+}
+
+const render = { scope, mock, tech, impl, device }
+document.title = `段 ${D.stage} ${D.title}`
+document.getElementById('num').textContent = `段 ${D.stage}　${NAME}`
+document.getElementById('title').textContent = D.title ?? ''
+document.getElementById('goal').textContent = D.goal ?? ''
+if (D.note) { const n = document.getElementById('note'); n.textContent = D.note; n.hidden = false }
+const current = PHASES.find((x) => x[0] === D.phase)
+document.getElementById('now').innerHTML = D.phase === 'done'
+  ? '<b>この段は終わりました</b>'
+  : current ? `いま: <b>${current[1]}</b>・${esc(STATUS[ph(D.phase).status] ?? '')}` : ''
+document.getElementById('tabs').innerHTML = PHASES.map(([k, label]) =>
+  `<a class="tab" href="#${k}" role="tab" id="t-${k}" aria-controls="p-${k}"><span class="dot ${esc(ph(k).status ?? 'todo')}"></span>${label}</a>`).join('')
+for (const [k] of PHASES) document.getElementById(`p-${k}`).innerHTML = render[k]()
+
+for (const img of document.querySelectorAll('.frame img')) {
+  const miss = () => img.parentElement.classList.add('missing')
+  img.addEventListener('error', miss)
+  if (img.complete && img.naturalWidth === 0) miss()
+}
+
+/** Shows the panel named in the hash, or the current phase. */
+function show() {
+  const h = location.hash.slice(1)
+  const key = PHASES.some((x) => x[0] === h) ? h : (current ? D.phase : 'scope')
+  for (const [k] of PHASES) {
+    document.getElementById(`p-${k}`).hidden = k !== key
+    document.getElementById(`t-${k}`).setAttribute('aria-selected', String(k === key))
+  }
+}
+window.addEventListener('hashchange', show)
+show()
+
+const lb = document.getElementById('lb')
+let list = []
+let at = 0
+let kind = 'mock'
+
+/** Draws the shot at the current position in the viewer. */
+function draw() {
+  const s = list[at]
+  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}${dir === 'impl' && (ph('impl').skip ?? {})[s.id] ? '<div class="skip">撮りません</div>' : `<img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}">`}</div>`
+  lb.querySelector('.pics').innerHTML = kind === 'impl' ? one('mock', 'デザイン') + one('impl', '実装') : one('mock', '')
+  lb.querySelector('.cap').textContent = `${at + 1}/${list.length}　${s.caption}`
+}
+
+/** Moves the viewer by the given step. */
+function step(n) {
+  at = (at + n + list.length) % list.length
+  draw()
+}
+
+const main = document.getElementById('main')
+main.addEventListener('change', refreshReply)
+main.addEventListener('input', refreshReply)
+main.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-copy]')
+  if (c) copyReply(c.closest('[data-asks]'))
+})
+syncAnswers()
+main.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]')
+  if (!b) return
+  kind = b.closest('#p-impl') ? 'impl' : 'mock'
+  list = shots()
+  at = Math.max(0, list.findIndex((s) => s.id === b.dataset.open))
+  draw()
+  lb.hidden = false
+  lb.querySelector('[data-lb=close]').focus()
+})
+lb.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-lb]')?.dataset.lb
+  if (a === 'prev') step(-1)
+  else if (a === 'next') step(1)
+  else if (a === 'close' || e.target === lb) lb.hidden = true
+})
+document.addEventListener('keydown', (e) => {
+  if (lb.hidden) return
+  if (e.key === 'Escape') lb.hidden = true
+  if (e.key === 'ArrowLeft') step(-1)
+  if (e.key === 'ArrowRight') step(1)
+})
+})()
+</script>
+</body>
+</html>
