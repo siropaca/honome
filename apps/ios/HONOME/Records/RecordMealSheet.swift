@@ -484,7 +484,8 @@ private struct RecordMealTile: View {
   var body: some View {
     Button {
       onTap()
-      if let bitmap { show(bitmap, frame) }
+      // A photo still on its way opens too, and arrives in the viewer.
+      if bitmap != nil || (print.photoID != nil && !print.photoAbsent) { show(bitmap, frame) }
     } label: {
       RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
         .frame(width: size, height: size)

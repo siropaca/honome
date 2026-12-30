@@ -538,10 +538,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       view.endEditing(true)
       return
     }
-    guard let photograph, var print = request.photo else { return }
+    // A photo still on its way opens too, and arrives in the viewer.
+    guard var print = request.photo,
+      photograph != nil || (print.photoID != nil && !print.photoAbsent)
+    else { return }
     showingViewer = true
     setNeedsStatusBarAppearanceUpdate()
-    print.image = photograph
+    if let photograph { print.image = photograph }
     showOverlay(
       AnyView(
         RecordMealViewer(
