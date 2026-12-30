@@ -1,5 +1,5 @@
 import { copy, type TabKey } from '@honome/copy'
-import { screenMargin } from '@honome/design'
+import { daysLayout, screenMargin } from '@honome/design'
 import { useRouter } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 import { Wordmark } from '../components/Logo'
@@ -14,10 +14,11 @@ import { DaysScreen } from './days/DaysScreen'
 
 /**
  * Height of the row at the top of a tab's page, where the logo sits at the left and the tab's
- * buttons sit at the right (patterns.md "上の段"). The other tabs' own buttons come in later stages,
- * at the left of 設定.
+ * buttons sit at the right (patterns.md "上の段"). It is the row of 日々, so that the logo stays
+ * where it is when the tab changes. The other tabs' own buttons come in later stages, at the left
+ * of 設定.
  */
-const topRowHeight = 52
+const topRowHeight = daysLayout.header
 
 /**
  * The gear of every tab, opening 設定 as a page of that tab (navigation.md "上の段のボタン"): at the right of the row at the
