@@ -365,8 +365,8 @@
     "requests": []
   },
   "tech": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-31",
     "asks": [],
     "requests": []
   },
