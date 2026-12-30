@@ -1,0 +1,49 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>日々の頭の知らせ — 2-b 囲み</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* The notice at the head of days, as a low box. Everything else is base/*.jpg, moved down by the box's height. */
+h1{font-size:26px;line-height:34px;padding:32px 36px 0;font-weight:600}
+.board{padding-top:20px}
+.cell>.cap{height:32px;font-size:17px;color:#f2ede4}
+.cell>.sub{margin-top:14px;font-size:15px;line-height:22px;color:#cfc6b8}
+.phone{--img:url(../base/days-dark.jpg);--bar:#23201B;background:#15120B;word-break:normal}
+.phone.light{--img:url(../base/days.jpg);--bar:#FAF9F3;background:#F3EEE7}
+.phone.big{--t:1.35;--img:url(../base/days-text.jpg)}
+.phone .status{display:none}
+.full{position:absolute;inset:0;background:var(--img) 0 0/393px auto no-repeat}
+.body{position:absolute;left:0;right:0;top:121px;bottom:0;overflow:hidden}
+.body::before{content:"";position:absolute;inset:0;background:#15120B;-webkit-mask:linear-gradient(transparent,#000 7px)}
+.light .body::before{background:#F3EEE7 url(../base/strip-unsent.jpg) 0 -121px/393px auto no-repeat}
+.list{position:relative;margin-top:10px;height:580px;background:var(--img) 0 -121px/393px auto no-repeat;-webkit-mask:linear-gradient(transparent 3px,#000 5px)}
+.say{position:relative;margin:0 20px;padding:calc(8px*var(--t)) 12px calc(9px*var(--t));border:1px solid var(--rule);border-radius:12px}
+.say.shu{background:color-mix(in srgb,var(--shu) 9%,var(--paper));border-color:color-mix(in srgb,var(--shu) 45%,var(--paper))}
+.say p{display:flex;align-items:center;gap:7px;font-size:calc(15px*var(--t));line-height:calc(21px*var(--t));font-weight:600}
+.say p svg.i{flex:none;width:calc(18px*var(--t));height:calc(18px*var(--t))}
+.say.shu p svg:first-child{color:var(--shu)}
+.say p svg.go{width:15px;height:15px;margin-left:auto;margin-right:-3px;color:var(--sub)}
+.say div{font-size:calc(13px*var(--t));line-height:calc(18px*var(--t));margin-top:calc(2px*var(--t));word-break:auto-phrase}
+.strip,.tabs{position:absolute;z-index:20;left:21px;width:351px;background:var(--img) -21px 0/393px auto no-repeat;box-shadow:0 4px 16px rgba(60,48,30,.12)}
+.strip{top:711.5px;height:48px;border-radius:24px;background-position-y:-711.5px}
+.tabs{top:767.5px;height:62px;border-radius:31px;background-position-y:-767.5px}
+.strip p{position:absolute;left:61px;top:2px;width:236px;height:20px;background:var(--bar);color:var(--sub);font-size:12.2px;line-height:24px;white-space:nowrap}
+.big .strip p{font-size:14.8px;line-height:22px}
+</style>
+<svg width="0" height="0" style="position:absolute"><symbol id="ph" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.8 5h2.4"/></symbol><symbol id="warn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.2v5.8M12 16.4v.2"/></symbol></svg>
+<h1>2-b　囲み</h1>
+<div class="board" style="--cols:5">
+<div class="cell"><div class="cap">止まっている</div><div class="phone light"><div class="full"></div>
+<div class="body"><div class="say shu"><p><svg class="i"><use href="#warn"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></p><div>23品に、この iPhone にしかない内容があります。</div></div><div class="list"></div></div>
+<div class="strip"><p>いまの食事 · 9:12 · 未同期</p></div><div class="tabs"></div></div><div class="sub">押すと、設定の「同期」が開く</div></div>
+<div class="cell"><div class="cap">ログイン切れ</div><div class="phone light"><div class="full"></div>
+<div class="body"><div class="say "><p><i data-icon="person"></i>もう一度ログインしてください<i data-icon="forward" class="go"></i></p><div>記録は続けられます。未同期の品が2品あります。</div></div><div class="list"></div></div>
+<div class="strip"><p>いまの食事 · 9:12 · 未同期</p></div><div class="tabs"></div></div><div class="sub">押すと、いまの全画面のログインが開く</div></div>
+<div class="cell"><div class="cap">別の iPhone</div><div class="phone light"><div class="full"></div>
+<div class="body"><div class="say "><p><svg class="i"><use href="#ph"/></svg>38枚の写真が、別の iPhone にあります<i data-icon="forward" class="go"></i></p><div>撮影した iPhone で開くと、自動で同期します。</div></div><div class="list"></div></div>
+<div class="strip"></div><div class="tabs"></div></div><div class="sub">押すと、設定の「同期」が開く</div></div>
+<div class="cell"><div class="cap">止まっている、文字 1.35 倍</div><div class="phone light big"><div class="full"></div>
+<div class="body"><div class="say shu"><p><svg class="i"><use href="#warn"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></p><div>23品に、この iPhone にしかない内容があります。</div></div><div class="list"></div></div>
+<div class="strip"><p>いまの食事 · 9:12 · 未同期</p></div><div class="tabs"></div></div><div class="sub">2 行目が折り返す</div></div>
+<div class="cell"><div class="cap">止まっている、暗い画面</div><div class="phone "><div class="full"></div>
+<div class="body"><div class="say shu"><p><svg class="i"><use href="#warn"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></p><div>23品に、この iPhone にしかない内容があります。</div></div><div class="list"></div></div>
+<div class="strip"><p>いまの食事 · 9:12 · 未同期</p></div><div class="tabs"></div></div><div class="sub">地と枠の朱も、暗い画面の朱にする</div></div>
+</div>
+<script src="../kit.js"></script></html>

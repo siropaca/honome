@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>日々の頭の知らせ 2-a</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+/* Everything unchanged is cut from base/*.jpg; only what this idea changes is drawn. */
+.status,.homebar{display:none}
+.cell>h2{height:36px;font-size:17px;line-height:24px;font-weight:600;color:#f2ede4;padding-left:10px}
+.cell>.cap{height:36px;padding:10px 10px 0}
+.cap b{color:#f2ede4}
+.phone{background:url(../base/strip-unsent.jpg) 0 0/393px 852px;word-break:normal}
+.cut,.cut2{position:absolute;overflow:hidden;background-size:393px 852px;background-repeat:no-repeat}
+.days{background-image:url(../base/days.jpg)} .set{background-image:url(../base/settings.jpg)} .men{background-image:url(../base/dish-menu.jpg)} .det{background-image:url(../base/detail.jpg)}
+.sans{font-family:-apple-system,"Hiragino Sans",sans-serif}
+svg.i{flex:none}
+/* 圏外 */
+.out{position:absolute;left:290px;top:18px;width:50px;height:24px;background:url(../base/strip-unsent.jpg) -60px -130px/393px 852px;font-size:14px;font-weight:600;line-height:24px;text-align:right;padding-right:3px;color:#16130F}
+/* 日々の頭の知らせ: 紙の上にそのまま置く */
+.head{position:absolute;left:20px;right:20px;top:121px;color:var(--ink)}
+.head b{display:flex;align-items:center;gap:7px;font-size:calc(15px*var(--t));line-height:calc(21px*var(--t));font-weight:600;white-space:nowrap}
+.head svg.i{width:calc(19px*var(--t));height:calc(19px*var(--t));stroke-width:1.7}
+.head svg.go{width:15px;height:15px;margin-left:auto;color:var(--sub)}
+.head p{font-size:calc(13px*var(--t));line-height:calc(19px*var(--t));margin-top:2px;word-break:auto-phrase}
+.dark{background-image:url(../base/days-dark.jpg)} .text{background-image:url(../base/days-text.jpg)}
+.phone.night{background:#15120E}.night .home{background:#F2EDE4}.night .strip,.night .tabs{box-shadow:none}
+.more{position:absolute;top:717px;font-size:calc(11.8px*var(--t));line-height:18px;color:var(--sub);white-space:nowrap}
+.shu{color:var(--shu)}
+/* 写真の所 */
+.hole{position:absolute;width:97px;height:97px;margin:-1px;border-radius:3px;background:#EBE3D8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:11px;color:var(--sub)}
+.hole svg.i{width:22px;height:22px;stroke-width:1.3;color:var(--holder)}
+.hole .m{font-size:14px;font-weight:600;color:var(--ink)}
+.big{position:absolute;left:0;width:393px;height:524px;background:#EBE3D8}
+.big>div{position:absolute;left:20px;right:20px;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;text-align:center}
+.big svg.i{width:34px;height:34px;stroke-width:1.1;color:var(--holder);margin-bottom:16px}
+.big .m{font-size:18px;font-weight:600;line-height:1.5}
+.big p{font-size:14px;line-height:1.65;margin-top:6px;color:var(--ink)}
+/* 設定 */
+.sec{position:absolute;left:20px;right:20px;top:187px}
+.sec h3{font:400 16px/28px "Hiragino Mincho ProN",serif;border-bottom:1px solid var(--ink);height:33px}
+.row{display:flex;gap:10px;padding:15px 0 0}
+.row svg.i{width:22px;height:22px;margin-top:2px}
+.row b{display:block;font-size:17px;line-height:26px;font-weight:600;white-space:nowrap}
+.row p{word-break:auto-phrase;font-size:14px;line-height:1.6;margin-top:2px;color:var(--sub)}
+.link{display:flex;align-items:center;justify-content:space-between;height:52px;margin-top:8px;font-size:16px;border-bottom:1px solid var(--rule)}
+.link svg.i{width:18px;height:18px;color:var(--sub)}
+.lab{font-size:13px;line-height:18px;color:var(--sub);margin-top:20px}
+.prints{display:flex;gap:8px;margin-top:8px;margin-right:-20px;overflow:hidden}
+.prints i{flex:none;width:64px;height:64px;border-radius:3px;display:grid;place-items:center;font:400 13px/1 -apple-system,sans-serif;color:var(--sub);background-size:265px auto}
+.btn{height:52px;border-radius:26px;background:#16130F;color:#F3EEE6;font-size:17px;font-weight:600;display:grid;place-items:center;margin-top:16px}
+.caution{display:flex;gap:11px;margin-top:16px;padding:13px 14px;border-radius:10px;border:1px solid rgba(162,63,46,.45);background:rgba(162,63,46,.08)}
+.caution svg.i{width:18px;height:18px;margin-top:2px}
+.caution b{display:block;font-size:15px;line-height:22px}.caution p{font-size:13px;line-height:1.6;margin-top:2px}
+.now span{position:absolute;left:39px;top:19px;font-size:17px;line-height:22px;font-weight:600;color:#16130F}
+.now u{position:absolute;left:133px;top:11px;width:126px;height:37px;border-radius:19px;background:#000}
+.now em{position:absolute;left:295px;top:18px;width:76px;height:24px;background:url(../base/detail.jpg) -295px -18px/393px 852px;mix-blend-mode:multiply;filter:grayscale(1) brightness(1.1) contrast(1.12)}
+/* 帯とタブバー (食事を開いた画面) */
+.strip{left:21px;top:711px;width:351px;height:48px;border-radius:24px;background-position:-21px -711px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.tabs{left:21px;top:768px;width:351px;height:61px;border-radius:31px;background-position:-21px -768px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.home{position:absolute;left:127px;top:838px;width:139px;height:5px;border-radius:3px;background:#2a2621}
+.meta{position:absolute;left:20px;top:128px;font-size:13px;line-height:18px;color:var(--sub)}
+.ttl{position:absolute;left:20px;top:148px;font-size:25px;line-height:36px}
+.caps{position:absolute;left:50%;transform:translateX(-50%);top:63px;height:44px;border-radius:22px;padding:4px 20px 0;background:rgba(252,250,246,.94);box-shadow:0 6px 20px rgba(60,48,30,.14);text-align:center;white-space:nowrap}
+.caps .m{font-size:15px;font-weight:600;line-height:20px}.caps small{display:block;font-size:11px;line-height:14px;color:var(--sub)}
+.round2{left:16px;top:63px;width:44px;height:44px;border-radius:50%;background-position:-16px -63px;box-shadow:0 6px 20px rgba(60,48,30,.14)}
+</style>
+<svg style="display:none">
+<symbol id="bang" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.2v6"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.6 5h2.8"/></symbol>
+<symbol id="nophoto" viewBox="0 0 24 24"><path d="M7.6 5H18a2 2 0 0 1 2 2v10.2M17.2 19H6a2 2 0 0 1-2-2V6.2M4.6 16.6 9 12.2l4 4M4 3.6 20.4 20"/><circle cx="15.5" cy="9.3" r="1.4"/></symbol>
+</svg>
+<div class="board" style="--cols:5">
+
+<div class="cell"><h2>2-a 止まっている</h2><div class="phone light">
+  <div class="cut days" style="left:0px;top:0px;width:393px;height:118px;background-position:-0px -0px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:22px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0px;top:186px;width:280px;height:30px;background-position:-0px -121px"></div>
+  <div class="cut days" style="left:0px;top:216px;width:393px;height:554px;background-position:-0px -151px"></div>
+  <div class="cut days strip"></div><div class="cut days tabs"></div><div class="home"></div>
+  <span class="more" style="left:183px">· 未同期</span>
+  <div class="head"><b><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></b><p>23品に、この iPhone にしかない内容があります。</p></div>
+</div><p class="cap">3 日から出る。押すと設定の「同期」へ</p></div>
+
+<div class="cell"><h2>2-a ログイン切れ</h2><div class="phone light">
+  <div class="cut days" style="left:0px;top:0px;width:393px;height:118px;background-position:-0px -0px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:22px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0px;top:186px;width:280px;height:30px;background-position:-0px -121px"></div>
+  <div class="cut days" style="left:0px;top:216px;width:393px;height:554px;background-position:-0px -151px"></div>
+  <div class="cut days strip"></div><div class="cut days tabs"></div><div class="home"></div>
+  <span class="more" style="left:183px">· 未同期</span>
+  <div class="head"><b><svg class="i " viewBox="0 0 24 24"><use href="#bang"/></svg>もう一度ログインしてください<i data-icon="forward" class="go"></i></b><p>記録は続けられます。未同期の品が2品あります。</p></div>
+</div><p class="cap">押すと、いまの全画面のログインへ</p></div>
+
+<div class="cell"><h2>2-a 別の iPhone</h2><div class="phone light">
+  <div class="cut days" style="left:0px;top:0px;width:393px;height:118px;background-position:-0px -0px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:22px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0px;top:186px;width:280px;height:30px;background-position:-0px -121px"></div>
+  <div class="cut days" style="left:0px;top:216px;width:393px;height:554px;background-position:-0px -151px"></div>
+  <div class="cut days strip"></div><div class="cut days tabs"></div><div class="home"></div>
+  <div class="head"><b><svg class="i " viewBox="0 0 24 24"><use href="#phone"/></svg>38枚の写真が、別の iPhone にあります<i data-icon="forward" class="go"></i></b><p>撮影した iPhone で開くと、自動で同期します。</p></div>
+</div><p class="cap">アイコンだけを iPhone に替える</p></div>
+
+<div class="cell"><h2>2-a 文字を大きく</h2><div class="phone light" style="--t:1.35">
+  <div class="cut text" style="left:0px;top:0px;width:393px;height:118px;background-position:-0px -0px"></div>
+  <div class="cut text" style="left:300px;top:118px;width:93px;height:22px;background-position:-300px -118px"></div>
+  <div class="cut text" style="left:0px;top:220px;width:280px;height:32px;background-position:-0px -121px"></div>
+  <div class="cut text" style="left:0px;top:252px;width:393px;height:552px;background-position:-0px -153px"></div>
+  <div class="cut text strip"></div><div class="cut text tabs"></div><div class="home"></div>
+  <span class="more" style="left:206px;top:715px">· 未同期</span>
+  <div class="head"><b><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></b><p>23品に、この iPhone にしかない内容があります。</p></div>
+</div><p class="cap">1.35 倍。下の行が折り返す</p></div>
+
+<div class="cell"><h2>2-a 暗い画面</h2><div class="phone night">
+  <div class="cut dark" style="left:0px;top:0px;width:393px;height:118px;background-position:-0px -0px"></div>
+  <div class="cut dark" style="left:300px;top:118px;width:93px;height:22px;background-position:-300px -118px"></div>
+  <div class="cut dark" style="left:0px;top:186px;width:280px;height:30px;background-position:-0px -121px"></div>
+  <div class="cut dark" style="left:0px;top:216px;width:393px;height:554px;background-position:-0px -151px"></div>
+  <div class="cut dark strip"></div><div class="cut dark tabs"></div><div class="home"></div>
+  <span class="more" style="left:183px">· 未同期</span>
+  <div class="head"><b><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg>3週間、同期が止まっています<i data-icon="forward" class="go"></i></b><p>23品に、この iPhone にしかない内容があります。</p></div>
+</div><p class="cap">組みは同じ</p></div>
+
+</div>
+<script src="../kit.js"></script>

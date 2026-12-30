@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>外す、戻す — x-memory</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+.board{--cols:4}
+.cell>.cap{height:28px}
+.cap b{color:#fff;margin-right:.5em}
+.phone{word-break:normal}
+.phone.light{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.abs{position:absolute}
+.base{position:absolute;inset:0;background:url(../base/detail.jpg) 0 0/393px 852px}
+.piece{position:absolute;z-index:30;background-size:393px 852px}
+.phone .status,.based .homebar{display:none}
+.top{left:0;top:0;width:393px;height:116px;background-image:url(../base/days.jpg)}
+.top.page{height:110px;background-image:url(../base/settings.jpg)}
+.strip{left:21px;top:711.5px;width:351px;height:48px;border-radius:24px;background-image:url(../base/days.jpg);background-position:-21px -711.5px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.tabs{left:21px;top:767.5px;width:351px;height:62px;border-radius:31px;background-image:url(../base/days.jpg);background-position:-21px -767.5px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.btn{position:absolute;z-index:40;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(252,250,245,.94);box-shadow:inset 0 0 0 .75px #fff,0 6px 20px rgba(60,48,30,.14);top:63px}
+.btn svg{width:22px;height:22px}
+.menu{position:absolute;z-index:50;right:20px;top:115px;width:272px;border-radius:26px;padding:14px 22px 6px;background:rgba(252,250,245,.97);box-shadow:inset 0 0 0 .75px #fff,0 12px 36px rgba(60,48,30,.24)}
+.menu small{display:block;font-size:13px;color:var(--sub)}
+.menu p{height:48px;display:flex;align-items:center;gap:13px;font-size:17px;color:var(--shu);white-space:nowrap}
+.menu svg{width:20px;height:20px;flex:none}
+/* 確かめ */
+.dim{position:absolute;inset:0;z-index:92;background:rgba(22,19,15,.42)}
+.sheet{position:absolute;z-index:95;left:0;right:0;bottom:0;padding:30px 20px 42px;border-radius:36px 36px 55px 55px;background:var(--paper)}
+.sheet h3{font:400 22px/1.4 "Hiragino Mincho ProN",serif}
+.five{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:18px 0 16px}
+.five .photo{aspect-ratio:1;border-radius:3px}
+.sheet p{font-size:15px;line-height:1.75}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px}
+.two span,.pill{height:52px;border-radius:26px;display:grid;place-items:center;font-size:17px;font-weight:600;box-shadow:inset 0 0 0 1px var(--rule)}
+.two .off{color:var(--shu);box-shadow:inset 0 0 0 1px var(--shu)}
+/* 日々と、外したものの並び */
+.list{position:absolute;left:20px;right:0}
+.dh{height:20px;display:flex;align-items:center;justify-content:space-between;padding-right:20px;font:400 14px/20px "Hiragino Mincho ProN",serif;color:var(--sub)}
+.dh a{display:flex;align-items:center;gap:3px;font:400 13px/20px -apple-system,"Hiragino Sans",sans-serif;color:var(--sub)}
+.dh a svg{width:13px;height:13px}
+.meal{margin-top:12px}.meal+.meal{margin-top:24px}
+.t{display:flex;align-items:baseline;gap:10px;height:23px;padding-right:20px;white-space:nowrap}
+.t b{font:600 17px/23px "Hiragino Mincho ProN",serif}
+.t span{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.t em{margin-left:auto;font-style:normal;font-size:13px;color:var(--sub)}
+.t em.near{color:var(--shu);font-weight:600}
+.what{font-size:13px;line-height:19px;color:var(--sub)}
+.r{display:flex;gap:8px;margin-top:7px;width:max-content}
+.r .photo{width:95px;height:95px;border-radius:3px}
+.day+.day{margin-top:36px}
+.gone{display:flex;align-items:center;justify-content:space-between;padding-right:20px;margin-top:12px}
+.gone b{display:block;font:600 17px/23px "Hiragino Mincho ProN",serif;color:var(--sub)}
+.gone p{font-size:13px;line-height:20px;margin-top:2px}
+.gone .pill{height:44px;border-radius:22px;padding:0 18px;font-size:15px}
+.h1{position:absolute;left:20px;top:128px;font:400 26px/38px "Hiragino Mincho ProN",serif}
+.lead{position:absolute;left:20px;top:172px;font-size:13px;line-height:20px;color:var(--sub)}
+.when{position:absolute;left:20px;top:128px;font-size:13px;line-height:18px;color:var(--sub);font-variant-numeric:tabular-nums}
+.back{position:absolute;z-index:40;left:21px;right:21px;top:707px;height:52px;border-radius:26px;background:rgba(252,250,245,.96);box-shadow:inset 0 0 0 .75px #fff,0 6px 20px rgba(60,48,30,.16);display:grid;place-items:center;font-size:17px;font-weight:600}
+.date{z-index:5;left:18px;top:127px;width:200px;height:20px;padding-left:2px;background-image:url(../base/detail.jpg);background-position:-140px -127px;font-size:13px;line-height:20px;color:var(--sub);font-variant-numeric:tabular-nums}
+</style>
+<div class="board"></div>
+<script>
+const ic = n => `<i data-icon="${n}"></i>`
+const ph = k => `<div class="photo" data-photo="${k}" data-print></div>`
+const row = d => `<div class="r">${d.map(ph).join('')}</div>`
+const meal = (place, time, d, o = {}) => `<div class="meal"><div class="t"><b>${place}</b><span>${time}</span>${o.left ? `<em class="${o.near ? 'near' : ''}">${o.left}</em>` : ''}</div>${o.what ? `<div class="what">${o.what}</div>` : ''}${row(d)}</div>`
+const day = (name, body, trace) => `<div class="day"><div class="dh">${name}${trace ? `<a>外したもの${ic('forward')}</a>` : ''}</div>${body}</div>`
+const TOP = '<div class="piece top"></div>'
+const LOW = '<div class="piece strip"></div><div class="piece tabs"></div>'
+const TABS = '<div class="piece tabs"></div>'
+const BACK = '<div class="piece top page"></div>'
+const MORE = `<span class="btn" style="right:16px">${ic('more')}</span>`
+const FIVE = ['sashimi', 'redWine', 'fruit', 'tea', 'whisky']
+const CELLS = [
+  ['12月28日の朝', '食事の右上の「…」', `<div class="base"></div>${MORE}<div class="menu"><small>酒場 つきあかり</small><p>${ic('exclude')}この食事を記録から外す</p></div>`],
+  ['その次', '外れる写真を見せて確かめる', `<div class="base"></div>${MORE}<div class="dim"></div><div class="sheet"><h3>この食事を記録から外しますか？</h3><div class="five">${FIVE.map(ph).join('')}</div><p>5品が、好みとメモも一緒に外れます。</p><p>30日の間は、日々の12月27日から戻せます。</p><p>カメラロールの写真は、そのまま残ります。</p><div class="two"><span>キャンセル</span><span class="off">外す</span></div></div>`],
+  ['外した直後', '食事があった所から戻せる', `${TOP}<div class="list" style="top:124px">${day('今日', meal('喫茶 こはく', '9:12', ['latte']))}${day('昨日', `<div class="gone"><div><b>酒場 つきあかり</b><p>記録から外しました。</p></div><span class="pill">記録に戻す</span></div>${meal('水明町', '12:10', ['ramen', 'tea']).replace('class="meal"', 'class="meal" style="margin-top:24px"')}`)}${day('12月25日 金曜日', meal('家', '19:05', ['redWine', 'fruit']))}</div>${LOW}`],
+  ['3日後、12月31日', 'ないと気づいて、その日を見る', `${TOP}<div class="list" style="top:124px">${day('今日', meal('喫茶 こはく', '9:12', ['toast', 'latte']))}${day('12月28日 月曜日', meal('喫茶 こはく', '9:12', ['latte']))}${day('12月27日 日曜日', meal('水明町', '12:10', ['ramen']), true)}</div>${LOW}`],
+  ['押した先', '日々と同じ並び。食事と1品が混ざる', `${BACK}<div class="h1">記録から外したもの</div><div class="lead">30日を過ぎると、戻せなくなります。</div><div class="list" style="top:220px">${day('12月27日 日曜日', meal('酒場 つきあかり', '19:30', FIVE, { what: '食事ごと · 5品', left: 'あと27日' }) + meal('水明町', '12:10', ['tea'], { what: '1品だけ · お茶', left: 'あと29日' }))}${day('12月2日 水曜日', meal('家', '8:05', ['toast', 'latte'], { what: '食事ごと · 2品', left: 'あと2日', near: true }))}</div>${TABS}`],
+  ['1つを開いたところ', '外す前と同じページから戻す', `<div class="base" style="clip-path:inset(0 0 620px 0)"></div>${MORE}<div class="piece date">12月27日 · 19:30</div><div class="photo abs" style="top:232px;left:0;width:393px;height:524px" data-photo="sashimi"></div><div class="back">記録に戻す</div>${TABS}`],
+]
+document.querySelector('.board').innerHTML = CELLS.map(([w, c, b], i) => `<div class="cell"><div class="cap"><b>${i + 1} ${w}</b>${c}</div><div class="phone light ${i < 2 ? 'based' : ''}" data-paper-status>${b}</div></div>`).join('')
+</script>
+<script src="../kit.js"></script>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>外す、戻す: x-less</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+.phone.light{word-break:normal;--paper:#F3EEE6}
+.phone .status{color:#16130F}.b.full~.status,.b.full~.homebar{display:none}
+.cell>.cap{margin-top:10px}
+.b{position:absolute;left:0;width:393px;background-size:393px 852px;background-repeat:no-repeat}
+.days{background-image:url(../base/days.jpg)}.set{background-image:url(../base/settings.jpg)}
+.det{background-image:url(../base/detail.jpg)}.menu{background-image:url(../base/dish-menu.jpg)}
+.full{inset:0;height:852px}
+.a{position:absolute}
+.lg{background:#FDFBF6;box-shadow:inset 0 0 0 .75px #fff,0 0 0 .5px rgba(60,48,30,.08),0 8px 26px rgba(60,48,30,.16);color:#16130F}
+.round{position:absolute;top:63px;width:44px;height:44px}
+.back{left:16px}.dots{right:16px}
+.dots svg,.back svg{width:20px;height:20px}
+.pop{position:absolute;z-index:50;right:16px;top:115px;border-radius:26px}
+.item{height:62px;display:flex;align-items:center;gap:15px;padding:0 24px 0 22px;font-size:17px;color:var(--shu);white-space:nowrap}
+.item svg{width:20px;height:20px}
+.ask{width:262px;padding:18px 14px 14px}
+.ask p{padding:0 10px;font-size:14px;line-height:22px}
+.red{margin-top:14px;height:48px;border-radius:24px;background:rgba(120,108,90,.14);display:grid;place-items:center;font-size:17px;font-weight:500;color:var(--shu)}
+.undo{color:var(--gold);font-size:15px;font-weight:600;white-space:nowrap}
+.gone{position:absolute;left:20px;right:20px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;font-size:15px;line-height:22px}
+.gone small{display:block;font-size:13px;line-height:20px;color:var(--sub);margin-top:2px}
+.title{position:absolute;left:20px;top:128px;font-size:28px;line-height:38px}
+.day{font:400 13px/20px "Hiragino Mincho ProN",serif;color:var(--sub);padding-left:20px}
+.meal{margin-top:10px}.meal+.meal{margin-top:26px}
+.meal h3{display:flex;align-items:baseline;gap:11px;padding-left:20px;font:600 17px/26px "Hiragino Mincho ProN",serif;white-space:nowrap}
+.meal h3 span{font:400 12.5px/20px -apple-system,"Hiragino Sans",sans-serif;color:var(--sub)}
+.meal h3.none{color:var(--sub)}
+.meal p{padding-left:20px;font-size:12.5px;line-height:18px;color:var(--sub)}
+.row{display:flex;gap:8px;padding-left:20px;margin-top:7px;width:393px;overflow:hidden}
+.row .photo{width:95px;height:95px;border-radius:2px;flex:none}
+.g+.g{margin-top:38px}
+.tabs{position:absolute;z-index:30;left:21px;top:767px;width:351px;height:63px;border-radius:32px;background:url(../base/settings.jpg) -21px -767px/393px 852px;box-shadow:0 8px 26px rgba(60,48,30,.16)}
+.strip{position:absolute;z-index:30;left:21px;top:711px;width:351px;height:49px;border-radius:25px;background:url(../base/days.jpg) -21px -711px/393px 852px;box-shadow:0 8px 26px rgba(60,48,30,.16)}
+.big{position:absolute;left:0;width:393px;height:524px}
+.nm{position:absolute;left:20px;font-size:17px;font-weight:600}
+.pf{position:absolute;left:20px;font-size:13px;font-weight:600}
+.cap3{position:absolute;z-index:40;left:117px;top:62px;width:159px;height:46px;border-radius:23px;display:grid;place-content:center;text-align:center;font:600 14px/18px "Hiragino Mincho ProN",serif}
+.cap3 small{font:400 12px/17px -apple-system,sans-serif;color:var(--sub)}
+.toast{position:absolute;z-index:60;left:20px;right:20px;top:67px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 18px;font-size:15px}
+.toast svg{width:18px;height:18px}
+.rest{position:absolute;z-index:40;right:16px;top:63px;height:44px;border-radius:22px;padding:0 18px;display:grid;place-items:center;font-size:16px;font-weight:600}
+.dish{position:absolute;right:20px}
+.when{position:absolute;left:20px;top:128px;font-size:13px;line-height:18px;color:var(--sub)}
+.shop{position:absolute;left:20px;top:147px;font-size:24px;line-height:36px}
+.memo{position:absolute;left:20px;top:195px;font-size:15px;line-height:22px}
+.row5{position:absolute;left:20px;right:20px;top:449px;height:53px;border-bottom:1px solid var(--rule);display:flex;align-items:center;justify-content:space-between;font-size:17px}
+.row5 svg{width:18px;height:18px;color:var(--sub)}
+</style>
+<div class="board">
+
+<div class="cell"><div class="phone light"><div class="b full det"></div>
+<div class="round dots lg"><i data-icon="more"></i></div>
+<div class="pop lg"><div class="item"><i data-icon="exclude"></i>この食事を記録から外す</div></div>
+</div><p class="cap">1. 食事の「…」。右上に置く。品の「…」では、「編集する」の下に同じ朱の行が入る</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full det"></div>
+<div class="round dots lg"><i data-icon="more"></i></div>
+<div class="pop lg ask"><p>好みとメモも一緒に外れます。<br>30日の間は、設定から戻せます。<br>カメラロールの写真は残ります。</p><div class="red">5品を記録から外す</div></div>
+</div><p class="cap">2. 食事を外す確かめ。押した所から出る OS の吹き出し。やめるときは、外側を押す</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full days"></div>
+<div class="b set" style="top:340px;height:225px;background-position:0 -512px"></div><div class="b set" style="top:565px;height:150px;background-position:0 -512px"></div><div class="b set" style="top:705px;height:147px;background-position:0 -705px"></div>
+<div class="gone" style="top:353px"><span>酒場 つきあかりを記録から外しました。</span><b class="undo">元に戻す</b></div>
+<div class="b days" style="top:398px;height:140px;background-position:0 -514px"></div>
+<div class="a" style="top:567px;left:0"><div class="day">12月25日 金曜日</div><div class="meal"><h3>喫茶 こはく<span>15:40</span></h3><div class="row"><div class="photo" data-photo="latte" data-print></div><div class="photo" data-photo="toast" data-print></div></div></div></div>
+<div class="strip"></div><div class="tabs"></div>
+</div><p class="cap">3. 外した直後。日々に戻り、その食事があった所だけが 1 行に縮む。次に日々を開き直すまで出ている</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full set"></div>
+<div class="b set" style="top:445px;height:64px;background-position:0 -520px"></div>
+<div class="row5"><span>外した記録</span><i data-icon="forward"></i></div>
+<div class="b set" style="top:503px;height:58px;background-position:0 -446px"></div>
+</div><p class="cap">4. 入口は設定。戻せるものがある間だけ「外した記録」が出る。ないときは、いまの設定のまま</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full set"></div>
+<div class="b set" style="top:120px;height:240px;background-position:0 -512px"></div><div class="b set" style="top:350px;height:240px;background-position:0 -512px"></div><div class="b set" style="top:580px;height:187px;background-position:0 -512px"></div>
+<h2 class="title m">外した記録</h2>
+<div class="a" style="top:186px;left:0">
+<div class="g"><div class="day">あと30日は戻せます</div>
+<div class="meal"><h3>酒場 つきあかり<span>昨日 19:30</span></h3><p>母の誕生日。</p><div class="row"><div class="photo" data-photo="sashimi" data-print></div><div class="photo" data-photo="redWine" data-print></div><div class="photo" data-photo="fruit" data-print></div><div class="photo" data-photo="tea" data-print></div></div></div></div>
+<div class="g"><div class="day">あと12日は戻せます</div>
+<div class="meal"><h3>水明町の1品<span>12月12日 12:10</span></h3><div class="row"><div class="photo" data-photo="ramen" data-print></div></div></div></div>
+<div class="g"><div class="day">今日まで戻せます</div>
+<div class="meal"><h3 class="none">場所なし<span>11月30日 21:05</span></h3><div class="row"><div class="photo" data-photo="whisky" data-print></div><div class="photo" data-photo="toast" data-print></div></div></div></div>
+</div><div class="tabs"></div>
+</div><p class="cap">5. 外したものの並び。日々と同じ組みで、日付の見出しの所が残りの日数になる。品は「〜の1品」</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full det"></div>
+<div class="big photo" style="top:232px" data-photo="sashimi"></div>
+<div class="b set" style="top:756px;height:96px;background-position:0 -756px"></div>
+<div class="nm m" style="top:772px">お造り</div>
+<div class="rest lg">元に戻す</div><div class="tabs"></div>
+</div><p class="cap">6. 1 つを開いた所。ふだんの食事の画面のまま、「…」の所が「元に戻す」に替わる。外した場所で戻す</p></div>
+
+<div class="cell"><div class="phone light"><div class="b full det"></div>
+<div class="big photo" style="top:232px" data-photo="sashimi"></div>
+<div class="b set" style="top:756px;height:96px;background-position:0 -756px"></div>
+<div class="nm m" style="top:772px">お造り</div>
+<div class="round dots lg"><i data-icon="more"></i></div>
+<div class="toast lg">記録に戻しました。<i data-icon="close"></i></div><div class="tabs"></div>
+</div><p class="cap">補足 7. 戻した直後。画面は動かず、「…」に戻る。知らせは、いまの決まりのトースト</p></div>
+
+<div class="cell"><div class="phone light">
+<div class="b set" style="top:0;height:250px;background-position:0 -512px"></div><div class="b set" style="top:240px;height:250px;background-position:0 -512px"></div>
+<div class="photo a" style="left:0;top:0;width:393px;height:226px;background-position:center bottom" data-photo="fruit"></div>
+<div class="nm m" style="top:246px">すいか</div><div class="dish" style="top:248px;color:var(--sub)"><i data-icon="more"></i></div><div class="pf m" style="top:282px">好き</div>
+<div class="gone" style="top:342px"><span>お茶を記録から外しました。<small>30日の間は、設定から戻せます。</small></span><b class="undo">元に戻す</b></div>
+<div class="big photo" style="top:420px" data-photo="whisky"></div>
+<div class="round back lg"><i data-icon="back"></i></div><div class="cap3 lg">酒場 つきあかり<small>昨日 19:30</small></div><div class="round dots lg"><i data-icon="more"></i></div>
+<div class="strip"></div><div class="tabs"></div>
+</div><p class="cap">補足 8. 品を外した直後。確かめは出さず、あった所が 1 行に縮む。戻せる期間は、ここで言う</p></div>
+
+</div>
+<script src="../kit.js"></script></html>

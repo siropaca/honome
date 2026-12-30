@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>同期、ログイン切れ、届かない写真 — y-quiet</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+/* Everything unchanged is cut from base/*.jpg; only what this idea changes is drawn. */
+.status,.homebar{display:none}
+.cell>.cap{height:64px;padding:8px 10px 0}
+.cap b{color:#f2ede4}
+.phone{background:url(../base/strip-unsent.jpg) 0 0/393px 852px;word-break:normal}
+.cut,.cut2{position:absolute;overflow:hidden;background-size:393px 852px;background-repeat:no-repeat}
+.days{background-image:url(../base/days.jpg)} .set{background-image:url(../base/settings.jpg)} .men{background-image:url(../base/dish-menu.jpg)} .det{background-image:url(../base/detail.jpg)}
+.sans{font-family:-apple-system,"Hiragino Sans",sans-serif}
+svg.i{flex:none}
+/* 圏外 */
+.out{position:absolute;left:290px;top:18px;width:50px;height:24px;background:url(../base/strip-unsent.jpg) -60px -130px/393px 852px;font-size:14px;font-weight:600;line-height:24px;text-align:right;padding-right:3px;color:#16130F}
+/* 日々の 1 行 */
+.say{position:absolute;left:20px;right:20px;top:113px;height:44px;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
+.say svg.i{width:21px;height:21px;stroke-width:1.6}
+.say svg.go{width:15px;height:15px;margin-left:auto;color:var(--sub)}
+.shu{color:var(--shu)}
+/* 写真の所 */
+.hole{position:absolute;width:97px;height:97px;margin:-1px;border-radius:3px;background:#EBE3D8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:11px;color:var(--sub)}
+.hole svg.i{width:22px;height:22px;stroke-width:1.3;color:var(--holder)}
+.hole .m{font-size:14px;font-weight:600;color:var(--ink)}
+.big{position:absolute;left:0;width:393px;height:524px;background:#EBE3D8}
+.big>div{position:absolute;left:20px;right:20px;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;text-align:center}
+.big svg.i{width:34px;height:34px;stroke-width:1.1;color:var(--holder);margin-bottom:16px}
+.big .m{font-size:18px;font-weight:600;line-height:1.5}
+.big p{font-size:14px;line-height:1.65;margin-top:6px;color:var(--ink)}
+/* 設定 */
+.sec{position:absolute;left:20px;right:20px;top:187px}
+.sec h3{font:400 16px/28px "Hiragino Mincho ProN",serif;border-bottom:1px solid var(--ink);height:33px}
+.row{display:flex;gap:10px;padding:15px 0 0}
+.row svg.i{width:22px;height:22px;margin-top:2px}
+.row b{display:block;font-size:17px;line-height:26px;font-weight:600;white-space:nowrap}
+.row p{word-break:auto-phrase;font-size:14px;line-height:1.6;margin-top:2px;color:var(--sub)}
+.prints{display:flex;gap:8px;margin-top:14px}
+.prints i{width:52px;height:52px;border-radius:3px;display:grid;place-items:center;font:400 13px/1 -apple-system,sans-serif;color:var(--sub);background-size:216px auto}
+.btn{height:52px;border-radius:26px;background:#16130F;color:#F3EEE6;font-size:17px;font-weight:600;display:grid;place-items:center;margin-top:16px}
+.caution{display:flex;gap:11px;margin-top:16px;padding:13px 14px;border-radius:10px;border:1px solid rgba(162,63,46,.45);background:rgba(162,63,46,.08)}
+.caution svg.i{width:18px;height:18px;margin-top:2px}
+.caution b{display:block;font-size:15px;line-height:22px}.caution p{font-size:13px;line-height:1.6;margin-top:2px}
+.now span{position:absolute;left:39px;top:19px;font-size:17px;line-height:22px;font-weight:600;color:#16130F}
+.now u{position:absolute;left:133px;top:11px;width:126px;height:37px;border-radius:19px;background:#000}
+.now em{position:absolute;left:295px;top:18px;width:76px;height:24px;background:url(../base/detail.jpg) -295px -18px/393px 852px;mix-blend-mode:multiply;filter:grayscale(1) brightness(1.1) contrast(1.12)}
+/* 帯とタブバー (食事を開いた画面) */
+.strip{left:21px;top:711px;width:351px;height:48px;border-radius:24px;background-position:-21px -711px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.tabs{left:21px;top:768px;width:351px;height:61px;border-radius:31px;background-position:-21px -768px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.home{position:absolute;left:127px;top:838px;width:139px;height:5px;border-radius:3px;background:#2a2621}
+.meta{position:absolute;left:20px;top:128px;font-size:13px;line-height:18px;color:var(--sub)}
+.ttl{position:absolute;left:20px;top:148px;font-size:25px;line-height:36px}
+.caps{position:absolute;left:50%;transform:translateX(-50%);top:63px;height:44px;border-radius:22px;padding:4px 20px 0;background:rgba(252,250,246,.94);box-shadow:0 6px 20px rgba(60,48,30,.14);text-align:center;white-space:nowrap}
+.caps .m{font-size:15px;font-weight:600;line-height:20px}.caps small{display:block;font-size:11px;line-height:14px;color:var(--sub)}
+.round2{left:16px;top:63px;width:44px;height:44px;border-radius:50%;background-position:-16px -63px;box-shadow:0 6px 20px rgba(60,48,30,.14)}
+</style>
+<svg style="display:none">
+<symbol id="bang" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.2v6"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.6 5h2.8"/></symbol>
+<symbol id="nophoto" viewBox="0 0 24 24"><path d="M7.6 5H18a2 2 0 0 1 2 2v10.2M17.2 19H6a2 2 0 0 1-2-2V6.2M4.6 16.6 9 12.2l4 4M4 3.6 20.4 20"/><circle cx="15.5" cy="9.3" r="1.4"/></symbol>
+</svg>
+<div class="board">
+
+<div class="cell"><div class="phone light">
+  <div class="cut days" style="inset:0"></div><div class="out">圏外</div>
+</div><p class="cap"><b>1. 日々、電波がない (W1)</b><br>何も増えない。帯の「未同期」もなくす</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut days" style="left:0;top:0;width:393px;height:118px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:24px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0;top:160px;width:290px;height:40px;background-position:0 -120px"></div>
+  <div class="cut days" style="left:0;top:190px;width:393px;height:515px;background-position:0 -150px"></div>
+  <div class="cut days" style="left:0;top:704px;width:393px;height:148px;background-position:0 -704px"></div>
+  <div class="say"><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg>9品が、この iPhone にしかありません<i data-icon="forward" class="go"></i></div>
+</div><p class="cap"><b>2. 日々、3 日進まない (T2)</b><br>朱のアイコンの 1 行。押すと 3 へ</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut set" style="left:0;top:0;width:393px;height:180px"></div>
+  <div class="sec"><h3>同期</h3>
+    <div class="row"><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg><div><b>9品が、この iPhone にしかありません</b><p>12月25日から進んでいません。Wi-Fi のある所で「今すぐ同期」を押してください。</p></div></div>
+    <div class="prints"><i class="days" style="background-position:-11px -103px"></i><i class="days" style="background-position:-11px -221px"></i><i class="days" style="background-position:-68px -221px"></i><i class="days" style="background-position:-124px -221px"></i><i class="days" style="background-position:-11px -302px"></i><i>＋4</i></div>
+    <div class="btn">今すぐ同期</div>
+    <div class="caution"><svg class="i shu" viewBox="0 0 24 24"><use href="#bang"/></svg><div><b>アプリを削除しないでください</b><p>同期の前に削除すると、9品は元に戻せません。</p></div></div>
+  </div>
+  <div class="cut set" style="left:0;top:590px;width:393px;height:178px;background-position:0 -185px"></div>
+  <div class="cut set" style="left:0;top:760px;width:393px;height:92px;background-position:0 -760px"></div>
+</div><p class="cap"><b>3. 理由と操作を見る所 (T2)</b><br>歯車の先の、設定のいちばん上</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut set" style="left:0;top:0;width:393px;height:180px"></div>
+  <div class="sec"><h3>同期</h3>
+    <div class="row"><i data-icon="check"></i><div><b>すべて同期できています</b><p>機種を替えても、同じアカウントでログインすると、1,284品を見られます。</p></div></div>
+  </div>
+  <div class="cut set" style="left:0;top:336px;width:393px;height:426px;background-position:0 -185px"></div>
+  <div class="cut set" style="left:0;top:760px;width:393px;height:92px;background-position:0 -760px"></div>
+</div><p class="cap"><b>4. すべて同期できている (OK)</b><br>3 と同じ場所。いつ見ても、言い切る</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut days" style="left:0;top:0;width:393px;height:118px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:24px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0;top:160px;width:290px;height:40px;background-position:0 -120px"></div>
+  <div class="cut days" style="left:0;top:190px;width:393px;height:515px;background-position:0 -150px"></div>
+  <div class="cut days" style="left:0;top:704px;width:393px;height:148px;background-position:0 -704px"></div>
+  <div class="say"><svg class="i " viewBox="0 0 24 24"><use href="#bang"/></svg>同期が止まっています。ログインしてください<i data-icon="forward" class="go"></i></div>
+</div><p class="cap"><b>5. 日々、ログインが切れた (T1)</b><br>見返せて、撮れる。押すと、いまの全画面へ</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut days" style="left:0;top:0;width:393px;height:118px"></div>
+  <div class="cut days" style="left:300px;top:118px;width:93px;height:24px;background-position:-300px -118px"></div>
+  <div class="cut days" style="left:0;top:160px;width:290px;height:40px;background-position:0 -120px"></div>
+  <div class="cut days" style="left:0;top:190px;width:393px;height:515px;background-position:0 -150px"></div>
+  <div class="hole" style="left:226px;top:442px"><svg class="i " viewBox="0 0 24 24"><use href="#nophoto"/></svg><span class="m">すいか</span></div>
+  <div class="hole" style="left:20px;top:589px"><svg class="i " viewBox="0 0 24 24"><use href="#phone"/></svg>前の iPhone</div>
+  <div class="hole" style="left:123px;top:589px"><svg class="i " viewBox="0 0 24 24"><use href="#phone"/></svg>前の iPhone</div>
+  <div class="cut days" style="left:0;top:704px;width:393px;height:148px;background-position:0 -704px"></div>
+  <div class="say"><svg class="i " viewBox="0 0 24 24"><use href="#phone"/></svg>前の iPhone で HONOME を開いてください<i data-icon="forward" class="go"></i></div>
+</div><p class="cap"><b>6. 日々、T4 と T5 が混ざる</b><br>T4 は写真のありか、T5 は品の名前を出す</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="cut det" style="left:0;top:0;width:393px;height:120px"></div>
+  <div class="meta">昨日 · 12:10</div><div class="ttl m">水明町</div>
+  <div class="big" style="top:202px"><div style="top:250px"><svg class="i " viewBox="0 0 24 24"><use href="#phone"/></svg><span class="m">この写真は、前の iPhone にあります</span><p>そちらで HONOME を開くと、自動で同期します。</p></div></div>
+  <div class="cut days strip"></div><div class="cut days tabs"></div><div class="home"></div>
+</div><p class="cap"><b>7. 食事を開いた画面で T4</b><br>写真の枠の中で、ありかと、すること</p></div>
+
+<div class="cell"><div class="phone light">
+  <div class="big" style="top:0"><div style="top:315px"><svg class="i " viewBox="0 0 24 24"><use href="#nophoto"/></svg><span class="m">この写真は、もう見られません</span><p>同期が終わる前に、写真がなくなりました。<br>名前や好み、場所はそのままです。</p></div></div>
+  <div class="cut men" style="left:0;top:643px;width:393px;height:209px;background-position:0 -402px"></div>
+  <div class="now"><span>9:41</span><u></u><em></em></div>
+  <div class="cut det round2"></div>
+  <div class="caps"><span class="m">酒場 つきあかり</span><small>昨日 19:30</small></div>
+  <div style="position:absolute;left:20px;right:20px;top:534px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="m" style="font-size:18px;font-weight:600;line-height:24px">すいか</span><i data-icon="more"></i></div><div class="m" style="display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;margin-top:11px;line-height:20px">好き<i data-icon="down" style="width:12px;height:12px;color:var(--sub)"></i></div></div>
+  <div class="cut days strip"></div><div class="cut days tabs"></div><div class="home"></div>
+</div><p class="cap"><b>8. 食事を開いた画面で T5</b><br>枠の下の名前と好みは、いつもどおり</p></div>
+
+</div>
+<script src="../kit.js"></script>
