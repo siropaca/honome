@@ -20,10 +20,62 @@ struct DaysReviewActions {
   var fixtureFeeling: String?
 }
 
+/// A photo of the page. It answers to a tap alone. As a control it would also answer to a finger
+/// that moves and lifts inside it, and the swipe back would open the photo instead.
+private final class DaysReviewPhoto: UIView, UIGestureRecognizerDelegate {
+  var opened: () -> Void = {}
+  private let name = UILabel()
+
+  /// Stands in for a photo that is not there.
+  var words: String? {
+    didSet {
+      name.text = words
+      name.isHidden = words == nil
+    }
+  }
+  var isEnabled = false {
+    didSet { accessibilityTraits = isEnabled ? .button : [.button, .notEnabled] }
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isAccessibilityElement = true
+    clipsToBounds = true
+    backgroundColor = UIColor(Color.surface)
+    name.font = .systemFont(ofSize: UIFont.buttonFontSize)
+    name.textColor = UIColor(Color.inkSecondary)
+    name.textAlignment = .center
+    name.isHidden = true
+    addSubview(name)
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+    tap.delegate = self
+    addGestureRecognizer(tap)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    name.frame = bounds.insetBy(dx: Tokens.Layout.screenMargin, dy: 0)
+  }
+
+  @objc private func tapped() {
+    if isEnabled { opened() }
+  }
+
+  /// A touch that stops the page is not a tap on the photo under it.
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch
+  ) -> Bool {
+    (superview as? UIScrollView)?.isDecelerating != true
+  }
+}
+
 final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private final class Row {
     var dish: DaysDish
-    let photo = UIButton(type: .custom)
+    let photo = DaysReviewPhoto()
     let picture = UIImageView()
     let watermark = UIImageView(image: UIImage(resource: .logoSymbol))
     let badge = UIView()
@@ -240,7 +292,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       .lineLimit(nil)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.vertical, Tokens.Space.space2)
-      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .frame(minHeight: 44, alignment: .leading)
       .contentShape(.rect)
   }
 
@@ -279,6 +331,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           .accessibilityIdentifier("days.review.mealMemo")
         }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Tokens.Layout.screenMargin)
       // This spacing belongs to the photo boundary, after any meal note.
       .padding(.bottom, Tokens.Space.space1)
@@ -311,8 +364,6 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private func makeRow(_ dish: DaysDish) -> Row {
     let row = Row(dish)
     let photo = row.photo
-    photo.clipsToBounds = true
-    photo.backgroundColor = UIColor(Color.surface)
     row.picture.contentMode = .scaleAspectFill
     row.watermark.contentMode = .scaleAspectFit
     row.watermark.tintColor = UIColor(Color.rule)
@@ -326,11 +377,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     photo.addSubview(row.picture)
     photo.addSubview(row.watermark)
     photo.addSubview(row.badge)
-    photo.addAction(
-      UIAction { [weak self, weak row] _ in
-        guard let row else { return }
-        self?.openPhoto(row.id)
-      }, for: .touchUpInside)
+    photo.opened = { [weak self, weak row] in
+      guard let row else { return }
+      self?.openPhoto(row.id)
+    }
     scroll.addSubview(photo)
     install(row.words, in: scroll)
     installWords(on: row)
@@ -368,10 +418,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.badge.isHidden = result == nil
     row.photo.isEnabled = result != nil
     row.photo.accessibilityIdentifier = waiting ? "days.review.waitingPhoto" : "days.review.photo"
-    row.photo.setTitle(
-      row.dish.photo.state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil,
-      for: .disabled)
-    row.photo.setTitleColor(UIColor(Color.inkSecondary), for: .disabled)
+    row.photo.words =
+      row.dish.photo.state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
   }
 
   private func releasePicture(_ row: Row) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { contentWidth, type Span, useScreen } from '../frame/screen'
+import { roundButtonSize } from './RoundButton'
 
 /** Height of the row of round buttons at the top of a page (patterns.md "上の段"). */
 export const navRowHeight = 52
@@ -22,7 +23,14 @@ const bandButtonGap = 12
  * Duo (closed, and open like a book), one under another from the band's top (layouts.md "右の縦
  * の帯": closing and going back first). Nothing is drawn on a screen with no band.
  */
-export function BandButtons({ children }: { readonly children: ReactNode }) {
+export function BandButtons({
+  children,
+  after = 0,
+}: {
+  readonly children: ReactNode
+  /** How many buttons of the page beside this one stand above these. */
+  readonly after?: number
+}) {
   const screen = useScreen()
   if (!screen.band) return null
   return (
@@ -30,7 +38,7 @@ export function BandButtons({ children }: { readonly children: ReactNode }) {
       pointerEvents="box-none"
       style={{
         position: 'absolute',
-        top: bandButtonsTop,
+        top: bandButtonsTop + after * (roundButtonSize + bandButtonGap),
         left: contentWidth(screen),
         width: screen.band,
         alignItems: 'center',

@@ -65,8 +65,12 @@ final class DaysTests: XCTestCase {
     try Hinge.setAngle(Hinge.open)
     XCTAssertTrue(
       waitFor { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height })
-    XCTAssertTrue(app.buttons["days.review.back"].waitForExistence(timeout: 30))
-    XCTAssertTrue(gear.waitForNonExistence(timeout: 30))
+    // The list is beside the review now, and its settings button with it.
+    let back = app.buttons["days.review.back"]
+    XCTAssertTrue(back.waitForExistence(timeout: 30))
+    XCTAssertTrue(gear.waitForExistence(timeout: 30))
+    XCTAssertTrue(waitFor { back.isHittable && gear.isHittable })
+    XCTAssertGreaterThan(back.frame.minY, gear.frame.maxY)
     XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
     let nextMeal = app.buttons.matching(identifier: "days.meal").element(boundBy: 1)
     XCTAssertTrue(nextMeal.waitForExistence(timeout: 30))
@@ -86,6 +90,28 @@ final class DaysTests: XCTestCase {
     XCTAssertTrue(review.waitForNonExistence(timeout: 30))
     XCTAssertTrue(gear.waitForExistence(timeout: 30))
     app.terminate()
+  }
+
+  func testDuoKeepsSettingsWhileTheUprightListScrolls() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.open)
+    XCUIDevice.shared.orientation = .landscapeLeft
+    addTeardownBlock { @MainActor in
+      XCUIDevice.shared.orientation = .portrait
+    }
+    let app = open("list")
+    let window = app.windows.firstMatch
+    XCTAssertTrue(waitFor { window.frame.height > window.frame.width })
+    let gear = app.buttons["settings.open"]
+    XCTAssertTrue(gear.waitForExistence(timeout: 30))
+    let place = gear.frame
+    let meal = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(meal.waitForExistence(timeout: 30))
+    let first = meal.frame
+    app.collectionViews["days.list"].swipeUp()
+    XCTAssertTrue(waitFor { !meal.exists || meal.frame.minY < first.minY - 100 })
+    XCTAssertTrue(gear.isHittable)
+    XCTAssertEqual(gear.frame, place)
   }
 
   private func open(_ state: String) -> XCUIApplication {

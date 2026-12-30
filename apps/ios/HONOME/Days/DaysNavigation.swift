@@ -13,6 +13,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var monthJumped: () -> Void = {}
   var book = false
   var settingsInBand = false
+  /// The settings button stays when the list scrolls (the iPhone Duo held open upright).
+  var settingsStays = false
   var settings: (() -> Void)?
   var settingsScreens: [AnyView] = []
   var settingsDidPop: (Int) -> Void = { _ in }
@@ -91,6 +93,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.monthJumped = input.monthJumped
       root.list.settings = input.settings
       root.list.settingsInBand = input.settingsInBand
+      root.list.settingsStays = input.settingsStays
       root.settingsInBand = input.settingsInBand
       root.list.showsGrain = input.grain
       root.list.accessoryTop = input.accessoryTop
@@ -285,7 +288,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         }
       }
       settleBar()
-      navigation.enableOuterReviewPop()
+      navigation.enableReviewPop()
       root.list.interactionsEnabled =
         !input.covered && input.settingsScreens.isEmpty && (book || review == nil)
 
@@ -332,6 +335,12 @@ struct DaysNavigation: UIViewControllerRepresentable {
         root.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo) != nil
       else { return }
       let options = UIViewController.Transition.ZoomOptions()
+      // A drag to the side is the navigation's own swipe back. The zoom would take the ones that
+      // slant a little downward for a pull down, and give them up when the finger lifts.
+      options.interactiveDismissShouldBegin = { context in
+        context.willBegin
+          && !DaysNavController.isSwipeBack(context.velocity.dx, context.velocity.dy)
+      }
       options.alignmentRectProvider = { [weak review] context in
         review?.view.layoutIfNeeded()
         guard
@@ -441,7 +450,7 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
   private(set) var sizeChange: UUID?
   private let bottomEdge = DaysBottomScrollEdge()
   private weak var contentPopDelegate: UIGestureRecognizerDelegate?
-  private weak var outerReviewScroll: UIScrollView?
+  private weak var poppingScroll: UIScrollView?
   override var childForStatusBarStyle: UIViewController? { topViewController }
 
   override func viewDidLoad() {
@@ -459,32 +468,57 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
     contentPopDelegate = interactiveContentPopGestureRecognizer?.delegate
   }
 
+  static func isSwipeBack(_ x: CGFloat, _ y: CGFloat) -> Bool { x > 0 && x >= abs(y) }
+
   func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard viewControllers.count > 1, sizeChange == nil, transitionCoordinator?.isAnimated != true
     else { return false }
     if gestureRecognizer === interactiveContentPopGestureRecognizer,
       let pan = gestureRecognizer as? UIPanGestureRecognizer
     {
+      // Of a quick flick UIKit asks before it knows a velocity, once it has judged the direction.
       let velocity = pan.velocity(in: view)
-      return velocity.x > abs(velocity.y)
+      guard velocity == .zero || Self.isSwipeBack(velocity.x, velocity.y) else { return false }
     }
+    slideInsteadOfZoom()
     return true
   }
 
-  func enableOuterReviewPop() {
+  /// The swipe back slides the page aside under the finger. With the zoom in place UIKit would
+  /// close the page the moment the swipe begins, with no way to give it up. The zoom returns when
+  /// the swipe is given up, for the back button.
+  private func slideInsteadOfZoom() {
+    guard let review = topViewController as? DaysReviewController,
+      let zoom = review.preferredTransition
+    else { return }
+    review.preferredTransition = nil
+    let restore = { [weak self, weak review] in
+      guard let self, let review, topViewController === review, !review.book else { return }
+      review.preferredTransition = zoom
+    }
+    // The transition starts with the gesture, right after this answer.
+    Task { @MainActor [weak self] in
+      guard let transition = self?.transitionCoordinator else { return restore() }
+      transition.animate(alongsideTransition: nil) { context in
+        if context.isCancelled { restore() }
+      }
+    }
+  }
+
+  /// On a review, any drag that goes more to the side than up or down swipes back, before the page
+  /// can take it for a scroll. UIKit alone gives up on a finger that is only slightly aslant. It
+  /// also turns the swipe off while the bar is hidden, where the rail of the iPhone Duo has Back.
+  func enableReviewPop() {
     let contentPop = interactiveContentPopGestureRecognizer
-    guard isNavigationBarHidden, let review = topViewController as? DaysReviewController,
-      review.outerRail
-    else {
+    guard let review = topViewController as? DaysReviewController else {
       if contentPop?.delegate === self { contentPop?.delegate = contentPopDelegate }
       return
     }
-    // The rail supplies Back while UIKit's navigation bar is hidden.
     interactivePopGestureRecognizer?.isEnabled = true
     contentPop?.delegate = self
     contentPop?.isEnabled = true
-    if outerReviewScroll !== review.scroll {
-      outerReviewScroll = review.scroll
+    if poppingScroll !== review.scroll {
+      poppingScroll = review.scroll
       if let edge = interactivePopGestureRecognizer {
         review.scroll.panGestureRecognizer.require(toFail: edge)
       }

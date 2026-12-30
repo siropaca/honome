@@ -92,7 +92,8 @@ struct MainTabs: View {
           } else if let account {
             NavigationStack(path: settingsPath(for: tab)) {
               TabHomePage(
-                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab)
+                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
+                settingsStays: settingsStays
               )
               .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
               .navigationDestination(for: SettingsDestination.self) { destination in
@@ -106,7 +107,8 @@ struct MainTabs: View {
           } else {
             NavigationStack(path: model.path(of: tab)) {
               TabHomePage(
-                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab)
+                tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
+                settingsStays: settingsStays
               )
               .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
             }
@@ -440,12 +442,15 @@ struct MainTabs: View {
               RecordMealBandLayout.closePosition(
                 in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
             )
+            // On a book the list is still there, and so is its settings button, above this one.
+            .offset(y: hasBookLayout ? RecordMealBandLayout.closeSize + Tokens.Space.space3 : 0)
           }
           .ignoresSafeArea()
         }
         if daysSettingsInBand, !daysCovered, !isShowingSettings,
           model.selectedTab == .days
-            ? !daysShowingReview && !daysRailBack : reviewCommands[model.selectedTab] == nil,
+            ? hasBookLayout || (!daysShowingReview && !daysRailBack)
+            : reviewCommands[model.selectedTab] == nil,
           let settings = settingsEntry(for: model.selectedTab)
         {
           GeometryReader { full in
@@ -831,6 +836,12 @@ struct MainTabs: View {
     hasBookLayout || tabRegions.posture(size: tabSize, regular: widthClass == .regular) == .outer
   }
 
+  /// The iPhone Duo always shows the settings button on the first page of a tab: in the band
+  /// where it has one, and over the page while it is held open upright.
+  private var settingsStays: Bool {
+    tabRegions.posture(size: tabSize, regular: widthClass == .regular) == .innerUpright
+  }
+
   private var daysTab: some View {
     let path = settingsPath(for: .days)
     let screens: [AnyView]
@@ -866,7 +877,8 @@ struct MainTabs: View {
       },
       monthJumped: { [weak recordBand] in Task { await recordBand?.usage?.monthJump() } },
       book: hasBookLayout,
-      settingsInBand: daysSettingsInBand, settings: settingsEntry(for: .days),
+      settingsInBand: daysSettingsInBand, settingsStays: settingsStays,
+      settings: settingsEntry(for: .days),
       settingsScreens: screens,
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysContent == nil

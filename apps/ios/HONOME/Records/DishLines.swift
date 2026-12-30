@@ -38,11 +38,13 @@ struct DishFeelingLine: View {
       }
       .frame(height: token.lineHeight * token.scale(at: textSize))
       .padding(.top, Tokens.Space.scaled(Tokens.Space.space1, at: textSize))
-      .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+      .frame(minHeight: 44, alignment: .topLeading)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.dish.feeling")
+    // Only the words take the tap. The rest of the line belongs to the page.
+    .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 }
 

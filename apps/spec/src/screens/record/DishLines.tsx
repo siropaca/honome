@@ -186,12 +186,14 @@ export function DishLines({
       <Pressable
         role="button"
         ref={line}
+        // Only the words take the tap, not the whole line.
         {...({ dataSet: { feelingOf: dish.id } } as object)}
         onPress={() => updateRecords({ feelingOpen: dish.id })}
         style={({ pressed }) => ({
           minHeight: roundButtonSize,
           paddingTop: s('space1'),
           flexDirection: 'row',
+          alignSelf: 'flex-start',
           alignItems: 'flex-start',
           opacity: pressed ? 0.6 : 1,
         })}

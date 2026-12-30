@@ -14,6 +14,8 @@ import SwiftUI
 struct TabHomePage: View {
   let tab: TabKey
   var openSettings: (() -> Void)?
+  /// The settings button stays when the page scrolls (the iPhone Duo held open upright).
+  var settingsStays = false
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -22,10 +24,7 @@ struct TabHomePage: View {
         DaysHeader()
           .frame(height: Tokens.DaysLayout.header)
           .overlay(alignment: .trailing) {
-            if let openSettings {
-              DaysSettingsButton(open: openSettings)
-                .padding(.trailing, Tokens.Layout.screenMargin)
-            }
+            if !settingsStays { settingsButton }
           }
         if let title = tab.pageTitle {
           Text(title)
@@ -36,6 +35,9 @@ struct TabHomePage: View {
             .padding(.top, Tokens.Space.scaled(Tokens.Space.space4, at: dynamicTypeSize))
         }
       }
+    }
+    .overlay(alignment: .topTrailing) {
+      if settingsStays { settingsButton.frame(height: Tokens.DaysLayout.header) }
     }
     // With nothing in it yet, the scroll view of 日々 would take no room, and the paper with it.
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,6 +53,14 @@ struct TabHomePage: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
     .toolbarVisibility(.hidden, for: .navigationBar)
+  }
+
+  @ViewBuilder
+  private var settingsButton: some View {
+    if let openSettings {
+      DaysSettingsButton(open: openSettings)
+        .padding(.trailing, Tokens.Layout.screenMargin)
+    }
   }
 }
 

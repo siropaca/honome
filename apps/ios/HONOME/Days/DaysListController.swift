@@ -122,6 +122,11 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       if oldValue != settingsInBand { viewIfLoaded?.setNeedsLayout() }
     }
   }
+  var settingsStays = false {
+    didSet {
+      if oldValue != settingsStays { viewIfLoaded?.setNeedsLayout() }
+    }
+  }
   var accessoryAdd: CGPoint?
   var accessoryTop: CGFloat? {
     didSet { if oldValue != accessoryTop { viewIfLoaded?.setNeedsLayout() } }
@@ -229,16 +234,30 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     scheduleViewport()
   }
 
-  /// Moves the window's settings control with the header, across collection cell reloads.
+  /// Moves the window's settings control with the header, across collection cell reloads. On the
+  /// iPhone Duo held open upright it stays where the header first had it.
   private func layoutSettings() {
     let side: CGFloat = 44
+    let header = settingsStays ? layoutTop : -list.contentOffset.y
     let frame = CGRect(
       x: list.frame.maxX - Tokens.Layout.screenMargin - side,
-      y: list.frame.minY - list.contentOffset.y + (Tokens.DaysLayout.header - side) / 2,
+      y: list.frame.minY + header + (Tokens.DaysLayout.header - side) / 2,
       width: side, height: side)
     let hidden = settingsInBand || settings == nil || frame.maxY <= 0
     if headerSettings.view.isHidden != hidden { headerSettings.view.isHidden = hidden }
     if !hidden, headerSettings.view.frame != frame { headerSettings.view.frame = frame }
+    // The strip of the date slides over a button that leaves with the header, and under one that
+    // stays.
+    if let button = headerSettings.view, let strip = datePaper.view,
+      let above = view.subviews.firstIndex(of: button),
+      let below = view.subviews.firstIndex(of: strip), (above > below) != settingsStays
+    {
+      if settingsStays {
+        view.insertSubview(button, aboveSubview: strip)
+      } else {
+        view.insertSubview(button, belowSubview: strip)
+      }
+    }
   }
 
   func update(_ next: DaysContent) {

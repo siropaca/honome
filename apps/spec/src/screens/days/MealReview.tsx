@@ -89,6 +89,8 @@ function MealHead({
           minHeight: roundButtonSize,
           justifyContent: 'center',
           paddingVertical: space.space2,
+          // Only the words take the tap, not the whole line.
+          alignSelf: 'flex-start',
         }}
       >
         <Text variant="subhead" color={meal.memo ? 'ink' : 'inkSecondary'}>
@@ -338,7 +340,8 @@ export function MealReview({
       )}
       {screen.band && backButton ? (
         <Overlay>
-          <BandButtons>{backButton}</BandButtons>
+          {/* On a book the list is still there, and so is its gear, above this one. */}
+          <BandButtons after={book ? 1 : 0}>{backButton}</BandButtons>
         </Overlay>
       ) : null}
       {memo ? (

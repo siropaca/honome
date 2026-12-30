@@ -141,6 +141,62 @@ final class DaysReviewTests: XCTestCase {
     }
   }
 
+  /// The photos take a tap, and leave every drag to the page. The swipe back may start anywhere,
+  /// and need not be level, whether the page grew out of a photo or not.
+  func testSwipeBackStartsOnThePhotoAndNeedNotBeLevel() throws {
+    try XCTSkipIf(TestDevice.isDuo, "the open Duo shows the page beside the list")
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-record-test", UUID().uuidString, "-record-test-view-identity", "-record-test-long-meal",
+    ]
+    app.launch()
+    let place = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 30))
+    let review = app.scrollViews["days.review.scroll"]
+    let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 420))
+    for grown in [true, false] {
+      for rise in [0.0, 100, -100] {
+        if grown {
+          let photo = CGVector(dx: 70 - place.frame.minX, dy: place.frame.height + 40)
+          place.coordinate(withNormalizedOffset: .zero).withOffset(photo).tap()
+        } else {
+          place.tap()
+        }
+        XCTAssertTrue(review.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1)
+        func swipe() -> Bool {
+          start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 300, dy: rise)),
+            withVelocity: 400, thenHoldForDuration: 0)
+          return waitFor(timeout: 4) { !review.exists && place.isHittable }
+        }
+        // UIKit now and then takes the same synthesized drag for one given up, on any page.
+        XCTAssertTrue(swipe() || swipe(), "\(grown) \(rise)")
+        XCTAssertFalse(app.buttons["record.viewer.close"].exists)
+      }
+    }
+  }
+
+  /// The words of the meal's memo and of the feeling take the tap, not the whole line.
+  func testOnlyTheWordsOfMemoAndFeelingTakeTheTap() {
+    let app = open("detail")
+    let memo = app.buttons["days.review.mealMemo"]
+    XCTAssertTrue(memo.waitForExistence(timeout: 30))
+    let feeling = app.buttons.matching(identifier: "record.dish.feeling").firstMatch
+    let review = app.scrollViews["days.review.scroll"]
+    review.swipeUp(velocity: .slow)
+    XCTAssertTrue(waitFor(timeout: 10) { feeling.exists && feeling.isHittable })
+    XCTAssertLessThan(feeling.frame.maxX, review.frame.midX)
+    let start = app.coordinate(withNormalizedOffset: .zero)
+    start.withOffset(CGVector(dx: feeling.frame.maxX + 40, dy: feeling.frame.minY + 12)).tap()
+    let stamp = app.buttons["record.feeling.love"]
+    XCTAssertFalse(stamp.waitForExistence(timeout: 2))
+    XCTAssertFalse(app.buttons["record.viewer.close"].exists)
+    feeling.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+    XCTAssertTrue(stamp.waitForExistence(timeout: 10))
+  }
+
   func testTappingDaysAgainReturnsFromReview() {
     let app = open("detail")
     let review = app.scrollViews["days.review.scroll"]

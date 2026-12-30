@@ -21,7 +21,7 @@ import {
   View,
 } from 'react-native'
 import { Wordmark } from '../../components/Logo'
-import { BandButtons, navInset } from '../../components/NavButtons'
+import { BandButtons, navInset, TopButtons } from '../../components/NavButtons'
 import { Print } from '../../components/Print'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
@@ -281,6 +281,8 @@ export function DaysScreen({
   const { colors } = useTheme()
   const page = listPage(screen)
   const book = bookPages(screen)
+  // The iPhone Duo held open upright keeps the gear while the list scrolls (layouts.md).
+  const gearStays = screen.fold?.axis === 'horizontal'
   const {
     meal,
     past,
@@ -415,7 +417,7 @@ export function DaysScreen({
             }}
           >
             <Wordmark />
-            {screen.band ? null : gear}
+            {screen.band || gearStays ? null : gear}
           </View>
           {restoring && groups.length === 0 ? (
             <LoadingRows width={page.width} />
@@ -494,7 +496,15 @@ export function DaysScreen({
             onMonth={goToMonth}
           />
         ) : null}
-        {screen.band && !selected ? <BandButtons>{gear}</BandButtons> : null}
+        {gearStays ? (
+          <TopButtons
+            span={{ left: page.left, width: page.width }}
+            right={gear}
+          />
+        ) : null}
+        {screen.band && (!selected || book) ? (
+          <BandButtons>{gear}</BandButtons>
+        ) : null}
       </View>
       {reviewing && selection ? (
         <MealReview
