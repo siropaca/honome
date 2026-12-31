@@ -79,7 +79,8 @@
             case .update: partialUpdate = true
             case .signIn: break
             }
-          }
+          },
+          syncSignInAvailable: true
         )
         .overlay { reviewFeeling(sample) }
         .overlay { if let sheet = sample.sheet { mealSheet(sheet, sample) } }
