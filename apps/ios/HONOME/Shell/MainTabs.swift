@@ -19,6 +19,9 @@ struct MainTabs: View {
   private let daysCommandTab: TabKey
   private let daysCovered: Bool
   private let patternNotice: AppNotice?
+  var syncSettings: RecordSyncSettings?
+  var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
+  var syncSignInAvailable: Bool
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   private let pausesNotices: Bool
@@ -63,7 +66,9 @@ struct MainTabs: View {
     daysImage: @escaping DaysImage = { _, _ in nil },
     daysActions: DaysReviewActions = .init(), daysInitialViewer: String? = nil,
     daysCommand: DaysNavigationCommand? = nil, daysCommandTab: TabKey = .days,
-    daysCovered: Bool = false
+    daysCovered: Bool = false, syncSettings: RecordSyncSettings? = nil,
+    syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)? = nil,
+    syncSignInAvailable: Bool = false
   ) {
     self.model = model
     self.account = account
@@ -75,6 +80,9 @@ struct MainTabs: View {
     self.daysCommand = daysCommand
     self.daysCommandTab = daysCommandTab
     self.daysCovered = daysCovered
+    self.syncSettings = syncSettings
+    self.syncNoticeAction = syncNoticeAction
+    self.syncSignInAvailable = syncSignInAvailable
     self.patternNotice = patternNotice
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
@@ -99,7 +107,8 @@ struct MainTabs: View {
               .navigationDestination(for: SettingsDestination.self) { destination in
                 AccountSettings(
                   model: account, path: settingsPath(for: tab), destination: destination,
-                  book: hasBookLayout, band: daysSettingsInBand, askSignOut: askSignOut
+                  book: hasBookLayout, band: daysSettingsInBand, askSignOut: askSignOut,
+                  sync: syncSettings
                 )
                 .background { if daysSettingsInBand { SwipeBackWithoutBar() } }
                 .toolbarVisibility(daysSettingsInBand ? .hidden : .automatic, for: .navigationBar)
@@ -842,20 +851,20 @@ struct MainTabs: View {
   private var daysTab: some View {
     let path = settingsPath(for: .days)
     let screens: [AnyView]
-    if let account, hasBookLayout, !path.wrappedValue.isEmpty {
+    if account != nil || syncSettings != nil, hasBookLayout, !path.wrappedValue.isEmpty {
       screens = [
         AnyView(
           AccountSettings(
             model: account, path: path, destination: .settings, book: true, band: true,
-            askSignOut: askSignOut))
+            askSignOut: askSignOut, sync: syncSettings))
       ]
-    } else if let account {
+    } else if account != nil || syncSettings != nil {
       screens = path.wrappedValue.map { destination in
         AnyView(
           AccountSettings(
             model: account, path: path, destination: destination, book: false,
             band: daysSettingsInBand,
-            askSignOut: askSignOut))
+            askSignOut: askSignOut, sync: syncSettings))
       }
     } else {
       screens = []
@@ -878,6 +887,7 @@ struct MainTabs: View {
       book: hasBookLayout,
       settingsInBand: daysSettingsInBand, settingsStays: settingsStays,
       settings: settingsEntry(for: .days),
+      syncNoticeAction: syncNoticeAction, syncSignInAvailable: syncSignInAvailable,
       settingsScreens: screens,
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysContent == nil
@@ -947,7 +957,7 @@ struct MainTabs: View {
 
   private func settingsEntry(for tab: TabKey) -> (() -> Void)? {
     guard !mealFillsBook else { return nil }
-    if account != nil {
+    if account != nil || (tab == .days && syncSettings != nil) {
       let path = settingsPath(for: tab)
       return { path.wrappedValue = [.settings] }
     }

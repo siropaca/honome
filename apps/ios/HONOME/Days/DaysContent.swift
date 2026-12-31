@@ -71,6 +71,11 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
   var undated: [DaysMeal]?
   var photoLoading: Bool?
   var photoDelay: DaysPhoto.State?
+  var sync: RecordSyncPresentation?
+
+  var pendingDishes: [DaysDish] {
+    (days.flatMap(\.meals) + (undated ?? [])).flatMap(\.dishes).filter { $0.unsent == true }
+  }
 
   struct Start: Decodable, Equatable, Sendable {
     var dayID: String?

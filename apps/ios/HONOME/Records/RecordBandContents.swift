@@ -452,15 +452,21 @@ struct RecordStripEmpty: View {
   let restoring: Bool
   var staticFixture = false
   var removed = false
+  var waitingForConnection = false
 
   var body: some View {
+    let reading = restoring && !waitingForConnection
     HStack(spacing: 10) {
-      if restoring { RecordSpinner(staticFixture: staticFixture) }
-      Text(restoring ? .stripRestoring : (removed ? .stripEmptyAfterRemoval : .stripEmpty))
-        .textStyle(
-          Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
-        )
-        .foregroundStyle(.inkSecondary).lineLimit(2)
+      if reading { RecordSpinner(staticFixture: staticFixture) }
+      Text(
+        reading
+          ? .stripRestoring
+          : (removed || waitingForConnection ? .stripEmptyAfterRemoval : .stripEmpty)
+      )
+      .textStyle(
+        Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
+      )
+      .foregroundStyle(.inkSecondary).lineLimit(2)
     }
   }
 }

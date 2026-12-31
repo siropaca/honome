@@ -240,7 +240,7 @@ struct RecordMealPlacePicker: View {
       fraction: typing ? 1 : 0.66, controlID: "record.meal.place", close: close,
       travel: travel
     ) {
-      _, _ in
+      _, _, _ in
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
           if count > 1 && query.isEmpty { explanation }

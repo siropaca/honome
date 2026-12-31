@@ -100,7 +100,7 @@ struct RecordMealSheet: View {
     return RecordMealSurface(
       close: close, footer: current ? AnyView(footer) : nil, travel: travel,
       decoration: decoration, onInteraction: cancelAutoOpening
-    ) { width, _ in
+    ) { width, _, _ in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(
           .bottom, space(dishActions == nil ? Tokens.Space.space4 : Tokens.Space.space5)
@@ -647,7 +647,8 @@ struct RecordMealSurface<Content: View>: View {
   var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
   var onInteraction: (() -> Void)?
   var dimsBook = false
-  @ViewBuilder let content: (CGFloat, CameraLayout.Posture) -> Content
+  var contentBleeds = false
+  @ViewBuilder let content: (CGFloat, CameraLayout.Posture, CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.dynamicTypeSize) private var textSize
@@ -751,7 +752,7 @@ struct RecordMealSurface<Content: View>: View {
           .contentShape(.rect)
       }
       ScrollView {
-        content(contentWidth, posture).padding(.bottom, under)
+        content(contentWidth, posture, (width - contentWidth) / 2).padding(.bottom, under)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {
@@ -767,6 +768,7 @@ struct RecordMealSurface<Content: View>: View {
         if phase == .tracking || phase == .interacting { onInteraction?() }
       }
       .scrollIndicators(.hidden)
+      .scrollClipDisabled(contentBleeds)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
       .onGeometryChange(for: CGRect.self) {

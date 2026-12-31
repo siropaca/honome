@@ -72,7 +72,7 @@ test('the native feeling scenes include the question, decline and scrolled card'
   )
 })
 
-test('only the stage 5 removal and photo patterns are exported for this delivery', () => {
+test('stage 5 fixtures follow the manifest and keep sync states distinct', () => {
   type Scene = {
     days: {
       meals: {
@@ -80,15 +80,24 @@ test('only the stage 5 removal and photo patterns are exported for this delivery
         dishes: { inRoll?: boolean; photo: { state: string } }[]
       }[]
     }[]
+    sync?: {
+      listDelay?: string
+      progress?: { kind: string }
+      removed?: number
+      asksElsewhere?: boolean
+      expired?: unknown
+      elsewhere?: unknown
+    }
     start: {
       mealRemoval?: { layer: string; mealId: string }
       removing?: string
       removedMeal?: boolean
     }
   }
-  const fixture: { scenes: Record<string, Scene | undefined> } = JSON.parse(
-    daysScenesJSON(),
-  )
+  const fixture: {
+    scenes: Record<string, Scene | undefined>
+    settings: Record<string, Scene | undefined>
+  } = JSON.parse(daysScenesJSON())
   const stage: {
     mock: { groups: { title: string; shots: { id: string; path: string }[] }[] }
   } = JSON.parse(
@@ -97,18 +106,38 @@ test('only the stage 5 removal and photo patterns are exported for this delivery
       'utf8',
     ),
   )
-  for (const group of stage.mock.groups.slice(0, 4)) {
+  const routes = readFileSync(
+    new URL(
+      '../../Packages/HONOMEKit/Sources/HONOMEInternal/RecordPattern.swift',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  for (const group of stage.mock.groups) {
     for (const shot of group.shots) {
-      const state = new URL(shot.path, 'https://example.test').pathname.slice(
-        '/days/'.length,
-      )
-      assert.equal(
-        Object.hasOwn(fixture.scenes, state),
-        ['記録から外す', '写真が届かないとき'].includes(group.title),
+      const path = new URL(shot.path, 'https://example.test').pathname
+      if (path === '/expired/cancel' || path === '/update') continue
+      const [, family, state] = path.split('/')
+      assert.ok(state)
+      assert.ok(
+        Object.hasOwn(
+          family === 'days' ? fixture.scenes : fixture.settings,
+          state,
+        ),
         shot.id,
       )
+      assert.ok(routes.includes(JSON.stringify(path)), shot.id)
     }
   }
+  assert.equal(fixture.scenes['list-offline']?.sync?.listDelay, 'offline')
+  assert.equal(fixture.scenes['sync-stuck-asks']?.sync?.progress?.kind, 'stuck')
+  assert.equal(fixture.settings['sync-removed']?.sync?.removed, 2)
+  assert.equal(
+    fixture.settings['sync-elsewhere-ask']?.sync?.asksElsewhere,
+    true,
+  )
+  assert.ok(fixture.settings['sync-many']?.sync?.expired)
+  assert.ok(fixture.settings['sync-many']?.sync?.elsewhere)
   const mixed = fixture.scenes['remove-meal-some-in-roll']
   const removal = mixed?.start.mealRemoval
   assert.equal(removal?.layer, 'confirm')
@@ -124,6 +153,7 @@ test('only the stage 5 removal and photo patterns are exported for this delivery
     true,
   )
   assert.equal(fixture.scenes['removed-meal']?.start.removedMeal, true)
+  assert.ok(routes.includes('"/update/sync"'))
   const photoStates = (name: string) =>
     fixture.scenes[name]?.days
       .flatMap((day) => day.meals)

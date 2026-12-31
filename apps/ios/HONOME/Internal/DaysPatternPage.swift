@@ -10,6 +10,10 @@
     private let benchmark: Bool
     @State private var shell = ShellModel()
     @State private var sample: DaysSample?
+    @State private var settingsPaths: [TabKey: [SettingsDestination]]
+    @State private var partialUpdate: Bool
+    @State private var asksElsewhere: Bool
+    @State private var unsavedLost: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var textSize
@@ -17,6 +21,7 @@
     private struct Fixtures: Decodable {
       let scenes: [String: DaysContent]
       let example: [DaysDate]
+      let settings: [String: DaysContent]
     }
 
     private static let fixtures = try? JSONDecoder().decode(
@@ -24,12 +29,25 @@
 
     init(pattern: RecordPattern) {
       benchmark = pattern == .daysBenchmark
+      let settings = pattern.rawValue.hasPrefix("/settings/")
+      let update = pattern == .syncUpdateCover
       let scene = Self.fixtures.flatMap { fixtures -> DaysContent? in
-        guard var scene = fixtures.scenes[String(pattern.rawValue.dropFirst("/days/".count))]
-        else { return nil }
+        let initial: DaysContent?
+        if settings {
+          initial = fixtures.settings[String(pattern.rawValue.dropFirst("/settings/".count))]
+        } else if update {
+          initial = fixtures.scenes["sync-update"]
+        } else {
+          initial = fixtures.scenes[String(pattern.rawValue.dropFirst("/days/".count))]
+        }
+        guard var scene = initial else { return nil }
         scene.example = fixtures.example
         return scene
       }
+      _settingsPaths = State(initialValue: settings ? [.days: [.settings]] : [:])
+      _partialUpdate = State(initialValue: update)
+      _asksElsewhere = State(initialValue: scene?.sync?.asksElsewhere == true)
+      _unsavedLost = State(initialValue: scene?.sync?.unsavedLost == true)
       let today = Self.fixtures?.scenes["list"]?.days.first
       _sample = State(initialValue: scene.map { DaysSample(content: $0, today: today?.id) })
     }
@@ -46,17 +64,49 @@
           (!startsInCard || sample.firstCardShown)
           && (!startsInSheetFeeling || sample.sheetFeelings.active != nil)
         MainTabs(
-          model: shell, patternStrip: AnyView(strip(sample)), patternNotice: sample.notice,
+          model: shell, settingsPaths: $settingsPaths, patternStrip: AnyView(strip(sample)),
+          patternNotice: sample.notice,
           showsPatternSettings: true,
           showsPatternMeal: sample.sheet != nil, pausesNotices: sample.card != nil,
           daysContent: sample.content, daysImage: sample.photos.load,
           daysActions: sample.reviewActions, daysInitialViewer: sample.content.start.viewer,
           daysCommand: sample.command, daysCommandTab: sample.commandTab,
-          daysCovered: sample.covered
+          daysCovered: sample.covered || partialUpdate,
+          syncSettings: syncSection(sample),
+          syncNoticeAction: { destination in
+            switch destination {
+            case .settings: settingsPaths[.days] = [.settings]
+            case .update: partialUpdate = true
+            case .signIn: break
+            }
+          }
         )
         .overlay { reviewFeeling(sample) }
         .overlay { if let sheet = sample.sheet { mealSheet(sheet, sample) } }
         .overlay { removalLayer(sample) }
+        .overlay {
+          if partialUpdate {
+            RecordPartialUpdate(
+              close: { partialUpdate = false },
+              update: {
+                sample.content.sync?.incompatible = nil
+                partialUpdate = false
+              }, version: DaysPatternData.updateVersion)
+          }
+        }
+        .alert(Text(.syncUnsavedLostTitle), isPresented: $unsavedLost) {
+          Button(.mealOk, role: .cancel) {}
+        } message: {
+          Text(.syncUnsavedLostNote)
+        }
+        .alert(Text(.syncElsewhereGoneAsk), isPresented: $asksElsewhere) {
+          Button(.settingsCancel, role: .cancel) {}
+          Button(.syncElsewhereGoneYes) {
+            sample.content.sync?.elsewhere?.muted = true
+          }
+        } message: {
+          Text(.syncElsewhereGoneNote)
+        }
         .overlay {
           if let viewer = sample.viewer {
             RecordMealViewer(
@@ -97,6 +147,22 @@
         }
         .marksPatternShown(when: ready)
       }
+    }
+
+    private func syncSection(_ sample: DaysSample) -> RecordSyncSettings? {
+      guard let sync = sample.content.sync else { return nil }
+      return RecordSyncSettings(
+        state: sync, pending: sample.content.pendingDishes.map { sample.print($0) },
+        previewsSignIn: true, freezesMotion: LaunchOptions.freezesPatternMotion,
+        retry: {
+          sample.content.sync?.progress = .init(kind: .running)
+          Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1600))
+            guard sample.content.sync?.progress?.kind == .running else { return }
+            sample.finishSync()
+          }
+        },
+        update: { partialUpdate = true }, mute: { asksElsewhere = true })
     }
 
     @ViewBuilder
@@ -158,6 +224,8 @@
     private func mealSheet(_ meal: DaysMeal, _ sample: DaysSample) -> some View {
       RecordMealSheet(
         title: meal.place, current: meal.current, muted: meal.placeKind == .none,
+        unsentCount: sample.content.sync == nil
+          ? 0 : meal.dishes.filter { $0.unsent == true }.count,
         prints: meal.dishes.reversed().map { sample.print($0) },
         menuItem: sample.content.start.sheet == true
           ? sample.content.start.menu.map(sample.key) : nil,
@@ -186,7 +254,7 @@
         let size = geometry.size.height - AddButton.inset
         HStack(spacing: Tokens.Space.space2) {
           if let meal = sample.bandMeal {
-            let caption = sample.bandCaption(meal)
+            let caption = sample.bandCaption(meal) + sample.bandStatus(meal, question: false)
             let ready = meal.dishes.filter { $0.photo.state == .ready }
             let question = sample.bandQuestion(meal)
             let count =
@@ -244,9 +312,12 @@
             }
             .opacity(0.3)
           } else {
-            RecordStripEmpty(restoring: sample.content.state == .loading, staticFixture: true)
-              .accessibilityIdentifier(
-                sample.content.state == .loading ? "days.loading" : "days.emptyStrip")
+            RecordStripEmpty(
+              restoring: sample.content.state == .loading, staticFixture: true,
+              waitingForConnection: sample.content.sync?.listDelay != nil
+            )
+            .accessibilityIdentifier(
+              sample.content.state == .loading ? "days.loading" : "days.emptyStrip")
             Spacer(minLength: 0)
           }
           AddButton(stripHeight: geometry.size.height)
@@ -339,8 +410,29 @@
 
     func bandQuestion(_ meal: DaysMeal) -> (place: String, suffix: String) {
       let place = meal.placeKind == .none ? String(localized: .mealEarlier) : meal.place
-      let unsent = meal.dishes.contains { $0.unsent == true }
-      return (place, " · " + meal.time + (unsent ? " · " + String(localized: .mealUnsent) : ""))
+      let status =
+        meal.dishes.contains { $0.unsent == true }
+        ? " · " + String(localized: .mealUnsent) : ""
+      return (place, " · " + meal.time + status)
+    }
+
+    func bandStatus(_ meal: DaysMeal, question: Bool) -> String {
+      guard let sync = content.sync, meal.dishes.contains(where: { $0.unsent == true })
+      else { return "" }
+      return " · " + String(localized: sync.bandStatus(question: question))
+    }
+
+    func finishSync() {
+      for day in content.days.indices {
+        for meal in content.days[day].meals.indices {
+          for dish in content.days[day].meals[meal].dishes.indices {
+            content.days[day].meals[meal].dishes[dish].unsent = nil
+          }
+        }
+      }
+      content.sync?.progress = .init(kind: .done)
+      content.sync?.canChangePhone =
+        content.sync?.elsewhere == nil && content.sync?.incompatible == nil
     }
 
     func openBandMeal(_ meal: DaysMeal) {

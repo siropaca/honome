@@ -9,7 +9,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private enum Row: Equatable {
     case header
     case notice(LocalizedStringResource)
-    case photoDelay(DaysPhoto.State)
+    case syncNotice(RecordSyncPresentation.Notice)
+    case listDelay(RecordSyncPresentation.Cause)
     case loading
     case date(DaysDate)
     case meal(DaysMeal)
@@ -18,7 +19,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       case .header: "header"
       case .loading: "loading"
       case .notice(let notice): "notice-" + notice.key
-      case .photoDelay: "photo-delay"
+      case .syncNotice: "sync-notice"
+      case .listDelay: "list-delay"
       case .date(let day): "day-" + day.id
       case .meal(let meal): "meal-" + meal.id
       }
@@ -71,6 +73,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var pinned: String?
   private var initiallyPlaced = false
   private var updates = DaysListUpdates<DaysContent>()
+  var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
+  var syncSignInAvailable = false
   private var content = DaysContent.unavailable
 
   var image: DaysImage = { _, _ in nil }
@@ -292,6 +296,26 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     view.setNeedsLayout()
   }
 
+  private func measuredSync(_ view: some View) -> CGFloat {
+    let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, textSize))
+    return ceil(host.sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height)
+  }
+
+  private func syncBox(_ notice: RecordSyncPresentation.Notice) -> some View {
+    let action = notice.destination.flatMap { destination -> (() -> Void)? in
+      guard destination != .signIn || syncSignInAvailable, syncNoticeAction != nil else {
+        return nil
+      }
+      return { [weak self] in self?.syncNoticeAction?(destination) }
+    }
+    return PaperNotice(
+      icon: notice.icon, title: notice.title, note: notice.note, caution: notice.caution,
+      open: action
+    )
+    .padding(.horizontal, Tokens.Layout.screenMargin)
+    .accessibilityIdentifier("days.sync.notice")
+  }
+
   private var example: Bool { content.state == .empty }
   private var dateHeight: CGFloat { height(Tokens.DaysText.date) }
   private var placeHeight: CGFloat { height(Tokens.DaysText.place) }
@@ -318,13 +342,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     case .notice(let words):
       ceil(notice(words).sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height)
         + Tokens.Space.space4
-    case .photoDelay(let state):
-      ceil(
-        UIHostingController(
-          rootView: RecordPhotoDelayNotice(state: state)
-            .environment(\.dynamicTypeSize, textSize)
-        )
-        .sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height) + Tokens.Space.space3
+    case .syncNotice(let notice):
+      measuredSync(syncBox(notice)) + Tokens.Space.space3
+    case .listDelay(let cause):
+      measuredSync(RecordListDelay(cause: cause))
     case .loading:
       2 * Tokens.Space.space3 + 3 * Tokens.Space.space4 + 5 * Tokens.DaysLayout.dateGap
         + 2 * Tokens.Space.space5 + 3 * edge
@@ -396,14 +417,23 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     mealRows = [:]
     mealIndices = []
     dateRows = [:]
-    if content.state == .loading { append(.loading) }
+    let listDelay = content.days.isEmpty ? content.sync?.listDelay : nil
+    if let listDelay {
+      append(.listDelay(listDelay))
+    } else if content.state == .loading {
+      append(.loading)
+    }
     if content.state == .removed { append(.notice(.daysRemoved)) }
     if example {
       append(.notice(.daysEmpty))
       y += Tokens.Space.space2
     }
-    if let delay = content.photoDelay {
-      append(.photoDelay(delay))
+    let syncNotice =
+      content.sync?.notice(
+        pending: content.pendingDishes.count, photoDelay: content.photoDelay)
+      ?? RecordSyncPresentation.photoNotice(content.photoDelay)
+    if let syncNotice {
+      append(.syncNotice(syncNotice))
     } else if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {
       append(.notice(.daysPhotoLoading))
     }
@@ -639,10 +669,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       cell.contentView.isHidden = day.id == pinned
     case .notice(let text):
       content = AnyView(noticeText(text).frame(maxHeight: .infinity, alignment: .topLeading))
-    case .photoDelay(let state):
-      content = AnyView(
-        RecordPhotoDelayNotice(state: state)
-          .frame(maxHeight: .infinity, alignment: .top))
+    case .syncNotice(let notice):
+      content = AnyView(syncBox(notice).frame(maxHeight: .infinity, alignment: .top))
+    case .listDelay(let cause):
+      content = AnyView(RecordListDelay(cause: cause).frame(maxHeight: .infinity, alignment: .top))
     case .loading: content = AnyView(DaysLoadingRows(edge: edge))
     case .meal: content = AnyView(EmptyView())
     }

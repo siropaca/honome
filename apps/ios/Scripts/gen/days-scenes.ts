@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { mockVersion } from '@honome/fixtures'
 import { mealMemoExcerpt } from '../../../../packages/domain/src/mealMemos.ts'
 import {
   type DaysStart,
@@ -13,7 +14,10 @@ import {
 } from '../../../spec/src/mock/records.ts'
 import { daysScenes as removalScenes } from '../../../spec/src/mock/removeScenes.ts'
 import type { SyncState } from '../../../spec/src/mock/sync.ts'
-import { syncScenes } from '../../../spec/src/mock/syncScenes.ts'
+import {
+  syncScenes,
+  syncSettingsScenes,
+} from '../../../spec/src/mock/syncScenes.ts'
 import {
   dayWords,
   groupDays,
@@ -85,6 +89,22 @@ function scene(
       meals: meals.map((meal) => mealRow(meal, received, sync, stageFive)),
     })),
     photoDelay: sync?.photoDelay,
+    sync: sync && {
+      total: sync.total,
+      progress: sync.progress,
+      expired: sync.expired,
+      removed: sync.removed,
+      elsewhere: sync.elsewhere,
+      incompatible: sync.incompatible,
+      listDelay: sync.listDelay,
+      unsavedLost: sync.unsavedLost,
+      asksElsewhere: sync.asksElsewhere,
+      canChangePhone:
+        sync.progress?.kind === 'done' &&
+        !sync.elsewhere &&
+        !sync.incompatible &&
+        !sync.expired,
+    },
     start: {
       dayID: start?.dayKey,
       thumb: start?.monthThumb,
@@ -151,12 +171,38 @@ export function daysScenesJSON(): string {
     const fixture = syncScenes[key]
     scenes[key] = scene(fixture.records, undefined, false, true, fixture.sync)
   }
+  const daysSyncKeys = [
+    'sync-later',
+    'sync-stuck',
+    'sync-stuck-long-place',
+    'sync-stuck-asks',
+    'sync-expired',
+    'sync-expired-none',
+    'sync-expired-late',
+    'sync-elsewhere',
+    'sync-update',
+    'list-offline',
+    'list-down',
+    'unsaved-lost',
+  ] as const
+  for (const key of daysSyncKeys) {
+    const fixture = syncScenes[key]
+    scenes[key] = scene(fixture.records, undefined, false, false, fixture.sync)
+  }
+  const settings = Object.fromEntries(
+    Object.entries(syncSettingsScenes)
+      .filter(([key]) => key !== 'sync-waiting-down')
+      .map(([key, fixture]) => [
+        key,
+        scene(fixture.records, undefined, false, false, fixture.sync),
+      ]),
+  )
   const example = groupDays(exampleMeals).map(({ key, day, meals }) => ({
     id: key,
     title: dayWords(day),
     meals: meals.map((meal) => mealRow(meal)),
   }))
-  return `${JSON.stringify({ scenes, example })}\n`
+  return `${JSON.stringify({ scenes, settings, example })}\n`
 }
 
 export const daysSceneFile = join(
@@ -176,6 +222,7 @@ nonisolated enum DaysExampleData {
 
 #if INTERNAL
   nonisolated enum DaysPatternData {
+    static let updateVersion = ${JSON.stringify(mockVersion)}
     static let json = ##"""
       ${json}
       """##

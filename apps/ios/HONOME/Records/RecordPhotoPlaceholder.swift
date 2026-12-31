@@ -11,8 +11,9 @@ struct RecordPhotoPlaceholder: View {
     Group {
       if state.unavailable {
         VStack(spacing: Tokens.Space.space2) {
-          Image(systemName: state == .elsewhere ? "iphone" : "photo.slash")
-            .font(.system(size: large ? 32 : 22))
+          Image(state == .elsewhere ? CustomSymbol.iphoneOutline : .photoSlash)
+            .resizable().scaledToFit()
+            .frame(width: large ? 28 : 18, height: large ? 28 : 18)
             .foregroundStyle(.inkSecondary)
           if large {
             Text(state == .elsewhere ? .syncPhotoElsewhereTitle : .syncPhotoLostTitle)
@@ -55,30 +56,29 @@ struct RecordPhotoPlaceholder: View {
   }
 }
 
-/// The explanation above the list while photos are waiting for a known connection problem.
-struct RecordPhotoDelayNotice: View {
-  let state: DaysPhoto.State
+struct RecordListDelay: View {
+  let cause: RecordSyncPresentation.Cause
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    HStack(alignment: .top, spacing: Tokens.Space.space1) {
-      Image(systemName: state == .offline ? "wifi.slash" : "info.circle")
-        .font(.system(size: 16))
-        .frame(width: 20)
-      VStack(alignment: .leading, spacing: Tokens.Space.space1) {
-        Text(.syncPhotosTitle).fontWeight(.semibold)
-        Text(state == .offline ? .syncPhotosOffline : .syncPhotosDown)
-          .textStyle(Tokens.Typography.footnote)
+    let title = Tokens.Typography.title
+    VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
+      HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
+        (cause == .offline ? PaperNoticeIcon.offline : .info).image
+          .resizable().scaledToFit()
+          .frame(width: 26, height: 26)
+          .frame(height: title.lineHeight * title.scale(at: textSize))
+        Text(.syncListTitle).textStyle(title)
       }
+      Text(cause == .offline ? .syncListOffline : .syncListDown)
+        .textStyle(Tokens.Typography.body)
     }
-    .textStyle(Tokens.Typography.subhead)
-    .foregroundStyle(.ink)
-    .padding(Tokens.Space.space3)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .overlay {
-      RoundedRectangle(cornerRadius: Tokens.Radius.radiusField).strokeBorder(.rule)
-    }
-    .padding(.horizontal, Tokens.Layout.screenMargin)
     .fixedSize(horizontal: false, vertical: true)
-    .accessibilityIdentifier("days.photos.delay")
+    .foregroundStyle(.ink)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, Tokens.Layout.screenMargin)
+    .accessibilityIdentifier("days.sync.listDelay")
   }
+
+  private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
 }

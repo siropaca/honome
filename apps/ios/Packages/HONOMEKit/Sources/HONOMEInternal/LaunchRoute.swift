@@ -97,6 +97,8 @@ public struct LaunchRoute: Equatable, Sendable {
       let value = entry.count > 1 ? String(entry[1]) : ""
       if keysReadPast.contains(key) { continue }
       switch (key, value) {
+      case ("sync", "1") where path == "/update":
+        route.screen = .record(.syncUpdateCover)
       case ("grain", "0"): route.showsGrain = false
       case ("grain", "1"): route.showsGrain = true
       case ("nofilm", "0"): route.noFilm = false

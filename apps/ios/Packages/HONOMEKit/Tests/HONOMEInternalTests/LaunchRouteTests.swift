@@ -31,6 +31,22 @@ struct LaunchRouteTests {
     #expect(try LaunchRoute.parse("/developer").screen == .developer)
   }
 
+  @Test("the partial update is dismissible and the ordinary update uses the account route")
+  func partialUpdate() throws {
+    #expect(try LaunchRoute.parse("/update?sync=1").screen == .record(.syncUpdateCover))
+    #expect(try LaunchRoute.parse("/update").screen == .account(.update))
+    #expect(throws: LaunchRoute.ParseError.unknownKey("sync")) {
+      try LaunchRoute.parse("/library?sync=1")
+    }
+  }
+
+  @Test("sync settings variants keep the same fixture route")
+  func syncSettings() throws {
+    #expect(
+      try LaunchRoute.parse("/settings/sync-stuck?theme=dark&device=duo-book&text=xxxl").screen
+        == .record(.settingsSyncStuck))
+  }
+
   @Test("a path that names no screen is refused")
   func unknown() {
     #expect(throws: LaunchRoute.ParseError.unknownPath("/app-icon")) {

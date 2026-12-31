@@ -57,13 +57,14 @@ struct AccountIdentity: View {
 }
 
 struct AccountSettings: View {
-  @Bindable var model: AppModel
+  let model: AppModel?
   @Binding var path: [SettingsDestination]
   let destination: SettingsDestination
   let book: Bool
   /// The clock and the way back are in the band at the side, so nothing holds the page down.
   let band: Bool
   let askSignOut: () -> Void
+  var sync: RecordSyncSettings?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -125,13 +126,16 @@ struct AccountSettings: View {
   /// The selection is present only when the detail is beside the list.
   private func settingsList(selected: SettingsDestination?) -> some View {
     page(title: .settingsTitle) {
+      if let sync { sync }
       VStack(alignment: .leading, spacing: 0) {
         Text(.settingsAccountSection)
           .textStyle(Tokens.Typography.name)
           .padding(.bottom, 6)
         Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
         openingRow(.account, selected: selected, identifier: "settings.account") {
-          AccountIdentity(email: model.email ?? "")
+          AccountIdentity(
+            email: model?.email ?? "",
+            caption: sync?.state.expired == nil ? .accountGoogle : .expiredAccount)
         }
       }
       VStack(alignment: .leading, spacing: Tokens.Space.space3) {
@@ -139,10 +143,10 @@ struct AccountSettings: View {
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
         AccountAction(title: .settingsSignOut, filled: false) {
-          Task { if await model.readSignOutPrompt() { askSignOut() } }
+          Task { if await model?.readSignOutPrompt() == true { askSignOut() } }
         }
         .accessibilityIdentifier("settings.signOut")
-        .disabled(model.signingOut)
+        .disabled(model?.signingOut ?? true)
       }
       openingRow(.sources, selected: selected, identifier: "settings.sources") {
         Text(.settingsSources)
@@ -203,7 +207,7 @@ struct AccountSettings: View {
   private var accountPage: some View {
     page(title: .settingsAccount) {
       VStack(alignment: .leading, spacing: Tokens.Space.space3) {
-        AccountIdentity(email: model.email ?? "")
+        AccountIdentity(email: model?.email ?? "")
         Text(.settingsAccountNote)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)

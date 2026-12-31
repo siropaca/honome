@@ -136,6 +136,14 @@
     private var pose: String { String(pattern.rawValue.split(separator: "/")[1]) }
 
     var body: some View {
+      if pattern.rawValue.hasPrefix("/settings/") || pattern == .syncUpdateCover {
+        DaysPatternPage(pattern: pattern)
+      } else {
+        recordBody
+      }
+    }
+
+    private var recordBody: some View {
       Group {
         if let values {
           if family == "strip" {

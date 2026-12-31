@@ -1,39 +1,78 @@
 import HONOMEDesign
 import SwiftUI
 
-/// Draws a warning on paper when overlooking it could lose a record or photo.
-struct Caution: View {
+nonisolated enum PaperNoticeIcon: Equatable, Sendable {
+  case caution, info, person, offline, phone, check
+
+  @MainActor var image: Image {
+    switch self {
+    case .caution: Image(systemName: "exclamationmark.circle")
+    case .info: Image(systemName: "info.circle")
+    case .person: Image(systemName: "person.crop.circle")
+    case .offline: Image(systemName: "wifi.slash")
+    case .phone: Image(CustomSymbol.iphoneOutline)
+    case .check: Image(systemName: "checkmark")
+    }
+  }
+}
+
+/// A still notice and a link use the same paper, baseline and outside dimensions.
+struct PaperNotice: View {
+  let icon: PaperNoticeIcon
   let title: String
   let note: String
+  var caution = false
+  var open: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
+    if let open {
+      Button(action: open) { box }
+        .buttonStyle(.plain)
+    } else {
+      box
+    }
+  }
+
+  private var box: some View {
     let headline = Tokens.Typography.subhead
     let detail = Tokens.Typography.footnote
     let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
-    let shu = Color(.shu)
-
-    HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
-      Image(systemName: "exclamationmark.circle")
-        .font(.system(size: 20))
-        .foregroundStyle(shu)
-        .frame(height: headline.lineHeight * headline.scale(at: textSize))
-      VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-        Text(verbatim: title)
-          .textStyle(headline)
-          .fontWeight(.semibold)
-        JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
-          .textStyle(detail)
+    return HStack(spacing: space(Tokens.Space.space2)) {
+      HStack(alignment: .top, spacing: space(Tokens.Space.space1)) {
+        icon.image.resizable().scaledToFit()
+          .frame(width: 20, height: 20)
+          .foregroundStyle(caution ? Color.shu : .ink)
+          .frame(height: headline.lineHeight * headline.scale(at: textSize))
+        VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
+          Text(verbatim: title).textStyle(headline).fontWeight(.semibold)
+          JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
+            .textStyle(detail)
+        }
+        .foregroundStyle(.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .foregroundStyle(.ink)
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      if open != nil {
+        Image(systemName: "chevron.forward")
+          .font(.system(size: 13))
+          .foregroundStyle(.inkSecondary)
+      }
     }
     .padding(space(Tokens.Space.space3))
-    .background(shu.opacity(0.08), in: shape)
-    .overlay(shape.strokeBorder(shu.opacity(0.45), lineWidth: Tokens.Line.hairline))
+    .background(caution ? Color.shu.opacity(0.08) : .clear, in: shape)
+    .overlay(
+      shape.strokeBorder(caution ? Color.shu.opacity(0.45) : .rule, lineWidth: Tokens.Line.hairline)
+    )
+    .contentShape(shape)
   }
 
-  /// Uses the same text-size spacing scale as other components on paper.
   private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
+}
+
+struct Caution: View {
+  let title: String
+  let note: String
+
+  var body: some View { PaperNotice(icon: .caution, title: title, note: note, caution: true) }
 }

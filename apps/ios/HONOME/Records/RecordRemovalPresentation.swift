@@ -47,7 +47,7 @@ struct RecordRemovalMenu: View {
   private func row(_ title: LocalizedStringResource, icon: String, color: Color) -> some View {
     HStack(spacing: Tokens.Space.space3) {
       Image(systemName: icon).frame(width: 18)
-      Text(title).textStyle(Tokens.Typography.subhead).fontWeight(.semibold)
+      Text(title).textStyle(Tokens.Typography.body)
     }
     .foregroundStyle(color)
     .padding(.horizontal, Tokens.Space.space4)
@@ -85,8 +85,8 @@ struct RecordRemoveMealSheet: View {
   var body: some View {
     RecordMealSurface(
       controlID: "record.removeMeal", close: close, footer: AnyView(buttons), travel: travel,
-      dimsBook: true
-    ) { width, posture in
+      dimsBook: true, contentBleeds: true
+    ) { width, posture, gutter in
       VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
         Text(.mealRemoveMealAsk)
           .textStyle(Tokens.Typography.title)
@@ -111,10 +111,10 @@ struct RecordRemoveMealSheet: View {
               .frame(width: edge)
             }
           }
-          .padding(.trailing, Tokens.Layout.screenMargin)
+          .padding(.trailing, gutter)
         }
         .scrollIndicators(.hidden)
-        .padding(.trailing, -Tokens.Layout.screenMargin)
+        .padding(.trailing, -gutter)
         .accessibilityIdentifier("record.removeMeal.photos")
         VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
           Text(note)

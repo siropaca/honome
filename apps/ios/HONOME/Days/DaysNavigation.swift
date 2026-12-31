@@ -16,6 +16,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
   /// The settings button stays when the list scrolls (the iPhone Duo held open upright).
   var settingsStays = false
   var settings: (() -> Void)?
+  var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
+  var syncSignInAvailable = false
   var settingsScreens: [AnyView] = []
   var settingsDidPop: (Int) -> Void = { _ in }
   var command: DaysNavigationCommand?
@@ -92,6 +94,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
       root.list.viewportChanged = input.viewportChanged
       root.list.monthJumped = input.monthJumped
       root.list.settings = input.settings
+      root.list.syncNoticeAction = input.syncNoticeAction
+      root.list.syncSignInAvailable = input.syncSignInAvailable
       root.list.settingsInBand = input.settingsInBand
       root.list.settingsStays = input.settingsStays
       root.settingsInBand = input.settingsInBand

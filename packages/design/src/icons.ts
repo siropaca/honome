@@ -205,7 +205,7 @@ export const icons = {
     ],
   },
   iphone: {
-    sf: 'iphone',
+    sf: 'honome.iphone.outline',
     elements: [r(6.5, 2.5, 11, 19, 2.6), p('M10.5 5h3')],
   },
   /** A missing photo, with gaps around the slash. */
