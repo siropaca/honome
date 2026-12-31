@@ -286,14 +286,6 @@ export interface Records {
     readonly before?: Written
     /** × has been pressed after a change: it asks before it drops it. */
     readonly discarding?: boolean
-    /** Its photos, one of them taken again and not kept yet. */
-    readonly photos?: readonly [SamplePhoto, ...SamplePhoto[]]
-    /** Which of its photos is shown, counted from 0. */
-    readonly shown?: number
-    /** The camera is open over it (撮り直す). */
-    readonly retaking?: boolean
-    /** ✓ asks before a photo that is nowhere else is given up. */
-    readonly replacing?: boolean
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null

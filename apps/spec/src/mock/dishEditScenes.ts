@@ -1,5 +1,6 @@
 import type { Feeling } from '@honome/domain'
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
+import { arrangeScenes } from './arrangeScenes.ts'
 import {
   type DaysStart,
   detail,
@@ -11,14 +12,13 @@ import {
 import { type Dish, type Meal, mealKey, type Records } from './records.ts'
 
 /*
- * The card of a dish with 撮り直す and the way to it, and dishes of two photos or more (stage 6): the
+ * The card of a dish and the way to it, and dishes of two photos or more (stage 6): the
  * patterns by the last part of their path (/days/<state>).
  */
 
 interface Sample extends Pick<Dish, 'photo' | 'time' | 'name' | 'memo'> {
   readonly feeling?: Feeling
   readonly morePhotos?: readonly SamplePhoto[]
-  readonly inRoll?: boolean
 }
 
 /** A meal of yesterday, its dishes in the order they were taken. */
@@ -176,24 +176,12 @@ const opened = lunchWith().dishes[0]
 
 /** The patterns, beside the others of 日々. */
 export const dishEditScenes = {
-  // One dish all the way: 日々, its page, its menu, its card, the camera, and the page after ✓.
+  // One dish all the way: 日々, its page, its menu and its card.
   'days-list-edit': list(aroundLunch(lunchWith())),
   'detail-edit': atCoffee('page'),
   // These two stand in for the ones of the earlier stages, which are of another meal.
   'dish-menu': atCoffee('menu'),
   'dish-edit': atCoffee('card'),
-  'dish-edit-retake-camera': atCoffee('card', {}, { retaking: true }),
-  'dish-edit-retaken': atCoffee('card', {}, { photos: [photos.latte] }),
-  'detail-retaken': atCoffee('page', { photo: photos.latte }),
-  'dish-edit-retaken-photos': page(evening, wine, {
-    editing: wine,
-    cardStart: { photos: [photos.redWine, photos.pouredWine], shown: 1 },
-  }),
-  'dish-edit-retake-ask': atCoffee(
-    'card',
-    { inRoll: false },
-    { photos: [photos.latte], replacing: true },
-  ),
   'dish-edit-photos': page(evening, wine, { editing: wine }),
   'dish-edit-photos-many': page(course, course.dishes[0]?.id, {
     editing: course.dishes[0]?.id,
@@ -214,5 +202,18 @@ export const dishEditScenes = {
   ),
   /** 日々 with the strip on 前の食事, before the strip is pressed (sheet-previous). */
   'days-list-previous': list({ meal: endedLunch }),
-  'memo-edit': page(evening, undefined, {}, { memo: 'writing' }),
+  /** From the menu of the meal that detail-arrange and detail-menu show. */
+  'memo-edit': {
+    records: arrangeScenes['detail-arrange'].records,
+    start: { memo: 'writing' as const },
+  },
+  /** The menu of a meal without a memo. */
+  'detail-menu-no-memo': page(lunchWith(), undefined, {
+    ...aroundLunch(lunchWith()),
+    mealRemoval: {
+      mealId: mealKey(lunchWith()),
+      layer: 'menu',
+      settled: true,
+    },
+  }),
 }

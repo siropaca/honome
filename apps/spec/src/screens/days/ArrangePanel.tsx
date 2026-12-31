@@ -34,13 +34,11 @@ import {
 import { usePull } from '../../components/BottomSheet'
 import { buttonMinHeight } from '../../components/Buttons'
 import { Icon } from '../../components/Icon'
-import { PhotoViewer } from '../../components/PhotoViewer'
 import { Print } from '../../components/Print'
 import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
-import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import {
@@ -184,33 +182,6 @@ function LinePrints({
   )
 }
 
-/** A print that opens large when pressed, to tell whether two are of the same drink. */
-function ZoomPrint({ dish }: { readonly dish: Dish }) {
-  const print = useRef<ViewInstance>(null)
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Pressable
-        role="button"
-        ref={print}
-        onPress={() => setOpen(true)}
-        style={{ opacity: open ? 0 : 1 }}
-      >
-        <DishPrint dish={dish} size={prints.chosen} />
-        <ZoomMark small />
-      </Pressable>
-      {open ? (
-        <PhotoViewer
-          photo={dish.photo}
-          aspectRatio={dish.aspectRatio}
-          from={print}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-    </>
-  )
-}
-
 /** The 好み of a dish in its frame, as it is seen on the card. */
 function FeelingSeal({ dish }: { readonly dish: Dish }) {
   const { colors } = useTheme()
@@ -265,17 +236,14 @@ export function DishName({
   )
 }
 
-/** A whole meal of the same day: its prints, its place, which one it is, and how many dishes there will be. */
+/** A whole meal of the same day: its prints, its place, and which one it is. */
 function MergeRow({
   side,
   meal,
-  count,
   onMerge,
 }: {
   readonly side: 'before' | 'after'
   readonly meal: Meal
-  /** How many dishes the meal has once they are one. */
-  readonly count: number
   readonly onMerge: () => void
 }) {
   const s = useSpace()
@@ -306,7 +274,7 @@ function MergeRow({
           {mealPlaceName(meal)}
         </Text>
         <Text variant="footnote" color="inkSecondary">
-          {`${copy.arrange[side]} · ${meal.dishes.length}${copy.meal.dishes} → ${count}${copy.meal.dishes}`}
+          {copy.arrange[side]}
         </Text>
       </View>
       <TextButton
@@ -364,7 +332,6 @@ export function AskPanel({
   const { colors } = useTheme()
   const s = useSpace()
   const beside = mealsBeside(arrangement)
-  const { opened } = arrangement
   return (
     <View>
       <PanelTitle title={copy.arrange.choose} />
@@ -387,7 +354,6 @@ export function AskPanel({
                 key={side}
                 side={side}
                 meal={meal}
-                count={opened.dishes.length + meal.dishes.length}
                 onMerge={() => onMerge(meal)}
               />
             ) : null
@@ -507,33 +473,14 @@ function ActionLabel({ label }: { readonly label: string }) {
 }
 
 /** The chosen dishes become a meal of their own. */
-function SplitTile({
-  dishes,
-  onPress,
-}: {
-  readonly dishes: readonly Dish[]
-  readonly onPress: () => void
-}) {
-  const s = useSpace()
+function SplitTile({ onPress }: { readonly onPress: () => void }) {
   return (
     <ActionTile
       icon={actionIcons.split}
       testID="arrange-action-split"
       onPress={onPress}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          columnGap: s('space3'),
-        }}
-      >
-        <ActionLabel label={copy.arrange.split} />
-        <Text variant="caption" color="inkSecondary">
-          {`${dishes.length}${copy.meal.dishes}`}
-        </Text>
-      </View>
+      <ActionLabel label={copy.arrange.split} />
     </ActionTile>
   )
 }
@@ -641,7 +588,7 @@ function PairTile({
     <ActionTile
       icon={actionIcons.pair}
       testID="arrange-action-pair"
-      holds
+      holds={differ}
       onPress={() => onPair(named?.id)}
     >
       <View
@@ -666,7 +613,7 @@ function PairTile({
       >
         <View style={{ flexDirection: 'row', gap: printsGap }}>
           {shown.map((dish) => (
-            <ZoomPrint key={dish.id} dish={dish} />
+            <DishPrint key={dish.id} dish={dish} size={prints.chosen} />
           ))}
           {rest ? <MorePrints count={rest} size={prints.chosen} /> : null}
         </View>
@@ -796,7 +743,7 @@ export function ChosenPanel({
     <View>
       {moves ? (
         <View style={{ gap: s('space2') }}>
-          {splits ? <SplitTile dishes={dishes} onPress={onSplit} /> : null}
+          {splits ? <SplitTile onPress={onSplit} /> : null}
           {before || after ? (
             <View
               style={{

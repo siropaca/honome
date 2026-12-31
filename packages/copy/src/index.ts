@@ -150,6 +150,8 @@ export const copy = {
     startHere: 'ここから食べたもの、\n飲んだものを記録できます',
     monthYear: '年',
     memoAdd: '食事のメモを追加',
+    /** On the menu of the meal, whether there is a memo yet or not. */
+    memoEdit: 'メモを編集する',
     memoGone: '食事が記録から外されました',
     memoGoneNote: '書きかけを、必要ならコピーしてから閉じてください。',
     photoLoading: '写真を読み込んでいます…',
@@ -302,14 +304,6 @@ export const copy = {
     goneClose: '閉じる',
     textTooLong: '文が長いため保存できません',
     copyAll: '全文をコピー',
-    /** Beside the photo the dish had, once another was taken in its place. */
-    photoBack: '前の写真に戻す',
-    /** ✓ after 撮り直す, for a photo that was never written into カメラロール. */
-    replaceAsk: '撮り直した写真に替えますか？',
-    replaceNote:
-      '前の写真は、カメラロールにありません。替えると、前の写真には戻せません。',
-    replaceNo: 'キャンセル',
-    replaceYes: '替える',
   },
   /**
    * 品を分ける・まとめる: the page that splits a meal, merges meals, and makes one dish of several. まとめる is
@@ -323,7 +317,7 @@ export const copy = {
     choose: '写真を選択してください',
     /** Over the meals of the same day right before and after. */
     wholeMeals: '食事をまるごとまとめる',
-    /** Which of the two each is, before its number of dishes (前の食事 · 2品 → 7品). */
+    /** Which of the two each is, under its place. */
     before: '前の食事',
     after: '次の食事',
     merge: 'まとめる',

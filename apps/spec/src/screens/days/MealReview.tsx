@@ -17,6 +17,7 @@ import {
   type ScrollViewInstance,
   View,
   type ViewInstance,
+  type ViewStyle,
 } from 'react-native'
 import { Glass } from '../../components/Glass'
 import { Menu } from '../../components/Menu'
@@ -84,13 +85,26 @@ function fadeWords(page: HTMLElement | null, clock: number): void {
   }
 }
 
-/** The date, place and memo of the meal, on the page's own paper right above its first photo. */
+/** The memo's place in the head, the same for one written and for the words that add one. */
+const memoPlace: ViewStyle = {
+  minHeight: roundButtonSize,
+  justifyContent: 'center',
+  paddingVertical: space.space2,
+  // Only the words take the tap, not the whole line.
+  alignSelf: 'flex-start',
+}
+
+/**
+ * The date, place and memo of the meal, on the page's own paper right above its first photo. A
+ * memo is only read here: it is edited from the 「…」 of the meal, as the name of a dish is from its own.
+ */
 function MealHead({
   meal,
   onMemo,
   onTitleEnd,
 }: {
   readonly meal: Meal
+  /** Adds the first memo. */
   readonly onMemo: () => void
   /** Told where the place's name ends in the page. */
   readonly onTitleEnd: (y: number) => void
@@ -123,21 +137,17 @@ function MealHead({
           {meal.area}
         </Text>
       ) : null}
-      <Pressable
-        testID="meal-memo"
-        onPress={onMemo}
-        style={{
-          minHeight: roundButtonSize,
-          justifyContent: 'center',
-          paddingVertical: space.space2,
-          // Only the words take the tap, not the whole line.
-          alignSelf: 'flex-start',
-        }}
-      >
-        <Text variant="subhead" color={meal.memo ? 'ink' : 'inkSecondary'}>
-          {meal.memo || copy.days.memoAdd}
-        </Text>
-      </Pressable>
+      {meal.memo ? (
+        <View style={memoPlace}>
+          <Text variant="subhead">{meal.memo}</Text>
+        </View>
+      ) : (
+        <Pressable testID="meal-memo" onPress={onMemo} style={memoPlace}>
+          <Text variant="subhead" color="inkSecondary">
+            {copy.days.memoAdd}
+          </Text>
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -588,6 +598,15 @@ export function MealReview({
                   updateRecords({
                     mealRemoval: { mealId: key, layer: 'place' },
                   }),
+              },
+              {
+                label: copy.days.memoEdit,
+                icon: 'edit',
+                testID: 'menu-memo',
+                onPress: () => {
+                  closeRemoval()
+                  setMemo('writing')
+                },
               },
               ...(canArrange({ meal: latest, past }, key)
                 ? [

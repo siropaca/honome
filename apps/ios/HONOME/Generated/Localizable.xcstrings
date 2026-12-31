@@ -430,6 +430,17 @@
         }
       }
     },
+    "days.memoEdit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモを編集する"
+          }
+        }
+      }
+    },
     "days.memoGone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -855,61 +866,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名前を追加"
-          }
-        }
-      }
-    },
-    "dish.photoBack" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前の写真に戻す"
-          }
-        }
-      }
-    },
-    "dish.replaceAsk" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撮り直した写真に替えますか？"
-          }
-        }
-      }
-    },
-    "dish.replaceNo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンセル"
-          }
-        }
-      }
-    },
-    "dish.replaceNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前の写真は、カメラロールにありません。替えると、前の写真には戻せません。"
-          }
-        }
-      }
-    },
-    "dish.replaceYes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "替える"
           }
         }
       }
