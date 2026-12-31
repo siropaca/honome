@@ -681,11 +681,19 @@
     "requests": []
   },
   "impl": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "commit": "",
-    "build": "",
-    "notes": {},
+    "checked": "2026-12-31",
+    "commit": "dcfc3b9",
+    "build": "1007",
+    "notes": {
+      "detail-lost": "ちがい: 写真の枠の見えている高さと、案内の位置が少し上",
+      "detail-lost-unnamed": "ちがい: 同上",
+      "sync-expired": "ちがい: 人物のアイコンは、iPhone の標準のアイコンを使うので、少し太い",
+      "remove-meal-one": "ちがい: 後ろの写真の切り取り方",
+      "dish-remove-last": "ちがい: 後ろの写真の切り取り方",
+      "settings-sync-stuck": "ちがい: 未同期の品の並び。実装は日々の一覧と同じ順"
+    },
     "skip": {},
     "asks": [],
     "requests": []
