@@ -19,7 +19,7 @@
 - 段 4 (日々で見返す) は、2026-12-31 に閉じた。開発の版 (963) を作り手が iPhone 16 Pro で試し、見つかった 2 つは issue に回して次へ進むことにした ([段 4 のカルテ](https://claude.ai/artifact/Eu2B5Zoo7u7syMqGe7xJVU)、記録は [`records/stages/4/`](records/stages/4/index.html))。段 3 から移した 2 台の同期の確かめは、同期を扱う段 5 に移した
 - 段 25 (日々の好みの 1 問) は、2026-12-31 に閉じた。実装は 2026-12-29 に作り終え、技術と、開発の版 (963) の実機の OK が 2026-12-31 に出た ([段 25 のカルテ](https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7)、記録は [`records/stages/25/`](records/stages/25/index.html))。2 台の間で問いがそろうかの確かめは、段 5 に移した
 - 段 5 (記録から外す、同期できないとき) は、2026-12-31 に閉じた。開発の版 (1015) を作り手が iPhone 16 Pro と iPhone Duo で試し、OK が出た ([段 5 のカルテ](https://claude.ai/artifact/J28UTy2LtwCpeEi3nuauBN)、記録は [`records/stages/5/`](records/stages/5/index.html))。メニューのアイコンの色の直しは、段 6 の版に入る
-- いまの段は、段 6 (記録の入力と編集)。範囲の工程
+- いまの段は、段 6 (記録の入力と編集)。範囲の工程 ([段 6 のカルテ](https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X))
 - 段 0 で始めた裏の試しは続ける (段 0 の節の「技術 (段 0 で始める試し)」。答えを出す期限は、それぞれ使う段のデザインの OK まで)
 - 次の段の実機の工程で、あわせて確かめる: 色付きとクリアのアイコンの見え方、無料の枠でもケーブルなしで入れられるか ([`tech/ios.md`](tech/ios.md) の「パターンを id で開く方法」「作り手の iPhone に入れる道」)
 

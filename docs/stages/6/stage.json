@@ -4,7 +4,7 @@
   "goal": "あとから、食事の場所や品の時刻を編集し、品を別の食事に移したり、1 つにまとめたりできるようになります。前の食事も、いまの食事と同じように編集できます。",
   "phase": "scope",
   "note": "",
-  "artifact": "",
+  "artifact": "https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X",
   "scope": {
     "status": "review",
     "ok": "",
