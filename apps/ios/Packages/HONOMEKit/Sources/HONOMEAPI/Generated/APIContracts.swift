@@ -695,6 +695,7 @@ public struct RecordsHeadResponse: Codable, Equatable, Sendable {
   public let `epoch`: String
   public let `high`: Int
   public let `needPhotoIds`: [String]
+  public let `pendingPhotoIds`: [String]?
   public let `more`: Bool
 
   public init(
@@ -702,13 +703,48 @@ public struct RecordsHeadResponse: Codable, Equatable, Sendable {
     `epoch`: String,
     `high`: Int,
     `needPhotoIds`: [String],
+    `pendingPhotoIds`: [String]? = nil,
     `more`: Bool
   ) {
     self.owner = owner
     self.epoch = epoch
     self.high = high
     self.needPhotoIds = needPhotoIds
+    self.pendingPhotoIds = pendingPhotoIds
     self.more = more
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `high`
+    case `needPhotoIds`
+    case `pendingPhotoIds`
+    case `more`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    epoch = try container.decode(String.self, forKey: .epoch)
+    high = try container.decode(Int.self, forKey: .high)
+    needPhotoIds = try container.decode([String].self, forKey: .needPhotoIds)
+    if container.contains(.pendingPhotoIds) {
+      pendingPhotoIds = try container.decode([String].self, forKey: .pendingPhotoIds)
+    } else {
+      pendingPhotoIds = nil
+    }
+    more = try container.decode(Bool.self, forKey: .more)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(epoch, forKey: .epoch)
+    try container.encode(high, forKey: .high)
+    try container.encode(needPhotoIds, forKey: .needPhotoIds)
+    try container.encodeIfPresent(pendingPhotoIds, forKey: .pendingPhotoIds)
+    try container.encode(more, forKey: .more)
   }
 }
 
@@ -1178,16 +1214,46 @@ public struct RecordsCommitRequestOperationsItem: Codable, Equatable, Sendable {
 public struct RecordsCommitRequest: Codable, Equatable, Sendable {
   public let `owner`: String
   public let `epoch`: String
+  public let `recordFirst`: Bool?
   public let `operations`: [RecordsCommitRequestOperationsItem]
 
   public init(
     `owner`: String,
     `epoch`: String,
+    `recordFirst`: Bool? = nil,
     `operations`: [RecordsCommitRequestOperationsItem]
   ) {
     self.owner = owner
     self.epoch = epoch
+    self.recordFirst = recordFirst
     self.operations = operations
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `epoch`
+    case `recordFirst`
+    case `operations`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    epoch = try container.decode(String.self, forKey: .epoch)
+    if container.contains(.recordFirst) {
+      recordFirst = try container.decode(Bool.self, forKey: .recordFirst)
+    } else {
+      recordFirst = nil
+    }
+    operations = try container.decode([RecordsCommitRequestOperationsItem].self, forKey: .operations)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(epoch, forKey: .epoch)
+    try container.encodeIfPresent(recordFirst, forKey: .recordFirst)
+    try container.encode(operations, forKey: .operations)
   }
 }
 

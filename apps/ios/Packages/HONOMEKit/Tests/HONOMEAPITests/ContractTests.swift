@@ -86,6 +86,34 @@ struct ContractTests {
     }
   }
 
+  @Test func firstArrivalFieldsKeepOmissionDistinct() throws {
+    let owner = "00000000-0000-4000-8000-000000000001"
+    let epoch = "00000000-0000-4000-8000-000000000002"
+    let photo = "00000000-0000-7000-8000-000000000003"
+    let encoder = APICodec.encoder()
+    let decoder = APICodec.decoder()
+    for pending: [String]? in [nil, [], [photo]] {
+      let head = RecordsHeadResponse(
+        owner: owner, epoch: epoch, high: 0, needPhotoIds: [photo],
+        pendingPhotoIds: pending, more: false)
+      let bytes = try encoder.encode(head)
+      let object = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+      #expect((object["pendingPhotoIds"] != nil) == (pending != nil))
+      #expect(try decoder.decode(RecordsHeadResponse.self, from: bytes) == head)
+    }
+    for first: Bool? in [nil, false, true] {
+      let request = RecordsCommitRequest(
+        owner: owner, epoch: epoch, recordFirst: first,
+        operations: [
+          .init(op: photo, kind: .save, body: "{}", digest: String(repeating: "0", count: 64))
+        ])
+      let bytes = try encoder.encode(request)
+      let object = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+      #expect((object["recordFirst"] != nil) == (first != nil))
+      #expect(try decoder.decode(RecordsCommitRequest.self, from: bytes) == request)
+    }
+  }
+
   @Test func requiredNullAndUnknownEnum() throws {
     let decoder = APICodec.decoder()
     let value = try decoder.decode(

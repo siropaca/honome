@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type { TestContext } from 'node:test'
-import { headers, recordLimits, routes } from '@honome/api'
+import { headers, recordLimits, routes, saveRecordBody } from '@honome/api'
+import {
+  assertReleasedResponse,
+  checkReleasedContracts,
+} from '@honome/api/released'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import type { Db } from '../src/deps.ts'
+import { saveCapture } from '../src/records/record-data.ts'
+import { capture } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
@@ -197,4 +203,70 @@ export async function photoCases(t: TestContext, db: Db) {
       store.objects.delete(`photos/${owner}/${photoId}`)
     },
   )
+}
+
+/** Checks the first-arrival subset through the authenticated head route. */
+export async function pendingPhotoCases(db: Db) {
+  const { owner, head, post, b } = await recordClient(db)
+  const empty = await head()
+  assert.deepEqual(empty.pendingPhotoIds, [])
+  const limit = recordLimits.photosPerHead
+  const photos = Array.from({ length: limit + 1 }, id).sort()
+  const [first, verified, corrupt, unlinked] = photos
+  const next = photos.at(-1)
+  assert.ok(first && verified && corrupt && unlinked && next)
+
+  async function link(account: string, photoId: string) {
+    const source = capture(account)
+    const saved = saveRecordBody.parse({
+      ...source,
+      photo: { ...source.photo, photoId },
+      link: { ...source.link, photoId },
+    })
+    await db.transaction((sql) => saveCapture(sql, saved))
+  }
+  for (const photoId of [first, verified, corrupt, next])
+    await link(owner, photoId)
+  await link(b.account.id, unlinked)
+
+  await db.query(
+    `insert into photo_objects(account_id, photo_id, item_id, object_key, state, verified_at)
+     select $1, photo_id, coalesce(
+       (select item_id from item_photos l where l.account_id=$1 and l.photo_id=pending.photo_id),
+       gen_random_uuid()
+     ), photo_id::text,
+       case when photo_id=$3 then 'corrupt' else 'missing' end,
+       case when photo_id=$4 then now() end
+     from unnest($2::uuid[]) as pending(photo_id)`,
+    [owner, photos, corrupt, verified],
+  )
+  const route = routes['records-head']
+  const firstPage = await head()
+  assert.deepEqual(firstPage.needPhotoIds, photos.slice(0, limit))
+  assert.deepEqual(firstPage.pendingPhotoIds, [first])
+  assert.equal(firstPage.more, true)
+  const releases = checkReleasedContracts(831)
+  assertReleasedResponse(releases, 'records-head', firstPage)
+  const readAfter = async (afterPhotoId: string) => {
+    const response = await post(route.path, {
+      owner,
+      epoch: empty.epoch,
+      cursor: 0,
+      anchor: null,
+      afterPhotoId,
+    })
+    assert.equal(response.status, 200)
+    return route.response.parse(await response.json())
+  }
+  const lastPage = await readAfter(
+    firstPage.needPhotoIds.at(-1) ?? assert.fail('Expected a photo cursor'),
+  )
+  assert.deepEqual(lastPage.needPhotoIds, [next])
+  assert.deepEqual(lastPage.pendingPhotoIds, [next])
+  assert.equal(lastPage.more, false)
+  assertReleasedResponse(releases, 'records-head', lastPage)
+  const afterLast = await readAfter(next)
+  assert.deepEqual(afterLast.needPhotoIds, [])
+  assert.deepEqual(afterLast.pendingPhotoIds, [])
+  assert.equal(afterLast.more, false)
 }

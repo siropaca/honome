@@ -38,11 +38,17 @@ export const recordsHeadRequest = z
       (value.epoch !== undefined ||
         (value.cursor === 0 && value.afterPhotoId === undefined)),
   )
-export const recordsHeadResponse = z.looseObject({
-  ...snapshot,
-  needPhotoIds: z.array(uuid7).max(recordLimits.photosPerHead),
-  more: z.boolean(),
-})
+export const recordsHeadResponse = z
+  .looseObject({
+    ...snapshot,
+    needPhotoIds: z.array(uuid7).max(recordLimits.photosPerHead),
+    pendingPhotoIds: z.array(uuid7).max(recordLimits.photosPerHead).optional(),
+    more: z.boolean(),
+  })
+  .refine(
+    ({ needPhotoIds, pendingPhotoIds }) =>
+      pendingPhotoIds?.every((id) => needPhotoIds.includes(id)) ?? true,
+  )
 
 export const recordsChangesRequest = z
   .strictObject({
@@ -104,12 +110,15 @@ export const recordOperationRequest = z.strictObject({
 export const recordsCommitRequest = z
   .strictObject({
     ...common,
+    recordFirst: z.boolean().optional(),
     operations: z
       .array(recordOperationRequest)
       .min(1)
       .max(recordLimits.operationsPerCommit),
   })
-  .refine(({ operations }) => {
+  .refine(({ recordFirst, operations }) => {
+    if (recordFirst && !operations.some(({ kind }) => kind === 'save'))
+      return false
     const [first, second] = operations
     return (
       !first ||

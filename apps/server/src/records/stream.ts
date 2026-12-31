@@ -84,23 +84,29 @@ export async function readChanges(
   return { ...state, entries, more: entries.length > 0 && last < through }
 }
 
-/** Lists the current missing originals independently of the record sequence. */
+/** Lists missing originals and marks the first arrivals within the same page. */
 export async function readMissing(
   sql: Sql,
   state: RecordSnapshot,
   afterPhotoId?: string,
 ) {
-  const rows = await sql.query<{ photo_id: string }>(
-    `select photo_id from photo_objects where account_id = $1 and state in ('missing', 'corrupt')
-      and photo_id > coalesce($2::uuid, '00000000-0000-0000-0000-000000000000')
-      order by photo_id limit $3`,
+  const rows = await sql.query<{ photo_id: string; pending: boolean }>(
+    `select p.photo_id, p.state = 'missing' and p.verified_at is null and exists (
+        select 1 from item_photos l
+        where l.account_id = p.account_id and l.photo_id = p.photo_id
+      ) as pending
+      from photo_objects p where p.account_id = $1 and p.state in ('missing', 'corrupt')
+        and p.photo_id > coalesce($2::uuid, '00000000-0000-0000-0000-000000000000')
+      order by p.photo_id limit $3`,
     [state.owner, afterPhotoId ?? null, recordLimits.photosPerHead + 1],
   )
+  const page = rows.slice(0, recordLimits.photosPerHead)
   return {
     ...state,
-    needPhotoIds: rows
-      .slice(0, recordLimits.photosPerHead)
-      .map((row) => row.photo_id),
+    needPhotoIds: page.map(({ photo_id }) => photo_id),
+    pendingPhotoIds: page
+      .filter(({ pending }) => pending)
+      .map(({ photo_id }) => photo_id),
     more: rows.length > recordLimits.photosPerHead,
   }
 }

@@ -3,7 +3,7 @@ import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
 import { commitCases } from '../commit-cases.ts'
 import { mealMemoCases } from '../meal-memo-cases.ts'
-import { photoCases } from '../photo-cases.ts'
+import { pendingPhotoCases, photoCases } from '../photo-cases.ts'
 import { photoPreviewCases } from '../photo-preview-cases.ts'
 import { placeViewCases } from '../place-view-cases.ts'
 import { readCases } from '../record-cases.ts'
@@ -19,6 +19,9 @@ after(async () => {
 })
 
 test('record reads on PostgreSQL', (t) => readCases(t, db))
+
+test('head marks first photo arrivals on its own page', () =>
+  pendingPhotoCases(db))
 
 test('photo transfer protocol', (t) => photoCases(t, db))
 

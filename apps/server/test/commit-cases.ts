@@ -242,6 +242,32 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
   }
 
   await t.test(
+    'recordFirst still requires a verified original in this version',
+    async () => {
+      const missing = capture(owner)
+      const operations = [command(missing)]
+      const response = await result(
+        await post(routes['records-commit'].path, {
+          owner,
+          epoch,
+          operations,
+          recordFirst: true,
+        }),
+      )
+      const normal = await result(await commit(...operations))
+      assert.deepEqual(response, normal)
+      assert.deepEqual(response.results, [
+        {
+          op: missing.op,
+          entry: null,
+          result: 'needPhoto',
+          photoId: missing.photo.photoId,
+        },
+      ])
+    },
+  )
+
+  await t.test(
     'edits are stored exactly and retries do not advance the stream',
     async () => {
       const saved = capture(owner)

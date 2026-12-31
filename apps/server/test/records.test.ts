@@ -6,7 +6,7 @@ import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import { commitCases } from './commit-cases.ts'
 import { mealMemoCases } from './meal-memo-cases.ts'
-import { photoCases } from './photo-cases.ts'
+import { pendingPhotoCases, photoCases } from './photo-cases.ts'
 import { photoPreviewCases } from './photo-preview-cases.ts'
 import { placeViewCases } from './place-view-cases.ts'
 import { readCases } from './record-cases.ts'
@@ -27,6 +27,9 @@ await engine.db.query(grants)
 await registerDocuments(engine.db)
 
 test('record reads on PGlite', (t) => readCases(t, engine.db))
+
+test('head marks first photo arrivals on its own page', () =>
+  pendingPhotoCases(engine.db))
 
 test('photo transfer protocol', (t) => photoCases(t, engine.db))
 

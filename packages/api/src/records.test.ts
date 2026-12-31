@@ -360,6 +360,69 @@ test('commit fixtures cover every known payload and outcome', () => {
   ])
 })
 
+test('recordFirst is optional, and true only accepts save with an optional place', () => {
+  const samples = readExamples(examplesDirectory, 'records-commit')
+  const paired = samples.find(
+    ({ name }) => name === 'save and place commit together',
+  )
+  assert.ok(paired)
+  const request = routes['records-commit'].request.parse(paired.request)
+  const [save, place] = request.operations
+  assert.ok(save && place)
+  for (const operations of [[save], [save, place], [place, save]]) {
+    const read = readRecordsCommitRequest({
+      ...request,
+      recordFirst: true,
+      operations,
+    })
+    assert.ok(read.ok)
+    assert.equal(read.value.recordFirst, true)
+  }
+  for (const operations of [
+    [place],
+    [{ ...save, kind: 'locate' }],
+    [{ ...save, kind: 'locate' }, place],
+  ]) {
+    assert.deepEqual(
+      readRecordsCommitRequest({ ...request, recordFirst: true, operations }),
+      { ok: false, code: 'invalid_request' },
+    )
+  }
+  const normal = readRecordsCommitRequest({
+    ...request,
+    recordFirst: false,
+    operations: [place],
+  })
+  assert.ok(normal.ok)
+  assert.equal(normal.value.recordFirst, false)
+  assert.equal(
+    routes['records-commit'].request.safeParse({
+      ...request,
+      recordFirst: 'true',
+    }).success,
+    false,
+  )
+})
+
+test('the optional pending photo IDs are limited to missing IDs on the same page', () => {
+  const schema = routes['records-head'].response
+  const page = { owner, epoch, high: 0, needPhotoIds: [operation], more: false }
+  assert.equal(schema.parse(page).pendingPhotoIds, undefined)
+  for (const pendingPhotoIds of [[], [operation]]) {
+    assert.deepEqual(
+      schema.parse({ ...page, pendingPhotoIds }).pendingPhotoIds,
+      pendingPhotoIds,
+    )
+  }
+  for (const pendingPhotoIds of [
+    null,
+    [epoch],
+    ['00000000-0000-7000-8000-000000000002'],
+  ]) {
+    assert.equal(schema.safeParse({ ...page, pendingPhotoIds }).success, false)
+  }
+})
+
 test('paired commit checks operation identity, relationship and receipt order', () => {
   const sample = readExamples(examplesDirectory, 'records-commit').find(
     (candidate) => candidate.name === 'save and place commit together',

@@ -175,7 +175,13 @@ export async function questionCases(t: TestContext, db: Db) {
       [
         'records-head',
         { ...envelope, cursor: 0, anchor: null },
-        { ...envelope, high: 0, needPhotoIds: [], more: false },
+        {
+          ...envelope,
+          high: 0,
+          needPhotoIds: [],
+          pendingPhotoIds: [],
+          more: false,
+        },
       ],
       [
         'records-changes',
