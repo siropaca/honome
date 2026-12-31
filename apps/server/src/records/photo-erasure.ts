@@ -127,7 +127,6 @@ export async function erasePhotos(
         missingObjects: Math.max(
           progress.missingObjects,
           latest.missingObjects,
-          progress.missing,
         ),
         corruptObjects: Math.max(
           progress.corruptObjects,
@@ -159,9 +158,13 @@ async function pendingRetirements(db: Db, now: number) {
     `select count(*) filter (where retired_at > $1 and retired_at <= $2
         and state in ('retired','erasing'))::float8 as "dueWithin12h",
       count(*) filter (where retired_at <= $1 and state in ('retired','erasing'))::float8 as overdue,
-      count(*) filter (where state = 'missing')::float8 as "missingObjects",
+      count(*) filter (where state = 'missing' and (
+        verified_at is not null or not exists (
+          select 1 from item_photos l where l.account_id=p.account_id and l.photo_id=p.photo_id
+        )
+      ))::float8 as "missingObjects",
       count(*) filter (where state = 'corrupt')::float8 as "corruptObjects"
-      from photo_objects
+      from photo_objects p
       where (state in ('retired','erasing') and retired_at <= $2)
         or state in ('missing','corrupt')`,
     [new Date(now - 30 * day), new Date(now - dueSoon)],
@@ -307,6 +310,7 @@ async function processClaim(
   const [updated] = await db.query(
     `update photo_objects p set state=$5, expires_at=null,
       erased_at=case when $5='erased' then $6 else erased_at end
+      ${state === 'live' ? ', verified_at=$6' : ''}
       where ${heldClaim} and p.expires_at > $6 returning 1`,
     [...parameters, state, now],
   )

@@ -110,7 +110,7 @@ export function capture(owner: string, paired = false) {
 }
 
 /** Builds a manual place choice with or without its parent already present. */
-function place(
+export function place(
   owner: string,
   mealId: string,
   op = id(),
@@ -242,16 +242,15 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
   }
 
   await t.test(
-    'recordFirst still requires a verified original in this version',
+    'build 963 still needs a verified original before its first commit',
     async () => {
       const missing = capture(owner)
       const operations = [command(missing)]
       const response = await result(
-        await post(routes['records-commit'].path, {
-          owner,
-          epoch,
-          operations,
-          recordFirst: true,
+        await send(app, 'POST', routes['records-commit'].path, {
+          bearer: a.session.accessToken,
+          build: 963,
+          body: { owner, epoch, operations },
         }),
       )
       const normal = await result(await commit(...operations))

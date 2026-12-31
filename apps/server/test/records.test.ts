@@ -10,6 +10,10 @@ import { pendingPhotoCases, photoCases } from './photo-cases.ts'
 import { photoPreviewCases } from './photo-preview-cases.ts'
 import { placeViewCases } from './place-view-cases.ts'
 import { readCases } from './record-cases.ts'
+import {
+  recordFirstCases,
+  recordFirstTransferCases,
+} from './record-first-cases.ts'
 
 const engine = await startPGlite()
 after(engine.close)
@@ -34,6 +38,9 @@ test('head marks first photo arrivals on its own page', () =>
 test('photo transfer protocol', (t) => photoCases(t, engine.db))
 
 test('photo preview protocol', (t) => photoPreviewCases(t, engine.db))
+
+test('record first', (t) => recordFirstCases(t, engine.db))
+test('record first transfer', (t) => recordFirstTransferCases(t, engine.db))
 
 test('record operations', (t) => commitCases(t, engine.db))
 

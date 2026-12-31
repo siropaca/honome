@@ -292,6 +292,14 @@ export async function erasureCases(t: TestContext, db: Db) {
       const gone = await seed('corrupt', { linked: true, hasBytes: false })
       const unreadable = await seed('corrupt', { linked: true })
       const truncated = await seed('corrupt', { linked: true })
+      await db.query(
+        'update photo_objects set verified_at=$3 where account_id=$1 and photo_id=any($2::uuid[])',
+        [
+          owner,
+          [wrong.value.photo.photoId, gone.value.photo.photoId],
+          new Date(clock.now() - day),
+        ],
+      )
       storage.objects.set(wrong.key, Buffer.from([1, 2, 3]))
       const report = await sweep({
         ...bucket,

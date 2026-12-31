@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import pg from 'pg'
@@ -340,6 +341,60 @@ for (const method of ['upgrade', 'restore', 'view-upgrade'] as const) {
             .erased,
           1,
         )
+        if (method === 'upgrade') {
+          const recovered = crypto.randomUUID()
+          const bytes = Uint8Array.of(10, 20, 30)
+          await db.query(
+            `insert into photo_objects(account_id,photo_id,item_id,object_key,state,sha256,byte_count)
+             values($1,$2,$3,$4,'corrupt',$5,$6)`,
+            [
+              account,
+              recovered,
+              crypto.randomUUID(),
+              `photos/${account}/${recovered}`,
+              createHash('sha256').update(bytes).digest('hex'),
+              bytes.length,
+            ],
+          )
+          await db.transaction(async (sql) => {
+            await sql.query('set local role migrator')
+            await sql.query(
+              'revoke update (verified_at) on photo_objects from photo_eraser',
+            )
+          })
+          await db.transaction(async (sql) => {
+            await sql.query('set local role app')
+            await sql.query(
+              "update photo_objects set state='live', expires_at=null, verified_at=now() where false",
+            )
+          })
+          const recoverBucket: ErasureBucket = {
+            ...bucket,
+            get: async () => {
+              const body = new Response(bytes).body
+              assert.ok(body)
+              return { body, size: bytes.length }
+            },
+          }
+          const withoutGrant = await erasePhotos(eraser, recoverBucket, {
+            now: () => now,
+          })
+          assert.equal(withoutGrant.failedDb, 1)
+          assert.equal(withoutGrant.completed, 0)
+          run('scripts/grant-database.ts')
+          const later = now + 20 * 60_000
+          const withGrant = await erasePhotos(eraser, recoverBucket, {
+            now: () => later,
+          })
+          assert.equal(withGrant.recovered, 1)
+          assert.deepEqual(
+            await db.query(
+              'select state,verified_at from photo_objects where account_id=$1 and photo_id=$2',
+              [account, recovered],
+            ),
+            [{ state: 'live', verified_at: new Date(later) }],
+          )
+        }
       } finally {
         await eraserPool.end()
       }

@@ -161,8 +161,23 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
       byteCount: input.byteCount,
       sha256: before.sha256,
     })
-    const after = await withRecordLock(deps, input, authorization, check)
-    if (!samePhotoObject(before, after)) fail('busy')
+    await withRecordLock(deps, input, authorization, async (sql) => {
+      const after = await check(sql)
+      if (!samePhotoObject(before, after)) fail('busy')
+      if (before.state !== 'missing') return
+      if (
+        before.itemId !== after.itemId ||
+        before.sha256 !== after.sha256 ||
+        before.linked !== after.linked
+      )
+        fail('busy')
+      if (stored === 'created' && after.linked)
+        await sql.query(
+          `update photo_objects set state='live', verified_at=$3, expires_at=null
+           where account_id=$1 and photo_id=$2`,
+          [input.owner, input.photoId, new Date(deps.clock.now())],
+        )
+    })
     return c.body(null, stored === 'created' ? 201 : 412)
   })
 

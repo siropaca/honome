@@ -18,7 +18,7 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
         failRecordOperation(parsed.code, parsed.op)
       fail(parsed.code)
     }
-    const { owner, epoch, operations } = parsed.value
+    const { owner, epoch, operations, recordFirst } = parsed.value
     const authorization = await recordAccess(c, deps, owner, 'recordWrite')
     const commands = operations.map((wire, index) => ({
       wire,
@@ -30,7 +30,10 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
     }
     const anchor = parsed.bodies.find((body) => body.kind === 'save')
     await snapshot(deps.db, owner, epoch)
-    const probe = anchor?.kind === 'save' ? await inspectSave(deps, anchor) : {}
+    const probe =
+      anchor?.kind === 'save'
+        ? await inspectSave(deps, anchor, recordFirst)
+        : {}
     return c.json(
       await withRecordLock(
         deps,
@@ -43,6 +46,7 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
             commands,
             probe,
             new Date(deps.clock.now()),
+            { recordFirst },
           ),
       ),
     )
