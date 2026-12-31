@@ -263,9 +263,9 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
 }
 
 export function stageSixDaysFixtures() {
-  const stage: {
+  const stage = readStage(stageDir('6')) as {
     mock: { groups: { hidden?: boolean; shots: StageSixShot[] }[] }
-  } = readStage(stageDir('6'))
+  }
   const groups = stage.mock.groups.map(({ hidden, shots }) => ({
     hidden: hidden ?? false,
     shots: shots.map(({ id, path, caption }) => ({ id, path, caption })),
