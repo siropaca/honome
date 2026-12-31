@@ -66,6 +66,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     if from == "v3" { expected["grdb_migrations"]?.append([.int64(4), .string("v4")]) }
     expected["grdb_migrations"]?.append([.int64(5), .string("v5")])
     expected["grdb_migrations"]?.append([.int64(6), .string("v6")])
+    expected["grdb_migrations"]?.append([.int64(7), .string("v7")])
     expected["meal_memos"] = []
     expected["meal_memo_drafts"] = []
     expected["meal_questions"] = []
@@ -84,6 +85,68 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     }
   }
 
+  @Test func build963UpgradeKeepsEveryRowAndBothOriginals() async throws {
+    let directory = workspace.directory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let files = SQLiteAccountFiles(folder: directory)
+    let queue = try SQLiteAccountDatabase.connect(path: files.file.path)
+    _ = try SQLiteAccountDatabase.make(
+      queue: queue, build: 963, at: recordDate(fixtureTime),
+      restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now),
+      through: "v6")
+    let legacy = SQLiteAccountDatabase(queue: queue, recordsFolder: files.recordsDirectory)
+    let storage = legacy.recordStorage(ticket: ticket, build: .init(version: "1", number: 963))
+    let saved = try cap()
+    let shown = try await take(storage, saved)
+    let draft = try cap(fixtureTime + 1_000)
+    _ = try await storage.protect(jpeg(), capture: draft)
+    var edit = RecordEditDraftPayload(start: try await storage.itemEditContext(saved.itemID))
+    edit.name = "fixture name"
+    let revision = try await storage.writeItemEditDraft(
+      edit, expectedRevision: 0, updatedAt: fixtureTime)
+    _ = try await storage.completeItemEdit(
+      edit, expectedRevision: revision, unnamedLabel: "", atMs: fixtureTime, offsetMinutes: 540)
+    edit.memo = "fixture draft"
+    let nextRevision = try await storage.itemEditDraftRevision(saved.itemID)
+    _ = try await storage.writeItemEditDraft(
+      edit, expectedRevision: nextRevision, updatedAt: fixtureTime + 1)
+    let context = try #require(try await storage.openMealMemo(shown.mealID).context)
+    var memo = RecordMealMemoDraftPayload(start: context)
+    memo.text = "fixture meal draft"  // check-literals: allow test input
+    _ = try await storage.writeMealMemoDraft(memo, expectedRevision: 0, updatedAt: fixtureTime)
+    _ = try await storage.adjustSyncRetry(atMs: fixtureTime, release: false)
+    let originals = try await [storage.originalURL(for: saved), storage.originalURL(for: draft)]
+    let bytes = try originals.map { try Data(contentsOf: $0) }
+    var expected = try contents(queue)
+    expected["grdb_migrations"]?.append([.int64(7), .string("v7")])
+    try queue.close()
+
+    guard case .ready(let database) = try files.openExisting(),
+      let opened = database as? SQLiteAccountDatabase
+    else {
+      Issue.record("The build 963 database did not reopen")
+      return
+    }
+    #expect(try contents(opened.queue) == expected)
+    #expect(try originals.map { try Data(contentsOf: $0) } == bytes)
+    try await opened.queue.read { db in
+      for (table, columns) in Self.v7Columns {
+        for column in columns {
+          #expect(try db.columns(in: table).contains { $0.name == column })
+          let nonNull = try Int.fetchOne(db, sql: "SELECT count(\(column)) FROM \(table)")
+          #expect(nonNull == 0)
+        }
+      }
+    }
+    try opened.queue.close()
+  }
+
+  private static let v7Columns: [String: Set<String>] = [
+    "sync_state": ["wait_since", "expired_at"],
+    "local_photos": ["first_upload"],
+    "drafts": ["notified_at"],
+  ]
+
   private func contents(_ reader: any DatabaseReader) throws -> [String: [[DatabaseValue.Storage]]]
   {
     try reader.read { db in
@@ -96,7 +159,10 @@ struct RecordV4MigrationTests: RecordReviewFixture {
         uniqueKeysWithValues: tables.map { name in
           let table = name.replacingOccurrences(of: "\"", with: "\"\"")
           let rows = try Row.fetchAll(db, sql: "SELECT rowid, * FROM \"\(table)\" ORDER BY rowid")
-          return (name, rows.map { row in row.map { $0.1.storage } })
+          let added = Self.v7Columns[name] ?? []
+          return (
+            name, rows.map { row in row.filter { !added.contains($0.0) }.map { $0.1.storage } }
+          )
         })
     }
   }

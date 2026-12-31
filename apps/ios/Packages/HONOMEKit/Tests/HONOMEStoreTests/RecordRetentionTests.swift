@@ -158,7 +158,10 @@ struct RecordRetentionTests: RecordReviewFixture {
               arguments: [owner])
           case .draft:
             try db.execute(
-              sql: "INSERT INTO drafts VALUES (?, ?, ?, 0, ?, 'recovered')",
+              sql: """
+                INSERT INTO drafts (account_id, item_id, photo_id, revision, metadata, status)
+                VALUES (?, ?, ?, 0, ?, 'recovered')
+                """,
               arguments: [owner, try rid().recordKey, key, Data()])
           case .outboxItem, .outboxSave:
             try db.execute(

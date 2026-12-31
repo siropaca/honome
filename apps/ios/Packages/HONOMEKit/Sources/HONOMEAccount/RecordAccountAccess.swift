@@ -8,11 +8,15 @@ extension SessionManager {
     return recordStorage(for: ticket, version: version)
   }
 
-  /// Reads only the remembered owner's local work, including on the expired account screen.
-  public func recordSignOutStorage(version: String, expected: SessionTicket) -> RecordStorage? {
+  /// Binds local record work to the remembered owner even when the network session has expired.
+  public func recordLocalStorage(version: String, expected: SessionTicket) -> RecordStorage? {
     guard state.account?.ticket == expected else { return nil }
-    let ticket = expected
-    return recordStorage(for: ticket, version: version)
+    return recordStorage(for: expected, version: version)
+  }
+
+  /// Reads only the remembered owner's local work before signing out.
+  public func recordSignOutStorage(version: String, expected: SessionTicket) -> RecordStorage? {
+    recordLocalStorage(version: version, expected: expected)
   }
 
   /// Prevents a delayed confirmation from signing out a replacement account.

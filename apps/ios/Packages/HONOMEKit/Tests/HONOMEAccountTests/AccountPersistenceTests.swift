@@ -8,6 +8,51 @@ import Testing
 
 @Suite("Account persistence")
 struct AccountPersistenceTests {
+  @Test(arguments: [false, true])
+  func expiredLaunchKeepsTheAuthenticatedLocalOwner(hasUnretiredKey: Bool) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let key = savedSession()
+    let ticket = key.account.ticket
+    let files = SQLiteAccountFiles(folder: folder)
+    let db = try files.create(build: 963, at: testNow, restoring: key.account)
+    let secure = InMemorySecureStore()
+    let earlier = testNow.addingTimeInterval(-60)
+    if hasUnretiredKey {
+      try db.expire(expected: ticket, at: earlier)
+      secure.saveSession(key)
+    }
+    let app = manager(files: FixedFiles(database: db), secure: secure)
+    try await app.launch()
+    #expect(await app.state.phase == .expired(nil, chosenEmail: nil))
+    #expect(await app.sessionTicket == nil)
+    #expect(secure.session() == nil)
+    #expect(await app.recordStorage(version: "1", expected: ticket) == nil)
+    let other = savedSession(account: testAccountB, session: testSessionB).account.ticket
+    #expect(await app.recordLocalStorage(version: "1", expected: other) == nil)
+    let local = try #require(await app.recordLocalStorage(version: "1", expected: ticket))
+    _ = try await local.recordInstallID()
+    let at = Int64(testNow.timeIntervalSince1970 * 1_000)
+    #expect(
+      try await local.refreshSyncTiming(atMs: at).expiredAt == (hasUnretiredKey ? at - 60_000 : at))
+    try await app.signOut(expected: ticket)
+    await #expect(throws: RecordStoreError.wrongSession) { try await local.recordInstallID() }
+  }
+
+  @Test func accountNotFoundDuringReauthenticationKeepsTheLocalOwner() async throws {
+    var api = StubAPI()
+    api.onAttempt = { _ in throw apiFailure(404, code: .accountNotFound) }
+    let db = try SQLiteAccountDatabase.inMemory(build: 963, at: testNow)
+    let account = savedSession().account
+    try db.saveSignIn(account)
+    let app = manager(files: FixedFiles(database: db), secure: InMemorySecureStore(), api: api)
+    try await app.launch()
+    await app.signIn(connected: true)
+    #expect(await app.state.phase == .expired(.welcome, chosenEmail: nil))
+    #expect(await app.state.account == account)
+    #expect(try db.snapshot().account == account)
+  }
+
   private final class FullBeforeOpen: AccountDatabaseFiles {
     let backing: FixedFiles
     let full = Mutex(true)

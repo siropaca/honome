@@ -393,7 +393,10 @@ struct RecordStore: Sendable {
             guard expectedRevision == 0 else { throw RecordStoreError.staleRevision }
             // Even without a draft, commit the discard intent before touching either durable file.
             try db.execute(
-              sql: "INSERT INTO drafts VALUES (?, ?, ?, 0, X'', 'discarded')",
+              sql: """
+                INSERT INTO drafts (account_id, item_id, photo_id, revision, metadata, status)
+                VALUES (?, ?, ?, 0, X'', 'discarded')
+                """,
               arguments: [owner, name.item, name.photo])
           }
           try probe(.beforeDiscardCommit)

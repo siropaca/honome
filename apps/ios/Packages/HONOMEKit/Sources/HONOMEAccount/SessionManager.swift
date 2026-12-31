@@ -209,14 +209,27 @@ public actor SessionManager {
     let decision = launchDecision(
       protectedDataAvailable: true, build: build,
       database: .ready(account: saved.account?.ticket, status: nil), session: key?.account.ticket)
-    if decision.keychain == .queueRevocation, let key { try retire(key) }
-    if decision.phase == .expired { try db.expire(at: clock.now()) }
+    var launchPhase = decision.phase
+    let now = clock.now()
+    if launchPhase == .tabs, let ticket = saved.account?.ticket,
+      let local = db as? SQLiteAccountDatabase,
+      try local.refreshSyncTiming(expected: ticket, at: now).expiredAt != nil
+    {
+      // The previous process may have stopped after recording expiry and before removing the key.
+      launchPhase = .expired
+    }
+    if decision.keychain == .queueRevocation || launchPhase != decision.phase, let key {
+      try retire(key)
+    }
+    if launchPhase == .expired, let ticket = saved.account?.ticket {
+      try db.expire(expected: ticket, at: now)
+    }
 
-    session = decision.phase == .tabs ? key : nil
+    session = launchPhase == .tabs ? key : nil
     account = saved.account
     status = saved.status
     generation = saved.generation
-    switch decision.phase {
+    switch launchPhase {
     case .tabs: phase = .tabs(nil)
     case .expired: phase = .expired(nil, chosenEmail: nil)
     default: phase = .welcome(nil)
@@ -331,8 +344,12 @@ public actor SessionManager {
         guard secret.count == 32 else { throw AccountOperationError.unavailable }
         let hash = Data(SHA256.hash(data: secret)).base64URL
         let request: AttemptRequest
-        if let remembered, let id = UUID(uuidString: remembered.ticket.accountId) {
-          request = .reauth(.init(attemptId: attemptId, secretHash: hash, expectedAccountId: id))
+        if let remembered {
+          guard let expected = UUID(uuidString: remembered.ticket.accountId) else {
+            throw AccountOperationError.invalidResponse
+          }
+          request = .reauth(
+            .init(attemptId: attemptId, secretHash: hash, expectedAccountId: expected))
         } else {
           request = .welcome(
             .init(
@@ -406,9 +423,7 @@ public actor SessionManager {
           }
         }
       }
-      if outcome == .welcome, remembered != nil {
-        do { try signOut(showNotice: false) } catch { show(.failed) }
-      } else if outcome == .update, (error as? HTTPFailure)?.update != nil {
+      if outcome == .update, (error as? HTTPFailure)?.update != nil {
         do { try applyUpdate(error) } catch { show(.failed) }
       } else {
         show(
@@ -692,12 +707,17 @@ public actor SessionManager {
       guard ticket == sessionTicket else { throw AccountOperationError.stale }
       let outcome = Self.outcome(error, stage: .refresh, connected: reachable)
       if outcome == .expired {
-        try secure.deleteSession()
         session = nil
         phase = .expired(nil, chosenEmail: nil)
         notice = nil
-        publish()
-        try database?.expire(at: clock.now())
+        defer { publish() }
+        do {
+          try database?.expire(expected: ticket, at: clock.now())
+        } catch {
+          try? secure.deleteSession()
+          throw error
+        }
+        try secure.deleteSession()
       } else {
         try applyUpdate(error)
       }

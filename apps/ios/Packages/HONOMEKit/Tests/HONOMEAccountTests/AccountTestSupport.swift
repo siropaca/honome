@@ -198,7 +198,9 @@ final class FaultDatabase: AccountDatabase {
   func saveSignOut(generation: Int, at: Date) throws {
     try underlying.saveSignOut(generation: generation, at: at)
   }
-  func expire(at: Date) throws { try underlying.expire(at: at) }
+  func expire(expected: SessionTicket, at: Date) throws {
+    try underlying.expire(expected: expected, at: at)
+  }
   func updateEmail(_ email: String) throws { try underlying.updateEmail(email) }
   func saveStatus(_ status: BuildStatus, at: Date) throws {
     try underlying.saveStatus(status, at: at)

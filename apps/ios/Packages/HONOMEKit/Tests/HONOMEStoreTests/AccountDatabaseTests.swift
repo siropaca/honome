@@ -57,6 +57,40 @@ struct AccountDatabaseTests {
     }
   }
 
+  @Test func expirationKeepsTheFirstTimeAndSignInAndOutClearItForTheOwner() throws {
+    let db = try SQLiteAccountDatabase.inMemory(build: 963, at: now)
+    let remembered = RememberedAccount(
+      ticket: ticket, subject: "fixture", email: "", signedInAt: now)
+    try db.saveSignIn(remembered)
+    let earlier = now.addingTimeInterval(-3)
+    let later = now.addingTimeInterval(10)
+    func expiredAt() throws -> Int64? {
+      try db.queue.read {
+        try Int64.fetchOne(
+          $0, sql: "SELECT expired_at FROM sync_state WHERE account_id = ?",
+          arguments: [ticket.accountId])
+      }
+    }
+    try db.expire(expected: ticket, at: now)
+    try db.expire(expected: ticket, at: later)
+    #expect(try expiredAt() == recordMilliseconds(now))
+    #expect(try db.snapshot().account == remembered)
+    try db.expire(expected: ticket, at: earlier)
+    #expect(try expiredAt() == recordMilliseconds(earlier))
+    let next = RememberedAccount(
+      ticket: .init(accountId: ticket.accountId, sessionId: "replacement", generation: 2),
+      subject: "fixture", email: "", signedInAt: later)
+    try db.saveSignIn(next)
+    #expect(try expiredAt() == nil)
+    #expect(throws: RecordStoreError.wrongSession) {
+      try db.expire(expected: ticket, at: later)
+    }
+    try db.expire(expected: next.ticket, at: later)
+    try db.saveSignOut(generation: 3, at: later.addingTimeInterval(1))
+    #expect(try expiredAt() == nil)
+    #expect(try db.snapshot().account == nil)
+  }
+
   @Test(arguments: SQLiteAccountDatabase.migrations)
   func migrateEveryPrefix(target: String) throws {
     let queue = try DatabaseQueue()

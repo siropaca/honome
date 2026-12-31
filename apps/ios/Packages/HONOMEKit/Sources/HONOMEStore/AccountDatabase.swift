@@ -32,7 +32,7 @@ public protocol AccountDatabase: Sendable {
   func snapshot() throws -> AccountSnapshot
   func saveSignIn(_ account: RememberedAccount) throws
   func saveSignOut(generation: Int, at: Date) throws
-  func expire(at: Date) throws
+  func expire(expected: SessionTicket, at: Date) throws
   func updateEmail(_ email: String) throws
   func saveStatus(_ status: BuildStatus, at: Date) throws
   func signInPeriods() throws -> [SignInPeriod]
@@ -107,7 +107,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   let headRequests = RecordHeadRequests()
   let feelingRounds = RecordFeelingRounds()
 
-  static let migrations = ["v1", "v2", "v3", "v4", "v5", "v6"]
+  static let migrations = ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]
 
   /// Opens SQLite with the durability settings shared by account and record writes.
   private static var connectionConfiguration: Configuration {
@@ -278,6 +278,9 @@ public struct SQLiteAccountDatabase: AccountDatabase {
       try Self.advance(account.ticket.generation, in: db)
       try Self.closePeriods(at: account.signedInAt, in: db)
       try Self.writeAccount(account, in: db)
+      _ = try RecordStore.refreshSyncTiming(
+        db, owner: account.ticket.accountId, atMs: recordMilliseconds(account.signedInAt))
+      try Self.clearExpiry(account.ticket.accountId, in: db)
       try db.execute(
         sql: "INSERT INTO sign_in_periods (account_id, started_at) VALUES (?, ?)",
         arguments: [account.ticket.accountId, account.signedInAt])
@@ -294,6 +297,7 @@ public struct SQLiteAccountDatabase: AccountDatabase {
             AND account_id IN (SELECT account_id FROM signed_in_account)
             """, arguments: [generation - 1])
         try Self.advance(generation, in: db)
+        if let owner { try Self.clearExpiry(owner, in: db) }
         try db.execute(sql: "DELETE FROM signed_in_account")
         try Self.closePeriods(at: at, in: db)
         return owner
@@ -305,8 +309,13 @@ public struct SQLiteAccountDatabase: AccountDatabase {
     }
   }
 
-  public func expire(at: Date) throws {
-    try queue.write { db in try Self.closePeriods(at: at, in: db) }
+  public func expire(expected: SessionTicket, at: Date) throws {
+    try queue.write { db in
+      try RecordStore.authenticate(db, ticket: expected)
+      _ = try RecordStore.refreshSyncTiming(
+        db, owner: expected.accountId, atMs: recordMilliseconds(at), expiring: true)
+      try Self.closePeriods(at: at, in: db)
+    }
   }
 
   public func updateEmail(_ email: String) throws {
@@ -352,6 +361,13 @@ public struct SQLiteAccountDatabase: AccountDatabase {
     try db.execute(
       sql: "UPDATE sign_in_periods SET ended_at = max(started_at, ?) WHERE ended_at IS NULL",
       arguments: [at])
+  }
+
+  private static func clearExpiry(_ owner: String, in db: Database) throws {
+    try db.execute(
+      sql:
+        "UPDATE sync_state SET expired_at = NULL WHERE account_id = ? AND expired_at IS NOT NULL",
+      arguments: [owner])
   }
 
   private static func advance(_ generation: Int, in db: Database) throws {
