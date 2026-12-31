@@ -7,6 +7,7 @@ import type {
 import type { infer as Infer } from 'zod'
 import type { Deps, Sql } from '../deps.ts'
 import { fail, failRecordOperation } from '../errors.ts'
+import { readMealPresence } from './meal-membership.ts'
 import { purgeMealMemos } from './meal-memos.ts'
 import {
   type PhotoObject,
@@ -230,11 +231,14 @@ async function apply(
     }
     case 'place': {
       mealId = body.decision.mealId
-      const [present] = await sql.query(
-        'select 1 from memberships where account_id=$1 and meal_id=$2 limit 1',
-        [owner, mealId],
-      )
-      if (!present) return receipt(wire, 'emptyMeal')
+      const presence = await readMealPresence(sql, owner, mealId)
+      if (presence === 'empty') return receipt(wire, 'emptyMeal')
+      // The place keeps its original meal ID, even if its live dishes are displayed elsewhere.
+      if (presence === 'arranged')
+        await sql.query(
+          'insert into meals values ($1,$2) on conflict do nothing',
+          [owner, mealId],
+        )
       await savePlace(sql, body, seq)
       break
     }
@@ -265,13 +269,11 @@ async function apply(
     }
     case 'mealMemo': {
       mealId = body.mealId
-      if (body.memo.value !== null) {
-        const [present] = await sql.query(
-          'select 1 from memberships where account_id=$1 and meal_id=$2 limit 1',
-          [owner, mealId],
-        )
-        if (!present) return receipt(wire, 'emptyMeal')
-      }
+      if (
+        body.memo.value !== null &&
+        (await readMealPresence(sql, owner, mealId)) === 'empty'
+      )
+        return receipt(wire, 'emptyMeal')
       break
     }
     case 'arrange':

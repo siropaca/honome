@@ -9,6 +9,7 @@ import {
   arrangeCases,
   arrangeRestoreCase,
 } from './arrange-cases.ts'
+import { arrangeMealWriteCases } from './arrange-meal-write-cases.ts'
 import { commitCases } from './commit-cases.ts'
 import { mealMemoCases } from './meal-memo-cases.ts'
 import { pendingPhotoCases, photoCases } from './photo-cases.ts'
@@ -50,6 +51,7 @@ test('record first transfer', (t) => recordFirstTransferCases(t, engine.db))
 test('record operations', (t) => commitCases(t, engine.db))
 
 test('arrange operations', (t) => arrangeCases(t, engine.db))
+test('arranged meal writes', (t) => arrangeMealWriteCases(t, engine.db))
 test('arrange survives restore comparison and replay', () =>
   arrangeRestoreCase(engine.db))
 test('arrange can be erased with its account stream', () =>
