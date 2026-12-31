@@ -20,12 +20,10 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
     }
     const { owner, epoch, operations, recordFirst } = parsed.value
     const authorization = await recordAccess(c, deps, owner, 'recordWrite')
-    const commands = operations.map((wire, index) => {
-      const body = parsed.bodies[index]
-      // Arrangement commits are enabled with their persistence in store 3.
-      if (body.kind === 'arrange') fail('invalid_request')
-      return { wire, body }
-    })
+    const commands = operations.map((wire, index) => ({
+      wire,
+      body: parsed.bodies[index],
+    }))
     for (const { wire } of commands) {
       if ((await sha256Hex(wire.body)) !== wire.digest)
         failRecordOperation('content_mismatch', wire.op)

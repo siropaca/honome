@@ -64,6 +64,39 @@ test('migrations are repeatable and refuse a changed database ledger', async () 
   }
 })
 
+test('migration 0008 adds only the arrangement index to an existing stream', async () => {
+  await db.query('drop index if exists record_changes_arrange')
+  await db.query("delete from schema_migrations where version='0008'")
+  const { account } = await login(harness(db))
+  await db.query('insert into sync_heads(account_id,high) values($1,1)', [
+    account.id,
+  ])
+  await db.query(
+    "insert into record_changes(account_id,seq,op,kind) values($1,1,$2,'purged')",
+    [account.id, crypto.randomUUID()],
+  )
+  const original = await db.query('select * from record_changes')
+  const indexes = () =>
+    db.query<{ indexdef: string }>(
+      "select indexdef from pg_indexes where schemaname='public' and tablename='record_changes' order by indexname",
+    )
+  const before = await indexes()
+  await migrate(db)
+  assert.deepEqual(await db.query('select * from record_changes'), original)
+  assert.deepEqual(
+    (await indexes()).filter(
+      (row) => !before.some(({ indexdef }) => indexdef === row.indexdef),
+    ),
+    [
+      {
+        indexdef:
+          "CREATE INDEX record_changes_arrange ON public.record_changes USING btree (account_id, seq) WHERE (kind = 'arrange'::text)",
+      },
+    ],
+  )
+  assert.equal((await indexes()).length, before.length + 1)
+})
+
 test('document registration is immutable, repeatable and refuses altered text or bundles', async () => {
   const snapshot = await db.query('select * from legal_documents order by doc')
   const bundles = await db.query('select * from consent_bundles')

@@ -4,6 +4,11 @@ import { after, test } from 'node:test'
 import { startPGlite } from '../scripts/pglite.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
+import {
+  arrangeAccountErasureCase,
+  arrangeCases,
+  arrangeRestoreCase,
+} from './arrange-cases.ts'
 import { commitCases } from './commit-cases.ts'
 import { mealMemoCases } from './meal-memo-cases.ts'
 import { pendingPhotoCases, photoCases } from './photo-cases.ts'
@@ -43,6 +48,12 @@ test('record first', (t) => recordFirstCases(t, engine.db))
 test('record first transfer', (t) => recordFirstTransferCases(t, engine.db))
 
 test('record operations', (t) => commitCases(t, engine.db))
+
+test('arrange operations', (t) => arrangeCases(t, engine.db))
+test('arrange survives restore comparison and replay', () =>
+  arrangeRestoreCase(engine.db))
+test('arrange can be erased with its account stream', () =>
+  arrangeAccountErasureCase(engine.db))
 
 test('meal memo operations', (t) => mealMemoCases(t, engine.db))
 

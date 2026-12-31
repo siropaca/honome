@@ -11,6 +11,7 @@ import { migrate } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { snapshot } from '../../src/records/stream.ts'
+import { arrangeMove } from '../arrange-cases.ts'
 import { capture, command, editItem } from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import {
@@ -145,6 +146,52 @@ async function orderedRace<A, B>(
     gate.release.resolve()
     await Promise.allSettled([a, b])
   }
+}
+
+for (const retry of [true, false]) {
+  test(`concurrent arrange ${retry ? 'retry reuses its sequence' : 'operations use consecutive sequences'}`, async () => {
+    const client = await login(harness(dbA))
+    const owner = client.account.id
+    const { epoch } = await snapshot(dbA, owner)
+    const first = command(arrangeMove(owner))
+    const second = retry ? first : command(arrangeMove(owner))
+    const commit =
+      (wire: typeof first) =>
+      async ({ app }: ReturnType<typeof harness>) => {
+        const route = routes['records-commit']
+        const response = await send(app, 'POST', route.path, {
+          bearer: client.session.accessToken,
+          body: { owner, epoch, operations: [wire] },
+        })
+        assert.equal(response.status, 200, await response.clone().text())
+        return route.response.parse(await response.json()).results[0]
+      }
+    const receipts = await orderedRace(
+      'insert into record_changes',
+      commit(first),
+      commit(second),
+    )
+    const entries = [
+      { ...first, seq: 1 },
+      { ...second, seq: retry ? 1 : 2 },
+    ]
+    assert.deepEqual(
+      receipts,
+      entries.map((entry) => ({
+        op: entry.op,
+        result: 'committed',
+        entry,
+        photoId: null,
+      })),
+    )
+    assert.deepEqual(
+      await dbA.query(
+        'select op, seq::float8 as seq from record_changes where account_id=$1 order by seq',
+        [owner],
+      ),
+      entries.slice(0, retry ? 1 : 2).map(({ op, seq }) => ({ op, seq })),
+    )
+  })
 }
 
 for (const removeFirst of [true, false]) {

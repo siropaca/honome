@@ -26,7 +26,7 @@ import { entryColumns, type RecordSnapshot } from './stream.ts'
 
 export interface Command {
   wire: RecordOperationRequest
-  body: Exclude<RecordBody, { kind: 'voidRemove' | 'arrange' }>
+  body: Exclude<RecordBody, { kind: 'voidRemove' }>
 }
 
 type Receipt = Infer<typeof recordCommitResult>
@@ -120,6 +120,7 @@ async function relatedItem(sql: Sql, body: Command['body']) {
   switch (body.kind) {
     case 'place':
     case 'mealMemo':
+    case 'arrange':
       return null
     case 'save':
       return body.item.itemId
@@ -176,7 +177,9 @@ async function apply(
   }
   if (previous) {
     const { item_id: _itemId, ...entry } = previous
-    if (entry.kind === 'purged') return receipt(wire, 'purged', entry)
+    // A purged row with an arrangement's op belongs to a different request.
+    if (entry.kind === 'purged' && body.kind !== 'arrange')
+      return receipt(wire, 'purged', entry)
     if (entry.body !== wire.body || entry.digest !== wire.digest)
       failRecordOperation('request_mismatch', op)
     if (body.kind === 'save') {
@@ -271,6 +274,9 @@ async function apply(
       }
       break
     }
+    case 'arrange':
+      // Retain the operation independently of the current membership and item lifetimes.
+      break
   }
   await sql.query(
     `insert into record_changes(account_id, seq, op, kind, save_id,
@@ -281,7 +287,10 @@ async function apply(
       seq,
       op,
       body.kind,
-      body.kind !== 'edit' && body.kind !== 'mealMemo' && 'saveId' in body
+      body.kind !== 'edit' &&
+      body.kind !== 'mealMemo' &&
+      body.kind !== 'arrange' &&
+      'saveId' in body
         ? body.saveId
         : null,
       itemId,
