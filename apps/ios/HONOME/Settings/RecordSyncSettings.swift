@@ -15,13 +15,14 @@ struct RecordSyncSettings: View {
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var count: Int { pending.count }
+  private var count: Int { state.unsyncedCount ?? pending.count }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text(.syncSection)
         .textStyle(Tokens.Typography.name)
         .padding(.bottom, 6)
+        .accessibilityIdentifier("sync.settings.section")
       Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
       if state.expired != nil {
         section {
@@ -41,10 +42,10 @@ struct RecordSyncSettings: View {
       {
         section {
           summary(
-            waitingTitle, note: String(localized: state.progress?.cause?.reason ?? .syncOfflineWhy),
+            waitingTitle, note: waitingReason,
             icon: stuckWithPending ? .caution : .info, caution: stuckWithPending)
           caution
-          if state.progress?.cause == .unknown, let retry {
+          if state.progress?.cause == .unknown, state.allowsRetry != false, let retry {
             AccountAction(title: .syncNow, action: retry)
               .accessibilityIdentifier("sync.settings.retry")
           }
@@ -52,9 +53,17 @@ struct RecordSyncSettings: View {
         }
       } else if state.progress?.kind == .running {
         section {
+          summary(runningTitle, note: String(localized: .syncSyncingNote), running: true)
+        }
+      } else if state.progress?.kind == .restoring {
+        section {
           summary(
-            "\(count)" + String(localized: .syncSyncing),
-            note: String(localized: .syncSyncingNote), running: true)
+            String(localized: .stripRestoring), note: waitingReason,
+            running: waitingReason == nil)
+          if state.allowsRetry == true, let retry {
+            AccountAction(title: .syncNow, action: retry)
+              .accessibilityIdentifier("sync.settings.retry")
+          }
         }
       } else if state.progress?.kind == .done
         || (state.elsewhere == nil && state.incompatible == nil)
@@ -65,7 +74,9 @@ struct RecordSyncSettings: View {
               ? "\(state.total)" + String(localized: .syncDone) : String(localized: .syncDoneNone),
             note: state.canChangePhone == true && state.total > 0
               ? String(localized: .syncDoneNote) : nil,
-            icon: .check)
+            icon: .check
+          )
+          .accessibilityIdentifier("sync.settings.done")
         }
       }
       if let elsewhere = state.elsewhere, elsewhere.count > 0 {
@@ -104,11 +115,23 @@ struct RecordSyncSettings: View {
         }
       }
     }
-    .accessibilityIdentifier("sync.settings.section")
   }
 
   private var hasProgress: Bool { state.progress != nil || state.expired != nil }
   private var stuckWithPending: Bool { state.progress?.kind == .stuck && count > 0 }
+
+  private var waitingReason: String? {
+    if let reason = state.progress?.cause?.reason { return String(localized: reason) }
+    return state.unsyncedCount == nil ? String(localized: .syncOfflineWhy) : nil
+  }
+
+  private var runningTitle: String {
+    if count == 0, let removed = state.removed, removed > 0 {
+      return String(localized: .syncRemovedWaitingBefore) + "\(removed)"
+        + String(localized: .syncSyncing)
+    }
+    return "\(count)" + String(localized: .syncSyncing)
+  }
 
   private var waitingTitle: String {
     if count == 0, let removed = state.removed, removed > 0 {
@@ -188,7 +211,7 @@ struct RecordSyncSettings: View {
         ScrollView(.horizontal) {
           let gap = Tokens.Layout.printGap
           let edge = max(1, (printWidth - gap * 4) / 4.5)
-          HStack(spacing: gap) {
+          LazyHStack(spacing: gap) {
             ForEach(pending) { print in
               RecordMealImage(print: print, pixels: 512)
                 .frame(width: edge, height: edge)

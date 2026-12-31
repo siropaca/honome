@@ -417,20 +417,23 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     mealRows = [:]
     mealIndices = []
     dateRows = [:]
-    let listDelay = content.days.isEmpty ? content.sync?.listDelay : nil
+    let syncNotice: RecordSyncPresentation.Notice?
+    if let sync = content.sync {
+      syncNotice = sync.notice(
+        pending: sync.unsyncedCount ?? content.pendingDishes.count, photoDelay: content.photoDelay)
+    } else {
+      syncNotice = RecordSyncPresentation.photoNotice(content.photoDelay)
+    }
+    let listDelay = content.state == .loading ? content.sync?.listDelay : nil
     if let listDelay {
       append(.listDelay(listDelay))
-    } else if content.state == .loading {
+    } else if content.state == .loading, syncNotice == nil {
       append(.loading)
     }
     if example {
       append(.notice(.daysEmpty))
       y += Tokens.Space.space2
     }
-    let syncNotice =
-      content.sync?.notice(
-        pending: content.pendingDishes.count, photoDelay: content.photoDelay)
-      ?? RecordSyncPresentation.photoNotice(content.photoDelay)
     if let syncNotice {
       append(.syncNotice(syncNotice))
     } else if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {

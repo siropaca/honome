@@ -53,6 +53,7 @@ public struct AccountState: Equatable, Sendable {
   public let databaseRecovery: String?
   public let launchStorageIssue: AccountLaunchStorageIssue?
   public let usageConsent: UsageConsent
+  public internal(set) var appStoreUpdateURL: String? = nil
 }
 
 public enum AccountOperationError: Error { case unavailable, stale, invalidResponse }
@@ -137,7 +138,8 @@ public actor SessionManager {
       underlyingPhase: phase, notice: notice, signInProgress: operation, databaseRecovery: recovery,
       launchStorageIssue: launchStorageIssue,
       usageConsent: checkedUsageConsent?.ticket == sessionTicket
-        ? checkedUsageConsent?.value ?? .unknown : .unknown)
+        ? checkedUsageConsent?.value ?? .unknown : .unknown,
+      appStoreUpdateURL: channel == .store ? status?.updateUrl : nil)
   }
 
   public func updates() -> AsyncStream<AccountState> {

@@ -13,6 +13,7 @@ struct RecordMealPage: View {
   var dishes: RecordDishWindow?
   var openReview: ((UUID) -> Void)?
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.recordQuestionAccount) private var account
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var travel = SheetTravel()
   @State private var placeTravel = SheetTravel()
@@ -38,9 +39,12 @@ struct RecordMealPage: View {
 
   var body: some View {
     ZStack {
+      let unsent =
+        account.map {
+          $0.syncScreen.visiblePendingItems(in: model.meal, online: $0.syncDisplayOnline)
+        } ?? model.unsentItemIDs
       let prints = model.meal.items.map {
-        RecordMealPrint(
-          item: $0, band: model.bandModel, unsent: model.unsentItemIDs.contains($0.id))
+        RecordMealPrint(item: $0, band: model.bandModel, unsent: unsent.contains($0.id))
       }
       RecordMealSheet(
         title: RecordWords.place(model.meal.place),
@@ -49,7 +53,7 @@ struct RecordMealPage: View {
           : model.isCurrent,
         muted: model.meal.place == .unknown
           || model.meal.place.joiningSelection == .noPlace,
-        unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
+        unsentCount: unsent.count, prints: prints, photoVisibility: model.setPrintVisible,
         allowsItemRemoval: !model.closed,
         expandedID: enlargement?.print.id,
         expand: { print, image, frame in

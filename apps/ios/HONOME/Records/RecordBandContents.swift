@@ -15,6 +15,7 @@ struct RecordBandContents: View {
   var historyLoading = false
   var asks = false
   var canPresentMeal: () -> Bool = { true }
+  @Environment(\.recordQuestionAccount) private var account
   @Environment(\.accessibilityReduceMotion) private var reduced
   private var swap: Animation {
     .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.StripMotion.swapMs / 1000)
@@ -35,7 +36,7 @@ struct RecordBandContents: View {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
     }
     return
-      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(meal.showsUnsent)-\(asks)"
+      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(unsentLabel(meal) ?? "")-\(asks)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
   private var showingHistoryLoading: Bool {
@@ -155,7 +156,7 @@ struct RecordBandContents: View {
   /// Formats the caption without hiding the unsent label.
   private func caption(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
     let time = RecordWords.detail(meal, in: snapshot)
-    return meal.showsUnsent ? time + " · " + String(localized: .mealUnsent) : time
+    return unsentLabel(meal).map { time + " · " + $0 } ?? time
   }
 
   /// Builds the optional second line shown after a save.
@@ -165,8 +166,19 @@ struct RecordBandContents: View {
     let count =
       model.keptPlaceChanged && meal.items.count > 1
       ? JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes)) : ""
-    let unsent = meal.showsUnsent ? String(localized: .mealUnsent) : ""
+    let unsent = unsentLabel(meal) ?? ""
     return [place, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  private func unsentLabel(_ meal: RecordMealView) -> String? {
+    if let account, let sync = account.syncPresentation {
+      guard
+        !account.syncScreen.visiblePendingItems(in: meal, online: account.syncDisplayOnline)
+          .isEmpty
+      else { return nil }
+      return String(localized: sync.bandStatus(question: asks))
+    }
+    return meal.showsUnsent ? String(localized: .mealUnsent) : nil
   }
 
   /// Stacks the newest prints first and leaves its position empty until the photo lands.

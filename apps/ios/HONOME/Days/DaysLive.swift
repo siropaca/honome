@@ -80,10 +80,9 @@ final class DaysLive {
     schedulePriority()
     defer { if runID == run { stop() } }
     async let values: Void = observeDays()
-    async let receipts: Void = observeStatus()
     async let photos: Void = observePreviews()
     async let firstUploads: Void = observeFirstUploads()
-    _ = await (values, receipts, photos, firstUploads)
+    _ = await (values, photos, firstUploads)
     if Task.isCancelled, runID == run { await worker?.setPhotoPriority(nil, for: windowID) }
   }
 
@@ -148,7 +147,10 @@ final class DaysLive {
   private func applyState(to projection: DaysContent) {
     var next = projection
     switch status {
-    case .loading: next.state = .loading
+    case .loading:
+      next.state =
+        projection.days.isEmpty && projection.undated?.isEmpty != false
+        ? .loading : .records
     case .empty, .removed: next.state = snapshot == nil ? .loading : .empty
     case .records: next.state = snapshot == nil ? .loading : .records
     }
@@ -165,14 +167,10 @@ final class DaysLive {
     }
   }
 
-  private func observeStatus() async {
-    await RecordObservationRetry.run {
-      for try await value in try await band.storage.observeSyncStatus() {
-        guard !Task.isCancelled else { return }
-        status = value.daysAvailability
-        applyState(to: content)
-      }
-    }
+  func setAvailability(_ next: RecordDaysAvailability) {
+    guard status != next else { return }
+    status = next
+    applyState(to: content)
   }
 
   private func observeFirstUploads() async {

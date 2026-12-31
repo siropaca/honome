@@ -22,6 +22,10 @@ struct MainTabs: View {
   var syncSettings: RecordSyncSettings?
   var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
   var syncSignInAvailable: Bool
+  @Environment(\.openReauthentication) private var openReauthentication
+  @Environment(\.openURL) private var openURL
+  @State private var partialUpdate = false
+  @State private var muteRequest: RecordSyncScreen.MuteRequest?
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   private let pausesNotices: Bool
@@ -109,7 +113,7 @@ struct MainTabs: View {
                 AccountSettings(
                   model: account, path: settingsPath(for: tab), destination: destination,
                   book: hasBookLayout, band: daysSettingsInBand, askSignOut: askSignOut,
-                  sync: syncSettings
+                  sync: settingsSyncSection
                 )
                 .background { if daysSettingsInBand { SwipeBackWithoutBar() } }
                 .toolbarVisibility(daysSettingsInBand ? .hidden : .automatic, for: .navigationBar)
@@ -236,6 +240,8 @@ struct MainTabs: View {
       mealFlow = nil
       recordBand = band
       daysLive = DaysLive(band: band, online: account.recordsOnline)
+      applyPhotoDelay()
+      applySyncAvailability()
       recordFlow = flow
       windows.attach(flow)
       let dishes = RecordDishWindow(
@@ -295,12 +301,22 @@ struct MainTabs: View {
     if daysContent == nil { reviewCommands = [:] }
   }
 
+  /// Carries the shared sync status into this window's list, strip and photo frames.
+  private var syncedRecordTabs: some View {
+    recordTabs
+      .onChange(of: account?.syncScreen.status?.daysAvailability) { applySyncAvailability() }
+      .onChange(of: account?.syncScreen.status?.restoring) { applySyncAvailability() }
+      .onChange(of: account?.recordsCanSync) { applySyncAvailability() }
+      .onChange(of: livePhotoDelay) { applyPhotoDelay() }
+      .onChange(of: recordBand?.photoDelay) { daysLive?.refreshPhotoStates() }
+  }
+
   private var accountTabs: some View {
     let live = daysLive
     let worker = recordWorker
     let active = scenePhase == .active
     let listVisible = daysListVisible
-    return recordTabs.task(
+    return syncedRecordTabs.task(
       id: DaysObservationKey(
         band: live.map(ObjectIdentifier.init),
         worker: worker.map(ObjectIdentifier.init), active: active)
@@ -310,7 +326,6 @@ struct MainTabs: View {
     }
     .onChange(of: daysListVisible) { _, visible in daysLive?.setListVisible(visible) }
     .onChange(of: account?.recordsOnline) { _, online in daysLive?.setOnline(online ?? true) }
-    .onChange(of: recordBand?.photoDelay) { _, _ in daysLive?.refreshPhotoStates() }
     .onChange(of: missingTabReview) { _, tab in
       guard let tab else { return }
       reviewCommands[tab] = nil
@@ -341,7 +356,8 @@ struct MainTabs: View {
     .task(id: account?.recordConnection) {
       guard !Task.isCancelled, let connection = account?.recordConnection else { return }
       recordFlow?.online = connection.online
-      await recordWorker?.updateNetwork(online: connection.online, interface: connection.interface)
+      await recordWorker?.updateNetwork(
+        online: connection.online, interface: connection.interface, path: connection.path)
     }
     .task(id: scenePhase) {
       presentedCameraFlow?.setScene(scenePhase)
@@ -550,6 +566,31 @@ struct MainTabs: View {
       .task(id: observationKey) {
         guard scenePhase == .active, let recordBand else { return }
         await recordBand.observe(online: account?.recordsOnline ?? true)
+      }
+      .allowsHitTesting(!partialUpdate)
+      .overlay {
+        if partialUpdate, let account {
+          RecordPartialUpdate(
+            close: { partialUpdate = false }, update: storeUpdateAction, version: account.version
+          )
+          .background { PaperBackground().ignoresSafeArea() }
+        }
+      }
+      .overlay {
+        Color.clear.allowsHitTesting(false)
+          .alert(
+            Text(.syncElsewhereGoneAsk),
+            isPresented: Binding(
+              get: { muteRequest != nil }, set: { if !$0 { muteRequest = nil } }),
+            presenting: muteRequest
+          ) { request in
+            Button(.settingsCancel, role: .cancel) {}
+            Button(.syncElsewhereGoneYes) {
+              Task { await account?.syncScreen.mute(request) }
+            }
+          } message: { _ in
+            Text(.syncElsewhereGoneNote)
+          }
       }
   }
 
@@ -796,7 +837,6 @@ struct MainTabs: View {
     recordWorker = worker
     dishes?.worker = worker
     band.usage = worker.usage
-    band.receivingInitialRecords = true
     band.onRemovalCommitted = { ids in
       Task {
         if ids.isEmpty {
@@ -816,7 +856,9 @@ struct MainTabs: View {
     }
     await account.startRecordSync(worker, storage: band.storage)
     if mealFlow != nil { await worker.wake(.sheetOpened) }
-    await observeReceipts(band)
+    let lifetime = AsyncStream<Void>.makeStream()
+    defer { lifetime.continuation.finish() }
+    for await _ in lifetime.stream {}
   }
 
   /// Invalidates cached prints when this or another device removes a photo.
@@ -831,14 +873,25 @@ struct MainTabs: View {
     } catch {}
   }
 
-  /// Shows initial receipt progress from the authenticated store.
-  private func observeReceipts(_ band: RecordBandModel) async {
-    do {
-      for try await status in try await band.storage.observeSyncStatus() {
-        guard !Task.isCancelled else { return }
-        band.receivingInitialRecords = status.restoring
+  private var livePhotoDelay: DaysPhoto.State? {
+    account.flatMap { $0.syncScreen.photoDelay(path: $0.recordConnection.path) }
+  }
+
+  /// Gives every photo frame the connection reason that the notice above the list explains.
+  private func applyPhotoDelay() {
+    recordBand?.photoDelay =
+      switch livePhotoDelay {
+      case .offline: .offline
+      case .down: .down
+      default: nil
       }
-    } catch {}
+  }
+
+  private func applySyncAvailability() {
+    guard let account, let status = account.syncScreen.status else { return }
+    daysLive?.setAvailability(status.daysAvailability)
+    recordBand?.receivingInitialRecords =
+      status.restoring && (account.recordsCanSync || account.isSessionExpired)
   }
 
   /// Reissues the band observation when its storage, foreground or connection changes.
@@ -881,6 +934,61 @@ struct MainTabs: View {
     tabRegions.posture(size: tabSize, regular: widthClass == .regular) == .innerUpright
   }
 
+  private var liveDaysContent: DaysContent {
+    var content = daysLive?.content ?? .unavailable
+    guard let account else { return content }
+    if content.state == .records {
+      content.photoDelay = account.syncScreen.photoDelay(path: account.recordConnection.path)
+    }
+    content.sync = account.syncScreen.presentation(
+      expired: account.isSessionExpired, path: account.recordConnection.path,
+      photoDelay: content.photoDelay)
+    return content
+  }
+
+  private var settingsSyncSection: RecordSyncSettings? {
+    if let syncSettings { return syncSettings }
+    guard let account, let state = account.syncPresentation else { return nil }
+    let pending =
+      recordBand.map { band in
+        account.syncScreen.pending.map {
+          RecordMealPrint(itemID: $0.id, photoID: $0.photoID, band: band, name: "")
+        }
+      } ?? []
+    let signIn: (() -> Void)?
+    let retry: (() -> Void)?
+    if account.isSessionExpired {
+      signIn = { openReauthentication() }
+    } else {
+      signIn = nil
+    }
+    if state.allowsRetry == true {
+      retry = { _ = Task { await account.syncScreen.retry() } }
+    } else {
+      retry = nil
+    }
+    return RecordSyncSettings(
+      state: state, pending: pending,
+      signIn: signIn, retry: retry,
+      update: storeUpdateAction,
+      mute: {
+        _ = Task { muteRequest = await account.syncScreen.waitingPhotosToMute() }
+      })
+  }
+
+  private var storeUpdateAction: (() -> Void)? {
+    guard let url = account?.appStoreUpdateURL else { return nil }
+    return { _ = openURL(url) }
+  }
+
+  private func openSyncNotice(_ destination: RecordSyncPresentation.Notice.Destination) {
+    switch destination {
+    case .signIn: openReauthentication()
+    case .settings: settingsPath(for: .days).wrappedValue = [.settings]
+    case .update: partialUpdate = true
+    }
+  }
+
   private var daysTab: some View {
     let path = settingsPath(for: .days)
     let screens: [AnyView]
@@ -889,7 +997,7 @@ struct MainTabs: View {
         AnyView(
           AccountSettings(
             model: account, path: path, destination: .settings, book: true, band: true,
-            askSignOut: askSignOut, sync: syncSettings))
+            askSignOut: askSignOut, sync: settingsSyncSection))
       ]
     } else if account != nil || syncSettings != nil {
       screens = path.wrappedValue.map { destination in
@@ -897,13 +1005,13 @@ struct MainTabs: View {
           AccountSettings(
             model: account, path: path, destination: destination, book: false,
             band: daysSettingsInBand,
-            askSignOut: askSignOut, sync: syncSettings))
+            askSignOut: askSignOut, sync: settingsSyncSection))
       }
     } else {
       screens = []
     }
     return DaysNavigation(
-      content: daysContent ?? daysLive?.content ?? .unavailable,
+      content: daysContent ?? liveDaysContent,
       image: daysContent == nil ? DaysExample.image : daysImage,
       load: daysContent == nil ? daysLive?.loader : nil,
       appearanceSource: daysLive, liveReview: daysLive?.review,
@@ -920,7 +1028,8 @@ struct MainTabs: View {
       book: hasBookLayout,
       settingsInBand: daysSettingsInBand, settingsStays: settingsStays,
       settings: settingsEntry(for: .days),
-      syncNoticeAction: syncNoticeAction, syncSignInAvailable: syncSignInAvailable,
+      syncNoticeAction: syncNoticeAction ?? openSyncNotice,
+      syncSignInAvailable: syncSignInAvailable || account?.isSessionExpired == true,
       settingsScreens: screens,
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysContent == nil

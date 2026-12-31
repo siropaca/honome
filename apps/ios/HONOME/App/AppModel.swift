@@ -38,6 +38,7 @@ final class AppModel {
   private(set) var generation = 0
   private(set) var windowGeneration = 0
   private(set) var isSessionExpired = false
+  private(set) var appStoreUpdateURL: URL?
   private(set) var expiredAccountUnavailable = false
   private(set) var signingIn = false
   private(set) var email: String?
@@ -53,12 +54,14 @@ final class AppModel {
   private var recordTicket: SessionTicket?
   private var recordThumbnails: RecordThumbnailCache?
   let recordWindows = RecordWindowFlows()
+  let syncScreen = RecordSyncScreen()
   @ObservationIgnored private var recordWorker: RecordSync?
   @ObservationIgnored private var recordWorkerStarted = false
   @ObservationIgnored private var recordCommitObservation: Task<Void, Never>?
   @ObservationIgnored private var windowSyncUpdate: Task<Void, Never>?
   @ObservationIgnored private var windowSyncNeedsUpdate = false
   @ObservationIgnored private var accountObservation: Task<Void, Never>?
+  @ObservationIgnored private var syncClockObservation: Task<Void, Never>?
   private var preparingReauthentication = false
   private(set) var recordsCanSync = false
   private(set) var recordBandForeground = RecordBandForeground()
@@ -112,6 +115,7 @@ final class AppModel {
   /// Uses the app's aggregate scene phase so windows share the same foreground entry.
   func updateRecordBandForeground(_ phase: ScenePhase) {
     if phase == .active {
+      Task { await syncScreen.resumeClock() }
       let date = Date.now
       recordBandForeground.setActive(
         atMs: RecordClock.milliseconds(date),
@@ -131,6 +135,14 @@ final class AppModel {
   /// Subscribes once for the application, independently of which window opened first.
   func observe() {
     guard accountObservation == nil, let manager = connectedService?.manager else { return }
+    syncClockObservation = Task { [weak self] in
+      for await _ in NotificationCenter.default.notifications(
+        named: UIApplication.significantTimeChangeNotification)
+      {
+        guard let self else { return }
+        await syncScreen.resumeClock()
+      }
+    }
     accountObservation = Task { [weak self] in
       for await state in await manager.updates() {
         guard let self else { return }
@@ -142,12 +154,18 @@ final class AppModel {
   /// Uses the remembered owner's database even when communication is suspended.
   func openRecordStorage() async -> RecordStorage? {
     #if INTERNAL && targetEnvironment(simulator)
-      if let id = RecordTestStorage.id { return await RecordTestStorage.open(id) }
+      if let id = RecordTestStorage.id {
+        let storage = await RecordTestStorage.open(id)
+        if let storage, !Task.isCancelled { syncScreen.bind(storage) }
+        return storage
+      }
     #endif
     guard let ticket = recordTicket else { return nil }
     let storage = await connectedService?.manager.recordLocalStorage(
       version: Self.recordVersion, expected: ticket)
-    return recordTicket == ticket ? storage : nil
+    guard recordTicket == ticket, !Task.isCancelled else { return nil }
+    if let storage { syncScreen.bind(storage) }
+    return storage
   }
 
   /// Obtains a worker for the current authenticated account, independently of fixture screens.
@@ -172,6 +190,7 @@ final class AppModel {
     guard recordTicket == ticket, recordsCanSync, let worker = sync?.worker else { return nil }
     if let recordWorker { return recordWorker }
     recordWorker = worker
+    syncScreen.observeActivity(of: worker)
     return worker
   }
 
@@ -197,7 +216,7 @@ final class AppModel {
     guard worker === recordWorker, recordsCanSync else { return }
     await worker.start(
       online: connection.online, foreground: recordWindows.hasForeground,
-      localRecoveryComplete: true, networkInterface: connection.interface)
+      localRecoveryComplete: true, networkInterface: connection.interface, path: connection.path)
     guard worker === recordWorker, recordsCanSync else { return }
     recordWorkerStarted = true
     updateRecordWindowSync()
@@ -251,12 +270,14 @@ final class AppModel {
     if case .tabs = state.phase { recordsCanSync = true } else { recordsCanSync = false }
     if !recordsCanSync || replacesTicket, let worker = recordWorker {
       recordWorker = nil
+      syncScreen.observeActivity(of: nil)
       recordWorkerStarted = false
       recordCommitObservation?.cancel()
       recordCommitObservation = nil
       Task { await worker.stop() }
     }
     if replacesTicket, recordTicket != nil {
+      syncScreen.unbind()
       recordWindows.release()
     }
     if nextTicket?.accountId != recordTicket?.accountId {
@@ -301,6 +322,14 @@ final class AppModel {
   }
 
   var recordsOnline: Bool { recordConnection.online }
+
+  var syncDisplayOnline: Bool {
+    recordConnection.path != .offline && syncScreen.activity?.reason != .offline
+  }
+
+  var syncPresentation: RecordSyncPresentation? {
+    syncScreen.presentation(expired: isSessionExpired, path: recordConnection.path)
+  }
 
   func activate() async { await connectedService?.activate() }
 
@@ -392,6 +421,9 @@ final class AppModel {
   }
 
   private func apply(_ state: AccountState) {
+    appStoreUpdateURL = state.appStoreUpdateURL.flatMap(URL.init(string:)).flatMap { url in
+      url.scheme == "https" && url.host == "apps.apple.com" ? url : nil
+    }
     launchStorageIssue = state.launchStorageIssue
     let presentation = AccountPresentation(state, dismissedNotice: dismissedNotice)
     recovery = state.databaseRecovery

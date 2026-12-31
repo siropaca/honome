@@ -1,3 +1,4 @@
+import HONOMEAccount
 import HONOMEDesign
 import SwiftUI
 
@@ -5,6 +6,14 @@ import SwiftUI
 nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   enum Cause: String, Decodable, Sendable {
     case offline, down, unknown
+
+    init(_ reason: RecordSyncFailureReason) {
+      switch reason {
+      case .offline: self = .offline
+      case .service: self = .down
+      case .unknown: self = .unknown
+      }
+    }
 
     var reason: LocalizedStringResource {
       switch self {
@@ -16,7 +25,19 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   }
 
   struct Progress: Decodable, Equatable, Sendable {
-    enum Kind: String, Decodable, Sendable { case done, running, waiting, stuck }
+    enum Kind: String, Decodable, Sendable {
+      case restoring, done, running, waiting, stuck
+
+      init(_ progress: RecordSyncDisplayPolicy.Progress) {
+        switch progress {
+        case .restoring: self = .restoring
+        case .done: self = .done
+        case .running: self = .running
+        case .waiting: self = .waiting
+        case .stuck: self = .stuck
+        }
+      }
+    }
     var kind: Kind
     var cause: Cause?
     var days: Int?
@@ -26,6 +47,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   struct Elsewhere: Decodable, Equatable, Sendable {
     let count: Int
     var muted: Bool?
+    var visibleCount: Int?
   }
 
   let total: Int
@@ -38,6 +60,15 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   var unsavedLost: Bool?
   var asksElsewhere: Bool?
   var canChangePhone: Bool?
+  var unsyncedCount: Int?
+  var allowsRetry: Bool?
+  var liveNotice: RecordSyncDisplayPolicy.Notice? = nil
+  var saysSyncLater: Bool? = nil
+
+  private enum CodingKeys: String, CodingKey {
+    case total, progress, expired, removed, elsewhere, incompatible, listDelay, unsavedLost
+    case asksElsewhere, canChangePhone, unsyncedCount, allowsRetry
+  }
 
   struct Notice: Equatable, Sendable {
     enum Destination: Equatable, Sendable { case signIn, settings, update }
@@ -49,26 +80,44 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   }
 
   func notice(pending: Int, photoDelay: DaysPhoto.State?) -> Notice? {
-    if expired != nil {
+    let pending = unsyncedCount ?? pending
+    let selection =
+      unsyncedCount != nil ? liveNotice : exampleNotice(pending: pending, photoDelay: photoDelay)
+    switch selection {
+    case .expired(let caution):
       return Notice(
         icon: .person, title: String(localized: .expiredTitle), note: expiredNote(pending),
-        caution: expiredLate(pending), destination: .signIn)
-    }
-    if progress?.kind == .stuck, pending > 0 {
+        caution: caution, destination: .signIn)
+    case .stalled:
       return Notice(
         icon: .caution, title: stuckTitle, note: "\(pending)" + String(localized: .syncOnlyHere),
         caution: true, destination: .settings)
-    }
-    if let incompatible, incompatible > 0 {
+    case .update:
       return Notice(
         icon: .info, title: String(localized: .syncUpdateTitle),
-        note: "\(incompatible)" + String(localized: .syncUpdateNote), destination: .update)
-    }
-    if let photos = Self.photoNotice(photoDelay) { return photos }
-    if let elsewhere, elsewhere.count > 0, elsewhere.muted != true {
+        note: "\(incompatible ?? 0)" + String(localized: .syncUpdateNote), destination: .update)
+    case .photoDelay:
+      return Self.photoNotice(photoDelay)
+    case .otherPhone:
       return Notice(
-        icon: .phone, title: "\(elsewhere.count)" + String(localized: .syncElsewhere),
+        icon: .phone,
+        title: "\(elsewhere?.visibleCount ?? elsewhere?.count ?? 0)"
+          + String(localized: .syncElsewhere),
         note: String(localized: .syncElsewhereShort), destination: .settings)
+    case nil:
+      return nil
+    }
+  }
+
+  private func exampleNotice(
+    pending: Int, photoDelay: DaysPhoto.State?
+  ) -> RecordSyncDisplayPolicy.Notice? {
+    if expired != nil { return .expired(caution: expiredLate(pending)) }
+    if progress?.kind == .stuck, pending > 0 { return .stalled }
+    if let incompatible, incompatible > 0 { return .update }
+    if photoDelay?.explainsDelay == true { return .photoDelay }
+    if let elsewhere, elsewhere.count > 0, elsewhere.muted != true {
+      return .otherPhone
     }
     return nil
   }
@@ -81,12 +130,12 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   }
 
   func bandStatus(question: Bool) -> LocalizedStringResource {
-    if !question, expired == nil, progress?.kind == .waiting,
-      progress?.cause == .offline || progress?.cause == .down
-    {
-      return .syncLater
-    }
-    return .mealUnsent
+    guard !question, expired == nil else { return .mealUnsent }
+    let later =
+      saysSyncLater
+      ?? (progress?.kind == .waiting
+        && (progress?.cause == .offline || progress?.cause == .down))
+    return later ? .syncLater : .mealUnsent
   }
 
   func expiredLate(_ pending: Int) -> Bool { (expired?.days ?? 0) >= 3 && pending > 0 }
@@ -116,7 +165,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
 /// The dismissible update for partially readable records.
 struct RecordPartialUpdate: View {
   let close: () -> Void
-  let update: () -> Void
+  let update: (() -> Void)?
   let version: String
 
   var body: some View {
@@ -134,8 +183,10 @@ struct RecordPartialUpdate: View {
           .monospacedDigit()
       }
     } actions: {
-      AccountAction(title: .updateAppStore, action: update)
-        .accessibilityIdentifier("sync.update.open")
+      if let update {
+        AccountAction(title: .updateAppStore, action: update)
+          .accessibilityIdentifier("sync.update.open")
+      }
     } after: {
       EmptyView()
     }

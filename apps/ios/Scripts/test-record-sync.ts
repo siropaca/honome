@@ -51,7 +51,9 @@ async function runUI(
     'DishDraftSurvivesLogout',
     'DishDraftSurvivesSessionExpiry',
     'EarlierMeal',
+    'ExpiredNoticeOpensReauthentication',
     'ExpiryWaitsForPreviewSave',
+    'OfflineBandSaysSyncLater',
     'OnlineClearsBadgeAndCountsRemoval',
     'MealMemoResumesAfterAReplacementArrives',
     'OpenCardPlacePickerRebasesOnReceivedPlace',
@@ -61,6 +63,7 @@ async function runUI(
     'ReleasedOriginalOnScreen',
     'ReopensRemovedMealMemoAfterRelaunch',
     'SaveTiming',
+    'SettingsRetriesUnknownFailure',
     'SingleDishQuestionOpensTheFeelingPickerOnce',
   ]
   const child = spawn(

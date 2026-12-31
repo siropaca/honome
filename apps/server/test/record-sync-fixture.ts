@@ -84,6 +84,7 @@ async function createLane() {
 async function start() {
   const port = Number(process.env.HONOME_RECORD_PORT ?? 8795)
   const lanes = new Map<string, ReturnType<typeof createLane>>()
+  let blocksManualRetry = true
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url ?? '/', `http://127.0.0.1:${port}`)
@@ -101,8 +102,28 @@ async function start() {
         return
       }
       const prefix =
-        /^\/(?:seed[0-3]|review|loss)(?=\/|$)/.exec(url.pathname)?.[0] ?? ''
+        /^\/(?:seed[0-3]|review|loss|ui-retry)(?=\/|$)/.exec(
+          url.pathname,
+        )?.[0] ?? ''
       url.pathname = url.pathname.slice(prefix.length) || '/'
+      if (
+        prefix === '/ui-retry' &&
+        process.env.HONOME_RECORD_UI_TESTS === '1'
+      ) {
+        if (
+          incoming.method === 'POST' &&
+          url.pathname === '/__record_ui_resume'
+        ) {
+          blocksManualRetry = false
+          outgoing.writeHead(204).end()
+          return
+        }
+        if (blocksManualRetry && url.pathname === '/v1/records/commit') {
+          incoming.resume()
+          outgoing.writeHead(422).end()
+          return
+        }
+      }
       let lane = lanes.get(prefix)
       if (!lane) {
         lane = createLane()

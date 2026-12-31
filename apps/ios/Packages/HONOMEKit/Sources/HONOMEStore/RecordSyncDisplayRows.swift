@@ -1,0 +1,74 @@
+import Foundation
+import GRDB
+
+public struct RecordSyncDisplayRows: Equatable, Sendable {
+  public struct Item: Equatable, Sendable {
+    public let id: UUID
+    public let photoID: UUID?
+    public let firstPendingAt: Int64
+  }
+
+  public let status: RecordSyncStatus
+  public let pending: [Item]
+  public let awaitsIncomingOriginal: Bool
+}
+
+extension RecordStorage {
+  /// Shares the status read and the pending print identities in one database observation.
+  public func observeSyncDisplayRows() throws -> AsyncValueObservation<RecordSyncDisplayRows> {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        let status = try store.syncStatus(db)
+        let items = status.unsyncedItemCount == 0 ? [] : try store.pendingSyncDisplayItems(db)
+        return RecordSyncDisplayRows(
+          status: status, pending: items,
+          awaitsIncomingOriginal: try store.awaitsIncomingOriginal(db))
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
+    }
+  }
+}
+
+extension RecordStore {
+  fileprivate func awaitsIncomingOriginal(_ db: Database) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM local_photos l WHERE l.account_id = :owner
+            AND l.first_upload IS NULL AND l.needs_upload = 0 AND l.state IN ('awaiting', 'corrupt')
+            AND EXISTS (
+              SELECT 1 FROM item_photos p JOIN memberships m USING (account_id, item_id)
+              WHERE p.account_id = l.account_id AND p.photo_id = l.photo_id
+                AND NOT EXISTS (SELECT 1 FROM removed_items r
+                  WHERE r.account_id = p.account_id AND r.item_id = p.item_id)
+            )
+        )
+        """, arguments: ["owner": owner]) == true
+  }
+
+  fileprivate func pendingSyncDisplayItems(_ db: Database) throws -> [RecordSyncDisplayRows.Item] {
+    let times = try pendingTimes(db)
+    guard !times.isEmpty else { return [] }
+    let ids = String(decoding: try JSONEncoder().encode(Array(times.keys)), as: UTF8.self)
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT i.item_id, p.photo_id FROM items i
+        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id
+          AND p.ordinal = 0
+        WHERE i.account_id = :owner AND i.item_id IN (SELECT value FROM json_each(:ids))
+          AND EXISTS (SELECT 1 FROM memberships m
+            WHERE m.account_id = i.account_id AND m.item_id = i.item_id)
+          AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        ORDER BY i.at DESC, i.item_id DESC
+        """, arguments: ["owner": owner, "ids": ids])
+    return rows.compactMap { row in
+      let key: String = row["item_id"]
+      guard let id = UUID(uuidString: key), let time = times[key] else { return nil }
+      let photo: String? = row["photo_id"]
+      return .init(id: id, photoID: photo.flatMap(UUID.init(uuidString:)), firstPendingAt: time)
+    }
+  }
+}

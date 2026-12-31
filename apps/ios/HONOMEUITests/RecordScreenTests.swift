@@ -614,8 +614,8 @@ final class RecordScreenTests: XCTestCase {
     save(app)
     permitSystemQuestion()
     let openMeal = app.buttons["record.meal.open"]
-    let unsent = String(localized: .mealUnsent)
-    XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(unsent) })
+    let later = String(localized: .syncLater)
+    XCTAssertTrue(waitFor(timeout: 6) { openMeal.exists && openMeal.label.contains(later) })
     openMeal.tap()
     XCTAssertTrue(app.staticTexts[String(localized: .mealUnsentTitle)].waitForExistence(timeout: 6))
     // The count and its counter are joined by an invisible U+2060 on screen.
@@ -788,9 +788,9 @@ final class RecordScreenTests: XCTestCase {
       save(app)
       permitSystemQuestion()
       let offlineMeal = app.buttons["record.meal.open"]
-      let unsent = String(localized: .mealUnsent)
+      let later = String(localized: .syncLater)
       XCTAssertTrue(
-        waitFor(timeout: 12) { offlineMeal.exists && offlineMeal.label.contains(unsent) })
+        waitFor(timeout: 12) { offlineMeal.exists && offlineMeal.label.contains(later) })
       openCamera(app)
       take(app)
       XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
@@ -1243,6 +1243,66 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(reviewBadge.waitForNonExistence(timeout: 15))
     }
 
+    func testLiveSyncOfflineBandSaysSyncLater() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let app = launchSync(base, installation: installation, subject: syncSubject())
+      signIn(app)
+      setFixtureOnline(false, installation: installation, app: app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let meal = app.buttons["record.meal.open"]
+      XCTAssertTrue(
+        waitFor(timeout: 10) {
+          meal.exists && meal.label.contains(String(localized: .syncLater))
+        })
+    }
+
+    func testLiveSyncExpiredNoticeOpensReauthentication() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let installation = UUID()
+      let subject = syncSubject()
+      let app = launchSync(base, installation: installation, subject: subject)
+      signIn(app)
+      try await expireFixtureSession(base, subject: subject)
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
+      let notice = app.descendants(matching: .any).matching(identifier: "days.sync.notice")
+        .firstMatch
+      XCTAssertTrue(notice.waitForExistence(timeout: 10))
+      notice.tap()
+      XCTAssertTrue(app.buttons["expired.close"].waitForExistence(timeout: 5))
+      signIn(app)
+      XCTAssertTrue(notice.waitForNonExistence(timeout: 10))
+    }
+
+    func testLiveSyncSettingsRetriesUnknownFailure() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase().appending(path: "ui-retry")
+      let app = launchSync(base, installation: UUID(), subject: syncSubject())
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let settings = app.buttons["settings.open"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 10))
+      settings.tap()
+      let retry = app.buttons["sync.settings.retry"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 15))
+      var resume = URLRequest(url: base.appending(path: "__record_ui_resume"))
+      resume.httpMethod = "POST"
+      let (_, response) = try await URLSession.shared.data(for: resume)
+      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+      retry.tap()
+      XCTAssertTrue(
+        app.descendants(matching: .any)["sync.settings.done"].firstMatch
+          .waitForExistence(timeout: 15))
+    }
+
     /// Reconnects without relaunching and counts an offline deletion in the logout warning.
     func testLiveSyncOnlineClearsBadgeAndCountsRemoval() async throws {
       continueAfterFailure = false
@@ -1257,10 +1317,14 @@ final class RecordScreenTests: XCTestCase {
       save(app)
       permitSystemQuestion()
       let openMeal = app.buttons["record.meal.open"]
+      let later = String(localized: .syncLater)
       let unsent = String(localized: .mealUnsent)
-      XCTAssertTrue(waitFor(timeout: 10) { openMeal.exists && openMeal.label.contains(unsent) })
+      XCTAssertTrue(waitFor(timeout: 10) { openMeal.exists && openMeal.label.contains(later) })
       setFixtureOnline(true, installation: installation, app: app)
-      XCTAssertTrue(waitFor(timeout: 15) { openMeal.exists && !openMeal.label.contains(unsent) })
+      XCTAssertTrue(
+        waitFor(timeout: 15) {
+          openMeal.exists && !openMeal.label.contains(later) && !openMeal.label.contains(unsent)
+        })
       let owner = try await peer(base, subject: subject)
       _ = try await waitForPeerItems(owner, count: 1)
       setFixtureOnline(false, installation: installation, app: app)
