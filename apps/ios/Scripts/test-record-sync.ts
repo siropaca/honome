@@ -46,13 +46,17 @@ async function runUI(
   register: (child: ChildProcess) => void,
 ) {
   const tests = [
+    'BlockedOriginalsDoNotBlockRecordDelivery',
     'DishCardClosesAfterRemoteRemoval',
     'DishDraftMovesToForegroundWindow',
     'DishDraftSurvivesLogout',
     'DishDraftSurvivesSessionExpiry',
+    'DuplicateRemovalAndAdditionDuringMealConfirmation',
     'EarlierMeal',
+    'ExpiredCaptureAndDraftReturnOnlyToOwner',
     'ExpiredNoticeOpensReauthentication',
     'ExpiryWaitsForPreviewSave',
+    'OfflineRemovalDoesNotResurrect',
     'OfflineBandSaysSyncLater',
     'OnlineClearsBadgeAndCountsRemoval',
     'MealMemoResumesAfterAReplacementArrives',

@@ -19,6 +19,8 @@
     private var liveCount: Int?
     private var registeredCount: Int?
     private var closedAuxiliaryWindow = false
+    private var integrationProbe: String?
+    private var alternateIdentity: UUID?
     private(set) var number: Int?
     private(set) var failsProtection = false
     private(set) var selected = true
@@ -53,7 +55,7 @@
       for await command in fixture.events([
         "open-window", "first-window", "second-window", "fail-first", "fail-second",
         "allow-first", "allow-second", "close-second", "count-recorders", "other-account",
-        "original-account",
+        "original-account", "probe-integration",
       ]) {
         switch command {
         case "open-window":
@@ -66,9 +68,27 @@
           registeredCount = registered.open + registered.closing
           liveCount = Self.recorders.count
         case "other-account":
-          RecordSyncUITestFixture.alternateIdentity = UUID()
+          let identity = UUID()
+          RecordSyncUITestFixture.alternateIdentity = identity
+          alternateIdentity = identity
         case "original-account":
           RecordSyncUITestFixture.alternateIdentity = nil
+          alternateIdentity = nil
+        case "probe-integration":
+          if let storage = await model.openRecordStorage(),
+            let status = try? await storage.syncStatus()
+          {
+            let files = FileManager.default.enumerator(
+              at: fixture.folder.appending(path: "record-files"), includingPropertiesForKeys: nil)
+            let originals = (files?.allObjects as? [URL] ?? []).filter {
+              $0.pathExtension == "original"
+            }.map(\.lastPathComponent).sorted()
+            integrationProbe =
+              ([
+                String(status.totalCount), status.hasDraft ? "1" : "0",
+                String(status.otherPhonePhotoCount), String(originals.count),
+              ] + originals).joined(separator: ":")
+          }
         case "close-second":
           if let auxiliary = Self.auxiliaryWindow {
             Self.closeAuxiliaryWindow(auxiliary)
@@ -100,6 +120,12 @@
       if selected, let number {
         UITestSignal("tests.recordWindow", String(number), failsProtection ? "1" : "0")
           .allowsHitTesting(false)
+        if let integrationProbe {
+          UITestSignal("tests.recordIntegration", integrationProbe).allowsHitTesting(false)
+        }
+        if let identity = alternateIdentity {
+          UITestSignal("tests.alternateIdentity", identity.uuidString).allowsHitTesting(false)
+        }
       }
     }
 

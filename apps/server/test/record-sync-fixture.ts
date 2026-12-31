@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import {
   createServer,
   type IncomingMessage,
@@ -49,7 +50,7 @@ const subjectPattern = /^sync-fixture-[0-9a-f-]+$/
 const fixtureControl = '/__record_sync_fixture'
 
 /** Creates one independent database and object store behind the real HTTP API. */
-async function createLane() {
+async function createLane(originalsOnly = false) {
   const engine = await startPGlite()
   try {
     await migrate(engine.db)
@@ -58,7 +59,10 @@ async function createLane() {
     const photos = memoryPhotoStore()
     const app = createApp({
       db: engine.db,
-      photos,
+      // This UI lane verifies original downloads through the regular preview fallback.
+      photos: originalsOnly
+        ? { ...photos, preview: async () => ({ state: 'unavailable' }) }
+        : photos,
       clock: systemClock,
       random: systemRandom,
       config: { environment: 'development', updateUrl: null },
@@ -84,7 +88,11 @@ async function createLane() {
 async function start() {
   const port = Number(process.env.HONOME_RECORD_PORT ?? 8795)
   const lanes = new Map<string, ReturnType<typeof createLane>>()
+  const uiTests = process.env.HONOME_RECORD_UI_TESTS === '1'
   let blocksManualRetry = true
+  let blockedPuts = 0
+  let allowPhotoUploads = false
+  const photoGate = Promise.withResolvers<void>()
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url ?? '/', `http://127.0.0.1:${port}`)
@@ -102,14 +110,11 @@ async function start() {
         return
       }
       const prefix =
-        /^\/(?:seed[0-3]|review|loss|ui-retry)(?=\/|$)/.exec(
+        /^\/(?:seed[0-3]|review|loss|ui-retry|ui-photos)(?=\/|$)/.exec(
           url.pathname,
         )?.[0] ?? ''
       url.pathname = url.pathname.slice(prefix.length) || '/'
-      if (
-        prefix === '/ui-retry' &&
-        process.env.HONOME_RECORD_UI_TESTS === '1'
-      ) {
+      if (prefix === '/ui-retry' && uiTests) {
         if (
           incoming.method === 'POST' &&
           url.pathname === '/__record_ui_resume'
@@ -124,13 +129,44 @@ async function start() {
           return
         }
       }
+      if (prefix === '/ui-photos' && uiTests) {
+        if (
+          incoming.method === 'POST' &&
+          url.pathname === '/__record_ui_release_photos'
+        ) {
+          allowPhotoUploads = true
+          photoGate.resolve()
+          outgoing.writeHead(204).end()
+          return
+        }
+        if (
+          !allowPhotoUploads &&
+          incoming.method === 'PUT' &&
+          url.pathname === '/v1/photos/content'
+        ) {
+          ++blockedPuts
+          await Promise.race([photoGate.promise, once(outgoing, 'close')])
+          if (outgoing.destroyed) return
+        }
+      }
       let lane = lanes.get(prefix)
       if (!lane) {
-        lane = createLane()
+        lane = createLane(prefix === '/ui-photos' && uiTests)
         lanes.set(prefix, lane)
       }
       const { engine, photos, app } = await lane
       const request = incomingRequest(incoming, url)
+      if (
+        uiTests &&
+        request.method === 'POST' &&
+        url.pathname === '/__record_ui_projection'
+      ) {
+        await writeResponse(
+          await uiProjection(engine.db, photos, request, blockedPuts),
+          outgoing,
+        )
+        return
+      }
       const response =
         request.method === 'POST' && url.pathname === fixtureControl
           ? await control(engine.db, photos, request)
@@ -181,6 +217,59 @@ async function start() {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+}
+
+/** Reads independent server rows and original bytes for the synthetic UI account. */
+async function uiProjection(
+  db: Db,
+  photos: ReturnType<typeof memoryPhotoStore>,
+  request: Request,
+  blockedPuts: number,
+): Promise<Response> {
+  const { subject } = (await request.json()) as { subject?: string }
+  if (typeof subject !== 'string' || !subjectPattern.test(subject))
+    return new Response(null, { status: 400 })
+  const result = await db.transaction(async (sql) => {
+    const [identity] = await sql.query<{ owner: string }>(
+      'select account_id as owner from account_identities where subject=$1',
+      [subject],
+    )
+    if (!identity) return null
+    const { owner } = identity
+    const rows = await sql.query<{ kind: string; id: string }>(
+      `select 'item' as kind, item_id as id from items where account_id=$1
+       union all select 'removed', item_id from removed_items where account_id=$1
+       union select 'photo', photo_id from photos where account_id=$1
+       union select 'photo', photo_id from photo_objects where account_id=$1 and state <> 'retired'
+       union all select 'retired', photo_id from photo_objects where account_id=$1 and state='retired'
+       union all select 'verified', photo_id from photo_objects
+         where account_id=$1 and state='live' and verified_at is not null
+       order by kind, id`,
+      [owner],
+    )
+    const prefix = photoKey({ owner, photoId: '' })
+    return {
+      items: rows.filter(({ kind }) => kind === 'item').map(({ id }) => id),
+      removed: rows
+        .filter(({ kind }) => kind === 'removed')
+        .map(({ id }) => id),
+      photoRows: rows
+        .filter(({ kind }) => kind === 'photo')
+        .map(({ id }) => id),
+      retiredPhotos: rows
+        .filter(({ kind }) => kind === 'retired')
+        .map(({ id }) => id),
+      verifiedPhotos: rows
+        .filter(({ kind }) => kind === 'verified')
+        .map(({ id }) => id),
+      objects: [...photos.objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => key.slice(prefix.length))
+        .sort(),
+      blockedPuts,
+    }
+  })
+  return result ? Response.json(result) : new Response(null, { status: 404 })
 }
 
 /** Paces or stalls real TCP transfers for the client's inactivity tests. */

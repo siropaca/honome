@@ -1375,6 +1375,390 @@ final class RecordScreenTests: XCTestCase {
       confirmSignOut(app)
     }
 
+    func testLiveSyncOfflineRemovalDoesNotResurrect() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: subject, multipleWindows: true)
+      signIn(app)
+      setFixtureOnline(false, installation: installation, app: app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let saved = try await probeRecords(app, installation: installation, items: 1)
+      XCTAssertFalse(saved.originals.isEmpty)
+      openStripRemoval(app)
+      removalConfirmation(in: app).tap()
+      XCTAssertTrue(app.buttons["record.meal.open"].waitForNonExistence(timeout: 12))
+      let removed = try await probeRecords(app, installation: installation, items: 0, originals: 0)
+      XCTAssertTrue(removed.originals.isEmpty)
+      setFixtureOnline(true, installation: installation, app: app)
+      waitForSettingsDone(app)
+
+      let server = try await integrationProjection(base, subject: subject)
+      let original = try XCTUnwrap(saved.originals.first)
+      let identifiers = (original as NSString).deletingPathExtension.split(separator: "_")
+        .compactMap { UUID(uuidString: String($0)) }
+      XCTAssertEqual(identifiers.count, 2)
+      XCTAssertEqual(server.removed, Array(identifiers.prefix(1)))
+      XCTAssertEqual(server.retiredPhotos, Array(identifiers.suffix(1)))
+      XCTAssertTrue(server.items.isEmpty)
+      XCTAssertTrue(server.photoRows.isEmpty)
+      XCTAssertTrue(server.objects.isEmpty)
+      let receiver = try await peer(base, subject: subject)
+      try await receiver.sync.synchronize()
+      let status = try await receiver.storage.syncStatus()
+      XCTAssertFalse(status.restoring)
+      XCTAssertEqual(status.totalCount, 0)
+      closeIntegrationSettings(app)
+      XCTAssertFalse(app.buttons["record.meal.open"].exists)
+    }
+
+    func testLiveSyncDuplicateRemovalAndAdditionDuringMealConfirmation() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: subject, multipleWindows: true)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let other = try await peer(base, subject: subject)
+      let shared = try await waitForPeerItems(other, count: 1)
+      let sharedID = try XCTUnwrap(shared.items.first?.id)
+      setFixtureOnline(false, installation: installation, app: app)
+      openStripRemoval(app)
+      removalConfirmation(in: app).tap()
+      XCTAssertTrue(app.buttons["record.meal.open"].waitForNonExistence(timeout: 12))
+      _ = try await other.storage.removeItem(sharedID, request: readRequest(mealID: shared.id))
+      try await publishPeerChanges(other)
+      setFixtureOnline(true, installation: installation, app: app)
+      waitForSettingsDone(app)
+      let afterDuplicate = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(afterDuplicate.removed, [sharedID])
+      XCTAssertTrue(afterDuplicate.items.isEmpty)
+      closeIntegrationSettings(app)
+
+      let first = try await saveOnPeer(other, mode: .new)
+      let second = try await saveOnPeer(other, mode: .join)
+      try await publishPeerChanges(other)
+      reconnectFixture(app, installation: installation)
+      _ = try await probeRecords(app, installation: installation, items: 2)
+      let photo = app.buttons["days.photo"].firstMatch
+      XCTAssertTrue(photo.waitForExistence(timeout: 12))
+      photo.tap()
+      let confirm = app.buttons["record.removeMeal.confirm"]
+      openMealRemoval(app)
+      let shown = confirm.label
+
+      let addition = try await saveOnPeer(other, mode: .join)
+      try await publishPeerChanges(other)
+      reconnectFixture(app, installation: installation)
+      _ = try await probeRecords(app, installation: installation, items: 3)
+      XCTAssertEqual(confirm.label, shown)
+      confirm.tap()
+      XCTAssertTrue(waitFor(timeout: 8) { confirm.exists && confirm.label != shown })
+      let afterRefresh = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(Set(afterRefresh.items), [first.itemID, second.itemID, addition.itemID])
+      let cancel = app.buttons["record.removeMeal.cancel"]
+      cancel.tap()
+      XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
+
+      // A save that reaches the server during the prompt must also survive an offline confirmation.
+      setFixtureOnline(false, installation: installation, app: app)
+      openMealRemoval(app)
+      let unconfirmed = try await saveOnPeer(other, mode: .join)
+      try await publishPeerChanges(other)
+      confirm.tap()
+      XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+      _ = try await probeRecords(app, installation: installation, items: 0)
+      setFixtureOnline(true, installation: installation, app: app)
+
+      let remaining = try await waitForPeerItems(other, count: 1)
+      XCTAssertEqual(remaining.items.map(\.id), [unconfirmed.itemID])
+      _ = try await probeRecords(app, installation: installation, items: 1)
+      let server = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(server.items, [unconfirmed.itemID])
+      XCTAssertEqual(Set(server.removed), [sharedID, first.itemID, second.itemID, addition.itemID])
+    }
+
+    func testLiveSyncExpiredCaptureAndDraftReturnOnlyToOwner() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let subject = syncSubject()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: subject, multipleWindows: true)
+      signIn(app)
+      openCamera(app)
+      take(app)
+      save(app)
+      let owner = try await peer(base, subject: subject)
+      let original = try await waitForPeerItems(owner, count: 1)
+
+      try await expireFixtureSession(base, subject: subject)
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
+      let notice = app.descendants(matching: .any)["days.sync.notice"].firstMatch
+      XCTAssertTrue(notice.waitForExistence(timeout: 10))
+      notice.tap()
+      let close = app.buttons["expired.close"]
+      XCTAssertTrue(close.waitForExistence(timeout: 8))
+      close.tap()
+      XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(waitFor(timeout: 10) { containsPicture(strip, printOnly: true) })
+
+      openCamera(app)
+      take(app)
+      save(app)
+      openCamera(app)
+      take(app)
+      XCTAssertTrue(app.buttons["record.save"].waitForExistence(timeout: 8))
+      sendFixtureEvent("dismiss-camera", installation: installation)
+      let expired = try await probeRecords(app, installation: installation, items: 2, draft: true)
+      XCTAssertGreaterThanOrEqual(expired.originals.count, 3)
+
+      XCTAssertTrue(waitFor(timeout: 8) { notice.exists && notice.isHittable })
+      notice.tap()
+      XCTAssertTrue(close.waitForExistence(timeout: 8))
+      sendFixtureEvent("other-account", installation: installation)
+      let identity = app.signals("tests.alternateIdentity").firstMatch
+      XCTAssertTrue(identity.waitForExistence(timeout: 8))
+      let alternate = "sync-fixture-" + (try XCTUnwrap(identity.signalFields.first)).lowercased()
+      app.buttons["account.google"].tap()
+      let retry = app.buttons["expired.chooseAgain"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 15))
+      let refused = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(refused.items, original.items.map(\.id))
+      sendFixtureEvent("original-account", installation: installation)
+      XCTAssertTrue(identity.waitForNonExistence(timeout: 8))
+      retry.tap()
+      XCTAssertTrue(close.waitForNonExistence(timeout: 15))
+      let restored = try await probeRecords(app, installation: installation, items: 2, draft: true)
+      XCTAssertEqual(restored.originals, expired.originals)
+      if !app.buttons["record.save"].exists {
+        openCamera(app, expectReady: false)
+      }
+      save(app)
+
+      let receiver = try await peer(base, subject: subject)
+      let received = try await waitForPeerItems(receiver, count: 3)
+      XCTAssertTrue(Set(original.items.map(\.id)).isSubset(of: Set(received.items.map(\.id))))
+      waitForSettingsDone(app)
+      for item in received.items {
+        let photo = try XCTUnwrap(item.photoID)
+        try await waitForPeerOriginal(receiver, photo: photo)
+      }
+      let stranger = try await peer(base, subject: alternate)
+      try await stranger.sync.synchronize()
+      let status = try await stranger.storage.syncStatus()
+      XCTAssertEqual(status.totalCount, 0)
+      let strangersServer = try await integrationProjection(base, subject: alternate)
+      XCTAssertTrue(strangersServer.items.isEmpty)
+      XCTAssertTrue(strangersServer.objects.isEmpty)
+    }
+
+    func testLiveSyncBlockedOriginalsDoNotBlockRecordDelivery() async throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase().appending(path: "ui-photos")
+      let subject = syncSubject()
+      let installation = UUID()
+      let app = launchSync(
+        base, installation: installation, subject: subject, multipleWindows: true)
+      signIn(app)
+      let source = try await peer(base, subject: subject)
+      try await source.sync.synchronize()
+      let first = try await saveOnPeer(source, mode: .new)
+      try await source.sync.synchronize()
+      reconnectFixture(app, installation: installation)
+      _ = try await probeRecords(app, installation: installation, items: 1, waitingPhotos: 1)
+      waitForPhotosNotice(app, count: 1)
+      let initial = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(initial.items, [first.itemID])
+      XCTAssertGreaterThan(initial.blockedPuts, 0)
+      let second = try await saveOnPeer(source, mode: .new)
+      try await source.sync.synchronize()
+      reconnectFixture(app, installation: installation)
+      _ = try await probeRecords(app, installation: installation, items: 2, waitingPhotos: 2)
+      let pending = try await source.storage.syncStatus()
+      XCTAssertEqual(pending.unsyncedItemCount, 2)
+      waitForPhotosNotice(app, count: 2)
+      XCTAssertTrue(
+        waitFor(timeout: 8) { app.buttons.matching(identifier: "days.photo").count == 2 })
+
+      let settings = app.buttons["settings.open"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 8))
+      settings.tap()
+      let mute = app.buttons["sync.settings.mute"]
+      XCTAssertTrue(mute.waitForExistence(timeout: 8))
+      let summary = app.descendants(matching: .any)["sync.settings.elsewhere"].firstMatch
+      XCTAssertTrue(summary.waitForExistence(timeout: 8))
+      XCTAssertTrue(summary.label.contains("2" + String(localized: .syncElsewhere)))
+      let blocked = try await integrationProjection(base, subject: subject)
+      XCTAssertGreaterThan(blocked.blockedPuts, 0)
+      XCTAssertEqual(Set(blocked.items), [first.itemID, second.itemID])
+      XCTAssertTrue(blocked.verifiedPhotos.isEmpty)
+      try await releaseIntegrationPhotos(base)
+      try await publishPeerChanges(source)
+      reconnectFixture(app, installation: installation)
+      _ = try await probeRecords(app, installation: installation, items: 2, waitingPhotos: 0)
+      XCTAssertTrue(mute.waitForNonExistence(timeout: 15))
+      XCTAssertTrue(app.descendants(matching: .any)["sync.settings.done"].firstMatch.exists)
+      let finished = try await integrationProjection(base, subject: subject)
+      XCTAssertEqual(Set(finished.verifiedPhotos), [first.photoID, second.photoID])
+      XCTAssertEqual(Set(finished.objects), Set(finished.verifiedPhotos))
+      closeIntegrationSettings(app)
+      _ = try await probeRecords(app, installation: installation, items: 2, originals: 2)
+      XCTAssertTrue(
+        app.descendants(matching: .any)["days.sync.notice"].firstMatch
+          .waitForNonExistence(timeout: 12))
+      let photo = app.buttons["days.photo"].firstMatch
+      XCTAssertTrue(waitFor(timeout: 15) { containsPicture(photo) })
+    }
+
+    private func openStripRemoval(_ app: XCUIApplication) {
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(strip.waitForExistence(timeout: 12))
+      strip.tap()
+      let more = app.buttons["record.meal.more"].firstMatch
+      XCTAssertTrue(more.waitForExistence(timeout: 8))
+      more.tap()
+      let remove = app.buttons["record.meal.remove"]
+      XCTAssertTrue(remove.waitForExistence(timeout: 8))
+      remove.tap()
+      XCTAssertTrue(removalConfirmation(in: app).waitForExistence(timeout: 8))
+    }
+
+    private func openMealRemoval(_ app: XCUIApplication) {
+      let more = app.buttons["days.review.mealMore"]
+      XCTAssertTrue(more.waitForExistence(timeout: 8))
+      more.tap()
+      let remove = app.buttons["record.removeMeal.open"]
+      XCTAssertTrue(remove.waitForExistence(timeout: 8))
+      remove.tap()
+      XCTAssertTrue(app.buttons["record.removeMeal.confirm"].waitForExistence(timeout: 8))
+    }
+
+    private func reconnectFixture(_ app: XCUIApplication, installation: UUID) {
+      setFixtureOnline(false, installation: installation, app: app)
+      setFixtureOnline(true, installation: installation, app: app)
+    }
+
+    private func waitForSettingsDone(_ app: XCUIApplication) {
+      let settings = app.buttons["settings.open"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 10))
+      settings.tap()
+      XCTAssertTrue(
+        app.descendants(matching: .any)["sync.settings.done"].firstMatch
+          .waitForExistence(timeout: 18))
+    }
+
+    private func closeIntegrationSettings(_ app: XCUIApplication) {
+      let back = app.navigationBars.buttons["BackButton"]
+      XCTAssertTrue(back.waitForExistence(timeout: 8))
+      back.tap()
+    }
+
+    private func waitForPhotosNotice(_ app: XCUIApplication, count: Int) {
+      let notice = app.descendants(matching: .any)["days.sync.notice"].firstMatch
+      XCTAssertTrue(
+        waitFor(timeout: 12) {
+          notice.exists && notice.label.contains("\(count)" + String(localized: .syncElsewhere))
+        })
+    }
+
+    private func probeRecords(
+      _ app: XCUIApplication, installation: UUID, items: Int, originals: Int? = nil,
+      draft: Bool? = nil, waitingPhotos: Int? = nil
+    ) async throws -> (originals: [String], waitingPhotos: Int) {
+      let signal = app.signals("tests.recordIntegration").firstMatch
+      let found = waitFor(timeout: 18) {
+        sendFixtureEvent("probe-integration", installation: installation)
+        guard signal.exists else { return false }
+        let fields = signal.signalFields
+        return fields.first == String(items)
+          && (originals == nil || Int(fields.dropFirst(3).first ?? "") == originals)
+          && (draft == nil || fields.dropFirst().first == (draft == true ? "1" : "0"))
+          && (waitingPhotos == nil || Int(fields.dropFirst(2).first ?? "") == waitingPhotos)
+      }
+      XCTAssertTrue(found, "Record probe: \(signal.exists ? signal.signalFields : [])")
+      let fields = signal.signalFields
+      return (Array(fields.dropFirst(4)), Int(fields.dropFirst(2).first ?? "") ?? 0)
+    }
+
+    private struct IntegrationProjection: Decodable {
+      let items: [UUID]
+      let removed: [UUID]
+      let photoRows: [UUID]
+      let retiredPhotos: [UUID]
+      let verifiedPhotos: [UUID]
+      let objects: [UUID]
+      let blockedPuts: Int
+    }
+
+    private func integrationProjection(_ base: URL, subject: String) async throws
+      -> IntegrationProjection
+    {
+      var request = URLRequest(url: base.appending(path: "__record_ui_projection"))
+      request.httpMethod = "POST"
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONEncoder().encode(["subject": subject])
+      let (data, response) = try await URLSession.shared.data(for: request)
+      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+      return try JSONDecoder().decode(IntegrationProjection.self, from: data)
+    }
+
+    private func releaseIntegrationPhotos(_ base: URL) async throws {
+      var request = URLRequest(url: base.appending(path: "__record_ui_release_photos"))
+      request.httpMethod = "POST"
+      let (_, response) = try await URLSession.shared.data(for: request)
+      XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+    }
+
+    private func saveOnPeer(_ peer: SyncPeer, mode: RecordPreviewIntent.Switch) async throws
+      -> CaptureContext
+    {
+      let time = RecordClock.milliseconds()
+      let capture = CaptureContext(
+        itemID: RecordClock.id(at: time), photoID: RecordClock.id(at: time), atMs: time,
+        offsetMinutes: TimeZone.current.secondsFromGMT() / 60, timeZone: nil, position: nil,
+        appVersion: "1", build: 478, installID: try await peer.storage.recordInstallID())
+      let image = UIGraphicsImageRenderer(size: CGSize(width: 36, height: 48))
+        .jpegData(withCompressionQuality: 0.9) { drawing in
+          let colors = [UIColor.black.cgColor, UIColor.white.cgColor] as CFArray
+          if let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil)
+          {
+            drawing.cgContext.drawLinearGradient(
+              gradient, start: .zero, end: CGPoint(x: 36, y: 48), options: [])
+          }
+        }
+      _ = try await peer.storage.protect(image, capture: capture, intent: .init(mode: mode))
+      let projected = try await peer.storage.recordSnapshot(
+        .init(
+          nowMs: time, offsetMinutes: capture.offsetMinutes, online: false,
+          preview: .init(capture: capture, newMealID: RecordClock.id(at: time))))
+      let shown = try XCTUnwrap(projected.preview)
+      _ = try await peer.storage.save(capture: capture, shown: shown, atMs: time)
+      return capture
+    }
+
+    private func waitForPeerOriginal(_ peer: SyncPeer, photo: UUID) async throws {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(12))
+      while .now < deadline {
+        try await peer.sync.synchronize(preferredPhotos: [photo])
+        if (try? await peer.storage.syncOriginalURL(photoID: photo)) != nil { return }
+        try await Task.sleep(for: .milliseconds(200))
+      }
+      XCTFail("The receiver did not verify the original")
+    }
+
     /// An authenticated 401 can stop transfer while the protected preview stays available to save.
     func testLiveSyncExpiryWaitsForPreviewSave() async throws {
       continueAfterFailure = false

@@ -84,7 +84,8 @@ struct RecordSyncSettings: View {
         section {
           summary(
             "\(elsewhere.count)" + String(localized: .syncElsewhere),
-            note: String(localized: .syncElsewhereNote), icon: .phone)
+            note: String(localized: .syncElsewhereNote), icon: .phone,
+            titleID: "sync.settings.elsewhere")
           if elsewhere.muted != true, let mute {
             Button(action: mute) {
               HStack {
@@ -156,7 +157,7 @@ struct RecordSyncSettings: View {
 
   private func summary(
     _ title: String, note: String?, icon: PaperNoticeIcon? = nil,
-    caution: Bool = false, running: Bool = false
+    caution: Bool = false, running: Bool = false, titleID: String? = nil
   ) -> some View {
     let body = Tokens.Typography.body
     return HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
@@ -168,7 +169,12 @@ struct RecordSyncSettings: View {
         spinner.frame(width: 20, height: body.lineHeight * body.scale(at: textSize))
       }
       VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-        Text(verbatim: title).textStyle(body).fontWeight(.semibold)
+        if let titleID {
+          Text(verbatim: title).textStyle(body).fontWeight(.semibold)
+            .accessibilityIdentifier(titleID)
+        } else {
+          Text(verbatim: title).textStyle(body).fontWeight(.semibold)
+        }
         if let note {
           Text(verbatim: note).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
