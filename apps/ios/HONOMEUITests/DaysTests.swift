@@ -48,6 +48,23 @@ final class DaysTests: XCTestCase {
     XCTAssertTrue(strip.label.contains("12月23日"))
   }
 
+  func testDuoOuterReviewMenuOpensToTheLeftOfTheRail() throws {
+    try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
+    try Hinge.setAngle(Hinge.closed)
+    defer { try? Hinge.setAngle(Hinge.open) }
+    let app = open("detail-menu")
+    let more = app.buttons["days.review.mealMore"]
+    let back = app.buttons["days.review.back"]
+    let remove = app.buttons["record.removeMeal.open"]
+    XCTAssertTrue(more.waitForExistence(timeout: 20))
+    XCTAssertTrue(back.waitForExistence(timeout: 20))
+    XCTAssertTrue(remove.waitForExistence(timeout: 20))
+    XCTAssertEqual(more.frame.midX, back.frame.midX, accuracy: 1)
+    XCTAssertEqual(more.frame.size, back.frame.size)
+    XCTAssertGreaterThan(more.frame.minY, back.frame.maxY)
+    XCTAssertLessThan(remove.frame.maxX, more.frame.minX)
+  }
+
   func testDuoOuterUsesThePageWidthAndHidesSettingsInReview() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     try Hinge.setAngle(Hinge.closed)

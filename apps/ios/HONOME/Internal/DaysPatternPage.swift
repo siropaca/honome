@@ -177,25 +177,10 @@
           )
           .id(meal.id)
         } else {
-          GeometryReader { geometry in
-            let global = geometry.frame(in: .global)
-            let anchor = sample.mealMenuFrame?.offsetBy(dx: -global.minX, dy: -global.minY)
-            let trailing = max(
-              0, geometry.size.width - (anchor?.maxX ?? (geometry.size.width - 16)))
-            let top = anchor?.maxY ?? (geometry.safeAreaInsets.top + 54)
-            ZStack(alignment: .topTrailing) {
-              Color.clear.contentShape(.rect).onTapGesture { sample.wholeRemoval = nil }
-              RecordRemovalMenu(
-                heading: meal.place,
-                remove: {
-                  sample.wholeRemoval = .init(mealId: meal.id, layer: .confirm)
-                }, wholeMeal: true
-              )
-              .frame(width: min(264, geometry.size.width - 2 * Tokens.Layout.screenMargin))
-              .padding(.top, max(0, top + 4))
-              .padding(.trailing, trailing)
-            }
-          }
+          RecordMealRemovalPopover(
+            heading: meal.place, anchor: sample.mealMenuFrame,
+            close: { sample.wholeRemoval = nil },
+            remove: { sample.wholeRemoval = .init(mealId: meal.id, layer: .confirm) })
         }
       }
     }
@@ -362,7 +347,7 @@
     var card: DishCardRequest?
     var firstCardShown = false
     var notice: AppNotice?
-    var mealMenuFrame: CGRect?
+    var mealMenuFrame: RecordMealMenuAnchor?
     var wholeRemoval: DaysContent.Start.MealRemoval?
     var itemRemoval: ItemRemoval?
     private var keys: [String: UUID] = [:]
@@ -457,7 +442,7 @@
     }
 
     var reviewActions: DaysReviewActions {
-      .init(
+      var actions = DaysReviewActions(
         photo: { [weak self] _, dish, source, returnFrame in
           self?.openPhoto(dish, at: source, returnFrame: returnFrame)
         },
@@ -497,12 +482,18 @@
             guard let self else { return }
             requestRemoval(key(dish.id), from: meal.id)
           } : nil,
-        showMealMenu: content.start.removalEnabled == true
-          ? { [weak self] meal, frame in
-            self?.mealMenuFrame = frame
-            self?.wholeRemoval = .init(mealId: meal.id, layer: .menu)
-          } : nil,
         mealMenuAnchor: { [weak self] frame in self?.mealMenuFrame = frame })
+      let show: (DaysMeal, RecordMealMenuAnchor) -> Void = { [weak self] meal, anchor in
+        self?.openMealMenu(meal, anchor: anchor)
+      }
+      if content.start.removalEnabled == true { actions.showMealMenu = show }
+      if wholeRemoval?.layer != .confirm { actions.showRailMealMenu = show }
+      return actions
+    }
+
+    private func openMealMenu(_ meal: DaysMeal, anchor: RecordMealMenuAnchor) {
+      mealMenuFrame = anchor
+      wholeRemoval = .init(mealId: meal.id, layer: .menu)
     }
 
     func actions(for meal: DaysMeal) -> DishSheetActions {

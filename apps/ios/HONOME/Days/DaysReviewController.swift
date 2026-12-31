@@ -19,8 +19,9 @@ struct DaysReviewActions {
   var fixtureMenu: String?
   var fixtureFeeling: String?
   var removeDish: ((DaysMeal, DaysDish) -> Void)?
-  var showMealMenu: ((DaysMeal, CGRect) -> Void)?
-  var mealMenuAnchor: ((CGRect) -> Void)?
+  var showMealMenu: ((DaysMeal, RecordMealMenuAnchor) -> Void)?
+  var showRailMealMenu: ((DaysMeal, RecordMealMenuAnchor) -> Void)?
+  var mealMenuAnchor: ((RecordMealMenuAnchor) -> Void)?
 }
 
 /// A photo of the page. It answers to a tap alone. As a control it would also answer to a finger
@@ -84,7 +85,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let badge = UIView()
     let zoomIcon = UIImageView(image: UIImage(resource: .mealZoomGlyph))
     let words = UIHostingController(rootView: AnyView(EmptyView()))
-    var status: UIView?
+    var status: UIHostingController<AnyView>?
     /// How light the photo is from its top to its bottom, for the clock over it.
     var light: [Double]?
     var requested: DaysPhoto?
@@ -172,18 +173,20 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
   var outerRail = false {
     didSet {
-      if oldValue != outerRail {
-        needsReflow = true
-        viewIfLoaded?.setNeedsLayout()
-      }
+      if oldValue != outerRail { resizeForPosture() }
     }
   }
   var book = false {
     didSet {
-      if oldValue != book {
-        needsReflow = true
-        viewIfLoaded?.setNeedsLayout()
-      }
+      if oldValue != book { resizeForPosture() }
+    }
+  }
+
+  private func resizeForPosture() {
+    needsReflow = true
+    if isViewLoaded {
+      updateHeading()
+      view.setNeedsLayout()
     }
   }
 
@@ -304,6 +307,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     for row in previous.values {
       row.loading?.cancel()
+      removeStatus(from: row)
       row.words.willMove(toParent: nil)
       row.words.view.removeFromSuperview()
       row.words.removeFromParent()
@@ -329,16 +333,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   /// The back button floats over the page, except where the iPhone Duo has it in the band.
   private var besideButton: Bool { !book && !outerRail }
-  /// Without a button row above it, the heading starts level with the menu button.
-  private var headingTrailingSpace: CGFloat {
-    actions.showMealMenu == nil || besideButton
-      ? 0 : Self.besideBackButton - Tokens.Layout.screenMargin
-  }
+  private var showsInlineMenu: Bool { besideButton && actions.showMealMenu != nil }
 
   private func updateHeading() {
     head.rootView = AnyView(
       VStack(alignment: .leading, spacing: 0) {
-        headingLines.padding(.trailing, headingTrailingSpace)
+        headingLines
         if let area = meal.area {
           Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
@@ -458,19 +458,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         }))
   }
 
+  private func removeStatus(from row: Row) {
+    guard let status = row.status else { return }
+    status.willMove(toParent: nil)
+    status.view.removeFromSuperview()
+    status.removeFromParent()
+    row.status = nil
+  }
+
   private func updatePhoto(_ row: Row, result: DaysLoadedPhoto?) {
     row.picture.image = result.map { UIImage(cgImage: $0.image) }
     row.light = result?.light
-    row.status?.removeFromSuperview()
-    row.status = nil
+    removeStatus(from: row)
     let state = row.dish.photo.state
     if result == nil, state.unavailable || state.explainsDelay {
-      let status = UIHostingConfiguration {
-        RecordPhotoPlaceholder(state: state, name: row.dish.name, large: true)
-      }.margins(.all, 0).makeContentView()
-      status.isUserInteractionEnabled = false
-      status.frame = row.photo.bounds
-      row.photo.insertSubview(status, belowSubview: row.badge)
+      let status = UIHostingController(
+        rootView: AnyView(RecordPhotoPlaceholder(state: state, name: row.dish.name, large: true)))
+      install(status, in: row.photo)
+      status.view.isUserInteractionEnabled = false
+      status.view.frame = row.photo.bounds
+      row.photo.bringSubviewToFront(row.badge)
       row.status = status
     }
     let waiting = result == nil && state != .none && row.status == nil
@@ -644,25 +651,22 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   }
 
   private func installMealMenu() {
-    mealMenuButton.view.isHidden = actions.showMealMenu == nil
+    mealMenuButton.view.isHidden = !showsInlineMenu
     mealMenuButton.rootView = AnyView(
-      Button { [weak self] in
+      RecordMealMenuButton { [weak self] in
         guard let self else { return }
-        actions.showMealMenu?(
-          meal, mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil))
-      } label: {
-        RecordMealDots()
-          .frame(width: Self.backButton, height: Self.backButton)
-          .recordGlass()
-          .contentShape(.circle)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("days.review.mealMore"))
+        let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
+        actions.showMealMenu?(meal, .init(frame: frame))
+      })
     view.setNeedsLayout()
   }
 
   private func layoutMealMenu() {
-    guard actions.showMealMenu != nil else { return }
+    mealMenuButton.view.isHidden = !showsInlineMenu
+    guard showsInlineMenu else {
+      previousMenuFrame = nil
+      return
+    }
     let edge = Self.backButton
     mealMenuButton.view.frame = CGRect(
       x: max(0, view.bounds.width - edge - Self.backButtonInset),
@@ -671,7 +675,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
     if frame != previousMenuFrame {
       previousMenuFrame = frame
-      Task { @MainActor [weak self] in self?.actions.mealMenuAnchor?(frame) }
+      Task { @MainActor [weak self] in self?.actions.mealMenuAnchor?(.init(frame: frame)) }
     }
   }
 
@@ -726,7 +730,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight
-    let titleWidth = width - Tokens.Layout.screenMargin * 2 - headingTrailingSpace
+    let titleWidth = width - Tokens.Layout.screenMargin * 2
     titleEnd = begin + measured(headingLines, in: max(1, titleWidth)).height
     layOutCapsule(width: width, top: top)
     var y = headEnd
@@ -735,7 +739,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.photo.frame = CGRect(x: 0, y: y, width: width, height: depth)
       row.picture.frame = row.photo.bounds
       row.watermark.frame = DaysWaitingPhoto.markFrame(in: row.photo.bounds)
-      row.status?.frame = row.photo.bounds
+      row.status?.view.frame = row.photo.bounds
       row.badge.frame = CGRect(x: width - 36, y: max(0, depth - 36), width: 28, height: 28)
       y += depth
       let words = measuredHeight(of: row.words)
@@ -807,9 +811,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   /// Keeps the centered capsule clear of either navigation button.
   private func layOutCapsule(width: CGFloat, top: CGFloat) {
-    let side =
-      besideButton || actions.showMealMenu != nil
-      ? Self.besideBackButton : Tokens.Layout.screenMargin
+    let side = besideButton ? Self.besideBackButton : Tokens.Layout.screenMargin
     let available = max(1, width - side * 2)
     let label = measured(capsuleLabel, in: available)
     let height = max(Self.backButton, label.height + Tokens.Space.space1)

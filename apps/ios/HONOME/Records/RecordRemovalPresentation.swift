@@ -1,6 +1,53 @@
 import HONOMEDesign
 import SwiftUI
 
+struct RecordMealMenuAnchor: Equatable {
+  let frame: CGRect
+  var onRail = false
+}
+
+struct RecordMealMenuButton: View {
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      RecordMealDots()
+        .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
+        .recordGlass()
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("days.review.mealMore")
+  }
+}
+
+/// Places the same menu beside either the page's button or the Duo's rail button.
+struct RecordMealRemovalPopover: View {
+  let heading: String
+  let anchor: RecordMealMenuAnchor?
+  let close: () -> Void
+  let remove: () -> Void
+
+  var body: some View {
+    GeometryReader { geometry in
+      let global = geometry.frame(in: .global)
+      let frame = anchor?.frame.offsetBy(dx: -global.minX, dy: -global.minY)
+      let right =
+        frame.map { anchor?.onRail == true ? $0.minX - Tokens.Space.space2 : $0.maxX }
+        ?? geometry.size.width - Tokens.Layout.screenMargin
+      let top = frame?.maxY ?? geometry.safeAreaInsets.top + 54
+      ZStack(alignment: .topTrailing) {
+        Color.clear.contentShape(.rect).onTapGesture(perform: close)
+        RecordRemovalMenu(heading: heading, remove: remove, wholeMeal: true)
+          .frame(width: min(264, max(0, right - Tokens.Layout.screenMargin)))
+          .padding(.top, max(0, top + 4))
+          .padding(.trailing, max(0, geometry.size.width - right))
+      }
+      .onChange(of: geometry.size) { close() }
+    }
+  }
+}
+
 /// The same menu rows are used below the meal and dish buttons.
 struct RecordRemovalMenu: View {
   var heading: String?

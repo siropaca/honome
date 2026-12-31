@@ -177,7 +177,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     setContentScrollView(list, for: .bottom)
     list.dataSource = self
     list.delegate = self
-    list.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "row")
+    list.register(DaysListRowCell.self, forCellWithReuseIdentifier: "row")
     list.register(DaysTray.self, forCellWithReuseIdentifier: "meal")
     list.accessibilityIdentifier = "days.list"
     datePaper.view.isUserInteractionEnabled = false
@@ -299,6 +299,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
 
   private func measuredSync(_ view: some View) -> CGFloat {
     let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, textSize))
+    host.safeAreaRegions = []
     return ceil(host.sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height)
   }
 
@@ -356,8 +357,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   private func notice(_ text: LocalizedStringResource) -> UIHostingController<AnyView> {
-    UIHostingController(
+    let host = UIHostingController(
       rootView: AnyView(noticeText(text).environment(\.dynamicTypeSize, textSize)))
+    host.safeAreaRegions = []
+    return host
   }
 
   private func noticeText(_ text: LocalizedStringResource) -> some View {
@@ -655,6 +658,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     }
 
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "row", for: indexPath)
+    guard let rowCell = cell as? DaysListRowCell else { return cell }
     let content: AnyView
     cell.contentView.isHidden = false
     switch row {
@@ -673,14 +677,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     case .loading: content = AnyView(DaysLoadingRows(edge: edge))
     case .meal: content = AnyView(EmptyView())
     }
-    // The OS reserves the band of the iPhone Duo in every row, also in a list that ends beside it.
-    // So the row takes the width of the list, and not the room that it is offered.
-    cell.contentConfiguration = UIHostingConfiguration {
-      Color.clear.overlay(alignment: .topLeading) {
-        content.frame(width: layoutWidth, height: height(of: row), alignment: .leading)
-      }
-    }.margins(.all, 0)
-    return cell
+    rowCell.show(content.environment(\.dynamicTypeSize, textSize))
+    return rowCell
   }
 
   func collectionView(
@@ -1022,5 +1020,30 @@ private final class DaysRowsLayout: UICollectionViewLayout {
       }
     }
     return result
+  }
+}
+
+/// The collection already ends at the page edge, so the row takes its cell's full bounds.
+private final class DaysListRowCell: UICollectionViewCell {
+  private let host = UIHostingController(rootView: AnyView(EmptyView()))
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    host.safeAreaRegions = []
+    host.view.backgroundColor = .clear
+    contentView.addSubview(host.view)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    host.view.frame = contentView.bounds
+  }
+
+  func show(_ content: some View) {
+    host.rootView = AnyView(
+      content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading))
   }
 }

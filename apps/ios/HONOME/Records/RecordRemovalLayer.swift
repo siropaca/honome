@@ -94,14 +94,15 @@ final class RecordReviewRemoval {
   fileprivate struct Menu {
     let mealID: UUID
     let place: String
-    let anchor: CGRect
+    let anchor: RecordMealMenuAnchor
   }
 
   fileprivate var menu: Menu?
   fileprivate var flow: RecordRemovalFlow?
-  var presenting: Bool { menu != nil || flow?.presenting == true }
+  var presenting: Bool { menu != nil || confirming }
+  var confirming: Bool { flow?.presenting == true }
 
-  func showMenu(_ meal: DaysMeal, anchor: CGRect, band: RecordBandModel) {
+  func showMenu(_ meal: DaysMeal, anchor: RecordMealMenuAnchor, band: RecordBandModel) {
     guard !presenting, let id = UUID(uuidString: meal.id) else { return }
     flow = RecordRemovalFlow(mealID: id, band: band)
     menu = Menu(mealID: id, place: meal.place, anchor: anchor)
@@ -134,24 +135,14 @@ struct RecordReviewRemovalLayer: View {
 
   var body: some View {
     if let flow = state.flow, flow.band === band {
-      GeometryReader { geometry in
+      Group {
         if let menu = state.menu {
-          let global = geometry.frame(in: .global)
-          let anchor = menu.anchor.offsetBy(dx: -global.minX, dy: -global.minY)
-          ZStack(alignment: .topTrailing) {
-            Color.clear.contentShape(.rect).onTapGesture { state.clear() }
-            RecordRemovalMenu(heading: menu.place, remove: state.removeMeal, wholeMeal: true)
-              .frame(width: min(264, geometry.size.width - 2 * Tokens.Layout.screenMargin))
-              .padding(.top, max(0, anchor.maxY + 4))
-              .padding(.trailing, max(0, geometry.size.width - anchor.maxX))
-          }
+          RecordMealRemovalPopover(
+            heading: menu.place, anchor: menu.anchor, close: state.clear, remove: state.removeMeal)
+        } else {
+          Color.clear.allowsHitTesting(false)
         }
-        Color.clear.allowsHitTesting(false)
-          .onChange(of: geometry.size) {
-            if state.menu != nil { state.clear() }
-          }
       }
-      .allowsHitTesting(state.menu != nil)
       .modifier(RecordRemovalLayer(flow: flow, online: online))
     }
   }

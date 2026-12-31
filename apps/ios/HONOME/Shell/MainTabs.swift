@@ -39,7 +39,7 @@ struct MainTabs: View {
   @State private var accessoryAdd: CGPoint?
   @State private var daysShowingReview = false
   @State private var daysRailBack = false
-  @State private var daysReviewID: UUID?
+  @State private var daysReviewKey: String?
   @State private var tabRegions = CameraRegions()
   @State private var tabSize = CGSize.zero
   @State private var reviewCommands: [TabKey: DaysNavigationCommand] = [:]
@@ -139,7 +139,7 @@ struct MainTabs: View {
       guard daysContent == nil else { return }
       let meal =
         tab == .days
-        ? daysReviewID
+        ? daysReviewKey.flatMap(UUID.init(uuidString:))
         : reviewCommands[tab].flatMap {
           UUID(uuidString: $0.mealID)
         }
@@ -297,7 +297,7 @@ struct MainTabs: View {
     recordWorker = nil
     dishWindow = nil
     daysLive = nil
-    daysReviewID = nil
+    daysReviewKey = nil
     liveReviewCommand = nil
     if daysContent == nil { reviewCommands = [:] }
   }
@@ -466,29 +466,19 @@ struct MainTabs: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityIdentifier(back.identifier)
-            .position(
-              RecordMealBandLayout.closePosition(
-                in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
-            )
-            // On a book the list is still there, and so is its settings button, above this one.
-            .offset(y: hasBookLayout ? RecordMealBandLayout.closeSize + Tokens.Space.space3 : 0)
+            .position(reviewRailCenter(in: full.size))
+            .offset(y: railSettings == nil ? 0 : reviewRailStep)
           }
           .ignoresSafeArea()
         }
-        if daysSettingsInBand, !daysCovered, !isShowingSettings,
-          model.selectedTab == .days
-            ? hasBookLayout || (!daysShowingReview && !daysRailBack)
-            : reviewCommands[model.selectedTab] == nil,
-          let settings = settingsEntry(for: model.selectedTab)
-        {
+        if daysSettingsInBand, !daysCovered, let settings = railSettings {
           GeometryReader { full in
             DaysSettingsButton(open: settings)
-              .position(
-                RecordMealBandLayout.closePosition(
-                  in: full.size, occlusions: hasBookLayout ? [] : tabRegions.occlusions))
+              .position(reviewRailCenter(in: full.size))
           }
           .ignoresSafeArea()
         }
+        railReviewMenu
         if let daysLive, let expanded = daysLive.expanded {
           RecordMealViewer(
             print: expanded.print, seed: nil, source: expanded.frame,
@@ -1023,12 +1013,10 @@ struct MainTabs: View {
       load: daysContent == nil ? daysLive?.loader : nil,
       appearanceSource: daysLive, liveReview: daysLive?.review,
       viewportChanged: { [weak daysLive] in daysLive?.setViewport($0) },
-      selected: { [weak daysLive, weak model, selection = $daysReviewID] id, explicit in
-        guard let daysLive else { return }
-        let mealID = id.flatMap(UUID.init(uuidString:))
-        selection.wrappedValue = mealID
+      selected: { [weak daysLive, weak model, selection = $daysReviewKey] id, explicit in
+        selection.wrappedValue = id
         if model?.selectedTab == .days {
-          daysLive.setReview(mealID, explicit: explicit)
+          daysLive?.setReview(id.flatMap(UUID.init(uuidString:)), explicit: explicit)
         }
       },
       monthJumped: { [weak recordBand] in Task { await recordBand?.usage?.monthJump() } },
@@ -1085,17 +1073,17 @@ struct MainTabs: View {
       actions: daysContent == nil ? liveReviewActions : daysActions,
       load: daysContent == nil ? daysLive?.loader : nil,
       accessoryTop: showsStrip ? accessoryTop : nil,
-      outerRail: daysSettingsInBand && !hasBookLayout
+      outerRail: daysSettingsInBand
     )
     .ignoresSafeArea(.container, edges: .vertical)
     .ignoresSafeArea(.keyboard)
     .background {
       PaperBackground()
-      if daysSettingsInBand, !hasBookLayout { SwipeBackWithoutBar() }
+      if daysSettingsInBand { SwipeBackWithoutBar() }
     }
     .navigationBarTitleDisplayMode(.inline)
     .toolbarVisibility(
-      daysSettingsInBand && !hasBookLayout ? .hidden : .automatic, for: .navigationBar)
+      daysSettingsInBand ? .hidden : .automatic, for: .navigationBar)
   }
 
   private func settingsPath(for tab: TabKey) -> Binding<[SettingsDestination]> {
@@ -1118,6 +1106,54 @@ struct MainTabs: View {
     !mealFillsBook && !isShowingSettings
   }
 
+  private var railSettings: (() -> Void)? {
+    guard !isShowingSettings else { return nil }
+    let tab = model.selectedTab
+    if tab == .days {
+      guard hasBookLayout || (!daysShowingReview && !daysRailBack) else { return nil }
+    } else if reviewCommands[tab] != nil {
+      return nil
+    }
+    return settingsEntry(for: tab)
+  }
+
+  private var reviewRailStep: CGFloat { RecordMealBandLayout.closeSize + Tokens.Space.space3 }
+
+  private func reviewRailCenter(in size: CGSize) -> CGPoint {
+    RecordMealBandLayout.closePosition(
+      in: size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
+  }
+
+  @ViewBuilder private var railReviewMenu: some View {
+    let tab = model.selectedTab
+    let id = tab == .days ? daysReviewKey : reviewCommands[tab]?.mealID
+    let actions = daysContent == nil ? liveReviewActions : daysActions
+    let open = daysContent == nil ? actions.showMealMenu : actions.showRailMealMenu
+    if daysSettingsInBand, !daysCovered, !isShowingSettings, !mealFillsBook,
+      !reviewRemoval.confirming, let open, let id,
+      let (_, meal) = (daysContent ?? daysLive?.content)?.meal(id: id)
+    {
+      GeometryReader { full in
+        let row = (railSettings == nil ? 0 : 1) + (railBack == nil ? 0 : 1)
+        let base = reviewRailCenter(in: full.size)
+        let center = CGPoint(x: base.x, y: base.y + CGFloat(row) * reviewRailStep)
+        let edge = RecordMealBandLayout.closeSize
+        let origin = full.frame(in: .global).origin
+        let frame = CGRect(
+          x: origin.x + center.x - edge / 2, y: origin.y + center.y - edge / 2,
+          width: edge, height: edge)
+        RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+          } action: { frame in
+            actions.mealMenuAnchor?(.init(frame: frame, onRail: true))
+          }
+          .position(center)
+      }
+      .ignoresSafeArea()
+    }
+  }
+
   /// The way back from the page on screen, where the iPhone Duo has it in the band. The open book
   /// shows settings with a close button of its own.
   private var railBack: (identifier: String, go: () -> Void)? {
@@ -1128,7 +1164,7 @@ struct MainTabs: View {
       return hasBookLayout ? nil : ("settings.back", { path.wrappedValue.removeLast() })
     }
     if tab == .days { return daysRailBack ? ("days.review.back", { daysReselections += 1 }) : nil }
-    guard !hasBookLayout, reviewCommands[tab] != nil else { return nil }
+    guard reviewCommands[tab] != nil else { return nil }
     let review = reviewBinding(for: tab)
     return ("days.review.back", { review.wrappedValue = nil })
   }
