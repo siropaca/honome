@@ -102,7 +102,7 @@ test('stage 5 fixtures follow the manifest and keep sync states distinct', () =>
     mock: { groups: { title: string; shots: { id: string; path: string }[] }[] }
   } = JSON.parse(
     readFileSync(
-      new URL('../../../../docs/stages/5/stage.json', import.meta.url),
+      new URL('../../../../docs/records/stages/5/stage.json', import.meta.url),
       'utf8',
     ),
   )
