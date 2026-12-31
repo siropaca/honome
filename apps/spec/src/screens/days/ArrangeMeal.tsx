@@ -38,8 +38,10 @@ import {
   type Arranged,
   type Arrangement,
   chosenDishes,
+  mealsBeside,
   merge,
   move,
+  namesOf,
   openArrangement,
   pair,
   placesToChoose,
@@ -59,12 +61,13 @@ import {
 import { useSpace, useTheme } from '../../theme/theme'
 import { mealPlaceName } from '../record/placeWords'
 import {
-  AskPanel,
   ChosenPanel,
   DishName,
   DishPrint,
   FoldedPanel,
+  MergePanel,
   MorePhotos,
+  NamePanel,
   PanelFrame,
   PlacePanel,
   useLargeText,
@@ -82,7 +85,7 @@ const chosenVeil = 0.32
 /** Scrolled this far, the page has come under the clock. */
 const underClock = 8
 
-/** Marks what must not stop half under ×: the place, and the names of the chosen dishes. */
+/** Marks what must not stop half under ×: the title, what to do first, the place, the circles, and the names of the chosen dishes. */
 const kept = { dataSet: { arrangeKept: '' } } as object
 
 /** Fixed colors of the circle: it lies on a photo, whatever the paper. */
@@ -108,11 +111,14 @@ function ChoosePhoto({
   dish,
   size,
   chosen,
+  asking,
   onPress,
 }: {
   readonly dish: Dish
   readonly size: number
   readonly chosen: boolean
+  /** The foot asks for something else, and photos are not chosen now. */
+  readonly asking: boolean
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
@@ -121,6 +127,7 @@ function ChoosePhoto({
       role="button"
       testID={`arrange-${dish.id}`}
       {...({ dataSet: { arrangeDish: dish.id } } as object)}
+      disabled={asking}
       onPress={onPress}
       style={({ pressed }) => ({ width: size, opacity: pressed ? 0.8 : 1 })}
     >
@@ -138,24 +145,29 @@ function ChoosePhoto({
           />
         ) : null}
         <MorePhotos dish={dish} />
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            right: 7,
-            bottom: 7,
-            width: photoCircle,
-            height: photoCircle,
-            borderRadius: photoCircle / 2,
-            borderWidth: line.noteRule,
-            borderColor: onPhoto.edge,
-            backgroundColor: chosen ? onPhoto.filled : onPhoto.empty,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {chosen ? <Icon name="check" size={15} tint={onPhoto.edge} /> : null}
-        </View>
+        {asking && !chosen ? null : (
+          <View
+            pointerEvents="none"
+            {...kept}
+            style={{
+              position: 'absolute',
+              right: 7,
+              bottom: 7,
+              width: photoCircle,
+              height: photoCircle,
+              borderRadius: photoCircle / 2,
+              borderWidth: line.noteRule,
+              borderColor: onPhoto.edge,
+              backgroundColor: chosen ? onPhoto.filled : onPhoto.empty,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {chosen ? (
+              <Icon name="check" size={15} tint={onPhoto.edge} />
+            ) : null}
+          </View>
+        )}
       </View>
       <View style={{ paddingTop: space.space2 }} {...(chosen ? kept : {})}>
         <DishName dish={dish} lines={2} />
@@ -169,11 +181,13 @@ function MealPhotos({
   meal,
   width,
   chosen,
+  asking,
   onChoose,
 }: {
   readonly meal: Meal
   readonly width: number
   readonly chosen: ReadonlySet<string>
+  readonly asking: boolean
   readonly onChoose: (id: string) => void
 }) {
   const screen = useScreen()
@@ -207,6 +221,7 @@ function MealPhotos({
             dish={dish}
             size={size}
             chosen={chosen.has(dish.id)}
+            asking={asking}
             onPress={() => onChoose(dish.id)}
           />
         ))}
@@ -241,6 +256,9 @@ function ArrangePage({
   const [merging, setMerging] = useState(() =>
     arrangement.meals.find((meal) => mealKey(meal) === start.merging),
   )
+  // The names differ, and one of them is to be chosen.
+  const [naming, setNaming] = useState(start.naming ?? false)
+  const asking = !!merging || naming
   const [scrolled, setScrolled] = useState(false)
   const [foot, setFoot] = useState(0)
   const [aim, setAim] = useState<{
@@ -270,6 +288,15 @@ function ArrangePage({
     setFoot(height)
   }
 
+  // With nothing chosen and no other meal that day there is nothing to do yet, and no panel.
+  const beside = mealsBeside(arrangement)
+  const paneled = !!(merging || chosen.size || beside.before || beside.after)
+  useLayoutEffect(() => {
+    if (paneled) return
+    covered.current = 0
+    setFoot(0)
+  }, [paneled])
+
   /**
    * One press does it: what is under the page is already the outcome as the page goes down.
    * @param arranged - The outcome.
@@ -290,7 +317,7 @@ function ArrangePage({
 
   /**
    * Scrolls as little as it takes to bring a part clear of the foot. It goes on a little where the
-   * place or the name of a chosen dish would stop half under ×.
+   * place, a circle or the name of a chosen dish would stop half under ×.
    * @param part - The part.
    * @param animated - Whether it is seen to scroll.
    */
@@ -344,7 +371,6 @@ function ArrangePage({
     const next = new Set(chosen)
     if (!next.delete(id)) next.add(id)
     setChosen(next)
-    setMerging(undefined)
     if (!next.size) setFolded(false)
     if (next.has(id)) reveal(id)
   }
@@ -435,19 +461,39 @@ function ArrangePage({
               { touchAction: 'none' } as object,
             ]}
           >
+            <View {...kept}>
+              <Text
+                variant="body"
+                maxScale={1.2}
+                numberOfLines={1}
+                style={{ fontWeight: '600' }}
+              >
+                {copy.arrange.title}
+              </Text>
+            </View>
+          </View>
+          {/* Close under the title, which it goes with. Its room stays once it is done. */}
+          <View
+            style={{
+              marginTop: -space.space3,
+              marginBottom: s('space4'),
+              opacity: asking || chosen.size ? 0 : 1,
+            }}
+            {...kept}
+          >
             <Text
-              variant="body"
-              maxScale={1.2}
-              numberOfLines={1}
-              style={{ fontWeight: '600' }}
+              variant="footnote"
+              color="inkSecondary"
+              style={{ textAlign: 'center' }}
             >
-              {copy.arrange.title}
+              {copy.arrange.choose}
             </Text>
           </View>
           <MealPhotos
             meal={arrangement.opened}
             width={page.width - screenMargin * 2}
             chosen={chosen}
+            asking={asking}
             onChoose={choose}
           />
         </View>
@@ -457,49 +503,67 @@ function ArrangePage({
       ) : (
         <TopButtons right={closeButton} />
       )}
-      <PanelFrame
-        key={
-          merging
-            ? 'place'
-            : chosen.size
-              ? folded
-                ? 'folded'
-                : 'chosen'
-              : 'ask'
-        }
-        onFold={
-          chosen.size && !folded && !merging ? () => setFolded(true) : undefined
-        }
-        onHeight={cover}
-      >
-        {merging ? (
-          <PlacePanel
-            places={placesToChoose(arrangement, merging)}
-            onChoose={(place) => mergeWith(merging, place)}
-            onBack={() => setMerging(undefined)}
-          />
-        ) : !chosen.size ? (
-          <AskPanel arrangement={arrangement} onMerge={mergeWith} />
-        ) : folded && !book ? (
-          <FoldedPanel
-            dishes={chosenDishes(arrangement, chosen)}
-            onUnfold={() => setFolded(false)}
-          />
-        ) : (
-          <ChosenPanel
-            arrangement={arrangement}
-            chosen={chosen}
-            onSplit={() => finish(split(arrangement, chosen))}
-            onMove={(meal) => finish(move(arrangement, chosen, mealKey(meal)))}
-            onMerge={mergeWith}
-            onPair={(named) => finish(pair(arrangement, chosen, named))}
-            onApart={() => {
-              const [id] = chosen
-              if (id) finish(takeApart(arrangement, id))
-            }}
-          />
-        )}
-      </PanelFrame>
+      {paneled ? (
+        <PanelFrame
+          key={
+            merging
+              ? 'place'
+              : naming
+                ? 'name'
+                : chosen.size
+                  ? folded
+                    ? 'folded'
+                    : 'chosen'
+                  : 'merge'
+          }
+          onFold={
+            chosen.size && !folded && !asking
+              ? () => setFolded(true)
+              : undefined
+          }
+          onHeight={cover}
+        >
+          {merging ? (
+            <PlacePanel
+              places={placesToChoose(arrangement, merging)}
+              onChoose={(place) => mergeWith(merging, place)}
+              onBack={() => setMerging(undefined)}
+            />
+          ) : naming ? (
+            <NamePanel
+              dishes={chosenDishes(arrangement, chosen)}
+              onChoose={(id) => finish(pair(arrangement, chosen, id))}
+              onBack={() => setNaming(false)}
+            />
+          ) : !chosen.size ? (
+            <MergePanel arrangement={arrangement} onMerge={mergeWith} />
+          ) : folded && !book ? (
+            <FoldedPanel
+              dishes={chosenDishes(arrangement, chosen)}
+              onUnfold={() => setFolded(false)}
+            />
+          ) : (
+            <ChosenPanel
+              arrangement={arrangement}
+              chosen={chosen}
+              onSplit={() => finish(split(arrangement, chosen))}
+              onMove={(meal) =>
+                finish(move(arrangement, chosen, mealKey(meal)))
+              }
+              onMerge={mergeWith}
+              onPair={() => {
+                if (namesOf(chosenDishes(arrangement, chosen)).length > 1)
+                  setNaming(true)
+                else finish(pair(arrangement, chosen))
+              }}
+              onApart={() => {
+                const [id] = chosen
+                if (id) finish(takeApart(arrangement, id))
+              }}
+            />
+          )}
+        </PanelFrame>
+      ) : null}
     </Animated.View>
   )
 }

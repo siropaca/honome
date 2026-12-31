@@ -174,6 +174,9 @@ function atCoffee(
 /** What its coffee was before it was written over. */
 const opened = lunchWith().dishes[0]
 
+/** What its memo becomes. */
+const longer = '香ばしくて、食後にちょうどよかった。次はミルクを入れてみたい。'
+
 /** The patterns, beside the others of 日々. */
 export const dishEditScenes = {
   // One dish all the way: 日々, its page, its menu and its card.
@@ -182,18 +185,25 @@ export const dishEditScenes = {
   // These two stand in for the ones of the earlier stages, which are of another meal.
   'dish-menu': atCoffee('menu'),
   'dish-edit': atCoffee('card'),
+  // Written over, and what its page shows after ✓.
+  'dish-edit-written': atCoffee('card', { memo: longer }, { before: opened }),
+  'detail-edited': atCoffee('page', { memo: longer }),
   'dish-edit-photos': page(evening, wine, { editing: wine }),
   'dish-edit-photos-many': page(course, course.dishes[0]?.id, {
     editing: course.dishes[0]?.id,
   }),
   'dish-edit-discard': atCoffee(
     'card',
-    { memo: '香ばしくて、食後にちょうどよかった。次はミルクを入れてみたい。' },
+    { memo: longer },
     { before: opened, discarding: true },
   ),
   'detail-photos': page(evening, wine),
   'detail-photos-second': page(evening, wine, {}, { photoShown: 1 }),
   'detail-photos-many': page(course, course.dishes[0]?.id),
+  /** 記録から外す pressed in the menu of that dish. */
+  'detail-photos-remove': page(course, course.dishes[0]?.id, {
+    removing: course.dishes[0]?.id,
+  }),
   'detail-photos-viewer': page(
     course,
     course.dishes[0]?.id,

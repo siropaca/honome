@@ -13,6 +13,7 @@ import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { takeApartInPlace } from '../../mock/arrange'
+import { dishPhotos } from '../../mock/dishEdit'
 import {
   closeFeeling,
   type Dish,
@@ -57,13 +58,18 @@ export function DishRemovalAlert({
     width: contentWidth(screen),
   }
   const losesMealMemo = meal.dishes.length === 1 && Boolean(meal.memo)
-  const message = losesMealMemo
+  const photos = dishPhotos(dish).length
+  const note = losesMealMemo
     ? dish.inRoll
       ? copy.meal.removeMemoNoteInRoll
       : copy.meal.removeMemoNote
     : dish.inRoll
       ? copy.meal.removeNoteInRoll
       : copy.meal.removeNote
+  const message =
+    photos > 1
+      ? `${copy.meal.removePhotosBefore}${photos}${copy.meal.removePhotosAfter}${note}`
+      : note
   return (
     <OsAlert
       title={copy.meal.removeAsk}
@@ -222,30 +228,33 @@ export function DishLines({
           gap: s('space1'),
         }}
       >
-        <Pressable
-          role="button"
-          testID={`dish-name-${dish.id}`}
-          // Only a dish without a name opens here. One with a name is edited from its menu.
-          disabled={Boolean(dish.name)}
-          onPress={() => editDish(dish.id, 'name')}
-          style={({ pressed }) => ({
-            flex: 1,
-            minWidth: 0,
-            minHeight: roundButtonSize,
-            justifyContent: 'flex-start',
-            paddingVertical: nameInset,
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Text
-            variant={reviewing ? daysText.dishTitle : 'name'}
-            numberOfLines={reviewing ? undefined : 2}
-            color={dish.name ? 'ink' : 'inkPlaceholder'}
-            style={{ fontWeight: '600' }}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Pressable
+            role="button"
+            testID={`dish-name-${dish.id}`}
+            // Only a dish without a name opens here. One with a name is edited from its menu.
+            disabled={Boolean(dish.name)}
+            onPress={() => editDish(dish.id, 'name')}
+            style={({ pressed }) => ({
+              // Only the words take the press, not the room beside them.
+              alignSelf: 'flex-start',
+              maxWidth: '100%',
+              minHeight: roundButtonSize,
+              justifyContent: 'flex-start',
+              paddingVertical: nameInset,
+              opacity: pressed ? 0.6 : 1,
+            })}
           >
-            {dish.name || copy.dish.unnamed}
-          </Text>
-        </Pressable>
+            <Text
+              variant={reviewing ? daysText.dishTitle : 'name'}
+              numberOfLines={reviewing ? undefined : 2}
+              color={dish.name ? 'ink' : 'inkPlaceholder'}
+              style={{ fontWeight: '600' }}
+            >
+              {dish.name || copy.dish.unnamed}
+            </Text>
+          </Pressable>
+        </View>
         {!reviewing && dish.sync === 'waiting' ? (
           <Text
             variant="caption2"

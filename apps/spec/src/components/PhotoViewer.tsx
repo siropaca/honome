@@ -213,7 +213,6 @@ export function PhotoViewer({
                 <PhotoThumbs
                   photos={row.photos}
                   shown={row.shown}
-                  onPhoto
                   all
                   onChoose={row.onChoose}
                 />

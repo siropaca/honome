@@ -238,6 +238,8 @@ export interface ArrangeStart {
   readonly chosen?: readonly string[]
   /** The meal まとめる was pressed for, whose place differs: one of the two is to be chosen. */
   readonly merging?: string
+  /** Opened where the name of the one dish is to be chosen. */
+  readonly naming?: boolean
   /** The panel is folded to one line. */
   readonly folded?: boolean
   /** The dish the page is scrolled to. */

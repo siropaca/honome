@@ -360,14 +360,19 @@
           },
           {
             "id": "dish-edit",
-            "caption": "4. 書いて ✓ を押す",
-            "path": "/days/dish-edit",
+            "caption": "4. 名前、メモ、好みを書き替える",
+            "path": "/days/dish-edit"
+          },
+          {
+            "id": "dish-edit-written",
+            "caption": "5. ✓ を押す",
+            "path": "/days/dish-edit-written",
             "tap": ["card-done"]
           },
           {
-            "id": "dish-edit-discard",
-            "caption": "× を押したとき。書き替えていれば確かめる",
-            "path": "/days/dish-edit-discard"
+            "id": "detail-edited",
+            "caption": "6. 写真のページに戻る",
+            "path": "/days/detail-edited"
           }
         ]
       },
@@ -389,7 +394,13 @@
           {
             "id": "sheet-previous-place",
             "caption": "3. 店や地域を選ぶ",
-            "path": "/days/sheet-previous-place"
+            "path": "/days/sheet-previous-place",
+            "tap": ["place-shop-4"]
+          },
+          {
+            "id": "sheet-previous-placed",
+            "caption": "4. シートに戻ると、店名が変わっている",
+            "path": "/days/sheet-previous-placed"
           }
         ]
       },
@@ -419,6 +430,11 @@
             "caption": "4. 書いて ✓ を押す",
             "path": "/days/memo-edit",
             "tap": ["card-done"]
+          },
+          {
+            "id": "detail-arrange",
+            "caption": "5. 食事のページに戻る",
+            "path": "/days/detail-arrange"
           }
         ]
       },
@@ -446,9 +462,16 @@
             "path": "/days/arrange-folded"
           },
           {
+            "id": "arrange-pair-named",
+            "caption": "名前が違う品を選んだとき",
+            "path": "/days/arrange-pair-named",
+            "tap": ["arrange-action-pair"]
+          },
+          {
             "id": "arrange-pair-names",
-            "caption": "1 品にするとき、名前が両方にある",
-            "path": "/days/arrange-pair-names"
+            "caption": "「2品を1品にする」を押すと、名前を聞く",
+            "path": "/days/arrange-pair-names",
+            "tap": ["arrange-name-1"]
           },
           {
             "id": "arrange-apart",
@@ -463,6 +486,16 @@
         ]
       },
       {
+        "title": "品を編集する画面の、ほかの状態",
+        "shots": [
+          {
+            "id": "dish-edit-discard",
+            "caption": "書き替えてから × を押すと、確かめる",
+            "path": "/days/dish-edit-discard"
+          }
+        ]
+      },
+      {
         "title": "写真が 2 枚以上ある品",
         "shots": [
           {
@@ -472,13 +505,19 @@
           },
           {
             "id": "detail-photos-many",
-            "caption": "見返す画面。写真が 9 枚",
-            "path": "/days/detail-photos-many"
+            "caption": "見返す画面。写真が 9 枚。「+6」を押す",
+            "path": "/days/detail-photos-many",
+            "tap": ["photo-thumb-more"]
           },
           {
             "id": "detail-photos-viewer",
-            "caption": "見返す画面で、写真を押して拡大したとき",
+            "caption": "拡大して、残りの写真を見る",
             "path": "/days/detail-photos-viewer"
+          },
+          {
+            "id": "detail-photos-remove",
+            "caption": "写真が 9 枚の品を、記録から外すとき",
+            "path": "/days/detail-photos-remove"
           },
           {
             "id": "dish-edit-photos",

@@ -4,6 +4,7 @@ import {
   line,
   photo as photoRatio,
   screenMargin,
+  space,
   textStyles,
   withAlpha,
 } from '@honome/design'
@@ -29,7 +30,7 @@ import {
 } from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
-import { PhotoThumbs, thumbSize } from '../../components/PhotoThumbs'
+import { PhotoThumbs } from '../../components/PhotoThumbs'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
 import { useSheetMotion } from '../../components/sheetMotion'
@@ -57,11 +58,8 @@ import { useTheme } from '../../theme/theme'
 import { usePhotoStatus } from './photoStatus'
 import { WritingField } from './WritingField'
 
-/** Between the photo, or the small photos under it, and the name. */
+/** Between the photo and the name. */
 const overName = 20
-
-/** Between the photo and the small photos of a dish of two or more. */
-const overThumbs = 14
 
 /** Between the name, its line, and the memo. */
 export const underName = 8
@@ -409,13 +407,7 @@ export function DishCard({
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
-  const thumbs = photos.length > 1 && !unavailable
-  const layout = useCardLayout(
-    writing,
-    tall,
-    (thumbs ? overThumbs + thumbSize : 0) + overName,
-    aspectRatio,
-  )
+  const layout = useCardLayout(writing, tall, overName, aspectRatio)
   const { screen, book, page, photoPage, photo, foot, keyboard } = layout
   // On the side band the clock stands on the paper, and so it does once the paper is drawn up
   // over the photo's top.
@@ -461,6 +453,27 @@ export function DishCard({
     dropWritten(dish.id, opened)
     leave()
   }
+  // The small photos stand on the large one, as they do on the page of the meal.
+  const thumbs =
+    photos.length > 1 && !unavailable ? (
+      <View
+        style={{
+          position: 'absolute',
+          left: screenMargin,
+          bottom: space.space4,
+        }}
+      >
+        <PhotoThumbs
+          photos={photos}
+          shown={shown}
+          onChoose={setShown}
+          onMore={(index) => {
+            setShown(index)
+            setLarge(true)
+          }}
+        />
+      </View>
+    ) : null
   const cancel = () => {
     if (changed) setAsking(true)
     else leave()
@@ -537,19 +550,21 @@ export function DishCard({
         )}
       </Animated.View>
       {book && !unavailable ? (
-        <Pressable
-          onPress={() => setLarge(true)}
+        <View
           style={{
             position: 'absolute',
             left: photoPage.left,
             top: 0,
             width: photoPage.width,
-            // Its icon stays clear of the home indicator.
+            // What stands on it stays clear of the home indicator.
             height: photo - screen.bottom,
           }}
         >
-          <ZoomMark />
-        </Pressable>
+          <Pressable onPress={() => setLarge(true)} style={{ flex: 1 }}>
+            <ZoomMark />
+          </Pressable>
+          {thumbs}
+        </View>
       ) : null}
       <View
         style={{
@@ -595,6 +610,7 @@ export function DishCard({
                     {writing ? null : <ZoomMark />}
                   </Pressable>
                 )}
+                {writing ? null : thumbs}
               </View>
             )}
             <View
@@ -611,22 +627,9 @@ export function DishCard({
                   width: '100%',
                   maxWidth: controlMaxWidth,
                   flexGrow: 1,
-                  paddingTop: thumbs ? overThumbs : overName,
+                  paddingTop: overName,
                 }}
               >
-                {thumbs ? (
-                  <View style={{ paddingBottom: overName }}>
-                    <PhotoThumbs
-                      photos={photos}
-                      shown={shown}
-                      onChoose={setShown}
-                      onMore={(index) => {
-                        setShown(index)
-                        setLarge(true)
-                      }}
-                    />
-                  </View>
-                ) : null}
                 <Words
                   dish={dish}
                   memoHeight={layout.memoHeight}

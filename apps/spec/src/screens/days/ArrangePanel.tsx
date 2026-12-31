@@ -1,7 +1,6 @@
 import { copy } from '@honome/copy'
 import {
   controlMaxWidth,
-  feelingStamp,
   type IconName,
   line,
   quietMotion,
@@ -10,9 +9,7 @@ import {
   screenMargin,
   space,
   textStyles,
-  withAlpha,
 } from '@honome/design'
-import { feelingLabel } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import {
   type ReactNode,
@@ -20,7 +17,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react'
 import {
   Animated,
@@ -65,9 +61,6 @@ const printsGap = space.space1
 
 /** Most prints of the chosen dishes, before the rest is told by its number. */
 const maxChosen = 3
-
-/** Size of the circle one of a few things is chosen by. */
-const choiceCircle = 22
 
 /** The icons of the actions, all of one size. */
 const actionIcons = {
@@ -132,9 +125,12 @@ export function DishPrint({
 function MorePrints({
   count,
   size,
+  onTile = false,
 }: {
   readonly count: number
   readonly size: number
+  /** It lies on an action, whose ground is the one it has elsewhere. */
+  readonly onTile?: boolean
 }) {
   const { colors } = useTheme()
   return (
@@ -143,7 +139,7 @@ function MorePrints({
         width: size,
         height: size,
         borderRadius: radius.radiusPhoto,
-        backgroundColor: colors.surface,
+        backgroundColor: onTile ? colors.paper : colors.surface,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -178,41 +174,6 @@ function LinePrints({
         />
       ))}
       {rest && most > 1 ? <MorePrints count={rest} size={prints.line} /> : null}
-    </View>
-  )
-}
-
-/** The 好み of a dish in its frame, as it is seen on the card. */
-function FeelingSeal({ dish }: { readonly dish: Dish }) {
-  const { colors } = useTheme()
-  const word = dish.feeling
-    ? feelingLabel[dish.feeling]
-    : dish.declined
-      ? copy.dish.feelingDecline
-      : undefined
-  if (!word) return null
-  return (
-    <View
-      style={{
-        flexShrink: 0,
-        padding: 1.5,
-        borderWidth: line.hairline,
-        borderRadius: feelingStamp.radius,
-        borderColor: withAlpha(colors.ink, feelingStamp.outerInk),
-      }}
-    >
-      <View
-        style={{
-          paddingHorizontal: space.space1,
-          borderWidth: feelingStamp.innerStroke,
-          borderRadius: feelingStamp.radius - feelingStamp.innerRadiusInset,
-          borderColor: withAlpha(colors.ink, feelingStamp.innerInk),
-        }}
-      >
-        <Text variant="nameSmall" numberOfLines={1}>
-          {word}
-        </Text>
-      </View>
     </View>
   )
 }
@@ -321,45 +282,29 @@ function PanelTitle({
   )
 }
 
-/** Nothing chosen: what to do first, and the meals that can be merged whole. */
-export function AskPanel({
+/** Nothing chosen: the meals of the same day that can be merged whole. */
+export function MergePanel({
   arrangement,
   onMerge,
 }: {
   readonly arrangement: Arrangement
   readonly onMerge: (meal: Meal) => void
 }) {
-  const { colors } = useTheme()
-  const s = useSpace()
   const beside = mealsBeside(arrangement)
   return (
     <View>
-      <PanelTitle title={copy.arrange.choose} />
-      {beside.before || beside.after ? (
-        <View
-          style={{
-            marginTop: s('space1'),
-            paddingTop: s('space3'),
-            borderTopWidth: line.hairline,
-            borderTopColor: colors.rule,
-          }}
-        >
-          <Text variant="footnote" color="inkSecondary">
-            {copy.arrange.wholeMeals}
-          </Text>
-          {(['before', 'after'] as const).map((side) => {
-            const meal = beside[side]
-            return meal ? (
-              <MergeRow
-                key={side}
-                side={side}
-                meal={meal}
-                onMerge={() => onMerge(meal)}
-              />
-            ) : null
-          })}
-        </View>
-      ) : null}
+      <PanelTitle title={copy.arrange.wholeMeals} />
+      {(['before', 'after'] as const).map((side) => {
+        const meal = beside[side]
+        return meal ? (
+          <MergeRow
+            key={side}
+            side={side}
+            meal={meal}
+            onMerge={() => onMerge(meal)}
+          />
+        ) : null
+      })}
     </View>
   )
 }
@@ -400,6 +345,38 @@ export function PlacePanel({
   )
 }
 
+/** Before dishes of different names become one: which of the names it gets. A press makes them one. */
+export function NamePanel({
+  dishes,
+  onChoose,
+  onBack,
+}: {
+  readonly dishes: readonly Dish[]
+  /** Given the dish whose name was chosen. */
+  readonly onChoose: (id: string) => void
+  readonly onBack: () => void
+}) {
+  const s = useSpace()
+  return (
+    <View>
+      <PanelTitle title={copy.arrange.whichName} onBack={onBack} />
+      <View style={{ gap: s('space2'), marginTop: s('space1') }}>
+        {namesOf(dishes).map((dish, index) => (
+          <ActionTile
+            key={dish.id}
+            testID={`arrange-name-${index + 1}`}
+            onPress={() => onChoose(dish.id)}
+          >
+            <Text variant="name" style={{ fontWeight: '600' }}>
+              {dish.name}
+            </Text>
+          </ActionTile>
+        ))}
+      </View>
+    </View>
+  )
+}
+
 /** How much larger what the actions are called is, and their icons with it. */
 function useLabelScale(): number {
   const { textSize } = useTheme()
@@ -415,14 +392,11 @@ function ActionTile({
   testID,
   onPress,
   basis,
-  holds,
   children,
 }: {
-  readonly icon: IconName
+  readonly icon?: IconName
   readonly testID: string
   readonly onPress: () => void
-  /** It holds things to press of its own, which a button cannot on the web. */
-  readonly holds?: boolean
   /** The width it asks for beside another. */
   readonly basis?: number
   readonly children: ReactNode
@@ -431,7 +405,7 @@ function ActionTile({
   const scale = useLabelScale()
   return (
     <Pressable
-      role={holds ? undefined : 'button'}
+      role="button"
       testID={testID}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -448,15 +422,17 @@ function ActionTile({
       })}
     >
       <View style={{ flexDirection: 'row', gap: actionIcon.gap }}>
-        <View
-          style={{
-            alignSelf: 'flex-start',
-            minHeight: textStyles.subhead.lineHeight * scale,
-            justifyContent: 'center',
-          }}
-        >
-          <Icon name={icon} size={actionIcon.size * scale} />
-        </View>
+        {icon ? (
+          <View
+            style={{
+              alignSelf: 'flex-start',
+              minHeight: textStyles.subhead.lineHeight * scale,
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name={icon} size={actionIcon.size * scale} />
+          </View>
+        ) : null}
         <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
       </View>
     </Pressable>
@@ -525,111 +501,47 @@ function MoveTile({
   )
 }
 
-/** One of a few things to choose from, with its circle. The whole row takes the press. */
-function ChoiceRow({
-  on,
-  onPress,
-  children,
-}: {
-  readonly on: boolean
-  readonly onPress: () => void
-  readonly children: ReactNode
-}) {
-  const { colors } = useTheme()
-  const s = useSpace()
-  return (
-    <Pressable
-      role="button"
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: roundButtonSize,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: s('space3'),
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <View
-        style={{
-          flexShrink: 0,
-          width: choiceCircle,
-          height: choiceCircle,
-          borderRadius: choiceCircle / 2,
-          borderWidth: on ? 7 : line.noteRule,
-          borderColor: on ? colors.ink : colors.inkSecondary,
-        }}
-      />
-      <View style={{ flexShrink: 1, minWidth: 0 }}>{children}</View>
-    </Pressable>
-  )
-}
-
-/** Several dishes chosen: the one they become, with the name and the 好み it gets. */
+/** Several dishes chosen: the one they become, and its name where there is only one to get. */
 function PairTile({
   dishes,
   onPair,
 }: {
   readonly dishes: readonly Dish[]
-  /** Given the dish whose name was chosen, where the names differ. */
-  readonly onPair: (named?: string) => void
+  readonly onPair: () => void
 }) {
   const s = useSpace()
   const large = useLargeText()
-  const names = namesOf(dishes)
-  const [picked, setPicked] = useState<string>()
-  const named = names.find(({ id }) => id === picked) ?? names[0]
-  const made = pairOf(dishes, named?.id)
+  const made = pairOf(dishes)
   if (!made) return null
   const shown =
     dishes.length > maxChosen ? dishes.slice(0, maxChosen - 1) : dishes
   const rest = dishes.length - shown.length
-  const differ = names.length > 1
   return (
     <ActionTile
       icon={actionIcons.pair}
       testID="arrange-action-pair"
-      holds={differ}
-      onPress={() => onPair(named?.id)}
+      onPress={onPair}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: s('space2'),
-          marginBottom: s('space2'),
-        }}
-      >
+      <View style={{ marginBottom: s('space2') }}>
         <ActionLabel label={`${dishes.length}${copy.arrange.pair}`} />
-        <FeelingSeal dish={made} />
       </View>
       <View
         style={{
-          flexDirection: large || differ ? 'column' : 'row',
-          alignItems: large || differ ? 'stretch' : 'center',
+          flexDirection: large ? 'column' : 'row',
+          alignItems: large ? 'stretch' : 'center',
           columnGap: s('space3'),
-          rowGap: differ ? space.space1 : s('space2'),
+          rowGap: s('space2'),
         }}
       >
         <View style={{ flexDirection: 'row', gap: printsGap }}>
           {shown.map((dish) => (
             <DishPrint key={dish.id} dish={dish} size={prints.chosen} />
           ))}
-          {rest ? <MorePrints count={rest} size={prints.chosen} /> : null}
+          {rest ? (
+            <MorePrints count={rest} size={prints.chosen} onTile />
+          ) : null}
         </View>
-        {differ ? (
-          <View>
-            {names.map((dish) => (
-              <ChoiceRow
-                key={dish.id}
-                on={dish === named}
-                onPress={() => setPicked(dish.id)}
-              >
-                <DishName dish={dish} />
-              </ChoiceRow>
-            ))}
-          </View>
-        ) : (
+        {namesOf(dishes).length > 1 ? null : (
           <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
             <DishName dish={made} />
           </View>
@@ -658,26 +570,8 @@ function ApartTile({
           : { flex: 1, minWidth: 0 }
       }
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: s('space2'),
-          marginBottom: s('space1'),
-        }}
-      >
+      <View style={{ marginBottom: s('space1') }}>
         <DishPrint dish={part} size={prints.part} />
-        {part.feeling || part.declined ? (
-          <FeelingSeal dish={part} />
-        ) : (
-          <Text
-            variant="caption"
-            color="inkSecondary"
-            style={{ flexShrink: 1 }}
-          >
-            {copy.arrange.noFeeling}
-          </Text>
-        )}
       </View>
       <DishName dish={part} lines={2} />
     </View>
@@ -724,7 +618,7 @@ export function ChosenPanel({
   readonly onMove: (meal: Meal) => void
   /** Every dish of the meal is chosen: the meal goes whole. */
   readonly onMerge: (meal: Meal) => void
-  readonly onPair: (named?: string) => void
+  readonly onPair: () => void
   readonly onApart: () => void
 }) {
   const { colors } = useTheme()
@@ -788,11 +682,7 @@ export function ChosenPanel({
               {copy.arrange.pairNeeds}
             </Text>
           ) : (
-            <PairTile
-              key={dishes.map(({ id }) => id).join()}
-              dishes={dishes}
-              onPair={onPair}
-            />
+            <PairTile dishes={dishes} onPair={onPair} />
           )}
         </View>
       ) : null}

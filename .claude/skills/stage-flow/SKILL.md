@@ -69,7 +69,7 @@ docs/stages/<段>/        段の間の作業の場所。段を閉じたら docs/
 | `impl`                    | `commit`、`build`、`notes` (`{ "<id>": "ちがい: …" }`)、`skip` (実装で撮らないパターン。`{ "<id>": "撮らない理由" }`。OS や外のサービスの画面のように、決まった姿で撮れないものだけ。カルテは「撮りません」と理由を出す)                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `device`                  | `build`、`installed`、`checks` (`{ "text", "result": "" \| "ok" \| "ng", "note" }`)、`issues` (`{ "text", "next" }`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-`mock`、`impl`、`device` の `checked` は、[`checklist.md`](checklist.md) を当てた日付。`review` にする前に書く。
+`mock`、`impl`、`device` の `checked` は、[`checklist.md`](checklist.md) を当てた日付。`review` にする前に書く。`mock.checkedCommit` は、当てた画面のコミット。`mock.commit` と違うと、カルテを書き出すときに warning が出る。
 
 `stage.json` は工程が動くたびにコミットする。OK のやり直しや工程の戻りの跡は、git の履歴に残る。
 

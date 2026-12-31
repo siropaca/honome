@@ -198,3 +198,14 @@ test('screens are not shown before they went through the checklist of past remar
     ['mock is shown but has no checked date (go through checklist.md first)'],
   )
 })
+
+test('screens that were changed go through the checklist again', () => {
+  const mock = { status: 'review', checked: '2027-01-01', commit: 'b' }
+  assert.deepEqual(checkChecklist({ mock: { ...mock, checkedCommit: 'a' } }), [
+    'mock was changed after it was checked (go through checklist.md again, then set checkedCommit)',
+  ])
+  assert.deepEqual(
+    checkChecklist({ mock: { ...mock, checkedCommit: 'b' } }),
+    [],
+  )
+})

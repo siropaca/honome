@@ -271,8 +271,15 @@ export const arrangeScenes = {
   /** 場所を変更 pressed on that sheet. */
   'sheet-previous-place': list({
     ...near,
+    shops: ['麺処 すずかけ', ...near.shops],
     meal: endedLunch,
     open: 'mealPlace',
+  }),
+  /** Another shop pressed there. */
+  'sheet-previous-placed': list({
+    meal: { ...endedLunch, place: { type: 'shop', name: '洋食 こまどり' } },
+    open: 'meal',
+    mealSheetSettled: true,
   }),
   arrange: arrange(evening),
   'arrange-alone': arrange(evening, {}, true),
@@ -283,7 +290,11 @@ export const arrangeScenes = {
   'arrange-merge-place': arrange(evening, { merging: mealKey(bar) }),
   'arrange-pair-start': arrange(bottle),
   'arrange-pair': arrange(bottle, { chosen: bottleAndGlass }),
-  'arrange-pair-names': arrange(bothNamed, { chosen: bottleAndGlass }),
+  'arrange-pair-named': arrange(bothNamed, { chosen: bottleAndGlass }),
+  'arrange-pair-names': arrange(bothNamed, {
+    chosen: bottleAndGlass,
+    naming: true,
+  }),
   'arrange-apart': arrange(pairedMeal, { chosen: ids(pairedMeal, 1) }),
   'arrange-many': arrange(long, { chosen: ids(long, 1, 6) }),
   'arrange-folded': arrange(long, {

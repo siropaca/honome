@@ -25,11 +25,8 @@ const tellings: Readonly<Record<Exclude<Said, 'kept' | ArrangeStep>, string>> =
 function stepWords({ kind, count }: ArrangeStep): string {
   if (kind === 'pair') return copy.arrange.didPair
   if (kind === 'apart') return copy.arrange.didApart
-  const did = {
-    split: copy.arrange.didSplit,
-    move: copy.arrange.didMove,
-    merge: copy.arrange.didMerge,
-  }[kind]
+  if (kind === 'merge') return copy.arrange.didMerge
+  const did = kind === 'split' ? copy.arrange.didSplit : copy.arrange.didMove
   return `${count}${did}`
 }
 

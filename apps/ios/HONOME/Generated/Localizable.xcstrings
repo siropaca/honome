@@ -117,7 +117,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品をまとめました"
+            "value" : "食事をまとめました"
           }
         }
       }
@@ -210,17 +210,6 @@
         }
       }
     },
-    "arrange.noFeeling" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好みなし"
-          }
-        }
-      }
-    },
     "arrange.pair" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -261,6 +250,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "品を分ける・まとめる"
+          }
+        }
+      }
+    },
+    "arrange.whichName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの名前にしますか？"
           }
         }
       }
@@ -1889,6 +1889,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カメラロールの写真は、そのまま残ります。記録は元に戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removePhotosAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚がすべて外れます。"
+          }
+        }
+      }
+    },
+    "meal.removePhotosBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この品の写真"
           }
         }
       }

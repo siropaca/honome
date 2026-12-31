@@ -250,7 +250,6 @@ function ReviewedDish({
               <PhotoThumbs
                 photos={photos}
                 shown={shown}
-                onPhoto
                 onChoose={onShown}
                 onMore={(index) => {
                   onShown(index)

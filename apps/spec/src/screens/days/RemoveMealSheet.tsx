@@ -18,6 +18,7 @@ import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { dishPhotos } from '../../mock/dishEdit'
 import type { Meal } from '../../mock/records'
 import { useSync } from '../../mock/sync'
 import { useSpace, useTheme } from '../../theme/theme'
@@ -140,8 +141,11 @@ export function RemoveMealSheet({
             const wait =
               sync.photos?.get(dish.id) ??
               (received && !received.has(dish.id) ? 'loading' : undefined)
-            return (
-              <View key={dish.id} style={{ width: size, gap: s('space1') }}>
+            return dishPhotos(dish).map((photo, index) => (
+              <View
+                key={`${dish.id}-${index}`}
+                style={{ width: size, gap: s('space1') }}
+              >
                 {wait ? (
                   <WaitingPhoto
                     short={size}
@@ -154,7 +158,7 @@ export function RemoveMealSheet({
                     }}
                   />
                 ) : (
-                  <Print photo={dish.photo} size={size} />
+                  <Print photo={photo} size={size} />
                 )}
                 {someInRoll && !dish.inRoll ? (
                   <Text variant="caption" align="center">
@@ -162,7 +166,7 @@ export function RemoveMealSheet({
                   </Text>
                 ) : null}
               </View>
-            )
+            ))
           })}
         </ScrollView>
         <View style={{ gap: s('space1') }}>

@@ -270,18 +270,30 @@ export function parseShootArgs(args, known = {}) {
 }
 
 /**
- * Finds the phases that are shown without having gone through the checklist of past remarks.
+ * Finds the phases that are shown without having gone through the checklist of past remarks, and
+ * screens that were changed after they went through it.
  *
  * @param {object} stage
  * @returns {string[]} warnings
  */
 export function checkChecklist(stage) {
-  return CHECKED.filter(
+  const warnings = CHECKED.filter(
     (key) => stage[key]?.status === 'review' && !stage[key].checked,
   ).map(
     (key) =>
       `${key} is shown but has no checked date (go through checklist.md first)`,
   )
+  const { mock } = stage
+  if (
+    mock?.status === 'review' &&
+    mock.checked &&
+    mock.commit !== mock.checkedCommit
+  ) {
+    warnings.push(
+      'mock was changed after it was checked (go through checklist.md again, then set checkedCommit)',
+    )
+  }
+  return warnings
 }
 
 /**

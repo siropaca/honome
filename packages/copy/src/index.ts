@@ -98,6 +98,9 @@ export const copy = {
     /** The photo was written into カメラロール too. */
     removeNoteInRoll:
       'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',
+    /** Before those, for a dish of two photos or more: how many go with it (この品の写真9枚がすべて外れます。). */
+    removePhotosBefore: 'この品の写真',
+    removePhotosAfter: '枚がすべて外れます。',
     removeYes: '外す',
     /** In the menu of 「…」 over a meal: the whole of it. */
     removeMeal: 'この食事を記録から外す',
@@ -314,8 +317,9 @@ export const copy = {
     title: '品を分ける・まとめる',
     /** In the menu of 「…」 under a photo: opens the page with that dish selected. */
     withOthers: 'ほかの品とまとめる',
+    /** Over the photos, right under the title. */
     choose: '写真を選択してください',
-    /** Over the meals of the same day right before and after. */
+    /** The title at the foot, over the meals of the same day right before and after. */
     wholeMeals: '食事をまるごとまとめる',
     /** Which of the two each is, under its place. */
     before: '前の食事',
@@ -332,18 +336,19 @@ export const copy = {
     /** In its place while only one dish is selected. */
     pairNeeds: '1品にするには、もう1品選択してください',
     apart: '別々の品に戻す',
-    noFeeling: '好みなし',
     /** After the number of dishes (2品を選択中), while the panel is folded. */
     chosen: '品を選択中',
     /** Asked at the foot before meals of different places become one; where one is not a shop (家). */
     whichShop: 'どちらの店にしますか？',
     whichPlace: 'どちらの場所にしますか？',
-    /** Beside that question: goes back to what was at the foot. */
+    /** Asked at the foot before dishes of different names become one. */
+    whichName: 'どの名前にしますか？',
+    /** Beside these questions: goes back to what was at the foot. */
     back: '戻る',
-    /** What was done, in a toast: after the number of dishes, or alone. */
+    /** What was done, in a toast: 分けました and 移しました after the number of dishes. */
     didSplit: '品を分けました',
     didMove: '品を移しました',
-    didMerge: '品をまとめました',
+    didMerge: '食事をまとめました',
     didPair: '1品にしました',
     didApart: '別々の品に戻しました',
   },
