@@ -18,6 +18,7 @@ export function RoundButton({
   on,
   filled = false,
   keepFocus = false,
+  testID,
 }: {
   readonly icon: IconName
   /** Filled with ink, as the main button of a page is (patterns.md "ボタン"). */
@@ -27,6 +28,7 @@ export function RoundButton({
   /** For a switch (the camera's flash): whether it is on, its symbol then in gold. */
   readonly on?: boolean
   readonly onPress?: () => void
+  readonly testID?: string
 }) {
   const { colors } = useTheme()
   return (
@@ -44,6 +46,7 @@ export function RoundButton({
           ? { onMouseDown: (event: MouseEvent) => event.preventDefault() }
           : {})}
         role={on === undefined ? 'button' : undefined}
+        testID={testID}
         onPress={onPress}
         style={{
           flex: 1,

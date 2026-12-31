@@ -81,8 +81,11 @@ label.req input{accent-color:var(--shu);flex:none;width:18px;height:18px;transfo
 figure.shot{margin:0}
 button.img{all:unset;display:block;cursor:zoom-in;width:100%}
 button.img:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
-.frame{background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;aspect-ratio:393/852}
+.frame{position:relative;background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;aspect-ratio:393/852}
 .frame img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+/* What is pressed to go on: a ring over the shot. */
+.tap{position:absolute;box-sizing:border-box;border:2.5px solid #E5381B;border-radius:10px;box-shadow:0 0 0 1px #fff;pointer-events:none}
+#lb .on{position:relative;display:block;line-height:0}#lb .on img{max-height:calc(100dvh - 120px)}
 .frame.missing{display:grid;place-items:center;color:var(--ink2);font-size:13px}
 .frame.missing img{display:none}.frame.missing::after{content:"まだ撮っていません"}
 .frame.skip{display:grid;place-items:center;color:var(--ink2);font-size:13px}.frame.skip::after{content:"撮りません"}
@@ -447,6 +450,18 @@ function tags(s) {
   return (s.tags ?? []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')
 }
 
+/** Returns the style that gives a frame the shape of the shot's screen. */
+function shape(s) {
+  const d = D.devices?.[s.device ?? 'phone']
+  return d ? ` style="aspect-ratio:${d.width}/${d.height}"` : ''
+}
+
+/** Renders a ring over each part that is pressed to go on. */
+function rings(s) {
+  return (s.tap ?? []).map((id) => (D.taps ?? {})[s.id]?.[id]).filter(Boolean)
+    .map(([x, y, w, h]) => `<span class="tap" style="left:calc(${x}% - 2px);top:calc(${y}% - 2px);width:calc(${w}% + 4px);height:calc(${h}% + 4px)"></span>`).join('')
+}
+
 /** Renders the jump links and grouped cards for the mock or the implementation. */
 function gallery(kind) {
   const groups = ph('mock').groups ?? []
@@ -456,18 +471,20 @@ function gallery(kind) {
   const chips = groups.length > 1
     ? `<nav class="chips">${groups.map((g, i) => `<a class="chip" href="#${kind}-g${i}">${esc(g.title)} ${(g.shots ?? []).length}</a>`).join('')}</nav>`
     : ''
+  let n = -1
   const body = groups.map((g, i) => {
     const cards = (g.shots ?? []).map((s) => {
-      const mock = `<div class="frame"><img loading="lazy" src="shots/mock/${esc(s.id)}.jpg" alt="${esc(s.caption)}"></div>`
+      n += 1
+      const mock = `<div class="frame"${shape(s)}><img loading="lazy" src="shots/mock/${esc(s.id)}.jpg" alt="${esc(s.caption)}">${rings(s)}</div>`
       if (kind === 'mock') {
-        return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}">${mock}</button><figcaption>${esc(s.caption)}${tags(s)}</figcaption></figure>`
+        return `<figure class="shot"><button class="img" type="button" data-open="${n}">${mock}</button><figcaption>${esc(s.caption)}${tags(s)}</figcaption></figure>`
       }
       const impl = skip[s.id]
         ? '<div class="frame skip"></div>'
-        : `<div class="frame"><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
+        : `<div class="frame"${shape(s)}><img loading="lazy" src="shots/impl/${esc(s.id)}.jpg" alt="${esc(s.caption)} (実装)"></div>`
       const why = skip[s.id] ? `<span class="diff">撮らない理由: ${esc(skip[s.id])}</span>` : ''
       const diff = (notes[s.id] ? `<span class="diff">${esc(notes[s.id])}</span>` : '') + why
-      return `<figure class="shot"><button class="img" type="button" data-open="${esc(s.id)}"><div class="pair"><div><small>デザイン</small>${mock}</div><div><small>実装</small>${impl}</div></div></button><figcaption>${esc(s.caption)}${tags(s)}${diff}</figcaption></figure>`
+      return `<figure class="shot"><button class="img" type="button" data-open="${n}"><div class="pair"><div><small>デザイン</small>${mock}</div><div><small>実装</small>${impl}</div></div></button><figcaption>${esc(s.caption)}${tags(s)}${diff}</figcaption></figure>`
     }).join('')
     return `<h3 id="${kind}-g${i}">${esc(g.title)}</h3><div class="grid${kind === 'impl' ? ' pairs' : ''}">${cards}</div>`
   }).join('')
@@ -580,7 +597,7 @@ let kind = 'mock'
 /** Draws the shot at the current position in the viewer. */
 function draw() {
   const s = list[at]
-  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}${dir === 'impl' && (ph('impl').skip ?? {})[s.id] ? '<div class="skip">撮りません</div>' : `<img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}">`}</div>`
+  const one = (dir, label) => `<div>${label ? `<small>${label}</small>` : ''}${dir === 'impl' && (ph('impl').skip ?? {})[s.id] ? '<div class="skip">撮りません</div>' : `<span class="on"><img src="shots/${dir}/${esc(s.id)}.jpg" alt="${esc(s.caption)}">${dir === 'mock' ? rings(s) : ''}</span>`}</div>`
   lb.querySelector('.pics').innerHTML = kind === 'impl' ? one('mock', 'デザイン') + one('impl', '実装') : one('mock', '')
   lb.querySelector('.cap').textContent = `${at + 1}/${list.length}　${s.caption}`
 }
@@ -604,7 +621,7 @@ main.addEventListener('click', (e) => {
   if (!b) return
   kind = b.closest('#p-impl') ? 'impl' : 'mock'
   list = shots()
-  at = Math.max(0, list.findIndex((s) => s.id === b.dataset.open))
+  at = Math.max(0, Number(b.dataset.open))
   draw()
   lb.hidden = false
   lb.querySelector('[data-lb=close]').focus()

@@ -251,6 +251,7 @@ export function StripMeal({
   return (
     <Pressable
       role="button"
+      testID="strip-meal"
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,

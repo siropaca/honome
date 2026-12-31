@@ -50,6 +50,7 @@ export function Shutter({
   return (
     <Pressable
       role="button"
+      testID="camera-shutter"
       onPress={onPress}
       disabled={disabled}
       style={{

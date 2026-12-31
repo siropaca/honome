@@ -124,6 +124,7 @@ function MealHead({
         </Text>
       ) : null}
       <Pressable
+        testID="meal-memo"
         onPress={onMemo}
         style={{
           minHeight: roundButtonSize,
@@ -489,7 +490,11 @@ export function MealReview({
                 openAtPhoto()
               }}
             >
-              {underClock === dish.id && !screen.band && !unavailable ? (
+              {/* What is opened over the page has the clock to itself. */}
+              {underClock === dish.id &&
+              !edited &&
+              !screen.band &&
+              !unavailable ? (
                 <ClockOnPhoto
                   dish={dish}
                   shown={photosShown[dish.id] ?? 0}
@@ -578,6 +583,7 @@ export function MealReview({
               {
                 label: copy.place.change,
                 icon: 'pin',
+                testID: 'menu-place',
                 onPress: () =>
                   updateRecords({
                     mealRemoval: { mealId: key, layer: 'place' },
@@ -588,6 +594,7 @@ export function MealReview({
                     {
                       label: copy.arrange.title,
                       icon: 'split' as const,
+                      testID: 'menu-arrange',
                       onPress: () =>
                         updateRecords({
                           mealRemoval: undefined,
@@ -599,6 +606,7 @@ export function MealReview({
               {
                 label: copy.meal.removeMeal,
                 icon: 'exclude',
+                testID: 'menu-remove-meal',
                 destructive: true,
                 onPress: () =>
                   updateRecords({

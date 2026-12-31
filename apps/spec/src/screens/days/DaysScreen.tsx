@@ -169,6 +169,7 @@ function MealRow({
         {[...meal.dishes].reverse().map((dish) => (
           <Pressable
             key={dish.id}
+            testID={`day-photo-${dish.id}`}
             disabled={example}
             onPress={() => open(dish.id)}
           >
@@ -534,7 +535,7 @@ export function DaysScreen({
       </View>
       {reviewing && selection ? (
         <MealReview
-          key={`${mealKey(reviewing)}:${selection.dishId ?? ''}:${selection.moved ?? ''}`}
+          key={`${mealKey(reviewing)}:${selection.dishId ?? ''}`}
           meal={reviewing}
           selection={selection}
           received={received}

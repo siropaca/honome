@@ -9,7 +9,14 @@ export function CloseMark({
   /** A press does not take the focus from the field being written in. */
   readonly keepFocus?: boolean
 }) {
-  return <RoundButton icon="close" onPress={onPress} keepFocus={keepFocus} />
+  return (
+    <RoundButton
+      icon="close"
+      testID="card-close"
+      onPress={onPress}
+      keepFocus={keepFocus}
+    />
+  )
 }
 
 /**
@@ -24,5 +31,12 @@ export function DoneMark({
   /** Something is there to keep. */
   readonly changed?: boolean
 }) {
-  return <RoundButton icon="check" onPress={onPress} filled={changed} />
+  return (
+    <RoundButton
+      icon="check"
+      testID="card-done"
+      onPress={onPress}
+      filled={changed}
+    />
+  )
 }

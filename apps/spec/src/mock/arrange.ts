@@ -625,7 +625,10 @@ export function choosePlaceOf(
  * @returns What changes.
  */
 export function keepArrangement(
-  records: Records,
+  records: Pick<
+    Records,
+    'meal' | 'past' | 'mealSelection' | 'shops' | 'recentShops'
+  >,
   arrangement: Arrangement,
 ): Partial<Records> {
   const { meal, past, mealSelection } = records

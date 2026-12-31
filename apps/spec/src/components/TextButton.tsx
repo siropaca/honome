@@ -23,11 +23,13 @@ export function TextButton({
   onPress,
   color = 'gold',
   icon,
+  testID,
 }: {
   readonly label: string
   readonly onPress?: () => void
   readonly color?: ColorName
   readonly icon?: IconName
+  readonly testID?: string
 }) {
   const { textSize } = useTheme()
   const s = useSpace()
@@ -35,6 +37,7 @@ export function TextButton({
   return (
     <Pressable
       role="button"
+      testID={testID}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: minTarget,

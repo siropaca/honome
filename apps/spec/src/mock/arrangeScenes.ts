@@ -1,6 +1,7 @@
 import { samplePhotos as photos } from '@honome/fixtures'
 import {
   type Arrangement,
+  keepArrangement,
   merge,
   mergeChosen,
   move,
@@ -143,23 +144,139 @@ function arrange(
   })
 }
 
+/** 日々 at yesterday, so that every meal of the evening is in sight before and after an action. */
+const atYesterday: DaysStart = { dayKey: '2026-12-27' }
+
+/** 日々 with this meal between the lunch and the bar. */
+function listed(meal: Meal) {
+  return list({ ...recordsWith(meal), ...near }, atYesterday)
+}
+
+/** The meal's own page, opened from 日々 at a dish or at its top. */
+function page(meal: Meal, index?: number, records: Partial<Records> = {}) {
+  return detail(meal, {
+    ...recordsWith(meal),
+    ...near,
+    mealSelection: select(meal, index),
+    ...records,
+  })
+}
+
+/** What ✓ leaves behind: the records after an action, the meal's page over them, and the list. */
+function kept(
+  meal: Meal,
+  act: (arrangement: Arrangement) => Arrangement,
+  index?: number,
+) {
+  const { past } = recordsWith(meal)
+  const opening = openArrangement({ meal: null, past }, mealKey(meal))
+  if (!opening) throw new Error(`No meal to arrange: ${mealKey(meal)}`)
+  const records = keepArrangement(
+    {
+      meal: list().records.meal ?? null,
+      past,
+      mealSelection: select(meal, index),
+      shops: near.shops,
+      recentShops: [],
+    },
+    act(opening),
+  )
+  return {
+    records,
+    page: detail(meal, { ...near, ...records }),
+    list: list({ ...near, ...records, mealSelection: null }, atYesterday),
+  }
+}
+
 /** Splits the last two dishes of the evening off. */
 function splitOff(arrangement: Arrangement): Arrangement {
   return split(arrangement, new Set(ids(evening, 3, 4)))
 }
 
+/** Moves the last dish of the evening to the bar. */
+function moveLast(arrangement: Arrangement): Arrangement {
+  return move(arrangement, new Set(ids(evening, 4)), mealKey(bar))
+}
+
+/** Merges the evening and the bar whole. */
+function mergeBar(arrangement: Arrangement): Arrangement {
+  return merge(arrangement, mealKey(bar))
+}
+
 const single: Meal = { ...evening, dishes: evening.dishes.slice(-1) }
 const bottleAndGlass = ids(bottle, 1, 2)
+
+/** Makes the bottle and its glass one dish. */
+function pairBottle(arrangement: Arrangement): Arrangement {
+  return pair(arrangement, new Set(bottleAndGlass))
+}
+
 /** The bottle and its glass as one dish, recorded. */
 const pairedMeal = (() => {
   const { past } = recordsWith(bottle)
   const opening = openArrangement({ meal: null, past }, mealKey(bottle))
-  const done = opening && pair(opening, new Set(bottleAndGlass))
+  const done = opening && pairBottle(opening)
   return done?.meals.find((meal) => mealKey(meal) === mealKey(bottle)) ?? bottle
 })()
 
+const afterSplit = kept(evening, splitOff)
+const afterMove = kept(evening, moveLast)
+const afterMerge = kept(evening, mergeBar)
+const afterPair = kept(bottle, pairBottle, 1)
+
+/** The meal split off: the tea and the whisky, at the shop of the evening. */
+const splitMeal =
+  afterSplit.records.past?.find(({ dishes }) =>
+    dishes.some(({ id }) => id === ids(evening, 3)[0]),
+  ) ?? evening
+
+/** Its own page at its top, with what its 「…」 opens. */
+function splitPage(layer?: 'menu' | 'place') {
+  return detail(splitMeal, {
+    ...near,
+    ...afterSplit.records,
+    mealSelection: select(splitMeal),
+    mealRemoval: layer && {
+      mealId: mealKey(splitMeal),
+      layer,
+      settled: layer === 'menu',
+    },
+  })
+}
+
 /** 品を分ける・まとめる, and what opens it. */
 export const arrangeScenes = {
+  /** The way to each action and what ✓ leaves, on one and the same meal. */
+  'days-list-arrange': listed(evening),
+  'detail-arrange': page(evening),
+  'detail-split': afterSplit.page,
+  'days-list-split': afterSplit.list,
+  /** The meal split off is given the shop it was at. */
+  'detail-split-new': splitPage(),
+  'detail-split-new-menu': splitPage('menu'),
+  'detail-split-new-place': splitPage('place'),
+  'days-list-split-place': list(
+    {
+      ...near,
+      past: afterSplit.records.past?.map((meal) =>
+        meal === splitMeal
+          ? { ...meal, place: { type: 'shop', name: '洋食 こまどり' } }
+          : meal,
+      ),
+    },
+    atYesterday,
+  ),
+  'detail-moved': afterMove.page,
+  'days-list-moved': afterMove.list,
+  'detail-merged': afterMerge.page,
+  'days-list-merged': afterMerge.list,
+  'days-list-pair': listed(bottle),
+  'detail-pair': page(bottle, 1),
+  'detail-pair-menu': page(bottle, 1, {
+    mealRemoval: { mealId: mealKey(bottle), layer: 'menu', settled: true },
+  }),
+  'detail-paired': afterPair.page,
+  'days-list-paired': afterPair.list,
   /** The menu of 「…」 over a meal of a day with others. */
   'detail-menu': detail(evening, {
     ...recordsWith(evening),
@@ -175,10 +292,7 @@ export const arrangeScenes = {
     ...near,
     mealRemoval: { mealId: mealKey(evening), layer: 'place' },
   }),
-  'detail-photos-menu': detail(pairedMeal, {
-    ...recordsWith(pairedMeal),
-    ...near,
-    mealSelection: select(pairedMeal, 1, true),
+  'detail-photos-menu': page(pairedMeal, 1, {
     dishMenu: ids(pairedMeal, 1)[0],
   }),
   'sheet-previous': list({
@@ -186,28 +300,31 @@ export const arrangeScenes = {
     open: 'meal',
     mealSheetSettled: true,
   }),
+  /** 場所を変更 pressed on that sheet. */
+  'sheet-previous-place': list({
+    ...near,
+    meal: endedLunch,
+    open: 'mealPlace',
+  }),
   arrange: arrange(evening),
   'arrange-alone': arrange(evening, {}, undefined, true),
   'arrange-one': arrange(evening, { chosen: ids(evening, 4) }),
   'arrange-two': arrange(evening, { chosen: ids(evening, 3, 4) }),
   'arrange-three': arrange(evening, { chosen: ids(evening, 2, 3, 4) }),
   'arrange-all': arrange(evening, { chosen: ids(evening, 0, 1, 2, 3, 4) }),
-  'arrange-split': arrange(evening, {}, (now) => splitOff(now)),
-  'arrange-merged-places': arrange(evening, {}, (now) =>
-    merge(now, mealKey(bar)),
-  ),
-  'arrange-moved': arrange(evening, {}, (now) =>
-    move(now, new Set(ids(evening, 4)), mealKey(bar)),
-  ),
+  'arrange-split': arrange(evening, {}, splitOff),
+  'arrange-merged-places': arrange(evening, {}, mergeBar),
+  'arrange-moved': arrange(evening, {}, moveLast),
   'arrange-moved-last': arrange(single, {}, (now) =>
     mergeChosen(now, new Set(ids(single, 0)), mealKey(bar)),
   ),
+  'arrange-pair-start': arrange(bottle),
   'arrange-pair': arrange(bottle, { chosen: bottleAndGlass }),
   'arrange-pair-names': arrange(bothNamed, { chosen: bottleAndGlass }),
-  'arrange-paired': arrange(bottle, {}, (now) =>
-    pair(now, new Set(bottleAndGlass)),
-  ),
+  'arrange-paired': arrange(bottle, {}, pairBottle),
   'arrange-apart': arrange(pairedMeal, { chosen: ids(pairedMeal, 1) }),
+  /** As the menu of the dish opens it. */
+  'arrange-aparted': arrange(pairedMeal, { apart: ids(pairedMeal, 1)[0] }),
   'arrange-many': arrange(long, { chosen: ids(long, 1, 6) }),
   /** Folded after something was done, which can still be taken back. */
   'arrange-folded': arrange(
@@ -219,9 +336,7 @@ export const arrangeScenes = {
     },
     (now) => split(now, new Set(ids(long, -1 + long.dishes.length))),
   ),
-  'arrange-discard': arrange(evening, { discarding: true }, (now) =>
-    splitOff(now),
-  ),
+  'arrange-discard': arrange(evening, { discarding: true }, splitOff),
 } satisfies Record<
   string,
   { readonly records: Partial<Records>; readonly start?: DaysStart }

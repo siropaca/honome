@@ -22,7 +22,14 @@ export function AddMenu({
   const strip = stripFrame(screen)
   return (
     <Menu
-      items={[{ label: copy.record.shoot, icon: 'camera', onPress: onShoot }]}
+      items={[
+        {
+          label: copy.record.shoot,
+          icon: 'camera',
+          testID: 'menu-shoot',
+          onPress: onShoot,
+        },
+      ]}
       at={{
         bottom: strip.bottom + strip.height + menuGap,
         right: screen.width - strip.left - strip.width,

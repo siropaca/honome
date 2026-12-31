@@ -103,6 +103,7 @@ function MealContent({
           )}
           <TextButton
             label={copy.place.change}
+            testID="meal-sheet-place"
             onPress={() => updateRecords({ open: 'mealPlace' })}
           />
         </View>

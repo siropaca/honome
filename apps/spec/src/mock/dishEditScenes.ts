@@ -1,11 +1,17 @@
 import type { Feeling } from '@honome/domain'
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
-import { type DaysStart, detail, history, tavern } from './dayScenes.ts'
-import { moveInTime } from './dishTime.ts'
+import {
+  type DaysStart,
+  detail,
+  endedLunch,
+  history,
+  list,
+  tavern,
+} from './dayScenes.ts'
 import { type Dish, type Meal, mealKey, type Records } from './records.ts'
 
 /*
- * The card of a dish with its time and 撮り直す, and dishes of two photos or more (stage 6): the
+ * The card of a dish with 撮り直す and the way to it, and dishes of two photos or more (stage 6): the
  * patterns by the last part of their path (/days/<state>).
  */
 
@@ -39,10 +45,23 @@ function yesterday(
   }
 }
 
-const noon = yesterday('noon', { type: 'area', name: '水明町' }, [
-  { photo: photos.ramen, time: '12:10' },
-  { photo: photos.gyoza, time: '12:24' },
-])
+/**
+ * The lunch whose coffee is edited, from its photo in 日々 to the page ✓ leaves behind. The camera
+ * of the mock sees a latte.
+ */
+function lunchWith(coffee: Partial<Sample> = {}): Meal {
+  return yesterday('coffee-lunch', { type: 'shop', name: '洋食 こまどり' }, [
+    { photo: photos.toast, time: '12:10', name: 'トーストのランチ' },
+    {
+      photo: photos.coffee,
+      time: '12:48',
+      name: '食後のコーヒー',
+      memo: '香ばしくて、食後にちょうどよかった。',
+      feeling: 'like',
+      ...coffee,
+    },
+  ])
+}
 
 const evening = yesterday(
   'evening',
@@ -101,22 +120,22 @@ const course = yesterday('course', { type: 'shop', name: '酒場 つきあかり
   },
 ])
 
-/** A coffee whose photo is in カメラロール, or only in HONOME. */
-function coffee(inRoll: boolean): Meal {
-  return yesterday('morning', { type: 'shop', name: '喫茶 こはく' }, [
-    {
-      photo: photos.coffee,
-      time: '9:12',
-      name: '本日のブレンド',
-      feeling: 'like',
-      inRoll,
-    },
-  ])
-}
-
-const tea = evening.dishes[0]?.id
 const wine = evening.dishes[2]?.id
 const earlierDays = history.filter(({ day }) => day !== 'yesterday')
+
+/** Today's breakfast, on the strip: its photo is none of those the lunch gets. */
+const breakfast: Meal = {
+  ...yesterday('breakfast', { type: 'home' }, [
+    { photo: photos.homeBreakfast, time: '8:20' },
+  ]),
+  now: true,
+  day: 'today',
+}
+
+/** The records around the lunch, whose photos stand clear of the strip in 日々. */
+function aroundLunch(meal: Meal) {
+  return { meal: breakfast, past: [meal, ...earlierDays] }
+}
 
 /** Yesterday's page of a meal, with the other meals of that day around it. */
 function page(
@@ -128,7 +147,7 @@ function page(
   return detail(
     meal,
     {
-      past: [night, meal, noon, ...earlierDays],
+      past: [night, meal, lunchWith(), ...earlierDays],
       mealSelection: { mealId: mealKey(meal), dishId },
       ...records,
     },
@@ -136,65 +155,54 @@ function page(
   )
 }
 
-/** The card of the tea, its time changed or not. */
-function teaCard(cardStart?: Records['cardStart']) {
-  return page(evening, tea, { editing: tea, cardStart })
-}
-
-/** The page ✓ leaves behind: the meal the tea went into, at the tea. */
-function teaMoved(time: string) {
-  const move = moveInTime([night, evening, noon], tea ?? '', time)
-  const to = move.kind === 'same' ? evening : move.to
-  return page(to, tea, {
-    past: [...move.meals, ...earlierDays],
-    mealSelection: { mealId: mealKey(to), dishId: tea, moved: time },
-  })
-}
-
-/** The card of a dish of today, whose time cannot be later than now. */
-function todayCard(cardStart: Records['cardStart']) {
-  const meal: Meal = { ...coffee(true), id: 'today', now: true, day: 'today' }
+/** The page of the lunch at its coffee, and what is open over it. */
+function atCoffee(
+  over: 'page' | 'menu' | 'card',
+  coffee?: Partial<Sample>,
+  cardStart?: Records['cardStart'],
+) {
+  const meal = lunchWith(coffee)
   const id = meal.dishes[0]?.id
   return page(meal, id, {
-    meal,
-    past: [night, evening, noon, ...earlierDays],
-    editing: id,
+    ...aroundLunch(meal),
+    dishMenu: over === 'menu' ? id : null,
+    editing: over === 'card' ? id : null,
     cardStart,
   })
 }
 
-/** The card of the coffee, which the camera then sees again. */
-function coffeeCard(cardStart: Records['cardStart'], inRoll = true) {
-  const meal = coffee(inRoll)
-  const id = meal.dishes[0]?.id
-  return page(meal, id, { editing: id, cardStart })
-}
+/** What its coffee was before it was written over. */
+const opened = lunchWith().dishes[0]
 
 /** The patterns, beside the others of 日々. */
 export const dishEditScenes = {
-  'dish-edit-scrolled': teaCard({ scrolled: true }),
-  'dish-edit-time': teaCard({ wheel: true }),
-  'dish-edit-time-changed': teaCard({ wheel: true, time: '20:33' }),
-  'dish-edit-time-next': teaCard({ wheel: true, time: '21:10' }),
-  'dish-edit-time-previous': teaCard({ wheel: true, time: '12:40' }),
-  'dish-edit-time-new': teaCard({ wheel: true, time: '16:00' }),
-  'dish-edit-time-moved': teaMoved('21:10'),
-  'dish-edit-time-today': todayCard({ wheel: true, time: '9:41' }),
-  'dish-edit-retake-camera': coffeeCard({ retaking: true }),
-  'dish-edit-retaken': coffeeCard({ photos: [photos.latte] }),
+  // One dish all the way: 日々, its page, its menu, its card, the camera, and the page after ✓.
+  'days-list-edit': list(aroundLunch(lunchWith())),
+  'detail-edit': atCoffee('page'),
+  // These two stand in for the ones of the earlier stages, which are of another meal.
+  'dish-menu': atCoffee('menu'),
+  'dish-edit': atCoffee('card'),
+  'dish-edit-retake-camera': atCoffee('card', {}, { retaking: true }),
+  'dish-edit-retaken': atCoffee('card', {}, { photos: [photos.latte] }),
+  'detail-retaken': atCoffee('page', { photo: photos.latte }),
   'dish-edit-retaken-photos': page(evening, wine, {
     editing: wine,
     cardStart: { photos: [photos.redWine, photos.pouredWine], shown: 1 },
   }),
-  'dish-edit-retake-ask': coffeeCard(
+  'dish-edit-retake-ask': atCoffee(
+    'card',
+    { inRoll: false },
     { photos: [photos.latte], replacing: true },
-    false,
   ),
   'dish-edit-photos': page(evening, wine, { editing: wine }),
   'dish-edit-photos-many': page(course, course.dishes[0]?.id, {
     editing: course.dishes[0]?.id,
   }),
-  'dish-edit-discard': teaCard({ time: '21:10', discarding: true }),
+  'dish-edit-discard': atCoffee(
+    'card',
+    { memo: '香ばしくて、食後にちょうどよかった。次はミルクを入れてみたい。' },
+    { before: opened, discarding: true },
+  ),
   'detail-photos': page(evening, wine),
   'detail-photos-second': page(evening, wine, {}, { photoShown: 1 }),
   'detail-photos-many': page(course, course.dishes[0]?.id),
@@ -204,5 +212,7 @@ export const dishEditScenes = {
     {},
     { photoShown: 3, viewer: course.dishes[0]?.id },
   ),
+  /** 日々 with the strip on 前の食事, before the strip is pressed (sheet-previous). */
+  'days-list-previous': list({ meal: endedLunch }),
   'memo-edit': page(evening, undefined, {}, { memo: 'writing' }),
 }

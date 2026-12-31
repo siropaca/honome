@@ -50,12 +50,14 @@ test('a shot asks for its device, theme and text size by its fields or its query
     theme: 'light',
     text: 'l',
     wait: undefined,
+    taps: [],
   })
   assert.deepEqual(
     shotSettings({
       id: 'x',
       path: '/library?device=se&theme=dark&text=xxxl&grain=0',
       wait: 500,
+      taps: [],
     }),
     {
       id: 'x',
@@ -65,6 +67,7 @@ test('a shot asks for its device, theme and text size by its fields or its query
       theme: 'dark',
       text: 'xxxl',
       wait: 500,
+      taps: [],
     },
   )
   // The field alone, as the mock's shooter read it before.
@@ -114,6 +117,20 @@ test('the shots to take are those with a path, all or the ids given, in order', 
     /no shot with a path named note/,
   )
   assert.throws(() => pickShots({}, []), /no shots/)
+})
+
+test('a shot that stands in several flows is taken once, with all that is pressed on it', () => {
+  const shot = (/** @type {string[]} */ ...tap) => ({
+    id: 'a',
+    path: '/a',
+    tap,
+  })
+  const stage = {
+    mock: { groups: [{ shots: [shot('x')] }, { shots: [shot('y', 'x')] }] },
+  }
+  const picked = pickShots(stage, [])
+  assert.equal(picked.length, 1)
+  assert.deepEqual(picked[0]?.taps, ['x', 'y'])
 })
 
 test('both shooters read their command line the same way', () => {

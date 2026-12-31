@@ -111,8 +111,6 @@ export interface MealSelection {
   readonly dishId?: string
   /** Start with the paper pinned even if this is the first dish (patterns). */
   readonly pinned?: boolean
-  /** The new time of that dish, once it took the dish to another place: the page opens again. */
-  readonly moved?: string
 }
 
 /** A meal keeps the same key as dishes are added or edited. */
@@ -229,6 +227,8 @@ export interface ArrangeStart {
   readonly mealId: string
   /** The dishes chosen. */
   readonly chosen?: readonly string[]
+  /** The dish of several photos it opens with taken apart, asked for in the menu of the dish. */
+  readonly apart?: string
   /** What has been done already. */
   readonly done?: Arrangement
   /** The panel is folded to one line. */
@@ -281,10 +281,6 @@ export interface Records {
     readonly before?: Written
     /** × has been pressed after a change: it asks before it drops it. */
     readonly discarding?: boolean
-    /** The time chosen and not kept yet. */
-    readonly time?: string
-    /** The wheel of the time is open. */
-    readonly wheel?: boolean
     /** Its photos, one of them taken again and not kept yet. */
     readonly photos?: readonly [SamplePhoto, ...SamplePhoto[]]
     /** Which of its photos is shown, counted from 0. */

@@ -71,6 +71,9 @@ export function readStage(dir) {
  * @property {string} [theme] light or dark
  * @property {number} [wait] more time to give the screen before it is taken, in milliseconds
  * @property {string} [caption] one line shown under the shots
+ * @property {string[]} [tap] the testIDs of what is pressed to go on, ringed on the mock's shot.
+ *   A flow is shown from the screen it is entered at, so one shot can stand in several flows,
+ *   each time with its own caption and tap
  */
 
 /**
@@ -120,6 +123,7 @@ export const THEMES = ['light', 'dark']
  * @property {string} text a text size of TEXT_SIZES
  * @property {number | undefined} wait the time to give the screen before it is taken, in
  *   milliseconds, when the shot sets it
+ * @property {string[]} taps the testIDs pressed on it, in any of the flows it stands in
  */
 
 /**
@@ -168,6 +172,7 @@ export function shotSettings(shot) {
     theme,
     text,
     wait: shot.wait,
+    taps: shot.tap ?? [],
   }
 }
 
@@ -182,7 +187,7 @@ export function allShots(stage) {
 
 /**
  * The shots to take, in the order of stage.json: every shot with a path, or only those of the
- * ids given.
+ * ids given. A shot that stands in several flows is taken once.
  * @param {Record<string, any>} stage stage data
  * @param {readonly string[]} ids the ids to take; none takes every shot
  * @returns {ShotSettings[]} the shots and what they ask of the screen
@@ -194,11 +199,33 @@ export function pickShots(stage, ids) {
   const missing = ids.filter((id) => !shots.some((s) => s.id === id))
   if (missing.length)
     throw new Error(`no shot with a path named ${missing.join(', ')}`)
-  const picked = shots
-    .filter((s) => ids.length === 0 || ids.includes(s.id))
-    .map(shotSettings)
-  if (!picked.length) throw new Error('no shots with a path in stage.json')
-  return picked
+  /** @type {Map<string, ShotSettings>} */
+  const picked = new Map()
+  for (const shot of shots) {
+    if (ids.length && !ids.includes(shot.id)) continue
+    const settings = shotSettings(shot)
+    const before = picked.get(shot.id)
+    picked.set(shot.id, {
+      ...settings,
+      taps: [...new Set([...(before?.taps ?? []), ...settings.taps])],
+    })
+  }
+  if (!picked.size) throw new Error('no shots with a path in stage.json')
+  return [...picked.values()]
+}
+
+/** Where the shooter writes the places of what is pressed, by shot and testID. */
+export const TAPS_FILE = path.join('shots', 'mock', 'taps.json')
+
+/**
+ * Reads where the pressed parts lie on the mock's shots.
+ * @param {string} dir stage folder
+ * @returns {Record<string, Record<string, number[]>>} by shot id and testID: left, top, width and
+ *   height, in percent of the screen
+ */
+export function readTaps(dir) {
+  const file = path.join(dir, TAPS_FILE)
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 }
 
 /**
@@ -274,7 +301,8 @@ function check(stage, dir) {
     if (s === 'ok' && !stage[key]?.ok)
       warn.push(`${key} is ok but has no ok date`)
   }
-  const seen = new Set()
+  const seen = new Map()
+  const taps = readTaps(dir)
   for (const shot of allShots(stage)) {
     if (shot.path) {
       try {
@@ -287,8 +315,12 @@ function check(stage, dir) {
       warn.push(
         `shot id "${shot.id}" must be lowercase letters, digits and hyphens`,
       )
-    if (seen.has(shot.id)) warn.push(`shot id "${shot.id}" is used twice`)
-    seen.add(shot.id)
+    if (seen.has(shot.id) && seen.get(shot.id) !== shot.path)
+      warn.push(`shot id "${shot.id}" is used for two paths`)
+    seen.set(shot.id, shot.path)
+    for (const tap of shot.tap ?? [])
+      if (!taps[shot.id]?.[tap])
+        warn.push(`"${tap}" was not found on "${shot.id}"; shoot it again`)
     if ([...(shot.caption ?? '')].length > CAPTION_MAX)
       warn.push(
         `caption of "${shot.id}" is longer than ${CAPTION_MAX} characters`,
@@ -466,7 +498,12 @@ export function build(dir) {
     .replaceAll('{{SEARCH}}', escapeAttr(search))
     .replace('{{TECH_HTML}}', () => tech.trim())
     .replace(STAGE_SLOT, () => {
-      const json = JSON.stringify({ ...stage, pageName: PAGE_NAME })
+      const json = JSON.stringify({
+        ...stage,
+        pageName: PAGE_NAME,
+        taps: readTaps(dir),
+        devices: DEVICES,
+      })
       return `<script id="stage" type="application/json">${json.replaceAll('<', '\\u003c')}</script>`
     })
   return { html, warnings: check(stage, dir) }
@@ -520,8 +557,9 @@ export function manifest(dir) {
   for (const shot of allShots(stage)) {
     for (const kind of ['mock', 'impl']) {
       const file = path.join(dir, 'shots', kind, `${shot.id}.jpg`)
-      if (existsSync(file))
-        files.push({ as: `shots/${kind}/${shot.id}.jpg`, path: file })
+      const as = `shots/${kind}/${shot.id}.jpg`
+      if (existsSync(file) && !files.some((f) => f.as === as))
+        files.push({ as, path: file })
     }
   }
   const techShown = (stage.tech?.status ?? 'todo') !== 'todo'

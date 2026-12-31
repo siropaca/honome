@@ -30,8 +30,10 @@ import {
   parseShootArgs,
   pickShots,
   readStage,
+  readTaps,
   SCALE,
   stageDir,
+  TAPS_FILE,
 } from './build.mjs'
 
 const CHROME =
@@ -93,16 +95,19 @@ async function launch() {
   throw new Error(`Chrome did not start (${CHROME})`)
 }
 
+/** How many shots are taken side by side, each in a tab of its own. */
+const TABS = 4
+
 /**
- * Connects to the first page target and returns a small DevTools client.
+ * Opens a tab and returns a small DevTools client for it.
  * @param {number} port DevTools port
  * @returns {Promise<{ send: (method: string, params?: object) => Promise<any>, on: (method: string, fn: (params: any) => void) => () => void, close: () => void }>} client
  */
 async function connect(port) {
-  const targets = await (
-    await fetch(`http://127.0.0.1:${port}/json/list`)
-  ).json()
-  const page = targets.find((t) => t.type === 'page')
+  const opened = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
+    method: 'PUT',
+  })
+  const page = await opened.json()
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((resolve, reject) => {
     ws.addEventListener('open', resolve, { once: true })
@@ -165,13 +170,36 @@ async function networkIdle(inflight, quiet = 600, limit = 20000) {
 }
 
 /**
+ * Finds where the parts that are pressed lie on the open page.
+ * @param {Awaited<ReturnType<typeof connect>>} cdp client
+ * @param {readonly string[]} taps testIDs
+ * @returns {Promise<Record<string, number[]>>} left, top, width and height in percent of the
+ *   screen, by testID; what is not on the screen is left out
+ */
+async function findTaps(cdp, taps) {
+  const { result } = await cdp.send('Runtime.evaluate', {
+    returnByValue: true,
+    expression: `Object.fromEntries(${JSON.stringify(taps)}.flatMap((id) => {
+      for (const part of document.querySelectorAll('[data-testid="' + id + '"]')) {
+        const r = part.getBoundingClientRect()
+        const mid = [r.left + r.width / 2, r.top + r.height / 2]
+        if (!r.width || mid[0] < 0 || mid[1] < 0 || mid[0] > innerWidth || mid[1] > innerHeight) continue
+        return [[id, [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight].map((n) => Math.round(n * 1e4) / 100)]]
+      }
+      return []
+    }))`,
+  })
+  return result.value ?? {}
+}
+
+/**
  * Opens one shot and saves it as a JPEG.
  * @param {Awaited<ReturnType<typeof connect>>} cdp client
  * @param {Set<string>} inflight request ids in flight
  * @param {string} url page to open
  * @param {import('./build.mjs').ShotSettings} shot what the shot asks of the screen
  * @param {string} out output file
- * @returns {Promise<void>} resolves when saved
+ * @returns {Promise<Record<string, number[]>>} where what is pressed lies (findTaps)
  */
 async function shootOne(cdp, inflight, url, shot, out) {
   const device = DEVICES[shot.device]
@@ -207,6 +235,7 @@ async function shootOne(cdp, inflight, url, shot, out) {
     quality: 82,
   })
   writeFileSync(out, Buffer.from(data, 'base64'))
+  return findTaps(cdp, shot.taps)
 }
 
 /** Runs the command line. */
@@ -227,7 +256,10 @@ async function main() {
   mkdirSync(outDir, { recursive: true })
 
   const chrome = await launch()
-  try {
+  const places = readTaps(dir)
+  const waiting = [...shots]
+  /** Takes shots in a tab until none is waiting. */
+  async function shootInTab() {
     const cdp = await connect(chrome.port)
     const inflight = new Set()
     cdp.on('Network.requestWillBeSent', (p) => inflight.add(p.requestId))
@@ -238,13 +270,19 @@ async function main() {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
     // A field being written in has its caret, as on the phone.
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    for (const shot of shots) {
+    for (let shot = waiting.shift(); shot; shot = waiting.shift()) {
       const out = path.join(outDir, `${shot.id}.jpg`)
+      const url = `${base}${shot.path}`
       inflight.clear()
-      await shootOne(cdp, inflight, `${base}${shot.path}`, shot, out)
+      places[shot.id] = await shootOne(cdp, inflight, url, shot, out)
       console.log(`shots/mock/${shot.id}.jpg`)
     }
     cdp.close()
+  }
+  try {
+    const tabs = Math.min(TABS, shots.length)
+    await Promise.all(Array.from({ length: tabs }, shootInTab))
+    writeFileSync(path.join(dir, TAPS_FILE), JSON.stringify(places))
   } finally {
     await chrome.stop()
   }

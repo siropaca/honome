@@ -826,39 +826,6 @@
         }
       }
     },
-    "dish.movesNew" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しい食事になります"
-          }
-        }
-      }
-    },
-    "dish.movesNext" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次の食事に移ります"
-          }
-        }
-      }
-    },
-    "dish.movesPrevious" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前の食事に移ります"
-          }
-        }
-      }
-    },
     "dish.nameAdd" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -932,28 +899,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文が長いため保存できません"
-          }
-        }
-      }
-    },
-    "dish.time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "時刻"
-          }
-        }
-      }
-    },
-    "dish.timeBack" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "に戻す"
           }
         }
       }

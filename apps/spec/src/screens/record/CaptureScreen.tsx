@@ -396,6 +396,7 @@ function Capture({ start }: { readonly start: CaptureStart }) {
             {
               label: copy.preview.download,
               icon: 'download',
+              testID: 'menu-download',
               onPress: () => {
                 setMenu(false)
                 download()

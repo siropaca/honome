@@ -302,14 +302,6 @@ export const copy = {
     goneClose: '閉じる',
     textTooLong: '文が長いため保存できません',
     copyAll: '全文をコピー',
-    /** The last field of the card: when it was eaten or drunk. */
-    time: '時刻',
-    /** After the time it had, beside the new one (20:48に戻す). */
-    timeBack: 'に戻す',
-    /** Under a new time that takes the dish out of its meal, before it is kept. */
-    movesNext: '次の食事に移ります',
-    movesPrevious: '前の食事に移ります',
-    movesNew: '新しい食事になります',
     /** Beside the photo the dish had, once another was taken in its place. */
     photoBack: '前の写真に戻す',
     /** ✓ after 撮り直す, for a photo that was never written into カメラロール. */

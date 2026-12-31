@@ -86,6 +86,17 @@ const actionIcons = {
   apart: 'split',
 } as const satisfies Record<string, IconName>
 
+/** What the actions are found by, for the patterns: moving and merging whole stand in the same place. */
+const actionPlaces = {
+  split: 'split',
+  moveBefore: 'before',
+  moveAfter: 'after',
+  mergeBefore: 'before',
+  mergeAfter: 'after',
+  pair: 'pair',
+  apart: 'apart',
+} as const satisfies Record<keyof typeof actionIcons, string>
+
 /** Size of those icons, and the room before what the action is called. */
 const actionIcon = { size: 20, gap: 6 } as const
 
@@ -304,7 +315,11 @@ function MergeRow({
           {`${copy.arrange[side]} · ${meal.dishes.length}${copy.meal.dishes} → ${count}${copy.meal.dishes}`}
         </Text>
       </View>
-      <TextButton label={copy.arrange.merge} onPress={onMerge} />
+      <TextButton
+        testID={`arrange-merge-${side}`}
+        label={copy.arrange.merge}
+        onPress={onMerge}
+      />
     </View>
   )
 }
@@ -341,7 +356,11 @@ export function AskPanel({
           {copy.arrange.choose}
         </Text>
         {onUndo ? (
-          <TextButton label={copy.arrange.undo} onPress={onUndo} />
+          <TextButton
+            testID="arrange-undo"
+            label={copy.arrange.undo}
+            onPress={onUndo}
+          />
         ) : null}
       </View>
       {sides.length ? (
@@ -403,7 +422,7 @@ function ActionTile({
   return (
     <Pressable
       role={holds ? undefined : 'button'}
-      testID="arrange-action"
+      testID={`arrange-action-${actionPlaces[icon]}`}
       onPress={onPress}
       style={({ pressed }) => ({
         ...(basis === undefined
@@ -831,7 +850,11 @@ export function FoldedPanel({
         </Text>
       </Pressable>
       {onUndo ? (
-        <TextButton label={copy.arrange.undo} onPress={onUndo} />
+        <TextButton
+          testID="arrange-undo"
+          label={copy.arrange.undo}
+          onPress={onUndo}
+        />
       ) : null}
       <Pressable
         role="button"

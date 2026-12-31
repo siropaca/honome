@@ -254,18 +254,21 @@ function PlaceRow({
   name,
   note,
   chosen = false,
+  testID,
   onPress,
 }: {
   readonly icon: IconName
   readonly name: string
   readonly note?: string
   readonly chosen?: boolean
+  readonly testID?: string
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
   const s = useSpace()
   return (
     <Pressable
+      testID={testID}
       role="button"
       onPress={onPress}
       style={({ pressed }) => ({
@@ -416,9 +419,10 @@ export function PlaceSheet({
                 {name ? copy.place.results : copy.place.recorded}
               </Text>
             )}
-            {found.map((shop) => (
+            {found.map((shop, index) => (
               <PlaceRow
                 key={shop}
+                testID={`place-shop-${index + 1}`}
                 icon="shop"
                 name={shop}
                 chosen={samePlace(current, { type: 'shop', name: shop })}

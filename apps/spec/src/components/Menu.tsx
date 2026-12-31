@@ -17,6 +17,7 @@ import { Text } from './Text'
 export interface MenuItem {
   readonly label: string
   readonly icon: IconName
+  readonly testID?: string
   /** What it does takes something away (iOS's destructive role): in red. */
   readonly destructive?: boolean
   readonly onPress?: () => void
@@ -130,6 +131,7 @@ export function Menu({
           <Pressable
             role="button"
             key={item.label}
+            testID={item.testID}
             onPress={item.onPress}
             style={({ pressed }) => ({
               minHeight: 46,

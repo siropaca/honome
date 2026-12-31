@@ -13,6 +13,7 @@ import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import {
+  type ArrangeStart,
   closeFeeling,
   type Dish,
   type Meal,
@@ -109,28 +110,36 @@ export function DishMenu({
     items.push({
       label: copy.dish.edit,
       icon: 'edit',
+      testID: 'menu-edit',
       onPress: () => editDish(dish.id),
     })
   const own = [meal, ...past].find((item) =>
     item?.dishes.some(({ id }) => id === dish.id),
   )
-  const arrange = () =>
+  const arrange = (start: Pick<ArrangeStart, 'chosen' | 'apart'>) =>
     updateRecords({
       dishMenu: null,
-      arranging: own ? { mealId: mealKey(own), chosen: [dish.id] } : undefined,
+      arranging: own ? { mealId: mealKey(own), ...start } : undefined,
     })
   if (!legacy && own && own.dishes.length > 1)
     items.push({
       label: copy.arrange.withOthers,
       icon: 'merge',
-      onPress: arrange,
+      testID: 'menu-with-others',
+      onPress: () => arrange({ chosen: [dish.id] }),
     })
   if (!legacy && own && dish.morePhotos?.length)
-    items.push({ label: copy.arrange.apart, icon: 'split', onPress: arrange })
+    items.push({
+      label: copy.arrange.apart,
+      icon: 'split',
+      testID: 'menu-apart',
+      onPress: () => arrange({ apart: dish.id }),
+    })
   if (removable)
     items.push({
       label: copy.meal.remove,
       icon: 'exclude',
+      testID: 'menu-remove',
       destructive: true,
       onPress: () => updateRecords({ dishMenu: null, removing: dish.id }),
     })

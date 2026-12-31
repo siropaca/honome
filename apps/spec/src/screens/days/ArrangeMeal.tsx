@@ -322,15 +322,18 @@ function ArrangePage({
   const s = useSpace()
   const book = bookPages(screen)
   const page = book?.left ?? { left: 0, width: contentWidth(screen) }
-  const [arrangement, setArrangement] = useState(start.done ?? opening)
+  const [arrangement, setArrangement] = useState(
+    () =>
+      start.done ?? (start.apart ? takeApart(opening, start.apart) : opening),
+  )
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(start.chosen),
   )
   const [told, setTold] = useState<
     { readonly id: number; readonly text: string } | undefined
   >(() =>
-    start.done?.last && !start.chosen?.length
-      ? { id: 0, text: stepWords(start.done.last) }
+    arrangement.last && !start.chosen?.length
+      ? { id: 0, text: stepWords(arrangement.last) }
       : undefined,
   )
   const [folded, setFolded] = useState(start.folded ?? false)
@@ -477,7 +480,7 @@ function ArrangePage({
           : root?.querySelector<HTMLElement>(
               `[data-${name}="${CSS.escape(id)}"]`,
             )
-      const last = start.chosen?.at(-1)
+      const last = start.chosen?.at(-1) ?? start.apart
       if (opened && last && !start.scrollTo) {
         reveal(last, false)
         return
@@ -499,8 +502,16 @@ function ArrangePage({
     return () => cancelAnimationFrame(frame)
   }, [reached])
 
-  const closeButton = <CloseMark onPress={close} />
-  const doneButton = <DoneMark onPress={keep} changed={changed} />
+  const closeButton = (
+    <View testID="arrange-close">
+      <CloseMark onPress={close} />
+    </View>
+  )
+  const doneButton = (
+    <View testID="arrange-done">
+      <DoneMark onPress={keep} changed={changed} />
+    </View>
+  )
   const fades =
     screen.band || !scrolled
       ? null
