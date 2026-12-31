@@ -190,7 +190,7 @@ extension RecordStore {
         """, arguments: [owner, atMs]) == true
   }
 
-  /// The account cannot send while any current request has a server-directed delay.
+  /// A throttled commit pauses the account's outbound requests, including original repairs.
   func syncOutboundRetryAfter(_ db: Database, atMs: Int64) throws -> Int64? {
     try Int64.fetchOne(
       db,

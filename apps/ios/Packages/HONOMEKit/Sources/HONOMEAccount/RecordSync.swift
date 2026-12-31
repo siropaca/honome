@@ -29,6 +29,7 @@ public actor RecordSync {
   var activeRecordRequests = 0
   var lastRecordRequest: UInt64 = 0
   var readReason: RecordSyncFailureReason?
+  var readProgress: RecordSyncReadProgress?
   var outgoingReasons: [String: DeferredReason] = [:]
   var originalReasons: [UUID: RecordSyncFailureReason] = [:]
   var previewReasons: [UUID: RecordSyncFailureReason] = [:]
@@ -184,7 +185,7 @@ public actor RecordSync {
       if try await storage.syncPosition().epoch == reset.from {
         discardUploads()
         try await storage.resetSync(epoch: reset.to)
-        clearActivityFailures()
+        resetActivityEvidence()
       }
     }
     var remainingRetentionChecks = 2
@@ -197,12 +198,12 @@ public actor RecordSync {
         discardUploads()
         if let epoch = failure.syncReset?.epoch {
           try await storage.resetSync(epoch: epoch)
-          clearActivityFailures()
+          resetActivityEvidence()
         }
       } catch RecordSyncError.reset(let epoch) {
         discardUploads()
         try await storage.resetSync(epoch: epoch)
-        clearActivityFailures()
+        resetActivityEvidence()
       } catch {
         _ = try? await storage.trimConfirmedOriginals(
           budget: retentionBudget, reserve: retentionReserve)
@@ -264,16 +265,17 @@ public actor RecordSync {
       if let readFailure { throw readFailure }
       return
     }
-    let sent = try await drain(epoch: epoch, onlyRemovals: false)
+    let firstDrain = try await drain(epoch: epoch, onlyRemovals: false)
     if let readFailure { throw readFailure }
-    if sent {
+    if firstDrain.receivedResponse {
       do {
         let missingCheck = try await storage.beginSyncMissingPhotoCheck()
         let head = try await fetchHead()
         try await pull(head: head, from: storage.syncPosition())
         let updated = try await storage.syncPosition()
         if updated.epoch == epoch, updated.mode != .compare {
-          _ = try await drain(epoch: epoch, onlyRemovals: false)
+          let secondDrain = try await drain(epoch: epoch, onlyRemovals: false)
+          if secondDrain.receivedReceipt { pendingWake = true }
         }
         try await checkMissingPhotos(head, check: missingCheck)
         try await storage.finishSyncEmptyMeals()
@@ -394,6 +396,7 @@ public actor RecordSync {
         try await remote.recordsHead(input, accessToken: token)
       }
       try await storage.acceptSyncHead(head)
+      noteReadProgress(epoch: head.epoch, high: head.high)
       await storage.endSyncHeadRequest(request)
       return head
     } catch {
@@ -437,6 +440,7 @@ public actor RecordSync {
       try await storage.applySyncCorrectionRead(page, request: input)
     }
     try await storage.finishSyncRead(through: head.high, atMs: nowMs)
+    noteReadProgress(epoch: head.epoch, high: head.high, completedThrough: head.high)
   }
 
   /// Reads missing photos even when the change cursor has not advanced.
@@ -468,7 +472,9 @@ public actor RecordSync {
             previewReasons[id] = nil
           }
         }
-        signalActivityChange()
+        // Subsequent pages may see a higher head. This scan started at the initial head.
+        noteReadProgress(
+          epoch: initial.epoch, high: initial.high, missingCheckedThrough: initial.high)
         return
       }
       after = last
@@ -476,13 +482,23 @@ public actor RecordSync {
     }
   }
 
+  private struct DrainResult {
+    var receivedResponse = false
+    var receivedReceipt = false
+
+    mutating func merge(_ result: Self) {
+      receivedResponse = receivedResponse || result.receivedResponse
+      receivedReceipt = receivedReceipt || result.receivedReceipt
+    }
+  }
+
   /// Commits eligible metadata and dispatches originals without awaiting either upload slot.
-  private func drain(epoch: String, onlyRemovals: Bool) async throws -> Bool {
+  private func drain(epoch: String, onlyRemovals: Bool) async throws -> DrainResult {
     var attempted: Set<String> = []
-    var sent = false
+    var result = DrainResult()
     while true {
       try Task.checkCancellation()
-      if sessionObserver != nil && !online { return sent }
+      if sessionObserver != nil && !online { return result }
       let canStart = hasUploadSlot && uploads.count < Self.uploadWindow
       let readySaves =
         canStart
@@ -504,7 +520,7 @@ public actor RecordSync {
             }
             let committed = try await commit(
               batch, request: job.request, transferError: job.failure)
-            sent = committed || sent
+            result.merge(committed)
           } else if canStart, uploads[input.saveId] == nil {
             let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
             await launchUpload(input, request: request)
@@ -512,36 +528,36 @@ public actor RecordSync {
         } else {
           let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
           let committed = try await commit(batch, request: request)
-          sent = committed || sent
+          result.merge(committed)
         }
       } catch RecordSyncError.sessionChanged {
         // Removal or a competing receipt made the selected work obsolete.
       }
     }
-    guard !onlyRemovals, !pendingWake else { return sent }
-    let edited = try await drainEdits(epoch: epoch)
-    return sent || edited
+    guard !onlyRemovals, !pendingWake else { return result }
+    result.merge(try await drainEdits(epoch: epoch))
+    return result
   }
 
-  private func drainEdits(epoch: String) async throws -> Bool {
+  private func drainEdits(epoch: String) async throws -> DrainResult {
     let limit = 16
     let after = editScan?.epoch == epoch ? editScan?.cursor : nil
     let batches = try await storage.syncOutboundEdits(atMs: nowMs, limit: limit + 1, after: after)
-    var sent = false
+    var result = DrainResult()
     for batch in batches.prefix(limit) {
       try Task.checkCancellation()
-      if pendingWake || (sessionObserver != nil && !online) { return sent }
+      if pendingWake || (sessionObserver != nil && !online) { return result }
       do {
         let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
         let committed = try await commit(batch, request: request)
-        sent = sent || committed
+        result.merge(committed)
       } catch RecordSyncError.sessionChanged {
         // A selected edit may have been replaced or removed while another was sent.
       }
       if let cursor = batch.editCursor { editScan = (epoch, cursor) }
-      if try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return sent }
+      if try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return result }
     }
-    if batches.isEmpty, try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return sent }
+    if batches.isEmpty, try await storage.syncOutboundIsRateLimited(atMs: nowMs) { return result }
     if batches.count > limit {
       pendingWake = true
     } else {
@@ -556,13 +572,13 @@ public actor RecordSync {
     if (readWaitUntil ?? .min) <= nowMs, try await storage.syncNeedsEditRecomparison() {
       pendingWake = true
     }
-    return sent
+    return result
   }
 
   /// Reconciles a finished transfer or sends a metadata-only operation.
   private func commit(
     _ batch: RecordSyncBatch, request: RecordsCommitRequest, transferError: (any Error)? = nil
-  ) async throws -> Bool {
+  ) async throws -> DrainResult {
     do {
       try Task.checkCancellation()
       if let transferError { try propagateSyncStop(transferError) }
@@ -574,17 +590,20 @@ public actor RecordSync {
       for result in response.results where result.result != .needPhoto {
         outgoingReasons[result.op] = nil
       }
-      signalActivityChange()
+      noteReadProgress(epoch: response.epoch, high: response.high)
       if response.results.contains(where: { $0.result == .needPhoto }) {
-        try await deferSync(batch, request: request, for: transferError, fallback: "needPhoto")
+        try await deferSync(
+          batch, request: request, for: transferError, fallback: "needPhoto",
+          fromPhotoTransfer: true)
       }
-      return true
+      return DrainResult(
+        receivedResponse: true, receivedReceipt: response.results.contains { $0.entry != nil })
     } catch RecordSyncError.sessionChanged {
-      return false
+      return DrainResult()
     } catch {
       try propagateSyncStop(error)
       try await deferSync(batch, request: request, for: error, fallback: "network")
-      return false
+      return DrainResult()
     }
   }
 
@@ -700,7 +719,7 @@ public actor RecordSync {
   /// Persists a retry boundary without changing the original operation.
   private func deferSync(
     _ batch: RecordSyncBatch, request: RecordsCommitRequest, for error: (any Error)?,
-    fallback: String
+    fallback: String, fromPhotoTransfer: Bool = false
   ) async throws {
     let failure = error as? HTTPFailure
     let rejected = RecordSyncRetry.isRejection(error)
@@ -714,7 +733,7 @@ public actor RecordSync {
       && (problemCode == .recordNotFound || failure?.recordOperation?.code == .requestMismatch)
     let code =
       wait.serverDirected
-      ? "retryAfter"
+      ? (fromPhotoTransfer ? "photoRetryAfter" : "retryAfter")
       : editCode
         ? (failure?.recordOperation?.code.rawValue ?? problemCode?.rawValue ?? fallback)
         : failure.map { "http\($0.status)" } ?? fallback

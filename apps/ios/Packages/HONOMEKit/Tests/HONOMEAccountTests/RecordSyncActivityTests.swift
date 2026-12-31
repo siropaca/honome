@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import HONOMEAPI
 import HONOMEDomain
 import HONOMEStore
@@ -196,6 +197,90 @@ import Testing
       await fixture.sync.stop()
     }
 
+    @Test(arguments: [LimitedRequest.prepare, .put, .commit])
+    func onlyHTTPCommit429BlocksRecordFirstAndRemovals(_ limited: LimitedRequest) async throws {
+      let fixture = try await Fixture()
+      defer { try? FileManager.default.removeItem(at: fixture.folder) }
+      await fixture.remote.acknowledgeRecords(limiting: limited)
+      _ = try await fixture.shoot()
+      try await fixture.sync.settleFixtureUploads()
+      let before = await fixture.remote.commits.count
+      #expect(await fixture.remote.uploadRequests > 0)
+      let waiting = try await fixture.storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT last_code FROM outbox WHERE account_id = ? AND repair = 1",
+          arguments: [owner])
+      }
+      #expect(waiting == (limited == .commit ? "retryAfter" : "photoRetryAfter"))
+
+      let removed = try await fixture.shootRecord()
+      try await fixture.remove(removed.itemID)
+      _ = try await fixture.shoot()
+      let now = Int64(testNow.timeIntervalSince1970 * 1_000)
+      try await fixture.storage.adjustSyncRetry(atMs: now, release: true)
+      try await fixture.sync.synchronize()
+      let newCommits = Array(await fixture.remote.commits.dropFirst(before))
+      if limited == .commit {
+        #expect(newCommits.isEmpty)
+      } else {
+        #expect(newCommits.contains { $0.operations.first?.kind == .remove })
+        #expect(newCommits.contains { $0.recordFirst == true })
+        #expect(
+          !newCommits.contains { $0.operations.first?.kind == .save && $0.recordFirst != true })
+      }
+      await fixture.sync.stop()
+    }
+
+    @Test func secondDrainWakesOneFollowupThatCatchesUpThenStops() async throws {
+      let fixture = try await Fixture()
+      defer { try? FileManager.default.removeItem(at: fixture.folder) }
+      await fixture.remote.acknowledgeRecords()
+      let first = try await fixture.shootRecord()
+      let second = try await fixture.shootRecord()
+      try await fixture.remove(first.itemID)
+      let gate = ReplyGate<Bool>()
+      await fixture.remote.onHead { call in
+        if call == 2 { try await fixture.remove(second.itemID) }
+        if call == 3 { _ = try await gate.request() }
+      }
+
+      let sync = fixture.sync
+      await sync.start(online: true, localRecoveryComplete: true)
+      do {
+        try await waitUntil {
+          let calls = await fixture.remote.calls
+          let idle = await sync.runner == nil
+          return calls >= 3 || idle
+        }
+        #expect(await fixture.remote.calls == 3)
+        if await fixture.remote.calls == 3 {
+          await gate.waitForRequest()
+          let progress = await sync.syncActivity().readProgress
+          let high = await fixture.remote.sequence
+          #expect(progress?.epoch == fixture.remote.epoch)
+          #expect(progress?.highestKnownSequence == high)
+          #expect((progress?.completedThrough ?? high) < high)
+          #expect(progress?.missingCheckedThrough == progress?.completedThrough)
+          await gate.reply(.success(true))
+        }
+        try await waitUntil { await sync.runner == nil }
+        #expect(
+          await fixture.remote.commits.filter { $0.operations.first?.kind == .remove }.count == 2)
+        #expect(await fixture.remote.calls == 3)
+        let position = try await fixture.storage.syncPosition()
+        #expect(position.cursor == (await fixture.remote.sequence))
+        let finished = await sync.syncActivity().readProgress
+        #expect(finished?.completedThrough == position.cursor)
+        #expect(finished?.missingCheckedThrough == position.cursor)
+      } catch {
+        await gate.reply(.success(true))
+        await sync.stop()
+        throw error
+      }
+      await fixture.remote.onHead(nil)
+      await sync.stop()
+    }
+
     private func waitForCommits(_ count: Int, fixture: Fixture) async throws {
       try await waitUntil {
         let commits = await fixture.remote.commits.count
@@ -250,6 +335,18 @@ import Testing
 
     #if os(macOS) && DEBUG
       func shoot() async throws -> (photoID: UUID, bytes: Data) {
+        let item = try await shootRecord()
+        return (item.photoID, item.bytes)
+      }
+
+      func remove(_ itemID: UUID) async throws {
+        let at = Int64(testNow.timeIntervalSince1970 * 1_000)
+        let removal = try await storage.removeItem(
+          itemID, request: .init(nowMs: at, offsetMinutes: 0, online: false))
+        try #require(removal.committedRemoval)
+      }
+
+      func shootRecord() async throws -> (itemID: UUID, photoID: UUID, bytes: Data) {
         let at = Int64(testNow.timeIntervalSince1970 * 1_000)
         let fixtures = RecordSyncLocalTests()
         let capture = try CaptureContext(
@@ -262,10 +359,12 @@ import Testing
             nowMs: at, offsetMinutes: 0, online: false,
             preview: .init(capture: capture, newMealID: fixtures.id(at))))
         _ = try await storage.save(capture: capture, shown: #require(snapshot.preview), atMs: at)
-        return (capture.photoID, bytes)
+        return (capture.itemID, capture.photoID, bytes)
       }
     #endif
   }
+
+  enum LimitedRequest: Sendable { case prepare, put, commit }
 
   private actor Remote: RecordWriteAPI {
     let epoch = UUID().uuidString.lowercased()
@@ -276,10 +375,23 @@ import Testing
     private var photo: (bytes: Data, saveID: String)?
     private var failure: (any Error)?
     private var gate: ReplyGate<Bool>?
+    private var shouldAcknowledge = false
+    private var limitedRequest: LimitedRequest?
+    private var history: [RecordsChangesResponseEntriesItem] = []
+    private var headHook: (@Sendable (Int) async throws -> Void)?
+    private(set) var uploadRequests = 0
+    var sequence: Int { history.count }
 
     init(failure: (any Error)?) { self.failure = failure }
 
     func pauseNextRead(_ gate: ReplyGate<Bool>) { self.gate = gate }
+
+    func acknowledgeRecords(limiting request: LimitedRequest? = nil) {
+      shouldAcknowledge = true
+      limitedRequest = request
+    }
+
+    func onHead(_ hook: (@Sendable (Int) async throws -> Void)?) { headHook = hook }
 
     func failCommits(with failure: HTTPFailure) { commitFailure = failure }
 
@@ -302,12 +414,20 @@ import Testing
         self.gate = nil
         _ = try await gate.request()
       }
-      return .init(owner: request.owner, epoch: epoch, high: 0, needPhotoIds: [], more: false)
+      try await headHook?(calls)
+      return .init(
+        owner: request.owner, epoch: epoch, high: sequence, needPhotoIds: [], more: false)
     }
 
     func recordsChanges(_ request: RecordsChangesRequest, accessToken: String) async throws
       -> RecordsChangesResponse
-    { throw RecordSyncError.invalidReply }
+    {
+      guard shouldAcknowledge else { throw RecordSyncError.invalidReply }
+      return .init(
+        owner: request.owner, epoch: epoch, high: request.through,
+        entries: history.filter { request.after < $0.seq && $0.seq <= request.through },
+        more: false)
+    }
 
     func readRecordPhoto(_ request: PhotosReadRequest, accessToken: String) async throws
       -> DownloadedRecordPhoto
@@ -321,18 +441,51 @@ import Testing
 
     func prepareRecordPhoto(
       _ request: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
-    ) async throws -> PhotosPrepareResponse { throw RecordSyncError.invalidReply }
+    ) async throws -> PhotosPrepareResponse {
+      guard shouldAcknowledge else { throw RecordSyncError.invalidReply }
+      uploadRequests += 1
+      if limitedRequest == .prepare { throw HTTPFailure(status: 429, retryAfter: "120") }
+      return .init(owner: request.owner, epoch: epoch, high: sequence, state: .upload)
+    }
 
     func putRecordPhoto(_ request: PhotosPrepareRequest, file: URL, accessToken: String)
       async throws
-    { throw RecordSyncError.invalidReply }
+    {
+      if limitedRequest == .put { throw HTTPFailure(status: 429, retryAfter: "120") }
+    }
 
     func commitRecords(_ request: RecordsCommitRequest, accessToken: String) async throws
       -> RecordsCommitResponse
     {
       commits.append(request)
       if let commitFailure { throw commitFailure }
-      throw RecordSyncError.invalidReply
+      guard shouldAcknowledge else { throw RecordSyncError.invalidReply }
+      let results = try request.operations.map { operation -> RecordsCommitResponseResultsItem in
+        if operation.kind == .save && request.recordFirst != true {
+          if limitedRequest == .commit { throw HTTPFailure(status: 429, retryAfter: "120") }
+          if limitedRequest != nil {
+            let save = try APICodec.decoder().decode(
+              SaveRecordBody.self, from: Data(operation.body.utf8))
+            return .init(
+              op: operation.op, result: .needPhoto, entry: nil, photoId: save.photo.photoId)
+          }
+        }
+        let entry: RecordsChangesResponseEntriesItem
+        if let previous = history.first(where: { $0.op == operation.op }) {
+          entry = previous
+        } else {
+          entry = .init(
+            seq: sequence + 1, op: operation.op, kind: operation.kind.rawValue,
+            body: operation.body, digest: operation.digest)
+          history.append(entry)
+        }
+        return .init(
+          op: operation.op, result: .committed,
+          entry: .init(
+            seq: entry.seq, op: entry.op, kind: entry.kind, body: entry.body, digest: entry.digest),
+          photoId: nil)
+      }
+      return .init(owner: request.owner, epoch: epoch, high: sequence, results: results)
     }
   }
 }

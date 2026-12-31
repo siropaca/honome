@@ -246,7 +246,7 @@ extension RecordSync {
     pendingWake = false
     previewContinuationNeeded = false
     pendingBackgroundSave = false
-    clearActivityFailures()
+    resetActivityEvidence()
   }
 
   /// Admits a single pass and gives it the save assertion only if it starts here.

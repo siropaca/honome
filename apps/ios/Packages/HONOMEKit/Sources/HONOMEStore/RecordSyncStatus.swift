@@ -99,13 +99,13 @@ extension RecordStorage {
         try db.execute(
           sql: """
             UPDATE outbox SET next_at = ? + retry_window_ms
-            WHERE account_id = ? AND receipt_epoch IS NULL AND last_code = 'retryAfter'
-              AND retry_window_ms IS NOT NULL AND next_at > ? + retry_window_ms
+            WHERE account_id = ? AND receipt_epoch IS NULL
+              AND last_code IN ('retryAfter', 'photoRetryAfter') AND retry_window_ms IS NOT NULL AND next_at > ? + retry_window_ms
             """, arguments: [atMs, owner, atMs])
         try db.execute(
           sql: """
             UPDATE outbox SET next_at = ? WHERE account_id = ? AND receipt_epoch IS NULL
-            AND coalesce(last_code, '') <> 'retryAfter'
+            AND coalesce(last_code, '') NOT IN ('retryAfter', 'photoRetryAfter')
             AND (? OR next_at > ? + CASE WHEN last_code IN ('http400', 'http403', 'http404',
               'http409', 'http413', 'http422', 'record_not_found', 'request_mismatch') THEN 900000 ELSE 360000 END)
             """, arguments: [atMs, owner, release || upgraded, atMs])

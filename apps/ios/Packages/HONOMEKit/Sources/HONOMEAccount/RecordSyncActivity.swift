@@ -59,6 +59,7 @@ public struct RecordSyncActivity: Equatable, Sendable {
   public let reason: RecordSyncFailureReason?
   public let photoReasons: [UUID: RecordSyncFailureReason]
   public let path: RecordSyncNetworkPath
+  public let readProgress: RecordSyncReadProgress?
 
   /// Use for a photo whose local state already indicates that it is waiting for the network.
   public func reason(forWaitingPhoto id: UUID) -> RecordSyncFailureReason? {
@@ -97,7 +98,8 @@ extension RecordSync {
 
   private func activity(for work: RecordSyncActivityWork?) -> RecordSyncActivity {
     guard !stopped else {
-      return RecordSyncActivity(isSyncing: false, reason: nil, photoReasons: [:], path: .unreported)
+      return RecordSyncActivity(
+        isSyncing: false, reason: nil, photoReasons: [:], path: .unreported, readProgress: nil)
     }
     var reasons =
       work?.deferred.compactMap { operation -> RecordSyncFailureReason? in
@@ -106,7 +108,8 @@ extension RecordSync {
         {
           return evidence.reason
         }
-        return ["retryAfter", "http429"].contains(operation.code) ? .service : .unknown
+        return ["retryAfter", "photoRetryAfter", "http429"].contains(operation.code)
+          ? .service : .unknown
       } ?? []
     if let readReason { reasons.append(readReason) }
     var photos: [UUID: RecordSyncFailureReason] = [:]
@@ -124,7 +127,8 @@ extension RecordSync {
       case .available, .unreported: RecordSyncFailureReason.combined(reasons)
       }
     return RecordSyncActivity(
-      isSyncing: activeRecordRequests > 0, reason: reason, photoReasons: photos, path: networkPath)
+      isSyncing: activeRecordRequests > 0, reason: reason, photoReasons: photos, path: networkPath,
+      readProgress: readProgress?.epoch == work?.epoch ? readProgress : nil)
   }
 
   /// Publishes only changed values, including resolution by a database write outside this worker.
@@ -196,7 +200,19 @@ extension RecordSync {
     signalActivityChange()
   }
 
-  func clearActivityFailures() {
+  func noteReadProgress(
+    epoch: String, high: Int, completedThrough: Int? = nil, missingCheckedThrough: Int? = nil
+  ) {
+    let previous = readProgress?.epoch == epoch ? readProgress : nil
+    readProgress = RecordSyncReadProgress(
+      epoch: epoch, highestKnownSequence: max(previous?.highestKnownSequence ?? 0, high),
+      completedThrough: completedThrough ?? previous?.completedThrough,
+      missingCheckedThrough: missingCheckedThrough ?? previous?.missingCheckedThrough)
+    signalActivityChange()
+  }
+
+  func resetActivityEvidence() {
+    readProgress = nil
     outgoingReasons.removeAll()
     originalReasons.removeAll()
     previewReasons.removeAll()
