@@ -55,9 +55,12 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     expected["grdb_migrations"]?.append([.int64(5), .string("v5")])
     expected["grdb_migrations"]?.append([.int64(6), .string("v6")])
     expected["grdb_migrations"]?.append([.int64(7), .string("v7")])
+    expected["grdb_migrations"]?.append([.int64(8), .string("v8")])
     expected["meal_memos"] = []
     expected["meal_memo_drafts"] = []
     expected["meal_questions"] = []
+    expected["arrangements"] = []
+    expected["arranged_items"] = []
     try afterFailure.close()
 
     for _ in 0..<2 {
@@ -173,7 +176,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     ]
     let bytes = try originals.map { try Data(contentsOf: $0) }
     await storage.stopPreviewWork()
-    // The current save path requires v7. Strip only its columns in this disposable 963 fixture.
+    // Strip the schema additions made after build 963 from this disposable fixture.
     try await queue.write { db in
       try db.execute(
         sql: """
@@ -181,11 +184,19 @@ struct RecordV4MigrationTests: RecordReviewFixture {
           ALTER TABLE sync_state DROP COLUMN expired_at;
           ALTER TABLE local_photos DROP COLUMN first_upload;
           ALTER TABLE drafts DROP COLUMN notified_at;
-          DELETE FROM grdb_migrations WHERE identifier = 'v7'
+          DROP VIEW record_meal_items;
+          DROP VIEW record_memberships;
+          DROP TABLE arranged_items;
+          DROP TABLE arrangements;
+          ALTER TABLE item_edits DROP COLUMN pair_op;
+          DELETE FROM grdb_migrations WHERE identifier IN ('v7', 'v8')
           """)
     }
     var expected = try contents(queue)
     expected["grdb_migrations"]?.append([.int64(7), .string("v7")])
+    expected["grdb_migrations"]?.append([.int64(8), .string("v8")])
+    expected["arrangements"] = []
+    expected["arranged_items"] = []
     try queue.close()
 
     guard case .ready(let database) = try files.openExisting(),
@@ -197,7 +208,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     #expect(try contents(opened.queue) == expected)
     #expect(try originals.map { try Data(contentsOf: $0) } == bytes)
     try await opened.queue.read { db in
-      for (table, columns) in Self.v7Columns {
+      for (table, columns) in Self.newColumns {
         for column in columns {
           #expect(try db.columns(in: table).contains { $0.name == column })
           let nonNull = try Int.fetchOne(db, sql: "SELECT count(\(column)) FROM \(table)")
@@ -241,10 +252,11 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     try opened.queue.close()
   }
 
-  private static let v7Columns: [String: Set<String>] = [
+  private static let newColumns: [String: Set<String>] = [
     "sync_state": ["wait_since", "expired_at"],
     "local_photos": ["first_upload"],
     "drafts": ["notified_at"],
+    "item_edits": ["pair_op"],
   ]
 
   private func contents(_ reader: any DatabaseReader) throws -> [String: [[DatabaseValue.Storage]]]
@@ -259,7 +271,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
         uniqueKeysWithValues: tables.map { name in
           let table = name.replacingOccurrences(of: "\"", with: "\"\"")
           let rows = try Row.fetchAll(db, sql: "SELECT rowid, * FROM \"\(table)\" ORDER BY rowid")
-          let added = Self.v7Columns[name] ?? []
+          let added = Self.newColumns[name] ?? []
           return (
             name, rows.map { row in row.filter { !added.contains($0.0) }.map { $0.1.storage } }
           )

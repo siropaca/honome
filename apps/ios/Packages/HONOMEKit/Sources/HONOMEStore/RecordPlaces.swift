@@ -323,11 +323,11 @@ extension RecordStore {
       db,
       sql: """
         SELECT m.meal_id, i.at, i.item_id, l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced
-        FROM memberships m JOIN items i USING (account_id, item_id)
+        FROM record_memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
           AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
             ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
-        WHERE m.account_id = ? AND NOT EXISTS (
+        WHERE m.account_id = ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
         """, arguments: [owner])

@@ -192,7 +192,10 @@ import Testing
     let key = capture.itemID.recordKey
     try await storage.write { db, owner in
       try db.execute(
-        sql: "INSERT INTO item_edits VALUES (?, ?, 'memo', ?, 'received', ?, NULL)",
+        sql: """
+          INSERT INTO item_edits (account_id, op, field, item_id, value, changed_at, answered_at)
+          VALUES (?, ?, 'memo', ?, 'received', ?, NULL)
+          """,
         arguments: [owner, op, key, fixtureTime + 500])
     }
     try await writeDraft(storage, draft, updatedAt: fixtureTime)

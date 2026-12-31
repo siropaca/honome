@@ -50,23 +50,27 @@ extension RecordStorage {
     }
   }
 
-  /// Supplies the original of a live item to the thumbnail decoder.
+  /// Supplies an original from the visible item's photo group to the thumbnail decoder.
   public func recordPhotoURL(itemID: UUID, photoID: UUID) async throws -> URL? {
     guard try hasLiveRecordPhoto(itemID: itemID, photoID: photoID) else { return nil }
     let url = try? await syncOriginalURL(photoID: photoID)
     return try hasLiveRecordPhoto(itemID: itemID, photoID: photoID) ? url : nil
   }
 
-  /// Confirms the photo still belongs to the requested item after verification yields the actor.
+  /// Checks the live source and lead again after original verification yields the actor.
   private func hasLiveRecordPhoto(itemID: UUID, photoID: UUID) throws -> Bool {
     try read { db, owner in
       try Bool.fetchOne(
         db,
         sql: """
-          SELECT EXISTS (SELECT 1 FROM item_photos p
-            WHERE p.account_id = ? AND p.item_id = ? AND p.photo_id = ?
+          SELECT EXISTS (
+            SELECT 1 FROM item_photos p
+            CROSS JOIN record_memberships source USING (account_id, item_id)
+            CROSS JOIN record_memberships lead ON lead.account_id = source.account_id
+              AND lead.item_id = source.lead_id AND lead.lead_id = lead.item_id
+            WHERE p.account_id = ? AND lead.item_id = ? AND p.photo_id = ?
               AND NOT EXISTS (SELECT 1 FROM removed_items r
-                WHERE r.account_id = p.account_id AND r.item_id = p.item_id))
+                WHERE r.account_id = p.account_id AND r.item_id IN (p.item_id, lead.item_id)))
           """, arguments: [owner, itemID.recordKey, photoID.recordKey]) == true
     }
   }

@@ -66,20 +66,32 @@ public enum RecordMealPlace: Equatable, Sendable {
   }
 }
 
-/// A live item's capture ordering, photo, and last known location for the sheet.
-public struct RecordItemView: Equatable, Sendable {
-  public let id: UUID
-  public let photoID: UUID?
+/// A photo and the original item that owns it.
+public struct RecordItemPhotoView: Equatable, Sendable {
+  public let itemID: UUID
+  public let photoID: UUID
+  public let atMs: Int64
   /// Changes when an original arrives, is replaced, or becomes unavailable.
   public let originalRevision: Int64?
   public let hasReadablePhoto: Bool
+  public let isInCameraRoll: Bool
+}
+
+/// A visible item and the capture details of its lead.
+public struct RecordItemView: Equatable, Sendable {
+  public let id: UUID
+  /// Ordered by capture time, then by the original item ID.
+  public let photos: [RecordItemPhotoView]
   public let atMs: Int64
   public let offsetMinutes: Int?
   public let position: CapturePosition?
   public let locating: Bool
-  public let isInCameraRoll: Bool
   public let editFields: CurrentItemFields
 
+  public var photoID: UUID? { photos.first?.photoID }
+  public var originalRevision: Int64? { photos.first?.originalRevision }
+  public var hasReadablePhoto: Bool { photos.first?.hasReadablePhoto ?? false }
+  public var isInCameraRoll: Bool { photos.first?.isInCameraRoll ?? false }
   public var name: String? { editFields.name.value }
   public var memo: String? { editFields.memo.value }
   public var feeling: Feeling? { editFields.feeling.value }
@@ -147,20 +159,16 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  /// Reads live items in capture order. The latest post-save location supersedes the save row.
+  /// Reads visible items in reverse capture order, keeping each group's source photos together.
   func recordItems(_ db: Database, meal: String) throws -> [RecordItemView] {
-    try Row.fetchAll(
+    let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id, o.publication_version, o.state AS original_state, i.at, i.offset_min, l.state,
+        SELECT i.item_id, i.at, i.offset_min, l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
-          \(Self.itemEditColumns),
-          EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
-            AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
-            AS in_camera_roll
-        FROM memberships m JOIN items i USING (account_id, item_id)
-        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
-        LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
+          \(Self.itemEditColumns), \(Self.itemPhotoColumns)
+        FROM record_meal_items m JOIN items i USING (account_id, item_id)
+        \(Self.itemPhotoJoins)
         LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
           AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
             ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
@@ -169,19 +177,75 @@ extension RecordStore {
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
         """, arguments: [owner, meal]
-    ).compactMap { row in
-      guard let id = UUID(uuidString: row["item_id"]) else { return nil }
-      let photo = (row["photo_id"] as String?).flatMap(UUID.init(uuidString:))
-      let readable =
-        (row["original_state"] as String?) == "available"
-        || photo.map { hasReadableSyncPreview($0) } == true
-      return try .init(
-        id: id, photoID: photo,
-        originalRevision: row["publication_version"], hasReadablePhoto: readable, atMs: row["at"],
-        offsetMinutes: row["offset_min"], position: positionFromRow(row),
-        locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"],
-        editFields: Self.itemEditFields(row))
+    )
+    let pairedLeads: [String] = rows.compactMap { row in
+      (row["pair_op"] as String?) == nil ? nil : row["item_id"]
     }
+    let additionalPhotos = try pairedPhotos(db, leads: pairedLeads)
+    return try rows.compactMap { row in
+      let key: String = row["item_id"]
+      guard let id = UUID(uuidString: key) else { return nil }
+      var photos = itemPhoto(row, itemID: id).map { [$0] } ?? []
+      photos += additionalPhotos[key] ?? []
+      return try .init(
+        id: id, photos: photos, atMs: row["at"],
+        offsetMinutes: row["offset_min"], position: positionFromRow(row),
+        locating: (row["state"] as String?) == "pending", editFields: Self.itemEditFields(row))
+    }
+  }
+
+  private static let itemPhotoColumns = """
+    p.photo_id, o.publication_version, o.state AS original_state,
+    EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
+      AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
+      AS in_camera_roll
+    """
+
+  private static let itemPhotoJoins = """
+    LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+    LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
+    """
+
+  private func itemPhoto(_ row: Row, itemID: UUID) -> RecordItemPhotoView? {
+    guard let photoID = (row["photo_id"] as String?).flatMap(UUID.init(uuidString:)) else {
+      return nil
+    }
+    return .init(
+      itemID: itemID, photoID: photoID, atMs: row["at"],
+      originalRevision: row["publication_version"],
+      hasReadablePhoto: (row["original_state"] as String?) == "available"
+        || hasReadableSyncPreview(photoID),
+      isInCameraRoll: row["in_camera_roll"])
+  }
+
+  /// A member's own effective meal can differ from the meal where its lead is shown.
+  private func pairedPhotos(_ db: Database, leads: [String]) throws
+    -> [String: [RecordItemPhotoView]]
+  {
+    guard !leads.isEmpty else { return [:] }
+    let keys = String(decoding: try JSONEncoder().encode(leads), as: UTF8.self)
+    let rows = try Row.fetchCursor(
+      db,
+      sql: """
+        SELECT a.lead_id, i.item_id, i.at, \(Self.itemPhotoColumns)
+        FROM json_each(?) AS leads
+        CROSS JOIN arranged_items a ON a.account_id = ? AND a.lead_id = leads.value
+        CROSS JOIN items i USING (account_id, item_id)
+        \(Self.itemPhotoJoins)
+        WHERE a.item_id <> a.lead_id AND EXISTS (
+          SELECT 1 FROM memberships m WHERE m.account_id = i.account_id AND m.item_id = i.item_id
+        ) AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
+        ) ORDER BY i.at, i.item_id
+        """, arguments: [keys, owner])
+    var photos: [String: [RecordItemPhotoView]] = [:]
+    while let row = try rows.next() {
+      guard let source = UUID(uuidString: row["item_id"]),
+        let photo = itemPhoto(row, itemID: source)
+      else { continue }
+      photos[row["lead_id"], default: []].append(photo)
+    }
+    return photos
   }
 
   /// Finds only the latest eligible item across all meals before looking up its meal.
@@ -189,8 +253,8 @@ extension RecordStore {
     try String.fetchOne(
       db,
       sql: """
-        SELECT m.meal_id FROM items i CROSS JOIN memberships m USING (account_id, item_id)
-        WHERE i.account_id = ? AND i.at <= ? AND NOT EXISTS (
+        SELECT m.meal_id FROM items i CROSS JOIN record_memberships m USING (account_id, item_id)
+        WHERE i.account_id = ? AND i.at <= ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
         ) ORDER BY i.at DESC, i.item_id DESC LIMIT 1
         """, arguments: [owner, atMs])
@@ -382,7 +446,7 @@ extension RecordStore {
       let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT i.item_id, i.at, i.offset_min FROM memberships m JOIN items i USING (account_id, item_id)
+          SELECT i.item_id, i.at, i.offset_min FROM record_meal_items m CROSS JOIN items i USING (account_id, item_id)
           WHERE m.account_id = ? AND m.meal_id = ? AND i.at <= ?
             AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
           ORDER BY i.at DESC, i.item_id DESC LIMIT 1

@@ -92,6 +92,7 @@ extension RecordStorage {
       tracking:
         SQLRequest<Row>(sql: "SELECT item_id, at, offset_min FROM items"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
+      SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id FROM arranged_items"),
       SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
       SQLRequest<Row>(sql: "SELECT item_id FROM removed_items"),
       SQLRequest<Row>(
@@ -174,9 +175,9 @@ extension RecordStore {
       db,
       sql: """
         SELECT m.meal_id, i.item_id, p.photo_id, i.at, i.offset_min
-        FROM memberships m JOIN items i USING (account_id, item_id)
+        FROM record_memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
-        WHERE m.account_id = ? AND NOT EXISTS (
+        WHERE m.account_id = ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY i.at, i.item_id
         """, arguments: [owner])
@@ -330,11 +331,12 @@ extension RecordStore {
             AND e.field = 'feeling' ORDER BY e.changed_at DESC, e.op DESC LIMIT 1) AS feeling
         FROM json_each(?) AS requested
         JOIN items i ON i.account_id = ? AND i.item_id = requested.value
-        JOIN memberships m USING (account_id, item_id)
+        JOIN record_memberships m USING (account_id, item_id)
         LEFT JOIN item_photos j ON j.account_id = i.account_id AND j.item_id = i.item_id AND j.ordinal = 0
         LEFT JOIN photos p ON p.account_id = j.account_id AND p.photo_id = j.photo_id
         LEFT JOIN local_photos l ON l.account_id = p.account_id AND l.photo_id = p.photo_id
-        WHERE NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        WHERE m.lead_id = m.item_id
+          AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY requested.key
         """, arguments: [keys, owner]
     ).compactMap { row in
