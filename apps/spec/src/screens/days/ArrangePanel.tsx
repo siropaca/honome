@@ -45,23 +45,19 @@ import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import {
   type Arrangement,
-  type ArrangeStep,
   canSplit,
   chosenDishes,
-  type MergePreview,
-  mergePreviews,
+  mealsBeside,
   namesOf,
   pairOf,
   partsOf,
   photosOf,
-  shownMeals,
-  targetsOf,
 } from '../../mock/arrange'
-import { type Dish, type Meal, mealKey } from '../../mock/records'
+import type { Dish, Meal, Place } from '../../mock/records'
 import { useSync } from '../../mock/sync'
 import { tokenScale } from '../../theme/textSize'
 import { useSpace, useTheme } from '../../theme/theme'
-import { mealPlaceName } from '../record/placeWords'
+import { mealPlaceName, placeName } from '../record/placeWords'
 
 /** Sizes of the prints: of a meal beside, of the chosen dishes, and in the lines at the foot. */
 const prints = { meal: 44, chosen: 56, part: 52, line: 36 } as const
@@ -78,24 +74,19 @@ const choiceCircle = 22
 /** The icons of the actions, all of one size. */
 const actionIcons = {
   split: 'newMeal',
-  moveBefore: 'arrowLeft',
-  moveAfter: 'arrowRight',
-  mergeBefore: 'arrowLeft',
-  mergeAfter: 'arrowRight',
+  before: 'arrowLeft',
+  after: 'arrowRight',
   pair: 'merge',
   apart: 'split',
 } as const satisfies Record<string, IconName>
 
-/** What the actions are found by, for the patterns: moving and merging whole stand in the same place. */
-const actionPlaces = {
-  split: 'split',
-  moveBefore: 'before',
-  moveAfter: 'after',
-  mergeBefore: 'before',
-  mergeAfter: 'after',
-  pair: 'pair',
-  apart: 'apart',
-} as const satisfies Record<keyof typeof actionIcons, string>
+/** The icons of the places to choose from, as 場所を変更 has them. */
+const placeIcons = {
+  shop: 'shop',
+  home: 'home',
+  area: 'pin',
+  none: 'pin',
+} as const satisfies Record<Place['type'], IconName>
 
 /** Size of those icons, and the room before what the action is called. */
 const actionIcon = { size: 20, gap: 6 } as const
@@ -277,11 +268,14 @@ export function DishName({
 /** A whole meal of the same day: its prints, its place, which one it is, and how many dishes there will be. */
 function MergeRow({
   side,
-  preview: { meal, count },
+  meal,
+  count,
   onMerge,
 }: {
   readonly side: 'before' | 'after'
-  readonly preview: MergePreview
+  readonly meal: Meal
+  /** How many dishes the meal has once they are one. */
+  readonly count: number
   readonly onMerge: () => void
 }) {
   const s = useSpace()
@@ -324,46 +318,57 @@ function MergeRow({
   )
 }
 
-/** Nothing chosen: what to do first, what takes the last action back, and the meals that can be merged whole. */
+/** What the panel asks for, with what goes back from it. */
+function PanelTitle({
+  title,
+  onBack,
+}: {
+  readonly title: string
+  readonly onBack?: () => void
+}) {
+  const s = useSpace()
+  return (
+    <View
+      style={{
+        minHeight: roundButtonSize,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: s('space3'),
+      }}
+    >
+      <Text
+        variant="subhead"
+        style={{ flex: 1, minWidth: 0, fontWeight: '600' }}
+      >
+        {title}
+      </Text>
+      {onBack ? (
+        <TextButton
+          testID="arrange-place-back"
+          label={copy.arrange.back}
+          onPress={onBack}
+        />
+      ) : null}
+    </View>
+  )
+}
+
+/** Nothing chosen: what to do first, and the meals that can be merged whole. */
 export function AskPanel({
   arrangement,
-  onUndo,
   onMerge,
 }: {
   readonly arrangement: Arrangement
-  /** Without it there is nothing to take back. */
-  readonly onUndo?: () => void
-  readonly onMerge: (key: string) => void
+  readonly onMerge: (meal: Meal) => void
 }) {
   const { colors } = useTheme()
   const s = useSpace()
-  const previews = mergePreviews(arrangement)
-  const sides = (['before', 'after'] as const).filter((side) => previews[side])
+  const beside = mealsBeside(arrangement)
+  const { opened } = arrangement
   return (
     <View>
-      <View
-        style={{
-          minHeight: roundButtonSize,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: s('space3'),
-        }}
-      >
-        <Text
-          variant="subhead"
-          style={{ flex: 1, minWidth: 0, fontWeight: '600' }}
-        >
-          {copy.arrange.choose}
-        </Text>
-        {onUndo ? (
-          <TextButton
-            testID="arrange-undo"
-            label={copy.arrange.undo}
-            onPress={onUndo}
-          />
-        ) : null}
-      </View>
-      {sides.length ? (
+      <PanelTitle title={copy.arrange.choose} />
+      {beside.before || beside.after ? (
         <View
           style={{
             marginTop: s('space1'),
@@ -375,19 +380,56 @@ export function AskPanel({
           <Text variant="footnote" color="inkSecondary">
             {copy.arrange.wholeMeals}
           </Text>
-          {sides.map((side) => {
-            const preview = previews[side]
-            return preview ? (
+          {(['before', 'after'] as const).map((side) => {
+            const meal = beside[side]
+            return meal ? (
               <MergeRow
                 key={side}
                 side={side}
-                preview={preview}
-                onMerge={() => onMerge(mealKey(preview.meal))}
+                meal={meal}
+                count={opened.dishes.length + meal.dishes.length}
+                onMerge={() => onMerge(meal)}
               />
             ) : null
           })}
         </View>
       ) : null}
+    </View>
+  )
+}
+
+/** Before meals of different places become one: which of the two it is at. A press merges them. */
+export function PlacePanel({
+  places,
+  onChoose,
+  onBack,
+}: {
+  readonly places: readonly Place[]
+  readonly onChoose: (place: Place) => void
+  readonly onBack: () => void
+}) {
+  const s = useSpace()
+  const shops = places.every(({ type }) => type === 'shop')
+  return (
+    <View>
+      <PanelTitle
+        title={shops ? copy.arrange.whichShop : copy.arrange.whichPlace}
+        onBack={onBack}
+      />
+      <View style={{ gap: s('space2'), marginTop: s('space1') }}>
+        {places.map((place, index) => (
+          <ActionTile
+            key={`${place.type}-${placeName(place)}`}
+            icon={placeIcons[place.type]}
+            testID={`arrange-place-${index + 1}`}
+            onPress={() => onChoose(place)}
+          >
+            <Text variant="name" style={{ fontWeight: '600' }}>
+              {placeName(place)}
+            </Text>
+          </ActionTile>
+        ))}
+      </View>
     </View>
   )
 }
@@ -404,12 +446,14 @@ function useLabelScale(): number {
  */
 function ActionTile({
   icon,
+  testID,
   onPress,
   basis,
   holds,
   children,
 }: {
-  readonly icon: keyof typeof actionIcons
+  readonly icon: IconName
+  readonly testID: string
   readonly onPress: () => void
   /** It holds things to press of its own, which a button cannot on the web. */
   readonly holds?: boolean
@@ -422,7 +466,7 @@ function ActionTile({
   return (
     <Pressable
       role={holds ? undefined : 'button'}
-      testID={`arrange-action-${actionPlaces[icon]}`}
+      testID={testID}
       onPress={onPress}
       style={({ pressed }) => ({
         ...(basis === undefined
@@ -445,7 +489,7 @@ function ActionTile({
             justifyContent: 'center',
           }}
         >
-          <Icon name={actionIcons[icon]} size={actionIcon.size * scale} />
+          <Icon name={icon} size={actionIcon.size * scale} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
       </View>
@@ -472,7 +516,11 @@ function SplitTile({
 }) {
   const s = useSpace()
   return (
-    <ActionTile icon="split" onPress={onPress}>
+    <ActionTile
+      icon={actionIcons.split}
+      testID="arrange-action-split"
+      onPress={onPress}
+    >
       <View
         style={{
           flexDirection: 'row',
@@ -492,17 +540,23 @@ function SplitTile({
 
 /** The chosen dishes go into the meal before or after, or their whole meal does. */
 function MoveTile({
-  action,
+  side,
+  whole,
   meal,
   onPress,
 }: {
-  readonly action: 'moveBefore' | 'moveAfter' | 'mergeBefore' | 'mergeAfter'
+  readonly side: 'before' | 'after'
+  /** Every dish is chosen, and the meals become one. */
+  readonly whole: boolean
   readonly meal: Meal
   readonly onPress: () => void
 }) {
   const scale = useLabelScale()
   const large = useLargeText()
-  const label = copy.arrange[action]
+  const label = {
+    before: whole ? copy.arrange.mergeBefore : copy.arrange.moveBefore,
+    after: whole ? copy.arrange.mergeAfter : copy.arrange.moveAfter,
+  }[side]
   // The place gives way before the label does.
   const width =
     space.space2 * 2 +
@@ -511,7 +565,8 @@ function MoveTile({
     label.length * textStyles.subhead.size * scale
   return (
     <ActionTile
-      icon={action}
+      icon={actionIcons[side]}
+      testID={`arrange-action-${side}`}
       onPress={onPress}
       basis={large ? undefined : Math.ceil(width)}
     >
@@ -524,7 +579,7 @@ function MoveTile({
 }
 
 /** One of a few things to choose from, with its circle. The whole row takes the press. */
-export function ChoiceRow({
+function ChoiceRow({
   on,
   onPress,
   children,
@@ -583,7 +638,12 @@ function PairTile({
   const rest = dishes.length - shown.length
   const differ = names.length > 1
   return (
-    <ActionTile icon="pair" holds onPress={() => onPair(named?.id)}>
+    <ActionTile
+      icon={actionIcons.pair}
+      testID="arrange-action-pair"
+      holds
+      onPress={() => onPair(named?.id)}
+    >
       <View
         style={{
           flexDirection: 'row',
@@ -676,7 +736,11 @@ function ApartTile({
     </View>
   ))
   return (
-    <ActionTile icon="apart" onPress={onApart}>
+    <ActionTile
+      icon={actionIcons.apart}
+      testID="arrange-action-apart"
+      onPress={onApart}
+    >
       <View style={{ marginBottom: s('space2') }}>
         <ActionLabel label={copy.arrange.apart} />
       </View>
@@ -710,9 +774,9 @@ export function ChosenPanel({
   readonly arrangement: Arrangement
   readonly chosen: ReadonlySet<string>
   readonly onSplit: () => void
-  readonly onMove: (key: string) => void
+  readonly onMove: (meal: Meal) => void
   /** Every dish of the meal is chosen: the meal goes whole. */
-  readonly onMerge: (key: string) => void
+  readonly onMerge: (meal: Meal) => void
   readonly onPair: (named?: string) => void
   readonly onApart: () => void
 }) {
@@ -720,18 +784,14 @@ export function ChosenPanel({
   const s = useSpace()
   const large = useLargeText()
   const dishes = chosenDishes(arrangement, chosen)
-  const { before, after } = targetsOf(arrangement, chosen)
+  const beside = mealsBeside(arrangement)
+  const { before, after } = beside
   const splits = canSplit(arrangement, chosen)
   const [only] = dishes
   const joined = dishes.length === 1 && only?.morePhotos?.length
   // Another dish to choose is on the page.
-  const lacks =
-    dishes.length === 1 &&
-    shownMeals(arrangement).some((meal) =>
-      meal.dishes.some(({ id }) => !chosen.has(id)),
-    )
+  const lacks = dishes.length === 1 && splits
   const moves = splits || before || after
-  const go = (meal: Meal) => (splits ? onMove : onMerge)(mealKey(meal))
   return (
     <View>
       {moves ? (
@@ -745,20 +805,18 @@ export function ChosenPanel({
                 gap: space.space2,
               }}
             >
-              {before ? (
-                <MoveTile
-                  action={splits ? 'moveBefore' : 'mergeBefore'}
-                  meal={before}
-                  onPress={() => go(before)}
-                />
-              ) : null}
-              {after ? (
-                <MoveTile
-                  action={splits ? 'moveAfter' : 'mergeAfter'}
-                  meal={after}
-                  onPress={() => go(after)}
-                />
-              ) : null}
+              {(['before', 'after'] as const).map((side) => {
+                const meal = beside[side]
+                return meal ? (
+                  <MoveTile
+                    key={side}
+                    side={side}
+                    whole={!splits}
+                    meal={meal}
+                    onPress={() => (splits ? onMove : onMerge)(meal)}
+                  />
+                ) : null
+              })}
             </View>
           ) : null}
         </View>
@@ -798,16 +856,12 @@ export function ChosenPanel({
 /** The panel folded to one line, to look over the photos. A press or a pull up opens it again. */
 export function FoldedPanel({
   dishes,
-  onUndo,
   onUnfold,
 }: {
   readonly dishes: readonly Dish[]
-  /** Without it there is nothing to take back. */
-  readonly onUndo?: () => void
   readonly onUnfold: () => void
 }) {
   const s = useSpace()
-  const large = useLargeText()
   const unfold = useRef(onUnfold)
   unfold.current = onUnfold
   const handlers = useMemo(
@@ -840,7 +894,7 @@ export function FoldedPanel({
       >
         <LinePrints
           photos={dishes.map(({ photo }) => photo)}
-          most={large && onUndo ? 1 : maxChosen}
+          most={maxChosen}
         />
         <Text
           variant="subhead"
@@ -849,13 +903,6 @@ export function FoldedPanel({
           {`${dishes.length}${copy.arrange.chosen}`}
         </Text>
       </Pressable>
-      {onUndo ? (
-        <TextButton
-          testID="arrange-undo"
-          label={copy.arrange.undo}
-          onPress={onUndo}
-        />
-      ) : null}
       <Pressable
         role="button"
         onPress={onUnfold}
@@ -871,18 +918,6 @@ export function FoldedPanel({
       </Pressable>
     </View>
   )
-}
-
-/** What was done, in words. */
-export function stepWords({ kind, count }: ArrangeStep): string {
-  if (kind === 'pair') return copy.arrange.didPair
-  if (kind === 'apart') return copy.arrange.didApart
-  const did = {
-    split: copy.arrange.didSplit,
-    move: copy.arrange.didMove,
-    merge: copy.arrange.didMerge,
-  }[kind]
-  return `${count}${did}`
 }
 
 /** Comes in place of what stood at the foot before, a little from below. */

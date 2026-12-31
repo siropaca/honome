@@ -12,8 +12,8 @@ import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { takeApartInPlace } from '../../mock/arrange'
 import {
-  type ArrangeStart,
   closeFeeling,
   type Dish,
   type Meal,
@@ -116,24 +116,26 @@ export function DishMenu({
   const own = [meal, ...past].find((item) =>
     item?.dishes.some(({ id }) => id === dish.id),
   )
-  const arrange = (start: Pick<ArrangeStart, 'chosen' | 'apart'>) =>
-    updateRecords({
-      dishMenu: null,
-      arranging: own ? { mealId: mealKey(own), ...start } : undefined,
-    })
   if (!legacy && own && own.dishes.length > 1)
     items.push({
       label: copy.arrange.withOthers,
       icon: 'merge',
       testID: 'menu-with-others',
-      onPress: () => arrange({ chosen: [dish.id] }),
+      onPress: () =>
+        updateRecords({
+          dishMenu: null,
+          arranging: { mealId: mealKey(own), chosen: [dish.id] },
+        }),
     })
   if (!legacy && own && dish.morePhotos?.length)
     items.push({
       label: copy.arrange.apart,
       icon: 'split',
       testID: 'menu-apart',
-      onPress: () => arrange({ apart: dish.id }),
+      onPress: () => {
+        updateRecords({ dishMenu: null })
+        takeApartInPlace(dish.id)
+      },
     })
   if (removable)
     items.push({

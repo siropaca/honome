@@ -127,6 +127,7 @@ function MealContent({
         >
           <TextButton
             label={copy.arrange.title}
+            testID="meal-sheet-arrange"
             onPress={() =>
               updateRecords({ arranging: { mealId: mealKey(meal) } })
             }

@@ -56,6 +56,17 @@
         }
       }
     },
+    "arrange.back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "戻る"
+          }
+        }
+      }
+    },
     "arrange.before" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -254,13 +265,24 @@
         }
       }
     },
-    "arrange.undo" : {
+    "arrange.whichPlace" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "元に戻す"
+            "value" : "どちらの場所にしますか？"
+          }
+        }
+      }
+    },
+    "arrange.whichShop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どちらの店にしますか？"
           }
         }
       }

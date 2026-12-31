@@ -2,7 +2,6 @@ import { toastMs } from '@honome/design'
 import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
-import type { Arrangement } from './arrange.ts'
 import { cameraRoll } from './meals.ts'
 
 /**
@@ -111,6 +110,8 @@ export interface MealSelection {
   readonly dishId?: string
   /** Start with the paper pinned even if this is the first dish (patterns). */
   readonly pinned?: boolean
+  /** Another number opens the page anew, though it is of the same dish. */
+  readonly visit?: number
 }
 
 /** A meal keeps the same key as dishes are added or edited. */
@@ -186,6 +187,13 @@ export type Carried = Pick<Draft, 'place' | 'alone' | 'chosen'>
 /** What is said over the photo of the preview, of that photo only. */
 export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 
+/** What was done in 品を分ける・まとめる: told in a toast. */
+export interface ArrangeStep {
+  readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart'
+  /** How many dishes were split off, moved or merged in. */
+  readonly count: number
+}
+
 /** What is told for a beat: the first on the strip, the others in a toast. */
 export type Said =
   | 'kept'
@@ -194,6 +202,7 @@ export type Said =
   | 'removedInRoll'
   /** The dish is kept; its photo could not be written into カメラロール. */
   | 'rollFailed'
+  | ArrangeStep
 
 /** An answer to one of iOS's questions. */
 export type Permission = 'ask' | 'allowed' | 'denied'
@@ -227,14 +236,10 @@ export interface ArrangeStart {
   readonly mealId: string
   /** The dishes chosen. */
   readonly chosen?: readonly string[]
-  /** The dish of several photos it opens with taken apart, asked for in the menu of the dish. */
-  readonly apart?: string
-  /** What has been done already. */
-  readonly done?: Arrangement
+  /** The meal まとめる was pressed for, whose place differs: one of the two is to be chosen. */
+  readonly merging?: string
   /** The panel is folded to one line. */
   readonly folded?: boolean
-  /** × has been pressed after a change. */
-  readonly discarding?: boolean
   /** The dish the page is scrolled to. */
   readonly scrollTo?: string
   /** Already in place, without rising. */
@@ -885,7 +890,7 @@ function send(id: string): void {
  * @param said - What.
  * @param then - What comes after it.
  */
-function say(said: Said, then?: () => void): void {
+export function say(said: Said, then?: () => void): void {
   clearTimeout(saidTimer)
   updateRecords({ said })
   if (said === 'rollFailed') return

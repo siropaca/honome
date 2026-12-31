@@ -79,6 +79,9 @@ function TabsBody() {
           onReviewMeal={
             reviewDays || active !== 'days' ? reviewMeal : undefined
           }
+          onArranged={() => {
+            if (!reviewDays) router.navigate('/')
+          }}
           onSelect={(k) => {
             if (k === active) {
               if (reviewDays) updateRecords({ mealSelection: null })

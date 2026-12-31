@@ -341,13 +341,17 @@ export const copy = {
     noFeeling: '好みなし',
     /** After the number of dishes (2品を選択中), while the panel is folded. */
     chosen: '品を選択中',
-    /** At the foot, after the number of dishes, or alone; then what takes it back. */
+    /** Asked at the foot before meals of different places become one; where one is not a shop (家). */
+    whichShop: 'どちらの店にしますか？',
+    whichPlace: 'どちらの場所にしますか？',
+    /** Beside that question: goes back to what was at the foot. */
+    back: '戻る',
+    /** What was done, in a toast: after the number of dishes, or alone. */
     didSplit: '品を分けました',
     didMove: '品を移しました',
     didMerge: '品をまとめました',
     didPair: '1品にしました',
     didApart: '別々の品に戻しました',
-    undo: '元に戻す',
   },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
   record: {

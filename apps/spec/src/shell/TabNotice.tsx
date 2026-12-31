@@ -5,19 +5,37 @@ import { Overlay } from '../components/Overlay'
 import { Toast } from '../components/Toast'
 import { bookPages } from '../frame/pages'
 import { contentWidth, useScreen } from '../frame/screen'
-import { type Said, updateRecords, useRecords } from '../mock/records'
+import {
+  type ArrangeStep,
+  type Said,
+  updateRecords,
+  useRecords,
+} from '../mock/records'
 import { clearSignedInNotice, useSession } from '../mock/session'
 
 /** What is told of the records. */
-const tellings: Readonly<Record<Exclude<Said, 'kept'>, string>> = {
-  removed: copy.strip.removed,
-  removedInRoll: `${copy.strip.removed}${copy.strip.removedInRoll}`,
-  rollFailed: copy.strip.rollFailed,
+const tellings: Readonly<Record<Exclude<Said, 'kept' | ArrangeStep>, string>> =
+  {
+    removed: copy.strip.removed,
+    removedInRoll: `${copy.strip.removed}${copy.strip.removedInRoll}`,
+    rollFailed: copy.strip.rollFailed,
+  }
+
+/** What was done in 品を分ける・まとめる, in words. */
+function stepWords({ kind, count }: ArrangeStep): string {
+  if (kind === 'pair') return copy.arrange.didPair
+  if (kind === 'apart') return copy.arrange.didApart
+  const did = {
+    split: copy.arrange.didSplit,
+    move: copy.arrange.didMove,
+    merge: copy.arrange.didMerge,
+  }[kind]
+  return `${count}${did}`
 }
 
 /**
  * What just happened, told over the tabs in a toast (作り手の指摘、2026-12-27): which account was
- * signed in with, that a dish was taken away, that カメラロール did not take a photo. The strip
+ * signed in with, that a dish was taken away or meals were arranged, that カメラロール did not take a photo. The strip
  * keeps to the meal. On a book it stands over the right page, as where signing in tells.
  */
 export function TabNotice() {
@@ -28,7 +46,9 @@ export function TabNotice() {
   const text = signedInAs
     ? `${breakableEmail(noticeEmail(signedInAs))} ${signed}`
     : said && said !== 'kept'
-      ? tellings[said]
+      ? typeof said === 'object'
+        ? stepWords(said)
+        : tellings[said]
       : undefined
   if (!text) return null
   return (

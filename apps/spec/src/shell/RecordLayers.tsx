@@ -50,8 +50,11 @@ function StripLayers({ onReviewMeal }: { readonly onReviewMeal?: () => void }) {
 /** What the strip opens, and 品を分ける・まとめる, which covers it or the page it was opened from. */
 export function RecordLayers({
   onReviewMeal,
+  onArranged,
 }: {
   readonly onReviewMeal?: () => void
+  /** Something was done there: its outcome is a page of 日々. */
+  readonly onArranged?: () => void
 }) {
   const { arranging } = useRecords()
   return (
@@ -59,7 +62,7 @@ export function RecordLayers({
       <StripLayers onReviewMeal={onReviewMeal} />
       {arranging ? (
         <Overlay key={arranging.mealId}>
-          <ArrangeMeal start={arranging} />
+          <ArrangeMeal start={arranging} onArranged={onArranged} />
         </Overlay>
       ) : null}
     </>

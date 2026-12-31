@@ -1,6 +1,9 @@
 import { RoundButton } from './RoundButton'
 
-/** × at the top left of a card or a page that is edited: closes it without what was changed. */
+/**
+ * × at the top left of a card that is edited, which closes it without what was changed, or at the
+ * right of a page with nothing to keep.
+ */
 export function CloseMark({
   onPress,
   keepFocus,

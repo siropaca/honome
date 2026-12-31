@@ -19,7 +19,7 @@ import {
   type ViewInstance,
 } from 'react-native'
 import { usePull } from '../../components/BottomSheet'
-import { CloseMark, DoneMark } from '../../components/CardButtons'
+import { CloseMark } from '../../components/CardButtons'
 import { Icon } from '../../components/Icon'
 import {
   BandButtons,
@@ -27,33 +27,23 @@ import {
   navRowHeight,
   TopButtons,
 } from '../../components/NavButtons'
-import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
 import { roundButtonSize } from '../../components/RoundButton'
-import { Rule } from '../../components/Rule'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
-import {
-  Toast,
-  useRoomUnderToast,
-  useToast,
-  useToastLine,
-} from '../../components/Toast'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
+  type Arranged,
   type Arrangement,
-  choosePlaceOf,
   chosenDishes,
-  isArranged,
-  keepArrangement,
   merge,
-  mergeChosen,
   move,
   openArrangement,
   pair,
-  shownMeals,
+  placesToChoose,
+  recordArranged,
   split,
   takeApart,
 } from '../../mock/arrange'
@@ -64,21 +54,19 @@ import {
   mealKey,
   type Place,
   readRecords,
-  samePlace,
   updateRecords,
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
-import { mealPlaceName, placeName } from '../record/placeWords'
+import { mealPlaceName } from '../record/placeWords'
 import {
   AskPanel,
-  ChoiceRow,
   ChosenPanel,
   DishName,
   DishPrint,
   FoldedPanel,
   MorePhotos,
   PanelFrame,
-  stepWords,
+  PlacePanel,
   useLargeText,
 } from './ArrangePanel'
 
@@ -94,7 +82,7 @@ const chosenVeil = 0.32
 /** Scrolled this far, the page has come under the clock. */
 const underClock = 8
 
-/** Marks what must not stop half under × and ✓: the heads, and the names of the chosen dishes. */
+/** Marks what must not stop half under ×: the place, and the names of the chosen dishes. */
 const kept = { dataSet: { arrangeKept: '' } } as object
 
 /** Fixed colors of the circle: it lies on a photo, whatever the paper. */
@@ -171,54 +159,22 @@ function ChoosePhoto({
       </View>
       <View style={{ paddingTop: space.space2 }} {...(chosen ? kept : {})}>
         <DishName dish={dish} lines={2} />
-        <Text variant="caption" color="inkSecondary">
-          {dish.time}
-        </Text>
       </View>
     </Pressable>
   )
 }
 
-/** The places of merged meals, one of them chosen. */
-function PlaceChoices({
-  places,
-  chosen,
-  onChoose,
-}: {
-  readonly places: readonly Place[]
-  readonly chosen: Place
-  readonly onChoose: (place: Place) => void
-}) {
-  return (
-    <>
-      {places.map((place) => (
-        <ChoiceRow
-          key={`${place.type}-${placeName(place)}`}
-          on={samePlace(place, chosen)}
-          onPress={() => onChoose(place)}
-        >
-          <Text variant={daysText.place}>{placeName(place)}</Text>
-        </ChoiceRow>
-      ))}
-    </>
-  )
-}
-
-/** One meal of the page: its place, which tells it from the next one, over its photos to choose from. */
-function ArrangedMeal({
+/** The place of the meal over its photos to choose from. */
+function MealPhotos({
   meal,
-  places,
   width,
   chosen,
   onChoose,
-  onPlace,
 }: {
   readonly meal: Meal
-  readonly places?: readonly Place[]
   readonly width: number
   readonly chosen: ReadonlySet<string>
   readonly onChoose: (id: string) => void
-  readonly onPlace: (place: Place) => void
 }) {
   const screen = useScreen()
   const s = useSpace()
@@ -228,34 +184,17 @@ function ArrangedMeal({
   const size = (width - gap * (columns - 1)) / columns
   return (
     <>
-      <View
-        {...kept}
-        // The first choice begins where the place of any other meal does.
-        style={
-          places && {
-            marginTop: (daysText.place.lineHeight - roundButtonSize) / 2,
-          }
-        }
-      >
-        {places ? (
-          <PlaceChoices
-            places={places}
-            chosen={meal.place}
-            onChoose={onPlace}
-          />
-        ) : (
-          <Text
-            variant={daysText.place}
-            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-          >
-            {mealPlaceName(meal)}
-          </Text>
-        )}
+      <View {...kept}>
+        <Text
+          variant={daysText.place}
+          color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+        >
+          {mealPlaceName(meal)}
+        </Text>
       </View>
       <View
         style={{
-          // The rows of the choices bring room of their own.
-          marginTop: places ? space.space1 : s('space3'),
+          marginTop: s('space3'),
           flexDirection: 'row',
           flexWrap: 'wrap',
           columnGap: gap,
@@ -276,44 +215,16 @@ function ArrangedMeal({
   )
 }
 
-/** What was just done, in the toast every page tells it in, clear of × and ✓. Each action has its own. */
-function StepToast({
-  text,
-  stays,
-  onBottom,
-}: {
-  readonly text: string
-  /** It does not close by itself (the patterns). */
-  readonly stays: boolean
-  readonly onBottom: (bottom: number) => void
-}) {
-  const screen = useScreen()
-  const [shown, close] = useToast(text, !stays)
-  if (!shown) return null
-  return (
-    <Toast
-      text={text}
-      // On a book 元に戻す is on the right page.
-      page={bookPages(screen)?.left ?? { left: 0, width: contentWidth(screen) }}
-      under={
-        screen.band
-          ? undefined
-          : screen.top + (navRowHeight + roundButtonSize) / 2
-      }
-      onClose={close}
-      onBottom={onBottom}
-    />
-  )
-}
-
 /** The page once the meal is found. */
 function ArrangePage({
   start,
-  opening,
+  arrangement,
+  onArranged,
 }: {
   readonly start: ArrangeStart
   /** The day as it is recorded. */
-  readonly opening: Arrangement
+  readonly arrangement: Arrangement
+  readonly onArranged?: () => void
 }) {
   // It covers the photo that asked for light marks.
   useStatusBarStyle('auto')
@@ -322,22 +233,14 @@ function ArrangePage({
   const s = useSpace()
   const book = bookPages(screen)
   const page = book?.left ?? { left: 0, width: contentWidth(screen) }
-  const [arrangement, setArrangement] = useState(
-    () =>
-      start.done ?? (start.apart ? takeApart(opening, start.apart) : opening),
-  )
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(start.chosen),
   )
-  const [told, setTold] = useState<
-    { readonly id: number; readonly text: string } | undefined
-  >(() =>
-    arrangement.last && !start.chosen?.length
-      ? { id: 0, text: stepWords(arrangement.last) }
-      : undefined,
-  )
   const [folded, setFolded] = useState(start.folded ?? false)
-  const [asking, setAsking] = useState(start.discarding ?? false)
+  // The meal to merge with, while one of the two places is to be chosen.
+  const [merging, setMerging] = useState(() =>
+    arrangement.meals.find((meal) => mealKey(meal) === start.merging),
+  )
   const [scrolled, setScrolled] = useState(false)
   const [foot, setFoot] = useState(0)
   const [aim, setAim] = useState<{
@@ -357,19 +260,9 @@ function ArrangePage({
   useLayoutEffect(() => {
     if (start.settled) up.setValue(1)
   }, [start.settled, up])
-  const pull = usePull(close)
-  const changed = isArranged(arrangement, opening)
+  const pull = usePull(() => leave())
+  const done = useRef(false)
   const top = screen.top + daysLayout.mealNav
-  const { last } = arrangement
-  const undo = last && (() => put(last.before))
-  const toastLine = useToastLine()
-  // The places to choose from stand clear of the toast, and stay where they are until one is chosen.
-  const [toastEnd, setToastEnd] = useState<number>()
-  const [firstMeal] = shownMeals(arrangement)
-  const room = useRoomUnderToast(
-    firstMeal && arrangement.places[mealKey(firstMeal)] ? toastEnd : undefined,
-    top,
-  )
 
   /** Keeps how much of the foot is covered, for the end of the page and for what comes into view. */
   function cover(height: number): void {
@@ -377,34 +270,38 @@ function ArrangePage({
     setFoot(height)
   }
 
-  /** × and a pull down: asks first when something was changed. */
-  function close(): void {
-    if (changed) {
-      pull.y.setValue(0)
-      setAsking(true)
-    } else leave()
-  }
-
-  /** ✓: records everything at once, under the page as it goes down. With nothing changed it only closes. */
-  function keep(): void {
-    if (changed) updateRecords(keepArrangement(readRecords(), arrangement))
+  /**
+   * One press does it: what is under the page is already the outcome as the page goes down.
+   * @param arranged - The outcome.
+   */
+  function finish(arranged: Arranged | undefined): void {
+    if (!arranged || done.current) return
+    done.current = true
+    recordArranged(arranged)
+    onArranged?.()
     leave()
   }
 
+  /** Merges with a whole meal, once it is known which of two places it is at. */
+  function mergeWith(meal: Meal, place?: Place): void {
+    if (!place && placesToChoose(arrangement, meal).length) setMerging(meal)
+    else finish(merge(arrangement, mealKey(meal), place))
+  }
+
   /**
-   * Scrolls as little as it takes to bring a part clear of the foot. It goes on a little where a head
-   * or the name of a chosen dish would stop half under × and ✓.
+   * Scrolls as little as it takes to bring a part clear of the foot. It goes on a little where the
+   * place or the name of a chosen dish would stop half under ×.
    * @param part - The part.
-   * @param limit - No further than this.
+   * @param animated - Whether it is seen to scroll.
    */
-  function bring(part: HTMLElement, limit: number, animated: boolean): void {
+  function bring(part: HTMLElement, animated: boolean): void {
     const root = content.current as unknown as HTMLElement | null
     if (!root) return
     const foot = book ? screen.bottom : covered.current
     const end = topIn(part, root) + part.offsetHeight + space.space2
     const least = Math.max(at.current, end + foot - screen.height)
-    if (least <= at.current && at.current <= limit) return
-    // In the band they stand beside the page.
+    if (least <= at.current) return
+    // In the band it stands beside the page.
     const from = screen.band ? 0 : screen.top - clockFade
     const until = screen.band
       ? 1
@@ -415,17 +312,16 @@ function ArrangePage({
       const start = topIn(node, root)
       return { start, end: start + node.offsetHeight }
     })
-    let y = Math.min(least, limit)
+    let y = least
     for (const span of spans)
       if (span.start < y + until && span.end > y + from) y = span.end - from
-    const to = Math.max(0, y > limit ? Math.min(least, limit) : y)
     // Near the end of the page there has to be something to scroll over.
     const room = Math.max(
       0,
-      to + screen.height - (root.offsetHeight - added.current),
+      y + screen.height - (root.offsetHeight - added.current),
     )
     added.current = room
-    setAim({ y: to, room, animated })
+    setAim({ y, room, animated })
   }
 
   // Only once the page has the room to come there.
@@ -433,13 +329,13 @@ function ArrangePage({
     if (aim) paper.current?.scrollTo({ y: aim.y, animated: aim.animated })
   }, [aim])
 
-  /** A dish just chosen that the panel would cover comes out above it, its name and time too. */
+  /** A dish just chosen that the panel would cover comes out above it, its name too. */
   function reveal(id: string, animated = !reduceMotion): void {
     requestAnimationFrame(() => {
       const cell = (
         content.current as unknown as HTMLElement | null
       )?.querySelector<HTMLElement>(`[data-arrange-dish="${CSS.escape(id)}"]`)
-      if (cell) bring(cell, Number.POSITIVE_INFINITY, animated)
+      if (cell) bring(cell, animated)
     })
   }
 
@@ -448,68 +344,32 @@ function ArrangePage({
     const next = new Set(chosen)
     if (!next.delete(id)) next.add(id)
     setChosen(next)
+    setMerging(undefined)
     if (!next.size) setFolded(false)
     if (next.has(id)) reveal(id)
   }
 
-  /** Puts the outcome of an action on the page, nothing chosen any more. */
-  function put(next: Arrangement): void {
-    setArrangement(next)
-    setChosen(new Set())
-    setFolded(false)
-    setToastEnd(undefined)
-    // What is taken back is seen on the page.
-    setTold(
-      (now) =>
-        next.last && { id: (now?.id ?? 0) + 1, text: stepWords(next.last) },
-    )
-  }
-
-  // The meal an action ended in comes into view, as little as it takes.
-  const reached = arrangement.last
-  const first = useRef(true)
+  // The page opens at the dish asked for, or with the last chosen one in sight.
   useEffect(() => {
-    const opened = first.current
-    first.current = false
+    const last = start.chosen?.at(-1)
     // Once the page has grown by the room for what stands at its foot now.
     const frame = requestAnimationFrame(() => {
       const root = content.current as unknown as HTMLElement | null
-      const find = (name: string, id: string | undefined) =>
-        id === undefined
-          ? null
-          : root?.querySelector<HTMLElement>(
-              `[data-${name}="${CSS.escape(id)}"]`,
-            )
-      const last = start.chosen?.at(-1) ?? start.apart
-      if (opened && last && !start.scrollTo) {
-        reveal(last, false)
-        return
-      }
-      const dish = opened ? find('arrange-dish', start.scrollTo) : null
-      if (root && dish) {
+      const dish =
+        start.scrollTo &&
+        root?.querySelector<HTMLElement>(
+          `[data-arrange-dish="${CSS.escape(start.scrollTo)}"]`,
+        )
+      if (root && dish)
         paper.current?.scrollTo({ y: topIn(dish, root) - top, animated: false })
-        return
-      }
-      const meal = find('arrange-meal', reached?.mealId)
-      if (!root || !meal) return
-      bring(
-        meal,
-        // Its place is not left under the toast.
-        Math.max(0, topIn(meal, root) - top - (screen.band ? 0 : toastLine)),
-        !opened && !reduceMotion,
-      )
+      else if (last) reveal(last, false)
     })
     return () => cancelAnimationFrame(frame)
-  }, [reached])
+  }, [])
 
   const closeButton = (
     <View testID="arrange-close">
-      <CloseMark onPress={close} />
-    </View>
-  )
-  const doneButton = (
-    <View testID="arrange-done">
-      <DoneMark onPress={keep} changed={changed} />
+      <CloseMark onPress={() => leave()} />
     </View>
   )
   const fades =
@@ -584,107 +444,86 @@ function ArrangePage({
               {copy.arrange.title}
             </Text>
           </View>
-          <Animated.View style={{ height: room }} />
-          {shownMeals(arrangement).map((meal, index) => {
-            const key = mealKey(meal)
-            return (
-              <View
-                key={key}
-                {...({ dataSet: { arrangeMeal: key } } as object)}
-              >
-                {index ? (
-                  <Rule style={{ marginVertical: s('space5') }} />
-                ) : null}
-                <ArrangedMeal
-                  meal={meal}
-                  places={arrangement.places[key]}
-                  width={page.width - screenMargin * 2}
-                  chosen={chosen}
-                  onChoose={choose}
-                  onPlace={(place) => {
-                    setToastEnd(undefined)
-                    setArrangement((now) => choosePlaceOf(now, key, place))
-                  }}
-                />
-              </View>
-            )
-          })}
+          <MealPhotos
+            meal={arrangement.opened}
+            width={page.width - screenMargin * 2}
+            chosen={chosen}
+            onChoose={choose}
+          />
         </View>
       </ScrollView>
       {screen.band ? (
-        <BandButtons>
-          {closeButton}
-          {doneButton}
-        </BandButtons>
+        <BandButtons>{closeButton}</BandButtons>
       ) : (
-        <TopButtons left={closeButton} right={doneButton} />
+        <TopButtons right={closeButton} />
       )}
       <PanelFrame
-        key={chosen.size ? (folded ? 'folded' : 'chosen') : 'ask'}
-        onFold={chosen.size && !folded ? () => setFolded(true) : undefined}
+        key={
+          merging
+            ? 'place'
+            : chosen.size
+              ? folded
+                ? 'folded'
+                : 'chosen'
+              : 'ask'
+        }
+        onFold={
+          chosen.size && !folded && !merging ? () => setFolded(true) : undefined
+        }
         onHeight={cover}
       >
-        {!chosen.size ? (
-          <AskPanel
-            arrangement={arrangement}
-            onUndo={undo}
-            onMerge={(key) => put(merge(arrangement, key))}
+        {merging ? (
+          <PlacePanel
+            places={placesToChoose(arrangement, merging)}
+            onChoose={(place) => mergeWith(merging, place)}
+            onBack={() => setMerging(undefined)}
           />
+        ) : !chosen.size ? (
+          <AskPanel arrangement={arrangement} onMerge={mergeWith} />
         ) : folded && !book ? (
           <FoldedPanel
             dishes={chosenDishes(arrangement, chosen)}
-            onUndo={undo}
             onUnfold={() => setFolded(false)}
           />
         ) : (
           <ChosenPanel
             arrangement={arrangement}
             chosen={chosen}
-            onSplit={() => put(split(arrangement, chosen))}
-            onMove={(key) => put(move(arrangement, chosen, key))}
-            onMerge={(key) => put(mergeChosen(arrangement, chosen, key))}
-            onPair={(named) => put(pair(arrangement, chosen, named))}
+            onSplit={() => finish(split(arrangement, chosen))}
+            onMove={(meal) => finish(move(arrangement, chosen, mealKey(meal)))}
+            onMerge={mergeWith}
+            onPair={(named) => finish(pair(arrangement, chosen, named))}
             onApart={() => {
               const [id] = chosen
-              if (id) put(takeApart(arrangement, id))
+              if (id) finish(takeApart(arrangement, id))
             }}
           />
         )}
       </PanelFrame>
-      {told ? (
-        <StepToast
-          key={told.id}
-          text={told.text}
-          stays={told.id === 0 && start.settled === true}
-          onBottom={setToastEnd}
-        />
-      ) : null}
-      {asking ? (
-        <OsAlert
-          title={copy.dish.discardAsk}
-          message={copy.dish.discardNote}
-          actions={[
-            { label: copy.dish.discardNo, onPress: () => setAsking(false) },
-            {
-              label: copy.dish.discardYes,
-              destructive: true,
-              onPress: () => {
-                setAsking(false)
-                leave()
-              },
-            },
-          ]}
-        />
-      ) : null}
     </Animated.View>
   )
 }
 
 /**
  * 品を分ける・まとめる: the photos of a meal to choose from, and at the foot what can be done with them.
- * Nothing is recorded until ✓.
+ * One press records it, and the page goes down over its outcome in 日々.
  */
-export function ArrangeMeal({ start }: { readonly start: ArrangeStart }) {
-  const [opening] = useState(() => openArrangement(readRecords(), start.mealId))
-  return opening ? <ArrangePage start={start} opening={opening} /> : null
+export function ArrangeMeal({
+  start,
+  onArranged,
+}: {
+  readonly start: ArrangeStart
+  /** Called once it is recorded, to bring 日々 up where another tab is open. */
+  readonly onArranged?: () => void
+}) {
+  const [arrangement] = useState(() =>
+    openArrangement(readRecords(), start.mealId),
+  )
+  return arrangement ? (
+    <ArrangePage
+      start={start}
+      arrangement={arrangement}
+      onArranged={onArranged}
+    />
+  ) : null
 }

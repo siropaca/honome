@@ -4,47 +4,41 @@ import { groupDays } from '../screens/days/dayGroups.ts'
 import { isAfterMidnight, mealTime } from '../screens/record/placeWords.ts'
 import { referenceDate } from './dayClock.ts'
 import {
-  areaOf,
+  type ArrangeStep,
   type Dish,
   type Meal,
   mealKey,
   type Place,
   type Records,
+  readRecords,
   samePlace,
+  say,
+  updateRecords,
   type Written,
 } from './records.ts'
 
 /*
- * 品を分ける・まとめる: what each action does to the meals of one day (5:00 to 4:59). Everything here
- * takes an arrangement and gives another. The records change only when the page is kept
- * (keepArrangement).
+ * 品を分ける・まとめる: what each action does to the meals of one day (5:00 to 4:59). An action takes the
+ * day and gives its outcome; one press records it (recordArranged, takeApartInPlace).
  */
 
-/** What was just done: told in a toast, and taken back with 元に戻す. */
-export interface ArrangeStep {
-  readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart'
-  /** How many dishes were split off, moved or merged in. */
-  readonly count: number
-  /** The meal it ended in, which the page scrolls to. */
-  readonly mealId: string
-  /** What 元に戻す goes back to. */
-  readonly before: Arrangement
-}
-
-/** The meals of the day as they stand on the page, nothing of it recorded yet. */
+/** The meals of the day a page was opened for. */
 export interface Arrangement {
   readonly date: DayKey
   /** Every meal of the day, the earliest first. */
   readonly meals: readonly Meal[]
-  /** The meal the page was opened for. */
-  readonly opened: string
-  /** The meals on the page: the opened one, and those dishes were moved into. */
-  readonly shown: readonly string[]
-  /** The places to choose from, by meal, once meals of different places are one. */
-  readonly places: Readonly<Record<string, readonly Place[]>>
-  /** Every meal as recorded, for the area of a place chosen. */
-  readonly recorded: readonly Meal[]
-  readonly last?: ArrangeStep
+  /** The meal the page was opened for, whose dishes are chosen from. */
+  readonly opened: Meal
+}
+
+/** What an action makes of the day, and where its outcome is seen. */
+export interface Arranged extends ArrangeStep {
+  readonly date: DayKey
+  readonly meals: readonly Meal[]
+  /** The meal it ended in. */
+  readonly mealId: string
+  /** The dish the page of that meal opens at, or at its top. */
+  readonly dishId?: string
 }
 
 /** A photo of a dish, with when it was taken. */
@@ -87,14 +81,10 @@ function dated(meal: Meal, date: DayKey): Meal {
   }
 }
 
-/**
- * Leaves out the meals with no dish left, and puts the rest in order. If the day holds いまの食事, it
- * is the meal of the newest dish.
- */
+/** Puts the meals in order. If the day holds いまの食事, it is the meal of the newest dish. */
 function settled(meals: readonly Meal[], date: DayKey): Meal[] {
   const going = meals.some((meal) => meal.now)
   const left = meals
-    .filter((meal) => meal.dishes.length > 0)
     .map((meal) => dated({ ...meal, dishes: newestFirst(meal.dishes) }, date))
     .sort((a, b) => minuteOf(mealTime(a)) - minuteOf(mealTime(b)))
   const newest = left.reduce<Meal | undefined>(
@@ -151,101 +141,53 @@ export function openArrangement(
 ): Arrangement | undefined {
   const group = dayOfMeal(records, key)
   if (!group) return undefined
-  return {
-    date: group.day,
-    meals: settled(
-      group.meals.map((meal) => ({ ...meal, id: mealKey(meal) })),
-      group.day,
-    ),
-    opened: key,
-    shown: [key],
-    places: {},
-    recorded: records.meal ? [records.meal, ...records.past] : records.past,
-  }
-}
-
-/** Whether keeping the page would change the records. */
-export function isArranged(now: Arrangement, start: Arrangement): boolean {
-  return JSON.stringify(now.meals) !== JSON.stringify(start.meals)
-}
-
-/** The meals on the page, the earliest first. */
-export function shownMeals(arrangement: Arrangement): readonly Meal[] {
-  return arrangement.meals.filter((meal) =>
-    arrangement.shown.includes(mealKey(meal)),
+  const meals = settled(
+    group.meals.map((meal) => ({ ...meal, id: mealKey(meal) })),
+    group.day,
   )
+  const opened = meals.find((meal) => mealKey(meal) === key)
+  return opened && { date: group.day, meals, opened }
 }
 
-/** The dishes with these ids, the earliest first. */
+/** The dishes of the opened meal with these ids, the earliest first. */
 export function chosenDishes(
-  arrangement: Arrangement,
+  { opened }: Arrangement,
   ids: ReadonlySet<string>,
 ): readonly Dish[] {
-  return arrangement.meals.flatMap((meal) =>
-    [...meal.dishes].reverse().filter((dish) => ids.has(dish.id)),
-  )
+  return [...opened.dishes].reverse().filter((dish) => ids.has(dish.id))
 }
 
-/** The meals some of the dishes are in. */
-function sourcesOf(
-  arrangement: Arrangement,
-  ids: ReadonlySet<string>,
-): readonly Meal[] {
-  return arrangement.meals.filter((meal) =>
-    meal.dishes.some((dish) => ids.has(dish.id)),
-  )
+/** The meals of the day right before and right after the opened one. */
+export function mealsBeside({ meals, opened }: Arrangement): {
+  readonly before?: Meal
+  readonly after?: Meal
+} {
+  const at = meals.indexOf(opened)
+  return { before: meals[at - 1], after: meals[at + 1] }
 }
 
-/** The meals right before and right after these ones. */
-function besides(
-  arrangement: Arrangement,
-  meals: readonly Meal[],
-): { readonly before?: Meal; readonly after?: Meal } {
-  const at = meals.map((meal) => arrangement.meals.indexOf(meal))
-  if (!at.length) return {}
+/** The outcome of an action: the day with some of its meals put in place of what they were. */
+function outcome(
+  { date, meals }: Arrangement,
+  changed: readonly Meal[],
+  step: Omit<Arranged, 'date' | 'meals'>,
+  gone?: Meal,
+): Arranged {
+  const keys = new Set([...changed, ...(gone ? [gone] : [])].map(mealKey))
+  const others = meals.filter((meal) => !keys.has(mealKey(meal)))
+  return { date, meals: settled([...others, ...changed], date), ...step }
+}
+
+/** The opened meal without some of its dishes, and with others. */
+function openedWith(
+  { opened }: Arrangement,
+  without: ReadonlySet<string>,
+  more: readonly Dish[] = [],
+): Meal {
   return {
-    before: arrangement.meals[Math.min(...at) - 1],
-    after: arrangement.meals[Math.max(...at) + 1],
-  }
-}
-
-/** Takes the dishes out of every meal. The meals left with none are told apart: their memo goes on. */
-function withoutDishes(arrangement: Arrangement, ids: ReadonlySet<string>) {
-  const meals = arrangement.meals.map((meal) =>
-    meal.dishes.some((dish) => ids.has(dish.id))
-      ? {
-          ...meal,
-          asks: undefined,
-          dishes: meal.dishes.filter((dish) => !ids.has(dish.id)),
-        }
-      : meal,
-  )
-  return {
-    meals,
-    emptied: arrangement.meals.filter(
-      (_, index) => meals[index]?.dishes.length === 0,
-    ),
-  }
-}
-
-/** The arrangement after an action, with the meals it left empty gone from the page. */
-function after(
-  before: Arrangement,
-  meals: readonly Meal[],
-  step: Omit<ArrangeStep, 'before'>,
-  patch: Partial<Arrangement> = {},
-): Arrangement {
-  const next = settled(meals, before.date)
-  const alive = new Set(next.map(mealKey))
-  const { last: _, ...rest } = { ...before, ...patch }
-  return {
-    ...rest,
-    meals: next,
-    opened: alive.has(before.opened) ? before.opened : step.mealId,
-    shown: [...new Set([...rest.shown, step.mealId])].filter((key) =>
-      alive.has(key),
-    ),
-    last: { ...step, before: { ...before, last: undefined } },
+    ...opened,
+    asks: undefined,
+    dishes: [...opened.dishes.filter(({ id }) => !without.has(id)), ...more],
   }
 }
 
@@ -257,40 +199,37 @@ function freshId(arrangement: Arrangement, dish: Dish): string {
   return id
 }
 
-/** Whether 新しい食事に分ける would change anything: some dish has to stay behind. */
+/** Whether some dish of the meal would stay behind: with none, the meal goes whole. */
 export function canSplit(
-  arrangement: Arrangement,
+  { opened }: Arrangement,
   ids: ReadonlySet<string>,
 ): boolean {
-  return sourcesOf(arrangement, ids).some((meal) =>
-    meal.dishes.some((dish) => !ids.has(dish.id)),
-  )
+  return opened.dishes.some((dish) => !ids.has(dish.id))
 }
 
 /** 新しい食事に分ける: the dishes become a meal of their own, at the place they came from. */
 export function split(
   arrangement: Arrangement,
   ids: ReadonlySet<string>,
-): Arrangement {
+): Arranged | undefined {
+  const { opened } = arrangement
   const dishes = chosenDishes(arrangement, ids)
-  const [source] = sourcesOf(arrangement, ids)
   const [first] = dishes
-  if (!source || !first || !canSplit(arrangement, ids)) return arrangement
-  const { meals, emptied } = withoutDishes(arrangement, ids)
+  if (!first || !canSplit(arrangement, ids)) return undefined
   const id = freshId(arrangement, first)
   const made: Meal = {
     id,
     now: false,
-    day: source.day,
-    place: source.place,
-    area: source.area,
-    memo: joinedMemo(emptied),
-    dishes: newestFirst(dishes),
+    day: opened.day,
+    place: opened.place,
+    area: opened.area,
+    dishes,
   }
-  return after(arrangement, [...meals, made], {
+  return outcome(arrangement, [openedWith(arrangement, ids), made], {
     kind: 'split',
     count: dishes.length,
     mealId: id,
+    dishId: first.id,
   })
 }
 
@@ -299,137 +238,80 @@ export function move(
   arrangement: Arrangement,
   ids: ReadonlySet<string>,
   target: string,
-): Arrangement {
+): Arranged | undefined {
   const dishes = chosenDishes(arrangement, ids)
-  const { meals, emptied } = withoutDishes(arrangement, ids)
   const into = arrangement.meals.find((meal) => mealKey(meal) === target)
-  if (!dishes.length || !into) return arrangement
-  return after(
+  const [first] = dishes
+  if (!first || !into || !canSplit(arrangement, ids)) return undefined
+  return outcome(
     arrangement,
-    meals.map((meal) =>
-      mealKey(meal) === target
-        ? {
-            ...meal,
-            asks: undefined,
-            memo: joinedMemo([into, ...emptied]),
-            dishes: [...meal.dishes, ...dishes],
-          }
-        : meal,
-    ),
+    [
+      openedWith(arrangement, ids),
+      { ...into, asks: undefined, dishes: [...into.dishes, ...dishes] },
+    ],
     {
       kind: 'move',
       count: dishes.length,
       mealId: target,
+      dishId: first.id,
     },
   )
 }
 
-/** The meals the chosen dishes can move into, or be merged with when none stays behind. */
-export function targetsOf(
-  arrangement: Arrangement,
-  ids: ReadonlySet<string>,
-): { readonly before?: Meal; readonly after?: Meal } {
-  return besides(arrangement, sourcesOf(arrangement, ids))
-}
-
-/** The meals 食事をまるごとまとめる offers: the ones beside the meal the page was opened for. */
-export function mergePreviews(arrangement: Arrangement): {
-  readonly before?: MergePreview
-  readonly after?: MergePreview
-} {
-  const base = arrangement.meals.find(
-    (meal) => mealKey(meal) === arrangement.opened,
-  )
-  if (!base) return {}
-  const beside = besides(arrangement, [base])
-  const preview = (meal: Meal | undefined): MergePreview | undefined =>
-    meal && { meal, count: base.dishes.length + meal.dishes.length }
-  return { before: preview(beside.before), after: preview(beside.after) }
-}
-
-/** The different places known of some meals, in the order given. */
-function knownPlaces(places: readonly Place[]): readonly Place[] {
-  return places.filter(
-    (place, index) =>
-      place.type !== 'none' &&
-      places.findIndex((other) => samePlace(other, place)) === index,
-  )
+/**
+ * The places to choose from before two meals become one, the opened meal's first: none when they are
+ * at the same place, or only one of them is known.
+ */
+export function placesToChoose(
+  { opened }: Arrangement,
+  other: Meal,
+): readonly Place[] {
+  const places = [opened.place, other.place]
+  const known = places.every(({ type }) => type !== 'none')
+  return known && !samePlace(opened.place, other.place) ? places : []
 }
 
 /**
- * Whole meals become one. The first keeps its place until another is chosen, and the memos follow one
- * another.
+ * まとめる, 前の食事とまとめる, 次の食事とまとめる: a whole meal joins the opened one, and the memos follow
+ * one another.
+ * @param arrangement - The day.
+ * @param target - The meal that joins.
+ * @param place - The place chosen, where they differ. Without it, the one that is known.
+ * @returns The outcome.
  */
-function joinMeals(
+export function merge(
   arrangement: Arrangement,
-  base: Meal,
-  joined: readonly Meal[],
-): Arrangement {
-  const all = [base, ...joined]
-  const key = mealKey(base)
-  const gone = new Set(all.map(mealKey))
-  const known = knownPlaces(
-    all.flatMap((meal) => arrangement.places[mealKey(meal)] ?? [meal.place]),
-  )
-  const places = Object.fromEntries(
-    Object.entries(arrangement.places).filter(([id]) => !gone.has(id)),
-  )
-  const somewhere = all.find(({ place }) => place.type !== 'none') ?? base
-  const dishes = joined.flatMap((meal) => [...meal.dishes].reverse())
-  return after(
+  target: string,
+  place?: Place,
+): Arranged | undefined {
+  const { opened } = arrangement
+  const joined = arrangement.meals.find((meal) => mealKey(meal) === target)
+  if (!joined || joined === opened) return undefined
+  const both = [opened, joined]
+  const at =
+    both.find((meal) =>
+      place ? samePlace(meal.place, place) : meal.place.type !== 'none',
+    ) ?? opened
+  return outcome(
     arrangement,
     [
-      ...arrangement.meals.filter((meal) => !all.includes(meal)),
       {
-        ...base,
-        now: all.some(({ now }) => now),
+        ...opened,
+        now: both.some(({ now }) => now),
         asks: undefined,
-        locating: somewhere.locating,
-        place: somewhere.place,
-        area: somewhere.area,
-        memo: joinedMemo(all),
-        dishes: all.flatMap((meal) => meal.dishes),
+        locating: at.locating,
+        place: at.place,
+        area: at.area,
+        memo: joinedMemo(both),
+        dishes: both.flatMap(({ dishes }) => dishes),
       },
     ],
     {
       kind: 'merge',
-      count: dishes.length,
-      mealId: key,
+      count: joined.dishes.length,
+      mealId: mealKey(opened),
     },
-    { places: known.length > 1 ? { ...places, [key]: known } : places },
-  )
-}
-
-/** まとめる: a whole meal joins the opened one. */
-export function merge(arrangement: Arrangement, other: string): Arrangement {
-  const base = arrangement.meals.find(
-    (meal) => mealKey(meal) === arrangement.opened,
-  )
-  const joined = arrangement.meals.find((meal) => mealKey(meal) === other)
-  if (!base || !joined || base === joined) return arrangement
-  return joinMeals(arrangement, base, [joined])
-}
-
-/**
- * 前の食事とまとめる, 次の食事とまとめる: every dish of a meal is chosen, and the meal joins the one beside
- * it as まとめる does. The opened meal keeps its place, or else the one chosen from.
- */
-export function mergeChosen(
-  arrangement: Arrangement,
-  ids: ReadonlySet<string>,
-  other: string,
-): Arrangement {
-  const sources = sourcesOf(arrangement, ids)
-  const target = arrangement.meals.find((meal) => mealKey(meal) === other)
-  if (!target || !sources.length || sources.includes(target)) return arrangement
-  const all = [...sources, target]
-  const base =
-    all.find((meal) => mealKey(meal) === arrangement.opened) ?? all[0]
-  if (!base) return arrangement
-  return joinMeals(
-    arrangement,
-    base,
-    all.filter((meal) => meal !== base),
+    joined,
   )
 }
 
@@ -492,36 +374,21 @@ export function pairOf(
   }
 }
 
-/** 1品にする: the dishes become one, in the meal of the earliest. */
+/** 1品にする: the dishes of the meal become one. */
 export function pair(
   arrangement: Arrangement,
   ids: ReadonlySet<string>,
   named?: string,
-): Arrangement {
+): Arranged | undefined {
   const dishes = chosenDishes(arrangement, ids)
-  const [source] = sourcesOf(arrangement, ids)
   const made = pairOf(dishes, named)
-  if (!source || !made || dishes.length < 2) return arrangement
-  const { meals, emptied } = withoutDishes(arrangement, ids)
-  const key = mealKey(source)
-  const others = emptied.filter((meal) => meal !== source)
-  return after(
-    arrangement,
-    meals.map((meal) =>
-      mealKey(meal) === key
-        ? {
-            ...meal,
-            memo: others.length ? joinedMemo([source, ...others]) : source.memo,
-            dishes: [...meal.dishes, made],
-          }
-        : meal,
-    ),
-    {
-      kind: 'pair',
-      count: dishes.length,
-      mealId: key,
-    },
-  )
+  if (!made || dishes.length < 2) return undefined
+  return outcome(arrangement, [openedWith(arrangement, ids, [made])], {
+    kind: 'pair',
+    count: dishes.length,
+    mealId: mealKey(arrangement.opened),
+    dishId: made.id,
+  })
 }
 
 /** What is written of a dish, alone. */
@@ -575,78 +442,52 @@ export function partsOf(dish: Dish): readonly Dish[] {
 }
 
 /** 別々の品に戻す: each photo becomes a dish again. */
-export function takeApart(arrangement: Arrangement, id: string): Arrangement {
+export function takeApart(
+  arrangement: Arrangement,
+  id: string,
+): Arranged | undefined {
   const ids = new Set([id])
   const [dish] = chosenDishes(arrangement, ids)
-  const [source] = sourcesOf(arrangement, ids)
-  if (!dish?.morePhotos?.length || !source) return arrangement
+  if (!dish?.morePhotos?.length) return undefined
   const parts = partsOf(dish)
-  return after(
-    arrangement,
-    arrangement.meals.map((meal) =>
-      meal === source
-        ? {
-            ...meal,
-            asks: undefined,
-            dishes: [...meal.dishes.filter((item) => item !== dish), ...parts],
-          }
-        : meal,
-    ),
-    {
-      kind: 'apart',
-      count: parts.length,
-      mealId: mealKey(source),
-    },
-  )
-}
-
-/** One of the places of merged meals is chosen, with the area it is in; the others stay to choose from. */
-export function choosePlaceOf(
-  arrangement: Arrangement,
-  key: string,
-  place: Place,
-): Arrangement {
-  const area = areaOf(place, arrangement.recorded)
-  return {
-    ...arrangement,
-    meals: arrangement.meals.map((meal) =>
-      mealKey(meal) === key
-        ? { ...meal, place, area, locating: undefined }
-        : meal,
-    ),
-  }
+  return outcome(arrangement, [openedWith(arrangement, ids, parts)], {
+    kind: 'apart',
+    count: parts.length,
+    mealId: mealKey(arrangement.opened),
+    dishId: parts[0]?.id,
+  })
 }
 
 /**
- * ✓: what the records become. A meal of the strip that was arranged gives its place there to the one
- * with the newest dish.
+ * What the records become. A meal of the strip that was arranged gives its place there to the one
+ * with the newest dish. The page of the outcome is opened, over anything the strip had open.
  * @param records - The records.
- * @param arrangement - What the page holds.
+ * @param arranged - The outcome of an action.
  * @returns What changes.
  */
-export function keepArrangement(
+export function keepArranged(
   records: Pick<
     Records,
     'meal' | 'past' | 'mealSelection' | 'shops' | 'recentShops'
   >,
-  arrangement: Arrangement,
+  arranged: Arranged,
 ): Partial<Records> {
   const { meal, past, mealSelection } = records
   const before = new Set(
     groupDays(meal ? [meal, ...past] : past).find(
-      ({ day }) => daysBetween(day, arrangement.date) === 0,
+      ({ day }) => daysBetween(day, arranged.date) === 0,
     )?.meals ?? [],
   )
   const others = [...(meal ? [meal] : []), ...past].filter(
     (item) => !before.has(item),
   )
-  const all = groupDays([...others, ...arrangement.meals]).flatMap(
+  const all = groupDays([...others, ...arranged.meals]).flatMap(
     ({ meals }) => meals,
   )
   const latest =
     !meal || !before.has(meal)
       ? meal
-      : arrangement.meals.reduce<Meal | null>(
+      : arranged.meals.reduce<Meal | null>(
           (top, item) =>
             !top ||
             minuteOf(item.dishes[0]?.time ?? '') >=
@@ -655,22 +496,43 @@ export function keepArrangement(
               : top,
           null,
         )
-  const names = arrangement.meals.flatMap(({ place }) =>
+  const names = arranged.meals.flatMap(({ place }) =>
     place.type === 'shop' ? [place.name] : [],
   )
-  const find = (key?: string) => all.find((item) => mealKey(item) === key)
-  // The page under this one goes on with the meal the dishes went into when its own is gone.
-  const selected =
-    mealSelection &&
-    (find(mealSelection.mealId) ?? find(arrangement.opened) ?? null)
-  const dishId = selected?.dishes.find(
-    ({ id }) => id === mealSelection?.dishId,
-  )?.id
   return {
     meal: latest,
     past: all.filter((item) => item !== latest),
-    mealSelection: selected ? { mealId: mealKey(selected), dishId } : null,
+    mealSelection: {
+      mealId: arranged.mealId,
+      dishId: arranged.dishId,
+      visit: (mealSelection?.visit ?? 0) + 1,
+    },
     shops: [...new Set([...names, ...records.shops])],
     recentShops: [...new Set([...names, ...records.recentShops])],
   }
+}
+
+/** Records the outcome of an action, opens it in 日々 and tells what was done. */
+export function recordArranged(arranged: Arranged): void {
+  updateRecords({
+    ...keepArranged(readRecords(), arranged),
+    open: null,
+    mealSheetSettled: undefined,
+    mealRemoval: undefined,
+  })
+  say(arranged)
+}
+
+/** 別々の品に戻す in the menu of a dish: done where it stands, on the page or the sheet it was opened from. */
+export function takeApartInPlace(id: string): void {
+  const records = readRecords()
+  const { meal, past, mealSelection } = records
+  const own = [meal, ...past].find((item) =>
+    item?.dishes.some((dish) => dish.id === id),
+  )
+  const opening = own && openArrangement(records, mealKey(own))
+  const arranged = opening && takeApart(opening, id)
+  if (!arranged) return
+  updateRecords({ ...keepArranged(records, arranged), mealSelection })
+  say(arranged)
 }

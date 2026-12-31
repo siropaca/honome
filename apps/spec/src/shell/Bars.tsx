@@ -38,6 +38,8 @@ export interface BarsProps {
   readonly withStrip?: boolean
   readonly reviewDays?: boolean
   readonly onReviewMeal?: () => void
+  /** Something was done in 品を分ける・まとめる: its outcome is a page of 日々. */
+  readonly onArranged?: () => void
 }
 
 /**
@@ -53,6 +55,7 @@ export function Bars({
   withStrip = true,
   reviewDays = false,
   onReviewMeal,
+  onArranged,
 }: BarsProps) {
   const screen = useScreen()
   const { appearance, colors } = useTheme()
@@ -158,7 +161,7 @@ export function Bars({
           upright={screen.band !== undefined}
         />
       </View>
-      <RecordLayers onReviewMeal={onReviewMeal} />
+      <RecordLayers onReviewMeal={onReviewMeal} onArranged={onArranged} />
       <TabNotice />
     </>
   )

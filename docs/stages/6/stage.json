@@ -11,7 +11,7 @@
     "do": [
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: 日々で食事を開いた画面の右上の「…」のメニューに、「場所を変更」と「品を分ける・まとめる」を足す。名前、メモ、好みは、いまと同じ品ごとの「編集する」で書く。編集する画面の「キャンセル」と「完了」は、× と ✓ のボタンにする"
+        "text": "iPhone で: 日々で食事を開いた画面の右上の「…」のメニューに、「場所を変更」と「品を分ける・まとめる」を足す。名前、メモ、好みは、いまと同じ品ごとの「編集する」で書く。品を編集する画面の「キャンセル」と「完了」は、× と ✓ のボタンにする"
       },
       {
         "kinds": ["spec", "design"],
@@ -134,19 +134,13 @@
             "tap": ["arrange-action-split"]
           },
           {
-            "id": "arrange-split",
-            "caption": "6. 2 つに分かれる。✓ を押す",
-            "path": "/days/arrange-split",
-            "tap": ["arrange-done"]
-          },
-          {
-            "id": "detail-split",
-            "caption": "7. 元の食事に、残りの品が並ぶ",
-            "path": "/days/detail-split"
+            "id": "detail-split-new",
+            "caption": "6. 分けた食事の写真のページに移る",
+            "path": "/days/detail-split-new"
           },
           {
             "id": "days-list-split",
-            "caption": "8. 日々に戻ると、2 つの食事になっている",
+            "caption": "7. 日々に戻ると、2 つの食事になっている",
             "path": "/days/days-list-split"
           }
         ]
@@ -161,9 +155,9 @@
             "tap": ["day-photo-tavern-4"]
           },
           {
-            "id": "detail-split-new",
+            "id": "detail-split-new-again",
             "caption": "2. 右上の「…」を押す",
-            "path": "/days/detail-split-new",
+            "path": "/days/detail-split-new-again",
             "tap": ["meal-more"]
           },
           {
@@ -219,10 +213,9 @@
             "tap": ["arrange-action-after"]
           },
           {
-            "id": "arrange-moved",
-            "caption": "6. 次の食事に入る。✓ を押す",
-            "path": "/days/arrange-moved",
-            "tap": ["arrange-done"]
+            "id": "detail-moved",
+            "caption": "6. 次の食事の、移した写真のページに移る",
+            "path": "/days/detail-moved"
           },
           {
             "id": "days-list-moved",
@@ -259,14 +252,14 @@
             "tap": ["arrange-merge-after"]
           },
           {
-            "id": "arrange-merged-places",
-            "caption": "5. 店が違えば、1 つ選ぶ。✓ を押す",
-            "path": "/days/arrange-merged-places",
-            "tap": ["arrange-done"]
+            "id": "arrange-merge-place",
+            "caption": "5. 店が違えば、1 つ押す",
+            "path": "/days/arrange-merge-place",
+            "tap": ["arrange-place-1"]
           },
           {
             "id": "detail-merged",
-            "caption": "6. 1 つの食事に、全部の品が並ぶ",
+            "caption": "6. まとめた食事のページに移る",
             "path": "/days/detail-merged"
           },
           {
@@ -310,15 +303,9 @@
             "tap": ["arrange-action-pair"]
           },
           {
-            "id": "arrange-paired",
-            "caption": "6. 1 品になる。✓ を押す",
-            "path": "/days/arrange-paired",
-            "tap": ["arrange-done"]
-          },
-          {
-            "id": "detail-paired",
-            "caption": "7. 左下に、小さな写真が並ぶ",
-            "path": "/days/detail-paired"
+            "id": "detail-paired-now",
+            "caption": "6. 1 品になった写真のページに移る",
+            "path": "/days/detail-paired-now"
           }
         ]
       },
@@ -344,15 +331,9 @@
             "tap": ["menu-apart"]
           },
           {
-            "id": "arrange-aparted",
-            "caption": "4. 2 品に戻る。✓ を押す",
-            "path": "/days/arrange-aparted",
-            "tap": ["arrange-done"]
-          },
-          {
-            "id": "detail-pair",
-            "caption": "5. 見返す画面でも、別々に並ぶ",
-            "path": "/days/detail-pair"
+            "id": "detail-apart-now",
+            "caption": "4. その場で 2 品に戻る",
+            "path": "/days/detail-apart-now"
           }
         ]
       },
@@ -451,11 +432,6 @@
         "title": "品を分ける・まとめるの、ほかの状態",
         "shots": [
           {
-            "id": "arrange-moved-last",
-            "caption": "最後の 1 品を、次の食事とまとめたあと",
-            "path": "/days/arrange-moved-last"
-          },
-          {
             "id": "arrange-all",
             "caption": "すべての写真を選んだとき",
             "path": "/days/arrange-all"
@@ -484,11 +460,6 @@
             "id": "arrange-apart",
             "caption": "2 枚ある品を選ぶと、ここからも別々に戻せる",
             "path": "/days/arrange-apart"
-          },
-          {
-            "id": "arrange-discard",
-            "caption": "× を押したときの確かめ",
-            "path": "/days/arrange-discard"
           },
           {
             "id": "meal-menu-one",
@@ -565,9 +536,9 @@
             "theme": "dark"
           },
           {
-            "id": "arrange-split--dark",
+            "id": "detail-split-new--dark",
             "caption": "分けたあと",
-            "path": "/days/arrange-split?theme=dark",
+            "path": "/days/detail-split-new?theme=dark",
             "tags": ["暗い"],
             "theme": "dark"
           },
@@ -602,9 +573,9 @@
             "device": "se"
           },
           {
-            "id": "arrange-split--se",
+            "id": "detail-split-new--se",
             "caption": "分けたあと",
-            "path": "/days/arrange-split?device=se",
+            "path": "/days/detail-split-new?device=se",
             "tags": ["SE"],
             "device": "se"
           },
@@ -639,9 +610,9 @@
             "device": "duo-outer"
           },
           {
-            "id": "arrange-split--outer",
+            "id": "detail-split-new--outer",
             "caption": "分けたあと",
-            "path": "/days/arrange-split?device=duo-outer",
+            "path": "/days/detail-split-new?device=duo-outer",
             "tags": ["Duo"],
             "device": "duo-outer"
           },
@@ -676,9 +647,9 @@
             "device": "duo-open"
           },
           {
-            "id": "arrange-split--open",
+            "id": "detail-split-new--open",
             "caption": "分けたあと",
-            "path": "/days/arrange-split?device=duo-open",
+            "path": "/days/detail-split-new?device=duo-open",
             "tags": ["Duo"],
             "device": "duo-open"
           },
@@ -713,9 +684,9 @@
             "device": "duo-book"
           },
           {
-            "id": "arrange-split--book",
+            "id": "detail-split-new--book",
             "caption": "分けたあと",
-            "path": "/days/arrange-split?device=duo-book",
+            "path": "/days/detail-split-new?device=duo-book",
             "tags": ["Duo"],
             "device": "duo-book"
           },
@@ -761,9 +732,9 @@
             "tags": ["大きな文字"]
           },
           {
-            "id": "arrange-merged-places--xxxl",
+            "id": "arrange-merge-place--xxxl",
             "caption": "店を選ぶ",
-            "path": "/days/arrange-merged-places?text=xxxl",
+            "path": "/days/arrange-merge-place?text=xxxl",
             "tags": ["大きな文字"]
           },
           {
