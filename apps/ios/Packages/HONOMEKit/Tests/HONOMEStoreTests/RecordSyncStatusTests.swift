@@ -31,7 +31,7 @@ struct RecordSyncStatusTests: RecordReviewFixture {
   @Test func receiptOrOriginalProgressMovesTheWaitOnlyWhileWorkRemains() async throws {
     let storage = try openStorage()
     _ = try await take(storage, cap())
-    #expect(try await storage.refreshSyncTiming(atMs: fixtureTime + 1).waitSince == fixtureTime + 1)
+    #expect(try await storage.refreshSyncTiming(atMs: fixtureTime + 1).waitSince == fixtureTime)
     try await storage.write { db, owner in
       try db.execute(
         sql: "UPDATE outbox SET accepted_seq = 1 WHERE account_id = ?", arguments: [owner])

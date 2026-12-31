@@ -80,7 +80,8 @@ extension RecordStore {
   }
 
   static func refreshSyncTiming(
-    _ db: Database, owner: String, atMs: Int64, expiring: Bool = false
+    _ db: Database, owner: String, atMs: Int64, expiring: Bool = false,
+    startingWork: Bool = false
   ) throws -> RecordSyncTiming {
     try ensureSyncState(db, owner: owner)
     let row = try Row.fetchOne(
@@ -88,6 +89,17 @@ extension RecordStore {
       arguments: [owner])
     let previousWait: Int64? = row?["wait_since"]
     let previousExpiry: Int64? = row?["expired_at"]
+    if startingWork {
+      // A queued body's timestamp may come from an archive or a previous upload attempt.
+      if let previousWait { return .init(waitSince: previousWait, expiredAt: previousExpiry) }
+      let wait = try nextSyncWait(db, owner: owner, atMs: atMs, previousWait: nil)
+      if let wait {
+        try db.execute(
+          sql: "UPDATE sync_state SET wait_since = ? WHERE account_id = ?",
+          arguments: [wait, owner])
+      }
+      return .init(waitSince: wait, expiredAt: previousExpiry)
+    }
     let wait = try nextSyncWait(db, owner: owner, atMs: atMs, previousWait: previousWait)
     let expiry = previousExpiry.map { min($0, atMs) } ?? (expiring ? atMs : nil)
     if wait != previousWait || expiry != previousExpiry {
@@ -106,6 +118,24 @@ extension RecordStore {
     try db.execute(
       sql: "UPDATE sync_state SET wait_since = ? WHERE account_id = ?",
       arguments: [wait, owner])
+  }
+
+  /// A correction or peer removal can discard the last local work without proving delivery.
+  func clearSyncWaitIfIdle(_ db: Database) throws {
+    guard
+      try Bool.fetchOne(
+        db, sql: "SELECT wait_since IS NOT NULL FROM sync_state WHERE account_id = ?",
+        arguments: [owner]) == true,
+      try !Self.hasUnconfirmedSyncWork(db, owner: owner)
+    else { return }
+    try db.execute(
+      sql: "UPDATE sync_state SET wait_since = NULL WHERE account_id = ?", arguments: [owner])
+  }
+
+  func waitsForSyncOriginal(_ db: Database, photo: String) throws -> Bool {
+    try Bool.fetchOne(
+      db, sql: "SELECT needs_upload FROM local_photos WHERE account_id = ? AND photo_id = ?",
+      arguments: [owner, photo]) == true
   }
 
   private static func nextSyncWait(

@@ -40,6 +40,8 @@ extension RecordStore {
     guard response.high >= position.cursor else { throw RecordSyncError.reset(response.epoch) }
     var removed = SyncRemovals()
     var recoverable: [RecordSyncPhoto] = []
+    var madeProgress = false
+    var settledWork = false
     let primary = request.operations[0]
     var alreadySaved: RecordsCommitResponseResultsItemEntry?
     for (index, pair) in zip(request.operations, response.results).enumerated() {
@@ -56,7 +58,7 @@ extension RecordStore {
       let queued = try Row.fetchOne(
         db,
         sql: """
-          SELECT repair, enqueued_at, receipt_epoch FROM outbox
+          SELECT repair, enqueued_at, receipt_epoch, accepted_seq, replay_order FROM outbox
           WHERE account_id = ? AND op = ? AND body = ?
           """, arguments: [owner, op.op, Data(op.body.utf8)])
       if case .save = sent, let queued {
@@ -64,12 +66,19 @@ extension RecordStore {
           (queued["receipt_epoch"] as String?) == nil
         else { throw RecordSyncError.sessionChanged }
       }
+      let firstRecordReceipt =
+        queued.map {
+          !($0["repair"] as Bool) && ($0["accepted_seq"] as Int?) == nil
+            && ($0["receipt_epoch"] as String?) == nil && ($0["replay_order"] as Int?) == nil
+        } == true
       switch receipt.result {
       case .committed:
         guard let entry, entry.op == op.op, entry.kind == op.kind.rawValue,
           entry.digest == op.digest, entry.body.map({ Data($0.utf8) }) == Data(op.body.utf8)
         else { throw RecordSyncError.invalidReply }
         guard queued != nil else { continue }
+        madeProgress = madeProgress || firstRecordReceipt
+        settledWork = true
         try markSyncCommit(
           db, op: op, seq: entry.seq, epoch: response.epoch,
           awaitingOriginal: request.recordFirst == true && op.kind == .save)
@@ -77,7 +86,8 @@ extension RecordStore {
           if request.recordFirst == true {
             try protectSyncOriginal(db, photo: value.photo.photoId, recordFirst: true)
           } else {
-            try confirmSyncOriginal(db, value, recoverable: &recoverable)
+            let confirmed = try confirmSyncOriginal(db, value, recoverable: &recoverable)
+            madeProgress = madeProgress || confirmed
           }
           try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: atMs)
         }
@@ -118,6 +128,7 @@ extension RecordStore {
             sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND body = ?",
             arguments: [owner, op.op, Data(op.body.utf8)])
         }
+        settledWork = true
       case .voidRemove:
         guard let entry, entry.op == op.op, entry.kind == "voidRemove",
           case .remove(let local) = sent,
@@ -126,14 +137,18 @@ extension RecordStore {
         else { throw RecordSyncError.invalidReply }
         try materializeSyncRecord(
           db, body: .voidRemove(correction), seq: entry.seq, removals: &removed)
+        settledWork = true
       case .removed:
         guard let entry, entry.kind == "remove",
           case .remove(let deletion) = try checkedSyncBody(entry),
           try itemForSyncReceipt(db, sent: sent) == deletion.itemId
         else { throw RecordSyncError.invalidReply }
+        let firstRemoval = try awaitsSyncRemovalReceipt(db, item: deletion.itemId)
         try receiveSyncRemoval(db, deletion, removals: &removed)
         try keepSyncRemovalReceipt(
           db, entry: entry, deletion: deletion, epoch: response.epoch, atMs: atMs)
+        madeProgress = madeProgress || firstRemoval
+        settledWork = true
       case .alreadySaved:
         if index > 0, case .place = sent, alreadySaved == receipt.entry { continue }
         guard let entry, entry.kind == "save", case .save(let old) = sent,
@@ -147,6 +162,8 @@ extension RecordStore {
           db, entry: entry, save: found, epoch: response.epoch,
           enqueuedAt: queued["enqueued_at"], atMs: atMs)
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
+        madeProgress = madeProgress || firstRecordReceipt
+        settledWork = true
       case .emptyMeal:
         guard entry == nil else { throw RecordSyncError.invalidReply }
         switch sent {
@@ -160,12 +177,32 @@ extension RecordStore {
               replay_order = CASE WHEN kind = 'mealMemo' THEN NULL ELSE replay_order END
             WHERE account_id = ? AND op = ? AND body = ?
             """, arguments: [atMs + 60_000, owner, op.op, Data(op.body.utf8)])
+        settledWork = true
       case .unknown:
         throw RecordSyncError.invalidReply
       }
     }
     try pruneUnusedPlaces(db)
+    if madeProgress {
+      try Self.recordSyncProgress(db, owner: owner, atMs: atMs)
+    } else if settledWork {
+      try clearSyncWaitIfIdle(db)
+    }
     return (removed, recoverable)
+  }
+
+  /// A winning deletion can acknowledge a local removal under a different operation ID.
+  func awaitsSyncRemovalReceipt(_ db: Database, item: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM removed_items r JOIN outbox o USING (account_id, op)
+          WHERE r.account_id = ? AND r.item_id = ? AND r.accepted_at IS NULL
+            AND o.kind = 'remove' AND o.accepted_seq IS NULL AND o.receipt_epoch IS NULL
+            AND o.replay_order IS NULL
+        )
+        """, arguments: [owner, item]) == true
   }
 
   /// Lets a now-established meal's deferred place proceed immediately.
@@ -200,7 +237,8 @@ extension RecordStore {
     } else {
       try enqueue(
         db, bytes: raw, op: entry.op, kind: "save", save: save.saveId,
-        meal: save.membership.mealId, atMs: enqueuedAt, items: [save.item.itemId])
+        meal: save.membership.mealId, atMs: enqueuedAt, items: [save.item.itemId],
+        timingAtMs: atMs)
     }
     try db.execute(
       sql:
@@ -275,12 +313,13 @@ extension RecordStore {
   /// Makes a confirmed and still linked original eligible for backup exclusion.
   private func confirmSyncOriginal(
     _ db: Database, _ save: SaveRecordBody, recoverable: inout [RecordSyncPhoto]
-  ) throws {
+  ) throws -> Bool {
     let id = save.photo.photoId
     guard let photo = try syncPhoto(db, id: id),
       photo.itemID == save.item.itemId, photo.saveID == save.saveId,
       photo.original.sha256 == save.photo.sha256, photo.original.byteCount == save.photo.byteCount
     else { throw RecordSyncError.invalidReply }
+    let wasWaiting = try waitsForSyncOriginal(db, photo: id)
     try db.execute(
       sql: """
         UPDATE local_photos SET needs_upload = 0, first_upload = NULL,
@@ -289,5 +328,6 @@ extension RecordStore {
         """,
       arguments: [owner, owner, id])
     recoverable.append(photo)
+    return wasWaiting
   }
 }

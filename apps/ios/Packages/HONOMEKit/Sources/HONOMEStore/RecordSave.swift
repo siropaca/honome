@@ -385,14 +385,14 @@ extension RecordStore {
   ) throws {
     try enqueue(
       db, bytes: APICodec.encoder().encode(body), op: op, kind: kind, save: save,
-      meal: meal, atMs: atMs, items: items)
+      meal: meal, atMs: atMs, items: items, timingAtMs: atMs)
   }
 
   /// Enqueues an existing wire body without changing its bytes or operation identity.
   func enqueue(
     _ db: Database, bytes: Data, op: String, kind: String, save: String?, meal: String?,
     atMs: Int64,
-    items: [String]
+    items: [String], timingAtMs: Int64? = nil
   ) throws {
     guard bytes.count <= RecordLimits.operationBytes, let build, build.number > 0 else {
       throw RecordStoreError.invalidSave
@@ -406,6 +406,9 @@ extension RecordStore {
       try db.execute(
         sql: "INSERT INTO outbox_items VALUES (?, ?, ?)", arguments: [owner, op, item])
     }
+    // Restored wire bytes can carry an old enqueue time. The local wait starts on observation.
+    _ = try Self.refreshSyncTiming(
+      db, owner: owner, atMs: timingAtMs ?? recordMilliseconds(.now), startingWork: true)
   }
 
   /// Enqueues one per-installation camera roll job unless the original could already be there.

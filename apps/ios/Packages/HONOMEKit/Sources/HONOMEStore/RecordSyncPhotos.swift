@@ -99,6 +99,7 @@ extension RecordStorage {
             SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ? AND save_id = ?)
             """, arguments: [owner, photo.id, received.saveID])
         guard linked == true else { throw RecordStoreError.invalidOriginal }
+        let wasWaiting = try store.waitsForSyncOriginal(db, photo: photo.id)
         try DurableRecordFiles.directory(url.deletingLastPathComponent())
         try DurableRecordFiles.replace(
           received.bytes, at: url,
@@ -123,6 +124,11 @@ extension RecordStorage {
             DELETE FROM outbox WHERE account_id = ? AND op = ? AND repair = 1
               AND replay_order IS NULL
             """, arguments: [owner, photo.saveID])
+        if wasWaiting {
+          try RecordStore.recordSyncProgress(db, owner: owner, atMs: now)
+        } else if db.changesCount > 0 {
+          try store.clearSyncWaitIfIdle(db)
+        }
       }
       store.database.headRequests.noteOriginalProof(photo.id, owner: work.owner)
       try? DurableRecordFiles.remove(store.captureUploadProof(photo.id))

@@ -324,12 +324,13 @@ extension RecordStore {
     }
     if entry.kind == "purged" {
       try forgetPurgedSyncOperation(db, op: entry.op)
+      try clearSyncWaitIfIdle(db)
       return nil
     }
+    guard let raw = entry.body.map({ Data($0.utf8) }), OriginalPhoto.digest(raw) == entry.digest
+    else { return "digest" }
     let body: SyncRecordBody
     do {
-      guard let raw = entry.body.map({ Data($0.utf8) }), OriginalPhoto.digest(raw) == entry.digest
-      else { return "digest" }
       body = try SyncRecordBody(kind: entry.kind, op: entry.op, body: raw, owner: owner)
     } catch SyncRecordBody.ReadError.unknownKind {
       return "unknown_kind"
@@ -347,14 +348,21 @@ extension RecordStore {
         let queued = try Data.fetchOne(
           db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
           arguments: [owner, entry.op]),
-        queued != entry.body.map({ Data($0.utf8) })
+        queued != raw
       {
         return "operation_mismatch"
       }
       var appliedRemoval = SyncRemovals()
       try db.inSavepoint {
+        // Projection may replace the queued save or remove the local tombstone's outbox row.
+        let firstReceipt = try awaitsStreamReceipt(db, entry: entry, raw: raw, body: body)
         try materializeSyncRecord(db, body: body, seq: entry.seq, removals: &appliedRemoval)
-        try matchSyncReceipt(db, entry: entry, body: body, atMs: atMs)
+        try matchSyncReceipt(db, entry: entry, raw: raw, body: body, atMs: atMs)
+        if firstReceipt {
+          try Self.recordSyncProgress(db, owner: owner, atMs: atMs)
+        } else if entry.kind == "remove" || entry.kind == "voidRemove" {
+          try clearSyncWaitIfIdle(db)
+        }
         return .commit
       }
       removals.items += appliedRemoval.items
@@ -371,11 +379,43 @@ extension RecordStore {
     }
   }
 
+  private func awaitsStreamReceipt(
+    _ db: Database, entry: ReceivedRecord, raw: Data, body: SyncRecordBody
+  ) throws -> Bool {
+    if case .remove(let remove) = body {
+      return try awaitsSyncRemovalReceipt(db, item: remove.itemId)
+    }
+    if case .voidRemove = body { return false }
+    if case .save(let save) = body, try isSyncRemoved(db, item: save.item.itemId) { return false }
+    if try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?
+            AND accepted_seq IS NULL AND receipt_epoch IS NULL AND repair = 0 AND replay_order IS NULL
+        )
+        """, arguments: [owner, entry.op, entry.kind, raw]) == true
+    {
+      return true
+    }
+    guard case .save(let save) = body else { return false }
+    // A competing save settles the previous local save only if projection adopts it.
+    return try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM items i JOIN outbox o ON o.account_id = i.account_id AND o.op = i.save_id
+          WHERE i.account_id = ? AND i.item_id = ? AND i.save_id <> ? AND o.kind = 'save'
+            AND o.accepted_seq IS NULL AND o.receipt_epoch IS NULL
+            AND o.repair = 0 AND o.replay_order IS NULL
+        )
+        """, arguments: [owner, save.item.itemId, save.saveId]) == true
+  }
+
   /// Clears a sender only on a byte-identical stream entry.
   private func matchSyncReceipt(
-    _ db: Database, entry: ReceivedRecord, body: SyncRecordBody, atMs: Int64
+    _ db: Database, entry: ReceivedRecord, raw: Data, body: SyncRecordBody, atMs: Int64
   ) throws {
-    guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
     if case .save(let save) = body,
       try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs)
     {
@@ -419,7 +459,8 @@ extension RecordStore {
     } else {
       try enqueue(
         db, bytes: raw, op: save.op, kind: "save", save: save.saveId,
-        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [save.item.itemId])
+        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [save.item.itemId],
+        timingAtMs: atMs)
     }
     try db.execute(
       sql: """

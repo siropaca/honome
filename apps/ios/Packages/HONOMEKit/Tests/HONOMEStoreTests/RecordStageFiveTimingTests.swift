@@ -15,6 +15,9 @@ struct RecordStageFiveTimingTests: RecordReviewFixture {
     let capture = try cap()
     _ = try await take(storage, capture)
     try await database.queue.write { db in
+      try db.execute(
+        sql: "UPDATE sync_state SET wait_since = NULL WHERE account_id = ?",
+        arguments: [ticket.accountId])
       if kind != "change" {
         try db.execute(
           sql: "UPDATE outbox SET accepted_seq = 1 WHERE account_id = ?",

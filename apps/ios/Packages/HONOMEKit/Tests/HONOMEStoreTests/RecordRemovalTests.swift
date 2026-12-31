@@ -235,7 +235,7 @@ struct RecordRemovalTests: RecordReviewFixture {
       Issue.record("Expected the local meal to be removed while offline")
       return
     }
-    #expect(try await storage.refreshSyncTiming(atMs: fixtureTime + 11).waitSince == request.nowMs)
+    #expect(try await storage.refreshSyncTiming(atMs: fixtureTime + 11).waitSince == fixtureTime)
     try await receive([firstSave, secondSave, lateSave], epoch: epoch, storage: storage)
     #expect(try await storage.mealSnapshot(id: meal)?.items.map(\.id) == [late.itemID])
     #expect(try await storage.openMealMemo(meal).context?.value == nil)
