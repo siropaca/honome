@@ -7,8 +7,8 @@
  * from the drawing below, and no SF Symbol of that name exists. Any other name is an SF Symbol.
  * This list is the only list of the names. HONOME does not invent its own icons; the exceptions
  * are the four tabs (the OS tab bar turns the SF Symbols of the clock and the two people into
- * their filled forms, so all four are custom symbols drawn in lines: stage 0 tech), the stamps,
- * the logo, and the marks of the top kinds in groupMarks.ts.
+ * their filled forms, so all four are custom symbols drawn in lines: stage 0 tech), the branch of
+ * a new meal (newMeal), the stamps, the logo, and the marks of the top kinds in groupMarks.ts.
  */
 
 /** One drawing element of an icon. Strokes use round caps and joins. */
@@ -258,28 +258,15 @@ export const icons = {
       p('M17 16l3 3-3 3'),
     ],
   },
-  /** 新しい食事に分ける: a frame with a plus on its corner, a meal of its own. */
+  /**
+   * 新しい食事に分ける: one line that turns off to the right, as a branch leaves its trunk. The
+   * trunk itself is not drawn on past the turn (作り手の指摘、2026-12-31).
+   */
   newMeal: {
-    sf: 'rectangle.badge.plus',
+    sf: 'honome.branch',
     elements: [
-      p('M12 5.5H5.5Q2.5 5.5 2.5 8.5V16Q2.5 19 5.5 19H16Q19 19 19 16V14.75'),
-      p('M14.5 8.5H21.5M18 5V12'),
-    ],
-  },
-  /** To the meal before (移す, まとめる): up, where that meal lies on the page. */
-  moveUp: {
-    sf: 'arrow.up.to.line',
-    elements: [
-      p('M4.5 3.5H19.5'),
-      p('M12 20.5V7.5M6.75 12.75 12 7.5 17.25 12.75'),
-    ],
-  },
-  /** To the meal after (移す, まとめる): down, where that meal lies on the page. */
-  moveDown: {
-    sf: 'arrow.down.to.line',
-    elements: [
-      p('M4.5 20.5H19.5'),
-      p('M12 3.5V16.5M6.75 11.25 12 16.5 17.25 11.25'),
+      p('M3.5 17.5H7C13 17.5 11 7.5 17 7.5H20.5'),
+      p('M16.5 3.5l4 4-4 4'),
     ],
   },
   edit: {
@@ -442,6 +429,10 @@ export const icons = {
       ),
       p('M12 6.5v14'),
     ],
+  },
+  arrowLeft: {
+    sf: 'arrow.left',
+    elements: [p('M19.5 12h-15M10 6.5 4.5 12l5.5 5.5')],
   },
   arrowRight: {
     sf: 'arrow.right',

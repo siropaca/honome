@@ -209,11 +209,16 @@ export const arrangeScenes = {
   ),
   'arrange-apart': arrange(pairedMeal, { chosen: ids(pairedMeal, 1) }),
   'arrange-many': arrange(long, { chosen: ids(long, 1, 6) }),
-  'arrange-folded': arrange(long, {
-    chosen: ids(long, 1, 6),
-    scrollTo: ids(long, 6)[0],
-    folded: true,
-  }),
+  /** Folded after something was done, which can still be taken back. */
+  'arrange-folded': arrange(
+    long,
+    {
+      chosen: ids(long, 1, 6),
+      scrollTo: ids(long, 6)[0],
+      folded: true,
+    },
+    (now) => split(now, new Set(ids(long, -1 + long.dishes.length))),
+  ),
   'arrange-discard': arrange(evening, { discarding: true }, (now) =>
     splitOff(now),
   ),

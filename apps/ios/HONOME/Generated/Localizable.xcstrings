@@ -34,6 +34,17 @@
         }
       }
     },
+    "arrange.after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の食事"
+          }
+        }
+      }
+    },
     "arrange.apart" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41,6 +52,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "別々の品に戻す"
+          }
+        }
+      }
+    },
+    "arrange.before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事"
           }
         }
       }
@@ -206,17 +228,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1品にするには、もう1品選択してください"
-          }
-        }
-      }
-    },
-    "arrange.since" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "から"
           }
         }
       }

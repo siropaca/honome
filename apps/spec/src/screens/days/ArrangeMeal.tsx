@@ -33,6 +33,12 @@ import { roundButtonSize } from '../../components/RoundButton'
 import { Rule } from '../../components/Rule'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
+import {
+  Toast,
+  useRoomUnderToast,
+  useToast,
+  useToastLine,
+} from '../../components/Toast'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
@@ -72,7 +78,7 @@ import {
   FoldedPanel,
   MorePhotos,
   PanelFrame,
-  StepNotice,
+  stepWords,
   useLargeText,
 } from './ArrangePanel'
 
@@ -270,6 +276,36 @@ function ArrangedMeal({
   )
 }
 
+/** What was just done, in the toast every page tells it in, clear of × and ✓. Each action has its own. */
+function StepToast({
+  text,
+  stays,
+  onBottom,
+}: {
+  readonly text: string
+  /** It does not close by itself (the patterns). */
+  readonly stays: boolean
+  readonly onBottom: (bottom: number) => void
+}) {
+  const screen = useScreen()
+  const [shown, close] = useToast(text, !stays)
+  if (!shown) return null
+  return (
+    <Toast
+      text={text}
+      // On a book 元に戻す is on the right page.
+      page={bookPages(screen)?.left ?? { left: 0, width: contentWidth(screen) }}
+      under={
+        screen.band
+          ? undefined
+          : screen.top + (navRowHeight + roundButtonSize) / 2
+      }
+      onClose={close}
+      onBottom={onBottom}
+    />
+  )
+}
+
 /** The page once the meal is found. */
 function ArrangePage({
   start,
@@ -290,8 +326,12 @@ function ArrangePage({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(start.chosen),
   )
-  const [noticed, setNoticed] = useState(
-    Boolean(start.done?.last) && !start.chosen?.length,
+  const [told, setTold] = useState<
+    { readonly id: number; readonly text: string } | undefined
+  >(() =>
+    start.done?.last && !start.chosen?.length
+      ? { id: 0, text: stepWords(start.done.last) }
+      : undefined,
   )
   const [folded, setFolded] = useState(start.folded ?? false)
   const [asking, setAsking] = useState(start.discarding ?? false)
@@ -317,7 +357,16 @@ function ArrangePage({
   const pull = usePull(close)
   const changed = isArranged(arrangement, opening)
   const top = screen.top + daysLayout.mealNav
-  const step = noticed && !chosen.size ? arrangement.last : undefined
+  const { last } = arrangement
+  const undo = last && (() => put(last.before))
+  const toastLine = useToastLine()
+  // The places to choose from stand clear of the toast, and stay where they are until one is chosen.
+  const [toastEnd, setToastEnd] = useState<number>()
+  const [firstMeal] = shownMeals(arrangement)
+  const room = useRoomUnderToast(
+    firstMeal && arrangement.places[mealKey(firstMeal)] ? toastEnd : undefined,
+    top,
+  )
 
   /** Keeps how much of the foot is covered, for the end of the page and for what comes into view. */
   function cover(height: number): void {
@@ -391,11 +440,10 @@ function ArrangePage({
     })
   }
 
-  /** Chooses a dish, or no longer. What was done before is not told any more. */
+  /** Chooses a dish, or no longer. */
   function choose(id: string): void {
     const next = new Set(chosen)
     if (!next.delete(id)) next.add(id)
-    setNoticed(false)
     setChosen(next)
     if (!next.size) setFolded(false)
     if (next.has(id)) reveal(id)
@@ -406,7 +454,12 @@ function ArrangePage({
     setArrangement(next)
     setChosen(new Set())
     setFolded(false)
-    setNoticed(next.last !== undefined)
+    setToastEnd(undefined)
+    // What is taken back is seen on the page.
+    setTold(
+      (now) =>
+        next.last && { id: (now?.id ?? 0) + 1, text: stepWords(next.last) },
+    )
   }
 
   // The meal an action ended in comes into view, as little as it takes.
@@ -438,7 +491,8 @@ function ArrangePage({
       if (!root || !meal) return
       bring(
         meal,
-        Math.max(0, topIn(meal, root) - top),
+        // Its place is not left under the toast.
+        Math.max(0, topIn(meal, root) - top - (screen.band ? 0 : toastLine)),
         !opened && !reduceMotion,
       )
     })
@@ -519,6 +573,7 @@ function ArrangePage({
               {copy.arrange.title}
             </Text>
           </View>
+          <Animated.View style={{ height: room }} />
           {shownMeals(arrangement).map((meal, index) => {
             const key = mealKey(meal)
             return (
@@ -535,9 +590,10 @@ function ArrangePage({
                   width={page.width - screenMargin * 2}
                   chosen={chosen}
                   onChoose={choose}
-                  onPlace={(place) =>
+                  onPlace={(place) => {
+                    setToastEnd(undefined)
                     setArrangement((now) => choosePlaceOf(now, key, place))
-                  }
+                  }}
                 />
               </View>
             )
@@ -552,44 +608,44 @@ function ArrangePage({
       ) : (
         <TopButtons left={closeButton} right={doneButton} />
       )}
-      {step && !book ? null : (
-        <PanelFrame
-          key={chosen.size ? (folded ? 'folded' : 'chosen') : 'ask'}
-          onFold={chosen.size && !folded ? () => setFolded(true) : undefined}
-          onHeight={cover}
-        >
-          {!chosen.size ? (
-            <AskPanel
-              arrangement={arrangement}
-              onMerge={(key) => put(merge(arrangement, key))}
-            />
-          ) : folded && !book ? (
-            <FoldedPanel
-              dishes={chosenDishes(arrangement, chosen)}
-              onUnfold={() => setFolded(false)}
-            />
-          ) : (
-            <ChosenPanel
-              arrangement={arrangement}
-              chosen={chosen}
-              onSplit={() => put(split(arrangement, chosen))}
-              onMove={(key) => put(move(arrangement, chosen, key))}
-              onMerge={(key) => put(mergeChosen(arrangement, chosen, key))}
-              onPair={(named) => put(pair(arrangement, chosen, named))}
-              onApart={() => {
-                const [id] = chosen
-                if (id) put(takeApart(arrangement, id))
-              }}
-            />
-          )}
-        </PanelFrame>
-      )}
-      {step ? (
-        <StepNotice
-          key={`${step.kind}-${step.mealId}-${step.count}`}
-          step={step}
-          onUndo={() => put(step.before)}
-          onHeight={cover}
+      <PanelFrame
+        key={chosen.size ? (folded ? 'folded' : 'chosen') : 'ask'}
+        onFold={chosen.size && !folded ? () => setFolded(true) : undefined}
+        onHeight={cover}
+      >
+        {!chosen.size ? (
+          <AskPanel
+            arrangement={arrangement}
+            onUndo={undo}
+            onMerge={(key) => put(merge(arrangement, key))}
+          />
+        ) : folded && !book ? (
+          <FoldedPanel
+            dishes={chosenDishes(arrangement, chosen)}
+            onUndo={undo}
+            onUnfold={() => setFolded(false)}
+          />
+        ) : (
+          <ChosenPanel
+            arrangement={arrangement}
+            chosen={chosen}
+            onSplit={() => put(split(arrangement, chosen))}
+            onMove={(key) => put(move(arrangement, chosen, key))}
+            onMerge={(key) => put(mergeChosen(arrangement, chosen, key))}
+            onPair={(named) => put(pair(arrangement, chosen, named))}
+            onApart={() => {
+              const [id] = chosen
+              if (id) put(takeApart(arrangement, id))
+            }}
+          />
+        )}
+      </PanelFrame>
+      {told ? (
+        <StepToast
+          key={told.id}
+          text={told.text}
+          stays={told.id === 0 && start.settled === true}
+          onBottom={setToastEnd}
         />
       ) : null}
       {asking ? (

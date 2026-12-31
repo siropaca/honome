@@ -331,10 +331,11 @@ export const copy = {
     choose: '写真を選択してください',
     /** Over the meals of the same day right before and after. */
     wholeMeals: '食事をまるごとまとめる',
+    /** Which of the two each is, before its number of dishes (前の食事 · 2品 → 7品). */
+    before: '前の食事',
+    after: '次の食事',
     merge: 'まとめる',
     split: '新しい食事に分ける',
-    /** After the time a new meal would begin (20:05から). */
-    since: 'から',
     moveBefore: '前の食事に移す',
     moveAfter: '次の食事に移す',
     /** In their place once every dish of the meal is selected. */

@@ -20,12 +20,11 @@ import {
  * (keepArrangement).
  */
 
-/** What was just done, for the notice at the foot of the page. */
+/** What was just done: told in a toast, and taken back with 元に戻す. */
 export interface ArrangeStep {
   readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart'
   /** How many dishes were split off, moved or merged in. */
   readonly count: number
-  readonly photos: readonly SamplePhoto[]
   /** The meal it ended in, which the page scrolls to. */
   readonly mealId: string
   /** What 元に戻す goes back to. */
@@ -291,7 +290,6 @@ export function split(
   return after(arrangement, [...meals, made], {
     kind: 'split',
     count: dishes.length,
-    photos: dishes.map(({ photo }) => photo),
     mealId: id,
   })
 }
@@ -321,7 +319,6 @@ export function move(
     {
       kind: 'move',
       count: dishes.length,
-      photos: dishes.map(({ photo }) => photo),
       mealId: target,
     },
   )
@@ -397,7 +394,6 @@ function joinMeals(
     {
       kind: 'merge',
       count: dishes.length,
-      photos: dishes.map(({ photo }) => photo),
       mealId: key,
     },
     { places: known.length > 1 ? { ...places, [key]: known } : places },
@@ -523,7 +519,6 @@ export function pair(
     {
       kind: 'pair',
       count: dishes.length,
-      photos: photosOf(made).map(({ photo }) => photo),
       mealId: key,
     },
   )
@@ -600,7 +595,6 @@ export function takeApart(arrangement: Arrangement, id: string): Arrangement {
     {
       kind: 'apart',
       count: parts.length,
-      photos: parts.map(({ photo }) => photo),
       mealId: mealKey(source),
     },
   )

@@ -40,6 +40,16 @@ const swipeAway = 80
 /** The × mark, a little smaller than a mark beside body text, as it sits by the subhead. */
 const closeMark = 18
 
+/** How tall a toast of one line is, whatever the text size. */
+export function useToastLine(): number {
+  const s = useSpace()
+  const { textSize } = useTheme()
+  return (
+    s('space3') * 2 +
+    textStyles.subhead.lineHeight * tokenScale(textStyles.subhead, textSize)
+  )
+}
+
 /**
  * Whether a notice is still up: it comes up each time there is a notice, and stays until it is
  * closed. While nothing is to be said (signing in again, the OS's alert, Google's page), what was
@@ -145,12 +155,15 @@ function useSwipeUp(onClose: () => void) {
 export function Toast({
   text,
   page,
+  under,
   onClose,
   onBottom,
 }: {
   readonly text: string
   /** The page it stands over (a book's right page). */
   readonly page: { readonly left: number; readonly width: number }
+  /** Where what it must leave in reach ends: × and ✓ of a sheet. The status bar unless given. */
+  readonly under?: number
   readonly onClose: () => void
   /** Told where it ends, from the top of the screen, once laid out. */
   readonly onBottom?: (bottom: number) => void
@@ -161,6 +174,7 @@ export function Toast({
   const readable = useReadableWidth()
   const shown = useRef(new Animated.Value(0)).current
   const { lift, handlers } = useSwipeUp(onClose)
+  const top = (under ?? screen.top) + toastGap
   useEffect(() => {
     Animated.timing(shown, {
       toValue: 1,
@@ -180,12 +194,10 @@ export function Toast({
   return (
     <Animated.View
       pointerEvents="box-none"
-      onLayout={(e) =>
-        onBottom?.(screen.top + toastGap + e.nativeEvent.layout.height)
-      }
+      onLayout={(e) => onBottom?.(top + e.nativeEvent.layout.height)}
       style={{
         position: 'absolute',
-        top: screen.top + toastGap,
+        top,
         left: page.left,
         width: page.width,
         alignItems: 'center',

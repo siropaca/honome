@@ -33,7 +33,6 @@ import {
 } from 'react-native'
 import { usePull } from '../../components/BottomSheet'
 import { buttonMinHeight } from '../../components/Buttons'
-import { Glass } from '../../components/Glass'
 import { Icon } from '../../components/Icon'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { Print } from '../../components/Print'
@@ -62,7 +61,7 @@ import { type Dish, type Meal, mealKey } from '../../mock/records'
 import { useSync } from '../../mock/sync'
 import { tokenScale } from '../../theme/textSize'
 import { useSpace, useTheme } from '../../theme/theme'
-import { mealPlaceName, mealTime } from '../record/placeWords'
+import { mealPlaceName } from '../record/placeWords'
 
 /** Sizes of the prints: of a meal beside, of the chosen dishes, and in the lines at the foot. */
 const prints = { meal: 44, chosen: 56, part: 52, line: 36 } as const
@@ -79,10 +78,10 @@ const choiceCircle = 22
 /** The icons of the actions, all of one size. */
 const actionIcons = {
   split: 'newMeal',
-  moveBefore: 'moveUp',
-  moveAfter: 'moveDown',
-  mergeBefore: 'moveUp',
-  mergeAfter: 'moveDown',
+  moveBefore: 'arrowLeft',
+  moveAfter: 'arrowRight',
+  mergeBefore: 'arrowLeft',
+  mergeAfter: 'arrowRight',
   pair: 'merge',
   apart: 'split',
 } as const satisfies Record<string, IconName>
@@ -264,11 +263,13 @@ export function DishName({
   )
 }
 
-/** A whole meal of the same day: its prints, its place, and how many dishes there will be. */
+/** A whole meal of the same day: its prints, its place, which one it is, and how many dishes there will be. */
 function MergeRow({
+  side,
   preview: { meal, count },
   onMerge,
 }: {
+  readonly side: 'before' | 'after'
   readonly preview: MergePreview
   readonly onMerge: () => void
 }) {
@@ -300,7 +301,7 @@ function MergeRow({
           {mealPlaceName(meal)}
         </Text>
         <Text variant="footnote" color="inkSecondary">
-          {`${mealTime(meal)} · ${meal.dishes.length}${copy.meal.dishes} → ${count}${copy.meal.dishes}`}
+          {`${copy.arrange[side]} · ${meal.dishes.length}${copy.meal.dishes} → ${count}${copy.meal.dishes}`}
         </Text>
       </View>
       <TextButton label={copy.arrange.merge} onPress={onMerge} />
@@ -308,26 +309,42 @@ function MergeRow({
   )
 }
 
-/** Nothing chosen: what to do first, and the meals that can be merged whole. */
+/** Nothing chosen: what to do first, what takes the last action back, and the meals that can be merged whole. */
 export function AskPanel({
   arrangement,
+  onUndo,
   onMerge,
 }: {
   readonly arrangement: Arrangement
+  /** Without it there is nothing to take back. */
+  readonly onUndo?: () => void
   readonly onMerge: (key: string) => void
 }) {
   const { colors } = useTheme()
   const s = useSpace()
-  const { before, after } = mergePreviews(arrangement)
-  const meals = [before, after].filter((item) => item !== undefined)
+  const previews = mergePreviews(arrangement)
+  const sides = (['before', 'after'] as const).filter((side) => previews[side])
   return (
     <View>
-      <View style={{ minHeight: roundButtonSize, justifyContent: 'center' }}>
-        <Text variant="subhead" style={{ fontWeight: '600' }}>
+      <View
+        style={{
+          minHeight: roundButtonSize,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: s('space3'),
+        }}
+      >
+        <Text
+          variant="subhead"
+          style={{ flex: 1, minWidth: 0, fontWeight: '600' }}
+        >
           {copy.arrange.choose}
         </Text>
+        {onUndo ? (
+          <TextButton label={copy.arrange.undo} onPress={onUndo} />
+        ) : null}
       </View>
-      {meals.length ? (
+      {sides.length ? (
         <View
           style={{
             marginTop: s('space1'),
@@ -339,13 +356,17 @@ export function AskPanel({
           <Text variant="footnote" color="inkSecondary">
             {copy.arrange.wholeMeals}
           </Text>
-          {meals.map((preview) => (
-            <MergeRow
-              key={mealKey(preview.meal)}
-              preview={preview}
-              onMerge={() => onMerge(mealKey(preview.meal))}
-            />
-          ))}
+          {sides.map((side) => {
+            const preview = previews[side]
+            return preview ? (
+              <MergeRow
+                key={side}
+                side={side}
+                preview={preview}
+                onMerge={() => onMerge(mealKey(preview.meal))}
+              />
+            ) : null
+          })}
         </View>
       ) : null}
     </View>
@@ -431,20 +452,19 @@ function SplitTile({
   readonly onPress: () => void
 }) {
   const s = useSpace()
-  const large = useLargeText()
   return (
     <ActionTile icon="split" onPress={onPress}>
       <View
         style={{
-          flexDirection: large ? 'column' : 'row',
-          alignItems: large ? 'flex-start' : 'center',
+          flexDirection: 'row',
+          alignItems: 'center',
           justifyContent: 'space-between',
           columnGap: s('space3'),
         }}
       >
         <ActionLabel label={copy.arrange.split} />
         <Text variant="caption" color="inkSecondary">
-          {`${dishes.length}${copy.meal.dishes} · ${dishes[0]?.time ?? ''}${copy.arrange.since}`}
+          {`${dishes.length}${copy.meal.dishes}`}
         </Text>
       </View>
     </ActionTile>
@@ -477,19 +497,9 @@ function MoveTile({
       basis={large ? undefined : Math.ceil(width)}
     >
       <ActionLabel label={label} />
-      <View style={{ flexDirection: 'row', gap: space.space1 }}>
-        <Text
-          variant="caption"
-          color="inkSecondary"
-          numberOfLines={1}
-          style={{ flexShrink: 1, minWidth: 0 }}
-        >
-          {mealPlaceName(meal)}
-        </Text>
-        <Text variant="caption" color="inkSecondary" style={{ flexShrink: 0 }}>
-          {mealTime(meal)}
-        </Text>
-      </View>
+      <Text variant="caption" color="inkSecondary" numberOfLines={1}>
+        {mealPlaceName(meal)}
+      </Text>
     </ActionTile>
   )
 }
@@ -769,12 +779,16 @@ export function ChosenPanel({
 /** The panel folded to one line, to look over the photos. A press or a pull up opens it again. */
 export function FoldedPanel({
   dishes,
+  onUndo,
   onUnfold,
 }: {
   readonly dishes: readonly Dish[]
+  /** Without it there is nothing to take back. */
+  readonly onUndo?: () => void
   readonly onUnfold: () => void
 }) {
   const s = useSpace()
+  const large = useLargeText()
   const unfold = useRef(onUnfold)
   unfold.current = onUnfold
   const handlers = useMemo(
@@ -786,11 +800,19 @@ export function FoldedPanel({
     [],
   )
   return (
-    <View {...handlers} style={{ touchAction: 'none' } as object}>
+    <View
+      {...handlers}
+      style={[
+        { flexDirection: 'row', alignItems: 'center' },
+        { touchAction: 'none' } as object,
+      ]}
+    >
       <Pressable
         role="button"
         onPress={onUnfold}
         style={{
+          flex: 1,
+          minWidth: 0,
           minHeight: roundButtonSize,
           flexDirection: 'row',
           alignItems: 'center',
@@ -799,11 +821,27 @@ export function FoldedPanel({
       >
         <LinePrints
           photos={dishes.map(({ photo }) => photo)}
-          most={maxChosen}
+          most={large && onUndo ? 1 : maxChosen}
         />
-        <Text variant="subhead" style={{ flex: 1, fontWeight: '600' }}>
+        <Text
+          variant="subhead"
+          style={{ flex: 1, minWidth: 0, fontWeight: '600' }}
+        >
           {`${dishes.length}${copy.arrange.chosen}`}
         </Text>
+      </Pressable>
+      {onUndo ? (
+        <TextButton label={copy.arrange.undo} onPress={onUndo} />
+      ) : null}
+      <Pressable
+        role="button"
+        onPress={onUnfold}
+        style={{
+          minHeight: roundButtonSize,
+          paddingLeft: s('space3'),
+          justifyContent: 'center',
+        }}
+      >
         <View style={{ transform: [{ rotate: '180deg' }] }}>
           <Icon name="down" size={18} color="inkSecondary" />
         </View>
@@ -813,7 +851,7 @@ export function FoldedPanel({
 }
 
 /** What was done, in words. */
-function stepWords({ kind, count }: ArrangeStep): string {
+export function stepWords({ kind, count }: ArrangeStep): string {
   if (kind === 'pair') return copy.arrange.didPair
   if (kind === 'apart') return copy.arrange.didApart
   const did = {
@@ -861,71 +899,6 @@ function useCoveredHeight(onHeight: (height: number) => void) {
     if (node) onHeight(node.offsetHeight)
   })
   return part
-}
-
-/** What was just done, in a capsule at the foot, with 元に戻す. */
-export function StepNotice({
-  step,
-  onUndo,
-  onHeight,
-}: {
-  readonly step: ArrangeStep
-  readonly onUndo: () => void
-  readonly onHeight: (height: number) => void
-}) {
-  const screen = useScreen()
-  const s = useSpace()
-  const large = useLargeText()
-  const page = bookPages(screen)?.right ?? {
-    left: 0,
-    width: contentWidth(screen),
-  }
-  const part = useCoveredHeight(onHeight)
-  return (
-    <View
-      ref={part}
-      pointerEvents="box-none"
-      style={{
-        position: 'absolute',
-        bottom: 0,
-        left: page.left,
-        width: page.width,
-        paddingHorizontal: space.space4,
-        paddingBottom: Math.max(screen.bottom, space.space4),
-        alignItems: 'center',
-        zIndex: 30,
-      }}
-    >
-      <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
-        <Appear>
-          <Glass
-            style={{
-              minHeight: 56,
-              borderRadius: 28,
-              paddingVertical: space.space1,
-              paddingLeft: space.space4,
-              paddingRight: space.space5,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: s('space3'),
-            }}
-          >
-            <LinePrints photos={step.photos} most={large ? 1 : maxChosen} />
-            <Text
-              variant="subhead"
-              maxScale={1.2}
-              style={{ flex: 1, minWidth: 0 }}
-            >
-              {stepWords(step)}
-            </Text>
-            <View style={{ flexShrink: 0 }}>
-              <TextButton label={copy.arrange.undo} onPress={onUndo} />
-            </View>
-          </Glass>
-        </Appear>
-      </View>
-    </View>
-  )
 }
 
 /**
