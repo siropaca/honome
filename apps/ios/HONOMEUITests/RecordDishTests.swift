@@ -350,7 +350,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(title.label, String(localized: .placeHome))
   }
 
-  func testPreviousMealAllowsEditingWithoutPlaceOrRemoval() {
+  func testPreviousMealAllowsEditingAndRemovalWithoutPlace() {
     let app = launch(flags: ["-record-test-dish-v2", "-record-test-earlier-meal"])
     XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))
     XCTAssertTrue(app.buttons["record.meal.open"].label.contains(String(localized: .mealEarlier)))
@@ -360,7 +360,7 @@ final class RecordDishTests: XCTestCase {
     more.tap()
     let edit = app.buttons["record.dish.edit"]
     XCTAssertTrue(edit.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["record.meal.remove"].exists)
+    XCTAssertTrue(app.buttons["record.meal.remove"].exists)
     edit.tap()
     XCTAssertTrue(name(app).waitForExistence(timeout: 8))
     XCTAssertFalse(app.buttons["record.dish.place"].exists)

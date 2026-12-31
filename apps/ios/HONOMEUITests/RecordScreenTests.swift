@@ -1159,16 +1159,17 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(input.waitForExistence(timeout: 8))
       input.tap()
       input.typeText("uncommitted meal memo")
-      XCUIDevice.shared.press(.home)
-      app.terminate()
-
       let item = try XCTUnwrap(meal.items.first?.id)
       _ = try await owner.storage.removeItem(item, request: readRequest(mealID: meal.id))
       try await publishPeerChanges(owner)
-      app.launch()
-      // The loopback fixture's in-memory credentials do not survive a process restart.
-      signIn(app)
+      reconnectFixture(app, installation: installation)
       let alert = app.alerts[String(localized: .daysMemoGone)]
+      XCTAssertTrue(alert.waitForExistence(timeout: 18))
+      XCUIDevice.shared.press(.home)
+      app.terminate()
+
+      // The fixture's credentials do not survive the restart. The card opens over the tabs.
+      app.launch()
       XCTAssertTrue(alert.waitForExistence(timeout: 18))
       XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
       XCTAssertEqual(input.value as? String, "uncommitted meal memo")
@@ -1475,6 +1476,7 @@ final class RecordScreenTests: XCTestCase {
       let afterRefresh = try await integrationProjection(base, subject: subject)
       XCTAssertEqual(Set(afterRefresh.items), [first.itemID, second.itemID, addition.itemID])
       let cancel = app.buttons["record.removeMeal.cancel"]
+      waitUntilStill(cancel)
       cancel.tap()
       XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
 
@@ -1882,7 +1884,6 @@ final class RecordScreenTests: XCTestCase {
 
       let reopened = launchSync(
         base, installation: installation, subject: subject, baseline: true, zeroBudget: true)
-      signIn(reopened)
       let restored = reopened.buttons["record.meal.open"]
       XCTAssertTrue(waitFor(timeout: 15) { containsPicture(restored, printOnly: true) })
       openCamera(reopened)
@@ -2323,6 +2324,17 @@ final class RecordScreenTests: XCTestCase {
         + (closesWindow ? ["-record-sync-close-window"] : [])
       app.launch()
       return app
+    }
+
+    /// A tap at a control that is still moving lands beside it.
+    private func waitUntilStill(_ element: XCUIElement) {
+      XCTAssertTrue(
+        waitFor(timeout: 8) {
+          guard element.isHittable else { return false }
+          let frame = element.frame
+          RunLoop.current.run(until: .now.addingTimeInterval(0.4))
+          return element.exists && element.frame == frame
+        })
     }
 
     /// Opens the cover using the simulator-only entry.

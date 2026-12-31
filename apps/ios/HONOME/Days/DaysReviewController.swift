@@ -298,10 +298,6 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           releasePicture(row)
         } else if changedNameWithoutPhoto || changedPlaceholder {
           updatePhoto(row, result: nil)
-        } else if row.picture.image != nil {
-          let canEnlarge = load == nil || dish.photo.originalAvailable == true
-          row.badge.isHidden = !canEnlarge
-          row.photo.isEnabled = canEnlarge
         }
       }
       return row
@@ -483,9 +479,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     let waiting = result == nil && state != .none && row.status == nil
     row.watermark.isHidden = !waiting
-    let canEnlarge = result != nil && (load == nil || row.dish.photo.originalAvailable == true)
-    row.badge.isHidden = !canEnlarge
-    row.photo.isEnabled = canEnlarge
+    // The small picture opens too, and the original takes its place in the viewer when it arrives.
+    row.badge.isHidden = result == nil
+    row.photo.isEnabled = result != nil
     row.photo.accessibilityIdentifier =
       row.status != nil
       ? "days.review.photo.\(state.rawValue)"
