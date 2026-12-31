@@ -303,7 +303,6 @@ function PlaceRow({
 export function PlaceSheet({
   of = 'draft',
   target,
-  onChoose,
   typed = '',
   over,
   onClose,
@@ -312,8 +311,6 @@ export function PlaceSheet({
   readonly of?: 'draft' | 'meal'
   /** The meal, when it is not the one of the strip. */
   readonly target?: Meal
-  /** Takes the place chosen, in place of recording it on the meal. */
-  readonly onChoose?: (place: Place) => void
   /** What is typed as it opens, the keyboard up (the pattern typing). */
   readonly typed?: string
   /** The stretch of the photo it comes up over. */
@@ -335,8 +332,7 @@ export function PlaceSheet({
     of === 'meal' ? (meal?.place ?? { type: 'none' }) : shotPlace(state)
   const choose = (place: Place) => {
     sheet.current?.leave(() => {
-      if (onChoose) onChoose(place)
-      else if (of === 'meal') changeMealPlace(place, meal ? mealKey(meal) : '')
+      if (of === 'meal') changeMealPlace(place, meal ? mealKey(meal) : '')
       else choosePlace(place)
       onClose()
     })

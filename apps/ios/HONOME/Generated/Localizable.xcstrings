@@ -210,17 +210,6 @@
         }
       }
     },
-    "arrange.placeFilled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自動入力されました"
-          }
-        }
-      }
-    },
     "arrange.since" : {
       "extractionState" : "manual",
       "localizations" : {

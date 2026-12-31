@@ -2,6 +2,7 @@ import { copy } from '@honome/copy'
 import {
   controlMaxWidth,
   feelingStamp,
+  type IconName,
   line,
   quietMotion,
   radius,
@@ -74,6 +75,20 @@ const maxChosen = 3
 
 /** Size of the circle one of a few things is chosen by. */
 const choiceCircle = 22
+
+/** The icons of the actions, all of one size. */
+const actionIcons = {
+  split: 'newMeal',
+  moveBefore: 'moveUp',
+  moveAfter: 'moveDown',
+  mergeBefore: 'moveUp',
+  mergeAfter: 'moveDown',
+  pair: 'merge',
+  apart: 'split',
+} as const satisfies Record<string, IconName>
+
+/** Size of those icons, and the room before what the action is called. */
+const actionIcon = { size: 20, gap: 6 } as const
 
 /** The panel floats this far in from the screen's edges, with a corner that follows them. */
 const floating = { inset: 8, radius: 40, radiusSquare: 26 } as const
@@ -337,13 +352,24 @@ export function AskPanel({
   )
 }
 
-/** An action of the panel: every one lies on the same faint ground, what it leads to inside it. */
+/** How much larger what the actions are called is, and their icons with it. */
+function useLabelScale(): number {
+  const { textSize } = useTheme()
+  return tokenScale(textStyles.subhead, textSize)
+}
+
+/**
+ * An action of the panel: every one lies on the same faint ground, its icon in a column of its own
+ * and what it leads to beside it.
+ */
 function ActionTile({
+  icon,
   onPress,
   basis,
   holds,
   children,
 }: {
+  readonly icon: keyof typeof actionIcons
   readonly onPress: () => void
   /** It holds things to press of its own, which a button cannot on the web. */
   readonly holds?: boolean
@@ -352,6 +378,7 @@ function ActionTile({
   readonly children: ReactNode
 }) {
   const { colors } = useTheme()
+  const scale = useLabelScale()
   return (
     <Pressable
       role={holds ? undefined : 'button'}
@@ -363,15 +390,25 @@ function ActionTile({
           : { flexGrow: 1, flexShrink: 0, flexBasis: basis }),
         minWidth: 0,
         minHeight: buttonMinHeight,
-        paddingVertical: space.space2,
-        paddingHorizontal: space.space3,
+        padding: space.space2,
         borderRadius: radius.radiusField,
         backgroundColor: colors.surface,
         justifyContent: 'center',
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      {children}
+      <View style={{ flexDirection: 'row', gap: actionIcon.gap }}>
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            minHeight: textStyles.subhead.lineHeight * scale,
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name={actionIcons[icon]} size={actionIcon.size * scale} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
+      </View>
     </Pressable>
   )
 }
@@ -396,7 +433,7 @@ function SplitTile({
   const s = useSpace()
   const large = useLargeText()
   return (
-    <ActionTile onPress={onPress}>
+    <ActionTile icon="split" onPress={onPress}>
       <View
         style={{
           flexDirection: large ? 'column' : 'row',
@@ -416,25 +453,28 @@ function SplitTile({
 
 /** The chosen dishes go into the meal before or after, or their whole meal does. */
 function MoveTile({
-  label,
+  action,
   meal,
   onPress,
 }: {
-  readonly label: string
+  readonly action: 'moveBefore' | 'moveAfter' | 'mergeBefore' | 'mergeAfter'
   readonly meal: Meal
   readonly onPress: () => void
 }) {
-  const { textSize } = useTheme()
+  const scale = useLabelScale()
   const large = useLargeText()
+  const label = copy.arrange[action]
   // The place gives way before the label does.
-  const labelWidth =
-    label.length *
-    textStyles.subhead.size *
-    tokenScale(textStyles.subhead, textSize)
+  const width =
+    space.space2 * 2 +
+    actionIcon.size * scale +
+    actionIcon.gap +
+    label.length * textStyles.subhead.size * scale
   return (
     <ActionTile
+      icon={action}
       onPress={onPress}
-      basis={large ? undefined : Math.ceil(labelWidth) + space.space3 * 2}
+      basis={large ? undefined : Math.ceil(width)}
     >
       <ActionLabel label={label} />
       <View style={{ flexDirection: 'row', gap: space.space1 }}>
@@ -514,7 +554,7 @@ function PairTile({
   const rest = dishes.length - shown.length
   const differ = names.length > 1
   return (
-    <ActionTile holds onPress={() => onPair(named?.id)}>
+    <ActionTile icon="pair" holds onPress={() => onPair(named?.id)}>
       <View
         style={{
           flexDirection: 'row',
@@ -603,11 +643,11 @@ function ApartTile({
           </Text>
         )}
       </View>
-      <DishName dish={part} />
+      <DishName dish={part} lines={2} />
     </View>
   ))
   return (
-    <ActionTile onPress={onApart}>
+    <ActionTile icon="apart" onPress={onApart}>
       <View style={{ marginBottom: s('space2') }}>
         <ActionLabel label={copy.arrange.apart} />
       </View>
@@ -678,18 +718,14 @@ export function ChosenPanel({
             >
               {before ? (
                 <MoveTile
-                  label={
-                    splits ? copy.arrange.moveBefore : copy.arrange.mergeBefore
-                  }
+                  action={splits ? 'moveBefore' : 'mergeBefore'}
                   meal={before}
                   onPress={() => go(before)}
                 />
               ) : null}
               {after ? (
                 <MoveTile
-                  label={
-                    splits ? copy.arrange.moveAfter : copy.arrange.mergeAfter
-                  }
+                  action={splits ? 'moveAfter' : 'mergeAfter'}
                   meal={after}
                   onPress={() => go(after)}
                 />

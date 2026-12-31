@@ -258,6 +258,30 @@ export const icons = {
       p('M17 16l3 3-3 3'),
     ],
   },
+  /** 新しい食事に分ける: a frame with a plus on its corner, a meal of its own. */
+  newMeal: {
+    sf: 'rectangle.badge.plus',
+    elements: [
+      p('M12 5.5H5.5Q2.5 5.5 2.5 8.5V16Q2.5 19 5.5 19H16Q19 19 19 16V14.75'),
+      p('M14.5 8.5H21.5M18 5V12'),
+    ],
+  },
+  /** To the meal before (移す, まとめる): up, where that meal lies on the page. */
+  moveUp: {
+    sf: 'arrow.up.to.line',
+    elements: [
+      p('M4.5 3.5H19.5'),
+      p('M12 20.5V7.5M6.75 12.75 12 7.5 17.25 12.75'),
+    ],
+  },
+  /** To the meal after (移す, まとめる): down, where that meal lies on the page. */
+  moveDown: {
+    sf: 'arrow.down.to.line',
+    elements: [
+      p('M4.5 20.5H19.5'),
+      p('M12 3.5V16.5M6.75 11.25 12 16.5 17.25 11.25'),
+    ],
+  },
   edit: {
     sf: 'pencil',
     elements: [p('M5 19l1-4L16 5l3 3L9 18z'), p('M14 7l3 3')],

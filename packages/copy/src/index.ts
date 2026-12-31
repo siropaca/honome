@@ -348,8 +348,6 @@ export const copy = {
     noFeeling: '好みなし',
     /** After the number of dishes (2品を選択中), while the panel is folded. */
     chosen: '品を選択中',
-    /** Under the place of a new meal, which came from the meal it was split from. */
-    placeFilled: '自動入力されました',
     /** At the foot, after the number of dishes, or alone; then what takes it back. */
     didSplit: '品を分けました',
     didMove: '品を移しました',

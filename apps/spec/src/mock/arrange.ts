@@ -45,8 +45,6 @@ export interface Arrangement {
   readonly places: Readonly<Record<string, readonly Place[]>>
   /** Every meal as recorded, for the area of a place chosen. */
   readonly recorded: readonly Meal[]
-  /** New meals whose place was filled in from the meal they came from. */
-  readonly filled: readonly string[]
   readonly last?: ArrangeStep
 }
 
@@ -164,7 +162,6 @@ export function openArrangement(
     shown: [key],
     places: {},
     recorded: records.meal ? [records.meal, ...records.past] : records.past,
-    filled: [],
   }
 }
 
@@ -291,19 +288,12 @@ export function split(
     memo: joinedMemo(emptied),
     dishes: newestFirst(dishes),
   }
-  return after(
-    arrangement,
-    [...meals, made],
-    {
-      kind: 'split',
-      count: dishes.length,
-      photos: dishes.map(({ photo }) => photo),
-      mealId: id,
-    },
-    source.place.type === 'none'
-      ? undefined
-      : { filled: [...arrangement.filled, id] },
-  )
+  return after(arrangement, [...meals, made], {
+    kind: 'split',
+    count: dishes.length,
+    photos: dishes.map(({ photo }) => photo),
+    mealId: id,
+  })
 }
 
 /** 前の食事に移す, 次の食事に移す: the dishes join another meal and keep their times. */
@@ -616,56 +606,20 @@ export function takeApart(arrangement: Arrangement, id: string): Arrangement {
   )
 }
 
-/** Gives a meal of the arrangement a place, with the area it is in. */
-function placed(
-  arrangement: Arrangement,
-  key: string,
-  place: Place,
-): Arrangement {
-  return {
-    ...arrangement,
-    meals: arrangement.meals.map((meal) =>
-      mealKey(meal) === key
-        ? {
-            ...meal,
-            place,
-            area: areaOf(place, arrangement.recorded),
-            locating: undefined,
-          }
-        : meal,
-    ),
-  }
-}
-
-/** One of the places of merged meals is chosen; the others stay to choose from. */
+/** One of the places of merged meals is chosen, with the area it is in; the others stay to choose from. */
 export function choosePlaceOf(
   arrangement: Arrangement,
   key: string,
   place: Place,
 ): Arrangement {
-  return placed(arrangement, key, place)
-}
-
-/**
- * 場所を変更 on the page: another place for one meal. 元に戻す takes back the action before it and not the
- * place, unless that action made the meal out of two.
- */
-export function changePlaceOf(
-  arrangement: Arrangement,
-  key: string,
-  place: Place,
-): Arrangement {
-  const { [key]: _, ...places } = arrangement.places
-  const { last } = arrangement
-  const merged = last?.kind === 'merge' && last.mealId === key
+  const area = areaOf(place, arrangement.recorded)
   return {
-    ...placed(arrangement, key, place),
-    places,
-    filled: arrangement.filled.filter((item) => item !== key),
-    last:
-      last && !merged
-        ? { ...last, before: changePlaceOf(last.before, key, place) }
-        : last,
+    ...arrangement,
+    meals: arrangement.meals.map((meal) =>
+      mealKey(meal) === key
+        ? { ...meal, place, area, locating: undefined }
+        : meal,
+    ),
   }
 }
 

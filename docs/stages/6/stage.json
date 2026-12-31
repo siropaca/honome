@@ -134,13 +134,8 @@
           },
           {
             "id": "arrange-split",
-            "caption": "6. 分けたあと。店名の「場所を変更」を押す",
+            "caption": "6. 分けたあと。✓ で保存",
             "path": "/days/arrange-split"
-          },
-          {
-            "id": "arrange-split-place",
-            "caption": "7. 店を変えたあと。✓ で保存",
-            "path": "/days/arrange-split-place"
           }
         ]
       },

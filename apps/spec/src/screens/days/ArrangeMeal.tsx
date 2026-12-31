@@ -33,13 +33,11 @@ import { roundButtonSize } from '../../components/RoundButton'
 import { Rule } from '../../components/Rule'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
-import { TextButton } from '../../components/TextButton'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
   type Arrangement,
-  changePlaceOf,
   choosePlaceOf,
   chosenDishes,
   isArranged,
@@ -64,7 +62,6 @@ import {
   updateRecords,
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
-import { PlaceSheet } from '../record/PlaceSheet'
 import { mealPlaceName, placeName } from '../record/placeWords'
 import {
   AskPanel,
@@ -78,7 +75,6 @@ import {
   StepNotice,
   useLargeText,
 } from './ArrangePanel'
-import { reviewWhen } from './dayGroups'
 
 /** How softly the page ends under the clock. */
 const clockFade = 12
@@ -195,32 +191,28 @@ function PlaceChoices({
           on={samePlace(place, chosen)}
           onPress={() => onChoose(place)}
         >
-          <Text variant="title">{placeName(place)}</Text>
+          <Text variant={daysText.place}>{placeName(place)}</Text>
         </ChoiceRow>
       ))}
     </>
   )
 }
 
-/** One meal of the page: the head its own page has, and its photos to choose from. */
+/** One meal of the page: its place, which tells it from the next one, over its photos to choose from. */
 function ArrangedMeal({
   meal,
   places,
-  filled,
   width,
   chosen,
   onChoose,
   onPlace,
-  onChangePlace,
 }: {
   readonly meal: Meal
   readonly places?: readonly Place[]
-  readonly filled: boolean
   readonly width: number
   readonly chosen: ReadonlySet<string>
   readonly onChoose: (id: string) => void
   readonly onPlace: (place: Place) => void
-  readonly onChangePlace: () => void
 }) {
   const screen = useScreen()
   const s = useSpace()
@@ -230,62 +222,34 @@ function ArrangedMeal({
   const size = (width - gap * (columns - 1)) / columns
   return (
     <>
-      <Text variant="footnote" color="inkSecondary">
-        {reviewWhen(meal)}
-      </Text>
       <View
-        style={{
-          flexDirection: large ? 'column' : 'row',
-          alignItems: 'flex-start',
-          columnGap: s('space4'),
-        }}
+        {...kept}
+        // The first choice begins where the place of any other meal does.
+        style={
+          places && {
+            marginTop: (daysText.place.lineHeight - roundButtonSize) / 2,
+          }
+        }
       >
-        <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
-          {places ? (
-            <View {...kept}>
-              <PlaceChoices
-                places={places}
-                chosen={meal.place}
-                onChoose={onPlace}
-              />
-            </View>
-          ) : (
-            <View
-              style={{ minHeight: roundButtonSize, justifyContent: 'center' }}
-            >
-              <View {...kept}>
-                <Text
-                  variant={daysText.mealTitle}
-                  color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
-                >
-                  {mealPlaceName(meal)}
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
-        <TextButton label={copy.place.change} onPress={onChangePlace} />
-      </View>
-      <View {...kept}>
-        {filled ? (
-          <Text variant="footnote" color="inkSecondary">
-            {copy.arrange.placeFilled}
+        {places ? (
+          <PlaceChoices
+            places={places}
+            chosen={meal.place}
+            onChoose={onPlace}
+          />
+        ) : (
+          <Text
+            variant={daysText.place}
+            color={meal.place.type === 'none' ? 'inkPlaceholder' : 'ink'}
+          >
+            {mealPlaceName(meal)}
           </Text>
-        ) : null}
-        {meal.area ? (
-          <Text variant="footnote" color="inkSecondary">
-            {meal.area}
-          </Text>
-        ) : null}
-        {meal.memo ? (
-          <Text variant="subhead" style={{ marginTop: s('space1') }}>
-            {meal.memo}
-          </Text>
-        ) : null}
+        )}
       </View>
       <View
         style={{
-          marginTop: s('space4'),
+          // The rows of the choices bring room of their own.
+          marginTop: places ? space.space1 : s('space3'),
           flexDirection: 'row',
           flexWrap: 'wrap',
           columnGap: gap,
@@ -331,7 +295,6 @@ function ArrangePage({
   )
   const [folded, setFolded] = useState(start.folded ?? false)
   const [asking, setAsking] = useState(start.discarding ?? false)
-  const [placing, setPlacing] = useState<string>()
   const [scrolled, setScrolled] = useState(false)
   const [foot, setFoot] = useState(0)
   const [aim, setAim] = useState<{
@@ -484,7 +447,6 @@ function ArrangePage({
 
   const closeButton = <CloseMark onPress={close} />
   const doneButton = <DoneMark onPress={keep} changed={changed} />
-  const placed = arrangement.meals.find((meal) => mealKey(meal) === placing)
   const fades =
     screen.band || !scrolled
       ? null
@@ -570,14 +532,12 @@ function ArrangePage({
                 <ArrangedMeal
                   meal={meal}
                   places={arrangement.places[key]}
-                  filled={arrangement.filled.includes(key)}
                   width={page.width - screenMargin * 2}
                   chosen={chosen}
                   onChoose={choose}
                   onPlace={(place) =>
                     setArrangement((now) => choosePlaceOf(now, key, place))
                   }
-                  onChangePlace={() => setPlacing(key)}
                 />
               </View>
             )
@@ -585,12 +545,10 @@ function ArrangePage({
         </View>
       </ScrollView>
       {screen.band ? (
-        placed && book ? null : (
-          <BandButtons>
-            {closeButton}
-            {doneButton}
-          </BandButtons>
-        )
+        <BandButtons>
+          {closeButton}
+          {doneButton}
+        </BandButtons>
       ) : (
         <TopButtons left={closeButton} right={doneButton} />
       )}
@@ -632,16 +590,6 @@ function ArrangePage({
           step={step}
           onUndo={() => put(step.before)}
           onHeight={cover}
-        />
-      ) : null}
-      {placed ? (
-        <PlaceSheet
-          of="meal"
-          target={placed}
-          onChoose={(place) =>
-            setArrangement((now) => changePlaceOf(now, mealKey(placed), place))
-          }
-          onClose={() => setPlacing(undefined)}
         />
       ) : null}
       {asking ? (

@@ -1,7 +1,6 @@
 import { samplePhotos as photos } from '@honome/fixtures'
 import {
   type Arrangement,
-  changePlaceOf,
   merge,
   mergeChosen,
   move,
@@ -25,7 +24,6 @@ import {
   type Dish,
   type Meal,
   mealKey,
-  type Place,
   type Records,
 } from './records.ts'
 
@@ -145,11 +143,9 @@ function arrange(
   })
 }
 
-/** Splits the last two dishes of the evening off, and gives them the place they were at. */
-function splitOff(arrangement: Arrangement, place?: Place): Arrangement {
-  const next = split(arrangement, new Set(ids(evening, 3, 4)))
-  const made = next.last?.mealId
-  return place && made ? changePlaceOf(next, made, place) : next
+/** Splits the last two dishes of the evening off. */
+function splitOff(arrangement: Arrangement): Arrangement {
+  return split(arrangement, new Set(ids(evening, 3, 4)))
 }
 
 const single: Meal = { ...evening, dishes: evening.dishes.slice(-1) }
@@ -197,9 +193,6 @@ export const arrangeScenes = {
   'arrange-three': arrange(evening, { chosen: ids(evening, 2, 3, 4) }),
   'arrange-all': arrange(evening, { chosen: ids(evening, 0, 1, 2, 3, 4) }),
   'arrange-split': arrange(evening, {}, (now) => splitOff(now)),
-  'arrange-split-place': arrange(evening, {}, (now) =>
-    splitOff(now, bar.place),
-  ),
   'arrange-merged-places': arrange(evening, {}, (now) =>
     merge(now, mealKey(bar)),
   ),
