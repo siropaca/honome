@@ -7,6 +7,7 @@ import {
   textStyles,
   withAlpha,
 } from '@honome/design'
+import { finalizeMemo } from '@honome/domain'
 import { useEffect, useRef, useState } from 'react'
 import {
   Animated,
@@ -189,6 +190,35 @@ export function CardButton({
         {label}
       </Text>
     </Pressable>
+  )
+}
+
+export type MemoCompletionIssue = 'tooLong' | 'invalidText'
+
+/** Keeps rejected text available for copying or further editing. */
+export function MemoCompletionAlert({
+  issue,
+  text,
+  onClose,
+}: {
+  readonly issue: MemoCompletionIssue
+  readonly text: string
+  readonly onClose: () => void
+}) {
+  return (
+    <OsAlert
+      title={issue === 'tooLong' ? copy.dish.textTooLong : copy.dish.failed}
+      actions={[
+        {
+          label: copy.dish.copyAll,
+          onPress: () => {
+            navigator.clipboard?.writeText(text).catch(() => undefined)
+            onClose()
+          },
+        },
+        { label: copy.dish.discardNo, preferred: true, onPress: onClose },
+      ]}
+    />
   )
 }
 
@@ -412,6 +442,7 @@ export function DishCard({
     },
   )
   const [asking, setAsking] = useState(start.discarding ?? false)
+  const [memoIssue, setMemoIssue] = useState<MemoCompletionIssue>()
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
@@ -447,14 +478,23 @@ export function DishCard({
   useEffect(() => {
     if (start.scrolled) paper.current?.scrollToEnd({ animated: false })
   }, [start.scrolled])
-  const changed =
+  const changedOtherFields =
     (dish.name ?? '') !== (opened.name ?? '') ||
-    (dish.memo ?? '') !== (opened.memo ?? '') ||
     dish.feeling !== opened.feeling ||
     dish.declined !== opened.declined
+  const changed =
+    changedOtherFields || (dish.memo ?? '') !== (opened.memo ?? '')
   const leave = () => goDown()
   const keep = () => {
-    if (changed) sendWritten(dish.id)
+    const memo = finalizeMemo(dish.memo ?? '', opened.memo ?? null)
+    if (memo.kind === 'tooLong' || memo.kind === 'invalidText') {
+      setMemoIssue(memo.kind)
+      return
+    }
+    const saved =
+      memo.kind === 'changed' ? (memo.value ?? undefined) : opened.memo
+    if (dish.memo !== saved) writeDish(dish.id, { memo: saved })
+    if (changedOtherFields || memo.kind === 'changed') sendWritten(dish.id)
     leave()
   }
   const drop = () => {
@@ -699,6 +739,13 @@ export function DishCard({
         }}
         onDrop={drop}
       />
+      {memoIssue ? (
+        <MemoCompletionAlert
+          issue={memoIssue}
+          text={dish.memo ?? ''}
+          onClose={() => setMemoIssue(undefined)}
+        />
+      ) : null}
       {asking ? (
         <OsAlert
           title={copy.dish.discardAsk}

@@ -110,3 +110,26 @@ export function normalizeItemMemo(input: string): string | null {
   requireItemText(input)
   return input === '' ? null : input.replace(/\r\n|[\r\u2028\u2029]/gu, '\n')
 }
+
+export type MemoCompletion =
+  | { readonly kind: 'unchanged' | 'tooLong' | 'invalidText' }
+  | { readonly kind: 'changed'; readonly value: string | null }
+
+/** Finalizes either kind of memo when the user presses Done. */
+export function finalizeMemo(
+  input: string,
+  previous: string | null,
+): MemoCompletion {
+  const original = previous ?? ''
+  if (input === original) return { kind: 'unchanged' }
+  let trimmed: string
+  try {
+    trimmed = normalizeItemMemo(input)?.trimEnd() ?? ''
+  } catch {
+    return { kind: 'invalidText' }
+  }
+  if (trimmed === original) return { kind: 'unchanged' }
+  if (new TextEncoder().encode(trimmed).length > 65_536)
+    return { kind: 'tooLong' }
+  return { kind: 'changed', value: trimmed || null }
+}

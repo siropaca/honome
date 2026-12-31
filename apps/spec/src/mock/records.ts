@@ -1027,8 +1027,7 @@ export function closeFeeling(id: string): void {
 }
 
 /**
- * Has a dish that was written on go to the server again; a name or a memo of nothing but spaces is
- * none.
+ * Sends the current fields, including any memo finalized by the card.
  * @param id - The dish.
  */
 export function sendWritten(id: string): void {
@@ -1042,7 +1041,6 @@ export function sendWritten(id: string): void {
         ? {
             ...d,
             name: d.name?.trim() || undefined,
-            memo: d.memo?.trim() || undefined,
             sync: online ? 'sending' : 'waiting',
           }
         : d,

@@ -1,0 +1,191 @@
+{
+  "function": "finalizeMemo",
+  "cases": [
+    {
+      "name": "untouched legacy text keeps all its whitespace",
+      "input": {
+        "text": " \r\nold \r\n",
+        "previous": " \r\nold \r\n"
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "untouched whitespace-only legacy memo",
+      "input": {
+        "text": " \t ",
+        "previous": " \t "
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "leading and interior whitespace remain after folding line endings",
+      "input": {
+        "text": " \r\none  two\rline\u2028three\u2029 \u3000",
+        "previous": null
+      },
+      "expected": {
+        "kind": "changed",
+        "value": " \none  two\nline\nthree"
+      }
+    },
+    {
+      "name": "all ECMAScript trailing whitespace is removed",
+      "input": {
+        "text": "note\t\u000b\f \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000\ufeff\n",
+        "previous": null
+      },
+      "expected": {
+        "kind": "changed",
+        "value": "note"
+      }
+    },
+    {
+      "name": "other Unicode whitespace and zero-width characters stay",
+      "input": {
+        "text": "note\u0085\u180e\u200b \n",
+        "previous": null
+      },
+      "expected": {
+        "kind": "changed",
+        "value": "note\u0085\u180e\u200b"
+      }
+    },
+    {
+      "name": "a space with a following combining mark stays",
+      "input": {
+        "text": "note \u0301\t",
+        "previous": null
+      },
+      "expected": {
+        "kind": "changed",
+        "value": "note \u0301"
+      }
+    },
+    {
+      "name": "a leading byte order mark stays",
+      "input": {
+        "text": "\ufeffnote\t",
+        "previous": null
+      },
+      "expected": {
+        "kind": "changed",
+        "value": "\ufeffnote"
+      }
+    },
+    {
+      "name": "editing a memo to whitespace explicitly clears it",
+      "input": {
+        "text": "\r\n\u3000\u00a0\t",
+        "previous": "before"
+      },
+      "expected": {
+        "kind": "changed",
+        "value": null
+      }
+    },
+    {
+      "name": "deleting a memo explicitly clears it",
+      "input": {
+        "text": "",
+        "previous": "before"
+      },
+      "expected": {
+        "kind": "changed",
+        "value": null
+      }
+    },
+    {
+      "name": "whitespace with no previous memo makes no edit",
+      "input": {
+        "text": "\n\ufeff",
+        "previous": null
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "recheck after removing the added trailing whitespace",
+      "input": {
+        "text": "before\t \n",
+        "previous": "before"
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "recheck after folding a line ending",
+      "input": {
+        "text": "before\r\nafter",
+        "previous": "before\nafter"
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "canonically equivalent spelling is still a byte change",
+      "input": {
+        "text": "e\u0301\t",
+        "previous": "\u00e9"
+      },
+      "expected": {
+        "kind": "changed",
+        "value": "e\u0301"
+      }
+    },
+    {
+      "name": "NUL is rejected even at the end",
+      "input": {
+        "text": "note\u0000\t",
+        "previous": null
+      },
+      "expected": {
+        "kind": "invalidText"
+      }
+    },
+    {
+      "name": "multibyte text at the limit after trimming",
+      "input": {
+        "text": "\ud83c\udf5c",
+        "previous": null,
+        "repeat": 16384,
+        "suffix": "\r\n "
+      },
+      "expected": {
+        "kind": "changed",
+        "bytes": 65536
+      }
+    },
+    {
+      "name": "one byte over the UTF-8 limit",
+      "input": {
+        "text": "\ud83c\udf5c",
+        "previous": null,
+        "repeat": 16384,
+        "suffix": "a "
+      },
+      "expected": {
+        "kind": "tooLong"
+      }
+    },
+    {
+      "name": "a large trailing run of spaces is removed before counting",
+      "input": {
+        "text": " ",
+        "previous": null,
+        "repeat": 65536,
+        "prefix": "x"
+      },
+      "expected": {
+        "kind": "changed",
+        "bytes": 1
+      }
+    }
+  ]
+}

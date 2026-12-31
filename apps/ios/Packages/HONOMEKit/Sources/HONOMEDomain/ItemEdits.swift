@@ -195,6 +195,29 @@ public func normalizeItemMemo(_ input: String) throws -> String? {
     .replacingOccurrences(of: "\u{2029}", with: "\n", options: .literal)
 }
 
+public enum MemoCompletion: Equatable, Sendable {
+  case unchanged, tooLong, invalidText
+  case changed(String?)
+}
+
+/// Finalizes either kind of memo when the user presses Done.
+public func finalizeMemo(_ input: String, previous: String?) -> MemoCompletion {
+  let original = previous ?? ""
+  if input.utf8.elementsEqual(original.utf8) { return .unchanged }
+  let normalized: String
+  do {
+    normalized = try normalizeItemMemo(input) ?? ""
+  } catch {
+    return .invalidText
+  }
+  let scalars = normalized.unicodeScalars
+  let end = scalars.lastIndex(where: { !recordTrimSpace.contains($0) })
+  let trimmed = end.map { String(scalars[...$0]) } ?? ""
+  if trimmed.utf8.elementsEqual(original.utf8) { return .unchanged }
+  if trimmed.utf8.count > 65_536 { return .tooLong }
+  return .changed(trimmed.isEmpty ? nil : trimmed)
+}
+
 /// Swift strings contain Unicode scalars, so only NUL needs an additional check.
 private func requireItemText(_ text: String) throws {
   guard !text.utf8.contains(0) else { throw ItemEditValueError.invalidText }

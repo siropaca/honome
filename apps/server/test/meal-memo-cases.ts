@@ -182,6 +182,30 @@ export async function mealMemoCases(
   )
 
   await t.test(
+    'a lower operation ID at the same timestamp cannot clear the last text',
+    async () => {
+      for (const clearFirst of [false, true]) {
+        const mealId = id()
+        const remove = await addItem(mealId)
+        const text = command({
+          ...memo(mealId, '  fixture\n '),
+          op: clearFirst
+            ? 'ffffffff-ffff-7fff-bfff-fffffffffffc'
+            : 'ffffffff-ffff-7fff-bfff-fffffffffffd',
+        })
+        const clear = command(memo(mealId, null))
+        assert.ok(clear.op < text.op)
+        if (clearFirst) assert.equal((await receipt(clear)).result, 'committed')
+        const saved = await receipt(text)
+        assert.equal(saved.entry?.body, text.body)
+        assert.equal((await receipt(remove)).result, 'committed')
+        assert.equal((await receipt(clear)).result, 'committed')
+        assert.deepEqual(await receipt(text), saved)
+      }
+    },
+  )
+
+  await t.test(
     'last removal skips an unreadable memo and purges valid raw text only for its owner',
     async () => {
       const mealId = id()

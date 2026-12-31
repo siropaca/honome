@@ -9,6 +9,32 @@ import Testing
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "finalizeMemo": { input in
+    struct Input: Decodable {
+      let text: String
+      let previous: String?
+      let `repeat`: Int?
+      let prefix: String?
+      let suffix: String?
+    }
+    let value = try input.read(Input.self)
+    let text =
+      (value.prefix ?? "") + String(repeating: value.text, count: value.repeat ?? 1)
+      + (value.suffix ?? "")
+    switch finalizeMemo(text, previous: value.previous) {
+    case .unchanged: return .object(["kind": .string("unchanged")])
+    case .tooLong: return .object(["kind": .string("tooLong")])
+    case .invalidText: return .object(["kind": .string("invalidText")])
+    case .changed(let memo):
+      return .object([
+        "kind": .string("changed"),
+        value.repeat == nil ? "value" : "bytes":
+          value.repeat == nil
+          ? memo.map(JSONValue.string) ?? .null
+          : .number(Double(memo?.utf8.count ?? 0)),
+      ])
+    }
+  },
   "mealMemos": { input in
     struct Input: Decodable {
       let text: String?

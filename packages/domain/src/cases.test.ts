@@ -19,6 +19,7 @@ import {
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { feelingQuestion } from './feelingQuestion.ts'
 import {
+  finalizeMemo,
   nextItemEditChangedAt,
   normalizeItemName,
   resolveItemEdits,
@@ -76,6 +77,25 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  finalizeMemo: (input) => {
+    const { text, previous, repeat, prefix, suffix } = input as {
+      text: string
+      previous: string | null
+      repeat?: number
+      prefix?: string
+      suffix?: string
+    }
+    const result = finalizeMemo(
+      (prefix ?? '') + text.repeat(repeat ?? 1) + (suffix ?? ''),
+      previous,
+    )
+    return repeat !== undefined && result.kind === 'changed'
+      ? {
+          kind: result.kind,
+          bytes: new TextEncoder().encode(result.value ?? '').length,
+        }
+      : result
+  },
   mealMemos: (input) => {
     const value = input as { text: string } | { edits: MealMemoEdit[] }
     if ('edits' in value) return resolveMealMemo(value.edits)?.op ?? null

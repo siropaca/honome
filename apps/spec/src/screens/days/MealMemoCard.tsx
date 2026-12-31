@@ -8,6 +8,7 @@ import {
   textStyles,
   withAlpha,
 } from '@honome/design'
+import { finalizeMemo } from '@honome/domain'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   Animated,
@@ -31,7 +32,14 @@ import { contentWidth, useScreen } from '../../frame/screen'
 import type { DaysStart } from '../../mock/dayScenes'
 import { type Meal, mealKey, writeMealMemo } from '../../mock/records'
 import { useTheme } from '../../theme/theme'
-import { CardButton, overMemo, underName, writeAtEnd } from '../record/DishCard'
+import {
+  CardButton,
+  MemoCompletionAlert,
+  type MemoCompletionIssue,
+  overMemo,
+  underName,
+  writeAtEnd,
+} from '../record/DishCard'
 import { mealPlaceName } from '../record/placeWords'
 import { WritingField } from '../record/WritingField'
 import { reviewWhen } from './dayGroups'
@@ -107,6 +115,7 @@ export function MealMemoCard({
     start === 'discarding' ? (initial.split('、')[0] ?? initial) : initial,
   )
   const [asking, setAsking] = useState(start === 'discarding')
+  const [memoIssue, setMemoIssue] = useState<MemoCompletionIssue>()
   const [writing, setWriting] = useState(start === 'writing')
   const input = useRef<TextInputInstance>(null)
   const paper = useRef<ScrollViewInstance>(null)
@@ -137,7 +146,13 @@ export function MealMemoCard({
 
   /** Saves the optional memo. */
   function keep(): void {
-    writeMealMemo(mealKey(meal), memo.trim() || undefined)
+    const result = finalizeMemo(memo, initial)
+    if (result.kind === 'tooLong' || result.kind === 'invalidText') {
+      setMemoIssue(result.kind)
+      return
+    }
+    if (result.kind === 'changed')
+      writeMealMemo(mealKey(meal), result.value ?? undefined)
     leave()
   }
 
@@ -263,6 +278,13 @@ export function MealMemoCard({
         <TopButtons left={cancelButton} right={done} />
       )}
       {writing ? <KeyboardStandIn across /> : null}
+      {memoIssue ? (
+        <MemoCompletionAlert
+          issue={memoIssue}
+          text={memo}
+          onClose={() => setMemoIssue(undefined)}
+        />
+      ) : null}
       {asking ? (
         <OsAlert
           title={copy.dish.discardAsk}

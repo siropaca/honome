@@ -111,6 +111,24 @@
         ]
       },
       "expected": "b"
+    },
+    {
+      "name": "a clear received later loses to the higher operation ID at the same time",
+      "input": {
+        "edits": [
+          {
+            "op": "b",
+            "changedAt": 12,
+            "value": "kept"
+          },
+          {
+            "op": "a",
+            "changedAt": 12,
+            "value": null
+          }
+        ]
+      },
+      "expected": "b"
     }
   ]
 }
