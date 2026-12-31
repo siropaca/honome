@@ -6,6 +6,7 @@ import SwiftUI
 struct AccountRootView: View {
   let model: AppModel
   let start: WindowStart
+  @State private var showingReauthentication: Bool
   @State private var presentationWindow = AccountWindow()
   #if INTERNAL && targetEnvironment(simulator)
     @State private var windowTest = RecordWindowTestHook()
@@ -13,17 +14,33 @@ struct AccountRootView: View {
   @SceneStorage("account.window.place") private var windowPlace: Data?
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(model: AppModel, start: WindowStart) {
+    self.model = model
+    self.start = start
+    _showingReauthentication = State(initialValue: model.isPattern && model.isSessionExpired)
+  }
 
   var body: some View {
     ZStack {
       content
-        .allowsHitTesting(!isUpdating)
+        .allowsHitTesting(!isUpdating && !showsExpiredPage)
+        .overlay {
+          if showsExpiredPage {
+            ExpiredPage(model: model, close: closeReauthentication)
+              .background { PaperBackground().ignoresSafeArea() }
+              .transition(.opacity)
+          }
+        }
       if case .update(let channel, let url) = model.phase {
         #if INTERNAL
           UpdatePage(
-            channel: model.testingChannel ?? channel, updateURL: url, version: model.version)
+            channel: model.testingChannel ?? channel, updateURL: url, version: model.version
+          )
+          .zIndex(2)
         #else
-          UpdatePage(channel: channel, updateURL: url, version: model.version)
+          UpdatePage(channel: channel, updateURL: url, version: model.version).zIndex(2)
         #endif
       }
     }
@@ -37,6 +54,10 @@ struct AccountRootView: View {
     }
     .environment(\.accountWindow, presentationWindow)
     .environment(\.recordQuestionAccount, model)
+    .environment(\.openReauthentication, openReauthentication)
+    .onChange(of: model.isSessionExpired) { _, expired in
+      if !expired { showingReauthentication = false }
+    }
     #if INTERNAL && targetEnvironment(simulator)
       .environment(\.recordWindowTest, windowTest)
       .transformEnvironment(\.scenePhase) { [phase = windowTest.fixturePhase] value in
@@ -44,6 +65,22 @@ struct AccountRootView: View {
       }
       .task(id: windowTest.number) { await windowTest.listen(model: model, start: start) }
       .overlay(alignment: .topLeading) { windowTest.indicator }
+      .overlay(alignment: .topLeading) {
+        if model.isSessionExpired, !showsExpiredPage,
+          (UITestAccount.active
+            && ProcessInfo.processInfo.arguments.contains("-uiTestReauthenticationEntry"))
+            || RecordSyncUITestFixture.current != nil
+        {
+          Button(action: openReauthentication) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("tests.reauthentication.open")
+          .padding(.top, Tokens.Space.space2)
+        }
+      }
     #endif
     .environment(\.showsPaperGrain, start.showsGrain)
     .transaction { if start.isPattern { $0.disablesAnimations = true } }
@@ -70,6 +107,22 @@ struct AccountRootView: View {
             .allowsHitTesting(false)
         }
       #endif
+    }
+  }
+
+  private var showsExpiredPage: Bool { model.isSessionExpired && showingReauthentication }
+
+  private func openReauthentication() {
+    guard model.isSessionExpired, !isUpdating else { return }
+    withAnimation(reduceMotion ? nil : .easeOut(duration: RecordMotionView.fade)) {
+      showingReauthentication = true
+    }
+  }
+
+  private func closeReauthentication() {
+    model.cancelReauthentication(from: presentationWindow.window)
+    withAnimation(reduceMotion ? nil : .easeOut(duration: RecordMotionView.fade)) {
+      showingReauthentication = false
     }
   }
 
@@ -127,8 +180,7 @@ struct AccountRootView: View {
           stored: windowBinding("shell", generation: model.generation),
           storedSettings: windowBinding("settings", generation: model.generation)
         )
-        .id(model.generation)
-      case .expired: ExpiredPage(model: model)
+        .id(model.windowGeneration)
       }
     }
   }
@@ -183,6 +235,7 @@ final class AccountWindow {
 extension EnvironmentValues {
   @Entry var accountWindow: AccountWindow?
   @Entry var recordQuestionAccount: AppModel?
+  @Entry var openReauthentication: @MainActor () -> Void = {}
 }
 
 /// Supplies the window of the view initiating authentication, even in another scene.

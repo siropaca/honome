@@ -5,17 +5,30 @@ import GRDB
 public struct RecordSignOutSummary: Equatable, Sendable {
   public let unsentCount: Int
   public let hasDraft: Bool
+
+  public init(unsentCount: Int, hasDraft: Bool) {
+    self.unsentCount = unsentCount
+    self.hasDraft = hasDraft
+  }
+}
+
+public enum RecordSignOutConfirmationError: Error, Equatable {
+  case changed(RecordSignOutSummary)
+}
+
+extension RecordStore {
+  static func signOutSummary(_ db: Database, owner: String) throws -> RecordSignOutSummary {
+    let counts = try syncWorkCounts(db, owner: owner)
+    return .init(
+      unsentCount: counts.itemCount + counts.removedCount,
+      hasDraft: try counts.hasHeldMemo || hasSyncDraft(db, owner: owner))
+  }
 }
 
 extension RecordStorage {
   /// Counts pending operations and usable drafts in one authenticated local read.
   public func recordSignOutSummary() throws -> RecordSignOutSummary {
-    try readRecordRows { db, owner in
-      let counts = try RecordStore.syncWorkCounts(db, owner: owner)
-      return .init(
-        unsentCount: counts.itemCount + counts.removedCount,
-        hasDraft: try counts.hasHeldMemo || RecordStore.hasSyncDraft(db, owner: owner))
-    }
+    try readRecordRows(RecordStore.signOutSummary)
   }
 
   /// Follows the live membership of the card's item, including a removal or a move to another meal.

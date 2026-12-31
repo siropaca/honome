@@ -26,6 +26,7 @@ struct CoverHeading: View {
 struct AccountCover<Message: View, Details: View, Near: View, Actions: View, After: View>: View {
   var toast: AppNotice?
   var closeToast: () -> Void = {}
+  var noticeTop = Tokens.Space.space2
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accountWindow) private var accountWindow
   @ViewBuilder var message: () -> Message
@@ -61,7 +62,10 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   }
 
   private func page(book: Bool) -> some View {
-    FootedPage(topNotice: toast, closeNotice: closeToast, paddedTop: max(0, coverLogoInset)) {
+    FootedPage(
+      topNotice: toast, closeNotice: closeToast, noticeTop: noticeTop,
+      paddedTop: max(0, coverLogoInset)
+    ) {
       if !book { message() }
       details(book)
     } nearby: {
@@ -75,13 +79,18 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
 }
 
 struct ExpiredPage: View {
+  private let closeSize: CGFloat = 44
   let model: AppModel
-  @State private var askingSignOut = false
+  let close: () -> Void
+  @State private var signOutPrompt: RecordSignOutPrompt?
   @Environment(\.accountWindow) private var window
 
   var body: some View {
     let different = model.otherEmail != nil
-    AccountCover(toast: model.notice, closeToast: model.dismissNotice) {
+    AccountCover(
+      toast: model.notice, closeToast: model.dismissNotice,
+      noticeTop: closeSize + Tokens.Space.space2 * 2
+    ) {
       VStack(alignment: .leading, spacing: Tokens.Space.space4) {
         CoverHeading(
           title: different ? .expiredOtherTitle : .expiredTitle,
@@ -109,37 +118,49 @@ struct ExpiredPage: View {
         AccountIdentity(email: email, caption: .expiredAccount)
       }
     } actions: {
-      if different && !model.signingIn && !model.showsRetry {
+      if (different || model.expiredAccountUnavailable) && !model.signingIn && !model.showsRetry {
         VStack(spacing: Tokens.Layout.buttonStackGap) {
-          AccountAction(title: .expiredChooseAgain) {
-            Task {
-              await model.signIn(
-                window: window?.window, selection: model.rememberedSubject.map { .loginHint($0) })
-            }
-          }
-          AccountAction(title: .expiredSignOut, filled: false) {
-            Task {
-              guard await model.readSignOutPrompt() else { return }
-              if model.signOutPrompt.hasLocalWork {
-                askingSignOut = true
-              } else {
-                await model.signOut()
+          if different {
+            AccountAction(title: .expiredChooseAgain) {
+              Task {
+                await model.signIn(
+                  window: window?.window, selection: model.rememberedSubject.map { .loginHint($0) })
               }
             }
+            .accessibilityIdentifier("expired.chooseAgain")
+          } else {
+            SignInControls(model: model)
           }
+          AccountAction(title: .expiredSignOut, filled: false) {
+            Task { signOutPrompt = await model.readSignOutPrompt() }
+          }
+          .accessibilityIdentifier("expired.signOut")
         }
         .disabled(model.signInBusy || model.signingOut)
       } else {
         SignInControls(model: model)
       }
     } after: {
-      if different {
+      if different || model.expiredAccountUnavailable {
         Text(.expiredSignOutNote)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
       }
     }
-    .recordSignOutAlert(model, isPresented: $askingSignOut)
+    .overlay(alignment: .topTrailing) {
+      Button(action: close) {
+        Image(systemName: "xmark")
+          .font(.system(size: 14, weight: .semibold))
+          .frame(width: closeSize, height: closeSize)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.ink)
+      .glassEffect(in: .circle)
+      .accessibilityIdentifier("expired.close")
+      .padding(.trailing, Tokens.Space.space4)
+      .padding(.top, Tokens.Space.space2)
+    }
+    .recordSignOutAlert(model, prompt: $signOutPrompt)
   }
 
   private func chosen(_ address: String) -> some View {

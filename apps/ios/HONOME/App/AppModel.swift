@@ -9,7 +9,7 @@ import Observation
 import SwiftUI
 
 enum AppPhase: Equatable {
-  case launching, welcome, tabs, expired
+  case launching, welcome, tabs
   case update(Distribution, String?)
 }
 
@@ -36,6 +36,9 @@ final class AppModel {
   private(set) var underlying = AppPhase.launching
   private(set) var launchStorageIssue: AccountLaunchStorageIssue?
   private(set) var generation = 0
+  private(set) var windowGeneration = 0
+  private(set) var isSessionExpired = false
+  private(set) var expiredAccountUnavailable = false
   private(set) var signingIn = false
   private(set) var email: String?
   private(set) var otherEmail: String?
@@ -56,18 +59,18 @@ final class AppModel {
   @ObservationIgnored private var windowSyncUpdate: Task<Void, Never>?
   @ObservationIgnored private var windowSyncNeedsUpdate = false
   @ObservationIgnored private var accountObservation: Task<Void, Never>?
-  @ObservationIgnored private var pendingReplacement: AccountState?
-  @ObservationIgnored private var replacementTask: Task<Void, Never>?
+  private var preparingReauthentication = false
   private(set) var recordsCanSync = false
   private(set) var recordBandForeground = RecordBandForeground()
-  var signOutPrompt = RecordSignOutPrompt()
+  private(set) var patternSignOutPrompt: RecordSignOutPrompt?
   #if INTERNAL
     var testingChannel: Distribution?
     var developerServices: AccountServices? { connectedService }
   #endif
   private var requestingSignIn = false
+  @ObservationIgnored private weak var signInWindow: UIWindow?
+  private var cancelledReauthentication = false
   var settingsPath: [SettingsDestination] = []
-  var asksSignOut = false
   var signingOut = false
   private(set) var signOutError = false
   private(set) var rememberedSubject: String?
@@ -90,7 +93,6 @@ final class AppModel {
     #endif
     recordWindows.didChange = { [weak self] in
       self?.updateRecordWindowSync()
-      self?.finishReplacementWhenReady()
     }
     #if INTERNAL
       if let pattern {
@@ -137,13 +139,13 @@ final class AppModel {
     }
   }
 
-  /// Uses the signed-in session's database for the record flow.
+  /// Uses the remembered owner's database even when communication is suspended.
   func openRecordStorage() async -> RecordStorage? {
     #if INTERNAL && targetEnvironment(simulator)
       if let id = RecordTestStorage.id { return await RecordTestStorage.open(id) }
     #endif
     guard let ticket = recordTicket else { return nil }
-    let storage = await connectedService?.manager.recordStorage(
+    let storage = await connectedService?.manager.recordLocalStorage(
       version: Self.recordVersion, expected: ticket)
     return recordTicket == ticket ? storage : nil
   }
@@ -242,83 +244,49 @@ final class AppModel {
     }
   }
 
-  /// Stops account traffic even when the new account presentation must wait for an exposure.
+  /// Expiry stops network work. The same ticket still owns every local recorder until commit.
   private func receive(_ state: AccountState) {
-    let canSync: Bool
-    if case .tabs = state.phase { canSync = true } else { canSync = false }
-    let replacesRecorders =
-      underlying == .tabs && recordWindows.hasFlows
-      && (!canSync || state.account?.ticket != recordTicket)
-    recordsCanSync = canSync && !replacesRecorders
-    if !recordsCanSync || state.account?.ticket != recordTicket, let worker = recordWorker {
+    let nextTicket = state.account?.ticket
+    let replacesTicket = nextTicket != recordTicket
+    if case .tabs = state.phase { recordsCanSync = true } else { recordsCanSync = false }
+    if !recordsCanSync || replacesTicket, let worker = recordWorker {
       recordWorker = nil
       recordWorkerStarted = false
       recordCommitObservation?.cancel()
       recordCommitObservation = nil
       Task { await worker.stop() }
     }
-    if replacesRecorders {
-      pendingReplacement = state
-      recordWindows.pauseNewCaptures()
-      finishReplacementWhenReady()
-      return
+    if replacesTicket, recordTicket != nil {
+      recordWindows.release()
     }
-    if pendingReplacement != nil {
-      pendingReplacement = nil
-      Task { await recordWindows.resume() }
+    if nextTicket?.accountId != recordTicket?.accountId {
+      windowGeneration = state.generation
+      recordThumbnails = nil
     }
     apply(state)
   }
 
-  /// Commits the latest account presentation after every recorder is quiescent.
-  private func finishReplacementWhenReady() {
-    guard pendingReplacement != nil, replacementTask == nil, !signingOut,
-      !recordWindows.awaitsCaptureDecision
-    else { return }
-    replacementTask = Task {
-      defer { replacementTask = nil }
-      guard await recordWindows.prepareEditing() else { return }
-      let failures = await recordWindows.prepare(retryUnwritten: false)
-      guard !signingOut else { return }
-      guard let pendingReplacement else {
-        await recordWindows.resume()
-        return
-      }
-      guard failures.isEmpty, !recordWindows.awaitsCaptureDecision else {
-        await recordWindows.resume(failures: failures, keepHolding: true)
-        return
-      }
-      self.pendingReplacement = nil
-      recordWindows.release()
-      if case .tabs = pendingReplacement.phase { recordsCanSync = true }
-      apply(pendingReplacement)
-    }
-  }
-
   /// Refreshes the confirmation immediately from local state for either logout entry.
   /// The native alert holds this value until the confirmation is opened again.
-  func readSignOutPrompt() async -> Bool {
-    if isPattern { return true }
-    guard let ticket = recordTicket else { return false }
+  func readSignOutPrompt() async -> RecordSignOutPrompt? {
+    if isPattern { return patternSignOutPrompt ?? .init() }
+    guard let ticket = recordTicket else { return nil }
     for _ in 0..<2 {
       let storage = await connectedService?.manager.recordSignOutStorage(
         version: Self.recordVersion, expected: ticket)
       let summary = try? await storage?.recordSignOutSummary()
-      guard recordTicket == ticket, !Task.isCancelled else { return false }
+      guard recordTicket == ticket, !Task.isCancelled else { return nil }
       if let summary {
-        updateSignOutPrompt(summary)
-        return true
+        return .init(ticket: ticket, summary: summary)
       }
     }
-    signOutError = true
-    let message = LocalizedStringResource.signInSignOutFailed
-    notice = AppNotice(message: message)
-    return false
+    showSignOutError()
+    return nil
   }
 
-  /// Applies only a successfully authenticated local read.
-  private func updateSignOutPrompt(_ summary: RecordSignOutSummary) {
-    signOutPrompt = .init(unsentCount: summary.unsentCount, hasDraft: summary.hasDraft)
+  private func showSignOutError() {
+    signOutError = true
+    notice = AppNotice(message: .signInSignOutFailed)
   }
 
   /// Exposes the account service's reachability to the band projection.
@@ -339,44 +307,82 @@ final class AppModel {
   func signIn(
     window: UIWindow? = nil, retrying: Bool = false, selection: GoogleSelection? = nil
   ) async {
-    guard !requestingSignIn, !signInBusy, let service = connectedService else { return }
+    guard !requestingSignIn, !signInBusy, !signingOut, let service = connectedService else {
+      return
+    }
     requestingSignIn = true
-    defer { requestingSignIn = false }
+    signInWindow = window
+    cancelledReauthentication = false
+    defer {
+      requestingSignIn = false
+      signInWindow = nil
+    }
     let clock = welcome?.clock
     clock?.stop(.signingIn)
     defer { clock?.resume(.signingIn) }
-    await service.signIn(window: window, selection: selection, retrying: retrying)
+    await service.signIn(window: window, selection: selection, retrying: retrying) {
+      [weak self] ticket in
+      await self?.prepareReauthentication(ticket) == true
+    }
+    if preparingReauthentication {
+      if await service.manager.sessionTicket == nil {
+        await recordWindows.resume()
+        recordWindows.retryDraftRecovery()
+      }
+      preparingReauthentication = false
+    }
   }
 
-  /// Logs out only once all windows' accepted exposures are durable.
-  func signOut() async {
-    guard !signingOut, let service = connectedService, let ticket = recordTicket else { return }
-    signingOut = true
-    defer {
-      signingOut = false
-      finishReplacementWhenReady()
-    }
+  func cancelReauthentication(from window: UIWindow?) {
+    guard requestingSignIn, signInWindow === window, let ticket = recordTicket else { return }
+    cancelledReauthentication = true
+    Task { await connectedService?.manager.cancelReauthentication(expected: ticket) }
+  }
+
+  private func prepareReauthentication(_ ticket: SessionTicket) async -> Bool {
+    guard recordTicket == ticket, isSessionExpired, !cancelledReauthentication, !signingOut
+    else { return false }
+    preparingReauthentication = true
     recordWindows.pauseNewCaptures()
-    await replacementTask?.value
+    guard await recordWindows.prepareEditing() else { return false }
+    let failures = await recordWindows.prepare(retryUnwritten: false)
+    if !failures.isEmpty {
+      await recordWindows.resume(failures: failures)
+      return false
+    }
+    return recordTicket == ticket && isSessionExpired && !cancelledReauthentication
+  }
+
+  /// Keeps the confirmed owner and compares local work after every window has parked it.
+  func signOut(confirming prompt: RecordSignOutPrompt) async -> RecordSignOutPrompt? {
+    guard !signingOut, !requestingSignIn, let service = connectedService,
+      let ticket = prompt.ticket, recordTicket == ticket
+    else { return nil }
+    signingOut = true
+    defer { signingOut = false }
+    recordWindows.pauseNewCaptures()
     guard await recordWindows.prepareEditing() else {
-      signOutError = true
-      notice = AppNotice(message: .signInSignOutFailed)
-      await recordWindows.resume(keepHolding: pendingReplacement != nil)
-      return
+      showSignOutError()
+      await recordWindows.resume()
+      return nil
     }
     let failures = await recordWindows.prepare(retryUnwritten: true)
     guard failures.isEmpty else {
-      await recordWindows.resume(failures: failures, keepHolding: pendingReplacement != nil)
-      return
+      await recordWindows.resume(failures: failures)
+      return nil
     }
     let thumbnails = thumbnailsForRecords()
     do {
-      try await service.signOut(expected: ticket)
-      recordWindows.release()
+      try await service.signOut(expected: ticket, confirming: prompt.summary)
       await thumbnails?.clear()
+    } catch RecordSignOutConfirmationError.changed(let current) {
+      await recordWindows.resume()
+      return .init(ticket: ticket, summary: current)
     } catch {
-      await recordWindows.resume(keepHolding: pendingReplacement != nil)
+      showSignOutError()
+      await recordWindows.resume()
     }
+    return nil
   }
 
   func dismissNotice() {
@@ -392,14 +398,17 @@ final class AppModel {
     email = state.account?.email
     rememberedSubject = state.account?.subject
     recordTicket = state.account?.ticket
+    isSessionExpired = state.underlyingPhase.isExpired
+    if case .expired(.welcome, _) = state.underlyingPhase {
+      expiredAccountUnavailable = true
+    } else {
+      expiredAccountUnavailable = false
+    }
     if generation != state.generation {
       generation = state.generation
       lastStrip = nil
       signInToast = nil
-      recordThumbnails = nil
       settingsPath.removeAll()
-      asksSignOut = false
-      signOutPrompt = .init()
     }
     signInBusy = state.signInProgress != nil
     signingIn = presentation.waitingForServer
@@ -438,8 +447,12 @@ final class AppModel {
         signInToast = nil
       }
     case .expired:
-      underlying = .expired
+      underlying = .tabs
       welcome = nil
+      signInToast = nil
+      if let event = state.notice, event.kind == .signIn(.welcome), dismissedNotice != event.id {
+        notice = AppNotice(id: event.id, message: .signInFailed)
+      }
     case .update: break
     }
 
@@ -495,14 +508,15 @@ final class AppModel {
         }
         switch pattern {
         case .signOut, .signOutUnsent, .signOutUnsaved, .signOutUnsavedOnly:
-          asksSignOut = true
-          signOutPrompt = .init(
-            unsentCount: pattern == .signOutUnsent || pattern == .signOutUnsaved ? 5 : 0,
-            hasDraft: pattern == .signOutUnsaved || pattern == .signOutUnsavedOnly)
+          patternSignOutPrompt = .init(
+            summary: .init(
+              unsentCount: pattern == .signOutUnsent || pattern == .signOutUnsaved ? 5 : 0,
+              hasDraft: pattern == .signOutUnsaved || pattern == .signOutUnsavedOnly))
         default: break
         }
-      case .expired, .expiredOffline, .otherAccount:
-        phase = .expired
+      case .expired, .expiredOffline, .otherAccount, .expiredCancel:
+        phase = .tabs
+        isSessionExpired = true
         if pattern == .expiredOffline { showPatternNotice(.signIn(.offline)) }
         if pattern == .otherAccount { otherEmail = PatternFixtures.otherEmail }
       case .update, .directUpdate:

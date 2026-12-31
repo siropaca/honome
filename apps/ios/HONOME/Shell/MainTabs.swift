@@ -26,7 +26,7 @@ struct MainTabs: View {
   private let showsPatternMeal: Bool
   private let pausesNotices: Bool
   @Binding var settingsPaths: [TabKey: [SettingsDestination]]
-  @State private var askingSignOut: Bool
+  @State private var signOutPrompt: RecordSignOutPrompt?
   @Environment(\.horizontalSizeClass) private var widthClass
   @State private var wide = false
   @State private var daysReselections = 0
@@ -88,7 +88,7 @@ struct MainTabs: View {
     self.showsPatternMeal = showsPatternMeal
     self.pausesNotices = pausesNotices
     self._settingsPaths = settingsPaths
-    self._askingSignOut = State(initialValue: account?.asksSignOut == true)
+    self._signOutPrompt = State(initialValue: account?.patternSignOutPrompt)
   }
 
   private var tabShell: some View {
@@ -195,15 +195,13 @@ struct MainTabs: View {
           await storage.useEmptySimulatorOriginalBudget()
         }
       #endif
-      let worker = await account.openRecordSync()
-      guard !Task.isCancelled, account.generation == surface.generation, account.phase == .tabs
+      guard !Task.isCancelled, account.generation == surface.generation, account.underlying == .tabs
       else { return }
       let band = RecordBandModel(storage: storage, thumbnails: account.thumbnailsForRecords())
       let windows = account.recordWindows
       let recoverDrafts: @MainActor () async throws -> [RecordDraft] = {
         try await windows.recoverDrafts(in: storage, for: band)
       }
-      band.usage = worker?.usage
       let generation = account.generation
       band.onSaved = { [weak account] _, execution in
         guard let account else {
@@ -212,7 +210,6 @@ struct MainTabs: View {
         }
         await account.recordWasSaved(generation: generation, execution: execution)
       }
-      recordWorker = worker
       #if INTERNAL && targetEnvironment(simulator)
         let windowTest = self.windowTest
         let recoveryTest = self.recoveryTest
@@ -241,7 +238,7 @@ struct MainTabs: View {
       recordFlow = flow
       windows.attach(flow)
       let dishes = RecordDishWindow(
-        band: band, worker: worker, windows: windows,
+        band: band, worker: nil, windows: windows,
         owner: flow, failSave: Self.failsFixtureDishSave)
       dishWindow = dishes
       windows.attachEditing(
@@ -276,8 +273,11 @@ struct MainTabs: View {
       }
     }
     .background { DishCardPresentation(request: dishWindow?.card ?? dishWindow?.mealMemo.card) }
-    .task(id: syncReady) {
+    .task(id: syncReady ? recordBand.map(ObjectIdentifier.init) : nil) {
       if syncReady { await observeRecordSync() }
+    }
+    .task(id: recordBand.map(ObjectIdentifier.init)) {
+      if let recordBand { await invalidateRemovedPrints(recordBand) }
     }
   }
 
@@ -499,7 +499,7 @@ struct MainTabs: View {
             && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
             && presentedCameraFlow?.showingCamera != true
             && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
-            && mealFlow?.problem == nil && account?.asksSignOut != true
+            && mealFlow?.problem == nil && signOutPrompt == nil
         )
       }
       #if INTERNAL && targetEnvironment(simulator)
@@ -529,10 +529,10 @@ struct MainTabs: View {
         if dishWindow?.problem == .failed { Text(.dishFailedNoteFeeling) }
       }
       .modifier(
-        AccountSettingsAlerts(account: account, visible: isShowingSettings, asking: $askingSignOut)
+        AccountSettingsAlerts(account: account, visible: isShowingSettings, prompt: $signOutPrompt)
       )
       .onChange(of: isShowingSettings) { _, shown in
-        if !shown { askingSignOut = false }
+        if !shown { signOutPrompt = nil }
       }
       .task(id: observationKey) {
         guard scenePhase == .active, let recordBand else { return }
@@ -675,7 +675,7 @@ struct MainTabs: View {
       && dishWindow?.presentingEdit != true && dishWindow?.mealMemo.presenting != true
       && dishWindow?.problem == nil && dishWindow?.mealMemo.problem == nil
       && dishWindow?.feelings.active == nil && daysLive?.expanded == nil
-      && recordFlow?.rollFlow.askingPermission != true && account?.asksSignOut != true
+      && recordFlow?.rollFlow.askingPermission != true && signOutPrompt == nil
   }
 
   /// Opens the exact meal whose caption was tapped on the strip.
@@ -761,29 +761,31 @@ struct MainTabs: View {
   }
 
   private var surfaceKey: SurfaceKey {
-    .init(generation: account?.generation, admitted: account?.phase == .tabs || account == nil)
+    .init(generation: account?.generation, admitted: account?.underlying == .tabs || account == nil)
   }
 
   /// Starts communication after recovery and binds both observations to this window's lifetime.
   private func observeRecordSync() async {
     guard let account, let band = recordBand else { return }
-    let worker: RecordSync?
-    if let recordWorker { worker = recordWorker } else { worker = await account.openRecordSync() }
-    guard let worker, !Task.isCancelled else { return }
+    guard let worker = await account.openRecordSync(), !Task.isCancelled, recordBand === band
+    else { return }
+    let dishes = dishWindow
     recordWorker = worker
-    dishWindow?.worker = worker
+    dishes?.worker = worker
     band.usage = worker.usage
     band.receivingInitialRecords = true
     band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }
     defer {
-      band.cancelTransfers = nil
-      if recordWorker === worker { recordWorker = nil }
+      if recordWorker === worker {
+        recordWorker = nil
+        dishes?.worker = nil
+        band.usage = nil
+        band.cancelTransfers = nil
+      }
     }
     await account.startRecordSync(worker, storage: band.storage)
     if mealFlow != nil { await worker.wake(.sheetOpened) }
-    async let receipts: Void = observeReceipts(band)
-    async let removals: Void = invalidateRemovedPrints(band)
-    _ = await (receipts, removals)
+    await observeReceipts(band)
   }
 
   /// Invalidates cached prints when this or another device removes a photo.
@@ -988,8 +990,8 @@ struct MainTabs: View {
   }
 
   /// Ignores a summary that arrives after Settings has been dismissed.
-  private func askSignOut() {
-    if isShowingSettings { askingSignOut = true }
+  private func askSignOut(_ prompt: RecordSignOutPrompt) {
+    if isShowingSettings { signOutPrompt = prompt }
   }
 }
 

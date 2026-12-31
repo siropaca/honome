@@ -9,6 +9,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
   var afterSpacing: CGFloat = Tokens.Layout.footNoteGap
   var topNotice: AppNotice?
   var closeNotice: () -> Void = {}
+  var noticeTop: CGFloat = Tokens.Space.space2
   var paddedTop: CGFloat = Tokens.Space.space3
   /// Where the scrolled part ends on screen, over the line and the space of the held actions.
   var pageBottom: Binding<CGFloat?> = .constant(nil)
@@ -42,7 +43,7 @@ struct FootedPage<Page: View, Nearby: View, Actions: View, After: View>: View {
             .padding(.horizontal, Tokens.Layout.screenMargin)
             .padding(
               .top,
-              AccountTopInset.padding(Tokens.Space.space2, at: geometry.frame(in: .global).minY)
+              AccountTopInset.padding(noticeTop, at: geometry.frame(in: .global).minY)
             )
             .id(topNotice.id)
             .padding(.bottom, max(0, gap - paddedTop))

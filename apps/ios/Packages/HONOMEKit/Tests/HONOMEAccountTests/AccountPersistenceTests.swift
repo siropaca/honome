@@ -53,6 +53,61 @@ struct AccountPersistenceTests {
     #expect(try db.snapshot().account == account)
   }
 
+  enum Preparation: CaseIterable { case ready, failed, cancelled }
+
+  @Test(arguments: Preparation.allCases)
+  func reauthenticationWaitsForLocalWorkBeforeReplacingTheSession(_ preparation: Preparation)
+    async throws
+  {
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    let account = savedSession().account
+    try db.saveSignIn(account)
+    let secure = InMemorySecureStore()
+    let app = manager(files: FixedFiles(database: db), secure: secure)
+    try await app.launch()
+    let gate = ReplyGate<Bool>()
+    let attempt = Task {
+      await app.signIn(
+        connected: true,
+        prepareReauthentication: { ticket in
+          #expect(ticket == account.ticket)
+          return (try? await gate.request()) ?? false
+        })
+    }
+    await gate.waitForRequest()
+    #expect(secure.session() == nil)
+    #expect(try db.snapshot().account == account)
+    if preparation == .cancelled {
+      await app.cancelReauthentication(expected: account.ticket)
+    }
+    await gate.reply(.success(preparation != .failed))
+    await attempt.value
+    if preparation == .ready {
+      #expect(await app.sessionTicket?.generation == account.ticket.generation + 1)
+    } else {
+      #expect(await app.sessionTicket == nil)
+      #expect(try db.snapshot().account == account)
+      #expect(secure.revocations().count == 1)
+    }
+  }
+
+  @Test func signOutRejectsAChangedLocalWorkSummary() async throws {
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    let account = savedSession().account
+    try db.saveSignIn(account)
+    let app = manager(files: FixedFiles(database: db), secure: InMemorySecureStore())
+    try await app.launch()
+    let ticket = account.ticket
+    let current = RecordSignOutSummary(unsentCount: 0, hasDraft: false)
+    let stale = RecordSignOutSummary(unsentCount: 0, hasDraft: true)
+    await #expect(throws: RecordSignOutConfirmationError.changed(current)) {
+      try await app.signOut(expected: ticket, confirming: stale)
+    }
+    #expect(try db.snapshot().account == account)
+    try await app.signOut(expected: ticket, confirming: current)
+    #expect(try db.snapshot().account == nil)
+  }
+
   private final class FullBeforeOpen: AccountDatabaseFiles {
     let backing: FixedFiles
     let full = Mutex(true)

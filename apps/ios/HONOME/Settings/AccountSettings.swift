@@ -63,7 +63,7 @@ struct AccountSettings: View {
   let book: Bool
   /// The clock and the way back are in the band at the side, so nothing holds the page down.
   let band: Bool
-  let askSignOut: () -> Void
+  let askSignOut: (RecordSignOutPrompt) -> Void
   var sync: RecordSyncSettings?
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -143,7 +143,7 @@ struct AccountSettings: View {
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
         AccountAction(title: .settingsSignOut, filled: false) {
-          Task { if await model?.readSignOutPrompt() == true { askSignOut() } }
+          Task { if let prompt = await model?.readSignOutPrompt() { askSignOut(prompt) } }
         }
         .accessibilityIdentifier("settings.signOut")
         .disabled(model?.signingOut ?? true)
@@ -260,7 +260,7 @@ struct AccountSettings: View {
 struct AccountSettingsAlerts: ViewModifier {
   let account: AppModel?
   let visible: Bool
-  @Binding var asking: Bool
+  @Binding var prompt: RecordSignOutPrompt?
 
   @ViewBuilder
   func body(content: Content) -> some View {
@@ -268,9 +268,9 @@ struct AccountSettingsAlerts: ViewModifier {
       content
         .recordSignOutAlert(
           account,
-          isPresented: Binding(
-            get: { visible && asking && account.phase == .tabs },
-            set: { if account.phase == .tabs { asking = $0 } })
+          prompt: Binding(
+            get: { visible && account.phase == .tabs ? prompt : nil },
+            set: { if visible && account.phase == .tabs { prompt = $0 } })
         )
         .alert(
           Text(.signInSignOutFailed),

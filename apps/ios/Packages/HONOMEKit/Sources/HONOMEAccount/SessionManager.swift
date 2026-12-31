@@ -258,7 +258,8 @@ public actor SessionManager {
   }
 
   public func signIn(
-    connected: Bool?, selection requestedSelection: GoogleSelection? = nil, retrying: Bool = false
+    connected: Bool?, selection requestedSelection: GoogleSelection? = nil, retrying: Bool = false,
+    prepareReauthentication: (@Sendable (SessionTicket) async -> Bool)? = nil
   ) async {
     guard operation == nil, let database, session == nil,
       status?.verdict != .tooOld || status?.build != build
@@ -391,6 +392,16 @@ public actor SessionManager {
           sessionId: ticket.sessionId, refreshToken: answer.session.refreshToken)
         throw AccountOperationError.invalidResponse
       }
+      if let remembered, let prepareReauthentication {
+        let ready = await prepareReauthentication(remembered.ticket)
+        guard ready, isCurrent(id, originalGeneration), account?.ticket == remembered.ticket,
+          !Task.isCancelled
+        else {
+          try secure.queueRevocation(
+            sessionId: ticket.sessionId, refreshToken: answer.session.refreshToken)
+          throw AccountOperationError.stale
+        }
+      }
       let newAccount = RememberedAccount(
         ticket: ticket, subject: completed.identity.subject, email: answer.account.email,
         signedInAt: clock.now())
@@ -437,6 +448,12 @@ public actor SessionManager {
     operation?.id == id && startingGeneration == generation
   }
 
+  public func cancelReauthentication(expected ticket: SessionTicket) {
+    guard account?.ticket == ticket, case .expired = phase, operation != nil else { return }
+    operation = nil
+    publish()
+  }
+
   private func commitSignIn(_ key: StoredSession, database: any AccountDatabase) throws {
     do {
       try secure.saveSession(key)
@@ -456,12 +473,28 @@ public actor SessionManager {
   }
 
   public func signOut(showNotice: Bool = true) throws {
+    try signOut(showNotice: showNotice, confirming: nil)
+  }
+
+  func signOut(
+    showNotice: Bool = true, confirming confirmation: (SessionTicket, RecordSignOutSummary)?
+  ) throws {
     let key: StoredSession?
     do {
       guard let database else { throw AccountOperationError.unavailable }
       // Read before committing so protected data does not interrupt a committed logout.
       key = try secure.session()
-      try database.saveSignOut(generation: generation + 1, at: clock.now())
+      let at = clock.now()
+      if let (ticket, summary) = confirmation {
+        guard let database = database as? SQLiteAccountDatabase else {
+          throw AccountOperationError.unavailable
+        }
+        try database.saveSignOut(expected: ticket, confirming: summary, at: at)
+      } else {
+        try database.saveSignOut(generation: generation + 1, at: at)
+      }
+    } catch let changed as RecordSignOutConfirmationError {
+      throw changed
     } catch {
       if showNotice, account != nil {
         notice = .init(id: UUID(), kind: .signOutFailed)

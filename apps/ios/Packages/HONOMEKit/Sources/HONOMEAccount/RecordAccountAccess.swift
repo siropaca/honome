@@ -25,6 +25,14 @@ extension SessionManager {
     try signOut()
   }
 
+  /// Rechecks the presented summary in the same transaction that invalidates local access.
+  public func signOut(expected ticket: SessionTicket, confirming summary: RecordSignOutSummary)
+    throws
+  {
+    guard state.account?.ticket == ticket else { throw AccountOperationError.stale }
+    try signOut(confirming: (ticket, summary))
+  }
+
   /// Shares the storage actor between location, receipt application, and the signed-in screens.
   private func recordStorage(for ticket: SessionTicket, version: String) -> RecordStorage? {
     if let cached = recordStorageCache, cached.ticket == ticket, cached.version == version {

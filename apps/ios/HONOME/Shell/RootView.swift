@@ -67,6 +67,12 @@ struct RootView: View {
         // Navigation stacks can write their default empty paths during the first layout.
         if old.filter({ !$0.value.isEmpty }) != new.filter({ !$0.value.isEmpty }) { save() }
       }
+      .onChange(of: account?.generation) {
+        guard !start.isPattern else { return }
+        save()
+        restoredSettings = true
+        storedSettings = try? JSONEncoder().encode(settingsPaths)
+      }
       .onChange(of: settingsPaths) {
         if !start.isPattern {
           restoredSettings = true

@@ -912,30 +912,33 @@ final class RecordScreenTests: XCTestCase {
       let base = try syncFixtureBase()
       let installation = UUID()
       let subject = syncSubject()
-      let app = launchSync(base, installation: installation, subject: subject)
+      let app = launchSync(
+        base, installation: installation, subject: subject, multipleWindows: true)
       signIn(app)
-      openCamera(app)
-      take(app)
+      openSecondWindow(app, installation: installation)
+      let first = recordWindow(app, number: 1)
+      let second = recordWindow(app, number: 2)
+      selectRecordWindow(1, app: app, installation: installation)
+      openCamera(first)
+      take(first)
       save(app)
       openDishCard(in: app)
-      let input = app.textViews["record.dish.nameInput"]
+      let input = first.textViews["record.dish.nameInput"]
+      let name = "expiry fixture"  // check-literals: allow test input
       input.tap()
-      input.typeText("expiry fixture")
+      input.typeText(name)
       try await expireFixtureSession(base, subject: subject)
       sendFixtureEvent("offline", installation: installation)
       XCTAssertTrue(waitFor(timeout: 8) { fixtureConnectivity(in: app, online: false) })
       sendFixtureEvent("online", installation: installation)
       XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
-      XCTAssertEqual(input.value as? String, "expiry fixture")
-      XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-      XCTAssertTrue(
-        waitFor(timeout: 8) {
-          app.state == .runningBackground || app.state == .runningBackgroundSuspended
-        })
-      app.activate()
-      signIn(app)
-      XCTAssertTrue(input.waitForExistence(timeout: 15))
-      XCTAssertEqual(input.value as? String, "expiry fixture")
+      XCTAssertEqual(input.value as? String, name)
+      selectRecordWindow(2, app: app, installation: installation)
+      openReauthentication(second)
+      signIn(second)
+      let restored = second.textViews["record.dish.nameInput"]
+      XCTAssertTrue(restored.waitForExistence(timeout: 15))
+      XCTAssertEqual(restored.value as? String, name)
     }
 
     func testLiveSyncOpenFeelingCanSaveAfterSessionExpiry() async throws {
@@ -960,6 +963,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
       XCTAssertTrue(love.isEnabled)
       love.tap()
+      openReauthentication(app)
       signIn(app)
       app.buttons["record.meal.open"].tap()
       XCTAssertTrue(feeling.waitForExistence(timeout: 12))
@@ -1177,10 +1181,7 @@ final class RecordScreenTests: XCTestCase {
       try await waitForPeerRemoval(owner)
       let frozenWarning = app.alerts[String(localized: .settingsUnsentQuestion)]
       XCTAssertTrue(frozenWarning.exists)
-      frozenWarning.buttons[String(localized: .settingsCancel)].tap()
-      let signOut = app.buttons["settings.signOut"]
-      XCTAssertTrue(signOut.waitForExistence(timeout: 8))
-      signOut.tap()
+      frozenWarning.buttons["signOut.confirm"].firstMatch.tap()
       let ordinaryQuestion = app.alerts[String(localized: .settingsSignOutQuestion)]
       XCTAssertTrue(ordinaryQuestion.waitForExistence(timeout: 15))
       confirmSignOut(app)
@@ -1202,9 +1203,10 @@ final class RecordScreenTests: XCTestCase {
       setFixtureOnline(true, installation: installation, app: app)
       XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: app, allowsSync: false) })
       XCTAssertTrue(app.buttons["record.save"].exists)
-      app.buttons["record.save"].tap()
-      let expired = app.staticTexts[String(localized: .expiredTitle)]
-      XCTAssertTrue(expired.waitForExistence(timeout: 15))
+      save(app)
+      XCTAssertFalse(app.buttons["expired.close"].exists)
+      XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))
+      openReauthentication(app)
       signIn(app)
       XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))
     }
@@ -1223,17 +1225,18 @@ final class RecordScreenTests: XCTestCase {
       first.terminate()
 
       let other = launchSync(base, installation: installation, subject: syncSubject())
+      openReauthentication(other)
       let google = other.buttons["account.google"]
       XCTAssertTrue(google.waitForExistence(timeout: 12))
       google.tap()
-      let chooseAgain = other.buttons[String(localized: .expiredChooseAgain)]
+      let chooseAgain = other.buttons["expired.chooseAgain"]
       XCTAssertTrue(chooseAgain.waitForExistence(timeout: 15))
-      other.buttons[String(localized: .expiredSignOut)].tap()
+      other.buttons["expired.signOut"].tap()
       let warning = other.alerts[String(localized: .settingsUnsentQuestion)]
       XCTAssertTrue(warning.waitForExistence(timeout: 8))
-      warning.buttons[String(localized: .settingsCancel)].tap()
+      warning.buttons["signOut.cancel"].firstMatch.tap()
       XCTAssertTrue(chooseAgain.waitForExistence(timeout: 8))
-      other.buttons[String(localized: .expiredSignOut)].tap()
+      other.buttons["expired.signOut"].tap()
       confirmSignOut(other)
     }
 
@@ -1359,7 +1362,7 @@ final class RecordScreenTests: XCTestCase {
         }
         selectRecordWindow(settingsWindow, app: app, installation: installation)
         showSignOut(settings)
-        settings.alerts.element.buttons[String(localized: .settingsSignOut)].tap()
+        settings.alerts.element.buttons["signOut.confirm"].firstMatch.tap()
         XCTAssertTrue(settings.alerts.element.waitForNonExistence(timeout: 8))
         selectRecordWindow(failed, app: app, installation: installation)
         XCTAssertTrue(recording.buttons["camera.retry"].waitForExistence(timeout: 8))
@@ -1372,7 +1375,7 @@ final class RecordScreenTests: XCTestCase {
         }
         selectRecordWindow(settingsWindow, app: app, installation: installation)
         showSignOutFromSettings(settings)
-        confirmSignOut(settings)
+        confirmSignOut(settings, mayReconfirm: true)
         closeSecondWindow(app, installation: installation)
         signIn(settings)
         XCTAssertTrue(settings.buttons["record.save"].waitForExistence(timeout: 12))
@@ -1380,7 +1383,7 @@ final class RecordScreenTests: XCTestCase {
       }
     }
 
-    /// Holds both windows on the previous account until the failed window can protect and save.
+    /// Keeps each window's recorder when expiry stops synchronization.
     func testLiveSyncWindowsExpiryWaitsForEitherRecorder() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
@@ -1409,22 +1412,24 @@ final class RecordScreenTests: XCTestCase {
         setFixtureOnline(true, installation: installation, app: foreground)
         XCTAssertTrue(
           waitFor(timeout: 15) { fixtureConnectivity(in: foreground, allowsSync: false) })
-        let retry = foreground.buttons["camera.retry"]
+        selectRecordWindow(failed, app: app, installation: installation)
+        let retry = recording.buttons["camera.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 8))
-        XCTAssertTrue(windowMarkers(app, number: 3 - failed).count > 0)
+        XCTAssertTrue(windowMarkers(app, number: failed).count > 0)
         sendFixtureEvent("allow-" + name, installation: installation)
         retry.tap()
-        let save = foreground.buttons["record.save"]
+        let save = recording.buttons["record.save"]
         XCTAssertTrue(waitFor(timeout: 12) { save.exists && save.isEnabled })
         save.tap()
-        XCTAssertTrue(
-          foreground.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+        XCTAssertFalse(recording.buttons["expired.close"].exists)
+        XCTAssertTrue(recording.buttons["record.meal.open"].waitForExistence(timeout: 15))
+        selectRecordWindow(1, app: app, installation: installation)
         closeSecondWindow(app, installation: installation)
         app.terminate()
       }
     }
 
-    /// A durable preview behind the active window does not delay expiry or lose the draft.
+    /// A durable preview in the other window is available after reauthentication.
     func testLiveSyncWindowsExpiryParksBackgroundPreview() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
@@ -1444,11 +1449,14 @@ final class RecordScreenTests: XCTestCase {
       try await expireFixtureSession(base, subject: subject)
       setFixtureOnline(false, installation: installation, app: first)
       setFixtureOnline(true, installation: installation, app: first)
-      XCTAssertTrue(
-        first.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
-      closeSecondWindow(app, installation: installation)
+      XCTAssertTrue(waitFor(timeout: 15) { fixtureConnectivity(in: first, allowsSync: false) })
+      selectRecordWindow(2, app: app, installation: installation)
+      XCTAssertTrue(second.buttons["record.save"].exists)
+      selectRecordWindow(1, app: app, installation: installation)
+      openReauthentication(first)
       signIn(first)
       XCTAssertTrue(first.buttons["record.save"].waitForExistence(timeout: 12))
+      closeSecondWindow(app, installation: installation)
     }
 
     /// Refuses logout and displays the background window's unwritten photo in the active window.
@@ -1470,7 +1478,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(second.buttons["camera.retry"].waitForExistence(timeout: 8))
       selectRecordWindow(1, app: app, installation: installation)
       showSignOut(first)
-      first.alerts.element.buttons[String(localized: .settingsSignOut)].tap()
+      first.alerts.element.buttons["signOut.confirm"].firstMatch.tap()
       let retry = first.buttons["camera.retry"]
       XCTAssertTrue(retry.waitForExistence(timeout: 8))
       XCTAssertTrue(windowMarkers(app, number: 1).count > 0)
@@ -1531,7 +1539,7 @@ final class RecordScreenTests: XCTestCase {
       } else {
         showSignOut(first)
       }
-      first.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+      first.alerts.firstMatch.buttons["signOut.confirm"].firstMatch.tap()
       let retry = first.buttons["camera.retry"]
       let close = first.buttons["camera.close"]
       XCTAssertTrue(retry.waitForExistence(timeout: 8))
@@ -1580,13 +1588,12 @@ final class RecordScreenTests: XCTestCase {
       try await expireFixtureSession(base, subject: subject)
       setFixtureOnline(false, installation: installation, app: first)
       setFixtureOnline(true, installation: installation, app: first)
-      XCTAssertTrue(
-        first.staticTexts[String(localized: .expiredTitle)].waitForExistence(timeout: 15))
+      openReauthentication(first)
       sendFixtureEvent("other-account", installation: installation)
       first.buttons["account.google"].tap()
       XCTAssertTrue(
-        first.buttons[String(localized: .expiredChooseAgain)].waitForExistence(timeout: 15))
-      first.buttons[String(localized: .expiredSignOut)].tap()
+        first.buttons["expired.chooseAgain"].waitForExistence(timeout: 15))
+      first.buttons["expired.signOut"].tap()
       XCTAssertTrue(
         first.alerts[String(localized: .settingsSignOutQuestion)].waitForExistence(timeout: 8))
       confirmSignOut(first)
@@ -1736,11 +1743,20 @@ final class RecordScreenTests: XCTestCase {
       return app
     }
 
+    /// Opens the cover using the simulator-only entry.
+    private func openReauthentication(_ app: XCUIElement) {
+      let entry = app.buttons["tests.reauthentication.open"]
+      XCTAssertTrue(entry.waitForExistence(timeout: 15))
+      entry.tap()
+      XCTAssertTrue(app.buttons["expired.close"].waitForExistence(timeout: 5))
+    }
+
     /// Uses the product's login button with the fixture issuer behind it.
     private func signIn(_ app: XCUIElement) {
       let google = app.buttons["account.google"]
       XCTAssertTrue(google.waitForExistence(timeout: 15))
       google.tap()
+      XCTAssertTrue(app.buttons["expired.close"].waitForNonExistence(timeout: 15))
       XCTAssertTrue(app.buttons["record.add"].waitForExistence(timeout: 18))
     }
 
@@ -1779,9 +1795,17 @@ final class RecordScreenTests: XCTestCase {
     }
 
     /// Confirms a sign-out and waits until the previous session's UI is gone.
-    private func confirmSignOut(_ app: XCUIElement) {
-      app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
-      XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 8))
+    private func confirmSignOut(_ app: XCUIElement, mayReconfirm: Bool = false) {
+      let confirm = app.alerts.firstMatch.buttons["signOut.confirm"].firstMatch
+      let welcome = app.buttons["account.google"]
+      confirm.tap()
+      if mayReconfirm, !welcome.waitForExistence(timeout: 5), confirm.exists {
+        let draftWarning = app.alerts.staticTexts.matching(
+          NSPredicate(format: "label CONTAINS %@", String(localized: .settingsUnsavedOnlyMessage)))
+        XCTAssertTrue(draftWarning.firstMatch.exists)
+        confirm.tap()
+      }
+      XCTAssertTrue(welcome.waitForExistence(timeout: 8))
     }
 
     /// Detects real photo pixels in the middle of a print, clear of the zoom icon and frame.

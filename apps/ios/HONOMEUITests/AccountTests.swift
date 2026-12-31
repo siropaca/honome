@@ -134,7 +134,7 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 10))
     settings.tap()
     app.buttons["settings.signOut"].tap()
-    app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+    app.alerts.firstMatch.buttons["signOut.confirm"].firstMatch.tap()
     XCTAssertTrue(closeNotice.waitForExistence(timeout: 10))
     closeNotice.tap()
     XCTAssertTrue(pause.waitForExistence(timeout: 5))
@@ -195,14 +195,14 @@ final class AccountTests: XCTestCase {
     signOut.tap()
     let alert = app.alerts.firstMatch
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    alert.buttons[String(localized: .settingsCancel)].tap()
+    alert.buttons["signOut.cancel"].firstMatch.tap()
     XCTAssertTrue(signOut.waitForExistence(timeout: 5))
     XCTAssertTrue(
       account.label.replacingOccurrences(of: "\u{200B}", with: "").contains("honome-ui@example.com")
     )
     assertNoExternalRequests(app)
     signOut.tap()
-    alert.buttons[String(localized: .settingsSignOut)].tap()
+    alert.buttons["signOut.confirm"].firstMatch.tap()
     XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["account.toast.close"].exists)
     assertNoExternalRequests(app)
@@ -236,17 +236,64 @@ final class AccountTests: XCTestCase {
     assertNoExternalRequests(app)
   }
 
+  func testExpiredKeepsSelectedTabWhenReauthenticationIsClosed() {
+    continueAfterFailure = false
+    let app = open("expired", extra: ["-uiTestReauthenticationEntry"])
+    let search = HONOMEApp.tabNames[3]
+    XCTAssertTrue(app.waitForTab(search, timeout: 10))
+    app.tabButton(search).tap()
+    let google = app.buttons["account.google"]
+    XCTAssertFalse(google.exists)
+    app.buttons["tests.reauthentication.open"].tap()
+    XCTAssertTrue(google.waitForExistence(timeout: 5))
+    app.buttons["expired.close"].tap()
+    XCTAssertTrue(waitFor { !google.exists && app.tabButton(search).isSelected })
+  }
+
   func testExpiredUsesRememberedAddressAndCanSignInAgain() {
+    continueAfterFailure = false
     let app = open(
-      "expired", extra: ["-uiTestServerResults", "existing", "-uiTestKeepSignInStrip"])
+      "expired",
+      extra: [
+        "-uiTestReauthenticationEntry", "-uiTestServerResults", "existing",
+        "-uiTestKeepSignInStrip",
+      ])
+    let search = HONOMEApp.tabNames[3]
+    XCTAssertTrue(app.waitForTab(search, timeout: 10))
+    app.tabButton(search).tap()
+    app.buttons["tests.reauthentication.open"].tap()
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     XCTAssertEqual(google.label, String(localized: .expiredGoogle))
     XCTAssertTrue(app.staticTexts[String(localized: .expiredAccount)].exists)
     XCTAssertTrue(app.staticTexts["honome-ui\u{200B}@example.com"].exists)
     google.tap()
-    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
+    XCTAssertTrue(waitFor { !google.exists && app.tabButton(search).isSelected })
     assertSignInStrip(app, ending: .signInSignedIn)
+    assertNoExternalRequests(app)
+  }
+
+  func testMissingAccountRequiresExplicitSignOut() {
+    continueAfterFailure = false
+    let app = open(
+      "expired",
+      extra: ["-uiTestReauthenticationEntry", "-uiTestAttemptResults", "accountNotFound"])
+    let entry = app.buttons["tests.reauthentication.open"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    entry.tap()
+    app.buttons["account.google"].tap()
+    let signOut = app.buttons["expired.signOut"]
+    XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+    signOut.tap()
+    let confirmation = app.alerts.firstMatch
+    XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+    confirmation.buttons["signOut.cancel"].firstMatch.tap()
+    XCTAssertTrue(signOut.exists)
+    signOut.tap()
+    confirmation.buttons["signOut.confirm"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["expired.close"].waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["account.google"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.tabButton(HONOMEApp.tabNames[0]).exists)
     assertNoExternalRequests(app)
   }
 
@@ -261,7 +308,7 @@ final class AccountTests: XCTestCase {
 
   func testOtherAccountAndUpdateShowExpectedDetails() {
     let app = open("signedOut", route: "/expired/other-account")
-    XCTAssertTrue(app.buttons[String(localized: .expiredChooseAgain)].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["expired.chooseAgain"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts[String(localized: .expiredChosen)].exists)
     app.terminate()
     let update = open("signedOut", route: "/update")
@@ -322,7 +369,7 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(settings.waitForExistence(timeout: 10))
     settings.tap()
     app.buttons["settings.signOut"].tap()
-    app.alerts.firstMatch.buttons[String(localized: .settingsSignOut)].tap()
+    app.alerts.firstMatch.buttons["signOut.confirm"].firstMatch.tap()
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     XCTAssertTrue(app.links[String(localized: .legalTermsTitle)].exists)
     XCTAssertFalse(retry.exists)
@@ -330,17 +377,23 @@ final class AccountTests: XCTestCase {
   }
 
   func testCancellingAfterAnotherAccountKeepsTheSamePage() {
-    let app = open("expired", extra: ["-uiTestGoogleResults", "other,cancelled,ok"])
+    let app = open(
+      "expired",
+      extra: ["-uiTestReauthenticationEntry", "-uiTestGoogleResults", "other,cancelled,ok"])
+    let entry = app.buttons["tests.reauthentication.open"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    entry.tap()
     let google = app.buttons["account.google"]
     XCTAssertTrue(google.waitForExistence(timeout: 10))
     google.tap()
-    let chooseAgain = app.buttons[String(localized: .expiredChooseAgain)]
+    let chooseAgain = app.buttons["expired.chooseAgain"]
     XCTAssertTrue(chooseAgain.waitForExistence(timeout: 5))
     chooseAgain.tap()
     XCTAssertTrue(waitFor { chooseAgain.isEnabled })
     XCTAssertFalse(app.buttons["account.toast.close"].exists)
     chooseAgain.tap()
-    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
+    XCTAssertTrue(
+      waitFor { !chooseAgain.exists && app.tabButton(HONOMEApp.tabNames[0]).isSelected })
     assertNoExternalRequests(app)
   }
 

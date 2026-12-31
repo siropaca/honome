@@ -166,21 +166,28 @@ final class AccountServices {
     _ = await (status, account, sending)
   }
 
-  func signIn(window: UIWindow?, selection: GoogleSelection? = nil, retrying: Bool = false) async {
+  func signIn(
+    window: UIWindow?, selection: GoogleSelection? = nil, retrying: Bool = false,
+    prepareReauthentication: @escaping @Sendable (SessionTicket) async -> Bool
+  ) async {
     guard !openingSignIn else { return }
     openingSignIn = true
     defer { openingSignIn = false }
     browser?.presentingWindow = window
     let previous = await manager.sessionTicket
-    await manager.signIn(connected: effectiveConnectivity, selection: selection, retrying: retrying)
+    await manager.signIn(
+      connected: effectiveConnectivity, selection: selection, retrying: retrying,
+      prepareReauthentication: prepareReauthentication)
     if let current = await manager.sessionTicket, current != previous {
       Task { await manager.checkAccount(expected: current) }
     }
     Task { await flush() }
   }
 
-  func signOut(expected ticket: SessionTicket) async throws {
-    try await manager.signOut(expected: ticket)
+  func signOut(expected ticket: SessionTicket, confirming summary: RecordSignOutSummary)
+    async throws
+  {
+    try await manager.signOut(expected: ticket, confirming: summary)
     Task { await manager.flushRevocations() }
   }
 

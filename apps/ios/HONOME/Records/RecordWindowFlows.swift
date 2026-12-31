@@ -90,7 +90,8 @@ final class RecordWindowFlows {
 
   func canRestoreEditing(in flow: RecordFlow) -> Bool {
     let id = ObjectIdentifier(flow)
-    return windows[id]?.foreground == true && !rescueParking.contains(id) && rescueOwners[id] == nil
+    return !holdingCaptures && windows[id]?.foreground == true && !rescueParking.contains(id)
+      && rescueOwners[id] == nil
       && (draftRecoveryOwner == nil || draftRecoveryOwner == id)
   }
 

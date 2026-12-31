@@ -144,7 +144,9 @@
       guard
         let reply = HTTPURLResponse(
           url: url, statusCode: fixture.status, httpVersion: nil,
-          headerFields: ["Content-Type": "application/json"])
+          headerFields: [
+            "Content-Type": fixture.status >= 400 ? "application/problem+json" : "application/json"
+          ])
       else {
         client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
         return
@@ -179,6 +181,13 @@
           "features": ["premium": true],
         ]
       case ("POST", "/v1/auth/attempts"):
+        if result == "accountNotFound" {
+          let problem: [String: Any] = [
+            "type": "urn:honome:error:account_not_found", "title": "Account not found",
+            "status": 404, "code": "account_not_found",
+          ]
+          return (404, try? JSONSerialization.data(withJSONObject: problem))
+        }
         payload = ["nonce": "test-nonce", "expiresAt": expiry]
       case ("POST", "/v1/auth/google"):
         payload = [

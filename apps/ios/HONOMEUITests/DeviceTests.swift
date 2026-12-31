@@ -163,14 +163,14 @@ final class DeviceTests: XCTestCase {
     signOut.tap()
     let prompt = app.alerts.firstMatch
     XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-    let logout = prompt.buttons[String(localized: .settingsSignOut)]
+    let logout = prompt.buttons["signOut.confirm"].firstMatch
     try Hinge.setAngle(Hinge.closed)
     XCTAssertTrue(waitFor(timeout: 6) { window.frame.height > window.frame.width })
     XCTAssertTrue(logout.waitForExistence(timeout: 5))
     try Hinge.setAngle(Hinge.open)
     XCTAssertTrue(waitFor(timeout: 6) { window.frame.width > window.frame.height })
     XCTAssertTrue(logout.waitForExistence(timeout: 5))
-    prompt.buttons[String(localized: .settingsCancel)].tap()
+    prompt.buttons["signOut.cancel"].firstMatch.tap()
     XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
     XCTAssertTrue(page.exists)
     close.tap()

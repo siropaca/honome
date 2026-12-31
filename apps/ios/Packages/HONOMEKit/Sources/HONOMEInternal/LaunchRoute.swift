@@ -168,6 +168,7 @@ public enum AccountPattern: String, CaseIterable, Sendable {
   case account = "/settings/account"
   case longEmail = "/settings/account/long-email"
   case expired = "/expired"
+  case expiredCancel = "/expired/cancel"
   case expiredOffline = "/expired/offline"
   case otherAccount = "/expired/other-account"
   case update = "/update"

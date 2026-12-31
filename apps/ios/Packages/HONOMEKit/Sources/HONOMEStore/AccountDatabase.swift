@@ -288,8 +288,25 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   }
 
   public func saveSignOut(generation: Int, at: Date) throws {
+    try saveSignOut(generation: generation, at: at, confirmation: nil)
+  }
+
+  public func saveSignOut(
+    expected ticket: SessionTicket, confirming summary: RecordSignOutSummary, at: Date
+  ) throws {
+    try saveSignOut(generation: ticket.generation + 1, at: at, confirmation: (ticket, summary))
+  }
+
+  private func saveSignOut(
+    generation: Int, at: Date, confirmation: (SessionTicket, RecordSignOutSummary)?
+  ) throws {
     try recordsLock.withLock {
       let owner = try queue.write { db in
+        if let (ticket, summary) = confirmation {
+          try RecordStore.authenticate(db, ticket: ticket)
+          let current = try RecordStore.signOutSummary(db, owner: ticket.accountId)
+          guard current == summary else { throw RecordSignOutConfirmationError.changed(current) }
+        }
         let owner = try String.fetchOne(db, sql: "SELECT account_id FROM signed_in_account")
         try db.execute(
           sql: """
