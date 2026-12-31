@@ -87,11 +87,13 @@ enum JSONValue: Sendable, Equatable, Codable, CustomStringConvertible {
 enum SharedCaseError: Error, CustomStringConvertible {
   case notANumber(String)
   case noWorkspace
+  case readerPending
 
   var description: String {
     switch self {
     case .notANumber(let key): "input.\(key) is not a number of the kind asked for"
     case .noWorkspace: "no folder with pnpm-workspace.yaml above \(#filePath)"
+    case .readerPending: "the shared case reader has not been implemented yet"
     }
   }
 }

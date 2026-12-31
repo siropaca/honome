@@ -113,12 +113,30 @@ async function sendExample(
 }
 
 /** Replays all published request examples against the current app and all active readers. */
-async function replay(db: Db, builds: readonly ReleasedBuild[]) {
+async function replay(
+  db: Db,
+  builds: readonly ReleasedBuild[],
+  arrangementPending = false,
+) {
   for (const release of builds) {
     for (const [name, saved] of release.routes) {
       for (const example of saved.examples) {
         await reset(db)
         const response = await sendExample(db, name, example, release.build)
+        // Only the synthetic snapshot contains arrangements before store 3.
+        if (arrangementPending && name === 'records-commit') {
+          const request = routes[name].request.parse(example.request)
+          if (request.operations.some(({ kind }) => kind === 'arrange')) {
+            const problem = await expectProblem(response, 'invalid_request')
+            assertReleasedProblem(builds, problem)
+            const rows = await db.query(
+              "select 1 from record_changes where account_id=$1 and kind='arrange'",
+              [request.owner],
+            )
+            assert.equal(rows.length, 0)
+            continue
+          }
+        }
         if (name === 'auth-attempts') {
           const request = routes[name].request.parse(example.request)
           if (
@@ -208,7 +226,7 @@ test('active released API snapshots are replayed through the current server', as
     )
     const builds = checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`))
     assert.equal(builds.length, 1)
-    await replay(engine.db, builds)
+    await replay(engine.db, builds, true)
     const attemptsPath = join(sample, 'examples', 'auth-attempts.json')
     const currentExamples: unknown = JSON.parse(
       await readFile(attemptsPath, 'utf8'),
@@ -221,6 +239,7 @@ test('active released API snapshots are replayed through the current server', as
     await replay(
       engine.db,
       checkReleasedContracts(minBuild, pathToFileURL(`${folder}/`)),
+      true,
     )
     assert.throws(() => assertReleasedResponse(builds, 'me', { account: null }))
     await reset(engine.db)

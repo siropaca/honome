@@ -1154,6 +1154,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
   case `remove`
   case `edit`
   case `mealMemo`
+  case `arrange`
   case unknown(String)
 
   public init(rawValue: String) {
@@ -1165,6 +1166,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case "remove": .remove
     case "edit": .edit
     case "mealMemo": .mealMemo
+    case "arrange": .arrange
     default: .unknown(rawValue)
     }
   }
@@ -1178,6 +1180,7 @@ public enum RecordsCommitRequestOperationsItemKind: Codable, Equatable, Sendable
     case .remove: "remove"
     case .edit: "edit"
     case .mealMemo: "mealMemo"
+    case .arrange: "arrange"
     case .unknown(let value): value
     }
   }
@@ -1636,6 +1639,11 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
   case `monthJump`
   case `mealMemoSet`
   case `mealMemoCleared`
+  case `mealSplit`
+  case `dishMove`
+  case `mealMerge`
+  case `dishPair`
+  case `dishApart`
   case `askShown`
   case `askOpened`
   case `askAnswered`
@@ -1659,6 +1667,11 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case "monthJump": .monthJump
     case "mealMemoSet": .mealMemoSet
     case "mealMemoCleared": .mealMemoCleared
+    case "mealSplit": .mealSplit
+    case "dishMove": .dishMove
+    case "mealMerge": .mealMerge
+    case "dishPair": .dishPair
+    case "dishApart": .dishApart
     case "askShown": .askShown
     case "askOpened": .askOpened
     case "askAnswered": .askAnswered
@@ -1684,6 +1697,11 @@ public enum UsageEventsRequestEventsItemName: Codable, Equatable, Sendable {
     case .monthJump: "monthJump"
     case .mealMemoSet: "mealMemoSet"
     case .mealMemoCleared: "mealMemoCleared"
+    case .mealSplit: "mealSplit"
+    case .dishMove: "dishMove"
+    case .mealMerge: "mealMerge"
+    case .dishPair: "dishPair"
+    case .dishApart: "dishApart"
     case .askShown: "askShown"
     case .askOpened: "askOpened"
     case .askAnswered: "askAnswered"
@@ -3702,6 +3720,7 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
   public let `changedAt`: Date
   public let `kind`: String
   public let `itemId`: String
+  public let `pairOp`: String?
   public let `installId`: String
   public let `build`: Int
   public let `offsetMin`: Int
@@ -3714,6 +3733,7 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
     `op`: String,
     `changedAt`: Date,
     `itemId`: String,
+    `pairOp`: String? = nil,
     `installId`: String,
     `build`: Int,
     `offsetMin`: Int,
@@ -3726,6 +3746,7 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
     self.changedAt = changedAt
     self.kind = "edit"
     self.itemId = itemId
+    self.pairOp = pairOp
     self.installId = installId
     self.build = build
     self.offsetMin = offsetMin
@@ -3740,6 +3761,7 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
     case `changedAt`
     case `kind`
     case `itemId`
+    case `pairOp`
     case `installId`
     case `build`
     case `offsetMin`
@@ -3758,6 +3780,11 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
       throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
     }
     itemId = try container.decode(String.self, forKey: .itemId)
+    if container.contains(.pairOp) {
+      pairOp = try container.decode(String.self, forKey: .pairOp)
+    } else {
+      pairOp = nil
+    }
     installId = try container.decode(String.self, forKey: .installId)
     build = try container.decode(Int.self, forKey: .build)
     offsetMin = try container.decode(Int.self, forKey: .offsetMin)
@@ -3785,6 +3812,7 @@ public struct EditRecordBody: Codable, Equatable, Sendable {
     try container.encode(changedAt, forKey: .changedAt)
     try container.encode(kind, forKey: .kind)
     try container.encode(itemId, forKey: .itemId)
+    try container.encodeIfPresent(pairOp, forKey: .pairOp)
     try container.encode(installId, forKey: .installId)
     try container.encode(build, forKey: .build)
     try container.encode(offsetMin, forKey: .offsetMin)
@@ -3893,6 +3921,437 @@ public struct MealMemoRecordBody: Codable, Equatable, Sendable {
     try container.encode(build, forKey: .build)
     try container.encode(offsetMin, forKey: .offsetMin)
     try container.encode(memo, forKey: .memo)
+  }
+}
+
+public struct SplitArrangeRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `from`: String
+  public let `itemId`: String
+  public let `action`: String
+  public let `to`: String
+  public let `items`: [String]
+  public let `pending`: String?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `from`: String,
+    `itemId`: String,
+    `to`: String,
+    `items`: [String],
+    `pending`: String?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "arrange"
+    self.from = from
+    self.itemId = itemId
+    self.action = "split"
+    self.to = to
+    self.items = items
+    self.pending = pending
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `from`
+    case `itemId`
+    case `action`
+    case `to`
+    case `items`
+    case `pending`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "arrange" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    from = try container.decode(String.self, forKey: .from)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    action = try container.decode(String.self, forKey: .action)
+    guard action == "split" else {
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unexpected literal")
+    }
+    to = try container.decode(String.self, forKey: .to)
+    items = try container.decode([String].self, forKey: .items)
+    if try container.decodeNil(forKey: .pending) {
+      pending = nil
+    } else {
+      pending = try container.decode(String.self, forKey: .pending)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(from, forKey: .from)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(action, forKey: .action)
+    try container.encode(to, forKey: .to)
+    try container.encode(items, forKey: .items)
+    try container.encode(pending, forKey: .pending)
+  }
+}
+
+public struct MoveArrangeRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `from`: String
+  public let `itemId`: String
+  public let `action`: String
+  public let `to`: String
+  public let `items`: [String]
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `from`: String,
+    `itemId`: String,
+    `to`: String,
+    `items`: [String]
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "arrange"
+    self.from = from
+    self.itemId = itemId
+    self.action = "move"
+    self.to = to
+    self.items = items
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `from`
+    case `itemId`
+    case `action`
+    case `to`
+    case `items`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "arrange" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    from = try container.decode(String.self, forKey: .from)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    action = try container.decode(String.self, forKey: .action)
+    guard action == "move" else {
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unexpected literal")
+    }
+    to = try container.decode(String.self, forKey: .to)
+    items = try container.decode([String].self, forKey: .items)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(from, forKey: .from)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(action, forKey: .action)
+    try container.encode(to, forKey: .to)
+    try container.encode(items, forKey: .items)
+  }
+}
+
+public struct MergeArrangeRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `from`: String
+  public let `itemId`: String
+  public let `action`: String
+  public let `other`: String
+  public let `earlier`: String
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `from`: String,
+    `itemId`: String,
+    `other`: String,
+    `earlier`: String
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "arrange"
+    self.from = from
+    self.itemId = itemId
+    self.action = "merge"
+    self.other = other
+    self.earlier = earlier
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `from`
+    case `itemId`
+    case `action`
+    case `other`
+    case `earlier`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "arrange" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    from = try container.decode(String.self, forKey: .from)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    action = try container.decode(String.self, forKey: .action)
+    guard action == "merge" else {
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unexpected literal")
+    }
+    other = try container.decode(String.self, forKey: .other)
+    earlier = try container.decode(String.self, forKey: .earlier)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(from, forKey: .from)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(action, forKey: .action)
+    try container.encode(other, forKey: .other)
+    try container.encode(earlier, forKey: .earlier)
+  }
+}
+
+public struct PairArrangeRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `from`: String
+  public let `itemId`: String
+  public let `action`: String
+  public let `items`: [String]
+  public let `nameOp`: String?
+  public let `feelingOp`: String?
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `from`: String,
+    `itemId`: String,
+    `items`: [String],
+    `nameOp`: String?,
+    `feelingOp`: String?
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "arrange"
+    self.from = from
+    self.itemId = itemId
+    self.action = "pair"
+    self.items = items
+    self.nameOp = nameOp
+    self.feelingOp = feelingOp
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `from`
+    case `itemId`
+    case `action`
+    case `items`
+    case `nameOp`
+    case `feelingOp`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "arrange" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    from = try container.decode(String.self, forKey: .from)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    action = try container.decode(String.self, forKey: .action)
+    guard action == "pair" else {
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unexpected literal")
+    }
+    items = try container.decode([String].self, forKey: .items)
+    if try container.decodeNil(forKey: .nameOp) {
+      nameOp = nil
+    } else {
+      nameOp = try container.decode(String.self, forKey: .nameOp)
+    }
+    if try container.decodeNil(forKey: .feelingOp) {
+      feelingOp = nil
+    } else {
+      feelingOp = try container.decode(String.self, forKey: .feelingOp)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(from, forKey: .from)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(action, forKey: .action)
+    try container.encode(items, forKey: .items)
+    try container.encode(nameOp, forKey: .nameOp)
+    try container.encode(feelingOp, forKey: .feelingOp)
+  }
+}
+
+public struct ApartArrangeRecordBody: Codable, Equatable, Sendable {
+  public let `owner`: String
+  public let `op`: String
+  public let `changedAt`: Date
+  public let `kind`: String
+  public let `from`: String
+  public let `itemId`: String
+  public let `action`: String
+  public let `items`: [String]
+
+  public init(
+    `owner`: String,
+    `op`: String,
+    `changedAt`: Date,
+    `from`: String,
+    `itemId`: String,
+    `items`: [String]
+  ) {
+    self.owner = owner
+    self.op = op
+    self.changedAt = changedAt
+    self.kind = "arrange"
+    self.from = from
+    self.itemId = itemId
+    self.action = "apart"
+    self.items = items
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `owner`
+    case `op`
+    case `changedAt`
+    case `kind`
+    case `from`
+    case `itemId`
+    case `action`
+    case `items`
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    owner = try container.decode(String.self, forKey: .owner)
+    op = try container.decode(String.self, forKey: .op)
+    changedAt = try container.decode(Date.self, forKey: .changedAt)
+    kind = try container.decode(String.self, forKey: .kind)
+    guard kind == "arrange" else {
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unexpected literal")
+    }
+    from = try container.decode(String.self, forKey: .from)
+    itemId = try container.decode(String.self, forKey: .itemId)
+    action = try container.decode(String.self, forKey: .action)
+    guard action == "apart" else {
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unexpected literal")
+    }
+    items = try container.decode([String].self, forKey: .items)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(owner, forKey: .owner)
+    try container.encode(op, forKey: .op)
+    try container.encode(changedAt, forKey: .changedAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(from, forKey: .from)
+    try container.encode(itemId, forKey: .itemId)
+    try container.encode(action, forKey: .action)
+    try container.encode(items, forKey: .items)
+  }
+}
+
+public enum ArrangeRecordBody: Codable, Equatable, Sendable {
+  case split(SplitArrangeRecordBody)
+  case move(MoveArrangeRecordBody)
+  case merge(MergeArrangeRecordBody)
+  case pair(PairArrangeRecordBody)
+  case apart(ApartArrangeRecordBody)
+
+  private enum CodingKeys: String, CodingKey { case action }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    switch try container.decode(String.self, forKey: .action) {
+    case "split": self = .split(try SplitArrangeRecordBody(from: decoder))
+    case "move": self = .move(try MoveArrangeRecordBody(from: decoder))
+    case "merge": self = .merge(try MergeArrangeRecordBody(from: decoder))
+    case "pair": self = .pair(try PairArrangeRecordBody(from: decoder))
+    case "apart": self = .apart(try ApartArrangeRecordBody(from: decoder))
+    default:
+      throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unknown action")
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .split(let request): try request.encode(to: encoder)
+    case .move(let request): try request.encode(to: encoder)
+    case .merge(let request): try request.encode(to: encoder)
+    case .pair(let request): try request.encode(to: encoder)
+    case .apart(let request): try request.encode(to: encoder)
+    }
   }
 }
 

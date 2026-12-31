@@ -26,7 +26,7 @@ import { entryColumns, type RecordSnapshot } from './stream.ts'
 
 export interface Command {
   wire: RecordOperationRequest
-  body: Exclude<RecordBody, { kind: 'voidRemove' }>
+  body: Exclude<RecordBody, { kind: 'voidRemove' | 'arrange' }>
 }
 
 type Receipt = Infer<typeof recordCommitResult>

@@ -318,6 +318,35 @@ ${values.map((value) => `  case \`${name(value.replaceAll('/', '-'), false)}\` =
   }
 }
 
+/** Emits a discriminated union whose variants each encode the entire object. */
+function taggedUnion(
+  type: string,
+  key: string,
+  variants: readonly [tag: string, variantType: string][],
+  tagDescription: string,
+): string {
+  return `public enum ${type}: Codable, Equatable, Sendable {
+${variants.map(([tag, variantType]) => `  case ${name(tag, false)}(${variantType})`).join('\n')}
+
+  private enum CodingKeys: String, CodingKey { case ${key} }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    switch try container.decode(String.self, forKey: .${key}) {
+${variants.map(([tag, variantType]) => `    case ${swiftString(tag)}: self = .${name(tag, false)}(try ${variantType}(from: decoder))`).join('\n')}
+    default:
+      throw DecodingError.dataCorruptedError(forKey: .${key}, in: container, debugDescription: ${swiftString(`Unknown ${tagDescription}`)})
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+${variants.map(([tag]) => `    case .${name(tag, false)}(let request): try request.encode(to: encoder)`).join('\n')}
+    }
+  }
+}`
+}
+
 /** Writes the v1 contract and route metadata consumed by the HTTP client. */
 export function writeAPI(folder: string, contract = apiJsonSchema()): void {
   const declarations = new Map<string, string>()
@@ -346,26 +375,15 @@ export function writeAPI(folder: string, contract = apiJsonSchema()): void {
   }
   declarations.set(
     'AttemptRequest',
-    `public enum AttemptRequest: Codable, Equatable, Sendable {
-${variants.map(([intent]) => `  case ${name(intent, false)}(${name(intent, true)}AttemptRequest)`).join('\n')}
-
-  private enum CodingKeys: String, CodingKey { case intent }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    switch try container.decode(String.self, forKey: .intent) {
-${variants.map(([intent]) => `    case ${swiftString(intent)}: self = .${name(intent, false)}(try ${name(intent, true)}AttemptRequest(from: decoder))`).join('\n')}
-    default:
-      throw DecodingError.dataCorruptedError(forKey: .intent, in: container, debugDescription: "Unknown attempt intent")
-    }
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    switch self {
-${variants.map(([intent]) => `    case .${name(intent, false)}(let request): try request.encode(to: encoder)`).join('\n')}
-    }
-  }
-}`,
+    taggedUnion(
+      'AttemptRequest',
+      'intent',
+      variants.map(([intent]) => [
+        intent,
+        `${name(intent, true)}AttemptRequest`,
+      ]),
+      'attempt intent',
+    ),
   )
   for (const [route, definition] of Object.entries(contract.routes)) {
     if (route !== 'auth-attempts' && definition.request !== null)
@@ -373,8 +391,33 @@ ${variants.map(([intent]) => `    case .${name(intent, false)}(let request): try
     if (definition.response !== null)
       add(`${name(route, true)}Response`, definition.response)
   }
-  for (const [kind, schema] of Object.entries(contract.recordBodies))
-    add(`${name(kind, true)}RecordBody`, schema, true)
+  for (const [kind, schema] of Object.entries(contract.recordBodies)) {
+    const type = `${name(kind, true)}RecordBody`
+    if (kind !== 'arrange') {
+      add(type, schema, true)
+      continue
+    }
+    const arrangement = object(schema)
+    keys(arrangement, ['oneOf'])
+    const actions = new Set<string>()
+    const branches = list(arrangement.oneOf).map((member): [string, string] => {
+      const branch = object(member)
+      const fields = object(branch.properties)
+      const action = object(fields.action).const
+      if (object(fields.kind).const !== kind || typeof action !== 'string')
+        throw new Error('Unsupported arrange action')
+      const tag = name(action, false)
+      if (actions.has(tag))
+        throw new Error(`Duplicate arrange action: ${action}`)
+      actions.add(tag)
+      const variant = `${name(action, true)}${type}`
+      add(variant, branch, true)
+      return [action, variant]
+    })
+    if (!branches.length)
+      throw new Error('Expected at least one arrange action')
+    declarations.set(type, taggedUnion(type, 'action', branches, 'action'))
+  }
   add('APIProblem', contract.error.body)
   add('RecordOperationProblem', contract.error.recordOperation, true)
   for (const [key, schema] of Object.entries(contract.remoteConfig))

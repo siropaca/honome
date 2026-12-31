@@ -93,6 +93,7 @@ export const outboundRecordKinds = [
   'remove',
   'edit',
   'mealMemo',
+  'arrange',
 ] as const
 const encoder = new TextEncoder()
 /** A command with the exact UTF-8 body that must also appear in the change log. */
@@ -270,6 +271,11 @@ const usageEventShape = {
     'monthJump',
     'mealMemoSet',
     'mealMemoCleared',
+    'mealSplit',
+    'dishMove',
+    'mealMerge',
+    'dishPair',
+    'dishApart',
     'askShown',
     'askOpened',
     'askAnswered',
@@ -585,6 +591,7 @@ export const editRecordBody = z
     ...recordBody,
     kind: z.literal('edit'),
     itemId: uuid7,
+    pairOp: uuid7.optional(),
     installId: uuid4,
     build: buildNumber,
     offsetMin: offsetMinutes,
@@ -634,6 +641,68 @@ export const mealMemoRecordBody = z.looseObject({
   memo: z.looseObject({ value: memoValue }),
 })
 
+const arrangement = {
+  ...recordBody,
+  kind: z.literal('arrange'),
+  from: uuid7,
+  // The 1015 notice reads this field; it is not a removal relationship.
+  itemId: uuid7,
+}
+const movedItems = z.array(uuid7).min(1)
+const pairedItems = z.array(uuid7).min(2)
+
+export const arrangeRecordBody = z
+  .discriminatedUnion('action', [
+    z.looseObject({
+      ...arrangement,
+      action: z.literal('split'),
+      to: uuid7,
+      items: movedItems,
+      pending: uuid7.nullable(),
+    }),
+    z.looseObject({
+      ...arrangement,
+      action: z.literal('move'),
+      to: uuid7,
+      items: movedItems,
+    }),
+    z.looseObject({
+      ...arrangement,
+      action: z.literal('merge'),
+      other: uuid7,
+      earlier: uuid7,
+    }),
+    z.looseObject({
+      ...arrangement,
+      action: z.literal('pair'),
+      items: pairedItems,
+      nameOp: uuid7.nullable(),
+      feelingOp: uuid7.nullable(),
+    }),
+    z.looseObject({
+      ...arrangement,
+      action: z.literal('apart'),
+      items: pairedItems,
+    }),
+  ])
+  .refine((value) => {
+    if (value.action === 'merge')
+      return (
+        value.from !== value.other &&
+        (value.earlier === value.from || value.earlier === value.other)
+      )
+    if (
+      (value.action === 'split' || value.action === 'move') &&
+      value.from === value.to
+    )
+      return false
+    // Capture order and the first item of a merge are determined when the client creates it.
+    return (
+      value.itemId === value.items[0] &&
+      new Set(value.items).size === value.items.length
+    )
+  })
+
 /** Server-authored correction. It is intentionally absent from outboundRecordKinds. */
 export const voidRemoveRecordBody = z.looseObject({
   ...recordBody,
@@ -650,6 +719,7 @@ export const recordBodies = {
   remove: removeRecordBody,
   edit: editRecordBody,
   mealMemo: mealMemoRecordBody,
+  arrange: arrangeRecordBody,
   voidRemove: voidRemoveRecordBody,
 } as const
 export type RecordEntry = z.infer<typeof recordEntry>

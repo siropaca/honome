@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { routes } from './contract.ts'
 import { examplesDirectory, readExamples } from './examples.ts'
 import { apiJsonSchema } from './jsonSchema.ts'
-import { editRecordBody } from './records.ts'
+import { editRecordBody, readRecordBody } from './records.ts'
 import {
   assertReleasedProblem,
   assertReleasedResponse,
@@ -48,6 +48,46 @@ test('archived builds still read changes containing an edit with a decline marke
     }
   })
   assertReleasedResponse(releases, 'records-changes', { ...page, entries })
+})
+
+test('831, 857, 945 and 1015 can read around an unknown arrange entry', () => {
+  const releases = checkReleasedContracts(831).filter(
+    ({ build }) => build <= 1015,
+  )
+  assert.deepEqual(
+    releases.map(({ build }) => build),
+    [831, 857, 945, 1015],
+  )
+  const example = readExamples(examplesDirectory, 'records-changes').find(
+    ({ name }) => name === 'arrangements and pair edit keep their exact bodies',
+  )
+  assert.ok(example)
+  const page = routes['records-changes'].response.parse(example.response)
+  assertReleasedResponse(releases, 'records-changes', page)
+  const old = releases.find(({ build }) => build === 1015)
+  assert.ok(old && !old.recordBodies.has('arrange'))
+  const reader = old.routes.get('records-changes')?.response
+  assert.ok(reader)
+  const archived = routes['records-changes'].response.parse(
+    reader.parse(example.response),
+  )
+  assert.deepEqual(archived.entries, page.entries)
+  const actions = archived.entries
+    .filter(({ kind }) => kind === 'arrange')
+    .map((entry) => {
+      assert.ok(entry.body)
+      assert.equal(
+        createHash('sha256').update(entry.body).digest('hex'),
+        entry.digest,
+      )
+      const result = readRecordBody(entry, page.owner)
+      assert.ok(result.ok && result.value.kind === 'arrange')
+      assert.ok(Object.hasOwn(result.value, 'itemId'))
+      return result.value.action
+    })
+  assert.deepEqual(actions, ['split', 'move', 'merge', 'pair', 'apart'])
+  assert.equal(archived.entries[0]?.kind, 'edit')
+  assert.equal(archived.entries.at(-1)?.kind, 'edit')
 })
 
 /** Sets up a released-build snapshot in a temporary directory with no repository changes. */

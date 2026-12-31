@@ -6,9 +6,17 @@ import Testing
 @testable import HONOMEDesign
 @testable import HONOMEDomain
 
+// The cases stay in cases/stage6 until their readers are implemented.
+private let pendingStage6Reader: @Sendable (JSONValue) throws -> JSONValue = { _ in
+  throw SharedCaseError.readerPending
+}
+
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "resolveRecordArrangements": pendingStage6Reader,
+  "pairNameChoices": pendingStage6Reader,
+  "adjacentRecordMeals": pendingStage6Reader,
   "finalizeMemo": { input in
     struct Input: Decodable {
       let text: String

@@ -13,11 +13,169 @@ import {
   recordBodies,
   recordOperationProblem,
   routes,
+  usageEvent,
 } from './index.ts'
 
 const owner = '00000000-0000-4000-8000-000000000001'
 const epoch = '00000000-0000-4000-8000-000000000002'
 const operation = '00000000-0000-7000-8000-000000000001'
+
+const from = '00000000-0000-7000-8000-000000000002'
+const to = '00000000-0000-7000-8000-000000000003'
+const firstItem = '00000000-0000-7000-8000-000000000005'
+const secondItem = '00000000-0000-7000-8000-000000000004'
+const arrange = {
+  owner,
+  op: operation,
+  kind: 'arrange',
+  changedAt: '2026-12-31T10:00:00.000Z',
+  from,
+  itemId: firstItem,
+}
+const items = [firstItem, secondItem]
+const arrangements = [
+  { ...arrange, action: 'split', to, items: [firstItem], pending: null },
+  { ...arrange, action: 'move', to, items: [firstItem] },
+  { ...arrange, action: 'merge', other: to, earlier: to },
+  { ...arrange, action: 'pair', items, nameOp: null, feelingOp: operation },
+  { ...arrange, action: 'apart', items },
+]
+const arrangeEnvelope = (fields: object) => ({
+  op: operation,
+  kind: 'arrange',
+  body: JSON.stringify(fields),
+  digest: 'a'.repeat(64),
+})
+
+test('all five arrange actions retain their fields and commit alone', () => {
+  for (const fields of arrangements) {
+    const entry = arrangeEnvelope(fields)
+    assert.deepEqual(readRecordBody(entry, owner), { ok: true, value: fields })
+    const request = { owner, epoch, operations: [entry] }
+    assert.ok(readRecordsCommitRequest(request).ok, fields.action)
+    assert.equal(
+      readRecordsCommitRequest({ ...request, recordFirst: true }).ok,
+      false,
+    )
+    for (const companion of ['save', 'place', 'locate', 'arrange']) {
+      const other = { ...entry, op: to, kind: companion }
+      for (const operations of [
+        [entry, other],
+        [other, entry],
+      ])
+        assert.equal(
+          routes['records-commit'].request.safeParse({ ...request, operations })
+            .success,
+          false,
+        )
+    }
+  }
+  const [split, , merge] = arrangements
+  for (const fields of [
+    { ...split, pending: operation },
+    { ...merge, earlier: from },
+  ]) {
+    assert.ok(readRecordBody(arrangeEnvelope(fields), owner).ok)
+  }
+})
+
+test('arrange checks canonical IDs, distinct meals, item minimums and the direct notice ID', () => {
+  const [split, move, merge, pair, apart] = arrangements
+  for (const fields of [
+    { ...split, owner: operation },
+    { ...split, op: owner },
+    { ...split, from: owner },
+    { ...split, to: owner },
+    { ...split, pending: owner },
+    { ...split, pending: undefined },
+    { ...split, itemId: undefined },
+    { ...split, to: from },
+    { ...split, items: [] },
+    { ...move, items: [] },
+    { ...move, to: from },
+    { ...move, items: [firstItem, owner] },
+    { ...move, items: [firstItem, firstItem] },
+    { ...move, itemId: secondItem },
+    { ...merge, other: from },
+    { ...merge, earlier: operation },
+    { ...merge, itemId: owner },
+    { ...pair, items: [firstItem] },
+    { ...pair, nameOp: owner },
+    { ...pair, feelingOp: owner },
+    { ...pair, nameOp: undefined },
+    { ...pair, feelingOp: undefined },
+    { ...apart, itemId: secondItem },
+    { ...apart, items: [firstItem] },
+    { ...apart, items: [firstItem, firstItem] },
+    { ...apart, action: 'future' },
+  ]) {
+    assert.deepEqual(
+      readRecordBody(arrangeEnvelope(fields), owner),
+      {
+        ok: false,
+        reason: 'invalid_body',
+      },
+      JSON.stringify(fields),
+    )
+  }
+})
+
+test('an edit can carry the pair operation while still requiring a changed field', () => {
+  const fields = {
+    owner,
+    op: operation,
+    kind: 'edit',
+    changedAt: arrange.changedAt,
+    itemId: firstItem,
+    installId: owner,
+    build: 1015,
+    offsetMin: 0,
+    memo: { value: null },
+  }
+  const read = (value: object) =>
+    readRecordBody({ ...arrangeEnvelope(value), kind: 'edit' }, owner)
+  assert.ok(read(fields).ok)
+  assert.ok(read({ ...fields, pairOp: to }).ok)
+  for (const value of [
+    { ...fields, pairOp: owner },
+    { ...fields, pairOp: null },
+    { ...fields, pairOp: to, memo: undefined },
+  ])
+    assert.deepEqual(read(value), { ok: false, reason: 'invalid_body' })
+})
+
+test('arrangement usage accepts five names without contents', () => {
+  for (const name of [
+    'mealSplit',
+    'dishMove',
+    'mealMerge',
+    'dishPair',
+    'dishApart',
+  ]) {
+    const event = {
+      eventId: operation,
+      name,
+      occurredAt: arrange.changedAt,
+      detail: null,
+      answer: null,
+      build: 1015,
+    }
+    assert.ok(usageEvent.safeParse(event).success, name)
+    assert.ok(
+      routes['usage-events'].request.safeParse({
+        owner,
+        epoch,
+        events: [event],
+      }).success,
+    )
+    for (const fields of [
+      { detail: 'shop' },
+      { answer: 'allowed' },
+      { itemId: firstItem },
+    ])
+      assert.equal(usageEvent.safeParse({ ...event, ...fields }).success, false)
+  }
+})
 
 test('the page keeps unknown operations and exact bodies among known ones', () => {
   assert.ok('records-changes' in routes)

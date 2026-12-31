@@ -187,6 +187,56 @@ struct ContractTests {
         RecordsCommitRequestOperationsItem.self, from: encoder.encode(operation)) == operation)
   }
 
+  @Test func arrangeContract() throws {
+    let folder = try Self.apiFolder().appending(path: "examples/records-changes.json")
+    let examples = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: folder)) as? [[String: Any]])
+    let example = try #require(
+      examples.first {
+        $0["name"] as? String == "arrangements and pair edit keep their exact bodies"
+      })
+    let response = try #require(example["response"])
+    let decoder = APICodec.decoder()
+    let page = try decoder.decode(
+      RecordsChangesResponse.self, from: JSONSerialization.data(withJSONObject: response))
+    let encoder = APICodec.encoder()
+    var actions: [String] = []
+    var pairOp: String?
+    for entry in page.entries {
+      let original = try Data(#require(entry.body).utf8)
+      let encoded: Data
+      if entry.kind == "arrange" {
+        let body = try decoder.decode(ArrangeRecordBody.self, from: original)
+        switch body {
+        case .split(let value): actions.append(value.action)
+        case .move(let value): actions.append(value.action)
+        case .merge(let value): actions.append(value.action)
+        case .pair(let value):
+          actions.append(value.action)
+          pairOp = value.op
+        case .apart(let value): actions.append(value.action)
+        }
+        encoded = try encoder.encode(body)
+      } else {
+        let edit = try decoder.decode(EditRecordBody.self, from: original)
+        #expect(edit.pairOp == pairOp)
+        encoded = try encoder.encode(edit)
+      }
+      let fields = try #require(JSONSerialization.jsonObject(with: original) as? NSDictionary)
+      let result = try #require(JSONSerialization.jsonObject(with: encoded) as? NSDictionary)
+      #expect(result == fields)
+    }
+    #expect(actions == ["split", "move", "merge", "pair", "apart"])
+  }
+
+  @Test func arrangeUsageNamesAreKnown() {
+    let names: [UsageEventsRequestEventsItemName] = [
+      .mealSplit, .dishMove, .mealMerge, .dishPair, .dishApart,
+    ]
+    #expect(
+      names.map(\.rawValue) == ["mealSplit", "dishMove", "mealMerge", "dishPair", "dishApart"])
+  }
+
   /// Checks all known bodies independently and verifies the reset token can be sent back unchanged.
   @Test func knownRecordBodiesAndResetEpoch() throws {
     let folder = try Self.apiFolder().appending(path: "examples")
