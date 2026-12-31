@@ -1,0 +1,103 @@
+{
+  "function": "pairNameChoices",
+  "cases": [
+    {
+      "name": "Names follow capture order, keeping the first item per name",
+      "input": [
+        {
+          "itemId": "d",
+          "atMs": 300,
+          "name": "B",
+          "nameOp": "edit-d"
+        },
+        {
+          "itemId": "c",
+          "atMs": 200,
+          "name": "A",
+          "nameOp": "edit-c"
+        },
+        {
+          "itemId": "b",
+          "atMs": 200,
+          "name": "A",
+          "nameOp": "edit-b"
+        },
+        {
+          "itemId": "a",
+          "atMs": 100,
+          "name": null,
+          "nameOp": null
+        }
+      ],
+      "expected": {
+        "choices": [
+          {
+            "itemId": "b",
+            "name": "A",
+            "nameOp": "edit-b"
+          },
+          {
+            "itemId": "d",
+            "name": "B",
+            "nameOp": "edit-d"
+          }
+        ],
+        "defaultItemId": null
+      }
+    },
+    {
+      "name": "One distinct name defaults to the earliest item with that name",
+      "input": [
+        {
+          "itemId": "c",
+          "atMs": 200,
+          "name": "A",
+          "nameOp": "edit-c"
+        },
+        {
+          "itemId": "b",
+          "atMs": 200,
+          "name": "A",
+          "nameOp": "edit-b"
+        },
+        {
+          "itemId": "a",
+          "atMs": 100,
+          "name": null,
+          "nameOp": null
+        }
+      ],
+      "expected": {
+        "choices": [
+          {
+            "itemId": "b",
+            "name": "A",
+            "nameOp": "edit-b"
+          }
+        ],
+        "defaultItemId": "b"
+      }
+    },
+    {
+      "name": "No names defaults to the first capture",
+      "input": [
+        {
+          "itemId": "b",
+          "atMs": 100,
+          "name": null,
+          "nameOp": null
+        },
+        {
+          "itemId": "a",
+          "atMs": 100,
+          "name": null,
+          "nameOp": null
+        }
+      ],
+      "expected": {
+        "choices": [],
+        "defaultItemId": "a"
+      }
+    }
+  ]
+}

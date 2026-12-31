@@ -1,0 +1,376 @@
+{
+  "function": "adjacentRecordMeals",
+  "cases": [
+    {
+      "name": "The five o’clock boundary excludes meals from the previous day",
+      "input": {
+        "mealId": "five-a",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": null,
+        "next": "five-b"
+      }
+    },
+    {
+      "name": "Identical starts use meal ID order and each meal uses its own recorded offset",
+      "input": {
+        "mealId": "five-b",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": "five-a",
+        "next": "later-instant"
+      }
+    },
+    {
+      "name": "After midnight, before five still belongs to the preceding day",
+      "input": {
+        "mealId": "late",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": "later-instant",
+        "next": null
+      }
+    },
+    {
+      "name": "An unknown offset has no neighbors",
+      "input": {
+        "mealId": "unknown-offset",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": null,
+        "next": null
+      }
+    },
+    {
+      "name": "An incomplete day has no neighbors",
+      "input": {
+        "mealId": "five-b",
+        "complete": false,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": null,
+        "next": null
+      }
+    },
+    {
+      "name": "A missing meal has no neighbors",
+      "input": {
+        "mealId": "missing",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": 1798747200000,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": null,
+        "next": null
+      }
+    },
+    {
+      "name": "A meal with no capture date has no neighbors",
+      "input": {
+        "mealId": "unknown-offset",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "before-five",
+            "atMs": 1798747199999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-a",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-b",
+            "atMs": 1798747200000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "five-next",
+            "atMs": 1798833600000,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "late",
+            "atMs": 1798833599999,
+            "offsetMinutes": 540
+          },
+          {
+            "mealId": "unknown-offset",
+            "atMs": null,
+            "offsetMinutes": null
+          },
+          {
+            "mealId": "different-local-day",
+            "atMs": 1798747201000,
+            "offsetMinutes": 480
+          },
+          {
+            "mealId": "later-instant",
+            "atMs": 1798747202000,
+            "offsetMinutes": 600
+          }
+        ]
+      },
+      "expected": {
+        "previous": null,
+        "next": null
+      }
+    }
+  ]
+}

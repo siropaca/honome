@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { adjacentRecordMeals } from './adjacentRecordMeals.ts'
 import { effectiveConsent } from './consent.ts'
 import {
   compareRecordDayMeals,
@@ -35,7 +36,11 @@ import {
   type MealQuestionState,
   mergeMealQuestion,
 } from './mergeMealQuestion.ts'
-
+import {
+  pairNameChoices,
+  type RecordArrangementInput,
+  resolveRecordArrangements,
+} from './recordArrangements.ts'
 import {
   mealCandidate,
   offeredShops,
@@ -77,6 +82,54 @@ function numberOf(input: unknown, key: string): number {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  adjacentRecordMeals: (input) => {
+    const value = input as Parameters<typeof adjacentRecordMeals>[0]
+    const result = adjacentRecordMeals(value)
+    assert.deepEqual(
+      adjacentRecordMeals({ ...value, meals: [...value.meals].reverse() }),
+      result,
+    )
+    return result
+  },
+  pairNameChoices: (input) =>
+    pairNameChoices(input as Parameters<typeof pairNameChoices>[0]),
+  resolveRecordArrangements: (input) => {
+    const value = input as RecordArrangementInput
+    const result = resolveRecordArrangements(value)
+    const reversed = {
+      saves: [...value.saves].reverse(),
+      arrangements: [...value.arrangements].reverse(),
+      edits: [...value.edits].reverse(),
+      removals: [...value.removals].reverse(),
+      mealMemos: [...(value.mealMemos ?? [])].reverse(),
+      places: [...(value.places ?? [])].reverse(),
+    }
+    assert.deepEqual(resolveRecordArrangements(reversed), result)
+    // Replay the same operations after lost receipts.
+    assert.deepEqual(
+      resolveRecordArrangements({
+        ...reversed,
+        arrangements: [...reversed.arrangements, ...value.arrangements],
+        edits: [...reversed.edits, ...value.edits],
+        removals: [...reversed.removals, ...value.removals],
+        mealMemos: [...reversed.mealMemos, ...(value.mealMemos ?? [])],
+        places: [...reversed.places, ...(value.places ?? [])],
+      }),
+      result,
+    )
+    // These fixtures leave enough space between distinct stamps to skew the two clocks
+    // independently while keeping their logical order and the intentional ties.
+    assert.deepEqual(
+      resolveRecordArrangements({
+        ...value,
+        arrangements: value.arrangements.map(skewClock),
+        edits: value.edits.map(skewClock),
+        mealMemos: value.mealMemos?.map(skewClock),
+      }),
+      result,
+    )
+    return result
+  },
   finalizeMemo: (input) => {
     const { text, previous, repeat, prefix, suffix } = input as {
       text: string
@@ -203,6 +256,11 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     minuteOfDay(numberOf(input, 'hour'), numberOf(input, 'minute')),
 }
 
+function skewClock<T extends { readonly changedAt: number }>(record: T): T {
+  const offset = record.changedAt % 200 === 0 ? 4 : -4
+  return { ...record, changedAt: record.changedAt + offset }
+}
+
 /**
  * Finds a key named `in` anywhere in a value: it is a reserved word in Kotlin, so cases never
  * use it.
@@ -234,10 +292,13 @@ function asCaseFile(path: string, data: unknown): CaseFile {
 }
 
 const casesDir = resolve(import.meta.dirname, '../cases')
-const caseFiles = readdirSync(casesDir)
-  .filter((n) => n.endsWith('.json'))
-  .sort()
-  .map((n) => join(casesDir, n))
+// Move the stage 6 files up when their Swift readers are registered.
+const caseFiles = [casesDir, join(casesDir, 'stage6')].flatMap((dir) =>
+  readdirSync(dir)
+    .filter((n) => n.endsWith('.json'))
+    .sort()
+    .map((n) => join(dir, n)),
+)
 
 test('there are shared cases to run', () => {
   assert.ok(caseFiles.length > 0)

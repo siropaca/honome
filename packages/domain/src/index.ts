@@ -1,3 +1,4 @@
+export * from './adjacentRecordMeals.ts'
 export * from './consent.ts'
 export * from './dates.ts'
 export * from './diagnosticOwner.ts'
@@ -9,6 +10,7 @@ export * from './mergeMealQuestion.ts'
 
 export * from './model.ts'
 export * from './ranking.ts'
+export * from './recordArrangements.ts'
 export * from './recordRules.ts'
 export * from './signInOutcome.ts'
 export * from './uuidV7.ts'

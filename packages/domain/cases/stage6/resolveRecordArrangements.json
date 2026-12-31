@@ -1,0 +1,3371 @@
+{
+  "function": "resolveRecordArrangements",
+  "cases": [
+    {
+      "name": "Move vs move and split, a late save stays in the source meal",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "savedAt": 900
+          },
+          {
+            "itemId": "d",
+            "mealId": "next",
+            "photoId": "photo-d",
+            "atMs": 1798752003000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "to": "next",
+            "items": ["a", "b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-b",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "to": "other",
+            "items": ["a"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "split",
+            "op": "split-c",
+            "changedAt": 300,
+            "from": "first",
+            "itemId": "b",
+            "to": "split",
+            "items": ["b"],
+            "pending": null
+          }
+        ],
+        "edits": [],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "other",
+            "sourceMealIds": ["other"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "split",
+            "sourceMealIds": ["split"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "other",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "split",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "d",
+            "mealId": "next",
+            "atMs": 1798752003000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "d",
+                "photoId": "photo-d"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Move vs removal, removal wins even with an earlier clock",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-a",
+            "changedAt": 500,
+            "from": "first",
+            "itemId": "a",
+            "to": "next",
+            "items": ["a"]
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "a",
+            "removedAt": 100
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Opposite merges, first link wins and identical memos both appear",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "next",
+            "itemId": "a",
+            "other": "first",
+            "earlier": "first"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-b",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "mealMemos": [
+          {
+            "op": "memo-a",
+            "changedAt": 100,
+            "mealId": "first",
+            "memo": {
+              "value": "first memo"
+            }
+          },
+          {
+            "op": "memo-b",
+            "changedAt": 100,
+            "mealId": "next",
+            "memo": {
+              "value": "first memo"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "first": "next"
+        },
+        "meals": [
+          {
+            "mealId": "next",
+            "sourceMealIds": ["first", "next"],
+            "memo": "first memo\nfirst memo",
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "next",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Merge vs offline save to the old meal",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first", "next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Merge vs memo edit, latest per source followed by the other memo",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "mealMemos": [
+          {
+            "op": "memo-a",
+            "changedAt": 100,
+            "mealId": "first",
+            "memo": {
+              "value": "first memo"
+            }
+          },
+          {
+            "op": "memo-b",
+            "changedAt": 100,
+            "mealId": "next",
+            "memo": {
+              "value": "next memo"
+            }
+          },
+          {
+            "op": "remote",
+            "changedAt": 300,
+            "mealId": "next",
+            "memo": {
+              "value": "remote memo"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first", "next"],
+            "memo": "first memo\nremote memo",
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Merged memo edit clears unchanged sources and retains a concurrent memo",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "third",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "next"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-b",
+            "changedAt": 300,
+            "from": "first",
+            "itemId": "a",
+            "other": "third",
+            "earlier": "third"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-c",
+            "changedAt": 400,
+            "from": "next",
+            "itemId": "a",
+            "other": "third",
+            "earlier": "next"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "mealMemos": [
+          {
+            "op": "memo-a",
+            "changedAt": 100,
+            "mealId": "first",
+            "memo": {
+              "value": "first memo"
+            }
+          },
+          {
+            "op": "memo-b",
+            "changedAt": 100,
+            "mealId": "next",
+            "memo": {
+              "value": "next memo"
+            }
+          },
+          {
+            "op": "rewritten",
+            "changedAt": 500,
+            "mealId": "first",
+            "memo": {
+              "value": "rewritten"
+            }
+          },
+          {
+            "op": "clear",
+            "changedAt": 510,
+            "mealId": "next",
+            "memo": {
+              "value": null
+            }
+          },
+          {
+            "op": "unseen",
+            "changedAt": 120,
+            "mealId": "third",
+            "memo": {
+              "value": "unseen memo"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first",
+          "third": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["third", "next", "first"],
+            "memo": "unseen memo\nrewritten",
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Merge vs place change, retained meal decision has priority",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "places": [
+          {
+            "id": "retained",
+            "mealId": "first",
+            "origin": "auto",
+            "depth": 0,
+            "previousId": null,
+            "seq": 10,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "remote",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 1,
+            "previousId": null,
+            "seq": 11,
+            "localOrder": null,
+            "changedAt": 100
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first", "next"],
+            "memo": null,
+            "placeId": "retained"
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Merge falls back to the other meal; server sequence beats skewed clocks",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "places": [
+          {
+            "id": "auto",
+            "mealId": "next",
+            "origin": "auto",
+            "depth": 0,
+            "previousId": null,
+            "seq": 1,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "parent",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 1,
+            "previousId": null,
+            "seq": 2,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "first-arrival",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 2,
+            "previousId": "parent",
+            "seq": 4,
+            "localOrder": null,
+            "changedAt": 900
+          },
+          {
+            "id": "second-arrival",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 2,
+            "previousId": "parent",
+            "seq": 5,
+            "localOrder": null,
+            "changedAt": 300
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first", "next"],
+            "memo": null,
+            "placeId": "first-arrival"
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Place winner is unchanged when the device clocks switch order",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "merge",
+            "op": "merge-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "other": "next",
+            "earlier": "first"
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "places": [
+          {
+            "id": "auto",
+            "mealId": "next",
+            "origin": "auto",
+            "depth": 0,
+            "previousId": null,
+            "seq": 1,
+            "localOrder": null,
+            "changedAt": 900
+          },
+          {
+            "id": "parent",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 1,
+            "previousId": null,
+            "seq": 2,
+            "localOrder": null,
+            "changedAt": 900
+          },
+          {
+            "id": "first-arrival",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 2,
+            "previousId": "parent",
+            "seq": 4,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "second-arrival",
+            "mealId": "next",
+            "origin": "user",
+            "depth": 2,
+            "previousId": "parent",
+            "seq": 5,
+            "localOrder": null,
+            "changedAt": 700
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {
+          "next": "first"
+        },
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first", "next"],
+            "memo": null,
+            "placeId": "first-arrival"
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pair vs removal of lead, group edits disappear with that photo",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          }
+        ],
+        "removals": [
+          {
+            "itemId": "a"
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Removing selected non-lead falls back and keeps the surviving pair ID",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b", "c"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          }
+        ],
+        "removals": [
+          {
+            "itemId": "b"
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": "A",
+            "nameOp": "original-a",
+            "feeling": "like",
+            "feelingOp": "original-a",
+            "memo": "memo A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pair vs original edits, pinned name and declined feeling survive",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "chosen-a",
+            "feelingOp": "chosen-a"
+          }
+        ],
+        "edits": [
+          {
+            "op": "chosen-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "declined",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "revised-a",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": "A revised"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A revised"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "A",
+            "nameOp": "chosen-a",
+            "feeling": "declined",
+            "feelingOp": "chosen-a",
+            "memo": "memo A revised\nmemo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Unselected fields can be filled, preferring the named item for feeling",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [
+          {
+            "op": "rating-a",
+            "changedAt": 110,
+            "itemId": "a",
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 300,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pair vs moving an inner item, display belongs to the earliest capture",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-b",
+            "changedAt": 150,
+            "from": "first",
+            "itemId": "b",
+            "to": "next",
+            "items": ["b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pair vs moving an inner item, the move can sort after the pair",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-b",
+            "changedAt": 650,
+            "from": "first",
+            "itemId": "b",
+            "to": "next",
+            "items": ["b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Overlapping pairs then apart, later selections and changes win",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "d",
+            "mealId": "first",
+            "photoId": "photo-d",
+            "atMs": 1798752003000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-b",
+            "changedAt": 300,
+            "from": "first",
+            "itemId": "b",
+            "items": ["b", "c", "d"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "apart",
+            "op": "apart-a",
+            "changedAt": 400,
+            "from": "next",
+            "itemId": "c",
+            "items": ["c", "d"]
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          },
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-b",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "group memo"
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "d",
+            "mealId": "next",
+            "atMs": 1798752003000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "d",
+                "photoId": "photo-d"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Overlapping pairs join the existing displayed memo just once",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-b",
+            "changedAt": 400,
+            "from": "first",
+            "itemId": "b",
+            "items": ["b", "c"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          },
+          {
+            "op": "original-c",
+            "changedAt": 110,
+            "itemId": "c",
+            "memo": {
+              "value": "memo C"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-b",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              },
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "group memo\nmemo C"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apart vs pair edit, later original edit wins only on the opened lead",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "apart",
+            "op": "apart-a",
+            "changedAt": 400,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"]
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 500,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          },
+          {
+            "op": "name-a",
+            "changedAt": 600,
+            "itemId": "a",
+            "name": {
+              "value": "newer original"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": "newer original",
+            "nameOp": "name-a",
+            "feeling": "love",
+            "feelingOp": "group-edit",
+            "memo": "group memo"
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apart then regroup, a stale pair edit only changes its original photo",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "apart",
+            "op": "apart-a",
+            "changedAt": 300,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-b",
+            "changedAt": 400,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "c"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 500,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          },
+          {
+            "op": "original-c",
+            "changedAt": 110,
+            "itemId": "c",
+            "memo": {
+              "value": "memo C"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-b",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": "A",
+            "nameOp": "original-a",
+            "feeling": "like",
+            "feelingOp": "original-a",
+            "memo": "group memo\nmemo C"
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "A matching pair edit can explicitly clear every grouped field",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "clear",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": null
+            },
+            "feeling": {
+              "value": null,
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": null
+            },
+            "pairOp": "pair-a"
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": "clear",
+            "feeling": null,
+            "feelingOp": "clear",
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Split vs removal keeps only the live selection and does not move the memo",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "split",
+            "op": "split-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "to": "split",
+            "items": ["a", "b"],
+            "pending": null
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "a"
+          }
+        ],
+        "mealMemos": [
+          {
+            "op": "memo-a",
+            "changedAt": 100,
+            "mealId": "first",
+            "memo": {
+              "value": "first memo"
+            }
+          }
+        ],
+        "places": [
+          {
+            "id": "split-copy",
+            "mealId": "split",
+            "origin": "user",
+            "depth": 1,
+            "previousId": null,
+            "seq": 6,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "split-user",
+            "mealId": "split",
+            "origin": "user",
+            "depth": 2,
+            "previousId": "split-copy",
+            "seq": 8,
+            "localOrder": null,
+            "changedAt": 100
+          },
+          {
+            "id": "original-place",
+            "mealId": "first",
+            "origin": "user",
+            "depth": 1,
+            "previousId": null,
+            "seq": 7,
+            "localOrder": null,
+            "changedAt": 100
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": "first memo",
+            "placeId": "original-place"
+          },
+          {
+            "mealId": "split",
+            "sourceMealIds": ["split"],
+            "memo": null,
+            "placeId": "split-user"
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "b",
+            "mealId": "split",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Split of removed or missing items leaves no empty meal",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "split",
+            "op": "split-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "to": "split",
+            "items": ["a", "b"],
+            "pending": null
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "a"
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "A partial snapshot skips unknown photos and keeps the known photo visible",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": "A",
+            "nameOp": "original-a",
+            "feeling": "like",
+            "feelingOp": "original-a",
+            "memo": "memo A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Equal capture timestamps are ordered by original item ID",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-b",
+            "feelingOp": "original-b"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-a",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo A\nmemo B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Removing the lead after an inner move reveals the next photo in its own meal",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "move",
+            "op": "move-b",
+            "changedAt": 150,
+            "from": "first",
+            "itemId": "b",
+            "to": "next",
+            "items": ["b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "a"
+          }
+        ]
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "next",
+            "sourceMealIds": ["next"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "b",
+            "mealId": "next",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          },
+          {
+            "itemId": "c",
+            "mealId": "next",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "A group reduced to one photo contributes its latest original memo to the next pair",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "photoId": "photo-a",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "photoId": "photo-b",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540
+          },
+          {
+            "itemId": "c",
+            "mealId": "first",
+            "photoId": "photo-c",
+            "atMs": 1798752002000,
+            "offsetMinutes": 540
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-a",
+            "changedAt": 200,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "b"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "apart",
+            "op": "apart-a",
+            "changedAt": 400,
+            "from": "first",
+            "itemId": "b",
+            "items": ["b", "c"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair-b",
+            "changedAt": 500,
+            "from": "first",
+            "itemId": "a",
+            "items": ["a", "c"],
+            "nameOp": "original-a",
+            "feelingOp": "original-a"
+          }
+        ],
+        "edits": [
+          {
+            "op": "original-a",
+            "changedAt": 100,
+            "itemId": "a",
+            "name": {
+              "value": "A"
+            },
+            "feeling": {
+              "value": "like",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo A"
+            }
+          },
+          {
+            "op": "original-b",
+            "changedAt": 110,
+            "itemId": "b",
+            "name": {
+              "value": "B"
+            },
+            "feeling": {
+              "value": "okay",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "memo B"
+            }
+          },
+          {
+            "op": "group-edit",
+            "changedAt": 300,
+            "itemId": "a",
+            "name": {
+              "value": "group"
+            },
+            "feeling": {
+              "value": "love",
+              "answeredAt": 100,
+              "surface": "card"
+            },
+            "memo": {
+              "value": "group memo"
+            },
+            "pairOp": "pair-a"
+          },
+          {
+            "op": "original-c",
+            "changedAt": 110,
+            "itemId": "c",
+            "memo": {
+              "value": "memo C"
+            }
+          },
+          {
+            "op": "original-later",
+            "changedAt": 320,
+            "itemId": "a",
+            "memo": {
+              "value": "original A newer"
+            }
+          }
+        ],
+        "removals": []
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "first",
+            "sourceMealIds": ["first"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "first",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair-b",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "c",
+                "photoId": "photo-c"
+              }
+            ],
+            "name": "A",
+            "nameOp": "original-a",
+            "feeling": "like",
+            "feelingOp": "original-a",
+            "memo": "original A newer\nmemo C"
+          },
+          {
+            "itemId": "b",
+            "mealId": "first",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": "B",
+            "nameOp": "original-b",
+            "feeling": "okay",
+            "feelingOp": "original-b",
+            "memo": "memo B"
+          }
+        ]
+      }
+    }
+  ]
+}
