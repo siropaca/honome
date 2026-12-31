@@ -19,6 +19,7 @@
     "status": "todo",
     "ok": "",
     "checked": "",
+    "checkedCommit": "",
     "base": "",
     "url": "",
     "commit": "",

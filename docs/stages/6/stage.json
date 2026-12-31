@@ -95,10 +95,11 @@
   "mock": {
     "status": "review",
     "ok": "",
-    "checked": "2026-12-31",
+    "checked": "2027-01-01",
+    "checkedCommit": "799b4c57",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "2b422d81",
+    "commit": "799b4c57",
     "groups": [
       {
         "title": "食事を 2 つに分ける",
