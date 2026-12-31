@@ -57,10 +57,12 @@ test('migrations are repeatable and refuse a changed database ledger', async () 
     await db.query("update schema_migrations set sha256 = 'different'")
     await assert.rejects(migrate(db), /ledger/)
   } finally {
-    const [migration] = await readMigrations()
-    await db.query('update schema_migrations set sha256 = $1', [
-      migration.sha256,
-    ])
+    for (const { version, sha256 } of await readMigrations()) {
+      await db.query(
+        'update schema_migrations set sha256 = $2 where version = $1',
+        [version, sha256],
+      )
+    }
   }
 })
 
