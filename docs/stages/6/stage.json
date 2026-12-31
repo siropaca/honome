@@ -96,10 +96,10 @@
     "status": "ok",
     "ok": "2027-01-01",
     "checked": "2027-01-01",
-    "checkedCommit": "799b4c57",
+    "checkedCommit": "e68febf7",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "799b4c57",
+    "commit": "e68febf7",
     "groups": [
       {
         "title": "食事を 2 つに分ける",
