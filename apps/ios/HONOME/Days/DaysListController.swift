@@ -267,6 +267,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   }
 
   func update(_ next: DaysContent) {
+    let next = next.forList()
     switch updates.submit(next, current: content, moving: isMoving) {
     case .ignore: break
     case .maskRemoved:
@@ -417,14 +418,8 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     mealRows = [:]
     mealIndices = []
     dateRows = [:]
-    let syncNotice: RecordSyncPresentation.Notice?
-    if let sync = content.sync {
-      syncNotice = sync.notice(
-        pending: sync.unsyncedCount ?? content.pendingDishes.count, photoDelay: content.photoDelay)
-    } else {
-      syncNotice = RecordSyncPresentation.photoNotice(content.photoDelay)
-    }
-    let listDelay = content.state == .loading ? content.sync?.listDelay : nil
+    let syncNotice = content.syncNotice
+    let listDelay = content.state == .loading ? content.listDelay : nil
     if let listDelay {
       append(.listDelay(listDelay))
     } else if content.state == .loading, syncNotice == nil {

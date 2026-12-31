@@ -98,7 +98,7 @@ enum RecordPreviewImage {
 }
 
 extension RecordStorage {
-  /// Each event follows publication of a readable 512 for this session.
+  /// Each event follows a change to the local preview for this session.
   public func recordPreviewChanges() -> AsyncStream<UUID> {
     let id = UUID()
     let (stream, continuation) = AsyncStream.makeStream(
@@ -172,6 +172,7 @@ extension RecordStorage {
     if current == date {
       try access { _ in try DurableRecordFiles.remove(url) }
       knownPreviewIDs?.remove(photoID.recordKey)
+      for observer in previewObservers.values { observer.yield(photoID) }
     }
     return try await recordPreviewURL(photoID: photoID, visible: true)
   }
@@ -352,6 +353,11 @@ extension RecordStore {
   static func previewDirectory(parent: URL, owner: String) -> URL {
     parent.appending(path: "RecordPreviews", directoryHint: .isDirectory)
       .appending(path: owner, directoryHint: .isDirectory)
+  }
+
+  func hasReadableSyncPreview(_ photoID: UUID) -> Bool {
+    // Previews are validated before publication. A failed decode removes the file.
+    FileManager.default.isReadableFile(atPath: previewURL(photoID).path)
   }
 
   func previewURL(_ photoID: UUID) -> URL {

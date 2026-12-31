@@ -525,7 +525,7 @@ private struct RecordMealTile: View {
       guard canEnlarge, !original.unavailable else { return }
       show(bitmap, frame)
     } label: {
-      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
+      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 }, largePlaceholder: true)
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
@@ -576,9 +576,20 @@ struct RecordMealImage: View {
   var onBitmap: ((CGImage?) -> Void)?
   var seed: CGImage?
   var fillsFrame = false
+  var largePlaceholder = false
   private var displayed: CGImage? { original ?? print.image ?? loaded ?? seed }
   @State private var original: CGImage?
   @State private var loaded: CGImage?
+  @State private var checkedPhoto: PhotoRevision?
+
+  private struct PhotoRevision: Equatable {
+    let id: UUID?
+    let revision: Int64?
+  }
+
+  private var photoRevision: PhotoRevision {
+    .init(id: print.photoID, revision: print.originalRevision)
+  }
 
   var body: some View {
     GeometryReader { geometry in
@@ -587,8 +598,10 @@ struct RecordMealImage: View {
           .resizable().aspectRatio(contentMode: fit && !fillsFrame ? .fit : .fill)
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
-      } else if let state = print.photoWait {
-        RecordPhotoPlaceholder(state: state, name: print.name)
+      } else if let state = print.photoWait,
+        checkedPhoto == photoRevision || (print.url == nil && print.thumbnail == nil)
+      {
+        RecordPhotoPlaceholder(state: state, name: print.name, large: largePlaceholder)
       } else if print.photoAbsent {
         Text(verbatim: print.name.isEmpty ? String(localized: .dishUnnamed) : print.name)
           .textStyle(Tokens.Typography.name)
@@ -611,9 +624,12 @@ struct RecordMealImage: View {
     .onChange(of: displayed.map(ObjectIdentifier.init), initial: true) { _, _ in
       onBitmap?(displayed)
     }
-    .task(id: print.originalRevision) {
+    .task(id: photoRevision) {
+      let revision = photoRevision
       let changes = await print.previewEvents?()
       await load()
+      guard !Task.isCancelled else { return }
+      checkedPhoto = revision
       if let changes, let photo = print.photoID, loaded == nil, original == nil {
         for await changed in changes where changed == photo {
           await load()

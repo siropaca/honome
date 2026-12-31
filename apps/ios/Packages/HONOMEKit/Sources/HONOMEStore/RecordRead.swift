@@ -72,6 +72,7 @@ public struct RecordItemView: Equatable, Sendable {
   public let photoID: UUID?
   /// Changes when an original arrives, is replaced, or becomes unavailable.
   public let originalRevision: Int64?
+  public let hasReadablePhoto: Bool
   public let atMs: Int64
   public let offsetMinutes: Int?
   public let position: CapturePosition?
@@ -151,7 +152,7 @@ extension RecordStore {
     try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id, o.publication_version, i.at, i.offset_min, l.state,
+        SELECT i.item_id, p.photo_id, o.publication_version, o.state AS original_state, i.at, i.offset_min, l.state,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           \(Self.itemEditColumns),
           EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
@@ -170,10 +171,13 @@ extension RecordStore {
         """, arguments: [owner, meal]
     ).compactMap { row in
       guard let id = UUID(uuidString: row["item_id"]) else { return nil }
-      let photo: String? = row["photo_id"]
+      let photo = (row["photo_id"] as String?).flatMap(UUID.init(uuidString:))
+      let readable =
+        (row["original_state"] as String?) == "available"
+        || photo.map { hasReadableSyncPreview($0) } == true
       return try .init(
-        id: id, photoID: photo.flatMap(UUID.init(uuidString:)),
-        originalRevision: row["publication_version"], atMs: row["at"],
+        id: id, photoID: photo,
+        originalRevision: row["publication_version"], hasReadablePhoto: readable, atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
         locating: (row["state"] as String?) == "pending", isInCameraRoll: row["in_camera_roll"],
         editFields: Self.itemEditFields(row))

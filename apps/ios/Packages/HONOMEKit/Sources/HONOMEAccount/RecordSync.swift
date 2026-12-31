@@ -27,6 +27,9 @@ public actor RecordSync {
   var online = false
   var networkPath: RecordSyncNetworkPath = .unreported
   var activeRecordRequests = 0
+  var sendingRecordsInPass = false
+  var completedPasses: UInt64 = 0
+  var outgoingReceipts: UInt64 = 0
   var lastRecordRequest: UInt64 = 0
   var readReason: RecordSyncFailureReason?
   var readProgress: RecordSyncReadProgress?
@@ -171,8 +174,11 @@ public actor RecordSync {
       previewContinuationNeeded = false
     }
     running = true
+    signalActivityChange()
     defer {
       running = false
+      sendingRecordsInPass = false
+      signalActivityChange()
       launchPendingPass()
     }
     if !clearedAbandonedPhotoWork {
@@ -187,6 +193,15 @@ public actor RecordSync {
         try await storage.resetSync(epoch: reset.to)
         resetActivityEvidence()
       }
+    }
+    let readyOriginals =
+      hasUploadSlot
+      ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
+    if let outbound = try? await storage.syncOutbound(
+      atMs: nowMs, excluding: [], readySaves: readyOriginals), !outbound.isEmpty
+    {
+      sendingRecordsInPass = true
+      signalActivityChange()
     }
     var remainingRetentionChecks = 2
     for _ in 0..<3 {
@@ -600,10 +615,14 @@ public actor RecordSync {
       try Task.checkCancellation()
       if let transferError { try propagateSyncStop(transferError) }
       try await storage.checkSyncCommit(request)
+      sendingRecordsInPass = true
+      signalActivityChange()
       let response = try await authorized { [remote] token in
         try await remote.commitRecords(request, accessToken: token)
       }
       try await storage.acceptSyncCommit(response, request: request, atMs: nowMs)
+      let receivedReceipt = response.results.contains { $0.entry != nil }
+      if receivedReceipt { outgoingReceipts &+= 1 }
       for result in response.results where result.result != .needPhoto {
         outgoingReasons[result.op] = nil
       }
@@ -614,7 +633,7 @@ public actor RecordSync {
           fromPhotoTransfer: true)
       }
       return DrainResult(
-        receivedResponse: true, receivedReceipt: response.results.contains { $0.entry != nil })
+        receivedResponse: true, receivedReceipt: receivedReceipt)
     } catch RecordSyncError.sessionChanged {
       return DrainResult()
     } catch {

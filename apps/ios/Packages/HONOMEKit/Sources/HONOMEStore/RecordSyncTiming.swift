@@ -33,12 +33,20 @@ public struct RecordSyncTiming: Equatable, Sendable {
     }
     let (offset, tooFar) = boundary.multipliedReportingOverflow(by: Self.dayMs)
     let (next, overflow) = min(start, atMs).addingReportingOverflow(offset)
-    return tooFar || overflow ? nil : next
+    let boundaries = [tooFar || overflow ? nil : next, waitCautionBoundary(after: atMs)]
+    return boundaries.compactMap { $0 }.min()
+  }
+
+  private func waitCautionBoundary(after atMs: Int64) -> Int64? {
+    guard let waitSince, !isStalled(atMs: atMs) else { return nil }
+    let (boundary, overflow) = min(waitSince, atMs).addingReportingOverflow(3 * Self.dayMs)
+    return overflow ? nil : boundary
   }
 
   func isStalled(atMs: Int64) -> Bool {
-    guard let start = expiredAt ?? waitSince else { return false }
-    return Self.elapsedDays(since: start, atMs: atMs) >= 3
+    [expiredAt, waitSince].compactMap { $0 }.contains {
+      Self.elapsedDays(since: $0, atMs: atMs) >= 3
+    }
   }
 
   private static func elapsedDays(since start: Int64, atMs: Int64) -> Int64 {

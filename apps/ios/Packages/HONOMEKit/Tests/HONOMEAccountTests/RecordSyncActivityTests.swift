@@ -38,7 +38,8 @@ import Testing
     #expect(await sync.retryNow() == .scheduled)
     try await waitUntil { await fixture.remote.calls == 2 }
     await gate.waitForRequest()
-    #expect(await sync.syncActivity().isSyncing)
+    #expect(await !sync.syncActivity().isSyncing)
+    #expect(await sync.syncActivity().passInProgress)
     #expect(await sync.syncActivity().reason == .unknown)
     async let first = sync.retryNow()
     async let second = sync.retryNow()
@@ -175,6 +176,7 @@ import Testing
       defer { try? FileManager.default.removeItem(at: fixture.folder) }
       try await fixture.sync.synchronize()
       let (id, bytes) = try await fixture.shoot()
+      let preview = try #require(try await fixture.storage.recordPreviewURL(photoID: id))
       let key = id.uuidString.lowercased()
       try await fixture.storage.write { db, owner in
         try db.execute(
@@ -189,6 +191,10 @@ import Testing
       await fixture.remote.failPhotos(with: apiFailure(503, code: .serverError))
       try await fixture.sync.download(photo, epoch: epoch)
       #expect(await fixture.sync.syncActivity().reason(forWaitingPhoto: id) == .service)
+      #expect(await fixture.sync.syncActivity().reason == nil)
+      #expect(await fixture.sync.syncActivity().unavailablePhotoReasons.isEmpty)
+      try FileManager.default.removeItem(at: preview)
+      #expect(await fixture.sync.syncActivity().unavailablePhotoReasons[id] == .service)
 
       await fixture.remote.offerPhoto(bytes, saveID: photo.saveID)
       try await fixture.sync.download(photo, epoch: epoch)

@@ -72,6 +72,34 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
   var photoLoading: Bool?
   var photoDelay: DaysPhoto.State?
   var sync: RecordSyncPresentation?
+  var syncNotice: RecordSyncPresentation.Notice? = nil
+  var listDelay: RecordSyncPresentation.Cause? = nil
+
+  private enum CodingKeys: String, CodingKey {
+    case state, days, start, example, undated, photoLoading, photoDelay, sync
+  }
+
+  /// The settings presentation is decoded in fixtures but does not participate in list equality.
+  func forList() -> Self {
+    guard sync != nil || photoDelay != nil else { return self }
+    var result = self
+    result.applySync(sync, photoDelay: photoDelay)
+    return result
+  }
+
+  mutating func applySync(
+    _ presentation: RecordSyncPresentation?, photoDelay: DaysPhoto.State?
+  ) {
+    if let presentation {
+      syncNotice = presentation.notice(
+        pending: presentation.unsyncedCount ?? pendingDishes.count, photoDelay: photoDelay)
+    } else {
+      syncNotice = RecordSyncPresentation.photoNotice(photoDelay)
+    }
+    listDelay = presentation?.listDelay
+    sync = nil
+    self.photoDelay = nil
+  }
 
   var pendingDishes: [DaysDish] {
     (days.flatMap(\.meals) + (undated ?? [])).flatMap(\.dishes).filter { $0.unsent == true }

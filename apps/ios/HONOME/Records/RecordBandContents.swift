@@ -30,7 +30,15 @@ struct RecordBandContents: View {
         removal: .offset(y: -rise).combined(with: .opacity))
   }
 
+  private var waitingForConnection: Bool {
+    account?.syncPresentation?.listDelay != nil
+      || (account?.isSessionExpired == true
+        && (account?.syncScreen.status?.restoring
+          ?? (records == nil || model.receivingInitialRecords)))
+  }
+
   private var meaning: String {
+    if waitingForConnection && records?.meal == nil { return "waiting" }
     if showingHistoryLoading { return "receiving" }
     guard let meal = records?.meal else {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
@@ -97,7 +105,7 @@ struct RecordBandContents: View {
             let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else if showingHistoryLoading {
-            RecordStripEmpty(restoring: true)
+            RecordStripEmpty(restoring: true, waitingForConnection: waitingForConnection)
           } else if let records, let meal = records.meal {
             if asks {
               let words = questionCaption(meal, in: records)
@@ -110,7 +118,8 @@ struct RecordBandContents: View {
             }
           } else {
             RecordStripEmpty(
-              restoring: records == nil || model.receivingInitialRecords)
+              restoring: records == nil || model.receivingInitialRecords,
+              waitingForConnection: waitingForConnection)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

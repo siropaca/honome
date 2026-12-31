@@ -12,6 +12,7 @@ package struct RecordSyncActivityWork: Sendable {
   package let deferred: [RecordSyncDeferredOperation]
   package let missingOriginals: Set<UUID>
   package let missingPreviews: Set<UUID>
+  package let notDisplayable: Set<UUID>
   package let serverRetryDeadline: Int64?
 }
 
@@ -55,6 +56,7 @@ extension RecordStorage {
         }
         var missingOriginals: Set<UUID> = []
         var missingPreviews: Set<UUID> = []
+        var notDisplayable: Set<UUID> = []
         for id in originals.union(previews) {
           guard
             let state = try String.fetchOne(
@@ -62,7 +64,8 @@ extension RecordStorage {
               sql: """
                 SELECT l.state FROM local_photos l WHERE l.account_id = ? AND l.photo_id = ?
                 AND l.first_upload IS NULL AND EXISTS (
-                  SELECT 1 FROM item_photos p WHERE p.account_id = l.account_id AND p.photo_id = l.photo_id
+                  SELECT 1 FROM item_photos p JOIN memberships m USING (account_id, item_id)
+                  WHERE p.account_id = l.account_id AND p.photo_id = l.photo_id
                   AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id
                     AND r.item_id = p.item_id)
                 )
@@ -71,15 +74,15 @@ extension RecordStorage {
           if originals.contains(id), ["awaiting", "corrupt", "evicted"].contains(state) {
             missingOriginals.insert(id)
           }
-          if previews.contains(id),
-            !FileManager.default.fileExists(atPath: store.previewURL(id).path)
-          {
-            missingPreviews.insert(id)
+          if !store.hasReadableSyncPreview(id) {
+            if previews.contains(id) { missingPreviews.insert(id) }
+            if ["awaiting", "corrupt", "evicted"].contains(state) { notDisplayable.insert(id) }
           }
         }
         return RecordSyncActivityWork(
           epoch: try store.syncPosition(db).epoch, deferred: deferred,
           missingOriginals: missingOriginals, missingPreviews: missingPreviews,
+          notDisplayable: notDisplayable,
           serverRetryDeadline: try deadlineAtMs.flatMap {
             try store.syncOutboundRetryAfter(db, atMs: $0)
           })

@@ -133,18 +133,19 @@ extension RecordMealPrint {
   @MainActor init(item: RecordItemView, band: RecordBandModel, unsent: Bool = false) {
     self.init(
       itemID: item.id, photoID: item.photoID, band: band, name: item.name ?? "",
-      time: RecordWords.dishTime(item), originalRevision: item.originalRevision, unsent: unsent)
+      time: RecordWords.dishTime(item), originalRevision: item.originalRevision, unsent: unsent,
+      hasReadablePhoto: item.hasReadablePhoto)
     feeling = item.feelingAnswer
   }
 
   @MainActor init(
     itemID: UUID, photoID: UUID?, band: RecordBandModel, name: String,
     time: String = "", originalRevision: Int64? = nil, unsent: Bool = false,
-    printID: UUID? = nil
+    printID: UUID? = nil, hasReadablePhoto: Bool = false
   ) {
     let storage = band.storage
     let cache = band.thumbnails
-    let wait = band.photoWait(photoID)
+    let wait = hasReadablePhoto ? nil : band.photoWait(photoID)
     self.init(
       id: printID ?? itemID, time: time, photoID: photoID,
       photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,

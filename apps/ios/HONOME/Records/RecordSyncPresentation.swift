@@ -138,7 +138,10 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     return later ? .syncLater : .mealUnsent
   }
 
-  func expiredLate(_ pending: Int) -> Bool { (expired?.days ?? 0) >= 3 && pending > 0 }
+  func expiredLate(_ pending: Int) -> Bool {
+    if case .expired(let caution) = liveNotice { return caution }
+    return (expired?.days ?? 0) >= 3 && pending > 0
+  }
 
   func expiredNote(_ pending: Int) -> String {
     guard pending > 0 else { return String(localized: .syncExpiredNote) }

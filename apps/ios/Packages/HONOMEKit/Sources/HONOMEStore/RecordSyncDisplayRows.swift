@@ -27,24 +27,31 @@ extension RecordStorage {
       }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
   }
+  public func awaitsIncomingPhoto() throws -> Bool {
+    try access { store in try store.read { db, _ in try store.awaitsIncomingOriginal(db) } }
+  }
+
 }
 
 extension RecordStore {
   fileprivate func awaitsIncomingOriginal(_ db: Database) throws -> Bool {
-    try Bool.fetchOne(
+    try String.fetchCursor(
       db,
       sql: """
-        SELECT EXISTS (
-          SELECT 1 FROM local_photos l WHERE l.account_id = :owner
-            AND l.first_upload IS NULL AND l.needs_upload = 0 AND l.state IN ('awaiting', 'corrupt')
+        SELECT l.photo_id FROM local_photos l WHERE l.account_id = :owner
+            AND l.first_upload IS NULL AND l.needs_upload = 0
+            AND l.state IN ('awaiting', 'corrupt', 'evicted')
             AND EXISTS (
               SELECT 1 FROM item_photos p JOIN memberships m USING (account_id, item_id)
               WHERE p.account_id = l.account_id AND p.photo_id = l.photo_id
                 AND NOT EXISTS (SELECT 1 FROM removed_items r
                   WHERE r.account_id = p.account_id AND r.item_id = p.item_id)
             )
-        )
-        """, arguments: ["owner": owner]) == true
+        """, arguments: ["owner": owner]
+    ).contains { photo in
+      guard let id = UUID(uuidString: photo) else { return false }
+      return !hasReadableSyncPreview(id)
+    }
   }
 
   fileprivate func pendingSyncDisplayItems(_ db: Database) throws -> [RecordSyncDisplayRows.Item] {

@@ -62,6 +62,8 @@ extension RecordSync {
       await runUpload(input, execution: granted ? execution : nil)
     }
     uploads[key] = .init(id: id, request: request, photoID: input.photoId, task: task)
+    sendingRecordsInPass = true
+    signalActivityChange()
   }
 
   /// Owns the transfer lease and hands its assertion to the serial exchange on completion.
@@ -119,6 +121,7 @@ extension RecordSync {
       uploads[key]?.execution = execution
     }
     if sessionObserver != nil { wake(.timer) }
+    signalActivityChange()
   }
 
   /// A finished worker may wake the main pass while its OS assertion still covers the handoff.

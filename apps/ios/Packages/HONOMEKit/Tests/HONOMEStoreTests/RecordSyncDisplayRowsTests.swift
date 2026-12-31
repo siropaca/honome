@@ -32,6 +32,25 @@ struct RecordSyncDisplayRowsTests: RecordReviewFixture {
     #expect(after.pending.isEmpty)
   }
 
+  @Test func aReadablePreviewPreventsAnIncomingPhotoWarning() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let preview = try #require(try await storage.recordPreviewURL(photoID: capture.photoID))
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE local_photos SET state = 'awaiting', path = NULL, needs_upload = 0
+          WHERE account_id = ?
+          """, arguments: [owner])
+    }
+    var withPreview = try await storage.observeSyncDisplayRows().makeAsyncIterator()
+    #expect(try await withPreview.next()?.awaitsIncomingOriginal == false)
+    try FileManager.default.removeItem(at: preview)
+    var withoutPreview = try await storage.observeSyncDisplayRows().makeAsyncIterator()
+    #expect(try await withoutPreview.next()?.awaitsIncomingOriginal == true)
+  }
+
   @Test func onlyIncomingPhotosEligibleForTransferCountAsNetworkWaits() async throws {
     let storage = try openStorage()
     let capture = try cap()

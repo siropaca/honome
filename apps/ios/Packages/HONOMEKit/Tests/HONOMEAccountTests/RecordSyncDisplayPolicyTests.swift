@@ -39,7 +39,7 @@ struct RecordSyncDisplayPolicyTests {
     #expect(Policy(input).progress == .stuck)
     #expect(!Policy(input).saysSyncLater)
     input.running = true
-    #expect(Policy(input).progress == (reason == .offline ? .stuck : .running))
+    #expect(Policy(input).progress == .stuck)
     #expect(!Policy(input).offersRetry)
     input.path = .offline
     #expect(Policy(input).progress == .stuck)
@@ -83,6 +83,31 @@ struct RecordSyncDisplayPolicyTests {
     #expect(!Policy(input).offersRetry)
     input.serverWaiting = false
     #expect(Policy(input).offersRetry)
+  }
+
+  @Test func aManualRetryStaysRunningUntilItsPassReports() {
+    var manual = RecordSyncManualDisplay()
+    manual.begin(pass: 3, reason: .unknown, atMs: 1_000)
+    manual.update(completedPasses: 3, reason: .unknown, running: false, atMs: 1_001)
+    let input = Policy.Input(unsynced: 1, reason: .unknown, manualRunning: manual.isPending)
+    #expect(Policy(input).progress == .running)
+    #expect(!Policy(input).offersRetry)
+    manual.update(completedPasses: 4, reason: .unknown, running: false, atMs: 1_002)
+    #expect(!manual.isPending)
+
+    manual.begin(pass: 4, reason: .unknown, atMs: 2_000)
+    manual.update(completedPasses: 4, reason: .unknown, running: false, atMs: 12_000)
+    #expect(!manual.isPending)
+
+    manual.begin(pass: 4, reason: .unknown, atMs: 13_000)
+    manual.update(completedPasses: 4, reason: .service, running: true, atMs: 13_001)
+    #expect(!manual.isPending)
+  }
+
+  @Test func expiryKeepsCautionFromTheEarlierWait() {
+    let expired = Policy.Input(unsynced: 1, days: 0, waitDays: 3, expired: true)
+    #expect(Policy(expired).notice == .expired(caution: true))
+    #expect(Policy(expired).progress == .stuck)
   }
 
   @Test func restoringDoesNotOfferRetryWhileARequestIsRunning() {

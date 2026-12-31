@@ -163,11 +163,15 @@ struct RecordSyncStatusTests: RecordReviewFixture {
     #expect(try await storage.syncStatus().unreadableItemCount == 0)
   }
 
-  @Test func elapsedUsesWholeDaysAndTheExpiryClockTakesPrecedence() {
+  @Test func expiryUsesItsOwnElapsedTimeAndKeepsTheEarlierCaution() {
     let day: Int64 = 86_400_000
     let status = RecordSyncTiming(waitSince: fixtureTime - 10 * day, expiredAt: fixtureTime)
-    #expect(!status.isStalled(atMs: fixtureTime + 3 * day - 1))
-    #expect(status.isStalled(atMs: fixtureTime + 3 * day))
+    #expect(status.isStalled(atMs: fixtureTime))
+    let later = RecordSyncTiming(waitSince: fixtureTime - day, expiredAt: fixtureTime)
+    #expect(!later.isStalled(atMs: fixtureTime + 2 * day - 1))
+    #expect(later.isStalled(atMs: fixtureTime + 2 * day))
+    let staggered = RecordSyncTiming(waitSince: fixtureTime - 2 * day - 1, expiredAt: fixtureTime)
+    #expect(staggered.nextChange(after: fixtureTime) == fixtureTime + day - 1)
     #expect(status.elapsed(atMs: fixtureTime + 7 * day - 1) == .days(6))
     #expect(status.elapsed(atMs: fixtureTime + 7 * day) == .weeks(1))
     #expect(status.elapsed(atMs: fixtureTime + 60 * day) == .months(2))

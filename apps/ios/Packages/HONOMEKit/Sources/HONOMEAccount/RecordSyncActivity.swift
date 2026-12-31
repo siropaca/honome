@@ -58,6 +58,10 @@ public struct RecordSyncActivity: Equatable, Sendable {
   public let isSyncing: Bool
   public let reason: RecordSyncFailureReason?
   public let photoReasons: [UUID: RecordSyncFailureReason]
+  public let unavailablePhotoReasons: [UUID: RecordSyncFailureReason]
+  public let passInProgress: Bool
+  public let completedPasses: UInt64
+  public let outgoingReceipts: UInt64
   public let path: RecordSyncNetworkPath
   public let readProgress: RecordSyncReadProgress?
 
@@ -99,7 +103,9 @@ extension RecordSync {
   private func activity(for work: RecordSyncActivityWork?) -> RecordSyncActivity {
     guard !stopped else {
       return RecordSyncActivity(
-        isSyncing: false, reason: nil, photoReasons: [:], path: .unreported, readProgress: nil)
+        isSyncing: false, reason: nil, photoReasons: [:], unavailablePhotoReasons: [:],
+        passInProgress: false, completedPasses: completedPasses, outgoingReceipts: outgoingReceipts,
+        path: .unreported, readProgress: nil)
     }
     var reasons =
       work?.deferred.compactMap { operation -> RecordSyncFailureReason? in
@@ -119,15 +125,21 @@ extension RecordSync {
         photos[id] = RecordSyncFailureReason.combined([photos[id], preview].compactMap { $0 })
       }
     }
-    reasons.append(contentsOf: photos.values)
     let reason: RecordSyncFailureReason? =
       switch networkPath {
       case .offline: .offline
       case .requiresConnection: .unknown
       case .available, .unreported: RecordSyncFailureReason.combined(reasons)
       }
+    let sendingOriginals = uploads.values.contains {
+      $0.task != nil || ($0.failure == nil && (pendingWake || runner != nil))
+    }
     return RecordSyncActivity(
-      isSyncing: activeRecordRequests > 0, reason: reason, photoReasons: photos, path: networkPath,
+      isSyncing: (running && sendingRecordsInPass) || sendingOriginals,
+      reason: reason, photoReasons: photos,
+      unavailablePhotoReasons: photos.filter { work?.notDisplayable.contains($0.key) == true },
+      passInProgress: running, completedPasses: completedPasses, outgoingReceipts: outgoingReceipts,
+      path: networkPath,
       readProgress: readProgress?.epoch == work?.epoch ? readProgress : nil)
   }
 

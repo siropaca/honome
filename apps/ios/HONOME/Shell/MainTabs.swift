@@ -240,7 +240,7 @@ struct MainTabs: View {
       flow.reduceMotion = reduceMotion
       mealFlow = nil
       recordBand = band
-      daysLive = DaysLive(band: band, online: account.recordsOnline)
+      daysLive = DaysLive(band: band, online: account.syncDisplayOnline)
       applyPhotoDelay()
       applySyncAvailability()
       recordFlow = flow
@@ -326,7 +326,7 @@ struct MainTabs: View {
       await live?.run(worker: worker, active: active)
     }
     .onChange(of: daysListVisible) { _, visible in daysLive?.setListVisible(visible) }
-    .onChange(of: account?.recordsOnline) { _, online in daysLive?.setOnline(online ?? true) }
+    .onChange(of: account?.syncDisplayOnline) { _, online in daysLive?.setOnline(online ?? true) }
     .onChange(of: missingTabReview) { _, tab in
       guard let tab else { return }
       var transaction = Transaction(animation: reduceMotion ? nil : .default)
@@ -942,12 +942,14 @@ struct MainTabs: View {
   private var liveDaysContent: DaysContent {
     var content = daysLive?.content ?? .unavailable
     guard let account else { return content }
-    if content.state == .records {
-      content.photoDelay = account.syncScreen.photoDelay(path: account.recordConnection.path)
-    }
-    content.sync = account.syncScreen.presentation(
-      expired: account.isSessionExpired, path: account.recordConnection.path,
-      photoDelay: content.photoDelay)
+    let photoDelay =
+      content.state == .records
+      ? account.syncScreen.photoDelay(path: account.recordConnection.path) : nil
+    content.applySync(
+      account.syncScreen.presentation(
+        expired: account.isSessionExpired, path: account.recordConnection.path,
+        photoDelay: photoDelay),
+      photoDelay: photoDelay)
     return content
   }
 

@@ -12,10 +12,13 @@ final class RecordSyncScreen {
   private(set) var now = RecordClock.milliseconds()
   private(set) var retrying = false
   private var serverDeadline: Int64?
+  private var manualDisplay = RecordSyncManualDisplay()
+  private var awaitsIncomingPhoto = false
   private var loadingSince: Int64?
   @ObservationIgnored private var storage: RecordStorage?
   @ObservationIgnored private var worker: RecordSync?
   @ObservationIgnored private var observation: Task<Void, Never>?
+  @ObservationIgnored private var previewObservation: Task<Void, Never>?
   @ObservationIgnored private var activityObservation: Task<Void, Never>?
   @ObservationIgnored private var clock: Task<Void, Never>?
 
@@ -27,12 +30,28 @@ final class RecordSyncScreen {
     self.storage = storage
     loadingSince = RecordClock.milliseconds()
     observation?.cancel()
+    awaitsIncomingPhoto = false
+    observePreviews(of: storage)
     observation = Task { [weak self] in
       _ = try? await storage.refreshSyncTiming(atMs: RecordClock.milliseconds())
       await RecordObservationRetry.run { [weak self] in
         for try await next in try await storage.observeSyncDisplayRows() {
           guard let self, self.storage === storage, !Task.isCancelled else { return }
+          if let previous = status,
+            next.status.unsyncedItemCount < previous.unsyncedItemCount
+              || next.status.removedPendingCount < previous.removedPendingCount
+              || (next.status.timing.waitSince ?? 0) > (previous.timing.waitSince ?? Int64.max)
+          {
+            serverDeadline = nil
+          }
           rows = next
+          awaitsIncomingPhoto = next.awaitsIncomingOriginal
+          if next.awaitsIncomingOriginal, let refreshed = try? await storage.awaitsIncomingPhoto(),
+            !Task.isCancelled, self.storage === storage
+          {
+            awaitsIncomingPhoto = refreshed
+          }
+          guard !Task.isCancelled, self.storage === storage else { return }
           if !next.status.restoring {
             loadingSince = nil
           } else if loadingSince == nil {
@@ -50,8 +69,25 @@ final class RecordSyncScreen {
     tick()
   }
 
+  private func observePreviews(of storage: RecordStorage) {
+    previewObservation?.cancel()
+    previewObservation = Task { [weak self] in
+      while !Task.isCancelled, self?.storage === storage {
+        for await _ in await storage.recordPreviewChanges() {
+          guard !Task.isCancelled, let self, self.storage === storage else { return }
+          if let next = try? await storage.awaitsIncomingPhoto(),
+            !Task.isCancelled, self.storage === storage, awaitsIncomingPhoto != next
+          {
+            awaitsIncomingPhoto = next
+          }
+        }
+      }
+    }
+  }
+
   func unbind() {
     observation?.cancel()
+    previewObservation?.cancel()
     clock?.cancel()
     storage = nil
     rows = nil
@@ -60,16 +96,18 @@ final class RecordSyncScreen {
   }
 
   func observeActivity(of worker: RecordSync?) {
+    guard self.worker !== worker else { return }
     activityObservation?.cancel()
     self.worker = worker
     activity = nil
     serverDeadline = nil
+    manualDisplay = .init()
     retrying = false
     guard let worker else { return }
     activityObservation = Task { [weak self] in
       for await next in await worker.observeSyncActivity() {
         guard let self, self.worker === worker, !Task.isCancelled else { return }
-        activity = next
+        accept(next)
       }
     }
   }
@@ -82,18 +120,37 @@ final class RecordSyncScreen {
   }
 
   func retry() async {
-    guard !retrying, let worker else { return }
+    guard !retrying, !manualDisplay.isPending, let worker else { return }
     retrying = true
+    let before = await worker.syncActivity()
+    guard self.worker === worker else { return }
     let result = await worker.retryNow()
     guard self.worker === worker else { return }
-    if case .serverDelay(let until) = result {
+    switch result {
+    case .scheduled, .alreadySyncing:
+      if before.reason == nil || before.reason == .unknown {
+        manualDisplay.begin(
+          pass: before.completedPasses, reason: before.reason, atMs: RecordClock.milliseconds())
+      }
+    case .serverDelay(let until):
       serverDeadline = until
+    default: break
     }
     // Read the result's latest transport state even if the observation has not delivered it yet.
     let next = await worker.syncActivity()
     guard self.worker === worker else { return }
-    activity = next
     retrying = false
+    accept(next)
+  }
+
+  private func accept(_ next: RecordSyncActivity) {
+    guard next.completedPasses >= (activity?.completedPasses ?? 0) else { return }
+    if (activity?.reason != nil && next.reason == nil)
+      || next.outgoingReceipts > (activity?.outgoingReceipts ?? 0)
+    {
+      serverDeadline = nil
+    }
+    activity = next
     tick()
   }
 
@@ -127,13 +184,11 @@ final class RecordSyncScreen {
   }
 
   func photoDelay(path: RecordSyncNetworkPath) -> DaysPhoto.State? {
-    if path == .offline {
-      return rows?.awaitsIncomingOriginal == true || activity?.photoReasons.isEmpty == false
-        ? .offline : nil
-    }
-    guard path != .requiresConnection, let activity else { return nil }
-    if activity.photoReasons.values.contains(.offline) { return .offline }
-    if activity.photoReasons.values.contains(.service) { return .down }
+    let reasons = activity?.unavailablePhotoReasons ?? [:]
+    if path == .offline { return awaitsIncomingPhoto || !reasons.isEmpty ? .offline : nil }
+    guard path != .requiresConnection else { return nil }
+    if reasons.values.contains(.offline) { return .offline }
+    if reasons.values.contains(.service) { return .down }
     return nil
   }
 
@@ -142,17 +197,15 @@ final class RecordSyncScreen {
   ) -> RecordSyncPresentation? {
     guard status != nil || expired else { return nil }
     let start = expired ? status?.timing.expiredAt : status?.timing.waitSince
-    let days =
-      start.map {
-        let (interval, overflow) = now.subtractingReportingOverflow(min(now, $0))
-        return Int((overflow ? Int64.max : interval) / 86_400_000)
-      } ?? 0
+    let days = elapsedDays(since: start)
     let input = RecordSyncDisplayPolicy.Input(
       unsynced: status?.unsyncedItemCount ?? 0, removed: status?.removedPendingCount ?? 0,
-      days: days, expired: expired, restoring: status?.restoring ?? true,
+      days: days, waitDays: elapsedDays(since: status?.timing.waitSince), expired: expired,
+      restoring: status?.restoring ?? true,
       hasRecords: (status?.totalCount ?? 0) > 0,
       reason: activity?.reason, elapsedLoadingMs: loadingSince.map { now - $0 } ?? 0,
-      running: activity?.isSyncing == true, path: path, serverWaiting: (serverDeadline ?? 0) > now,
+      running: activity?.isSyncing == true, manualRunning: retrying || manualDisplay.isPending,
+      path: path, serverWaiting: (serverDeadline ?? 0) > now,
       unreadable: (status?.unreadableItemCount ?? 0) > 0,
       photoDelay: photoDelay == .offline ? .offline : (photoDelay == .down ? .service : nil),
       otherPhone: (status?.visibleOtherPhonePhotoCount ?? 0) > 0)
@@ -174,14 +227,26 @@ final class RecordSyncScreen {
       canChangePhone: !expired
         && status?.canRecommendDeviceChange(read: activity?.readProgress) == true)
     result.unsyncedCount = status?.unsyncedItemCount ?? 0
-    result.allowsRetry = policy.offersRetry && !retrying
+    result.allowsRetry = policy.offersRetry
     result.liveNotice = policy.notice
     result.saysSyncLater = policy.saysSyncLater
     return result
   }
 
+  private func elapsedDays(since start: Int64?) -> Int {
+    guard let start else { return 0 }
+    let (interval, overflow) = now.subtractingReportingOverflow(min(now, start))
+    return Int((overflow ? Int64.max : interval) / 86_400_000)
+  }
+
   private func tick() {
     now = RecordClock.milliseconds()
+    if let serverDeadline, serverDeadline <= now { self.serverDeadline = nil }
+    if let activity {
+      manualDisplay.update(
+        completedPasses: activity.completedPasses, reason: activity.reason,
+        running: activity.passInProgress, atMs: now)
+    }
     clock?.cancel()
     let current = now
     let nextPending = pending.lazy.compactMap { item -> Int64? in
@@ -191,7 +256,7 @@ final class RecordSyncScreen {
     let next = [
       status?.timing.nextChange(after: now),
       loadingSince.map { $0 + RecordSyncDisplayPolicy.initialListDelayMs },
-      nextPending, serverDeadline,
+      nextPending, serverDeadline, manualDisplay.deadline,
     ].compactMap { $0 }.filter { $0 > now }.min()
     guard let next else { return }
     clock = Task { [weak self, delay = next - now] in

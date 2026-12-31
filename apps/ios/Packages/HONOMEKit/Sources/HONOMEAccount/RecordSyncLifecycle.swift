@@ -273,6 +273,10 @@ extension RecordSync {
 
   /// Decides on the pass's execution assertion before doing recovery, retry or network work.
   private func runScheduledPass(_ id: UUID, saving: RecordSyncExecution?) async {
+    defer {
+      completedPasses &+= 1
+      signalActivityChange()
+    }
     let mayStart = !stopped && online && !Task.isCancelled
     let execution =
       mayStart
