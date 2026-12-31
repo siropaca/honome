@@ -197,6 +197,54 @@ import Testing
       await fixture.sync.stop()
     }
 
+    @Test(arguments: [ListFailure.head, .changes])
+    func failedListsStillAllowTheFirstExchangeToStartOriginals(_ failure: ListFailure) async throws
+    {
+      let fixture = try await Fixture()
+      defer { try? FileManager.default.removeItem(at: fixture.folder) }
+      let sync = fixture.sync
+      await fixture.remote.acknowledgeRecords()
+      try await sync.synchronize()
+      let first = try await fixture.shootRecord()
+      _ = try await fixture.shoot()
+      let now = Int64(testNow.timeIntervalSince1970 * 1_000)
+      var edit = RecordEditDraftPayload(
+        start: try await fixture.storage.itemEditContext(first.itemID))
+      edit.name = "fixture edit"  // check-literals: allow test input
+      _ = try await fixture.storage.completeItemEdit(
+        edit, expectedRevision: 0, unnamedLabel: "fixture", atMs: now, offsetMinutes: 0)
+      let gate = ReplyGate<Bool>()
+      await fixture.remote.failListReads(at: failure, pausingEdit: gate)
+      let exchange = Task { try await sync.synchronize() }
+      do {
+        try await waitUntil {
+          await fixture.remote.commits.contains { $0.operations.first?.kind == .edit }
+        }
+      } catch {
+        exchange.cancel()
+        await gate.reply(.success(true))
+        _ = await exchange.result
+        throw error
+      }
+      await gate.waitForRequest()
+      #expect(await fixture.remote.commits.filter { $0.recordFirst == true }.count == 2)
+      #expect(await sync.uploads.isEmpty)
+      await gate.reply(.success(true))
+
+      await #expect(throws: URLError.self) { try await exchange.value }
+      #expect(await sync.uploads.count == 2)
+      await #expect(throws: URLError.self) { try await sync.settleFixtureUploads() }
+      #expect(await fixture.remote.putRequests == 2)
+      let saves = await fixture.remote.commits.filter { $0.operations.first?.kind == .save }
+      let records = saves.filter { $0.recordFirst == true }.flatMap(\.operations)
+      let repairs = saves.filter { $0.recordFirst != true }.flatMap(\.operations)
+      #expect(records.count == 2)
+      #expect(records.sorted { $0.op < $1.op } == repairs.sorted { $0.op < $1.op })
+      #expect(try await fixture.storage.syncStatus().unsentCount == 0)
+      #expect(try await fixture.storage.syncPosition().cursor == 0)
+      await sync.stop()
+    }
+
     @Test(arguments: [LimitedRequest.prepare, .put, .commit])
     func onlyHTTPCommit429BlocksRecordFirstAndRemovals(_ limited: LimitedRequest) async throws {
       let fixture = try await Fixture()
@@ -204,7 +252,9 @@ import Testing
       await fixture.remote.acknowledgeRecords(limiting: limited)
       _ = try await fixture.shoot()
       try await fixture.sync.settleFixtureUploads()
-      let before = await fixture.remote.commits.count
+      let previousCommits = await fixture.remote.commits
+      let waitingSave = try #require(
+        previousCommits.first(where: { $0.recordFirst == true })?.operations.first?.op)
       #expect(await fixture.remote.uploadRequests > 0)
       let waiting = try await fixture.storage.read { db, owner in
         try String.fetchOne(
@@ -219,14 +269,14 @@ import Testing
       let now = Int64(testNow.timeIntervalSince1970 * 1_000)
       try await fixture.storage.adjustSyncRetry(atMs: now, release: true)
       try await fixture.sync.synchronize()
-      let newCommits = Array(await fixture.remote.commits.dropFirst(before))
+      let newCommits = Array(await fixture.remote.commits.dropFirst(previousCommits.count))
       if limited == .commit {
         #expect(newCommits.isEmpty)
       } else {
         #expect(newCommits.contains { $0.operations.first?.kind == .remove })
         #expect(newCommits.contains { $0.recordFirst == true })
         #expect(
-          !newCommits.contains { $0.operations.first?.kind == .save && $0.recordFirst != true })
+          !newCommits.flatMap(\.operations).contains { $0.op == waitingSave })
       }
       await fixture.sync.stop()
     }
@@ -237,11 +287,15 @@ import Testing
       await fixture.remote.acknowledgeRecords()
       let first = try await fixture.shootRecord()
       let second = try await fixture.shootRecord()
+      // Complete original transfers first so their handoffs cannot wake the follow-up being tested.
+      try await fixture.sync.settleFixtureUploads()
+      let previousHeads = await fixture.remote.calls
+      let followupHead = previousHeads + 3
       try await fixture.remove(first.itemID)
       let gate = ReplyGate<Bool>()
       await fixture.remote.onHead { call in
-        if call == 2 { try await fixture.remove(second.itemID) }
-        if call == 3 { _ = try await gate.request() }
+        if call == followupHead - 1 { try await fixture.remove(second.itemID) }
+        if call == followupHead { _ = try await gate.request() }
       }
 
       let sync = fixture.sync
@@ -250,10 +304,10 @@ import Testing
         try await waitUntil {
           let calls = await fixture.remote.calls
           let idle = await sync.runner == nil
-          return calls >= 3 || idle
+          return calls >= followupHead || idle
         }
-        #expect(await fixture.remote.calls == 3)
-        if await fixture.remote.calls == 3 {
+        #expect(await fixture.remote.calls == followupHead)
+        if await fixture.remote.calls == followupHead {
           await gate.waitForRequest()
           let progress = await sync.syncActivity().readProgress
           let high = await fixture.remote.sequence
@@ -266,7 +320,7 @@ import Testing
         try await waitUntil { await sync.runner == nil }
         #expect(
           await fixture.remote.commits.filter { $0.operations.first?.kind == .remove }.count == 2)
-        #expect(await fixture.remote.calls == 3)
+        #expect(await fixture.remote.calls == followupHead)
         let position = try await fixture.storage.syncPosition()
         #expect(position.cursor == (await fixture.remote.sequence))
         let finished = await sync.syncActivity().readProgress
@@ -364,6 +418,8 @@ import Testing
     #endif
   }
 
+  enum ListFailure: Sendable { case head, changes }
+
   enum LimitedRequest: Sendable { case prepare, put, commit }
 
   private actor Remote: RecordWriteAPI {
@@ -380,6 +436,9 @@ import Testing
     private var history: [RecordsChangesResponseEntriesItem] = []
     private var headHook: (@Sendable (Int) async throws -> Void)?
     private(set) var uploadRequests = 0
+    private(set) var putRequests = 0
+    private var listFailure: ListFailure?
+    private var editGate: ReplyGate<Bool>?
     var sequence: Int { history.count }
 
     init(failure: (any Error)?) { self.failure = failure }
@@ -389,6 +448,11 @@ import Testing
     func acknowledgeRecords(limiting request: LimitedRequest? = nil) {
       shouldAcknowledge = true
       limitedRequest = request
+    }
+
+    func failListReads(at failure: ListFailure, pausingEdit gate: ReplyGate<Bool>) {
+      listFailure = failure
+      editGate = gate
     }
 
     func onHead(_ hook: (@Sendable (Int) async throws -> Void)?) { headHook = hook }
@@ -406,6 +470,7 @@ import Testing
       -> RecordsHeadResponse
     {
       calls += 1
+      if listFailure == .head { throw URLError(.timedOut) }
       if let failure {
         self.failure = nil
         throw failure
@@ -416,12 +481,15 @@ import Testing
       }
       try await headHook?(calls)
       return .init(
-        owner: request.owner, epoch: epoch, high: sequence, needPhotoIds: [], more: false)
+        owner: request.owner, epoch: epoch,
+        high: listFailure == .changes ? max(1, sequence) : sequence,
+        needPhotoIds: [], more: false)
     }
 
     func recordsChanges(_ request: RecordsChangesRequest, accessToken: String) async throws
       -> RecordsChangesResponse
     {
+      if listFailure == .changes { throw URLError(.timedOut) }
       guard shouldAcknowledge else { throw RecordSyncError.invalidReply }
       return .init(
         owner: request.owner, epoch: epoch, high: request.through,
@@ -451,6 +519,7 @@ import Testing
     func putRecordPhoto(_ request: PhotosPrepareRequest, file: URL, accessToken: String)
       async throws
     {
+      putRequests += 1
       if limitedRequest == .put { throw HTTPFailure(status: 429, retryAfter: "120") }
     }
 
@@ -458,6 +527,10 @@ import Testing
       -> RecordsCommitResponse
     {
       commits.append(request)
+      if request.operations.first?.kind == .edit, let editGate {
+        self.editGate = nil
+        _ = try await editGate.request()
+      }
       if let commitFailure { throw commitFailure }
       guard shouldAcknowledge else { throw RecordSyncError.invalidReply }
       let results = try request.operations.map { operation -> RecordsCommitResponseResultsItem in

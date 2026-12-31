@@ -2492,7 +2492,7 @@
         try await Task.sleep(for: .milliseconds(10))
       }
       if granted {
-        #expect(await remote.events.prefix(4) == ["record", "changes", "prepare", "put"])
+        #expect(await remote.events.filter { $0 != "changes" } == ["record", "prepare", "put"])
         // The transport stalls before finishing PUT so no handoff can start a later pass.
         #expect(attempts.withLock { $0 } == 1)
         #expect(try await storage.syncStatus().unsentCount == 1)
@@ -2507,7 +2507,7 @@
           if await remote.events.contains("put") { break }
           try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(await remote.events.prefix(4) == ["record", "changes", "prepare", "put"])
+        #expect(await remote.events.filter { $0 != "changes" } == ["record", "prepare", "put"])
       }
       await sync.stop()
     }

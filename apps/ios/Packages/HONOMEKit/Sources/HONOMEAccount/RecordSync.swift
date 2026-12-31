@@ -495,20 +495,33 @@ public actor RecordSync {
   /// Commits eligible metadata and dispatches originals without awaiting either upload slot.
   private func drain(epoch: String, onlyRemovals: Bool) async throws -> DrainResult {
     var attempted: Set<String> = []
+    var received: Set<String> = []
+    var checkedEdits = false
     var result = DrainResult()
     while true {
       try Task.checkCancellation()
       if sessionObserver != nil && !online { return result }
       let canStart = hasUploadSlot && uploads.count < Self.uploadWindow
-      let readySaves =
-        canStart
-        ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
+      let readySaves: Set<String>?
+      if !checkedEdits {
+        readySaves = []
+      } else {
+        readySaves =
+          canStart
+          ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
+      }
       guard
         let batch = try await storage.syncOutboundBeforeEdits(
           atMs: nowMs, excluding: attempted, readySaves: readySaves
         ).first,
         !onlyRemovals || batch.operations[0].kind == .remove
-      else { break }
+      else {
+        guard !onlyRemovals, !checkedEdits else { return result }
+        // Record metadata gets its turn before prepare or PUT can occupy the connection.
+        if !pendingWake { result.merge(try await drainEdits(epoch: epoch)) }
+        checkedEdits = true
+        continue
+      }
       attempted.formUnion(batch.operations.map(\.op))
       do {
         if let input = batch.prepare {
@@ -529,14 +542,18 @@ public actor RecordSync {
           let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
           let committed = try await commit(batch, request: request)
           result.merge(committed)
+          if committed.receivedReceipt {
+            // A received save becomes an original-only job. Offer it once more in this drain so the
+            // photo starts even when the list cannot be read or the background time is short.
+            let saves = Set(batch.operations.filter { $0.kind == .save }.map(\.op))
+            attempted.subtract(saves.subtracting(received))
+            received.formUnion(saves)
+          }
         }
       } catch RecordSyncError.sessionChanged {
         // Removal or a competing receipt made the selected work obsolete.
       }
     }
-    guard !onlyRemovals, !pendingWake else { return result }
-    result.merge(try await drainEdits(epoch: epoch))
-    return result
   }
 
   private func drainEdits(epoch: String) async throws -> DrainResult {
