@@ -221,8 +221,6 @@ export interface Records {
   }
   /** Number of photos received, newest first. Absent when all photos are here. */
   readonly photosReceived?: number
-  /** Whether any dish has been saved, even if all were later taken back. */
-  readonly hasRecorded: boolean
   /** The account's records are coming from the server, none here yet. */
   readonly restoring: boolean
   readonly said: Said | null
@@ -296,7 +294,6 @@ export const freshRecords: Records = {
   meal: null,
   past: [],
   mealSelection: null,
-  hasRecorded: false,
   restoring: false,
   said: null,
   dishShown: null,
@@ -379,7 +376,6 @@ export function setScene(patch: Partial<Records>): void {
     mealSheetSettled: undefined,
     cardStart: undefined,
     photosReceived: undefined,
-    hasRecorded: Boolean(patch.meal || patch.past?.length),
     ...patch,
   })
 }
@@ -879,7 +875,6 @@ export function keep(flight: Flight | null): void {
     said: 'kept',
     shops: withShop(shops, draft.place),
     recentShops: withRecent(records.recentShops, draft.place),
-    hasRecorded: true,
     past: joined || !meal ? past : [{ ...meal, now: false }, ...past],
     meal: joined
       ? { ...joined, place: draft.place, dishes: [dish, ...joined.dishes] }

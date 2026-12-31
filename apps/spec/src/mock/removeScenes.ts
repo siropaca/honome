@@ -65,7 +65,7 @@ export const daysScenes = {
     past: history.filter((meal) => mealKey(meal) !== mealKey(fiveDishes)),
     said: 'removed',
   }),
-  'removed-all': list({ meal: null, past: [], hasRecorded: true }),
+  'removed-all': list({ meal: null, past: [] }),
   'dish-remove-menu': reviewedDish(fiveDishes, 'dishMenu'),
   'dish-remove-ask': reviewedDish(fiveDishes, 'removing'),
   'dish-remove-last': detail(lastDish, { removing: lastDish.dishes[0]?.id }),

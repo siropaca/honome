@@ -2949,6 +2949,17 @@
         }
       }
     },
+    "sync.photosTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を読み込めません"
+          }
+        }
+      }
+    },
     "sync.section" : {
       "extractionState" : "manual",
       "localizations" : {

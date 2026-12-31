@@ -45,8 +45,6 @@ import {
 import {
   defaultSync,
   dismissUnsavedLost,
-  listDelayNote,
-  photoDelayNote,
   useSync,
   useSyncScene,
 } from '../../mock/sync'
@@ -195,14 +193,8 @@ function MealRow({
   )
 }
 
-/** A page without records: before the first, with the same rows faintly printed underneath. */
-function FirstDay({
-  width,
-  showExample,
-}: {
-  readonly width: number
-  readonly showExample: boolean
-}) {
+/** A page without records, before the first or after the last is gone, with rows faintly printed. */
+function FirstDay({ width }: { readonly width: number }) {
   const { appearance, colors } = useTheme()
   return (
     <>
@@ -211,30 +203,28 @@ function FirstDay({
         color="inkSecondary"
         style={{ marginHorizontal: screenMargin, marginBottom: space.space5 }}
       >
-        {showExample ? copy.days.empty : copy.days.removed}
+        {copy.days.empty}
       </Text>
-      {showExample ? (
-        <View pointerEvents="none" style={{ gap: daysLayout.dateGap }}>
-          <DayHeading day={referenceDate} />
-          <View style={[{ gap: space.space5 }, sampleInk(appearance)]}>
-            {exampleMeals.map((meal) => (
-              <MealRow key={mealKey(meal)} meal={meal} width={width} example />
-            ))}
-          </View>
-          <View
-            style={
-              {
-                position: 'absolute',
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                backgroundImage: `linear-gradient(${withAlpha(colors.paper, 0)} 15%, ${colors.paper})`,
-              } as object
-            }
-          />
+      <View pointerEvents="none" style={{ gap: daysLayout.dateGap }}>
+        <DayHeading day={referenceDate} />
+        <View style={[{ gap: space.space5 }, sampleInk(appearance)]}>
+          {exampleMeals.map((meal) => (
+            <MealRow key={mealKey(meal)} meal={meal} width={width} example />
+          ))}
         </View>
-      ) : null}
+        <View
+          style={
+            {
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundImage: `linear-gradient(${withAlpha(colors.paper, 0)} 15%, ${colors.paper})`,
+            } as object
+          }
+        />
+      </View>
     </>
   )
 }
@@ -308,7 +298,6 @@ export function DaysScreen({
     meal,
     past,
     restoring,
-    hasRecorded,
     mealSelection,
     photosReceived,
     open,
@@ -347,7 +336,7 @@ export function DaysScreen({
     : reviewing
       ? { mealId: mealKey(reviewing) }
       : null
-  const example = !restoring && !hasRecorded && groups.length === 0
+  const example = !restoring && groups.length === 0
   const paper = useRef<ScrollViewInstance>(null)
   const positions = useRef(new Map<string, number>())
   const jumped = useRef(false)
@@ -447,25 +436,10 @@ export function DaysScreen({
             {screen.band || gearStays ? null : gear}
           </View>
           {notice ? <SyncNotice notice={notice} /> : null}
-          {syncState.listDelay ? (
-            <View
-              style={{
-                marginHorizontal: screenMargin,
-                marginBottom: space.space4,
-                gap: space.space1,
-              }}
-            >
-              <Text variant="body" style={{ fontWeight: '600' }}>
-                {copy.sync.listTitle}
-              </Text>
-              <Text variant="footnote" color="inkSecondary">
-                {listDelayNote(syncState.listDelay)}
-              </Text>
-            </View>
-          ) : restoring && groups.length === 0 ? (
+          {!syncState.listDelay && restoring && groups.length === 0 ? (
             <LoadingRows width={page.width} />
           ) : null}
-          {!notice && (syncState.photoDelay || photoLoading) ? (
+          {!notice && photoLoading ? (
             <Text
               variant="footnote"
               color="inkSecondary"
@@ -474,13 +448,11 @@ export function DaysScreen({
                 marginBottom: space.space3,
               }}
             >
-              {syncState.photoDelay
-                ? photoDelayNote(syncState.photoDelay)
-                : copy.days.photoLoading}
+              {copy.days.photoLoading}
             </Text>
           ) : null}
           {!restoring && groups.length === 0 ? (
-            <FirstDay width={page.width} showExample={example} />
+            <FirstDay width={page.width} />
           ) : null}
           {groups.map((group, index) => (
             <View

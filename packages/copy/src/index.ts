@@ -224,8 +224,9 @@ export const copy = {
       '同期が終わる前に失われました。写真のほかは、そのまま見られます。',
     photoOffline: 'インターネットにつながると、写真を読み込みます。',
     photoDown: '写真を読み込めません。あとで自動で読み込みます。',
-    /** On a new iPhone, in place of the list and of the strip's words, while it cannot come. */
+    /** On a new iPhone, in the box over 日々, while the list or its photos cannot come. */
     listTitle: '記録を読み込めません',
+    photosTitle: '写真を読み込めません',
     listOffline: 'インターネットにつながると、自動で読み込みます。',
     listDown: 'HONOME の側の不具合です。直ると、自動で読み込みます。',
     /** A photo taken and not kept, which cannot be opened any more: said once. */

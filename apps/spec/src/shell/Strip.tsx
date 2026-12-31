@@ -6,7 +6,6 @@ import { Glass } from '../components/Glass'
 import { Icon } from '../components/Icon'
 import { Spinner } from '../components/Spinner'
 import { Text } from '../components/Text'
-import { useRecords } from '../mock/records'
 import { useSync } from '../mock/sync'
 import { useTheme } from '../theme/theme'
 
@@ -82,7 +81,6 @@ export function Strip({
   readonly children?: ReactNode
 }) {
   const { listDelay } = useSync()
-  const { hasRecorded } = useRecords()
   const addSize = height - addInset
   return (
     <Glass
@@ -137,9 +135,7 @@ export function Strip({
                 leading={stripLeading}
                 numberOfLines={2}
               >
-                {hasRecorded || listDelay
-                  ? copy.strip.emptyAfterRemoval
-                  : copy.strip.empty}
+                {listDelay ? copy.strip.emptyAfterRemoval : copy.strip.empty}
               </Text>
             </View>
           ))}

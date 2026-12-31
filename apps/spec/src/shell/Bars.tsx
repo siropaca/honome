@@ -65,7 +65,6 @@ export function Bars({
     photosReceived,
     mealSelection,
     past,
-    hasRecorded,
   } = useRecords()
   const strip = stripFrame(screen)
   const received =
@@ -74,7 +73,7 @@ export function Bars({
       : undefined
   // Before the first record, the strip of 日々 shows a sample too: the ＋ is told by the note over it.
   const sample =
-    reviewDays && !meal && !past.length && !restoring && !hasRecorded
+    reviewDays && !meal && !past.length && !restoring
       ? { ...exampleMeals[0], now: true }
       : undefined
   // Opened as a book, the meal's sheet is the right page and would cut the strip in two.

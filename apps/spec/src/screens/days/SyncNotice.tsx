@@ -24,7 +24,8 @@ interface Notice {
   readonly icon: IconName
   readonly title: string
   readonly note: string
-  readonly href: Href
+  /** Where to act. Absent where waiting is all there is to do. */
+  readonly href?: Href
   readonly caution?: boolean
 }
 
@@ -60,6 +61,14 @@ export function syncNotice(
       href: { pathname: '/update', params: { sync: '1' } },
     }
   }
+  const delay = state.listDelay ?? state.photoDelay
+  if (delay) {
+    return {
+      icon: delay === 'offline' ? 'wifiOff' : 'info',
+      title: state.listDelay ? sync.listTitle : sync.photosTitle,
+      note: delay === 'offline' ? sync.listOffline : sync.listDown,
+    }
+  }
   if (state.elsewhere && !state.elsewhere.muted) {
     return {
       icon: 'iphone',
@@ -70,18 +79,27 @@ export function syncNotice(
   }
 }
 
-/** A compact link below the wordmark, on the same paper that scrolls with the days. */
+/**
+ * The box below the wordmark, on the same paper that scrolls with the days: a link where there
+ * is something to do, with its arrow at the middle of the whole box, and still where the reader
+ * only waits.
+ */
 export function SyncNotice({ notice }: { readonly notice: Notice }) {
   const router = useRouter()
   const { colors, textSize } = useTheme()
   const s = useSpace()
+  const { href } = notice
   const rowHeight =
     textStyles.subhead.lineHeight * tokenScale(textStyles.subhead, textSize)
   return (
     <Pressable
-      role="button"
-      onPress={() => router.push(notice.href)}
+      role={href ? 'button' : undefined}
+      disabled={!href}
+      onPress={href ? () => router.push(href) : undefined}
       style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: s('space2'),
         marginHorizontal: screenMargin,
         marginBottom: s('space3'),
         paddingHorizontal: s('space3'),
@@ -96,27 +114,27 @@ export function SyncNotice({ notice }: { readonly notice: Notice }) {
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <View style={{ flexDirection: 'row', gap: s('space2') }}>
-        <View style={{ height: rowHeight, justifyContent: 'center' }}>
-          <Icon
-            name={notice.icon}
-            size={20}
-            color={notice.caution ? 'shu' : 'ink'}
-          />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', gap: s('space1') }}>
+          <View style={{ height: rowHeight, justifyContent: 'center' }}>
+            <Icon
+              name={notice.icon}
+              size={20}
+              color={notice.caution ? 'shu' : 'ink'}
+            />
+          </View>
+          <Text
+            variant="subhead"
+            style={{ fontWeight: '600', flex: 1, minWidth: 0 }}
+          >
+            {notice.title}
+          </Text>
         </View>
-        <Text
-          variant="subhead"
-          style={{ fontWeight: '600', flex: 1, minWidth: 0 }}
-        >
-          {notice.title}
+        <Text variant="footnote" color="inkSecondary">
+          {notice.note}
         </Text>
-        <View style={{ height: rowHeight, justifyContent: 'center' }}>
-          <Icon name="forward" size={16} color="inkSecondary" />
-        </View>
       </View>
-      <Text variant="footnote" color="inkSecondary">
-        {notice.note}
-      </Text>
+      {href ? <Icon name="forward" size={16} color="inkSecondary" /> : null}
     </Pressable>
   )
 }

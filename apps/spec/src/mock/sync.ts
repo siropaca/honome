@@ -120,11 +120,6 @@ export function syncCause(cause: SyncCause): string {
   return sync.unknownWhy
 }
 
-/** Explains what the list is waiting for. */
-export function listDelayNote(cause: Connection): string {
-  return cause === 'offline' ? copy.sync.listOffline : copy.sync.listDown
-}
-
 /** Explains when a delayed photo can be read. */
 export function photoDelayNote(cause: Connection): string {
   return cause === 'offline' ? copy.sync.photoOffline : copy.sync.photoDown
