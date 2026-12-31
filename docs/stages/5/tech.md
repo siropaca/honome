@@ -32,7 +32,7 @@
 
 - `RecordSync.drain` と `RecordSyncOutbound` で通常の `save` を `readySaves` の制約から外し、`batch.prepare` なしで `recordFirst` を指定する。取り外し優先・組の順は保つ。写真の転送枠は `repair = 1` の原本だけが使い、新しい保存や編集は枠を待たない。
 - `beginSyncCommit` が指定を載せ、`checkSyncCommit / acceptSyncCommit` で同じ op でも段階が違う応答を捨てる。記録だけの `committed` は `markSyncCommit` で `accepted_seq / receipt_epoch` を書き、場所・編集を進める。`confirmSyncOriginal` は呼ばない。`alreadySaved` は同じ品・写真の勝った保存を採るだけ。
-- `recordFirst` の受領時は **手元に原本があれば `needs_upload = 1`、`confirmed_epoch = NULL` にする**。前の世代で確認済みの 0 も対象。返事を失い一覧が先でも同じ。`receiveSyncSave / adoptCompetingSave` で一律に 0 にしない。取得待ち・解放済みで原本がない端末は 0 のまま。撮影側で未確認の原本が読めなくても待ちを解かない。
+- `recordFirst` の受領時は **手元に原本があれば `needs_upload = 1`、`confirmed_epoch = NULL` にする**。前の世代で確認済みの 0 も対象。返事を失い一覧が先でも同じ。`receiveSyncSave / adoptCompetingSave` で一律に 0 にしない。取得待ち・解放済みで原本がない端末は 0 のまま。撮影側で未確認の原本が読めなくても待ちを解かない。手元に原本があれば、受領と同じ取引で `repair = 1` の再同期も並べ、一覧の到着を待たずに写真を届け始める。
 - `matchSyncReceipt` で一覧の原文と一致した取引内で、原本待ちの保存を `repair = 1` に切り替える。既存の `repair = 1` も含め、`accepted_seq`、`receipt_epoch`、`replay_order` をすべて null にする。元の `enqueued_at` を保ち、新規の再同期は直ちに、既存分は従来の期限で試す。行がなければ採用した `inbox.raw` と品の対応から作る。一覧の再受信で未完の再同期を消さない。
 - `RecordSync.exchange` では確定後の `pull` の直後、`downloadByWindow` より前に世代・モードを読み直し、同じ epoch で `mode` が `compare` 以外なら **もう 1 回だけ `drain`**。背面では `pendingBackgroundSave` を使い終え、転送の引き継ぎもなければ `wake(.committed)` では起動できない。空き枠があればその回で `launchUpload` を呼び、許可時間内に `prepare` と必要な PUT を始める。期限切れなら行と原本を保って次の前面で続ける。
 - 指定なしの再同期の `committed` で本人・現在の epoch・op・原文・digest・写真が合えば `confirmSyncOriginal` で原本の待ちを解く。照合済みの原本取得でも解く。PUT の返事だけ、`ready` だけ、縮小版、一覧、不足一覧から消えたことは端末での確認に使わない。

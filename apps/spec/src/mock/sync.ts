@@ -102,7 +102,7 @@ export function stuckTitle(days: number): string {
 
 /** Whether the login ran out so long ago that the dishes waiting for it are at risk. */
 export function expiredLate(state: SyncState, unsent: number): boolean {
-  return (state.expired?.days ?? 0) > 3 && unsent > 0
+  return (state.expired?.days ?? 0) >= 3 && unsent > 0
 }
 
 /** The notice under the login title, with the current number of local dishes when needed. */
@@ -153,8 +153,9 @@ function finishSync(): void {
 
 /** Shows the in-progress state long enough to see it when retrying in Settings. */
 export function retrySync(): void {
-  if (sync.progress?.kind !== 'stuck' || sync.progress.cause !== 'unknown')
-    return
+  const { progress } = sync
+  if (progress?.kind !== 'stuck' && progress?.kind !== 'waiting') return
+  if (progress.cause !== 'unknown') return
   setSync({ ...sync, progress: { kind: 'running' } })
   retry = setTimeout(finishSync, 1600)
 }
