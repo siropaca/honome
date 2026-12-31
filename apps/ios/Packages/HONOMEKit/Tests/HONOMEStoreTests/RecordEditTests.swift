@@ -43,7 +43,7 @@ import Testing
     let opened = try await storage.itemEditContext(itemID)
     var draft = RecordEditDraftPayload(start: opened)
     draft.name = "  dish  "
-    draft.memo = " \r\n"
+    draft.memo = " first \r\n"
     draft.setFeeling(.like, answeredAt: fixtureTime - 1)
     try await writeDraft(storage, draft, updatedAt: fixtureTime)
     let result = try await completeDraft(
@@ -54,7 +54,7 @@ import Testing
       try await storage.recordSnapshot(req(fixtureTime + 1, sheet: saved.mealID)).sheet?.items.first
     )
     #expect(item.name == "dish")
-    #expect(item.memo == " \n")
+    #expect(item.memo == " first")
     #expect(item.feeling == .like)
     #expect(item.feelingAnsweredAt == fixtureTime - 1)
     #expect(item.editFields.name.changedAt == fixtureTime + 1)

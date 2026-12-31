@@ -9,6 +9,26 @@ import Testing
 struct RecordMealMemoTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
+  @Test func completionTrimsBothMemosWithoutDroppingLeadingSpace() async throws {
+    let storage = try openStorage()
+    let (capture, meal) = try await saved(storage)
+    let input = "  first\nsecond \t\n"
+    let expected = "  first\nsecond"
+    #expect(try await completeMemo(storage, meal: meal, text: input) == .saved)
+    #expect(try await storage.mealSnapshot(id: meal)?.memo == expected)
+    #expect(try await completeMemo(storage, meal: meal, text: input) == .unchanged)
+
+    let start = try await storage.itemEditContext(capture.itemID)
+    var draft = RecordEditDraftPayload(start: start)
+    draft.memo = input
+    let revision = try await storage.itemEditDraftRevision(capture.itemID)
+    _ = try await storage.completeItemEdit(
+      draft, expectedRevision: revision, unnamedLabel: "unnamed",
+      atMs: fixtureTime + 2, offsetMinutes: 0)
+    let edited = try await storage.itemEditContext(capture.itemID)
+    #expect(edited.fields.memo.value == expected)
+  }
+
   @Test func usageCountsOnlyExplicitChangedCompletion() async throws {
     let storage = try openStorage()
     let (capture, meal) = try await saved(storage)
@@ -78,7 +98,7 @@ struct RecordMealMemoTests: RecordReviewFixture {
       try await storage.writeMealMemoDraft(
         draft, expectedRevision: revision2, updatedAt: fixtureTime)
     }
-    #expect(try await storage.mealSnapshot(id: meal)?.memo == "  first！\nsecond ")
+    #expect(try await storage.mealSnapshot(id: meal)?.memo == "  first！\nsecond")
     #expect(
       try await storage.daysSnapshot(request).days.first?.meals.first?.memoExcerpt == "  first！")
     await #expect(throws: RecordMemoError.removalConfirmationChanged) {

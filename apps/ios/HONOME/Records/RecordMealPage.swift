@@ -50,6 +50,7 @@ struct RecordMealPage: View {
         muted: model.meal.place == .unknown
           || model.meal.place.joiningSelection == .noPlace,
         unsentCount: model.unsentCount, prints: prints, photoVisibility: model.setPrintVisible,
+        allowsItemRemoval: !model.closed,
         expandedID: enlargement?.print.id,
         expand: { print, image, frame in
           enlargement = Enlargement(print: print, image: image, frame: frame)
@@ -64,7 +65,7 @@ struct RecordMealPage: View {
         show: { id in
           model.showPhoto(id)
         },
-        remove: { item in Task { await model.confirmRemoval(item, online: online) } },
+        remove: { item in Task { await model.prepareRemoval(item) } },
         dishActions: dishes?.actions(
           surface: .underPhoto, question: model.questionOpening?.question),
         openReview: openReview.map { action in { action(model.id) } },
@@ -82,7 +83,7 @@ struct RecordMealPage: View {
             print: latest ?? enlargement.print, seed: enlargement.image,
             source: enlargement.image == nil ? nil : enlargement.frame,
             returnFrame: { latest.flatMap { visibleFrames.rectangles[$0.id] } },
-            removed: model.closed || latest == nil,
+            removed: model.closed || latest == nil || latest?.photoWait?.unavailable == true,
             close: {
               model.hidePhoto()
               self.enlargement = nil
@@ -99,89 +100,76 @@ struct RecordMealPage: View {
     ) {
       if scenePhase == .active { await model.observe(online: online) }
     }
-    .onChange(of: model.isCurrent) { model.currentMealChanged() }
     .onChange(of: model.closed, initial: true) { _, closed in
       if closed {
         travel.dismiss(
           reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
       }
     }
-    .modifier(RecordMealRemovalAlerts(model: model, online: online))
-  }
-}
-
-struct RecordMealRemovalAlerts: ViewModifier {
-  let model: RecordMealFlow
-  let online: Bool
-
-  func body(content: Content) -> some View {
-    content
-      .overlay {
-        if let confirmation = model.removalConfirmation {
-          Color.clear.allowsHitTesting(false)
-            .alert(
-              .mealRemoveAsk,
-              isPresented: Binding(
-                get: { model.removalConfirmation?.id == confirmation.id },
-                set: { if !$0 { model.dismissRemovalConfirmation(confirmation.id) } })
-            ) {
-              Button(.mealRemoveNo, role: .cancel) {}
-              Button(.mealRemoveYes, role: .destructive) {
-                guard model.removalConfirmation?.id == confirmation.id else { return }
-                model.remove(confirmation.item.id, online: online, expected: confirmation.context)
-              }
-            } message: {
-              Text(confirmation.note)
-            }
-            .id(confirmation.id)
-        }
+    .modifier(
+      RecordRemovalLayer(flow: model.removal, online: online) {
+        model.removeConfirmed($0, online: online)
       }
-      .alert(
-        model.problem?.title ?? .mealRemoveFailed,
-        isPresented: Binding(
-          get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
-        presenting: model.problem
-      ) { _ in
-        Button(.mealOk) {}.keyboardShortcut(.defaultAction)
-      } message: { problem in
-        Text(problem.note)
-      }
+    )
+    .alert(
+      model.problem?.title ?? .mealRemoveFailed,
+      isPresented: Binding(
+        get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
+      presenting: model.problem
+    ) { _ in
+      Button(.mealOk) {}.keyboardShortcut(.defaultAction)
+    } message: { problem in
+      Text(problem.note)
+    }
   }
 }
 
 extension RecordMealPrint {
   /// Builds a lazy, identity-scoped URL reader for the sheet and card.
   @MainActor init(item: RecordItemView, band: RecordBandModel, unsent: Bool = false) {
+    self.init(
+      itemID: item.id, photoID: item.photoID, band: band, name: item.name ?? "",
+      time: RecordWords.dishTime(item), originalRevision: item.originalRevision, unsent: unsent)
+    feeling = item.feelingAnswer
+  }
+
+  @MainActor init(
+    itemID: UUID, photoID: UUID?, band: RecordBandModel, name: String,
+    time: String = "", originalRevision: Int64? = nil, unsent: Bool = false,
+    printID: UUID? = nil
+  ) {
     let storage = band.storage
     let cache = band.thumbnails
+    let wait = band.photoWait(photoID)
     self.init(
-      id: item.id, time: RecordWords.dishTime(item), photoID: item.photoID,
-      photoAbsent: item.photoID == nil, unsent: unsent, name: item.name ?? "",
-      feeling: item.feelingAnswer,
-      originalRevision: item.originalRevision,
+      id: printID ?? itemID, time: time, photoID: photoID,
+      photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,
+      originalRevision: originalRevision,
       url: {
-        guard let photo = item.photoID else { return nil }
-        return try? await storage.recordPhotoURL(itemID: item.id, photoID: photo)
+        guard let photoID, wait?.unavailable != true else { return nil }
+        return try? await storage.recordPhotoURL(itemID: itemID, photoID: photoID)
       },
       thumbnail: {
-        guard let photo = item.photoID else { return nil }
-        if let image = await cache.image(
-          photoID: photo, size: .sheet,
-          original: {
-            try await storage.recordPhotoURL(itemID: item.id, photoID: photo)
-          })
+        guard let photoID else { return nil }
+        if wait?.unavailable != true,
+          let image = await cache.image(
+            photoID: photoID, size: .sheet,
+            original: {
+              try await storage.recordPhotoURL(itemID: itemID, photoID: photoID)
+            })
         {
           return image
         }
         return await cache.image(
-          photoID: photo, size: .days,
+          photoID: photoID, size: .days,
           preview: {
-            try await storage.recordPreviewURL(photoID: photo, visible: true)
+            try await storage.recordPreviewURL(photoID: photoID, visible: true)
           },
-          repairPreview: { try await storage.repairRecordPreview(photoID: photo, failedURL: $0) },
+          repairPreview: { try await storage.repairRecordPreview(photoID: photoID, failedURL: $0) },
           original: { nil })
       },
       previewEvents: { await storage.recordPreviewChanges() })
+
   }
 }
 

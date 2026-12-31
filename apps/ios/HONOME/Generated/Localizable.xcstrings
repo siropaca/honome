@@ -199,17 +199,6 @@
         }
       }
     },
-    "days.removed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "これまでの品は、すべて記録から外れています。"
-          }
-        }
-      }
-    },
     "days.startHere" : {
       "extractionState" : "manual",
       "localizations" : {

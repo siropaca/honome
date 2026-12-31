@@ -292,6 +292,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           releasePicture(row)
         } else if changedNameWithoutPhoto || changedPlaceholder {
           updatePhoto(row, result: nil)
+        } else if row.picture.image != nil {
+          let canEnlarge = load == nil || dish.photo.originalAvailable == true
+          row.badge.isHidden = !canEnlarge
+          row.photo.isEnabled = canEnlarge
         }
       }
       return row
@@ -464,8 +468,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     let waiting = result == nil && state != .none && row.status == nil
     row.watermark.isHidden = !waiting
-    row.badge.isHidden = result == nil
-    row.photo.isEnabled = result != nil
+    let canEnlarge = result != nil && (load == nil || row.dish.photo.originalAvailable == true)
+    row.badge.isHidden = !canEnlarge
+    row.photo.isEnabled = canEnlarge
     row.photo.accessibilityIdentifier =
       row.status != nil
       ? "days.review.photo.\(state.rawValue)"
@@ -513,7 +518,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     for index in inView {
       let row = rows[index]
       let photo = row.dish.photo
-      guard photo.state != .none, !photo.state.unavailable else { continue }
+      guard photo.state != .none else { continue }
       // Keep the standard image available when the focused print leaves the center.
       let full =
         load != nil && focused == index && photo.originalAvailable == true

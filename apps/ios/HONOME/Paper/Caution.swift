@@ -4,7 +4,11 @@ import SwiftUI
 nonisolated enum PaperNoticeIcon: Equatable, Sendable {
   case caution, info, person, offline, phone, check
 
-  @MainActor var image: Image {
+  @MainActor func glyph(size: CGFloat) -> some View {
+    image.font(.system(size: size, weight: .light))
+  }
+
+  @MainActor private var image: Image {
     switch self {
     case .caution: Image(systemName: "exclamationmark.circle")
     case .info: Image(systemName: "info.circle")
@@ -39,9 +43,9 @@ struct PaperNotice: View {
     let detail = Tokens.Typography.footnote
     let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
     return HStack(spacing: space(Tokens.Space.space2)) {
-      HStack(alignment: .top, spacing: space(Tokens.Space.space1)) {
-        icon.image.resizable().scaledToFit()
-          .frame(width: 20, height: 20)
+      HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
+        icon.glyph(size: 15 * headline.scale(at: textSize))
+          .frame(width: 17)
           .foregroundStyle(caution ? Color.shu : .ink)
           .frame(height: headline.lineHeight * headline.scale(at: textSize))
         VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {

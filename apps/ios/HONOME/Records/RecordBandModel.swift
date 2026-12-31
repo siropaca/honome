@@ -12,6 +12,11 @@ import SwiftUI
 final class RecordBandModel {
   let storage: RecordStorage
   let thumbnails: RecordThumbnailCache
+  var firstUploadPhotos: RecordFirstUploadPhotos?
+  /// The sync-status adapter may supply a connection reason for photos still on their way.
+  enum PhotoDelay: Equatable { case offline, down }
+  var photoDelay: PhotoDelay?
+
   var usage: UsageRecorder?
   var visiblePhotos: Set<UUID> = []
   private var displayedSnapshot: RecordSnapshot?
@@ -25,7 +30,7 @@ final class RecordBandModel {
   var notice: Notice?
   var toast: AppNotice?
   var startCamera: (() -> Void)?
-  var cancelTransfers: (([UUID]) -> Void)?
+  var onRemovalCommitted: (([UUID]) -> Void)?
   var printFrame: CGRect = .zero
   var inFlight: Set<UUID> = []
   private var expiry: Task<Void, Never>?

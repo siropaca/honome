@@ -11,7 +11,6 @@ import SwiftUI
 struct NowStrip: View {
   var records: RecordBandModel?
   var openMeal: ((RecordSnapshot) -> Void)?
-  var removed = false
   var historyLoading = false
   var example: DaysMeal?
   /// The sheet, card and camera are owned by the tab shell.
@@ -75,7 +74,7 @@ struct NowStrip: View {
           RecordBandContents(
             model: records, records: records.snapshot, openMeal: openMeal,
             leading: Tokens.Layout.CapsuleInset.regular, trailing: Self.gap + plus + Self.trailing,
-            removed: removed, historyLoading: historyLoading,
+            historyLoading: historyLoading,
             asks: records.showsQuestion(
               in: observation.surface.entry, uncovered: observation.surface.uncovered),
             canPresentMeal: { [generation = account?.generation] in

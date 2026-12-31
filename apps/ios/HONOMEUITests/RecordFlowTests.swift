@@ -1387,7 +1387,9 @@ final class RecordFlowTests: XCTestCase {
     let target = try XCTUnwrap(sheet.meal.items.first?.id)
     sheet.changePlace(.home)
     await until { gate.continuation != nil }
-    sheet.remove(target, online: true)
+    await sheet.prepareRemoval(target)
+    let confirmation = try XCTUnwrap(sheet.removal.confirmation)
+    sheet.removeConfirmed(confirmation, online: true)
     try await Task.sleep(for: .milliseconds(100))
     XCTAssertEqual(starts, 1)
     XCTAssertEqual(sheet.meal.items.count, 2)
@@ -1406,9 +1408,9 @@ final class RecordFlowTests: XCTestCase {
     try await keep(flow)
     let sheet = try await mealSheet(flow)
     let item = try XCTUnwrap(sheet.meal.items.first)
-    await sheet.confirmRemoval(item.id, online: true)
-    let original = try XCTUnwrap(sheet.removalConfirmation)
-    XCTAssertFalse(original.context.hasMealMemo)
+    await sheet.prepareRemoval(item.id)
+    let original = try XCTUnwrap(sheet.removal.confirmation)
+    XCTAssertFalse(original.value.hasMealMemo)
 
     let storage = flow.band.storage
     let opened = try await storage.openMealMemo(sheet.id)
@@ -1422,38 +1424,58 @@ final class RecordFlowTests: XCTestCase {
       draft, expectedRevision: revision, atMs: now,
       offsetMinutes: TimeZone.current.secondsFromGMT() / 60)
 
-    sheet.remove(item.id, online: true, expected: original.context)
-    await until { sheet.removalConfirmation != nil && !sheet.working }
-    let revised = try XCTUnwrap(sheet.removalConfirmation)
-    XCTAssertTrue(revised.context.isLastItem)
-    XCTAssertTrue(revised.context.hasMealMemo)
+    sheet.removeConfirmed(original, online: true)
+    await until { sheet.removal.confirmation != nil && !sheet.working }
+    let revised = try XCTUnwrap(sheet.removal.confirmation)
+    XCTAssertTrue(revised.value.clearsMealMemo)
+    XCTAssertTrue(revised.value.hasMealMemo)
     XCTAssertFalse(sheet.closed)
-    sheet.dismissRemovalConfirmation(original.id)
-    XCTAssertEqual(sheet.removalConfirmation?.id, revised.id)
+    sheet.removal.cancel(original.id)
+    XCTAssertEqual(sheet.removal.confirmation?.id, revised.id)
   }
 
-  /// The earlier meal loses its confirmation and cannot enqueue a removal.
-  func testMealBecomingPreviousCancelsRemoval() async throws {
+  func testRemovalConfirmationClosesWhenItsItemDisappears() async throws {
+    let flow = try fixture()
+    for _ in 0..<2 {
+      let camera = try await open(flow)
+      _ = try await take(camera, in: flow)
+      try await keep(flow)
+    }
+    let sheet = try await mealSheet(flow)
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    await sheet.prepareRemoval(item.id)
+    let shown = try XCTUnwrap(sheet.removal.confirmation)
+    _ = try await flow.band.storage.remove(
+      shown.value,
+      request: .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
+
+    await sheet.removal.watchConfirmation(shown, online: false)
+
+    XCTAssertNil(sheet.removal.confirmation)
+    XCTAssertFalse(sheet.closed)
+  }
+
+  func testMealBecomingPreviousKeepsRemovalConfirmation() async throws {
     let flow = try fixture()
     let camera = try await open(flow)
     _ = try await take(camera, in: flow)
     try await keep(flow)
     let sheet = try await mealSheet(flow)
     let item = try XCTUnwrap(sheet.meal.items.first)
-    sheet.removing = item.id
+    await sheet.prepareRemoval(item.id)
+    let original = try XCTUnwrap(sheet.removal.confirmation)
     flow.band.snapshot = try await flow.band.storage.recordSnapshot(
       .init(
         nowMs: item.atMs + 10_800_001, offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
         online: false))
-    sheet.currentMealChanged()
     XCTAssertFalse(sheet.isCurrent)
-    XCTAssertNil(sheet.removing)
-    sheet.remove(item.id, online: false)
-    XCTAssertFalse(sheet.working)
-    XCTAssertEqual(sheet.problem, .removal(.mealChanged))
+    XCTAssertEqual(sheet.removal.confirmation?.id, original.id)
+    sheet.removeConfirmed(original, online: false)
+    await until { sheet.closed && !sheet.working }
+    XCTAssertNil(sheet.removal.problem)
   }
 
-  func testRemovalReportsAClockBoundaryBeforeTheBandUpdates() async throws {
+  func testRemovalCanCommitAfterAClockBoundaryBeforeTheBandUpdates() async throws {
     let flow = try fixture()
     let camera = try await open(flow)
     _ = try await take(camera, in: flow)
@@ -1461,15 +1483,15 @@ final class RecordFlowTests: XCTestCase {
     let time = Mutex(RecordClock.milliseconds())
     let sheet = try await mealSheet(flow, now: { time.withLock { $0 } })
     let item = try XCTUnwrap(sheet.meal.items.first)
-    await sheet.confirmRemoval(item.id, online: false)
-    let initial = try XCTUnwrap(sheet.removalConfirmation)
+    await sheet.prepareRemoval(item.id)
+    let initial = try XCTUnwrap(sheet.removal.confirmation)
     time.withLock { $0 = max($0, item.atMs + 10_800_001) }
-    sheet.remove(item.id, online: false, expected: initial.context)
-    await until { !sheet.working }
-    XCTAssertEqual(sheet.problem, .removal(.mealChanged))
-    XCTAssertNil(sheet.removalConfirmation)
+    sheet.removeConfirmed(initial, online: false)
+    await until { sheet.closed && !sheet.working }
+    XCTAssertNil(sheet.removal.problem)
+    XCTAssertNil(sheet.removal.confirmation)
     let existing = try await flow.band.storage.mealSnapshot(id: sheet.id)
-    XCTAssertEqual(existing?.items.map(\.id), [item.id])
+    XCTAssertNil(existing)
   }
 
   /// A meal that became earlier rejects the edit and releases the picker.
@@ -1512,12 +1534,13 @@ final class RecordFlowTests: XCTestCase {
       await until { !sheet.working }
       XCTAssertEqual(sheet.problem, .place(reason))
       sheet.problem = nil
-      sheet.removing = item
-      sheet.remove(item, online: true)
+      await sheet.prepareRemoval(item)
+      let confirmation = try XCTUnwrap(sheet.removal.confirmation)
+      sheet.removeConfirmed(confirmation, online: true)
       await until { !sheet.working }
-      XCTAssertNil(sheet.removing)
-      XCTAssertEqual(sheet.problem, .removal(reason))
-      sheet.problem = nil
+      XCTAssertNil(sheet.removal.confirmation)
+      XCTAssertEqual(sheet.removal.problem, .removal(reason))
+      sheet.removal.cancel()
     }
   }
 
@@ -1622,9 +1645,10 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertEqual(sheet.meal.items.map(\.id), [target])
     XCTAssertEqual(sheet.snapshot.meal?.id, sheet.id)
     XCTAssertTrue(sheet.isCurrent)
-    sheet.remove(target, online: true)
+    await sheet.prepareRemoval(target)
+    XCTAssertNil(sheet.removal.confirmation)
     XCTAssertFalse(sheet.working)
-    XCTAssertNil(sheet.problem)
+    XCTAssertNil(sheet.removal.problem)
   }
 
   /// Starting another action clears the previous persistent error as well as the strip notice.

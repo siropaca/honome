@@ -144,7 +144,6 @@ export const copy = {
   /** The days list and the pages for looking back at a meal. */
   days: {
     empty: '記録したものが、ここに並んでいきます。',
-    removed: 'これまでの品は、すべて記録から外れています。',
     storageTitle: '空き容量が足りません',
     storageBody: '端末の空き容量を増やしてから、もう一度お試しください。',
     /** Before the first record: written by hand over the ＋, its two lines broken after the 「、」. */

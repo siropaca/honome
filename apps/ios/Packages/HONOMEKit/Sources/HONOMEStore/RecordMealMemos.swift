@@ -212,12 +212,12 @@ extension RecordStorage {
         guard !items.isEmpty else { return .mealGone }
         let row = try store.mealMemoDraftRow(db, meal: meal)
         let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
-        let value: String?
-        do { value = try normalizeMealMemo(payload.text) } catch {
-          throw RecordEditError.invalidText
-        }
-        let changed = !(value ?? "").utf8.elementsEqual((payload.start.value ?? "").utf8)
-        if changed {
+        let completion = finalizeMemo(payload.text, previous: payload.start.value)
+        switch completion {
+        case .unchanged: break
+        case .invalidText: throw RecordEditError.invalidText
+        case .tooLong: throw RecordEditError.operationTooLarge
+        case .changed(let value):
           let latest = try store.latestMealMemo(db, meal: meal)?.changedAt
           let observed = [payload.start.changedAt, latest].compactMap { $0 }.max()
           try store.writeMealMemo(
@@ -228,7 +228,7 @@ extension RecordStorage {
           )
         }
         try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: atMs, payload: nil)
-        return changed ? .saved : .unchanged
+        return completion == .unchanged ? .unchanged : .saved
       }
     }
   }

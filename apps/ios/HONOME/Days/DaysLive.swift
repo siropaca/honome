@@ -61,8 +61,6 @@ final class DaysLive {
     self.online = online
   }
 
-  var removed: Bool { content.state == .removed }
-
   func run(worker: RecordSync?, active: Bool) async {
     let run = UUID()
     runID = run
@@ -84,7 +82,8 @@ final class DaysLive {
     async let values: Void = observeDays()
     async let receipts: Void = observeStatus()
     async let photos: Void = observePreviews()
-    _ = await (values, receipts, photos)
+    async let firstUploads: Void = observeFirstUploads()
+    _ = await (values, receipts, photos, firstUploads)
     if Task.isCancelled, runID == run { await worker?.setPhotoPriority(nil, for: windowID) }
   }
 
@@ -150,8 +149,7 @@ final class DaysLive {
     var next = projection
     switch status {
     case .loading: next.state = .loading
-    case .empty: next.state = snapshot == nil ? .loading : .empty
-    case .removed: next.state = snapshot == nil ? .loading : .removed
+    case .empty, .removed: next.state = snapshot == nil ? .loading : .empty
     case .records: next.state = snapshot == nil ? .loading : .records
     }
     next.example = next.state == .empty ? DaysExample.content : nil
@@ -174,6 +172,35 @@ final class DaysLive {
         status = value.daysAvailability
         applyState(to: content)
       }
+    }
+  }
+
+  private func observeFirstUploads() async {
+    await RecordObservationRetry.run {
+      for try await photos in try await band.storage.observeFirstUploadPhotos() {
+        guard !Task.isCancelled else { return }
+        band.firstUploadPhotos = photos
+        refreshPhotoStates()
+      }
+    }
+  }
+
+  func refreshPhotoStates() {
+    publishAppearances()
+    if let source = reviewSource { publish(source) }
+    let waiting = band.firstUploadPhotos?.waitingElsewhere ?? []
+    let lost = band.firstUploadPhotos?.lostHere ?? []
+    initialPhotos?.subtract(waiting.union(lost))
+    if initialPhotos?.isEmpty == true {
+      initialPhotoTask?.cancel()
+      content.photoLoading = false
+    } else {
+      checkInitialPhotos()
+    }
+    if let expanded, band.photoWait(expanded.print.photoID)?.unavailable == true {
+      closePhoto()
+    } else {
+      schedulePriority()
     }
   }
 
@@ -296,9 +323,16 @@ final class DaysLive {
         return (
           appearance.itemID.uuidString,
           DaysRecordProjection.photo(
-            id: photo.photoID, attributes: photo, version: versions[photo.photoID])
+            id: photo.photoID, attributes: photo, version: versions[photo.photoID],
+            wait: band.photoWait(photo.photoID))
         )
       })
+    // The first-upload observation can arrive before an appearance row is installed.
+    for entry in viewport.visible + viewport.observed where photos[entry.id] == nil {
+      if let photo = UUID(uuidString: entry.photo.id), let wait = band.photoWait(photo) {
+        photos[entry.id] = DaysRecordProjection.photo(id: photo, wait: wait)
+      }
+    }
     for (id, name) in names {
       photos[id] = DaysPhoto(id: "", state: .none, aspectRatio: 1, caption: name)
     }
@@ -381,7 +415,8 @@ final class DaysLive {
     let versions = self.versions
     let current = content.currentMeal?.id == source.id.uuidString
     review = DaysRecordProjection.review(
-      source, current: current, versions: versions, unsent: reviewUnsent)
+      source, current: current, versions: versions, unsent: reviewUnsent,
+      wait: band.photoWait)
   }
 
   private func recordReviewWhenReady() {
@@ -425,14 +460,19 @@ final class DaysLive {
     guard let worker, active else { return }
     let fast = listVisible && viewport.fast
     let expandedID = expanded?.print.photoID
+    let excluded = (band.firstUploadPhotos?.waitingElsewhere ?? [])
+      .union(band.firstUploadPhotos?.lostHere ?? [])
+    func available(_ photos: [UUID]) -> [UUID] {
+      photos.filter { !excluded.contains($0) }
+    }
     let priority = RecordPhotoPriority(
       expandedOriginals: expandedID.map { [$0] } ?? [],
       visiblePreviews: fast
         ? []
-        : visibleListPhotos + stripPriority,
-      openMealOriginals: sheetPriority + reviewVisible,
+        : available(visibleListPhotos + stripPriority),
+      openMealOriginals: available(sheetPriority + reviewVisible),
       nearbyPreviews: listVisible && !fast
-        ? viewport.nearby.compactMap { UUID(uuidString: $0.photo.id) } : [],
+        ? available(viewport.nearby.compactMap { UUID(uuidString: $0.photo.id) }) : [],
       allowsNetwork: !fast || expandedID != nil)
     priorityTask = Task {
       if !fast && !immediate {
@@ -449,7 +489,8 @@ final class DaysLive {
     return { photo, quality in
       guard let id = UUID(uuidString: photo.id), !Task.isCancelled else { return nil }
       let original: @Sendable () async throws -> URL? = {
-        try await storage.syncOriginalURL(photoID: id)
+        guard !photo.state.unavailable else { return nil }
+        return try await storage.syncOriginalURL(photoID: id)
       }
       let preview: @Sendable () async throws -> URL? = {
         try await storage.recordPreviewURL(photoID: id, visible: true)
@@ -469,13 +510,19 @@ final class DaysLive {
   }
 
   func openPhoto(_ dish: DaysDish, frame: CGRect, returnFrame: @escaping () -> CGRect?) {
-    guard let id = UUID(uuidString: dish.id),
-      let item = reviewSource?.items.first(where: { $0.id == id })
+    guard let id = UUID(uuidString: dish.id), let source = reviewSource,
+      let item = source.items.first(where: { $0.id == id }), let photo = item.photoID
     else { return }
-    expanded = .init(
-      item: id, print: RecordMealPrint(item: item, band: band, unsent: dish.unsent == true),
-      frame: frame, returnFrame: returnFrame)
-    schedulePriority(immediate: true)
+    Task { [weak self, storage = band.storage] in
+      guard (try? await storage.recordPhotoURL(itemID: id, photoID: photo)) != nil,
+        let self, reviewSource?.id == source.id,
+        reviewSource?.items.contains(where: { $0.id == id && $0.photoID == photo }) == true
+      else { return }
+      expanded = .init(
+        item: id, print: RecordMealPrint(item: item, band: band, unsent: dish.unsent == true),
+        frame: frame, returnFrame: returnFrame)
+      schedulePriority(immediate: true)
+    }
   }
 
   func closePhoto() {
@@ -522,7 +569,8 @@ nonisolated enum DaysRecordProjection {
   }
 
   static func review(
-    _ source: RecordMealReview, current: Bool, versions: [UUID: Int], unsent: Set<UUID>
+    _ source: RecordMealReview, current: Bool, versions: [UUID: Int], unsent: Set<UUID>,
+    wait: (UUID?) -> DaysPhoto.State? = { _ in nil }
   ) -> DaysMeal {
     let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
     let place = place(reviewPlace(source.place))
@@ -543,7 +591,8 @@ nonisolated enum DaysRecordProjection {
           feeling: $0.feelingAnswer,
           photo: photo(
             id: $0.photoID, attributes: appearances[$0.id]?.photo,
-            version: $0.photoID.flatMap { versions[$0] }), unsent: unsent.contains($0.id))
+            version: $0.photoID.flatMap { versions[$0] }, wait: wait($0.photoID)),
+          unsent: unsent.contains($0.id))
       }, memo: source.memo, area: area)
   }
 
@@ -570,7 +619,8 @@ nonisolated enum DaysRecordProjection {
   }
 
   static func photo(
-    id: UUID?, attributes: RecordPhotoAttributes? = nil, version: Int? = nil
+    id: UUID?, attributes: RecordPhotoAttributes? = nil, version: Int? = nil,
+    wait: DaysPhoto.State? = nil
   ) -> DaysPhoto {
     guard let id else { return .init(id: "", state: .none, aspectRatio: 1) }
     let ratio: CGFloat
@@ -582,7 +632,8 @@ nonisolated enum DaysRecordProjection {
     }
     return .init(
       id: id.uuidString,
-      state: attributes?.originalAvailable == true || version != nil ? .ready : .waiting,
+      state: attributes?.originalAvailable == true
+        ? .ready : (wait ?? (version == nil ? .waiting : .ready)),
       aspectRatio: ratio, originalRevision: attributes?.publicationVersion,
       originalAvailable: attributes?.originalAvailable, previewVersion: version)
   }
@@ -616,4 +667,18 @@ nonisolated enum DaysRecordProjection {
     format.setLocalizedDateFormatFromTemplate(value.y == today?.y ? "MdEEEE" : "yMdEEEE")
     return format.string(from: dateValue)
   }
+}
+
+extension RecordBandModel {
+  func photoWait(_ photo: UUID?) -> DaysPhoto.State? {
+    guard let photo else { return nil }
+    if firstUploadPhotos?.waitingElsewhere.contains(photo) == true { return .elsewhere }
+    if firstUploadPhotos?.lostHere.contains(photo) == true { return .lost }
+    switch photoDelay {
+    case .offline: return .offline
+    case .down: return .down
+    case nil: return nil
+    }
+  }
+
 }

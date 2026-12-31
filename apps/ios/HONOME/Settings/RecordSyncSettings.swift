@@ -138,7 +138,7 @@ struct RecordSyncSettings: View {
     let body = Tokens.Typography.body
     return HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
       if let icon {
-        icon.image.resizable().scaledToFit().frame(width: 20, height: 20)
+        icon.glyph(size: 15 * body.scale(at: textSize)).frame(width: 17)
           .foregroundStyle(caution ? Color.shu : .ink)
           .frame(height: body.lineHeight * body.scale(at: textSize))
       } else if running {

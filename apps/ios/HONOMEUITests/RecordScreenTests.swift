@@ -125,6 +125,97 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(app.alerts[String(localized: .mealRemoveAsk)].waitForExistence(timeout: 8))
   }
 
+  func testStageFiveCancelsThenRemovesEarlierSheetItem() {
+    continueAfterFailure = false
+    let app = launch(flags: [
+      "-record-test-view-identity", "-record-test-earlier-meal", "-uiTestKeepToast",
+    ])
+    let strip = app.buttons["record.meal.open"]
+    XCTAssertTrue(strip.waitForExistence(timeout: 10))
+    XCTAssertTrue(strip.label.contains(String(localized: .mealEarlier)))
+    strip.tap()
+    let more = app.descendants(matching: .any)["record.meal.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 6))
+    more.tap()
+    let remove = app.buttons["record.meal.remove"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 6))
+    remove.tap()
+    let cancel = app.alerts.buttons.matching(identifier: "record.removeItem.cancel").firstMatch
+    XCTAssertTrue(cancel.waitForExistence(timeout: 6))
+    cancel.tap()
+    XCTAssertTrue(more.waitForExistence(timeout: 6))
+    more.tap()
+    XCTAssertTrue(remove.waitForExistence(timeout: 6))
+    remove.tap()
+    let confirm = removalConfirmation(in: app)
+    XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+    confirm.tap()
+    XCTAssertTrue(
+      app.descendants(matching: .any)["account.toast"].firstMatch.waitForExistence(timeout: 8))
+    XCTAssertTrue(more.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(strip.waitForNonExistence(timeout: 8))
+  }
+
+  func testStageFiveDamagedDraftNoticeAcknowledgedOnlyOnDismissal() {
+    continueAfterFailure = false
+    let id = UUID().uuidString
+    let app = launch(id: id, flags: ["-record-test-damaged-photo"])
+    let alert = damagedPhotoAlert(in: app)
+    XCTAssertTrue(alert.waitForExistence(timeout: 15))
+    app.terminate()
+    let reopened = launch(id: id)
+    let reopenedAlert = damagedPhotoAlert(in: reopened)
+    XCTAssertTrue(reopenedAlert.waitForExistence(timeout: 15))
+    reopenedAlert.buttons.firstMatch.tap()
+    XCTAssertTrue(reopenedAlert.waitForNonExistence(timeout: 8))
+    reopened.terminate()
+    let acknowledged = launch(id: id)
+    XCTAssertTrue(acknowledged.buttons["record.add"].waitForExistence(timeout: 10))
+    XCTAssertFalse(damagedPhotoAlert(in: acknowledged).waitForExistence(timeout: 4))
+  }
+
+  func testStageFiveRemovesWholeMealFromReview() {
+    continueAfterFailure = false
+    let app = launch(flags: [
+      "-record-test-view-identity", "-record-test-removal-meal", "-uiTestKeepToast",
+    ])
+    let photo = app.buttons["days.photo"].firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 12))
+    photo.tap()
+    let more = app.buttons["days.review.mealMore"]
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    more.tap()
+    let remove = app.buttons["record.removeMeal.open"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 8))
+    remove.tap()
+    let confirm = app.buttons["record.removeMeal.confirm"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+    confirm.tap()
+    XCTAssertTrue(more.waitForNonExistence(timeout: 12))
+    XCTAssertTrue(
+      app.descendants(matching: .any)["account.toast"].firstMatch.waitForExistence(timeout: 8))
+  }
+
+  func testStageFiveRemovesOneDishAndKeepsReview() {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-view-identity", "-record-test-removal-meal"])
+    let photo = app.buttons["days.photo"].firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 12))
+    photo.tap()
+    let more = app.buttons["days.review.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    more.tap()
+    let remove = app.buttons["record.meal.remove"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 8))
+    remove.tap()
+    let confirm = removalConfirmation(in: app)
+    XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+    confirm.tap()
+    XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["days.review.mealMore"].waitForExistence(timeout: 8))
+    XCTAssertFalse(app.descendants(matching: .any)["account.toast"].firstMatch.exists)
+  }
+
   /// Opens the real strip, enlarges its photo, changes its place and removes the last item.
   func testMealSheetPhotoPlaceAndRemoval() {
     continueAfterFailure = false
@@ -157,7 +248,7 @@ final class RecordScreenTests: XCTestCase {
     let remove = app.buttons["record.meal.remove"]
     XCTAssertTrue(remove.waitForExistence(timeout: 6))
     remove.tap()
-    let confirm = app.alerts.buttons[String(localized: .mealRemoveYes)]
+    let confirm = removalConfirmation(in: app)
     XCTAssertTrue(confirm.waitForExistence(timeout: 6))
     confirm.tap()
     XCTAssertTrue(openMeal.waitForNonExistence(timeout: 8))
@@ -543,6 +634,15 @@ final class RecordScreenTests: XCTestCase {
     XCTAssertTrue(full.buttons["camera.retry"].waitForExistence(timeout: 6))
   }
 
+  private func removalConfirmation(in app: XCUIApplication) -> XCUIElement {
+    app.alerts.buttons.matching(identifier: "record.removeItem.confirm").firstMatch
+  }
+
+  private func damagedPhotoAlert(in app: XCUIApplication) -> XCUIElement {
+    // The system supplies the single OK action without a custom identifier.
+    app.alerts[String(localized: .syncUnsavedLostTitle)].firstMatch
+  }
+
   /// Waits for the stored place to replace the previous visible text.
   private func waitForLabel(_ label: String, on button: XCUIElement) {
     let match = XCTNSPredicateExpectation(
@@ -760,7 +860,7 @@ final class RecordScreenTests: XCTestCase {
 
       received.buttons["record.meal.more"].firstMatch.tap()
       received.buttons["record.meal.remove"].tap()
-      let confirm = received.alerts.buttons[String(localized: .mealRemoveYes)]
+      let confirm = removalConfirmation(in: received)
       XCTAssertTrue(confirm.waitForExistence(timeout: 8))
       let target = try XCTUnwrap(meal.items.first?.id)
       _ = try await owner.storage.removeItem(target, request: readRequest(mealID: meal.id))
@@ -771,7 +871,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(waitFor(timeout: 12) { photos.count == 1 })
     }
 
-    /// Receives an earlier meal and verifies that its sheet has no removal action.
+    /// Receives an earlier meal whose sheet allows removal while keeping its place read-only.
     func testLiveSyncEarlierMeal() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
@@ -790,7 +890,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertFalse(app.buttons["record.meal.place"].exists)
       menu.tap()
       XCTAssertTrue(app.buttons["record.dish.edit"].waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons["record.meal.remove"].exists)
+      XCTAssertTrue(app.buttons["record.meal.remove"].waitForExistence(timeout: 5))
     }
 
     func testLiveSyncSingleDishQuestionOpensTheFeelingPickerOnce() async throws {
@@ -1167,7 +1267,7 @@ final class RecordScreenTests: XCTestCase {
       openMeal.tap()
       app.buttons["record.meal.more"].firstMatch.tap()
       app.buttons["record.meal.remove"].tap()
-      app.alerts.buttons[String(localized: .mealRemoveYes)].tap()
+      removalConfirmation(in: app).tap()
       XCTAssertTrue(openMeal.waitForNonExistence(timeout: 12))
       showSignOut(app)
       XCTAssertTrue(

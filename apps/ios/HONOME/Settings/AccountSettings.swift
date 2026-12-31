@@ -123,6 +123,14 @@ struct AccountSettings: View {
     }
   }
 
+  private var shownEmail: String {
+    if let model { return model.email ?? "" }
+    #if INTERNAL
+      if sync != nil { return PatternFixtures.mainEmail }
+    #endif
+    return ""
+  }
+
   /// The selection is present only when the detail is beside the list.
   private func settingsList(selected: SettingsDestination?) -> some View {
     page(title: .settingsTitle) {
@@ -134,7 +142,7 @@ struct AccountSettings: View {
         Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
         openingRow(.account, selected: selected, identifier: "settings.account") {
           AccountIdentity(
-            email: model?.email ?? "",
+            email: shownEmail,
             caption: sync?.state.expired == nil ? .accountGoogle : .expiredAccount)
         }
       }
@@ -207,7 +215,7 @@ struct AccountSettings: View {
   private var accountPage: some View {
     page(title: .settingsAccount) {
       VStack(alignment: .leading, spacing: Tokens.Space.space3) {
-        AccountIdentity(email: model?.email ?? "")
+        AccountIdentity(email: shownEmail)
         Text(.settingsAccountNote)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)

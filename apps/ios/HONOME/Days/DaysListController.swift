@@ -423,7 +423,6 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     } else if content.state == .loading {
       append(.loading)
     }
-    if content.state == .removed { append(.notice(.daysRemoved)) }
     if example {
       append(.notice(.daysEmpty))
       y += Tokens.Space.space2

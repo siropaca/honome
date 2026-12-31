@@ -12,7 +12,6 @@ struct RecordBandContents: View {
   var openMeal: ((RecordSnapshot) -> Void)?
   var leading: CGFloat = 0
   var trailing: CGFloat = 0
-  var removed = false
   var historyLoading = false
   var asks = false
   var canPresentMeal: () -> Bool = { true }
@@ -110,7 +109,7 @@ struct RecordBandContents: View {
             }
           } else {
             RecordStripEmpty(
-              restoring: records == nil || model.receivingInitialRecords, removed: removed)
+              restoring: records == nil || model.receivingInitialRecords)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -451,7 +450,6 @@ struct RecordStripCaption: View {
 struct RecordStripEmpty: View {
   let restoring: Bool
   var staticFixture = false
-  var removed = false
   var waitingForConnection = false
 
   var body: some View {
@@ -461,7 +459,7 @@ struct RecordStripEmpty: View {
       Text(
         reading
           ? .stripRestoring
-          : (removed || waitingForConnection ? .stripEmptyAfterRemoval : .stripEmpty)
+          : (waitingForConnection ? .stripEmptyAfterRemoval : .stripEmpty)
       )
       .textStyle(
         Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3

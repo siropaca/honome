@@ -1,16 +1,6 @@
 import HONOMEDesign
 import SwiftUI
 
-struct RecordItemRemovalConfirmation {
-  let inRoll: Bool
-  let removesMealMemo: Bool
-
-  var note: LocalizedStringResource {
-    if removesMealMemo { return inRoll ? .mealRemoveMemoNoteInRoll : .mealRemoveMemoNote }
-    return inRoll ? .mealRemoveNoteInRoll : .mealRemoveNote
-  }
-}
-
 /// The same menu rows are used below the meal and dish buttons.
 struct RecordRemovalMenu: View {
   var heading: String?
@@ -65,6 +55,8 @@ struct RecordRemoveMealSheet: View {
   }
 
   let prints: [Print]
+  var itemCount: Int?
+  var canRemove = true
   let close: () -> Void
   let remove: () -> Void
   @State private var travel = SheetTravel()
@@ -78,8 +70,9 @@ struct RecordRemoveMealSheet: View {
     return mixed ? .mealRemoveMealNoteSomeInRoll : .mealRemoveMealNote
   }
   private var accept: String {
-    if prints.count == 1 { return String(localized: .mealRemoveYes) }
-    return prints.count.formatted() + String(localized: .mealRemoveMealYes)
+    let count = itemCount ?? prints.count
+    if count == 1 { return String(localized: .mealRemoveYes) }
+    return count.formatted() + String(localized: .mealRemoveMealYes)
   }
 
   var body: some View {
@@ -117,7 +110,7 @@ struct RecordRemoveMealSheet: View {
         .padding(.trailing, -gutter)
         .accessibilityIdentifier("record.removeMeal.photos")
         VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-          Text(note)
+          Text(canRemove ? note : .mealChangedNote)
           if inRoll > 0 { Text(.mealRemoveMealInRoll) }
         }
         .textStyle(Tokens.Typography.subhead)
@@ -140,6 +133,7 @@ struct RecordRemoveMealSheet: View {
       } label: {
         outline(Text(verbatim: accept), color: .shu)
       }
+      .disabled(!canRemove)
       .accessibilityIdentifier("record.removeMeal.confirm")
       if textSize >= .xxxLarge { cancel }
     }

@@ -62,7 +62,7 @@ nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {
 }
 
 nonisolated struct DaysContent: Decodable, Equatable, Sendable {
-  enum State: String, Decodable, Sendable { case unavailable, empty, loading, removed, records }
+  enum State: String, Decodable, Sendable { case unavailable, empty, loading, records }
 
   var state: State
   var days: [DaysDate]

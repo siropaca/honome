@@ -46,7 +46,15 @@ final class RecordWindowFlows {
   private var holdingCaptures = false
   @ObservationIgnored private var preparing = false
   @ObservationIgnored private var recoveredStorage: RecordStorage?
-  @ObservationIgnored private var recovery: Task<[RecordDraft], any Error>?
+  private struct RecoveryRead {
+    let drafts: [RecordDraft]
+    let damaged: [UUID]
+  }
+
+  @ObservationIgnored private var recovery: Task<RecoveryRead, any Error>?
+  private(set) var damagedPhotos: [UUID] = []
+  private var damagedPhotoOwner: ObjectIdentifier?
+  private var acknowledgingDamage: UUID?
   @ObservationIgnored private var recoveryRequest: UUID?
   @ObservationIgnored private var unclaimedDrafts: [RecordDraft] = []
   @ObservationIgnored var didChange: (() -> Void)?
@@ -181,17 +189,26 @@ final class RecordWindowFlows {
     if recoveredStorage !== storage {
       recoveredStorage = storage
       unclaimedDrafts = []
+      damagedPhotos = []
+      damagedPhotoOwner = nil
+      acknowledgingDamage = nil
       recoveryRequest = UUID()
-      recovery = Task { try await storage.recoverOnLaunch().drafts }
+      recovery = Task {
+        let scanned = try await storage.recoverOnLaunch()
+        let damaged =
+          (try? await storage.unnotifiedDamagedDraftPhotos(scanned.damagedPhotoIDs)) ?? []
+        return RecoveryRead(drafts: scanned.drafts, damaged: damaged)
+      }
     }
     if let recovery, let request = recoveryRequest {
       do {
-        let drafts = try await recovery.value
+        let recovered = try await recovery.value
         guard recoveredStorage === storage else { throw CancellationError() }
         if recoveryRequest == request {
           self.recovery = nil
           recoveryRequest = nil
-          unclaimedDrafts = drafts
+          unclaimedDrafts = recovered.drafts
+          damagedPhotos = recovered.damaged
         }
       } catch {
         if recoveryRequest == request {
@@ -210,10 +227,50 @@ final class RecordWindowFlows {
     return drafts
   }
 
+  var canClaimDamagedPhoto: Bool {
+    damagedPhotoOwner == nil && acknowledgingDamage == nil && !damagedPhotos.isEmpty
+  }
+
+  func claimDamagedPhoto(for flow: RecordFlow) {
+    let id = ObjectIdentifier(flow)
+    guard canClaimDamagedPhoto,
+      windows[id]?.foreground == true, flow.active
+    else { return }
+    damagedPhotoOwner = id
+  }
+
+  func damagedPhoto(for flow: RecordFlow) -> UUID? {
+    damagedPhotoOwner == ObjectIdentifier(flow) ? damagedPhotos.first : nil
+  }
+
+  func releaseDamagedPhoto(for flow: RecordFlow) {
+    if damagedPhotoOwner == ObjectIdentifier(flow) { damagedPhotoOwner = nil }
+  }
+
+  func acknowledgeDamagedPhoto(_ photo: UUID, for flow: RecordFlow) async {
+    guard damagedPhoto(for: flow) == photo, acknowledgingDamage == nil else { return }
+    acknowledgingDamage = photo
+    let storage = flow.band.storage
+    defer {
+      if recoveredStorage === storage, acknowledgingDamage == photo {
+        acknowledgingDamage = nil
+        releaseDamagedPhoto(for: flow)
+      }
+    }
+    do {
+      _ = try await storage.acknowledgeDamagedDraftPhoto(photo, atMs: RecordClock.milliseconds())
+      guard recoveredStorage === storage else { return }
+      damagedPhotos.removeAll { $0 == photo }
+    } catch {
+      // Leave the persisted notice pending so it can be retried on a later foreground entry.
+    }
+  }
+
   /// Removes a window's contribution immediately and drains any camera that outlives it.
   func detach(_ flow: RecordFlow) {
     let id = ObjectIdentifier(flow)
     guard windows.removeValue(forKey: id) != nil else { return }
+    releaseDamagedPhoto(for: flow)
     unhostRescue(in: id)
     releaseDraftRecovery(in: flow)
     closing[id] = flow
@@ -233,6 +290,7 @@ final class RecordWindowFlows {
     window.photos = photos
     windows[id] = window
     if becameInactive {
+      releaseDamagedPhoto(for: flow)
       releaseDraftRecovery(in: flow)
       unhostRescue(in: id)
       if editors[id]?.busy() == true {
@@ -306,6 +364,9 @@ final class RecordWindowFlows {
   func release() {
     let flows = allFlows
     windows.removeAll()
+    damagedPhotos = []
+    damagedPhotoOwner = nil
+    acknowledgingDamage = nil
     closing.removeAll()
     rescueOwners.removeAll()
     waitingForRescue.removeAll()

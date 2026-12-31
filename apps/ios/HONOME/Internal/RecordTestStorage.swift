@@ -30,10 +30,9 @@
         let database: any AccountDatabase
         do {
           if let upgradePhoto {
-            let earlier = ProcessInfo.processInfo.arguments.contains("-record-test-earlier-meal")
             try await files.createV2RecordFixture(
               account: fixture,
-              atMs: RecordClock.milliseconds() - (earlier ? 4 * 60 * 60 * 1000 : 1000),
+              atMs: RecordClock.milliseconds() - 1000,
               photo: upgradePhoto)
           }
           switch try files.openExisting() {
@@ -51,9 +50,12 @@
       if let storage, args.contains("-record-test-view-identity") {
         let twoDrafts = args.contains("-record-test-two-drafts")
         let mixedDrafts = args.contains("-record-test-mixed-drafts")
-        let count = args.contains("-record-test-long-meal") ? 12 : (twoDrafts ? 2 : 1)
+        let multiple = twoDrafts || args.contains("-record-test-removal-meal")
+        let count = args.contains("-record-test-long-meal") ? 12 : (multiple ? 2 : 1)
         do {
-          try await seedMeal(in: storage, count: count)
+          let now = RecordClock.milliseconds()
+          let earlier = args.contains("-record-test-earlier-meal")
+          try await seedMeal(in: storage, count: count, endingAt: now - (earlier ? 86_400_000 : 0))
           if twoDrafts || mixedDrafts {
             let snapshot = try await storage.recordSnapshot(
               .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
@@ -87,6 +89,19 @@
           }
         } catch { return nil }
       }
+      if let storage, args.contains("-record-test-damaged-photo") {
+        do {
+          let now = RecordClock.milliseconds()
+          let capture = CaptureContext(
+            itemID: RecordClock.id(at: now), photoID: RecordClock.id(at: now), atMs: now,
+            offsetMinutes: TimeZone.current.secondsFromGMT() / 60,
+            timeZone: TimeZone.current.identifier, position: nil, appVersion: "1", build: 1,
+            installID: UUID())
+          _ = try await storage.protect(DeveloperCamera.fixture().bytes, capture: capture)
+          let original = try await storage.originalURL(for: capture)
+          try FileManager.default.removeItem(at: original)
+        } catch { return nil }
+      }
       if let storage {
         do {
           let position = try await storage.syncPosition()
@@ -105,8 +120,9 @@
 
     /// Provides real records for the lifecycle and scroll regressions.
     @MainActor
-    private static func seedMeal(in storage: RecordStorage, count: Int) async throws {
-      let now = RecordClock.milliseconds()
+    private static func seedMeal(in storage: RecordStorage, count: Int, endingAt now: Int64)
+      async throws
+    {
       guard
         try await storage.recordSnapshot(.init(nowMs: now, offsetMinutes: nil, online: false)).meal
           == nil

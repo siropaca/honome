@@ -407,7 +407,7 @@ private final class DaysPrintCell: UICollectionViewCell {
     waiting.isHidden = picture.image != nil || dish.photo.state == .none || status != nil
     backgroundColor = .clear
     button.backgroundColor = UIColor(Color.surface)
-    if image == nil, let load, dish.photo.state != .none, !dish.photo.state.unavailable {
+    if image == nil, let load, dish.photo.state != .none {
       loading = Task { [weak self] in
         let result = await load(dish.photo, .tray)
         guard !Task.isCancelled, let self, dishID == dish.id, representedPhoto == dish.photo

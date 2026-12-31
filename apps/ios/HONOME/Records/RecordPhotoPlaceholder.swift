@@ -12,7 +12,7 @@ struct RecordPhotoPlaceholder: View {
       if state.unavailable {
         VStack(spacing: Tokens.Space.space2) {
           Image(state == .elsewhere ? CustomSymbol.iphoneOutline : .photoSlash)
-            .resizable().scaledToFit()
+            .font(.system(size: large ? 28 : 18, weight: state == .elsewhere ? .light : .regular))
             .frame(width: large ? 28 : 18, height: large ? 28 : 18)
             .foregroundStyle(.inkSecondary)
           if large {
@@ -64,9 +64,9 @@ struct RecordListDelay: View {
     let title = Tokens.Typography.title
     VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
       HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
-        (cause == .offline ? PaperNoticeIcon.offline : .info).image
-          .resizable().scaledToFit()
-          .frame(width: 26, height: 26)
+        (cause == .offline ? PaperNoticeIcon.offline : .info)
+          .glyph(size: 20 * title.scale(at: textSize))
+          .frame(width: 24)
           .frame(height: title.lineHeight * title.scale(at: textSize))
         Text(.syncListTitle).textStyle(title)
       }

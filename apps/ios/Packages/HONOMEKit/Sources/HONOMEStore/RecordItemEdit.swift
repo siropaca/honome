@@ -57,9 +57,14 @@ extension RecordStore {
     let memo: String?
     do {
       name = try normalizeItemName(payload.name, unnamedLabel: unnamedLabel)
-      memo = try normalizeItemMemo(payload.memo)
     } catch ItemEditValueError.invalidText {
       throw RecordEditError.invalidText
+    }
+    switch finalizeMemo(payload.memo, previous: start.fields.memo.value) {
+    case .unchanged: memo = start.fields.memo.value
+    case .changed(let value): memo = value
+    case .tooLong: throw RecordEditError.operationTooLarge
+    case .invalidText: throw RecordEditError.invalidText
     }
     let nameChanged = !sameItemText(name, start.fields.name.value)
     let memoChanged = !sameItemText(memo, start.fields.memo.value)

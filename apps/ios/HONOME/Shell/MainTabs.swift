@@ -44,6 +44,7 @@ struct MainTabs: View {
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
+  @State private var reviewRemoval = RecordReviewRemoval()
   @State private var dishWindow: RecordDishWindow?
   @State private var daysLive: DaysLive?
   @State private var liveReviewCommand: DaysNavigationCommand?
@@ -161,7 +162,7 @@ struct MainTabs: View {
           patternStrip
         } else {
           NowStrip(
-            records: recordBand, openMeal: openMeal, removed: daysLive?.removed == true,
+            records: recordBand, openMeal: openMeal,
             historyLoading: daysLive?.content.state == .loading,
             example: model.selectedTab == .days
               ? daysLive?.content.example?.first?.meals.first : nil,
@@ -285,6 +286,7 @@ struct MainTabs: View {
     recordFlow = nil
     recordBand = nil
     mealFlow = nil
+    reviewRemoval.clear()
     recordWorker = nil
     dishWindow = nil
     daysLive = nil
@@ -308,6 +310,7 @@ struct MainTabs: View {
     }
     .onChange(of: daysListVisible) { _, visible in daysLive?.setListVisible(visible) }
     .onChange(of: account?.recordsOnline) { _, online in daysLive?.setOnline(online ?? true) }
+    .onChange(of: recordBand?.photoDelay) { _, _ in daysLive?.refreshPhotoStates() }
     .onChange(of: missingTabReview) { _, tab in
       guard let tab else { return }
       reviewCommands[tab] = nil
@@ -480,6 +483,10 @@ struct MainTabs: View {
         Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
         ZStack { liveReviewFeeling }
           .animation(FeelingPanel.fade, value: openReviewFeeling)
+        if let recordBand {
+          RecordReviewRemovalLayer(
+            state: reviewRemoval, band: recordBand, online: recordFlow?.online ?? true)
+        }
         if let mealFlow {
           RecordMealPage(
             model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
@@ -488,6 +495,11 @@ struct MainTabs: View {
               self.mealFlow = nil
               Task { await recordFlow?.openCamera() }
             }, dishes: dishWindow, openReview: openLiveReview)
+        }
+        if let account, let recordFlow {
+          RecordDamagedPhotoAlert(
+            windows: account.recordWindows, recorder: recordFlow,
+            eligible: daysListVisible && questionUncovered && !reviewRemoval.presenting)
         }
         if let recordFlow { RecordFlightLayer(flow: recordFlow) }
 
@@ -498,7 +510,8 @@ struct MainTabs: View {
           visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
             && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
             && presentedCameraFlow?.showingCamera != true
-            && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removing == nil
+            && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removal.presenting != true
+            && !reviewRemoval.presenting
             && mealFlow?.problem == nil && signOutPrompt == nil
         )
       }
@@ -586,6 +599,16 @@ struct MainTabs: View {
 
   private var liveReviewActions: DaysReviewActions {
     var action = DaysReviewActions()
+    if let recordBand {
+      action.removeDish = { [weak recordBand] meal, dish in
+        guard let recordBand else { return }
+        reviewRemoval.removeDish(dish, in: meal, band: recordBand)
+      }
+      action.showMealMenu = { [weak recordBand] meal, frame in
+        guard let recordBand else { return }
+        reviewRemoval.showMenu(meal, anchor: frame, band: recordBand)
+      }
+    }
     action.photo = { [weak daysLive] _, dish, frame, destination in
       daysLive?.openPhoto(dish, frame: frame, returnFrame: destination)
     }
@@ -774,13 +797,21 @@ struct MainTabs: View {
     dishes?.worker = worker
     band.usage = worker.usage
     band.receivingInitialRecords = true
-    band.cancelTransfers = { ids in Task { await worker.cancelTransfers(ids) } }
+    band.onRemovalCommitted = { ids in
+      Task {
+        if ids.isEmpty {
+          await worker.wake(.committed)
+        } else {
+          await worker.cancelTransfers(ids)
+        }
+      }
+    }
     defer {
       if recordWorker === worker {
         recordWorker = nil
         dishes?.worker = nil
         band.usage = nil
-        band.cancelTransfers = nil
+        band.onRemovalCommitted = nil
       }
     }
     await account.startRecordSync(worker, storage: band.storage)
@@ -895,7 +926,7 @@ struct MainTabs: View {
       command: daysContent == nil
         ? liveReviewCommand : (daysCommandTab == .days ? daysCommand : nil),
       reselected: daysReselections,
-      covered: daysCovered || mealFlow != nil || showsPatternMeal,
+      covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting,
       actions: daysContent == nil ? liveReviewActions : daysActions,
       reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
       railBackChanged: { [visible = $daysRailBack] in visible.wrappedValue = $0 },

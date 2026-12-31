@@ -505,17 +505,31 @@ private struct RecordMealTile: View {
   @State private var visible = false
   @State private var bitmap: CGImage?
 
+  @State private var canEnlarge = false
+
+  private struct Original: Equatable {
+    let id: UUID?
+    let revision: Int64?
+    let unavailable: Bool
+  }
+
+  private var original: Original {
+    .init(
+      id: print.photoID, revision: print.originalRevision,
+      unavailable: print.photoWait?.unavailable == true)
+  }
+
   var body: some View {
     Button {
       onTap()
-      // A photo still on its way opens too, and arrives in the viewer.
-      if bitmap != nil || (print.photoID != nil && !print.photoAbsent) { show(bitmap, frame) }
+      guard canEnlarge, !original.unavailable else { return }
+      show(bitmap, frame)
     } label: {
       RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
-          if bitmap != nil, showsZoom {
+          if bitmap != nil, showsZoom, canEnlarge, !original.unavailable {
             Image(.mealZoomGlyph).resizable()
               .frame(width: 16, height: 16)
               .foregroundStyle(.ink)
@@ -528,6 +542,13 @@ private struct RecordMealTile: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.photo")
+    .task(id: original) {
+      let selected = original
+      canEnlarge = false
+      guard !selected.unavailable else { return }
+      let available = if let url = print.url { await url() != nil } else { print.image != nil }
+      if !Task.isCancelled, selected == original { canEnlarge = available }
+    }
     .onGeometryChange(for: CGRect.self) {
       $0.frame(in: .global)
     } action: {
