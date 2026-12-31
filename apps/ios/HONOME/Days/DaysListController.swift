@@ -9,6 +9,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private enum Row: Equatable {
     case header
     case notice(LocalizedStringResource)
+    case photoDelay(DaysPhoto.State)
     case loading
     case date(DaysDate)
     case meal(DaysMeal)
@@ -17,6 +18,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       case .header: "header"
       case .loading: "loading"
       case .notice(let notice): "notice-" + notice.key
+      case .photoDelay: "photo-delay"
       case .date(let day): "day-" + day.id
       case .meal(let meal): "meal-" + meal.id
       }
@@ -316,6 +318,13 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     case .notice(let words):
       ceil(notice(words).sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height)
         + Tokens.Space.space4
+    case .photoDelay(let state):
+      ceil(
+        UIHostingController(
+          rootView: RecordPhotoDelayNotice(state: state)
+            .environment(\.dynamicTypeSize, textSize)
+        )
+        .sizeThatFits(in: CGSize(width: layoutWidth, height: 10_000)).height) + Tokens.Space.space3
     case .loading:
       2 * Tokens.Space.space3 + 3 * Tokens.Space.space4 + 5 * Tokens.DaysLayout.dateGap
         + 2 * Tokens.Space.space5 + 3 * edge
@@ -393,7 +402,9 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       append(.notice(.daysEmpty))
       y += Tokens.Space.space2
     }
-    if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {
+    if let delay = content.photoDelay {
+      append(.photoDelay(delay))
+    } else if content.state == .records, content.photoLoading ?? content.hasWaitingPhoto {
       append(.notice(.daysPhotoLoading))
     }
     let sections: [DaysDate]
@@ -628,6 +639,10 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       cell.contentView.isHidden = day.id == pinned
     case .notice(let text):
       content = AnyView(noticeText(text).frame(maxHeight: .infinity, alignment: .topLeading))
+    case .photoDelay(let state):
+      content = AnyView(
+        RecordPhotoDelayNotice(state: state)
+          .frame(maxHeight: .infinity, alignment: .top))
     case .loading: content = AnyView(DaysLoadingRows(edge: edge))
     case .meal: content = AnyView(EmptyView())
     }

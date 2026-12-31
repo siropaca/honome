@@ -1,12 +1,12 @@
-import { daysScenes as previousDays } from './dayScenes'
-import { withSync } from './meals'
-import { type Meal, mealKey, type Records } from './records'
+import { daysScenes as previousDays } from './dayScenes.ts'
+import { withSync } from './meals.ts'
+import { type Meal, mealKey, type Records } from './records.ts'
 import {
   type Connection,
   defaultSync,
   type PhotoWait,
   type SyncState,
-} from './sync'
+} from './sync.ts'
 
 /** A directly openable sync pattern and the records it starts with. */
 interface SyncScene {

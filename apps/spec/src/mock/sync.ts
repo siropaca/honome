@@ -1,6 +1,6 @@
 import { copy } from '@honome/copy'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
-import { type Meal, readRecords, updateRecords } from './records'
+import { type Meal, readRecords, updateRecords } from './records.ts'
 
 /** A connection problem, or a sync failure whose cause is unknown. */
 export type Connection = 'offline' | 'down'

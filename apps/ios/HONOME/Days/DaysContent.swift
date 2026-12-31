@@ -2,7 +2,12 @@ import SwiftUI
 
 /// The list and review consume display values independently of the record database.
 nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
-  enum State: String, Decodable, Sendable { case ready, waiting, none }
+  enum State: String, Decodable, Sendable {
+    case ready, waiting, none, elsewhere, lost, offline, down
+
+    var unavailable: Bool { self == .elsewhere || self == .lost }
+    var explainsDelay: Bool { self == .offline || self == .down }
+  }
   let id: String
   let state: State
   let aspectRatio: CGFloat
@@ -24,6 +29,7 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   var feeling: DishFeeling?
   var photo: DaysPhoto
   var unsent: Bool?
+  var inRoll: Bool?
 }
 
 nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
@@ -64,6 +70,7 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
   var example: [DaysDate]?
   var undated: [DaysMeal]?
   var photoLoading: Bool?
+  var photoDelay: DaysPhoto.State?
 
   struct Start: Decodable, Equatable, Sendable {
     var dayID: String?
@@ -81,8 +88,18 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
     var menu: String?
     var feeling: String?
     var memo: String?
+    var removalEnabled: Bool?
+    var mealRemoval: MealRemoval?
+    var removing: String?
+    var removedMeal: Bool?
 
     enum Thumb: String, Decodable, Sendable { case shown, held }
+
+    struct MealRemoval: Decodable, Equatable, Sendable {
+      enum Layer: String, Decodable, Sendable { case menu, confirm }
+      let mealId: String
+      let layer: Layer
+    }
   }
 
   static let unavailable = Self(state: .unavailable, days: [])

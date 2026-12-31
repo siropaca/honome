@@ -7,9 +7,9 @@ import {
   noodles,
   select,
   tavern,
-} from './dayScenes'
-import { type Meal, mealKey, type Records } from './records'
-import { daysScenes as previousDays } from './syncScenes'
+} from './dayScenes.ts'
+import { type Meal, mealKey, type Records } from './records.ts'
+import { daysScenes as previousDays } from './syncScenes.ts'
 
 const fiveDishes = { ...tavern, dishes: tavern.dishes.slice(-5) }
 const lastDish = { ...noodles, memo: tavern.memo }

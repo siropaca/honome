@@ -10,6 +10,7 @@ struct RecordMealPrint: Identifiable {
   let time: String
   var photoID: UUID?
   var photoAbsent = false
+  var photoWait: DaysPhoto.State?
   var unsent = false
   var name = ""
   var feeling: DishFeeling?
@@ -29,6 +30,7 @@ struct RecordMealSheet: View {
   let prints: [RecordMealPrint]
   var photoVisibility: ((UUID, Bool) -> Void)?
   var menuItem: UUID?
+  var allowsItemRemoval: Bool?
   var expandedID: UUID?
   var expand: ((RecordMealPrint, CGImage?, CGRect) -> Void)?
   var frameChanged: ((UUID, CGRect?) -> Void)?
@@ -54,6 +56,8 @@ struct RecordMealSheet: View {
   @State var travel = SheetTravel()
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
+
+  private var canRemoveItem: Bool { allowsItemRemoval ?? current }
 
   var body: some View {
     mealSurface
@@ -96,7 +100,7 @@ struct RecordMealSheet: View {
     return RecordMealSurface(
       close: close, footer: current ? AnyView(footer) : nil, travel: travel,
       decoration: decoration, onInteraction: cancelAutoOpening
-    ) { width in
+    ) { width, _ in
       VStack(alignment: .leading, spacing: 0) {
         heading.padding(
           .bottom, space(dishActions == nil ? Tokens.Space.space4 : Tokens.Space.space5)
@@ -306,6 +310,9 @@ struct RecordMealSheet: View {
   }
 
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
+    let removalMenuOnLeft =
+      allowsItemRemoval == true && menuItem == print.id
+      && prints.firstIndex(where: { $0.id == print.id })?.isMultiple(of: 2) == true
     return VStack(alignment: .leading, spacing: 0) {
       RecordMealTile(
         print: print, size: size, hidden: expandedID == print.id,
@@ -348,7 +355,7 @@ struct RecordMealSheet: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("record.dish.unsent")
         }
-        if current || (dishActions != nil && canEditDishes) {
+        if canRemoveItem || (dishActions != nil && canEditDishes) {
           Menu {
             if canEditDishes, let dishActions {
               Button {
@@ -359,7 +366,7 @@ struct RecordMealSheet: View {
               }
               .accessibilityIdentifier("record.dish.edit")
             }
-            if current {
+            if canRemoveItem {
               Button(role: .destructive) {
                 cancelAutoOpening()
                 // A native menu selection can end with a drag from its source button.
@@ -381,10 +388,18 @@ struct RecordMealSheet: View {
           .accessibilityIdentifier("record.meal.more")
         }
       }
-      .overlay(alignment: .topTrailing) {
+      .overlay(alignment: removalMenuOnLeft ? .topLeading : .topTrailing) {
         if menuItem == print.id, let dishActions {
-          patternDishMenu(print) { feelings.edit($0, actions: dishActions) }
-            .offset(y: 32)
+          if allowsItemRemoval == true {
+            RecordRemovalMenu(edit: { feelings.edit(print.id, actions: dishActions) }) {
+              remove(print.id)
+            }
+            .frame(width: 224)
+            .offset(y: -112)
+          } else {
+            patternDishMenu(print) { feelings.edit($0, actions: dishActions) }
+              .offset(y: 32)
+          }
         }
       }
       .zIndex(menuItem == print.id ? 1 : 0)
@@ -551,6 +566,8 @@ struct RecordMealImage: View {
           .resizable().aspectRatio(contentMode: fit && !fillsFrame ? .fit : .fill)
           .frame(width: geometry.size.width, height: geometry.size.height)
           .clipped()
+      } else if let state = print.photoWait {
+        RecordPhotoPlaceholder(state: state, name: print.name)
       } else if print.photoAbsent {
         Text(verbatim: print.name.isEmpty ? String(localized: .dishUnnamed) : print.name)
           .textStyle(Tokens.Typography.name)
@@ -629,7 +646,8 @@ struct RecordMealSurface<Content: View>: View {
   let travel: SheetTravel
   var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
   var onInteraction: (() -> Void)?
-  @ViewBuilder let content: (CGFloat) -> Content
+  var dimsBook = false
+  @ViewBuilder let content: (CGFloat, CameraLayout.Posture) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.dynamicTypeSize) private var textSize
@@ -662,7 +680,7 @@ struct RecordMealSurface<Content: View>: View {
         let tallest = max(0, size.height - top - 10)
         let limit = fraction.map { min(tallest, size.height * $0) } ?? tallest
         ZStack(alignment: .bottomLeading) {
-          if !book {
+          if !book || dimsBook {
             Button(action: dismiss) {
               SheetDimmer(travel: travel, opacity: 0.28)
             }
@@ -670,7 +688,7 @@ struct RecordMealSurface<Content: View>: View {
             .accessibilityIdentifier("\(controlID).backdrop")
           }
           panel(
-            book: book, width: width, contentWidth: contentWidth, limit: limit,
+            posture: posture, width: width, contentWidth: contentWidth, limit: limit,
             screenHeight: size.height,
             top: top, bottom: bottom
           )
@@ -712,9 +730,10 @@ struct RecordMealSurface<Content: View>: View {
 
   /// Measures the content's ideal height and scrolls only when the sheet reaches its cap.
   private func panel(
-    book: Bool, width: CGFloat, contentWidth: CGFloat, limit: CGFloat, screenHeight: CGFloat,
-    top: CGFloat, bottom: CGFloat
+    posture: CameraLayout.Posture, width: CGFloat, contentWidth: CGFloat, limit: CGFloat,
+    screenHeight: CGFloat, top: CGFloat, bottom: CGFloat
   ) -> some View {
+    let book = posture == .innerSideways
     let under = scaled(Tokens.Space.space4) + (footer == nil ? bottom : 0)
     let head = book ? top + scaled(Tokens.Space.space4) : 28
     let height =
@@ -732,7 +751,7 @@ struct RecordMealSurface<Content: View>: View {
           .contentShape(.rect)
       }
       ScrollView {
-        content(contentWidth).padding(.bottom, under)
+        content(contentWidth, posture).padding(.bottom, under)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {

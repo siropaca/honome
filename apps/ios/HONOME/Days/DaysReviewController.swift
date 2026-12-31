@@ -18,6 +18,9 @@ struct DaysReviewActions {
   var retainFeelings: (DishFeelingSurface, Set<String>) -> Void = { _, _ in }
   var fixtureMenu: String?
   var fixtureFeeling: String?
+  var removeDish: ((DaysMeal, DaysDish) -> Void)?
+  var showMealMenu: ((DaysMeal, CGRect) -> Void)?
+  var mealMenuAnchor: ((CGRect) -> Void)?
 }
 
 /// A photo of the page. It answers to a tap alone. As a control it would also answer to a finger
@@ -81,6 +84,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let badge = UIView()
     let zoomIcon = UIImageView(image: UIImage(resource: .mealZoomGlyph))
     let words = UIHostingController(rootView: AnyView(EmptyView()))
+    var status: UIView?
     /// How light the photo is from its top to its bottom, for the clock over it.
     var light: [Double]?
     var requested: DaysPhoto?
@@ -97,6 +101,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let paper = UIHostingController(rootView: PaperBackground())
   private let head = UIHostingController(rootView: AnyView(EmptyView()))
   private let pinned = UIHostingController(rootView: AnyView(EmptyView()))
+  private let mealMenuButton = UIHostingController(rootView: AnyView(EmptyView()))
+  private var previousMenuFrame: CGRect?
   let scroll = UIScrollView()
   private let waitingCaption = UILabel()
   private let bottomEdge = DaysBottomScrollEdge()
@@ -142,6 +148,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let startsPinned: Bool
   var actions = DaysReviewActions() {
     didSet {
+      if (oldValue.showMealMenu == nil) != (actions.showMealMenu == nil), isViewLoaded {
+        installMealMenu()
+      }
+      if oldValue.fixtureMenu != actions.fixtureMenu, isViewLoaded {
+        rows.forEach(installWords)
+      }
       if oldValue.feelingSession != actions.feelingSession, isViewLoaded {
         // The panel over the page fades in SwiftUI, for the same time.
         UIView.animate(
@@ -221,6 +233,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     scroll.addSubview(waitingCaption)
     install(head, in: scroll)
     install(pinned, in: view)
+    install(mealMenuButton, in: view)
+    installMealMenu()
     updateHeading()
     rebuild()
     registerForTraitChanges([
@@ -268,11 +282,15 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       if row.dish != dish {
         let replacedPhoto = row.dish.photo.id != dish.photo.id
         let changedNameWithoutPhoto = dish.photo.state == .none && row.dish.name != dish.name
+        let changedPlaceholder =
+          row.picture.image == nil
+          && (row.dish.photo.state != dish.photo.state
+            || (row.status != nil && row.dish.name != dish.name))
         row.dish = dish
         installWords(on: row)
         if replacedPhoto {
           releasePicture(row)
-        } else if changedNameWithoutPhoto {
+        } else if changedNameWithoutPhoto || changedPlaceholder {
           updatePhoto(row, result: nil)
         }
       }
@@ -416,6 +434,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           guard let self else { return }
           actions.feeling(feelingSurface, meal, dish, frame)
         },
+        remove: actions.removeDish.map { remove in
+          { [weak self] in
+            guard let self else { return }
+            remove(meal, dish)
+          }
+        },
         lineChanged: { [weak self, weak row] frame in
           guard let self, let row else { return }
           row.line = row.words.view.convert(frame, from: nil)
@@ -426,11 +450,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private func updatePhoto(_ row: Row, result: DaysLoadedPhoto?) {
     row.picture.image = result.map { UIImage(cgImage: $0.image) }
     row.light = result?.light
-    let waiting = result == nil && row.dish.photo.state != .none
+    row.status?.removeFromSuperview()
+    row.status = nil
+    let state = row.dish.photo.state
+    if result == nil, state.unavailable || state.explainsDelay {
+      let status = UIHostingConfiguration {
+        RecordPhotoPlaceholder(state: state, name: row.dish.name, large: true)
+      }.margins(.all, 0).makeContentView()
+      status.isUserInteractionEnabled = false
+      status.frame = row.photo.bounds
+      row.photo.insertSubview(status, belowSubview: row.badge)
+      row.status = status
+    }
+    let waiting = result == nil && state != .none && row.status == nil
     row.watermark.isHidden = !waiting
     row.badge.isHidden = result == nil
     row.photo.isEnabled = result != nil
-    row.photo.accessibilityIdentifier = waiting ? "days.review.waitingPhoto" : "days.review.photo"
+    row.photo.accessibilityIdentifier =
+      row.status != nil
+      ? "days.review.photo.\(state.rawValue)"
+      : waiting ? "days.review.waitingPhoto" : "days.review.photo"
     row.photo.words =
       row.dish.photo.state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
   }
@@ -474,7 +513,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     for index in inView {
       let row = rows[index]
       let photo = row.dish.photo
-      guard photo.state != .none else { continue }
+      guard photo.state != .none, !photo.state.unavailable else { continue }
       // Keep the standard image available when the focused print leaves the center.
       let full =
         load != nil && focused == index && photo.originalAvailable == true
@@ -588,7 +627,40 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     paper.view.frame = view.bounds
     scroll.frame = view.bounds
     reflowIfNeeded(keeping: place)
+    layoutMealMenu()
     if isTabReview { bottomEdge.connect(scroll, from: self) }
+  }
+
+  private func installMealMenu() {
+    mealMenuButton.view.isHidden = actions.showMealMenu == nil
+    mealMenuButton.rootView = AnyView(
+      Button { [weak self] in
+        guard let self else { return }
+        actions.showMealMenu?(
+          meal, mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil))
+      } label: {
+        RecordMealDots()
+          .frame(width: Self.backButton, height: Self.backButton)
+          .recordGlass()
+          .contentShape(.circle)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("days.review.mealMore"))
+    view.setNeedsLayout()
+  }
+
+  private func layoutMealMenu() {
+    guard actions.showMealMenu != nil else { return }
+    let edge = Self.backButton
+    mealMenuButton.view.frame = CGRect(
+      x: max(0, view.bounds.width - edge - Self.backButtonInset),
+      y: max(view.clockDepth, besideButton ? 0 : RecordMealBandLayout.pageTop) + Self.backButtonTop,
+      width: edge, height: edge)
+    let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
+    if frame != previousMenuFrame {
+      previousMenuFrame = frame
+      Task { @MainActor [weak self] in self?.actions.mealMenuAnchor?(frame) }
+    }
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -650,6 +722,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.photo.frame = CGRect(x: 0, y: y, width: width, height: depth)
       row.picture.frame = row.photo.bounds
       row.watermark.frame = DaysWaitingPhoto.markFrame(in: row.photo.bounds)
+      row.status?.frame = row.photo.bounds
       row.badge.frame = CGRect(x: width - 36, y: max(0, depth - 36), width: 28, height: 28)
       y += depth
       let words = measuredHeight(of: row.words)
@@ -670,6 +743,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         let remainder = startsPinned ? max(0, row.photo.frame.height - 240) : 0
         let offset = actions.fixtureFeeling != nil || actions.fixtureMenu != nil ? 8.0 : 0
         scroll.contentOffset.y = row.photo.frame.minY + remainder - offset
+      } else if startsPinned, let first = rows.first, first.dish.photo.state.unavailable {
+        scroll.contentOffset.y = first.photo.frame.minY
       }
     } else if let at {
       let ids = [at.id] + at.neighbors
@@ -827,6 +902,7 @@ private struct DaysReviewWords: View {
   let fixedMenu: Bool
   let edit: (DaysField?) -> Void
   let feeling: (CGRect) -> Void
+  var remove: (() -> Void)?
   let lineChanged: (CGRect) -> Void
   @State private var line: CGRect = .zero
 
@@ -860,6 +936,10 @@ private struct DaysReviewWords: View {
             Label(.dishEdit, systemImage: "pencil")
           }
           .accessibilityIdentifier("record.dish.edit")
+          if let remove {
+            Button(role: .destructive, action: remove) { Label(.mealRemove, systemImage: "nosign") }
+              .accessibilityIdentifier("record.meal.remove")
+          }
         } label: {
           RecordMealDots()
             .frame(width: 44, height: 44, alignment: .trailing)
@@ -868,7 +948,11 @@ private struct DaysReviewWords: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("days.review.more")
         .overlay(alignment: .bottomTrailing) {
-          if fixedMenu {
+          if fixedMenu, let remove {
+            RecordRemovalMenu(edit: { edit(nil) }, remove: remove)
+              .frame(width: 224)
+              .offset(y: 104)
+          } else if fixedMenu {
             Button {
               edit(nil)
             } label: {

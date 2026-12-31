@@ -46,7 +46,8 @@
           (!startsInCard || sample.firstCardShown)
           && (!startsInSheetFeeling || sample.sheetFeelings.active != nil)
         MainTabs(
-          model: shell, patternStrip: AnyView(strip(sample)), showsPatternSettings: true,
+          model: shell, patternStrip: AnyView(strip(sample)), patternNotice: sample.notice,
+          showsPatternSettings: true,
           showsPatternMeal: sample.sheet != nil, pausesNotices: sample.card != nil,
           daysContent: sample.content, daysImage: sample.photos.load,
           daysActions: sample.reviewActions, daysInitialViewer: sample.content.start.viewer,
@@ -55,6 +56,7 @@
         )
         .overlay { reviewFeeling(sample) }
         .overlay { if let sheet = sample.sheet { mealSheet(sheet, sample) } }
+        .overlay { removalLayer(sample) }
         .overlay {
           if let viewer = sample.viewer {
             RecordMealViewer(
@@ -73,6 +75,20 @@
           }
         }
         .background { DishCardPresentation(request: sample.card) }
+        .alert(
+          .mealRemoveAsk,
+          isPresented: Binding(
+            get: { sample.itemRemoval != nil },
+            set: { if !$0 { sample.itemRemoval = nil } }),
+          presenting: sample.itemRemoval
+        ) { pending in
+          Button(.mealRemoveNo, role: .cancel) {}
+          Button(.mealRemoveYes, role: .destructive) {
+            sample.remove(pending.item, from: pending.meal)
+          }
+        } message: { pending in
+          Text(pending.confirmation.note)
+        }
         .onChange(of: phase) { _, phase in
           if phase == .background { sample.reviewFeelings.leave() }
         }
@@ -80,6 +96,40 @@
           sample.reviewFeelings.leave()
         }
         .marksPatternShown(when: ready)
+      }
+    }
+
+    @ViewBuilder
+    private func removalLayer(_ sample: DaysSample) -> some View {
+      if let removal = sample.wholeRemoval, let (_, meal) = sample.content.meal(id: removal.mealId)
+      {
+        if removal.layer == .confirm {
+          RecordRemoveMealSheet(
+            prints: meal.dishes.map { .init(photo: sample.print($0), inRoll: $0.inRoll == true) },
+            close: { sample.wholeRemoval = nil }, remove: { sample.removeMeal(meal.id) }
+          )
+          .id(meal.id)
+        } else {
+          GeometryReader { geometry in
+            let global = geometry.frame(in: .global)
+            let anchor = sample.mealMenuFrame?.offsetBy(dx: -global.minX, dy: -global.minY)
+            let trailing = max(
+              0, geometry.size.width - (anchor?.maxX ?? (geometry.size.width - 16)))
+            let top = anchor?.maxY ?? (geometry.safeAreaInsets.top + 54)
+            ZStack(alignment: .topTrailing) {
+              Color.clear.contentShape(.rect).onTapGesture { sample.wholeRemoval = nil }
+              RecordRemovalMenu(
+                heading: meal.place,
+                remove: {
+                  sample.wholeRemoval = .init(mealId: meal.id, layer: .confirm)
+                }, wholeMeal: true
+              )
+              .frame(width: min(264, geometry.size.width - 2 * Tokens.Layout.screenMargin))
+              .padding(.top, max(0, top + 4))
+              .padding(.trailing, trailing)
+            }
+          }
+        }
       }
     }
 
@@ -109,13 +159,16 @@
       RecordMealSheet(
         title: meal.place, current: meal.current, muted: meal.placeKind == .none,
         prints: meal.dishes.reversed().map { sample.print($0) },
+        menuItem: sample.content.start.sheet == true
+          ? sample.content.start.menu.map(sample.key) : nil,
+        allowsItemRemoval: sample.content.start.removalEnabled,
         expand: { print, _, source in
           sample.openPhoto(print.id, at: source, returnFrame: { nil })
         },
         close: { sample.sheetID = nil }, add: { sample.sheetID = nil },
         changePlace: { sample.placeMeal = meal },
         show: { sample.openPhoto($0, at: nil, returnFrame: { nil }) },
-        remove: { sample.remove($0, from: meal.id) },
+        remove: { sample.requestRemoval($0, from: meal.id) },
         dishActions: sample.actions(for: meal),
         openReview: {
           sample.sheetID = nil
@@ -214,6 +267,12 @@
       let returnFrame: () -> CGRect?
     }
 
+    struct ItemRemoval {
+      let item: UUID
+      let meal: String
+      let confirmation: RecordItemRemovalConfirmation
+    }
+
     var content: DaysContent
     private let today: DateComponents?
     let photos = DaysFixturePhotos()
@@ -230,6 +289,10 @@
     var viewer: Viewer?
     var card: DishCardRequest?
     var firstCardShown = false
+    var notice: AppNotice?
+    var mealMenuFrame: CGRect?
+    var wholeRemoval: DaysContent.Start.MealRemoval?
+    var itemRemoval: ItemRemoval?
     private var keys: [String: UUID] = [:]
 
     init(content: DaysContent, today: String?) {
@@ -244,6 +307,11 @@
       if content.start.sheet == true {
         sheetID = bandMeal?.id
         sheetAutoFeeling = content.start.feeling.map(key)
+      }
+      wholeRemoval = content.start.mealRemoval
+      if content.start.removedMeal == true { notice = .init(message: .stripRemoved) }
+      if let removing = content.start.removing, let (meal, _) = findDish(removing) {
+        requestRemoval(key(removing), from: meal.id)
       }
       if let id = content.start.mealID, let start = content.start.memo,
         let (day, meal) = content.meal(id: id)
@@ -329,8 +397,19 @@
           guard let self else { return }
           reviewFeelings.retainItems(Set(ids.compactMap { keys[$0] }), on: surface)
         },
-        fixtureMenu: content.start.menu,
-        fixtureFeeling: content.start.sheet == true ? nil : content.start.feeling)
+        fixtureMenu: content.start.sheet == true ? nil : content.start.menu,
+        fixtureFeeling: content.start.sheet == true ? nil : content.start.feeling,
+        removeDish: content.start.removalEnabled == true
+          ? { [weak self] meal, dish in
+            guard let self else { return }
+            requestRemoval(key(dish.id), from: meal.id)
+          } : nil,
+        showMealMenu: content.start.removalEnabled == true
+          ? { [weak self] meal, frame in
+            self?.mealMenuFrame = frame
+            self?.wholeRemoval = .init(mealId: meal.id, layer: .menu)
+          } : nil,
+        mealMenuAnchor: { [weak self] frame in self?.mealMenuFrame = frame })
     }
 
     func actions(for meal: DaysMeal) -> DishSheetActions {
@@ -357,7 +436,9 @@
 
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
-        id: key(dish.id), time: dish.time, unsent: dish.unsent == true,
+        id: key(dish.id), time: dish.time,
+        photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
+        unsent: dish.unsent == true,
         name: dish.name ?? "", feeling: dish.feeling,
         image: photos.load(dish.photo, print: !full)?.cgImage)
     }
@@ -373,14 +454,36 @@
       viewer = .init(print: print(dish, full: true), source: source, returnFrame: returnFrame)
     }
 
+    func requestRemoval(_ id: UUID, from mealID: String) {
+      guard content.start.removalEnabled == true else {
+        remove(id, from: mealID)
+        return
+      }
+      guard let (meal, dish) = findDish(id), meal.id == mealID else { return }
+      content.start.menu = nil
+      itemRemoval = .init(
+        item: id, meal: mealID,
+        confirmation: .init(
+          inRoll: dish.inRoll == true, removesMealMemo: meal.dishes.count == 1 && meal.memo != nil))
+    }
+
     func remove(_ id: UUID, from mealID: String) {
       guard let (_, dish) = findDish(id), let (day, index) = mealIndices(mealID) else { return }
       content.days[day].meals[index].dishes.removeAll { $0.id == dish.id }
-      if content.days[day].meals[index].dishes.isEmpty {
-        content.days[day].meals.remove(at: index)
-        if content.days[day].meals.isEmpty { content.days.remove(at: day) }
-        if sheetID == mealID { sheetID = nil }
+      if content.days[day].meals[index].dishes.isEmpty { removeMeal(mealID) }
+    }
+
+    func removeMeal(_ mealID: String) {
+      guard let (day, index) = mealIndices(mealID) else { return }
+      wholeRemoval = nil
+      itemRemoval = nil
+      if content.start.removalEnabled == true {
+        notice = AppNotice(message: .stripRemoved, timed: true)
       }
+      content.days[day].meals.remove(at: index)
+      if content.days[day].meals.isEmpty { content.days.remove(at: day) }
+      if sheetID == mealID { sheetID = nil }
+      if content.days.isEmpty { content.state = .empty }
     }
 
     func choosePlace(_ place: RecordPlace, meal: DaysMeal) {
@@ -455,7 +558,7 @@
       card = request
     }
 
-    private func key(_ id: String) -> UUID {
+    func key(_ id: String) -> UUID {
       if let key = keys[id] { return key }
       let key = UUID()
       keys[id] = key

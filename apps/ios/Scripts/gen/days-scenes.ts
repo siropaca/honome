@@ -11,6 +11,9 @@ import {
   mealKey,
   type Records,
 } from '../../../spec/src/mock/records.ts'
+import { daysScenes as removalScenes } from '../../../spec/src/mock/removeScenes.ts'
+import type { SyncState } from '../../../spec/src/mock/sync.ts'
+import { syncScenes } from '../../../spec/src/mock/syncScenes.ts'
 import {
   dayWords,
   groupDays,
@@ -22,7 +25,12 @@ import {
 } from '../../../spec/src/screens/record/placeWords.ts'
 import { iosRoot, writeOut } from './output.ts'
 
-function mealRow(meal: Meal, received?: ReadonlySet<string>) {
+function mealRow(
+  meal: Meal,
+  received?: ReadonlySet<string>,
+  sync?: SyncState,
+  stageFive = false,
+) {
   return {
     id: mealKey(meal),
     place: mealPlaceName(meal),
@@ -33,19 +41,26 @@ function mealRow(meal: Meal, received?: ReadonlySet<string>) {
     area: meal.area,
     asks: meal.asks,
     memoExcerpt: mealMemoExcerpt(meal.memo ?? null) ?? undefined,
-    dishes: [...meal.dishes].reverse().map((dish) => ({
-      id: dish.id,
-      time: dish.time,
-      name: dish.name,
-      memo: dish.memo,
-      feeling: dish.declined ? 'declined' : dish.feeling,
-      unsent: dish.sync === 'waiting' || undefined,
-      photo: {
-        id: dish.photo.key,
-        state: received && !received.has(dish.id) ? 'waiting' : 'ready',
-        aspectRatio: dish.aspectRatio ?? 3 / 4,
-      },
-    })),
+    dishes: [...meal.dishes].reverse().map((dish) => {
+      const wait = sync?.photos?.get(dish.id)
+      return {
+        id: dish.id,
+        time: dish.time,
+        name: dish.name,
+        memo: dish.memo,
+        feeling: dish.declined ? 'declined' : dish.feeling,
+        unsent: dish.sync === 'waiting' || undefined,
+        inRoll: stageFive ? dish.inRoll : undefined,
+        photo: {
+          id: dish.photo.key,
+          state:
+            wait === 'loading' || (!wait && received && !received.has(dish.id))
+              ? 'waiting'
+              : (wait ?? 'ready'),
+          aspectRatio: dish.aspectRatio ?? 3 / 4,
+        },
+      }
+    }),
   }
 }
 
@@ -53,6 +68,8 @@ function scene(
   records: Partial<Records>,
   start?: DaysStart,
   thumbOverPhoto = false,
+  stageFive = false,
+  sync?: SyncState,
 ) {
   const meals = records.meal
     ? [records.meal, ...(records.past ?? [])]
@@ -65,8 +82,9 @@ function scene(
     days: groups.map(({ day, key, meals }) => ({
       id: key,
       title: dayWords(day),
-      meals: meals.map((meal) => mealRow(meal, received)),
+      meals: meals.map((meal) => mealRow(meal, received, sync, stageFive)),
     })),
+    photoDelay: sync?.photoDelay,
     start: {
       dayID: start?.dayKey,
       thumb: start?.monthThumb,
@@ -83,9 +101,38 @@ function scene(
       cardScrollEnd: records.cardStart?.scrolled,
       menu: records.dishMenu,
       feeling: records.feelingOpen,
+      removalEnabled: stageFive || undefined,
+      mealRemoval: stageFive ? records.mealRemoval : undefined,
+      removing: stageFive ? records.removing : undefined,
+      removedMeal: stageFive && records.said === 'removed' ? true : undefined,
     },
   }
 }
+
+const removals = [
+  'detail-menu',
+  'remove-meal',
+  'remove-meal-one',
+  'remove-meal-many',
+  'remove-meal-not-in-roll',
+  'remove-meal-some-in-roll',
+  'remove-meal-no-place',
+  'removed-meal',
+  'removed-all',
+  'dish-remove-menu',
+  'dish-remove-ask',
+  'dish-remove-last',
+  'earlier-remove-menu',
+  'earlier-remove-ask',
+] as const
+const photos = [
+  'photos-away',
+  'photos-offline',
+  'detail-elsewhere',
+  'detail-lost',
+  'detail-lost-unnamed',
+  'detail-offline',
+] as const
 
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
@@ -97,6 +144,13 @@ export function daysScenesJSON(): string {
       ]
     }),
   )
+  for (const key of removals) {
+    scenes[key] = scene(removalScenes[key].records, undefined, false, true)
+  }
+  for (const key of photos) {
+    const fixture = syncScenes[key]
+    scenes[key] = scene(fixture.records, undefined, false, true, fixture.sync)
+  }
   const example = groupDays(exampleMeals).map(({ key, day, meals }) => ({
     id: key,
     title: dayWords(day),

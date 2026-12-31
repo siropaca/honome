@@ -71,3 +71,65 @@ test('the native feeling scenes include the question, decline and scrolled card'
     ),
   )
 })
+
+test('only the stage 5 removal and photo patterns are exported for this delivery', () => {
+  type Scene = {
+    days: {
+      meals: {
+        id: string
+        dishes: { inRoll?: boolean; photo: { state: string } }[]
+      }[]
+    }[]
+    start: {
+      mealRemoval?: { layer: string; mealId: string }
+      removing?: string
+      removedMeal?: boolean
+    }
+  }
+  const fixture: { scenes: Record<string, Scene | undefined> } = JSON.parse(
+    daysScenesJSON(),
+  )
+  const stage: {
+    mock: { groups: { title: string; shots: { id: string; path: string }[] }[] }
+  } = JSON.parse(
+    readFileSync(
+      new URL('../../../../docs/stages/5/stage.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  for (const group of stage.mock.groups.slice(0, 4)) {
+    for (const shot of group.shots) {
+      const state = new URL(shot.path, 'https://example.test').pathname.slice(
+        '/days/'.length,
+      )
+      assert.equal(
+        Object.hasOwn(fixture.scenes, state),
+        ['記録から外す', '写真が届かないとき'].includes(group.title),
+        shot.id,
+      )
+    }
+  }
+  const mixed = fixture.scenes['remove-meal-some-in-roll']
+  const removal = mixed?.start.mealRemoval
+  assert.equal(removal?.layer, 'confirm')
+  assert.equal(
+    mixed?.days
+      .flatMap((day) => day.meals)
+      .find((meal) => meal.id === removal?.mealId)
+      ?.dishes.filter((dish) => dish.inRoll).length,
+    2,
+  )
+  assert.equal(
+    fixture.scenes['earlier-remove-ask']?.start.removing !== undefined,
+    true,
+  )
+  assert.equal(fixture.scenes['removed-meal']?.start.removedMeal, true)
+  const photoStates = (name: string) =>
+    fixture.scenes[name]?.days
+      .flatMap((day) => day.meals)
+      .flatMap((meal) => meal.dishes)
+      .map((dish) => dish.photo.state)
+  assert.ok(photoStates('photos-away')?.includes('elsewhere'))
+  assert.ok(photoStates('detail-lost-unnamed')?.includes('lost'))
+  assert.ok(photoStates('detail-offline')?.includes('offline'))
+})

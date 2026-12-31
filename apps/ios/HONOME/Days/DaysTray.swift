@@ -315,6 +315,7 @@ private final class DaysPrintCell: UICollectionViewCell {
   let button = UIButton(type: .custom)
   private let picture = UIImageView()
   private let waiting = UIImageView(image: UIImage(resource: .logoSymbol))
+  private var status: UIView?
   private var representedPhoto: DaysPhoto?
   private var loading: Task<Void, Never>?
   private var received = false
@@ -350,6 +351,7 @@ private final class DaysPrintCell: UICollectionViewCell {
     button.frame = bounds
     picture.frame = bounds
     waiting.frame = DaysWaitingPhoto.markFrame(in: bounds)
+    status?.frame = bounds
   }
 
   override func prepareForReuse() {
@@ -365,6 +367,8 @@ private final class DaysPrintCell: UICollectionViewCell {
     received = false
     pendingImage = nil
     picture.image = nil
+    status?.removeFromSuperview()
+    status = nil
   }
 
   func configure(
@@ -375,23 +379,35 @@ private final class DaysPrintCell: UICollectionViewCell {
     let samePhoto = dishID == dish.id && previous?.id == dish.photo.id
     let changed =
       !samePhoto || previous.map { dish.photo.requiresNewPreview(comparedTo: $0) } == true
-      || (picture.image == nil && pendingImage == nil
-        && previous?.state == .waiting && dish.photo.state == .ready)
+      || (picture.image == nil && previous?.state != dish.photo.state)
     dishID = dish.id
     contentView.isHidden = false
     action = open
     let caption = dish.photo.caption ?? dish.name ?? String(localized: .dishUnnamed)
     button.setTitle(dish.photo.state == .none ? caption : nil, for: .normal)
+    status?.removeFromSuperview()
+    status = nil
+    if dish.photo.state.unavailable, image == nil, !samePhoto || picture.image == nil {
+      let view = UIHostingConfiguration {
+        RecordPhotoPlaceholder(state: dish.photo.state, name: dish.name)
+      }.margins(.all, 0).makeContentView()
+      view.isUserInteractionEnabled = false
+      view.frame = bounds
+      button.addSubview(view)
+      status = view
+    }
     guard changed else { return }
     representedPhoto = dish.photo
     loading?.cancel()
     pendingImage = nil
     if !samePhoto || image != nil { picture.image = image }
-    received = picture.image != nil || load == nil || dish.photo.state == .none
-    waiting.isHidden = picture.image != nil || dish.photo.state == .none
+    received =
+      picture.image != nil || load == nil || dish.photo.state == .none
+      || dish.photo.state.unavailable
+    waiting.isHidden = picture.image != nil || dish.photo.state == .none || status != nil
     backgroundColor = .clear
     button.backgroundColor = UIColor(Color.surface)
-    if image == nil, let load, dish.photo.state != .none {
+    if image == nil, let load, dish.photo.state != .none, !dish.photo.state.unavailable {
       loading = Task { [weak self] in
         let result = await load(dish.photo, .tray)
         guard !Task.isCancelled, let self, dishID == dish.id, representedPhoto == dish.photo
@@ -407,6 +423,8 @@ private final class DaysPrintCell: UICollectionViewCell {
     if let pendingImage {
       picture.image = pendingImage
       waiting.isHidden = true
+      status?.removeFromSuperview()
+      status = nil
       self.pendingImage = nil
     }
     return received
