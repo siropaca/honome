@@ -103,11 +103,12 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "",
+    "commit": "dc979f6",
+    "checked": "2026-12-31",
     "groups": [
       {
         "title": "記録から外す",
