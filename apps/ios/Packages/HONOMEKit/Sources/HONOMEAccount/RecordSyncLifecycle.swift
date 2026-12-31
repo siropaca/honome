@@ -9,6 +9,7 @@ public enum RecordSyncWake: Sendable {
 
   /// The device finished saving a new record and its original.
   case saved
+  case manual
 }
 
 extension SessionManager {
@@ -50,10 +51,12 @@ extension RecordSync {
   /// Starts the single session observer and requests the first foreground pass.
   public func start(
     online: Bool, foreground: Bool = true, localRecoveryComplete: Bool = false,
-    networkInterface: RecordSyncNetworkInterface? = nil
+    networkInterface: RecordSyncNetworkInterface? = nil, path: RecordSyncNetworkPath? = nil
   ) {
     guard sessionObserver == nil, !stopped else { return }
-    self.online = online
+    setActivityPath(
+      path ?? (online ? (networkInterface == nil ? .unreported : .available) : .offline))
+    self.online = online || path == .requiresConnection
     self.foreground = foreground
     if localRecoveryComplete { recoveredLocal = true }
     if online, let networkInterface { setNetworkInterface(networkInterface) }
@@ -81,13 +84,21 @@ extension RecordSync {
   }
 
   /// Applies one path report, using the interface before admitting work on a reconnect.
-  public func updateNetwork(online: Bool, interface: RecordSyncNetworkInterface?) {
+  public func updateNetwork(
+    online: Bool, interface: RecordSyncNetworkInterface?, path: RecordSyncNetworkPath? = nil
+  ) {
     if online, let interface { setNetworkInterface(interface) }
-    if online != self.online { setOnline(online) }
+    setActivityPath(path ?? (online ? .available : .offline))
+    applyConnectivity(online || path == .requiresConnection)
   }
 
-  /// Sets reachability when it changes and resumes work once the network is usable.
+  /// Sets reachability when only a binary path report is available.
   public func setOnline(_ connected: Bool) {
+    setActivityPath(connected ? .available : .offline)
+    applyConnectivity(connected)
+  }
+
+  private func applyConnectivity(_ connected: Bool) {
     guard connected != online else { return }
     online = connected
     if connected {
@@ -145,6 +156,10 @@ extension RecordSync {
 
   /// Coalesces wakeups and prioritizes the originals visible in a newly presented sheet.
   public func wake(_ reason: RecordSyncWake, preferredPhotos: Set<UUID> = []) {
+    if case .manual = reason {
+      Task { _ = await retryNow() }
+      return
+    }
     recordWake(reason, preferredPhotos: preferredPhotos)
     launchPendingPass()
   }
@@ -156,14 +171,14 @@ extension RecordSync {
   }
 
   /// Preserves the work requested by a wake even when a pass cannot start immediately.
-  private func recordWake(_ reason: RecordSyncWake, preferredPhotos: Set<UUID>) {
+  func recordWake(_ reason: RecordSyncWake, preferredPhotos: Set<UUID>) {
     guard !stopped else { return }
     switch reason {
     case .saved:
       if online, !uploadExecutionExpired { pendingBackgroundSave = true }
-    case .connectivityRestored, .reauthenticated:
+    case .connectivityRestored, .reauthenticated, .manual:
       releaseWait = true
-      releaseQuestionRetry()
+      if reason == .connectivityRestored || reason == .reauthenticated { releaseQuestionRetry() }
       photoWaits = photoWaits.filter { $0.value.serverDirected }
       previewWaits = previewWaits.filter { $0.value.serverDirected }
     default: break
@@ -231,6 +246,7 @@ extension RecordSync {
     pendingWake = false
     previewContinuationNeeded = false
     pendingBackgroundSave = false
+    clearActivityFailures()
   }
 
   /// Admits a single pass and gives it the save assertion only if it starts here.

@@ -132,7 +132,11 @@ extension RecordSync {
     defer { previewTransferBytes -= RecordStorage.previewByteLimit }
     let key = id.uuidString.lowercased()
     do {
-      if try await storage.recordPreviewURL(photoID: id) != nil { return }
+      if try await storage.recordPreviewURL(photoID: id) != nil {
+        previewReasons[id] = nil
+        signalActivityChange()
+        return
+      }
       guard !pendingWake, !previewUnsupported,
         (previewRateWait?.until ?? 0) <= nowMs,
         let work = try await storage.previewWork(id, forNetwork: true), work.epoch == epoch
@@ -145,6 +149,8 @@ extension RecordSync {
         try await storage.finishSyncPreview(work, response: reply)
       } catch let error as HTTPFailure where error.status == 400 {
         previewUnsupported = true
+        previewReasons.removeAll()
+        signalActivityChange()
         await sessions.markRecordPreviewsUnsupported()
         return
       } catch let error as HTTPFailure
@@ -153,6 +159,8 @@ extension RecordSync {
         guard !pendingWake, sessionObserver == nil || (online && foreground) else { return }
         if let wait = originalRateWait, wait.until > nowMs {
           previewWaits[key] = wait
+          previewReasons[id] = .service
+          signalActivityChange()
           return
         }
         let bytes = Int64(work.photo.original.byteCount)
@@ -169,6 +177,8 @@ extension RecordSync {
         }
       }
       previewWaits[key] = nil
+      previewReasons[id] = nil
+      signalActivityChange()
     } catch RecordSyncError.sessionChanged {
       return
     } catch {
@@ -182,6 +192,12 @@ extension RecordSync {
         failures: failures, window: syncInterval(delay.seconds),
         until: syncDeadline(after: delay.seconds), serverDirected: delay.serverDirected)
       previewWaits[key] = wait
+      if (error as? RecordStoreError) == .invalidOriginal, let reason = originalReasons[id] {
+        previewReasons[id] = reason
+      } else {
+        previewReasons[id] = RecordSyncFailureReason.classify(error)
+      }
+      signalActivityChange()
       if delay.serverDirected, wait.until > (previewRateWait?.until ?? 0) { previewRateWait = wait }
     }
   }

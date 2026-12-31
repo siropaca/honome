@@ -206,7 +206,7 @@ extension RecordSync {
     else { return false }
     let reply: RecordsQuestionsResponse
     do {
-      reply = try await authorized { token in
+      reply = try await authorized(tracksActivity: false) { token in
         try await questionRemote.exchangeRecordQuestions(request, accessToken: token)
       }
     } catch let failure as HTTPFailure where failure.syncReset != nil {

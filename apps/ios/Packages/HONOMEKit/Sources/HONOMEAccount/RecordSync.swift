@@ -25,6 +25,18 @@ public actor RecordSync {
   private var editScan: (epoch: String, cursor: RecordSyncEditCursor)?
   var stopped = false
   var online = false
+  var networkPath: RecordSyncNetworkPath = .unreported
+  var activeRecordRequests = 0
+  var lastRecordRequest: UInt64 = 0
+  var readReason: RecordSyncFailureReason?
+  var outgoingReasons: [String: DeferredReason] = [:]
+  var originalReasons: [UUID: RecordSyncFailureReason] = [:]
+  var previewReasons: [UUID: RecordSyncFailureReason] = [:]
+  var admittingManualRetry = false
+  var activityObservers: [UUID: AsyncStream<RecordSyncActivity>.Continuation] = [:]
+  var activitySignal: AsyncStream<Void>.Continuation?
+  var activityObservation: Task<Void, Never>?
+  var lastActivity: RecordSyncActivity?
   var foreground = false
   var pendingWake = false
   var pendingBackgroundSave = false
@@ -109,6 +121,7 @@ public actor RecordSync {
     timer?.cancel()
     questionFlight?.cancel()
     sessionObserver?.cancel()
+    activityObservation?.cancel()
     for job in uploads.values { job.task?.cancel() }
   }
 
@@ -116,13 +129,32 @@ public actor RecordSync {
 
   /// Checks and refreshes authorization using the account layer's single-refresh policy.
   func authorized<Value: Sendable>(
+    tracksActivity: Bool = true,
     _ request: @escaping @Sendable (String) async throws -> Value
   ) async throws -> Value {
     try Task.checkCancellation()
     guard !stopped, await sessions.syncSessionIsActive(ticket) else {
       throw AccountOperationError.stale
     }
-    let value = try await sessions.authorized(ticket: ticket, request: request)
+    if tracksActivity {
+      activeRecordRequests += 1
+      lastRecordRequest &+= 1
+      signalActivityChange()
+    }
+    defer {
+      if tracksActivity {
+        activeRecordRequests -= 1
+        signalActivityChange()
+      }
+    }
+    let value: Value
+    do {
+      value = try await sessions.authorized(ticket: ticket, request: request)
+    } catch {
+      try Task.checkCancellation()
+      if (error as? URLError)?.code == .cancelled { throw CancellationError() }
+      throw error
+    }
     try Task.checkCancellation()
     guard !stopped, await sessions.syncSessionIsActive(ticket) else {
       throw AccountOperationError.stale
@@ -152,6 +184,7 @@ public actor RecordSync {
       if try await storage.syncPosition().epoch == reset.from {
         discardUploads()
         try await storage.resetSync(epoch: reset.to)
+        clearActivityFailures()
       }
     }
     var remainingRetentionChecks = 2
@@ -162,10 +195,14 @@ public actor RecordSync {
         return
       } catch let failure as HTTPFailure where failure.syncReset != nil {
         discardUploads()
-        if let epoch = failure.syncReset?.epoch { try await storage.resetSync(epoch: epoch) }
+        if let epoch = failure.syncReset?.epoch {
+          try await storage.resetSync(epoch: epoch)
+          clearActivityFailures()
+        }
       } catch RecordSyncError.reset(let epoch) {
         discardUploads()
         try await storage.resetSync(epoch: epoch)
+        clearActivityFailures()
       } catch {
         _ = try? await storage.trimConfirmedOriginals(
           budget: retentionBudget, reserve: retentionReserve)
@@ -214,7 +251,10 @@ public actor RecordSync {
       try await discardObsoleteUploads()
       try await checkMissingPhotos(head, check: missingCheck)
       try await storage.restoreSyncPlaces(atMs: nowMs)
+      readReason = nil
+      signalActivityChange()
     } catch {
+      recordActivityReadFailure(error)
       try propagateSyncStop(error)
       if !isolated.isEmpty { throw error }
       readFailure = error
@@ -227,16 +267,21 @@ public actor RecordSync {
     let sent = try await drain(epoch: epoch, onlyRemovals: false)
     if let readFailure { throw readFailure }
     if sent {
-      let missingCheck = try await storage.beginSyncMissingPhotoCheck()
-      let head = try await fetchHead()
-      try await pull(head: head, from: storage.syncPosition())
-      let updated = try await storage.syncPosition()
-      if updated.epoch == epoch, updated.mode != .compare {
-        _ = try await drain(epoch: epoch, onlyRemovals: false)
+      do {
+        let missingCheck = try await storage.beginSyncMissingPhotoCheck()
+        let head = try await fetchHead()
+        try await pull(head: head, from: storage.syncPosition())
+        let updated = try await storage.syncPosition()
+        if updated.epoch == epoch, updated.mode != .compare {
+          _ = try await drain(epoch: epoch, onlyRemovals: false)
+        }
+        try await checkMissingPhotos(head, check: missingCheck)
+        try await storage.finishSyncEmptyMeals()
+        try await storage.restoreSyncPlaces(atMs: nowMs)
+      } catch {
+        recordActivityReadFailure(error)
+        throw error
       }
-      try await checkMissingPhotos(head, check: missingCheck)
-      try await storage.finishSyncEmptyMeals()
-      try await storage.restoreSyncPlaces(atMs: nowMs)
     }
     _ = try? await storage.trimConfirmedOriginals(
       budget: retentionBudget, reserve: retentionReserve)
@@ -315,7 +360,7 @@ public actor RecordSync {
       owner: ticket.accountId, epoch: work.epoch, photoId: photo.id, saveId: photo.saveID,
       itemId: photo.itemID, sha256: photo.original.sha256, byteCount: photo.original.byteCount,
       mediaType: .init(rawValue: photo.original.mediaType))
-    let reply = try await authorized { [remote] token in
+    let reply = try await authorized(tracksActivity: false) { [remote] token in
       try await remote.prepareRecordPhoto(input, accessToken: token, purpose: .retention)
     }
     guard reply.owner == input.owner, reply.epoch == input.epoch,
@@ -418,7 +463,12 @@ public actor RecordSync {
         for photo in arrived {
           if photoWaits[photo]?.serverDirected == false { photoWaits[photo] = nil }
           if previewWaits[photo]?.serverDirected == false { previewWaits[photo] = nil }
+          if let id = UUID(uuidString: photo) {
+            originalReasons[id] = nil
+            previewReasons[id] = nil
+          }
         }
+        signalActivityChange()
         return
       }
       after = last
@@ -521,6 +571,10 @@ public actor RecordSync {
         try await remote.commitRecords(request, accessToken: token)
       }
       try await storage.acceptSyncCommit(response, request: request, atMs: nowMs)
+      for result in response.results where result.result != .needPhoto {
+        outgoingReasons[result.op] = nil
+      }
+      signalActivityChange()
       if response.results.contains(where: { $0.result == .needPhoto }) {
         try await deferSync(batch, request: request, for: transferError, fallback: "needPhoto")
       }
@@ -590,6 +644,8 @@ public actor RecordSync {
       }
       try await storage.finishSyncDownload(work, photo: received)
       photoWaits[photo.id] = nil
+      if let id = UUID(uuidString: photo.id) { originalReasons[id] = nil }
+      signalActivityChange()
     } catch {
       try? await storage.endSyncPhotoWork(work)
       try propagateSyncStop(error)
@@ -602,6 +658,10 @@ public actor RecordSync {
         until: syncDeadline(after: delay.seconds),
         serverDirected: delay.serverDirected)
       photoWaits[photo.id] = wait
+      if let id = UUID(uuidString: photo.id) {
+        originalReasons[id] = RecordSyncFailureReason.classify(error)
+      }
+      signalActivityChange()
       if delay.serverDirected, wait.until > (originalRateWait?.until ?? 0) {
         originalRateWait = wait
       }
@@ -621,6 +681,7 @@ public actor RecordSync {
 
   /// Escalates authentication changes and restore responses instead of resending in the old generation.
   func propagateSyncStop(_ error: any Error) throws {
+    try Task.checkCancellation()
     if error is CancellationError || error is AccountOperationError { throw error }
     if case RecordSyncError.reset = error { throw error }
     if let failure = error as? HTTPFailure,
@@ -660,5 +721,13 @@ public actor RecordSync {
     try await storage.deferSyncCommit(
       request, until: syncDeadline(after: wait.seconds), code: code,
       rejected: rejected, retryWindowMs: wait.serverDirected ? syncInterval(wait.seconds) : nil)
+    guard !stopped, !Task.isCancelled else { return }
+    for operation in request.operations {
+      outgoingReasons[operation.op] = DeferredReason(
+        epoch: request.epoch, code: code,
+        repair: operation.kind == .save && request.recordFirst != true,
+        reason: error.flatMap { RecordSyncFailureReason.classify($0) })
+    }
+    signalActivityChange()
   }
 }

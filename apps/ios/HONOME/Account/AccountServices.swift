@@ -19,6 +19,7 @@ final class AccountServices {
   private let browser: GoogleWebSignIn?
   private var connected: Bool?
   private var connectedInterface: RecordSyncNetworkInterface?
+  private var connectionPath: RecordSyncNetworkPath = .unreported
   private var openingSignIn = false
   private var observingUnlock: Task<Void, Never>?
   private var fixtureConnectivity: Task<Void, Never>?
@@ -101,14 +102,16 @@ final class AccountServices {
       if let fixture {
         connected = !fixture.offline
         connectedInterface = .other
-        recordReachability.update(online: !fixture.offline, interface: connectedInterface)
+        connectionPath = fixture.offline ? .offline : .available
+        publishRecordReachability()
         fixtureConnectivity = Task { [weak self, manager] in
           await manager.updateConnectivity(!fixture.offline)
           for await command in fixture.events(["online", "offline"]) {
             guard let self else { return }
             let online = command == "online"
             self.connected = online
-            self.recordReachability.update(online: online, interface: self.connectedInterface)
+            self.connectionPath = online ? .available : .offline
+            self.publishRecordReachability()
             await self.manager.updateConnectivity(online)
             if online { await self.activate(checkingAccount: false) }
           }
@@ -118,7 +121,8 @@ final class AccountServices {
     #endif
     if testing { return }
     monitor.pathUpdateHandler = { [weak self] path in
-      let reachable = path.status == .satisfied
+      let reachability = RecordReachability.path(for: path.status)
+      let reachable = reachability == .available
       let interface = RecordReachability.interface(
         for: path.availableInterfaces.map(\.type).filter { path.usesInterfaceType($0) })
       Task { @MainActor [weak self] in
@@ -127,7 +131,8 @@ final class AccountServices {
         self.connected = reachable
         self.connectedInterface = reachable ? interface : nil
         let online = self.effectiveConnectivity ?? reachable
-        self.recordReachability.update(online: online, interface: self.connectedInterface)
+        self.connectionPath = reachability
+        self.publishRecordReachability()
         await self.manager.updateConnectivity(online)
         if online, previouslyConnected == false { await self.flush() }
       }
@@ -199,11 +204,20 @@ final class AccountServices {
     return connected
   }
 
+  private func publishRecordReachability() {
+    #if INTERNAL
+      let path = developer?.offline == true ? .offline : connectionPath
+    #else
+      let path = connectionPath
+    #endif
+    recordReachability.update(
+      online: effectiveConnectivity ?? true, interface: connectedInterface, path: path)
+  }
+
   #if INTERNAL
     func setDeveloperOffline(_ offline: Bool) async {
       developer?.setOffline(offline)
-      recordReachability.update(
-        online: effectiveConnectivity ?? true, interface: connectedInterface)
+      publishRecordReachability()
       await manager.updateConnectivity(effectiveConnectivity ?? true)
       if !offline { await activate(checkingAccount: false) }
     }

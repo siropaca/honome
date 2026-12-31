@@ -663,7 +663,14 @@ public actor SessionManager {
       return value
     } catch {
       guard ticket == sessionTicket else { throw AccountOperationError.stale }
-      try applyUpdate(error)
+      if let failure = error as? HTTPFailure, failure.status == 401,
+        failure.problem?.code == .sessionRevoked || failure.problem?.code == .sessionExpired
+      {
+        try Task.checkCancellation()
+        try expireSession(ticket)
+      } else {
+        try applyUpdate(error)
+      }
       throw error
     }
   }
@@ -707,22 +714,26 @@ public actor SessionManager {
       guard ticket == sessionTicket else { throw AccountOperationError.stale }
       let outcome = Self.outcome(error, stage: .refresh, connected: reachable)
       if outcome == .expired {
-        session = nil
-        phase = .expired(nil, chosenEmail: nil)
-        notice = nil
-        defer { publish() }
-        do {
-          try database?.expire(expected: ticket, at: clock.now())
-        } catch {
-          try? secure.deleteSession()
-          throw error
-        }
-        try secure.deleteSession()
+        try expireSession(ticket)
       } else {
         try applyUpdate(error)
       }
       throw error
     }
+  }
+
+  private func expireSession(_ ticket: SessionTicket) throws {
+    session = nil
+    phase = .expired(nil, chosenEmail: nil)
+    notice = nil
+    defer { publish() }
+    do {
+      try database?.expire(expected: ticket, at: clock.now())
+    } catch {
+      try? secure.deleteSession()
+      throw error
+    }
+    try secure.deleteSession()
   }
 
   private static func outcome(
