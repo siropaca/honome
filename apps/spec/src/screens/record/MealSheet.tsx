@@ -120,13 +120,14 @@ function MealContent({
       {naming && canArrange({ meal, past }, mealKey(meal)) ? (
         <View
           style={{
-            alignItems: 'flex-start',
+            alignItems: 'flex-end',
             paddingTop: s('space2'),
             opacity: feelingOpen ? dishFeelingMotion.othersOpacity : 1,
           }}
         >
           <TextButton
             label={copy.arrange.title}
+            icon="split"
             testID="meal-sheet-arrange"
             onPress={() =>
               updateRecords({ arranging: { mealId: mealKey(meal) } })
