@@ -211,8 +211,18 @@ final class RecordScreenTests: XCTestCase {
     title.tap()
     let more = app.buttons["days.review.mealMore"]
     XCTAssertTrue(more.waitForExistence(timeout: 8))
+    // The bar of this tab lies over both controls at the top of the page.
+    let date = app.staticTexts["days.review.date"]
+    app.swipeUp()
+    let pinned = app.buttons["days.review.pinned"]
+    XCTAssertTrue(pinned.waitForExistence(timeout: 8))
+    XCTAssertTrue(date.wait(for: \.isHittable, toEqual: false, timeout: 8))
+    pinned.tap()
+    XCTAssertTrue(date.wait(for: \.isHittable, toEqual: true, timeout: 8))
     more.tap()
-    app.buttons["record.removeMeal.open"].tap()
+    let remove = app.buttons["record.removeMeal.open"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 8))
+    remove.tap()
     let confirm = app.buttons["record.removeMeal.confirm"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 8))
     confirm.tap()

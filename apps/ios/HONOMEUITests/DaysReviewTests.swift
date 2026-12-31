@@ -109,7 +109,7 @@ final class DaysReviewTests: XCTestCase {
       XCTAssertTrue(back.waitForExistence(timeout: 30))
       XCTAssertTrue(
         waitFor(timeout: 10) {
-          abs(pinned.frame.minY - back.frame.minY) < 2
+          abs(pinned.frame.midY - back.frame.midY) < 2
             && pinned.frame.height >= back.frame.height - 1
             && pinned.frame.minX >= back.frame.maxX + 8
             && abs(pinned.frame.midX - app.frame.midX) < 1

@@ -29,6 +29,16 @@
       let queue = try SQLiteAccountDatabase.connect(path: file.path)
       _ = try SQLiteAccountDatabase.make(
         queue: queue, build: 1, at: .now, restoring: account, through: "v2")
+      // Today's save path writes the columns of v7. They are lent to v2 only while it runs.
+      try await queue.write { db in
+        try db.execute(
+          sql: """
+            ALTER TABLE sync_state ADD COLUMN wait_since INTEGER;
+            ALTER TABLE sync_state ADD COLUMN expired_at INTEGER;
+            ALTER TABLE local_photos ADD COLUMN first_upload TEXT;
+            ALTER TABLE drafts ADD COLUMN notified_at INTEGER
+            """)
+      }
       let database = SQLiteAccountDatabase(
         queue: queue, recovered: true, recordsFolder: recordsDirectory)
       let storage = database.recordStorage(
@@ -50,7 +60,14 @@
       try await queue.write { db in
         try db.execute(
           sql: """
-            INSERT INTO sync_state (account_id, epoch, cursor, anchor, decoder_version,
+            ALTER TABLE sync_state DROP COLUMN wait_since;
+            ALTER TABLE sync_state DROP COLUMN expired_at;
+            ALTER TABLE local_photos DROP COLUMN first_upload;
+            ALTER TABLE drafts DROP COLUMN notified_at
+            """)
+        try db.execute(
+          sql: """
+            INSERT OR REPLACE INTO sync_state (account_id, epoch, cursor, anchor, decoder_version,
               retry_build, initial_done) VALUES (?, ?, 1, ?, 1, 1, 1)
             """,
           arguments: [

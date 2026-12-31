@@ -103,6 +103,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let head = UIHostingController(rootView: AnyView(EmptyView()))
   private let pinned = UIHostingController(rootView: AnyView(EmptyView()))
   private let mealMenuButton = UIHostingController(rootView: AnyView(EmptyView()))
+  private let barTouches = DaysBarTouches()
   private var previousMenuFrame: CGRect?
   let scroll = UIScrollView()
   private let waitingCaption = UILabel()
@@ -682,13 +683,25 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     openingTop = nil
+    if isTabReview { reachThroughBar() }
     view.setNeedsLayout()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    barTouches.removeFromSuperview()
     if isTabReview { bottomEdge.detachAccessory() }
     actions.closeFeeling(feelingSurface)
+  }
+
+  /// The bar of a SwiftUI stack takes the touches over its whole width, also where it is empty.
+  /// 日々 has a bar of its own class for this, which such a stack cannot be given.
+  private func reachThroughBar() {
+    guard let bar = navigationController?.navigationBar else { return }
+    barTouches.controls = [mealMenuButton.view, pinned.view]
+    barTouches.frame = bar.bounds
+    barTouches.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    bar.addSubview(barTouches)
   }
 
   private func reflowIfNeeded(keeping place: Anchor?) {
@@ -1016,5 +1029,17 @@ private struct DaysReviewWords: View {
     DishNameLine(name: name, reviewing: true)
       .padding(.vertical, Tokens.Space.space5 / 2)
       .frame(minHeight: 44, alignment: .topLeading)
+  }
+}
+
+/// Lies over a bar and hands the touches on to the controls of the page under it.
+private final class DaysBarTouches: UIView {
+  var controls: [UIView] = []
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    for control in controls where control.window === window {
+      if let target = control.hitTest(convert(point, to: control), with: event) { return target }
+    }
+    return nil
   }
 }
