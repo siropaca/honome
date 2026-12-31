@@ -114,6 +114,7 @@ extension RecordStore {
         owner, item, m.op, meal, accepted.saveId, m.action.rawValue, m.basis.rawValue,
         m.rule, m.dayKey, m.shownDecisionId, m.choice.rawValue, recordMilliseconds(m.decidedAt),
       ])
+    try refreshArrangements(db, items: [item])
     try relinkMealMemoOutbox(db, meal: meal)
     let oldMeal = previous.membership.mealId
     if oldMeal != meal {

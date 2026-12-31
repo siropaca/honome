@@ -101,7 +101,8 @@ extension RecordStore {
         name: nameChanged ? .init(value: name) : nil,
         memo: memoChanged ? .init(value: memo) : nil, feeling: feeling)
       try writeItemEdit(
-        db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
+        db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
+        pairOp: start.pairOp?.recordKey)
     }
     try invalidateItemEditDraft(db, item: item, revision: revision, atMs: atMs)
     try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
@@ -110,7 +111,8 @@ extension RecordStore {
 
   /// Writes the immutable UTF-8 body and its local projection using the same field values.
   func writeItemEdit(
-    _ db: Database, item: String, edit: ItemEdit, atMs: Int64, offsetMinutes: Int
+    _ db: Database, item: String, edit: ItemEdit, atMs: Int64, offsetMinutes: Int,
+    pairOp: String? = nil
   ) throws {
     guard (-840...840).contains(offsetMinutes), let build, build.number > 0,
       let install = try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1")
@@ -132,7 +134,8 @@ extension RecordStore {
     }
     let body = EditRecordBody(
       owner: owner, op: edit.op, changedAt: recordDate(edit.changedAt),
-      itemId: item, installId: install.recordKey, build: build.number, offsetMin: offsetMinutes,
+      itemId: item, pairOp: pairOp, installId: install.recordKey, build: build.number,
+      offsetMin: offsetMinutes,
       name: edit.name.map { .init(value: $0.value) },
       memo: edit.memo.map { .init(value: $0.value) }, feeling: feeling)
     let bytes = try APICodec.encoder().encode(body)
@@ -164,7 +167,7 @@ extension RecordStore {
     let previous = try Row.fetchAll(
       db,
       sql: """
-        SELECT item_id, field, value, changed_at, answered_at FROM item_edits
+        SELECT item_id, pair_op, field, value, changed_at, answered_at FROM item_edits
         WHERE account_id = ? AND op = ?
         """, arguments: [owner, body.op])
     let changedAt = recordMilliseconds(body.changedAt)
@@ -176,12 +179,20 @@ extension RecordStore {
               && row["item_id"] as String == body.itemId
               && row["changed_at"] as Int64 == changedAt
               && row["answered_at"] as Int64? == field.answeredAt
+              && ((row["pair_op"] as String?) == nil || row["pair_op"] as String? == body.pairOp)
               && (sameItemText(row["value"], field.value)
                 || (field.field == "feeling" && field.value == FeelingAnswer.declined.rawValue
                   && (row["value"] as String?) == nil))
           }
         })
       else { throw RecordSyncError.invalidBody }
+      if let pairOp = body.pairOp {
+        try db.execute(
+          sql: """
+            UPDATE item_edits SET pair_op = ?
+            WHERE account_id = ? AND op = ? AND pair_op IS NULL
+            """, arguments: [pairOp, owner, body.op])
+      }
       if body.feeling?.declined == true {
         try db.execute(
           sql: """
@@ -199,14 +210,16 @@ extension RecordStore {
     for field in fields {
       try db.execute(
         sql: """
-          INSERT INTO item_edits (account_id, op, field, item_id, value, changed_at, answered_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO item_edits
+            (account_id, op, field, item_id, value, changed_at, answered_at, pair_op)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           owner, body.op, field.field, body.itemId, field.value, changedAt,
-          field.answeredAt,
+          field.answeredAt, body.pairOp,
         ])
     }
+    try refreshArrangements(db, items: [body.itemId])
     if let feeling = body.feeling, feeling.value != nil || feeling.declined == true {
       try answerMealQuestion(
         db, item: body.itemId, answeredAt: recordMilliseconds(feeling.answeredAt),
@@ -225,16 +238,28 @@ extension RecordStore {
   }
 
   func itemEditContext(_ db: Database, itemID: UUID) throws -> RecordItemEditContext? {
-    guard let meal = try liveItemMeal(db, item: itemID.recordKey).flatMap(UUID.init(uuidString:)),
+    guard
       let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT \(Self.itemEditColumns) FROM items i
+          SELECT i.item_id, lead.meal_id, a.pair_op, \(Self.itemEditColumns)
+          FROM record_memberships m
+          JOIN record_memberships lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
+          JOIN items i ON i.account_id = lead.account_id AND i.item_id = lead.item_id
+          LEFT JOIN arranged_items a ON a.account_id = i.account_id AND a.item_id = i.item_id
           \(Self.itemEditJoins)
-          WHERE i.account_id = ? AND i.item_id = ?
-          """, arguments: [owner, itemID.recordKey])
+          WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
+              AND r.item_id IN (m.item_id, lead.item_id))
+          """, arguments: [owner, itemID.recordKey]),
+      let lead = UUID(uuidString: row["item_id"]),
+      let meal = UUID(uuidString: row["meal_id"])
     else { return nil }
-    return .init(itemID: itemID, mealID: meal, fields: Self.itemEditFields(row))
+    let pair: String? = row["pair_op"]
+    let dish = pair == nil ? nil : try arrangedDishes(db, leads: [lead.recordKey])[lead.recordKey]
+    return .init(
+      itemID: lead, mealID: meal, fields: dish?.fields ?? Self.itemEditFields(row),
+      pairOp: pair.flatMap(UUID.init(uuidString:)))
   }
 
   static let itemEditColumns = """

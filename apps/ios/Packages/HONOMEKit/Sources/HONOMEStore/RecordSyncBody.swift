@@ -9,6 +9,7 @@ enum SyncRecordBody {
   case save(SaveRecordBody)
   case edit(EditRecordBody)
   case mealMemo(MealMemoRecordBody)
+  case arrange(ArrangementOperation, raw: Data)
   case place(PlaceRecordBody)
   case locate(LocateRecordBody)
   case roll(RollRecordBody)
@@ -18,7 +19,8 @@ enum SyncRecordBody {
   /// Verifies the body binding and keeps unknown fields in the separately stored original.
   init(kind: String, op: String, body: Data, owner: String) throws {
     guard
-      ["save", "edit", "mealMemo", "place", "locate", "roll", "remove", "voidRemove"].contains(kind)
+      ["save", "edit", "mealMemo", "arrange", "place", "locate", "roll", "remove", "voidRemove"]
+        .contains(kind)
     else {
       throw ReadError.unknownKind
     }
@@ -39,6 +41,7 @@ enum SyncRecordBody {
     case "edit":
       let value = try decoder.decode(EditRecordBody.self, from: body)
       guard syncID(value.itemId), syncID(value.installId, version: 4),
+        value.pairOp.map({ syncID($0) }) != false,
         (1...syncMaxNumber).contains(value.build), (-840...840).contains(value.offsetMin),
         value.name != nil || value.memo != nil || value.feeling != nil,
         let raw = try? decoder.decode(EditTimes.self, from: body),
@@ -71,6 +74,9 @@ enum SyncRecordBody {
         else { throw ReadError.invalid }
       }
       self = .mealMemo(value)
+    case "arrange":
+      let value = try decoder.decode(ArrangeRecordBody.self, from: body)
+      self = .arrange(try value.validateArrangement(), raw: body)
     case "place":
       let value = try decoder.decode(PlaceRecordBody.self, from: body)
       guard value.op == value.decision.decisionId, value.saveId == value.decision.saveId else {
@@ -255,7 +261,7 @@ enum SyncRecordBody {
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
     case .roll(let value): value.saveId
-    case .edit, .mealMemo, .remove, .voidRemove: nil
+    case .edit, .mealMemo, .arrange, .remove, .voidRemove: nil
     }
   }
 
@@ -266,7 +272,7 @@ enum SyncRecordBody {
     case .locate(let value): value.itemId
     case .remove(let value): value.itemId
     case .voidRemove(let value): value.itemId
-    case .place, .roll, .mealMemo: nil
+    case .place, .roll, .mealMemo, .arrange: nil
     }
   }
 }

@@ -207,9 +207,10 @@ extension RecordStore {
       let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner)
       let applied: Bool = row["applied"]
       let digest: String? = row["digest"]
-      let matchesEditDigest =
-        !["edit", "mealMemo"].contains(kind) || digest == nil || OriginalPhoto.digest(raw) == digest
-      guard applied, matchesEditDigest, let body else {
+      let matchesProjectionDigest =
+        !["edit", "mealMemo", "arrange"].contains(kind) || digest == nil
+        || OriginalPhoto.digest(raw) == digest
+      guard applied, matchesProjectionDigest, let body else {
         try db.execute(
           sql: """
             INSERT INTO retained_changes VALUES (?, ?, ?, ?, ?, ?)
@@ -279,6 +280,7 @@ extension RecordStore {
           missing_check_id = NULL, missing_checked_epoch = NULL
         WHERE account_id = ?
         """, arguments: [epoch, owner])
+    try rebuildArrangedItems(db)
   }
 
   /// Gets the stable meal identity from the original body or the live record it names.
@@ -287,6 +289,7 @@ extension RecordStore {
     case .save(let save): return save.membership.mealId
     case .place(let place): return place.decision.mealId
     case .mealMemo(let memo): return memo.mealId
+    case .arrange(let operation, _): return operation.replayMeal
     case .edit(let edit):
       return try liveItemMeal(db, item: edit.itemId)
     case .locate(let locate):
@@ -362,7 +365,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT op, kind, meal_id, save_id,
-          CASE WHEN kind = 'mealMemo' THEN body END AS memo_body
+          CASE WHEN kind IN ('mealMemo', 'arrange') THEN body END AS body
         FROM outbox
         WHERE account_id = ? AND replay_order IS NOT NULL AND receipt_epoch IS NULL
         """, arguments: [owner])
@@ -370,7 +373,7 @@ extension RecordStore {
       let op: String = row["op"]
       switch row["kind"] as String {
       case "mealMemo":
-        let raw: Data = row["memo_body"]
+        let raw: Data = row["body"]
         guard (try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner)) != nil else {
           // Keep malformed bytes available for recovery without making them a replay dependency.
           try db.execute(
@@ -380,6 +383,18 @@ extension RecordStore {
           continue
         }
         if let meal: String = row["meal_id"] { try relinkMealMemoOutbox(db, meal: meal) }
+      case "arrange":
+        let raw: Data = row["body"]
+        guard let decoded = try? SyncRecordBody(kind: "arrange", op: op, body: raw, owner: owner),
+          case .arrange(let operation, _) = decoded
+        else { continue }
+        let items = try arrangementReplayItems(db, operation: operation)
+        try db.execute(
+          sql: "DELETE FROM outbox_items WHERE account_id = ? AND op = ?", arguments: [owner, op])
+        for item in items {
+          try db.execute(
+            sql: "INSERT INTO outbox_items VALUES (?, ?, ?)", arguments: [owner, op, item])
+        }
       case "place":
         if let meal: String = row["meal_id"] {
           for item in try liveItemKeys(db, meal: meal) {

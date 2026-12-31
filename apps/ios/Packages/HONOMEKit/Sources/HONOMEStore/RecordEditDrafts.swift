@@ -7,6 +7,14 @@ public struct RecordItemEditContext: Codable, Equatable, Sendable {
   public let itemID: UUID
   public let mealID: UUID
   public let fields: CurrentItemFields
+  public let pairOp: UUID?
+
+  init(itemID: UUID, mealID: UUID, fields: CurrentItemFields, pairOp: UUID? = nil) {
+    self.itemID = itemID
+    self.mealID = mealID
+    self.fields = fields
+    self.pairOp = pairOp
+  }
 }
 
 /// The card's starting snapshot and its latest committed input, before normalization.

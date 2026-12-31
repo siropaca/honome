@@ -92,7 +92,7 @@ extension RecordStorage {
       tracking:
         SQLRequest<Row>(sql: "SELECT item_id, at, offset_min FROM items"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
-      SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id FROM arranged_items"),
+      SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id, pair_op FROM arranged_items"),
       SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
       SQLRequest<Row>(sql: "SELECT item_id FROM removed_items"),
       SQLRequest<Row>(
@@ -313,25 +313,33 @@ extension RecordStore {
     } else {
       place = items.contains(where: \.locating) ? .locating : .unknown
     }
+    let pairFeelings = Dictionary(
+      uniqueKeysWithValues: items.filter { $0.pairOp != nil }.map {
+        ($0.id.recordKey, $0.editFields.feeling)
+      })
     return .init(
       id: id, clock: recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes),
-      place: place, items: items, appearances: try dayItemAppearances(db, itemIDs: items.map(\.id)),
+      place: place, items: items,
+      appearances: try dayItemAppearances(db, itemIDs: items.map(\.id), pairFeelings: pairFeelings),
       memo: try latestMealMemo(db, meal: id.recordKey)?.value)
   }
 
-  fileprivate func dayItemAppearances(_ db: Database, itemIDs: [UUID]) throws
+  fileprivate func dayItemAppearances(
+    _ db: Database, itemIDs: [UUID], pairFeelings: [String: CurrentItemFeeling]? = nil
+  ) throws
     -> [RecordDayItemAppearance]
   {
     let keys = String(decoding: try JSONEncoder().encode(itemIDs.map(\.recordKey)), as: UTF8.self)
-    return try Row.fetchAll(
+    let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
+        SELECT i.item_id, a.pair_op, p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
           (SELECT value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
             AND e.field = 'feeling' ORDER BY e.changed_at DESC, e.op DESC LIMIT 1) AS feeling
         FROM json_each(?) AS requested
         JOIN items i ON i.account_id = ? AND i.item_id = requested.value
         JOIN record_memberships m USING (account_id, item_id)
+        LEFT JOIN arranged_items a USING (account_id, item_id)
         LEFT JOIN item_photos j ON j.account_id = i.account_id AND j.item_id = i.item_id AND j.ordinal = 0
         LEFT JOIN photos p ON p.account_id = j.account_id AND p.photo_id = j.photo_id
         LEFT JOIN local_photos l ON l.account_id = p.account_id AND l.photo_id = p.photo_id
@@ -339,12 +347,26 @@ extension RecordStore {
           AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY requested.key
         """, arguments: [keys, owner]
-    ).compactMap { row in
-      guard let item = UUID(uuidString: row["item_id"]) else { return nil }
+    )
+    let grouped: [String: CurrentItemFeeling]
+    if let pairFeelings {
+      grouped = pairFeelings
+    } else {
+      let leads = rows.compactMap {
+        ($0["pair_op"] as String?) != nil ? $0["item_id"] as String? : nil
+      }
+      grouped = try arrangedDishes(db, leads: leads).mapValues { $0.fields.feeling }
+    }
+    return rows.compactMap { row in
+      let key: String = row["item_id"]
+      guard let item = UUID(uuidString: key) else { return nil }
       let photo: String? = row["photo_id"]
-      let feeling: String? = row["feeling"]
+      let feeling =
+        grouped[key]
+        ?? CurrentItemFeeling(
+          answer: (row["feeling"] as String?).flatMap(FeelingAnswer.init(rawValue:)))
       return .init(
-        itemID: item, feelingAnswer: feeling.flatMap(FeelingAnswer.init(rawValue:)),
+        itemID: item, feelingAnswer: feeling.answer,
         photo:
           photo
           .flatMap(UUID.init(uuidString:)).map { id in

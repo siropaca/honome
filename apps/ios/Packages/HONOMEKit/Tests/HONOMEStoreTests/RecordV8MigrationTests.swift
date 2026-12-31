@@ -14,7 +14,7 @@ struct RecordV8MigrationTests: RecordReviewFixture {
     let account = RememberedAccount(
       ticket: ticket, subject: "fixture", email: "", signedInAt: recordDate(fixtureTime))
     _ = try SQLiteAccountDatabase.make(
-      queue: queue, build: 1015, at: recordDate(fixtureTime), restoring: account, through: "v7")
+      queue: queue, build: 1015, at: recordDate(fixtureTime), restoring: account)
     let legacy = SQLiteAccountDatabase(queue: queue, recordsFolder: files.recordsDirectory)
     let storage = legacy.recordStorage(ticket: ticket, build: .init(version: "1", number: 1015))
     let saved = try cap()
@@ -55,6 +55,19 @@ struct RecordV8MigrationTests: RecordReviewFixture {
     ]
     let bytes = try originals.map { try Data(contentsOf: $0) }
     await storage.stopPreviewWork()
+    // The fixture uses current save and edit APIs. Recreate the 1015 schema before reopening it.
+    try await queue.write { db in
+      try db.execute(
+        sql: """
+          DROP VIEW record_meal_items;
+          DROP VIEW record_memberships;
+          DROP TABLE arranged_items;
+          DROP TABLE arrangements;
+          ALTER TABLE item_edits DROP COLUMN pair_op;
+          UPDATE sync_state SET decoder_version = 3;
+          DELETE FROM grdb_migrations WHERE identifier = 'v8';
+          """)
+    }
     let before = try retainedRows(queue)
     #expect(!before["outbox", default: []].isEmpty)
     #expect(!before["outbox_items", default: []].isEmpty)

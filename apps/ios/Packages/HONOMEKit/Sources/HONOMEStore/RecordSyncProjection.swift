@@ -25,6 +25,8 @@ extension RecordStore {
       guard try liveItemMeal(db, item: value.itemId) != nil
       else { throw RecordSyncError.missingDependency }
       try projectItemEdit(db, value)
+    case .arrange(let operation, let raw):
+      try projectArrangement(db, operation: operation, raw: raw, madeHere: false)
     case .mealMemo(let value):
       try projectMealMemo(db, value)
     case .place(let value):
@@ -59,6 +61,7 @@ extension RecordStore {
               AND x.op = o.op AND x.item_id = ?)
           """, arguments: [owner, value.op, value.itemId])
       guard lifted else { return }
+      try refreshArrangements(db, items: [value.itemId])
       // Retain only sequence and item identity while the deletion is in effect.
       try db.execute(
         sql: """
@@ -391,6 +394,7 @@ extension RecordStore {
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?",
         arguments: [owner, item])
     }
+    try refreshArrangements(db, items: [item])
     if let meal {
       try relinkMealMemoOutbox(db, meal: meal)
       try purgeEmptyMealMemo(db, meal: meal)

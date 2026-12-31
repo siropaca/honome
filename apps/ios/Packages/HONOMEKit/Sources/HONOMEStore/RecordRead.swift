@@ -82,6 +82,7 @@ public struct RecordItemView: Equatable, Sendable {
   public let id: UUID
   /// Ordered by capture time, then by the original item ID.
   public let photos: [RecordItemPhotoView]
+  public let pairOp: UUID?
   public let atMs: Int64
   public let offsetMinutes: Int?
   public let position: CapturePosition?
@@ -182,15 +183,18 @@ extension RecordStore {
       (row["pair_op"] as String?) == nil ? nil : row["item_id"]
     }
     let additionalPhotos = try pairedPhotos(db, leads: pairedLeads)
+    let dishes = try arrangedDishes(db, leads: pairedLeads)
     return try rows.compactMap { row in
       let key: String = row["item_id"]
       guard let id = UUID(uuidString: key) else { return nil }
       var photos = itemPhoto(row, itemID: id).map { [$0] } ?? []
       photos += additionalPhotos[key] ?? []
       return try .init(
-        id: id, photos: photos, atMs: row["at"],
+        id: id, photos: photos,
+        pairOp: (row["pair_op"] as String?).flatMap(UUID.init(uuidString:)), atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
-        locating: (row["state"] as String?) == "pending", editFields: Self.itemEditFields(row))
+        locating: (row["state"] as String?) == "pending",
+        editFields: dishes[key]?.fields ?? Self.itemEditFields(row))
     }
   }
 

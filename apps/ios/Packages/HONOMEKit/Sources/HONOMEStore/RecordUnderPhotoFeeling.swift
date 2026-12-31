@@ -12,6 +12,7 @@ public struct RecordUnderPhotoFeelingRound: Equatable, Sendable {
   public let itemID: UUID
   public let start: CurrentItemFeeling
   public let surface: RecordFeelingSurface
+  fileprivate let pairOp: UUID?
   fileprivate let question: RecordFeelingQuestionOpening?
 }
 
@@ -54,12 +55,12 @@ extension RecordStorage {
         guard let context = try store.itemEditContext(db, itemID: itemID) else {
           throw RecordEditError.itemGone
         }
-        guard !store.hasUnderPhotoFeeling(itemID: itemID) else {
+        guard !store.hasUnderPhotoFeeling(itemID: context.itemID) else {
           throw RecordEditError.feelingInProgress
         }
         let round = RecordUnderPhotoFeelingRound(
-          id: UUID(), itemID: itemID, start: context.fields.feeling, surface: surface,
-          question: question)
+          id: UUID(), itemID: context.itemID, start: context.fields.feeling, surface: surface,
+          pairOp: context.pairOp, question: question)
         store.database.feelingRounds.active.withLock { active in
           active = active.filter {
             $0.value.ticket.accountId != store.owner || $0.value.ticket == store.ticket
@@ -116,7 +117,8 @@ extension RecordStorage {
             try store.recordEditUsage(db, events: [.askAnswered], atMs: atMs, consent: usage)
           }
           try store.writeItemEdit(
-            db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes)
+            db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
+            pairOp: round.pairOp?.recordKey)
         }
         return fromQuestion
       }

@@ -165,7 +165,7 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-let syncDecoderVersion = 3
+let syncDecoderVersion = 4
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {

@@ -356,6 +356,7 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?", arguments: [owner, key])
     }
+    try refreshArrangements(db, items: [key])
     try enqueue(
       db, body: body, op: op, kind: body.kind, save: nil, meal: meal, atMs: atMs, items: [key])
     for photo in retired {

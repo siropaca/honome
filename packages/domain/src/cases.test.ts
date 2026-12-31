@@ -292,13 +292,10 @@ function asCaseFile(path: string, data: unknown): CaseFile {
 }
 
 const casesDir = resolve(import.meta.dirname, '../cases')
-// Move the stage 6 files up when their Swift readers are registered.
-const caseFiles = [casesDir, join(casesDir, 'stage6')].flatMap((dir) =>
-  readdirSync(dir)
-    .filter((n) => n.endsWith('.json'))
-    .sort()
-    .map((n) => join(dir, n)),
-)
+const caseFiles = readdirSync(casesDir)
+  .filter((name) => name.endsWith('.json'))
+  .sort()
+  .map((name) => join(casesDir, name))
 
 test('there are shared cases to run', () => {
   assert.ok(caseFiles.length > 0)

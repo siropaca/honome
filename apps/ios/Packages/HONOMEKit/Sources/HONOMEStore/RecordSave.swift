@@ -358,6 +358,7 @@ extension RecordStore {
         recordMilliseconds(membership.decidedAt),
       ])
     try insertLocation(db, body.location)
+    try refreshArrangements(db, items: [item.itemId])
   }
 
   /// Writes a location observation independently of membership.
