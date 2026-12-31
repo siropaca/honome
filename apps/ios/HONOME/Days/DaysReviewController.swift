@@ -965,9 +965,11 @@ private struct DaysReviewWords: View {
           } label: {
             Label(.dishEdit, systemImage: "pencil")
           }
+          .menuSymbolMatchesWords()
           .accessibilityIdentifier("record.dish.edit")
           if let remove {
             Button(role: .destructive, action: remove) { Label(.mealRemove, systemImage: "nosign") }
+              .menuSymbolMatchesWords(destructive: true)
               .accessibilityIdentifier("record.meal.remove")
           }
         } label: {

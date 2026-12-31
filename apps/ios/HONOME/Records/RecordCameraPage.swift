@@ -84,6 +84,7 @@ struct RecordCameraPage: View {
         Button(action: flow.download) {
           Label(.previewDownload, systemImage: "square.and.arrow.down")
         }
+        .menuSymbolMatchesWords()
         .accessibilityIdentifier("record.download")
       } label: {
         RecordMoreGlyph()

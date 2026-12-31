@@ -181,6 +181,7 @@ struct AddButton: View {
       if let shoot {
         Menu {
           Button(action: shoot) { Label(.recordShoot, systemImage: "camera") }
+            .menuSymbolMatchesWords()
             .accessibilityIdentifier("record.shoot")
         } label: {
           control
