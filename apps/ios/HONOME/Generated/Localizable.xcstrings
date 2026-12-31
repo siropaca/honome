@@ -34,6 +34,259 @@
         }
       }
     },
+    "arrange.apart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別々の品に戻す"
+          }
+        }
+      }
+    },
+    "arrange.choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を選択してください"
+          }
+        }
+      }
+    },
+    "arrange.chosen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を選択中"
+          }
+        }
+      }
+    },
+    "arrange.didApart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別々の品に戻しました"
+          }
+        }
+      }
+    },
+    "arrange.didMerge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品をまとめました"
+          }
+        }
+      }
+    },
+    "arrange.didMove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を移しました"
+          }
+        }
+      }
+    },
+    "arrange.didPair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1品にしました"
+          }
+        }
+      }
+    },
+    "arrange.didSplit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を分けました"
+          }
+        }
+      }
+    },
+    "arrange.merge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まとめる"
+          }
+        }
+      }
+    },
+    "arrange.mergeAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の食事とまとめる"
+          }
+        }
+      }
+    },
+    "arrange.mergeBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事とまとめる"
+          }
+        }
+      }
+    },
+    "arrange.moveAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の食事に移す"
+          }
+        }
+      }
+    },
+    "arrange.moveBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事に移す"
+          }
+        }
+      }
+    },
+    "arrange.noFeeling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みなし"
+          }
+        }
+      }
+    },
+    "arrange.pair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を1品にする"
+          }
+        }
+      }
+    },
+    "arrange.pairNeeds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1品にするには、もう1品選択してください"
+          }
+        }
+      }
+    },
+    "arrange.placeFilled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動入力されました"
+          }
+        }
+      }
+    },
+    "arrange.since" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "から"
+          }
+        }
+      }
+    },
+    "arrange.split" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい食事に分ける"
+          }
+        }
+      }
+    },
+    "arrange.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を分ける・まとめる"
+          }
+        }
+      }
+    },
+    "arrange.undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元に戻す"
+          }
+        }
+      }
+    },
+    "arrange.wholeMeals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事をまるごとまとめる"
+          }
+        }
+      }
+    },
+    "arrange.withOthers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの品とまとめる"
+          }
+        }
+      }
+    },
     "camera.denied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -573,6 +826,39 @@
         }
       }
     },
+    "dish.movesNew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい食事になります"
+          }
+        }
+      }
+    },
+    "dish.movesNext" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の食事に移ります"
+          }
+        }
+      }
+    },
+    "dish.movesPrevious" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事に移ります"
+          }
+        }
+      }
+    },
     "dish.nameAdd" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -584,6 +870,61 @@
         }
       }
     },
+    "dish.photoBack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の写真に戻す"
+          }
+        }
+      }
+    },
+    "dish.replaceAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮り直した写真に替えますか？"
+          }
+        }
+      }
+    },
+    "dish.replaceNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "dish.replaceNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の写真は、カメラロールにありません。替えると、前の写真には戻せません。"
+          }
+        }
+      }
+    },
+    "dish.replaceYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替える"
+          }
+        }
+      }
+    },
     "dish.textTooLong" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -591,6 +932,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文が長いため保存できません"
+          }
+        }
+      }
+    },
+    "dish.time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時刻"
+          }
+        }
+      }
+    },
+    "dish.timeBack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "に戻す"
           }
         }
       }
@@ -1834,6 +2197,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "いまの食事の"
+          }
+        }
+      }
+    },
+    "place.mealBeforeThis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この食事の"
           }
         }
       }

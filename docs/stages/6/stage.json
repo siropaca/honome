@@ -97,13 +97,532 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "checked": "",
-    "base": "",
-    "url": "",
+    "checked": "2026-12-31",
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
     "commit": "",
-    "groups": [],
+    "groups": [
+      {
+        "title": "日々から、2 軒目の品を分けるまで",
+        "shots": [
+          {
+            "id": "days-list",
+            "caption": "1. 日々で写真を押す",
+            "path": "/days/list"
+          },
+          {
+            "id": "detail",
+            "caption": "2. 見返す画面で、右上の「…」を押す",
+            "path": "/days/detail"
+          },
+          {
+            "id": "meal-menu",
+            "caption": "3. 「品を分ける・まとめる」を押す",
+            "path": "/days/detail-menu"
+          },
+          {
+            "id": "arrange",
+            "caption": "4. すぐに写真を選べる。2 軒目の 2 品を押す",
+            "path": "/days/arrange"
+          },
+          {
+            "id": "arrange-two",
+            "caption": "5. 「新しい食事に分ける」を押す",
+            "path": "/days/arrange-two"
+          },
+          {
+            "id": "arrange-split",
+            "caption": "6. 分けたあと。店名の「場所を変更」を押す",
+            "path": "/days/arrange-split"
+          },
+          {
+            "id": "arrange-split-place",
+            "caption": "7. 店を変えたあと。✓ で保存",
+            "path": "/days/arrange-split-place"
+          }
+        ]
+      },
+      {
+        "title": "ほかの食事とまとめる、移す",
+        "shots": [
+          {
+            "id": "arrange-merged-places",
+            "caption": "次の食事とまるごとまとめ、店を選ぶ",
+            "path": "/days/arrange-merged-places"
+          },
+          {
+            "id": "arrange-one",
+            "caption": "1 品だけを選択",
+            "path": "/days/arrange-one"
+          },
+          {
+            "id": "arrange-moved",
+            "caption": "次の食事に移したあと",
+            "path": "/days/arrange-moved"
+          },
+          {
+            "id": "arrange-moved-last",
+            "caption": "最後の 1 品を、次の食事とまとめたあと",
+            "path": "/days/arrange-moved-last"
+          },
+          {
+            "id": "arrange-all",
+            "caption": "すべて選択",
+            "path": "/days/arrange-all"
+          },
+          {
+            "id": "arrange-alone",
+            "caption": "同じ日にほかの食事がない",
+            "path": "/days/arrange-alone"
+          },
+          {
+            "id": "arrange-many",
+            "caption": "19 品の食事で、離れた 2 品を選択",
+            "path": "/days/arrange-many"
+          },
+          {
+            "id": "arrange-folded",
+            "caption": "下の面を縮めた所",
+            "path": "/days/arrange-folded"
+          },
+          {
+            "id": "arrange-discard",
+            "caption": "× を押したときの確かめ",
+            "path": "/days/arrange-discard"
+          }
+        ]
+      },
+      {
+        "title": "写真を 1 品にまとめる",
+        "shots": [
+          {
+            "id": "arrange-pair",
+            "caption": "同じ品の 2 枚を選択",
+            "path": "/days/arrange-pair"
+          },
+          {
+            "id": "arrange-paired",
+            "caption": "1 品にしたあと",
+            "path": "/days/arrange-paired"
+          },
+          {
+            "id": "arrange-pair-names",
+            "caption": "名前が両方にあるときは、1 つ選ぶ",
+            "path": "/days/arrange-pair-names"
+          },
+          {
+            "id": "arrange-apart",
+            "caption": "2 枚ある品を選ぶと、別々に戻せる",
+            "path": "/days/arrange-apart"
+          },
+          {
+            "id": "detail-photos",
+            "caption": "見返す画面。左下に小さな写真が並ぶ",
+            "path": "/days/detail-photos",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos-second",
+            "caption": "小さな写真を押すと、替わる",
+            "path": "/days/detail-photos-second",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos-menu",
+            "caption": "品の「…」からも、別々に戻せる",
+            "path": "/days/detail-photos-menu",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos-many",
+            "caption": "写真が 9 枚の品",
+            "path": "/days/detail-photos-many",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos-viewer",
+            "caption": "拡大の画面では、全部を見られる",
+            "path": "/days/detail-photos-viewer",
+            "wait": 1300
+          }
+        ]
+      },
+      {
+        "title": "品の時刻を変える",
+        "shots": [
+          {
+            "id": "dish-edit",
+            "caption": "品の編集。上は × と ✓",
+            "path": "/days/dish-edit",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-scrolled",
+            "caption": "いちばん下に時刻",
+            "path": "/days/dish-edit-scrolled",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time",
+            "caption": "時刻を押すと、輪が開く",
+            "path": "/days/dish-edit-time",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-changed",
+            "caption": "同じ食事のまま、時刻だけ変わる",
+            "path": "/days/dish-edit-time-changed",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-next",
+            "caption": "次の食事に移るとき",
+            "path": "/days/dish-edit-time-next",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-moved",
+            "caption": "✓ を押したあと。移った先の食事",
+            "path": "/days/dish-edit-time-moved",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-previous",
+            "caption": "前の食事に移るとき",
+            "path": "/days/dish-edit-time-previous",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-new",
+            "caption": "近い食事がないとき",
+            "path": "/days/dish-edit-time-new",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-time-today",
+            "caption": "今日の品は、いまの時刻まで",
+            "path": "/days/dish-edit-time-today",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-discard",
+            "caption": "× を押したときの確かめ",
+            "path": "/days/dish-edit-discard",
+            "wait": 1300
+          }
+        ]
+      },
+      {
+        "title": "写真を撮り直す",
+        "shots": [
+          {
+            "id": "dish-edit-retake-camera",
+            "caption": "「撮り直す」を押すと、カメラが開く",
+            "path": "/days/dish-edit-retake-camera",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-retaken",
+            "caption": "撮り直したあと。前の写真に戻せる",
+            "path": "/days/dish-edit-retaken",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-retake-ask",
+            "caption": "前の写真がカメラロールにないとき",
+            "path": "/days/dish-edit-retake-ask",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-photos",
+            "caption": "2 枚ある品は、見えている写真を撮り直す",
+            "path": "/days/dish-edit-photos",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-retaken-photos",
+            "caption": "2 枚目を撮り直したあと",
+            "path": "/days/dish-edit-retaken-photos",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-photos-many",
+            "caption": "写真が 9 枚の品",
+            "path": "/days/dish-edit-photos-many",
+            "wait": 1300
+          }
+        ]
+      },
+      {
+        "title": "場所を変更する、帯から開く",
+        "shots": [
+          {
+            "id": "meal-place",
+            "caption": "メニューの「場所を変更」を押したあと",
+            "path": "/days/detail-place"
+          },
+          {
+            "id": "meal-menu-one",
+            "caption": "分ける相手のない食事のメニュー",
+            "path": "/days/detail-menu-one"
+          },
+          {
+            "id": "sheet-previous",
+            "caption": "帯を押して開くシート。前の食事",
+            "path": "/days/sheet-previous"
+          },
+          {
+            "id": "memo-edit",
+            "caption": "食事のメモも × と ✓",
+            "path": "/days/memo-edit",
+            "wait": 1300
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "meal-menu--dark",
+            "caption": "食事のメニュー",
+            "path": "/days/detail-menu?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "arrange-two--dark",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "arrange-split--dark",
+            "caption": "分けたあと",
+            "path": "/days/arrange-split?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "dish-edit-time-next--dark",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--dark",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark",
+            "wait": 1300
+          },
+          {
+            "id": "sheet-previous--dark",
+            "caption": "前の食事のシート",
+            "path": "/days/sheet-previous?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "meal-menu--xxxl",
+            "caption": "食事のメニュー",
+            "path": "/days/detail-menu?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-two--xxxl",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-merged-places--xxxl",
+            "caption": "店を選ぶ",
+            "path": "/days/arrange-merged-places?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-pair--xxxl",
+            "caption": "1 品にまとめる",
+            "path": "/days/arrange-pair?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "dish-edit-time-next--xxxl",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--xxxl",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "sheet-previous--xxxl",
+            "caption": "前の食事のシート",
+            "path": "/days/sheet-previous?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-two--se",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "arrange-split--se",
+            "caption": "分けたあと",
+            "path": "/days/arrange-split?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "arrange-pair--se",
+            "caption": "1 品にまとめる",
+            "path": "/days/arrange-pair?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "dish-edit-time-next--se",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?device=se",
+            "tags": ["SE"],
+            "device": "se",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--se",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?device=se",
+            "tags": ["SE"],
+            "device": "se",
+            "wait": 1300
+          },
+          {
+            "id": "arrange-two--outer",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "arrange-split--outer",
+            "caption": "分けたあと",
+            "path": "/days/arrange-split?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "dish-edit-time-next--outer",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--outer",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer",
+            "wait": 1300
+          },
+          {
+            "id": "meal-menu--open",
+            "caption": "食事のメニュー",
+            "path": "/days/detail-menu?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "arrange-two--open",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "arrange-split--open",
+            "caption": "分けたあと",
+            "path": "/days/arrange-split?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "dish-edit-time-next--open",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--open",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open",
+            "wait": 1300
+          },
+          {
+            "id": "meal-menu--book",
+            "caption": "食事のメニュー",
+            "path": "/days/detail-menu?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "arrange-two--book",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "arrange-split--book",
+            "caption": "分けたあと",
+            "path": "/days/arrange-split?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "dish-edit-time-next--book",
+            "caption": "時刻を変更",
+            "path": "/days/dish-edit-time-next?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book",
+            "wait": 1300
+          },
+          {
+            "id": "detail-photos--book",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-photos?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book",
+            "wait": 1300
+          },
+          {
+            "id": "sheet-previous--book",
+            "caption": "前の食事のシート",
+            "path": "/days/sheet-previous?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          }
+        ]
+      }
+    ],
     "asks": [],
     "requests": []
   },

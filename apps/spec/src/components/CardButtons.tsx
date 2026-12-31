@@ -1,0 +1,28 @@
+import { RoundButton } from './RoundButton'
+
+/** × at the top left of a card or a page that is edited: closes it without what was changed. */
+export function CloseMark({
+  onPress,
+  keepFocus,
+}: {
+  readonly onPress: () => void
+  /** A press does not take the focus from the field being written in. */
+  readonly keepFocus?: boolean
+}) {
+  return <RoundButton icon="close" onPress={onPress} keepFocus={keepFocus} />
+}
+
+/**
+ * ✓ at the top right of a card or a page that is edited: keeps what was changed. It is glass until
+ * something is changed, and then filled, as iOS's prominent button; pressed either way.
+ */
+export function DoneMark({
+  onPress,
+  changed,
+}: {
+  readonly onPress: () => void
+  /** Something is there to keep. */
+  readonly changed?: boolean
+}) {
+  return <RoundButton icon="check" onPress={onPress} filled={changed} />
+}

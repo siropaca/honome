@@ -7,30 +7,35 @@ import { Icon } from './Icon'
 const markSize = 28
 const lensSize = 16
 
+/** The same on a print too small for it. */
+const smallMark = { size: 18, lens: 11 } as const
+
 /**
  * The mark of a photo that opens large when pressed, at its bottom right (patterns.md "記号"). It
  * is no button of its own: the whole photo takes the press.
  */
-export function ZoomMark() {
+export function ZoomMark({ small = false }: { readonly small?: boolean }) {
+  const size = small ? smallMark.size : markSize
+  const inset = small ? 3 : space.space2
   return (
     <View
       pointerEvents="none"
       style={{
         position: 'absolute',
-        right: space.space2,
-        bottom: space.space2,
+        right: inset,
+        bottom: inset,
       }}
     >
       <Glass
         style={{
-          width: markSize,
-          height: markSize,
-          borderRadius: markSize / 2,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        <Icon name="zoom" size={lensSize} />
+        <Icon name="zoom" size={small ? smallMark.lens : lensSize} />
       </Glass>
     </View>
   )

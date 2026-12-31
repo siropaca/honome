@@ -17,9 +17,11 @@ import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { canArrange } from '../../mock/arrange'
 import {
   countUnsent,
   type Meal,
+  mealKey,
   openCamera,
   updateRecords,
   useRecords,
@@ -31,7 +33,7 @@ import { MealBoard } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
- * The meal sheet starts with its place, with 場所を変更 for いまの食事, then the photos.
+ * The meal sheet starts with its place, with 場所を変更, then the photos, then 品を分ける・まとめる.
  */
 function MealContent({
   meal,
@@ -49,7 +51,7 @@ function MealContent({
   const page = book?.right.width ?? contentWidth(screen)
   const width = Math.min(page - screenMargin * 2, controlMaxWidth)
   const unsent = countUnsent(meal)
-  const { feelingOpen, naming } = useRecords()
+  const { feelingOpen, naming, past } = useRecords()
   return (
     <>
       <View
@@ -99,12 +101,10 @@ function MealContent({
               {mealPlaceName(meal)}
             </Text>
           )}
-          {meal.now ? (
-            <TextButton
-              label={copy.place.change}
-              onPress={() => updateRecords({ open: 'mealPlace' })}
-            />
-          ) : null}
+          <TextButton
+            label={copy.place.change}
+            onPress={() => updateRecords({ open: 'mealPlace' })}
+          />
         </View>
         {unsent > 0 ? (
           <View style={{ paddingTop: s('space2') }}>
@@ -116,6 +116,22 @@ function MealContent({
         ) : null}
       </View>
       <MealBoard meal={meal} width={width} />
+      {naming && canArrange({ meal, past }, mealKey(meal)) ? (
+        <View
+          style={{
+            alignItems: 'flex-start',
+            paddingTop: s('space2'),
+            opacity: feelingOpen ? dishFeelingMotion.othersOpacity : 1,
+          }}
+        >
+          <TextButton
+            label={copy.arrange.title}
+            onPress={() =>
+              updateRecords({ arranging: { mealId: mealKey(meal) } })
+            }
+          />
+        </View>
+      ) : null}
     </>
   )
 }

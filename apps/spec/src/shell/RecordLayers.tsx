@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { Overlay } from '../components/Overlay'
 import { openCamera, updateRecords, useRecords } from '../mock/records'
+import { ArrangeMeal } from '../screens/days/ArrangeMeal'
 import { MealSheet } from '../screens/record/MealSheet'
 import { PlaceSheet } from '../screens/record/PlaceSheet'
 import { AddMenu } from './AddMenu'
@@ -10,11 +11,7 @@ import { AddMenu } from './AddMenu'
  * meal, and 場所を変更 of the meal, which goes back to its sheet, or to the card of the dish it was
  * opened from.
  */
-export function RecordLayers({
-  onReviewMeal,
-}: {
-  readonly onReviewMeal?: () => void
-}) {
+function StripLayers({ onReviewMeal }: { readonly onReviewMeal?: () => void }) {
   const router = useRouter()
   const { open } = useRecords()
   if (open === 'meal' || open === 'mealPlace')
@@ -48,4 +45,23 @@ export function RecordLayers({
       </Overlay>
     )
   return null
+}
+
+/** What the strip opens, and 品を分ける・まとめる, which covers it or the page it was opened from. */
+export function RecordLayers({
+  onReviewMeal,
+}: {
+  readonly onReviewMeal?: () => void
+}) {
+  const { arranging } = useRecords()
+  return (
+    <>
+      <StripLayers onReviewMeal={onReviewMeal} />
+      {arranging ? (
+        <Overlay key={arranging.mealId}>
+          <ArrangeMeal start={arranging} />
+        </Overlay>
+      ) : null}
+    </>
+  )
 }

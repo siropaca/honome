@@ -64,6 +64,7 @@ export function Bars({
     restoring,
     photosReceived,
     mealSelection,
+    mealRemoval,
     past,
   } = useRecords()
   const strip = stripFrame(screen)
@@ -76,9 +77,12 @@ export function Bars({
     reviewDays && !meal && !past.length && !restoring
       ? { ...exampleMeals[0], now: true }
       : undefined
-  // Opened as a book, the meal's sheet is the right page and would cut the strip in two.
+  // Opened as a book, the meal's sheet and the places are the right page and would cut the strip in two.
   const opened =
-    (open === 'meal' || open === 'mealPlace') && bookPages(screen) !== undefined
+    (open === 'meal' ||
+      open === 'mealPlace' ||
+      mealRemoval?.layer === 'place') &&
+    bookPages(screen) !== undefined
   const tabs = tabBarFrame(screen)
   return (
     <>

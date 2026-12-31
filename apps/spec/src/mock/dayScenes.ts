@@ -243,6 +243,8 @@ export interface DaysStart {
   readonly monthThumb?: 'shown' | 'held'
   readonly trayEnd?: boolean
   readonly viewer?: string
+  /** Which photo of the selected dish is shown, for one of two or more, counted from 0. */
+  readonly photoShown?: number
   readonly memo?: 'writing' | 'discarding'
 }
 
@@ -500,4 +502,15 @@ export const daysScenes = {
   'memo-discarding': detail(tavern, {}, { memo: 'discarding' }),
 } satisfies Record<string, DaysPattern>
 
-export { detail, endedLunch, history, list, long, noodles, select, tavern }
+export {
+  detail,
+  endedLunch,
+  history,
+  list,
+  long,
+  mealSample,
+  noodles,
+  select,
+  shot,
+  tavern,
+}

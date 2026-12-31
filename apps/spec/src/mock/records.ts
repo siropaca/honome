@@ -2,6 +2,7 @@ import { toastMs } from '@honome/design'
 import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
+import type { Arrangement } from './arrange.ts'
 import { cameraRoll } from './meals.ts'
 
 /**
@@ -48,6 +49,12 @@ export type Trouble = 'unwritten' | 'keepFailed'
 export interface Dish {
   readonly id: string
   readonly photo: SamplePhoto
+  /** Its photos from the second on, for a dish of two or more. The first is the one lists show. */
+  readonly morePhotos?: readonly SamplePhoto[]
+  /** When each of those was taken. They go back to these times as dishes of their own. */
+  readonly moreTimes?: readonly string[]
+  /** What was written of its photos before they became one dish, for when they are dishes again. */
+  readonly pairing?: Pairing
   /** Clock time (9:12). */
   readonly time: string
   readonly sync: Sync
@@ -70,6 +77,14 @@ export interface Dish {
 
 /** What is written of a dish. */
 export type Written = Pick<Dish, 'name' | 'memo' | 'feeling' | 'declined'>
+
+/** What is known of the dishes one dish was made of. */
+export interface Pairing {
+  /** What was written of each photo, the first one first. */
+  readonly parts: readonly Written[]
+  /** What the one dish got from them: anything else was written since. */
+  readonly made: Written
+}
 
 /** One meal, its dishes newest first. */
 export interface Meal {
@@ -96,6 +111,8 @@ export interface MealSelection {
   readonly dishId?: string
   /** Start with the paper pinned even if this is the first dish (patterns). */
   readonly pinned?: boolean
+  /** The new time of that dish, once it took the dish to another place: the page opens again. */
+  readonly moved?: string
 }
 
 /** A meal keeps the same key as dishes are added or edited. */
@@ -207,18 +224,37 @@ export interface Flight {
   readonly to: Box
 }
 
+/** 品を分ける・まとめる as it opens: over a meal, with dishes already chosen or, in the patterns, more. */
+export interface ArrangeStart {
+  readonly mealId: string
+  /** The dishes chosen. */
+  readonly chosen?: readonly string[]
+  /** What has been done already. */
+  readonly done?: Arrangement
+  /** The panel is folded to one line. */
+  readonly folded?: boolean
+  /** × has been pressed after a change. */
+  readonly discarding?: boolean
+  /** The dish the page is scrolled to. */
+  readonly scrollTo?: string
+  /** Already in place, without rising. */
+  readonly settled?: boolean
+}
+
 /** The whole state. */
 export interface Records {
   readonly meal: Meal | null
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
   readonly mealSelection: MealSelection | null
-  /** The menu or confirmation for taking the whole selected meal out of the record. */
+  /** What is open from the 「…」 of the selected meal: its menu, 場所を変更, or the confirmation. */
   readonly mealRemoval?: {
     readonly mealId: string
-    readonly layer: 'menu' | 'confirm'
+    readonly layer: 'menu' | 'place' | 'confirm'
     readonly settled?: boolean
   }
+  /** 品を分ける・まとめる, over everything. */
+  readonly arranging?: ArrangeStart
   /** Number of photos received, newest first. Absent when all photos are here. */
   readonly photosReceived?: number
   /** The account's records are coming from the server, none here yet. */
@@ -241,10 +277,22 @@ export interface Records {
     readonly writing?: 'name' | 'memo'
     /** Sent up to its end. */
     readonly scrolled?: boolean
-    /** What was written before it opened, which キャンセル goes back to. */
+    /** What was written before it opened, which × goes back to. */
     readonly before?: Written
-    /** キャンセル has been pressed after a change: it asks before it drops it. */
+    /** × has been pressed after a change: it asks before it drops it. */
     readonly discarding?: boolean
+    /** The time chosen and not kept yet. */
+    readonly time?: string
+    /** The wheel of the time is open. */
+    readonly wheel?: boolean
+    /** Its photos, one of them taken again and not kept yet. */
+    readonly photos?: readonly [SamplePhoto, ...SamplePhoto[]]
+    /** Which of its photos is shown, counted from 0. */
+    readonly shown?: number
+    /** The camera is open over it (撮り直す). */
+    readonly retaking?: boolean
+    /** ✓ asks before a photo that is nowhere else is given up. */
+    readonly replacing?: boolean
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null
@@ -373,6 +421,7 @@ export function setScene(patch: Partial<Records>): void {
   updateRecords({
     ...freshRecords,
     mealRemoval: undefined,
+    arranging: undefined,
     mealSheetSettled: undefined,
     cardStart: undefined,
     photosReceived: undefined,
@@ -782,18 +831,30 @@ export function setAlone(alone: boolean): void {
 }
 
 /**
- * 場所を変更 on the sheet of いまの食事: the place of the whole meal, already kept.
+ * The area a shop is in, as the meals recorded there have it.
  * @param place - The place.
+ * @param meals - The meals.
+ * @returns The name of the area, or nothing for a place that is no shop or is not known yet.
  */
-export function changeMealPlace(place: Place): void {
-  const { meal, shops } = records
-  if (!meal) return
-  updateRecords({
-    meal: {
-      ...meal,
-      place,
-      locating: false,
-    },
+export function areaOf(
+  place: Place,
+  meals: readonly Meal[],
+): string | undefined {
+  if (place.type !== 'shop') return undefined
+  return meals.find((meal) => meal.area && samePlace(meal.place, place))?.area
+}
+
+/**
+ * 場所を変更 on the sheet or the page of a meal: the place of the whole meal, already kept.
+ * @param place - The place.
+ * @param key - The meal; the one of the strip unless given.
+ */
+export function changeMealPlace(place: Place, key?: string): void {
+  const { meal, past, shops } = records
+  const target = key ?? (meal ? mealKey(meal) : undefined)
+  if (target === undefined) return
+  const area = areaOf(place, meal ? [meal, ...past] : past)
+  updateMeal(target, (item) => ({ ...item, place, area, locating: false }), {
     shops: withShop(shops, place),
     recentShops: withRecent(records.recentShops, place),
   })

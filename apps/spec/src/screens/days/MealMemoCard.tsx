@@ -18,11 +18,11 @@ import {
   View,
 } from 'react-native'
 import { usePull } from '../../components/BottomSheet'
+import { CloseMark, DoneMark } from '../../components/CardButtons'
 import { BandButtons, TopButtons } from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
 import { PhotoFill } from '../../components/Print'
-import { RoundButton } from '../../components/RoundButton'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
@@ -33,7 +33,6 @@ import type { DaysStart } from '../../mock/dayScenes'
 import { type Meal, mealKey, writeMealMemo } from '../../mock/records'
 import { useTheme } from '../../theme/theme'
 import {
-  CardButton,
   MemoCompletionAlert,
   type MemoCompletionIssue,
   overMemo,
@@ -165,10 +164,8 @@ export function MealMemoCard({
   useLayoutEffect(() => {
     if (start === 'writing') writeAtEnd(input.current)
   }, [start])
-  const done = <CardButton label={copy.dish.done} strong onPress={keep} />
-  const cancelButton = (
-    <CardButton label={copy.dish.cancel} onPress={cancel} keepFocus />
-  )
+  const done = <DoneMark onPress={keep} changed={memo !== initial} />
+  const close = <CloseMark onPress={cancel} keepFocus />
   const keyboard = writing ? keyboardHeight(screen) : 0
   const top = screen.top + (screen.band ? 0 : daysLayout.mealNav)
   return (
@@ -271,11 +268,11 @@ export function MealMemoCard({
       </Animated.View>
       {screen.band ? (
         <BandButtons>
-          <RoundButton icon="close" onPress={cancel} />
+          {close}
           {done}
         </BandButtons>
       ) : (
-        <TopButtons left={cancelButton} right={done} />
+        <TopButtons left={close} right={done} />
       )}
       {writing ? <KeyboardStandIn across /> : null}
       {memoIssue ? (

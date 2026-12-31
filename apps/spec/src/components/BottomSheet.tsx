@@ -41,15 +41,24 @@ const pullSlop = 8
 const pullDistance = 90
 const pullSpeed = 0.5
 
+/** Moved sideways this far, a finger goes to the next photo of the large view. */
+const acrossDistance = 48
+
 /**
  * Pulling a sheet down by its top to close it.
  * @param onClose - Closes it.
+ * @param onAcross - Told of a move sideways: 1 to the next (to the left), -1 to the one before.
  * @returns How far it is pulled, and the handlers of its top.
  */
-export function usePull(onClose: () => void) {
+export function usePull(
+  onClose: () => void,
+  onAcross?: (step: 1 | -1) => void,
+) {
   const y = useRef(new Animated.Value(0)).current
   const close = useRef(onClose)
   close.current = onClose
+  const across = useRef(onAcross)
+  across.current = onAcross
   const handlers = useMemo(() => {
     const comeBack = () =>
       Animated.timing(y, {
@@ -61,10 +70,19 @@ export function usePull(onClose: () => void) {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       // From a button in it too, once the finger moves down.
-      onMoveShouldSetPanResponder: (_, g) => g.dy > pullSlop,
+      onMoveShouldSetPanResponder: (_, g) =>
+        g.dy > pullSlop ||
+        (across.current !== undefined && Math.abs(g.dx) > pullSlop),
       onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
-        if (g.dy > pullDistance || g.vy > pullSpeed) close.current()
+        if (
+          across.current &&
+          Math.abs(g.dx) > acrossDistance &&
+          Math.abs(g.dx) > Math.abs(g.dy)
+        ) {
+          across.current(g.dx < 0 ? 1 : -1)
+          comeBack()
+        } else if (g.dy > pullDistance || g.vy > pullSpeed) close.current()
         else comeBack()
       },
       onPanResponderTerminate: comeBack,

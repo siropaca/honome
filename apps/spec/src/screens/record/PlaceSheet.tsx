@@ -12,6 +12,8 @@ import {
   changeMealPlace,
   choosePlace,
   isDecided,
+  type Meal,
+  mealKey,
   offeredShops,
   openMeal,
   type Place,
@@ -33,13 +35,18 @@ const sheetShare = 0.66
  * What choosing will do, said over the choices (place.md "知らせ").
  * @param state - The state.
  * @param of - Whose place it is.
+ * @param meal - The meal, when it is a meal's.
  * @returns The words, or nothing when choosing only sets the place.
  */
-function noticeOf(state: Records, of: 'draft' | 'meal'): string | undefined {
-  const { meal, position, draft } = state
+function noticeOf(
+  state: Records,
+  of: 'draft' | 'meal',
+  meal: Meal | null,
+): string | undefined {
+  const { position, draft } = state
   if (of === 'meal')
     return meal && meal.dishes.length > 1
-      ? `${copy.place.mealBefore}${meal.dishes.length}${copy.place.mealAfter}`
+      ? `${meal.now ? copy.place.mealBefore : copy.place.mealBeforeThis}${meal.dishes.length}${copy.place.mealAfter}`
       : undefined
   // Set to start a new meal: choosing touches no other dish.
   const alone = (draft ?? state.carried)?.alone ?? false
@@ -295,12 +302,18 @@ function PlaceRow({
  */
 export function PlaceSheet({
   of = 'draft',
+  target,
+  onChoose,
   typed = '',
   over,
   onClose,
 }: {
   /** Whose place it changes. */
   readonly of?: 'draft' | 'meal'
+  /** The meal, when it is not the one of the strip. */
+  readonly target?: Meal
+  /** Takes the place chosen, in place of recording it on the meal. */
+  readonly onChoose?: (place: Place) => void
   /** What is typed as it opens, the keyboard up (the pattern typing). */
   readonly typed?: string
   /** The stretch of the photo it comes up over. */
@@ -315,13 +328,15 @@ export function PlaceSheet({
   const [text, setText] = useState(typed)
   const [wide, setWide] = useState(typed !== '')
   const [keyboard, setKeyboard] = useState(typed !== '')
-  const { meal, position, area } = state
+  const { position, area } = state
+  const meal = target ?? state.meal
   const shops = offeredShops(state)
   const current: Place =
     of === 'meal' ? (meal?.place ?? { type: 'none' }) : shotPlace(state)
   const choose = (place: Place) => {
     sheet.current?.leave(() => {
-      if (of === 'meal') changeMealPlace(place)
+      if (onChoose) onChoose(place)
+      else if (of === 'meal') changeMealPlace(place, meal ? mealKey(meal) : '')
       else choosePlace(place)
       onClose()
     })
@@ -329,7 +344,7 @@ export function PlaceSheet({
   const sheet = useRef<SheetHandle>(null)
   const name = text.trim()
   const found = name ? shops.filter((shop) => shop.includes(name)) : shops
-  const notice = noticeOf(state, of)
+  const notice = noticeOf(state, of, meal)
   return (
     <>
       <BottomSheet

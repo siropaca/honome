@@ -16,6 +16,7 @@ import {
   closeFeeling,
   type Dish,
   type Meal,
+  mealKey,
   removeDish,
   sendWritten,
   updateRecords,
@@ -100,7 +101,7 @@ export function DishMenu({
   /** How far the first line of a larger name moves the dots down. */
   readonly drop?: number
 }) {
-  const { dishMenu } = useRecords()
+  const { dishMenu, meal, past } = useRecords()
   const page = bookPages(useScreen())?.right
   const button = useRef<ViewInstance>(null)
   const items: MenuItem[] = []
@@ -110,6 +111,22 @@ export function DishMenu({
       icon: 'edit',
       onPress: () => editDish(dish.id),
     })
+  const own = [meal, ...past].find((item) =>
+    item?.dishes.some(({ id }) => id === dish.id),
+  )
+  const arrange = () =>
+    updateRecords({
+      dishMenu: null,
+      arranging: own ? { mealId: mealKey(own), chosen: [dish.id] } : undefined,
+    })
+  if (!legacy && own && own.dishes.length > 1)
+    items.push({
+      label: copy.arrange.withOthers,
+      icon: 'merge',
+      onPress: arrange,
+    })
+  if (!legacy && own && dish.morePhotos?.length)
+    items.push({ label: copy.arrange.apart, icon: 'split', onPress: arrange })
   if (removable)
     items.push({
       label: copy.meal.remove,

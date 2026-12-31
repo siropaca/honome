@@ -97,7 +97,7 @@ function useThrow(onThrow: () => void) {
 }
 
 /** The frame going dark for an instant as the shutter opens. */
-function Blink() {
+export function Blink() {
   const { reduceMotion } = useTheme()
   const v = useRef(new Animated.Value(reduceMotion ? 0 : 0.9)).current
   useEffect(() => {

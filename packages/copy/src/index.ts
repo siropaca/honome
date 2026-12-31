@@ -302,6 +302,61 @@ export const copy = {
     goneClose: '閉じる',
     textTooLong: '文が長いため保存できません',
     copyAll: '全文をコピー',
+    /** The last field of the card: when it was eaten or drunk. */
+    time: '時刻',
+    /** After the time it had, beside the new one (20:48に戻す). */
+    timeBack: 'に戻す',
+    /** Under a new time that takes the dish out of its meal, before it is kept. */
+    movesNext: '次の食事に移ります',
+    movesPrevious: '前の食事に移ります',
+    movesNew: '新しい食事になります',
+    /** Beside the photo the dish had, once another was taken in its place. */
+    photoBack: '前の写真に戻す',
+    /** ✓ after 撮り直す, for a photo that was never written into カメラロール. */
+    replaceAsk: '撮り直した写真に替えますか？',
+    replaceNote:
+      '前の写真は、カメラロールにありません。替えると、前の写真には戻せません。',
+    replaceNo: 'キャンセル',
+    replaceYes: '替える',
+  },
+  /**
+   * 品を分ける・まとめる: the page that splits a meal, merges meals, and makes one dish of several. まとめる is
+   * said of meals, and 1品にする of dishes, apart from the title and the menu of a dish.
+   */
+  arrange: {
+    /** Its title, in the menu of 「…」 over a meal, and under the photos of the meal's sheet. */
+    title: '品を分ける・まとめる',
+    /** In the menu of 「…」 under a photo: opens the page with that dish selected. */
+    withOthers: 'ほかの品とまとめる',
+    choose: '写真を選択してください',
+    /** Over the meals of the same day right before and after. */
+    wholeMeals: '食事をまるごとまとめる',
+    merge: 'まとめる',
+    split: '新しい食事に分ける',
+    /** After the time a new meal would begin (20:05から). */
+    since: 'から',
+    moveBefore: '前の食事に移す',
+    moveAfter: '次の食事に移す',
+    /** In their place once every dish of the meal is selected. */
+    mergeBefore: '前の食事とまとめる',
+    mergeAfter: '次の食事とまとめる',
+    /** After the number of dishes selected (3品を1品にする). */
+    pair: '品を1品にする',
+    /** In its place while only one dish is selected. */
+    pairNeeds: '1品にするには、もう1品選択してください',
+    apart: '別々の品に戻す',
+    noFeeling: '好みなし',
+    /** After the number of dishes (2品を選択中), while the panel is folded. */
+    chosen: '品を選択中',
+    /** Under the place of a new meal, which came from the meal it was split from. */
+    placeFilled: '自動入力されました',
+    /** At the foot, after the number of dishes, or alone; then what takes it back. */
+    didSplit: '品を分けました',
+    didMove: '品を移しました',
+    didMerge: '品をまとめました',
+    didPair: '1品にしました',
+    didApart: '別々の品に戻しました',
+    undo: '元に戻す',
   },
   /** The menu of the gold ＋ (recording.md "いまの食事の帯"). */
   record: {
@@ -382,6 +437,8 @@ export const copy = {
     wholeAfter: '品すべての場所になります。',
     /** 場所を変更 on the meal's sheet: the number of its dishes goes between the two. */
     mealBefore: 'いまの食事の',
+    /** The same for any other meal than いまの食事. */
+    mealBeforeThis: 'この食事の',
     mealAfter: '品すべての場所が変わります。',
     /** In the tile of the area while it is being found. */
     areaLocating: '調べています…',

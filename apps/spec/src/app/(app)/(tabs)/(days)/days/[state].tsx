@@ -1,12 +1,16 @@
 import { useLocalSearchParams } from 'expo-router'
+import { arrangeScenes } from '../../../../../mock/arrangeScenes'
+import { dishEditScenes } from '../../../../../mock/dishEditScenes'
 import { isSceneOf, useScene } from '../../../../../mock/recordScenes'
 import { daysScenes } from '../../../../../mock/removeScenes'
 import { TabHomeScreen } from '../../../../../screens/TabHomeScreen'
 
+const scenes = { ...daysScenes, ...arrangeScenes, ...dishEditScenes }
+
 /** One separately openable view of 日々 and the meal page. */
 export default function DaysStateRoute() {
   const { state } = useLocalSearchParams<{ state: string }>()
-  const scene = daysScenes[isSceneOf(daysScenes, state) ? state : 'list']
+  const scene = scenes[isSceneOf(scenes, state) ? state : 'list']
   useScene(scene.records)
   return (
     <TabHomeScreen

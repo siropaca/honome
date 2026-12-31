@@ -534,7 +534,7 @@ export function DaysScreen({
       </View>
       {reviewing && selection ? (
         <MealReview
-          key={`${mealKey(reviewing)}:${selection.dishId ?? ''}`}
+          key={`${mealKey(reviewing)}:${selection.dishId ?? ''}:${selection.moved ?? ''}`}
           meal={reviewing}
           selection={selection}
           received={received}
