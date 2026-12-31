@@ -2,9 +2,49 @@ import Foundation
 import GRDB
 import HONOMEDomain
 
+public enum RecordSyncElapsed: Equatable, Sendable {
+  case days(Int64)
+  case weeks(Int64)
+  case months(Int64)
+}
+
 public struct RecordSyncTiming: Equatable, Sendable {
   public let waitSince: Int64?
   public let expiredAt: Int64?
+
+  private static let dayMs: Int64 = 86_400_000
+
+  public func elapsed(atMs: Int64) -> RecordSyncElapsed? {
+    guard let start = expiredAt ?? waitSince else { return nil }
+    let days = Self.elapsedDays(since: start, atMs: atMs)
+    if days >= 60 { return .months(days / 30) }
+    if days >= 7 { return .weeks(days / 7) }
+    return .days(days)
+  }
+
+  public func nextChange(after atMs: Int64) -> Int64? {
+    guard let start = expiredAt ?? waitSince else { return nil }
+    let days = Self.elapsedDays(since: start, atMs: atMs)
+    let boundary: Int64
+    switch days {
+    case 60...: boundary = (days / 30 + 1) * 30
+    case 7..<60: boundary = min((days / 7 + 1) * 7, 60)
+    default: boundary = days + 1
+    }
+    let (offset, tooFar) = boundary.multipliedReportingOverflow(by: Self.dayMs)
+    let (next, overflow) = min(start, atMs).addingReportingOverflow(offset)
+    return tooFar || overflow ? nil : next
+  }
+
+  func isStalled(atMs: Int64) -> Bool {
+    guard let start = expiredAt ?? waitSince else { return false }
+    return Self.elapsedDays(since: start, atMs: atMs) >= 3
+  }
+
+  private static func elapsedDays(since start: Int64, atMs: Int64) -> Int64 {
+    let (elapsed, overflow) = atMs.subtractingReportingOverflow(min(start, atMs))
+    return (overflow ? Int64.max : elapsed) / dayMs
+  }
 }
 
 extension RecordStorage {
@@ -48,12 +88,7 @@ extension RecordStore {
       arguments: [owner])
     let previousWait: Int64? = row?["wait_since"]
     let previousExpiry: Int64? = row?["expired_at"]
-    let wait: Int64?
-    if let previousWait {
-      wait = min(previousWait, atMs)
-    } else {
-      wait = try hasUnconfirmedSyncWork(db, owner: owner) ? atMs : nil
-    }
+    let wait = try nextSyncWait(db, owner: owner, atMs: atMs, previousWait: previousWait)
     let expiry = previousExpiry.map { min($0, atMs) } ?? (expiring ? atMs : nil)
     if wait != previousWait || expiry != previousExpiry {
       try db.execute(
@@ -63,22 +98,20 @@ extension RecordStore {
     return .init(waitSince: wait, expiredAt: expiry)
   }
 
-  /// Legacy queues give evidence of work, but their timestamps are not evidence of progress.
-  private static func hasUnconfirmedSyncWork(_ db: Database, owner: String) throws -> Bool {
-    try Bool.fetchOne(
-      db,
-      sql: """
-        SELECT EXISTS (
-          SELECT 1 FROM outbox
-          WHERE account_id = ? AND accepted_seq IS NULL
-            AND NOT (kind = 'mealMemo' AND coalesce(last_code, '') = 'emptyMeal')
-        ) OR EXISTS (
-          SELECT 1 FROM local_photos l JOIN item_photos p USING (account_id, photo_id)
-          JOIN memberships m USING (account_id, item_id)
-          WHERE l.account_id = ? AND l.needs_upload = 1 AND NOT EXISTS (
-            SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
-          )
-        )
-        """, arguments: [owner, owner]) == true
+  /// Call after the first verified receipt or original confirmation, in the same transaction.
+  /// Replayed receipts, retry attempts and successful PUTs do not establish progress.
+  static func recordSyncProgress(_ db: Database, owner: String, atMs: Int64) throws {
+    try ensureSyncState(db, owner: owner)
+    let wait = try nextSyncWait(db, owner: owner, atMs: atMs, previousWait: nil)
+    try db.execute(
+      sql: "UPDATE sync_state SET wait_since = ? WHERE account_id = ?",
+      arguments: [wait, owner])
+  }
+
+  private static func nextSyncWait(
+    _ db: Database, owner: String, atMs: Int64, previousWait: Int64?
+  ) throws -> Int64? {
+    guard try hasUnconfirmedSyncWork(db, owner: owner) else { return nil }
+    return min(previousWait ?? atMs, atMs)
   }
 }

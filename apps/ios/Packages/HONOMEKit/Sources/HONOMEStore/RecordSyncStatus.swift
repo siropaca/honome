@@ -1,18 +1,68 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 
 public enum RecordDaysAvailability: Equatable, Sendable {
   case loading, empty, removed, records
 }
 
-/// The account-wide receipt state used by the strip, meal sheet and sign-out flow.
+/// The sync worker's validated head and completed list read for one server epoch.
+public struct RecordSyncReadProgress: Equatable, Sendable {
+  public let epoch: String
+  public let highestKnownSequence: Int
+  public let completedThrough: Int?
+  public let missingCheckedThrough: Int?
+
+  public init(
+    epoch: String, highestKnownSequence: Int, completedThrough: Int?, missingCheckedThrough: Int?
+  ) {
+    self.epoch = epoch
+    self.highestKnownSequence = highestKnownSequence
+    self.completedThrough = completedThrough
+    self.missingCheckedThrough = missingCheckedThrough
+  }
+}
+
+/// One account's counts, local waiting times and persisted receipt state.
 public struct RecordSyncStatus: Equatable, Sendable {
   public let restoring: Bool
   public let comparing: Bool
   public let daysAvailability: RecordDaysAvailability
   public let unsentCount: Int
+  /// Raw diagnostics retained for existing callers. Presentation uses unreadableItemCount.
   public let heldCount: Int
   public let removedItemIDs: Set<UUID>
+  public let totalCount: Int
+  public let unsyncedItemCount: Int
+  public let removedPendingCount: Int
+  public let otherPhonePhotoCount: Int
+  public let visibleOtherPhonePhotoCount: Int
+  public let unreadableItemCount: Int
+  public let hasDraft: Bool
+  public let timing: RecordSyncTiming
+  fileprivate let checkedEpoch: String?
+  fileprivate let cursor: Int
+  fileprivate let highestReceipt: Int
+
+  public var isUpToDate: Bool {
+    !restoring && unsyncedItemCount == 0 && removedPendingCount == 0
+  }
+
+  public func isStalled(atMs: Int64) -> Bool {
+    unsyncedItemCount > 0 && timing.isStalled(atMs: atMs)
+  }
+
+  /// A missing or stale list proof cannot authorize a device change.
+  public func canRecommendDeviceChange(read: RecordSyncReadProgress?) -> Bool {
+    guard isUpToDate, totalCount > 0, !hasDraft, timing.expiredAt == nil,
+      otherPhonePhotoCount == 0, unreadableItemCount == 0, !comparing,
+      let read, let checkedEpoch, read.epoch == checkedEpoch,
+      let completed = read.completedThrough, let checked = read.missingCheckedThrough,
+      read.highestKnownSequence >= 0
+    else { return false }
+    let high = max(read.highestKnownSequence, highestReceipt)
+    return high <= checked && checked <= completed && completed <= cursor
+  }
 }
 
 extension RecordStorage {
@@ -83,9 +133,22 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  /// Counts distinct pending items and returns only tombstones belonging to the current account.
+  /// Reads counts and account state without decoding stored, already-applied records.
   func syncStatus(_ db: Database) throws -> RecordSyncStatus {
-    let position = try syncPosition(db)
+    let state = try Row.fetchOne(
+      db, sql: "SELECT * FROM sync_state WHERE account_id = ?", arguments: [owner])
+    let epoch: String? = state?["epoch"]
+    let cursor: Int = state?["cursor"] ?? 0
+    let restoring = !(state?["initial_done"] as Bool? ?? false)
+    let comparing = (state?["mode"] as String? ?? "normal") != "normal"
+    let checkedEpoch: String? = state?["missing_checked_epoch"]
+    let missingCheck: String? = state?["missing_check_id"]
+    let timing = RecordSyncTiming(waitSince: state?["wait_since"], expiredAt: state?["expired_at"])
+    let counts = try Self.syncWorkCounts(db, owner: owner)
+    let total = try Int.fetchOne(db, sql: Self.syncTotalCountSQL, arguments: ["owner": owner]) ?? 0
+    let photos = try Row.fetchOne(
+      db, sql: Self.syncOtherPhoneCountsSQL, arguments: ["owner": owner])
+    let unreadable = try unreadableSyncItemCount(db)
     let ids = try String.fetchAll(
       db, sql: "SELECT item_id FROM removed_items WHERE account_id = ?", arguments: [owner])
     let held =
@@ -95,28 +158,91 @@ extension RecordStore {
           SELECT (SELECT count(*) FROM inbox WHERE account_id = ? AND applied = 0)
             + (SELECT count(*) FROM retained_changes WHERE account_id = ?)
           """, arguments: [owner, owner]) ?? 0
-    let hasItems =
-      try Bool.fetchOne(
+    let highestReceipt =
+      try Int.fetchOne(
         db,
         sql: """
-          SELECT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = ?
-            AND NOT EXISTS (SELECT 1 FROM removed_items r
-              WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
-          """, arguments: [owner]) == true
+          SELECT max(accepted_seq) FROM outbox WHERE account_id = ?
+            AND receipt_epoch = ? AND accepted_seq IS NOT NULL
+          """, arguments: [owner, epoch]) ?? 0
     let availability: RecordDaysAvailability
-    if !position.initialDone {
+    if restoring {
       availability = .loading
-    } else if hasItems {
+    } else if total > 0 {
       availability = .records
-    } else if held > 0 {
+    } else if unreadable > 0 {
       availability = .loading
     } else {
       availability = ids.isEmpty ? .empty : .removed
     }
     return .init(
-      restoring: !position.initialDone, comparing: position.mode != .normal,
-      daysAvailability: availability,
-      unsentCount: try pendingTimes(db).count, heldCount: held,
-      removedItemIDs: Set(ids.compactMap(UUID.init(uuidString:))))
+      restoring: restoring, comparing: comparing, daysAvailability: availability,
+      unsentCount: counts.itemCount + counts.removalCount, heldCount: held,
+      removedItemIDs: Set(ids.compactMap(UUID.init(uuidString:))),
+      totalCount: total, unsyncedItemCount: counts.itemCount,
+      removedPendingCount: counts.removedCount, otherPhonePhotoCount: photos?["photo_count"] ?? 0,
+      visibleOtherPhonePhotoCount: photos?["visible_count"] ?? 0, unreadableItemCount: unreadable,
+      hasDraft: try counts.hasHeldMemo || Self.hasSyncDraft(db, owner: owner), timing: timing,
+      checkedEpoch: checkedEpoch == epoch && missingCheck == nil ? checkedEpoch : nil,
+      cursor: cursor, highestReceipt: highestReceipt)
   }
+
+  private func unreadableSyncItemCount(_ db: Database) throws -> Int {
+    let rows = try Row.fetchCursor(
+      db,
+      sql: """
+        SELECT op, kind, raw, digest FROM inbox
+          WHERE account_id = :owner AND applied = 0 AND reason = 'unknown_kind'
+        UNION ALL
+        SELECT r.op, r.kind, r.raw, r.digest FROM retained_changes r
+          WHERE r.account_id = :owner AND r.reason = 'unknown_kind'
+            AND NOT EXISTS (
+              SELECT 1 FROM inbox i WHERE i.account_id = r.account_id AND i.op = r.op AND i.applied = 1)
+        """, arguments: ["owner": owner])
+    var itemIDs: Set<String> = []
+    while let row = try rows.next() {
+      if let item = unreadableItemID(row) { itemIDs.insert(item) }
+    }
+    guard !itemIDs.isEmpty else { return 0 }
+    let json = String(decoding: try JSONEncoder().encode(Array(itemIDs)), as: UTF8.self)
+    let removed =
+      try Int.fetchOne(
+        db,
+        sql: """
+          SELECT count(*) FROM removed_items WHERE account_id = ?
+            AND item_id IN (SELECT value FROM json_each(?))
+          """, arguments: [owner, json]) ?? 0
+    return itemIDs.count - removed
+  }
+
+  private func unreadableItemID(_ row: Row) -> String? {
+    let op: String = row["op"]
+    let kind: String = row["kind"]
+    guard syncID(op), !kind.isEmpty, !kind.utf8.contains(0),
+      let raw: Data = row["raw"], raw.count <= RecordLimits.operationBytes,
+      String(data: raw, encoding: .utf8) != nil,
+      let digest: String = row["digest"], OriginalPhoto.digest(raw) == digest,
+      let header = try? JSONDecoder().decode(UnreadableRecordHeader.self, from: raw),
+      header.owner == owner, header.op == op, header.kind == kind,
+      let item = header.itemId ?? header.item?.itemId, syncID(item),
+      header.item?.itemId.map({ $0 == item }) != false
+    else { return nil }
+    do {
+      _ = try SyncRecordBody(kind: kind, op: op, body: raw, owner: owner)
+      return nil
+    } catch SyncRecordBody.ReadError.unknownKind {
+      return item
+    } catch {
+      return nil
+    }
+  }
+}
+
+private struct UnreadableRecordHeader: Decodable {
+  struct Item: Decodable { let itemId: String? }
+  let owner: String
+  let op: String
+  let kind: String
+  let itemId: String?
+  let item: Item?
 }

@@ -11,35 +11,10 @@ extension RecordStorage {
   /// Counts pending operations and usable drafts in one authenticated local read.
   public func recordSignOutSummary() throws -> RecordSignOutSummary {
     try readRecordRows { db, owner in
-      let hasDraft =
-        try Bool.fetchOne(
-          db,
-          sql: """
-            SELECT EXISTS (SELECT 1 FROM drafts
-              WHERE account_id = ? AND status IN ('editing', 'recovered'))
-              OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = ? AND payload IS NOT NULL)
-              OR EXISTS (SELECT 1 FROM meal_memo_drafts
-                WHERE account_id = ? AND payload IS NOT NULL)
-              OR EXISTS (SELECT 1 FROM outbox o
-                WHERE o.account_id = ? AND o.kind = 'mealMemo' AND o.last_code = 'emptyMeal'
-                AND \(RecordStore.mealMemoValueTypeSQL(body: "o.body")) = 'text'
-                AND EXISTS (\(RecordStore.liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id"))))
-            """, arguments: [owner, owner, owner, owner]) ?? false
-      let unlinked =
-        try Int.fetchOne(
-          db,
-          sql: """
-            SELECT count(DISTINCT o.meal_id) FROM outbox o
-            WHERE o.account_id = ? AND o.kind = 'mealMemo' AND o.accepted_seq IS NULL
-              AND \(RecordStore.mealMemoValueTypeSQL(body: "o.body")) = 'null'
-              AND NOT EXISTS (\(RecordStore.liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id")))
-              AND NOT EXISTS (
-                SELECT 1 FROM outbox r WHERE r.account_id = o.account_id AND r.meal_id = o.meal_id
-                AND r.kind = 'remove' AND r.accepted_seq IS NULL)
-            """, arguments: [owner]) ?? 0
+      let counts = try RecordStore.syncWorkCounts(db, owner: owner)
       return .init(
-        unsentCount: try RecordStore.pendingTimes(db, owner: owner).count + unlinked,
-        hasDraft: hasDraft)
+        unsentCount: counts.itemCount + counts.removedCount,
+        hasDraft: try counts.hasHeldMemo || RecordStore.hasSyncDraft(db, owner: owner))
     }
   }
 
