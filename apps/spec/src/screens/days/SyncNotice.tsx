@@ -1,17 +1,12 @@
 import { copy } from '@honome/copy'
-import {
-  type IconName,
-  line,
-  radius,
-  screenMargin,
-  textStyles,
-  withAlpha,
-} from '@honome/design'
+import { type IconName, screenMargin, textStyles } from '@honome/design'
 import { type Href, useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { Icon } from '../../components/Icon'
+import { NoticeBox } from '../../components/NoticeBox'
 import { Text } from '../../components/Text'
 import {
+  type Connection,
   expiredLate,
   expiredNote,
   type SyncState,
@@ -66,7 +61,7 @@ export function syncNotice(
     return {
       icon: delay === 'offline' ? 'wifiOff' : 'info',
       title: state.listDelay ? sync.listTitle : sync.photosTitle,
-      note: delay === 'offline' ? sync.listOffline : sync.listDown,
+      note: delay === 'offline' ? sync.photosOffline : sync.photosDown,
     }
   }
   if (state.elsewhere && !state.elsewhere.muted) {
@@ -86,55 +81,59 @@ export function syncNotice(
  */
 export function SyncNotice({ notice }: { readonly notice: Notice }) {
   const router = useRouter()
-  const { colors, textSize } = useTheme()
   const s = useSpace()
   const { href } = notice
-  const rowHeight =
-    textStyles.subhead.lineHeight * tokenScale(textStyles.subhead, textSize)
   return (
     <Pressable
       role={href ? 'button' : undefined}
       disabled={!href}
       onPress={href ? () => router.push(href) : undefined}
       style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: s('space2'),
         marginHorizontal: screenMargin,
         marginBottom: s('space3'),
-        paddingHorizontal: s('space3'),
-        paddingVertical: s('space2'),
-        borderWidth: line.hairline,
-        borderRadius: radius.radiusField,
-        // Match Caution's tint on the current appearance, without adding a fill to other notices.
-        borderColor: notice.caution ? withAlpha(colors.shu, 0.45) : colors.rule,
-        backgroundColor: notice.caution
-          ? withAlpha(colors.shu, 0.08)
-          : undefined,
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ flexDirection: 'row', gap: s('space1') }}>
-          <View style={{ height: rowHeight, justifyContent: 'center' }}>
-            <Icon
-              name={notice.icon}
-              size={20}
-              color={notice.caution ? 'shu' : 'ink'}
-            />
-          </View>
-          <Text
-            variant="subhead"
-            style={{ fontWeight: '600', flex: 1, minWidth: 0 }}
-          >
-            {notice.title}
-          </Text>
+      <NoticeBox
+        icon={notice.icon}
+        title={notice.title}
+        note={notice.note}
+        caution={notice.caution}
+        opens={href !== undefined}
+      />
+    </Pressable>
+  )
+}
+
+/**
+ * In place of the days on a new iPhone while none of them can come: nothing else is on the page,
+ * so it is set as the pages that ask to sign in again or to update are (CoverMessage), under the
+ * wordmark that is already there.
+ */
+export function ListWaiting({ cause }: { readonly cause: Connection }) {
+  const { textSize } = useTheme()
+  const s = useSpace()
+  const offline = cause === 'offline'
+  return (
+    <View style={{ marginHorizontal: screenMargin, gap: s('space4') }}>
+      <View style={{ flexDirection: 'row', gap: s('space2') }}>
+        <View
+          style={{
+            height:
+              textStyles.title.lineHeight *
+              tokenScale(textStyles.title, textSize),
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name={offline ? 'wifiOff' : 'info'} size={26} color="ink" />
         </View>
-        <Text variant="footnote" color="inkSecondary">
-          {notice.note}
+        <Text variant="title" style={{ flex: 1, minWidth: 0 }}>
+          {copy.sync.listTitle}
         </Text>
       </View>
-      {href ? <Icon name="forward" size={16} color="inkSecondary" /> : null}
-    </Pressable>
+      <Text variant="body">
+        {offline ? copy.sync.listOffline : copy.sync.listDown}
+      </Text>
+    </View>
   )
 }

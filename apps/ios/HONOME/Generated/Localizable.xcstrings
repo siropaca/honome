@@ -2746,7 +2746,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "撮影した iPhone で開くと、自動で同期します。"
+            "value" : "撮影した iPhone で開くと、同期します。"
           }
         }
       }
@@ -2768,7 +2768,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品を同期できていません。"
+            "value" : "品が未同期です。"
           }
         }
       }
@@ -2801,7 +2801,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HONOME の側の不具合です。直ると、自動で読み込みます。"
+            "value" : "記録はなくなっていません。HONOME の側の不具合が直ると、自動で読み込みます。"
           }
         }
       }
@@ -2812,7 +2812,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "インターネットにつながると、自動で読み込みます。"
+            "value" : "記録はなくなっていません。インターネットにつながると、自動で読み込みます。"
           }
         }
       }
@@ -2867,7 +2867,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品に、この iPhone にしかない内容があります。"
+            "value" : "品が、この iPhone にしかありません。"
           }
         }
       }
@@ -2945,6 +2945,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "インターネットにつながると、写真を読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.photosDown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HONOME の側の不具合です。直ると、読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.photosOffline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットにつながると、読み込みます。"
           }
         }
       }
@@ -3043,7 +3065,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品の記録を、このバージョンでは開けません。"
+            "value" : "品を、このバージョンでは開けません。"
           }
         }
       }

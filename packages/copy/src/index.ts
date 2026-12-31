@@ -170,7 +170,7 @@ export const copy = {
     months: 'か月',
     stuck: '、同期が止まっています',
     /** After the number of dishes: over 日々. */
-    onlyHere: '品に、この iPhone にしかない内容があります。',
+    onlyHere: '品が、この iPhone にしかありません。',
     /** Why, on 設定: what is known of it. The second is only waited for. */
     offlineWhy: 'インターネットにつながると、自動で同期します。',
     downWhy: 'HONOME の側の不具合で止まっています。直ると、自動で同期します。',
@@ -201,10 +201,10 @@ export const copy = {
      */
     expiredNote: '記録はできますが、同期は止まっています。',
     expiredWaitingBefore: '記録はできますが、',
-    expiredWaitingAfter: '品を同期できていません。',
+    expiredWaitingAfter: '品が未同期です。',
     /** After the number of photos: taken on another iPhone, which has not sent them. */
     elsewhere: '枚の写真が、別の iPhone にあります',
-    elsewhereShort: '撮影した iPhone で開くと、自動で同期します。',
+    elsewhereShort: '撮影した iPhone で開くと、同期します。',
     elsewhereNote: '撮影した iPhone で HONOME を開くと、自動で同期します。',
     /** For someone who does not have that iPhone any more: only 日々 stops saying so. */
     elsewhereGone: 'その iPhone が手元にないとき',
@@ -214,7 +214,7 @@ export const copy = {
     elsewhereGoneYes: '止める',
     /** After the number of dishes: written by a newer HONOME than this one. */
     updateTitle: 'アップデートしてください',
-    updateNote: '品の記録を、このバージョンでは開けません。',
+    updateNote: '品を、このバージョンでは開けません。',
     /** In the place of a photo, small and large. */
     photoElsewhere: '別の iPhone',
     photoElsewhereTitle: 'この写真は、別の iPhone にあります',
@@ -224,11 +224,16 @@ export const copy = {
       '同期が終わる前に失われました。写真のほかは、そのまま見られます。',
     photoOffline: 'インターネットにつながると、写真を読み込みます。',
     photoDown: '写真を読み込めません。あとで自動で読み込みます。',
-    /** On a new iPhone, in the box over 日々, while the list or its photos cannot come. */
+    /** On a new iPhone, in place of the days, while none of them can come. */
     listTitle: '記録を読み込めません',
+    listOffline:
+      '記録はなくなっていません。インターネットにつながると、自動で読み込みます。',
+    listDown:
+      '記録はなくなっていません。HONOME の側の不具合が直ると、自動で読み込みます。',
+    /** In the box over the days, while the days are there and their photos cannot come. */
     photosTitle: '写真を読み込めません',
-    listOffline: 'インターネットにつながると、自動で読み込みます。',
-    listDown: 'HONOME の側の不具合です。直ると、自動で読み込みます。',
+    photosOffline: 'インターネットにつながると、読み込みます。',
+    photosDown: 'HONOME の側の不具合です。直ると、読み込みます。',
     /** A photo taken and not kept, which cannot be opened any more: said once. */
     unsavedLostTitle: '撮影した写真を開けませんでした',
     unsavedLostNote:

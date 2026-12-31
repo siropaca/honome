@@ -58,7 +58,7 @@ import { dayWords, groupDays, monthStarts, receivedPhotos } from './dayGroups'
 import { MealReview } from './MealReview'
 import { clearTimesUnderThumb, MonthThumb, useMonthThumb } from './MonthThumb'
 import { StartHere } from './StartHere'
-import { SyncNotice, syncNotice } from './SyncNotice'
+import { ListWaiting, SyncNotice, syncNotice } from './SyncNotice'
 
 /** A day is a locator in the list; its place names carry the stronger type. */
 function DayHeading({ day }: { readonly day: DayKey }) {
@@ -305,8 +305,13 @@ export function DaysScreen({
     dishMenu,
     feelingOpen,
   } = records
-  const notice = syncNotice(syncState, countAllUnsent(records))
   const groups = groupDays(meal ? [meal, ...past] : past)
+  // With no days on the page, the wait is the page itself rather than a box over the list.
+  const listWait = groups.length === 0 ? syncState.listDelay : undefined
+  const notice = syncNotice(
+    listWait ? { ...syncState, listDelay: undefined } : syncState,
+    countAllUnsent(records),
+  )
   const months = monthStarts(groups)
   const [reviewCovered, setReviewCovered] = useState(false)
   const thumbEnabled =
@@ -436,7 +441,9 @@ export function DaysScreen({
             {screen.band || gearStays ? null : gear}
           </View>
           {notice ? <SyncNotice notice={notice} /> : null}
-          {!syncState.listDelay && restoring && groups.length === 0 ? (
+          {listWait && !notice ? (
+            <ListWaiting cause={listWait} />
+          ) : restoring && groups.length === 0 ? (
             <LoadingRows width={page.width} />
           ) : null}
           {!notice && photoLoading ? (
