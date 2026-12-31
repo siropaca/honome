@@ -2,12 +2,12 @@
   "stage": 6,
   "title": "記録の入力と編集",
   "goal": "あとから、食事の場所や品の時刻を編集し、品を別の食事に移したり、1 つにまとめたりできるようになります。前の食事も、いまの食事と同じように編集できます。",
-  "phase": "scope",
+  "phase": "mock",
   "note": "",
   "artifact": "https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X",
   "scope": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-31",
     "do": [
       {
         "kinds": ["spec", "design"],
@@ -91,7 +91,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       }
     ],
     "requests": []
