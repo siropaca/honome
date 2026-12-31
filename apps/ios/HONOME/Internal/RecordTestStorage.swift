@@ -30,9 +30,10 @@
         let database: any AccountDatabase
         do {
           if let upgradePhoto {
+            let earlier = ProcessInfo.processInfo.arguments.contains("-record-test-earlier-meal")
             try await files.createV2RecordFixture(
               account: fixture,
-              atMs: RecordClock.milliseconds() - 1000,
+              atMs: RecordClock.milliseconds() - (earlier ? 4 * 60 * 60 * 1000 : 1000),
               photo: upgradePhoto)
           }
           switch try files.openExisting() {
