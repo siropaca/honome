@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>段 6 のデザインの案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0e0c0a; color: #f2ede4; font: 15px/1.7 -apple-system, "Hiragino Sans", sans-serif; padding: 40px 24px 80px; }
+  h1 { font-size: 24px; } h2 { font-size: 20px; margin-top: 72px; } h3 { font-size: 16px; margin-top: 32px; } p { margin-top: 6px; color: #cfc6b8; }
+  .key { display: inline-grid; place-items: center; min-width: 32px; height: 30px; padding: 0 10px; border-radius: 15px; background: #d8b878; color: #16130f; font-weight: 700; margin-right: 10px; }
+  .board { overflow-x: auto; margin-top: 16px; }
+  iframe { border: 0; transform-origin: 0 0; display: block; }
+  a { color: #d8b878; }
+</style>
+<h1>段 6「記録の入力と編集」のデザインの案</h1>
+<p>選んでいただきたいのは、食事を編集する画面の形です。</p>
+
+<h2><span class="key">a</span>写真の並び</h2>
+<p>写真を見渡し、押すと大きく開いて名前を書きます。分けるときだけ、写真を選びます。</p>
+<div class="board" data-file="page-2" data-w="2340" data-h="3920"></div>
+
+<h2><span class="key">b</span>1 品ずつ縦に並ぶ (前のモックの形)</h2>
+<p>写真の横に名前を書きます。分けるときは、品の「…」から選びます。</p>
+<div class="board" data-file="rows" data-w="1752" data-h="1928"></div>
+
+<h3>前のモックのまま</h3>
+<p><img src="base/v01-meal-edit.jpg" alt="前のモックの編集の画面" style="width:260px;border-radius:26px"></p>
+
+<h2 style="margin-top:120px">見送った案</h2>
+<h3>食事の分け目を動かす</h3>
+<p>線を動かす向きと、品が動く向きが逆に感じられ、間の 1 品だけを移すこともできないため、見送りました。時刻を変えたときの見せ方と、写真が 2 枚ある品の見せ方は、a に入れました。</p>
+<div class="board" data-file="seam" data-w="1770" data-h="1920"></div>
+<h3>写真で選ぶ</h3>
+<p>写真を選び忘れたまま押すと、食事がまるごとまとまるため、見送りました。</p>
+<div class="board" data-file="pick" data-w="1770" data-h="1920"></div>
+<h3>写真の並びの 1 回目</h3>
+<p>写真を押すと、開かずに選ばれるので、とまどう人がいました。直して a にしました。</p>
+<div class="board" data-file="page" data-w="1770" data-h="1920"></div>
+
+<p style="margin-top:56px">確かめ: 1 回目は <a href="reviews/r1-ios.md">画面</a>、<a href="reviews/r1-plain.md">使う人 1</a>、<a href="reviews/r1-drink.md">使う人 2</a>。2 回目は <a href="reviews/r2-ios.md">画面</a>、<a href="reviews/r2-plain.md">使う人 1</a>、<a href="reviews/r2-drink.md">使う人 2</a></p>
+<script>
+for (const board of document.querySelectorAll('.board')) {
+  const { file, w, h } = board.dataset
+  const scale = 0.6
+  board.innerHTML = `<div style="width:${w * scale}px;height:${h * scale}px;overflow:hidden"><iframe loading="lazy" src="concepts/${file}.html" title="${file}" style="width:${w}px;height:${h}px;transform:scale(${scale})"></iframe></div>`
+}
+</script>
+</html>

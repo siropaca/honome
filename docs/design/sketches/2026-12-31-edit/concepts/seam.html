@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>記録の入力と編集 — seam</title>
+<link rel="stylesheet" href="../kit.css">
+<style>
+.board{--cols:4}
+.cell>.cap{height:auto;min-height:60px;padding-top:12px}
+.cap b{color:#fff;margin-right:.5em}
+.phone{word-break:normal}
+.phone.light{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+.base{position:absolute;inset:0;background:url(../base/meal-menu.jpg) 0 0/393px 852px}
+.based .status,.based .homebar{display:none}
+/* 浮いたボタン */
+.nav{position:absolute;z-index:60;top:63px;height:44px;border-radius:22px;padding:0 18px;display:grid;place-items:center;font-size:17px;background:rgba(252,250,245,.96);box-shadow:inset 0 0 0 .75px #fff,0 6px 20px rgba(60,48,30,.14)}
+.nav.l{left:16px}.nav.r{right:16px;font-weight:600}
+.nav.o{width:44px;padding:0}
+/* ページ。上の端は OS のスクロールの縁 */
+.page{position:absolute;inset:0;padding-top:var(--y,120px);overflow:hidden}
+.row{position:relative;height:66px;margin-left:20px;display:flex;align-items:center}
+.pics{display:flex;height:66px;flex:none;gap:1px}
+.pics .photo{width:66px;height:65px}
+.row.a .photo:first-child{border-top-left-radius:4px}.row.a .photo:last-child{border-top-right-radius:4px}
+.row.z .photo:first-child{border-bottom-left-radius:4px}.row.z .photo:last-child{border-bottom-right-radius:4px}
+.row.z .photo{height:66px}
+.pics .photo.cut,.zm{background-size:210%!important;background-position:var(--p,38% 74%)!important}
+.name{flex:1;margin-left:16px;font-size:17px;line-height:24px;padding-bottom:5px;border-bottom:1px solid var(--holder);white-space:nowrap;overflow:hidden}
+.name.no{color:var(--holder)}
+.still{flex:1;margin-left:16px;font:400 16px/24px "Hiragino Mincho ProN",serif;color:var(--sub)}
+.dots{width:44px;height:44px;margin:0 9px 0 4px;display:grid;place-items:center;color:var(--sub);flex:none}
+.pick{width:44px;height:44px;margin:0 9px 0 4px;display:grid;place-items:center;flex:none}
+.pick i{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--holder);display:grid;place-items:center}
+.pick.on i{background:var(--ink);box-shadow:none;color:var(--paper)}
+.pick svg{width:16px;height:16px}
+.slot{width:66px;height:66px;border:1.5px dashed var(--holder)}
+/* 分け目 */
+.seam{position:relative;height:48px}
+.seam::before{content:"";position:absolute;left:0;right:0;top:23px;border-top:1.75px dashed var(--holder)}
+.join,.move{position:absolute;top:6px;height:36px;border-radius:18px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--rule);display:flex;align-items:center;justify-content:center}
+.join{left:92px;padding:0 15px;font-size:14px;font-weight:500}
+.move{right:20px;width:88px}
+.move svg{width:44px;height:19px}
+.move .u{transform:rotate(-90deg)}.move .d{transform:rotate(90deg)}
+.move span{width:44px;display:grid;place-items:center}
+.move.on{background:var(--ink);color:var(--paper)}
+.here{position:absolute;z-index:4;right:53px;bottom:-16px;height:32px;padding:0 13px;border-radius:16px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--rule);font-size:14px;font-weight:500;display:grid;place-items:center}
+/* 食事の頭 */
+.head{height:78px;padding:2px 20px 0;position:relative}
+.head h3{font:400 22px/34px "Hiragino Mincho ProN",serif;white-space:nowrap}
+.head p{font-size:13px;line-height:26px;color:var(--sub);width:222px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.head a{position:absolute;right:20px;color:var(--gold);font-size:15px;font-weight:600;line-height:34px;top:2px}
+.head a+a{top:33px;line-height:32px}
+.head.s{height:66px}
+/* 下のボタン */
+.foot{position:absolute;z-index:50;left:20px;right:20px;bottom:42px;display:flex;gap:10px}
+.foot span{height:52px;border-radius:26px;display:grid;place-items:center;font-size:16px;font-weight:600;background:var(--paper);box-shadow:inset 0 0 0 1px var(--rule);width:126px}
+.foot span+span{flex:1;background:var(--ink);color:var(--paper);box-shadow:none}
+.from::after{content:"";position:absolute;left:82px;right:0;bottom:0;border-top:1.5px dashed var(--rule)}
+.finger{position:absolute;z-index:70;width:46px;height:46px;border-radius:50%;background:rgba(143,136,127,.42);box-shadow:0 0 0 1.5px rgba(255,255,255,.8),0 3px 12px rgba(0,0,0,.25)}
+/* メニュー */
+.menu{position:absolute;z-index:50;left:112px;top:111px;width:261px;height:138px;border-radius:26px;padding:13px 21px;background:rgb(251,249,244);box-shadow:inset 0 0 0 .75px #fff,0 12px 36px rgba(60,48,30,.2)}
+.menu small{display:block;font-size:13px;line-height:20px;color:var(--sub)}
+.menu p{height:46px;display:flex;align-items:center;gap:14px;font-size:17px;white-space:nowrap}
+.menu svg{width:19px;height:19px}.menu .x{color:var(--shu)}
+/* 見返す画面 */
+.big{position:absolute;left:0;width:393px;background-size:cover}
+.pair{position:absolute;z-index:5;display:flex;gap:1px}
+.pair .photo{width:44px;height:44px}
+.pair .photo:first-child{border-radius:4px 0 0 4px}.pair .photo:last-child{border-radius:0 4px 4px 0}
+.pair .now{box-shadow:inset 0 0 0 2px #fff}
+.pair .on{box-shadow:inset 0 0 0 2px var(--ink)}
+.pair .off{opacity:.62}
+.zoom{position:absolute;z-index:5;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(250,246,238,.92);color:#16130F}
+.zoom svg{width:16px;height:16px}
+.piece{position:absolute;z-index:30;background:url(../base/days.jpg) 0 0/393px 852px}
+.strip{left:21px;top:711.5px;width:351px;height:48px;border-radius:24px;background-position:-21px -711.5px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.tabs{left:21px;top:767.5px;width:351px;height:62px;border-radius:31px;background-position:-21px -767.5px;box-shadow:0 6px 20px rgba(60,48,30,.16)}
+.cap2{position:absolute;z-index:60;left:117px;top:62px;width:159px;height:46px;border-radius:23px;text-align:center;background:rgba(252,250,245,.96);box-shadow:inset 0 0 0 .75px #fff,0 6px 20px rgba(60,48,30,.14);font:600 16px/22px "Hiragino Mincho ProN",serif;padding-top:4px}
+.cap2 small{display:block;font:400 12px/16px -apple-system,sans-serif;color:var(--sub)}
+.abs{position:absolute}
+/* 品のカード */
+.fld{position:absolute;left:20px;right:20px}
+.like{position:absolute;height:44px;border-radius:3px;border:1px solid var(--sub);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--sub);display:grid;place-items:center;font:600 14px/1 "Hiragino Mincho ProN",serif}
+.like.on{background:var(--ink);color:var(--paper);border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),inset 0 0 0 3px var(--paper)}
+.two{position:absolute;left:20px;right:0;display:flex}
+.two>div{flex:none}
+.two small{display:block;font-size:12px;line-height:17px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mini{display:flex;gap:1px;margin-top:5px}
+.mini .photo{width:32px;height:40px}
+.mini .me{outline:2.5px solid var(--ink);outline-offset:-1px;z-index:2}
+.vcut{width:25px;margin:0;display:grid;place-items:center}
+.vcut::before{content:"";height:62px;border-left:1.75px dashed var(--holder)}
+</style>
+<div class="board"></div>
+<script>
+const ic = (n, c = '') => `<i data-icon="${n}" class="${c}"></i>`
+// p: kit photo name; a trailing 2 is another shot of the same thing (a closer cut)
+const pic = (p, c = '') => p.endsWith('2')
+  ? `<div class="photo cut zm ${c}" data-print data-photo="${p.slice(0, -1)}" style="--p:${{ sashimi2: '30% 78%', redWine2: '72% 30%', whisky2: '50% 40%' }[p] ?? '50% 50%'}"></div>`
+  : `<div class="photo ${c}" data-print data-photo="${p}"></div>`
+const NAMES = { sashimi: 'お造りの盛り合わせ', redWine: '赤ワイン', tea: 'お茶', ramen: '締めのラーメン' }
+const dinner = ['sashimi', 'redWine', 'sashimi2', 'fruit', 'whisky', 'redWine2', 'tea']
+const later = ['whisky2', 'ramen']
+const edge = (i, n) => (i === 0 ? ' a' : '') + (i === n - 1 ? ' z' : '')
+const field = p => NAMES[p] ? `<div class="name">${NAMES[p]}</div>` : `<div class="name no">名前を追加</div>`
+const rows = (ps, extra = {}) => ps.map((p, i) => `<div class="row${edge(i, ps.length)}"><div class="pics">${pic(p)}</div>${field(p)}<div class="dots">${ic('more')}</div>${extra[i] ?? ''}</div>`).join('')
+const still = ps => ps.map((p, i) => `<div class="row${edge(i, ps.length)}"><div class="pics">${pic(p)}</div><div class="still">${NAMES[p] ?? ''}</div></div>`).join('')
+const seam = on => `<div class="seam"><div class="join">1つの食事にまとめる</div><div class="move${on ? ' on' : ''}"><span>${ic('arrowRight', 'u')}</span><span>${ic('arrowRight', 'd')}</span></div></div>`
+const head = (t, cut = true, place = '酒場 つきあかり') => `<div class="head"><h3>${place}</h3><p>${t}</p><a>場所を変更</a>${cut ? '<a>食事を分ける</a>' : ''}</div>`
+const quiet = (place, t) => `<div class="head s"><h3>${place}</h3><p>${t}</p></div>`
+const memo = '19:30 · 母の誕生日。個室で、2人で11,800円'
+const bar = `<div class="nav l">キャンセル</div><div class="nav r">完了</div>`
+const phone = (body, cls = '') => `<div class="phone light ${cls}"${cls === 'dark-top' ? '' : ' data-paper-status'}>${body}</div>`
+const cell = (n, cap, body, cls) => `<div class="cell">${phone(body, cls)}<div class="cap"><b>${n}</b>${cap}</div></div>`
+
+const pickRow = (ps, i, n, on, first) => `<div class="row${edge(i, n)}"><div class="pics">${ps}</div>${first}<div class="pick${on ? ' on' : ''}"><i>${on ? ic('check') : ''}</i></div></div>`
+
+document.querySelector('.board').innerHTML = [
+  cell(1, '食事の「…」。「編集する」が増える', `<div class="base"></div><div class="menu"><small>酒場 つきあかり</small><p>${ic('edit')}編集する</p><p class="x">${ic('exclude')}この食事を記録から外す</p></div>`, 'based'),
+
+  cell(2, '「編集する」を開いてすぐ。写真のひと続きが 1 回の食事。前と次の食事との間に、切り取り線の分け目がある',
+    `${bar}<div class="page">${still(['toast', 'latte']).replace(/^<div class="row a">.*?<\/div><\/div><div class="still"><\/div><\/div>/s, '')}${seam()}${head(memo)}${rows(dinner)}${seam()}${quiet('酒場 つきあかり', '21:50')}</div>`),
+
+  cell(3, '下の分け目の「1つの食事にまとめる」を押したあと。線が消えて写真がつながり、頭は 1 つ。同じ所の「ここで分ける」で戻る (まだ保存していない)',
+    `${bar}<div class="page">${head(memo)}${rows([...dinner, ...later], { 6: '<div class="here">ここで分ける</div>' })}</div>`),
+
+  cell(4, '「食事を分ける」を押したあと。時刻がいちばん空いた所に分け目が入り、あとの 3 品が新しい食事になった。場所もここで続けて選べる',
+    `${bar}<div class="page">${head(memo)}${rows(dinner.slice(0, 4))}${seam()}${head('20:05')}${rows(dinner.slice(4))}${seam()}</div>`),
+
+  cell(5, '品の「…」→「ほかの品とまとめる」。選んだ写真が、その場で 1 品目の横に並ぶ',
+    `<div class="nav l">キャンセル</div><div class="page">${`<div class="head"><h3>酒場 つきあかり</h3><p>${memo}</p></div>`}${dinner.map((p, i) => {
+      if (i === 0) return `<div class="row a"><div class="pics">${pic('sashimi')}${pic('sashimi2')}</div><div class="still" style="color:var(--ink)">お造りの盛り合わせ</div><div class="dots" style="width:9px"></div></div>`
+      const name = `<div class="still" style="color:var(--ink)">${NAMES[p] ?? ''}</div>`
+      return i === 2 ? pickRow('<div class="slot"></div>', i, 7, true, name) : pickRow(pic(p), i, 7, false, name)
+    }).join('')}</div><div class="foot"><span>すべて選択</span><span>2品を1品にまとめる</span></div>`),
+
+  cell(6, '見返す画面。写真の大きさは 1 枚のときと同じ。左下に 2 枚が並び、押すと替わる',
+    `<div class="big photo" data-photo="sashimi" style="top:-54px;height:524px"></div>
+     <div class="pair" style="left:12px;top:414px">${pic('sashimi', 'now')}${pic('sashimi2', 'off')}</div><div class="zoom" style="left:357px;top:434px">${ic('zoom')}</div>
+     <div class="abs" style="left:20px;top:490px;font:600 20px/28px 'Hiragino Mincho ProN',serif">お造りの盛り合わせ</div><div class="abs" style="right:16px;top:493px;color:var(--sub)">${ic('more')}</div>
+     <div class="abs" style="left:20px;top:530px;font:600 14px/20px 'Hiragino Mincho ProN',serif;display:flex;gap:6px;align-items:center">大好き<span style="color:var(--sub);zoom:.6">${ic('down')}</span></div>
+     <div class="big photo" data-photo="redWine" style="top:602px;height:524px"></div>
+     <div class="nav o l">${ic('back')}</div><div class="cap2">酒場 つきあかり<small>昨日 19:30</small></div><div class="nav o r">${ic('more')}</div><div class="piece strip"></div><div class="piece tabs"></div>`, 'dark-top'),
+
+  cell(7, '品を編集するカード。時刻を 21:10 に変えると、下の並びで、この品が分け目を越えて次の食事に入る',
+    `${bar}<div class="big photo" data-photo="redWine" style="top:0;height:312px"></div><div class="zoom" style="left:357px;top:276px">${ic('zoom')}</div>
+     <div class="pair" style="left:20px;top:326px">${pic('redWine', 'on')}${pic('redWine2', 'off')}</div>
+     <div class="abs" style="right:20px;top:326px;height:44px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:var(--gold)"><span style="zoom:.86">${ic('camera')}</span>撮り直す</div>
+     <div class="fld" style="top:386px;height:38px;font-size:20px;line-height:28px;border-bottom:1px solid var(--holder)">赤ワイン</div>
+     <div class="fld" style="top:432px;height:38px;font-size:17px;line-height:26px;color:var(--holder);border-bottom:1px solid var(--rule)">メモを追加</div>
+     <div class="fld" style="top:482px;font-size:13px;line-height:18px;color:var(--sub)">好み</div>
+     <div class="like" style="left:20px;top:508px;width:112px">大好き</div><div class="like on" style="left:140px;top:508px;width:113px">好き</div><div class="like" style="left:261px;top:508px;width:112px">ふつう</div>
+     <div class="like" style="left:20px;top:560px;width:173px">合わなかった</div><div class="like" style="left:201px;top:560px;width:172px">付けない</div>
+     <div class="fld" style="top:624px;height:44px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rule);padding-top:12px;height:56px"><span style="font-size:13px;color:var(--sub)">時刻</span><span style="height:36px;padding:0 14px;border-radius:18px;box-shadow:inset 0 0 0 1px var(--rule);display:grid;place-items:center;font-size:17px;font-variant-numeric:tabular-nums">21:10</span></div>
+     <div class="two" style="top:700px"><div><small>酒場 つきあかり 19:30</small><div class="mini">${['sashimi', 'fruit', 'whisky', 'tea'].map(p => pic(p)).join('')}</div></div><div class="vcut"></div><div><small>酒場 つきあかり 21:10</small><div class="mini">${pic('redWine', 'me')}${pic('whisky2')}${pic('ramen')}</div></div></div>`),
+
+  cell(8, '見せたい瞬間。下の分け目をつまんで 1 品ぶん上げた所。お茶が線の下に回り、次の食事の時刻が 21:50 から 20:25 に変わる。薄い線は、もとの分け目',
+    `${bar}<div class="page">${rows(dinner.slice(0, 6))}${seam(true)}${quiet('酒場 つきあかり', '20:25')}${rows(['tea']).replace('row a z', 'row a from')}${still(later).replace('row a', 'row')}</div><div class="finger" style="left:306px;top:517px"></div>`),
+].join('')
+</script>
+<script src="../kit.js"></script>
+</html>
