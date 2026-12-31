@@ -41,8 +41,15 @@ extension RecordStorage {
           try Int.fetchOne(
             db,
             sql: """
-              SELECT max(accepted_seq) FROM outbox WHERE account_id = ? AND receipt_epoch = ?
-              """, arguments: [position.owner, position.epoch]) ?? 0
+              SELECT max(
+                coalesce((SELECT max(accepted_seq) FROM outbox WHERE account_id = ? AND receipt_epoch = ?), 0),
+                coalesce((SELECT max(seq) FROM inbox WHERE account_id = ? AND seq > ? AND reason = ?), 0)
+              )
+              """,
+            arguments: [
+              position.owner, position.epoch, position.owner, position.cursor,
+              RecordStore.saveReceiptAwaitingList,
+            ]) ?? 0
         let reset =
           position.epoch.map {
             $0 != head.epoch || head.high < max(position.cursor, highestReceipt)
@@ -178,6 +185,8 @@ struct SyncRemovals {
 }
 
 extension RecordStore {
+  static let saveReceiptAwaitingList = "save_receipt"
+
   /// Projects persisted state, using the uninitialized cursor for a newly signed-in account.
   func syncPosition(_ db: Database) throws -> RecordSyncPosition {
     let row = try Row.fetchOne(
@@ -213,11 +222,15 @@ extension RecordStore {
         Self.validSyncEnvelope(entry)
       else { throw RecordSyncError.invalidPage }
       cursor = entry.seq
-      guard
-        try Bool.fetchOne(
-          db, sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?)",
-          arguments: [owner, entry.op]) == false
-      else { throw RecordSyncError.invalidPage }
+      if let prior = try Row.fetchOne(
+        db, sql: "SELECT seq, reason FROM inbox WHERE account_id = ? AND op = ?",
+        arguments: [owner, entry.op])
+      {
+        guard (prior["reason"] as String?) == Self.saveReceiptAwaitingList else {
+          throw RecordSyncError.invalidPage
+        }
+        guard (prior["seq"] as Int) == entry.seq else { throw RecordSyncError.reset(page.epoch) }
+      }
     }
     guard page.more == (cursor < through), !page.more || !page.entries.isEmpty else {
       throw RecordSyncError.invalidPage
@@ -232,6 +245,7 @@ extension RecordStore {
     try validateSyncPage(db, page: page, through: through)
     let position = try syncPosition(db)
     for entry in page.entries {
+      try consumeSaveReceiptBeforeList(db, entry: entry, epoch: page.epoch)
       let confirmed = try Row.fetchOne(
         db,
         sql: """
@@ -263,6 +277,23 @@ extension RecordStore {
         page.entries.last?.seq ?? position.cursor, page.entries.last?.op ?? position.anchor, owner,
       ])
     return removed
+  }
+
+  private func consumeSaveReceiptBeforeList(
+    _ db: Database, entry: ReceivedRecord, epoch: String
+  ) throws {
+    guard
+      let receipt = try Row.fetchOne(
+        db, sql: "SELECT op, digest FROM inbox WHERE account_id = ? AND seq = ? AND reason = ?",
+        arguments: [owner, entry.seq, Self.saveReceiptAwaitingList])
+    else { return }
+    guard (receipt["op"] as String) == entry.op,
+      entry.kind == "purged"
+        || (entry.kind == "save" && (receipt["digest"] as String?) == entry.digest)
+    else { throw RecordSyncError.reset(epoch) }
+    try db.execute(
+      sql: "DELETE FROM inbox WHERE account_id = ? AND seq = ?",
+      arguments: [owner, entry.seq])
   }
 
   /// Separates an invalid envelope from a structurally valid but undecodable body.

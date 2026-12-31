@@ -9,6 +9,99 @@ import Testing
 struct RecordFirstTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
+  @Test(arguments: [false, true])
+  func repairRemainsEligibleWhileTheSaveCannotBeRead(heldSave: Bool) async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let epoch = UUID().recordKey
+    let at = capture.atMs
+    let initialHead = RecordsHeadResponse(
+      owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false)
+    try await storage.acceptSyncHead(initialHead)
+    let batch = try #require(try await storage.syncOutbound(atMs: at, excluding: []).first)
+    let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: at)
+    let wire = try #require(request.operations.first)
+    let reply = confirmation(wire, epoch: epoch)
+    try await storage.acceptSyncCommit(reply, request: request, atMs: at + 1)
+    await #expect(throws: RecordSyncError.reset(epoch)) {
+      try await storage.acceptSyncHead(initialHead)
+    }
+    #expect(try await storage.syncPosition().cursor == 0)
+    let repair = try #require(try await storage.syncOutbound(atMs: at + 1, excluding: []).first)
+    #expect(repair.operations == [wire])
+    #expect(!repair.recordFirst)
+
+    if heldSave {
+      try await storage.write { db, owner in
+        let conflictingMeal = try rid().recordKey
+        try db.execute(
+          sql: """
+            INSERT INTO meals VALUES (?, ?);
+            UPDATE memberships SET meal_id = ? WHERE account_id = ? AND item_id = ?
+            """,
+          arguments: [owner, conflictingMeal, conflictingMeal, owner, capture.itemID.recordKey])
+      }
+      try await receive(wire, storage: storage, epoch: epoch, atMs: at + 2)
+      let reason = try await storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT reason FROM inbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, wire.op])
+      }
+      #expect(reason == "invalid_body")
+    }
+
+    let selected = try #require(try await storage.syncOutbound(atMs: at + 2, excluding: []).first)
+    let prepare = try #require(selected.prepare)
+    let verification = try await storage.beginSyncCommit(selected, epoch: epoch, atMs: at + 2)
+    let (lease, file) = try #require(try await storage.beginSyncUpload(prepare, atMs: at + 2))
+    let original = try #require(file)
+    #expect(try Data(contentsOf: original) == jpeg())
+    try await storage.acceptSyncCommit(reply, request: verification, atMs: at + 3)
+    try await storage.endSyncPhotoWork(lease)
+    #expect(try await storage.syncStatus().unsentCount == 0)
+    if !heldSave {
+      try await receive(wire, storage: storage, epoch: epoch, atMs: at + 4)
+      #expect(try await storage.syncPosition().cursor == 1)
+      #expect(try await storage.syncOutbound(atMs: at + 4, excluding: []).isEmpty)
+      let proof = try await storage.read { db, owner in
+        try String.fetchOne(
+          db, sql: "SELECT confirmed_epoch FROM local_photos WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, capture.photoID.recordKey])
+      }
+      #expect(proof == epoch)
+    }
+  }
+
+  @Test func resettingBeforeTheListReplaysTheRecordBeforeItsOriginal() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let at = capture.atMs
+    let firstEpoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: firstEpoch, high: 0, needPhotoIds: [], more: false))
+    let pending = try #require(try await storage.syncOutbound(atMs: at, excluding: []).first)
+    let request = try await storage.beginSyncCommit(pending, epoch: firstEpoch, atMs: at)
+    let wire = try #require(request.operations.first)
+    try await storage.acceptSyncCommit(
+      confirmation(wire, epoch: firstEpoch), request: request, atMs: at + 1)
+    #expect(try await storage.syncPosition().cursor == 0)
+
+    let newEpoch = UUID().recordKey
+    try await storage.resetSync(epoch: newEpoch)
+    try await storage.finishSyncRead(through: 0, atMs: at + 2)
+    let replay = try #require(try await storage.syncOutbound(atMs: at + 2, excluding: []).first)
+    #expect(replay.recordFirst && replay.prepare == nil)
+    #expect(replay.operations == [wire])
+    let resend = try await storage.beginSyncCommit(replay, epoch: newEpoch, atMs: at + 2)
+    try await storage.acceptSyncCommit(
+      confirmation(wire, epoch: newEpoch), request: resend, atMs: at + 2)
+    let repair = try #require(try await storage.syncOutbound(atMs: at + 2, excluding: []).first)
+    #expect(repair.prepare?.epoch == newEpoch)
+    #expect(repair.operations == [wire])
+  }
+
   @Test func firstUploadDoesNotOccupyOriginalOrPreviewDownloadSlots() async throws {
     let author = try openStorage()
     let receiver = try openStorage()
@@ -347,6 +440,8 @@ struct RecordFirstTests: RecordReviewFixture {
       try db.execute(sql: "DELETE FROM roll_jobs WHERE account_id = ?", arguments: [owner])
     }
     let file = try await storage.syncOriginalURL(photoID: capture.photoID)
+    // Preview work started at capture may still refer to a superseded save.
+    await storage.stopPreviewWork()
     _ = try await storage.recordPreviewURL(photoID: capture.photoID)
     #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
     #expect(try Data(contentsOf: file) == jpeg())

@@ -406,7 +406,8 @@ extension RecordStore {
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
         VALUES (?, ?, 0, 0, 'cleanup')
-        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0, state = 'cleanup'
+        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0, state = 'cleanup',
+          path = NULL, confirmed_epoch = NULL, first_upload = NULL
         """, arguments: [owner, key])
     return work
   }

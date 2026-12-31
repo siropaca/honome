@@ -85,17 +85,41 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     }
   }
 
-  @Test func build963UpgradeKeepsEveryRowAndBothOriginals() async throws {
+  @Test func build963UpgradePreservesRecordsAndContinuesSync() async throws {
     let directory = workspace.directory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let files = SQLiteAccountFiles(folder: directory)
     let queue = try SQLiteAccountDatabase.connect(path: files.file.path)
     _ = try SQLiteAccountDatabase.make(
       queue: queue, build: 963, at: recordDate(fixtureTime),
-      restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now),
-      through: "v6")
+      restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now))
     let legacy = SQLiteAccountDatabase(queue: queue, recordsFolder: files.recordsDirectory)
     let storage = legacy.recordStorage(ticket: ticket, build: .init(version: "1", number: 963))
+    let confirmed = try cap(fixtureTime - 1_000)
+    _ = try await take(storage, confirmed)
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+    let initial = try #require(
+      try await storage.syncOutbound(atMs: fixtureTime, excluding: []).first?.operations.first)
+    try await storage.receiveSyncPage(
+      .init(
+        owner: ticket.accountId, epoch: epoch, high: 1,
+        entries: [
+          .init(seq: 1, op: initial.op, kind: "save", body: initial.body, digest: initial.digest)
+        ],
+        more: false), through: 1, atMs: fixtureTime)
+    try await storage.finishSyncRead(through: 1, atMs: fixtureTime)
+    // Build 963 already received and verified this original in its single save commit.
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE local_photos SET confirmed_epoch = ?, needs_upload = 0
+          WHERE account_id = ? AND photo_id = ?;
+          DELETE FROM outbox WHERE account_id = ? AND op = ?
+          """, arguments: [epoch, owner, confirmed.photoID.recordKey, owner, initial.op])
+    }
+
     let saved = try cap()
     let shown = try await take(storage, saved)
     let draft = try cap(fixtureTime + 1_000)
@@ -115,8 +139,23 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     memo.text = "fixture meal draft"  // check-literals: allow test input
     _ = try await storage.writeMealMemoDraft(memo, expectedRevision: 0, updatedAt: fixtureTime)
     _ = try await storage.adjustSyncRetry(atMs: fixtureTime, release: false)
-    let originals = try await [storage.originalURL(for: saved), storage.originalURL(for: draft)]
+    let originals = try await [
+      storage.originalURL(for: saved), storage.originalURL(for: draft),
+      storage.originalURL(for: confirmed),
+    ]
     let bytes = try originals.map { try Data(contentsOf: $0) }
+    await storage.stopPreviewWork()
+    // The current save path requires v7. Strip only its columns in this disposable 963 fixture.
+    try await queue.write { db in
+      try db.execute(
+        sql: """
+          ALTER TABLE sync_state DROP COLUMN wait_since;
+          ALTER TABLE sync_state DROP COLUMN expired_at;
+          ALTER TABLE local_photos DROP COLUMN first_upload;
+          ALTER TABLE drafts DROP COLUMN notified_at;
+          DELETE FROM grdb_migrations WHERE identifier = 'v7'
+          """)
+    }
     var expected = try contents(queue)
     expected["grdb_migrations"]?.append([.int64(7), .string("v7")])
     try queue.close()
@@ -138,6 +177,39 @@ struct RecordV4MigrationTests: RecordReviewFixture {
         }
       }
     }
+    let current = opened.recordStorage(ticket: ticket, build: .init(version: "1", number: 978))
+    let at = fixtureTime + 3_000
+    let pending = try #require(try await current.syncOutbound(atMs: at, excluding: []).first)
+    let request = try await current.beginSyncCommit(pending, epoch: epoch, atMs: at)
+    let wire = try #require(request.operations.first)
+    let pendingSave = try APICodec.decoder().decode(
+      SaveRecordBody.self, from: Data(wire.body.utf8))
+    #expect(request.recordFirst == true)
+    #expect(pendingSave.item.itemId == saved.itemID.recordKey)
+    let reply = RecordsCommitResponse(
+      owner: ticket.accountId, epoch: epoch, high: 2,
+      results: [
+        .init(
+          op: wire.op, result: .committed,
+          entry: .init(seq: 2, op: wire.op, kind: "save", body: wire.body, digest: wire.digest),
+          photoId: nil)
+      ])
+    try await current.acceptSyncCommit(reply, request: request, atMs: at)
+    let repair = try #require(try await current.syncOutbound(atMs: at, excluding: []).first)
+    #expect(repair.prepare?.photoId == saved.photoID.recordKey)
+    let verification = try await current.beginSyncCommit(repair, epoch: epoch, atMs: at)
+    #expect(verification.recordFirst == nil)
+    try await current.acceptSyncCommit(reply, request: verification, atMs: at + 1)
+    let verified = try await current.read { db, owner in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT photo_id FROM local_photos
+          WHERE account_id = ? AND confirmed_epoch = ? AND needs_upload = 0
+          """, arguments: [owner, epoch])
+    }
+    #expect(Set(verified) == [saved.photoID.recordKey, confirmed.photoID.recordKey])
+    #expect(try originals.map { try Data(contentsOf: $0) } == bytes)
     try opened.queue.close()
   }
 

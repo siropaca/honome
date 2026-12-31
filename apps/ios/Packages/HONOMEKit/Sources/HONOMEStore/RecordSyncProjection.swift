@@ -63,8 +63,8 @@ extension RecordStore {
       try db.execute(
         sql: """
           UPDATE inbox SET restore_requested = 1
-          WHERE account_id = ? AND suppressed_item_id = ?
-          """, arguments: [owner, value.itemId])
+          WHERE account_id = ? AND suppressed_item_id = ? AND reason IS NOT ?
+          """, arguments: [owner, value.itemId, Self.saveReceiptAwaitingList])
     }
   }
 

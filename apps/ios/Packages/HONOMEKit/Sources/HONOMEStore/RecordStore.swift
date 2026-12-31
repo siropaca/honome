@@ -611,8 +611,11 @@ struct RecordStore: Sendable {
               AND p.item_id <> ? AND NOT EXISTS (
                 SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
               )
+          ) OR EXISTS (
+            SELECT 1 FROM drafts d WHERE d.account_id = ? AND d.photo_id = ?
+              AND d.item_id <> ? AND d.status <> 'discarded'
           )
-          """, arguments: [owner, name.photo, name.item]) == true
+          """, arguments: [owner, name.photo, name.item, owner, name.photo, name.item]) == true
     }
     if !shared {
       // Remove isolated duplicates first so losing power between deletes cannot revive one.

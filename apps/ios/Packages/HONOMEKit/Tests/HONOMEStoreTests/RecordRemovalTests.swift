@@ -31,6 +31,75 @@ struct RecordRemovalTests: RecordReviewFixture {
     let recovered = try await storage.recoverOnLaunch()
     #expect(recovered.drafts.map(\.capture.context.itemID) == [draft.itemID])
     #expect(FileManager.default.fileExists(atPath: original.path))
+    let recoveredState = try await storage.read { db, owner in
+      try String.fetchOne(
+        db, sql: "SELECT state FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, draft.photoID.recordKey])
+    }
+    #expect(recoveredState == "available")
+  }
+
+  @Test func aCorrectedRemovalCannotQueueAnOriginalAlreadyLostDuringCleanup() async throws {
+    let database = try openDatabase()
+    let build = RecordBuild(version: "1", number: 978)
+    let storage = database.recordStorage(ticket: ticket, build: build)
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+    try await storage.finishSyncRead(through: 0, atMs: fixtureTime)
+    let save = try await storage.read { db, owner in
+      let queued = try Data.fetchOne(
+        db, sql: "SELECT body FROM outbox WHERE account_id = ? AND kind = 'save'",
+        arguments: [owner])
+      return try APICodec.decoder().decode(SaveRecordBody.self, from: #require(queued))
+    }
+    let formerEpoch = UUID().recordKey
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+            UPDATE local_photos SET confirmed_epoch = ?, first_upload = 'pending', needs_upload = 0
+            WHERE account_id = ? AND photo_id = ?
+          """, arguments: [formerEpoch, owner, capture.photoID.recordKey])
+    }
+    let shown = try #require(try await storage.removalConfirmation(for: .item(capture.itemID)))
+    let url = try await storage.originalURL(for: capture)
+    let store = try database.records(ticket: ticket, build: build)
+    enum Interrupted: Error, Equatable { case committed }
+    #expect(throws: Interrupted.committed) {
+      try store.remove(shown, request: offline(fixtureTime + 2)) {
+        if $0 == .afterCommit { throw Interrupted.committed }
+      }
+    }
+    try FileManager.default.removeItem(at: url)
+    let retired = try await storage.read { db, owner in
+      let row = try Row.fetchOne(
+        db,
+        sql: "SELECT path, confirmed_epoch, first_upload FROM local_photos WHERE account_id = ?",
+        arguments: [owner])
+      return [
+        row?["path"] as String?, row?["confirmed_epoch"] as String?,
+        row?["first_upload"] as String?,
+      ]
+    }
+    #expect(retired == [nil, nil, nil])
+
+    let removal = try #require(try await removals(storage).first)
+    try store.write { db, _ in
+      var effects = SyncRemovals()
+      let correction = VoidRemoveRecordBody(
+        owner: removal.owner, op: removal.op, changedAt: removal.changedAt, itemId: removal.itemId)
+      try store.materializeSyncRecord(db, body: .voidRemove(correction), seq: 2, removals: &effects)
+      try store.materializeSyncRecord(db, body: .save(save), seq: 1, removals: &effects)
+    }
+    #expect(try await storage.syncDownloadCandidates().map(\.id) == [capture.photoID.recordKey])
+    let waitsForUpload = try await storage.read { db, owner in
+      try Bool.fetchOne(
+        db, sql: "SELECT needs_upload FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, capture.photoID.recordKey])
+    }
+    #expect(waitsForUpload == false)
   }
 
   @Test(arguments: ["mealMemo", "remove"])
