@@ -4,7 +4,7 @@
 
 - 範囲は [段 5 のカルテ](stage.json) の `scope`。外した品や食事は元に戻せない (作り手の判断、2026-12-31)
 - パターンは同じファイルの `mock.groups`。iOS でも同じ id を使う。表の `*` は「見え方」を含む同じ始まりの id をまとめたもの
-- 仕様のモックは [`apps/spec`](../../../apps/spec) (カルテの `mock.commit` は `7c7f730`)。各パターンは `path` で開く。[外す場面](../../../apps/spec/src/mock/removeScenes.ts)と[同期の場面](../../../apps/spec/src/mock/syncScenes.ts)を参照
+- 仕様のモックは [`apps/spec`](../../../apps/spec) (カルテの `mock.commit` は `291dae4e`)。各パターンは `path` で開く。[外す場面](../../../apps/spec/src/mock/removeScenes.ts)と[同期の場面](../../../apps/spec/src/mock/syncScenes.ts)を参照
 
 ## 画面と流れ
 
