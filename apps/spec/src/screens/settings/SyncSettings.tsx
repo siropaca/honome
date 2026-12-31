@@ -173,11 +173,15 @@ export function SyncSettings() {
         <>
           <Summary
             title={
-              stuck ? stuckTitle(progress.days) : `${count}${sync.waitingTitle}`
+              count === 0 && state.removed
+                ? `${sync.removedWaitingBefore}${state.removed}${sync.waitingTitle}`
+                : stuck
+                  ? stuckTitle(progress.days)
+                  : `${count}${sync.waitingTitle}`
             }
             note={syncCause(progress.cause)}
-            icon={stuck ? 'caution' : 'info'}
-            caution={stuck}
+            icon={stuck && count > 0 ? 'caution' : 'info'}
+            caution={stuck && count > 0}
           />
           {count > 0 ? <LocalCaution count={count} /> : null}
           {progress.cause === 'unknown' ? (

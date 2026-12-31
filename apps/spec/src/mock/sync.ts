@@ -19,6 +19,8 @@ export interface SyncState {
   readonly total: number
   readonly progress?: Progress
   readonly expired?: { readonly days: number }
+  /** Dishes taken off the record that HONOME has not heard of yet. */
+  readonly removed?: number
   readonly elsewhere?: { readonly count: number; readonly muted?: boolean }
   readonly incompatible?: number
   readonly photos?: ReadonlyMap<string, PhotoWait>

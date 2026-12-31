@@ -2982,6 +2982,17 @@
         }
       }
     },
+    "sync.removedWaitingBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録から外した"
+          }
+        }
+      }
+    },
     "sync.section" : {
       "extractionState" : "manual",
       "localizations" : {

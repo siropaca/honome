@@ -174,6 +174,7 @@ export const syncSettingsScenes = {
   'sync-running': scene({ progress: { kind: 'running' } }, withWaiting(12)),
   'sync-waiting': waitingOffline,
   'sync-waiting-down': waitingDown,
+  'sync-removed': scene({ ...waitingOffline.sync, removed: 2 }, withWaiting(0)),
   'sync-stuck': stuck,
   'sync-stuck-offline': scene(
     { progress: { kind: 'stuck', cause: 'offline', days: 21 } },

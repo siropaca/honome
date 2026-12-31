@@ -103,8 +103,8 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-31",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
     "commit": "7c7f730",
@@ -313,6 +313,12 @@
             "id": "settings-sync-waiting",
             "path": "/settings/sync-waiting",
             "caption": "電波がないとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-removed",
+            "caption": "外したことだけが未同期のとき",
+            "path": "/settings/sync-removed",
             "tags": []
           },
           {

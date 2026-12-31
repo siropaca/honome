@@ -185,6 +185,8 @@ export const copy = {
     waiting: '未同期の品',
     /** After the number of dishes: some wait, and it has not been long. */
     waitingTitle: '品が未同期です',
+    /** Before that, when all that waits is dishes taken off the record: nothing to lose. */
+    removedWaitingBefore: '記録から外した',
     /** After the number of dishes: they are on their way. */
     syncing: '品を同期しています…',
     syncingNote:
