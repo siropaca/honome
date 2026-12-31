@@ -196,6 +196,30 @@ final class RecordScreenTests: XCTestCase {
       app.descendants(matching: .any)["account.toast"].firstMatch.waitForExistence(timeout: 8))
   }
 
+  func testStageFiveRemovesWholeMealFromAnotherTab() {
+    continueAfterFailure = false
+    let app = launch(flags: ["-record-test-view-identity", "-record-test-removal-meal"])
+    let libraryName = HONOMEApp.tabNames[1]
+    XCTAssertTrue(app.waitForTab(libraryName, timeout: 10))
+    let library = app.tabButton(libraryName)
+    library.tap()
+    let strip = app.buttons["record.meal.open"]
+    XCTAssertTrue(strip.waitForExistence(timeout: 8))
+    strip.tap()
+    let title = app.buttons["record.meal.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 8))
+    title.tap()
+    let more = app.buttons["days.review.mealMore"]
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    more.tap()
+    app.buttons["record.removeMeal.open"].tap()
+    let confirm = app.buttons["record.removeMeal.confirm"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+    confirm.tap()
+    XCTAssertTrue(more.waitForNonExistence(timeout: 12))
+    XCTAssertTrue(library.isSelected)
+  }
+
   func testStageFiveRemovesOneDishAndKeepsReview() {
     continueAfterFailure = false
     let app = launch(flags: ["-record-test-view-identity", "-record-test-removal-meal"])

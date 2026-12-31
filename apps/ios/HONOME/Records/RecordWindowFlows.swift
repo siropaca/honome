@@ -52,7 +52,8 @@ final class RecordWindowFlows {
   }
 
   @ObservationIgnored private var recovery: Task<RecoveryRead, any Error>?
-  private(set) var damagedPhotos: [UUID] = []
+  private var damagedPhotos: [UUID] = []
+  private var deferredDamagedPhotos: Set<UUID> = []
   private var damagedPhotoOwner: ObjectIdentifier?
   private var acknowledgingDamage: UUID?
   @ObservationIgnored private var recoveryRequest: UUID?
@@ -190,6 +191,7 @@ final class RecordWindowFlows {
       recoveredStorage = storage
       unclaimedDrafts = []
       damagedPhotos = []
+      deferredDamagedPhotos.removeAll()
       damagedPhotoOwner = nil
       acknowledgingDamage = nil
       recoveryRequest = UUID()
@@ -227,8 +229,12 @@ final class RecordWindowFlows {
     return drafts
   }
 
+  var nextDamagedPhoto: UUID? {
+    damagedPhotos.first { !deferredDamagedPhotos.contains($0) }
+  }
+
   var canClaimDamagedPhoto: Bool {
-    damagedPhotoOwner == nil && acknowledgingDamage == nil && !damagedPhotos.isEmpty
+    damagedPhotoOwner == nil && acknowledgingDamage == nil && nextDamagedPhoto != nil
   }
 
   func claimDamagedPhoto(for flow: RecordFlow) {
@@ -240,7 +246,7 @@ final class RecordWindowFlows {
   }
 
   func damagedPhoto(for flow: RecordFlow) -> UUID? {
-    damagedPhotoOwner == ObjectIdentifier(flow) ? damagedPhotos.first : nil
+    damagedPhotoOwner == ObjectIdentifier(flow) ? nextDamagedPhoto : nil
   }
 
   func releaseDamagedPhoto(for flow: RecordFlow) {
@@ -262,7 +268,7 @@ final class RecordWindowFlows {
       guard recoveredStorage === storage else { return }
       damagedPhotos.removeAll { $0 == photo }
     } catch {
-      // Leave the persisted notice pending so it can be retried on a later foreground entry.
+      if recoveredStorage === storage { deferredDamagedPhotos.insert(photo) }
     }
   }
 
@@ -285,10 +291,12 @@ final class RecordWindowFlows {
     guard var window = windows[id],
       window.foreground != foreground || window.photos != photos
     else { return }
+    let enteredForeground = !window.foreground && foreground
     let becameInactive = window.foreground && !foreground
     window.foreground = foreground
     window.photos = photos
     windows[id] = window
+    if enteredForeground { deferredDamagedPhotos.removeAll() }
     if becameInactive {
       releaseDamagedPhoto(for: flow)
       releaseDraftRecovery(in: flow)
@@ -365,6 +373,7 @@ final class RecordWindowFlows {
     let flows = allFlows
     windows.removeAll()
     damagedPhotos = []
+    deferredDamagedPhotos.removeAll()
     damagedPhotoOwner = nil
     acknowledgingDamage = nil
     closing.removeAll()

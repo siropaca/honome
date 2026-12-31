@@ -263,7 +263,7 @@ public actor SessionManager {
     connected: Bool?, selection requestedSelection: GoogleSelection? = nil, retrying: Bool = false,
     prepareReauthentication: (@Sendable (SessionTicket) async -> Bool)? = nil
   ) async {
-    guard operation == nil, let database, session == nil,
+    guard !Task.isCancelled, operation == nil, let database, session == nil,
       status?.verdict != .tooOld || status?.build != build
     else { return }
     guard
@@ -299,6 +299,7 @@ public actor SessionManager {
     publish()
     defer {
       if operation?.id == id {
+        if Task.isCancelled, generation == originalGeneration { retry = previousRetry }
         operation = nil
         publish()
       }
@@ -360,12 +361,12 @@ public actor SessionManager {
               consent: .init(bundle: WelcomeConsent.bundle, agreedAt: agreedAt)))
         }
         let attempt = try await api.startAttempt(request)
-        guard isCurrent(id, originalGeneration) else { return }
+        guard isCurrent(id, originalGeneration), !Task.isCancelled else { return }
         stage = .google
         operation = .init(id: id, stage: stage)
         publish()
         let identity = try await google.identity(nonce: attempt.nonce, selection: selection)
-        guard isCurrent(id, originalGeneration) else { return }
+        guard isCurrent(id, originalGeneration), !Task.isCancelled else { return }
         retry = nil
         if let remembered, identity.subject != remembered.subject {
           show(.otherAccount, email: identity.email)
@@ -384,7 +385,7 @@ public actor SessionManager {
       let ticket = SessionTicket(
         accountId: answer.account.id.uuidString.lowercased(),
         sessionId: answer.session.id.uuidString.lowercased(), generation: originalGeneration + 1)
-      guard isCurrent(id, originalGeneration) else {
+      guard isCurrent(id, originalGeneration), !Task.isCancelled else {
         try secure.queueRevocation(
           sessionId: ticket.sessionId, refreshToken: answer.session.refreshToken)
         return
@@ -420,7 +421,7 @@ public actor SessionManager {
       retry = nil
       notice = nil
     } catch {
-      guard isCurrent(id, originalGeneration) else { return }
+      guard isCurrent(id, originalGeneration), !Task.isCancelled else { return }
       let outcome = Self.outcome(error, stage: stage, connected: reachable ?? connected)
       if outcome == .cancelled, restoreOnCancel {
         phase = previousPhase

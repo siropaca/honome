@@ -146,6 +146,10 @@ struct RecordReviewRemovalLayer: View {
               .padding(.trailing, max(0, geometry.size.width - anchor.maxX))
           }
         }
+        Color.clear.allowsHitTesting(false)
+          .onChange(of: geometry.size) {
+            if state.menu != nil { state.clear() }
+          }
       }
       .allowsHitTesting(state.menu != nil)
       .modifier(RecordRemovalLayer(flow: flow, online: online))

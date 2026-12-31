@@ -183,12 +183,14 @@ final class DaysLive {
     }
   }
 
+  private var unavailablePhotos: Set<UUID> {
+    (band.firstUploadPhotos?.waitingElsewhere ?? []).union(band.firstUploadPhotos?.lostHere ?? [])
+  }
+
   func refreshPhotoStates() {
     publishAppearances()
     if let source = reviewSource { publish(source) }
-    let waiting = band.firstUploadPhotos?.waitingElsewhere ?? []
-    let lost = band.firstUploadPhotos?.lostHere ?? []
-    initialPhotos?.subtract(waiting.union(lost))
+    initialPhotos?.subtract(unavailablePhotos)
     if initialPhotos?.isEmpty == true {
       initialPhotoTask?.cancel()
       content.photoLoading = false
@@ -221,6 +223,7 @@ final class DaysLive {
     updateVisiblePhotos()
     if initialPhotos == nil, content.state == .records, !next.visible.isEmpty {
       initialPhotos = Set(next.visible.compactMap { UUID(uuidString: $0.photo.id) })
+        .subtracting(unavailablePhotos)
       checkInitialPhotos()
     }
     updateAppearanceWindow(immediate: firstVisible)
@@ -458,8 +461,7 @@ final class DaysLive {
     guard let worker, active else { return }
     let fast = listVisible && viewport.fast
     let expandedID = expanded?.print.photoID
-    let excluded = (band.firstUploadPhotos?.waitingElsewhere ?? [])
-      .union(band.firstUploadPhotos?.lostHere ?? [])
+    let excluded = unavailablePhotos
     func available(_ photos: [UUID]) -> [UUID] {
       photos.filter { !excluded.contains($0) }
     }

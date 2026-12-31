@@ -25,6 +25,7 @@ struct AccountRootView: View {
   var body: some View {
     ZStack {
       content
+        .environment(\.reauthenticationPresented, showsExpiredPage)
         .allowsHitTesting(!isUpdating && !showsExpiredPage)
         .overlay {
           if showsExpiredPage {
@@ -235,6 +236,7 @@ final class AccountWindow {
 extension EnvironmentValues {
   @Entry var accountWindow: AccountWindow?
   @Entry var recordQuestionAccount: AppModel?
+  @Entry var reauthenticationPresented = false
   @Entry var openReauthentication: @MainActor () -> Void = {}
 }
 
@@ -271,6 +273,9 @@ private struct AccountWindowReader: UIViewRepresentable {
           "tests.network", "\(UITestHTTPProtocol.blocked)", "\(UITestHTTPProtocol.served)"
         )
         .allowsHitTesting(false)
+        if UITestGoogle.isWaiting {
+          UITestSignal("tests.google.waiting").allowsHitTesting(false)
+        }
       }
     }
   }

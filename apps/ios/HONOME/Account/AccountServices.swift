@@ -170,11 +170,15 @@ final class AccountServices {
     window: UIWindow?, selection: GoogleSelection? = nil, retrying: Bool = false,
     prepareReauthentication: @escaping @Sendable (SessionTicket) async -> Bool
   ) async {
-    guard !openingSignIn else { return }
+    guard !openingSignIn, !Task.isCancelled else { return }
     openingSignIn = true
-    defer { openingSignIn = false }
+    defer {
+      browser?.presentingWindow = nil
+      openingSignIn = false
+    }
     browser?.presentingWindow = window
     let previous = await manager.sessionTicket
+    guard !Task.isCancelled else { return }
     await manager.signIn(
       connected: effectiveConnectivity, selection: selection, retrying: retrying,
       prepareReauthentication: prepareReauthentication)

@@ -150,6 +150,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     didSet {
       if (oldValue.showMealMenu == nil) != (actions.showMealMenu == nil), isViewLoaded {
         installMealMenu()
+        updateHeading()
+        needsReflow = true
       }
       if oldValue.fixtureMenu != actions.fixtureMenu, isViewLoaded {
         rows.forEach(installWords)
@@ -327,11 +329,16 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   /// The back button floats over the page, except where the iPhone Duo has it in the band.
   private var besideButton: Bool { !book && !outerRail }
+  /// Without a button row above it, the heading starts level with the menu button.
+  private var headingTrailingSpace: CGFloat {
+    actions.showMealMenu == nil || besideButton
+      ? 0 : Self.besideBackButton - Tokens.Layout.screenMargin
+  }
 
   private func updateHeading() {
     head.rootView = AnyView(
       VStack(alignment: .leading, spacing: 0) {
-        headingLines
+        headingLines.padding(.trailing, headingTrailingSpace)
         if let area = meal.area {
           Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
@@ -659,7 +666,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let edge = Self.backButton
     mealMenuButton.view.frame = CGRect(
       x: max(0, view.bounds.width - edge - Self.backButtonInset),
-      y: max(view.clockDepth, besideButton ? 0 : RecordMealBandLayout.pageTop) + Self.backButtonTop,
+      y: navigationRowCenter(top: lastTop) - edge / 2,
       width: edge, height: edge)
     let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
     if frame != previousMenuFrame {
@@ -719,7 +726,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let headHeight = measuredHeight(of: head)
     head.view.frame = CGRect(x: 0, y: begin, width: width, height: headHeight)
     headEnd = begin + headHeight
-    titleEnd = begin + measured(headingLines, in: width - Tokens.Layout.screenMargin * 2).height
+    let titleWidth = width - Tokens.Layout.screenMargin * 2 - headingTrailingSpace
+    titleEnd = begin + measured(headingLines, in: max(1, titleWidth)).height
     layOutCapsule(width: width, top: top)
     var y = headEnd
     for row in rows {
@@ -791,18 +799,24 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     return CGSize(width: ceil(size.width), height: ceil(size.height))
   }
 
-  /// Stands the capsule on the middle of the page, level with the back button and clear of it.
-  private func layOutCapsule(width: CGFloat, top: CGFloat) {
-    let side =
-      besideButton
-      ? Self.besideBackButton : Tokens.Layout.screenMargin
-    let label = measured(capsuleLabel, in: width - side * 2)
-    let height = max(Self.backButton, label.height + Tokens.Space.space1)
-    let size = CGSize(width: min(label.width, width - side * 2), height: height)
+  private func navigationRowCenter(top: CGFloat) -> CGFloat {
     let above =
       besideButton ? top + (isTabReview ? 0 : Self.backButtonTop) : max(top, Tokens.Space.space3)
+    return above + Self.backButton / 2
+  }
+
+  /// Keeps the centered capsule clear of either navigation button.
+  private func layOutCapsule(width: CGFloat, top: CGFloat) {
+    let side =
+      besideButton || actions.showMealMenu != nil
+      ? Self.besideBackButton : Tokens.Layout.screenMargin
+    let available = max(1, width - side * 2)
+    let label = measured(capsuleLabel, in: available)
+    let height = max(Self.backButton, label.height + Tokens.Space.space1)
+    let keptWidth = min(label.width, available)
     pinned.view.frame = CGRect(
-      x: ((width - size.width) / 2).rounded(), y: above, width: size.width, height: size.height)
+      x: ((width - keptWidth) / 2).rounded(), y: navigationRowCenter(top: top) - height / 2,
+      width: keptWidth, height: height)
   }
 
   /// Ends the words where the clock begins. The photos go on under it.

@@ -63,9 +63,11 @@ struct RecordRemoveMealSheet: View {
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduced
 
-  private var inRoll: Int { prints.filter(\.inRoll).count }
-  private var mixed: Bool { inRoll > 0 && inRoll < prints.count }
+  private var photos: [Print] { prints.filter { !$0.photo.photoAbsent } }
+  private var inRoll: Int { photos.filter(\.inRoll).count }
+  private var mixed: Bool { inRoll > 0 && inRoll < photos.count }
   private var note: LocalizedStringResource {
+    if photos.isEmpty { return .mealRemoveMealNote }
     if inRoll == 0 { return .mealRemoveMealNoteNotInRoll }
     return mixed ? .mealRemoveMealNoteSomeInRoll : .mealRemoveMealNote
   }
@@ -95,7 +97,7 @@ struct RecordRemoveMealSheet: View {
                 RecordMealImage(print: entry.photo, pixels: 512)
                   .frame(width: edge, height: edge)
                   .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
-                if mixed, !entry.inRoll {
+                if mixed, !entry.photo.photoAbsent, !entry.inRoll {
                   Text(.mealRemoveMealPhotoGoes)
                     .textStyle(Tokens.Typography.caption)
                     .multilineTextAlignment(.center)

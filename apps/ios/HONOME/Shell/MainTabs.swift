@@ -23,6 +23,7 @@ struct MainTabs: View {
   var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
   var syncSignInAvailable: Bool
   @Environment(\.openReauthentication) private var openReauthentication
+  @Environment(\.reauthenticationPresented) private var reauthenticationPresented
   @Environment(\.openURL) private var openURL
   @State private var partialUpdate = false
   @State private var muteRequest: RecordSyncScreen.MuteRequest?
@@ -328,7 +329,9 @@ struct MainTabs: View {
     .onChange(of: account?.recordsOnline) { _, online in daysLive?.setOnline(online ?? true) }
     .onChange(of: missingTabReview) { _, tab in
       guard let tab else { return }
-      reviewCommands[tab] = nil
+      var transaction = Transaction(animation: reduceMotion ? nil : .default)
+      transaction.disablesAnimations = reduceMotion
+      withTransaction(transaction) { reviewCommands[tab] = nil }
       daysLive?.setReview(nil, explicit: false)
     }
     .onReceive(
@@ -515,7 +518,8 @@ struct MainTabs: View {
         if let account, let recordFlow {
           RecordDamagedPhotoAlert(
             windows: account.recordWindows, recorder: recordFlow,
-            eligible: daysListVisible && questionUncovered && !reviewRemoval.presenting)
+            eligible: daysListVisible && questionUncovered && !reauthenticationPresented
+              && !reviewRemoval.presenting)
         }
         if let recordFlow { RecordFlightLayer(flow: recordFlow) }
 
@@ -523,7 +527,8 @@ struct MainTabs: View {
       .overlay(alignment: .top) {
         TabNotice(
           account: account, band: recordBand, patternNotice: patternNotice,
-          visible: scenePhase == .active && !pausesNotices && !isShowingSettings && coverFlow == nil
+          visible: scenePhase == .active && !reauthenticationPresented && !pausesNotices
+            && !isShowingSettings && coverFlow == nil
             && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
             && presentedCameraFlow?.showingCamera != true
             && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removal.presenting != true
@@ -1067,27 +1072,28 @@ struct MainTabs: View {
       })
   }
 
-  @ViewBuilder
   private func reviewPage(_ command: DaysNavigationCommand) -> some View {
-    if let (day, meal) = (daysContent ?? daysLive?.content)?.meal(id: command.mealID) {
-      DaysTabReview(
-        day: day, meal: daysLive?.review.flatMap { $0.id == meal.id ? $0 : nil } ?? meal,
-        image: daysImage,
-        actions: daysContent == nil ? liveReviewActions : daysActions,
-        load: daysContent == nil ? daysLive?.loader : nil,
-        accessoryTop: showsStrip ? accessoryTop : nil,
-        outerRail: daysSettingsInBand && !hasBookLayout
-      )
-      .ignoresSafeArea(.container, edges: .vertical)
-      .ignoresSafeArea(.keyboard)
-      .background {
-        PaperBackground()
-        if daysSettingsInBand, !hasBookLayout { SwipeBackWithoutBar() }
-      }
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbarVisibility(
-        daysSettingsInBand && !hasBookLayout ? .hidden : .automatic, for: .navigationBar)
+    let entry = (daysContent ?? daysLive?.content)?.meal(id: command.mealID)
+    let initial = entry.map { DaysTabReview.Source(day: $0.0, meal: $0.1) }
+    let live: DaysTabReview.Source? = entry.flatMap { day, meal in
+      daysLive?.review.flatMap { $0.id == meal.id ? .init(day: day, meal: $0) : nil }
     }
+    return DaysTabReview(
+      source: daysContent == nil ? live : initial, initialSource: initial, image: daysImage,
+      actions: daysContent == nil ? liveReviewActions : daysActions,
+      load: daysContent == nil ? daysLive?.loader : nil,
+      accessoryTop: showsStrip ? accessoryTop : nil,
+      outerRail: daysSettingsInBand && !hasBookLayout
+    )
+    .ignoresSafeArea(.container, edges: .vertical)
+    .ignoresSafeArea(.keyboard)
+    .background {
+      PaperBackground()
+      if daysSettingsInBand, !hasBookLayout { SwipeBackWithoutBar() }
+    }
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbarVisibility(
+      daysSettingsInBand && !hasBookLayout ? .hidden : .automatic, for: .navigationBar)
   }
 
   private func settingsPath(for tab: TabKey) -> Binding<[SettingsDestination]> {

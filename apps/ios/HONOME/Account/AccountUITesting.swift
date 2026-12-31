@@ -84,11 +84,18 @@
   }
 
   nonisolated struct UITestGoogle: GoogleSignIn {
+    private static let waiting = Mutex(false)
+    static var isWaiting: Bool { waiting.withLock { $0 } }
+
     func identity(nonce: String, selection: GoogleSelection) async throws -> GoogleIdentity {
       let result = UITestReplies.next("-uiTestGoogleResults")
       switch result {
       case "cancelled": throw GoogleSignInError.cancelled
       case "failed": throw GoogleSignInError.failed
+      case "waiting":
+        Self.waiting.withLock { $0 = true }
+        defer { Self.waiting.withLock { $0 = false } }
+        try await Task.sleep(for: .seconds(30))
       default: break
       }
       return GoogleIdentity(

@@ -154,7 +154,7 @@ struct AccountSettings: View {
           Task { if let prompt = await model?.readSignOutPrompt() { askSignOut(prompt) } }
         }
         .accessibilityIdentifier("settings.signOut")
-        .disabled(model?.signingOut ?? true)
+        .disabled(model.map { $0.signingOut || $0.reauthenticationBusy } ?? true)
       }
       openingRow(.sources, selected: selected, identifier: "settings.sources") {
         Text(.settingsSources)

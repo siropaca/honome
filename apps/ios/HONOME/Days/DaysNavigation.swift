@@ -223,6 +223,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       }
       if let picked = selection, input.content.meal(id: picked.mealID) == nil { selection = nil }
       let desired = selection?.mealID ?? (book ? input.content.firstMealID : nil)
+      let removedReview = displayedMeal.map { input.content.meal(id: $0) == nil } == true
       let changed = displayedMeal != desired
       if changed {
         root.show(nil, book: book)
@@ -275,7 +276,13 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let differentStack = stack != navigation.viewControllers
       if let next = stack.last, !hidesBar(over: next) { showBar() }
       if differentStack {
-        if !movingBetweenPages, !book, stack.count == navigation.viewControllers.count + 1,
+        if removedReview, !movingBetweenPages, !book, stack == [root],
+          navigation.viewControllers.count == 2,
+          let departing = navigation.topViewController as? DaysReviewController
+        {
+          departing.preferredTransition = nil
+          navigation.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+        } else if !movingBetweenPages, !book, stack.count == navigation.viewControllers.count + 1,
           let settings = activeSettings.last, stack.last === settings,
           Array(stack.dropLast()) == navigation.viewControllers
         {
@@ -703,14 +710,46 @@ final class DaysRootController: UIViewController {
 }
 
 /// Reviews opened from the strip use the navigation stack of the tab that opened the sheet.
-struct DaysTabReview: UIViewControllerRepresentable {
-  let day: DaysDate
-  let meal: DaysMeal
+struct DaysTabReview: View {
+  struct Source: Equatable {
+    let day: DaysDate
+    let meal: DaysMeal
+  }
+
+  let source: Source?
+  let initialSource: Source?
   let image: DaysImage
   let actions: DaysReviewActions
   var load: DaysPhotoLoader?
   var accessoryTop: CGFloat?
   var outerRail = false
+  @State private var lastSource: Source?
+
+  private var visibleSource: Source? { source ?? lastSource ?? initialSource }
+
+  var body: some View {
+    Group {
+      if let visible = visibleSource {
+        DaysTabReviewHost(
+          day: visible.day, meal: visible.meal, image: image, actions: actions, load: load,
+          accessoryTop: accessoryTop, outerRail: outerRail)
+      }
+    }
+    // Keep the outgoing controller and its scroll position through the native pop.
+    .onChange(of: visibleSource, initial: true) { _, source in
+      if let source { lastSource = source }
+    }
+  }
+}
+
+private struct DaysTabReviewHost: UIViewControllerRepresentable {
+  let day: DaysDate
+  let meal: DaysMeal
+  let image: DaysImage
+  let actions: DaysReviewActions
+  let load: DaysPhotoLoader?
+  let accessoryTop: CGFloat?
+  let outerRail: Bool
 
   func makeUIViewController(context: Context) -> DaysReviewController {
     let review = DaysReviewController(

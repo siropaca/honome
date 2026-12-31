@@ -250,6 +250,49 @@ final class AccountTests: XCTestCase {
     XCTAssertTrue(waitFor { !google.exists && app.tabButton(search).isSelected })
   }
 
+  func testExpiredCanCloseAnInFlightSignInAndOpenItAgain() {
+    continueAfterFailure = false
+    let app = open(
+      "expired",
+      extra: ["-uiTestReauthenticationEntry", "-uiTestGoogleResults", "waiting,ok"])
+    let entry = app.buttons["tests.reauthentication.open"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    entry.tap()
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 5))
+    google.tap()
+    let waiting = app.descendants(matching: .any)["tests.google.waiting"].firstMatch
+    XCTAssertTrue(waiting.waitForExistence(timeout: 10))
+    app.buttons["expired.close"].tap()
+    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    entry.tap()
+    XCTAssertTrue(waitFor(timeout: 5) { google.exists && google.isEnabled })
+    google.tap()
+    XCTAssertTrue(app.buttons["expired.close"].waitForNonExistence(timeout: 10))
+    assertNoExternalRequests(app)
+  }
+
+  func testExpiredNoticeDoesNotReturnAfterClosingTheCover() {
+    continueAfterFailure = false
+    let app = open(
+      "expired",
+      extra: ["-uiTestReauthenticationEntry", "-uiTestServerResults", "lostConnection"])
+    let entry = app.buttons["tests.reauthentication.open"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 10))
+    entry.tap()
+    let google = app.buttons["account.google"]
+    XCTAssertTrue(google.waitForExistence(timeout: 5))
+    google.tap()
+    let toast = app.buttons["account.toast.close"]
+    XCTAssertTrue(toast.waitForExistence(timeout: 5))
+    app.buttons["expired.close"].tap()
+    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    entry.tap()
+    XCTAssertTrue(app.buttons["expired.close"].waitForExistence(timeout: 5))
+    XCTAssertFalse(toast.exists)
+    assertNoExternalRequests(app)
+  }
+
   func testExpiredUsesRememberedAddressAndCanSignInAgain() {
     continueAfterFailure = false
     let app = open(

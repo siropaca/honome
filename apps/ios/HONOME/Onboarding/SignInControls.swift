@@ -93,7 +93,7 @@ struct SignInControls: View {
   private var buttonHeight: CGFloat { min(max(AccountAction.minimumHeight, height), 83) }
 
   var body: some View {
-    if model.signingIn {
+    if model.signingIn || (!welcome && model.reauthenticationBusy) {
       HStack(spacing: 10) {
         if !model.isPattern {
           ProgressView()

@@ -53,6 +53,32 @@ struct AccountPersistenceTests {
     #expect(try db.snapshot().account == account)
   }
 
+  @Test(arguments: [false, true])
+  func cancelledReauthenticationIgnoresTheLateReply(success: Bool) async throws {
+    let db = try SQLiteAccountDatabase.inMemory(build: testBuild, at: testNow)
+    let account = savedSession().account
+    try db.saveSignIn(account)
+    let secure = InMemorySecureStore()
+    let gate = ReplyGate<AuthGoogleResponse>()
+    var api = StubAPI()
+    api.onSignIn = { _ in try await gate.request() }
+    let app = manager(files: FixedFiles(database: db), secure: secure, api: api)
+    try await app.launch()
+    let pending = Task { await app.signIn(connected: true) }
+    await gate.waitForRequest()
+    pending.cancel()
+    await gate.reply(
+      success ? .success(signInResponse()) : .failure(apiFailure(503, code: .unavailable)))
+    await pending.value
+
+    #expect(await app.state.signInProgress == nil)
+    #expect(await app.state.notice == nil)
+    #expect(await app.state.phase == .expired(nil, chosenEmail: nil))
+    #expect(await app.sessionTicket == nil)
+    #expect(try db.snapshot().account == account)
+    #expect(secure.revocations().count == (success ? 1 : 0))
+  }
+
   enum Preparation: CaseIterable { case ready, failed, cancelled }
 
   @Test(arguments: Preparation.allCases)

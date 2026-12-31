@@ -118,7 +118,9 @@ struct ExpiredPage: View {
         AccountIdentity(email: email, caption: .expiredAccount)
       }
     } actions: {
-      if (different || model.expiredAccountUnavailable) && !model.signingIn && !model.showsRetry {
+      if (different || model.expiredAccountUnavailable) && !model.signingIn
+        && !model.reauthenticationBusy && !model.showsRetry
+      {
         VStack(spacing: Tokens.Layout.buttonStackGap) {
           if different {
             AccountAction(title: .expiredChooseAgain) {

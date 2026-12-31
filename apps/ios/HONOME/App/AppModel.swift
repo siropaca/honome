@@ -71,6 +71,8 @@ final class AppModel {
     var developerServices: AccountServices? { connectedService }
   #endif
   private var requestingSignIn = false
+  @ObservationIgnored private var signInTask: Task<Void, Never>?
+  var reauthenticationBusy: Bool { requestingSignIn || signInBusy }
   @ObservationIgnored private weak var signInWindow: UIWindow?
   private var cancelledReauthentication = false
   var settingsPath: [SettingsDestination] = []
@@ -291,12 +293,12 @@ final class AppModel {
   /// The native alert holds this value until the confirmation is opened again.
   func readSignOutPrompt() async -> RecordSignOutPrompt? {
     if isPattern { return patternSignOutPrompt ?? .init() }
-    guard let ticket = recordTicket else { return nil }
+    guard !reauthenticationBusy, let ticket = recordTicket else { return nil }
     for _ in 0..<2 {
       let storage = await connectedService?.manager.recordSignOutStorage(
         version: Self.recordVersion, expected: ticket)
       let summary = try? await storage?.recordSignOutSummary()
-      guard recordTicket == ticket, !Task.isCancelled else { return nil }
+      guard recordTicket == ticket, !reauthenticationBusy, !Task.isCancelled else { return nil }
       if let summary {
         return .init(ticket: ticket, summary: summary)
       }
@@ -344,14 +346,23 @@ final class AppModel {
     cancelledReauthentication = false
     defer {
       requestingSignIn = false
+      signInTask = nil
       signInWindow = nil
     }
     let clock = welcome?.clock
     clock?.stop(.signingIn)
     defer { clock?.resume(.signingIn) }
-    await service.signIn(window: window, selection: selection, retrying: retrying) {
-      [weak self] ticket in
-      await self?.prepareReauthentication(ticket) == true
+    let operation = Task { [weak self] in
+      await service.signIn(window: window, selection: selection, retrying: retrying) {
+        [weak self] ticket in
+        await self?.prepareReauthentication(ticket) == true
+      }
+    }
+    signInTask = operation
+    await withTaskCancellationHandler {
+      await operation.value
+    } onCancel: {
+      operation.cancel()
     }
     if preparingReauthentication {
       if await service.manager.sessionTicket == nil {
@@ -363,9 +374,10 @@ final class AppModel {
   }
 
   func cancelReauthentication(from window: UIWindow?) {
-    guard requestingSignIn, signInWindow === window, let ticket = recordTicket else { return }
+    guard !requestingSignIn || signInWindow === window else { return }
+    dismissNotice()
     cancelledReauthentication = true
-    Task { await connectedService?.manager.cancelReauthentication(expected: ticket) }
+    signInTask?.cancel()
   }
 
   private func prepareReauthentication(_ ticket: SessionTicket) async -> Bool {
@@ -425,6 +437,11 @@ final class AppModel {
       url.scheme == "https" && url.host == "apps.apple.com" ? url : nil
     }
     launchStorageIssue = state.launchStorageIssue
+    if cancelledReauthentication, state.underlyingPhase.isExpired,
+      let event = state.notice, case .signIn = event.kind
+    {
+      dismissedNotice = event.id
+    }
     let presentation = AccountPresentation(state, dismissedNotice: dismissedNotice)
     recovery = state.databaseRecovery
     email = state.account?.email

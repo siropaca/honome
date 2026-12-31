@@ -33,6 +33,45 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNil(reachability.value.interface)
   }
 
+  func testFailedDamageAcknowledgementWaitsForANewForegroundEntry() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    let capture = try await take(camera, in: flow)
+    let storage = flow.band.storage
+    let original = try await storage.originalURL(for: capture)
+    try FileManager.default.removeItem(at: original)
+    try await storage.write { db, _ in
+      try db.execute(
+        sql: """
+          CREATE TRIGGER fail_notice_write BEFORE UPDATE OF notified_at ON drafts
+          BEGIN SELECT RAISE(ABORT, 'test'); END
+          """)
+    }
+
+    let windows = RecordWindowFlows()
+    windows.attach(flow)
+    flow.setScene(.active)
+    windows.update(flow, foreground: true, photos: [])
+    _ = try await windows.recoverDrafts(in: storage, for: flow.band)
+    windows.claimDamagedPhoto(for: flow)
+    XCTAssertEqual(windows.damagedPhoto(for: flow), capture.photoID)
+
+    await windows.acknowledgeDamagedPhoto(capture.photoID, for: flow)
+    windows.claimDamagedPhoto(for: flow)
+    XCTAssertNil(windows.damagedPhoto(for: flow))
+    let pending = try await storage.unnotifiedDamagedDraftPhotos([capture.photoID])
+    XCTAssertEqual(pending, [capture.photoID])
+
+    try await storage.write { db, _ in try db.execute(sql: "DROP TRIGGER fail_notice_write") }
+    windows.update(flow, foreground: false, photos: [])
+    windows.update(flow, foreground: true, photos: [])
+    windows.claimDamagedPhoto(for: flow)
+    XCTAssertEqual(windows.damagedPhoto(for: flow), capture.photoID)
+    await windows.acknowledgeDamagedPhoto(capture.photoID, for: flow)
+    let remaining = try await storage.unnotifiedDamagedDraftPhotos([capture.photoID])
+    XCTAssertTrue(remaining.isEmpty)
+  }
+
   func testBackgroundWindowReleasesDraftRecoveryButKeepsItsCard() async throws {
     let windows = RecordWindowFlows()
     let first = try fixture()

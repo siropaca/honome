@@ -17,7 +17,7 @@ struct RecordDamagedPhotoAlert: View {
     Color.clear.allowsHitTesting(false)
       .task(
         id: Opportunity(
-          eligible: eligible, pending: windows.damagedPhotos.first,
+          eligible: eligible, pending: windows.nextDamagedPhoto,
           canClaim: windows.canClaimDamagedPhoto)
       ) {
         if eligible {
