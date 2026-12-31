@@ -2,7 +2,7 @@
   "stage": 5,
   "title": "記録から外す、同期できないとき",
   "goal": "前に記録した品や食事を、記録から外せるようになります。電波がないときや、写真が届かないときに、記録が無事か、自分がすることはあるかが分かります。",
-  "phase": "tech",
+  "phase": "impl",
   "note": "",
   "artifact": "https://claude.ai/artifact/J28UTy2LtwCpeEi3nuauBN",
   "scope": {
@@ -659,8 +659,8 @@
     "requests": []
   },
   "tech": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-31",
     "asks": [
       {
         "q": "撮影した iPhone から写真がまだ届いていない間、もう 1 台では品をどう見せますか？",
@@ -675,13 +675,13 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 記録を先に届けます。"
       }
     ],
     "requests": []
   },
   "impl": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "commit": "",
     "build": "",
