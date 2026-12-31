@@ -554,7 +554,9 @@ export function techImages(dir) {
 export function manifest(dir) {
   const stage = readStage(dir)
   const files = [{ as: 'index.html', path: path.join(dir, 'index.html') }]
-  for (const shot of allShots(stage)) {
+  // What only the PM checks (a group marked `hidden`) is taken, but not published.
+  const shown = (stage.mock?.groups ?? []).filter((g) => !g.hidden)
+  for (const shot of shown.flatMap((g) => g.shots ?? [])) {
     for (const kind of ['mock', 'impl']) {
       const file = path.join(dir, 'shots', kind, `${shot.id}.jpg`)
       const as = `shots/${kind}/${shot.id}.jpg`

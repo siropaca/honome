@@ -440,9 +440,14 @@ function head(key, p) {
   return `<div class="head"><h2>${label}</h2>${status(p)}</div><p class="lede">${lede}</p>`
 }
 
-/** Returns every shot of the mock in order. */
+/** Returns the groups shown; those marked `hidden` are only checked by the PM. */
+function shownGroups() {
+  return (ph('mock').groups ?? []).filter((g) => !g.hidden)
+}
+
+/** Returns every shown shot of the mock in order. */
 function shots() {
-  return (ph('mock').groups ?? []).flatMap((g) => g.shots ?? [])
+  return shownGroups().flatMap((g) => g.shots ?? [])
 }
 
 /** Renders the tags of a shot. */
@@ -464,7 +469,7 @@ function rings(s) {
 
 /** Renders the jump links and grouped cards for the mock or the implementation. */
 function gallery(kind) {
-  const groups = ph('mock').groups ?? []
+  const groups = shownGroups()
   if (!groups.length || (ph(kind).status ?? 'todo') === 'todo') return '<p class="empty">まだありません。</p>'
   const notes = ph('impl').notes ?? {}
   const skip = ph('impl').skip ?? {}

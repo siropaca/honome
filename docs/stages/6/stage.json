@@ -595,50 +595,6 @@
             "theme": "dark"
           },
           {
-            "id": "meal-menu--xxxl",
-            "caption": "食事のメニュー",
-            "path": "/days/detail-menu?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "arrange-two--xxxl",
-            "caption": "品を選択",
-            "path": "/days/arrange-two?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "arrange-merged-places--xxxl",
-            "caption": "店を選ぶ",
-            "path": "/days/arrange-merged-places?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "arrange-pair--xxxl",
-            "caption": "1 品にまとめる",
-            "path": "/days/arrange-pair?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "dish-edit--xxxl",
-            "caption": "品を編集",
-            "path": "/days/dish-edit?text=xxxl",
-            "tags": ["大きな文字"],
-            "wait": 1300
-          },
-          {
-            "id": "detail-paired--xxxl",
-            "caption": "写真が 2 枚の品",
-            "path": "/days/detail-paired?text=xxxl",
-            "tags": ["大きな文字"],
-            "wait": 1300
-          },
-          {
-            "id": "sheet-previous--xxxl",
-            "caption": "前の食事のシート",
-            "path": "/days/sheet-previous?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
             "id": "arrange-two--se",
             "caption": "品を選択",
             "path": "/days/arrange-two?device=se",
@@ -785,6 +741,56 @@
             "path": "/days/sheet-previous?device=duo-book",
             "tags": ["Duo"],
             "device": "duo-book"
+          }
+        ]
+      },
+      {
+        "title": "大きな文字 (PM が確かめる)",
+        "hidden": true,
+        "shots": [
+          {
+            "id": "meal-menu--xxxl",
+            "caption": "食事のメニュー",
+            "path": "/days/detail-menu?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-two--xxxl",
+            "caption": "品を選択",
+            "path": "/days/arrange-two?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-merged-places--xxxl",
+            "caption": "店を選ぶ",
+            "path": "/days/arrange-merged-places?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-pair--xxxl",
+            "caption": "1 品にまとめる",
+            "path": "/days/arrange-pair?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "dish-edit--xxxl",
+            "caption": "品を編集",
+            "path": "/days/dish-edit?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "detail-paired--xxxl",
+            "caption": "写真が 2 枚の品",
+            "path": "/days/detail-paired?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "sheet-previous--xxxl",
+            "caption": "前の食事のシート",
+            "path": "/days/sheet-previous?text=xxxl",
+            "tags": ["大きな文字"]
           }
         ]
       }
