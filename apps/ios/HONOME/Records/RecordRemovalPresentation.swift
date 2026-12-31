@@ -33,7 +33,10 @@ struct RecordMealRemovalPopover: View {
       let global = geometry.frame(in: .global)
       let frame = anchor?.frame.offsetBy(dx: -global.minX, dy: -global.minY)
       let right =
-        frame.map { anchor?.onRail == true ? $0.minX - Tokens.Space.space2 : $0.maxX }
+        frame.map {
+          anchor?.onRail == true
+            ? $0.minX - Tokens.Space.space2 - Tokens.Layout.screenMargin : $0.maxX
+        }
         ?? geometry.size.width - Tokens.Layout.screenMargin
       let top = frame?.maxY ?? geometry.safeAreaInsets.top + 54
       ZStack(alignment: .topTrailing) {
