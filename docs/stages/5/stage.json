@@ -2,7 +2,7 @@
   "stage": 5,
   "title": "記録から外す、同期できないとき",
   "goal": "前に記録した品や食事を、記録から外せるようになります。電波がないときや、写真が届かないときに、記録が無事か、自分がすることはあるかが分かります。",
-  "phase": "impl",
+  "phase": "device",
   "note": "",
   "artifact": "https://claude.ai/artifact/J28UTy2LtwCpeEi3nuauBN",
   "scope": {
@@ -681,8 +681,8 @@
     "requests": []
   },
   "impl": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2026-12-31",
     "checked": "2026-12-31",
     "commit": "dcfc3b9",
     "build": "1007",
@@ -699,10 +699,11 @@
     "requests": []
   },
   "device": {
-    "status": "todo",
+    "status": "review",
     "ok": "",
-    "build": "",
-    "installed": "",
+    "checked": "2026-12-31",
+    "build": "16 Pro と Duo に 1015 (ade5bf1) の開発用の版",
+    "installed": "2026-12-31",
     "checks": [
       {
         "text": "いまの版に上書きで入れて開く。前の記録と写真が、そろって出る",

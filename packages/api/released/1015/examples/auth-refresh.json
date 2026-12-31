@@ -1,0 +1,14 @@
+[
+  {
+    "name": "session refreshed",
+    "request": {
+      "refreshToken": "hnm_rt_EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEA"
+    },
+    "response": {
+      "id": "017f22e2-79b1-7000-8000-000000000001",
+      "accessToken": "hnm_at_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accessTokenExpiresAt": "2026-12-21T09:20:00+09:00",
+      "refreshToken": "hnm_rt_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA"
+    }
+  }
+]
