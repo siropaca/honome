@@ -137,8 +137,7 @@ import Testing
     draft.name = "kept after competition"
     _ = try await local.completeItemEdit(
       draft, expectedRevision: 0, unnamedLabel: label, atMs: fixtureTime, offsetMinutes: 0)
-    let batches = try await local.syncOutbound(atMs: fixtureTime, excluding: [], readySaves: [])
-    #expect(batches.flatMap(\.operations).allSatisfy { $0.kind != .edit })
+    #expect(try await local.syncOutboundEdits(atMs: fixtureTime, limit: 1, after: nil).isEmpty)
     let pending = try #require(try await local.syncOutbound(atMs: fixtureTime, excluding: []).first)
     let request = try await local.beginSyncCommit(pending, epoch: epoch, atMs: fixtureTime)
     let entry = try entry(1, canonical.op, "save", canonical)
@@ -161,9 +160,20 @@ import Testing
     }
     let storage = reopened.recordStorage(ticket: ticket, build: build)
     _ = try await storage.recoverOnLaunch()
+    let repair = try #require(
+      try await storage.syncOutboundBeforeEdits(atMs: fixtureTime, excluding: [], readySaves: nil)
+        .first)
+    #expect(repair.prepare?.photoId == capture.photoID.recordKey)
+    _ = try await storage.beginSyncCommit(repair, epoch: epoch, atMs: fixtureTime)
+    #expect(
+      try await storage.syncOutboundBeforeEdits(atMs: fixtureTime, excluding: [], readySaves: [])
+        .isEmpty)
     let outgoing = try #require(
-      try await storage.syncOutbound(atMs: fixtureTime, excluding: []).first)
-    #expect(outgoing.operations.map(\.kind) == [.edit])
+      try await storage.syncOutboundEdits(atMs: fixtureTime, limit: 1, after: nil).first)
+    let outgoingRequest = try await storage.beginSyncCommit(
+      outgoing, epoch: epoch, atMs: fixtureTime)
+    #expect(outgoingRequest.operations.map(\.kind) == [.edit])
+    #expect(outgoing.prepare == nil)
     #expect(try await storage.itemEditContext(capture.itemID).fields.name.value == draft.name)
   }
 

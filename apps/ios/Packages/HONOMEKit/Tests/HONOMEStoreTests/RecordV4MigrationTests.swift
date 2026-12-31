@@ -13,26 +13,14 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     let directory = workspace.directory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let files = SQLiteAccountFiles(folder: directory)
-    let v3 = try SQLiteAccountDatabase.connect(path: files.file.path)
+    let legacy = try SQLiteAccountDatabase.connect(path: files.file.path)
+    let remembered = RememberedAccount(
+      ticket: ticket, subject: "fixture", email: "", signedInAt: .now)
     _ = try SQLiteAccountDatabase.make(
-      queue: v3, build: 1, at: .now,
-      restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now),
-      through: from)
-    let account = SQLiteAccountDatabase(queue: v3, recordsFolder: files.recordsDirectory)
-    let storage = account.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
-    let saved = try cap()
-    _ = try await storage.protect(jpeg(), capture: saved)
-    let request = req(saved.atMs, preview: .init(capture: saved, newMealID: try rid()))
-    let shown = try #require(try await storage.recordSnapshot(request).preview)
-    _ = try await storage.access { try $0.save(capture: saved, shown: shown, atMs: saved.atMs) }
-    let pending = try cap(fixtureTime + 2_000)
-    _ = try await storage.protect(jpeg(), capture: pending)
-    var edit = RecordEditDraftPayload(start: try await storage.itemEditContext(saved.itemID))
-    edit.memo = "fixture edit"
-    _ = try await storage.writeItemEditDraft(edit, expectedRevision: 0, updatedAt: fixtureTime)
-    let originals = try await [storage.originalURL(for: saved), storage.originalURL(for: pending)]
+      queue: legacy, build: 1, at: .now, restoring: remembered, through: from)
+    let originals = try await seedLegacyRecords(legacy, files: files, remembered: remembered)
     let bytes = try originals.map { try Data(contentsOf: $0) }
-    try await v3.write { db in
+    try await legacy.write { db in
       try db.execute(
         sql: "INSERT INTO usage_events VALUES (?, 'retained', 'save', 10, NULL, NULL, 1, 10)",
         arguments: [ticket.accountId])
@@ -48,8 +36,8 @@ struct RecordV4MigrationTests: RecordReviewFixture {
         try db.execute(sql: "CREATE INDEX inbox_meal_memos ON inbox(account_id)")
       }
     }
-    let beforeFailure = try contents(v3)
-    try v3.close()
+    let beforeFailure = try contents(legacy)
+    try legacy.close()
     #expect(throws: StoreError.migrationFailed) { _ = try files.openExisting() }
     let afterFailure = try SQLiteAccountDatabase.connect(path: files.file.path)
     let recovered = try contents(afterFailure)
@@ -83,6 +71,46 @@ struct RecordV4MigrationTests: RecordReviewFixture {
       #expect(try originals.map { try Data(contentsOf: $0) } == bytes)
       try opened.queue.close()
     }
+  }
+
+  private func seedLegacyRecords(
+    _ legacy: DatabaseQueue, files: SQLiteAccountFiles, remembered: RememberedAccount
+  ) async throws -> [URL] {
+    // Build valid rows and originals with the current save path. The database under test
+    // keeps its historical schema, including the absence of v7 sync timing columns.
+    let source = files.folder.appending(path: "fixture.sqlite")
+    let queue = try SQLiteAccountDatabase.connect(path: source.path)
+    _ = try SQLiteAccountDatabase.make(queue: queue, build: 478, at: .now, restoring: remembered)
+    let account = SQLiteAccountDatabase(queue: queue, recordsFolder: files.recordsDirectory)
+    let storage = account.recordStorage(ticket: ticket, build: .init(version: "1", number: 478))
+    let saved = try cap()
+    _ = try await take(storage, saved)
+    let pending = try cap(fixtureTime + 2_000)
+    _ = try await storage.protect(jpeg(), capture: pending)
+    var edit = RecordEditDraftPayload(start: try await storage.itemEditContext(saved.itemID))
+    edit.memo = "fixture edit"  // check-literals: allow test input
+    _ = try await storage.writeItemEditDraft(edit, expectedRevision: 0, updatedAt: fixtureTime)
+    let originals = try await [storage.originalURL(for: saved), storage.originalURL(for: pending)]
+    await storage.stopPreviewWork()
+    try queue.close()
+
+    try await legacy.write { db in
+      try db.execute(sql: "ATTACH DATABASE ? AS fixture", arguments: [source.path])
+      let tables = [
+        "items", "photos", "item_photos", "meals", "memberships", "item_locations", "drafts",
+        "local_photos", "roll_jobs", "outbox", "outbox_items", "sync_state", "edit_drafts",
+      ]
+      for table in tables {
+        // table_info omits generated columns so SQLite computes them in the destination.
+        let columns = try String.fetchAll(
+          db, sql: "SELECT name FROM pragma_table_info(?, 'main')", arguments: [table]
+        )
+        .joined(separator: ", ")
+        try db.execute(
+          sql: "INSERT INTO main.\(table) (\(columns)) SELECT \(columns) FROM fixture.\(table)")
+      }
+    }
+    return originals
   }
 
   @Test func build963UpgradePreservesRecordsAndContinuesSync() async throws {

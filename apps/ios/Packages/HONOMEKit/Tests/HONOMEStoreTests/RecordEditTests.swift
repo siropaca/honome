@@ -368,9 +368,13 @@ import Testing
       through: 1)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
     try await storage.saveUnderPhotoFeeling(.love, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    let edit = try #require(try await queuedEditOps(storage).first)
+    let repair = try #require(
+      try await window.syncOutboundBeforeEdits(atMs: fixtureTime, excluding: [], readySaves: nil)
+        .first)
+    #expect(repair.prepare?.photoId == capture.photoID.recordKey)
     #expect(
-      try await window.syncOutbound(atMs: fixtureTime, excluding: [])
-        .isEmpty)
+      try await window.syncOutboundEdits(atMs: fixtureTime, limit: 1, after: nil).isEmpty)
     try await storage.updateUsageConsent(
       recorder: "fixture", revision: 1, granted: true, discard: false)
     try await storage.write { db, _ in
@@ -383,9 +387,12 @@ import Testing
     let consent = RecordEditUsageConsent(
       recorder: "fixture", revision: 1, wall: fixtureTime, uptimeMs: nil)
     await window.finishUnderPhotoFeeling(itemID: capture.itemID, usage: consent)
-    let batches = try await storage.syncOutbound(
-      atMs: fixtureTime, excluding: [])
-    #expect(batches.flatMap(\.operations).map { $0.kind.rawValue } == ["edit"])
+    let outgoing = try #require(
+      try await storage.syncOutboundEdits(atMs: fixtureTime, limit: 1, after: nil).first)
+    let request = try await storage.beginSyncCommit(outgoing, epoch: epoch, atMs: fixtureTime)
+    #expect(request.operations.map(\.op) == [edit])
+    #expect(request.operations.map(\.kind) == [.edit])
+    #expect(outgoing.prepare == nil)
     #expect(try await usageNames(storage).isEmpty)
     let next = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
     await storage.finishUnderPhotoFeeling(round)
