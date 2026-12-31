@@ -7,6 +7,16 @@ import Synchronization
 /// Tracks pending heads across storage actors using the same database.
 final class RecordHeadRequests: Sendable {
   let owners = Mutex<[UUID: String]>([:])
+  let missing = Mutex<[String: MissingPhotoCheck]>([:])
+
+  struct MissingPhotoCheck {
+    let id: UUID
+    var proved: Set<String> = []
+  }
+
+  func noteOriginalProof(_ id: String, owner: String) {
+    missing.withLock { $0[owner]?.proved.insert(id) }
+  }
 }
 
 extension SQLiteAccountDatabase {

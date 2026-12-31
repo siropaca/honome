@@ -146,16 +146,25 @@ extension RecordStore {
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
         VALUES (?, ?, 0, ?, 'awaiting')
-        ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0,
-          state = CASE WHEN state = 'cleanup' THEN 'awaiting' ELSE state END
-        WHERE NOT EXISTS (
-          SELECT 1 FROM outbox o WHERE o.account_id = excluded.account_id AND o.op = ?
-          AND o.repair = 1 AND o.receipt_epoch IS NULL
-        )
+        ON CONFLICT (account_id, photo_id) DO UPDATE SET
+          state = 'awaiting' WHERE state = 'cleanup'
         """,
       arguments: [
-        owner, photo.photoId, recordMilliseconds(value.item.at), value.op,
+        owner, photo.photoId, recordMilliseconds(value.item.at),
       ])
+    try protectSyncOriginal(db, photo: photo.photoId)
+  }
+
+  /// A save entry proves the record exists. Only a verified original can release this local copy.
+  func protectSyncOriginal(_ db: Database, photo: String, recordFirst: Bool = false) throws {
+    try db.execute(
+      sql: """
+        UPDATE local_photos SET needs_upload = 1, confirmed_epoch = NULL
+        WHERE account_id = ? AND photo_id = ? AND (path IS NOT NULL OR needs_upload = 1)
+          AND (needs_upload = 0 OR confirmed_epoch IS NOT NULL)
+          AND (? OR needs_upload = 1 OR confirmed_epoch IS NULL
+            OR confirmed_epoch IS NOT (SELECT epoch FROM sync_state WHERE account_id = ?))
+        """, arguments: [owner, photo, recordFirst, owner])
   }
 
   /// Checks immutable decision and shop identities before updating a known decision's sequence.

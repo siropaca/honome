@@ -341,7 +341,8 @@ import Testing
       }
       _ = try await storage.completeItemEdit(
         draft, expectedRevision: 0, unnamedLabel: label, atMs: time, offsetMinutes: 0)
-      let batch = try #require(try await storage.syncOutbound(atMs: time, excluding: []).first)
+      let batch = try #require(
+        try await storage.syncOutboundEdits(atMs: time, limit: 1, after: nil).first)
       let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: time)
       let op = try #require(request.operations.first)
       requests.append(request)
@@ -367,7 +368,7 @@ import Testing
       #expect(fields.name.value == "later name")
       #expect(fields.memo.value == "independent memo")
       #expect(fields.feeling.value == .okay)
-      #expect(try await storage.syncStatus().unsentCount == 0)
+      #expect(try await storage.syncStatus().unsentCount == (index == 0 ? 1 : 0))
       #expect(
         try await storage.read { db, owner in
           try Int.fetchOne(
@@ -390,7 +391,7 @@ import Testing
     _ = try await storage.completeItemEdit(
       draft, expectedRevision: 0, unnamedLabel: label, atMs: fixtureTime + 1, offsetMinutes: 0)
     let batch = try #require(
-      try await storage.syncOutbound(atMs: fixtureTime + 1, excluding: []).first)
+      try await storage.syncOutboundEdits(atMs: fixtureTime + 1, limit: 1, after: nil).first)
     let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: fixtureTime + 1)
     let editOp = try #require(request.operations.first)
     if keepsDraft {
@@ -476,7 +477,8 @@ import Testing
     let times: [Int64] = [0, 60_000, 360_000, 1_260_000]
     for (attempt, time) in times.dropLast().enumerated() {
       let at = fixtureTime + time
-      let batch = try #require(try await storage.syncOutbound(atMs: at, excluding: []).first)
+      let batch = try #require(
+        try await storage.syncOutboundEdits(atMs: at, limit: 1, after: nil).first)
       #expect(batch.rejectionFailures == attempt)
       let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: at)
       try await storage.deferSyncCommit(
@@ -485,7 +487,7 @@ import Testing
     }
     let nextWake = fixtureTime + times[2] + 60_000
     try await storage.adjustSyncRetry(atMs: nextWake, release: false)
-    #expect(try await storage.syncOutbound(atMs: nextWake, excluding: []).isEmpty)
+    #expect(try await storage.syncOutboundEdits(atMs: nextWake, limit: 1, after: nil).isEmpty)
     #expect(try await storage.nextSyncRetry(after: nextWake) == fixtureTime + times[3])
   }
 
@@ -514,7 +516,10 @@ import Testing
     _ = try await take(storage, second)
     let firstBatch = try #require(
       try await storage.syncOutbound(atMs: fixtureTime + 30, excluding: []).first)
-    #expect(firstBatch.prepare?.itemId == second.itemID.recordKey)
+    #expect(firstBatch.prepare == nil)
+    let operation = try #require(firstBatch.operations.first)
+    let saved = try APICodec.decoder().decode(SaveRecordBody.self, from: Data(operation.body.utf8))
+    #expect(saved.item.itemId == second.itemID.recordKey)
     let edits = try await storage.syncOutboundEdits(atMs: fixtureTime + 30, limit: 16, after: nil)
     let cursor = try #require(edits.last?.editCursor)
     let rest = try await storage.syncOutboundEdits(atMs: fixtureTime + 30, limit: 16, after: cursor)

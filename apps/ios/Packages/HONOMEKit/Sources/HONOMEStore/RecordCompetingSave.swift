@@ -121,9 +121,7 @@ extension RecordStore {
       try purgeEmptyMealMemo(db, meal: oldMeal)
     }
     try rebindDependentWork(db, accepted: accepted, previous: previous, atMs: atMs)
-    try db.execute(
-      sql: "UPDATE local_photos SET needs_upload = 0 WHERE account_id = ? AND photo_id = ?",
-      arguments: [owner, accepted.photo.photoId])
+    try protectSyncOriginal(db, photo: accepted.photo.photoId)
   }
 
   /// Drops only a superseded decision with no surviving item or ancestry reference.

@@ -185,10 +185,19 @@ extension RecordStorage {
     return try publishPreview(work, bytes: bytes)
   }
 
-  package func previewWork(_ id: UUID) throws -> RecordPreviewWork? {
+  package func previewWork(_ id: UUID, forNetwork: Bool = false) throws -> RecordPreviewWork? {
     try access { store in
       try store.read { db, _ in
         guard let photo = try store.syncPhoto(db, id: id.recordKey) else { return nil }
+        if forNetwork,
+          try Bool.fetchOne(
+            db,
+            sql:
+              "SELECT first_upload IS NOT NULL FROM local_photos WHERE account_id = ? AND photo_id = ?",
+            arguments: [store.owner, photo.id]) == true
+        {
+          return nil
+        }
         return try .init(
           photo: photo, epoch: store.syncPosition(db).epoch,
           revision: store.syncOriginalVersion(db, photo: photo.id))
@@ -256,7 +265,7 @@ extension RecordStorage {
           db,
           sql: """
             WITH ranked AS (
-              SELECT p.photo_id, i.at, i.item_id, m.meal_id,
+              SELECT p.photo_id, i.at, i.item_id, m.meal_id, l.first_upload,
                 min(i.at) OVER (PARTITION BY m.meal_id) AS meal_at
               FROM item_photos p JOIN memberships m USING (account_id, item_id)
               JOIN items i USING (account_id, item_id)
@@ -268,6 +277,7 @@ extension RecordStorage {
             SELECT DISTINCT ranked.photo_id FROM ranked
             LEFT JOIN json_each(:requested) AS wanted ON wanted.value = ranked.photo_id
             WHERE (:requested IS NULL OR wanted.key IS NOT NULL)
+              AND (:local OR ranked.first_upload IS NULL)
               AND ranked.photo_id NOT IN (SELECT value FROM json_each(:ignored))
             ORDER BY wanted.key, meal_at DESC, meal_id DESC, at, item_id LIMIT :limit
             """,

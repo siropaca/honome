@@ -10,7 +10,8 @@ extension RecordStorage {
     let candidate = try access { store in
       try store.read { db, _ in try store.syncPhoto(db, id: input.photoId) }
     }
-    guard let photo = candidate, photo.original.sha256 == input.sha256,
+    guard let photo = candidate, photo.itemID == input.itemId, photo.saveID == input.saveId,
+      photo.original.sha256 == input.sha256,
       photo.original.byteCount == input.byteCount,
       photo.original.mediaType == input.mediaType.rawValue
     else { return nil }
@@ -38,91 +39,139 @@ extension RecordStorage {
   package func beginSyncMissingPhotoCheck() throws -> UUID {
     try Task.checkCancellation()
     let check = UUID()
-    try write { db, owner in
-      try db.execute(
-        sql: """
-          INSERT INTO sync_state (account_id, decoder_version, missing_check_id) VALUES (?, ?, ?)
-          ON CONFLICT (account_id) DO UPDATE SET
-            missing_check_id = excluded.missing_check_id
-          """, arguments: [owner, syncDecoderVersion, check.recordKey])
-    }
-    return check
-  }
-
-  /// Opens retention only after the last page has been applied by the same live check.
-  package func finishSyncMissingPhotoCheck(_ check: UUID, epoch: String) throws {
-    try Task.checkCancellation()
-    try write { db, owner in
-      try db.execute(
-        sql: """
-          UPDATE sync_state SET missing_checked_epoch = epoch, missing_check_id = NULL
-          WHERE account_id = ? AND epoch = ? AND missing_check_id = ?
-          """, arguments: [owner, epoch, check.recordKey])
-      guard db.changesCount == 1 else { throw RecordSyncError.sessionChanged }
-    }
-  }
-
-  /// Queues a confirmed original for repair without minting another save or modifying its bytes.
-  @discardableResult
-  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws -> Set<String> {
-    var queued: Set<String> = []
-    let epoch = try syncPosition().epoch
-    guard ids.allSatisfy({ syncID($0) }) else { throw RecordSyncError.invalidReply }
-    for id in ids {
-      try write { db, owner in
+    return try access { store in
+      try store.write { db, owner in
         try db.execute(
-          sql:
-            "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
-          arguments: [owner, id])
+          sql: """
+            INSERT INTO sync_state (account_id, decoder_version, missing_check_id) VALUES (?, ?, ?)
+            ON CONFLICT (account_id) DO UPDATE SET missing_check_id = excluded.missing_check_id
+            """, arguments: [owner, syncDecoderVersion, check.recordKey])
       }
-      let candidate = try access { store in
-        try store.read { db, _ in try store.syncPhoto(db, id: id) }
-      }
-      guard let photo = candidate, let file = try await verifiedSyncOriginal(photo) else {
-        continue
-      }
-      try Task.checkCancellation()
-      let prepared = try access { store in
-        try store.write { db, owner in
-          guard try store.syncPosition(db).epoch == epoch,
-            try store.syncPhoto(db, id: id) == photo
-          else { return false }
-          guard
-            let row = try Row.fetchOne(
+      store.database.headRequests.missing.withLock { $0[store.owner] = .init(id: check) }
+      return check
+    }
+  }
+
+  /// Opens retention and replaces the first-upload set only after a complete, current check.
+  @discardableResult
+  package func finishSyncMissingPhotoCheck(
+    _ check: UUID, epoch: String, pending: Set<String>? = nil
+  ) throws -> Set<String> {
+    try Task.checkCancellation()
+    return try access { store in
+      let arrived = try store.write { db, owner -> Set<String> in
+        try store.requireMissingPhotoCheck(db, epoch: epoch, check: check)
+        var arrived: Set<String> = []
+        if let pending {
+          guard pending.allSatisfy({ syncID($0) }) else { throw RecordSyncError.invalidReply }
+          let proved = store.database.headRequests.missing.withLock { $0[owner]?.proved ?? [] }
+          let keys = String(
+            decoding: try JSONEncoder().encode(pending.subtracting(proved)), as: UTF8.self)
+          arrived = try Set(
+            String.fetchAll(
               db,
               sql: """
-                SELECT i.op, i.raw, p.item_id, m.meal_id FROM inbox i
-                JOIN item_photos p ON p.account_id = i.account_id AND p.save_id = i.op
-                JOIN memberships m ON m.account_id = p.account_id AND m.item_id = p.item_id
-                WHERE i.account_id = ? AND i.kind = 'save' AND i.applied = 1 AND i.raw IS NOT NULL
-                  AND p.photo_id = ? ORDER BY i.seq LIMIT 1
-                """, arguments: [owner, id])
-          else { return false }
-          // Restore backup eligibility before publishing the repair state.
-          try? setSyncBackupExclusion(file, false)
-          let op: String = row["op"]
-          let raw: Data = row["raw"]
-          let present =
+                SELECT photo_id FROM local_photos WHERE account_id = ? AND first_upload IS NOT NULL
+                  AND photo_id NOT IN (SELECT value FROM json_each(?))
+                """, arguments: [owner, keys]))
+          try db.execute(
+            sql: """
+              WITH pending AS (SELECT value FROM json_each(?)),
+              live AS (
+                SELECT p.photo_id FROM item_photos p JOIN memberships m USING (account_id, item_id)
+                WHERE p.account_id = ? AND p.photo_id IN pending
+                  AND NOT EXISTS (SELECT 1 FROM removed_items r
+                    WHERE r.account_id = p.account_id AND r.item_id = p.item_id)
+              )
+              UPDATE local_photos SET first_upload = CASE WHEN photo_id IN live
+                THEN 'pending' ELSE NULL END
+              WHERE account_id = ? AND ((first_upload IS NULL AND photo_id IN live)
+                OR (first_upload IS NOT NULL AND photo_id NOT IN live))
+              """, arguments: [keys, owner, owner])
+        }
+        try db.execute(
+          sql: """
+            UPDATE sync_state SET missing_checked_epoch = epoch, missing_check_id = NULL
+            WHERE account_id = ?
+            """, arguments: [owner])
+        return arrived
+      }
+      store.database.headRequests.missing.withLock { $0[store.owner] = nil }
+      try? store.pruneCaptureUploadProofs()
+      return arrived
+    }
+  }
+
+  /// Queues a missing original without minting another save or modifying its bytes.
+  @discardableResult
+  public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws -> Set<String> {
+    guard let epoch = try syncPosition().epoch else { return [] }
+    return try await markSyncOriginalsMissing(ids, atMs: atMs, epoch: epoch, check: nil)
+  }
+
+  @discardableResult
+  package func markSyncOriginalsMissing(
+    _ ids: [String], atMs: Int64, epoch: String, check: UUID?
+  ) async throws -> Set<String> {
+    guard ids.allSatisfy({ syncID($0) }) else { throw RecordSyncError.invalidReply }
+    var queued: Set<String> = []
+    for id in ids {
+      try Task.checkCancellation()
+      let candidate = try access { store in
+        try store.write { db, owner -> (photo: RecordSyncPhoto, version: Int64?, repair: Bool)? in
+          try store.requireMissingPhotoCheck(db, epoch: epoch, check: check)
+          guard !store.originalProvedDuringMissingCheck(id, check: check),
+            let photo = try store.syncPhoto(db, id: id)
+          else { return nil }
+          try db.execute(
+            sql: """
+              UPDATE local_photos SET confirmed_epoch = NULL
+              WHERE account_id = ? AND photo_id = ? AND confirmed_epoch IS NOT NULL
+              """,
+            arguments: [owner, id])
+          let repair =
             try Bool.fetchOne(
               db,
               sql: """
-                SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND op = ?)
-                """, arguments: [owner, op]) == true
-          if !present {
-            try store.enqueue(
-              db, bytes: raw, op: op, kind: "save", save: op, meal: row["meal_id"], atMs: atMs,
-              items: [row["item_id"]])
-            try db.execute(
-              sql: "UPDATE outbox SET repair = 1 WHERE account_id = ? AND op = ?",
-              arguments: [owner, op])
-          }
+                SELECT EXISTS (SELECT 1 FROM outbox
+                  WHERE account_id = ? AND op = ? AND kind = 'save' AND repair = 1
+                    AND receipt_epoch IS NULL)
+                """, arguments: [owner, photo.saveID]) == true
+          return (photo, try store.syncOriginalVersion(db, photo: id), repair)
+        }
+      }
+      guard let candidate else { continue }
+      if candidate.repair {
+        queued.insert(id)
+        continue
+      }
+      let photo = candidate.photo
+      guard let file = try await verifiedSyncOriginal(photo) else { continue }
+      try Task.checkCancellation()
+      let prepared = try access { store in
+        try store.write { db, owner in
+          try store.requireMissingPhotoCheck(db, epoch: epoch, check: check)
+          guard !store.originalProvedDuringMissingCheck(id, check: check),
+            try store.syncPhoto(db, id: id) == photo,
+            try store.syncOriginalVersion(db, photo: id) == candidate.version,
+            let raw = try Data.fetchOne(
+              db,
+              sql: """
+                SELECT raw FROM inbox WHERE account_id = ? AND op = ?
+                  AND kind = 'save' AND applied = 1
+                """, arguments: [owner, photo.saveID]),
+            case .save(let save) = try? SyncRecordBody(
+              kind: "save", op: photo.saveID, body: raw, owner: owner)
+          else { return false }
+          // Restore backup eligibility before publishing the repair state.
+          try? setSyncBackupExclusion(file, false)
           try db.execute(
             sql: """
               UPDATE local_photos SET needs_upload = 1, backup_excluded = 0,
                 last_use = CASE WHEN needs_upload = 0 THEN ? ELSE last_use END
               WHERE account_id = ? AND photo_id = ?
               """, arguments: [atMs, owner, id])
-          return true
+          return try store.queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs)
         }
       }
       if prepared { queued.insert(id) }
@@ -176,6 +225,26 @@ extension RecordStorage {
         }
         for item in removed.items { notifyLocation(.cancelled(item)) }
       }
+    }
+  }
+}
+
+extension RecordStore {
+  fileprivate func requireMissingPhotoCheck(_ db: Database, epoch: String, check: UUID?) throws {
+    guard try syncPosition(db).epoch == epoch else { throw RecordSyncError.sessionChanged }
+    if let check,
+      try String.fetchOne(
+        db, sql: "SELECT missing_check_id FROM sync_state WHERE account_id = ?",
+        arguments: [owner]) != check.recordKey
+    {
+      throw RecordSyncError.sessionChanged
+    }
+  }
+
+  fileprivate func originalProvedDuringMissingCheck(_ photo: String, check: UUID?) -> Bool {
+    guard let check else { return false }
+    return database.headRequests.missing.withLock {
+      $0[owner]?.id == check && $0[owner]?.proved.contains(photo) == true
     }
   }
 }

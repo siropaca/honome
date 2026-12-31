@@ -377,7 +377,7 @@ extension RecordMealMemoTests {
     #expect(
       try await storage.syncOutboundEdits(atMs: fixtureTime + 90_000, limit: 4, after: nil).isEmpty)
     let held = try await storage.recordSignOutSummary()
-    #expect(held.unsentCount == 0 && held.hasDraft)
+    #expect(held.unsentCount == 1 && held.hasDraft)
 
     let deletion = try removal(capture)
     try await receive(

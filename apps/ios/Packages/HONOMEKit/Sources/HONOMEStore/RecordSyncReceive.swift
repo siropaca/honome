@@ -63,7 +63,9 @@ extension RecordStorage {
   }
 
   /// Validates the whole page before committing small, restartable cursor steps.
-  public func receiveSyncPage(_ page: RecordsChangesResponse, through: Int) async throws {
+  public func receiveSyncPage(
+    _ page: RecordsChangesResponse, through: Int, atMs: Int64? = nil
+  ) async throws {
     try access { store in
       try store.read { db, _ in try store.validateSyncPage(db, page: page, through: through) }
     }
@@ -73,25 +75,26 @@ extension RecordStorage {
       kinds.contains("voidRemove")
       || (kinds.contains("remove") && !kinds.isDisjoint(with: ["edit", "mealMemo"]))
     let size = indivisible ? max(1, page.entries.count) : 16
+    let receivedAt = atMs ?? recordMilliseconds(.now)
     for start in stride(from: 0, to: page.entries.count, by: size) {
       try Task.checkCancellation()
       let batch = Array(page.entries[start..<min(start + size, page.entries.count)])
       let partial = RecordsChangesResponse(
         owner: page.owner, epoch: page.epoch, high: page.high, entries: batch,
         more: (batch.last?.seq ?? 0) < through)
-      let confirmed = try receiveSyncChunk(partial, through: through)
+      let confirmed = try receiveSyncChunk(partial, through: through, atMs: receivedAt)
       await Task.yield()
       try await excludeConfirmedSyncOriginals(confirmed)
     }
   }
 
   /// Commits a chunk and its cursor together, then releases retired files before yielding.
-  private func receiveSyncChunk(_ page: RecordsChangesResponse, through: Int) throws
+  private func receiveSyncChunk(_ page: RecordsChangesResponse, through: Int, atMs: Int64) throws
     -> [RecordSyncPhoto]
   {
     try access { store in
       let removed = try store.write { db, _ in
-        try store.receiveSyncPage(db, page: page, through: through)
+        try store.receiveSyncPage(db, page: page, through: through, atMs: atMs)
       }
       for pair in removed.files {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
@@ -222,7 +225,8 @@ extension RecordStore {
   }
 
   /// Applies a contiguous chunk in the same database transaction as its cursor movement.
-  func receiveSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int) throws
+  func receiveSyncPage(_ db: Database, page: RecordsChangesResponse, through: Int, atMs: Int64)
+    throws
     -> SyncRemovals
   {
     try validateSyncPage(db, page: page, through: through)
@@ -252,7 +256,7 @@ extension RecordStore {
           "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind NOT IN ('edit', 'mealMemo')",
         arguments: [owner, entry.op])
     }
-    let removed = try applySyncInbox(db, retryUnreadable: false)
+    let removed = try applySyncInbox(db, retryUnreadable: false, atMs: atMs)
     try db.execute(
       sql: "UPDATE sync_state SET cursor = ?, anchor = ? WHERE account_id = ?",
       arguments: [
@@ -272,7 +276,9 @@ extension RecordStore {
 
   /// Resolves matching corrections before materialization can discard a restored save.
   /// Other entries are applied in sequence and held dependencies are tried again after their arrival.
-  func applySyncInbox(_ db: Database, retryUnreadable: Bool) throws -> SyncRemovals {
+  func applySyncInbox(
+    _ db: Database, retryUnreadable: Bool, atMs: Int64 = recordMilliseconds(.now)
+  ) throws -> SyncRemovals {
     var removed = SyncRemovals()
     var progressed: Bool
     var retry = retryUnreadable
@@ -291,7 +297,7 @@ extension RecordStore {
         let entry = ReceivedRecord(
           seq: row["seq"], op: row["op"], kind: row["kind"],
           body: bytes.flatMap { String(data: $0, encoding: .utf8) }, digest: row["digest"])
-        let result = try applySyncEntry(db, entry: entry, removals: &removed)
+        let result = try applySyncEntry(db, entry: entry, atMs: atMs, removals: &removed)
         try db.execute(
           sql:
             "UPDATE inbox SET applied = ?, reason = ? WHERE account_id = ? AND seq = ? AND applied = 0",
@@ -305,7 +311,7 @@ extension RecordStore {
 
   /// Isolates semantic validation of each entry while letting storage errors roll back the page.
   private func applySyncEntry(
-    _ db: Database, entry: ReceivedRecord, removals: inout SyncRemovals
+    _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals
   ) throws -> String? {
     if entry.kind == "edit",
       let item = try String.fetchOne(
@@ -348,7 +354,7 @@ extension RecordStore {
       var appliedRemoval = SyncRemovals()
       try db.inSavepoint {
         try materializeSyncRecord(db, body: body, seq: entry.seq, removals: &appliedRemoval)
-        try matchSyncReceipt(db, entry: entry)
+        try matchSyncReceipt(db, entry: entry, body: body, atMs: atMs)
         return .commit
       }
       removals.items += appliedRemoval.items
@@ -366,8 +372,15 @@ extension RecordStore {
   }
 
   /// Clears a sender only on a byte-identical stream entry.
-  private func matchSyncReceipt(_ db: Database, entry: ReceivedRecord) throws {
+  private func matchSyncReceipt(
+    _ db: Database, entry: ReceivedRecord, body: SyncRecordBody, atMs: Int64
+  ) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
+    if case .save(let save) = body,
+      try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs)
+    {
+      return
+    }
     if ["edit", "mealMemo"].contains(entry.kind) {
       try db.execute(
         sql: """
@@ -376,10 +389,50 @@ extension RecordStore {
     }
     try db.execute(
       sql: """
-        DELETE FROM outbox WHERE account_id = ? AND op = ? AND kind = ? AND body = ?
-        AND (repair = 0 OR receipt_epoch IS NOT NULL)
+        DELETE FROM outbox AS o WHERE account_id = ? AND op = ? AND kind = ? AND body = ?
+        AND (repair = 0 OR receipt_epoch IS NOT NULL OR EXISTS (
+          SELECT 1 FROM item_photos p JOIN local_photos l USING (account_id, photo_id)
+          JOIN sync_state s USING (account_id)
+          WHERE p.account_id = o.account_id AND p.save_id = o.op
+            AND l.needs_upload = 0 AND l.confirmed_epoch = s.epoch
+        ))
         """,
       arguments: [owner, entry.op, entry.kind, raw])
+  }
+
+  /// Turns a received save into an original-only repair, preserving its exact wire bytes.
+  @discardableResult
+  func queueSyncOriginalRepair(
+    _ db: Database, save: SaveRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil
+  ) throws -> Bool {
+    guard let photo = try syncPhoto(db, id: save.photo.photoId),
+      photo.itemID == save.item.itemId, photo.saveID == save.saveId,
+      try Bool.fetchOne(
+        db, sql: "SELECT needs_upload FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, photo.id]) == true
+    else { return false }
+    if let queued = try Data.fetchOne(
+      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, save.op])
+    {
+      guard queued == raw else { return false }
+    } else {
+      try enqueue(
+        db, bytes: raw, op: save.op, kind: "save", save: save.saveId,
+        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [save.item.itemId])
+    }
+    try db.execute(
+      sql: """
+        UPDATE outbox SET repair = 1, accepted_seq = NULL, receipt_epoch = NULL, replay_order = NULL,
+          next_at = CASE WHEN repair = 1 THEN next_at ELSE ? END,
+          last_code = CASE WHEN repair = 1 THEN last_code ELSE NULL END,
+          retry_window_ms = CASE WHEN repair = 1 THEN retry_window_ms ELSE NULL END,
+          transient_failures = CASE WHEN repair = 1 THEN transient_failures ELSE 0 END,
+          rejection_failures = CASE WHEN repair = 1 THEN rejection_failures ELSE 0 END
+        WHERE account_id = ? AND op = ?
+          AND (repair = 0 OR accepted_seq IS NOT NULL OR receipt_epoch IS NOT NULL OR replay_order IS NOT NULL)
+        """, arguments: [atMs, owner, save.op])
+    return true
   }
 
   /// Removes purged bytes without changing the numbered placeholder.

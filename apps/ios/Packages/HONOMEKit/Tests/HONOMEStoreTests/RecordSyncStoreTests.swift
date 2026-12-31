@@ -303,9 +303,9 @@ extension RecordSyncStoreTests {
     #expect(protected == true)
     let valid = Self.syncCommitReply(owner: owner, epoch: epoch, wire: wire, digest: wire.digest)
     try await storage.acceptSyncCommit(valid, request: request, atMs: capture.atMs)
-    #expect(backupChanges.withLock { $0.contains(where: { $0.0 == original && $0.1 }) })
+    #expect(backupChanges.withLock { $0.isEmpty })
     #expect(try await storage.syncPosition().cursor == 0)
-    #expect(try await storage.recordSnapshot(input).accountUnsentCount == 0)
+    #expect(try await storage.recordSnapshot(input).accountUnsentCount == 1)
     let countBefore = try await storage.read { db, owner in
       try Int.fetchOne(
         db, sql: "SELECT count(*) FROM outbox WHERE account_id = ?", arguments: [owner])
@@ -314,7 +314,14 @@ extension RecordSyncStoreTests {
     try await storage.receiveSyncPage(
       .init(
         owner: owner, epoch: epoch, high: 1,
-        entries: [Self.syncEntry(1, wire.op, "save", wire.body)], more: false), through: 1)
+        entries: [Self.syncEntry(1, wire.op, "save", wire.body)], more: false), through: 1,
+      atMs: capture.atMs)
+    let repair = try #require(
+      try await storage.syncOutbound(atMs: capture.atMs, excluding: []).first)
+    let verify = try await storage.beginSyncCommit(repair, epoch: epoch, atMs: capture.atMs)
+    try await storage.acceptSyncCommit(valid, request: verify, atMs: capture.atMs)
+    #expect(backupChanges.withLock { $0.contains(where: { $0.0 == original && $0.1 }) })
+    #expect(try await storage.recordSnapshot(input).accountUnsentCount == 0)
     let countAfter = try await storage.read { db, owner in
       try Int.fetchOne(
         db, sql: "SELECT count(*) FROM outbox WHERE account_id = ?", arguments: [owner])
@@ -351,7 +358,12 @@ extension RecordSyncStoreTests {
     let page = RecordsChangesResponse(
       owner: owner, epoch: epoch, high: 1,
       entries: [Self.syncEntry(1, saved.op, "save", saved.body)], more: false)
-    let receive = Task { try await storage.receiveSyncPage(page, through: 1) }
+    try await storage.receiveSyncPage(page, through: 1, atMs: at)
+    let batch = try #require(try await storage.syncOutbound(atMs: at, excluding: []).first)
+    let verify = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: at)
+    let wire = try #require(verify.operations.first)
+    let result = Self.syncCommitReply(owner: owner, epoch: epoch, wire: wire, digest: wire.digest)
+    let receive = Task { try await storage.acceptSyncCommit(result, request: verify, atMs: at) }
     await pause.waitForVerification()
     receive.cancel()
     await pause.resume()
@@ -546,7 +558,7 @@ extension RecordSyncStoreTests {
         owner: owner, epoch: epoch, high: 2, entries: entries, more: false), through: 2)
     let status = try await storage.syncStatus()
     #expect(status.heldCount == 0)
-    #expect(status.unsentCount == 0)
+    #expect(status.unsentCount == 1)
   }
 }
 
@@ -703,7 +715,7 @@ extension RecordSyncStoreTests {
           """, arguments: [owner, item])
     }
     #expect(states == ["pending", "unavailable"])
-    #expect(try await storage.syncStatus().unsentCount == 0)
+    #expect(try await storage.syncStatus().unsentCount == 1)
     let archived = try await storage.read { db, owner in
       try Data.fetchOne(
         db, sql: "SELECT body FROM superseded WHERE account_id = ? AND op = ?",

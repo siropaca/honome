@@ -447,6 +447,10 @@ struct RecordRetentionTests: RecordReviewFixture {
     try await storage.acceptSyncHead(
       .init(
         owner: ticket.accountId, epoch: epoch, high: entries.count, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(
+        owner: ticket.accountId, epoch: epoch, high: entries.count, entries: entries, more: false),
+      through: entries.count, atMs: fixtureTime)
     if receipt {
       for entry in entries {
         let body = try #require(entry.body)
@@ -463,10 +467,6 @@ struct RecordRetentionTests: RecordReviewFixture {
           atMs: fixtureTime)
       }
     }
-    try await storage.receiveSyncPage(
-      .init(
-        owner: ticket.accountId, epoch: epoch, high: entries.count, entries: entries, more: false),
-      through: entries.count)
     try await storage.finishSyncRead(through: entries.count, atMs: fixtureTime)
     let check = try await storage.beginSyncMissingPhotoCheck()
     try await storage.finishSyncMissingPhotoCheck(check, epoch: epoch)

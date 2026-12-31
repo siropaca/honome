@@ -2,10 +2,11 @@ import Foundation
 import GRDB
 import HONOMEAPI
 
-/// A stable set of operations and, for saves, the original required to commit them.
+/// A stable set of operations and the original required for a repair commit.
 public struct RecordSyncBatch: Sendable {
   public let operations: [RecordsCommitRequestOperationsItem]
   public let prepare: PhotosPrepareRequest?
+  let recordFirst: Bool
   public let transientFailures: Int
 
   public let rejectionFailures: Int
@@ -103,7 +104,8 @@ extension RecordStorage {
     try access { store in
       try store.write { db, _ in
         let request = RecordsCommitRequest(
-          owner: store.owner, epoch: epoch, operations: batch.operations)
+          owner: store.owner, epoch: epoch, recordFirst: batch.recordFirst ? true : nil,
+          operations: batch.operations)
         try store.checkSyncCommit(db, request: request)
         for operation in request.operations {
           try db.execute(
@@ -141,10 +143,12 @@ extension RecordStorage {
                 transient_failures = min(transient_failures + ?, 1000),
                 rejection_failures = min(rejection_failures + ?, 1000)
               WHERE account_id = ? AND op = ? AND body = ? AND receipt_epoch IS NULL
+                AND (kind <> 'save' OR repair = ?)
               """,
             arguments: [
               until, code, retryWindowMs, code, !rejected && retryWindowMs == nil ? 1 : 0,
               rejected ? 1 : 0, store.owner, operation.op, Data(operation.body.utf8),
+              request.recordFirst != true,
             ])
         }
       }
@@ -227,7 +231,7 @@ extension RecordStore {
       wires.append(place.wire)
     }
     var prepare: PhotosPrepareRequest?
-    if case .save(let save) = operation.body {
+    if case .save(let save) = operation.body, operation.repair {
       prepare = .init(
         owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
         itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
@@ -235,7 +239,9 @@ extension RecordStore {
     }
     return [
       .init(
-        operations: wires, prepare: prepare, transientFailures: operation.transientFailures,
+        operations: wires, prepare: prepare,
+        recordFirst: operation.wire.kind == .save && !operation.repair,
+        transientFailures: operation.transientFailures,
         rejectionFailures: operation.rejectionFailures, editCursor: nil)
     ]
   }
@@ -257,7 +263,8 @@ extension RecordStore {
         AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
-        AND (:ready IS NULL OR q.kind <> 'save' OR q.op IN (SELECT value FROM json_each(:ready)))
+        AND (:ready IS NULL OR q.repair = 0 OR q.kind <> 'save'
+          OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
             AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
@@ -315,7 +322,7 @@ extension RecordStore {
       guard let operation = QueuedSyncOperation(row, owner: owner) else { continue }
       batches.append(
         .init(
-          operations: [operation.wire], prepare: nil,
+          operations: [operation.wire], prepare: nil, recordFirst: false,
           transientFailures: operation.transientFailures,
           rejectionFailures: operation.rejectionFailures,
           editCursor: .init(
@@ -361,8 +368,9 @@ extension RecordStore {
           SELECT EXISTS (
             SELECT 1 FROM outbox AS q
             WHERE q.account_id = ? AND q.op = ? AND q.body = ? AND q.receipt_epoch IS NULL
+              AND (q.kind <> 'save' OR q.repair = ?)
               AND (q.kind NOT IN ('edit', 'mealMemo') OR \(Self.syncConfirmedEditSQL)))
-          """, arguments: [owner, op.op, Data(op.body.utf8)])
+          """, arguments: [owner, op.op, Data(op.body.utf8), request.recordFirst != true])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }
   }

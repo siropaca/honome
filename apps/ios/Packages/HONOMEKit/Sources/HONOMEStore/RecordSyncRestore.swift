@@ -268,6 +268,7 @@ extension RecordStore {
         UPDATE outbox SET receipt_epoch = NULL,
           edit_recheck = CASE WHEN edit_recheck = 1 THEN 2 ELSE edit_recheck END,
           next_at = CASE WHEN kind NOT IN ('edit', 'mealMemo') AND replay_order IS NOT NULL
+            AND repair = 0
             AND coalesce(last_code, '') <> 'retryAfter'
             THEN 0 ELSE next_at END
         WHERE account_id = ?
@@ -405,7 +406,7 @@ extension RecordStore {
             SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op
               AND i.kind = 'save' AND i.applied = 1
           ) THEN 0 ELSE repair END,
-          enqueued_at = CASE WHEN accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
+          enqueued_at = CASE WHEN kind <> 'save' AND accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
           next_at = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'
             THEN max(next_at, ?) ELSE ? END,
           last_code = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'

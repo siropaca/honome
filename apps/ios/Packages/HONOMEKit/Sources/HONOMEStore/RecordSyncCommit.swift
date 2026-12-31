@@ -15,6 +15,10 @@ extension RecordStorage {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
       }
       for item in removed.items { notifyLocation(.cancelled(item)) }
+      for photo in recoverable {
+        store.database.headRequests.noteOriginalProof(photo.id, owner: store.owner)
+        try? DurableRecordFiles.remove(store.captureUploadProof(photo.id))
+      }
       return recoverable
     }
     try await excludeConfirmedSyncOriginals(recoverable)
@@ -49,21 +53,32 @@ extension RecordStore {
       guard entry.map({ Self.validSyncEnvelope($0) && $0.seq <= response.high }) != false,
         receipt.result == .needPhoto || receipt.photoId == nil
       else { throw RecordSyncError.invalidReply }
-      let stillQueued =
-        try Bool.fetchOne(
-          db,
-          sql: """
-            SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND op = ? AND body = ?)
-            """, arguments: [owner, op.op, Data(op.body.utf8)]) == true
+      let queued = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT repair, enqueued_at, receipt_epoch FROM outbox
+          WHERE account_id = ? AND op = ? AND body = ?
+          """, arguments: [owner, op.op, Data(op.body.utf8)])
+      if case .save = sent, let queued {
+        guard (queued["repair"] as Bool) == (request.recordFirst != true),
+          (queued["receipt_epoch"] as String?) == nil
+        else { throw RecordSyncError.sessionChanged }
+      }
       switch receipt.result {
       case .committed:
         guard let entry, entry.op == op.op, entry.kind == op.kind.rawValue,
           entry.digest == op.digest, entry.body.map({ Data($0.utf8) }) == Data(op.body.utf8)
         else { throw RecordSyncError.invalidReply }
-        guard stillQueued else { continue }
-        try markSyncCommit(db, op: op, seq: entry.seq, epoch: response.epoch)
+        guard queued != nil else { continue }
+        try markSyncCommit(
+          db, op: op, seq: entry.seq, epoch: response.epoch,
+          awaitingOriginal: request.recordFirst == true && op.kind == .save)
         if case .save(let value) = sent {
-          try confirmSyncOriginal(db, value, recoverable: &recoverable)
+          if request.recordFirst == true {
+            try protectSyncOriginal(db, photo: value.photo.photoId, recordFirst: true)
+          } else {
+            try confirmSyncOriginal(db, value, recoverable: &recoverable)
+          }
           try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: atMs)
         }
       case .needPhoto:
@@ -85,6 +100,7 @@ extension RecordStore {
         guard case .save(let value) = save, value.photo.photoId == photo else {
           throw RecordSyncError.invalidReply
         }
+        guard queued != nil else { continue }
         try db.execute(
           sql:
             "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ? AND photo_id = ?",
@@ -125,10 +141,11 @@ extension RecordStore {
           old.item.itemId == found.item.itemId, old.photo == found.photo, found.op != old.op
         else { throw RecordSyncError.invalidReply }
         alreadySaved = receipt.entry
-        guard stillQueued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
+        guard let queued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
         try receiveSyncSave(db, found)
-        try keepAdoptedSaveReceipt(db, entry: entry, save: found, epoch: response.epoch, atMs: atMs)
-        if let photo = try syncPhoto(db, id: found.photo.photoId) { recoverable.append(photo) }
+        try keepAdoptedSaveReceipt(
+          db, entry: entry, save: found, epoch: response.epoch,
+          enqueuedAt: queued["enqueued_at"], atMs: atMs)
         try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
       case .emptyMeal:
         guard entry == nil else { throw RecordSyncError.invalidReply }
@@ -162,14 +179,19 @@ extension RecordStore {
 
   /// Persists the canonical save proof from an already-saved receipt until its stream entry arrives.
   private func keepAdoptedSaveReceipt(
-    _ db: Database, entry: ReceivedRecord, save: SaveRecordBody, epoch: String, atMs: Int64
+    _ db: Database, entry: ReceivedRecord, save: SaveRecordBody, epoch: String,
+    enqueuedAt: Int64, atMs: Int64
   ) throws {
-    guard let raw = entry.body.map({ Data($0.utf8) }),
-      try Bool.fetchOne(
-        db,
-        sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND applied = 1)",
-        arguments: [owner, entry.op]) == false
-    else { return }
+    guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
+    if try Bool.fetchOne(
+      db,
+      sql:
+        "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND applied = 1 AND raw = ?)",
+      arguments: [owner, entry.op, raw]) == true
+    {
+      try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs, enqueuedAt: enqueuedAt)
+      return
+    }
     if let existing = try Data.fetchOne(
       db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
       arguments: [owner, entry.op])
@@ -178,7 +200,7 @@ extension RecordStore {
     } else {
       try enqueue(
         db, bytes: raw, op: entry.op, kind: "save", save: save.saveId,
-        meal: save.membership.mealId, atMs: atMs, items: [save.item.itemId])
+        meal: save.membership.mealId, atMs: enqueuedAt, items: [save.item.itemId])
     }
     try db.execute(
       sql:
@@ -232,14 +254,16 @@ extension RecordStore {
 
   /// Keeps the receipt until the stream writes the matching operation into the inbox.
   private func markSyncCommit(
-    _ db: Database, op: RecordsCommitRequestOperationsItem, seq: Int, epoch: String
+    _ db: Database, op: RecordsCommitRequestOperationsItem, seq: Int, epoch: String,
+    awaitingOriginal: Bool
   ) throws {
     try db.execute(
       sql: """
         UPDATE outbox SET accepted_seq = ?, receipt_epoch = ?, last_code = NULL
         WHERE account_id = ? AND op = ? AND body = ?
         """, arguments: [seq, epoch, owner, op.op, Data(op.body.utf8)])
-    // Repair commits can confirm an entry that this device already read before its bytes were lost.
+    guard !awaitingOriginal else { return }
+    // Repair commits can confirm an entry that this device already read.
     try db.execute(
       sql: """
         DELETE FROM outbox AS o WHERE o.account_id = ? AND o.op = ?
@@ -256,10 +280,10 @@ extension RecordStore {
     guard let photo = try syncPhoto(db, id: id),
       photo.itemID == save.item.itemId, photo.saveID == save.saveId,
       photo.original.sha256 == save.photo.sha256, photo.original.byteCount == save.photo.byteCount
-    else { return }
+    else { throw RecordSyncError.invalidReply }
     try db.execute(
       sql: """
-        UPDATE local_photos SET needs_upload = 0,
+        UPDATE local_photos SET needs_upload = 0, first_upload = NULL,
           confirmed_epoch = (SELECT epoch FROM sync_state WHERE account_id = ?)
         WHERE account_id = ? AND photo_id = ?
         """,

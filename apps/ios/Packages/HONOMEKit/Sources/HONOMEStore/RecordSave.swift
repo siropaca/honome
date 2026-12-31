@@ -165,7 +165,11 @@ extension RecordStorage {
   /// Commits the displayed selection, even if the latest capture changed after drawing it.
   public func save(capture: CaptureContext, shown: RecordSaveView, atMs: Int64) throws -> UUID {
     guard capture.itemID == shown.itemID else { throw RecordStoreError.staleRevision }
-    let save = try access { try $0.save(capture: capture, shown: shown, atMs: atMs) }
+    let save = try access { store in
+      let save = try store.save(capture: capture, shown: shown, atMs: atMs)
+      try? store.rememberPendingCapture(capture)
+      return save
+    }
     requestPreviewBackfill()
     requestOriginalRetention()
     return save

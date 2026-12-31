@@ -135,7 +135,7 @@ extension RecordSync {
       if try await storage.recordPreviewURL(photoID: id) != nil { return }
       guard !pendingWake, !previewUnsupported,
         (previewRateWait?.until ?? 0) <= nowMs,
-        let work = try await storage.previewWork(id), work.epoch == epoch
+        let work = try await storage.previewWork(id, forNetwork: true), work.epoch == epoch
       else { return }
       let input = PhotosReadRequest(owner: ticket.accountId, epoch: epoch, photoId: key, size: 512)
       do {

@@ -183,7 +183,7 @@ public actor RecordSync {
     if let blocked = readWaitUntil, blocked > nowMs {
       let position = try await storage.syncPosition()
       if position.mode == .normal, let epoch = position.epoch {
-        _ = try await drain(epoch: epoch, onlyRemovals: false, replay: false)
+        _ = try await drain(epoch: epoch, onlyRemovals: false)
       }
       return
     }
@@ -224,13 +224,16 @@ public actor RecordSync {
       if let readFailure { throw readFailure }
       return
     }
-    let sent = try await drain(
-      epoch: epoch, onlyRemovals: false, replay: position.mode == .replay)
+    let sent = try await drain(epoch: epoch, onlyRemovals: false)
     if let readFailure { throw readFailure }
     if sent {
       let missingCheck = try await storage.beginSyncMissingPhotoCheck()
       let head = try await fetchHead()
       try await pull(head: head, from: storage.syncPosition())
+      let updated = try await storage.syncPosition()
+      if updated.epoch == epoch, updated.mode != .compare {
+        _ = try await drain(epoch: epoch, onlyRemovals: false)
+      }
       try await checkMissingPhotos(head, check: missingCheck)
       try await storage.finishSyncEmptyMeals()
       try await storage.restoreSyncPlaces(atMs: nowMs)
@@ -379,7 +382,7 @@ public actor RecordSync {
       let page = try await authorizedRead { [remote] token in
         try await remote.recordsChanges(input, accessToken: token)
       }
-      try await storage.receiveSyncPage(page, through: head.high)
+      try await storage.receiveSyncPage(page, through: head.high, atMs: nowMs)
       position = try await storage.syncPosition()
     }
     while let input = try await storage.nextSyncCorrectionRead() {
@@ -395,16 +398,27 @@ public actor RecordSync {
   private func checkMissingPhotos(_ initial: RecordsHeadResponse, check: UUID) async throws {
     var head = initial
     var after: String?
+    var pending: Set<String> = []
     while true {
       let ids = head.needPhotoIds
-      guard ids.count <= RecordLimits.photosPerHead,
+      let pagePending = Set(head.pendingPhotoIds ?? [])
+      guard head.epoch == initial.epoch, head.owner == initial.owner,
+        ids.count <= RecordLimits.photosPerHead,
+        pagePending.count == (head.pendingPhotoIds?.count ?? 0),
+        pagePending.isSubset(of: ids),
         ids == Array(Set(ids)).sorted(),
         after.map({ prior in ids.allSatisfy { $0 > prior } }) != false,
         !head.more || ids.count == RecordLimits.photosPerHead
       else { throw RecordSyncError.invalidReply }
-      try await storage.markSyncOriginalsMissing(ids, atMs: nowMs)
+      try await storage.markSyncOriginalsMissing(ids, atMs: nowMs, epoch: head.epoch, check: check)
+      pending.formUnion(pagePending)
       guard head.more, let last = ids.last else {
-        try await storage.finishSyncMissingPhotoCheck(check, epoch: initial.epoch)
+        let arrived = try await storage.finishSyncMissingPhotoCheck(
+          check, epoch: initial.epoch, pending: pending)
+        for photo in arrived {
+          if photoWaits[photo]?.serverDirected == false { photoWaits[photo] = nil }
+          if previewWaits[photo]?.serverDirected == false { previewWaits[photo] = nil }
+        }
         return
       }
       after = last
@@ -413,16 +427,15 @@ public actor RecordSync {
   }
 
   /// Commits eligible metadata and dispatches originals without awaiting either upload slot.
-  private func drain(epoch: String, onlyRemovals: Bool, replay: Bool = false) async throws -> Bool {
+  private func drain(epoch: String, onlyRemovals: Bool) async throws -> Bool {
     var attempted: Set<String> = []
     var sent = false
-    var waitingForReplay = false
     while true {
       try Task.checkCancellation()
       if sessionObserver != nil && !online { return sent }
-      let canStart = hasUploadSlot && (replay || uploads.count < Self.uploadWindow)
+      let canStart = hasUploadSlot && uploads.count < Self.uploadWindow
       let readySaves =
-        replay || canStart
+        canStart
         ? nil : Set(uploads.compactMap { $0.value.task == nil ? $0.key : nil })
       guard
         let batch = try await storage.syncOutboundBeforeEdits(
@@ -434,7 +447,6 @@ public actor RecordSync {
       do {
         if let input = batch.prepare {
           if let job = uploads[input.saveId], job.task == nil {
-            guard !waitingForReplay else { return sent }
             uploads[input.saveId] = nil
             defer {
               // A worker finishing during this pass can retain its assertion through commit.
@@ -443,19 +455,11 @@ public actor RecordSync {
             let committed = try await commit(
               batch, request: job.request, transferError: job.failure)
             sent = committed || sent
-          } else {
-            // Parallel replay may prepare consecutive saves, but cannot commit across a gap.
-            if replay && (!canStart || (waitingForReplay && uploads.count >= Self.uploadWindow)) {
-              return sent
-            }
-            if canStart, uploads[input.saveId] == nil {
-              let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
-              await launchUpload(input, request: request)
-            }
-            waitingForReplay = replay
+          } else if canStart, uploads[input.saveId] == nil {
+            let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
+            await launchUpload(input, request: request)
           }
         } else {
-          guard !waitingForReplay else { return sent }
           let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
           let committed = try await commit(batch, request: request)
           sent = committed || sent
@@ -464,7 +468,7 @@ public actor RecordSync {
         // Removal or a competing receipt made the selected work obsolete.
       }
     }
-    guard !onlyRemovals, !waitingForReplay, !pendingWake else { return sent }
+    guard !onlyRemovals, !pendingWake else { return sent }
     let edited = try await drainEdits(epoch: epoch)
     return sent || edited
   }

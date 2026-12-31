@@ -38,6 +38,7 @@ extension RecordStorage {
           sql: """
             SELECT f.photo_id FROM photos f JOIN local_photos l USING (account_id, photo_id)
             WHERE f.account_id = :owner
+              AND l.first_upload IS NULL
               AND (NOT :limited OR f.photo_id IN (SELECT value FROM json_each(:wanted)))
               AND (l.state IN ('awaiting', 'corrupt') OR
                 (l.state = 'evicted' AND f.photo_id IN (SELECT value FROM json_each(:wanted))))
@@ -60,7 +61,11 @@ extension RecordStorage {
           try store.syncPosition(db).epoch == epoch
         else { return nil }
         let state = try String.fetchOne(
-          db, sql: "SELECT state FROM local_photos WHERE account_id = ? AND photo_id = ?",
+          db,
+          sql: """
+            SELECT state FROM local_photos
+            WHERE account_id = ? AND photo_id = ? AND first_upload IS NULL
+            """,
           arguments: [store.owner, photo.id])
         guard state == "awaiting" || state == "corrupt" || state == "evicted" else { return nil }
         return try store.startSyncPhotoWork(
@@ -106,14 +111,21 @@ extension RecordStorage {
           sql: """
             UPDATE local_photos SET state = 'available', path = ?, hash_checked_at = ?, last_use = ?,
               publication_version = publication_version + 1, backup_excluded = 0,
-              confirmed_epoch = ?
+              confirmed_epoch = ?, needs_upload = 0, first_upload = NULL
             WHERE account_id = ? AND photo_id = ?
             """,
           arguments: [
             "received/\(owner)/\(photo.id).original", now, now, work.epoch, owner, photo.id,
           ])
         try store.endSyncPhotoWork(db, work: work)
+        try db.execute(
+          sql: """
+            DELETE FROM outbox WHERE account_id = ? AND op = ? AND repair = 1
+              AND replay_order IS NULL
+            """, arguments: [owner, photo.saveID])
       }
+      store.database.headRequests.noteOriginalProof(photo.id, owner: work.owner)
+      try? DurableRecordFiles.remove(store.captureUploadProof(photo.id))
       try excludeSyncOriginal(store, photo: photo, file: url)
     }
     _ = try? await recordPreviewURL(photoID: photoID)
@@ -328,7 +340,7 @@ extension RecordStore {
   /// Rejects transfers superseded by a reset, a removal or a newer lease.
   func checkSyncPhotoWork(_ db: Database, work: RecordSyncPhotoWork) throws {
     guard work.owner == owner, try syncPosition(db).epoch == work.epoch,
-      try syncPhoto(db, id: work.photo.id)?.original == work.photo.original,
+      try syncPhoto(db, id: work.photo.id) == work.photo,
       try Bool.fetchOne(
         db,
         sql: """

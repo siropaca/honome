@@ -2457,4 +2457,179 @@
       retentionReserve = 0
     }
   }
+
+  @Suite struct RecordFirstExchangeTests {
+    @Test(arguments: [true, false])
+    func firstBackgroundExchangeStartsTheRepair(granted: Bool) async throws {
+      let fixture = RecordSyncReviewTests()
+      let root = try fixture.folder("record-first-background")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let key = savedSession()
+      let files = SQLiteAccountFiles(folder: root)
+      let db = try files.create(build: 963, at: testNow, restoring: key.account)
+      let secure = InMemorySecureStore()
+      secure.saveSession(key)
+      let sessions = manager(files: FixedFiles(database: db), secure: secure)
+      try await sessions.launch()
+      let ticket = key.account.ticket
+      let storage = try #require(await sessions.recordStorage(version: "1", expected: ticket))
+      let remote = RecordFirstRemote()
+      let sync = RecordSync(
+        storage: storage, ticket: ticket, sessions: sessions, remote: remote, clock: FixedClock())
+      let attempts = Mutex(0)
+      await sync.setFixturePassExecution { expiration in
+        attempts.withLock { $0 += 1 }
+        return granted ? RecordSyncExecution(onExpiration: expiration) : nil
+      }
+      await sync.start(online: true, foreground: false, localRecoveryComplete: true)
+      let at = Int64(testNow.timeIntervalSince1970 * 1_000)
+      let capture = try await fixture.shoot(storage, at: at, tone: 18)
+      await sync.wakeAfterSave(using: RecordSyncExecution {})
+      for _ in 0..<200 {
+        let events = await remote.events
+        if granted && events.contains("put") { break }
+        if !granted, attempts.withLock({ $0 > 0 }), await sync.runner == nil { break }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      if granted {
+        #expect(await remote.events.prefix(4) == ["record", "changes", "prepare", "put"])
+        // The transport stalls before finishing PUT so no handoff can start a later pass.
+        #expect(attempts.withLock { $0 } == 1)
+        #expect(try await storage.syncStatus().unsentCount == 1)
+      } else {
+        #expect(attempts.withLock { $0 } == 1)
+        #expect(await remote.events.isEmpty)
+        let original = try await storage.syncOriginalURL(photoID: capture.photo)
+        #expect(try Data(contentsOf: original) == capture.bytes)
+        await sync.setFixturePassExecution { RecordSyncExecution(onExpiration: $0) }
+        await sync.setForeground(true)
+        for _ in 0..<200 {
+          if await remote.events.contains("put") { break }
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await remote.events.prefix(4) == ["record", "changes", "prepare", "put"])
+      }
+      await sync.stop()
+    }
+
+    @Test func missingHeadRejectsAnInvalidPendingSubsetOnTheLastPage() async throws {
+      let root = try RecordSyncReviewTests().folder("record-first-missing-head")
+      defer { try? FileManager.default.removeItem(at: root) }
+      let key = savedSession()
+      let db = try SQLiteAccountFiles(folder: root).create(
+        build: 963, at: testNow, restoring: key.account)
+      let secure = InMemorySecureStore()
+      secure.saveSession(key)
+      let sessions = manager(files: FixedFiles(database: db), secure: secure)
+      try await sessions.launch()
+      let ticket = key.account.ticket
+      let storage = try #require(await sessions.recordStorage(version: "1", expected: ticket))
+      let remote = RecordFirstRemote()
+      let at = Int64(testNow.timeIntervalSince1970 * 1_000)
+      let ids = try (0...RecordLimits.photosPerHead).map {
+        try uuidV7(timestampMs: at + Int64($0), randomBytes: Array(repeating: 0, count: 10))
+          .uuidString.lowercased()
+      }
+      let lastOnFirstPage = try #require(ids.dropLast().last)
+      await remote.setMissing(ids, invalidLastPage: true)
+      let sync = RecordSync(
+        storage: storage, ticket: ticket, sessions: sessions, remote: remote, clock: FixedClock())
+      await #expect(throws: RecordSyncError.invalidReply) { try await sync.synchronize() }
+      #expect(await remote.afterPhotos == [lastOnFirstPage])
+      let incomplete = try await storage.read { db, owner in
+        try Bool.fetchOne(
+          db,
+          sql: "SELECT missing_check_id IS NOT NULL FROM sync_state WHERE account_id = ?",
+          arguments: [owner])
+      }
+      #expect(incomplete == true)
+      await remote.setMissing(ids, invalidLastPage: false)
+      try await sync.synchronize()
+      #expect(await remote.afterPhotos == [lastOnFirstPage, lastOnFirstPage])
+      let checked = try await storage.read { db, owner in
+        try Bool.fetchOne(
+          db,
+          sql:
+            "SELECT missing_check_id IS NULL AND missing_checked_epoch = epoch FROM sync_state WHERE account_id = ?",
+          arguments: [owner])
+      }
+      #expect(checked == true)
+      await sync.stop()
+    }
+  }
+
+  private actor RecordFirstRemote: RecordWriteAPI {
+    let epoch = UUID().uuidString.lowercased()
+    private(set) var events: [String] = []
+    private(set) var afterPhotos: [String] = []
+    var changes: [RecordsChangesResponseEntriesItem] = []
+    private var missing: [String] = []
+    private var invalidLastPage = false
+
+    func setMissing(_ ids: [String], invalidLastPage: Bool) {
+      missing = ids
+      self.invalidLastPage = invalidLastPage
+    }
+
+    func recordsHead(_ input: RecordsHeadRequest, accessToken: String) async throws
+      -> RecordsHeadResponse
+    {
+      if let after = input.afterPhotoId { afterPhotos.append(after) }
+      let remaining = missing.filter { $0 > (input.afterPhotoId ?? "") }
+      let page = Array(remaining.prefix(RecordLimits.photosPerHead))
+      let pending = invalidLastPage && input.afterPhotoId != nil ? Array(missing.prefix(1)) : page
+      return .init(
+        owner: input.owner, epoch: epoch, high: changes.count, needPhotoIds: page,
+        pendingPhotoIds: pending, more: remaining.count > page.count)
+    }
+
+    func recordsChanges(_ input: RecordsChangesRequest, accessToken: String) async throws
+      -> RecordsChangesResponse
+    {
+      events.append("changes")
+      return .init(
+        owner: input.owner, epoch: epoch, high: changes.count,
+        entries: changes.filter { $0.seq > input.after && $0.seq <= input.through }, more: false)
+    }
+
+    func commitRecords(_ input: RecordsCommitRequest, accessToken: String) async throws
+      -> RecordsCommitResponse
+    {
+      guard input.recordFirst == true else { throw RecordSyncError.invalidReply }
+      events.append("record")
+      let results = input.operations.map { op in
+        let seq = changes.count + 1
+        changes.append(
+          .init(
+            seq: seq, op: op.op, kind: op.kind.rawValue, body: op.body, digest: op.digest))
+        return RecordsCommitResponseResultsItem(
+          op: op.op, result: .committed,
+          entry: .init(
+            seq: seq, op: op.op, kind: op.kind.rawValue, body: op.body, digest: op.digest),
+          photoId: nil)
+      }
+      return .init(owner: input.owner, epoch: epoch, high: changes.count, results: results)
+    }
+
+    func prepareRecordPhoto(
+      _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
+    )
+      async throws -> PhotosPrepareResponse
+    {
+      events.append("prepare")
+      return .init(owner: input.owner, epoch: epoch, high: changes.count, state: .upload)
+    }
+
+    func putRecordPhoto(_ input: PhotosPrepareRequest, file: URL, accessToken: String) async throws
+    {
+      events.append("put")
+      try await Task.sleep(for: .seconds(60))
+    }
+
+    func readRecordPhoto(_ input: PhotosReadRequest, accessToken: String) async throws
+      -> DownloadedRecordPhoto
+    {
+      throw RecordSyncError.invalidReply
+    }
+  }
 #endif

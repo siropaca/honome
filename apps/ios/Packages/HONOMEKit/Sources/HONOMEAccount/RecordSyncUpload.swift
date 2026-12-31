@@ -84,7 +84,10 @@ extension RecordSync {
       switch reply.state {
       case .ready: break
       case .upload:
-        guard let file else { throw RecordStoreError.invalidOriginal }
+        guard let file else {
+          try await storage.noteUnrecoverableSyncUpload(registered)
+          throw RecordStoreError.invalidOriginal
+        }
         try await storage.checkSyncPhotoWork(registered)
         try Task.checkCancellation()
         uploads[key]?.putting = true
