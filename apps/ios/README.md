@@ -156,6 +156,8 @@ task test:ios:regions:national
 
 例: `xcrun simctl launch <端末> <頭>.dev -route "/?grain=0"`。明暗と文字の大きさは、OS の設定で変える (`xcrun simctl ui <端末> appearance dark`、`content_size accessibility-extra-large`、UI テストなら `-UIPreferredContentSizeCategoryName`)。
 
+段 6 の見本は `-route-stage 6 -route /days/detail-arrange` のように開く。`task stage:shoot-ios -- 6 <id> ...` は段番号も渡す。見本の生成は `node apps/ios/Scripts/gen/days-scenes.ts`。まだ開けない見本は、必要な画面の名前を診断に出して起動を中止する。
+
 ### 開発用の画面
 
 アイコンを長押しして「開発用の画面」を選ぶか、`-route /developer` で開く。画面の中にもスクショにも入口は出さない。

@@ -7,7 +7,7 @@
  *   node apps/ios/Scripts/shoot-ios.ts <stage number | stage folder> [id ...] [--no-build]
  *
  * - Each shot of stage.json (mock.groups[].shots[], or only the ids given) is opened in the
- *   development build with the launch argument `-route <path>`, and saved as
+ *   development build with the launch argument `-route <path>` (and `-route-stage 6` for stage 6), and saved as
  *   docs/stages/<stage>/shots/impl/<id>.jpg at the size of the mock's shot. What a shot asks of
  *   the screen (device, theme, text size) is read by the stage tools' shotSettings (build.mjs),
  *   as the mock's shooter reads it.
@@ -687,6 +687,15 @@ async function homeScreens(
 }
 
 /**
+ * Keeps the path used by the pattern marker while selecting the fixture's stage separately.
+ */
+export function patternLaunchArguments(stage: number, path: string): string[] {
+  const args = ['-route', path, '-static-shot']
+  if (stage === 6) args.push('-route-stage', String(stage))
+  return args
+}
+
+/**
  * Opens a pattern with `-route` and takes its screen, once the app has marked it shown and the
  * screen has stopped changing.
  * @param state - The run.
@@ -701,6 +710,7 @@ async function patternScreen(
   sim: Simulator,
   planned: PlannedShot,
   file: (name: string) => string,
+  stage: number,
 ): Promise<string> {
   const { shot } = planned
   const bundle = state.built.developmentId
@@ -714,9 +724,7 @@ async function patternScreen(
     '--terminate-running-process',
     sim.udid,
     bundle,
-    '-route',
-    shot.path,
-    '-static-shot',
+    ...patternLaunchArguments(stage, shot.path),
   ])
   const pid = Number(said.trim().split(':').pop())
   const ended = () =>
@@ -756,6 +764,7 @@ async function shootOne(
   state: Run,
   planned: PlannedShot,
   out: string,
+  stage: number,
 ): Promise<void> {
   const sim = await prepare(state, planned.kind)
   const file = (name: string) => join(state.work, `${sim.udid}-${name}`)
@@ -770,7 +779,7 @@ async function shootOne(
   const screens =
     planned.shot.route === HOME_ROUTE
       ? await homeScreens(state, sim, file)
-      : [await patternScreen(state, sim, planned, file)]
+      : [await patternScreen(state, sim, planned, file, stage)]
   const size = DEVICES[planned.shot.device]
   if (!size) throw new Error(`${planned.shot.id}: no size for its device`)
   await run(state.imageTool, [
@@ -828,7 +837,12 @@ async function main(argv: readonly string[]): Promise<number> {
     mkdirSync(outDir, { recursive: true })
     try {
       for (const planned of plan) {
-        await shootOne(state, planned, join(outDir, `${planned.shot.id}.jpg`))
+        await shootOne(
+          state,
+          planned,
+          join(outDir, `${planned.shot.id}.jpg`),
+          stage.stage,
+        )
         console.log(`shots/impl/${planned.shot.id}.jpg`)
       }
     } finally {

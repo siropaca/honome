@@ -103,6 +103,25 @@ struct LaunchRouteTests {
       try LaunchRoute.path(in: ["HONOME", "-route"])
     }
   }
+
+  @Test("stage 6 disambiguates a days route while earlier stages keep their fixture")
+  func stagedDays() throws {
+    let path = "/days/detail-menu?theme=dark&text=xxxl&grain=0"  // check-literals: allow test input
+    let legacy = ["HONOME", "-route", path]
+    let stageSix = legacy + ["-route-stage", "6"]
+    #expect(try LaunchRoute.find(in: legacy)?.screen == .record(.daysDetailMenu))
+    #expect(
+      try LaunchRoute.find(in: legacy + ["-route-stage", "5"])?.screen == .record(.daysDetailMenu))
+    let route = try LaunchRoute.find(in: stageSix)
+    let menu = "/days/detail-menu"  // check-literals: allow test input
+    #expect(route?.screen == .stageSixDays(menu))
+    #expect(route?.windowStart == WindowStart(screen: .tab(.days), showsGrain: false))
+    #expect(try LaunchRoute.path(in: stageSix) == path)
+    let otherTab = "/library"  // check-literals: allow test input
+    #expect(throws: LaunchRoute.ParseError.self) {
+      try LaunchRoute.find(in: ["HONOME", "-route", otherTab, "-route-stage", "6"])
+    }
+  }
 }
 
 /// Accepts every stage 2 recording pose through the same parser as the screenshot tool.

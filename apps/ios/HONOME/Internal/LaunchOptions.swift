@@ -30,6 +30,11 @@ enum LaunchOptions {
     return nil
   }
 
+  static var stageSixDaysPath: String? {
+    if case .stageSixDays(let path)? = route?.screen { return path }
+    return nil
+  }
+
   #if INTERNAL
     static let freezesPatternMotion = ProcessInfo.processInfo.arguments.contains("-static-shot")
 

@@ -3,9 +3,14 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { copy } from '@honome/copy'
 import {
+  readStage,
+  stageDir,
+} from '../../../../.claude/skills/stage-flow/scripts/build.mjs'
+import {
   daysSceneFile,
   daysScenesJSON,
   daysScenesSwift,
+  stageSixDaysFixtures,
 } from './days-scenes.ts'
 import { tokensSwift } from './tokens.ts'
 
@@ -162,4 +167,79 @@ test('stage 5 fixtures follow the manifest and keep sync states distinct', () =>
   assert.ok(photoStates('photos-away')?.includes('elsewhere'))
   assert.ok(photoStates('detail-lost-unnamed')?.includes('lost'))
   assert.ok(photoStates('detail-offline')?.includes('offline'))
+})
+
+test('stage 6 keeps every manifest appearance and its own days fixtures', () => {
+  const manifest = readStage(stageDir('6'))
+  const { scenes } = JSON.parse(daysScenesJSON())
+  const stageSix = stageSixDaysFixtures()
+  assert.deepEqual(
+    stageSix.groups,
+    manifest.mock.groups.map(
+      ({
+        hidden,
+        shots,
+      }: {
+        hidden?: boolean
+        shots: { id: string; path: string; caption: string }[]
+      }) => ({
+        hidden: hidden ?? false,
+        shots: shots.map(({ id, path, caption }) => ({ id, path, caption })),
+      }),
+    ),
+  )
+  const shots = stageSix.groups.flatMap((group) => group.shots)
+  assert.equal(new Set(shots.map(({ id }) => id)).size, 86)
+  for (const shot of shots) {
+    const path = new URL(shot.path, 'https://example.test').pathname
+    assert.ok(stageSix.scenes[path], shot.id)
+  }
+  assert.ok(stageSix.groups.some(({ hidden }) => hidden))
+  assert.notDeepEqual(
+    stageSix.scenes['/days/detail-menu']?.content,
+    scenes['detail-menu'],
+  )
+  assert.notDeepEqual(
+    stageSix.scenes['/days/dish-edit']?.content,
+    scenes['dish-edit'],
+  )
+})
+
+test('stage 6 distinguishes ready surfaces from future screens and preserves their start state', () => {
+  const { scenes } = stageSixDaysFixtures()
+  assert.equal(scenes['/days/days-list-arrange']?.surface, 'list')
+  assert.equal(scenes['/days/detail-split-new']?.outcome?.kind, 'split')
+  assert.equal(scenes['/days/sheet-previous']?.surface, 'sheet')
+  assert.equal(scenes['/days/sheet-previous']?.waitingFor, undefined)
+  assert.equal(
+    scenes['/days/sheet-previous-placed']?.bandMealID,
+    scenes['/days/sheet-previous']?.bandMealID,
+  )
+  const picker = scenes['/days/detail-split-new-place']
+  assert.equal(picker?.surface, 'placePicker')
+  assert.ok(picker?.placePicker?.mealID)
+  assert.ok(scenes['/days/dish-edit-discard']?.cardStart?.discarding)
+  const written = scenes['/days/dish-edit-written']
+  assert.ok(written?.cardStart?.before?.memo)
+  const edited = written.content.days
+    .flatMap((day) => day.meals)
+    .flatMap((meal) => meal.dishes)
+    .find((dish) => dish.id === written.content.start.editing)
+  assert.ok(edited?.memo)
+  assert.notEqual(written.cardStart.before.memo, edited.memo)
+  assert.equal(scenes['/days/arrange-two']?.waitingFor, 'arrangement')
+  assert.equal(scenes['/days/arrange-two']?.arranging?.chosen?.length, 2)
+  assert.equal(scenes['/days/arrange-folded']?.arranging?.folded, true)
+  assert.ok(scenes['/days/arrange-merge-place']?.arranging?.merging)
+  assert.equal(scenes['/days/arrange-pair-names']?.arranging?.naming, true)
+  assert.equal(scenes['/days/detail-menu']?.waitingFor, 'mealMenu')
+  const viewer = scenes['/days/detail-photos-viewer']
+  assert.ok(viewer?.content.start.dishID)
+  assert.equal(viewer.waitingFor, 'multiplePhotos')
+  assert.equal(viewer.photoIndex, 3)
+  assert.equal(viewer.morePhotos[viewer.content.start.dishID]?.length, 8)
+  assert.equal(
+    scenes['/days/detail-photos-remove']?.waitingFor,
+    'multiplePhotoRemoval',
+  )
 })

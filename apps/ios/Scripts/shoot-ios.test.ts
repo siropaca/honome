@@ -19,11 +19,30 @@ import {
   CONTENT_SIZES,
   DUO_FORMS,
   hasSettled,
+  patternLaunchArguments,
   planShots,
   releaseLock,
   simulatorKind,
   takeLock,
 } from './shoot-ios.ts'
+
+test('only stage 6 passes an explicit stage and preserves the marker path', () => {
+  const path = '/days/detail-menu?theme=dark&text=xxxl'
+  for (let stage = 0; stage <= 5; stage += 1) {
+    assert.deepEqual(patternLaunchArguments(stage, path), [
+      '-route',
+      path,
+      '-static-shot',
+    ])
+  }
+  assert.deepEqual(patternLaunchArguments(6, path), [
+    '-route',
+    path,
+    '-static-shot',
+    '-route-stage',
+    '6',
+  ])
+})
 
 /**
  * A shot's settings, read as the tools read them.

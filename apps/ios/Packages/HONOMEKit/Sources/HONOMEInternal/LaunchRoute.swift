@@ -17,12 +17,15 @@ public struct LaunchRoute: Equatable, Sendable {
     case developer
     case account(AccountPattern)
     case record(RecordPattern)
+    case stageSixDays(String)
   }
 
   /// What is wrong with a route.
   public enum ParseError: Error, Equatable, CustomStringConvertible {
     /// `-route` is given without a path after it.
     case missingPath
+    /// `-route-stage` must identify a stage supported by the development build.
+    case badStage(String)
     /// The path names no screen.
     case unknownPath(String)
     /// The query has a key that is neither read nor read past.
@@ -33,6 +36,7 @@ public struct LaunchRoute: Equatable, Sendable {
     public var description: String {
       switch self {
       case .missingPath: "-route needs a path, as in -route /library"
+      case .badStage(let value): "-route-stage needs a stage number from 0 to 6 (got \(value))"
       case .unknownPath(let path): "-route \(path) names no screen"
       case .unknownKey(let key):
         "-route: \(key) is not a key of a pattern (device, theme, text, grain)"
@@ -81,12 +85,25 @@ public struct LaunchRoute: Equatable, Sendable {
   /// - Throws: `ParseError` when the path names no screen, the query has another key, or a value
   ///   is not one it can take.
   public static func parse(_ text: String) throws(ParseError) -> LaunchRoute {
+    try parse(text, stage: nil)
+  }
+
+  private static func parse(_ text: String, stage: Int?) throws(ParseError) -> LaunchRoute {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
-    guard
-      let screen = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account)
-        ?? RecordPattern(rawValue: path).map(Screen.record)
-    else {
+    let screen: Screen
+    if stage == 6 {
+      let prefix = "/days/"
+      let state = path.dropFirst(prefix.count)
+      guard path.hasPrefix(prefix), !state.isEmpty, !state.contains("/") else {
+        throw .unknownPath(text)
+      }
+      screen = .stageSixDays(path)
+    } else if let legacy = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account)
+      ?? RecordPattern(rawValue: path).map(Screen.record)
+    {
+      screen = legacy
+    } else {
       throw .unknownPath(text)
     }
     var route = LaunchRoute(screen: screen)
@@ -120,7 +137,10 @@ public struct LaunchRoute: Equatable, Sendable {
   /// - Throws: `ParseError` when the route cannot be read.
   public static func find(in arguments: [String]) throws(ParseError) -> LaunchRoute? {
     guard let path = try path(in: arguments) else { return nil }
-    return try parse(path)
+    guard let index = arguments.firstIndex(of: "-route-stage") else { return try parse(path) }
+    let value = arguments.dropFirst(index + 1).first ?? ""
+    guard let stage = Int(value), (0...6).contains(stage) else { throw .badStage(value) }
+    return try parse(path, stage: stage)
   }
 
   /// Finds the path given to `-route` among the launch arguments, as it is written.
@@ -139,7 +159,7 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
-    case .account, .record: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
+    case .account, .record, .stageSixDays: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)
     }

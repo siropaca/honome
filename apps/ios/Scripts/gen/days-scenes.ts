@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mockVersion } from '@honome/fixtures'
+import {
+  readStage,
+  stageDir,
+} from '../../../../.claude/skills/stage-flow/scripts/build.mjs'
 import { mealMemoExcerpt } from '../../../../packages/domain/src/mealMemos.ts'
+import { arrangeScenes } from '../../../spec/src/mock/arrangeScenes.ts'
 import {
   type DaysStart,
   daysScenes,
   exampleMeals,
 } from '../../../spec/src/mock/dayScenes.ts'
+import { dishEditScenes } from '../../../spec/src/mock/dishEditScenes.ts'
 import {
   type Meal,
   mealKey,
@@ -154,6 +160,137 @@ const photos = [
   'detail-offline',
 ] as const
 
+type StageSixShot = { id: string; path: string; caption: string }
+
+function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
+  if (records.arranging) return 'arrange'
+  if (records.open === 'mealPlace' || records.mealRemoval?.layer === 'place')
+    return 'placePicker'
+  if (records.mealRemoval?.layer === 'menu') return 'mealMenu'
+  if (records.removing) return 'dishRemoval'
+  if (records.dishMenu) return 'dishMenu'
+  if (records.editing) return 'dishCard'
+  if (start?.memo) return 'memoCard'
+  if (start?.viewer) return 'photoViewer'
+  if (records.open === 'meal') return 'sheet'
+  return records.mealSelection ? 'review' : 'list'
+}
+
+function stageSixPending(
+  surface: ReturnType<typeof stageSixSurface>,
+  multiplePhotos: boolean,
+) {
+  switch (surface) {
+    case 'arrange':
+      return 'arrangement'
+    case 'mealMenu':
+    case 'dishMenu':
+      return surface
+    case 'dishRemoval':
+      return multiplePhotos ? 'multiplePhotoRemoval' : undefined
+    default:
+      return multiplePhotos ? 'multiplePhotos' : undefined
+  }
+}
+
+function stageSixScene(records: Partial<Records>, start?: DaysStart) {
+  const meals = [
+    ...(records.meal ? [records.meal] : []),
+    ...(records.past ?? []),
+  ]
+  const dishes = meals.flatMap((meal) => meal.dishes)
+  const bandMealID = records.meal ? mealKey(records.meal) : undefined
+  const sheetPlace = records.open === 'mealPlace'
+  const placeMealID = sheetPlace
+    ? bandMealID
+    : records.mealRemoval?.layer === 'place'
+      ? records.mealRemoval.mealId
+      : undefined
+  const focusedDishID =
+    records.removing ??
+    records.editing ??
+    records.dishMenu ??
+    records.mealSelection?.dishId
+  const multiplePhotos = dishes.some(
+    (dish) => dish.id === focusedDishID && dish.morePhotos?.length,
+  )
+  const surface = stageSixSurface(records, start)
+
+  return {
+    surface,
+    waitingFor: stageSixPending(surface, multiplePhotos),
+    content: scene(
+      {
+        ...records,
+        mealRemoval: placeMealID ? undefined : records.mealRemoval,
+      },
+      start,
+      false,
+      true,
+    ),
+    bandMealID,
+    arranging: records.arranging,
+    placePicker: placeMealID
+      ? {
+          mealID: placeMealID,
+          fromSheet: sheetPlace,
+          shops: records.shops ?? [],
+          area: records.area,
+        }
+      : undefined,
+    cardStart: records.cardStart,
+    outcome:
+      typeof records.said === 'object'
+        ? (records.said ?? undefined)
+        : undefined,
+    photoIndex: start?.photoShown,
+    morePhotos: Object.fromEntries(
+      dishes.flatMap((dish) =>
+        dish.morePhotos?.length
+          ? [
+              [
+                dish.id,
+                dish.morePhotos.map((photo, index) => ({
+                  id: photo.key,
+                  time: dish.moreTimes?.[index] ?? dish.time,
+                })),
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
+  }
+}
+
+export function stageSixDaysFixtures() {
+  const stage: {
+    mock: { groups: { hidden?: boolean; shots: StageSixShot[] }[] }
+  } = readStage(stageDir('6'))
+  const groups = stage.mock.groups.map(({ hidden, shots }) => ({
+    hidden: hidden ?? false,
+    shots: shots.map(({ id, path, caption }) => ({ id, path, caption })),
+  }))
+  const patterns: Record<
+    string,
+    { records: Partial<Records>; start?: DaysStart }
+  > = {
+    ...arrangeScenes,
+    ...dishEditScenes,
+  }
+  const scenes: Record<string, ReturnType<typeof stageSixScene>> = {}
+  for (const { shots } of groups) {
+    for (const { id, path } of shots) {
+      const route = new URL(path, 'https://example.test').pathname
+      if (Object.hasOwn(scenes, route)) continue
+      const pattern =
+        route.startsWith('/days/') && patterns[route.slice('/days/'.length)]
+      if (!pattern) throw new Error(`No stage 6 days scene for ${id}: ${path}`)
+      scenes[route] = stageSixScene(pattern.records, pattern.start)
+    }
+  }
+  return { groups, scenes }
+}
+
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
     Object.entries(daysScenes).map(([name, value]) => {
@@ -213,6 +350,7 @@ export const daysSceneFile = join(
 export function daysScenesSwift(): string {
   const json = daysScenesJSON().trim()
   const example = JSON.stringify(JSON.parse(json).example)
+  const stageSix = JSON.stringify(stageSixDaysFixtures())
   return `// Generated by apps/ios/Scripts/gen/days-scenes.ts.
 nonisolated enum DaysExampleData {
   static let json = ##"""
@@ -225,6 +363,9 @@ nonisolated enum DaysExampleData {
     static let updateVersion = ${JSON.stringify(mockVersion)}
     static let json = ##"""
       ${json}
+      """##
+    static let stageSixJSON = ##"""
+      ${stageSix}
       """##
   }
 #endif

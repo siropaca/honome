@@ -6,6 +6,60 @@
   import HONOMEShell
   import SwiftUI
 
+  private struct StageSixDaysScene: Decodable {
+    struct PlacePicker: Decodable {
+      let mealID: String
+      let fromSheet: Bool
+      let shops: [String]
+      let area: String?
+    }
+
+    struct CardStart: Decodable {
+      struct Written: Decodable {
+        let name: String?
+        let memo: String?
+        let feeling: DishFeeling?
+        let declined: Bool?
+
+        var draft: DishCardDraft {
+          .init(name: name ?? "", memo: memo ?? "", feeling: declined == true ? .declined : feeling)
+        }
+      }
+
+      let before: Written?
+      let discarding: Bool?
+    }
+
+    struct Outcome: Decodable {
+      enum Kind: String, Decodable { case split, move, merge, pair, apart }
+      let kind: Kind
+      let count: Int
+
+      var notice: AppNotice {
+        switch kind {
+        case .split:
+          AppNotice(message: .arrangeDidSplit, text: words(.arrangeDidSplit))
+        case .move:
+          AppNotice(message: .arrangeDidMove, text: words(.arrangeDidMove))
+        case .merge: AppNotice(message: .arrangeDidMerge)
+        case .pair: AppNotice(message: .arrangeDidPair)
+        case .apart: AppNotice(message: .arrangeDidApart)
+        }
+      }
+
+      private func words(_ resource: LocalizedStringResource) -> String {
+        JapaneseCounter.join(count, counter: String(localized: resource))
+      }
+    }
+
+    var content: DaysContent
+    let waitingFor: String?
+    let bandMealID: String?
+    let placePicker: PlacePicker?
+    let cardStart: CardStart?
+    let outcome: Outcome?
+  }
+
   struct DaysPatternPage: View {
     private let benchmark: Bool
     @State private var shell = ShellModel()
@@ -27,8 +81,14 @@
     private static let fixtures = try? JSONDecoder().decode(
       Fixtures.self, from: Data(DaysPatternData.json.utf8))
 
+    private struct StageSixFixtures: Decodable {
+      let scenes: [String: StageSixDaysScene]
+    }
+
+    private static let stageSixFixtures = try? JSONDecoder().decode(
+      StageSixFixtures.self, from: Data(DaysPatternData.stageSixJSON.utf8))
+
     init(pattern: RecordPattern) {
-      benchmark = pattern == .daysBenchmark
       let settings = pattern.rawValue.hasPrefix("/settings/")
       let update = pattern == .syncUpdateCover
       let scene = Self.fixtures.flatMap { fixtures -> DaysContent? in
@@ -44,12 +104,35 @@
         scene.example = fixtures.example
         return scene
       }
+      self.init(
+        scene: scene, benchmark: pattern == .daysBenchmark, settings: settings, update: update)
+    }
+
+    init(stageSixPath path: String) {
+      guard var fixture = Self.stageSixFixtures?.scenes[path] else {
+        fatalError("Unknown stage 6 days pattern: \(path)")
+      }
+      if let missing = fixture.waitingFor {
+        fatalError("Stage 6 days pattern \(path) needs \(missing)")
+      }
+      fixture.content.example = Self.fixtures?.example
+      self.init(scene: fixture.content, stageSix: fixture)
+    }
+
+    private init(
+      scene: DaysContent?, benchmark: Bool = false, settings: Bool = false,
+      update: Bool = false, stageSix: StageSixDaysScene? = nil
+    ) {
+      self.benchmark = benchmark
       _settingsPaths = State(initialValue: settings ? [.days: [.settings]] : [:])
       _partialUpdate = State(initialValue: update)
       _asksElsewhere = State(initialValue: scene?.sync?.asksElsewhere == true)
       _unsavedLost = State(initialValue: scene?.sync?.unsavedLost == true)
       let today = Self.fixtures?.scenes["list"]?.days.first
-      _sample = State(initialValue: scene.map { DaysSample(content: $0, today: today?.id) })
+      _sample = State(
+        initialValue: scene.map {
+          DaysSample(content: $0, today: today?.id, stageSix: stageSix)
+        })
     }
 
     var body: some View {
@@ -117,11 +200,12 @@
           if let meal = sample.placeMeal {
             RecordMealPlacePicker(
               count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
-              fixedShops: [meal.place], fixedAreaName: meal.place,
-              close: { sample.placeMeal = nil },
+              fixedShops: sample.fixturePlacePicker?.shops ?? [meal.place],
+              fixedAreaName: sample.fixturePlacePicker?.area ?? meal.place,
+              close: { sample.closePlacePicker() },
               select: { place in
                 sample.choosePlace(place, meal: meal)
-                sample.placeMeal = nil
+                sample.closePlacePicker()
               })
           }
         }
@@ -332,6 +416,8 @@
 
     var content: DaysContent
     private let today: DateComponents?
+    private let stageSixBandMealID: String?
+    var fixturePlacePicker: StageSixDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
     let reviewFeelings = DishFeelingPanelModel()
     let sheetFeelings = DishFeelingPanelModel()
@@ -352,9 +438,10 @@
     var itemRemoval: ItemRemoval?
     private var keys: [String: UUID] = [:]
 
-    init(content: DaysContent, today: String?) {
+    init(content: DaysContent, today: String?, stageSix: StageSixDaysScene? = nil) {
       self.content = content
       self.today = today.flatMap(Self.dayComponents)
+      stageSixBandMealID = stageSix?.bandMealID
       for day in content.days {
         for meal in day.meals {
           keys[meal.id] = UUID()
@@ -367,6 +454,11 @@
       }
       wholeRemoval = content.start.mealRemoval
       if content.start.removedMeal == true { notice = .init(message: .stripRemoved) }
+      if let outcome = stageSix?.outcome { notice = outcome.notice }
+      if let picker = stageSix?.placePicker {
+        fixturePlacePicker = picker
+        placeMeal = content.meal(id: picker.mealID)?.1
+      }
       if let removing = content.start.removing, let (meal, _) = findDish(removing) {
         requestRemoval(key(removing), from: meal.id)
       }
@@ -382,11 +474,14 @@
           case "memo": .memo
           default: nil
           }
-        edit(meal, dish, field: field, atLaunch: true)
+        edit(meal, dish, field: field, atLaunch: true, fixture: stageSix?.cardStart)
       }
     }
 
-    var bandMeal: DaysMeal? { content.currentMeal ?? content.days.first?.meals.first }
+    var bandMeal: DaysMeal? {
+      stageSixBandMealID.flatMap { content.meal(id: $0)?.1 }
+        ?? content.currentMeal ?? content.days.first?.meals.first
+    }
 
     func bandCaption(_ meal: DaysMeal) -> String {
       RecordWords.stripCaption(
@@ -583,6 +678,12 @@
       }
     }
 
+    func closePlacePicker() {
+      if fixturePlacePicker?.fromSheet == true { sheetID = fixturePlacePicker?.mealID }
+      fixturePlacePicker = nil
+      placeMeal = nil
+    }
+
     private func editMemo(_ meal: DaysMeal, title: String, start: String? = nil) {
       guard card == nil else { return }
       let original = meal.memo ?? ""
@@ -615,8 +716,10 @@
         })
     }
 
-    private func edit(_ meal: DaysMeal, _ dish: DaysDish, field: DaysField?, atLaunch: Bool = false)
-    {
+    private func edit(
+      _ meal: DaysMeal, _ dish: DaysDish, field: DaysField?, atLaunch: Bool = false,
+      fixture: StageSixDaysScene.CardStart? = nil
+    ) {
       guard card == nil else { return }
       let draft = DishCardDraft(
         name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
@@ -624,7 +727,9 @@
       let request = DishCardRequest(
         photo: print(dish, full: true),
         initial: draft,
+        original: fixture?.before?.draft,
         scrollToEnd: atLaunch && content.start.cardScrollEnd == true,
+        problem: fixture?.discarding == true ? .discard : nil,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         shown: { [weak self] in self?.firstCardShown = true },
         save: { [weak self] value, _ in
