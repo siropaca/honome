@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type Ref,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react'
@@ -91,10 +92,16 @@ export function BottomSheet({
   footer,
   over,
   handle,
+  settled = false,
+  modal = false,
   children,
 }: {
   readonly onClose: () => void
   readonly handle?: Ref<SheetHandle>
+  /** A scene that opens with the sheet already in place. */
+  readonly settled?: boolean
+  /** Blocks the opposite page while a decision is pending on a book. */
+  readonly modal?: boolean
   /** A share of the screen's height, in place of as tall as its content. */
   readonly height?: number
   /** Dim the page above it. Off over a photo that is still being looked at. */
@@ -109,6 +116,9 @@ export function BottomSheet({
   const s = useSpace()
   const below = useMoreBelow()
   const { up, travel, leave } = useSheetMotion(onClose)
+  useLayoutEffect(() => {
+    if (settled) up.setValue(1)
+  }, [settled, up])
   const { y, handlers } = usePull(leave)
   useImperativeHandle(handle, () => ({ leave }), [leave])
   const page = over ? undefined : bookPages(screen)?.right
@@ -137,7 +147,7 @@ export function BottomSheet({
       }}
       pointerEvents="box-none"
     >
-      {page ? null : (
+      {page && !modal ? null : (
         <Animated.View
           style={{
             position: 'absolute',

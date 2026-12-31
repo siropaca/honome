@@ -1,9 +1,11 @@
 import { copy } from '@honome/copy'
 import { mockVersion } from '@honome/fixtures'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { PrimaryButton } from '../../components/Buttons'
 import { Text } from '../../components/Text'
-import { CoverMessage, CoverPage } from './CoverPage'
+import { resumeAfterUpdate } from '../../mock/sync'
+import { CoverMessage, CoverPage, closeCover } from './CoverPage'
 
 /** Each look of the update screen, named as its path (/update/<state>). */
 export const updateStates = ['default', 'direct'] as const
@@ -43,6 +45,17 @@ function Version() {
  * TestFlight, a button opening TestFlight takes its place (spec, not built yet).
  */
 export function UpdateScreen({ initial }: { readonly initial: UpdateState }) {
+  const router = useRouter()
+  const { sync } = useLocalSearchParams<{ sync?: string }>()
+  const canClose = sync === '1'
+  const onClose = canClose ? () => closeCover(router) : undefined
+
+  /** Stands in for completing the update and returning to the records. */
+  function update(): void {
+    resumeAfterUpdate()
+    closeCover(router)
+  }
+
   if (initial === 'direct')
     return (
       <CoverPage
@@ -54,11 +67,17 @@ export function UpdateScreen({ initial }: { readonly initial: UpdateState }) {
     )
   return (
     <CoverPage
+      onClose={onClose}
       message={
         <CoverMessage title={copy.update.title} body={copy.update.body} />
       }
       near={<Version />}
-      buttons={<PrimaryButton label={copy.update.appStore} />}
+      buttons={
+        <PrimaryButton
+          label={copy.update.appStore}
+          onPress={canClose ? update : undefined}
+        />
+      }
     />
   )
 }

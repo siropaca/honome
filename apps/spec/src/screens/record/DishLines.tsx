@@ -6,12 +6,17 @@ import { Pressable, View, type ViewInstance } from 'react-native'
 import type { FeelingAnswer } from '../../components/FeelingStamps'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
+import { OsAlert } from '../../components/OsAlert'
 import { Overlay } from '../../components/Overlay'
 import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
+import { bookPages } from '../../frame/pages'
+import { contentWidth, useScreen } from '../../frame/screen'
 import {
   closeFeeling,
   type Dish,
+  type Meal,
+  removeDish,
   sendWritten,
   updateRecords,
   useRecords,
@@ -34,6 +39,49 @@ export function editDish(id: string, writing?: 'name'): void {
   })
 }
 
+/** The same OS confirmation over the meal's sheet or its review page. */
+export function DishRemovalAlert({
+  dish,
+  meal,
+  reviewing = false,
+}: {
+  readonly dish: Dish
+  readonly meal: Meal
+  readonly reviewing?: boolean
+}) {
+  const screen = useScreen()
+  const page = bookPages(screen)?.right ?? {
+    left: 0,
+    width: contentWidth(screen),
+  }
+  const losesMealMemo = meal.dishes.length === 1 && Boolean(meal.memo)
+  const message = losesMealMemo
+    ? dish.inRoll
+      ? copy.meal.removeMemoNoteInRoll
+      : copy.meal.removeMemoNote
+    : dish.inRoll
+      ? copy.meal.removeNoteInRoll
+      : copy.meal.removeNote
+  return (
+    <OsAlert
+      title={copy.meal.removeAsk}
+      message={message}
+      page={page}
+      actions={[
+        {
+          label: copy.meal.removeNo,
+          onPress: () => updateRecords({ removing: null }),
+        },
+        {
+          label: copy.meal.removeYes,
+          destructive: true,
+          onPress: () => removeDish(dish.id, reviewing),
+        },
+      ]}
+    />
+  )
+}
+
 /** The menu aligned with the dish name, or with the timestamp in the stage 2 patterns. */
 export function DishMenu({
   dish,
@@ -53,6 +101,7 @@ export function DishMenu({
   readonly drop?: number
 }) {
   const { dishMenu } = useRecords()
+  const page = bookPages(useScreen())?.right
   const button = useRef<ViewInstance>(null)
   const items: MenuItem[] = []
   if (!legacy)
@@ -98,6 +147,7 @@ export function DishMenu({
           <Menu
             items={items}
             from={button}
+            span={page}
             onClose={() => updateRecords({ dishMenu: null })}
           />
         </Overlay>

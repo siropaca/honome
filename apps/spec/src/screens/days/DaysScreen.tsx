@@ -10,6 +10,7 @@ import {
   withAlpha,
 } from '@honome/design'
 import type { DayKey } from '@honome/domain'
+import { useLocalSearchParams } from 'expo-router'
 import { type ReactNode, useRef, useState } from 'react'
 import {
   type LayoutChangeEvent,
@@ -22,6 +23,7 @@ import {
 } from 'react-native'
 import { Wordmark } from '../../components/Logo'
 import { BandButtons, navInset } from '../../components/NavButtons'
+import { OsAlert } from '../../components/OsAlert'
 import { Print } from '../../components/Print'
 import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
@@ -34,11 +36,21 @@ import {
   referenceDate,
 } from '../../mock/dayScenes'
 import {
+  countAllUnsent,
   type Meal,
   mealKey,
   updateRecords,
   useRecords,
 } from '../../mock/records'
+import {
+  defaultSync,
+  dismissUnsavedLost,
+  listDelayNote,
+  photoDelayNote,
+  useSync,
+  useSyncScene,
+} from '../../mock/sync'
+import { syncOfDays } from '../../mock/syncScenes'
 import { barsSpace } from '../../shell/barLayout'
 import { sampleInk } from '../../theme/sample'
 import { tokenScale } from '../../theme/textSize'
@@ -48,6 +60,7 @@ import { dayWords, groupDays, monthStarts, receivedPhotos } from './dayGroups'
 import { MealReview } from './MealReview'
 import { clearTimesUnderThumb, MonthThumb, useMonthThumb } from './MonthThumb'
 import { StartHere } from './StartHere'
+import { SyncNotice, syncNotice } from './SyncNotice'
 
 /** A day is a locator in the list; its place names carry the stronger type. */
 function DayHeading({ day }: { readonly day: DayKey }) {
@@ -77,6 +90,7 @@ function MealRow({
   readonly startAtEnd?: boolean
 }) {
   const { textSize } = useTheme()
+  const { photos } = useSync()
   const tray = useRef<ScrollViewInstance>(null)
   const started = useRef(false)
   const columns = useScreen().fold?.axis === 'horizontal' ? 4 : 3
@@ -160,9 +174,11 @@ function MealRow({
             disabled={example}
             onPress={() => open(dish.id)}
           >
-            {received && !received.has(dish.id) ? (
+            {photos?.has(dish.id) || (received && !received.has(dish.id)) ? (
               <WaitingPhoto
                 short={size}
+                reason={photos?.get(dish.id)}
+                name={dish.name}
                 style={{
                   width: size,
                   height: size,
@@ -179,7 +195,7 @@ function MealRow({
   )
 }
 
-/** The first day's blank page, with the same rows faintly printed underneath. */
+/** A page without records: before the first, with the same rows faintly printed underneath. */
 function FirstDay({
   width,
   showExample,
@@ -195,7 +211,7 @@ function FirstDay({
         color="inkSecondary"
         style={{ marginHorizontal: screenMargin, marginBottom: space.space5 }}
       >
-        {copy.days.empty}
+        {showExample ? copy.days.empty : copy.days.removed}
       </Text>
       {showExample ? (
         <View pointerEvents="none" style={{ gap: daysLayout.dateGap }}>
@@ -280,10 +296,14 @@ export function DaysScreen({
 }) {
   const screen = useScreen()
   const { colors } = useTheme()
+  const { state } = useLocalSearchParams<{ state?: string }>()
+  useSyncScene(syncOfDays(state) ?? defaultSync)
+  const syncState = useSync()
   const page = listPage(screen)
   const book = bookPages(screen)
   // The iPhone Duo held open upright keeps the gear while the list scrolls (layouts.md).
   const gearStays = screen.fold?.axis === 'horizontal'
+  const records = useRecords()
   const {
     meal,
     past,
@@ -295,7 +315,8 @@ export function DaysScreen({
     editing,
     dishMenu,
     feelingOpen,
-  } = useRecords()
+  } = records
+  const notice = syncNotice(syncState, countAllUnsent(records))
   const groups = groupDays(meal ? [meal, ...past] : past)
   const months = monthStarts(groups)
   const [reviewCovered, setReviewCovered] = useState(false)
@@ -310,6 +331,11 @@ export function DaysScreen({
     months.length > 1
   const thumb = useMonthThumb(thumbEnabled, start?.monthThumb)
   const received = receivedPhotos(groups, photosReceived)
+  const photoLoading =
+    received &&
+    groups.some(({ meals }) =>
+      meals.some(({ dishes }) => dishes.some(({ id }) => !received.has(id))),
+    )
   const selected = mealSelection
     ? [meal, ...past].find(
         (item) => item && mealKey(item) === mealSelection.mealId,
@@ -420,15 +446,26 @@ export function DaysScreen({
             <Wordmark />
             {screen.band || gearStays ? null : gear}
           </View>
-          {restoring && groups.length === 0 ? (
+          {notice ? <SyncNotice notice={notice} /> : null}
+          {syncState.listDelay ? (
+            <View
+              style={{
+                marginHorizontal: screenMargin,
+                marginBottom: space.space4,
+                gap: space.space1,
+              }}
+            >
+              <Text variant="body" style={{ fontWeight: '600' }}>
+                {copy.sync.listTitle}
+              </Text>
+              <Text variant="footnote" color="inkSecondary">
+                {listDelayNote(syncState.listDelay)}
+              </Text>
+            </View>
+          ) : restoring && groups.length === 0 ? (
             <LoadingRows width={page.width} />
           ) : null}
-          {received &&
-          groups.some(({ meals }) =>
-            meals.some(({ dishes }) =>
-              dishes.some(({ id }) => !received.has(id)),
-            ),
-          ) ? (
+          {!notice && (syncState.photoDelay || photoLoading) ? (
             <Text
               variant="footnote"
               color="inkSecondary"
@@ -437,7 +474,9 @@ export function DaysScreen({
                 marginBottom: space.space3,
               }}
             >
-              {copy.days.photoLoading}
+              {syncState.photoDelay
+                ? photoDelayNote(syncState.photoDelay)
+                : copy.days.photoLoading}
             </Text>
           ) : null}
           {!restoring && groups.length === 0 ? (
@@ -526,6 +565,20 @@ export function DaysScreen({
         />
       ) : null}
       {example ? <StartHere /> : null}
+      {syncState.unsavedLost ? (
+        <OsAlert
+          page={page}
+          title={copy.sync.unsavedLostTitle}
+          message={copy.sync.unsavedLostNote}
+          actions={[
+            {
+              label: copy.meal.ok,
+              preferred: true,
+              onPress: dismissUnsavedLost,
+            },
+          ]}
+        />
+      ) : null}
     </View>
   )
 }

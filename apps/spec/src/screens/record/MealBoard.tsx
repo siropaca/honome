@@ -1,10 +1,11 @@
 import { copy } from '@honome/copy'
-import { dishFeelingMotion, printGap, space } from '@honome/design'
+import { dishFeelingMotion, printGap, radius, space } from '@honome/design'
 import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { Print } from '../../components/Print'
 import { Text } from '../../components/Text'
+import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import {
   type Dish,
@@ -12,6 +13,7 @@ import {
   updateRecords,
   useRecords,
 } from '../../mock/records'
+import { useSync } from '../../mock/sync'
 import { useSpace } from '../../theme/theme'
 import { DishLines, DishMenu } from './DishLines'
 
@@ -73,6 +75,20 @@ function DishPrint({
 }) {
   const print = useRef<ViewInstance>(null)
   const { feelingOpen } = useRecords()
+  const reason = useSync().photos?.get(dish.id)
+  if (reason)
+    return (
+      <WaitingPhoto
+        reason={reason}
+        short={size}
+        large
+        style={{
+          width: size,
+          minHeight: size,
+          borderRadius: radius.radiusPhoto,
+        }}
+      />
+    )
   return (
     <>
       <Pressable
@@ -133,7 +149,7 @@ export function MealBoard({
           >
             <DishPrint dish={dish} size={cell} shown={dishShown === dish.id} />
             {naming ? (
-              <DishLines dish={dish} removable={meal.now} />
+              <DishLines dish={dish} removable />
             ) : (
               <LegacyDishLine dish={dish} removable={meal.now} />
             )}

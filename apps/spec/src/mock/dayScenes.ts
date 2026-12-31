@@ -499,3 +499,5 @@ export const daysScenes = {
   'memo-writing': detail(tavern, {}, { memo: 'writing' }),
   'memo-discarding': detail(tavern, {}, { memo: 'discarding' }),
 } satisfies Record<string, DaysPattern>
+
+export { detail, endedLunch, history, list, long, noodles, select, tavern }

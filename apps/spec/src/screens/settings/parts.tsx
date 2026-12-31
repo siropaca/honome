@@ -31,7 +31,8 @@ export function useStackedRows(): boolean {
 
 /**
  * A page of 設定: its large title and its sections, scrolling, on the given page of the screen.
- * The round buttons are placed by the screen (at the top, or in the side band).
+ * The round buttons are placed by the screen (at the top, or in the side band). When the
+ * tabs sit at the bottom, the scroll view ends above them so a button can be read and pressed.
  */
 export function SettingsPage({
   span,
@@ -56,14 +57,14 @@ export function SettingsPage({
       style={{
         position: 'absolute',
         top: 0,
-        bottom: 0,
+        bottom: screen.band ? 0 : bottomSpace,
         left: span.left,
         width: span.width,
       }}
       contentContainerStyle={{
         paddingTop: screen.top + (topRow ? navRowHeight : 0) + s('space4'),
         paddingHorizontal: screenMargin,
-        paddingBottom: bottomSpace,
+        paddingBottom: screen.band ? bottomSpace : s('space4'),
         alignItems: 'center',
       }}
       showsVerticalScrollIndicator={false}
@@ -227,16 +228,18 @@ function OpeningRow({
  */
 export function AccountRow({
   email,
+  caption,
   selected = false,
   onPress,
 }: {
   readonly email: string
+  readonly caption?: string
   readonly selected?: boolean
   readonly onPress?: () => void
 }) {
   return (
     <OpeningRow selected={selected} onPress={onPress}>
-      <AccountLine email={email} part />
+      <AccountLine email={email} caption={caption} part />
     </OpeningRow>
   )
 }

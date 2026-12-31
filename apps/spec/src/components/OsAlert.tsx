@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, View } from 'react-native'
-import { useScreen } from '../frame/screen'
+import { type Span, useScreen } from '../frame/screen'
 import { useTheme } from '../theme/theme'
 import { Glass } from './Glass'
 import { Overlay } from './Overlay'
@@ -47,10 +47,13 @@ export function OsAlert({
   title,
   message,
   actions,
+  page,
 }: {
   readonly title: string
   readonly message?: string
   readonly actions: readonly AlertAction[]
+  /** The page above which the alert is centered, while it dims the whole screen. */
+  readonly page?: Span
 }) {
   const screen = useScreen()
   const { colors, textSize } = useTheme()
@@ -76,7 +79,9 @@ export function OsAlert({
           backgroundColor: 'rgba(0, 0, 0, 0.22)',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: 24,
+          paddingVertical: 24,
+          paddingLeft: (page?.left ?? 0) + 24,
+          paddingRight: (page ? screen.width - page.left - page.width : 0) + 24,
           zIndex: 50,
         }}
       >

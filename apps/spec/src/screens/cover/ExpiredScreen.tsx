@@ -5,7 +5,7 @@ import {
   type MockAccount,
   otherAccount,
 } from '@honome/fixtures'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import {
@@ -24,11 +24,12 @@ import {
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
 import { signIn, signInMs, useSession } from '../../mock/session'
+import { resumeAfterLogin } from '../../mock/sync'
 import { useSpace, useTheme } from '../../theme/theme'
 import { AccountLine, useStackedRows } from '../settings/parts'
 import { signInFoot } from '../welcome/WelcomeDock'
 import { dockOf } from '../welcome/WelcomeScreen'
-import { CoverMessage, CoverPage } from './CoverPage'
+import { CoverMessage, CoverPage, closeCover } from './CoverPage'
 
 /**
  * Each look of ログインが切れました, named as its path (/expired/<state>): as it opens, signing
@@ -37,6 +38,7 @@ import { CoverMessage, CoverPage } from './CoverPage'
  */
 export const expiredStates = [
   'default',
+  'cancel',
   'signing-in',
   'cancelled',
   'failed',
@@ -116,16 +118,22 @@ function ChosenAccount({ email }: { readonly email: string }) {
  */
 export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
   const router = useRouter()
+  const { start } = useLocalSearchParams<{ start?: string }>()
   const s = useSpace()
   const session = useSession()
   const previous = session.account
   const screen = useScreen()
   const pages = bookPages(screen)
   const book = pages !== undefined
-  const [step, setStep] = useState<Step>(initial)
-  const [back, setBack] = useState<ExpiredState>(
-    initial === 'signing-in' ? 'default' : initial,
+  const canClose = initial === 'cancel'
+  const first = canClose ? 'default' : initial
+  const [step, setStep] = useState<Step>(
+    canClose && start === 'signin' ? 'ask' : first,
   )
+  const [back, setBack] = useState<ExpiredState>(
+    first === 'signing-in' ? 'default' : first,
+  )
+  const onClose = canClose ? () => closeCover(router) : undefined
   const [chosen, setChosen] = useState<MockAccount>(otherAccount)
   const [moving, setMoving] = useState(false)
 
@@ -133,10 +141,15 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
     if (step !== 'signing-in' || !moving) return
     const timer = setTimeout(() => {
       signIn(previous, true)
-      router.replace('/')
+      if (canClose) {
+        resumeAfterLogin()
+        closeCover(router)
+      } else {
+        router.replace('/')
+      }
     }, signInMs)
     return () => clearTimeout(timer)
-  }, [step, moving, router, previous])
+  }, [step, moving, router, previous, canClose])
 
   /**
    * Opens the OS's alert on the way to Google's page.
@@ -191,6 +204,7 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
     return (
       <View style={{ flex: 1 }}>
         <CoverPage
+          onClose={onClose}
           message={
             <CoverMessage
               title={copy.expired.otherTitle}
@@ -245,6 +259,7 @@ export function ExpiredScreen({ initial }: { readonly initial: ExpiredState }) {
   return (
     <View style={{ flex: 1 }}>
       <CoverPage
+        onClose={onClose}
         message={
           <CoverMessage title={copy.expired.title} body={copy.expired.body} />
         }

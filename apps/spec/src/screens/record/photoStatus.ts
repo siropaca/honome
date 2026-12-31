@@ -58,16 +58,16 @@ function topIsLight(
 
 /** Chooses the status ink from the crop drawn on the card. */
 export function usePhotoStatus(
-  sample: SamplePhoto,
+  sample: SamplePhoto | undefined,
   width: number,
   height: number,
   statusHeight: number,
   ratio = photoRatio.photoCapture,
 ): 'darkContent' | 'lightContent' {
-  const uri = photoAddress(sample, 'whole', ratio)
+  const uri = sample && photoAddress(sample, 'whole', ratio)
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null)
   useEffect(() => {
-    if (typeof document === 'undefined') return
+    if (!uri || typeof document === 'undefined') return
     const image = new window.Image()
     image.crossOrigin = 'anonymous'
     image.onload = () => setLoaded(image)
@@ -77,13 +77,13 @@ export function usePhotoStatus(
     }
   }, [uri])
   if (!loaded || loaded.src !== uri || width <= 0 || height <= 0) {
-    return sample.key === 'toast' ? 'darkContent' : 'lightContent'
+    return sample?.key === 'toast' ? 'darkContent' : 'lightContent'
   }
   try {
     return topIsLight(loaded, width, height, statusHeight)
       ? 'darkContent'
       : 'lightContent'
   } catch {
-    return sample.key === 'toast' ? 'darkContent' : 'lightContent'
+    return sample?.key === 'toast' ? 'darkContent' : 'lightContent'
   }
 }

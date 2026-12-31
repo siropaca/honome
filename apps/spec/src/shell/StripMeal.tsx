@@ -12,7 +12,8 @@ import { Animated, Easing, Pressable, View } from 'react-native'
 import { Print } from '../components/Print'
 import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
-import { type Box, countUnsent, type Meal } from '../mock/records'
+import { type Box, countUnsent, type Meal, useRecords } from '../mock/records'
+import { useSync } from '../mock/sync'
 import {
   isAfterMidnight,
   mealKind,
@@ -107,7 +108,7 @@ function StripPrints({
   const still = reduceMotion || !kept
   const shift = useRef(new Animated.Value(still ? 1 : 0)).current
   const newest = meal.dishes[0]?.id
-  // biome-ignore lint/correctness/useExhaustiveDependencies: plays again for each dish kept
+  // Plays again for each dish kept.
   useEffect(() => {
     if (still) {
       shift.setValue(1)
@@ -195,9 +196,17 @@ export function StripMeal({
     meal.day === 'today' && (meal.now || !isAfterMidnight(time))
       ? time
       : `${recordMealDay(meal)} ${time}`
-  const sending = unsent > 0 ? [copy.meal.unsent] : []
   // Asking how it was, the place goes over the question; with none, which meal it was still does.
   const asks = meal.asks === true && !meal.now
+  const sync = useSync()
+  const { online } = useRecords()
+  const canWait =
+    !asks &&
+    !sync.expired &&
+    sync.progress?.kind !== 'stuck' &&
+    (sync.progress?.kind === 'waiting' || !online)
+  const sending =
+    unsent > 0 ? [canWait ? copy.sync.later : copy.meal.unsent] : []
   const about = asks && meal.place.type !== 'none' ? place : mealKind(meal)
   const tail = [when, ...sending].join(' · ')
   const over = `${about} · ${tail}`
@@ -223,9 +232,9 @@ export function StripMeal({
         emWidth(under) * textStyles.name.size * large,
       )
   const room = width - capsuleInset.regular - addInset / 2 - wordsGap - 36
-  const prints = received
-    ? meal.dishes.filter((dish) => received.has(dish.id))
-    : meal.dishes
+  const prints = meal.dishes.filter(
+    ({ id }) => !sync.photos?.has(id) && (received?.has(id) ?? true),
+  )
   const count = Math.min(
     prints.length,
     fittingPrints(

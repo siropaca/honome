@@ -17,6 +17,7 @@ import {
   useRecords,
 } from '../../mock/records'
 import { clearSignedInNotice, useSession } from '../../mock/session'
+import { useSync } from '../../mock/sync'
 import { barsSpace } from '../../shell/barLayout'
 import { useSpace } from '../../theme/theme'
 import {
@@ -26,6 +27,7 @@ import {
   SettingsGroup,
   SettingsPage,
 } from './parts'
+import { SyncSettings } from './SyncSettings'
 
 /**
  * Goes back one page, or, when the page was opened by its URL with nothing under it, to the
@@ -51,7 +53,7 @@ function close(router: ReturnType<typeof useRouter>): void {
 type SettingsPart = 'account' | 'sources'
 
 /**
- * What 設定 holds, in this stage only the section アカウント; then, after every section, the way
+ * What 設定 holds: 同期 and アカウント; then, after every section, the way
  * to another account and ログアウト as a quiet button, so it is reached without opening a page
  * (作り手の指摘、2026-12-24); last, whose data the names of the towns are made from (作り手の判断、
  * 2026-12-27).
@@ -71,11 +73,14 @@ function SettingsRows({
   readonly onSignOut: () => void
 }) {
   const s = useSpace()
+  const { expired } = useSync()
   return (
     <>
+      <SyncSettings />
       <SettingsGroup title={copy.settings.accountSection}>
         <AccountRow
           email={email}
+          caption={expired ? copy.expired.account : undefined}
           selected={selected === 'account'}
           onPress={onAccount}
         />
@@ -103,9 +108,13 @@ function SettingsRows({
  */
 function AccountContent({ email }: { readonly email: string }) {
   const s = useSpace()
+  const { expired } = useSync()
   return (
     <View style={{ gap: s('space3') }}>
-      <AccountLine email={email} />
+      <AccountLine
+        email={email}
+        caption={expired ? copy.expired.account : undefined}
+      />
       <Text variant="footnote" color="inkSecondary">
         {copy.settings.accountNote}
       </Text>
@@ -292,9 +301,9 @@ function SettingsPageInDays({
 }
 
 /**
- * 設定 (the gear at the top right of 日々), in this stage only its section アカウント: one row
+ * 設定 (the gear at the top right of 日々), with 同期 and アカウント: one row
  * with the address signed in with, opening アカウント (settings.md "設定"), and ログアウト at the
- * end. The other sections come in stage 20. ログアウト asks first, saying that the records are
+ * end. More sections come in stage 20. ログアウト asks first, saying that the records are
  * not deleted; then ようこそ comes back, where Google's page lets any account be chosen, so
  * someone signed in with the wrong one chooses again there.
  */

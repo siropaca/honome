@@ -19,6 +19,7 @@ import {
   type ViewInstance,
 } from 'react-native'
 import { Glass } from '../../components/Glass'
+import { Menu } from '../../components/Menu'
 import {
   BandButtons,
   navInset,
@@ -41,18 +42,22 @@ import {
   type Dish,
   type Meal,
   type MealSelection,
+  mealKey,
+  removeMeal,
   updateRecords,
   useRecords,
 } from '../../mock/records'
+import { type PhotoWait, useSync } from '../../mock/sync'
 import { barsSpace } from '../../shell/barLayout'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { DishCard } from '../record/DishCard'
-import { DishLines } from '../record/DishLines'
+import { DishLines, DishRemovalAlert } from '../record/DishLines'
 import { usePhotoStatus } from '../record/photoStatus'
 import { mealPlaceName } from '../record/placeWords'
 import { pinnedWhen, reviewWhen } from './dayGroups'
 import { MealMemoCard } from './MealMemoCard'
+import { RemoveMealSheet } from './RemoveMealSheet'
 
 /** Marks the words that end where the clock begins. The photos go on under it. */
 const underClockWords = { dataSet: { underClock: 'words' } } as object
@@ -153,7 +158,8 @@ function ClockOnPhoto({
 function ReviewedDish({
   dish,
   width,
-  ready,
+  photoHeight,
+  unavailable,
   showWaiting,
   viewer,
   onViewer,
@@ -162,7 +168,8 @@ function ReviewedDish({
   readonly dish: Dish
   /** Width of the page, which the photo fills. */
   readonly width: number
-  readonly ready: boolean
+  readonly photoHeight: number
+  readonly unavailable?: PhotoWait
   readonly showWaiting: boolean
   readonly viewer: boolean
   readonly onViewer: (open: boolean) => void
@@ -174,7 +181,7 @@ function ReviewedDish({
 
   return (
     <View style={{ opacity: dimmed ? dishFeelingMotion.othersOpacity : 1 }}>
-      {ready ? (
+      {!unavailable ? (
         <Pressable
           ref={image}
           onPress={() => onViewer(true)}
@@ -189,9 +196,15 @@ function ReviewedDish({
         </Pressable>
       ) : (
         <WaitingPhoto
-          short={width * Math.min(1, 1 / aspectRatio)}
-          words={showWaiting ? copy.days.photoLoading : undefined}
-          style={{ aspectRatio }}
+          short={Math.min(width, photoHeight)}
+          reason={unavailable}
+          large
+          words={
+            showWaiting && unavailable === 'loading'
+              ? copy.days.photoLoading
+              : undefined
+          }
+          style={{ height: photoHeight }}
         />
       )}
       <View
@@ -199,9 +212,9 @@ function ReviewedDish({
         // The name must not press against the photo above it.
         style={{ paddingHorizontal: screenMargin, paddingTop: space.space2 }}
       >
-        <DishLines dish={dish} reviewing />
+        <DishLines dish={dish} reviewing removable />
       </View>
-      {viewer && ready ? (
+      {viewer && !unavailable ? (
         <PhotoViewer
           photo={dish.photo}
           aspectRatio={aspectRatio}
@@ -233,9 +246,32 @@ export function MealReview({
   const { colors, reduceMotion, textSize } = useTheme()
   const book = bookPages(screen)
   const page = book?.right ?? { left: 0, width: contentWidth(screen) }
-  const { editing, cardStart, feelingOpen, open } = useRecords()
+  const { editing, cardStart, feelingOpen, mealRemoval, open, removing } =
+    useRecords()
+  const key = mealKey(meal)
+  const removal = mealRemoval?.mealId === key && !open ? mealRemoval : undefined
+  const sheetCoversPage =
+    open === 'meal' || open === 'mealPlace' || removal?.layer === 'confirm'
+  const more = useRef<ViewInstance>(null)
+  const sync = useSync()
   const dishes = [...meal.dishes].reverse()
+  /** Finds the placeholder reason for an unavailable photo. */
+  function photoWait(id: string): PhotoWait | undefined {
+    return (
+      sync.photos?.get(id) ??
+      (received && !received.has(id) ? 'loading' : undefined)
+    )
+  }
+  // A message can use less height than the original photo, leaving room for the name,
+  // feeling and the first lines of a memo when opening at that frame.
+  const photoRoom = screen.height - barsSpace(screen) - roundButtonSize * 2
+  const memoLines =
+    textStyles.subhead.lineHeight * tokenScale(textStyles.subhead, textSize) * 2
+  const availablePhotos = sync.photos
+    ? new Set(dishes.filter(({ id }) => !photoWait(id)).map(({ id }) => id))
+    : received
   const edited = open ? undefined : dishes.find((dish) => dish.id === editing)
+  const removed = open ? undefined : dishes.find((dish) => dish.id === removing)
   const first = dishes[0]?.id
   const anchor =
     selection.pinned || selection.dishId !== first
@@ -266,7 +302,7 @@ export function MealReview({
   const titleSide = screen.band
     ? screenMargin
     : navInset + roundButtonSize + space.space3
-  const covered = Boolean(memo || viewer)
+  const covered = Boolean(memo || viewer || removal || removed)
   useEffect(() => {
     onCoverChange(covered)
     return () => onCoverChange(false)
@@ -274,7 +310,7 @@ export function MealReview({
 
   /** Leaves the detail in place on a book or returns to the same point in the list. */
   function back(): void {
-    updateRecords({ mealSelection: null })
+    updateRecords({ mealSelection: null, mealRemoval: undefined })
     onBack?.()
   }
 
@@ -298,10 +334,11 @@ export function MealReview({
   function scroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
     const y = Math.max(0, event.nativeEvent.contentOffset.y)
     const clock = y + screen.top / 2
-    const under = [...photos.current].find(
-      ([, place]) => place.top <= clock && place.bottom > clock,
-    )
-    setUnderClock(under?.[0])
+    const under = dishes.find(({ id }) => {
+      const place = photos.current.get(id)
+      return place && place.top <= clock && place.bottom > clock
+    })
+    setUnderClock(under?.id)
     setPinned(y > 0 && y + titleTop >= titleEnd.current)
     fadeWords(
       paper.current as unknown as HTMLElement | null,
@@ -309,7 +346,22 @@ export function MealReview({
     )
   }
 
+  /** Closes the menu or confirmation without changing the record. */
+  function closeRemoval(): void {
+    updateRecords({ mealRemoval: undefined })
+  }
+
   const backButton = onBack ? <RoundButton icon="back" onPress={back} /> : null
+  const moreButton = (
+    <View ref={more} testID="meal-more">
+      <RoundButton
+        icon="more"
+        onPress={() =>
+          updateRecords({ mealRemoval: { mealId: key, layer: 'menu' } })
+        }
+      />
+    </View>
+  )
   return (
     <View
       ref={paper}
@@ -324,7 +376,7 @@ export function MealReview({
       <PaperGrain />
       <ScrollView
         ref={vertical}
-        style={{ flex: 1 }}
+        style={[{ flex: 1 }, { overflowAnchor: 'none' } as object]}
         contentContainerStyle={{ paddingBottom: barsSpace(screen) }}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -338,37 +390,47 @@ export function MealReview({
             titleEnd.current = y
           }}
         />
-        {dishes.map((dish, index) => (
-          <View
-            key={dish.id}
-            style={{
-              marginTop: index ? space.space8 : 0,
-            }}
-            onLayout={(event) => {
-              const { y } = event.nativeEvent.layout
-              const photoHeight =
-                page.width / (dish.aspectRatio ?? photo.photoCapture)
-              photos.current.set(dish.id, { top: y, bottom: y + photoHeight })
-              if (dish.id !== anchor) return
-              jump.current =
-                y + (selection.pinned ? Math.max(0, photoHeight - 240) : 0)
-              openAtPhoto()
-            }}
-          >
-            {underClock === dish.id && !screen.band ? (
-              <ClockOnPhoto dish={dish} width={page.width} />
-            ) : null}
-            <ReviewedDish
-              dish={dish}
-              width={page.width}
-              ready={received?.has(dish.id) ?? true}
-              showWaiting={dish.id === showing}
-              viewer={viewer === dish.id}
-              dimmed={feelingOpen !== null && feelingOpen !== dish.id}
-              onViewer={(open) => setViewer(open ? dish.id : undefined)}
-            />
-          </View>
-        ))}
+        {dishes.map((dish, index) => {
+          const unavailable = photoWait(dish.id)
+          const fullHeight =
+            page.width / (dish.aspectRatio ?? photo.photoCapture)
+          const photoHeight =
+            unavailable && unavailable !== 'loading'
+              ? Math.min(fullHeight, photoRoom - (dish.memo ? memoLines : 0))
+              : fullHeight
+          return (
+            <View
+              key={dish.id}
+              style={{ marginTop: index ? space.space8 : 0 }}
+              onLayout={(event) => {
+                const { y } = event.nativeEvent.layout
+                photos.current.set(dish.id, { top: y, bottom: y + photoHeight })
+                if (dish.id !== anchor) return
+                // A message in the frame needs to stay below the pinned controls.
+                jump.current =
+                  y +
+                  (selection.pinned && !unavailable
+                    ? Math.max(0, photoHeight - 240)
+                    : 0)
+                openAtPhoto()
+              }}
+            >
+              {underClock === dish.id && !screen.band && !unavailable ? (
+                <ClockOnPhoto dish={dish} width={page.width} />
+              ) : null}
+              <ReviewedDish
+                dish={dish}
+                width={page.width}
+                photoHeight={photoHeight}
+                unavailable={unavailable}
+                showWaiting={dish.id === showing}
+                viewer={viewer === dish.id}
+                dimmed={feelingOpen !== null && feelingOpen !== dish.id}
+                onViewer={(open) => setViewer(open ? dish.id : undefined)}
+              />
+            </View>
+          )
+        })}
       </ScrollView>
       {pinned ? (
         <View
@@ -406,20 +468,62 @@ export function MealReview({
           </Pressable>
         </View>
       ) : null}
-      {!backButton || screen.band ? null : (
-        <TopButtons span={{ left: 0, width: page.width }} left={backButton} />
+      {screen.band ? null : (
+        <TopButtons
+          span={{ left: 0, width: page.width }}
+          left={backButton}
+          right={moreButton}
+        />
       )}
-      {screen.band && backButton ? (
+      {screen.band && !sheetCoversPage ? (
         <Overlay>
           {/* On a book the list is still there, and so is its gear, above this one. */}
-          <BandButtons after={book ? 1 : 0}>{backButton}</BandButtons>
+          <BandButtons after={book ? 1 : 0}>
+            {backButton}
+            {moreButton}
+          </BandButtons>
         </Overlay>
+      ) : null}
+      {removal?.layer === 'menu' ? (
+        <Overlay>
+          <Menu
+            from={more}
+            span={page}
+            heading={mealPlaceName(meal)}
+            onClose={closeRemoval}
+            items={[
+              {
+                label: copy.meal.removeMeal,
+                icon: 'exclude',
+                destructive: true,
+                onPress: () =>
+                  updateRecords({
+                    mealRemoval: { mealId: key, layer: 'confirm' },
+                  }),
+              },
+            ]}
+          />
+        </Overlay>
+      ) : null}
+      {removal?.layer === 'confirm' ? (
+        <Overlay>
+          <RemoveMealSheet
+            meal={meal}
+            received={availablePhotos}
+            settled={removal.settled}
+            onClose={closeRemoval}
+            onRemove={() => removeMeal(key)}
+          />
+        </Overlay>
+      ) : null}
+      {removed ? (
+        <DishRemovalAlert dish={removed} meal={meal} reviewing />
       ) : null}
       {memo ? (
         <Overlay>
           <MealMemoCard
             meal={meal}
-            received={received}
+            received={availablePhotos}
             start={memo}
             onClose={() => setMemo(undefined)}
           />

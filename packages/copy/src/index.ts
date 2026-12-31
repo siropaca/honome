@@ -99,6 +99,22 @@ export const copy = {
     removeNoteInRoll:
       'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',
     removeYes: '外す',
+    /** In the menu of 「…」 over a meal: the whole of it. */
+    removeMeal: 'この食事を記録から外す',
+    removeMealAsk: 'この食事を記録から外しますか？',
+    /**
+     * Under its photos: what goes with them, for how many of them are in カメラロール too (all,
+     * none, some), and then where those stay.
+     */
+    removeMealNote: '好みとメモも消え、元には戻せません。',
+    removeMealNoteNotInRoll: '写真、好み、メモも消え、元には戻せません。',
+    removeMealNoteSomeInRoll:
+      'カメラロールに保存していない写真、好み、メモは消え、元には戻せません。',
+    removeMealInRoll: 'カメラロールの写真は、そのまま残ります。',
+    /** Under each photo that is not in カメラロール, when only some of them are. */
+    removeMealPhotoGoes: '写真も消えます',
+    /** After the number of its dishes (5品を外す); for a meal of one dish, removeYes. */
+    removeMealYes: '品を外す',
     removeNo: 'キャンセル',
     /** After the time under a photo: when it was taken, not when the meal began (21:46に撮影). */
     takenAt: 'に撮影',
@@ -138,6 +154,84 @@ export const copy = {
     memoGone: '食事が記録から外されました',
     memoGoneNote: '書きかけを、必要ならコピーしてから閉じてください。',
     photoLoading: '写真を読み込んでいます…',
+  },
+  /**
+   * What has not reached HONOME yet, or has not come back from it (sync.md). Each place answers
+   * whether the records are safe and whether there is something to do. 同期, not 送る.
+   */
+  sync: {
+    /** On the strip, while waiting is all there is to do (no signal, HONOME down for a while). */
+    later: 'あとで同期します',
+    /** The section on 設定. */
+    section: '同期',
+    /** After a number: how long it has not moved (3日、3週間、2か月), then what. */
+    days: '日',
+    weeks: '週間',
+    months: 'か月',
+    stuck: '、同期が止まっています',
+    /** After the number of dishes: over 日々. */
+    onlyHere: '品に、この iPhone にしかない内容があります。',
+    /** Why, on 設定: what is known of it. The second is only waited for. */
+    offlineWhy: 'インターネットにつながると、自動で同期します。',
+    downWhy: 'HONOME の側の不具合で止まっています。直ると、自動で同期します。',
+    unknownWhy:
+      '原因を確認できませんでした。通信環境を確認して、もう一度お試しください。',
+    cautionTitle: 'アプリを削除しないでください',
+    /** Before and after the number of dishes (…削除すると、23品の内容は…). */
+    cautionBefore: '同期が終わる前に削除すると、',
+    cautionAfter: '品の内容は元に戻せません。',
+    now: '今すぐ同期',
+    /** Over the photos of those dishes. */
+    waiting: '未同期の品',
+    /** After the number of dishes: some wait, and it has not been long. */
+    waitingTitle: '品が未同期です',
+    /** After the number of dishes: they are on their way. */
+    syncing: '品を同期しています…',
+    syncingNote:
+      '途中でアプリを閉じても、次に開くと続きから同期します。機種を変えるのは、終わってからにしてください。',
+    /** After the number of dishes: nothing waits. */
+    done: '品すべてを同期できています',
+    doneNote: '機種を変えても、同じアカウントでログインすると見られます。',
+    /** Before the first record. */
+    doneNone: 'すべて同期できています',
+    /**
+     * The sign-in has run out (its title and its button are those of `expired`): what still works,
+     * and what does not. With dishes waiting, before and after their number. Once it has been long,
+     * onlyHere.
+     */
+    expiredNote: '記録はできますが、同期は止まっています。',
+    expiredWaitingBefore: '記録はできますが、',
+    expiredWaitingAfter: '品を同期できていません。',
+    /** After the number of photos: taken on another iPhone, which has not sent them. */
+    elsewhere: '枚の写真が、別の iPhone にあります',
+    elsewhereShort: '撮影した iPhone で開くと、自動で同期します。',
+    elsewhereNote: '撮影した iPhone で HONOME を開くと、自動で同期します。',
+    /** For someone who does not have that iPhone any more: only 日々 stops saying so. */
+    elsewhereGone: 'その iPhone が手元にないとき',
+    elsewhereGoneAsk: '日々の知らせを止めますか？',
+    elsewhereGoneNote:
+      '写真は、撮影した iPhone で HONOME を開くまで見られません。知らせを止めても、開くと自動で同期します。',
+    elsewhereGoneYes: '止める',
+    /** After the number of dishes: written by a newer HONOME than this one. */
+    updateTitle: 'アップデートしてください',
+    updateNote: '品の記録を、このバージョンでは開けません。',
+    /** In the place of a photo, small and large. */
+    photoElsewhere: '別の iPhone',
+    photoElsewhereTitle: 'この写真は、別の iPhone にあります',
+    photoElsewhereNote: '撮影した iPhone で HONOME を開くと、ここに出ます。',
+    photoLostTitle: 'この写真は、もう見られません',
+    photoLostNote:
+      '同期が終わる前に失われました。写真のほかは、そのまま見られます。',
+    photoOffline: 'インターネットにつながると、写真を読み込みます。',
+    photoDown: '写真を読み込めません。あとで自動で読み込みます。',
+    /** On a new iPhone, in place of the list and of the strip's words, while it cannot come. */
+    listTitle: '記録を読み込めません',
+    listOffline: 'インターネットにつながると、自動で読み込みます。',
+    listDown: 'HONOME の側の不具合です。直ると、自動で読み込みます。',
+    /** A photo taken and not kept, which cannot be opened any more: said once. */
+    unsavedLostTitle: '撮影した写真を開けませんでした',
+    unsavedLostNote:
+      '保存していない写真が1枚、失われました。保存した記録は、なくなっていません。',
   },
   /**
    * One dish: the lines under its photo on the meal's sheet, and the card 編集する opens
@@ -384,7 +478,7 @@ export const copy = {
     /** The page of the account. */
     account: 'アカウント',
     accountNote:
-      '記録は、このアカウントに保存されます。機種を変えても、同じアカウントでログインすると、記録が戻ります。',
+      '記録は、このアカウントに保存されます。機種を変えても、同じアカウントでログインすると、同期できた記録が戻ります。',
     /** Over ログアウト: the way to another account, as signing in chooses one. */
     signOutNote:
       '別のアカウントで使うときは、ログアウトしてから、アカウントを選び直してください。',

@@ -1475,6 +1475,94 @@
         }
       }
     },
+    "meal.removeMeal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この食事を記録から外す"
+          }
+        }
+      }
+    },
+    "meal.removeMealAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この食事を記録から外しますか？"
+          }
+        }
+      }
+    },
+    "meal.removeMealInRoll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラロールの写真は、そのまま残ります。"
+          }
+        }
+      }
+    },
+    "meal.removeMealNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好みとメモも消え、元には戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removeMealNoteNotInRoll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真、好み、メモも消え、元には戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removeMealNoteSomeInRoll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラロールに保存していない写真、好み、メモは消え、元には戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removeMealPhotoGoes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真も消えます"
+          }
+        }
+      }
+    },
+    "meal.removeMealYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を外す"
+          }
+        }
+      }
+    },
     "meal.removeMemoNote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2086,7 +2174,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "記録は、このアカウントに保存されます。機種を変えても、同じアカウントでログインすると、記録が戻ります。"
+            "value" : "記録は、このアカウントに保存されます。機種を変えても、同じアカウントでログインすると、同期できた記録が戻ります。"
           }
         }
       }
@@ -2494,6 +2582,501 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記録は保存しました。写真はカメラロールに保存できませんでした。"
+          }
+        }
+      }
+    },
+    "sync.cautionAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品の内容は元に戻せません。"
+          }
+        }
+      }
+    },
+    "sync.cautionBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期が終わる前に削除すると、"
+          }
+        }
+      }
+    },
+    "sync.cautionTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを削除しないでください"
+          }
+        }
+      }
+    },
+    "sync.days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日"
+          }
+        }
+      }
+    },
+    "sync.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品すべてを同期できています"
+          }
+        }
+      }
+    },
+    "sync.doneNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて同期できています"
+          }
+        }
+      }
+    },
+    "sync.doneNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "機種を変えても、同じアカウントでログインすると見られます。"
+          }
+        }
+      }
+    },
+    "sync.downWhy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HONOME の側の不具合で止まっています。直ると、自動で同期します。"
+          }
+        }
+      }
+    },
+    "sync.elsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚の写真が、別の iPhone にあります"
+          }
+        }
+      }
+    },
+    "sync.elsewhereGone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その iPhone が手元にないとき"
+          }
+        }
+      }
+    },
+    "sync.elsewhereGoneAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日々の知らせを止めますか？"
+          }
+        }
+      }
+    },
+    "sync.elsewhereGoneNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真は、撮影した iPhone で HONOME を開くまで見られません。知らせを止めても、開くと自動で同期します。"
+          }
+        }
+      }
+    },
+    "sync.elsewhereGoneYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "止める"
+          }
+        }
+      }
+    },
+    "sync.elsewhereNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影した iPhone で HONOME を開くと、自動で同期します。"
+          }
+        }
+      }
+    },
+    "sync.elsewhereShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影した iPhone で開くと、自動で同期します。"
+          }
+        }
+      }
+    },
+    "sync.expiredNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録はできますが、同期は止まっています。"
+          }
+        }
+      }
+    },
+    "sync.expiredWaitingAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を同期できていません。"
+          }
+        }
+      }
+    },
+    "sync.expiredWaitingBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録はできますが、"
+          }
+        }
+      }
+    },
+    "sync.later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あとで同期します"
+          }
+        }
+      }
+    },
+    "sync.listDown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HONOME の側の不具合です。直ると、自動で読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.listOffline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットにつながると、自動で読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.listTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を読み込めません"
+          }
+        }
+      }
+    },
+    "sync.months" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "か月"
+          }
+        }
+      }
+    },
+    "sync.now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ同期"
+          }
+        }
+      }
+    },
+    "sync.offlineWhy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットにつながると、自動で同期します。"
+          }
+        }
+      }
+    },
+    "sync.onlyHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品に、この iPhone にしかない内容があります。"
+          }
+        }
+      }
+    },
+    "sync.photoDown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を読み込めません。あとで自動で読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.photoElsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の iPhone"
+          }
+        }
+      }
+    },
+    "sync.photoElsewhereNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影した iPhone で HONOME を開くと、ここに出ます。"
+          }
+        }
+      }
+    },
+    "sync.photoElsewhereTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真は、別の iPhone にあります"
+          }
+        }
+      }
+    },
+    "sync.photoLostNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期が終わる前に失われました。写真のほかは、そのまま見られます。"
+          }
+        }
+      }
+    },
+    "sync.photoLostTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真は、もう見られません"
+          }
+        }
+      }
+    },
+    "sync.photoOffline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットにつながると、写真を読み込みます。"
+          }
+        }
+      }
+    },
+    "sync.section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期"
+          }
+        }
+      }
+    },
+    "sync.stuck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "、同期が止まっています"
+          }
+        }
+      }
+    },
+    "sync.syncing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を同期しています…"
+          }
+        }
+      }
+    },
+    "sync.syncingNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "途中でアプリを閉じても、次に開くと続きから同期します。機種を変えるのは、終わってからにしてください。"
+          }
+        }
+      }
+    },
+    "sync.unknownWhy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原因を確認できませんでした。通信環境を確認して、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "sync.unsavedLostNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存していない写真が1枚、失われました。保存した記録は、なくなっていません。"
+          }
+        }
+      }
+    },
+    "sync.unsavedLostTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影した写真を開けませんでした"
+          }
+        }
+      }
+    },
+    "sync.updateNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品の記録を、このバージョンでは開けません。"
+          }
+        }
+      }
+    },
+    "sync.updateTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートしてください"
+          }
+        }
+      }
+    },
+    "sync.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未同期の品"
+          }
+        }
+      }
+    },
+    "sync.waitingTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品が未同期です"
+          }
+        }
+      }
+    },
+    "sync.weeks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "週間"
           }
         }
       }

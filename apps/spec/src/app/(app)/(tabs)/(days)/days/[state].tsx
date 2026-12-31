@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router'
-import { daysScenes } from '../../../../../mock/dayScenes'
 import { isSceneOf, useScene } from '../../../../../mock/recordScenes'
+import { daysScenes } from '../../../../../mock/removeScenes'
 import { TabHomeScreen } from '../../../../../screens/TabHomeScreen'
 
 /** One separately openable view of 日々 and the meal page. */

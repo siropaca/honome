@@ -27,7 +27,7 @@
       },
       {
         "kinds": ["spec", "design"],
-        "text": "iPhone で: ログインが切れたときに、同期が止まっていることと、まだ同期できていない品があることが分かる。切れている間も写真を撮れるようにするかは、デザインで画面の絵を見て決める"
+        "text": "iPhone で: ログインが切れたときに、同期が止まっていることと、まだ同期できていない品があることが分かる。切れている間も、記録を見ることと、写真を撮ることはできる"
       },
       {
         "kinds": ["spec", "design"],
@@ -105,10 +105,549 @@
   "mock": {
     "status": "doing",
     "ok": "",
-    "base": "",
-    "url": "",
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
     "commit": "",
-    "groups": [],
+    "groups": [
+      {
+        "title": "記録から外す",
+        "shots": [
+          {
+            "id": "detail-menu",
+            "path": "/days/detail-menu",
+            "caption": "食事の「…」のメニュー",
+            "tags": []
+          },
+          {
+            "id": "remove-meal",
+            "path": "/days/remove-meal",
+            "caption": "食事を外す前の確かめ",
+            "tags": []
+          },
+          {
+            "id": "remove-meal-one",
+            "path": "/days/remove-meal-one",
+            "caption": "1 品だけの食事を外すとき",
+            "tags": []
+          },
+          {
+            "id": "remove-meal-many",
+            "path": "/days/remove-meal-many",
+            "caption": "10 品と長い店名の食事を外すとき",
+            "tags": []
+          },
+          {
+            "id": "remove-meal-not-in-roll",
+            "path": "/days/remove-meal-not-in-roll",
+            "caption": "写真がカメラロールにないとき",
+            "tags": []
+          },
+          {
+            "id": "remove-meal-some-in-roll",
+            "path": "/days/remove-meal-some-in-roll",
+            "caption": "カメラロールに一部だけあるとき",
+            "tags": []
+          },
+          {
+            "id": "remove-meal-no-place",
+            "path": "/days/remove-meal-no-place",
+            "caption": "場所のない食事を外すとき",
+            "tags": []
+          },
+          {
+            "id": "removed-meal",
+            "path": "/days/removed-meal",
+            "caption": "食事を外した直後",
+            "tags": []
+          },
+          {
+            "id": "removed-all",
+            "path": "/days/removed-all",
+            "caption": "最後の食事を外したあと",
+            "tags": ["空"]
+          },
+          {
+            "id": "dish-remove-menu",
+            "path": "/days/dish-remove-menu",
+            "caption": "見返す画面の品の「…」のメニュー",
+            "tags": []
+          },
+          {
+            "id": "dish-remove-ask",
+            "path": "/days/dish-remove-ask",
+            "caption": "品を外す前の確かめ",
+            "tags": []
+          },
+          {
+            "id": "dish-remove-last",
+            "path": "/days/dish-remove-last",
+            "caption": "最後の 1 品を外す前の確かめ",
+            "tags": []
+          },
+          {
+            "id": "earlier-remove-menu",
+            "path": "/days/earlier-remove-menu",
+            "caption": "前の食事のシートの品の「…」のメニュー",
+            "tags": []
+          },
+          {
+            "id": "earlier-remove-ask",
+            "path": "/days/earlier-remove-ask",
+            "caption": "前の食事の品を外す前の確かめ",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "日々で知らせる",
+        "shots": [
+          {
+            "id": "sync-later",
+            "path": "/days/sync-later",
+            "caption": "電波がないとき",
+            "tags": []
+          },
+          {
+            "id": "sync-stuck",
+            "path": "/days/sync-stuck",
+            "caption": "3 週間、同期が止まっているとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-stuck-long-place",
+            "path": "/days/sync-stuck-long-place",
+            "caption": "長い店名の帯と重なるとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-stuck-asks",
+            "path": "/days/sync-stuck-asks",
+            "caption": "帯の「いかがでしたか？」と重なるとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-expired",
+            "path": "/days/sync-expired",
+            "caption": "ログインが切れたとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-expired-none",
+            "path": "/days/sync-expired-none",
+            "caption": "ログインが切れ、未同期の品がないとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-expired-late",
+            "path": "/days/sync-expired-late",
+            "caption": "ログインが切れて 3 日を過ぎたとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-elsewhere",
+            "path": "/days/sync-elsewhere",
+            "caption": "別の iPhone に写真があるとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "sync-update",
+            "path": "/days/sync-update",
+            "caption": "アップデートが要るとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "expired-cancel",
+            "path": "/expired/cancel",
+            "caption": "ログインの囲みを押したとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "update-cancel",
+            "path": "/update?sync=1",
+            "caption": "アップデートの囲みを押したとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "list-offline",
+            "path": "/days/list-offline",
+            "caption": "新しい iPhone で電波がないとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "list-down",
+            "path": "/days/list-down",
+            "caption": "新しい iPhone で HONOME が止まっているとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "unsaved-lost",
+            "path": "/days/unsaved-lost",
+            "caption": "保存する前の写真を開けなかったとき",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "設定の「同期」",
+        "shots": [
+          {
+            "id": "settings-sync-done",
+            "path": "/settings/sync-done",
+            "caption": "すべて同期できているとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-none",
+            "path": "/settings/sync-none",
+            "caption": "記録がまだないとき",
+            "tags": ["空"]
+          },
+          {
+            "id": "settings-sync-running",
+            "path": "/settings/sync-running",
+            "caption": "同期しているとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-waiting",
+            "path": "/settings/sync-waiting",
+            "caption": "電波がないとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-stuck",
+            "path": "/settings/sync-stuck",
+            "caption": "止まっていて、理由が分からないとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sync-stuck-offline",
+            "path": "/settings/sync-stuck-offline",
+            "caption": "電波がないまま 3 週間たったとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sync-stuck-down",
+            "path": "/settings/sync-stuck-down",
+            "caption": "HONOME の側で止まっているとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sync-expired",
+            "path": "/settings/sync-expired",
+            "caption": "ログインが切れたとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sync-elsewhere",
+            "path": "/settings/sync-elsewhere",
+            "caption": "別の iPhone に写真があるとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-elsewhere-ask",
+            "path": "/settings/sync-elsewhere-ask",
+            "caption": "その iPhone が手元にないとき",
+            "tags": []
+          },
+          {
+            "id": "settings-sync-update",
+            "path": "/settings/sync-update",
+            "caption": "アップデートが要るとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "settings-sync-many",
+            "path": "/settings/sync-many",
+            "caption": "いくつも重なったとき",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "写真が届かないとき",
+        "shots": [
+          {
+            "id": "photos-away",
+            "path": "/days/photos-away",
+            "caption": "別の iPhone の写真と失われた写真",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "photos-offline",
+            "path": "/days/photos-offline",
+            "caption": "電波がなくて写真を待つとき",
+            "tags": []
+          },
+          {
+            "id": "detail-elsewhere",
+            "path": "/days/detail-elsewhere",
+            "caption": "別の iPhone にある写真を開いたところ",
+            "tags": []
+          },
+          {
+            "id": "detail-lost",
+            "path": "/days/detail-lost",
+            "caption": "失われた写真を開いたところ",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "detail-lost-unnamed",
+            "path": "/days/detail-lost-unnamed",
+            "caption": "失われた写真の品に名前がないとき",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "detail-offline",
+            "path": "/days/detail-offline",
+            "caption": "電波がなくて大きな写真を待つとき",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "detail-menu-dark",
+            "path": "/days/detail-menu?theme=dark",
+            "caption": "食事の「…」（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "detail-menu-duo-outer",
+            "path": "/days/detail-menu?device=duo-outer",
+            "caption": "食事の「…」（閉じた Duo）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "detail-menu-duo-book",
+            "path": "/days/detail-menu?device=duo-book",
+            "caption": "食事の「…」（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "remove-meal-dark",
+            "path": "/days/remove-meal?theme=dark",
+            "caption": "食事を外す前の確かめ（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "remove-meal-text",
+            "path": "/days/remove-meal?text=xxxl",
+            "caption": "食事を外す前の確かめ（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "remove-meal-se",
+            "path": "/days/remove-meal?device=se",
+            "caption": "食事を外す前の確かめ（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "remove-meal-duo-outer",
+            "path": "/days/remove-meal?device=duo-outer",
+            "caption": "食事を外す前の確かめ（閉じた Duo）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "remove-meal-duo-open",
+            "path": "/days/remove-meal?device=duo-open",
+            "caption": "食事を外す前の確かめ（開いた Duo の縦）",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "remove-meal-duo-book",
+            "path": "/days/remove-meal?device=duo-book",
+            "caption": "食事を外す前の確かめ（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "removed-meal-duo-book",
+            "path": "/days/removed-meal?device=duo-book",
+            "caption": "食事を外した直後（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "sync-stuck-dark",
+            "path": "/days/sync-stuck?theme=dark",
+            "caption": "止まっている知らせ（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "sync-stuck-text",
+            "path": "/days/sync-stuck?text=xxxl",
+            "caption": "止まっている知らせ（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "sync-stuck-se",
+            "path": "/days/sync-stuck?device=se",
+            "caption": "止まっている知らせ（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "sync-stuck-duo-outer",
+            "path": "/days/sync-stuck?device=duo-outer",
+            "caption": "止まっている知らせ（閉じた Duo）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "sync-stuck-duo-open",
+            "path": "/days/sync-stuck?device=duo-open",
+            "caption": "止まっている知らせ（開いた Duo の縦）",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "sync-stuck-duo-book",
+            "path": "/days/sync-stuck?device=duo-book",
+            "caption": "止まっている知らせ（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "sync-expired-dark",
+            "path": "/days/sync-expired?theme=dark",
+            "caption": "ログイン切れの知らせ（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "sync-expired-text",
+            "path": "/days/sync-expired?text=xxxl",
+            "caption": "ログイン切れの知らせ（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "sync-expired-se",
+            "path": "/days/sync-expired?device=se",
+            "caption": "ログイン切れの知らせ（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "settings-sync-stuck-dark",
+            "path": "/settings/sync-stuck?theme=dark",
+            "caption": "設定の同期（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "settings-sync-stuck-text",
+            "path": "/settings/sync-stuck?text=xxxl",
+            "caption": "設定の同期（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "settings-sync-stuck-se",
+            "path": "/settings/sync-stuck?device=se",
+            "caption": "設定の同期（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "settings-sync-stuck-duo-outer",
+            "path": "/settings/sync-stuck?device=duo-outer",
+            "caption": "設定の同期（閉じた Duo）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "settings-sync-stuck-duo-book",
+            "path": "/settings/sync-stuck?device=duo-book",
+            "caption": "設定の同期（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "settings-sync-elsewhere-text",
+            "path": "/settings/sync-elsewhere?text=xxxl",
+            "caption": "設定の別の iPhone（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "settings-sync-elsewhere-se",
+            "path": "/settings/sync-elsewhere?device=se",
+            "caption": "設定の別の iPhone（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "photos-away-dark",
+            "path": "/days/photos-away?theme=dark",
+            "caption": "届かない写真（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "photos-away-text",
+            "path": "/days/photos-away?text=xxxl",
+            "caption": "届かない写真（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "photos-away-se",
+            "path": "/days/photos-away?device=se",
+            "caption": "届かない写真（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "detail-lost-dark",
+            "path": "/days/detail-lost?theme=dark",
+            "caption": "失われた写真（暗い画面）",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "detail-lost-text",
+            "path": "/days/detail-lost?text=xxxl",
+            "caption": "失われた写真（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "detail-lost-duo-outer",
+            "path": "/days/detail-lost?device=duo-outer",
+            "caption": "失われた写真（閉じた Duo）",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "detail-lost-duo-book",
+            "path": "/days/detail-lost?device=duo-book",
+            "caption": "失われた写真（開いた Duo の横）",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "detail-elsewhere-text",
+            "path": "/days/detail-elsewhere?text=xxxl",
+            "caption": "別の iPhone の写真（大きな文字）",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "detail-elsewhere-se",
+            "path": "/days/detail-elsewhere?device=se",
+            "caption": "別の iPhone の写真（SE）",
+            "tags": ["SE"],
+            "device": "se"
+          }
+        ]
+      }
+    ],
     "asks": [],
     "requests": []
   },

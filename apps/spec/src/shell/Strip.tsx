@@ -6,6 +6,8 @@ import { Glass } from '../components/Glass'
 import { Icon } from '../components/Icon'
 import { Spinner } from '../components/Spinner'
 import { Text } from '../components/Text'
+import { useRecords } from '../mock/records'
+import { useSync } from '../mock/sync'
 import { useTheme } from '../theme/theme'
 
 /** How much shorter the gold ＋ is than the strip it sits in: it keeps 6pt to the strip's edge. */
@@ -79,6 +81,8 @@ export function Strip({
   /** The meal, once there is one. */
   readonly children?: ReactNode
 }) {
+  const { listDelay } = useSync()
+  const { hasRecorded } = useRecords()
   const addSize = height - addInset
   return (
     <Glass
@@ -93,7 +97,7 @@ export function Strip({
         }}
       >
         {children ??
-          (restoring ? (
+          (restoring && !listDelay ? (
             <View
               style={{
                 flex: 1,
@@ -133,7 +137,9 @@ export function Strip({
                 leading={stripLeading}
                 numberOfLines={2}
               >
-                {copy.strip.empty}
+                {hasRecorded || listDelay
+                  ? copy.strip.emptyAfterRemoval
+                  : copy.strip.empty}
               </Text>
             </View>
           ))}

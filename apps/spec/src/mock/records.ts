@@ -109,11 +109,17 @@ export function writeMealMemo(key: string, memo: string | undefined): void {
 }
 
 /** Applies a change to the current or any earlier meal. */
-function updateMeal(key: string, change: (meal: Meal) => Meal): void {
+function updateMeal(
+  key: string,
+  change: (meal: Meal) => Meal,
+  patch?: Partial<Records>,
+): void {
   const { meal, past } = records
-  if (meal && mealKey(meal) === key) updateRecords({ meal: change(meal) })
+  if (meal && mealKey(meal) === key)
+    updateRecords({ ...patch, meal: change(meal) })
   else
     updateRecords({
+      ...patch,
       past: past.map((item) => (mealKey(item) === key ? change(item) : item)),
     })
 }
@@ -207,6 +213,12 @@ export interface Records {
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
   readonly mealSelection: MealSelection | null
+  /** The menu or confirmation for taking the whole selected meal out of the record. */
+  readonly mealRemoval?: {
+    readonly mealId: string
+    readonly layer: 'menu' | 'confirm'
+    readonly settled?: boolean
+  }
   /** Number of photos received, newest first. Absent when all photos are here. */
   readonly photosReceived?: number
   /** Whether any dish has been saved, even if all were later taken back. */
@@ -243,6 +255,8 @@ export interface Records {
   /** The dish the sheet asks about: この品を記録から外しますか？ */
   readonly removing: string | null
   readonly open: OpenLayer
+  /** The strip's sheet is already open when its scene is entered directly. */
+  readonly mealSheetSettled?: boolean
   readonly permissions: Readonly<Record<PermissionKey, Permission>>
   /** iOS's question on screen. */
   readonly asking: PermissionKey | null
@@ -361,6 +375,8 @@ export function setScene(patch: Partial<Records>): void {
   sendTimers.clear()
   updateRecords({
     ...freshRecords,
+    mealRemoval: undefined,
+    mealSheetSettled: undefined,
     cardStart: undefined,
     photosReceived: undefined,
     hasRecorded: Boolean(patch.meal || patch.past?.length),
@@ -913,35 +929,58 @@ function settleKept(): void {
   else then?.()
 }
 
-/**
- * 記録から外す: takes one dish away, whichever it is. The place of the meal stays: it is of the
- * dishes that are left too. An emptied meal gives way to the one before, and a shop named only
- * for it is not offered again.
- * @param id - The dish.
- */
-export function removeDish(id: string): void {
-  const { meal, past, shops, recentShops } = records
-  const dish = meal?.dishes.find((d) => d.id === id)
-  if (!meal || !dish) return
-  const [first, ...others] = meal.dishes.filter((d) => d.id !== id)
-  if (first) {
-    const newShop = first.newShop ?? dish.newShop
-    updateRecords({
-      removing: null,
-      meal: { ...meal, dishes: [{ ...first, newShop }, ...others] },
-    })
-    return
-  }
-  const kept = (shop: string) => shop !== dish.newShop
+/** Takes a meal out of the list and lets the most recent remaining meal take its place. */
+export function removeMeal(
+  key: string,
+  notice: 'removed' | 'removedInRoll' = 'removed',
+): void {
+  const { meal, past, shops, recentShops, mealSelection, open } = records
+  const target = [meal, ...past].find((item) => item && mealKey(item) === key)
+  if (!target) return
+  const isLatest = target === meal
+  const remaining = past.filter((item) => mealKey(item) !== key)
+  const next = isLatest ? (remaining[0] ?? null) : meal
+  const stillNamed = (name: string) =>
+    [next, ...remaining].some(
+      (item) => item?.place.type === 'shop' && item.place.name === name,
+    )
+  const kept = (shop: string) =>
+    !target.dishes.some((dish) => dish.newShop === shop) || stillNamed(shop)
   updateRecords({
+    meal: next,
+    past: isLatest ? remaining.slice(1) : remaining,
+    mealSelection: mealSelection?.mealId === key ? null : mealSelection,
+    mealRemoval: undefined,
     removing: null,
-    open: null,
-    meal: past[0] ?? null,
-    past: past.slice(1),
+    open: isLatest && open === 'meal' ? null : open,
+    mealSheetSettled: isLatest ? undefined : records.mealSheetSettled,
     shops: shops.filter(kept),
     recentShops: recentShops.filter(kept),
   })
-  say(dish.inRoll ? 'removedInRoll' : 'removed')
+  say(notice)
+}
+
+/** Takes one dish away, keeping the same meal and review position while other dishes remain. */
+export function removeDish(id: string, reviewing = false): void {
+  const meal = mealOfDish(id)
+  const dish = meal?.dishes.find((item) => item.id === id)
+  if (!meal || !dish) return
+  const key = mealKey(meal)
+  const [first, ...others] = meal.dishes.filter((item) => item.id !== id)
+  if (first) {
+    const newShop = first.newShop ?? dish.newShop
+    updateMeal(
+      key,
+      (item) => ({
+        ...item,
+        id: key,
+        dishes: [{ ...first, newShop }, ...others],
+      }),
+      { removing: null },
+    )
+    return
+  }
+  removeMeal(key, dish.inRoll && !reviewing ? 'removedInRoll' : 'removed')
 }
 
 /**

@@ -21,12 +21,12 @@ import {
   countUnsent,
   type Meal,
   openCamera,
-  removeDish,
   updateRecords,
   useRecords,
 } from '../../mock/records'
 import { useSpace, useTheme } from '../../theme/theme'
 import { DishCard } from './DishCard'
+import { DishRemovalAlert } from './DishLines'
 import { MealBoard } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
@@ -127,26 +127,7 @@ function MealContent({
 function MealAlert({ meal }: { readonly meal: Meal }) {
   const { removing, removeFailed, placeFailed } = useRecords()
   const dish = meal.dishes.find((d) => d.id === removing)
-  if (dish)
-    return (
-      <OsAlert
-        title={copy.meal.removeAsk}
-        message={
-          dish.inRoll ? copy.meal.removeNoteInRoll : copy.meal.removeNote
-        }
-        actions={[
-          {
-            label: copy.meal.removeNo,
-            onPress: () => updateRecords({ removing: null }),
-          },
-          {
-            label: copy.meal.removeYes,
-            destructive: true,
-            onPress: () => removeDish(dish.id),
-          },
-        ]}
-      />
-    )
+  if (dish) return <DishRemovalAlert dish={dish} meal={meal} />
   if (!removeFailed && !placeFailed) return null
   return (
     <OsAlert
@@ -177,14 +158,18 @@ export function MealSheet({
   readonly onReviewMeal?: () => void
 }) {
   const router = useRouter()
-  const { meal, editing, cardStart, feelingOpen } = useRecords()
+  const { meal, editing, cardStart, feelingOpen, mealSheetSettled } =
+    useRecords()
   const { textSize } = useTheme()
   if (!meal) return null
   const edited = meal.dishes.find((d) => d.id === editing)
   return (
     <>
       <BottomSheet
-        onClose={() => updateRecords({ open: null })}
+        settled={mealSheetSettled}
+        onClose={() =>
+          updateRecords({ open: null, mealSheetSettled: undefined })
+        }
         footer={
           meal.now ? (
             // The words opened in the last row would lie half over it.
@@ -204,7 +189,13 @@ export function MealSheet({
         <MealContent
           meal={meal}
           stacked={textSize.startsWith('ax')}
-          onReviewMeal={onReviewMeal}
+          onReviewMeal={
+            onReviewMeal &&
+            (() => {
+              updateRecords({ mealSheetSettled: undefined })
+              onReviewMeal()
+            })
+          }
         />
       </BottomSheet>
       <MealAlert meal={meal} />

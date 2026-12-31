@@ -1,4 +1,4 @@
-import { type IconName, screenMargin } from '@honome/design'
+import { type IconName, screenMargin, space } from '@honome/design'
 import type { RefObject } from 'react'
 import {
   Pressable,
@@ -6,7 +6,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native'
-import { useScreen } from '../frame/screen'
+import { type Span, useScreen } from '../frame/screen'
 import { useSpace } from '../theme/theme'
 import { useAnchor } from './anchor'
 import { Glass } from './Glass'
@@ -29,7 +29,7 @@ const iconSize = 20
 const menuMinWidth = 224
 
 /** Between the button and its menu. */
-const menuGap = 4
+const menuGap = space.space1
 
 /** Where the corner of a menu by its button stands. */
 type MenuCorner = Pick<ViewStyle, 'top' | 'bottom' | 'left' | 'right'>
@@ -40,21 +40,25 @@ type MenuCorner = Pick<ViewStyle, 'top' | 'bottom' | 'left' | 'right'>
  * @param button - The button pressed.
  * @returns The layer to measure against, and the corner, null until both are measured.
  */
-function useCornerBy(button: RefObject<ViewInstance | null> | undefined) {
+function useCornerBy(
+  button: RefObject<ViewInstance | null> | undefined,
+  span?: Span,
+) {
   const screen = useScreen()
   const { layer, box } = useAnchor(button)
-  if (!box) return { layer, corner: null }
-  const right = screen.width - box.right
-  const room = screen.width - right - screenMargin
+  const left = (span?.left ?? 0) + screenMargin
+  const right = (span?.left ?? 0) + (span?.width ?? screen.width) - screenMargin
+  const maxWidth = right - left
+  if (!box) return { layer, corner: null, maxWidth }
+  const edge = Math.min(right, box.right)
+  const room = edge - left
   const corner: MenuCorner = {
-    ...(room >= menuMinWidth
-      ? { right: Math.max(right, screenMargin) }
-      : { left: Math.min(box.left, screenMargin) }),
+    ...(room >= menuMinWidth ? { right: screen.width - edge } : { left }),
     ...(box.bottom > screen.height / 2
       ? { bottom: screen.height - box.top + menuGap }
       : { top: box.bottom + menuGap }),
   }
-  return { layer, corner }
+  return { layer, corner, maxWidth: room >= menuMinWidth ? room : maxWidth }
 }
 
 /**
@@ -66,6 +70,8 @@ export function Menu({
   items,
   at,
   from,
+  heading,
+  span,
   onClose,
 }: {
   readonly items: readonly MenuItem[]
@@ -73,10 +79,14 @@ export function Menu({
   readonly at?: MenuCorner
   /** Instead of `at`: the button in the page it opens from. */
   readonly from?: RefObject<ViewInstance | null>
+  /** The record the actions apply to. */
+  readonly heading?: string
+  /** The page the menu stays within when its button is in the side band. */
+  readonly span?: Span
   readonly onClose: () => void
 }) {
   const screen = useScreen()
-  const { layer, corner } = useCornerBy(from)
+  const { layer, corner, maxWidth } = useCornerBy(from, span)
   const s = useSpace()
   return (
     <View
@@ -99,15 +109,26 @@ export function Menu({
         style={{
           position: 'absolute',
           ...(at ?? corner ?? { opacity: 0 }),
-          minWidth: menuMinWidth,
-          maxWidth: screen.width - 40,
+          minWidth: Math.min(menuMinWidth, maxWidth),
+          maxWidth,
           borderRadius: 26,
           paddingVertical: s('space2'),
           outlineWidth: 0,
         }}
       >
+        {heading ? (
+          <Text
+            variant="footnote"
+            color="inkSecondary"
+            numberOfLines={1}
+            style={{ paddingHorizontal: s('space5'), paddingTop: s('space1') }}
+          >
+            {heading}
+          </Text>
+        ) : null}
         {items.map((item) => (
           <Pressable
+            role="button"
             key={item.label}
             onPress={item.onPress}
             style={({ pressed }) => ({

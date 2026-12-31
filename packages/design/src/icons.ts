@@ -204,6 +204,20 @@ export const icons = {
       c(15.5, 9.5, 1.5, 1.4),
     ],
   },
+  iphone: {
+    sf: 'iphone',
+    elements: [r(6.5, 2.5, 11, 19, 2.6), p('M10.5 5h3')],
+  },
+  /** The photo icon parted by the same diagonal stroke as flashOff. */
+  photoOff: {
+    sf: 'honome.photo.slash',
+    elements: [
+      p('M8 5h10a2 2 0 0 1 2 2v10M16 19H6a2 2 0 0 1-2-2V8'),
+      p('M5 16.5l4.5-4.5 3.5 3.5m2.5-2.5 3.5 3.5', 1.4),
+      c(15.5, 9.5, 1.5, 1.4),
+      p('M4 4 20 20'),
+    ],
+  },
   /**
    * まとめる (items into one): two lines joining into one, pointing right. Two squares on each
    * other read as copy, and pointing up it read less as a flow (作り手の指摘、2026-12-10). In

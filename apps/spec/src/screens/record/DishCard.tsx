@@ -32,6 +32,7 @@ import { PhotoFill } from '../../components/Print'
 import { RoundButton } from '../../components/RoundButton'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
+import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
 import { bookPages } from '../../frame/pages'
@@ -48,6 +49,7 @@ import {
   type Written,
   writeDish,
 } from '../../mock/records'
+import { useSync } from '../../mock/sync'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { usePhotoStatus } from './photoStatus'
@@ -309,7 +311,7 @@ function Words({
     )
       toEnd(end.current)
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it follows what is written.
+  // Follows what is written.
   useEffect(followEnd, [dish.memo])
   const focus = {
     onFocus: () => {
@@ -399,6 +401,7 @@ export function DishCard({
   readonly start?: Records['cardStart']
 }) {
   const { colors, reduceMotion } = useTheme()
+  const unavailable = useSync().photos?.get(dish.id)
   const [writing, setWriting] = useState(start.writing !== undefined)
   const [opened] = useState<Written>(
     start.before ?? {
@@ -418,14 +421,16 @@ export function DishCard({
   // over the photo's top.
   const [covered, setCovered] = useState(false)
   const photoStatus = usePhotoStatus(
-    dish.photo,
+    unavailable ? undefined : dish.photo,
     photoPage.width,
     photo,
     screen.top,
     dish.aspectRatio,
   )
   useStatusBarStyle(
-    screen.band || covered || photo <= screen.top ? 'auto' : photoStatus,
+    screen.band || covered || unavailable || photo <= screen.top
+      ? 'auto'
+      : photoStatus,
     'auto',
   )
   const scroll = useRef(new Animated.Value(0)).current
@@ -515,13 +520,22 @@ export function DishCard({
           ],
         }}
       >
-        <PhotoFill
-          photo={dish.photo}
-          aspectRatio={dish.aspectRatio}
-          style={{ width: photoPage.width, height: photo }}
-        />
+        {unavailable ? (
+          <WaitingPhoto
+            reason={unavailable}
+            short={Math.min(photoPage.width, photo)}
+            large={!writing}
+            style={{ width: photoPage.width, height: photo }}
+          />
+        ) : (
+          <PhotoFill
+            photo={dish.photo}
+            aspectRatio={dish.aspectRatio}
+            style={{ width: photoPage.width, height: photo }}
+          />
+        )}
       </Animated.View>
-      {book ? (
+      {book && !unavailable ? (
         <Pressable
           onPress={() => setLarge(true)}
           style={{
@@ -565,18 +579,21 @@ export function DishCard({
               <View style={{ height: screen.top }} />
             ) : (
               <View {...pull.handlers}>
-                <Pressable
-                  // While writing, the photo is too thin for a second button: a press puts the
-                  // keyboard away and brings the photo back.
-                  onPress={() => {
-                    // Let go after a pull is not a press.
-                    if (!writing && Date.now() - pulledAt.current > 300)
-                      setLarge(true)
-                  }}
-                  style={{ height: photo }}
-                >
-                  {writing ? null : <ZoomMark />}
-                </Pressable>
+                {unavailable ? (
+                  <View style={{ height: photo }} />
+                ) : (
+                  <Pressable
+                    // While writing, the photo is too thin for a second button.
+                    onPress={() => {
+                      // Let go after a pull is not a press.
+                      if (!writing && Date.now() - pulledAt.current > 300)
+                        setLarge(true)
+                    }}
+                    style={{ height: photo }}
+                  >
+                    {writing ? null : <ZoomMark />}
+                  </Pressable>
+                )}
               </View>
             )}
             <View
@@ -665,7 +682,7 @@ export function DishCard({
         />
       )}
       {writing ? <KeyboardStandIn across /> : null}
-      {large ? (
+      {large && !unavailable ? (
         <PhotoViewer
           photo={dish.photo}
           aspectRatio={dish.aspectRatio}
