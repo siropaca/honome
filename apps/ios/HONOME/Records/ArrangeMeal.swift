@@ -278,7 +278,9 @@ struct ArrangeMeal: View {
           }
           .padding(.horizontal, hasBand ? 0 : 52)
           .frame(maxWidth: .infinity)
-          .frame(height: 52)
+          .frame(height: Tokens.Touch.touchLeast)
+          .padding(.top, hasBand ? Tokens.Space.space1 : Tokens.FloatingControl.topInset)
+          .padding(.bottom, hasBand ? Tokens.Space.space1 : 0)
           .accessibilityIdentifier("arrange.title")
         Text(verbatim: snapshot.meal.place)
           .textStyle(Tokens.DaysText.place)
@@ -288,7 +290,13 @@ struct ArrangeMeal: View {
           } action: {
             headings[.place] = $0
           }
-          .padding(.top, Tokens.DaysLayout.mealNav - 52)
+          .padding(
+            .top,
+            Tokens.DaysLayout.mealNav
+              - (hasBand
+                ? Tokens.Touch.buttonHeight
+                : Tokens.Touch.touchLeast + Tokens.FloatingControl.topInset)
+          )
           .padding(.bottom, space(Tokens.Space.space3))
         // Lay out every row so a starting photo has a position before any scrolling.
         // The prints themselves are loaded only as their cells become visible.

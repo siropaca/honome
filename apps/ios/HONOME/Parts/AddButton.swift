@@ -88,17 +88,17 @@ struct AddButton: View {
       .contentShape(.circle.inset(by: -max(Tokens.Touch.touchLeast - size, 0) / 2))
   }
 
-  /// The point size of the plus, drawing it as wide as the spec mock's.
-  private var plusPointSize: CGFloat {
-    // The artwork and SF Symbol span different fractions of their nominal point size.
-    ((size * Tokens.StripAdd.symbolRatio).rounded() * Tokens.StripAdd.artworkSpan
-      / Tokens.StripAdd.systemSpan).rounded()
+  /// The square of the plus, in which the SF Symbol is as wide as the plus of icons.ts would be.
+  private var plusSide: CGFloat {
+    let ratio = Tokens.Symbol.systemRatio
+    return (size * Tokens.StripAdd.symbolRatio).rounded() * Tokens.StripAdd.artworkSpan
+      / (ratio * ratio)
   }
 
   /// The plus, in the Light weight of the symbols outside the tab bar (docs/design/tokens.md
   /// "アイコン (記号)").
   private var plus: some View {
-    HonomeIcon(.plus, size: .points(plusPointSize))
+    HonomeIcon(.plus, size: .points(plusSide))
       .foregroundStyle(.onGold)
   }
 }

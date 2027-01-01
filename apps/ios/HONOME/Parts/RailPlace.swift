@@ -68,16 +68,19 @@ enum RailPlace {
     return []
   }
 
-  /// Places a close control in the window's safe top row or the Duo rail.
+  /// Places a close control in the window's safe top row or the Duo rail. On a sheet that starts
+  /// under the safe area (`sheetTop`), the control keeps inside the sheet.
   static func closeControl(
-    identifier: String, role: ButtonRole? = nil, action: @escaping () -> Void
+    identifier: String, role: ButtonRole? = nil, sheetTop: CGFloat = 0,
+    action: @escaping () -> Void
   ) -> some View {
-    CloseControl(identifier: identifier, role: role, action: action)
+    CloseControl(identifier: identifier, role: role, sheetTop: sheetTop, action: action)
   }
 
   private struct CloseControl: View {
     let identifier: String
     let role: ButtonRole?
+    let sheetTop: CGFloat
     let action: () -> Void
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var regions = CameraRegions()
@@ -91,7 +94,7 @@ enum RailPlace {
           let posture = regions.posture(size: full.size, regular: regular)
           let onRail = posture == .outer || (regular && full.size.width > full.size.height)
           let top = max(0, safeFrame.minY - fullFrame.minY)
-          let placement: Placement = onRail ? .duo : .page(edge: .trailing, safeTop: top)
+          let placement: Placement = onRail ? .duo : .page(edge: .trailing, safeTop: top + sheetTop)
           if let center = RailPlace.center(
             in: full.size, placement: placement, occlusions: regions.occlusions)
           {

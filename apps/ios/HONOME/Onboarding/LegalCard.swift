@@ -121,7 +121,7 @@ struct LegalCard: View {
         .ignoresSafeArea(edges: .bottom)
         .padding(.top, book ? 0 : 10)
         .overlay {
-          RailPlace.closeControl(identifier: "legal.close") {
+          RailPlace.closeControl(identifier: "legal.close", sheetTop: 10) {
             travel.dismiss(reduced: reduced, close: close)
           }
         }

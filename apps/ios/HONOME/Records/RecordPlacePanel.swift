@@ -192,7 +192,7 @@ struct RecordShopField<Field: View>: View {
 
   var body: some View {
     HStack(spacing: Tokens.Space.scaled(Tokens.Space.space2, at: textSize)) {
-      HonomeIcon(.search, size: .notice)
+      HonomeIcon(.search, size: .row)
         .frame(width: Tokens.Symbol.row, height: Tokens.Symbol.row)
         .foregroundStyle(.inkSecondary)
       let field = TextField(

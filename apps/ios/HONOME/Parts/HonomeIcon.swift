@@ -60,11 +60,12 @@ struct HonomeIcon: View {
     case .customSymbol(let name):
       Image(name)
         .renderingMode(.template)
+        // Made from icons.ts, so it already fills the square as our other artwork does.
         .font(.system(size: points, weight: .regular))
         .imageScale(.medium)
     case .systemSymbol(let name):
       Image(systemName: name)
-        .font(.system(size: points, weight: size.systemWeight))
+        .font(.system(size: points * Tokens.Symbol.systemRatio, weight: size.systemWeight))
         .imageScale(.medium)
     }
   }

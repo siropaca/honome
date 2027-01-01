@@ -2,8 +2,12 @@ import HONOMEAPI
 import HONOMEDesign
 import SwiftUI
 
-private var coverLogoInset: CGFloat {
-  (Tokens.Touch.buttonHeight - UIImage(resource: .logoLockup).size.height) / 2
+/// The row of the logo, level with the round buttons of the other pages.
+private enum CoverLogo {
+  private static let height = UIImage(resource: .logoLockup).size.height
+  static let top = Tokens.FloatingControl.topInset + (Tokens.Touch.touchLeast - height) / 2
+  /// The heading starts where the row ends.
+  static let bottom = max(0, Tokens.Touch.buttonHeight - top - height)
 }
 
 struct CoverHeading: View {
@@ -13,7 +17,7 @@ struct CoverHeading: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.Space.space4) {
       Image(.logoLockup)
-        .padding(.bottom, coverLogoInset)
+        .padding(.bottom, CoverLogo.bottom)
       Text(title)
         .textStyle(Tokens.Typography.title)
         .fixedSize(horizontal: false, vertical: true)
@@ -66,7 +70,7 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   private func page(book: Bool) -> some View {
     FootedPage(
       topNotice: toast, closeNotice: closeToast, noticeTop: noticeTop,
-      paddedTop: max(0, coverLogoInset)
+      paddedTop: max(0, CoverLogo.top)
     ) {
       if !book { message() }
       details(book)

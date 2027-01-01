@@ -46,14 +46,15 @@ public enum Tokens {
 
   /// Symbol sizes by placement (surface.ts).
   public enum Symbol {
+    public static let systemRatio: CGFloat = 0.78
     public static let button: CGFloat = 20
     public static let row: CGFloat = 18
     public static let notice: CGFloat = 16
-    public static let chevron: CGFloat = 13
-    public static let chevronDown: CGFloat = 12
+    public static let chevron: CGFloat = 16
+    public static let chevronDown: CGFloat = 14
     public static let noticeLead: CGFloat = 20
-    public static let playback: CGFloat = 10
-    public static let photoStatus: CGFloat = 28
+    public static let playback: CGFloat = 13
+    public static let photoStatus: CGFloat = 36
   }
 
   /// Opacity of controls and overlays (surface.ts).
@@ -98,7 +99,7 @@ public enum Tokens {
   /// Floating navigation geometry (surface.ts).
   public enum FloatingControl {
     public static let navBarInset: CGFloat = 16
-    public static let topInset: CGFloat = 4
+    public static let topInset: CGFloat = 10
     public static let railCenter: CGFloat = 48
     public static let railTop: CGFloat = 148
     public static let occlusionGap: CGFloat = 2
@@ -138,7 +139,6 @@ public enum Tokens {
     public static let heightInset: CGFloat = 12
     public static let symbolRatio: CGFloat = 0.52
     public static let artworkSpan: CGFloat = 0.6583
-    public static let systemSpan: CGFloat = 0.78
     public static let edgeWidth: CGFloat = 0.75
     public static let edgeOpacity: CGFloat = 0.3
   }

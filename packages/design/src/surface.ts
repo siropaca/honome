@@ -8,8 +8,13 @@ export const touch = {
   searchFieldHeight: 50,
 } as const
 
-/** Symbol sizes by placement. Symbols beside a label instead follow iconLabelRatio. */
+/**
+ * Symbol sizes by placement: the side of the square a symbol stands in, like the 24-unit square of
+ * icons.ts. Symbols beside a label instead follow iconLabelRatio.
+ */
 export const symbol = {
+  /** The point size of an SF Symbol that looks as large as our artwork in a square of 1. */
+  systemRatio: 0.78,
   /** Centers the symbol with room around it in a round control. */
   button: 20,
   /** Leaves the words of a settings or action row visually dominant. */
@@ -17,15 +22,15 @@ export const symbol = {
   /** A compact notice, its opening arrow, or the mark on a photo. */
   notice: 16,
   /** Opens a row without drawing attention away from its name. */
-  chevron: 13,
+  chevron: 16,
   /** Fits the arrow inside a compact field or menu trigger. */
-  chevronDown: 12,
+  chevronDown: 14,
   /** A notice lead spans nearly the height of the first line, like the spec mock. */
   noticeLead: 20,
   /** Fits the film playback mark within its small overlay. */
-  playback: 10,
+  playback: 13,
   /** Status artwork in the full-size photo placeholder. */
-  photoStatus: 28,
+  photoStatus: 36,
 } as const
 
 /** Opacity of controls and overlays, independent of the OS glass material. */
@@ -74,8 +79,11 @@ export const photoOverlay = {
 export const floatingControl = {
   /** Lines up a control without the Duo rail with the outer navigation margin. */
   navBarInset: 16,
-  /** Clears the top of the safe area without lowering the rest of the page. */
-  topInset: 4,
+  /**
+   * Under the clock, level with the OS's back button and the logo of 日々, so that the control stays
+   * in place from one page to the next.
+   */
+  topInset: 10,
   /** From the right edge to the line through the OS clock and tabs on the Duo rail. */
   railCenter: 48,
   /** Matches the upper control on the existing meal sheet before reserved regions are applied. */
@@ -103,7 +111,6 @@ export const stripAdd = {
   heightInset: 12,
   symbolRatio: 0.52,
   artworkSpan: (14 + 1.8) / 24,
-  systemSpan: 0.78,
   edgeWidth: 0.75,
   edgeOpacity: 0.3,
 } as const
