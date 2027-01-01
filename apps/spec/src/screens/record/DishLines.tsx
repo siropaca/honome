@@ -67,8 +67,10 @@ export function DishRemovalAlert({
         ? [words.removeNoteInRoll, words.removeMemoNoteInRoll]
         : [words.removeNote, words.removeMemoNote]
   const lost = losesMealMemo ? memoNote : note
-  const message =
-    photos > 1
+  const parts = dish.pairing?.parts ?? []
+  const message = parts.some(({ photo }) => !photo)
+    ? `${words.removeJoinedBefore}${parts.length}${words.removeJoinedAfter}${lost}`
+    : photos > 1
       ? `${copy.meal.removePhotosBefore}${photos}${copy.meal.removePhotosAfter}${lost}`
       : lost
   return (

@@ -1761,6 +1761,28 @@
         }
       }
     },
+    "meal.removeJoinedAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品がすべて外れます。"
+          }
+        }
+      }
+    },
+    "meal.removeJoinedBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まとめた"
+          }
+        }
+      }
+    },
     "meal.removeMeal" : {
       "extractionState" : "manual",
       "localizations" : {

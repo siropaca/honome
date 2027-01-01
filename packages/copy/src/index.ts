@@ -104,6 +104,9 @@ export const copy = {
     /** Before those, for a dish of two photos or more: how many go with it (この品の写真9枚がすべて外れます。). */
     removePhotosBefore: 'この品の写真',
     removePhotosAfter: '枚がすべて外れます。',
+    /** The same for dishes that became one, when any of them has no photo (まとめた2品がすべて外れます。). */
+    removeJoinedBefore: 'まとめた',
+    removeJoinedAfter: '品がすべて外れます。',
     removeYes: '外す',
     /** In the menu of 「…」 over a meal: the whole of it. */
     removeMeal: 'この食事を記録から外す',

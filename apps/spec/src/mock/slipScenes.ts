@@ -266,6 +266,11 @@ export const slipScenes = {
   }),
   'memo-edit-slip': page(evening, undefined, {}, { memo: 'writing' }),
   'dish-remove-slip': page(evening, 1, { removing: idOf(evening, 1) }),
+  /** The photo of the fruit goes with its name: both are told. */
+  'dish-remove-slip-paired': page(pairedMeal, 4, {
+    ...pairedRecords,
+    removing: idOf(pairedMeal, 4),
+  }),
   'dish-remove-slip-last': page(soup, 0, { removing: idOf(soup, 0) }),
   'remove-meal-slip': removal(evening),
   'remove-meal-slip-only': removal(noodles),

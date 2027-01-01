@@ -40,7 +40,7 @@ import { KeyboardStandIn, keyboardHeight } from '../../frame/KeyboardStandIn'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, type Span, useScreen } from '../../frame/screen'
 import { useStatusBarStyle } from '../../frame/statusBar'
-import { dishPhotos } from '../../mock/dishEdit'
+import { dishPhotos, nameToKeep } from '../../mock/dishEdit'
 import {
   type Dish,
   dropWritten,
@@ -513,7 +513,7 @@ export function DishCard({
   const topFrom = Math.max(0, photo - topRow)
   const close = <CloseMark onPress={cancel} />
   // Without a photo and a name nothing would tell which dish it is.
-  const nameless = !dish.photo && !dish.name?.trim()
+  const nameless = !dish.photo && !nameToKeep(dish.name)
   const done = <DoneMark onPress={keep} changed={changed} disabled={nameless} />
   const margin = book ? 24 : screenMargin
   return (

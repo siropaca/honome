@@ -322,6 +322,11 @@
             "path": "/days/dish-remove-slip"
           },
           {
+            "id": "dish-remove-slip-paired",
+            "caption": "写真のある品とまとめた品を外すとき",
+            "path": "/days/dish-remove-slip-paired"
+          },
+          {
             "id": "dish-remove-slip-last",
             "caption": "食事のメモがある、最後の 1 品を外すとき",
             "path": "/days/dish-remove-slip-last"

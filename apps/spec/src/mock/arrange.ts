@@ -408,59 +408,57 @@ export function pair(
 }
 
 /** What is written of a dish, alone. */
-function writtenOf({ name, memo, feeling, declined }: Dish): Written {
+function writtenOf({ name, memo, feeling, declined }: Written): Written {
   return { name, memo, feeling, declined }
 }
 
 /**
- * What the first part of a dish gets when they are dishes again: what was written of it before, and
- * over that whatever was written since they became one. Without a photo it always has a name: when
- * the name was taken out since, it gets its own back.
+ * What the part that takes what was written since the dishes became one gets, over what was written
+ * of it before. One without a photo keeps its own name whatever was written.
+ * @param dish - The dish they became.
+ * @param part - The part.
+ * @returns What is written of it.
  */
-function firstWritten(dish: Dish): Written {
+function rewritten(dish: Dish, part: DishPart): Written {
   const now = writtenOf(dish)
-  const { pairing } = dish
-  if (!pairing) return now
-  const { made, parts } = pairing
+  if (!dish.pairing) return now
+  const { made } = dish.pairing
   const answered =
-    now.feeling === made.feeling && now.declined === made.declined
-      ? parts[0]
-      : now
-  const own = parts[0]?.name
-  const kept = now.name || (parts[0]?.photo ? undefined : own)
+    now.feeling === made.feeling && now.declined === made.declined ? part : now
   return {
-    name: now.name === made.name ? own : kept,
-    memo: now.memo === made.memo ? parts[0]?.memo : now.memo,
-    feeling: answered?.feeling,
-    declined: answered?.declined,
+    name:
+      now.name === made.name || !part.photo ? part.name : now.name || undefined,
+    memo: now.memo === made.memo ? part.memo : now.memo,
+    feeling: answered.feeling,
+    declined: answered.declined,
   }
 }
 
-/** The dishes a dish of several goes back to, each with what was written of it before. */
+/**
+ * The dishes a dish of several goes back to, each with what was written of it before. What was
+ * written since goes to the first with a photo, or, where none has one, to the first.
+ */
 export function partsOf(dish: Dish): readonly Dish[] {
   const parts: readonly DishPart[] = dish.pairing?.parts ?? photosOf(dish)
   if (parts.length < 2) return [dish]
-  return parts.map(({ photo, time, ...written }, index) =>
-    index
-      ? {
-          ...written,
-          id: `${dish.id}-photo-${index + 1}`,
-          photo,
-          time,
-          sync: dish.sync,
-          inRoll: photo !== undefined && dish.inRoll,
-        }
+  const taker = Math.max(
+    0,
+    parts.findIndex(({ photo }) => photo),
+  )
+  return parts.map((part, index) => ({
+    ...(index
+      ? { id: `${dish.id}-photo-${index + 1}`, sync: dish.sync }
       : {
           ...dish,
-          ...firstWritten(dish),
-          photo,
-          time,
           morePhotos: undefined,
           moreTimes: undefined,
           pairing: undefined,
-          inRoll: photo !== undefined && dish.inRoll,
-        },
-  )
+        }),
+    ...(index === taker ? rewritten(dish, part) : writtenOf(part)),
+    photo: part.photo,
+    time: part.time,
+    inRoll: part.photo !== undefined && dish.inRoll,
+  }))
 }
 
 /** 別々の品に戻す: each part becomes a dish again. */

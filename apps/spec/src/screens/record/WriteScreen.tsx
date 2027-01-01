@@ -32,6 +32,7 @@ import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { KeyboardStandIn } from '../../frame/KeyboardStandIn'
 import { useScreen } from '../../frame/screen'
+import { nameToKeep } from '../../mock/dishEdit'
 import {
   type Box,
   closeWriting,
@@ -124,6 +125,23 @@ async function copyName(name: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/**
+ * What the field holds after a change. 完了 on the keyboard puts one line break in and leaves the
+ * name as it is; several lines pasted become one, a blank between them, as there is no memo here.
+ * @param name - The name before.
+ * @param text - The text of the field.
+ * @returns The name, and whether 完了 was pressed.
+ */
+function typedName(
+  name: string,
+  text: string,
+): { readonly name: string; readonly done: boolean } {
+  if (text !== name && text.replace('\n', '') === name)
+    return { name, done: true }
+  const lines = text.split(/[\n\r\u2028\u2029]+/u).filter((part) => part !== '')
+  return { name: lines.join(' '), done: false }
 }
 
 /** Keeps the keyboard up while a button beside the field is pressed. */
@@ -266,9 +284,9 @@ function NameSlip({
               placeholderColor="inkPlaceholder"
               onHeight={() => words.current?.scrollToEnd({ animated: false })}
               onChangeText={(text) => {
-                writeName(text.replaceAll('\n', ''))
-                // 完了 on the keyboard.
-                if (text.endsWith('\n')) field.current?.blur()
+                const typed = typedName(name, text)
+                writeName(typed.name)
+                if (typed.done) field.current?.blur()
               }}
               onFocus={() => onWriting(true)}
               onBlur={() => onWriting(false)}
@@ -520,7 +538,7 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
             <PrimaryButton
               label={copy.preview.save}
               testID="write-save"
-              disabled={!name.trim()}
+              disabled={!nameToKeep(name)}
               onPress={save}
             />
           </View>

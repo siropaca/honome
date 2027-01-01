@@ -2,6 +2,7 @@ import { toastMs } from '@honome/design'
 import type { Feeling } from '@honome/domain'
 import type { SamplePhoto } from '@honome/fixtures'
 import { useSyncExternalStore } from 'react'
+import { nameToKeep } from './dishEdit.ts'
 import { cameraRoll } from './meals.ts'
 
 /**
@@ -942,8 +943,8 @@ export function keep(flight: Flight | null): void {
 }
 
 /**
- * Opens 写真なしで記録, or 品を足す of an earlier meal. iOS asks for the position then when nothing
- * was shot before (onboarding.md "許可").
+ * Opens 写真なしで記録, or 品を足す of an earlier meal. iOS asks for the position then when it
+ * has not yet, whatever meal is going on (onboarding.md "許可").
  * @param add - The meal it is added to, and whether its sheet on the strip was open.
  */
 export function openWriting(add?: {
@@ -969,7 +970,7 @@ export function openWriting(add?: {
     },
   })
   if (add) return
-  if (isPlaceUnasked(records))
+  if (records.permissions.location === 'ask')
     updateRecords({ asking: 'location', position: 'locating' })
   else locateAhead()
 }
@@ -1018,7 +1019,7 @@ let named = 0
  */
 export function keepWriting(flight: Flight | null): void {
   const { writing, carried, meal, past, mealSelection, online } = records
-  const name = writing?.name.trim()
+  const name = nameToKeep(writing?.name)
   if (!writing || !name) return
   named += 1
   const id = `named-${named}`
