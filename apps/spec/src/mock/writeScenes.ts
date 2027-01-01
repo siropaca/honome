@@ -98,6 +98,7 @@ function added(meal: Meal, name: string, records: Partial<Records>) {
 const before = history.find(({ day }) => typeof day === 'object') ?? evening
 
 const toEvening = { to: evening }
+const toMorning = { to: morning }
 const lunchOver = { meal: endedLunch, past: [morningOver(), ...past] }
 
 /** The same morning once the next meal has begun. */
@@ -248,6 +249,8 @@ export const writeScenes = {
   },
   'add-empty': { records: { ...around, writing: writing('', toEvening) } },
   'add-name': { records: { ...around, writing: writing(omelette, toEvening) } },
+  /** To いまの食事, from its own page. */
+  'add-now': { records: { ...around, writing: writing(omelette, toMorning) } },
   'add-long': { records: { ...around, writing: writing(longName, toEvening) } },
   'add-discard': {
     records: { ...around, writing: writing(omelette, toEvening) },
@@ -335,6 +338,14 @@ export const writeDaysScenes = {
     ...around,
     mealRemoval: { mealId: mealKey(evening), layer: 'menu', settled: true },
   }),
+  'write-detail-add': detail(evening, {
+    ...around,
+    mealRemoval: { mealId: mealKey(evening), layer: 'add', settled: true },
+  }),
+  'write-now-add': detail(morning, {
+    ...around,
+    mealRemoval: { mealId: mealKey(morning), layer: 'add', settled: true },
+  }),
   'write-added': added(evening, omelette, around),
   /** The meal was taken away on another device meanwhile: the dish is a meal of its own. */
   'write-added-alone': detail(eveningAlone, {
@@ -348,6 +359,13 @@ export const writeDaysScenes = {
     clock: '13:40',
     open: 'meal',
     mealSheetSettled: true,
+  }),
+  'write-sheet-menu': list({
+    ...lunchOver,
+    clock: '13:40',
+    open: 'meal',
+    mealSheetSettled: true,
+    mealAdding: true,
   }),
   'write-sheet-added': added(endedLunch, egg, { ...lunchOver, clock: '13:40' }),
 } satisfies Record<

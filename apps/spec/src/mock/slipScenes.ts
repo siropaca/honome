@@ -187,20 +187,26 @@ const pairedMeal =
   evening
 
 /** The page an action on the evening ends in, telling what was done. */
-function told(arranged: Arranged | undefined, day: readonly Meal[] = past) {
+function told(
+  arranged: Arranged | undefined,
+  day: readonly Meal[] = past,
+  pinned = false,
+) {
   if (!arranged) throw new Error('Nothing to do with the evening')
   const { kind, count } = arranged
+  const kept = keepArranged(
+    {
+      meal: morning,
+      past: day,
+      mealSelection: null,
+      shops: [],
+      recentShops: [],
+    },
+    arranged,
+  )
   return list({
-    ...keepArranged(
-      {
-        meal: morning,
-        past: day,
-        mealSelection: null,
-        shops: [],
-        recentShops: [],
-      },
-      arranged,
-    ),
+    ...kept,
+    mealSelection: kept.mealSelection && { ...kept.mealSelection, pinned },
     said: { kind, count },
   })
 }
@@ -239,7 +245,8 @@ export const slipScenes = {
   'detail-slip-only': page(noodles),
   'detail-slip-paired': page(pairedMeal, 4, pairedRecords),
   'detail-slip-moved': told(moved),
-  'detail-slip-apart': told(apart, together),
+  /** Scrolled on, as the page is when its 「…」 is pressed: both dishes are in sight. */
+  'detail-slip-apart': told(apart, together, true),
   'sheet-slip': list({ ...around, open: 'meal', mealSheetSettled: true }),
   'sheet-slip-only': list({
     ...around,

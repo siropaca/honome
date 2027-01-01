@@ -161,8 +161,15 @@ export function Slip({
 /** The name on a band: a step under the place of the meal, and over the name under a photo. */
 const bandName = textStyles.title
 
-/** Paper over and under the name on a band. */
+/** Paper over and under the name on a band, at the least. */
 const bandPad = space.space8
+
+/**
+ * How high a band is at the least: room for the mark of the kind behind the name (stage 9), at the
+ * 80% of a slip's side it has on every other (direction.md "写真のない品の札"). Lower, the mark is
+ * no larger than the name and its telling parts are lost behind the letters.
+ */
+const bandLeast = 180
 
 /** A last line shorter than this, against the longest one, is a leftover. */
 const leastLastLine = 0.4
@@ -190,8 +197,9 @@ function bandLines(name: string, perLine: number): readonly string[] {
 }
 
 /**
- * The slip of a page's own width, where its name is written nowhere else: as high as the name,
- * which is never cut nor shrunk here, since this is where it can always be read whole.
+ * The slip of a page's own width, where its name is written nowhere else: as high as the mark of
+ * the kind needs, and higher for a name of many lines, which is never cut nor shrunk here, since
+ * this is where it can always be read whole.
  */
 export function SlipBand({
   name,
@@ -206,6 +214,8 @@ export function SlipBand({
     <View
       style={{
         width,
+        minHeight: bandLeast,
+        justifyContent: 'center',
         paddingHorizontal: screenMargin,
         paddingVertical: bandPad,
         backgroundColor: colors.surface,

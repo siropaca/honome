@@ -3,7 +3,7 @@ import { type ScrollViewProps, View } from 'react-native'
 import { useTheme } from '../theme/theme'
 
 /** Height the words fade over, about a line. */
-const fadeHeight = 28
+export const fadeHeight = 28
 
 /** How much may be left under the end before it counts as more to see. */
 const slack = 6

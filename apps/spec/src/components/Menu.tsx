@@ -1,5 +1,5 @@
 import { type IconName, screenMargin, space } from '@honome/design'
-import type { RefObject } from 'react'
+import { type RefObject, useState } from 'react'
 import {
   Pressable,
   View,
@@ -7,10 +7,11 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { type Span, useScreen } from '../frame/screen'
-import { useSpace } from '../theme/theme'
+import { useSpace, useTheme } from '../theme/theme'
 import { useAnchor } from './anchor'
 import { Glass } from './Glass'
 import { Icon } from './Icon'
+import { Rule } from './Rule'
 import { Text } from './Text'
 
 /** One item of a menu. */
@@ -21,6 +22,10 @@ export interface MenuItem {
   /** What it does takes something away (iOS's destructive role): in red. */
   readonly destructive?: boolean
   readonly onPress?: () => void
+  /** It opens a menu of its own in place, as iOS nests one: pressing it again closes that one. */
+  readonly items?: readonly MenuItem[]
+  /** That menu is open. */
+  readonly opened?: boolean
 }
 
 /** Size of an item's symbol. */
@@ -29,8 +34,16 @@ const iconSize = 20
 /** Least width of the menu, about what iOS gives a short one. */
 const menuMinWidth = 224
 
+const menuRadius = 26
+
 /** Between the button and its menu. */
 const menuGap = space.space1
+
+/** The chevron of an item that opens a menu of its own. */
+const nestedMark = 12
+
+/** The menu under an open one steps back: how faint it is. */
+const behindOpacity = 0.35
 
 /** Where the corner of a menu by its button stands. */
 type MenuCorner = Pick<ViewStyle, 'top' | 'bottom' | 'left' | 'right'>
@@ -62,10 +75,90 @@ function useCornerBy(
   return { layer, corner, maxWidth: room >= menuMinWidth ? room : maxWidth }
 }
 
+/** One item: its symbol before its name, and a chevron when it opens a menu of its own. */
+function MenuRow({ item }: { readonly item: MenuItem }) {
+  const s = useSpace()
+  const color = item.destructive ? 'shu' : 'ink'
+  return (
+    <Pressable
+      role="button"
+      testID={item.testID}
+      onPress={item.onPress}
+      style={({ pressed }) => ({
+        minHeight: 46,
+        paddingHorizontal: s('space5'),
+        paddingVertical: s('space2'),
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: s('space3'),
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Icon name={item.icon} size={iconSize} color={color} />
+      <Text
+        variant="body"
+        color={color}
+        style={item.items ? { flex: 1 } : { flexShrink: 1 }}
+      >
+        {item.label}
+      </Text>
+      {item.items ? (
+        <Icon
+          name={item.opened ? 'down' : 'forward'}
+          size={nestedMark}
+          color="inkSecondary"
+        />
+      ) : null}
+    </Pressable>
+  )
+}
+
+/**
+ * The menu of an item, over the one it is in: the item itself at its head, where it was pressed,
+ * and what it holds under it.
+ */
+function NestedMenu({
+  item,
+  top,
+}: {
+  readonly item: MenuItem
+  readonly top: number
+}) {
+  const s = useSpace()
+  const { colors } = useTheme()
+  return (
+    <Glass
+      style={{
+        position: 'absolute',
+        top: top - s('space2'),
+        left: 0,
+        right: 0,
+        borderRadius: menuRadius,
+        paddingVertical: s('space2'),
+        outlineWidth: 0,
+        // Glass over glass: the words of the one under it must not show through.
+        backgroundColor: colors.paper,
+      }}
+    >
+      <MenuRow item={item} />
+      <Rule
+        style={{
+          marginHorizontal: s('space5'),
+          marginVertical: s('space1'),
+        }}
+      />
+      {item.items?.map((inner) => (
+        <MenuRow key={inner.label} item={inner} />
+      ))}
+    </Glass>
+  )
+}
+
 /**
  * A stand-in for the OS's menu (UIMenu) of the ＋ and of 「…」: glass rising from its button,
  * each item's symbol before its name, over the page as it is. A press anywhere else closes it.
- * It covers the whole screen: draw it on the layer over everything.
+ * An item with a menu of its own opens it in place, over this one. It covers the whole screen:
+ * draw it on the layer over everything.
  */
 export function Menu({
   items,
@@ -89,6 +182,8 @@ export function Menu({
   const screen = useScreen()
   const { layer, corner, maxWidth } = useCornerBy(from, span)
   const s = useSpace()
+  const nested = items.find((item) => item.items && item.opened)
+  const [nestedTop, setNestedTop] = useState<number>()
   return (
     <View
       ref={layer}
@@ -106,58 +201,60 @@ export function Menu({
         onPress={onClose}
         style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
       />
-      <Glass
+      <View
         style={{
           position: 'absolute',
           ...(at ?? corner ?? { opacity: 0 }),
           minWidth: Math.min(menuMinWidth, maxWidth),
           maxWidth,
-          borderRadius: 26,
-          paddingVertical: s('space2'),
-          outlineWidth: 0,
         }}
       >
-        {heading ? (
-          <Text
-            variant="footnote"
-            color="inkSecondary"
-            numberOfLines={1}
-            style={{ paddingHorizontal: s('space5'), paddingTop: s('space1') }}
+        <Glass
+          style={{
+            borderRadius: menuRadius,
+            paddingVertical: s('space2'),
+            outlineWidth: 0,
+          }}
+        >
+          <View
+            style={{
+              opacity: nested ? behindOpacity : 1,
+              // Only the open menu takes a press; one beside it closes the whole.
+              pointerEvents: nested ? 'none' : 'auto',
+            }}
           >
-            {heading}
-          </Text>
+            {heading ? (
+              <Text
+                variant="footnote"
+                color="inkSecondary"
+                numberOfLines={1}
+                style={{
+                  paddingHorizontal: s('space5'),
+                  paddingTop: s('space1'),
+                }}
+              >
+                {heading}
+              </Text>
+            ) : null}
+            {items.map((item) => (
+              <View
+                key={item.label}
+                onLayout={
+                  item.items
+                    ? (event) =>
+                        setNestedTop(event.nativeEvent.layout.y + s('space2'))
+                    : undefined
+                }
+              >
+                <MenuRow item={item} />
+              </View>
+            ))}
+          </View>
+        </Glass>
+        {nested && nestedTop !== undefined ? (
+          <NestedMenu item={nested} top={nestedTop} />
         ) : null}
-        {items.map((item) => (
-          <Pressable
-            role="button"
-            key={item.label}
-            testID={item.testID}
-            onPress={item.onPress}
-            style={({ pressed }) => ({
-              minHeight: 46,
-              paddingHorizontal: s('space5'),
-              paddingVertical: s('space2'),
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: s('space3'),
-              opacity: pressed ? 0.6 : 1,
-            })}
-          >
-            <Icon
-              name={item.icon}
-              size={iconSize}
-              color={item.destructive ? 'shu' : 'ink'}
-            />
-            <Text
-              variant="body"
-              color={item.destructive ? 'shu' : 'ink'}
-              style={{ flexShrink: 1 }}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
-      </Glass>
+      </View>
     </View>
   )
 }

@@ -36,6 +36,7 @@ import { PhotoFill } from '../../components/Print'
 import { RoundButton, roundButtonSize } from '../../components/RoundButton'
 import { Slip, SlipBand, slipPageRatio } from '../../components/Slip'
 import { Text } from '../../components/Text'
+import { fadeWords, underClockWords } from '../../components/underClock'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
@@ -50,6 +51,7 @@ import {
   type Meal,
   type MealSelection,
   mealKey,
+  openCamera,
   openWriting,
   removeMeal,
   updateRecords,
@@ -57,6 +59,7 @@ import {
 } from '../../mock/records'
 import { type PhotoWait, useSync } from '../../mock/sync'
 import { barsSpace } from '../../shell/barLayout'
+import { recordWays } from '../../shell/recordWays'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { DishCard } from '../record/DishCard'
@@ -67,27 +70,6 @@ import { mealPlaceName } from '../record/placeWords'
 import { pinnedWhen, reviewWhen } from './dayGroups'
 import { MealMemoCard } from './MealMemoCard'
 import { RemoveMealSheet } from './RemoveMealSheet'
-
-/** Marks the words that end where the clock begins. The photos go on under it. */
-const underClockWords = { dataSet: { underClock: 'words' } } as object
-
-/** How softly the words end under the clock. */
-const clockFade = 12
-
-/** Ends the words of the page where the clock begins. */
-function fadeWords(page: HTMLElement | null, clock: number): void {
-  if (!page) return
-  const top = page.getBoundingClientRect().top + clock
-  for (const words of page.querySelectorAll<HTMLElement>(
-    '[data-under-clock]',
-  )) {
-    const end = top - words.getBoundingClientRect().top
-    words.style.maskImage =
-      clock > 0 && end > 0
-        ? `linear-gradient(to bottom, transparent ${end - clockFade}px, black ${end}px)`
-        : ''
-  }
-}
 
 /** The memo's place in the head, the same for one written and for the words that add one. */
 const memoPlace: ViewStyle = {
@@ -607,7 +589,7 @@ export function MealReview({
           </BandButtons>
         </Overlay>
       ) : null}
-      {removal?.layer === 'menu' ? (
+      {removal?.layer === 'menu' || removal?.layer === 'add' ? (
         <Overlay>
           <Menu
             from={more}
@@ -615,20 +597,32 @@ export function MealReview({
             heading={mealPlaceName(meal)}
             onClose={closeRemoval}
             items={[
-              // To いまの食事 a dish is added from the ＋ of the strip, on this same page.
-              ...(meal.now
-                ? []
-                : [
-                    {
-                      label: copy.meal.add,
-                      icon: 'plus' as const,
-                      testID: 'menu-add-dish',
-                      onPress: () => {
-                        openWriting({ mealId: key })
-                        router.push('/write')
-                      },
+              {
+                label: copy.meal.add,
+                icon: 'plus',
+                testID: 'menu-add-dish',
+                opened: removal.layer === 'add',
+                onPress: () =>
+                  updateRecords({
+                    mealRemoval: {
+                      mealId: key,
+                      layer: removal.layer === 'add' ? 'menu' : 'add',
                     },
-                  ]),
+                  }),
+                items: recordWays({
+                  onWrite: () => {
+                    openWriting({ mealId: key })
+                    router.push('/write')
+                  },
+                  // A meal that is over has no camera: it records now.
+                  onShoot: meal.now
+                    ? () => {
+                        openCamera()
+                        router.push('/camera')
+                      }
+                    : undefined,
+                }),
+              },
               {
                 label: copy.place.change,
                 icon: 'pin',

@@ -31,7 +31,8 @@ const webField = {
 
 /**
  * A field without a box that is as tall as what is written in it, in a step of the type scale:
- * the words lie under it unseen, and give it its height.
+ * the words lie under it unseen, and give it its height. Empty, it is as tall as what it asks, which
+ * is never cut (layouts.md "小さな画面").
  */
 export function WritingField({
   ref,
@@ -79,7 +80,7 @@ export function WritingField({
           } as unknown as TextStyle,
         ]}
       >
-        {`${value}${caretRoom}`}
+        {`${value || placeholder}${caretRoom}`}
       </Text>
       <TextInput
         ref={ref}

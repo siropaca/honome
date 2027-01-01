@@ -5,11 +5,13 @@ import {
   screenMargin,
 } from '@honome/design'
 import { useRouter } from 'expo-router'
-import { Pressable, View } from 'react-native'
+import { useRef } from 'react'
+import { Pressable, View, type ViewInstance } from 'react-native'
 import { BottomSheet } from '../../components/BottomSheet'
 import { PrimaryButton } from '../../components/Buttons'
 import { Caution } from '../../components/Caution'
 import { Icon } from '../../components/Icon'
+import { Menu } from '../../components/Menu'
 import { OsAlert } from '../../components/OsAlert'
 import { Overlay } from '../../components/Overlay'
 import { roundButtonSize } from '../../components/RoundButton'
@@ -27,6 +29,7 @@ import {
   updateRecords,
   useRecords,
 } from '../../mock/records'
+import { recordWays } from '../../shell/recordWays'
 import { useSpace, useTheme } from '../../theme/theme'
 import { DishCard } from './DishCard'
 import { DishRemovalAlert } from './DishLines'
@@ -169,8 +172,8 @@ function MealAlert({ meal }: { readonly meal: Meal }) {
 
 /**
  * The sheet いまの食事の帯 opens: the meal's place as its title, its photos in a grid, each with
- * its own 「…」, and 品を足す at the foot: with the camera for いまの食事, by its name for a meal that is
- * over (前の食事). 編集する opens a dish's card over it.
+ * its own 「…」, and 品を足す at the foot: with the camera for いまの食事, and for a meal that is over
+ * (前の食事) in a way chosen in a menu over the button. 編集する opens a dish's card over it.
  */
 export function MealSheet({
   onReviewMeal,
@@ -178,8 +181,16 @@ export function MealSheet({
   readonly onReviewMeal?: () => void
 }) {
   const router = useRouter()
-  const { meal, editing, cardStart, feelingOpen, mealSheetSettled } =
-    useRecords()
+  const screen = useScreen()
+  const add = useRef<ViewInstance>(null)
+  const {
+    meal,
+    editing,
+    cardStart,
+    feelingOpen,
+    mealSheetSettled,
+    mealAdding,
+  } = useRecords()
   const { textSize } = useTheme()
   if (!meal) return null
   const edited = meal.dishes.find((d) => d.id === editing)
@@ -193,16 +204,21 @@ export function MealSheet({
         footer={
           // The words opened in the last row would lie half over it.
           <View style={{ opacity: feelingOpen ? 0 : 1 }}>
-            <PrimaryButton
-              label={copy.meal.add}
-              icon={meal.now ? 'camera' : 'plus'}
-              testID="meal-sheet-add"
-              onPress={() => {
-                if (meal.now) openCamera()
-                else openWriting({ mealId: mealKey(meal), fromSheet: true })
-                router.push(meal.now ? '/camera' : '/write')
-              }}
-            />
+            <View ref={add}>
+              <PrimaryButton
+                label={copy.meal.add}
+                icon={meal.now ? 'camera' : 'plus'}
+                testID="meal-sheet-add"
+                onPress={() => {
+                  if (!meal.now) {
+                    updateRecords({ mealAdding: true })
+                    return
+                  }
+                  openCamera()
+                  router.push('/camera')
+                }}
+              />
+            </View>
           </View>
         }
       >
@@ -218,6 +234,19 @@ export function MealSheet({
           }
         />
       </BottomSheet>
+      {mealAdding ? (
+        <Menu
+          from={add}
+          span={bookPages(screen)?.right}
+          items={recordWays({
+            onWrite: () => {
+              openWriting({ mealId: mealKey(meal), fromSheet: true })
+              router.push('/write')
+            },
+          })}
+          onClose={() => updateRecords({ mealAdding: undefined })}
+        />
+      ) : null}
       <MealAlert meal={meal} />
       {edited ? (
         <Overlay>

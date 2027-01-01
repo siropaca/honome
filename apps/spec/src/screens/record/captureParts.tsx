@@ -132,6 +132,37 @@ function MealSide({
   )
 }
 
+/** Which meal it goes into, where there is nothing to choose. */
+export function MealPill({
+  label,
+  onPaper = false,
+}: {
+  readonly label: string
+  readonly onPaper?: boolean
+}) {
+  return (
+    <Glass
+      style={{
+        minHeight: 44,
+        maxWidth: '100%',
+        borderRadius: 22,
+        paddingHorizontal: 16,
+        justifyContent: 'center',
+        ...glassOn(onPaper),
+      }}
+    >
+      <Text
+        variant="footnote"
+        maxScale={1.35}
+        numberOfLines={1}
+        style={{ fontWeight: '600' }}
+      >
+        {label}
+      </Text>
+    </Glass>
+  )
+}
+
 /**
  * Which meal the shot goes into, at the top over the photo, the same before and after the
  * shutter: a switch between the meal that can be joined and a new one, or 新しい食事 alone when
@@ -151,27 +182,7 @@ export function MealSwitch({
   /** Told whether the shot starts a new meal. */
   readonly onChange: (alone: boolean) => void
 }) {
-  if (!meal)
-    return (
-      <Glass
-        style={{
-          minHeight: 44,
-          borderRadius: 22,
-          paddingHorizontal: 16,
-          justifyContent: 'center',
-          ...glassOn(onPaper),
-        }}
-      >
-        <Text
-          variant="footnote"
-          maxScale={1.35}
-          numberOfLines={1}
-          style={{ fontWeight: '600' }}
-        >
-          {copy.meal.fresh}
-        </Text>
-      </Glass>
-    )
+  if (!meal) return <MealPill label={copy.meal.fresh} onPaper={onPaper} />
   return (
     <Glass
       style={{

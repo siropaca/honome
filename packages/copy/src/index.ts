@@ -372,9 +372,13 @@ export const copy = {
   },
   /** 写真なしで記録: the page a name is written on, also for 品を足す of an earlier meal. */
   write: {
+    /** Over the field, as 種類 will be beside its own. */
+    name: '名前',
     ask: '何を口にしましたか？',
     /** Under it. Names any shop has, no product's. */
     example: '例: だし巻き、本日のブレンド、純米吟醸',
+    /** Over 保存, until there is a name. */
+    need: '名前を入れると、保存できるようになります',
     /** After the day of an earlier meal, in the switch's place (昨日の食事に足す). */
     addTo: 'の食事に足す',
     /** After the number of dishes, in a toast over the meal. */

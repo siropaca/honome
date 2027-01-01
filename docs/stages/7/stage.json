@@ -92,10 +92,10 @@
     "status": "review",
     "ok": "",
     "checked": "2027-01-01",
-    "checkedCommit": "66670220",
+    "checkedCommit": "e29b7b6f",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "66670220",
+    "commit": "e29b7b6f",
     "groups": [
       {
         "title": "写真なしで記録する",
@@ -157,19 +157,25 @@
             "tap": ["menu-add-dish"]
           },
           {
+            "id": "write-detail-add",
+            "caption": "4. 「写真なしで記録」を押す",
+            "path": "/days/write-detail-add",
+            "tap": ["menu-no-photo"]
+          },
+          {
             "id": "write-add-empty",
-            "caption": "4. 名前を書く",
+            "caption": "5. 名前を書く",
             "path": "/write/add-empty"
           },
           {
             "id": "write-add-name",
-            "caption": "5. 「保存」を押す",
+            "caption": "6. 「保存」を押す",
             "path": "/write/add-name",
             "tap": ["write-save"]
           },
           {
             "id": "write-added",
-            "caption": "6. 食事が開き、足した品の所が見える",
+            "caption": "7. 食事が開き、足した品の所が見える",
             "path": "/days/write-added"
           }
         ]
@@ -190,19 +196,25 @@
             "tap": ["meal-sheet-add"]
           },
           {
+            "id": "write-sheet-menu",
+            "caption": "3. 「写真なしで記録」を押す",
+            "path": "/days/write-sheet-menu",
+            "tap": ["menu-no-photo"]
+          },
+          {
             "id": "write-add-sheet-empty",
-            "caption": "3. 名前を書く",
+            "caption": "4. 名前を書く",
             "path": "/write/add-sheet-empty"
           },
           {
             "id": "write-add-sheet-name",
-            "caption": "4. 「保存」を押す",
+            "caption": "5. 「保存」を押す",
             "path": "/write/add-sheet-name",
             "tap": ["write-save"]
           },
           {
             "id": "write-sheet-added",
-            "caption": "5. 食事が開き、足した品の所が見える",
+            "caption": "6. 食事が開き、足した品の所が見える",
             "path": "/days/write-sheet-added"
           }
         ]
@@ -440,6 +452,16 @@
             "path": "/write/first"
           },
           {
+            "id": "write-now-add",
+            "caption": "いまの食事の「…」で、「品を足す」を押したとき",
+            "path": "/days/write-now-add"
+          },
+          {
+            "id": "write-add-now",
+            "caption": "そこから、いまの食事に足すとき",
+            "path": "/write/add-now"
+          },
+          {
             "id": "write-place",
             "caption": "「場所を変更」を押したとき",
             "path": "/write/place"
@@ -512,6 +534,13 @@
             "theme": "dark"
           },
           {
+            "id": "write-detail-add--dark",
+            "caption": "食事の「…」の「品を足す」",
+            "path": "/days/write-detail-add?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
             "id": "write-empty--dark",
             "caption": "名前を書く前",
             "path": "/write/empty?theme=dark",
@@ -566,6 +595,13 @@
             "path": "/write/settled?device=se",
             "tags": ["SE"],
             "device": "se"
+          },
+          {
+            "id": "write-detail-add--outer",
+            "caption": "食事の「…」の「品を足す」",
+            "path": "/days/write-detail-add?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
           },
           {
             "id": "write-empty--outer",
@@ -636,6 +672,20 @@
             "path": "/write/settled?device=duo-open",
             "tags": ["Duo"],
             "device": "duo-open"
+          },
+          {
+            "id": "write-detail-add--book",
+            "caption": "食事の「…」の「品を足す」",
+            "path": "/days/write-detail-add?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "write-sheet-menu--book",
+            "caption": "前の食事のシートの「品を足す」",
+            "path": "/days/write-sheet-menu?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
           },
           {
             "id": "write-empty--book",
@@ -858,6 +908,18 @@
             "tags": ["大きな文字"]
           },
           {
+            "id": "write-detail-add--xxxl",
+            "caption": "食事の「…」の「品を足す」",
+            "path": "/days/write-detail-add?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-sheet-menu--xxxl",
+            "caption": "前の食事のシートの「品を足す」",
+            "path": "/days/write-sheet-menu?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
             "id": "write-empty--xxxl",
             "caption": "名前を書く前",
             "path": "/write/empty?text=xxxl",
@@ -981,7 +1043,7 @@
         "options": [
           {
             "key": "a",
-            "text": "低い面に、名前を 1 回だけ大きく出す。写真のない品が続いても、空いた四角が並ばず、何を食べたかを続けて読める"
+            "text": "写真より低い面に、名前を 1 回だけ大きく出す。写真のない品が続いても、何を食べたかを続けて読める。段 9 で種類の記号と種類の行が入っても、形は変わらない"
           },
           {
             "key": "b",

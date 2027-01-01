@@ -280,10 +280,13 @@ export interface Records {
   /** The meals before it, newest first: back on the strip when the meal is taken back whole. */
   readonly past: readonly Meal[]
   readonly mealSelection: MealSelection | null
-  /** What is open from the 「…」 of the selected meal: its menu, 場所を変更, or the confirmation. */
+  /**
+   * What is open from the 「…」 of the selected meal: its menu, the ways to add a dish in it,
+   * 場所を変更, or the confirmation.
+   */
   readonly mealRemoval?: {
     readonly mealId: string
-    readonly layer: 'menu' | 'place' | 'confirm'
+    readonly layer: 'menu' | 'add' | 'place' | 'confirm'
     readonly settled?: boolean
   }
   /** 品を分ける・まとめる, over everything. */
@@ -324,6 +327,8 @@ export interface Records {
   readonly open: OpenLayer
   /** The strip's sheet is already open when its scene is entered directly. */
   readonly mealSheetSettled?: boolean
+  /** The ways to add a dish are open over 品を足す of the sheet. */
+  readonly mealAdding?: boolean
   readonly permissions: Readonly<Record<PermissionKey, Permission>>
   /** iOS's question on screen. */
   readonly asking: PermissionKey | null
@@ -446,6 +451,7 @@ export function setScene(patch: Partial<Records>): void {
     mealRemoval: undefined,
     arranging: undefined,
     mealSheetSettled: undefined,
+    mealAdding: undefined,
     cardStart: undefined,
     photosReceived: undefined,
     ...patch,
@@ -648,6 +654,7 @@ function locateAhead(): void {
 export function openCamera(): void {
   updateRecords({
     open: null,
+    mealRemoval: undefined,
     said: null,
     carried: null,
     asking: records.permissions.camera === 'ask' ? 'camera' : null,
@@ -943,7 +950,7 @@ export function keep(flight: Flight | null): void {
 }
 
 /**
- * Opens 写真なしで記録, or 品を足す of an earlier meal. iOS asks for the position then when it
+ * Opens 写真なしで記録, or 品を足す of a meal. iOS asks for the position then when it
  * has not yet, whatever meal is going on (onboarding.md "許可").
  * @param add - The meal it is added to, and whether its sheet on the strip was open.
  */
@@ -958,6 +965,7 @@ export function openWriting(add?: {
   updateRecords({
     open: null,
     mealSheetSettled: undefined,
+    mealAdding: undefined,
     mealRemoval: undefined,
     said: null,
     carried: null,
@@ -1044,8 +1052,11 @@ export function keepWriting(flight: Flight | null): void {
   const dish: Dish = {
     id,
     name,
-    // Alone it begins its meal, when that one began.
-    time: target.dishes.at(kept ? 0 : -1)?.time ?? writing.time,
+    // To an earlier meal, as its last dish. Alone it begins its meal, when that one began.
+    // Begun during いまの食事, it was had then, even if that one is over by now.
+    time: writing.to?.now
+      ? writing.time
+      : (target.dishes.at(kept ? 0 : -1)?.time ?? writing.time),
     sync: online ? 'sending' : 'waiting',
     inRoll: false,
   }
@@ -1066,8 +1077,13 @@ export function keepWriting(flight: Flight | null): void {
     )
   else {
     const { day, place, area } = target
-    const alone: Meal = { id, now: false, day, place, area, dishes: [dish] }
-    updateRecords({ ...opened, past: [...past, alone] })
+    // The meal taken away was いまの食事, and nothing took its place: this one goes on as it.
+    const now = Boolean(writing.to?.now) && !writing.earlier && !meal
+    const alone: Meal = { id, now, day, place, area, dishes: [dish] }
+    updateRecords({
+      ...opened,
+      ...(now ? { meal: alone } : { past: [...past, alone] }),
+    })
   }
   if (online) send(id)
   say({ kind: 'add', count: 1 })

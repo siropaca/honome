@@ -3828,6 +3828,28 @@
           }
         }
       }
+    },
+    "write.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前"
+          }
+        }
+      }
+    },
+    "write.need" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を入れると、保存できるようになります"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -12,6 +12,33 @@ export interface AnchorBox {
 }
 
 /**
+ * Where a part stands on a layer that covers the screen.
+ * @param part - The part.
+ * @param layer - The layer.
+ * @param width - Width of the screen in points: the phone is drawn smaller than it is on a low
+ * window.
+ * @returns Its box in points from the screen's top left, or null when either is not drawn.
+ */
+export function boxWithin(
+  part: ViewInstance | null,
+  layer: ViewInstance | null,
+  width: number,
+): (AnchorBox & { readonly width: number; readonly height: number }) | null {
+  const of = (part as unknown as Element | null)?.getBoundingClientRect()
+  const over = (layer as unknown as Element | null)?.getBoundingClientRect()
+  if (!of || !over) return null
+  const scale = over.width / width || 1
+  return {
+    left: (of.left - over.left) / scale,
+    right: (of.right - over.left) / scale,
+    top: (of.top - over.top) / scale,
+    bottom: (of.bottom - over.top) / scale,
+    width: of.width / scale,
+    height: of.height / scale,
+  }
+}
+
+/**
  * Where the part of the page a layer opens from stands on the screen.
  * @param part - The part pressed.
  * @returns The ref of the layer to measure against, which covers the screen, and the part's box,
@@ -25,23 +52,12 @@ export function useAnchor(part: RefObject<ViewInstance | null> | undefined) {
     if (!part) return
     let frame = 0
     const place = () => {
-      const from = part.current as unknown as Element | null
-      const over = layer.current as unknown as Element | null
-      if (!from) return
-      if (!over) {
+      if (!part.current) return
+      const next = boxWithin(part.current, layer.current, screen.width)
+      if (!next) {
         // Handed to the layer over everything, it is drawn a moment later.
         frame = requestAnimationFrame(place)
         return
-      }
-      const b = from.getBoundingClientRect()
-      const l = over.getBoundingClientRect()
-      // The phone is drawn smaller than it is on a low window.
-      const scale = l.width / screen.width || 1
-      const next = {
-        left: (b.left - l.left) / scale,
-        right: (b.right - l.left) / scale,
-        top: (b.top - l.top) / scale,
-        bottom: (b.bottom - l.top) / scale,
       }
       setBox((last) =>
         last && last.top === next.top && last.left === next.left ? last : next,

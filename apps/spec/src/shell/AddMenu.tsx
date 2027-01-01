@@ -1,7 +1,7 @@
-import { copy } from '@honome/copy'
 import { Menu } from '../components/Menu'
 import { useScreen } from '../frame/screen'
 import { stripFrame } from './barLayout'
+import { recordWays } from './recordWays'
 
 /** Between the strip and the menu over it. */
 const menuGap = 8
@@ -24,20 +24,7 @@ export function AddMenu({
   const strip = stripFrame(screen)
   return (
     <Menu
-      items={[
-        {
-          label: copy.record.noPhoto,
-          icon: 'edit',
-          testID: 'menu-no-photo',
-          onPress: onWrite,
-        },
-        {
-          label: copy.record.shoot,
-          icon: 'camera',
-          testID: 'menu-shoot',
-          onPress: onShoot,
-        },
-      ]}
+      items={recordWays({ onWrite, onShoot })}
       at={{
         bottom: strip.bottom + strip.height + menuGap,
         right: screen.width - strip.left - strip.width,
