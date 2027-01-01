@@ -298,6 +298,28 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
   }
 
+  var reviewBookmark: DaysReviewBookmark {
+    .init(mealID: meal.id, dishID: anchor()?.id)
+  }
+
+  var reviewPositionChanged: ((DaysReviewBookmark) -> Void)?
+
+  /// Uses the frames of the installed review, including when its meal ID did not change.
+  func placeArrangementResult(at dishID: String?) -> Bool {
+    guard isViewLoaded, view.window != nil, view.bounds.width > 1 else { return false }
+    view.layoutIfNeeded()
+    let y: CGFloat
+    if let dishID {
+      guard let row = rows.first(where: { $0.id == dishID }), row.photo.frame.height > 0
+      else { return false }
+      y = row.photo.frame.minY
+    } else {
+      y = 0
+    }
+    scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    return true
+  }
+
   private func install<Content: View>(_ host: UIHostingController<Content>, in parent: UIView) {
     host.view.backgroundColor = .clear
     host.safeAreaRegions = []
@@ -1010,6 +1032,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     fadeUnderClock()
     updateLoads()
     sendFeelingAnchor()
+    if view.window != nil { reviewPositionChanged?(reviewBookmark) }
     let next = photoUnderClock.map { $0 ? UIStatusBarStyle.darkContent : .lightContent } ?? .default
     if style != next {
       style = next

@@ -312,6 +312,10 @@ package struct MealLinks {
     return root
   }
 
+  package mutating func targets() -> [String: String] {
+    Dictionary(uniqueKeysWithValues: Array(links.keys).map { ($0, target($0)) })
+  }
+
   private mutating func merge(from: String, other: String, earlier: String) {
     let retained = target(from)
     let absorbed = target(other)
@@ -388,7 +392,6 @@ public func resolveRecordArrangements(
         sources.memoOrder.map { resolveMealMemo(mealMemos[$0] ?? [])?.value }),
       placeId: place)
   }
-  let absorbed = Array(links.links.keys)
-  let targets = Dictionary(uniqueKeysWithValues: absorbed.map { ($0, links.target($0)) })
-  return .init(mealTargets: targets, memberships: liveMemberships, meals: meals, dishes: dishes)
+  return .init(
+    mealTargets: links.targets(), memberships: liveMemberships, meals: meals, dishes: dishes)
 }

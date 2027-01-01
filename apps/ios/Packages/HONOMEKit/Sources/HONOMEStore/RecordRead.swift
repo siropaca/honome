@@ -71,6 +71,8 @@ public struct RecordItemPhotoView: Equatable, Sendable {
   public let itemID: UUID
   public let photoID: UUID
   public let atMs: Int64
+  /// The original item's name, as it will appear when the photos are separated.
+  public let name: String?
   /// Changes when an original arrives, is replaced, or becomes unavailable.
   public let originalRevision: Int64?
   public let hasReadablePhoto: Bool
@@ -215,7 +217,7 @@ extension RecordStore {
       return nil
     }
     return .init(
-      itemID: itemID, photoID: photoID, atMs: row["at"],
+      itemID: itemID, photoID: photoID, atMs: row["at"], name: row["edit_name"],
       originalRevision: row["publication_version"],
       hasReadablePhoto: (row["original_state"] as String?) == "available"
         || hasReadableSyncPreview(photoID),
@@ -231,11 +233,12 @@ extension RecordStore {
     let rows = try Row.fetchCursor(
       db,
       sql: """
-        SELECT a.lead_id, i.item_id, i.at, \(Self.itemPhotoColumns)
+        SELECT a.lead_id, i.item_id, i.at, edit_name.value AS edit_name, \(Self.itemPhotoColumns)
         FROM json_each(?) AS leads
         CROSS JOIN arranged_items a ON a.account_id = ? AND a.lead_id = leads.value
         CROSS JOIN items i USING (account_id, item_id)
         \(Self.itemPhotoJoins)
+        \(Self.itemEditJoins)
         WHERE a.item_id <> a.lead_id AND EXISTS (
           SELECT 1 FROM memberships m WHERE m.account_id = i.account_id AND m.item_id = i.item_id
         ) AND NOT EXISTS (

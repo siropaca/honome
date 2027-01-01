@@ -21,6 +21,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var settingsScreens: [AnyView] = []
   var settingsDidPop: (Int) -> Void = { _ in }
   var command: DaysNavigationCommand?
+  var arrangementPlaced: (UUID) -> Void = { _ in }
+  var rememberReview: (DaysReviewBookmark?) -> Void = { _ in }
+  var canRepairMissingReview = true
   var reselected = 0
   var covered = false
   var actions = DaysReviewActions()
@@ -73,6 +76,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var railBackVisible = false
     private var reportedMeal: String?
     private var explicitCommand: UUID?
+    private var arrangingResult: UUID?
     /// The page that waits for its record before it opens.
     private var waitingToOpen: UUID?
 
@@ -87,6 +91,14 @@ struct DaysNavigation: UIViewControllerRepresentable {
     }
 
     func update(_ input: DaysNavigation) {
+      if let previous = self.input?.appearanceSource, previous !== input.appearanceSource {
+        selection = nil
+        lastCommand = nil
+        explicitCommand = nil
+        arrangingResult = nil
+        zoomSource = nil
+        waitingToOpen = nil
+      }
       self.input = input
       root.list.image = input.image
       root.list.load = input.load
@@ -114,8 +126,10 @@ struct DaysNavigation: UIViewControllerRepresentable {
       if let command = input.command, command.id != lastCommand {
         lastCommand = command.id
         selection = command
-        explicitCommand = command.id
+        explicitCommand = command.kind == .opening ? command.id : nil
+        arrangingResult = command.kind == .arrangement ? command.id : nil
         zoomSource = nil
+        review?.preferredTransition = nil
         waitingToOpen = nil
       }
       if let review, let displayedMeal, let (day, meal) = input.content.meal(id: displayedMeal) {
@@ -221,7 +235,25 @@ struct DaysNavigation: UIViewControllerRepresentable {
           selection = .init(mealID: id, dishID: input.content.start.dishID)
         }
       }
-      if let picked = selection, input.content.meal(id: picked.mealID) == nil { selection = nil }
+      if let picked = selection, input.content.meal(id: picked.mealID) == nil {
+        guard input.canRepairMissingReview, input.content.state != .loading else { return }
+        // The detailed read can already know the result while SwiftUI still holds the old list.
+        if picked.kind == .arrangement, input.liveReview?.id == picked.mealID { return }
+        let current = review?.reviewBookmark
+        let bookmark =
+          current?.mealID == picked.mealID ? current ?? picked.bookmark : picked.bookmark
+        selection = input.content.reviewDestination(bookmark).map {
+          .init(mealID: $0.mealID, dishID: $0.dishID, kind: .restoring)
+        }
+        zoomSource = nil
+      } else if input.canRepairMissingReview, book, selection == nil,
+        let bookmark = review?.reviewBookmark,
+        input.content.meal(id: bookmark.mealID) == nil,
+        let destination = input.content.reviewDestination(bookmark)
+      {
+        selection = .init(
+          mealID: destination.mealID, dishID: destination.dishID, kind: .restoring)
+      }
       let desired = selection?.mealID ?? (book ? input.content.firstMealID : nil)
       let removedReview = displayedMeal.map { input.content.meal(id: $0) == nil } == true
       let changed = displayedMeal != desired
@@ -245,6 +277,10 @@ struct DaysNavigation: UIViewControllerRepresentable {
       review?.outerRail = input.settingsInBand && !book
       review?.actions = input.actions
       review?.accessoryTop = input.accessoryTop
+      review?.reviewPositionChanged = { [weak self] bookmark in
+        guard self?.selection?.mealID == bookmark.mealID else { return }
+        input.rememberReview(bookmark)
+      }
       if book || movingBetweenPages { review?.preferredTransition = nil }
       if book {
         if let review, review.parent !== root {
@@ -276,7 +312,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let differentStack = stack != navigation.viewControllers
       if let next = stack.last, !hidesBar(over: next) { showBar() }
       if differentStack {
-        if removedReview, !movingBetweenPages, !book, stack == [root],
+        if removedReview, arrangingResult == nil, !movingBetweenPages, !book, stack == [root],
           navigation.viewControllers.count == 2,
           let departing = navigation.topViewController as? DaysReviewController
         {
@@ -312,6 +348,18 @@ struct DaysNavigation: UIViewControllerRepresentable {
 
       navigation.updateBottomEdge(
         stack.last === root ? root.list.list : (stack.last as? DaysReviewController)?.scroll)
+      if let result = arrangingResult, selection == nil || input.liveReview?.id == desired {
+        root.view.layoutIfNeeded()
+        let dish = selection?.dishID.flatMap { id in
+          input.liveReview?.dishes.first { $0.id == id }?.id
+        }
+        if review == nil
+          || review?.placeArrangementResult(at: dish) == true
+        {
+          arrangingResult = nil
+          Task { @MainActor in input.arrangementPlaced(result) }
+        }
+      }
       reportReviewVisibility(!book && review != nil, to: input)
       let showsRailBack = input.settingsInBand && review != nil && (!book || selection != nil)
       if railBackVisible != showsRailBack {
@@ -328,6 +376,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         Task { @MainActor [weak self] in
           guard self?.reportedMeal == desired else { return }
           input.selected(desired, explicit)
+          input.rememberReview(self?.selection == nil ? nil : self?.review?.reviewBookmark)
         }
       }
       if !checkedInitialViewer, let id = input.initialViewer, let review {
@@ -451,9 +500,14 @@ struct DaysNavigation: UIViewControllerRepresentable {
 }
 
 struct DaysNavigationCommand: Hashable {
+  enum Kind { case opening, arrangement, restoring }
+
   let id = UUID()
   let mealID: String
   var dishID: String?
+  var kind: Kind = .opening
+
+  var bookmark: DaysReviewBookmark { .init(mealID: mealID, dishID: dishID) }
 }
 
 /// The tab bar at the side of the iPhone Duo reserves its band in every page, also in one that
@@ -723,16 +777,26 @@ struct DaysTabReview: View {
   var load: DaysPhotoLoader?
   var accessoryTop: CGFloat?
   var outerRail = false
+  var startDish: String?
+  var rememberReview: (DaysReviewBookmark) -> Void = { _ in }
   @State private var lastSource: Source?
 
-  private var visibleSource: Source? { source ?? lastSource ?? initialSource }
+  private var visibleSource: Source? {
+    if let initialSource, initialSource.meal.id != lastSource?.meal.id {
+      return source ?? initialSource
+    }
+    return source ?? lastSource ?? initialSource
+  }
 
   var body: some View {
     Group {
       if let visible = visibleSource {
         DaysTabReviewHost(
           day: visible.day, meal: visible.meal, image: image, actions: actions, load: load,
-          accessoryTop: accessoryTop, outerRail: outerRail)
+          accessoryTop: accessoryTop, outerRail: outerRail, startDish: startDish,
+          rememberReview: rememberReview
+        )
+        .id(visible.meal.id)
       }
     }
     // Keep the outgoing controller and its scroll position through the native pop.
@@ -750,14 +814,17 @@ private struct DaysTabReviewHost: UIViewControllerRepresentable {
   let load: DaysPhotoLoader?
   let accessoryTop: CGFloat?
   let outerRail: Bool
+  let startDish: String?
+  let rememberReview: (DaysReviewBookmark) -> Void
 
   func makeUIViewController(context: Context) -> DaysReviewController {
     let review = DaysReviewController(
-      day: day, meal: meal, startDish: nil, startsPinned: false, image: image, load: load)
+      day: day, meal: meal, startDish: startDish, startsPinned: false, image: image, load: load)
     review.isTabReview = true
     review.actions = actions
     review.accessoryTop = accessoryTop
     review.outerRail = outerRail
+    review.reviewPositionChanged = rememberReview
     return review
   }
 
@@ -765,6 +832,7 @@ private struct DaysTabReviewHost: UIViewControllerRepresentable {
     review.actions = actions
     review.accessoryTop = accessoryTop
     review.outerRail = outerRail
+    review.reviewPositionChanged = rememberReview
     review.update(day: day, meal: meal)
   }
 }

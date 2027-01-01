@@ -63,8 +63,11 @@ enum ArrangeMealOperation: Equatable {
 
 struct ArrangeMeal: View {
   let snapshot: ArrangeMealSnapshot
-  /// Return true after applying the operation and placing the underlying window at its destination.
-  /// A false result keeps the sheet open. The presenting window can show the save error.
+  private let start: ArrangeMealStart
+  private let snapshotRevision: UUID?
+  /// Live windows signal layout completion before dismissing. Fixtures dismiss on commit.
+  private let resultPlaced: Bool?
+  /// A false result keeps the sheet open, with a fresh snapshot if the selection changed.
   let commit: (UUID, ArrangeMealOperation) async -> Bool
   let close: () -> Void
   var shown: () -> Void = {}
@@ -113,10 +116,14 @@ struct ArrangeMeal: View {
 
   init(
     snapshot: ArrangeMealSnapshot, start: ArrangeMealStart = .init(),
+    snapshotRevision: UUID? = nil, resultPlaced: Bool? = nil,
     commit: @escaping (UUID, ArrangeMealOperation) async -> Bool,
     close: @escaping () -> Void, shown: @escaping () -> Void = {}
   ) {
     self.snapshot = snapshot
+    self.start = start
+    self.snapshotRevision = snapshotRevision
+    self.resultPlaced = resultPlaced
     self.commit = commit
     self.close = close
     self.shown = shown
@@ -205,6 +212,17 @@ struct ArrangeMeal: View {
       .ignoresSafeArea(.container)
     }
     .ignoresSafeArea(.keyboard)
+    .onChange(of: snapshotRevision) {
+      selection = .init(
+        dishes: snapshot.meal.dishes.map(\.id), selected: start.selected,
+        folded: start.folded, question: start.question)
+      focus = nil
+      extraRoom = 0
+      position.scrollTo(edge: .top)
+    }
+    .onChange(of: resultPlaced) {
+      if resultPlaced == true { travel.dismiss(reduced: reduced, close: close) }
+    }
     .onChange(of: travel.finishedOpening && focus == nil, initial: true) { _, ready in
       if ready { shown() }
     }
@@ -380,7 +398,7 @@ struct ArrangeMeal: View {
       fold: { selection.setFolded($0) }, back: { selection.back() },
       action: perform, measured: { panelSize = $0 }
     )
-    .disabled(submitting)
+    .allowsHitTesting(!submitting)
   }
 
   private var closeButton: some View {
@@ -396,7 +414,7 @@ struct ArrangeMeal: View {
         .contentShape(.circle)
     }
     .buttonStyle(.plain)
-    .disabled(submitting)
+    .allowsHitTesting(!submitting)
     .accessibilityIdentifier("arrange.close")
   }
 
@@ -478,7 +496,7 @@ struct ArrangeMeal: View {
     submitting = true
     Task {
       if await commit(snapshot.id, operation) {
-        travel.dismiss(reduced: reduced, close: close)
+        if resultPlaced == nil { travel.dismiss(reduced: reduced, close: close) }
       } else {
         submitting = false
       }

@@ -1,5 +1,8 @@
 #if INTERNAL && targetEnvironment(simulator)
+  import CryptoKit
   import Foundation
+  import GRDB
+  import HONOMEAPI
   import HONOMEDomain
   @_spi(RecordTests) import HONOMEStore
   import SwiftUI
@@ -11,6 +14,43 @@
       guard let flag = arguments.firstIndex(of: "-record-test"), flag + 1 < arguments.count
       else { return nil }
       return UUID(uuidString: arguments[flag + 1])
+    }
+
+    /// Delivers one received operation to the disposable account while the test leaves the app.
+    static func receiveFixtureMerge(in storage: RecordStorage) async {
+      guard id != nil, ProcessInfo.processInfo.arguments.contains("-record-test-receive-merge")
+      else { return }
+      do {
+        let position = try await storage.syncPosition()
+        guard position.cursor == 0, let epoch = position.epoch else { return }
+        let now = Date.now
+        let at = RecordClock.milliseconds()
+        let days = try await storage.daysSnapshot(
+          .init(nowMs: at, offsetMinutes: TimeZone.current.secondsFromGMT() / 60, online: false))
+        guard let meals = days.days.first?.meals, meals.count == 2,
+          let later = meals.first, let earlier = meals.last, let first = earlier.items.first
+        else { return }
+        let op = RecordClock.id(at: at).uuidString.lowercased()
+        let target = earlier.id.uuidString.lowercased()
+        let body = ArrangeRecordBody.merge(
+          .init(
+            owner: position.owner, op: op, changedAt: now, from: target,
+            itemId: first.id.uuidString.lowercased(),
+            other: later.id.uuidString.lowercased(), earlier: target))
+        let bytes = try APICodec.encoder().encode(body)
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        try await storage.receiveSyncPage(
+          .init(
+            owner: position.owner, epoch: epoch, high: 1,
+            entries: [
+              .init(
+                seq: 1, op: op, kind: "arrange", body: String(decoding: bytes, as: UTF8.self),
+                digest: digest)
+            ], more: false),
+          through: 1, atMs: at)
+      } catch {
+        assertionFailure("Could not receive the arrangement fixture: \(error)")
+      }
     }
 
     /// Prepares the real record tables without connecting the account fixture to a server.
@@ -52,11 +92,22 @@
         let twoDrafts = args.contains("-record-test-two-drafts")
         let mixedDrafts = args.contains("-record-test-mixed-drafts")
         let multiple = twoDrafts || args.contains("-record-test-removal-meal")
-        let count = args.contains("-record-test-long-meal") ? 12 : (multiple ? 2 : 1)
+        let neighboringMeals = args.contains("-record-test-arrangement-neighbor")
+        let namedDishes = args.contains("-record-test-arrangement-names")
+        let count: Int
+        if args.contains("-record-test-long-meal") {
+          count = 12
+        } else if neighboringMeals {
+          count = 3
+        } else {
+          count = multiple ? 2 : 1
+        }
         do {
           let now = RecordClock.milliseconds()
           let earlier = args.contains("-record-test-earlier-meal")
-          try await seedMeal(in: storage, count: count, endingAt: now - (earlier ? 86_400_000 : 0))
+          try await seedMeal(
+            in: storage, count: count, endingAt: now - (earlier ? 86_400_000 : 0),
+            namedDishes: namedDishes, neighboringMeals: neighboringMeals)
           if twoDrafts || mixedDrafts {
             let snapshot = try await storage.recordSnapshot(
               .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
@@ -114,6 +165,21 @@
           }
           try await storage.finishSyncRead(
             through: position.cursor, atMs: RecordClock.milliseconds())
+          if args.contains("-record-test-arrangement-full") {
+            try await storage.write { db, _ in
+              db.add(
+                function: DatabaseFunction("fixture_arrangement_full", argumentCount: 0) {
+                  _ -> Int in
+                  throw DatabaseError(resultCode: .SQLITE_FULL)
+                })
+              try db.execute(
+                sql: """
+                  CREATE TEMP TRIGGER fail_arrangement_space BEFORE INSERT ON outbox
+                  WHEN NEW.kind = 'arrange'
+                  BEGIN SELECT fixture_arrangement_full(); END
+                  """)
+            }
+          }
         } catch { return nil }
       }
       return storage
@@ -121,9 +187,10 @@
 
     /// Provides real records for the lifecycle and scroll regressions.
     @MainActor
-    private static func seedMeal(in storage: RecordStorage, count: Int, endingAt now: Int64)
-      async throws
-    {
+    private static func seedMeal(
+      in storage: RecordStorage, count: Int, endingAt now: Int64,
+      namedDishes: Bool, neighboringMeals: Bool
+    ) async throws {
       guard
         try await storage.recordSnapshot(.init(nowMs: now, offsetMinutes: nil, online: false)).meal
           == nil
@@ -138,7 +205,18 @@
           offsetMinutes: offset,
           timeZone: TimeZone.current.identifier,
           position: nil, appVersion: "1", build: 1, installID: install)
-        _ = try await storage.protect(bytes, capture: capture)
+        if neighboringMeals, index < 2 {
+          let shopName =
+            index == 0
+            ? "Earlier fixture shop"  // check-literals: allow test input
+            : "Later fixture shop"  // check-literals: allow test input
+          let place = RecordPlace.newShop(id: RecordClock.id(at: at), name: shopName)
+          _ = try await storage.protect(
+            bytes, capture: capture,
+            intent: .init(mode: .new, selectedPlace: place))
+        } else {
+          _ = try await storage.protect(bytes, capture: capture)
+        }
         guard
           let shown = try await storage.recordSnapshot(
             .init(
@@ -147,6 +225,14 @@
           ).preview
         else { throw RecordStoreError.staleRevision }
         _ = try await storage.save(capture: capture, shown: shown, atMs: at)
+        if namedDishes {
+          var edit = RecordEditDraftPayload(
+            start: try await storage.itemEditContext(capture.itemID))
+          edit.name = "Dish fixture \(index + 1)"  // check-literals: allow test input
+          let revision = try await storage.itemEditDraftRevision(capture.itemID)
+          _ = try await storage.completeItemEdit(
+            edit, expectedRevision: revision, unnamedLabel: "", atMs: at + 1, offsetMinutes: offset)
+        }
       }
     }
   }

@@ -34,6 +34,9 @@ public struct RecordDaysSnapshot: Equatable, Sendable {
   public let undatedMeals: [RecordDayMeal]
   public let today: DayKey?
   public let refreshAtMs: Int64?
+  /// Absorbed meal IDs and non-leading originals, for repairing saved review destinations.
+  public let mealTargets: [String: String]
+  public let dishLeads: [String: String]
 }
 
 public enum RecordPhotoState: String, Sendable {
@@ -68,6 +71,21 @@ public struct RecordMealReview: Equatable, Sendable {
 }
 
 extension RecordStorage {
+  /// Reads the result before placing the review, so the list and detail use the same transaction.
+  public func arrangementPresentation(_ request: RecordReadRequest) throws -> (
+    days: RecordDaysSnapshot, review: RecordMealReview?, band: RecordSnapshot
+  ) {
+    let timeZone = TimeZone.current
+    return try access { store in
+      try store.read { db, _ in
+        let days = try store.daysSnapshot(
+          db, nowMs: request.nowMs, offset: request.offsetMinutes, timeZone: timeZone)
+        let review = try request.mealID.flatMap { try store.mealReview(db, id: $0) }
+        return (days, review, try store.snapshot(db, request: request))
+      }
+    }
+  }
+
   public func daysSnapshot(_ request: RecordReadRequest, timeZone: TimeZone = .current) throws
     -> RecordDaysSnapshot
   {
@@ -198,7 +216,7 @@ extension RecordStore {
       latest = (meal, at)
     }
     let current = try currentBandMeal(db, displayed: latest?.meal, nowMs: nowMs, offset: offset)
-    let links = try arrangementMealLinks(db)
+    var links = try arrangementMealLinks(db)
     let places = try dayPlaces(db)
     let memos = try dayMemoExcerpts(db, liveMeals: Set(grouped.keys), links: links)
     var dated: [DayKey: [RecordDayMeal]] = [:]
@@ -222,10 +240,19 @@ extension RecordStore {
       matchingPolicy: .nextTime
     ).map(recordMilliseconds)
     let band = latest.map { $0.at + 10_800_001 }.flatMap { $0 > nowMs ? $0 : nil }
+    let members = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT a.item_id, a.lead_id FROM arranged_items a
+        WHERE a.account_id = ? AND a.lead_id <> a.item_id AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = a.account_id AND r.item_id = a.item_id)
+        """, arguments: [owner])
     return .init(
       days: sections, undatedMeals: undated.sorted(by: Self.dayMealPrecedes),
       today: dayOf(atMs: nowMs, offsetMinutes: offset),
-      refreshAtMs: [boundary, band].compactMap { $0 }.min())
+      refreshAtMs: [boundary, band].compactMap { $0 }.min(),
+      mealTargets: links.targets(),
+      dishLeads: Dictionary(uniqueKeysWithValues: members.map { ($0["item_id"], $0["lead_id"]) }))
   }
 
   private static func dayMealPrecedes(_ left: RecordDayMeal, _ right: RecordDayMeal) -> Bool {

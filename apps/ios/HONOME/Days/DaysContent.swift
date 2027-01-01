@@ -94,6 +94,8 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
   var sync: RecordSyncPresentation?
   var syncNotice: RecordSyncPresentation.Notice? = nil
   var listDelay: RecordSyncPresentation.Cause? = nil
+  var mealTargets: [String: String] = [:]
+  var dishLeads: [String: String] = [:]
 
   private enum CodingKeys: String, CodingKey {
     case state, days, start, example, undated, photoLoading, photoDelay, sync
@@ -101,9 +103,10 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
 
   /// The settings presentation is decoded in fixtures but does not participate in list equality.
   func forList() -> Self {
-    guard sync != nil || photoDelay != nil else { return self }
     var result = self
-    result.applySync(sync, photoDelay: photoDelay)
+    result.mealTargets = [:]
+    result.dishLeads = [:]
+    if sync != nil || photoDelay != nil { result.applySync(sync, photoDelay: photoDelay) }
     return result
   }
 
@@ -169,6 +172,25 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
     guard let meal = undated?.first(where: { $0.id == id }) else { return nil }
     return (.init(id: "", title: "", meals: []), meal)
   }
+
+  /// Finds the visible destination for a bookmark, including a photo that became part of a group.
+  func reviewDestination(_ bookmark: DaysReviewBookmark) -> DaysReviewBookmark? {
+    let dishID = bookmark.dishID.map { dishLeads[$0] ?? $0 }
+    if let (_, meal) = meal(id: mealTargets[bookmark.mealID] ?? bookmark.mealID) {
+      return .init(mealID: meal.id, dishID: meal.dishes.first { $0.id == dishID }?.id)
+    }
+    guard let dishID else { return nil }
+    let meals = days.lazy.flatMap(\.meals)
+    let meal =
+      meals.first { $0.dishes.contains { $0.id == dishID } }
+      ?? undated?.first { $0.dishes.contains { $0.id == dishID } }
+    return meal.map { .init(mealID: $0.id, dishID: dishID) }
+  }
+}
+
+nonisolated struct DaysReviewBookmark: Codable, Equatable, Sendable {
+  let mealID: String
+  var dishID: String?
 }
 
 typealias DaysImage = (DaysPhoto, _ print: Bool) -> UIImage?

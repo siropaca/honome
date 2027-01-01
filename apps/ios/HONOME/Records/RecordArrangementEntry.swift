@@ -1,9 +1,11 @@
+import HONOMEDesign
 import HONOMEDomain
 import HONOMEStore
 import SwiftUI
 
 /// The read models shown by this window, retained for revalidation at commit.
 struct RecordArrangementEntry {
+  let revision = UUID()
   let source: RecordArrangementMeal
   let neighbors: [RecordArrangementMeal]
   let snapshot: ArrangeMealSnapshot
@@ -12,20 +14,25 @@ struct RecordArrangementEntry {
   @MainActor init?(
     source: RecordArrangementMeal,
     adjacent: [(ArrangeMealSnapshot.Neighbor.Side, RecordArrangementMeal)],
-    dish: UUID?, band: RecordBandModel
+    dish: UUID?, band: RecordBandModel,
+    retry: (RecordArrangementSelectionChange, ArrangeMealOperation)? = nil
   ) {
-    guard let first = source.items.first else { return nil }
-    let day = dayOf(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
+    let day = source.items.first.flatMap {
+      dayOf(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes)
+    }
     let adjacent = adjacent.filter { _, meal in
       guard let day, let first = meal.items.first else { return false }
       return dayOf(atMs: first.atMs, offsetMinutes: first.offsetMinutes) == day
     }
-    guard source.items.count > 1 || first.photos.count > 1 || !adjacent.isEmpty,
-      dish == nil || source.items.contains(where: { $0.id == dish })
-    else { return nil }
+    if retry == nil {
+      guard
+        source.items.count > 1 || (source.items.first?.photos.count ?? 0) > 1
+          || !adjacent.isEmpty,
+        dish == nil || source.items.contains(where: { $0.id == dish })
+      else { return nil }
+    }
     self.source = source
     neighbors = adjacent.map(\.1)
-    start = .init(selected: dish.map { [$0] } ?? [], scrollTo: dish)
     snapshot = .init(
       meal: Self.meal(source, band: band),
       neighbors: adjacent.map { side, other in
@@ -39,6 +46,29 @@ struct RecordArrangementEntry {
       return .init(
         choices: choices.map { .init(id: $0.itemID, name: $0.name) },
         defaultDish: choices.isEmpty ? named?.id ?? selected.first : nil)
+    }
+    switch retry {
+    case (.namesChanged, .pair(let dishes, _))?:
+      let retained = dishes.filter { id in source.items.contains { $0.id == id } }
+      let asks = source.nameChoices(selected: Set(retained)).count > 1
+      start = .init(selected: retained, question: asks ? .name : nil)
+    case (.placesChanged, .merge(let other, _))?:
+      let asks = snapshot.neighbors.contains { $0.id == other && $0.asksForPlace }
+      start = .init(question: asks ? .place(other: other) : nil)
+    default:
+      start = .init(selected: dish.map { [$0] } ?? [], scrollTo: dish)
+    }
+  }
+
+  func action(for operation: ArrangeMealOperation) -> RecordArrangementAction? {
+    switch operation {
+    case .split(let dishes): .split(selected: Set(dishes))
+    case .move(let id, let dishes):
+      neighbors.first { $0.id == id }.map { .move(selected: Set(dishes), to: $0) }
+    case .merge(let id, let place):
+      neighbors.first { $0.id == id }.map { .merge(with: $0, selectedPlace: place) }
+    case .pair(let dishes, let name): .pair(selected: Set(dishes), selectedName: name)
+    case .apart(let id): .apart(itemID: id)
     }
   }
 
@@ -55,11 +85,32 @@ struct RecordArrangementEntry {
           ? item.photos.map { photo in
             .init(
               itemID: photo.itemID, photoID: photo.photoID, band: band,
-              name: photo.itemID == item.id ? cover.name : "",
+              name: photo.name ?? "",
               originalRevision: photo.originalRevision, printID: photo.photoID,
               hasReadablePhoto: photo.hasReadablePhoto)
           } : []
         return .init(cover: cover, parts: parts)
       })
+  }
+}
+
+extension ArrangeMealOperation {
+  var opensHeading: Bool {
+    if case .merge = self { return true }
+    return false
+  }
+
+  func notice(count: Int) -> AppNotice {
+    let message: LocalizedStringResource
+    let text: String?
+    switch self {
+    case .split:
+      (message, text) = (.arrangeDidSplit, "\(count)" + String(localized: .arrangeDidSplit))
+    case .move: (message, text) = (.arrangeDidMove, "\(count)" + String(localized: .arrangeDidMove))
+    case .merge: (message, text) = (.arrangeDidMerge, nil)
+    case .pair: (message, text) = (.arrangeDidPair, nil)
+    case .apart: (message, text) = (.arrangeDidApart, nil)
+    }
+    return AppNotice(message: message, text: text, timed: true)
   }
 }

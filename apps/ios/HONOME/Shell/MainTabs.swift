@@ -51,12 +51,14 @@ struct MainTabs: View {
   @State private var mealFlow: RecordMealFlow?
   @State private var reviewPlace: RecordMealFlow?
   @State private var arrangement: RecordArrangementEntry?
+  @State private var arrangementDestination: ArrangementDestination?
+  @State private var lastArrangementNoticeID: UUID?
   @State private var mealEntryRequest: UUID?
   @State private var reviewRemoval = RecordReviewRemoval()
   @State private var dishWindow: RecordDishWindow?
   @State private var daysLive: DaysLive?
   @State private var liveReviewCommand: DaysNavigationCommand?
-  @State private var liveReviewTab: TabKey = .days
+  @State private var reviewPlaces = ReviewPlaces()
   #if INTERNAL && targetEnvironment(simulator)
     @Environment(\.recordWindowTest) private var windowTest
     @State private var recoveryTest = RecordRecoveryTestHook()
@@ -112,7 +114,7 @@ struct MainTabs: View {
                 tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
                 settingsStays: settingsStays, band: daysSettingsInBand
               )
-              .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
+              .navigationDestination(item: reviewBinding(for: tab)) { reviewPage($0, tab: tab) }
               .navigationDestination(for: SettingsDestination.self) { destination in
                 AccountSettings(
                   model: account, path: settingsPath(for: tab), destination: destination,
@@ -129,7 +131,7 @@ struct MainTabs: View {
                 tab: tab, openSettings: daysSettingsInBand ? nil : settingsEntry(for: tab),
                 settingsStays: settingsStays, band: daysSettingsInBand
               )
-              .navigationDestination(item: reviewBinding(for: tab), destination: reviewPage)
+              .navigationDestination(item: reviewBinding(for: tab)) { reviewPage($0, tab: tab) }
             }
           }
         } label: {
@@ -142,7 +144,8 @@ struct MainTabs: View {
       guard daysContent == nil else { return }
       let meal =
         tab == .days
-        ? daysReviewKey.flatMap(UUID.init(uuidString:))
+        ? (arrangementDestination == nil ? daysReviewKey : liveReviewCommand?.mealID)
+          .flatMap(UUID.init(uuidString:))
         : reviewCommands[tab].flatMap {
           UUID(uuidString: $0.mealID)
         }
@@ -298,6 +301,8 @@ struct MainTabs: View {
     mealFlow = nil
     reviewPlace = nil
     arrangement = nil
+    arrangementDestination = nil
+    lastArrangementNoticeID = nil
     mealEntryRequest = nil
     reviewRemoval.clear()
     recordWorker = nil
@@ -305,6 +310,7 @@ struct MainTabs: View {
     daysLive = nil
     daysReviewKey = nil
     liveReviewCommand = nil
+    reviewPlaces.values = [:]
     if daysContent == nil { reviewCommands = [:] }
   }
 
@@ -333,13 +339,8 @@ struct MainTabs: View {
     }
     .onChange(of: daysListVisible) { _, visible in daysLive?.setListVisible(visible) }
     .onChange(of: account?.syncDisplayOnline) { _, online in daysLive?.setOnline(online ?? true) }
-    .onChange(of: missingTabReview) { _, tab in
-      guard let tab else { return }
-      var transaction = Transaction(animation: reduceMotion ? nil : .default)
-      transaction.disablesAnimations = reduceMotion
-      withTransaction(transaction) { reviewCommands[tab] = nil }
-      daysLive?.setReview(nil, explicit: false)
-    }
+    .onChange(of: daysLive?.content, initial: true) { reconcileReviewPlaces() }
+    .onChange(of: recordBand?.receivingInitialRecords) { reconcileReviewPlaces() }
     .onReceive(
       NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(
         on: RunLoop.main)
@@ -361,6 +362,11 @@ struct MainTabs: View {
     }
     #if INTERNAL && targetEnvironment(simulator)
       .task { await runPhotoFixture() }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .background, let storage = recordBand?.storage {
+          Task { await RecordTestStorage.receiveFixtureMerge(in: storage) }
+        }
+      }
     #endif
     .task(id: account?.recordConnection) {
       guard !Task.isCancelled, let connection = account?.recordConnection else { return }
@@ -527,8 +533,10 @@ struct MainTabs: View {
         if let arrangement {
           ArrangeMeal(
             snapshot: arrangement.snapshot, start: arrangement.start,
+            snapshotRevision: arrangement.revision,
+            resultPlaced: arrangementDestination?.placed == true,
             commit: { _, operation in await commitArrangement(arrangement, operation) },
-            close: { self.arrangement = nil })
+            close: closeArrangement)
         }
         if let account, let recordFlow {
           RecordDamagedPhotoAlert(
@@ -626,13 +634,37 @@ struct MainTabs: View {
     )
   }
 
-  private var missingTabReview: TabKey? {
+  private final class ReviewPlaces {
+    var values: [TabKey: DaysReviewBookmark] = [:]
+  }
+
+  /// Follows the meals open in the tabs to the meal or the dish they became part of.
+  private func reconcileReviewPlaces() {
+    guard daysContent == nil, let band = recordBand, !band.receivingInitialRecords,
+      let live = daysLive, live.content.state != .unavailable, live.content.state != .loading
+    else { return }
+    let content = live.content
+    var commands = reviewCommands
+    for (tab, command) in reviewCommands where content.meal(id: command.mealID) == nil {
+      let remembered = reviewPlaces.values[tab]
+      let bookmark =
+        remembered?.mealID == command.mealID
+        ? remembered ?? command.bookmark
+        : command.bookmark
+      let destination = content.reviewDestination(bookmark)
+      reviewPlaces.values[tab] = destination
+      commands[tab] = destination.map {
+        .init(mealID: $0.mealID, dishID: $0.dishID, kind: .restoring)
+      }
+    }
+    guard commands != reviewCommands else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { reviewCommands = commands }
     let tab = model.selectedTab
-    guard daysContent == nil, tab != .days, let command = reviewCommands[tab],
-      let content = daysLive?.content, content.state != .unavailable, content.state != .loading,
-      content.meal(id: command.mealID) == nil
-    else { return nil }
-    return tab
+    if tab != .days {
+      live.setReview(commands[tab].flatMap { UUID(uuidString: $0.mealID) }, explicit: false)
+    }
   }
 
   private var daysListVisible: Bool {
@@ -649,12 +681,12 @@ struct MainTabs: View {
   private func openLiveReview(_ meal: UUID) {
     mealFlow = nil
     let command = DaysNavigationCommand(mealID: meal.uuidString)
-    liveReviewTab = model.selectedTab
-    if liveReviewTab == .days {
+    let tab = model.selectedTab
+    if tab == .days {
       liveReviewCommand = command
     } else {
       daysLive?.setReview(meal, explicit: true)
-      reviewCommands[liveReviewTab] = command
+      reviewCommands[tab] = command
     }
   }
 
@@ -772,34 +804,45 @@ struct MainTabs: View {
 
   private func openArrangement(_ id: UUID, dish: UUID? = nil, apart: Bool = false) {
     withMealEntry { band, stillOpen in
-      guard let opened = try? await band.storage.mealSnapshot(id: id), opened.id == id
-      else { return }
-      let source = RecordArrangementMeal(opened)
-      let neighbors = daysLive?.arrangementNeighbors(
-        of: id, complete: !band.receivingInitialRecords)
-      var adjacent: [(ArrangeMealSnapshot.Neighbor.Side, RecordArrangementMeal)] = []
-      for (side, neighbor) in [
-        (ArrangeMealSnapshot.Neighbor.Side.before, neighbors?.previous),
-        (.after, neighbors?.next),
-      ] {
-        if let neighbor, let read = try? await band.storage.mealSnapshot(id: neighbor),
-          read.id == neighbor
-        {
-          adjacent.append((side, RecordArrangementMeal(read)))
-        }
-      }
-      guard stillOpen(),
-        let entry = RecordArrangementEntry(
-          source: source, adjacent: adjacent, dish: dish, band: band)
+      guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen()
       else { return }
       if apart, let dish {
-        guard source.items.contains(where: { $0.id == dish && $0.photos.count > 1 }) else { return }
-        _ = await commitArrangement(entry, .apart(dish: dish))
+        guard entry.source.items.contains(where: { $0.id == dish && $0.photos.count > 1 })
+        else { return }
+        _ = await commitArrangement(entry, .apart(dish: dish), inPlace: true)
       } else {
         dishWindow?.feelings.leave()
+        if let toast = band.toast, toast.id == lastArrangementNoticeID { band.dismissToast() }
         arrangement = entry
       }
     }
+  }
+
+  private func readArrangement(
+    _ id: UUID, dish: UUID? = nil, band: RecordBandModel,
+    retry: (RecordArrangementSelectionChange, ArrangeMealOperation)? = nil
+  ) async throws -> RecordArrangementEntry? {
+    let source: RecordArrangementMeal
+    if let opened = try await band.storage.mealSnapshot(id: id), opened.id == id {
+      source = RecordArrangementMeal(opened)
+    } else {
+      guard retry != nil else { return nil }
+      source = .init(id: id, items: [], place: .unknown)
+    }
+    let neighbors = daysLive?.arrangementNeighbors(
+      of: id, complete: !band.receivingInitialRecords)
+    var adjacent: [(ArrangeMealSnapshot.Neighbor.Side, RecordArrangementMeal)] = []
+    for (side, neighbor) in [
+      (ArrangeMealSnapshot.Neighbor.Side.before, neighbors?.previous),
+      (.after, neighbors?.next),
+    ] {
+      if let neighbor, let read = try? await band.storage.mealSnapshot(id: neighbor),
+        read.id == neighbor
+      {
+        adjacent.append((side, RecordArrangementMeal(read)))
+      }
+    }
+    return .init(source: source, adjacent: adjacent, dish: dish, band: band, retry: retry)
   }
 
   private func withMealEntry(
@@ -822,11 +865,93 @@ struct MainTabs: View {
     }
   }
 
-  private func commitArrangement(_ entry: RecordArrangementEntry, _ operation: ArrangeMealOperation)
-    async -> Bool
-  {
-    // The arrangement writer and result navigation are connected together in the next camera task.
-    false
+  private struct ArrangementDestination {
+    let commandID: UUID
+    let operation: ArrangeMealOperation
+    let count: Int
+    var placed = false
+  }
+
+  private func commitArrangement(
+    _ entry: RecordArrangementEntry, _ operation: ArrangeMealOperation, inPlace: Bool = false
+  ) async -> Bool {
+    guard let band = recordBand, let live = daysLive, let action = entry.action(for: operation),
+      inPlace || arrangement?.revision == entry.revision
+    else { return false }
+    let worker = recordWorker
+    do {
+      let usage = await band.usage?.editUsageConsent()
+      guard recordBand === band else { return false }
+      let result = try await band.storage.commitArrangement(
+        from: entry.source, action: action, atMs: RecordClock.milliseconds(), usage: usage)
+      switch result {
+      case .saved(let saved):
+        await worker?.wake(.committed)
+        let reviewedMeal = inPlace ? live.reviewID : saved.mealID
+        if await !live.refreshArrangement(mealID: reviewedMeal) {
+          await live.refreshClock()
+        }
+        guard recordBand === band else { return true }
+        if inPlace {
+          showArrangementNotice(operation.notice(count: saved.itemCount), on: band)
+        } else {
+          let intended = DaysReviewBookmark(
+            mealID: saved.mealID.uuidString,
+            dishID: operation.opensHeading ? nil : saved.itemID.uuidString)
+          let target = live.content.reviewDestination(intended) ?? intended
+          let command = DaysNavigationCommand(
+            mealID: target.mealID, dishID: target.dishID, kind: .arrangement)
+          if let id = UUID(uuidString: target.mealID), live.reviewID != id {
+            live.setReview(id, explicit: false)
+          }
+          arrangementDestination = .init(
+            commandID: command.id, operation: operation, count: saved.itemCount)
+          liveReviewCommand = command
+          settingsPath(for: .days).wrappedValue = []
+          model.selectedTab = .days
+        }
+        return true
+      case .chooseAgain(let change):
+        await live.refreshClock()
+        guard recordBand === band else { return false }
+        if inPlace {
+          band.toast = AppNotice(message: .dishFailed, timed: true)
+        } else if let updated = try await readArrangement(
+          entry.source.id, band: band, retry: (change, operation)),
+          arrangement?.revision == entry.revision
+        {
+          arrangement = updated
+        }
+      case .insufficientSpace, .operationTooLarge:
+        if recordBand === band { band.toast = AppNotice(message: .dishFailed, timed: true) }
+      }
+    } catch {
+      if recordBand === band { band.toast = AppNotice(message: .dishFailed, timed: true) }
+    }
+    return false
+  }
+
+  private func arrangementPlaced(_ command: UUID) {
+    guard arrangementDestination?.commandID == command, arrangementDestination?.placed == false
+    else { return }
+    mealFlow = nil
+    arrangementDestination?.placed = true
+  }
+
+  private func closeArrangement() {
+    if let result = arrangementDestination {
+      if let band = recordBand {
+        showArrangementNotice(result.operation.notice(count: result.count), on: band)
+      }
+      if liveReviewCommand?.id == result.commandID { liveReviewCommand = nil }
+    }
+    arrangementDestination = nil
+    arrangement = nil
+  }
+
+  private func showArrangementNotice(_ notice: AppNotice, on band: RecordBandModel) {
+    lastArrangementNoticeID = notice.id
+    band.toast = notice
   }
 
   private var openReviewFeeling: ObjectIdentifier? {
@@ -1164,6 +1289,9 @@ struct MainTabs: View {
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysContent == nil
         ? liveReviewCommand : (daysCommandTab == .days ? daysCommand : nil),
+      arrangementPlaced: arrangementPlaced,
+      rememberReview: { if daysContent == nil { reviewPlaces.values[.days] = $0 } },
+      canRepairMissingReview: recordBand?.receivingInitialRecords != true,
       reselected: daysReselections,
       covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting
         || arrangement != nil || reviewPlace != nil,
@@ -1193,12 +1321,13 @@ struct MainTabs: View {
       set: { selection in
         reviewCommands[tab] = selection
         if selection == nil, daysContent == nil, model.selectedTab == tab {
+          reviewPlaces.values[tab] = nil
           daysLive?.setReview(nil, explicit: false)
         }
       })
   }
 
-  private func reviewPage(_ command: DaysNavigationCommand) -> some View {
+  private func reviewPage(_ command: DaysNavigationCommand, tab: TabKey) -> some View {
     let entry = (daysContent ?? daysLive?.content)?.meal(id: command.mealID)
     let initial = entry.map { DaysTabReview.Source(day: $0.0, meal: $0.1) }
     let live: DaysTabReview.Source? = entry.flatMap { day, meal in
@@ -1209,7 +1338,12 @@ struct MainTabs: View {
       actions: daysContent == nil ? liveReviewActions : daysActions,
       load: daysContent == nil ? daysLive?.loader : nil,
       accessoryTop: showsStrip ? accessoryTop : nil,
-      outerRail: daysSettingsInBand
+      outerRail: daysSettingsInBand, startDish: command.dishID,
+      rememberReview: { bookmark in
+        if daysContent == nil, reviewCommands[tab]?.mealID == bookmark.mealID {
+          reviewPlaces.values[tab] = bookmark
+        }
+      }
     )
     .ignoresSafeArea(.container, edges: .vertical)
     .ignoresSafeArea(.keyboard)

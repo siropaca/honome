@@ -123,6 +123,10 @@ final class DaysLive {
       DaysRecordProjection.content(value)
     }.value
     guard !Task.isCancelled, revision == clockRevision else { return }
+    publishDays(value, projection: projection)
+  }
+
+  private func publishDays(_ value: RecordDaysSnapshot, projection: DaysContent) {
     snapshot = value
     if let pending = initialPhotos, !pending.isEmpty {
       let groups = projection.days.lazy.map(\.meals)
@@ -168,6 +172,32 @@ final class DaysLive {
     if let value = try? await band.storage.daysSnapshot(request()) {
       await apply(value)
     }
+  }
+
+  /// Installs the durable result before the navigation command can use it.
+  @discardableResult
+  func refreshArrangement(mealID: UUID?) async -> Bool {
+    for _ in 0..<2 {
+      guard let value = try? await band.storage.arrangementPresentation(request(mealID: mealID))
+      else { return false }
+      let revision = clockRevision
+      let projection = await Task.detached(priority: .userInitiated) {
+        DaysRecordProjection.content(value.days)
+      }.value
+      if revision != clockRevision { continue }
+      clockRevision += 1
+      publishDays(value.days, projection: projection)
+      band.snapshot = value.band
+      if let mealID, let source = value.review {
+        setReview(mealID, explicit: false)
+        reviewSource = source
+        reviewUnsent = value.band.sheet?.visibleUnsentItemIDs ?? []
+        reviewLoading = false
+        publish(source)
+      }
+      return true
+    }
+    return false
   }
 
   func setAvailability(_ next: RecordDaysAvailability) {
@@ -568,12 +598,12 @@ final class DaysLive {
     )
   }
 
-  private func request() -> RecordReadRequest {
+  private func request(mealID: UUID? = nil) -> RecordReadRequest {
     let now = Date.now
     return .init(
       nowMs: Int64(now.timeIntervalSince1970 * 1000),
       offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60,
-      online: online)
+      online: online, mealID: mealID)
   }
 }
 
@@ -584,7 +614,13 @@ nonisolated enum DaysRecordProjection {
       days: snapshot.days.map {
         .init(
           id: key($0.day), title: title($0.day, today: snapshot.today), meals: $0.meals.map(meal))
-      }, undated: snapshot.undatedMeals.map(meal))
+      }, undated: snapshot.undatedMeals.map(meal),
+      mealTargets: navigationIDs(snapshot.mealTargets), dishLeads: navigationIDs(snapshot.dishLeads)
+    )
+  }
+
+  private static func navigationIDs(_ ids: [String: String]) -> [String: String] {
+    Dictionary(uniqueKeysWithValues: ids.map { ($0.key.uppercased(), $0.value.uppercased()) })
   }
 
   private static func meal(_ source: RecordDayMeal) -> DaysMeal {
