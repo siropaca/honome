@@ -89,13 +89,13 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "checked": "",
-    "checkedCommit": "",
+    "checked": "2027-01-01",
+    "checkedCommit": "c9c92c90",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "142dd0d8",
+    "commit": "c9c92c90",
     "groups": [
       {
         "title": "写真なしで記録する",
@@ -228,7 +228,7 @@
           },
           {
             "id": "detail-slip",
-            "caption": "食事を開いた画面",
+            "caption": "a の形。食事を開いた画面",
             "path": "/days/detail-slip"
           },
           {
@@ -344,16 +344,16 @@
         ]
       },
       {
-        "title": "ほかの案",
+        "title": "写真のない品の見せ方の b",
         "shots": [
           {
             "id": "detail-slip--both",
-            "caption": "名前を四角の中と下の両方に書く。食事を開いた画面",
+            "caption": "b の形。食事を開いた画面",
             "path": "/days/detail-slip?slip=both"
           },
           {
             "id": "sheet-slip--both",
-            "caption": "名前を四角の中と下の両方に書く。シート",
+            "caption": "b の形。帯を押して開くシート",
             "path": "/days/sheet-slip?slip=both"
           }
         ]
@@ -970,7 +970,23 @@
         ]
       }
     ],
-    "asks": [],
+    "asks": [
+      {
+        "q": "食事を開いた画面で、写真のない品の名前をどう見せますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "低い面に、名前を 1 回だけ大きく出す。写真のない品が続いても、空いた四角が並ばず、何を食べたかを続けて読める"
+          },
+          {
+            "key": "b",
+            "text": "写真と同じ大きさの四角に名前を出し、写真のある品と同じように、下にも名前を出す。写真のある品と形がそろうが、同じ名前が 2 回出て、ページが長くなる。範囲で OK をもらった「同じ大きさの四角」のとおりの形"
+          }
+        ],
+        "pick": "a",
+        "answer": ""
+      }
+    ],
     "requests": []
   },
   "tech": {
