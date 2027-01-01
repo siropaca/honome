@@ -13,21 +13,24 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  /// Requests redacted coordinates only after a save has made the shop relevant again.
-  func requestRedactedSyncShops(_ db: Database, meal: String, item: String) throws {
+  /// Requests one original entry for each previously redacted shop now used by a live record.
+  func requestRedactedSyncShops(_ db: Database) throws {
     try db.execute(
       sql: """
         UPDATE inbox SET restore_requested = 1
-        WHERE account_id = ? AND redacted_shop_id IS NOT NULL AND redacted_shop_id IN (
-          SELECT d.shop_id FROM place_decisions d JOIN shops s USING (account_id, shop_id)
-          WHERE d.account_id = ? AND d.meal_id = ? AND s.lat IS NULL
-          UNION
-          SELECT d.shop_id FROM memberships m JOIN place_decisions d
-            ON d.account_id = m.account_id AND d.decision_id = m.shown_decision_id
-          JOIN shops s ON s.account_id = d.account_id AND s.shop_id = d.shop_id
-          WHERE m.account_id = ? AND m.item_id = ? AND s.lat IS NULL
+        WHERE account_id = :owner AND redacted_shop_id IN (
+          SELECT s.shop_id FROM (
+            SELECT DISTINCT old.redacted_shop_id FROM inbox old
+            WHERE old.account_id = :owner AND old.redacted_shop_id IS NOT NULL
+          ) redacted JOIN shops s
+            ON s.account_id = :owner AND s.shop_id = redacted.redacted_shop_id
+          WHERE s.lat IS NULL
+            AND EXISTS (\(Self.liveSyncShopReferenceSQL(shop: "s.shop_id")))
         )
-        """, arguments: [owner, owner, meal, owner, item])
+          AND seq = (SELECT min(i.seq) FROM inbox i WHERE i.account_id = :owner
+            AND i.redacted_shop_id = inbox.redacted_shop_id)
+          AND restore_requested = 0
+        """, arguments: ["owner": owner, "mealTargets": syncShopMealTargets(db)])
   }
 
   /// Rejects a late reply if the last live reference was removed while it was in flight.
@@ -35,15 +38,35 @@ extension RecordStore {
     try Bool.fetchOne(
       db,
       sql: """
-        SELECT EXISTS (
-          SELECT 1 FROM place_decisions d JOIN memberships m USING (account_id, meal_id)
-          WHERE d.account_id = ? AND d.shop_id = ?
-          UNION ALL
-          SELECT 1 FROM place_decisions d JOIN memberships m
-            ON m.account_id = d.account_id AND m.shown_decision_id = d.decision_id
-          WHERE d.account_id = ? AND d.shop_id = ?
-        )
-        """, arguments: [owner, shop, owner, shop]) == true
+        SELECT EXISTS (\(Self.liveSyncShopReferenceSQL(shop: ":shop")))
+        """, arguments: ["owner": owner, "shop": shop, "mealTargets": syncShopMealTargets(db)])
+      == true
+  }
+
+  /// Keeps a saved choice and the decisions of every source of a displayed meal usable.
+  static func liveSyncShopReferenceSQL(shop: String) -> String {
+    """
+    SELECT 1 FROM place_decisions d
+    WHERE d.account_id = :owner AND d.shop_id = \(shop)
+      AND (
+        EXISTS (SELECT 1 FROM memberships m
+          WHERE m.account_id = d.account_id AND m.shown_decision_id = d.decision_id
+            AND NOT EXISTS (SELECT 1 FROM removed_items r
+              WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+        OR EXISTS (SELECT 1 FROM record_meal_items m
+          WHERE m.account_id = d.account_id
+            AND m.meal_id = coalesce((SELECT value FROM json_each(:mealTargets)
+              WHERE key = d.meal_id), d.meal_id)
+            AND NOT EXISTS (SELECT 1 FROM removed_items r
+              WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+      )
+    """
+  }
+
+  func syncShopMealTargets(_ db: Database) throws -> String {
+    String(
+      decoding: try JSONEncoder().encode(Self.arrangementMealTargets(db, owner: owner)),
+      as: UTF8.self)
   }
 
   /// Remembers the previously visible decision whose coordinates removed its replayable body.

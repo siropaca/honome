@@ -146,7 +146,6 @@ extension RecordStore {
       try insertSave(db, body: value)
     }
     try releaseSyncMealWork(db, save: value, atMs: atMs)
-    try requestRedactedSyncShops(db, meal: value.membership.mealId, item: item)
     try db.execute(
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)

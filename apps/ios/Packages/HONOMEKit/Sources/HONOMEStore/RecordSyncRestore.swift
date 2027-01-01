@@ -9,7 +9,13 @@ extension RecordStorage {
       try store.read { db, owner in
         guard let epoch = try store.syncPosition(db).epoch,
           let seq = try Int.fetchOne(
-            db, sql: "SELECT min(seq) FROM inbox WHERE account_id = ? AND restore_requested = 1",
+            db,
+            sql: """
+              SELECT min(i.seq) FROM inbox i WHERE i.account_id = ? AND i.restore_requested = 1
+                AND (i.redacted_shop_id IS NULL OR EXISTS (
+                  SELECT 1 FROM shops s WHERE s.account_id = i.account_id
+                    AND s.shop_id = i.redacted_shop_id AND s.lat IS NULL))
+              """,
             arguments: [owner])
         else { return nil }
         let anchor = try String.fetchOne(
@@ -301,8 +307,37 @@ extension RecordStore {
     }
   }
 
+  /// Build 1015 saved the edit fields but ignored pairOp in its retained wire body.
+  func restoreLegacyPairEdits(_ db: Database) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT e.op, coalesce(i.raw, o.body) AS raw, i.digest
+        FROM (SELECT DISTINCT op FROM item_edits WHERE account_id = ? AND pair_op IS NULL) e
+        LEFT JOIN inbox i ON i.account_id = ? AND i.op = e.op AND i.kind = 'edit' AND i.applied = 1
+        LEFT JOIN outbox o ON o.account_id = ? AND o.op = e.op AND o.kind = 'edit'
+        WHERE i.raw IS NOT NULL OR o.body IS NOT NULL
+        """, arguments: [owner, owner, owner])
+    for row in rows {
+      let op: String = row["op"]
+      let raw: Data = row["raw"]
+      let digest: String? = row["digest"]
+      guard digest == nil || OriginalPhoto.digest(raw) == digest,
+        let body = try? SyncRecordBody(kind: "edit", op: op, body: raw, owner: owner),
+        case .edit(let edit) = body, edit.pairOp != nil
+      else { continue }
+      do {
+        try projectItemEdit(db, edit)
+      } catch RecordSyncError.invalidBody {
+        // Leave a conflicting projection and its original bytes available for recovery.
+        continue
+      }
+    }
+  }
+
   /// Replays older decoder holds only after comparing the current generation.
   func restoreRetainedEdits(_ db: Database, atMs: Int64) throws {
+    try restoreRetainedArrangements(db, atMs: atMs)
     try restoreRetainedMealMemos(db, atMs: atMs)
     let rows = try Row.fetchAll(
       db,
@@ -346,6 +381,42 @@ extension RecordStore {
         sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?",
         arguments: [owner, op])
     }
+  }
+
+  /// Replays a validated 1015 hold when the replacement stream no longer contains it.
+  private func restoreRetainedArrangements(_ db: Database, atMs: Int64) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT r.op, r.raw, r.digest, o.body AS queued
+        FROM retained_changes r LEFT JOIN outbox o USING (account_id, op)
+        WHERE r.account_id = ? AND r.kind = 'arrange' AND r.reason = 'unknown_kind'
+          AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = r.account_id AND i.op = r.op)
+        ORDER BY r.op
+        """, arguments: [owner])
+    for row in rows {
+      let op: String = row["op"]
+      let raw: Data = row["raw"]
+      let queued: Data? = row["queued"]
+      guard queued == nil || queued == raw,
+        OriginalPhoto.digest(raw) == (row["digest"] as String?),
+        let body = try? SyncRecordBody(kind: "arrange", op: op, body: raw, owner: owner),
+        case .arrange(let operation, _) = body
+      else { continue }
+      do {
+        try projectArrangement(db, operation: operation, raw: raw, madeHere: false)
+      } catch RecordSyncError.invalidBody {
+        continue
+      }
+      if queued == nil {
+        try enqueue(
+          db, bytes: raw, op: op, kind: "arrange", save: nil, meal: operation.replayMeal,
+          atMs: atMs, items: arrangementReplayItems(db, operation: operation))
+      }
+      try db.execute(
+        sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?", arguments: [owner, op])
+    }
+    if !rows.isEmpty { try requestRedactedSyncShops(db) }
   }
 
   /// Restores affected item sets and restarts their visible pending time at comparison completion.

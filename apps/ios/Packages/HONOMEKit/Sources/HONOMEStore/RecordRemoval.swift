@@ -604,15 +604,14 @@ extension RecordStore {
       sql: """
         UPDATE shops AS s SET lat = NULL, lon = NULL, accuracy_m = NULL, measured_at = NULL,
           source = NULL, reduced = NULL
-        WHERE account_id = ? AND lat IS NOT NULL
-        AND shop_id NOT IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS (SELECT 1 FROM place_decisions d JOIN memberships m ON m.account_id = d.account_id
-          AND (m.meal_id = d.meal_id OR m.shown_decision_id = d.decision_id)
-          WHERE d.account_id = s.account_id AND d.shop_id = s.shop_id)
+        WHERE account_id = :owner AND lat IS NOT NULL
+        AND shop_id NOT IN (SELECT value FROM json_each(:draftKeys))
+        AND NOT EXISTS (\(Self.liveSyncShopReferenceSQL(shop: "s.shop_id")))
         AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id AND b.kind IN ('save', 'place')
           AND b.shop_id = s.shop_id)
         RETURNING shop_id
-        """, arguments: [owner, draftKeys])
+        """,
+      arguments: ["owner": owner, "draftKeys": draftKeys, "mealTargets": syncShopMealTargets(db)])
     for shop in redacted {
       try db.execute(
         sql: """

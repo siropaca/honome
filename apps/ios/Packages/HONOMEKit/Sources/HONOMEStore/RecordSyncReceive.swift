@@ -147,6 +147,9 @@ extension RecordStorage {
           try store.suppressRemovedEdits(db, item: item)
         }
         let removals = try store.applySyncInbox(db, retryUnreadable: true)
+        if version < 4 {
+          try store.restoreLegacyPairEdits(db)
+        }
         let position = try store.syncPosition(db)
         if position.initialDone && position.mode != .compare {
           try store.restoreRetainedEdits(db, atMs: recordMilliseconds(.now))
@@ -267,7 +270,7 @@ extension RecordStore {
         ])
       try db.execute(
         sql:
-          "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind NOT IN ('edit', 'mealMemo')",
+          "DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind NOT IN ('edit', 'mealMemo', 'arrange')",
         arguments: [owner, entry.op])
     }
     let removed = try applySyncInbox(db, retryUnreadable: false, atMs: atMs)
@@ -337,6 +340,7 @@ extension RecordStore {
       }
     } while progressed
     try pruneUnusedPlaces(db)
+    try requestRedactedSyncShops(db)
     return removed
   }
 
@@ -453,11 +457,12 @@ extension RecordStore {
     {
       return
     }
-    if ["edit", "mealMemo"].contains(entry.kind) {
+    if ["edit", "mealMemo", "arrange"].contains(entry.kind) {
       try db.execute(
         sql: """
           DELETE FROM retained_changes WHERE account_id = ? AND op = ? AND kind = ?
-          """, arguments: [owner, entry.op, entry.kind])
+            AND (kind <> 'arrange' OR raw = ?)
+          """, arguments: [owner, entry.op, entry.kind, raw])
     }
     try db.execute(
       sql: """

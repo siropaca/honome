@@ -123,6 +123,116 @@ struct RecordSyncCorrectionTests: RecordReviewFixture {
     if !corrected { try await expectRedaction(incoming, shopShared: sharedShop) }
   }
 
+  @Test(arguments: [false, true], [false, true])
+  func upgradeRefetchesOnlyRedactedShopsUsedByArrangedMeals(merged: Bool, removed: Bool)
+    async throws
+  {
+    let source = try openStorage()
+    let incoming = try openStorage()
+    let position = CapturePosition(
+      point: .init(lat: 12.345, lon: 98.765, accuracyM: 5), measuredAtMs: fixtureTime,
+      source: .photo, reduced: false)
+    let shop = try rid()
+    let unusedShop = try rid()
+    let existingShop = try rid()
+    let shopName = "Fixture Shop"  // check-literals: allow test input
+    let destination = try await take(
+      source, cap(position: position),
+      .init(mode: .new, selectedPlace: .newShop(id: shop, name: shopName))
+    ).mealID
+    _ = try await take(
+      source, cap(fixtureTime + 1, position: position),
+      .init(mode: .new, selectedPlace: .newShop(id: unusedShop, name: shopName)))
+    let existingCapture = try cap(fixtureTime + 2, position: position)
+    _ = try await take(
+      source, existingCapture,
+      .init(mode: .new, selectedPlace: .newShop(id: existingShop, name: shopName)))
+    let places = try await source.read { db, owner in
+      try [shop, unusedShop, existingShop].enumerated().map { offset, id in
+        let row = try #require(
+          try Row.fetchOne(
+            db,
+            sql:
+              "SELECT op, body FROM outbox WHERE account_id = ? AND kind = 'place' AND shop_id = ?",
+            arguments: [owner, id.recordKey]))
+        return RecordSyncPerformanceTests.entry(offset + 1, row["op"], "place", row["body"])
+      }
+    }
+    let existingSave = try await source.read { db, owner in
+      let row = try #require(
+        try Row.fetchOne(
+          db,
+          sql: """
+            SELECT b.op, b.body FROM outbox b JOIN outbox_items x USING (account_id, op)
+            WHERE b.account_id = ? AND b.kind = 'save' AND x.item_id = ?
+            """, arguments: [owner, existingCapture.itemID.recordKey]))
+      return RecordSyncPerformanceTests.entry(4, row["op"], "save", row["body"])
+    }
+
+    let first = try cap(fixtureTime + 3)
+    let moved = try cap(fixtureTime + 4)
+    let origin = try await take(incoming, first, .init(mode: .new)).mealID
+    _ = try await take(incoming, moved)
+    let target = merged ? try rid() : destination
+    let split = try SplitArrangeRecordBody(
+      owner: ticket.accountId, op: rid().recordKey, changedAt: recordDate(fixtureTime + 5),
+      from: origin.recordKey, itemId: moved.itemID.recordKey, to: target.recordKey,
+      items: [moved.itemID.recordKey], pending: nil)
+    let splitRaw = try APICodec.encoder().encode(split)
+    var held = [(split.op, splitRaw)]
+    if merged {
+      let merge = try MergeArrangeRecordBody(
+        owner: ticket.accountId, op: rid().recordKey, changedAt: recordDate(fixtureTime + 6),
+        from: target.recordKey, itemId: moved.itemID.recordKey,
+        other: destination.recordKey, earlier: target.recordKey)
+      held.append((merge.op, try APICodec.encoder().encode(merge)))
+    }
+    let holds = held
+    let high = 4 + holds.count
+    let epoch = UUID().recordKey
+    try await incoming.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: epoch, high: high, needPhotoIds: [], more: false))
+    try await receive(incoming, epoch, high, places + [existingSave])
+    try await expectProjection(incoming, shop: shop, coordinates: false, roll: nil)
+    try await expectProjection(incoming, shop: unusedShop, coordinates: false, roll: nil)
+    try await expectProjection(incoming, shop: existingShop, coordinates: true, roll: nil)
+    try await incoming.write { db, owner in
+      for (offset, hold) in holds.enumerated() {
+        try db.execute(
+          sql: """
+            INSERT INTO inbox (account_id, seq, op, kind, raw, digest, reason, applied)
+            VALUES (?, ?, ?, 'arrange', ?, ?, 'unknown_kind', 0)
+            """, arguments: [owner, 5 + offset, hold.0, hold.1, OriginalPhoto.digest(hold.1)])
+      }
+      try db.execute(
+        sql:
+          "UPDATE sync_state SET decoder_version = 3, cursor = ?, anchor = ?, initial_done = 1 WHERE account_id = ?",
+        arguments: [high, holds.last?.0, owner])
+    }
+
+    try await incoming.retryUpdatedSyncDecoder()
+    let meal = try #require(try await incoming.mealSnapshot(id: target))
+    guard case .decided(let choice, _) = meal.place else {
+      Issue.record("The arranged meal lost its place")
+      return
+    }
+    #expect(choice.shopId == shop.recordKey)
+    let request = try #require(try await incoming.nextSyncCorrectionRead())
+    #expect(request.through == 1)
+    #expect(request.anchor == nil)
+    if removed {
+      _ = try await incoming.removeItem(moved.itemID, request: req(fixtureTime + 7))
+    }
+    try await incoming.applySyncCorrectionRead(
+      .init(owner: ticket.accountId, epoch: epoch, high: high, entries: [places[0]], more: false),
+      request: request)
+    try await expectProjection(incoming, shop: shop, coordinates: !removed, roll: nil)
+    try await expectProjection(incoming, shop: unusedShop, coordinates: false, roll: nil)
+    try await expectProjection(incoming, shop: existingShop, coordinates: true, roll: nil)
+    #expect(try await incoming.nextSyncCorrectionRead() == nil)
+    #expect(try await incoming.syncPosition().cursor == high)
+  }
+
   /// Checks the query plans of the actual deletion, shop redaction and refetch statements.
   @Test func inboxUpdatesUseSpecificIndexes() async throws {
     let storage = try openStorage()
@@ -130,7 +240,6 @@ struct RecordSyncCorrectionTests: RecordReviewFixture {
     let photo = try rid()
     let shop = try rid().recordKey
     let place = try rid().recordKey
-    let meal = try rid().recordKey
     let plans = try await storage.access { store in
       try store.write { db, account in
         try db.execute(
@@ -145,7 +254,7 @@ struct RecordSyncCorrectionTests: RecordReviewFixture {
         defer { db.trace(options: []) }
         try store.purgeRemovedInbox(db, item: item, photos: [photo])
         try store.pruneUnusedPlaces(db)
-        try store.requestRedactedSyncShops(db, meal: meal, item: item)
+        try store.requestRedactedSyncShops(db)
         return try updates.flatMap { sql in
           try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + sql).map { $0["detail"] as String }
         }
