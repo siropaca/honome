@@ -13,17 +13,12 @@ struct RecordSyncSettings: View {
   var mute: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.colorScheme) private var scheme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var count: Int { state.unsyncedCount ?? pending.count }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(.syncSection)
-        .textStyle(Tokens.Typography.name)
-        .padding(.bottom, 6)
-        .accessibilityIdentifier("sync.settings.section")
-      Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
+      SectionHeading(title: Text(.syncSection), identifier: "sync.settings.section")
       if state.expired != nil {
         section {
           summary(
@@ -46,7 +41,7 @@ struct RecordSyncSettings: View {
             icon: stuckWithPending ? .caution : .info, caution: stuckWithPending)
           caution
           if state.progress?.cause == .unknown, state.allowsRetry != false, let retry {
-            AccountAction(title: .syncNow, action: retry)
+            WideButton(title: Text(.syncNow), action: retry)
               .accessibilityIdentifier("sync.settings.retry")
           }
           prints
@@ -61,7 +56,7 @@ struct RecordSyncSettings: View {
             String(localized: .stripRestoring), note: waitingReason,
             running: waitingReason == nil)
           if state.allowsRetry == true, let retry {
-            AccountAction(title: .syncNow, action: retry)
+            WideButton(title: Text(.syncNow), action: retry)
               .accessibilityIdentifier("sync.settings.retry")
           }
         }
@@ -84,22 +79,12 @@ struct RecordSyncSettings: View {
         section {
           summary(
             RecordWords.count(elsewhere.count, .syncElsewhere),
-            note: String(localized: .syncElsewhereNote), icon: .phone,
+            note: String(localized: .syncElsewhereNote), icon: .iphone,
             titleID: "sync.settings.elsewhere")
           if elsewhere.muted != true, let mute {
-            Button(action: mute) {
-              HStack {
-                Text(.syncElsewhereGone).textStyle(Tokens.Typography.body)
-                Spacer()
-                Image(systemName: "chevron.forward")
-                  .font(.system(size: 13))
-                  .foregroundStyle(.inkSecondary)
-              }
-              .frame(minHeight: 44)
-              .contentShape(.rect)
+            OpeningRow(compact: true, identifier: "sync.settings.mute", action: mute) {
+              Text(.syncElsewhereGone).textStyle(Tokens.Typography.body)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sync.settings.mute")
           }
         }
       }
@@ -110,7 +95,7 @@ struct RecordSyncSettings: View {
             String(localized: .syncUpdateTitle),
             note: RecordWords.count(incompatible, .syncUpdateNote), icon: .info)
           if let update {
-            AccountAction(title: .updateAppStore, action: update)
+            WideButton(title: Text(.updateAppStore), action: update)
               .accessibilityIdentifier("sync.settings.update")
           }
         }
@@ -141,74 +126,37 @@ struct RecordSyncSettings: View {
     return stuckWithPending ? state.stuckTitle : RecordWords.count(count, .syncWaitingTitle)
   }
 
+  /// Gives each sync state the same space above and between its content.
   private func section<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: space(Tokens.Space.space3), content: content)
       .padding(.top, space(Tokens.Space.space3))
   }
 
+  /// Separates the sync reasons that can be shown together.
   @ViewBuilder
   private func separator(if present: Bool) -> some View {
     if present {
-      Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
+      PaperRule()
         .padding(.top, space(Tokens.Space.space4))
     }
   }
 
   /// Draws a sync status with the same counter spacing in its title and note.
   private func summary(
-    _ title: String, note: String?, icon: PaperNoticeIcon? = nil,
+    _ title: String, note: String?, icon: HonomeIconName? = nil,
     caution: Bool = false, running: Bool = false, titleID: String? = nil
   ) -> some View {
-    let body = Tokens.Typography.body
-    let titleText = JapaneseCounter.display(title, pointSize: body.size * body.scale(at: textSize))
-    let detail = Tokens.Typography.footnote
-    return HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
-      if let icon {
-        icon.glyph(size: 15 * body.scale(at: textSize)).frame(width: 17)
-          .foregroundStyle(caution ? Color.shu : .ink)
-          .frame(height: body.lineHeight * body.scale(at: textSize))
-      } else if running {
-        spinner.frame(width: 20, height: body.lineHeight * body.scale(at: textSize))
-      }
-      VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-        if let titleID {
-          titleText.textStyle(body).fontWeight(.semibold)
-            .accessibilityIdentifier(titleID)
-        } else {
-          titleText.textStyle(body).fontWeight(.semibold)
-        }
-        if let note {
-          JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
-            .textStyle(detail).foregroundStyle(.inkSecondary)
-        }
-      }
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-
-  @ViewBuilder
-  private var spinner: some View {
-    if freezesMotion || reduceMotion {
-      ZStack {
-        ForEach(0..<8) { index in
-          Capsule().fill(.inkSecondary)
-            .frame(width: 2.2, height: 5.6)
-            .opacity(1 - Double(index) / 8 * 0.75)
-            .offset(y: -7)
-            .rotationEffect(.degrees(Double(index) * 45))
-        }
-      }
-    } else {
-      ProgressView().controlSize(.small)
-    }
+    NoticeRow(
+      icon: icon, title: title, note: note, caution: caution,
+      inline: true, waiting: running, freezesMotion: freezesMotion, titleID: titleID)
   }
 
   @ViewBuilder private var caution: some View {
     if count > 0 {
-      Caution(
-        title: String(localized: .syncCautionTitle),
-        note: String(localized: .syncCautionBefore) + RecordWords.count(count, .syncCautionAfter))
+      NoticeRow(
+        icon: .caution, title: String(localized: .syncCautionTitle),
+        note: String(localized: .syncCautionBefore) + RecordWords.count(count, .syncCautionAfter),
+        caution: true)
     }
   }
 
@@ -239,5 +187,6 @@ struct RecordSyncSettings: View {
   }
 
   @State private var printWidth: CGFloat = 360
+  /// Grows settings spacing with the reading size.
   private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
 }

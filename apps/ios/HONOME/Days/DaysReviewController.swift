@@ -93,8 +93,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let photo = DaysReviewPhoto()
     let picture = UIImageView()
     let watermark = UIImageView(image: UIImage(resource: .logoSymbol))
-    let badge = UIView()
-    let zoomIcon = UIImageView(image: UIImage(resource: .mealZoomGlyph))
+    var zoom: UIHostingController<ZoomMark>?
     let words = UIHostingController(rootView: AnyView(EmptyView()))
     var status: UIHostingController<AnyView>?
     /// How light the photo is from its top to its bottom, for the clock over it.
@@ -150,9 +149,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   #endif
   /// The back button's box. It is 44pt at every text size. In 日々 it starts 10pt under the clock,
   /// level with the settings button of the list. The OS places it higher in the other tabs.
-  private static let backButton: CGFloat = 44
+  private static let backButton = Tokens.Touch.touchLeast
   static let backButtonTop: CGFloat = 10
-  private static let backButtonInset: CGFloat = 16
+  private static let backButtonInset = Tokens.FloatingControl.navBarInset
   /// Where the page is free of the back button.
   static let besideBackButton = backButtonInset + backButton + Tokens.Space.space3
   /// How softly the words end under the clock.
@@ -339,6 +338,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     host.didMove(toParent: self)
   }
 
+  /// Keeps loaded rows by identity and detaches the views of removed rows.
   private func rebuild() {
     var previous = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
     rows = meal.dishes.map { dish in
@@ -369,6 +369,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.words.view.removeFromSuperview()
       row.words.removeFromParent()
       removeThumbnails(from: row)
+      removeZoom(from: row)
       row.photo.removeFromSuperview()
     }
     actions.retainFeelings(feelingSurface, Set(rows.map(\.id)))
@@ -420,7 +421,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           }
         }
         .padding(.vertical, Tokens.Space.space2)
-        .frame(minHeight: 44, alignment: .leading)
+        .frame(minHeight: Tokens.Touch.touchLeast, alignment: .leading)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Tokens.Layout.screenMargin)
@@ -453,33 +454,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     AnyView(
       VStack(spacing: 0) {
         // The glass turns dark over a dark photo. Only the OS's own two colors turn with it.
-        Text(verbatim: meal.place).textStyle(Tokens.Typography.name)
+        Text(verbatim: meal.place).textStyle(Tokens.Typography.name, face: .minchoBold)
           .foregroundStyle(meal.placeKind.isMuted ? .secondary : .primary)
-          .fontWeight(.semibold).lineLimit(1)
+          .lineLimit(1)
         Text(verbatim: RecordWords.when(day: day.title, clock: meal.time, style: .compact))
-          .foregroundStyle(.primary.opacity(0.75))
+          .foregroundStyle(.secondary)
           .textStyle(Tokens.Typography.caption)
           .lineLimit(1)
       }
       .padding(.horizontal, Tokens.Space.space5))
   }
 
+  /// Builds a photo and its controls while deferring the zoom mark until it is visible.
   private func makeRow(_ dish: DaysDish) -> Row {
     let row = Row(dish)
     let photo = row.photo
     row.picture.contentMode = .scaleAspectFill
     row.watermark.contentMode = .scaleAspectFit
     row.watermark.tintColor = UIColor(Color.rule)
-    row.zoomIcon.contentMode = .scaleAspectFit
-    row.zoomIcon.tintColor = UIColor(Color.ink)
-    row.zoomIcon.frame = CGRect(x: 6, y: 6, width: 16, height: 16)
-    row.badge.addSubview(row.zoomIcon)
-    row.badge.backgroundColor = UIColor(Color.paper).withAlphaComponent(0.88)
-    row.badge.layer.cornerRadius = 14
-    row.badge.isUserInteractionEnabled = false
     photo.addSubview(row.picture)
     photo.addSubview(row.watermark)
-    photo.addSubview(row.badge)
     photo.opened = { [weak self, weak row] in
       guard let row else { return }
       self?.openPhoto(row.id)
@@ -493,6 +487,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     return row
   }
 
+  /// Connects the controls under the photo to the current dish and review.
   private func installWords(on row: Row) {
     let dish = row.dish
     row.words.rootView = AnyView(
@@ -537,6 +532,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.status = nil
   }
 
+  /// Updates the currently selected photo and its status without replacing the row.
   private func updatePhoto(_ row: Row, result: DaysLoadedPhoto?) {
     row.picture.image = result.map { UIImage(cgImage: $0.image) }
     row.light = result?.light
@@ -548,13 +544,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       install(status, in: row.photo)
       status.view.isUserInteractionEnabled = false
       status.view.frame = row.photo.bounds
-      row.photo.bringSubviewToFront(row.badge)
       row.status = status
     }
     let waiting = result == nil && state != .none && row.status == nil
     row.watermark.isHidden = !waiting
     // The small picture opens too, and the original takes its place in the viewer when it arrives.
-    row.badge.isHidden = result == nil
+    if result == nil { removeZoom(from: row) } else { showZoomIfVisible(on: row) }
     row.photo.isEnabled = state != .none
     row.photo.accessibilityIdentifier =
       row.status != nil
@@ -562,6 +557,38 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       : waiting ? "days.review.waitingPhoto" : "days.review.photo"
     row.photo.words =
       state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
+  }
+
+  /// Mounts glass only for readable photos within the scroll viewport.
+  private func showZoomIfVisible(on row: Row) {
+    guard row.zoom == nil, row.picture.image != nil, !row.photo.frame.isEmpty,
+      row.photo.frame.intersects(scroll.bounds)
+    else { return }
+    let zoom = UIHostingController(rootView: ZoomMark())
+    install(zoom, in: row.photo)
+    zoom.view.isUserInteractionEnabled = false
+    zoom.view.alpha = actions.feelingItem(feelingSurface) == nil ? 1 : 0
+    row.zoom = zoom
+    layoutZoom(on: row)
+  }
+
+  /// Positions the mark without changing the source rectangle used by the zoom transition.
+  private func layoutZoom(on row: Row) {
+    let side = Tokens.PhotoOverlay.zoomMarkDiameter
+    let inset = Tokens.Space.space2
+    row.zoom?.view.frame = CGRect(
+      x: max(0, row.photo.bounds.width - side - inset),
+      y: max(0, row.photo.bounds.height - side - inset),
+      width: side, height: side)
+  }
+
+  /// Releases the host with the other views that are only needed near the viewport.
+  private func removeZoom(from row: Row) {
+    guard let zoom = row.zoom else { return }
+    zoom.willMove(toParent: nil)
+    zoom.view.removeFromSuperview()
+    zoom.removeFromParent()
+    row.zoom = nil
   }
 
   private func releasePicture(_ row: Row) {
@@ -573,6 +600,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     updatePhoto(row, result: nil)
   }
 
+  /// Keeps previews, selections and their controls close to the visible photos.
   private func updateLoads() {
     let visible = CGRect(
       x: 0, y: scroll.bounds.minY, width: scroll.bounds.width,
@@ -592,6 +620,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     for (index, row) in rows.enumerated() {
       if !retained.contains(index) {
         removeThumbnails(from: row)
+        removeZoom(from: row)
         if load != nil && (row.picture.image != nil || row.requested != nil) { releasePicture(row) }
       } else if row.fullSize, index != focused {
         row.loading?.cancel()
@@ -604,6 +633,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     for index in inView {
       let row = rows[index]
       let photo = row.selected
+      showZoomIfVisible(on: row)
       if row.thumbnails == nil, row.dish.additionalPhotos?.isEmpty == false {
         showThumbnails(on: row)
       }
@@ -659,6 +689,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     if let selected { waitingCaption.frame = selected.photo.frame }
   }
 
+  /// Keeps the selected dish readable when its feeling panel is open.
   private func refreshFeelingDisplay() {
     let item = actions.feelingItem(feelingSurface)
     for row in rows {
@@ -667,7 +698,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.photo.alpha = alpha
       row.thumbnails?.view.isHidden = item != nil
       row.words.view.alpha = alpha
-      row.badge.alpha = item == nil ? 1 : 0
+      row.zoom?.view.alpha = item == nil ? 1 : 0
     }
   }
 
@@ -838,17 +869,20 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     view.setNeedsLayout()
   }
 
+  /// Keeps the menu and the anchor for its replacement in the same position.
   private func layoutMealMenu() {
-    mealMenuButton.view.isHidden = !showsInlineMenu
-    guard showsInlineMenu else {
+    let center = RailPlace.center(
+      in: view.bounds.size, placement: .page(edge: .trailing, safeTop: max(0, lastTop)),
+      occlusions: RailPlace.occlusions(in: view))
+    guard showsInlineMenu, let center else {
+      mealMenuButton.view.isHidden = true
       previousMenuFrame = nil
       return
     }
-    let edge = Self.backButton
+    mealMenuButton.view.isHidden = false
+    let edge = Tokens.Touch.touchLeast
     mealMenuButton.view.frame = CGRect(
-      x: max(0, view.bounds.width - edge - Self.backButtonInset),
-      y: navigationRowCenter(top: lastTop) - edge / 2,
-      width: edge, height: edge)
+      x: center.x - edge / 2, y: center.y - edge / 2, width: edge, height: edge)
     let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
     if frame != previousMenuFrame {
       previousMenuFrame = frame
@@ -880,6 +914,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     bar.addSubview(barTouches)
   }
 
+  /// Recomputes the scroll positions without losing the current photo anchor.
   private func reflowIfNeeded(keeping place: Anchor?, atOffset fixedOffset: CGFloat? = nil) {
     let width = view.bounds.width
     let height = view.bounds.height
@@ -930,7 +965,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       layoutThumbnails(on: row)
       row.watermark.frame = DaysWaitingPhoto.markFrame(in: row.photo.bounds)
       row.status?.view.frame = row.photo.bounds
-      row.badge.frame = CGRect(x: width - 36, y: max(0, depth - 36), width: 28, height: 28)
+      layoutZoom(on: row)
       y += depth
       let words = measuredHeight(of: row.words)
       row.words.view.frame = CGRect(x: 0, y: y, width: width, height: words)
@@ -1102,7 +1137,7 @@ private struct DaysReviewCapsule: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .modifier(GlassPanel(ground: .page, capsule: true, interactive: true))
         .glassEffectTransition(.materialize)
         .accessibilityIdentifier("days.review.pinned")
       }
@@ -1141,57 +1176,47 @@ private struct DaysReviewWords: View {
           }
         }
         .padding(.vertical, Tokens.Space.space5 / 2)
-        .frame(minHeight: 44, alignment: .topLeading)
+        .frame(minHeight: Tokens.Touch.touchLeast, alignment: .topLeading)
         Spacer(minLength: 0)
         if dish.unsent == true {
           Text(.mealUnsent)
             .textStyle(Tokens.Typography.caption2)
             .foregroundStyle(.inkSecondary)
-            .frame(minHeight: 44)
+            .frame(minHeight: Tokens.Touch.touchLeast)
             .accessibilityIdentifier("days.review.unsent")
         }
         Menu {
           Button {
             edit(nil)
           } label: {
-            Label(.dishEdit, systemImage: "pencil")
+            HonomeIconName.edit.nativeLabel(.dishEdit)
           }
           .menuSymbolMatchesWords()
           .accessibilityIdentifier("record.dish.edit")
           RecordDishArrangeRows(withOthers: arrange, apart: apart)
           if let remove {
-            Button(role: .destructive, action: remove) { Label(.mealRemove, systemImage: "nosign") }
-              .menuSymbolMatchesWords(destructive: true)
-              .accessibilityIdentifier("record.meal.remove")
+            Button(role: .destructive, action: remove) {
+              HonomeIconName.exclude.nativeLabel(.mealRemove)
+            }
+            .menuSymbolMatchesWords(destructive: true)
+            .accessibilityIdentifier("record.meal.remove")
           }
         } label: {
-          RecordMealDots()
-            .frame(width: 44, height: 44, alignment: .trailing)
+          MoreDots()
+            .foregroundStyle(.inkSecondary)
+            .frame(
+              width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast, alignment: .trailing
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .menuOrder(.fixed)
         .accessibilityIdentifier(menuID)
-        .overlay(alignment: .bottomTrailing) {
-          if fixedMenu, let remove {
-            RecordRemovalMenu(edit: { edit(nil) }, remove: remove)
-              .frame(width: 224)
-              .offset(y: 104)
-          } else if fixedMenu {
-            Button {
-              edit(nil)
-            } label: {
-              Label(.dishEdit, systemImage: "pencil")
-                .textStyle(Tokens.Typography.body)
-                .foregroundStyle(.ink)
-                .padding(.horizontal, Tokens.Space.space5)
-                .frame(width: 174, height: 48, alignment: .leading)
-                .glassEffect(in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .offset(y: 48)
+        #if INTERNAL
+          .overlay(alignment: .bottomTrailing) {
+            if fixedMenu { DaysReviewFixtureMenu(edit: { edit(nil) }, remove: remove) }
           }
-        }
+        #endif
       }
       .zIndex(fixedMenu ? 1 : 0)
       // In the order of the card that edits them.

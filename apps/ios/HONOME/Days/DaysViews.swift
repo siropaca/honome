@@ -59,16 +59,8 @@ struct DaysSettingsButton: View {
   let open: () -> Void
 
   var body: some View {
-    Button(action: open) {
-      Image(systemName: "gearshape")
-        .font(.system(size: 15))
-        .foregroundStyle(.ink)
-        .frame(width: 44, height: 44)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: .circle)
-    .accessibilityIdentifier("settings.open")
+    RoundGlassButton(icon: .settings, action: open)
+      .accessibilityIdentifier("settings.open")
   }
 }
 

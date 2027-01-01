@@ -4,6 +4,8 @@ import SwiftUI
 /// A full-row action with a hairline and an arrow when it pushes a compact page.
 struct OpeningRow<Label: View>: View {
   var showsChevron = true
+  var compact = false
+  var identifier: String?
   let action: () -> Void
   @ViewBuilder let label: () -> Label
   @Environment(\.dynamicTypeSize) private var textSize
@@ -16,12 +18,13 @@ struct OpeningRow<Label: View>: View {
           if showsChevron { Chevron().foregroundStyle(.inkSecondary) }
         }
         .foregroundStyle(.ink)
-        .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space3, at: textSize))
-        .frame(minHeight: Tokens.Touch.buttonHeight)
+        .padding(.vertical, compact ? 0 : Tokens.Space.scaled(Tokens.Space.space3, at: textSize))
+        .frame(minHeight: compact ? Tokens.Touch.touchLeast : Tokens.Touch.buttonHeight)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      PaperRule()
+      .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
+      if !compact { PaperRule() }
     }
   }
 }

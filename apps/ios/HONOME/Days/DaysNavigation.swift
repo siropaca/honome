@@ -856,7 +856,7 @@ extension UINavigationBar {
     let appearance = UINavigationBarAppearance()
     appearance.configureWithTransparentBackground()
     let configuration = UIImage.SymbolConfiguration(pointSize: 14, weight: .light)
-    if let back = UIImage(systemName: "chevron.backward", withConfiguration: configuration) {
+    if let back = HonomeIconName.back.nativeImage(configuration: configuration) {
       appearance.setBackIndicatorImage(back, transitionMaskImage: back)
     }
     standardAppearance = appearance

@@ -10,7 +10,14 @@ struct HonomeIcon: View {
     case noticeLead
     case chevron
     case chevronDown
+    case points(CGFloat)
+    case playback
     case beside(TextStyleToken)
+
+    var systemWeight: Font.Weight {
+      if case .playback = self { return .regular }
+      return .light
+    }
 
     /// Resolves a fixed symbol size or follows the size of the words next to it.
     func points(at textSize: DynamicTypeSize) -> CGFloat {
@@ -21,6 +28,8 @@ struct HonomeIcon: View {
       case .noticeLead: Tokens.Symbol.noticeLead
       case .chevron: Tokens.Symbol.chevron
       case .chevronDown: Tokens.Symbol.chevronDown
+      case .points(let value): value
+      case .playback: Tokens.Symbol.playback
       case .beside(let token):
         (token.size * token.scale(at: textSize) * Tokens.Layout.iconLabelRatio).rounded()
       }
@@ -40,7 +49,7 @@ struct HonomeIcon: View {
   var body: some View {
     let points = size.points(at: textSize)
     switch name.artwork {
-    case .template(let resource):
+    case .template(let resource, _):
       Image(resource)
         .renderingMode(.template)
         .resizable()
@@ -53,8 +62,32 @@ struct HonomeIcon: View {
         .imageScale(.medium)
     case .systemSymbol(let name):
       Image(systemName: name)
-        .font(.system(size: points, weight: .light))
+        .font(.system(size: points, weight: size.systemWeight))
         .imageScale(.medium)
+    }
+  }
+}
+
+extension HonomeIconName {
+  /// Supplies artwork for controls whose size and color belong to the OS.
+  func nativeImage(configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
+    switch artwork {
+    case .template(_, let system): UIImage(systemName: system, withConfiguration: configuration)
+    case .customSymbol(let name): UIImage(named: name, in: .main, with: configuration)
+    case .systemSymbol(let name): UIImage(systemName: name, withConfiguration: configuration)
+    }
+  }
+
+  /// Keeps SwiftUI menu artwork under the system's rendering rules.
+  func nativeLabel(_ title: LocalizedStringResource) -> some View {
+    Label {
+      Text(title)
+    } icon: {
+      switch artwork {
+      case .template(_, let system): Image(systemName: system)
+      case .customSymbol(let name): Image(name)
+      case .systemSymbol(let name): Image(systemName: name)
+      }
     }
   }
 }

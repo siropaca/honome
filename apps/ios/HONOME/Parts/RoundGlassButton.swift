@@ -5,10 +5,11 @@ struct RoundGlassButton: View {
   let icon: HonomeIconName
   var ground: RoundGlassFace.Ground = .page
   var appearance: RoundGlassFace.Appearance = .normal
+  var role: ButtonRole?
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
+    Button(role: role, action: action) {
       RoundGlassFace(icon: icon, ground: ground, appearance: appearance)
     }
     .buttonStyle(.plain)

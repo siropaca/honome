@@ -72,7 +72,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
 
   struct Notice: Equatable, Sendable {
     enum Destination: Equatable, Sendable { case signIn, settings, update }
-    let icon: PaperNoticeIcon
+    let icon: HonomeIconName
     let title: String
     let note: String
     var caution = false
@@ -101,7 +101,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
       return Self.photoNotice(photoDelay)
     case .otherPhone:
       return Notice(
-        icon: .phone,
+        icon: .iphone,
         title: RecordWords.count(elsewhere?.visibleCount ?? elsewhere?.count ?? 0, .syncElsewhere),
         note: String(localized: .syncElsewhereShort), destination: .settings)
     case nil:
@@ -125,7 +125,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   static func photoNotice(_ delay: DaysPhoto.State?) -> Notice? {
     guard let delay, delay.explainsDelay else { return nil }
     return Notice(
-      icon: delay == .offline ? .offline : .info, title: String(localized: .syncPhotosTitle),
+      icon: delay == .offline ? .wifiOff : .info, title: String(localized: .syncPhotosTitle),
       note: String(localized: delay == .offline ? .syncPhotosOffline : .syncPhotosDown))
   }
 
@@ -188,7 +188,7 @@ struct RecordPartialUpdate: View {
       }
     } actions: {
       if let update {
-        AccountAction(title: .updateAppStore, action: update)
+        WideButton(title: Text(.updateAppStore), action: update)
           .accessibilityIdentifier("sync.update.open")
       }
     } after: {

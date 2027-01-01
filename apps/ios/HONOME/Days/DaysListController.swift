@@ -67,6 +67,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
   private var anchors: [String: DaysTray.Anchor] = [:]
   private var layoutWidth: CGFloat = 0
   private var layoutTop: CGFloat = 0
+  private var settingsAnchor: CGPoint?
   private var layoutBottom: CGFloat = 0
   private var extraBottom: CGFloat = 0
   private var textSize: DynamicTypeSize = .large
@@ -239,6 +240,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       thumbVisible = content.start.thumb != nil
     }
     updatePinnedDate()
+    updateSettingsAnchor()
     layoutSettings()
     layoutThumb()
     note.view.frame = CGRect(
@@ -250,18 +252,33 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     scheduleViewport()
   }
 
+  /// Resolves the resting position once per layout, before the scroll translates the header.
+  private func updateSettingsAnchor() {
+    let bounds = list.convert(list.bounds, to: view)
+    let regions = RailPlace.occlusions(in: view).map {
+      $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+    }
+    settingsAnchor = RailPlace.center(
+      in: bounds.size, placement: .page(edge: .trailing, safeTop: layoutTop),
+      occlusions: regions
+    ).map { CGPoint(x: bounds.minX + $0.x, y: bounds.minY + $0.y) }
+  }
+
   /// Moves the window's settings control with the header, across collection cell reloads. On the
   /// iPhone Duo held open upright it stays where the header first had it.
   private func layoutSettings() {
-    let side: CGFloat = 44
-    let header = settingsStays ? layoutTop : -list.contentOffset.y
-    let frame = CGRect(
-      x: list.frame.maxX - Tokens.Layout.screenMargin - side,
-      y: list.frame.minY + header + (Tokens.DaysLayout.header - side) / 2,
-      width: side, height: side)
-    let hidden = settingsInBand || settings == nil || frame.maxY <= 0
-    if headerSettings.view.isHidden != hidden { headerSettings.view.isHidden = hidden }
-    if !hidden, headerSettings.view.frame != frame { headerSettings.view.frame = frame }
+    let side = Tokens.Touch.touchLeast
+    if let center = settingsAnchor, !settingsInBand, settings != nil {
+      let scrollOffset = settingsStays ? 0 : -list.contentOffset.y - layoutTop
+      let frame = CGRect(
+        x: center.x - side / 2,
+        y: center.y - side / 2 + scrollOffset,
+        width: side, height: side)
+      headerSettings.view.isHidden = frame.maxY <= 0
+      if headerSettings.view.frame != frame { headerSettings.view.frame = frame }
+    } else {
+      headerSettings.view.isHidden = true
+    }
     // The strip of the date slides over a button that leaves with the header, and under one that
     // stays.
     if let button = headerSettings.view, let strip = datePaper.view,
@@ -320,7 +337,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       }
       return { [weak self] in self?.syncNoticeAction?(destination) }
     }
-    return PaperNotice(
+    return NoticeRow(
       icon: notice.icon, title: notice.title, note: notice.note, caution: notice.caution,
       open: action
     )
@@ -665,7 +682,9 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       if example,
         let index = content.example?.flatMap(\.meals).firstIndex(where: { $0.id == meal.id })
       {
-        cell.contentView.alpha = max(0.08, 0.30 - Double(index) * 0.11)
+        cell.contentView.alpha = max(
+          Tokens.Opacity.exampleRecordMinimum,
+          Tokens.Opacity.exampleRecord - Double(index) * Tokens.Opacity.exampleRecordStep)
       } else {
         cell.contentView.alpha = 1
       }

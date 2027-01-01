@@ -100,8 +100,8 @@ struct WelcomePage: View {
       refreshSystemReasons()
     }
     .animation(
-      clock.isPinned && !reduceMotion ? nil : .easeOut(duration: RecordMotionView.fade),
-      value: showsToast)
+      clock.isPinned && !reduceMotion ? nil : TopToast.animation,
+      value: visibleNotice?.id)
   }
 
   private func apply(_ reason: WelcomeFilmClock.StopReason, when active: Bool) {
@@ -185,13 +185,15 @@ struct WelcomePage: View {
           .offset(x: rightStart)
       }
       if let notice = model.notice, showsToast, !large {
-        AccountToast(notice: notice, close: model.dismissNotice)
+        TopToast(notice: notice, ground: .photoNotice, close: model.dismissNotice)
+          .environment(\.colorScheme, .dark)
           .frame(maxWidth: Tokens.Layout.controlMaxWidth)
           .padding(.horizontal, Tokens.Layout.screenMargin)
           .id(notice.id)
           .padding(.top, AccountTopInset.padding(Tokens.Space.space2, at: windowTop))
           .frame(width: right)
           .offset(x: rightStart)
+          .transition(TopToast.transition(reduced: reduceMotion))
       }
     }
   }
@@ -250,7 +252,7 @@ struct WelcomePage: View {
             if !wordmarkFrame.isEmpty && !buttonsFrame.isEmpty {
               playControl
                 .position(
-                  x: buttonsFrame.maxX - page.minX - 15,
+                  x: buttonsFrame.maxX - page.minX - Tokens.WelcomeFilmVisual.playbackDiameter / 2,
                   y: wordmarkFrame.midY - page.minY
                 )
                 .opacity(showsToast ? 0 : 1)
@@ -270,7 +272,7 @@ struct WelcomePage: View {
     let topInset = short ? Tokens.Space.space4 : 22
     return FootedPage(
       column: Tokens.Layout.controlMaxWidth, topNotice: visibleNotice,
-      closeNotice: model.dismissNotice, paddedTop: topInset,
+      closeNotice: model.dismissNotice, noticeGround: .photoNotice, paddedTop: topInset,
       pageBottom: $stillFootTop
     ) {
       VStack(alignment: .leading, spacing: 30) {
@@ -329,7 +331,9 @@ struct WelcomePage: View {
           LinearGradient(
             stops: [
               .init(color: .clear, location: 0),
-              .init(color: Color(.welcomeFilmGround).opacity(0.55), location: 0.55),
+              .init(
+                color: Color(.welcomeFilmGround).opacity(Tokens.WelcomeFilmVisual.bottomFade),
+                location: 0.55),
               .init(color: Color(.welcomeFilmGround), location: 1),
             ],
             startPoint: .top, endPoint: .bottom
@@ -469,21 +473,21 @@ struct WelcomePage: View {
         // At some text sizes the stack rounds a part narrower than its letters, and cuts them.
         .fixedSize()
         VStack(alignment: .leading, spacing: Tokens.Space.space1) {
-          Text(verbatim: item.day + " " + item.time).monospacedDigit()
+          Text(verbatim: RecordWords.when(day: item.day, clock: item.time, style: .compact))
+            .monospacedDigit()
           Text(item.place)
         }
       }
       .textStyle(meta, placeCap: large ? 2 : 1)
-      .foregroundStyle(large ? Color.inkSecondary : Color.ink.opacity(0.87))
+      .foregroundStyle(
+        large ? Color.inkSecondary : Color.ink.opacity(Tokens.WelcomeFilmVisual.recordInk))
       if short {
         Text(item.name)
-          .font(FontRole.mincho.font(size: 19))
-          .tracking(0.9)
-          .lineHeight(.exact(points: 26))
-          .evenLeading(.mincho, size: 19)
+          .tracking(Tokens.WelcomeFilmVisual.recordTracking)
+          .textStyle(Tokens.Typography.welcomeCompactRecordTitle, placeCap: 1)
       } else {
         Text(item.name)
-          .tracking(large ? 0 : 0.9)
+          .tracking(large ? 0 : Tokens.WelcomeFilmVisual.recordTracking)
           .textStyle(Tokens.Typography.title, placeCap: large ? 2 : 1)
       }
     }
@@ -497,12 +501,19 @@ struct WelcomePage: View {
     Button {
       if clock.isPlaying { clock.stop(.manual) } else { clock.playByHand() }
     } label: {
-      Image(systemName: clock.isPlaying || clock.isPinned ? "pause" : "play")
-        .font(.system(size: 10))
-        .frame(width: 30, height: 30)
-        .background(Color(.welcomeFilmGround).opacity(0.35), in: .circle)
-        .overlay { Circle().strokeBorder(.ink.opacity(0.5), lineWidth: Tokens.Line.hairline) }
-        .frame(width: 44, height: 44)
+      HonomeIcon(clock.isPlaying || clock.isPinned ? .pause : .play, size: .playback)
+        .frame(
+          width: Tokens.WelcomeFilmVisual.playbackDiameter,
+          height: Tokens.WelcomeFilmVisual.playbackDiameter
+        )
+        .background(
+          Color(.welcomeFilmGround).opacity(Tokens.WelcomeFilmVisual.playbackGround), in: .circle
+        )
+        .overlay {
+          Circle().strokeBorder(
+            .ink.opacity(Tokens.WelcomeFilmVisual.playbackEdge), lineWidth: Tokens.Line.hairline)
+        }
+        .frame(width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast)
         .contentShape(.rect)
     }
     .foregroundStyle(.ink)

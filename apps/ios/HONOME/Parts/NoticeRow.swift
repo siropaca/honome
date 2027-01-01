@@ -3,15 +3,21 @@ import SwiftUI
 
 /// A notice on paper, with an arrow and a tap target when it opens another page.
 struct NoticeRow: View {
-  let icon: HonomeIconName
+  var icon: HonomeIconName?
   let title: String
-  let note: String
+  let note: String?
   var caution = false
   var open: (() -> Void)?
+  var inline = false
+  var waiting = false
+  var freezesMotion = false
+  var titleID: String?
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    if let open {
+    if inline {
+      words
+    } else if let open {
       Button(action: open) { box }
         .buttonStyle(.plain)
     } else {
@@ -19,24 +25,41 @@ struct NoticeRow: View {
     }
   }
 
-  private var box: some View {
-    let headline = Tokens.Typography.subhead
+  private var words: some View {
+    let headline = inline ? Tokens.Typography.body : Tokens.Typography.subhead
     let detail = Tokens.Typography.footnote
-    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
-    return HStack(spacing: space(Tokens.Space.space2)) {
-      HStack(alignment: .top, spacing: space(Tokens.Space.space1)) {
+    let lineHeight = headline.lineHeight * headline.scale(at: textSize)
+    return HStack(
+      alignment: .top, spacing: space(inline ? Tokens.Space.space2 : Tokens.Space.space1)
+    ) {
+      if let icon {
         HonomeIcon(icon, size: .noticeLead)
           .foregroundStyle(caution ? Color.shu : .ink)
-          .frame(height: headline.lineHeight * headline.scale(at: textSize))
-        VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-          Text(verbatim: title).textStyle(headline).fontWeight(.semibold)
+          .frame(height: lineHeight)
+      } else if waiting {
+        Spinner(staticFixture: freezesMotion)
+          .frame(width: Tokens.Symbol.noticeLead, height: lineHeight)
+      }
+      VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
+        JapaneseCounter.display(title, pointSize: headline.size * headline.scale(at: textSize))
+          .textStyle(headline).fontWeight(.semibold)
+          .accessibilityIdentifier(titleID ?? "", isEnabled: titleID != nil)
+        if let note {
           JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
             .textStyle(detail)
+            .foregroundStyle(inline ? Color.inkSecondary : .ink)
         }
-        .foregroundStyle(.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
       }
+      .foregroundStyle(.ink)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var box: some View {
+    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
+    return HStack(spacing: space(Tokens.Space.space2)) {
+      words
       if open != nil {
         HonomeIcon(.forward, size: .notice).foregroundStyle(.inkSecondary)
       }

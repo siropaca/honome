@@ -2,7 +2,9 @@ import HONOMEAPI
 import HONOMEDesign
 import SwiftUI
 
-private var coverLogoInset: CGFloat { (52 - UIImage(resource: .logoLockup).size.height) / 2 }
+private var coverLogoInset: CGFloat {
+  (Tokens.Touch.buttonHeight - UIImage(resource: .logoLockup).size.height) / 2
+}
 
 struct CoverHeading: View {
   let title: LocalizedStringResource
@@ -27,7 +29,6 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
   var toast: AppNotice?
   var closeToast: () -> Void = {}
   var noticeTop = Tokens.Space.space2
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accountWindow) private var accountWindow
   @ViewBuilder var message: () -> Message
   @ViewBuilder var details: (Bool) -> Details
@@ -58,9 +59,10 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
       }
     }
     .background { PaperBackground() }
-    .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.21), value: toast?.id)
+    .animation(TopToast.animation, value: toast?.id)
   }
 
+  /// Lays out the actions and notice in the column that contains sign-in.
   private func page(book: Bool) -> some View {
     FootedPage(
       topNotice: toast, closeNotice: closeToast, noticeTop: noticeTop,
@@ -79,7 +81,6 @@ struct AccountCover<Message: View, Details: View, Near: View, Actions: View, Aft
 }
 
 struct ExpiredPage: View {
-  private let closeSize: CGFloat = 44
   let model: AppModel
   let close: () -> Void
   @State private var signOutPrompt: RecordSignOutPrompt?
@@ -89,7 +90,7 @@ struct ExpiredPage: View {
     let different = model.otherEmail != nil
     AccountCover(
       toast: model.notice, closeToast: model.dismissNotice,
-      noticeTop: closeSize + Tokens.Space.space2 * 2
+      noticeTop: Tokens.Touch.touchLeast + Tokens.Space.space2 * 2
     ) {
       VStack(alignment: .leading, spacing: Tokens.Space.space4) {
         CoverHeading(
@@ -100,9 +101,9 @@ struct ExpiredPage: View {
             email: email, caption: nil, badgeSize: 40
           )
           .padding(Tokens.Space.space4)
-          .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusPhoto * 3))
+          .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
           .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto * 3)
+            RoundedRectangle(cornerRadius: Tokens.Radius.radiusField)
               .strokeBorder(.rule, lineWidth: Tokens.Line.hairline)
           }
         }
@@ -123,7 +124,8 @@ struct ExpiredPage: View {
       {
         VStack(spacing: Tokens.Layout.buttonStackGap) {
           if different {
-            AccountAction(title: .expiredChooseAgain) {
+            WideButton(title: Text(.expiredChooseAgain)) {
+              guard !model.signInBusy, !model.signingOut else { return }
               Task {
                 await model.signIn(
                   window: window?.window, selection: model.rememberedSubject.map { .loginHint($0) })
@@ -133,12 +135,13 @@ struct ExpiredPage: View {
           } else {
             SignInControls(model: model)
           }
-          AccountAction(title: .expiredSignOut, filled: false) {
+          WideButton(title: Text(.expiredSignOut), kind: .quiet) {
+            guard !model.signInBusy, !model.signingOut else { return }
             Task { signOutPrompt = await model.readSignOutPrompt() }
           }
           .accessibilityIdentifier("expired.signOut")
         }
-        .disabled(model.signInBusy || model.signingOut)
+        .allowsHitTesting(!model.signInBusy && !model.signingOut)
       } else {
         SignInControls(model: model)
       }
@@ -149,22 +152,11 @@ struct ExpiredPage: View {
           .foregroundStyle(.inkSecondary)
       }
     }
-    .overlay(alignment: .topTrailing) {
-      Button(action: close) {
-        Image(systemName: "xmark")
-          .font(.system(size: 14, weight: .semibold))
-          .frame(width: closeSize, height: closeSize)
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.ink)
-      .glassEffect(in: .circle)
-      .accessibilityIdentifier("expired.close")
-      .padding(.trailing, Tokens.Space.space4)
-      .padding(.top, Tokens.Space.space2)
-    }
+    .overlay { RailPlace.closeControl(identifier: "expired.close", action: close) }
     .recordSignOutAlert(model, prompt: $signOutPrompt)
   }
 
+  /// Shows the other address selected during sign-in.
   private func chosen(_ address: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(.expiredChosen)
@@ -197,7 +189,7 @@ struct UpdatePage: View {
       if channel == .store, let updateURL, let url = URL(string: updateURL),
         url.scheme == "https", url.host == "apps.apple.com"
       {
-        AccountAction(title: .updateAppStore) { openURL(url) }
+        WideButton(title: Text(.updateAppStore)) { openURL(url) }
       }
     } after: {
       EmptyView()

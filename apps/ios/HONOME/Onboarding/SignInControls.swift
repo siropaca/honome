@@ -27,13 +27,13 @@ struct GoogleButton: View {
   let title: LocalizedStringResource
   let light: Bool
   let action: () -> Void
-  var height = AccountAction.minimumHeight
+  var height = Tokens.Touch.buttonHeight
   @Environment(\.dynamicTypeSize) private var textSize
   private var labelSize: CGFloat {
     // Match the native Apple button's label at the same height.
     let baseSize: CGFloat = 19
-    if height > AccountAction.minimumHeight {
-      return baseSize * height / AccountAction.minimumHeight
+    if height > Tokens.Touch.buttonHeight {
+      return baseSize * height / Tokens.Touch.buttonHeight
     }
     return baseSize * Tokens.Typography.body.scale(at: textSize, placeCap: 1.35)
   }
@@ -42,12 +42,13 @@ struct GoogleButton: View {
   private var stroke: Color { light ? brandColor(116, 119, 117) : brandColor(142, 145, 143) }
   private var ink: Color { light ? brandColor(31, 31, 31) : brandColor(227, 227, 227) }
 
+  /// Uses the component colors specified for the Google sign-in button.
   private func brandColor(_ r: Double, _ g: Double, _ b: Double) -> Color {
     Color(red: r / 255, green: g / 255, blue: b / 255)  // check-literals: allow brand
   }
 
   private var buttonShape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: AccountAction.minimumHeight / 2)
+    RoundedRectangle(cornerRadius: Tokens.Touch.buttonHeight / 2)
   }
 
   var body: some View {
@@ -67,20 +68,22 @@ struct GoogleButton: View {
       .overlay { buttonShape.strokeBorder(stroke, lineWidth: Tokens.Line.hairline) }
       .contentShape(buttonShape)
     }
-    .buttonStyle(AccountButtonStyle())
+    .buttonStyle(PressStyle.fill)
     .accessibilityIdentifier("account.google")
   }
 
 }
 
 private struct AppleButton: UIViewRepresentable {
+  /// Builds Apple’s native button with the same outline as the provider requires.
   func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
     let view = ASAuthorizationAppleIDButton(type: .continue, style: .white)
     view.accessibilityIdentifier = "account.apple"
-    view.cornerRadius = AccountAction.minimumHeight / 2
+    view.cornerRadius = Tokens.Touch.buttonHeight / 2
     return view
   }
 
+  /// The branded view has no changing inputs.
   func updateUIView(_ view: ASAuthorizationAppleIDButton, context: Context) {}
 }
 
@@ -89,40 +92,40 @@ struct SignInControls: View {
   var welcome = false
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accountWindow) private var window
-  @ScaledMetric(relativeTo: .body) private var height = AccountAction.minimumHeight
-  private var buttonHeight: CGFloat { min(max(AccountAction.minimumHeight, height), 83) }
+  @ScaledMetric(relativeTo: .body) private var height = Tokens.Touch.buttonHeight
+  private var buttonHeight: CGFloat { min(max(Tokens.Touch.buttonHeight, height), 83) }
 
   var body: some View {
     if model.signingIn || (!welcome && model.reauthenticationBusy) {
       HStack(spacing: 10) {
-        if !model.isPattern {
-          ProgressView()
-        } else {
-          Image(systemName: "progress.indicator")
-        }
+        Spinner(staticFixture: model.isPattern, tint: .secondary)
+          .accessibilityIdentifier("progress.indicator")
         Text(.signInSigningIn).textStyle(Tokens.Typography.body)
       }
       .frame(
         minHeight: welcome
-          ? buttonHeight * 2 + Tokens.Layout.buttonStackGap : AccountAction.minimumHeight
+          ? buttonHeight * 2 + Tokens.Layout.buttonStackGap : Tokens.Touch.buttonHeight
       )
       .frame(maxWidth: .infinity)
     } else if model.showsRetry {
       VStack(spacing: Tokens.Layout.buttonStackGap) {
-        AccountAction(title: .signInRetry) {
+        WideButton(title: Text(.signInRetry)) {
+          guard !model.signInBusy else { return }
           Task { await model.signIn(window: window?.window, retrying: true) }
         }
-        AccountAction(title: .signInChooseAgain, filled: false) {
+        WideButton(title: Text(.signInChooseAgain), kind: .quiet) {
+          guard !model.signInBusy else { return }
           Task { await model.signIn(window: window?.window, selection: .accountPicker) }
         }
       }
-      .disabled(model.signInBusy)
+      // The system prompt owns this wait, so the buttons keep their normal ink.
+      .allowsHitTesting(!model.signInBusy)
     } else {
       VStack(spacing: Tokens.Layout.buttonStackGap) {
         GoogleButton(
           title: welcome ? .welcomeGoogle : .expiredGoogle, light: welcome || scheme == .dark,
           action: { Task { await model.signIn(window: window?.window) } },
-          height: welcome ? buttonHeight : AccountAction.minimumHeight
+          height: welcome ? buttonHeight : Tokens.Touch.buttonHeight
         )
         if welcome {
           AppleButton()

@@ -48,6 +48,7 @@ import {
   space,
   spaceGrowth,
   stampBurst,
+  stripAdd,
   stripMotion,
   stripTextCap,
   surfaceShadow,
@@ -56,6 +57,8 @@ import {
   textStyles,
   toastMs,
   touch,
+  welcomeCompactRecordTitle,
+  welcomeFilmVisual,
   wordmarkHeight,
 } from '@honome/design'
 import { num, swiftHeader, writeOut } from './output.ts'
@@ -161,7 +164,10 @@ export function tokensSwift(): string {
     const name = bundledFonts[role]?.postScriptName ?? fontFamilies.ios[role]
     return `case .${role}: ${name === undefined ? 'nil' : JSON.stringify(name)}`
   })
-  const styles = Object.entries(textStyles).flatMap(([name, token]) => {
+  const styles = Object.entries({
+    ...textStyles,
+    welcomeCompactRecordTitle,
+  }).flatMap(([name, token]) => {
     const [first, ...rest] = textStyle(token).split('\n')
     return [`public static let ${name} = ${first}`, ...rest]
   })
@@ -279,6 +285,20 @@ export function tokensSwift(): string {
         'SurfaceShadow',
         'Shadow geometry and opacity (surface.ts).',
         surfaceShadow,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'StripAdd',
+        'The geometry of the gold plus in the accessory.',
+        stripAdd,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'WelcomeFilmVisual',
+        'The playback control and record words over the welcome film.',
+        welcomeFilmVisual,
         'CGFloat',
       ),
       '',

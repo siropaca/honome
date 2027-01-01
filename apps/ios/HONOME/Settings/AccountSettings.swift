@@ -1,6 +1,7 @@
 import HONOMEDesign
 import SwiftUI
 
+/// Lets an account address wrap before the domain.
 func breakableEmail(_ email: String) -> String {
   guard let at = email.firstIndex(of: "@") else { return email }
   var wrapped = email
@@ -41,6 +42,7 @@ struct AccountIdentity: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
+  /// Gives the provider or account status the same supporting style.
   private func captionText(_ caption: LocalizedStringResource) -> some View {
     Text(caption)
       .textStyle(Tokens.Typography.footnote)
@@ -79,6 +81,11 @@ struct AccountSettings: View {
       }
     }
     .background { PaperBackground() }
+    .overlay {
+      if book {
+        RailPlace.closeControl(identifier: "settings.close", role: .close) { path.removeAll() }
+      }
+    }
     .tint(.ink)
   }
 
@@ -103,21 +110,6 @@ struct AccountSettings: View {
         .padding(.top, max(safe.safeAreaInsets.top, RecordMealBandLayout.pageTop))
         .padding(.bottom, safe.safeAreaInsets.bottom)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .overlay(alignment: .topLeading) {
-          Button(role: .close) {
-            path.removeAll()
-          } label: {
-            Image(.cameraCloseGlyph)
-              .renderingMode(.template).resizable().frame(width: 20, height: 20)
-              .foregroundStyle(.ink)
-              .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
-              .recordGlass()
-              .contentShape(.circle)
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("settings.close")
-          .position(RecordMealBandLayout.closePosition(in: size))
-        }
       }
       .ignoresSafeArea(.container)
     }
@@ -136,10 +128,7 @@ struct AccountSettings: View {
     page(title: .settingsTitle) {
       if let sync { sync }
       VStack(alignment: .leading, spacing: 0) {
-        Text(.settingsAccountSection)
-          .textStyle(Tokens.Typography.name)
-          .padding(.bottom, 6)
-        Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
+        SectionHeading(title: Text(.settingsAccountSection))
         openingRow(.account, selected: selected, identifier: "settings.account") {
           AccountIdentity(
             email: shownEmail,
@@ -150,11 +139,12 @@ struct AccountSettings: View {
         Text(.settingsSignOutNote)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
-        AccountAction(title: .settingsSignOut, filled: false) {
-          Task { if let prompt = await model?.readSignOutPrompt() { askSignOut(prompt) } }
+        WideButton(title: Text(.settingsSignOut), kind: .quiet) {
+          guard let model, !model.signingOut, !model.reauthenticationBusy else { return }
+          Task { if let prompt = await model.readSignOutPrompt() { askSignOut(prompt) } }
         }
         .accessibilityIdentifier("settings.signOut")
-        .disabled(model.map { $0.signingOut || $0.reauthenticationBusy } ?? true)
+        .allowsHitTesting(model.map { !$0.signingOut && !$0.reauthenticationBusy } ?? false)
       }
       openingRow(.sources, selected: selected, identifier: "settings.sources") {
         Text(.settingsSources)
@@ -169,39 +159,26 @@ struct AccountSettings: View {
     _ target: SettingsDestination, selected: SettingsDestination?, identifier: String,
     @ViewBuilder label: () -> Label
   ) -> some View {
-    VStack(spacing: 0) {
-      Button {
-        guard selected != target else { return }
-        path = [.settings, target]
-      } label: {
-        HStack(spacing: Tokens.Space.space3) {
-          label()
-          if selected == nil {
-            Image(systemName: "chevron.forward")
-              .font(.system(size: 13))
-              .foregroundStyle(.inkSecondary)
-          }
+    let content = label()
+    return OpeningRow(showsChevron: selected == nil, identifier: identifier) {
+      guard selected != target else { return }
+      path = [.settings, target]
+    } label: {
+      content
+    }
+    .overlay(alignment: .trailing) {
+      if selected == target {
+        GeometryReader { geometry in
+          let rowHeight = geometry.size.height - Tokens.Line.hairline
+          SelectionRibbon()
+            .fill(.ink)
+            .frame(width: 3, height: rowHeight + 14)
+            .position(
+              x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
+              y: (rowHeight + 14) / 2 - 4)
         }
-        .padding(.vertical, Tokens.Space.scaled(Tokens.Space.space3, at: textSize))
-        .frame(minHeight: AccountAction.minimumHeight)
-        .contentShape(.rect)
+        .allowsHitTesting(false)
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier(identifier)
-      .overlay(alignment: .trailing) {
-        if selected == target {
-          GeometryReader { geometry in
-            SelectionRibbon()
-              .fill(.ink)
-              .frame(width: 3, height: geometry.size.height + 14)
-              .position(
-                x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
-                y: (geometry.size.height + 14) / 2 - 4)
-          }
-          .allowsHitTesting(false)
-        }
-      }
-      Rectangle().fill(.rule).frame(height: Tokens.Line.hairline)
     }
   }
 
@@ -247,6 +224,7 @@ struct AccountSettings: View {
     }
   }
 
+  /// Lays out the title and content of a settings page.
   private func page<Content: View>(
     title: LocalizedStringResource, @ViewBuilder content: () -> Content
   ) -> some View {
@@ -270,6 +248,7 @@ struct AccountSettingsAlerts: ViewModifier {
   let visible: Bool
   @Binding var prompt: RecordSignOutPrompt?
 
+  /// Keeps the active confirmation and failure acknowledgement in the window.
   @ViewBuilder
   func body(content: Content) -> some View {
     if let account {
@@ -288,7 +267,7 @@ struct AccountSettingsAlerts: ViewModifier {
         ) {
           Button(role: .cancel) {
           } label: {
-            Text(.settingsCancel)
+            Text(.mealOk)
           }
         }
     } else {
@@ -298,6 +277,7 @@ struct AccountSettingsAlerts: ViewModifier {
 }
 
 private nonisolated struct SelectionRibbon: Shape {
+  /// Draws the fold-side marker of the selected row.
   func path(in rect: CGRect) -> Path {
     Path { path in
       path.move(to: CGPoint(x: rect.minX, y: rect.minY))

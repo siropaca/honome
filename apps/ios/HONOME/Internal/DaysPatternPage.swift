@@ -991,4 +991,32 @@
       }
     }
   }
+  /// Draws the menu in the static review fixture, where an OS menu cannot be held open.
+  struct DaysReviewFixtureMenu: View {
+    let edit: () -> Void
+    var remove: (() -> Void)?
+
+    var body: some View {
+      if let remove {
+        RecordRemovalMenu(edit: edit, remove: remove)
+          .frame(width: 224)
+          .offset(y: 104)
+      } else {
+        Button(action: edit) {
+          Label {
+            Text(.dishEdit)
+          } icon: {
+            HonomeIcon(.edit, size: .row)
+          }
+          .textStyle(Tokens.Typography.body)
+          .foregroundStyle(.ink)
+          .padding(.horizontal, Tokens.Space.space5)
+          .frame(width: 174, height: 48, alignment: .leading)
+          .modifier(GlassPanel(ground: .page, capsule: true))
+        }
+        .buttonStyle(.plain)
+        .offset(y: 48)
+      }
+    }
+  }
 #endif

@@ -427,6 +427,14 @@ export const icons = {
     sf: 'arrow.right',
     elements: [p('M4.5 12h15M14 6.5l5.5 5.5-5.5 5.5')],
   },
+  play: {
+    sf: 'play',
+    elements: [p('M8 5l12 7-12 7z')],
+  },
+  pause: {
+    sf: 'pause',
+    elements: [p('M9 5v14M15 5v14')],
+  },
   sort: {
     sf: 'arrow.up.arrow.down',
     elements: [

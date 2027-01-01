@@ -248,6 +248,15 @@ export const textStyles: Readonly<Record<TextStyleName, TextStyleToken>> = {
   },
 }
 
+/** The compact film record title fits beside the image on a short display. */
+export const welcomeCompactRecordTitle: TextStyleToken = {
+  font: 'mincho',
+  size: 19,
+  lineHeight: 26,
+  dynamicType: 'title2',
+  maxScale: 1,
+}
+
 /**
  * The OS fixes the height of いまの食事の帯 (the strip above the tab bar), so its words grow only
  * this far with the text size, on top of their token's own cap (navigation.md "いまの食事の帯":

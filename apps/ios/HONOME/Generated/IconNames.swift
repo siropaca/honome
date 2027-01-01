@@ -57,10 +57,12 @@ enum HonomeIconName: String, CaseIterable, Sendable {
   case album
   case arrowLeft
   case arrowRight
+  case play
+  case pause
   case sort
 
   enum Artwork {
-    case template(ImageResource)
+    case template(ImageResource, system: String)
     case customSymbol(String)
     case systemSymbol(String)
   }
@@ -71,7 +73,7 @@ enum HonomeIconName: String, CaseIterable, Sendable {
     case .library: .customSymbol("honome.tab.library")
     case .friends: .customSymbol("honome.tab.friends")
     case .search: .customSymbol("honome.tab.search")
-    case .zoom: .template(.mealZoomGlyph)
+    case .zoom: .template(.mealZoomGlyph, system: "plus.magnifyingglass")
     case .viewDays: .systemSymbol("rectangle.grid.1x2")
     case .calendar: .systemSymbol("calendar")
     case .map: .systemSymbol("map")
@@ -79,13 +81,13 @@ enum HonomeIconName: String, CaseIterable, Sendable {
     case .back: .systemSymbol("chevron.backward")
     case .forward: .systemSymbol("chevron.forward")
     case .down: .systemSymbol("chevron.down")
-    case .more: .template(.moreGlyph)
-    case .close: .template(.cameraCloseGlyph)
+    case .more: .template(.moreGlyph, system: "ellipsis")
+    case .close: .template(.cameraCloseGlyph, system: "xmark")
     case .check: .systemSymbol("checkmark")
     case .plus: .systemSymbol("plus")
-    case .camera: .template(.mealCameraGlyph)
-    case .flash: .template(.cameraFlashGlyph)
-    case .flashOff: .template(.cameraFlashOffGlyph)
+    case .camera: .template(.mealCameraGlyph, system: "camera")
+    case .flash: .template(.cameraFlashGlyph, system: "bolt")
+    case .flashOff: .template(.cameraFlashOffGlyph, system: "bolt.slash")
     case .photos: .systemSymbol("photo.on.rectangle")
     case .photo: .systemSymbol("photo")
     case .iphone: .customSymbol("honome.iphone.outline")
@@ -119,6 +121,8 @@ enum HonomeIconName: String, CaseIterable, Sendable {
     case .album: .systemSymbol("book")
     case .arrowLeft: .systemSymbol("arrow.left")
     case .arrowRight: .systemSymbol("arrow.right")
+    case .play: .systemSymbol("play")
+    case .pause: .systemSymbol("pause")
     case .sort: .systemSymbol("arrow.up.arrow.down")
     }
   }

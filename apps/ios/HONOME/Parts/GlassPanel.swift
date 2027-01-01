@@ -11,13 +11,19 @@ struct GlassPanel: ViewModifier {
 
   let ground: Ground
   var radius = Tokens.Radius.radiusPanel
+  var capsule = false
+  var interactive = false
 
   /// Uses regular glass over paper and progressively deeper backing over photographs.
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius)
     switch ground {
     case .page:
-      content.glassEffect(.regular, in: shape)
+      if capsule {
+        content.glassEffect(.regular.interactive(interactive), in: .capsule)
+      } else {
+        content.glassEffect(.regular.interactive(interactive), in: shape)
+      }
     case .photo:
       content.photoGlass(in: shape)
     case .photoNotice:

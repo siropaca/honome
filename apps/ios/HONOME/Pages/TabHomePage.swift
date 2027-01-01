@@ -59,11 +59,20 @@ struct TabHomePage: View {
     .toolbarVisibility(.hidden, for: .navigationBar)
   }
 
+  @State private var headerRegions = CameraRegions()
+
   @ViewBuilder
   private var settingsButton: some View {
     if let openSettings {
-      DaysSettingsButton(open: openSettings)
-        .padding(.trailing, Tokens.Layout.screenMargin)
+      GeometryReader { header in
+        if let center = RailPlace.center(
+          in: header.size, placement: .page(edge: .trailing, safeTop: 0),
+          occlusions: headerRegions.occlusions)
+        {
+          DaysSettingsButton(open: openSettings).position(center)
+        }
+      }
+      .background { CameraRegionReader { headerRegions = $0 }.allowsHitTesting(false) }
     }
   }
 }

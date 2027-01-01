@@ -55,7 +55,9 @@ struct LegalCard: View {
       let spread = AccountSpread(
         contentWidth: geometry.size.width, screenWidth: accountWindow?.window?.bounds.width)
       ZStack(alignment: .topTrailing) {
-        if !book { SheetDimmer(travel: travel, opacity: 0.22).ignoresSafeArea() }
+        if !book {
+          SheetDimmer(travel: travel, opacity: Tokens.Opacity.legalSheetBackdrop).ignoresSafeArea()
+        }
         ScrollView {
           VStack(
             alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space6, at: textSize)
@@ -82,13 +84,12 @@ struct LegalCard: View {
               VStack(
                 alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space2, at: textSize)
               ) {
-                Text(section.0)
-                  .fontWeight(section.1 == nil ? .regular : .semibold)
-                  .textStyle(section.1 == nil ? Tokens.Typography.name : Tokens.Typography.heading)
                 if let body = section.1 {
+                  Text(section.0).textStyle(Tokens.Typography.heading, face: .minchoBold)
                   Text(body).textStyle(Tokens.Typography.body)
                 } else {
-                  Rectangle().fill(.ink).frame(height: Tokens.Line.ruleStrong)
+                  Text(section.0).textStyle(Tokens.Typography.name)
+                  PaperRule(strong: true)
                 }
               }
               .padding(
@@ -98,7 +99,7 @@ struct LegalCard: View {
           .foregroundStyle(.ink)
           .frame(maxWidth: 580, alignment: .leading)
           .padding(.horizontal, Tokens.Layout.screenMargin)
-          .padding(.top, 52 + Tokens.Space.space2)
+          .padding(.top, Tokens.Touch.buttonHeight + Tokens.Space.space2)
           .padding(.bottom, Tokens.Space.space6)
           .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -110,26 +111,20 @@ struct LegalCard: View {
         .accessibilityIdentifier("legal.scroll")
         .scrollIndicators(.hidden)
         .background { PaperBackground() }
-        .overlay(alignment: .topTrailing) {
-          Button {
-            travel.dismiss(reduced: reduced, close: close)
-          } label: {
-            Image(systemName: "xmark")
-              .font(.system(size: 14, weight: .semibold))
-              .frame(width: 44, height: 44)
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(.ink)
-          .glassEffect(in: .circle)
-          .accessibilityIdentifier("legal.close")
-          .padding(.trailing, Tokens.Space.space4)
-          .padding(.top, Tokens.Space.space2)
-        }
-        .clipShape(.rect(topLeadingRadius: book ? 0 : 34, topTrailingRadius: book ? 0 : 34))
+        .clipShape(
+          .rect(
+            topLeadingRadius: book ? 0 : Tokens.Radius.radiusSheet,
+            topTrailingRadius: book ? 0 : Tokens.Radius.radiusSheet)
+        )
         .frame(width: book ? spread.right : geometry.size.width)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .ignoresSafeArea(edges: .bottom)
         .padding(.top, book ? 0 : 10)
+        .overlay {
+          RailPlace.closeControl(identifier: "legal.close") {
+            travel.dismiss(reduced: reduced, close: close)
+          }
+        }
         .modifier(
           SheetTravelEffect(
             travel: travel, distance: geometry.size.height, horizontal: book, canPull: atTop,

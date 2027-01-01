@@ -11,12 +11,12 @@ enum RailPlace {
 
   /// Finds the button center in full-view coordinates, or nil when it cannot clear the display.
   static func center(
-    in size: CGSize, placement: Placement, occlusions: [CGRect]
+    in size: CGSize, placement: Placement, occlusions: [CGRect], row: Int = 0
   ) -> CGPoint? {
     let diameter = Tokens.Touch.touchLeast
     let inset = Tokens.FloatingControl.navBarInset
     let x: CGFloat
-    let y: CGFloat
+    var y: CGFloat
     switch placement {
     case .page(let edge, let safeTop):
       x = edge == .leading ? inset : size.width - inset - diameter
@@ -25,11 +25,63 @@ enum RailPlace {
       x = size.width - Tokens.FloatingControl.railCenter - diameter / 2
       y = Tokens.FloatingControl.railTop
     }
-    return RailGeometry.center(
-      of: CGRect(x: x, y: y, width: diameter, height: diameter),
-      in: CGRect(origin: .zero, size: size),
-      avoiding: occlusions,
-      clearance: Tokens.FloatingControl.occlusionGap
-    )
+    let bounds = CGRect(origin: .zero, size: size)
+    for index in 0...row {
+      guard
+        let center = RailGeometry.center(
+          of: CGRect(x: x, y: y, width: diameter, height: diameter),
+          in: bounds, avoiding: occlusions, clearance: Tokens.FloatingControl.occlusionGap
+        )
+      else { return nil }
+      if index == row { return center }
+      y = center.y + diameter / 2 + Tokens.Space.space3
+    }
+    return nil
+  }
+
+  /// Reads reserved regions in a UIKit page's own coordinate space.
+  static func occlusions(in page: UIView) -> [CGRect] {
+    if #available(iOS 27.1, *) {
+      return page.reservedRegions(kind: .occlusion).map(\.frame)
+    }
+    return []
+  }
+
+  /// Places a close control in the window's safe top row or the Duo rail.
+  static func closeControl(
+    identifier: String, role: ButtonRole? = nil, action: @escaping () -> Void
+  ) -> some View {
+    CloseControl(identifier: identifier, role: role, action: action)
+  }
+
+  private struct CloseControl: View {
+    let identifier: String
+    let role: ButtonRole?
+    let action: () -> Void
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @State private var regions = CameraRegions()
+
+    var body: some View {
+      GeometryReader { safe in
+        GeometryReader { full in
+          let safeFrame = safe.frame(in: .global)
+          let fullFrame = full.frame(in: .global)
+          let regular = widthClass == .regular
+          let posture = regions.posture(size: full.size, regular: regular)
+          let onRail = posture == .outer || (regular && full.size.width > full.size.height)
+          let top = max(0, safeFrame.minY - fullFrame.minY)
+          let placement: Placement = onRail ? .duo : .page(edge: .trailing, safeTop: top)
+          if let center = RailPlace.center(
+            in: full.size, placement: placement, occlusions: regions.occlusions)
+          {
+            RoundGlassButton(icon: .close, role: role, action: action)
+              .accessibilityIdentifier(identifier)
+              .position(center)
+          }
+        }
+        .background { CameraRegionReader { regions = $0 }.allowsHitTesting(false) }
+        .ignoresSafeArea()
+      }
+    }
   }
 }

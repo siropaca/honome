@@ -188,6 +188,13 @@
           glassLabel(.photoNotice)
             .accessibilityIdentifier("parts.glass.notice." + ground.rawValue)
         }
+        comparison("TopToast", stacked: true) { ground in
+          TopToast(
+            notice: AppNotice(message: .stripRemoved),
+            ground: ground == .photo ? .photoNotice : .page, close: {}
+          )
+          .environment(\.colorScheme, ground == .paper ? .light : .dark)
+        }
         comparison("PaperRule") { ground in
           VStack(spacing: Tokens.Space.space2) {
             PaperRule()

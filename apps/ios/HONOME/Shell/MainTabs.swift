@@ -469,27 +469,19 @@ struct MainTabs: View {
       .overlay {
         if daysSettingsInBand, !daysCovered, let back = railBack {
           GeometryReader { full in
-            Button(action: back.go) {
-              Image(systemName: "chevron.backward")
-                .font(.system(size: 14, weight: .light))
-                .foregroundStyle(.ink)
-                .frame(
-                  width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize
-                )
-                .contentShape(.rect)
+            if let center = reviewRailCenter(in: full.size, row: railSettings == nil ? 0 : 1) {
+              RoundGlassButton(icon: .back, action: back.go)
+                .accessibilityIdentifier(back.identifier)
+                .position(center)
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityIdentifier(back.identifier)
-            .position(reviewRailCenter(in: full.size))
-            .offset(y: railSettings == nil ? 0 : reviewRailStep)
           }
           .ignoresSafeArea()
         }
         if daysSettingsInBand, !daysCovered, let settings = railSettings {
           GeometryReader { full in
-            DaysSettingsButton(open: settings)
-              .position(reviewRailCenter(in: full.size))
+            if let center = reviewRailCenter(in: full.size) {
+              DaysSettingsButton(open: settings).position(center)
+            }
           }
           .ignoresSafeArea()
         }
@@ -805,8 +797,10 @@ struct MainTabs: View {
     openArrangement(mealID, dish: dishID, apart: apart)
   }
 
+  /// Reopens the operation after clearing any previous arrangement notice.
   private func openArrangement(_ id: UUID, dish: UUID? = nil, apart: Bool = false) {
     withMealEntry { band, stillOpen in
+      if let toast = band.toast, toast.id == lastArrangementNoticeID { band.dismissToast() }
       guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen()
       else { return }
       if apart, let dish {
@@ -815,7 +809,6 @@ struct MainTabs: View {
         _ = await commitArrangement(entry, .apart(dish: dish), inPlace: true)
       } else {
         dishWindow?.feelings.leave()
-        if let toast = band.toast, toast.id == lastArrangementNoticeID { band.dismissToast() }
         arrangement = entry
       }
     }
@@ -876,12 +869,14 @@ struct MainTabs: View {
     var placed = false
   }
 
+  /// Saves the change and shows a notice after the destination has settled.
   private func commitArrangement(
     _ entry: RecordArrangementEntry, _ operation: ArrangeMealOperation, inPlace: Bool = false
   ) async -> Bool {
     guard let band = recordBand, let live = daysLive, let action = entry.action(for: operation),
       inPlace || arrangement?.revision == entry.revision
     else { return false }
+    if let toast = band.toast, toast.id == lastArrangementNoticeID { band.dismissToast() }
     let worker = recordWorker
     let originalReview = live.reviewID
     do {
@@ -930,7 +925,7 @@ struct MainTabs: View {
         await live.refreshClock()
         guard recordBand === band else { return false }
         if inPlace {
-          band.toast = AppNotice(message: .dishFailed, timed: true)
+          showArrangementNotice(AppNotice(message: .dishFailed), on: band)
         } else if let updated = try await readArrangement(
           entry.source.id, band: band, retry: (change, operation)),
           arrangement?.revision == entry.revision
@@ -938,10 +933,10 @@ struct MainTabs: View {
           arrangement = updated
         }
       case .insufficientSpace, .operationTooLarge:
-        if recordBand === band { band.toast = AppNotice(message: .dishFailed, timed: true) }
+        if recordBand === band { showArrangementNotice(AppNotice(message: .dishFailed), on: band) }
       }
     } catch {
-      if recordBand === band { band.toast = AppNotice(message: .dishFailed, timed: true) }
+      if recordBand === band { showArrangementNotice(AppNotice(message: .dishFailed), on: band) }
     }
     return false
   }
@@ -966,6 +961,7 @@ struct MainTabs: View {
     arrangement = nil
   }
 
+  /// Associates the notice with the next attempt to arrange a meal.
   private func showArrangementNotice(_ notice: AppNotice, on band: RecordBandModel) {
     lastArrangementNoticeID = notice.id
     band.toast = notice
@@ -1405,11 +1401,9 @@ struct MainTabs: View {
     return settingsEntry(for: tab)
   }
 
-  private var reviewRailStep: CGFloat { RecordMealBandLayout.closeSize + Tokens.Space.space3 }
-
-  private func reviewRailCenter(in size: CGSize) -> CGPoint {
-    RecordMealBandLayout.closePosition(
-      in: size, occlusions: hasBookLayout ? [] : tabRegions.occlusions)
+  /// Places each rail button after the preceding button and clears reserved regions.
+  private func reviewRailCenter(in size: CGSize, row: Int = 0) -> CGPoint? {
+    RailPlace.center(in: size, placement: .duo, occlusions: tabRegions.occlusions, row: row)
   }
 
   @ViewBuilder private var railReviewMenu: some View {
@@ -1425,26 +1419,26 @@ struct MainTabs: View {
     {
       GeometryReader { full in
         let row = (railSettings == nil ? 0 : 1) + (railBack == nil ? 0 : 1)
-        let base = reviewRailCenter(in: full.size)
-        let center = CGPoint(x: base.x, y: base.y + CGFloat(row) * reviewRailStep)
-        let edge = RecordMealBandLayout.closeSize
-        let origin = full.frame(in: .global).origin
-        let frame = CGRect(
-          x: origin.x + center.x - edge / 2, y: origin.y + center.y - edge / 2,
-          width: edge, height: edge)
-        Group {
-          if let menu = actions.mealMenu?(meal) {
-            RecordMealEditMenu(heading: meal.place, actions: menu)
-          } else if let open {
-            RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
+        if let center = reviewRailCenter(in: full.size, row: row) {
+          let edge = Tokens.Touch.touchLeast
+          let origin = full.frame(in: .global).origin
+          let frame = CGRect(
+            x: origin.x + center.x - edge / 2, y: origin.y + center.y - edge / 2,
+            width: edge, height: edge)
+          Group {
+            if let menu = actions.mealMenu?(meal) {
+              RecordMealEditMenu(heading: meal.place, actions: menu)
+            } else if let open {
+              RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
+            }
           }
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+          } action: { frame in
+            actions.mealMenuAnchor?(.init(frame: frame, onRail: true))
+          }
+          .position(center)
         }
-        .onGeometryChange(for: CGRect.self) {
-          $0.frame(in: .global)
-        } action: { frame in
-          actions.mealMenuAnchor?(.init(frame: frame, onRail: true))
-        }
-        .position(center)
       }
       .ignoresSafeArea()
     }
@@ -1500,7 +1494,7 @@ private struct TabNotice: View {
         screenWidth: geometry.size.width + edges.leading + edges.trailing)
       ZStack(alignment: .topLeading) {
         if visible, let toast = latest {
-          AccountToast(notice: toast) { dismiss(toast) }
+          TopToast(notice: toast) { dismiss(toast) }
             .frame(maxWidth: Tokens.Layout.controlMaxWidth)
             .padding(.horizontal, Tokens.Layout.screenMargin)
             .padding(
@@ -1512,10 +1506,10 @@ private struct TabNotice: View {
             .frame(width: book ? spread.right : geometry.size.width)
             .offset(x: book ? spread.rightStart : 0)
             .id(toast.id)
-            .transition(AccountToast.transition(reduced: reduced))
+            .transition(TopToast.transition(reduced: reduced))
         }
       }
-      .animation(.easeOut(duration: RecordMotionView.fade), value: visible ? latest?.id : nil)
+      .animation(TopToast.animation, value: visible ? latest?.id : nil)
     }
     .onChange(of: latest?.id) {
       if let record = band?.toast, let login = account?.signInToast {
@@ -1555,7 +1549,7 @@ struct TabLabel: View {
     Label {
       Text(tab.name)
     } icon: {
-      Image(tabSymbol: tab.symbol)
+      Image(uiImage: tab.icon.nativeImage(configuration: .init(weight: .light)) ?? UIImage())
     }
   }
 }
@@ -1582,26 +1576,12 @@ extension TabKey {
   }
 
   /// The tab's symbol: 時計, 本の棚, 2 人, 虫めがね (packages/design icons.ts).
-  var symbol: CustomSymbol {
+  var icon: HonomeIconName {
     switch self {
-    case .days: .tabDays
-    case .library: .tabLibrary
-    case .friends: .tabFriends
-    case .search: .tabSearch
-    }
-  }
-}
-
-extension Image {
-  /// A custom symbol as the tab bar takes it: an image at the Light weight. The bar sizes it
-  /// (18pt, large scale), and draws it in its own colors.
-  /// - Parameter symbol: The symbol.
-  init(tabSymbol symbol: CustomSymbol) {
-    let light = UIImage.SymbolConfiguration(weight: .light)
-    if let image = UIImage(named: symbol.rawValue, in: .main, with: light) {
-      self.init(uiImage: image)
-    } else {
-      self.init(symbol)
+    case .days: .days
+    case .library: .library
+    case .friends: .friends
+    case .search: .search
     }
   }
 }

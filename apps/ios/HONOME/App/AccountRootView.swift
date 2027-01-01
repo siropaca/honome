@@ -72,14 +72,7 @@ struct AccountRootView: View {
             && ProcessInfo.processInfo.arguments.contains("-uiTestReauthenticationEntry"))
             || RecordSyncUITestFixture.current != nil
         {
-          Button(action: openReauthentication) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("tests.reauthentication.open")
-          .padding(.top, Tokens.Space.space2)
+          AccountFixtureReauthenticationButton(open: openReauthentication)
         }
       }
     #endif
@@ -162,8 +155,7 @@ struct AccountRootView: View {
       VStack(spacing: Tokens.Space.space5) {
         Text(.daysStorageTitle).textStyle(Tokens.Typography.title)
         Text(.daysStorageBody).textStyle(Tokens.Typography.body)
-        Button(.cameraRetry) { Task { await model.activate() } }
-          .buttonStyle(.bordered)
+        WideButton(title: Text(.cameraRetry), kind: .quiet) { Task { await model.activate() } }
           .accessibilityIdentifier("launch.storage.retry")
       }
       .multilineTextAlignment(.center)

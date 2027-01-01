@@ -63,8 +63,9 @@ export function writeIconNames(folder: string): void {
   const names = Object.keys(icons) as IconName[]
   const entries = names.map((name) => {
     const template = templateAssets[name]
-    if (template) return `    case .${name}: .template(.${template})`
     const { sf } = icons[name]
+    if (template)
+      return `    case .${name}: .template(.${template}, system: ${JSON.stringify(sf)})`
     const kind = sf.startsWith(customSymbolPrefix)
       ? 'customSymbol'
       : 'systemSymbol'
@@ -81,7 +82,7 @@ export function writeIconNames(folder: string): void {
       ...names.map((name) => `  case ${name}`),
       '',
       '  enum Artwork {',
-      '    case template(ImageResource)',
+      '    case template(ImageResource, system: String)',
       '    case customSymbol(String)',
       '    case systemSymbol(String)',
       '  }',

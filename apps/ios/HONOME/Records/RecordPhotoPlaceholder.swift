@@ -64,9 +64,8 @@ struct RecordListDelay: View {
     let title = Tokens.Typography.title
     VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
       HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
-        (cause == .offline ? PaperNoticeIcon.offline : .info)
-          .glyph(size: 20 * title.scale(at: textSize))
-          .frame(width: 24)
+        HonomeIcon(cause == .offline ? .wifiOff : .info, size: .noticeLead)
+          .frame(width: Tokens.Space.space6)
           .frame(height: title.lineHeight * title.scale(at: textSize))
         Text(.syncListTitle).textStyle(title)
       }

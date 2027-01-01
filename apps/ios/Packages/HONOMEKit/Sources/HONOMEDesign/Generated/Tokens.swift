@@ -51,6 +51,7 @@ public enum Tokens {
     public static let chevron: CGFloat = 13
     public static let chevronDown: CGFloat = 12
     public static let noticeLead: CGFloat = 20
+    public static let playback: CGFloat = 10
   }
 
   /// Opacity of controls and overlays (surface.ts).
@@ -63,6 +64,10 @@ public enum Tokens {
     public static let glassOnPhoto: Double = 0.62
     public static let noticeOnPhoto: Double = 0.82
     public static let countOnPhoto: Double = 0.52
+    public static let exampleRecord: Double = 0.3
+    public static let exampleRecordStep: Double = 0.11
+    public static let exampleRecordMinimum: Double = 0.08
+    public static let legalSheetBackdrop: Double = 0.22
   }
 
   /// Sheet grabber geometry (surface.ts).
@@ -100,6 +105,32 @@ public enum Tokens {
       public static let radius: CGFloat = 13
       public static let y: CGFloat = 8
     }
+    /// `stripAdd`
+    public enum StripAdd {
+      public static let opacity: CGFloat = 0.22
+      public static let radius: CGFloat = 8
+      public static let y: CGFloat = 6
+    }
+  }
+
+  /// The geometry of the gold plus in the accessory.
+  public enum StripAdd {
+    public static let heightInset: CGFloat = 12
+    public static let symbolRatio: CGFloat = 0.52
+    public static let artworkSpan: CGFloat = 0.6583
+    public static let systemSpan: CGFloat = 0.78
+    public static let edgeWidth: CGFloat = 0.75
+    public static let edgeOpacity: CGFloat = 0.3
+  }
+
+  /// The playback control and record words over the welcome film.
+  public enum WelcomeFilmVisual {
+    public static let playbackDiameter: CGFloat = 30
+    public static let playbackGround: CGFloat = 0.35
+    public static let playbackEdge: CGFloat = 0.5
+    public static let recordInk: CGFloat = 0.87
+    public static let recordTracking: CGFloat = 0.9
+    public static let bottomFade: CGFloat = 0.55
   }
 
   /// The geometry of the days and meal rows.
@@ -292,6 +323,12 @@ public enum Tokens {
       dynamicType: .caption2, maxScale: 3.64,
       weight: nil, letterSpacing: nil,
       tabularNums: true
+    )
+    public static let welcomeCompactRecordTitle = TextStyleToken(
+      font: .mincho, size: 19, lineHeight: 26,
+      dynamicType: .title2, maxScale: 1,
+      weight: nil, letterSpacing: nil,
+      tabularNums: false
     )
   }
 
