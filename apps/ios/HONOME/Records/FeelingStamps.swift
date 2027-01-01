@@ -17,6 +17,7 @@ struct FeelingStamps: View {
   typealias Style = Tokens.FeelingStamp
   private var scale: CGFloat { Tokens.Typography.nameSmall.scale(at: textSize) }
 
+  /// Measures the heading and both rows at the chosen text size.
   static func height(at size: DynamicTypeSize) -> CGFloat {
     let scale = Tokens.Typography.nameSmall.scale(at: size)
     return Style.headHeight + 2 * (Style.heightBase + Style.heightScale * scale).rounded()
@@ -50,6 +51,7 @@ struct FeelingStamps: View {
     }
   }
 
+  /// Divides the available width evenly among the row's choices.
   private func row(_ values: [DishFeeling]) -> some View {
     GeometryReader { geometry in
       let gap = scale > Style.largeWordScale ? Style.tightGap : Style.gap
@@ -64,6 +66,7 @@ struct FeelingStamps: View {
     .frame(height: (Style.heightBase + Style.heightScale * scale).rounded())
   }
 
+  /// Keeps the shared seal geometry while showing the selected value.
   private func stamp(_ value: DishFeeling) -> some View {
     let selected = feeling == value
     let outer = RoundedRectangle(cornerRadius: Style.radius)
@@ -100,9 +103,9 @@ struct FeelingStamps: View {
 private struct FeelingPressStyle: ButtonStyle {
   let began: () -> Void
 
+  /// Uses the shared press feedback and records the start of the press.
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .opacity(configuration.isPressed ? 0.6 : 1)
+    PressStyle.words.makeBody(configuration: configuration)
       .onChange(of: configuration.isPressed) { _, down in
         if down { began() }
       }

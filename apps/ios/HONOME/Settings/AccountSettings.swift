@@ -75,7 +75,7 @@ struct AccountSettings: View {
         bookPage
       } else {
         compactPage
-          .safeAreaPadding(.top, band ? RecordMealBandLayout.pageTop : 0)
+          .safeAreaPadding(.top, band ? RailPlace.pageTop : 0)
           .navigationBarTitleDisplayMode(.inline)
           .toolbar(removing: .title)
       }
@@ -100,14 +100,14 @@ struct AccountSettings: View {
       GeometryReader { full in
         let size = full.size
         let spread = AccountSpread(
-          contentWidth: max(0, size.width - RecordMealBandLayout.railWidth), screenWidth: size.width
+          contentWidth: max(0, size.width - RailPlace.width), screenWidth: size.width
         )
         HStack(spacing: AccountSpread.hingeWidth) {
           settingsList(selected: detail == .sources ? .sources : .account)
             .frame(width: spread.left)
           detailPage.frame(width: spread.right)
         }
-        .padding(.top, max(safe.safeAreaInsets.top, RecordMealBandLayout.pageTop))
+        .padding(.top, max(safe.safeAreaInsets.top, RailPlace.pageTop))
         .padding(.bottom, safe.safeAreaInsets.bottom)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
       }

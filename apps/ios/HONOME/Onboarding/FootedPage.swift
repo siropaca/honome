@@ -166,6 +166,6 @@ struct AccountSpread {
 enum AccountTopInset {
   /// Keeps the page head aligned with the side band on a display without a clock above it.
   static func padding(_ usual: CGFloat, at safeTop: CGFloat) -> CGFloat {
-    usual + max(0, RecordMealBandLayout.pageTop - safeTop)
+    usual + max(0, RailPlace.pageTop - safeTop)
   }
 }

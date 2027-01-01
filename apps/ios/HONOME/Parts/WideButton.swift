@@ -30,9 +30,18 @@ struct WideButton: View {
   var icon: HonomeIconName?
   var tight = false
   var waiting = false
+  var fitsTitle = false
+  var singleLine = false
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.isEnabled) private var isEnabled
+
+  /// Gives a single-line action the same height when it is positioned outside a stack.
+  static func singleLineHeight(at size: DynamicTypeSize) -> CGFloat {
+    let token = Tokens.Typography.body
+    return max(
+      Tokens.Touch.buttonHeight, token.lineHeight * token.scale(at: size) + 2 * Tokens.Space.space3)
+  }
 
   var body: some View {
     Group {
@@ -56,7 +65,8 @@ struct WideButton: View {
         label
         .padding(.vertical, Tokens.Space.space3)
         .padding(.horizontal, tight ? Tokens.Space.space2 : Tokens.Space.space6)
-        .frame(maxWidth: .infinity, minHeight: Tokens.Touch.buttonHeight)
+        .frame(maxWidth: fitsTitle ? nil : .infinity, minHeight: Tokens.Touch.buttonHeight)
+        .frame(height: singleLine ? Self.singleLineHeight(at: textSize) : nil)
         .overlay { if waiting { Spinner(tint: kind.ink) } }
       Group {
         switch kind {
@@ -66,7 +76,7 @@ struct WideButton: View {
         }
       }
       .contentShape(shape)
-      .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+      .frame(maxWidth: fitsTitle ? nil : Tokens.Layout.controlMaxWidth)
     }
   }
 
@@ -76,6 +86,8 @@ struct WideButton: View {
       if let icon { HonomeIcon(icon, size: .beside(token)) }
       title.textStyle(token).fontWeight(kind.weight)
         .multilineTextAlignment(.center)
+        .lineLimit(singleLine ? 1 : nil)
+        .minimumScaleFactor(singleLine ? 0.75 : 1)
         .fixedSize(horizontal: false, vertical: true)
     }
     .foregroundStyle(kind.ink)

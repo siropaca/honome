@@ -171,6 +171,12 @@
 | `floatingControl.railCenter` / `railTop` / `occlusionGap`              | Duo の右端からボタンの中心 / 上のボタンの基準位置 / 予約領域との間隔          |
 | `surfaceShadow.arrangeDock` / `feelingPanel`                           | まとめる・分ける画面の下の面 / 好みを選ぶ面                                   |
 
+- `symbol.photoStatus` は大きく開いた写真の状態を知らせる記号の大きさ。小さいプリントでは `symbol.row` を使う
+- `opacity.selectedOnGlass` は切り替えの選択側の下地。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
+- `floatingControl.railButtonStep` は Duo の帯で上下に並ぶ × と ✓ の間隔。カメラのシャッターの輪と押したときの大きさは `cameraShutter`、影は `surfaceShadow.cameraShutter` に置く
+- `photoOverlay.stripPrintSeam` は帯で重なるプリント同士を見分けるための紙色の縁
+- `compactControlTextCap` はカメラの決まった幅に入る文の拡大の上限。`stripLeading` は高さが決まっている帯の行間。`textEmphasis` は文字の段ごとに大きさと行の高さをそろえたまま、見出しや選択中の言葉を強調する太さ
+
 ## 線
 
 | 名前         | 使う所                                                            |

@@ -746,7 +746,7 @@ final class DaysRootController: UIViewController {
     if book {
       let origin = view.convert(CGPoint.zero, to: nil)
       let screen = view.window?.bounds.width ?? bounds.width
-      let usable = max(0, min(bounds.width, screen - origin.x - RecordMealBandLayout.railWidth))
+      let usable = max(0, min(bounds.width, screen - origin.x - RailPlace.width))
       let pages = AccountSpread(contentWidth: usable, screenWidth: screen)
       list.view.frame = CGRect(x: 0, y: 0, width: pages.left, height: bounds.height)
       review?.view.frame = CGRect(
@@ -759,7 +759,7 @@ final class DaysRootController: UIViewController {
     } else if settingsInBand, let window = view.window {
       let origin = view.convert(CGPoint.zero, to: window)
       let width = max(
-        0, min(bounds.width, window.bounds.width - origin.x - RecordMealBandLayout.railWidth))
+        0, min(bounds.width, window.bounds.width - origin.x - RailPlace.width))
       list.view.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
     } else {
       let safe = view.safeAreaInsets

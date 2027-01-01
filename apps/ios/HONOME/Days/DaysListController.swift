@@ -215,7 +215,7 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     list.frame = view.bounds
     accessoryPaper.place(accessoryTop: content.state == .records ? accessoryTop : nil)
     let safe = view.safeAreaInsets
-    let top = max(safe.top, settingsInBand ? RecordMealBandLayout.pageTop : 0)
+    let top = max(safe.top, settingsInBand ? RailPlace.pageTop : 0)
     let bottom = list.bounds.height - view.accessoryBoundary(accessoryTop)
     let size = min(
       DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large, .xxxLarge)

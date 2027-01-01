@@ -88,6 +88,7 @@ final class DishFeelingPanelModel {
 
     var item: UUID { handle.item }
 
+    /// Captures the shared round handle and the question for the current dish.
     init(
       handle: DishSheetFeelingRound, name: String, at now: Duration, actions: DishSheetActions,
       surface: DishFeelingSurface?
@@ -116,12 +117,14 @@ final class DishFeelingPanelModel {
   private(set) var active: Session?
   var hasWork: Bool { desired != nil || !occupied.isEmpty }
   var activityChanged: (() -> Void)?
+  /// Finds the pending message for the surface that owns it.
   func notice(for entry: DishFeelingSurface.Entry) -> Notice? {
     notices.first { $0.entry == entry }
   }
   private var now: Duration { epoch.duration(to: clock.now) }
   private var wallTime: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
+  /// Accepts a clock wait so the choice deadline can be controlled by a fixture.
   init(
     sleepUntil: @escaping (ContinuousClock.Instant) async throws -> Void = {
       try await ContinuousClock().sleep(until: $0)
@@ -130,6 +133,7 @@ final class DishFeelingPanelModel {
     self.sleepUntil = sleepUntil
   }
 
+  /// Claims a feeling round for the requested dish before showing its choices.
   func open(item: UUID, name: String, actions: DishSheetActions, surface: DishFeelingSurface? = nil)
   {
     guard !editPending,
@@ -161,6 +165,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Waits for the current feeling round to finish before opening the editor.
   func edit(_ item: UUID, actions: DishSheetActions, startingName: Bool = false) {
     guard !editPending else { return }
     editPending = true
@@ -173,6 +178,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Drops a pending or active panel if its dish is gone from the surface.
   func retainItems(_ items: Set<UUID>, on surface: DishFeelingSurface? = nil) {
     if let pending = desired, pending.surface == surface, !items.contains(pending.item) {
       desired = nil
@@ -182,21 +188,25 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Closes the panel owned by the departing surface.
   func leave(on surface: DishFeelingSurface) {
     retainItems([], on: surface)
   }
 
+  /// Removes the acknowledged error for a surface.
   func dismissFailure(on entry: DishFeelingSurface.Entry) {
     if let index = notices.firstIndex(where: { $0.entry == entry }) {
       notices.remove(at: index)
     }
   }
 
+  /// Marks the start of a press for the active round.
   func press(_ value: DishFeeling?, in session: Session) {
     guard active === session else { return }
     session.began = (value, now, wallTime)
   }
 
+  /// Accepts and queues a choice only while its round is active.
   func choose(_ value: DishFeeling?, in session: Session) {
     guard active === session else { return }
     let end = now
@@ -211,6 +221,7 @@ final class DishFeelingPanelModel {
     drain(session)
   }
 
+  /// Dismisses the current panel and finishes its accepted work.
   func leave() {
     desired = nil
     defer { activityChanged?() }
@@ -221,11 +232,13 @@ final class DishFeelingPanelModel {
     if !session.draining { finish(session) }
   }
 
+  /// Waits for the outstanding feeling rounds before leaving the window.
   func finishAll() async {
     leave()
     for item in Array(occupied) { while occupied.contains(item) { await waitForEnd(item) } }
   }
 
+  /// Writes queued choices serially and reports any failure to the owning surface.
   private func drain(_ session: Session) {
     guard !session.draining else { return }
     session.draining = true
@@ -252,6 +265,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Waits for the active choice deadline before attempting to finish the round.
   private func waitToClose(_ session: Session, deadline: Duration) {
     let time = epoch.advanced(by: deadline)
     session.timer = Task { [weak self, weak session, sleepUntil] in
@@ -261,6 +275,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Ends an idle closing round and releases the item for other editing.
   private func finish(_ session: Session) {
     guard !session.finishing else { return }
     session.finishing = true
@@ -272,6 +287,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Waits for an earlier round to release the same item before claiming it.
   private func reserve(_ item: UUID, token: UUID) async -> Bool {
     while occupied.contains(item) {
       await waitForEnd(item)
@@ -281,6 +297,7 @@ final class DishFeelingPanelModel {
     return true
   }
 
+  /// Suspends until the item no longer has an open round.
   private func waitForEnd(_ item: UUID) async {
     await withCheckedContinuation { waiter in
       if occupied.contains(item) {
@@ -291,6 +308,7 @@ final class DishFeelingPanelModel {
     }
   }
 
+  /// Releases the item and wakes work waiting to edit it.
   private func release(_ item: UUID) {
     occupied.remove(item)
     for waiter in waiters.removeValue(forKey: item) ?? [] { waiter.resume() }
@@ -311,7 +329,7 @@ struct FeelingPanel: View {
   /// One fade carries the panel and everything it dims, keyed to the round that is open.
   static let fade = Animation.easeInOut(duration: SurfaceMotion.fadeSeconds)
 
-  private let inset: CGFloat = 12
+  private let inset = Tokens.Space.space3
 
   private var panelFrame: CGRect {
     let width = min(
@@ -325,6 +343,7 @@ struct FeelingPanel: View {
 
   var body: some View {
     let frame = panelFrame
+    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusCard)
     ZStack(alignment: .topLeading) {
       Color.clear.contentShape(.rect)
         .onTapGesture { outside($0) }
@@ -337,9 +356,15 @@ struct FeelingPanel: View {
       .padding(.horizontal, inset)
       .padding(.bottom, inset)
       .frame(width: frame.width)
-      .background { PaperBackground().clipShape(.rect(cornerRadius: 14)) }
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.ink.opacity(0.14)) }
-      .shadow(color: .black.opacity(0.22), radius: 13, y: 8)
+      .background { PaperBackground().clipShape(shape) }
+      .overlay {
+        shape.strokeBorder(
+          .ink.opacity(Tokens.Opacity.feelingPanelRule), lineWidth: Tokens.Line.hairline)
+      }
+      .shadow(
+        color: .black.opacity(Tokens.SurfaceShadow.FeelingPanel.opacity),
+        radius: Tokens.SurfaceShadow.FeelingPanel.radius, y: Tokens.SurfaceShadow.FeelingPanel.y
+      )
       .offset(x: frame.minX, y: frame.minY)
     }
     .onChange(of: frame, initial: true) { _, frame in measured?(frame) }

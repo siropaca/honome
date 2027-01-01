@@ -9,6 +9,11 @@ enum RailPlace {
     case duo
   }
 
+  /// A page beside the rail starts this far down, clear of the display's round corner.
+  static let pageTop: CGFloat = 24
+  /// The width of the rail, which the page leaves free.
+  static let width: CGFloat = 84
+
   /// Finds the button center in full-view coordinates, or nil when it cannot clear the display.
   static func center(
     in size: CGSize, placement: Placement, occlusions: [CGRect], row: Int = 0
@@ -37,6 +42,22 @@ enum RailPlace {
       y = center.y + diameter / 2 + Tokens.Space.space3
     }
     return nil
+  }
+
+  /// Clears the reserved regions around a center already set by the camera or a control above it.
+  static func center(
+    in size: CGSize, preferred: CGPoint, occlusions: [CGRect],
+    clearance: CGFloat = Tokens.FloatingControl.occlusionGap
+  ) -> CGPoint? {
+    let diameter = Tokens.Touch.touchLeast
+    return RailGeometry.center(
+      of: CGRect(
+        x: preferred.x - diameter / 2, y: preferred.y - diameter / 2,
+        width: diameter, height: diameter),
+      in: CGRect(origin: .zero, size: size),
+      avoiding: occlusions,
+      clearance: clearance
+    )
   }
 
   /// Reads reserved regions in a UIKit page's own coordinate space.

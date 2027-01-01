@@ -8,6 +8,7 @@ struct HonomeIcon: View {
     case row
     case notice
     case noticeLead
+    case photoStatus
     case chevron
     case chevronDown
     case points(CGFloat)
@@ -26,6 +27,7 @@ struct HonomeIcon: View {
       case .row: Tokens.Symbol.row
       case .notice: Tokens.Symbol.notice
       case .noticeLead: Tokens.Symbol.noticeLead
+      case .photoStatus: Tokens.Symbol.photoStatus
       case .chevron: Tokens.Symbol.chevron
       case .chevronDown: Tokens.Symbol.chevronDown
       case .points(let value): value

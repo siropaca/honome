@@ -38,6 +38,7 @@ struct RoundGlassFace: View {
       switch appearance {
       case .filled:
         glyph.background(.ink, in: shape)
+          // The paper rim separates the filled button from a dark photo underneath.
           .overlay(shape.strokeBorder(.paper, lineWidth: Tokens.Line.hairline))
           .glassEffect(.regular.interactive(isEnabled), in: shape)
       case .normal, .on:

@@ -30,6 +30,7 @@ final class RecordDishWindow {
   var problem: DishFeelingFailure?
   private let failSave: Bool
 
+  /// Connects the item and meal memo editors to the same record window.
   init(
     band: RecordBandModel, worker: RecordSync?,
     windows: RecordWindowFlows, owner: RecordFlow, failSave: Bool = false
@@ -53,6 +54,7 @@ final class RecordDishWindow {
     return windows.admitsEditing(in: owner)
   }
 
+  /// Builds the edit and feeling actions for the presenting surface.
   func actions(
     surface: RecordFeelingSurface, question: RecordFeelingQuestionOpening? = nil
   ) -> DishSheetActions {
@@ -94,6 +96,7 @@ final class RecordDishWindow {
       })
   }
 
+  /// Claims a feeling round while this window can edit the item.
   private func beginFeeling(
     _ item: UUID, surface: RecordFeelingSurface, question: RecordFeelingQuestionOpening?
   ) async -> Result<
@@ -133,6 +136,7 @@ final class RecordDishWindow {
     return admitsEditing || retained != nil
   }
 
+  /// Coalesces overlapping recovery scans for this window.
   func restore(load: DaysPhotoLoader?, canPresent: @escaping () -> Bool) async {
     guard canRestore, canPresent() else { return }
     if scanningDrafts {
@@ -147,6 +151,7 @@ final class RecordDishWindow {
     } while scanRequested && canRestore && canPresent() && !Task.isCancelled
   }
 
+  /// Checks the live retained edit before moving through the stored recovery order.
   private func restoreNextDraft(
     load: DaysPhotoLoader?, canPresent: @escaping () -> Bool
   ) async {
@@ -186,6 +191,7 @@ final class RecordDishWindow {
     }
   }
 
+  /// Claims automatic recovery for the requested draft revision.
   private func restoreItem(only item: UUID, revision: Int64, canPresent: () -> Bool) async {
     guard let owner, !mealMemo.isBusy, !windows.cardOwns(item),
       !windows.defersDraft(item, revision: revision), windows.claimDraftRecovery(in: owner)
@@ -199,6 +205,7 @@ final class RecordDishWindow {
 
   enum OpenResult { case opened, missing, retry }
 
+  /// Claims the item, loads its draft and photo, and opens the editor when the window is ready.
   @discardableResult
   func open(
     _ item: UUID, restoring: Bool = false, focus: RecordEditDraftPayload.Focus? = nil,
@@ -288,6 +295,7 @@ final class RecordDishWindow {
     return print
   }
 
+  /// Builds the cover and gallery even when the originally opened item has changed groups.
   private func cardPrint(of item: UUID, in snapshot: RecordSnapshot?) -> RecordMealPrint? {
     guard let items = snapshot?.sheet?.items else { return nil }
     if let liveItem = items.first(where: { $0.id == item }) {
@@ -307,6 +315,7 @@ final class RecordDishWindow {
     return nil
   }
 
+  /// Creates the card request and binds its persistence and photo callbacks to the session.
   private func present(
     _ current: RecordDishSession, snapshot: RecordSnapshot?, photo: RecordMealPrint?,
     unreadable: Bool = false
@@ -363,6 +372,7 @@ final class RecordDishWindow {
     return true
   }
 
+  /// Releases the matching card's ownership and stops its observation.
   private func closed(_ id: UUID, keepsDraft: Bool = false) {
     guard card?.id == id else { return }
     if let owner, let session {
@@ -380,17 +390,20 @@ final class RecordDishWindow {
     windows.didChange?()
   }
 
+  /// Cancels the current item's live update stream.
   func stopObservation() {
     observation?.cancel()
     observation = nil
   }
 
+  /// Reconnects observation to the item that still owns the card.
   func resumeObservation() {
     guard let session, let requestID = card?.id else { return }
     stopObservation()
     observe(session, requestID: requestID)
   }
 
+  /// Applies live updates only while the same presentation is active.
   private func observe(_ session: RecordDishSession, requestID: UUID) {
     observation = Task { [weak self] in
       guard let self else { return }
@@ -408,6 +421,7 @@ final class RecordDishWindow {
     }
   }
 
+  /// Updates the card's photo versions while keeping its existing edit request.
   private func apply(_ snapshot: RecordSnapshot?, to requestID: UUID) {
     guard var request = card, request.id == requestID else { return }
     request.itemGone = snapshot == nil
@@ -429,6 +443,7 @@ final class RecordDishWindow {
     }
   }
 
+  /// Completes the edit against the session's draft and maps storage errors to card outcomes.
   private func save(_ session: RecordDishSession, _ draft: DishCardDraft, at pressedAt: Int64) async
     -> DishCardSave
   {
@@ -455,6 +470,7 @@ final class RecordDishWindow {
     }
   }
 
+  /// Retries briefly while an earlier feeling round still owns the item.
   private func waitForFeeling<Value>(_ operation: () async throws -> Value) async throws -> Value {
     let clock = ContinuousClock()
     let until = clock.now.advanced(by: .seconds(3))
@@ -467,6 +483,7 @@ final class RecordDishWindow {
     }
   }
 
+  /// Captures the local offset at the time of the accepted edit.
   private static func offset(at ms: Int64) -> Int {
     TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: Double(ms) / 1000)) / 60
   }

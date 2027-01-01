@@ -314,7 +314,7 @@ struct RecordMealPlacePicker: View {
       Button {
         choose(.home)
       } label: {
-        RecordPlaceTileLabel(name: Text(.placeHome), icon: "house", selected: selected == .home)
+        RecordPlaceTileLabel(name: Text(.placeHome), icon: .home, selected: selected == .home)
       }
       .accessibilityIdentifier("record.place.home")
       Button {
@@ -322,7 +322,7 @@ struct RecordMealPlacePicker: View {
       } label: {
         RecordPlaceTileLabel(
           name: areaWaiting ? Text(.placeAreaLocating) : Text(verbatim: name),
-          icon: "mappin.circle",
+          icon: .pin,
           selected: !areaWaiting
             && (fixedAreaName == nil ? (selected ?? .noPlace) == tile : fixedShop == nil),
           waiting: areaWaiting)
@@ -342,14 +342,14 @@ struct RecordMealPlacePicker: View {
               choose(.shop(id))
             } label: {
               RecordShopRow(
-                name: Text(verbatim: shop.name), icon: "storefront", selected: selected == .shop(id)
+                name: Text(verbatim: shop.name), icon: .shop, selected: selected == .shop(id)
               )
             }
           }
         }
         if let name = offers.newName {
           Button(action: complete) {
-            RecordShopRow(name: Text(verbatim: name), icon: "plus", detail: .placeAddNote)
+            RecordShopRow(name: Text(verbatim: name), icon: .plus, detail: .placeAddNote)
           }
           .accessibilityIdentifier("record.shop.add")
         }
@@ -360,7 +360,7 @@ struct RecordMealPlacePicker: View {
         shopsHeading
         ForEach(fixedShops, id: \.self) { name in
           RecordShopRow(
-            name: Text(verbatim: name), icon: "storefront", selected: name == fixedShop)
+            name: Text(verbatim: name), icon: .shop, selected: name == fixedShop)
         }
       }
       .padding(.top, gap(Tokens.Space.space6))
@@ -441,20 +441,16 @@ struct RecordMealViewer: View {
         let posture = regions.posture(
           size: size, regular: horizontal == .regular && vertical == .regular)
         let hasBand = posture == .innerSideways || posture == .outer
-        let top = max(safe.safeAreaInsets.top, hasBand ? RecordMealBandLayout.pageTop : 0)
+        let top = max(safe.safeAreaInsets.top, hasBand ? RailPlace.pageTop : 0)
         let bottom = safe.safeAreaInsets.bottom
         let hasThumbnails = print.gallery.count > 1
         let thumbnailInset = Tokens.Space.space3
         let thumbnailHeight = hasThumbnails ? RecordPhotoThumbs.side + thumbnailInset * 2 : 0
         let room = max(0, size.height - top - bottom - thumbnailHeight)
         let width = min(size.width, room * Tokens.Photo.photoCapture)
-        let controlsY =
-          switch posture {
-          case .innerUpright:
-            CameraLayout(size: size, top: top, bottom: bottom, posture: posture).closeCenter.y
-          case .outer, .innerSideways: RecordMealBandLayout.buttonCenter
-          case .phone: top + 26
-          }
+        let closeCenter = RailPlace.center(
+          in: size, placement: hasBand ? .duo : .page(edge: .trailing, safeTop: top),
+          occlusions: regions.occlusions)
         let frame = CGRect(x: 0, y: 0, width: width, height: width / Tokens.Photo.photoCapture)
         let imageSize = photoSize ?? selectedSeed.map { CGSize(width: $0.width, height: $0.height) }
         let photo = imageSize.map { SurfaceMotion.fittedPhoto($0, in: frame).size } ?? frame.size
@@ -462,7 +458,6 @@ struct RecordMealViewer: View {
           viewport: size, photo: photo, baseY: (top - bottom - thumbnailHeight) / 2,
           zoom: gesture.zoom)
         let drawn = pan.clamped(gesture.offset)
-        let trailing: CGFloat = hasBand ? 42 : 36
         let global = full.frame(in: .global)
         let destination = CGRect(
           x: (size.width - photo.width) / 2, y: (size.height - photo.height) / 2 + pan.baseY,
@@ -520,28 +515,30 @@ struct RecordMealViewer: View {
                   )
                   .padding(thumbnailInset)
                   .frame(
-                    minWidth: max(0, size.width - (hasBand ? RecordMealBandLayout.railWidth : 0)))
+                    minWidth: max(0, size.width - (hasBand ? RailPlace.width : 0)))
                 }
                 .scrollIndicators(.hidden)
                 .onChange(of: selectedPrint.id, initial: true) { _, id in
                   proxy.scrollTo(id, anchor: .center)
                 }
               }
-              .padding(.trailing, hasBand ? RecordMealBandLayout.railWidth : 0)
+              .padding(.trailing, hasBand ? RailPlace.width : 0)
               .padding(.bottom, bottom)
             }
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown && !closing)
           }
-          RoundGlassButton(icon: .close, ground: .photo, action: dismiss)
-            .accessibilityIdentifier("record.viewer.close")
-            .position(x: size.width - trailing, y: controlsY)
-            .opacity(shown ? 1 : 0)
-            .animation(
-              .easeOut(duration: RecordMotionView.fade).delay(
-                shown && !reduced ? Tokens.Motion.PhotoMotion.openMs / 2000 : 0), value: shown
-            )
-            .allowsHitTesting(shown && !closing)
+          if let closeCenter {
+            RoundGlassButton(icon: .close, ground: .photo, action: dismiss)
+              .accessibilityIdentifier("record.viewer.close")
+              .position(closeCenter)
+              .opacity(shown ? 1 : 0)
+              .animation(
+                .easeOut(duration: RecordMotionView.fade).delay(
+                  shown && !reduced ? Tokens.Motion.PhotoMotion.openMs / 2000 : 0), value: shown
+              )
+              .allowsHitTesting(shown && !closing)
+          }
         }
         .task {
           if removed {

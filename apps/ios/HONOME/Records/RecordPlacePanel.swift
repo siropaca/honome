@@ -34,19 +34,18 @@ struct RecordPlacePanel: View {
                 ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
                 : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
               columns {
-                tile(Text(.placeHome), icon: "house", place: .home) { choose(.home) }
+                tile(Text(.placeHome), icon: .home, place: .home) { choose(.home) }
                   .accessibilityIdentifier(
                     "record.place.home")
                 if case .region(let region)? = flow.areaOption {
-                  tile(Text(verbatim: region.label), icon: "mappin.circle", place: .region(region))
-                  {
+                  tile(Text(verbatim: region.label), icon: .pin, place: .region(region)) {
                     choose(.region(region))
                   }
                 } else if flow.areaIsLocating {
-                  tile(Text(.placeAreaLocating), icon: "mappin.circle", place: nil) {}.disabled(
+                  tile(Text(.placeAreaLocating), icon: .pin, place: nil) {}.disabled(
                     true)
                 } else {
-                  tile(Text(.placeNone), icon: "mappin.circle", place: .noPlace) {
+                  tile(Text(.placeNone), icon: .pin, place: .noPlace) {
                     choose(.noPlace)
                   }
                 }
@@ -101,13 +100,13 @@ struct RecordPlacePanel: View {
         ForEach(offers.shops, id: \.shopId) { shop in
           if let id = UUID(uuidString: shop.shopId) {
             row(
-              Text(verbatim: shop.name), icon: "storefront",
+              Text(verbatim: shop.name), icon: .shop,
               selected: flow.projection?.preview?.place == .shop(id)
             ) { choose(.shop(id)) }
           }
         }
         if let new = offers.newName {
-          row(Text(verbatim: new), icon: "plus", detail: .placeAddNote, action: complete)
+          row(Text(verbatim: new), icon: .plus, detail: .placeAddNote, action: complete)
             .accessibilityIdentifier("record.shop.add")
         }
       }
@@ -163,7 +162,7 @@ struct RecordPlacePanel: View {
 
   /// Draws a place tile with the selection projected for this photo.
   private func tile(
-    _ label: Text, icon: String, place: RecordPlace?, action: @escaping () -> Void
+    _ label: Text, icon: HonomeIconName, place: RecordPlace?, action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
       let shown = flow.projection?.preview?.place ?? .noPlace
@@ -173,7 +172,8 @@ struct RecordPlacePanel: View {
 
   /// Draws a recorded shop or the confirmed new-name row.
   private func row(
-    _ label: Text, icon: String, selected: Bool = false, detail: LocalizedStringResource? = nil,
+    _ label: Text, icon: HonomeIconName, selected: Bool = false,
+    detail: LocalizedStringResource? = nil,
     action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
@@ -230,7 +230,7 @@ struct RecordPlaceEffect: View {
 
   var body: some View {
     let token = Tokens.Typography.footnote
-    let cap = Tokens.Typography.placeEffectTextCap
+    let cap = Tokens.Typography.compactControlTextCap
     JapaneseCounter.display(words, pointSize: token.size * token.scale(at: textSize, placeCap: cap))
       .textStyle(token, placeCap: cap)
       .foregroundStyle(.inkSecondary)

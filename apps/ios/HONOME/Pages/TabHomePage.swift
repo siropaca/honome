@@ -38,7 +38,7 @@ struct TabHomePage: View {
         }
       }
     }
-    .safeAreaPadding(.top, band ? RecordMealBandLayout.pageTop : 0)
+    .safeAreaPadding(.top, band ? RailPlace.pageTop : 0)
     .overlay(alignment: .topTrailing) {
       if settingsStays { settingsButton.frame(height: Tokens.DaysLayout.header) }
     }

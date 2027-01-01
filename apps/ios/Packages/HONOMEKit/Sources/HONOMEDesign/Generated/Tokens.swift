@@ -53,6 +53,7 @@ public enum Tokens {
     public static let chevronDown: CGFloat = 12
     public static let noticeLead: CGFloat = 20
     public static let playback: CGFloat = 10
+    public static let photoStatus: CGFloat = 28
   }
 
   /// Opacity of controls and overlays (surface.ts).
@@ -68,7 +69,10 @@ public enum Tokens {
     public static let exampleRecord: Double = 0.3
     public static let exampleRecordStep: Double = 0.11
     public static let exampleRecordMinimum: Double = 0.08
-    public static let legalSheetBackdrop: Double = 0.22
+    public static let selectedOnGlass: Double = 0.24
+    public static let arrangeSelectedPhoto: Double = 0.32
+    public static let feelingPanelRule: Double = 0.14
+    public static let finderShade: Double = 0.86
   }
 
   /// Sheet grabber geometry (surface.ts).
@@ -81,6 +85,14 @@ public enum Tokens {
   /// Photo overlay geometry (surface.ts).
   public enum PhotoOverlay {
     public static let zoomMarkDiameter: CGFloat = 28
+    public static let stripPrintSeam: CGFloat = 1.5
+  }
+
+  /// Camera shutter geometry (surface.ts).
+  public enum CameraShutter {
+    public static let diameter: CGFloat = 72
+    public static let ring: CGFloat = 3.5
+    public static let pressedScale: CGFloat = 0.86
   }
 
   /// Floating navigation geometry (surface.ts).
@@ -90,6 +102,7 @@ public enum Tokens {
     public static let railCenter: CGFloat = 48
     public static let railTop: CGFloat = 148
     public static let occlusionGap: CGFloat = 2
+    public static let railButtonStep: CGFloat = 56
   }
 
   /// Shadow geometry and opacity (surface.ts).
@@ -105,6 +118,12 @@ public enum Tokens {
       public static let opacity: CGFloat = 0.22
       public static let radius: CGFloat = 13
       public static let y: CGFloat = 8
+    }
+    /// `cameraShutter`
+    public enum CameraShutter {
+      public static let opacity: CGFloat = 0.35
+      public static let radius: CGFloat = 10
+      public static let y: CGFloat = 1
     }
     /// `stripAdd`
     public enum StripAdd {
@@ -246,8 +265,12 @@ public enum Tokens {
     /// How far the words of いまの食事の帯 grow with the text size, on top of their token's cap
     /// (type.ts `stripTextCap`): the OS fixes the strip's height.
     public static let stripTextCap: CGFloat = 1.25
-    /// How far the camera place effect text grows within the photo-width sheet.
-    public static let placeEffectTextCap: CGFloat = 1.35
+    public static let compactControlTextCap: CGFloat = 1.35
+    /// Line height ratios for the strip.
+    public enum StripLeading {
+      public static let lines: CGFloat = 1.22
+      public static let empty: CGFloat = 1.3
+    }
 
     public static let dateDisplay = TextStyleToken(
       font: .latin, size: 46, lineHeight: 48,
@@ -326,6 +349,36 @@ public enum Tokens {
       dynamicType: .caption2, maxScale: 3.64,
       weight: nil, letterSpacing: nil,
       tabularNums: true
+    )
+    public static let bodyStrong = TextStyleToken(
+      font: .sans, size: 17, lineHeight: 27,
+      dynamicType: .body, maxScale: 3.12,
+      weight: 600, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let subheadStrong = TextStyleToken(
+      font: .sans, size: 15, lineHeight: 23,
+      dynamicType: .subheadline, maxScale: 3.27,
+      weight: 600, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let footnoteStrong = TextStyleToken(
+      font: .sans, size: 13, lineHeight: 21,
+      dynamicType: .footnote, maxScale: 3.38,
+      weight: 600, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let footnoteMedium = TextStyleToken(
+      font: .sans, size: 13, lineHeight: 21,
+      dynamicType: .footnote, maxScale: 3.38,
+      weight: 500, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let footnoteBold = TextStyleToken(
+      font: .sans, size: 13, lineHeight: 21,
+      dynamicType: .footnote, maxScale: 3.38,
+      weight: 700, letterSpacing: nil,
+      tabularNums: false
     )
     public static let welcomeCompactRecordTitle = TextStyleToken(
       font: .mincho, size: 19, lineHeight: 26,

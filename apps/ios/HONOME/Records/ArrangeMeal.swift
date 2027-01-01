@@ -125,6 +125,7 @@ struct ArrangeMeal: View {
     let limit: CGFloat?
   }
 
+  /// Creates the selection from the opening snapshot and positions a requested starting photo.
   init(
     snapshot: ArrangeMealSnapshot, start: ArrangeMealStart = .init(),
     snapshotRevision: UUID? = nil, resultPlaced: Bool? = nil,
@@ -149,6 +150,9 @@ struct ArrangeMeal: View {
     }
   }
 
+  private let selectionDiameter = Tokens.Space.space6
+  private let selectionInset: CGFloat = 7
+
   private var hasPanel: Bool {
     selection.scope != .none || !snapshot.neighbors.isEmpty
   }
@@ -164,11 +168,11 @@ struct ArrangeMeal: View {
           size: size, regular: horizontal == .regular && vertical == .regular)
         let book = posture == .innerSideways
         let hasBand = book || posture == .outer
-        let contentWidth = size.width - (hasBand ? RecordMealBandLayout.railWidth : 0)
+        let contentWidth = size.width - (hasBand ? RailPlace.width : 0)
         let fold = book ? regions.divisions.first(where: { $0.height > $0.width }) : nil
         let pageWidth = book ? fold?.minX ?? size.width / 2 - 20 : contentWidth
         let rightStart = fold?.maxX ?? size.width / 2 + 20
-        let systemTop = max(safe.safeAreaInsets.top, hasBand ? RecordMealBandLayout.pageTop : 0)
+        let systemTop = max(safe.safeAreaInsets.top, hasBand ? RailPlace.pageTop : 0)
         // On the upright Duo the system controls occupy the upper right. The centered title
         // can keep its normal inset while the close button and scrolling clear that region.
         let top = posture == .innerUpright ? 30 : systemTop
@@ -199,11 +203,12 @@ struct ArrangeMeal: View {
                 .frame(width: contentWidth, height: size.height, alignment: .bottom)
             }
           }
-          closeButton
-            .position(
-              hasBand
-                ? RecordMealBandLayout.closePosition(in: size, occlusions: regions.occlusions)
-                : CGPoint(x: size.width - 38, y: systemTop + 26))
+          if let center = RailPlace.center(
+            in: size, placement: hasBand ? .duo : .page(edge: .trailing, safeTop: systemTop),
+            occlusions: regions.occlusions)
+          {
+            closeButton.position(center)
+          }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background { CameraRegionReader { regions = $0 } }
@@ -254,6 +259,7 @@ struct ArrangeMeal: View {
     }
   }
 
+  /// Lays out the heading and photo grid in the scroll view's content coordinates.
   private func page(
     width: CGFloat, columns: Int, top: CGFloat, clockTop: CGFloat, cover: CGFloat, hasBand: Bool
   ) -> some View {
@@ -263,8 +269,7 @@ struct ArrangeMeal: View {
     return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         Text(.arrangeTitle)
-          .textStyle(Tokens.Typography.body, placeCap: 1.2)
-          .fontWeight(.semibold)
+          .textStyle(Tokens.Typography.bodyStrong, placeCap: 1.2)
           .lineLimit(1)
           .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named("arrange.content"))
@@ -342,6 +347,7 @@ struct ArrangeMeal: View {
     }
   }
 
+  /// Toggles a dish selection and anchors the panel reveal to the chosen cell.
   private func photo(_ dish: ArrangeMealSnapshot.Dish, index: Int, edge: CGFloat) -> some View {
     let chosen = selection.contains(dish.id)
     let asking = selection.question != nil
@@ -357,7 +363,8 @@ struct ArrangeMeal: View {
         ArrangePrint(print: dish.cover, edge: edge, loadsWhenVisible: true)
           .overlay {
             if chosen {
-              RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto).fill(.paper.opacity(0.32))
+              RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto).fill(
+                .paper.opacity(Tokens.Opacity.arrangeSelectedPhoto))
             }
           }
           .overlay(alignment: .bottomLeading) {
@@ -369,7 +376,8 @@ struct ArrangeMeal: View {
                       .foregroundStyle(.white)
                       .frame(maxWidth: .infinity, maxHeight: .infinity)
                       .background(
-                        .black.opacity(0.45), in: .rect(cornerRadius: Tokens.Radius.radiusPhoto))
+                        .black.opacity(Tokens.Opacity.countOnPhoto),
+                        in: .rect(cornerRadius: Tokens.Radius.radiusPhoto))
                   }
                 }
                 .overlay {
@@ -388,10 +396,10 @@ struct ArrangeMeal: View {
                   Circle().strokeBorder(.white, lineWidth: Tokens.Line.noteRule)
                 }
                 .overlay {
-                  if chosen { RecordPlaceGlyph(kind: .check, size: 15).foregroundStyle(.white) }
+                  if chosen { HonomeIcon(.check, size: .notice).foregroundStyle(.white) }
                 }
-                .frame(width: 24, height: 24)
-                .padding(7)
+                .frame(width: selectionDiameter, height: selectionDiameter)
+                .padding(selectionInset)
             }
           }
         ArrangeDishName(name: dish.cover.name, lines: 2)
@@ -405,6 +413,7 @@ struct ArrangeMeal: View {
     .id(dish.id)
   }
 
+  /// Connects the dock to selection changes and its measured height.
   private func panel(book: Bool, layout: ArrangePanel.Layout) -> some View {
     ArrangePanel(
       snapshot: snapshot, selection: selection, book: book, large: large,
@@ -416,18 +425,10 @@ struct ArrangeMeal: View {
   }
 
   private var closeButton: some View {
-    Button {
+    RoundGlassButton(icon: .close) {
       guard !submitting else { return }
       travel.dismiss(reduced: reduced, close: close)
-    } label: {
-      Image(.cameraCloseGlyph)
-        .renderingMode(.template).resizable().frame(width: 20, height: 20)
-        .foregroundStyle(.ink)
-        .frame(width: 44, height: 44)
-        .recordGlass()
-        .contentShape(.circle)
     }
-    .buttonStyle(.plain)
     .allowsHitTesting(!submitting)
     .accessibilityIdentifier("arrange.close")
   }
@@ -453,7 +454,8 @@ struct ArrangeMeal: View {
       let titleSpans = headings.values.map { $0.minY...$0.maxY }
       let photoSpans = cells.flatMap { id, frame -> [ClosedRange<CGFloat>] in
         let photoBottom = frame.minY + frame.width
-        let circle = (photoBottom - 31)...(photoBottom - 7)
+        let circleBottom = photoBottom - selectionInset
+        let circle = (circleBottom - selectionDiameter)...circleBottom
         if selection.contains(id) { return [circle, photoBottom...max(photoBottom, frame.maxY)] }
         return selection.question == nil ? [circle] : []
       }
@@ -480,6 +482,7 @@ struct ArrangeMeal: View {
     }
   }
 
+  /// Resolves a dock action into a choice, confirmation, or commit.
   private func perform(_ button: ArrangePanel.Action) {
     guard travel.acceptsAction, !submitting, !confirming else { return }
     let dishes = selection.selected
@@ -525,6 +528,7 @@ struct ArrangeMeal: View {
     }
   }
 
+  /// Keeps the pending operation and its alert words together.
   private func confirm(
     _ operation: ArrangeMealOperation, title: String, note: String? = nil,
     action: LocalizedStringResource
@@ -542,6 +546,7 @@ struct ArrangeMeal: View {
     return "\(open)\(other.meal.place)\(String(localized: suffix))"
   }
 
+  /// Submits once and keeps the page open if the record could not be changed.
   private func run(_ operation: ArrangeMealOperation) {
     guard travel.acceptsAction, !submitting else { return }
     submitting = true
@@ -554,6 +559,7 @@ struct ArrangeMeal: View {
     }
   }
 
+  /// Scales the page spacing with the selected text size.
   private func space(_ base: CGFloat) -> CGFloat {
     Tokens.Space.scaled(base, at: textSize)
   }

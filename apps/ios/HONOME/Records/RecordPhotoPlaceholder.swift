@@ -11,14 +11,13 @@ struct RecordPhotoPlaceholder: View {
     Group {
       if state.unavailable {
         VStack(spacing: Tokens.Space.space2) {
-          Image(state == .elsewhere ? CustomSymbol.iphoneOutline : .photoSlash)
-            .font(.system(size: large ? 28 : 18, weight: state == .elsewhere ? .light : .regular))
-            .frame(width: large ? 28 : 18, height: large ? 28 : 18)
+          let size: HonomeIcon.Size = large ? .photoStatus : .row
+          HonomeIcon(state == .elsewhere ? .iphone : .photoOff, size: size)
             .foregroundStyle(.inkSecondary)
+            .frame(width: size.points(at: .large), height: size.points(at: .large))
           if large {
             Text(state == .elsewhere ? .syncPhotoElsewhereTitle : .syncPhotoLostTitle)
-              .textStyle(Tokens.Typography.body)
-              .fontWeight(.semibold)
+              .textStyle(Tokens.Typography.bodyStrong)
             Text(state == .elsewhere ? .syncPhotoElsewhereNote : .syncPhotoLostNote)
               .textStyle(Tokens.Typography.footnote)
               .foregroundStyle(.inkSecondary)
@@ -29,8 +28,7 @@ struct RecordPhotoPlaceholder: View {
               .lineLimit(2)
           } else if let name, !name.isEmpty {
             Text(verbatim: name)
-              .textStyle(Tokens.Typography.footnote)
-              .fontWeight(.semibold)
+              .textStyle(Tokens.Typography.footnoteStrong)
               .lineLimit(2)
           }
         }
@@ -64,8 +62,7 @@ struct RecordListDelay: View {
     let title = Tokens.Typography.title
     VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
       HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
-        HonomeIcon(cause == .offline ? .wifiOff : .info, size: .noticeLead)
-          .frame(width: Tokens.Space.space6)
+        HonomeIcon(cause == .offline ? .wifiOff : .info, size: .beside(title))
           .frame(height: title.lineHeight * title.scale(at: textSize))
         Text(.syncListTitle).textStyle(title)
       }
@@ -79,5 +76,6 @@ struct RecordListDelay: View {
     .accessibilityIdentifier("days.sync.listDelay")
   }
 
+  /// Scales the notice spacing with its text.
   private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
 }

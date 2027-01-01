@@ -33,10 +33,7 @@ private struct FlyingRecordPrint: View {
     Image(decorative: flight.image, scale: 1)
       .resizable().scaledToFill()
       .frame(width: frame.width, height: frame.height)
-      .clipShape(.rect(cornerRadius: arrived ? 5 : 0))
-      .overlay {
-        RoundedRectangle(cornerRadius: 5).strokeBorder(.paper, lineWidth: arrived ? 1.5 : 0)
-      }
+      .clipShape(.rect(cornerRadius: arrived ? Tokens.Radius.radiusPhoto : 0))
       .position(x: frame.midX - screenOrigin.x, y: frame.midY - screenOrigin.y)
       .animation(.easeOut(duration: remaining), value: liveTarget)
       .task {

@@ -30,6 +30,12 @@ nonisolated enum RecordWords {
     pieces.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: separator)
   }
 
+  /// Starts a nonempty trailing group with the same separator as the rest of the line.
+  static func lineSuffix(_ pieces: [String?]) -> String {
+    let suffix = line(pieces)
+    return suffix.isEmpty ? "" : separator + suffix
+  }
+
   /// Joins a day and clock with the separator used by the surface.
   static func when(day: String?, clock: String?, style: WhenStyle) -> String {
     line([day, clock], separator: style == .review ? separator : " ")

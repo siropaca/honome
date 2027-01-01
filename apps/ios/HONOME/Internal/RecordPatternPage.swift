@@ -410,7 +410,9 @@
     private func capture(_ values: RecordPatternValues, camera: CameraModel) -> some View {
       CameraScreen(
         model: camera,
-        preview: { layout in AnyView(preview(values, layout: layout)) },
+        preview: { layout, menuCenter in
+          AnyView(preview(values, layout: layout, menuCenter: menuCenter))
+        },
         extra: { layout in AnyView(overlays(values, layout: layout)) }, staticFixture: true,
         showsFirstShotNote: values.firstShotNote,
         meal: {
@@ -435,14 +437,15 @@
 
     /// Shows the preview answers, menu and sample notice on the captured photo.
     @ViewBuilder
-    private func preview(_ values: RecordPatternValues, layout: CameraLayout) -> some View {
+    private func preview(_ values: RecordPatternValues, layout: CameraLayout, menuCenter: CGPoint?)
+      -> some View
+    {
       if pattern == .previewUnwritten {
         RecordProtectionFailure(layout: layout, retake: {}, retry: {})
       } else {
         RecordShotAnswers(layout: layout, retake: {}, answer: {})
       }
-      RecordMoreGlyph().position(
-        layout.flashCenter)
+      if let menuCenter { RoundGlassFace(icon: .more, ground: .photo).position(menuCenter) }
       if pattern == .previewKeepFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
       } else if let notice = notice(values) {
@@ -485,10 +488,10 @@
                 if pose != "typing" {
                   HStack(spacing: gap(Tokens.Space.space3)) {
                     RecordPlaceTileLabel(
-                      name: Text(.placeHome), icon: "house",
+                      name: Text(.placeHome), icon: .home,
                       selected: values.shownPlace.type == "home")
                     RecordPlaceTileLabel(
-                      name: areaTile(values), icon: "mappin.circle",
+                      name: areaTile(values), icon: .pin,
                       selected: ["area", "none"].contains(values.shownPlace.type)
                         && values.position != "locating",
                       waiting: values.position == "locating")
@@ -496,7 +499,7 @@
                 }
               }
               if pose == "typing" {
-                RecordShopRow(name: Text(verbatim: typedShop), icon: "plus", detail: .placeAddNote)
+                RecordShopRow(name: Text(verbatim: typedShop), icon: .plus, detail: .placeAddNote)
                   .padding(.top, gap(Tokens.Space.space2))
               } else if let shops = values.recentShops ?? values.shops {
                 VStack(alignment: .leading, spacing: 0) {
@@ -504,7 +507,7 @@
                     .foregroundStyle(.inkSecondary)
                   ForEach(shops, id: \.self) { name in
                     RecordShopRow(
-                      name: Text(verbatim: name), icon: "storefront",
+                      name: Text(verbatim: name), icon: .shop,
                       selected: values.shownPlace.type == "shop" && values.shownPlace.name == name)
                   }
                 }

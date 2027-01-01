@@ -144,7 +144,7 @@ export interface TextStyleToken {
    * Type style grow at the largest accessibility size (AX5), so headings do not explode.
    */
   readonly maxScale?: number
-  readonly weight?: '400' | '500' | '600'
+  readonly weight?: '400' | '500' | '600' | '700'
   readonly letterSpacing?: number
   /** Use tabular figures so digits line up (times, counts). */
   readonly tabularNums?: boolean
@@ -265,8 +265,20 @@ export const welcomeCompactRecordTitle: TextStyleToken = {
  */
 export const stripTextCap = 1.25
 
-/** Keeps the camera place effect within the paper while the search field stays accessible. */
-export const placeEffectTextCap = 1.35
+/** Keeps labels legible within the camera's fixed positions and the sheet over its photo. */
+export const compactControlTextCap = 1.35
+
+/** Line height ratios for the words that share the OS's fixed strip height. */
+export const stripLeading = { lines: 1.22, empty: 1.3 } as const
+
+/** Emphasis on the same type steps, without changing the line height. */
+export const textEmphasis = {
+  bodyStrong: { ...textStyles.body, weight: '600' },
+  subheadStrong: { ...textStyles.subhead, weight: '600' },
+  footnoteStrong: { ...textStyles.footnote, weight: '600' },
+  footnoteMedium: { ...textStyles.footnote, weight: '500' },
+  footnoteBold: { ...textStyles.footnote, weight: '700' },
+} as const satisfies Readonly<Record<string, TextStyleToken>>
 
 /**
  * Size of the small 位 next to a rank numeral (about 30% of the numeral).

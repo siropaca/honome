@@ -58,12 +58,12 @@ struct PaperSheet<Content: View>: View {
         let posture = regions.posture(
           size: size, regular: horizontal == .regular && vertical == .regular)
         let book = posture == .innerSideways
-        let rail: CGFloat = book || posture == .outer ? RecordMealBandLayout.railWidth : 0
+        let rail: CGFloat = book || posture == .outer ? RailPlace.width : 0
         let x = book ? size.width / 2 + Tokens.Layout.screenMargin : 0
         let width = max(0, size.width - rail - x)
         let contentWidth = max(
           0, min(Tokens.Layout.controlMaxWidth, width - 2 * Tokens.Layout.screenMargin))
-        let top = max(safe.safeAreaInsets.top, rail > 0 ? RecordMealBandLayout.pageTop : 0)
+        let top = max(safe.safeAreaInsets.top, rail > 0 ? RailPlace.pageTop : 0)
         let bottom = max(Tokens.Layout.bottomEdgeMin, safe.safeAreaInsets.bottom)
         let tallest = max(0, size.height - top - 10)
         let limit = fraction.map { min(tallest, size.height * $0) } ?? tallest

@@ -19,6 +19,7 @@ struct MealMemoPhotoGrid: View {
     let side: CGFloat
     let gap = Tokens.DaysLayout.memoPhotoGap
 
+    /// Fits up to three rows of square prints within the memo's allotted height.
     init(count: Int, width: CGFloat) {
       rows = count == 0 ? 0 : count <= 3 ? 1 : count <= 10 ? 2 : 3
       columns = rows == 0 ? 0 : (count + rows - 1) / rows
@@ -45,7 +46,7 @@ struct MealMemoPhotoGrid: View {
           ForEach(meal.photos) { dish in
             Print(dish: dish, image: meal.image, load: meal.load)
               .frame(width: grid.side, height: grid.side)
-              .clipped()
+              .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
           }
         }
         .frame(maxWidth: .infinity)

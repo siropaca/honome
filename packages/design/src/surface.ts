@@ -24,6 +24,8 @@ export const symbol = {
   noticeLead: 20,
   /** Fits the film playback mark within its small overlay. */
   playback: 10,
+  /** Status artwork in the full-size photo placeholder. */
+  photoStatus: 28,
 } as const
 
 /** Opacity of controls and overlays, independent of the OS glass material. */
@@ -49,15 +51,24 @@ export const opacity = {
   /** Later sample records fade into the page while remaining visible. */
   exampleRecordStep: 0.11,
   exampleRecordMinimum: 0.08,
-  /** Keeps the welcome scene recognizable behind the legal card. */
-  legalSheetBackdrop: 0.22,
+  /** The selected side inside a glass choice. */
+  selectedOnGlass: 0.24,
+  /** Keeps the picture visible under the arrangement selection wash. */
+  arrangeSelectedPhoto: 0.32,
+  /** Outlines the floating feeling chooser against the page. */
+  feelingPanelRule: 0.14,
+  /** Keeps the camera's reflected edges darker than the captured area. */
+  finderShade: 0.86,
 } as const
 
 /** A thin handle with room above the first row of a sheet. */
 export const grabber = { width: 36, height: 5, levelHeight: 28 } as const
 
-/** A small round backdrop for the zoom symbol, shared by all three photo surfaces. */
-export const photoOverlay = { zoomMarkDiameter: 28 } as const
+/** The zoom backdrop and the visible paper edge between overlapping strip prints. */
+export const photoOverlay = {
+  zoomMarkDiameter: 28,
+  stripPrintSeam: 1.5,
+} as const
 
 /** Placement of floating navigation controls relative to the display and its safe area. */
 export const floatingControl = {
@@ -71,14 +82,18 @@ export const floatingControl = {
   railTop: 148,
   /** Keeps a little air between the control and a reserved display region. */
   occlusionGap: 2,
+  /** Vertical distance between stacked round actions on the right rail. */
+  railButtonStep: 56,
 } as const
 
-/** Shadows for controls and panels that sit at different depths. */
+/** Shadows of custom floating surfaces, which sit at different depths. */
 export const surfaceShadow = {
   /** The low dock casts a soft shadow upwards onto the arrange page. */
   arrangeDock: { opacity: 0.12, radius: 14, y: -2 },
   /** The feeling chooser sits above the photo and casts down across it. */
   feelingPanel: { opacity: 0.22, radius: 13, y: 8 },
+  /** Makes the shutter stand out over the finder. */
+  cameraShutter: { opacity: 0.35, radius: 10, y: 1 },
   /** The addition control casts ink onto the OS accessory. */
   stripAdd: { opacity: 0.22, radius: 8, y: 6 },
 } as const
@@ -101,4 +116,11 @@ export const welcomeFilmVisual = {
   recordInk: 0.87,
   recordTracking: 0.9,
   bottomFade: 0.55,
+} as const
+
+/** Geometry and press response of the camera's dedicated shutter. */
+export const cameraShutter = {
+  diameter: 72,
+  ring: 3.5,
+  pressedScale: 0.86,
 } as const

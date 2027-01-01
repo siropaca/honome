@@ -241,4 +241,25 @@
       feelingTimerReplayed = true
     }
   }
+  #if targetEnvironment(simulator)
+    extension DishCardController {
+      /// Replaces the save control with the undo probe only for its UI test.
+      var undoFixtureButton: AnyView? {
+        guard RecordTestStorage.id != nil,
+          ProcessInfo.processInfo.arguments.contains("-record-test-dish-undo")
+        else { return nil }
+        return appearance.apply(
+          RoundGlassButton(icon: .undo, appearance: .filled) { [weak self] in
+            guard let self else { return }
+            if fieldUndo.canUndo {
+              fieldUndo.undo()
+            } else {
+              _ = textView(
+                name, shouldChangeTextInRanges: [NSValue(range: .init(location: 0, length: 0))],
+                replacementText: "undo fixture\nmemo fixture")
+            }
+          }.accessibilityIdentifier("tests.dish.undo"))
+      }
+    }
+  #endif
 #endif

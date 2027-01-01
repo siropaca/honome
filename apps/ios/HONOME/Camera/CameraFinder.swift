@@ -1,5 +1,6 @@
 import CoreImage
 import HONOMECamera
+import HONOMEDesign
 import MetalKit
 import SwiftUI
 
@@ -118,7 +119,7 @@ final class CameraMetalView: MTKView, MTKViewDelegate {
           mockCoversCanvas
           ? positioned.cropped(to: canvas)
           : softenedEdges(of: positioned, canvas: canvas, scale: sy)
-        let darkness = CIColor(color: ground.withAlphaComponent(0.86))
+        let darkness = CIColor(color: ground.withAlphaComponent(Tokens.Opacity.finderShade))
         composed = CIImage(color: darkness).cropped(to: canvas).composited(over: extensionImage)
       }
       composed = positioned.cropped(to: rect.intersection(placement)).composited(over: composed)

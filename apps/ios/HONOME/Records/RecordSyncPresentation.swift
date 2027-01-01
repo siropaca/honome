@@ -200,11 +200,8 @@ struct RecordPartialUpdate: View {
     } after: {
       EmptyView()
     }
-    .overlay(alignment: .topTrailing) {
-      RoundGlassButton(icon: .close, role: .close, action: close)
-        .padding(.horizontal, Tokens.Layout.screenMargin)
-        .padding(.top, Tokens.Space.space1)
-        .accessibilityIdentifier("sync.update.close")
+    .overlay {
+      RailPlace.closeControl(identifier: "sync.update.close", role: .close, action: close)
     }
   }
 }

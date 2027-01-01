@@ -39,6 +39,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let doneButton = UIHostingController(rootView: AnyView(EmptyView()))
   private var overlay: UIHostingController<AnyView>?
   private let zoom = UIButton(type: .system)
+  private let zoomMark = UIHostingController(rootView: AnyView(EmptyView()))
+  private var hasZoomablePhoto: Bool {
+    guard let print = selectedPrint, !print.photoAbsent else { return false }
+    return print.image != nil || print.photoID != nil || photograph != nil
+  }
   private let topShade = CAGradientLayer()
   private let lowerShade = CAGradientLayer()
   private let travel = SheetTravel()
@@ -92,6 +97,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || memo.isWritingToolsActive
   }
 
+  /// Keeps the opening values and the original draft for comparison throughout the presentation.
   init(
     request: DishCardRequest, environment: DishCardEnvironment, onDismiss: @escaping (UUID) -> Void
   ) {
@@ -106,6 +112,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     super.init(nibName: nil, bundle: nil)
   }
 
+  /// The card is created from a presentation request.
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
@@ -118,6 +125,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   override var prefersStatusBarHidden: Bool { showingViewer }
 
+  /// Mounts the hosted surfaces around the UIKit editor and keyboard guide.
   override func viewDidLoad() {
     super.viewDidLoad()
     view.accessibilityIdentifier = "record.dish.card"
@@ -141,25 +149,16 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     setupFields()
     mount(stamps, in: words)
     zoom.accessibilityIdentifier = "record.dish.zoom"
-    let glyphSize = CGSize(width: 16, height: 16)
-    let glyph = UIGraphicsImageRenderer(size: glyphSize).image { _ in
-      UIImage(resource: .mealZoomGlyph).draw(in: CGRect(origin: .zero, size: glyphSize))
-    }
-    var zoomStyle = UIButton.Configuration.plain()
-    zoomStyle.image = glyph.withRenderingMode(.alwaysTemplate)
-    zoomStyle.baseForegroundColor = UIColor(resource: .ink)
-    zoomStyle.contentInsets = .zero
-    zoomStyle.background.backgroundColor = UIColor(resource: .paper).withAlphaComponent(0.88)
-    zoomStyle.background.cornerRadius = 14
-    zoomStyle.background.backgroundInsets = NSDirectionalEdgeInsets(
-      top: 8, leading: 8, bottom: 8, trailing: 8)
-    zoomStyle.background.strokeColor = UIColor.white.withAlphaComponent(0.7)
-    zoomStyle.background.strokeWidth = 1
-    zoom.configuration = zoomStyle
     zoom.addTarget(self, action: #selector(photoTapped), for: .touchUpInside)
     thumbnails.safeAreaRegions = []
     mount(thumbnails, in: moving)
     moving.addSubview(zoom)
+    zoomMark.safeAreaRegions = []
+    mount(zoomMark, in: zoom)
+    let markSize = Tokens.PhotoOverlay.zoomMarkDiameter
+    let markInset = (Tokens.Touch.touchLeast - markSize) / 2
+    zoomMark.view.frame = CGRect(x: markInset, y: markInset, width: markSize, height: markSize)
+    zoomMark.view.isUserInteractionEnabled = false
     let photoTap = UITapGestureRecognizer(target: self, action: #selector(photoTapped))
     photo.view.addGestureRecognizer(photoTap)
     let spacerTap = UITapGestureRecognizer(target: self, action: #selector(spacerTapped(_:)))
@@ -193,6 +192,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     refresh()
   }
 
+  /// Starts the entrance and restores the requested field focus when the card is visible.
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     guard !ready else { return }
@@ -270,6 +270,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     refresh()
   }
 
+  /// Reflows the paper when the window or keyboard changes size.
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     moving.bounds = view.bounds
@@ -283,6 +284,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Measures the photo, editor, and controls in the current device posture.
   private func layoutPaper() {
     let size = moving.bounds.size
     guard size.width > 0, size.height > 0 else { return }
@@ -297,11 +299,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let hasBand = isBook || posture == .outer
     let division = regions.divisions.first
     let pageX = isBook ? (division?.maxX ?? size.width / 2 + 12) : 0
-    let contentEdge = size.width - (hasBand ? RecordMealBandLayout.railWidth : 0)
+    let contentEdge = size.width - (hasBand ? RailPlace.width : 0)
     let pageWidth = max(1, contentEdge - pageX)
     let photographWidth = isBook ? (division?.minX ?? size.width / 2 - 12) : pageWidth
-    let top = max(safe.top, hasBand ? RecordMealBandLayout.pageTop : 0)
-    navigationBottom = top + 52
+    let top = max(safe.top, hasBand ? RailPlace.pageTop : 0)
+    navigationBottom = top + Tokens.Touch.buttonHeight
     if book != isBook || band != hasBand {
       book = isBook
       band = hasBand
@@ -319,7 +321,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       updateScrollAppearance()
       return
     }
-    let margin = isBook ? 24.0 : Tokens.Layout.screenMargin
+    let margin = isBook ? Tokens.Space.space6 : Tokens.Layout.screenMargin
     let column = min(Tokens.Layout.controlMaxWidth, max(1, pageWidth - 2 * margin))
     let inset = (pageWidth - column) / 2
     let nameLine = lineHeight(Tokens.Typography.nameField)
@@ -332,11 +334,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let nameHeight = fieldHeight(name, width: column, lineHeight: nameLine)
     let memoHeight = max(memoFloor, fieldHeight(memo, width: column, lineHeight: memoLine))
     let overFeeling: CGFloat = 14
-    let minimumWords = overName + nameLine + 8 + 9 + memoFloor + overFeeling
+    let ruleTop = Tokens.Space.space2
+    let ruleBottom = Tokens.Space.space2 + Tokens.Line.hairline
+    let minimumWords = overName + nameLine + ruleTop + ruleBottom + memoFloor + overFeeling
     let extra = nameHeight - nameLine + memoHeight - memoFloor
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
-    let foot = stampHeight + max(safe.bottom, 8) + 8
+    let foot = stampHeight + max(safe.bottom, Tokens.Space.space2) + Tokens.Space.space2
     let fold = posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
     let visiblePhoto =
@@ -351,10 +355,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     var y = start + overName
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     nameHint.frame = CGRect(x: inset, y: y, width: column, height: nameLine)
-    y += nameHeight + 8
+    y += nameHeight + ruleTop
     let hairline = 1 / (view.window?.screen.scale ?? 2)
     line.frame = CGRect(x: inset, y: y, width: column, height: Tokens.Line.hairline)
-    y += 9
+    y += ruleBottom
     memo.frame = CGRect(x: inset, y: y, width: column, height: memoHeight)
     memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
     y += memoHeight
@@ -368,17 +372,20 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     grain.view.frame = paperCover.bounds
     paper.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: bottom)
     paper.contentSize = words.bounds.size
-    zoom.isHidden = request.itemGone || writing || visiblePhoto < 58
+    zoom.isHidden = request.itemGone || !hasZoomablePhoto || writing || visiblePhoto < 58
     thumbnails.view.isHidden = zoom.isHidden || photos.count < 2
     thumbnails.view.frame = CGRect(
       x: Tokens.Layout.screenMargin,
       y: visiblePhoto - RecordPhotoThumbs.side - Tokens.Space.space4 - (isBook ? safe.bottom : 0),
       width: RecordPhotoThumbs.width(for: photos.count), height: RecordPhotoThumbs.side)
+    let zoomTouch = Tokens.Touch.touchLeast
     zoom.frame = CGRect(
-      x: max(0, photographWidth - 44),
+      x: max(0, photographWidth - zoomTouch),
       y: max(
-        0, visiblePhoto - 44 - (isBook ? safe.bottom : 0) - (isBook ? 0 : paper.contentOffset.y)),
-      width: 44, height: 44)
+        0,
+        visiblePhoto - zoomTouch - (isBook ? safe.bottom : 0) - (isBook ? 0 : paper.contentOffset.y)
+      ),
+      width: zoomTouch, height: zoomTouch)
     topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: topShadeDepth)
     lowerShade.frame = CGRect(
       x: pageX, y: max(0, bottom - shadeDepth), width: pageWidth, height: shadeDepth)
@@ -387,6 +394,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     updateScrollAppearance()
   }
 
+  /// Lays out the memo's photo grid and its single keyboard-aware text column.
   private func layoutMealMemo(
     _ meal: MealMemoCardContent, pageX: CGFloat, width: CGFloat, top: CGFloat, bottom: CGFloat,
     writing: Bool, safeBottom: CGFloat
@@ -401,15 +409,15 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     photoFrame = CGRect(x: 0, y: start, width: width, height: grid.height)
     photo.view.frame = photoFrame
     var y = photoFrame.maxY
-    time.frame = CGRect(x: gutter, y: y, width: column, height: 44)
-    y += 44
+    time.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Touch.touchLeast)
+    y += Tokens.Touch.touchLeast
     let placeHeight = max(
       lineHeight(Tokens.Typography.title),
       ceil(mealPlace.sizeThatFits(CGSize(width: column, height: .greatestFiniteMagnitude)).height))
     mealPlace.frame = CGRect(x: gutter, y: y, width: column, height: placeHeight)
-    y += placeHeight + 8
+    y += placeHeight + Tokens.Space.space2
     line.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Line.hairline)
-    y += 9
+    y += Tokens.Space.space2 + Tokens.Line.hairline
     let memoLine = lineHeight(Tokens.Typography.body)
     let height = max(1, bottom)
     let padding = (writing ? 0 : safeBottom) + Tokens.Space.space4
@@ -432,23 +440,43 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     lowerShade.frame = CGRect(x: pageX, y: height - shadeDepth, width: width, height: shadeDepth)
   }
 
+  /// Positions both controls in the UIKit host with the shared safe-area and rail geometry.
   private func layoutButtons(size: CGSize, top: CGFloat) {
-    let height = RecordMealBandLayout.closeSize
-    // Centered on the line of the clock over them.
-    let width = RecordMealBandLayout.closeSize
-    let cancelX = band ? size.width - RecordMealBandLayout.railCenter - width / 2 : 16
-    let doneX = band ? cancelX : size.width - 16 - width
-    let y =
-      band
-      ? RecordMealBandLayout.controlTop(in: size, occlusions: regions.occlusions) : top + 4
-    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: width, height: height)
-    doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: height)
+    let occlusions = regions.occlusions
+    let cancel = RailPlace.center(
+      in: size, placement: band ? .duo : .page(edge: .leading, safeTop: top),
+      occlusions: occlusions)
+    let done: CGPoint?
+    if band {
+      done = cancel.flatMap { center in
+        RailPlace.center(
+          in: size,
+          preferred: CGPoint(x: center.x, y: center.y + Tokens.FloatingControl.railButtonStep),
+          occlusions: occlusions)
+      }
+    } else {
+      done = RailPlace.center(
+        in: size, placement: .page(edge: .trailing, safeTop: top), occlusions: occlusions)
+    }
+    placeButton(cancelButton.view, at: cancel)
+    placeButton(doneButton.view, at: done)
+  }
+
+  /// Sets the common round hit area or hides a control with no clear placement.
+  private func placeButton(_ view: UIView, at center: CGPoint?) {
+    view.isHidden = center == nil
+    guard let center else { return }
+    let diameter = Tokens.Touch.touchLeast
+    view.frame = CGRect(
+      x: center.x - diameter / 2, y: center.y - diameter / 2,
+      width: diameter, height: diameter)
   }
 
   /// Redraws the current photo, place and memo fields.
   func refresh() {
     background.rootView = appearance.apply(PaperBackground())
     grain.rootView = appearance.apply(PaperBackground())
+    zoomMark.rootView = appearance.apply(ZoomMark())
     if let meal = request.mealMemo {
       photo.rootView =
         request.itemGone
@@ -492,7 +520,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         },
         choose: { [weak self] value in self?.chooseFeeling(value) }
       )
-      .overlay(alignment: .top) { Rectangle().fill(.rule).frame(height: Tokens.Line.hairline) })
+      .overlay(alignment: .top) { PaperRule() })
     refreshButtons()
     let style = UITraitCollection(
       userInterfaceStyle: appearance.colorScheme == .dark ? .dark : .light)
@@ -512,36 +540,25 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     view.setNeedsLayout()
   }
 
+  /// Updates the control faces to reflect whether the draft has changes.
   func refreshButtons() {
     cancelButton.rootView = appearance.apply(
-      DishCardButton(icon: Image(.cameraCloseGlyph)) {
+      RoundGlassButton(icon: .close) {
         [weak self] in self?.cancel()
       }.accessibilityIdentifier("record.dish.cancel"))
     #if INTERNAL && targetEnvironment(simulator)
-      if RecordTestStorage.id != nil,
-        ProcessInfo.processInfo.arguments.contains("-record-test-dish-undo")
-      {
-        doneButton.rootView = appearance.apply(
-          DishCardButton(icon: Image(systemName: "arrow.uturn.backward"), filled: true) {
-            [weak self] in
-            guard let self else { return }
-            if fieldUndo.canUndo {
-              fieldUndo.undo()
-            } else {
-              _ = textView(
-                name, shouldChangeTextInRanges: [NSValue(range: .init(location: 0, length: 0))],
-                replacementText: "undo fixture\nmemo fixture")
-            }
-          }.accessibilityIdentifier("tests.dish.undo"))
+      if let undoFixtureButton {
+        doneButton.rootView = undoFixtureButton
         return
       }
     #endif
     doneButton.rootView = appearance.apply(
-      DishCardButton(icon: Image(systemName: "checkmark"), size: 16, filled: hasChanges) {
+      RoundGlassButton(icon: .check, appearance: hasChanges ? .filled : .normal) {
         [weak self] in self?.done()
       }.accessibilityIdentifier("record.dish.done"))
   }
 
+  /// Records the accepted press and keeps its timestamp with the draft.
   private func chooseFeeling(_ value: DishFeeling?) {
     defer {
       stampStartedProtected = false
@@ -559,6 +576,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     refresh()
   }
 
+  /// Dismisses the keyboard first or opens the photo at its current position.
   @objc private func photoTapped() {
     guard !request.itemGone, acceptsCardInput, travel.acceptsAction, overlay == nil else { return }
     if typingFields {
@@ -568,6 +586,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     openViewer()
   }
 
+  /// Changes the active photo and tells the owning window which version to prioritize.
   private func selectPhoto(_ index: Int) {
     guard acceptsCardInput, travel.acceptsAction, !typingFields,
       photos.indices.contains(index), selectedPrint?.id != photos[index].id
@@ -580,12 +599,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     refresh()
   }
 
+  /// Opens the selected photo with the card's frame as the source for the transition.
   private func openViewer(at index: Int? = nil) {
     guard !request.itemGone, acceptsCardInput, travel.acceptsAction, !typingFields, overlay == nil
     else { return }
     if let index { selectPhoto(index) }
     // A photo still on its way opens too, and arrives in the viewer.
-    guard var print = selectedPrint, print.image != nil || print.photoID != nil || photograph != nil
+    guard hasZoomablePhoto, var print = selectedPrint
     else { return }
     showingViewer = true
     setNeedsStatusBarAppearanceUpdate()
@@ -604,15 +624,18 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
           close: { [weak self] in self?.hideOverlay() })))
   }
 
+  /// Makes the clear area of the paper above the fields respond like the photo.
   @objc private func spacerTapped(_ gesture: UITapGestureRecognizer) {
     guard !book, gesture.location(in: words).y < photoFrame.height else { return }
     photoTapped()
   }
 
+  /// Provides the photo's live window coordinates for the viewer transition.
   private func photoWindowFrame() -> CGRect {
     photo.view.convert(photo.view.bounds, to: nil)
   }
 
+  /// Mounts a viewer over the moving card.
   private func showOverlay(_ content: AnyView) {
     guard acceptsCardInput, overlay == nil else { return }
     let host = UIHostingController(rootView: appearance.apply(content))
@@ -621,6 +644,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     host.view.frame = moving.bounds
   }
 
+  /// Removes the hosted viewer and restores the card's status bar.
   private func hideOverlay() {
     guard let overlay else { return }
     overlay.willMove(toParent: nil)
@@ -631,8 +655,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     setNeedsStatusBarAppearanceUpdate()
   }
 
+  /// Updates the photo and navigation shading as the paper scrolls.
   func scrollViewDidScroll(_ scrollView: UIScrollView) { updateScrollAppearance() }
 
+  /// Keeps the zoom mark attached to the moving photo during the paper scroll.
   private func updateScrollAppearance() {
     let scroll = max(0, paper.contentOffset.y)
     let factor =
@@ -641,7 +667,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
     }
     if !book {
-      zoom.center.y = max(0, photoFrame.height - scroll - 22)
+      zoom.center.y = max(0, photoFrame.height - scroll - Tokens.Touch.touchLeast / 2)
       thumbnails.view.frame.origin.y =
         photoFrame.height - scroll - RecordPhotoThumbs.side - Tokens.Space.space4
     }
@@ -661,6 +687,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Follows a dismissal pull and applies the same close rules as the cancel action.
   @objc private func pulled(_ pan: UIPanGestureRecognizer) {
     guard acceptsCardInput else { return }
     let delta = pan.translation(in: view)
@@ -686,12 +713,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Reveals the end of the paper after the layout has settled.
   func scrollToBottom() {
     view.layoutIfNeeded()
     paper.setContentOffset(
       CGPoint(x: 0, y: max(0, paper.contentSize.height - paper.bounds.height)), animated: false)
   }
 
+  /// Adds a child controller and makes its view transparent over the card.
   func mount(_ child: UIViewController, in parent: UIView) {
     addChild(child)
     parent.addSubview(child.view)
@@ -699,6 +728,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     child.didMove(toParent: self)
   }
 
+  /// Asks before discarding a changed draft.
   private func cancel() {
     guard acceptsCardInput, overlay == nil, presentedViewController == nil else { return }
     if hasChanges {
@@ -708,6 +738,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Discards the stored draft before closing or showing the recovery alert.
   private func discardDraft() {
     guard acceptsCardInput else { return }
     let changed = hasChanges
@@ -729,6 +760,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   private var hasChanges: Bool { composing || currentDraft().hasEdits(comparedTo: original) }
 
+  /// Waits for accepted input to settle before attempting to finish the edit.
   private func done() {
     guard acceptsCardInput, travel.acceptsAction, overlay == nil,
       !writingTools, !memo.isWritingToolsActive
@@ -760,6 +792,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Suspends card interaction and input updates while the current write finishes.
   private func setFinishing(_ value: Bool) {
     finishing = value
     moving.isUserInteractionEnabled = acceptsCardInput
@@ -773,6 +806,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Returns to editing or completes a pending external close after a failed save.
   private func completeFailure(_ problem: DishCardProblem) {
     if outsideCloseRequested {
       close()
@@ -782,6 +816,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Shows the gone state while retaining the words already entered.
   private func markRemoved() {
     hideOverlay()
     photograph = nil
@@ -839,6 +874,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     return true
   }
 
+  /// Retires the card while preserving any edit it still owns.
   func closeFromOutside() {
     if request.park != nil {
       Task { _ = await parkAndClose() }
@@ -859,6 +895,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Runs the exit transition once and returns ownership to the presenting window.
   private func close(keepsDraft: Bool = false) {
     guard !travel.isClosing else { return }
     travel.isClosing = true
@@ -901,6 +938,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
+  /// Presents the appropriate native alert and preserves the active field selection.
   private func showProblem(_ problem: DishCardProblem) {
     guard acceptsCardInput, presentedViewController == nil else { return }
     let field = [name, memo].first(where: \.isFirstResponder)
@@ -924,6 +962,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let alert = UIAlertController(
       title: String(localized: resources.0), message: resources.1.map { String(localized: $0) },
       preferredStyle: .alert)
+    /// Attaches a native alert action and waits for dismissal before running its follow-up.
     func action(
       _ label: LocalizedStringResource, _ style: UIAlertAction.Style = .default,
       preferred: Bool = false, _ run: @escaping () -> Void
@@ -984,8 +1023,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         }
       }
     case .tooLong:
-      action(.dishDiscardNo, .cancel, resume)
-      action(.dishCopyAll, preferred: true) {
+      action(.dishDiscardNo, .cancel, preferred: true, resume)
+      action(.dishCopyAll) {
         copy()
         resume()
       }
@@ -993,6 +1032,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     present(alert, animated: !request.staticFixture)
   }
 
+  /// Samples the top of the photo to choose a readable status-bar appearance.
   nonisolated static func brightTop(_ image: CGImage) -> Bool {
     let width = image.width / 3
     let height = max(1, Int(CGFloat(image.height) * 0.08))

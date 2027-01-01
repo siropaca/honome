@@ -42,12 +42,4 @@ extension View {
       .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
       .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
   }
-
-  /// Retains the glass used by the existing recording controls with their existing shape and tint.
-  func recordGlass(
-    radius: CGFloat = Tokens.Radius.radiusPanel, tint: Color = .paper,
-    opacity: Double = Tokens.Opacity.glassOnPhoto
-  ) -> some View {
-    photoGlass(in: RoundedRectangle(cornerRadius: radius), tint: tint, opacity: opacity)
-  }
 }

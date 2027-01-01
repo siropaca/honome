@@ -25,6 +25,7 @@ final class RecordMealMemoWindow {
   var isBusy: Bool { presenting || retained != nil }
   var retainedMealID: UUID? { retained?.0.payload.start.mealID }
 
+  /// Binds the meal memo editor to its authenticated window and record band.
   init(band: RecordBandModel, windows: RecordWindowFlows, owner: RecordFlow) {
     self.band = band
     self.windows = windows
@@ -36,10 +37,12 @@ final class RecordMealMemoWindow {
     for task in waitingToRestore.values { task.cancel() }
   }
 
+  /// Opens the meal memo from the caller's visible review.
   func open(_ id: UUID, content: MealMemoCardContent) async {
     await open(id, content: content, canRestore: nil)
   }
 
+  /// Claims the meal and resolves the live or stored draft before presenting the card.
   private func open(
     _ id: UUID, content: MealMemoCardContent, canRestore: (() -> Bool)?
   ) async {
@@ -93,6 +96,7 @@ final class RecordMealMemoWindow {
     }
   }
 
+  /// Checks that this window is ready to recover a draft without covering a camera.
   private func allowsRecovery(_ owner: RecordFlow, alongside canRestore: () -> Bool) -> Bool {
     !Task.isCancelled && owner.active && windows.admitsEditing(in: owner)
       && windows.canRestoreEditing(in: owner)
@@ -162,6 +166,7 @@ final class RecordMealMemoWindow {
     }
   }
 
+  /// Retries recovery when sync makes the meal reachable or confirms it is gone.
   private func waitForRecovery(_ id: UUID) {
     guard waitingToRestore[id] == nil else { return }
     let storage = band.storage
@@ -189,6 +194,7 @@ final class RecordMealMemoWindow {
       place: meal.place, placeKind: meal.placeKind, photos: meal.dishes, load: load)
   }
 
+  /// Creates the card from the session and observes whether the meal still exists.
   private func present(
     _ session: Session, content: MealMemoCardContent, presence: RecordMealMemoPresence,
     reopen: Bool, notice: DishCardProblem? = nil
@@ -253,6 +259,7 @@ final class RecordMealMemoWindow {
     }
   }
 
+  /// Passes the new content to the same card so its editing session stays live.
   private func updateCard(_ request: DishCardRequest) {
     card = request
     if let controller = request.handle?.controller {
@@ -260,11 +267,13 @@ final class RecordMealMemoWindow {
     }
   }
 
+  /// Makes pending input durable while the memo card stays open.
   func checkpoint() async {
     guard let controller = card?.handle?.controller else { return }
     await controller.checkpointDraft()
   }
 
+  /// Persists and closes the memo or retains the live session for recovery.
   func park(forRescue: Bool) async -> Bool {
     while opening && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)) }
     guard !Task.isCancelled else { return false }
@@ -296,6 +305,7 @@ final class RecordMealMemoWindow {
     return ready
   }
 
+  /// Releases recovery and editing ownership after the matching card closes.
   private func close(_ id: UUID, keepsDraft: Bool = false) {
     guard card?.id == id else { return }
     if let owner, let session {
@@ -321,6 +331,7 @@ final class RecordMealMemoWindow {
     private var persisted: RecordMealMemoDraftPayload?
     private(set) var finished = false
 
+    /// Retains the current and last stored versions for revision-checked writes.
     init(
       storage: RecordStorage, payload: RecordMealMemoDraftPayload, revision: Int64,
       persisted: RecordMealMemoDraftPayload?
@@ -331,6 +342,7 @@ final class RecordMealMemoWindow {
       self.persisted = persisted
     }
 
+    /// Writes the memo text and selection as one draft.
     func persist(_ words: DishCardDraft) async -> Bool {
       guard !finished else { return true }
       payload.text = words.memo
@@ -349,6 +361,7 @@ final class RecordMealMemoWindow {
       } catch { return false }
     }
 
+    /// Stores a draft against a known revision and remembers the accepted value.
     private func write(_ draft: RecordMealMemoDraftPayload, atRevision expected: Int64) async throws
     {
       revision = try await storage.writeMealMemoDraft(
@@ -356,6 +369,7 @@ final class RecordMealMemoWindow {
       persisted = draft.hasEdits ? draft : nil
     }
 
+    /// Commits the edited memo and preserves the draft if the meal has disappeared.
     func save(
       _ words: DishCardDraft, at: Int64, usage: RecordEditUsageConsent?,
       onCommit: () async -> Void
@@ -392,6 +406,7 @@ final class RecordMealMemoWindow {
       }
     }
 
+    /// Discards only the draft still owned by this session.
     func discard(onlyIfGone: Bool) async throws {
       guard !finished else { return }
       do {
@@ -404,6 +419,7 @@ final class RecordMealMemoWindow {
       finished = true
     }
 
+    /// Allows another attempt only when the stored draft still belongs to this session.
     private func retryRevision(for mealID: UUID) async throws -> Int64 {
       let latest = try await storage.openMealMemo(mealID)
       if let draft = latest.draft {

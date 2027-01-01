@@ -77,7 +77,8 @@ struct RecordBandContents: View {
       .onDisappear { model.visiblePhotos = [] }
       .onGeometryChange(for: CGRect.self) { geometry in
         let frame = geometry.frame(in: .global)
-        return CGRect(x: frame.minX + leading, y: frame.midY - 16, width: 32, height: 32)
+        let edge = RecordStripPrintBudget.edge
+        return CGRect(x: frame.minX + leading, y: frame.midY - edge / 2, width: edge, height: edge)
       } action: {
         model.printFrame = $0
       }
@@ -96,7 +97,7 @@ struct RecordBandContents: View {
   /// Draws the meal or the current notice in the strip.
   private func words(width: CGFloat) -> some View {
     let items = printedItems(width: width)
-    return HStack(spacing: items.isEmpty ? 0 : 10) {
+    return HStack(spacing: items.isEmpty ? 0 : RecordStripPrintBudget.textGap) {
       prints(items)
       ZStack(alignment: .leading) {
         VStack(alignment: .leading, spacing: 0) {
@@ -155,10 +156,12 @@ struct RecordBandContents: View {
   {
     let time = RecordWords.timeDetail(meal, in: snapshot)
     let place = RecordWords.place(meal.place)
-    let tail = RecordWords.line([time, meal.showsUnsent ? String(localized: .mealUnsent) : nil])
+    let tail = RecordWords.lineSuffix([
+      time, meal.showsUnsent ? String(localized: .mealUnsent) : nil,
+    ])
     return (
       RecordWords.questionPlace(name: place.name, kind: place.kind),
-      tail.isEmpty ? "" : RecordWords.separator + tail
+      tail
     )
   }
 
@@ -175,11 +178,12 @@ struct RecordBandContents: View {
       model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place).name : ""
     let count =
       model.keptPlaceChanged && meal.items.count > 1
-      ? JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes)) : ""
+      ? RecordWords.count(meal.items.count, .mealDishes) : ""
     let unsent = unsentLabel(meal) ?? ""
     return RecordWords.line([place, count, unsent])
   }
 
+  /// Reports the sync status for items still relevant to this window.
   private func unsentLabel(_ meal: RecordMealView) -> String? {
     if let account, let sync = account.syncPresentation {
       guard
@@ -216,16 +220,18 @@ struct RecordStripPrintStack<Item, ID: Hashable, Print: View>: View {
 
   var body: some View {
     let entries = items.enumerated().map { Entry(id: $1[keyPath: id], index: $0, item: $1) }
+    let edge = RecordStripPrintBudget.edge
+    let step = RecordStripPrintBudget.step
     ZStack(alignment: .leading) {
       ForEach(entries.reversed()) { entry in
         draw(entry.item, entry.index < items.count - 1)
-          .offset(x: CGFloat(entry.index) * 10)
+          .offset(x: CGFloat(entry.index) * step)
           .animation(motion, value: entry.index)
           .transition(.opacity)
       }
     }
     .frame(
-      width: items.isEmpty ? 0 : 32 + CGFloat(max(0, items.count - 1)) * 10, alignment: .leading
+      width: items.isEmpty ? 0 : edge + CGFloat(items.count - 1) * step, alignment: .leading
     )
   }
 }
@@ -252,6 +258,7 @@ enum RecordStripPrintLayout {
       keepsNewest: false)
   }
 
+  /// Budgets room for the fixed part of the question before adding prints.
   static func questionCount(
     _ available: Int, room: CGFloat, place: String, suffix: String, textSize: DynamicTypeSize
   ) -> Int {
@@ -289,17 +296,17 @@ struct RecordStripPrint: View {
   let overlaps: Bool
 
   var body: some View {
-    let corner = Tokens.Radius.radiusPhoto
-    let shape = RoundedRectangle(cornerRadius: corner)
+    let edge = RecordStripPrintBudget.edge
+    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto)
     ZStack {
-      if overlaps { shape.fill(.paper).offset(x: 1.5) }
+      if overlaps { shape.fill(.paper).offset(x: Tokens.PhotoOverlay.stripPrintSeam) }
       Color.surface.clipShape(shape)
       if let pixels {
         Image(decorative: pixels, scale: 1).resizable().scaledToFill()
-          .frame(width: 32, height: 32).clipShape(shape)
+          .frame(width: edge, height: edge).clipShape(shape)
       }
     }
-    .frame(width: 32, height: 32)
+    .frame(width: edge, height: edge)
   }
 }
 
@@ -344,6 +351,7 @@ private struct RecordPrint: View {
       }
   }
 
+  /// Reads the latest thumbnail without replacing a loaded image on cancellation.
   private func load(_ photo: UUID) async {
     let thumbnail = await cache.image(
       photoID: photo, size: .band,
@@ -385,7 +393,7 @@ struct RecordStripCaption: View {
     let cap = Tokens.Typography.stripTextCap
     let points = token.size * token.scale(at: size, placeCap: cap)
     JapaneseCounter.display(value, pointSize: points)
-      .textStyle(token, placeCap: cap, leading: 1.22)
+      .textStyle(token, placeCap: cap, leading: Tokens.Typography.StripLeading.lines)
       .foregroundStyle(.inkSecondary).lineLimit(1)
   }
 }
@@ -399,14 +407,15 @@ struct RecordStripEmpty: View {
   var body: some View {
     let reading = restoring && !waitingForConnection
     HStack(spacing: 10) {
-      if reading { RecordSpinner(staticFixture: staticFixture) }
+      if reading { Spinner(staticFixture: staticFixture) }
       Text(
         reading
           ? .stripRestoring
           : (waitingForConnection ? .stripEmptyAfterRemoval : .stripEmpty)
       )
       .textStyle(
-        Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap, leading: 1.3
+        Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
+        leading: Tokens.Typography.StripLeading.empty
       )
       .foregroundStyle(.inkSecondary).lineLimit(2)
     }

@@ -12,7 +12,7 @@ struct RecordCameraPage: View {
   var body: some View {
     CameraScreen(
       model: model, close: borrowed && model.frozen ? finishPreview : flow.closeFinder,
-      preview: { AnyView(actions($0)) },
+      preview: { layout, menuCenter in AnyView(actions(layout, menuCenter: menuCenter)) },
       extra: { AnyView(placeOverlay($0)) },
       frameChanged: flow.updateOrigin,
       retakeGesture: retake,
@@ -39,8 +39,11 @@ struct RecordCameraPage: View {
     let join = flow.displayedProjection?.joinOption
     return RecordMealControl(
       title: join?.earlier == true ? .mealEarlier : .mealNow, count: join?.count,
-      joins: flow.displayedProjection?.preview?.action == .add, select: flow.selectMeal(new:)
-    ).disabled(!flow.canChangeMeal)
+      joins: flow.displayedProjection?.preview?.action == .add
+    ) { new in
+      if flow.canChangeMeal { flow.selectMeal(new: new) }
+    }
+    .allowsHitTesting(flow.canChangeMeal)
   }
 
   /// Shows only the projected place; suggestions belong in the change panel.
@@ -50,6 +53,7 @@ struct RecordCameraPage: View {
       RecordFirstShot(fresh: !flow.hasOpenedBefore)
     } else {
       Button {
+        guard !flow.blocked else { return }
         flow.showingPlace = true
       } label: {
         RecordPlaceLabel(
@@ -58,37 +62,42 @@ struct RecordCameraPage: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("record.place")
-      .disabled(flow.blocked)
+      .allowsHitTesting(!flow.blocked)
     }
   }
 
   /// Draws the preview answers and notices without changing the camera's frame.
   @ViewBuilder
-  private func actions(_ layout: CameraLayout) -> some View {
+  private func actions(_ layout: CameraLayout, menuCenter: CGPoint?) -> some View {
     if model.phase == .protectionFailed {
       RecordProtectionFailure(
-        layout: layout, canRetake: canRetake, retake: retake, retry: flow.retryProtection)
+        layout: layout, paused: flow.blocked, retake: retake, retry: flow.retryProtection)
     } else if model.phase == .finished || model.phase == .protecting {
       let shown = flow.shownForSave
       RecordShotAnswers(
-        layout: layout, canRetake: canRetake,
-        answerDisabled: shown == nil || flow.blocked || flow.showingPlace,
-        answerMuted: shown == nil || flow.blocked, retake: retake
+        layout: layout, canRetake: model.phase == .finished,
+        answerDisabled: shown == nil && !flow.blocked,
+        paused: flow.blocked || flow.showingPlace, retake: retake
       ) {
         if let shown { flow.save(shown: shown) }
       }
-      Menu {
-        Button(action: flow.download) {
-          Label(.previewDownload, systemImage: "square.and.arrow.down")
+      if let menuCenter {
+        Menu {
+          Button {
+            if !flow.blocked { flow.download() }
+          } label: {
+            HonomeIconName.download.nativeLabel(.previewDownload)
+          }
+          .menuSymbolMatchesWords()
+          .accessibilityIdentifier("record.download")
+        } label: {
+          RoundGlassFace(icon: .more, ground: .photo)
         }
-        .menuSymbolMatchesWords()
-        .accessibilityIdentifier("record.download")
-      } label: {
-        RecordMoreGlyph()
+        .position(menuCenter)
+        .accessibilityIdentifier("record.more")
+        .disabled(flow.draft == nil && !flow.blocked)
+        .allowsHitTesting(!flow.blocked)
       }
-      .position(layout.flashCenter)
-      .accessibilityIdentifier("record.more")
-      .disabled(flow.draft == nil || flow.blocked)
       if flow.saveFailed {
         RecordTroubleCard(title: .previewKeepFailed, note: .previewKeepFailedNote, layout: layout)
       } else if !flow.changeFailed, let title = noticeTitle {
@@ -159,7 +168,7 @@ struct RecordCameraPage: View {
 /// Keeps retry in the primary action slot while an unprotected photo is still visible.
 struct RecordProtectionFailure: View {
   let layout: CameraLayout
-  var canRetake = true
+  var paused = false
   let retake: (() -> Void)?
   let retry: () -> Void
 
@@ -167,7 +176,7 @@ struct RecordProtectionFailure: View {
     RecordTroubleCard(title: .previewUnwritten, note: .previewUnwrittenNote, layout: layout)
     RecordShotAnswers(
       layout: layout, answerTitle: .previewRetry, answerID: "camera.retry",
-      canRetake: canRetake, retake: retake, answer: retry)
+      paused: paused, retake: retake, answer: retry)
   }
 }
 
@@ -178,14 +187,16 @@ struct RecordShotAnswers: View {
   var answerID = "record.save"
   var canRetake = true
   var answerDisabled = false
-  var answerMuted = false
+  /// The same answers stay visible while a save or a place change owns the taps.
+  var paused = false
   let retake: (() -> Void)?
   let answer: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
   @ViewBuilder
   var body: some View {
-    let center = layout.saveCenter.y + (Self.minimumHeight - height) / 2
+    let height = WideButton.singleLineHeight(at: textSize)
+    let center = layout.saveCenter.y + (Tokens.Touch.buttonHeight - height) / 2
     let gap = Tokens.Space.scaled(Tokens.Layout.buttonStackGap, at: textSize)
     if let retake, layout.posture != .innerSideways {
       HStack(spacing: gap) {
@@ -206,44 +217,22 @@ struct RecordShotAnswers: View {
     }
   }
 
-  private static let minimumHeight: CGFloat = 52
-
-  /// Fits the scaled line and the mock's two 12 pt insets above the 52 pt minimum.
-  private var height: CGFloat {
-    let token = Tokens.Typography.body
-    return max(Self.minimumHeight, token.lineHeight * token.scale(at: textSize) + 24)
-  }
-
+  /// Places the retake action on glass and keeps it inert while a write is in progress.
   private func retakeButton(_ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      label(.previewRetake, weight: .medium)
-        .recordGlass(radius: Self.minimumHeight / 2)
+    WideButton(title: Text(.previewRetake), kind: .photo, tight: true, singleLine: true) {
+      if canRetake && !paused { action() }
     }
-    .buttonStyle(.plain)
-    .disabled(!canRetake)
+    .allowsHitTesting(canRetake && !paused)
     .accessibilityIdentifier("record.retake")
   }
 
   private var primaryButton: some View {
-    Button(action: answer) {
-      label(answerTitle, weight: .semibold)
-        .foregroundStyle(.paper)
-        .background(.ink, in: .rect(cornerRadius: Self.minimumHeight / 2))
+    WideButton(title: Text(answerTitle), tight: true, singleLine: true) {
+      if !paused { answer() }
     }
-    .buttonStyle(.plain)
     .disabled(answerDisabled)
-    .opacity(answerMuted ? 0.45 : 1)
+    .allowsHitTesting(!paused)
     .accessibilityIdentifier(answerID)
-  }
-
-  /// Both controls share the same tight, single-line label and touch area.
-  private func label(_ title: LocalizedStringResource, weight: Font.Weight) -> some View {
-    Text(title).textStyle(Tokens.Typography.body).fontWeight(weight)
-      .lineLimit(1).minimumScaleFactor(0.75)
-      .padding(.horizontal, Tokens.Space.space2)
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
-      .contentShape(.rect)
   }
 }
 
@@ -255,11 +244,12 @@ struct RecordTroubleCard: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    let top = max(layout.frame.minY, layout.closeCenter.y + 26)
+    let top = max(
+      layout.frame.minY, layout.closeCenter.y + Tokens.Touch.touchLeast / 2 + Tokens.Space.space1)
     let foot =
       layout.posture == .innerUpright
         || (layout.posture == .phone && layout.placeCenter.y >= layout.frame.maxY)
-      ? layout.frame.maxY : layout.placeCenter.y - 22
+      ? layout.frame.maxY : layout.placeCenter.y - Tokens.Touch.touchLeast / 2
     let bottom = max(top, foot - Tokens.Space.space3)
     let room = bottom - top
     ViewThatFits(in: .vertical) {
@@ -267,16 +257,18 @@ struct RecordTroubleCard: View {
       ScrollView { words }.scrollIndicators(.hidden)
     }
     .frame(
-      maxWidth: min(max(0, layout.frame.width - 2 * Tokens.Space.space3), 480), alignment: .leading
+      maxWidth: min(
+        max(0, layout.frame.width - 2 * Tokens.Space.space3), Tokens.Layout.controlMaxWidth),
+      alignment: .leading
     )
-    .recordGlass(opacity: 0.82)
+    .modifier(GlassPanel(ground: .photoNotice))
     .frame(height: room, alignment: .bottom)
     .position(x: layout.frame.midX, y: bottom - room / 2)
   }
 
   private var words: some View {
     VStack(alignment: .leading, spacing: Tokens.Space.scaled(Tokens.Space.space1, at: textSize)) {
-      Text(title).textStyle(Tokens.Typography.subhead).fontWeight(.semibold)
+      Text(title).textStyle(Tokens.Typography.subheadStrong)
       Text(note).textStyle(Tokens.Typography.footnote)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -290,7 +282,8 @@ extension CameraLayout {
   var recordActionWidth: CGFloat {
     switch posture {
     case .innerSideways: max(96, (saveCenter.x - frame.maxX) * 2 - 2 * Tokens.Layout.screenMargin)
-    default: min(max(0, frame.width - 2 * Tokens.Layout.screenMargin), 480)
+    default:
+      min(max(0, frame.width - 2 * Tokens.Layout.screenMargin), Tokens.Layout.controlMaxWidth)
     }
   }
 }
@@ -298,11 +291,16 @@ extension CameraLayout {
 extension View {
   /// Anchors short notices under the controls, even when a second line grows.
   func recordNoticePosition(in layout: CameraLayout) -> some View {
-    let top = layout.closeCenter.y + 26 + Tokens.Layout.screenMargin
+    let top =
+      layout.closeCenter.y + Tokens.Touch.touchLeast / 2 + Tokens.Space.space1
+      + Tokens.Layout.screenMargin
     let room = max(0, layout.placeCenter.y - 34 - top)
-    return frame(maxWidth: min(max(0, layout.frame.width - 2 * Tokens.Layout.screenMargin), 480))
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(height: room, alignment: .top)
-      .position(x: layout.frame.midX, y: top + room / 2)
+    return frame(
+      maxWidth: min(
+        max(0, layout.frame.width - 2 * Tokens.Layout.screenMargin), Tokens.Layout.controlMaxWidth)
+    )
+    .fixedSize(horizontal: false, vertical: true)
+    .frame(height: room, alignment: .top)
+    .position(x: layout.frame.midX, y: top + room / 2)
   }
 }

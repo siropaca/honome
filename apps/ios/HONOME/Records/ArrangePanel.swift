@@ -56,7 +56,7 @@ struct ArrangePanel: View {
         .frame(width: width)
     } else {
       let outerInset = Tokens.Space.space2
-      let corner: CGFloat = bottom > 0 ? 40 : 26
+      let corner = bottom > 0 ? Tokens.Radius.radiusDock : Tokens.Radius.radiusDockFlush
       let shape = RoundedRectangle(cornerRadius: corner)
       let topInset = sidePadding
       let bottomInset = max(bottom - outerInset, space(Tokens.Space.space3))
@@ -73,10 +73,13 @@ struct ArrangePanel: View {
         .padding(.bottom, bottomInset)
         .padding(.horizontal, sidePadding)
         .frame(width: min(max(0, width - 2 * outerInset), Tokens.Layout.controlMaxWidth))
-        .background(.paper, in: shape)
+        .background { PaperBackground().clipShape(shape) }
         .clipShape(shape)
         .overlay { shape.strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
-        .shadow(color: .black.opacity(0.12), radius: 14, y: -2)
+        .shadow(
+          color: .black.opacity(Tokens.SurfaceShadow.ArrangeDock.opacity),
+          radius: Tokens.SurfaceShadow.ArrangeDock.radius, y: Tokens.SurfaceShadow.ArrangeDock.y
+        )
         .padding(outerInset)
         .onChange(of: measurement, initial: true) { _, value in
           if let value { measured(value) }
@@ -124,7 +127,7 @@ struct ArrangePanel: View {
         HStack(spacing: space(Tokens.Space.space3)) {
           HStack(spacing: Tokens.Space.space1) {
             ForEach(neighbor.meal.dishes.prefix(large ? 1 : 2)) { dish in
-              ArrangePrint(print: dish.cover, edge: 44)
+              ArrangePrint(print: dish.cover, edge: Tokens.Touch.touchLeast)
             }
           }
           VStack(alignment: .leading, spacing: 0) {
@@ -146,6 +149,7 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Offers the two places when merging requires an explicit choice.
   private func placePanel(_ other: ArrangeMealSnapshot.Meal) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       let shops = snapshot.meal.placeKind == .shop && other.placeKind == .shop
@@ -157,8 +161,8 @@ struct ArrangePanel: View {
             action: .place(other: other.id, from: meal.id)
           ) {
             switch meal.placeKind {
-            case .home: RecordPlaceGlyph(kind: .home, size: iconSize)
-            case .shop: RecordPlaceGlyph(kind: .shop, size: iconSize)
+            case .home: symbol(.home)
+            case .shop: symbol(.shop)
             case .area, .locating, .none: symbol(.pin)
             }
           } label: {
@@ -195,7 +199,7 @@ struct ArrangePanel: View {
         VStack(spacing: space(Tokens.Space.space2)) {
           if splits {
             tile(id: "arrange.action.split", action: .split) {
-              symbol(.branch)
+              symbol(.split)
             } label: {
               actionLabel(.arrangeSplit)
             }
@@ -219,8 +223,7 @@ struct ArrangePanel: View {
       }
       if dishes.count > 1 || (dishes.count == 1 && (splits || dishes.first?.parts.count ?? 0 > 1)) {
         if moves {
-          Rectangle().fill(.rule)
-            .frame(height: Tokens.Line.hairline)
+          PaperRule()
             .padding(.vertical, space(Tokens.Space.space3))
         }
         Group {
@@ -240,6 +243,7 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Names the operation and its destination based on the current selection.
   private func moveLabel(_ neighbor: ArrangeMealSnapshot.Neighbor, splits: Bool)
     -> LocalizedStringResource
   {
@@ -251,13 +255,16 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Reserves room for the label before allowing adjacent destinations side by side.
   private func moveTileMinimum(_ neighbor: ArrangeMealSnapshot.Neighbor, splits: Bool) -> CGFloat {
     let type = Tokens.Typography.subhead
     let count = String(localized: moveLabel(neighbor, splits: splits)).count
-    return 2 * Tokens.Space.space2 + iconSize + 6 + CGFloat(count) * type.size
+    return 2 * Tokens.Space.space2 + iconSize + Tokens.Layout.iconLabelGap + CGFloat(count)
+      * type.size
       * type.scale(at: textSize)
   }
 
+  /// Shows a destination, its place, and the operation that uses it.
   private func moveTile(
     _ neighbor: ArrangeMealSnapshot.Neighbor, splits: Bool, beside: Bool
   ) -> some View {
@@ -268,9 +275,10 @@ struct ArrangePanel: View {
       + place.lineHeight * place.scale(at: textSize)
     return tile(
       id: "arrange.action.\(neighbor.side.rawValue)",
-      action: splits ? .move(neighbor.id) : .merge(neighbor), minHeight: max(52, height)
+      action: splits ? .move(neighbor.id) : .merge(neighbor),
+      minHeight: max(Tokens.Touch.buttonHeight, height)
     ) {
-      symbol(neighbor.side == .before ? "arrow.left" : "arrow.right")
+      symbol(neighbor.side == .before ? .arrowLeft : .arrowRight)
     } label: {
       VStack(alignment: .leading, spacing: 0) {
         actionLabel(moveLabel(neighbor, splits: splits))
@@ -286,6 +294,7 @@ struct ArrangePanel: View {
     .frame(minWidth: beside ? moveTileMinimum(neighbor, splits: splits) : 0)
   }
 
+  /// Previews the selected dishes and any single available name.
   private func pairTile(_ dishes: [ArrangeMealSnapshot.Dish]) -> some View {
     let names = snapshot.names(selection.selected)
     return tile(id: "arrange.action.pair", action: .pair) {
@@ -307,9 +316,10 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Shows the photos that will become separate dishes.
   private func apartTile(_ dish: ArrangeMealSnapshot.Dish) -> some View {
     tile(id: "arrange.action.apart", action: .apart(dish.id)) {
-      symbol(.branch)
+      symbol(.split)
     } label: {
       VStack(alignment: .leading, spacing: space(Tokens.Space.space2)) {
         actionLabel(.arrangeApart)
@@ -330,6 +340,7 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Pairs one photo with its name in the separation preview.
   private func partColumn(_ part: RecordMealPrint) -> some View {
     VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
       ArrangePrint(print: part, edge: 72)
@@ -338,6 +349,7 @@ struct ArrangePanel: View {
     .frame(width: 72, alignment: .leading)
   }
 
+  /// Shows as many covers as fit, reserving the final slot for the remainder.
   private func printRow(_ dishes: [ArrangeMealSnapshot.Dish], edge: CGFloat, max: Int) -> some View
   {
     let shown = dishes.prefix(dishes.count > max ? max - 1 : max)
@@ -355,6 +367,7 @@ struct ArrangePanel: View {
     }
   }
 
+  /// Keeps an optional back action beside the dock's heading.
   private func panelTitle(_ title: LocalizedStringResource, back: (() -> Void)? = nil) -> some View
   {
     HStack(spacing: space(Tokens.Space.space3)) {
@@ -362,17 +375,18 @@ struct ArrangePanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       if let back { textButton(.arrangeBack, id: "arrange.back", perform: back) }
     }
-    .frame(minHeight: 44)
+    .frame(minHeight: Tokens.Touch.touchLeast)
   }
 
+  /// Builds the full row hit area for a dock choice.
   private func tile<Glyph: View, Label: View>(
-    id: String, action: Action, minHeight: CGFloat = 52,
+    id: String, action: Action, minHeight: CGFloat = Tokens.Touch.buttonHeight,
     @ViewBuilder glyph: () -> Glyph, @ViewBuilder label: () -> Label
   ) -> some View {
     Button {
       self.action(action)
     } label: {
-      HStack(alignment: .top, spacing: 6) {
+      HStack(alignment: .top, spacing: Tokens.Layout.iconLabelGap) {
         glyph().frame(
           minHeight: Tokens.Typography.subhead.lineHeight
             * Tokens.Typography.subhead.scale(at: textSize))
@@ -388,38 +402,29 @@ struct ArrangePanel: View {
     .accessibilityIdentifier(id)
   }
 
-  private func symbol(_ name: String) -> some View { glyph(Image(systemName: name)) }
-
-  private func symbol(_ symbol: CustomSymbol) -> some View { glyph(Image(symbol)) }
-
-  private func glyph(_ image: Image) -> some View {
-    image
-      .font(.system(size: iconSize * 0.78, weight: .regular))
+  /// Uses the same icon metrics to draw a tile and to budget its line width.
+  private func symbol(_ name: HonomeIconName) -> some View {
+    HonomeIcon(name, size: .beside(Tokens.Typography.subhead))
       .frame(width: iconSize, height: iconSize)
   }
 
-  private var iconSize: CGFloat { 20 * Tokens.Typography.subhead.scale(at: textSize) }
+  private var iconSize: CGFloat {
+    HonomeIcon.Size.beside(Tokens.Typography.subhead).points(at: textSize)
+  }
 
+  /// Gives the dock's inline action the shared feedback and touch height.
   private func textButton(
     _ title: LocalizedStringResource, id: String, perform: @escaping () -> Void
   ) -> some View {
-    Button(action: perform) {
-      Text(title)
-        .textStyle(Tokens.Typography.subhead)
-        .fontWeight(.semibold)
-        .foregroundStyle(.gold)
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier(id)
+    InkTextButton(title: Text(title), action: perform)
+      .fixedSize(horizontal: true, vertical: false)
+      .accessibilityIdentifier(id)
   }
 
+  /// Sets the main label and reserves a full line at the current text size.
   private func actionLabel(_ value: LocalizedStringResource) -> some View {
     Text(value)
-      .textStyle(Tokens.Typography.subhead)
-      .fontWeight(.semibold)
+      .textStyle(Tokens.Typography.subheadStrong)
       .fixedSize(horizontal: false, vertical: true)
       .frame(
         minHeight: Tokens.Typography.subhead.lineHeight
@@ -428,22 +433,23 @@ struct ArrangePanel: View {
 
   /// Draws the selected dish count with compact counter spacing.
   private func countLabel(_ count: Int, _ suffix: LocalizedStringResource) -> some View {
-    let token = Tokens.Typography.subhead
+    let token = Tokens.Typography.subheadStrong
     return JapaneseCounter.display(
       RecordWords.count(count, suffix), pointSize: token.size * token.scale(at: textSize),
       compactInlineNumber: true
     )
     .textStyle(token)
-    .fontWeight(.semibold)
     .fixedSize(horizontal: false, vertical: true)
   }
 
+  /// Sets the chosen name or place in the same face as the meal name.
   private func optionLabel(_ value: String) -> some View {
     Text(verbatim: value)
       .textStyle(Tokens.Typography.name, face: .minchoBold)
       .fixedSize(horizontal: false, vertical: true)
   }
 
+  /// Scales dock spacing with the selected text size.
   private func space(_ base: CGFloat) -> CGFloat {
     Tokens.Space.scaled(base, at: textSize)
   }

@@ -21,15 +21,27 @@
     let face: FontRole?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// Applies the scaled metrics and any weight declared by the token.
     func body(content: Content) -> some View {
       let scale = token.scale(at: dynamicTypeSize, placeCap: placeCap)
       let size = token.size * scale
       let lineHeight = leading.map { size * $0 } ?? token.lineHeight * scale
+      let font = (face ?? token.font).font(size: size)
       content
-        .font((face ?? token.font).font(size: size))
+        .font(weight.map { font.weight($0) } ?? font)
         .lineHeight(.exact(points: lineHeight))
         .monospacedDigit(token.tabularNums)
         .evenLeading(face ?? token.font, size: size)
+    }
+
+    private var weight: Font.Weight? {
+      switch token.weight {
+      case 400: .regular
+      case 500: .medium
+      case 600: .semibold
+      case 700: .bold
+      default: nil
+      }
     }
   }
 

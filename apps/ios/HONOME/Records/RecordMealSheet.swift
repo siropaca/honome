@@ -685,29 +685,3 @@ struct RecordMealImage: View {
     }
   }
 }
-
-/// Places meal navigation in the Duo side band at the spec mock’s page and button insets.
-enum RecordMealBandLayout {
-  // In the mock the page clears the round corner, and the 44pt button starts 148pt down.
-  static let pageTop: CGFloat = 24
-  static let buttonCenter = Tokens.FloatingControl.railTop + closeSize / 2
-  static let closeSize = Tokens.Touch.touchLeast
-  static let railWidth: CGFloat = 84
-  /// The OS stands its tab bar and the clock on this line, a little inside the middle of the band.
-  static let railCenter = Tokens.FloatingControl.railCenter
-
-  /// The upper control clears the status indicators, including the margins reserved by UIKit.
-  static func controlTop(in size: CGSize, occlusions: [CGRect]) -> CGFloat {
-    let baseline = buttonCenter - closeSize / 2
-    let upperBand = CGRect(x: size.width - railWidth, y: 0, width: railWidth, height: baseline)
-    let occupiedBottom = occlusions.filter { upperBand.intersects($0) }.map(\.maxY).max() ?? 0
-    return max(baseline, occupiedBottom + Tokens.FloatingControl.occlusionGap)
-  }
-
-  /// Centers a legacy rail control within the existing navigation layout.
-  static func closePosition(in size: CGSize, occlusions: [CGRect] = []) -> CGPoint {
-    CGPoint(
-      x: size.width - railCenter, y: controlTop(in: size, occlusions: occlusions) + closeSize / 2
-    )
-  }
-}

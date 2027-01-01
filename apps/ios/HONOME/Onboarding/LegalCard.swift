@@ -56,7 +56,7 @@ struct LegalCard: View {
         contentWidth: geometry.size.width, screenWidth: accountWindow?.window?.bounds.width)
       ZStack(alignment: .topTrailing) {
         if !book {
-          SheetDimmer(travel: travel, opacity: Tokens.Opacity.legalSheetBackdrop).ignoresSafeArea()
+          SheetDimmer(travel: travel, opacity: Tokens.Opacity.behindSheet).ignoresSafeArea()
         }
         ScrollView {
           VStack(

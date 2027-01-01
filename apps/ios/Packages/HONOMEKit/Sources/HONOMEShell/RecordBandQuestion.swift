@@ -87,13 +87,18 @@ public struct RecordBandAutoOpening {
 }
 
 public enum RecordStripPrintBudget {
+  public static let edge: CGFloat = 32
+  public static let step: CGFloat = 10
+  public static let textGap: CGFloat = 10
+
+  /// Fits the largest possible stack without hiding the protected part of the caption.
   public static func count(
     available: Int, room: CGFloat, widestLine: CGFloat, protectedCaption: CGFloat, keepsNewest: Bool
   ) -> Int {
     guard available > 0 else { return 0 }
     for count in stride(from: min(3, available), through: 1, by: -1) {
-      if 42 + CGFloat(count - 1) * 10 + widestLine <= room { return count }
+      if edge + textGap + CGFloat(count - 1) * step + widestLine <= room { return count }
     }
-    return keepsNewest || 42 + protectedCaption <= room ? 1 : 0
+    return keepsNewest || edge + textGap + protectedCaption <= room ? 1 : 0
   }
 }

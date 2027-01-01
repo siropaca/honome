@@ -7,7 +7,7 @@ import SwiftUI
 struct CameraScreen<Meal: View, Place: View>: View {
   let model: CameraModel
   var close: (() -> Void)? = nil
-  var preview: ((CameraLayout) -> AnyView)? = nil
+  var preview: ((CameraLayout, CGPoint?) -> AnyView)? = nil
   var extra: ((CameraLayout) -> AnyView)? = nil
   var frameChanged: ((CGRect) -> Void)? = nil
   var retakeGesture: (() -> Void)? = nil
@@ -35,6 +35,14 @@ struct CameraScreen<Meal: View, Place: View>: View {
             size: size, regular: horizontal == .regular && vertical == .regular),
           reserved: regions.occlusions
         )
+        let closeCenter = RailPlace.center(
+          in: size, preferred: layout.closeCenter, occlusions: regions.occlusions)
+        // The outer layout already ends the right control at the reserved region's edge.
+        // Additional clearance would push it below the top row and off the meal switch's axis.
+        let flashClearance = layout.posture == .outer ? 0 : Tokens.FloatingControl.occlusionGap
+        let flashCenter = RailPlace.center(
+          in: size, preferred: layout.flashCenter, occlusions: regions.occlusions,
+          clearance: flashClearance)
         ZStack {
           CameraFinder(
             layout: layout, model: model, still: model.still, matchesMockCrop: staticFixture
@@ -49,14 +57,15 @@ struct CameraScreen<Meal: View, Place: View>: View {
           if model.phase != .denied && model.phase != .full {
             placeControl(in: layout)
           }
-          meal().frame(height: 44).position(layout.mealCenter)
-          if preview == nil || !model.frozen || showsPreviewClose {
-            closeButton.position(layout.closeCenter)
+          meal().frame(height: Tokens.Touch.touchLeast).position(layout.mealCenter)
+          if let closeCenter, preview == nil || !model.frozen || showsPreviewClose {
+            closeButton.position(closeCenter)
           }
-          if !model.frozen
-            && (model.flashAvailable || model.phase == .denied || model.phase == .full)
+          if let flashCenter,
+            !model.frozen
+              && (model.flashAvailable || model.phase == .denied || model.phase == .full)
           {
-            flashButton.position(layout.flashCenter)
+            flashButton.position(flashCenter)
           }
           if model.phase == .ready || model.phase == .loading || model.phase == .interrupted
             || model.phase == .denied || model.phase == .full
@@ -64,13 +73,10 @@ struct CameraScreen<Meal: View, Place: View>: View {
             shutter.position(layout.shutterCenter)
           }
           if let preview, model.frozen {
-            preview(layout)
+            preview(layout, flashCenter)
           } else if model.phase == .finished {
-            Button {
+            WideButton(title: Text(.previewRetake), kind: .photo, icon: .undo, fitsTitle: true) {
               model.retake()
-            } label: {
-              Label(.previewRetake, systemImage: "arrow.counterclockwise")
-                .padding(12).background(.black.opacity(0.65), in: Capsule())
             }
             .position(layout.shutterCenter)
             .accessibilityIdentifier("camera.retake")
@@ -113,18 +119,19 @@ struct CameraScreen<Meal: View, Place: View>: View {
         layout.posture == .innerSideways || (layout.posture == .phone && layout.hidesStatusBar)
       let foot =
         noteOverPhoto
-        ? layout.placeCenter.y + 22 : layout.shutterCenter.y - 36 - 10
-      let top = layout.closeCenter.y + 26
+        ? layout.placeCenter.y + Tokens.Touch.touchLeast / 2
+        : layout.shutterCenter.y - Tokens.CameraShutter.diameter / 2 - 10
+      let top = layout.closeCenter.y + Tokens.Touch.touchLeast / 2 + Tokens.Space.space1
       let room = max(0, foot - top)
       place()
-        .frame(maxWidth: max(0, layout.placeWidth - 24))
+        .frame(maxWidth: max(0, layout.placeWidth - Tokens.Space.space6))
         .fixedSize(horizontal: false, vertical: true)
         .frame(height: room, alignment: .bottom)
         .position(x: layout.placeCenter.x, y: foot - room / 2)
     } else {
       place()
         .frame(maxWidth: max(0, layout.placeWidth - 2 * Tokens.Layout.screenMargin))
-        .frame(height: 44)
+        .frame(height: Tokens.Touch.touchLeast)
         .position(layout.placeCenter)
     }
   }
@@ -155,37 +162,23 @@ struct CameraScreen<Meal: View, Place: View>: View {
 
   /// Closes the camera without sending an additional capture.
   private var closeButton: some View {
-    Button {
+    RoundGlassButton(icon: .close, ground: .photo) {
+      guard model.phase != .taking, model.phase != .protecting else { return }
       if let close { close() } else { dismiss() }
-    } label: {
-      roundControl(.cameraCloseGlyph)
     }
     .accessibilityIdentifier("camera.close")
-    .disabled(model.phase == .taking || model.phase == .protecting)
+    .allowsHitTesting(model.phase != .taking && model.phase != .protecting)
   }
 
   /// Toggles flash mode for the next capture.
   private var flashButton: some View {
-    Button {
+    RoundGlassButton(
+      icon: model.flash ? .flash : .flashOff, ground: .photo,
+      appearance: model.flash ? .on : .normal
+    ) {
       model.toggleFlash()
-    } label: {
-      roundControl(model.flash ? .cameraFlashGlyph : .cameraFlashOffGlyph, highlighted: model.flash)
     }
     .accessibilityIdentifier(model.flash ? "camera.flash.on" : "camera.flash")
-  }
-
-  /// Matches the mock's 44 pt glass control, 20 pt template and half-point rim.
-  private func roundControl(_ glyph: ImageResource, highlighted: Bool = false) -> some View {
-    Image(glyph)
-      .renderingMode(.template)
-      .resizable()
-      .frame(width: 20, height: 20)
-      .foregroundStyle(highlighted ? Color.gold : Color.ink)
-      .frame(width: 44, height: 44)
-      .background(.paper.opacity(0.62), in: Circle())
-      .glassEffect(.clear, in: .circle)
-      .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-      .contentShape(.circle)
   }
 
   /// Draws the shutter for touch and hardware capture.
@@ -193,12 +186,14 @@ struct CameraScreen<Meal: View, Place: View>: View {
     Button {
       model.take()
     } label: {
-      Circle().frame(width: 72, height: 72).contentShape(.circle)
+      Circle().frame(
+        width: Tokens.CameraShutter.diameter, height: Tokens.CameraShutter.diameter
+      ).contentShape(.circle)
     }
     .buttonStyle(CameraShutterStyle())
     .accessibilityIdentifier("camera.shutter")
     .disabled(!model.canShoot)
-    .opacity(model.canShoot ? 1 : 0.3)
+    .opacity(model.canShoot ? 1 : Tokens.Opacity.disabled)
   }
 
   /// Uses the shared camera and protection messages without resizing the finder.
@@ -224,10 +219,8 @@ struct CameraScreen<Meal: View, Place: View>: View {
         }
       }
     case .failed:
-      Button {
+      WideButton(title: Text(.cameraRetry), fitsTitle: true) {
         model.retry()
-      } label: {
-        Text(.cameraRetry)
       }
       .position(x: layout.frame.midX, y: layout.frame.midY)
     default:
@@ -240,7 +233,8 @@ struct CameraScreen<Meal: View, Place: View>: View {
     _ title: LocalizedStringResource, note: LocalizedStringResource,
     action: LocalizedStringResource, layout: CameraLayout, perform: @escaping () -> Void
   ) -> some View {
-    let top = min(layout.frame.maxY, layout.closeCenter.y + 26)
+    let top = min(
+      layout.frame.maxY, layout.closeCenter.y + Tokens.Touch.touchLeast / 2 + Tokens.Space.space1)
     let width = max(0, layout.frame.width - 4 * Tokens.Layout.screenMargin)
     return VStack(spacing: Tokens.Space.space3) {
       ViewThatFits(in: .vertical) {
@@ -248,16 +242,9 @@ struct CameraScreen<Meal: View, Place: View>: View {
         ScrollView { noticeWords(title, note: note) }
           .scrollIndicators(.hidden)
       }
-      Button(action: perform) {
-        Text(action).textStyle(Tokens.Typography.body).fontWeight(.semibold)
-          .foregroundStyle(.paper)
-          .padding(.horizontal, Tokens.Space.space6)
-          .padding(.vertical, Tokens.Space.space3)
-          .frame(minHeight: 52)
-          .background(.ink, in: Capsule())
-      }
-      .accessibilityIdentifier("camera.retry").buttonStyle(.plain)
-      .padding(.top, Tokens.Space.space3)
+      WideButton(title: Text(action), fitsTitle: true, action: perform)
+        .accessibilityIdentifier("camera.retry")
+        .padding(.top, Tokens.Space.space3)
     }
     .multilineTextAlignment(.center)
     .frame(width: width, height: layout.frame.maxY - top)
@@ -278,16 +265,21 @@ struct CameraScreen<Meal: View, Place: View>: View {
 
 /// Paints the mock's 3.5 pt ring, pressed disc and outer shadow.
 private struct CameraShutterStyle: ButtonStyle {
+  /// Keeps the outer ring fixed as the filled shutter disc responds to the press.
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .foregroundStyle(.clear)
       .background {
         ZStack {
-          Circle().strokeBorder(.ink, lineWidth: 3.5)
-          Circle().fill(.ink).padding(8).scaleEffect(configuration.isPressed ? 0.86 : 1)
+          Circle().strokeBorder(.ink, lineWidth: Tokens.CameraShutter.ring)
+          Circle().fill(.ink).padding(Tokens.Space.space2)
+            .scaleEffect(configuration.isPressed ? Tokens.CameraShutter.pressedScale : 1)
         }
         .compositingGroup()
-        .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 1)
+        .shadow(
+          color: .black.opacity(Tokens.SurfaceShadow.CameraShutter.opacity),
+          radius: Tokens.SurfaceShadow.CameraShutter.radius, y: Tokens.SurfaceShadow.CameraShutter.y
+        )
       }
   }
 }

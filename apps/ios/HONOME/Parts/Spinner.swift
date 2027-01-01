@@ -25,6 +25,3 @@ struct Spinner: View {
     .frame(width: 16, height: 16)
   }
 }
-
-/// Keeps the current recording screens on the same spinner during migration.
-typealias RecordSpinner = Spinner

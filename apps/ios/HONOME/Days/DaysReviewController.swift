@@ -923,7 +923,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let opening = besideButton && (view.window == nil || transitionCoordinator != nil)
     let top = max(
       (opening ? openingTop : nil) ?? windowTop,
-      book || outerRail ? RecordMealBandLayout.pageTop : 0)
+      book || outerRail ? RailPlace.pageTop : 0)
     let bottom = height - view.accessoryBoundary(accessoryTop)
     guard width > 0, height > 0,
       needsReflow || width != laidOutWidth || height != laidOutHeight || top != lastTop

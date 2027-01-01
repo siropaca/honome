@@ -980,7 +980,7 @@ struct MainTabs: View {
     {
       GeometryReader { geometry in
         let global = geometry.frame(in: .global)
-        let band = hasBookLayout || daysSettingsInBand ? RecordMealBandLayout.railWidth : 0
+        let band = hasBookLayout || daysSettingsInBand ? RailPlace.width : 0
         let usable = max(0, geometry.size.width - band)
         let pages = AccountSpread(contentWidth: usable, screenWidth: geometry.size.width)
         let page = CGRect(

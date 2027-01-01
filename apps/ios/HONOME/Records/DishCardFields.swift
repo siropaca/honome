@@ -11,12 +11,14 @@ final class DishCardTextView: UITextView {
   private(set) var followedOffset: Int?
   override var undoManager: UndoManager? { sharedUndo }
 
+  /// Centers the caret within the line without changing the text layout.
   override func caretRect(for position: UITextPosition) -> CGRect {
     let rect = super.caretRect(for: position)
     guard let font, rect.height > font.pointSize else { return rect }
     return rect.insetBy(dx: 0, dy: (rect.height - font.pointSize) / 2)
   }
 
+  /// Tracks which edge of the selection the editor needs to follow.
   func trackSelection() {
     let ranges = selectedRanges.filter { $0.location != NSNotFound }
     guard let first = ranges.min(by: { $0.location < $1.location }),
@@ -45,12 +47,14 @@ final class DishCardTextView: UITextView {
     }
   }
 
+  /// Distinguishes a paste from a Return key press during the delegate callback.
   override func paste(_ sender: Any?) {
     pasting = true
     defer { pasting = false }
     super.paste(sender)
   }
 
+  /// Lets Backspace in an empty memo return to the name field.
   override func deleteBackward() {
     guard !emptyBackspace() else { return }
     super.deleteBackward()
@@ -58,6 +62,7 @@ final class DishCardTextView: UITextView {
 }
 
 extension DishCardController {
+  /// Applies the shared field colors and connects native text input to the draft.
   func setupFields() {
     for field in [name, memo] {
       field.sharedUndo = fieldUndo
@@ -80,7 +85,7 @@ extension DishCardController {
       }
     }
     for hint in [nameHint, memoHint] {
-      hint.textColor = UIColor(resource: .inkSecondary)
+      hint.textColor = UIColor(resource: .inkPlaceholder)
       hint.isUserInteractionEnabled = false
     }
     name.text = draft.name
@@ -106,6 +111,7 @@ extension DishCardController {
     }
   }
 
+  /// Uses the type token at the card's selected Dynamic Type size.
   func fieldFont(_ token: TextStyleToken) -> UIFont {
     BundledFonts.register()
     let size = token.size * token.scale(at: appearance.textSize)
@@ -113,6 +119,7 @@ extension DishCardController {
     return .systemFont(ofSize: size)
   }
 
+  /// Resolves the token's full line height for UIKit measurement.
   func lineHeight(_ token: TextStyleToken) -> CGFloat {
     token.lineHeight * token.scale(at: appearance.textSize)
   }
@@ -147,6 +154,7 @@ extension DishCardController {
     return max(1, (bounds.height / lineHeight).rounded()) * lineHeight
   }
 
+  /// Updates type and line layout without disturbing an active composition.
   func updateFieldStyle() {
     guard !composing else { return }
     for (field, hint, token) in [
@@ -175,6 +183,7 @@ extension DishCardController {
     }
   }
 
+  /// Routes name edits through the rules for Return, paste, and the next field.
   func textView(
     _ textView: UITextView, shouldChangeTextInRanges ranges: [NSValue], replacementText text: String
   ) -> Bool {
@@ -203,20 +212,24 @@ extension DishCardController {
     return false
   }
 
+  /// Starts following the active field as the keyboard opens.
   func textViewDidBeginEditing(_ textView: UITextView) {
     (textView as? DishCardTextView)?.trackSelection()
     scheduleFieldUpdate()
     layoutForInput()
   }
 
+  /// Keeps fields inactive during a write or dismissal.
   func textViewShouldBeginEditing(_ textView: UITextView) -> Bool { acceptsCardInput }
 
+  /// Reflows the paper after UIKit has moved or cleared the first responder.
   func textViewDidEndEditing(_ textView: UITextView) {
     // The next first responder can be the other field.
     scheduleFieldUpdate()
     layoutForInput()
   }
 
+  /// Redraws the empty-field hints and queues draft persistence.
   func textViewDidChange(_ textView: UITextView) {
     nameHint.isHidden = !name.text.isEmpty
     memoHint.isHidden = !memo.text.isEmpty
@@ -224,22 +237,26 @@ extension DishCardController {
     scheduleFieldUpdate()
   }
 
+  /// Follows the active selection edge and queues the new caret position.
   func textViewDidChangeSelection(_ textView: UITextView) {
     (textView as? DishCardTextView)?.trackSelection()
     scheduleFieldUpdate()
     followCaret()
   }
 
+  /// Pauses draft normalization until Writing Tools finishes.
   func textViewWritingToolsWillBegin(_ textView: UITextView) {
     writingTools = true
     fieldUpdate?.cancel()
   }
 
+  /// Resumes draft normalization after Writing Tools finishes.
   func textViewWritingToolsDidEnd(_ textView: UITextView) {
     writingTools = false
     scheduleFieldUpdate()
   }
 
+  /// Coalesces text callbacks and waits for composition and undo to settle.
   private func scheduleFieldUpdate() {
     guard acceptsCardInput, !editingGroup, !followingHistory else { return }
     fieldUpdate?.cancel()
@@ -257,6 +274,7 @@ extension DishCardController {
     }
   }
 
+  /// Reads both fields and the insertion state for a recoverable draft.
   func currentDraft() -> DishCardDraft {
     var current = draft
     current.name = name.text
@@ -271,6 +289,7 @@ extension DishCardController {
     return current
   }
 
+  /// Refreshes the save face when the edit state changes and queues the latest draft.
   func reportDraft(force: Bool = false) {
     guard !composing, !editingGroup else { return }
     draft = currentDraft()
@@ -290,6 +309,7 @@ extension DishCardController {
     }
   }
 
+  /// Completes a grouped undo or redo before applying the name's line rules.
   func settleHistoryAndName() {
     let direction = historyDirection
     historyDirection = nil
@@ -303,6 +323,7 @@ extension DishCardController {
     reconcileName(registersUndo: direction == nil)
   }
 
+  /// Normalizes pasted or composed newlines after UIKit commits them.
   private func reconcileName(registersUndo: Bool) {
     guard !composing, !editingGroup else { return }
     let normalized = name.text.replacingOccurrences(of: "\r\n", with: "\n")
@@ -337,6 +358,7 @@ extension DishCardController {
     }
   }
 
+  /// Transfers the text after the first line to the memo with grouped undo.
   private func applyPaste(
     name newName: String, memo newMemo: String, offset: Int, moveFocus: Bool = true,
     registersUndo: Bool = true
@@ -351,6 +373,7 @@ extension DishCardController {
     scheduleFieldUpdate()
   }
 
+  /// Updates both fields and their selections as one coordinated edit.
   private func restoreWords(
     name newName: String, memo newMemo: String, nameSelection: [NSRange], memoSelection: [NSRange],
     registersUndo: Bool = true
@@ -388,6 +411,7 @@ extension DishCardController {
     view.setNeedsLayout()
   }
 
+  /// Records the history direction for reconciliation after UIKit's undo callback.
   @objc private func undoChanged(_ event: Notification) {
     guard acceptsCardInput, !followingHistory else { return }
     historyDirection = event.name == .NSUndoManagerDidUndoChange ? .undo : .redo
@@ -399,6 +423,7 @@ extension DishCardController {
     [name, memo].contains { $0.isFirstResponder && $0.selectedRanges.contains { $0.length > 0 } }
   }
 
+  /// Moves the first responder and caret only when the card still accepts edits.
   func focus(_ field: DishCardTextView, at offset: Int? = nil) {
     guard acceptsCardInput, !composing else { return }
     guard field.becomeFirstResponder() else { return }
@@ -406,11 +431,13 @@ extension DishCardController {
     layoutForInput()
   }
 
+  /// Requests a fresh keyboard-aware layout and follows the active caret.
   private func layoutForInput() {
     view.setNeedsLayout()
     followCaret()
   }
 
+  /// Schedules a caret reveal after the current layout pass.
   func followCaret() {
     caretUpdate?.cancel()
     caretUpdate = Task { @MainActor [weak self] in
@@ -420,6 +447,7 @@ extension DishCardController {
     }
   }
 
+  /// Scrolls only far enough to keep the caret or selection edge visible.
   func keepCaretInPaper() {
     if request.freezesMotion {
       for field in [name, memo] {
@@ -443,7 +471,8 @@ extension DishCardController {
     } else {
       return
     }
-    let target = field.convert(field.caretRect(for: position), to: paper).insetBy(dx: 0, dy: -8)
+    let target = field.convert(field.caretRect(for: position), to: paper).insetBy(
+      dx: 0, dy: -Tokens.Space.space2)
     let viewport = caretViewport
     var offset = paper.contentOffset.y
     if target.minY < viewport.minY { offset += target.minY - viewport.minY }
