@@ -5,7 +5,8 @@ import type {
   recordCommitResult,
 } from '@honome/api'
 import type { infer as Infer } from 'zod'
-import type { Deps, Sql } from '../deps.ts'
+import { sha256Hex, timeId } from '../auth/tokens.ts'
+import { type Deps, type Sql, systemRandom } from '../deps.ts'
 import { fail, failRecordOperation } from '../errors.ts'
 import { readMealPresence } from './meal-membership.ts'
 import { purgeMealMemos } from './meal-memos.ts'
@@ -40,6 +41,7 @@ type CommitOptions = {
   deferMealMemoPurge?: true
   deferMealCleanup?: boolean
   recordFirst?: boolean
+  purgeEmptyPlace?: boolean
 }
 
 function isSweptReservation(row: PhotoObject) {
@@ -99,15 +101,72 @@ export async function commitCommands(
     paired?.body.kind === 'place' ? paired.body.decision.mealId : undefined,
     options,
   )
-  if (!paired) return { ...state, results: [first] }
+  if (!paired) {
+    if (first.result === 'purged' && primary.body.kind === 'place')
+      await restorePurgedPlace(
+        sql,
+        state,
+        primary.body,
+        primary.wire.digest,
+        now,
+      )
+    return { ...state, results: [first] }
+  }
   const second =
     first.result === 'alreadySaved' || first.result === 'needPhoto'
       ? { ...first, op: paired.wire.op }
-      : await apply(sql, state, paired, probe, now)
+      : await apply(sql, state, paired, probe, now, undefined, {
+          purgeEmptyPlace:
+            first.result === 'committed' && primary.body.kind === 'locate',
+        })
   return {
     ...state,
     results: requests[0] === primary ? [first, second] : [second, first],
   }
+}
+
+/** Restores the erased winner once, using the exact bytes supplied by a device. */
+async function restorePurgedPlace(
+  sql: Sql,
+  state: RecordSnapshot,
+  body: Extract<Command['body'], { kind: 'place' }>,
+  digest: string,
+  now: Date,
+) {
+  const { owner, op: erased } = body
+  const meal = body.decision.mealId
+  const [eligible] = await sql.query(
+    `select 1 from record_changes c
+      where c.account_id=$1 and c.op=$2 and c.meal_id=$3 and c.recoverable_place_digest=$4
+        and not exists (select 1 from place_decisions p
+          where p.account_id=c.account_id and p.meal_id=c.meal_id)`,
+    [owner, erased, meal, digest],
+  )
+  if (!eligible || (await readMealPresence(sql, owner, meal)) === 'empty')
+    return
+  const op = timeId(now.getTime(), systemRandom)
+  const recovered = {
+    ...body,
+    op,
+    changedAt: now.toISOString(),
+    saveId: null,
+    decision: { ...body.decision, decisionId: op, saveId: null },
+  }
+  const raw = JSON.stringify(recovered)
+  await apply(
+    sql,
+    state,
+    {
+      body: recovered,
+      wire: { op, kind: 'place', body: raw, digest: await sha256Hex(raw) },
+    },
+    {},
+    now,
+  )
+  await sql.query(
+    'update record_changes set recoverable_place_digest=null where account_id=$1 and op=$2',
+    [owner, erased],
+  )
 }
 
 /** Uses stable entries for previously accepted and superseded commands. */
@@ -207,6 +266,7 @@ async function apply(
   let mealId: string | null = null
   let photoId: string | null = null
   let emptyMeals: readonly string[] = []
+  let purged = false
   switch (body.kind) {
     case 'save': {
       mealId = body.membership.mealId
@@ -237,7 +297,12 @@ async function apply(
     case 'place': {
       mealId = body.decision.mealId
       const presence = await readMealPresence(sql, owner, mealId)
-      if (presence === 'empty') return receipt(wire, 'emptyMeal')
+      if (presence === 'empty') {
+        if (!options?.purgeEmptyPlace) return receipt(wire, 'emptyMeal')
+        // A committed locate refers to this op even when the place has nowhere to apply.
+        purged = true
+        break
+      }
       // The place keeps its original meal ID, even if its live dishes are displayed elsewhere.
       if (presence === 'arranged')
         await sql.query(
@@ -299,7 +364,7 @@ async function apply(
       owner,
       seq,
       op,
-      body.kind,
+      purged ? 'purged' : body.kind,
       body.kind !== 'edit' &&
       body.kind !== 'mealMemo' &&
       body.kind !== 'arrange' &&
@@ -309,8 +374,8 @@ async function apply(
       itemId,
       mealId,
       photoId,
-      wire.body,
-      wire.digest,
+      purged ? null : wire.body,
+      purged ? null : wire.digest,
       now,
     ],
   )
@@ -325,12 +390,12 @@ async function apply(
     seq,
   ])
   state.high = seq
-  return receipt(wire, 'committed', {
+  return receipt(wire, purged ? 'purged' : 'committed', {
     seq,
     op,
-    kind: body.kind,
-    body: wire.body,
-    digest: wire.digest,
+    kind: purged ? 'purged' : body.kind,
+    body: purged ? null : wire.body,
+    digest: purged ? null : wire.digest,
   })
 }
 

@@ -132,6 +132,38 @@ extension RecordStore {
       atMs: atMs, items: arrangementLiveItemKeys(db, meal: meal))
   }
 
+  /// Rechecks the received winner after a removal may have emptied the destination on the server.
+  func recheckPlaceAfterArrangement(
+    _ db: Database, operation: ArrangementOperation, seq: Int, atMs: Int64
+  ) throws {
+    guard
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM arrangements WHERE account_id = ? AND op = ? AND made_here = 1
+            AND json_extract(CAST(body AS TEXT), '$.action') IN ('move', 'merge'))
+          """, arguments: [owner, operation.op]) == true
+    else { return }
+    var links = try arrangementMealLinks(db)
+    let meal = links.target(operation.replayMeal)
+    guard try hasDisplayedMealItems(db, meal: meal),
+      let winner = try decisionWinner(db, meal: meal),
+      let raw = try Data.fetchOne(
+        db,
+        sql: """
+          SELECT p.raw FROM inbox p WHERE p.account_id = ? AND p.op = ?
+            AND p.kind = 'place' AND p.applied = 1 AND p.raw IS NOT NULL
+            AND EXISTS (SELECT 1 FROM inbox r
+              WHERE r.account_id = p.account_id AND r.kind = 'remove' AND r.applied = 1
+                AND r.seq > p.seq AND r.seq < ?)
+            AND NOT EXISTS (SELECT 1 FROM outbox q WHERE q.account_id = p.account_id AND q.op = p.op)
+          """, arguments: [owner, winner.op, seq])
+    else { return }
+    try enqueue(
+      db, bytes: raw, op: winner.op, kind: winner.kind, save: winner.saveId, meal: meal,
+      atMs: atMs, items: arrangementLiveItemKeys(db, meal: meal))
+  }
+
   /// Both prerequisites survive a restart. Standalone location decisions mark completed copies.
   func reconcileSplitLocations(_ db: Database, save: String? = nil, atMs: Int64) throws {
     let rows = try Row.fetchAll(

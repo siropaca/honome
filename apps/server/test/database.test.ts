@@ -66,9 +66,14 @@ test('migrations are repeatable and refuse a changed database ledger', async () 
   }
 })
 
-test('migration 0008 adds only the arrangement index to an existing stream', async () => {
+test('migrations 0008 and 0009 add an index and optional recovery metadata to an existing stream', async () => {
   await db.query('drop index if exists record_changes_arrange')
-  await db.query("delete from schema_migrations where version='0008'")
+  await db.query(
+    'alter table record_changes drop column recoverable_place_digest',
+  )
+  await db.query(
+    "delete from schema_migrations where version in ('0008', '0009')",
+  )
   const { account } = await login(harness(db))
   await db.query('insert into sync_heads(account_id,high) values($1,1)', [
     account.id,
@@ -84,7 +89,13 @@ test('migration 0008 adds only the arrangement index to an existing stream', asy
     )
   const before = await indexes()
   await migrate(db)
-  assert.deepEqual(await db.query('select * from record_changes'), original)
+  assert.deepEqual(
+    await db.query('select * from record_changes'),
+    original.map((row) => ({
+      ...row,
+      recoverable_place_digest: null,
+    })),
+  )
   assert.deepEqual(
     (await indexes()).filter(
       (row) => !before.some(({ indexdef }) => indexdef === row.indexdef),

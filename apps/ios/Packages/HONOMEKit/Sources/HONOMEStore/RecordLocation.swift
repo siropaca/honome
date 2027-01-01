@@ -417,7 +417,9 @@ extension RecordStore {
     if let region = fix.region {
       var links = try arrangementMealLinks(db)
       let displayedMeal = links.target(meal)
-      if try displayedPlaceDecision(db, meal: displayedMeal, links: links) == nil {
+      if try hasDisplayedMealItems(db, meal: displayedMeal),
+        try displayedPlaceDecision(db, meal: displayedMeal, links: links) == nil
+      {
         place = try writePlace(
           db, place: .region(recordWireCopy(region)), meal: meal, save: save,
           parent: nil, automatic: true, surface: .location, position: nil, atMs: fix.atMs)

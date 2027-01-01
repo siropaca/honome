@@ -38,7 +38,7 @@ begin
     grant select on restore_state, sync_heads, record_changes, photo_objects to app;
     grant insert on sync_heads, record_changes, photo_objects to app;
     grant update (high) on sync_heads to app;
-    grant update (kind, body, digest) on record_changes to app;
+    grant update (kind, body, digest, recoverable_place_digest) on record_changes to app;
     grant update (save_id, state, expires_at, verified_at, retired_at) on photo_objects to app;
     grant select on restore_state, sync_heads, record_changes, photo_objects to backup_reader;
     grant select on photo_objects to photo_eraser;

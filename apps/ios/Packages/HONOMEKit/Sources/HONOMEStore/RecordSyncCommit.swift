@@ -132,6 +132,19 @@ extension RecordStore {
           guard memo.memo.value != nil else { throw RecordSyncError.invalidReply }
           try forgetPurgedSyncOperation(db, op: op.op)
           try purgeEmptyMealMemo(db, meal: memo.mealId)
+        } else if case .place = sent, queued != nil,
+          try Bool.fetchOne(
+            db,
+            sql: """
+              SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND seq = ?
+                AND op = ? AND kind = 'place' AND raw = ? AND applied = 1)
+              """, arguments: [owner, entry.seq, op.op, Data(op.body.utf8)]) == true
+        {
+          // A rechecked choice has lost its original stream body. The replacement has its own op.
+          try forgetPurgedSyncOperation(db, op: op.op)
+          try db.execute(
+            sql: "DELETE FROM place_decisions WHERE account_id = ? AND decision_id = ? AND seq = ?",
+            arguments: [owner, op.op, entry.seq])
         } else {
           try db.execute(
             sql: "DELETE FROM outbox WHERE account_id = ? AND op = ? AND body = ?",

@@ -1,5 +1,9 @@
 import type { RecordBody } from '@honome/api'
-import type { ArrangeOperation } from '@honome/domain'
+import {
+  type ArrangeOperation,
+  type RecordPlaceDecision,
+  winningPlace,
+} from '@honome/domain'
 import type { Sql } from '../deps.ts'
 import { failRecordOperation } from '../errors.ts'
 import {
@@ -171,6 +175,20 @@ async function purgeMealPlaces(
   mealIds: readonly string[],
   assignments: readonly string[] = [],
 ) {
+  const choices = await sql.query<RecordPlaceDecision>(
+    `with recursive choices as (
+       select * from place_decisions where account_id=$1 and meal_id=any($2::uuid[])
+       union
+       select parent.* from place_decisions parent join choices c
+         on parent.account_id=c.account_id and parent.decision_id=c.previous_id
+     )
+     select decision_id as id, meal_id as "mealId", origin, depth::float8,
+       previous_id as "previousId", seq::float8, null as "localOrder" from choices`,
+    [owner, mealIds],
+  )
+  const winners = mealIds.map((mealId) =>
+    winningPlace({ mealId, decisions: choices }),
+  )
   const decisions = await sql.query<{ shop_id: string | null }>(
     `delete from place_decisions where account_id=$1 and meal_id=any($2::uuid[])
      returning shop_id`,
@@ -184,9 +202,11 @@ async function purgeMealPlaces(
     assignments,
   )
   await sql.query(
-    `update record_changes set kind='purged', body=null, digest=null
-     where account_id=$1 and kind='place' and meal_id=any($2::uuid[])`,
-    [owner, mealIds],
+    `update record_changes set kind='purged', body=null, digest=null,
+       recoverable_place_digest=case when kind='place' and op=any($3::uuid[]) then digest end
+     where account_id=$1 and meal_id=any($2::uuid[])
+       and (kind='place' or recoverable_place_digest is not null)`,
+    [owner, mealIds, winners],
   )
 }
 

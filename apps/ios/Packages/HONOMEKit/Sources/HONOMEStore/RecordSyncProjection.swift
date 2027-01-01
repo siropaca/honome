@@ -30,6 +30,7 @@ extension RecordStore {
       try projectArrangement(db, operation: operation, raw: raw, madeHere: false, batch: batch)
       try releaseSyncMealWork(
         db, arrangement: operation, atMs: atMs, links: batch?.history?.mealLinks())
+      try recheckPlaceAfterArrangement(db, operation: operation, seq: seq, atMs: atMs)
     case .mealMemo(let value):
       try projectMealMemo(db, value)
     case .place(let value):
@@ -324,6 +325,13 @@ extension RecordStore {
   ) throws {
     let item = value.itemId
     let meal = try liveItemSavedMeal(db, item: item)
+    let displayedMeal = try String.fetchOne(
+      db,
+      sql: """
+        SELECT lead.meal_id FROM record_memberships m
+        JOIN record_memberships lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
+        WHERE m.account_id = ? AND m.item_id = ?
+        """, arguments: [owner, item])
     let removedFrom =
       try meal
       ?? String.fetchOne(
@@ -399,7 +407,16 @@ extension RecordStore {
         arguments: [owner, item])
     }
     try refreshArrangements(db, items: [item], batch: batch)
-    if let meal {
+    let touchedMeals = Set([meal, displayedMeal, removedFrom].compactMap { $0 })
+    var memoMeals: Set<String> = []
+    if !touchedMeals.isEmpty {
+      var links = try batch?.history?.mealLinks() ?? arrangementMealLinks(db)
+      for touched in touchedMeals {
+        let target = links.target(touched)
+        memoMeals.formUnion(links.sources(for: target).memoOrder)
+      }
+    }
+    for meal in memoMeals {
       try relinkMealMemoOutbox(db, meal: meal)
       try purgeEmptyMealMemo(db, meal: meal)
     }

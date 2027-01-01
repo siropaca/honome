@@ -4,7 +4,7 @@ import { routes } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import type { Db } from '../src/deps.ts'
 import { arrangeMove } from './arrange-cases.ts'
-import { capture, command, place } from './commit-cases.ts'
+import { capture, command, editItem, place } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { send } from './support.ts'
 
@@ -16,19 +16,26 @@ export async function arrangeMealWriteCases(t: TestContext, db: Db) {
   const { epoch } = await head()
   const route = routes['records-commit']
 
-  async function commit(wire: ReturnType<typeof command>, build = 1016) {
+  async function commitBatch(
+    operations: ReturnType<typeof command>[],
+    build = 1016,
+  ) {
     const response = await send(app, 'POST', route.path, {
       bearer: a.session.accessToken,
       build,
       body: {
         owner,
         epoch,
-        operations: [wire],
-        ...(wire.kind === 'save' && { recordFirst: true }),
+        operations,
+        ...(operations[0]?.kind === 'save' && { recordFirst: true }),
       },
     })
     assert.equal(response.status, 200, await response.clone().text())
-    const [result] = route.response.parse(await response.json()).results
+    return route.response.parse(await response.json()).results
+  }
+
+  async function commit(wire: ReturnType<typeof command>, build = 1016) {
+    const [result] = await commitBatch([wire], build)
     assert.ok(result)
     return result
   }
@@ -76,6 +83,247 @@ export async function arrangeMealWriteCases(t: TestContext, db: Db) {
       [owner, operations.map(({ op }) => op)],
     )
   }
+
+  await t.test(
+    'a late fix publishes the anchor for an empty paired meal',
+    async () => {
+      const first = capture(owner)
+      const moved = capture(owner)
+      const meal = first.membership.mealId
+      moved.membership.mealId = meal
+      moved.membership.action = 'add'
+      await accept(command(first))
+      await accept(command(moved))
+      await accept(remove(first))
+      const split = {
+        ...arrangeMove(owner, moved.item.itemId, meal),
+        action: 'split',
+        pending: moved.saveId,
+      }
+      const arranged = await accept(command(split))
+      const region = {
+        datasetYear: 2025,
+        areaCode: '13113',
+        level: 'municipality',
+        originalName: 'Fixture region',
+        label: 'Fixture region',
+        dictionaryVersion: '1',
+      }
+      const base = place(owner, meal, id(), moved.saveId)
+      const choice = command({
+        ...base,
+        decision: {
+          ...base.decision,
+          kind: 'region',
+          region,
+          origin: 'auto',
+          depth: 0,
+          previousId: null,
+          surface: 'location',
+        },
+      })
+      const op = id()
+      const locate = command({
+        owner,
+        op,
+        kind: 'locate',
+        changedAt: at,
+        itemId: moved.item.itemId,
+        saveId: moved.saveId,
+        pairedPlaceId: choice.op,
+        location: {
+          itemId: moved.item.itemId,
+          op,
+          saveId: moved.saveId,
+          state: 'fixed',
+          position: {
+            lat: 35,
+            lon: 139,
+            accuracyM: 5,
+            measuredAt: at,
+            source: 'device',
+            reduced: false,
+          },
+          region,
+          resolvedAt: at,
+        },
+      })
+      const results = await commitBatch([locate, choice])
+      assert.equal(results[0]?.result, 'committed')
+      const anchor = {
+        seq: arranged.entry.seq + 2,
+        op: choice.op,
+        kind: 'purged',
+        body: null,
+        digest: null,
+      }
+      assert.deepEqual(results[1], {
+        op: choice.op,
+        result: 'purged',
+        entry: anchor,
+        photoId: null,
+      })
+      assert.deepEqual(await commitBatch([locate, choice]), results)
+      const changes = routes['records-changes']
+      const page = await send(app, 'POST', changes.path, {
+        bearer: a.session.accessToken,
+        build: 1015,
+        body: {
+          owner,
+          epoch,
+          after: arranged.entry.seq,
+          anchor: arranged.op,
+          through: anchor.seq,
+        },
+      })
+      assert.equal(page.status, 200, await page.clone().text())
+      assert.deepEqual(changes.response.parse(await page.json()).entries, [
+        results[0].entry,
+        anchor,
+      ])
+    },
+  )
+
+  for (const action of ['move', 'merge'] as const) {
+    await t.test(
+      `a place retry restores the winner once after remove then ${action}`,
+      async () => {
+        const first = capture(owner)
+        const moved = capture(owner)
+        const meal = first.membership.mealId
+        const other = moved.membership.mealId
+        await accept(command(first))
+        await accept(command(moved))
+        const edit = command(editItem(owner, first.item.itemId))
+        await accept(edit)
+        const original = place(owner, meal, id(), first.saveId)
+        const shop = {
+          shopId: id(),
+          name: 'Fixture shop',
+          createdAt: at,
+          createdOp: original.op,
+          saveId: first.saveId,
+          position: {
+            lat: 35,
+            lon: 139,
+            accuracyM: 5,
+            measuredAt: at,
+            source: 'device',
+            reduced: false,
+          },
+        }
+        const choice = command({
+          ...original,
+          decision: { ...original.decision, kind: 'shop', shopId: shop.shopId },
+          shop,
+        })
+        const previous = await accept(choice)
+        await accept(remove(first))
+        assert.deepEqual(await changeKinds([command(first), edit, choice]), [
+          { kind: 'purged', purged: true },
+          { kind: 'purged', purged: true },
+          { kind: 'purged', purged: true },
+        ])
+        assert.deepEqual(
+          await db.query(
+            'select state from photo_objects where account_id=$1 and photo_id=$2',
+            [owner, first.photo.photoId],
+          ),
+          [{ state: 'retired' }],
+        )
+        assert.deepEqual(
+          await db.query(
+            'select shop_id from shops where account_id=$1 and shop_id=$2',
+            [owner, shop.shopId],
+          ),
+          [],
+        )
+        assert.equal((await commit(choice)).result, 'purged')
+        const arrangement =
+          action === 'move'
+            ? { ...arrangeMove(owner, moved.item.itemId, other), to: meal }
+            : {
+                owner,
+                op: id(),
+                kind: 'arrange',
+                action,
+                from: meal,
+                other,
+                earlier: meal,
+                itemId: first.item.itemId,
+                changedAt: at,
+              }
+        const movedResult = await accept(command(arrangement))
+
+        const [retry, repeated] = await Promise.all([
+          commit(choice),
+          commit(choice),
+        ])
+        assert.deepEqual(retry, repeated)
+        assert.equal(retry.result, 'purged')
+        assert.equal(retry.entry?.seq, previous.entry.seq)
+        assert.equal((await head()).high, movedResult.entry.seq + 1)
+        const shopRows = await db.query(
+          'select shop_id, (position).lat as lat from shops where account_id=$1 and shop_id=$2',
+          [owner, shop.shopId],
+        )
+        assert.deepEqual(shopRows, [{ shop_id: shop.shopId, lat: 35 }])
+        const choices = await db.query<{
+          decision_id: string
+          shop_id: string
+        }>(
+          'select decision_id, shop_id from place_decisions where account_id=$1 and meal_id=$2',
+          [owner, meal],
+        )
+        assert.equal(choices.length, 1)
+        assert.notEqual(choices[0]?.decision_id, choice.op)
+        assert.equal(choices[0]?.shop_id, shop.shopId)
+        await accept(remove(moved))
+      },
+    )
+  }
+
+  await t.test(
+    'retrying a place purged after an explicit no-place choice cannot restore it',
+    async () => {
+      const first = capture(owner)
+      const moved = capture(owner)
+      const meal = first.membership.mealId
+      await accept(command(first))
+      await accept(command(moved))
+      const earlier = place(owner, meal)
+      const clear = place(owner, meal)
+      const choice = command(earlier)
+      await accept(choice)
+      await accept(
+        command({
+          ...clear,
+          decision: {
+            ...clear.decision,
+            kind: 'none',
+            previousId: earlier.op,
+            depth: 2,
+          },
+        }),
+      )
+      await accept(remove(first))
+      const arrangement = await accept(
+        command({
+          ...arrangeMove(owner, moved.item.itemId, moved.membership.mealId),
+          to: meal,
+        }),
+      )
+      assert.equal((await commit(choice)).result, 'purged')
+      assert.equal((await head()).high, arrangement.entry.seq)
+      assert.deepEqual(
+        await db.query(
+          'select kind from place_decisions where account_id=$1 and meal_id=$2',
+          [owner, meal],
+        ),
+        [],
+      )
+    },
+  )
 
   await t.test(
     'removing the last stored item preserves the place and memo history when a moved item remains',

@@ -383,6 +383,133 @@ struct RecordArrangementPlaceMemoTests: RecordReviewFixture {
     }
   }
 
+  @Test func lateFixForEmptySourceOnlyQueuesTheSplitPlace() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let source = try await take(storage, first).mealID
+    _ = try await take(storage, second)
+    let split = try await save(storage, review(storage, source), .split(selected: [second.itemID]))
+    _ = try await storage.removeItem(first.itemID, request: req(now + 1))
+
+    let measured = recordDate(second.atMs + 1)
+    let location = try #require(
+      CaptureLocation(latitude: 35, longitude: 139, accuracy: 5, measuredAt: measured))
+    var window = FixWindow(capturedAt: recordDate(second.atMs), recent: [])
+    window.resume(at: recordDate(second.atMs))
+    window.offer(location, receivedAt: measured)
+    window.beginResolving(at: measured)
+    _ = try await storage.checkpointLocation(itemID: second.itemID, window: window)
+    let name = "Measured area"  // check-literals: allow test input
+    let area = Region(
+      datasetYear: 2025, areaCode: "1", level: .town, originalName: name, label: name,
+      dictionaryVersion: "1")
+    #expect(
+      try await storage.finishLocation(
+        itemID: second.itemID, status: .located(location, area), atMs: now + 2) == .applied)
+
+    let records = try await queued(storage, kinds: ["locate", "place"])
+    let locate = try #require(records.first { $0.kind == "locate" })
+    let fix = try APICodec.decoder().decode(
+      LocateRecordBody.self, from: Data(#require(locate.body).utf8))
+    #expect(fix.pairedPlaceId == nil)
+    let places = try records.filter { $0.kind == "place" }.map {
+      try APICodec.decoder().decode(PlaceRecordBody.self, from: Data(#require($0.body).utf8))
+    }
+    #expect(places.map(\.decision.mealId) == [split.mealID.recordKey])
+    #expect(places.first?.decision.region?.label == name)
+  }
+
+  @Test func receivingRemovalPurgesClearedSplitMemo() async throws {
+    let source = try openStorage()
+    let peer = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let meal = try await take(source, first).mealID
+    _ = try await take(source, second)
+    let split = try await save(source, review(source, meal), .split(selected: [second.itemID]))
+    let text = "Earlier memo"  // check-literals: allow test input
+    try await setMemo(source, split.mealID, text: text, time: now)
+    let initial = try await queued(source, kinds: ["save", "arrange", "mealMemo"])
+    let epoch = UUID().recordKey
+    try await peer.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+    try await receive(peer, initial, epoch: epoch, after: 0)
+    #expect(try await review(peer, split.mealID).memo == text)
+
+    let removalRequest = req(now + 1)
+    let confirmation = try #require(
+      try await source.removalContext(second.itemID, request: removalRequest))
+    _ = try await source.removeItem(
+      second.itemID, request: removalRequest, expected: confirmation)
+    let null = try #require(try await queued(source, kinds: ["mealMemo"]).last)
+    let remove = try #require(try await queued(source, kinds: ["remove"]).first)
+    try await receive(peer, [null, remove], epoch: epoch, after: initial.count)
+    let earlier = try #require(initial.last)
+    let history = try await peer.readRecordRows { db, owner -> (String, Data?) in
+      let row = try #require(
+        try Row.fetchOne(
+          db, sql: "SELECT kind, raw FROM inbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, earlier.op]))
+      return (row["kind"], row["raw"])
+    }
+    #expect(history.0 == "purged")
+    #expect(history.1 == nil)
+    #expect(
+      try await peer.readRecordRows { db, owner in
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM meal_memos WHERE account_id = ? AND op = ?",
+          arguments: [owner, earlier.op])
+      } == 0)
+  }
+
+  @Test(arguments: [false, true])
+  func arrangementRechecksPlaceAfterRemovalReachedServerFirst(removedOnPeer: Bool) async throws {
+    let storage = try openStorage()
+    let peer = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let destination = try await take(storage, first, .init(selectedPlace: .home)).mealID
+    let source = try await take(storage, second, .init(mode: .new)).mealID
+    let third = try cap(fixtureTime + 2_000)
+    _ = try await take(storage, third)
+    let seed = try await queued(storage, kinds: ["save", "place"])
+    let choice = try #require(seed.first { $0.kind == "place" })
+    let epoch = UUID().recordKey
+    for device in [storage, peer] {
+      try await device.acceptSyncHead(
+        .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+      try await receive(device, seed, epoch: epoch, after: 0)
+      try await device.finishSyncRead(through: seed.count, atMs: now)
+    }
+    _ = try await save(
+      storage, review(storage, source),
+      .move(selected: [second.itemID], to: .init(review(storage, destination))))
+    let removing = removedOnPeer ? peer : storage
+    _ = try await removing.removeItem(first.itemID, request: req(now + 1))
+    let remove = try #require(try await queued(removing, kinds: ["remove"]).first)
+    let arrange = try #require(try await queued(storage, kinds: ["arrange"]).first)
+    try await receive(storage, [remove, arrange], epoch: epoch, after: seed.count)
+    #expect(try await queued(storage, kinds: ["place"]) == [choice])
+    let attempts = try await storage.syncOutbound(atMs: now + 10, excluding: [], readySaves: [])
+    let batch = try #require(attempts.first)
+    #expect(batch.operations.first?.op == choice.op)
+    let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: now + 10)
+    let originalSeq = try #require(seed.firstIndex(of: choice)) + 1
+    try await storage.acceptSyncCommit(
+      .init(
+        owner: ticket.accountId, epoch: epoch, high: seed.count + 2,
+        results: [
+          .init(
+            op: choice.op, result: .purged,
+            entry: .init(seq: originalSeq, op: choice.op, kind: "purged", body: nil, digest: nil),
+            photoId: nil)
+        ]),
+      request: request, atMs: now + 10)
+    #expect(try await queued(storage, kinds: ["place"]).isEmpty)
+    #expect(try await review(storage, destination).place.selection == nil)
+  }
+
   @Test(arguments: [false, true])
   func mergeAndPeerEditsConvergeInEitherOrder(peerFirst: Bool) async throws {
     let merging = try openStorage()
@@ -561,7 +688,7 @@ struct RecordArrangementPlaceMemoTests: RecordReviewFixture {
               seq: seq, op: record.op, kind: record.kind, body: record.body,
               digest: record.digest)
           ], more: index + 1 < records.count),
-        through: after + records.count)
+        through: after + records.count, atMs: now)
     }
   }
 
