@@ -55,6 +55,7 @@
     var content: DaysContent
     let waitingFor: String?
     let bandMealID: String?
+    let arranging: StageSixArrangeFixture?
     let placePicker: PlacePicker?
     let cardStart: CardStart?
     let outcome: Outcome?
@@ -146,6 +147,7 @@
         let ready =
           (!startsInCard || sample.firstCardShown)
           && (!startsInSheetFeeling || sample.sheetFeelings.active != nil)
+          && (sample.arrangement == nil || sample.firstArrangementShown)
         MainTabs(
           model: shell, settingsPaths: $settingsPaths, patternStrip: AnyView(strip(sample)),
           patternNotice: sample.notice,
@@ -210,6 +212,15 @@
           }
         }
         .background { DishCardPresentation(request: sample.card) }
+        .overlay {
+          if let arrangement = sample.arrangement {
+            ArrangeMeal(
+              snapshot: arrangement.snapshot, start: arrangement.start,
+              commit: { _, _ in true },
+              close: { sample.arrangement = nil },
+              shown: { sample.firstArrangementShown = true })
+          }
+        }
         .alert(
           .mealRemoveAsk,
           isPresented: Binding(
@@ -432,6 +443,8 @@
     var viewer: Viewer?
     var card: DishCardRequest?
     var firstCardShown = false
+    var arrangement: (snapshot: ArrangeMealSnapshot, start: ArrangeMealStart)?
+    var firstArrangementShown = false
     var notice: AppNotice?
     var mealMenuFrame: RecordMealMenuAnchor?
     var wholeRemoval: DaysContent.Start.MealRemoval?
@@ -447,6 +460,11 @@
           keys[meal.id] = UUID()
           for dish in meal.dishes { keys[dish.id] = UUID() }
         }
+      }
+      if let arranging = stageSix?.arranging,
+        let snapshot = arranging.snapshot(content: content, key: key, image: photos.load)
+      {
+        arrangement = (snapshot, arranging.start(key: key))
       }
       if content.start.sheet == true {
         sheetID = bandMeal?.id
@@ -534,6 +552,7 @@
     var sheet: DaysMeal? { sheetID.flatMap { content.meal(id: $0)?.1 } }
     var covered: Bool {
       sheet != nil || card != nil || viewer != nil || reviewFeelings.active != nil
+        || arrangement != nil
     }
 
     var reviewActions: DaysReviewActions {

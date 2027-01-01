@@ -227,11 +227,30 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
     .find((dish) => dish.id === written.content.start.editing)
   assert.ok(edited?.memo)
   assert.notEqual(written.cardStart.before.memo, edited.memo)
-  assert.equal(scenes['/days/arrange-two']?.waitingFor, 'arrangement')
+  for (const [route, scene] of Object.entries(scenes)) {
+    if (scene.surface !== 'arrange') continue
+    assert.equal(scene.waitingFor, undefined, route)
+    assert.ok(scene.arranging?.mealId, route)
+  }
   assert.equal(scenes['/days/arrange-two']?.arranging?.chosen?.length, 2)
-  assert.equal(scenes['/days/arrange-folded']?.arranging?.folded, true)
-  assert.ok(scenes['/days/arrange-merge-place']?.arranging?.merging)
-  assert.equal(scenes['/days/arrange-pair-names']?.arranging?.naming, true)
+  const folded = scenes['/days/arrange-folded']?.arranging
+  assert.equal(folded?.folded, true)
+  assert.ok(folded.scrollTo && folded.chosen?.includes(folded.scrollTo))
+  const place = scenes['/days/arrange-merge-place']?.arranging
+  assert.equal(place?.merging, place?.after?.id)
+  assert.equal(place?.after?.asksForPlace, true)
+  const naming = scenes['/days/arrange-pair-names']?.arranging
+  assert.equal(naming?.naming, true)
+  assert.equal(
+    naming.names.filter((name) =>
+      name.dishes.some((id) => naming.chosen?.includes(id)),
+    ).length,
+    2,
+  )
+  const apart = scenes['/days/arrange-apart']?.arranging
+  const paired = apart?.chosen?.[0]
+  assert.ok(paired)
+  assert.equal(apart?.parts[paired]?.length, 2)
   assert.equal(scenes['/days/detail-menu']?.waitingFor, 'mealMenu')
   const viewer = scenes['/days/detail-photos-viewer']
   assert.ok(viewer?.content.start.dishID)

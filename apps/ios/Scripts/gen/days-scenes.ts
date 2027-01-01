@@ -5,7 +5,15 @@ import {
   readStage,
   stageDir,
 } from '../../../../.claude/skills/stage-flow/scripts/build.mjs'
+import { adjacentRecordMeals } from '../../../../packages/domain/src/adjacentRecordMeals.ts'
+import { dayStartHour } from '../../../../packages/domain/src/dates.ts'
 import { mealMemoExcerpt } from '../../../../packages/domain/src/mealMemos.ts'
+import { pairNameChoices } from '../../../../packages/domain/src/recordArrangements.ts'
+import {
+  openArrangement,
+  partsOf,
+  placesToChoose,
+} from '../../../spec/src/mock/arrange.ts'
 import { arrangeScenes } from '../../../spec/src/mock/arrangeScenes.ts'
 import {
   type DaysStart,
@@ -182,7 +190,7 @@ function stageSixPending(
 ) {
   switch (surface) {
     case 'arrange':
-      return 'arrangement'
+      return undefined
     case 'mealMenu':
     case 'dishMenu':
       return surface
@@ -190,6 +198,77 @@ function stageSixPending(
       return multiplePhotos ? 'multiplePhotoRemoval' : undefined
     default:
       return multiplePhotos ? 'multiplePhotos' : undefined
+  }
+}
+
+function stageSixArrangement(records: Partial<Records>) {
+  const start = records.arranging
+  if (!start) return undefined
+  const arrangement = openArrangement(
+    { meal: records.meal ?? null, past: records.past ?? [] },
+    start.mealId,
+  )
+  if (!arrangement) throw new Error(`Missing arrangement meal ${start.mealId}`)
+  const offsetMinutes = 9 * 60
+  const { y, m, d } = arrangement.date
+  const atMs = (time: string) => {
+    const [hour = 0, minute = 0] = time.split(':').map(Number)
+    const date = d + (hour < dayStartHour ? 1 : 0)
+    return Date.UTC(y, m - 1, date, hour, minute) - offsetMinutes * 60_000
+  }
+  const { previous, next } = adjacentRecordMeals({
+    mealId: start.mealId,
+    complete: true,
+    meals: arrangement.meals.map((meal) => ({
+      mealId: mealKey(meal),
+      atMs: atMs(mealTime(meal)),
+      offsetMinutes,
+    })),
+  })
+  const neighbor = (id: string | null) => {
+    const meal = arrangement.meals.find((meal) => mealKey(meal) === id)
+    return meal
+      ? {
+          id: mealKey(meal),
+          asksForPlace: placesToChoose(arrangement, meal).length > 0,
+        }
+      : undefined
+  }
+  const dishes = arrangement.opened.dishes
+  const { choices } = pairNameChoices(
+    dishes.map((dish) => ({
+      itemId: dish.id,
+      atMs: atMs(dish.time),
+      name: dish.name ?? null,
+      nameOp: null,
+    })),
+  )
+  return {
+    ...start,
+    before: neighbor(previous),
+    after: neighbor(next),
+    names: choices.map(({ name }) => ({
+      name,
+      dishes: dishes
+        .filter((dish) => dish.name === name)
+        .map((dish) => dish.id),
+    })),
+    parts: Object.fromEntries(
+      dishes.flatMap((dish) =>
+        dish.morePhotos?.length
+          ? [
+              [
+                dish.id,
+                partsOf(dish).map((part) => ({
+                  id: part.id,
+                  name: part.name,
+                  photo: { id: part.photo.key, state: 'ready', aspectRatio: 1 },
+                })),
+              ],
+            ]
+          : [],
+      ),
+    ),
   }
 }
 
@@ -229,7 +308,7 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
       true,
     ),
     bandMealID,
-    arranging: records.arranging,
+    arranging: stageSixArrangement(records),
     placePicker: placeMealID
       ? {
           mealID: placeMealID,

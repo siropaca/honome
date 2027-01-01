@@ -130,6 +130,7 @@ struct SheetTravelEffect: ViewModifier {
   let distance: CGFloat
   var horizontal = false
   var canPull = true
+  var pullArea: CGRect?
   let close: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduced
   @GestureState private var dragging = false
@@ -147,7 +148,10 @@ struct SheetTravelEffect: ViewModifier {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
           .updating($dragging) { _, dragging, _ in dragging = true }
           .onChanged { value in
-            if !horizontal { travel.move(value, canPull: canPull) }
+            if !horizontal {
+              travel.move(
+                value, canPull: canPull && (pullArea?.contains(value.startLocation) ?? true))
+            }
           }
           .onEnded { value in travel.end(value, reduced: reduced, distance: distance, close: close)
           }
