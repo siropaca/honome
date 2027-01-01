@@ -108,7 +108,7 @@
         start: try await right.storage.itemEditContext(capture.itemID))
       first.name = "first"
       second.memo = "second"
-      second.setFeeling(.love, answeredAt: now + 2)
+      second.setFeelingAnswer(.love, answeredAt: now + 2)
       _ = try await left.storage.completeItemEdit(
         first, expectedRevision: 0,
         unnamedLabel: "fixture", atMs: now + 1, offsetMinutes: 0)

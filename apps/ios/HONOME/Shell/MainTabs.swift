@@ -496,7 +496,10 @@ struct MainTabs: View {
               }) != true,
             close: daysLive.closePhoto)
         }
-        Color.clear.allowsHitTesting(false).alert(item: reviewFeelingNotice) { $0.alert }
+        Color.clear.allowsHitTesting(false)
+          .noticeAlert(
+            item: reviewFeelingNotice, title: { Text($0.title) },
+            message: { $0.note.map { Text($0) } })
         ZStack { liveReviewFeeling }
           .animation(FeelingPanel.fade, value: openReviewFeeling)
         if let recordBand {
@@ -564,8 +567,8 @@ struct MainTabs: View {
         }
       #endif
       .statusBarHidden(mealFlow?.shownPhoto != nil)
-      .alert(
-        dishProblemTitle,
+      .noticeAlert(
+        Text(dishProblemTitle),
         isPresented: Binding(
           get: { dishWindow?.problem != nil || dishWindow?.mealMemo.problem != nil },
           set: {
@@ -573,13 +576,9 @@ struct MainTabs: View {
               dishWindow?.problem = nil
               dishWindow?.mealMemo.problem = nil
             }
-          })
-      ) {
-        Button(.mealOk) {}
-      } message: {
-        if dishWindow?.problem == .gone { Text(.dishGoneNoteFeeling) }
-        if dishWindow?.problem == .failed { Text(.dishFailedNoteFeeling) }
-      }
+          }),
+        message: dishProblemNote.map { Text($0) }, dismissRole: nil
+      )
       .modifier(
         AccountSettingsAlerts(account: account, visible: isShowingSettings, prompt: $signOutPrompt)
       )
@@ -601,19 +600,13 @@ struct MainTabs: View {
       }
       .overlay {
         Color.clear.allowsHitTesting(false)
-          .alert(
+          .confirmAlert(
             Text(.syncElsewhereGoneAsk),
             isPresented: Binding(
               get: { muteRequest != nil }, set: { if !$0 { muteRequest = nil } }),
-            presenting: muteRequest
-          ) { request in
-            Button(.settingsCancel, role: .cancel) {}
-            Button(.syncElsewhereGoneYes) {
-              Task { await account?.syncScreen.mute(request) }
-            }
-          } message: { _ in
-            Text(.syncElsewhereGoneNote)
-          }
+            presenting: muteRequest, message: { _ in Text(.syncElsewhereGoneNote) },
+            cancelTitle: Text(.settingsCancel), confirmTitle: Text(.syncElsewhereGoneYes),
+            confirm: { request in Task { await account?.syncScreen.mute(request) } })
       }
   }
 
@@ -1038,6 +1031,14 @@ struct MainTabs: View {
     }
   }
 
+  private var dishProblemNote: LocalizedStringResource? {
+    switch dishWindow?.problem {
+    case .gone: .dishGoneNoteFeeling
+    case .failed: .dishFailedNoteFeeling
+    default: nil
+    }
+  }
+
   private struct DishRecovery: Equatable {
     let ready: Bool
     let generation: Int?
@@ -1428,8 +1429,12 @@ struct MainTabs: View {
           Group {
             if let menu = actions.mealMenu?(meal) {
               RecordMealEditMenu(heading: meal.place, actions: menu)
-            } else if let open {
-              RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
+            } else {
+              #if INTERNAL
+                if let open {
+                  RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
+                }
+              #endif
             }
           }
           .onGeometryChange(for: CGRect.self) {

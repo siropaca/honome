@@ -63,10 +63,6 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   }
 
   /// Changes the answer and its timestamp together, including when clearing it.
-  public mutating func setFeeling(_ feeling: Feeling?, answeredAt: Int64) {
-    setFeelingAnswer(feeling.map(FeelingAnswer.init), answeredAt: answeredAt)
-  }
-
   public mutating func setFeelingAnswer(_ answer: FeelingAnswer?, answeredAt: Int64) {
     feelingAnswer = answer
     feelingAnsweredAt = answeredAt

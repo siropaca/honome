@@ -128,6 +128,7 @@ export type TextStyleName =
   | 'nameSmall'
   | 'nameField'
   | 'body'
+  | 'providerButtonLabel'
   | 'subhead'
   | 'footnote'
   | 'caption'
@@ -216,6 +217,15 @@ export const textStyles: Readonly<Record<TextStyleName, TextStyleToken>> = {
     maxScale: 3.12,
     dynamicType: 'body',
   },
+  /** The label beside the provider mark matches Apple's native button at the baseline height. */
+  providerButtonLabel: {
+    font: 'sans',
+    size: 19,
+    lineHeight: 27,
+    maxScale: 1.35,
+    dynamicType: 'body',
+    weight: '500',
+  },
   subhead: {
     font: 'sans',
     size: 15,
@@ -274,7 +284,9 @@ export const stripLeading = { lines: 1.22, empty: 1.3 } as const
 /** Emphasis on the same type steps, without changing the line height. */
 export const textEmphasis = {
   bodyStrong: { ...textStyles.body, weight: '600' },
+  bodyMedium: { ...textStyles.body, weight: '500' },
   subheadStrong: { ...textStyles.subhead, weight: '600' },
+  subheadMedium: { ...textStyles.subhead, weight: '500' },
   footnoteStrong: { ...textStyles.footnote, weight: '600' },
   footnoteMedium: { ...textStyles.footnote, weight: '500' },
   footnoteBold: { ...textStyles.footnote, weight: '700' },

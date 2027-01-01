@@ -852,6 +852,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     if isTabReview { bottomEdge.connect(scroll, from: self) }
   }
 
+  /// Installs the meal's native menu or the trigger for the drawn menu on a fixture route.
   private func installMealMenu() {
     mealMenuButton.view.isHidden = !showsInlineMenu
     if let menu = actions.mealMenu?(meal) {
@@ -859,12 +860,16 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       mealMenuButton.rootView = AnyView(RecordMealEditMenu(heading: meal.place, actions: menu))
     } else {
       nativeMenuHasArrange = nil
-      mealMenuButton.rootView = AnyView(
-        RecordMealMenuButton { [weak self] in
-          guard let self else { return }
-          let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
-          actions.showMealMenu?(meal, .init(frame: frame))
-        })
+      #if INTERNAL
+        mealMenuButton.rootView = AnyView(
+          RecordMealMenuButton { [weak self] in
+            guard let self else { return }
+            let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
+            actions.showMealMenu?(meal, .init(frame: frame))
+          })
+      #else
+        mealMenuButton.rootView = AnyView(EmptyView())
+      #endif
     }
     view.setNeedsLayout()
   }

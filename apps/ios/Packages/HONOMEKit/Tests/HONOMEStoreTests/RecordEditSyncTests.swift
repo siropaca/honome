@@ -274,7 +274,7 @@ import Testing
     var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
     draft.name = ""
     draft.memo = "one\ntwo"
-    draft.setFeeling(.like, answeredAt: fixtureTime + 1)
+    draft.setFeelingAnswer(.like, answeredAt: fixtureTime + 1)
     _ = try await storage.completeItemEdit(
       draft, expectedRevision: 1, unnamedLabel: label, atMs: fixtureTime + 2, offsetMinutes: 0)
     let local = try #require(
@@ -347,7 +347,7 @@ import Testing
       case 1: draft.name = "later name"
       default:
         draft.memo = "independent memo"
-        draft.setFeeling(.okay, answeredAt: time)
+        draft.setFeelingAnswer(.okay, answeredAt: time)
       }
       _ = try await storage.completeItemEdit(
         draft, expectedRevision: 0, unnamedLabel: label, atMs: time, offsetMinutes: 0)

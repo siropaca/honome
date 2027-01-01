@@ -12,7 +12,7 @@ func breakableEmail(_ email: String) -> String {
 struct AccountIdentity: View {
   let email: String
   var caption: LocalizedStringResource? = .accountGoogle
-  var badgeSize: CGFloat = 44
+  var badgeSize: CGFloat = Tokens.Touch.touchLeast
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -259,17 +259,12 @@ struct AccountSettingsAlerts: ViewModifier {
             get: { visible && account.phase == .tabs ? prompt : nil },
             set: { if visible && account.phase == .tabs { prompt = $0 } })
         )
-        .alert(
+        .noticeAlert(
           Text(.signInSignOutFailed),
           isPresented: Binding(
             get: { visible && account.signOutError },
             set: { if !$0 { account.dismissNotice() } })
-        ) {
-          Button(role: .cancel) {
-          } label: {
-            Text(.mealOk)
-          }
-        }
+        )
     } else {
       content
     }

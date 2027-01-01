@@ -38,9 +38,6 @@ struct NowStrip: View {
           && account?.signInToast == nil,
         previousMealID: records?.snapshot?.band == .previous ? records?.snapshot?.meal?.id : nil))
   }
-  /// The line height of the words as a ratio of their size: the running-text leading of the
-  /// token would not let two lines fit (the spec mock's `stripLeading`).
-  private static let leading: CGFloat = 1.3
   /// The gap between the words and the ＋.
   private static let gap: CGFloat = 10
   /// The space between the ＋ and the strip's right end: half of what the ＋ is shorter than
@@ -85,7 +82,7 @@ struct NowStrip: View {
           Text(.stripEmpty)
             .textStyle(
               Tokens.Typography.footnote, placeCap: Tokens.Typography.stripTextCap,
-              leading: Self.leading
+              leading: Tokens.Typography.StripLeading.empty
             )
             .foregroundStyle(.inkSecondary)
             .lineLimit(2)

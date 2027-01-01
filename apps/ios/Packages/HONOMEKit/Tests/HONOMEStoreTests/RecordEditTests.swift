@@ -44,7 +44,7 @@ import Testing
     var draft = RecordEditDraftPayload(start: opened)
     draft.name = "  dish  "
     draft.memo = " first \r\n"
-    draft.setFeeling(.like, answeredAt: fixtureTime - 1)
+    draft.setFeelingAnswer(.like, answeredAt: fixtureTime - 1)
     try await writeDraft(storage, draft, updatedAt: fixtureTime)
     let result = try await completeDraft(
       storage, draft, unnamedLabel: label, atMs: fixtureTime + 1, offsetMinutes: 540)
@@ -137,16 +137,18 @@ import Testing
     _ = try await take(storage, capture)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
     #expect(round.start.value == nil)
-    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
+      .like, in: round, atMs: fixtureTime, offsetMinutes: 0)
     let first = try #require(try await queuedEditOps(storage).first)
     #expect(await storage.excludedItemEditOps() == [first])
-    try await storage.saveUnderPhotoFeeling(
+    try await storage.saveUnderPhotoFeelingAnswer(
       .love, in: round, atMs: fixtureTime + 1, offsetMinutes: 0)
     let second = try #require(try await queuedEditOps(storage).first)
     #expect(first != second)
     #expect(try await queuedEditOps(storage) == [second])
     #expect(await storage.excludedItemEditOps() == [second])
-    try await storage.saveUnderPhotoFeeling(nil, in: round, atMs: fixtureTime + 2, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
+      nil, in: round, atMs: fixtureTime + 2, offsetMinutes: 0)
     #expect(try await queuedEditOps(storage).isEmpty)
     #expect(await storage.excludedItemEditOps().isEmpty)
     await storage.finishUnderPhotoFeeling(round)
@@ -226,7 +228,7 @@ import Testing
     var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
     draft.name = "dish"
     draft.memo = "memo"
-    draft.setFeeling(.like, answeredAt: fixtureTime + 2)
+    draft.setFeelingAnswer(.like, answeredAt: fixtureTime + 2)
     draft.focus = .memo
     let revision = try await storage.writeItemEditDraft(
       draft, expectedRevision: 0, updatedAt: fixtureTime)
@@ -370,7 +372,8 @@ import Testing
       .init(owner: ticket.accountId, epoch: epoch, high: 1, entries: [entry], more: false),
       through: 1)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
-    try await storage.saveUnderPhotoFeeling(.love, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
+      .love, in: round, atMs: fixtureTime, offsetMinutes: 0)
     let edit = try #require(try await queuedEditOps(storage).first)
     let repair = try #require(
       try await window.syncOutboundBeforeEdits(atMs: fixtureTime, excluding: [], readySaves: nil)
@@ -408,7 +411,8 @@ import Testing
     let capture = try cap()
     _ = try await take(storage, capture)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
-    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
+      .like, in: round, atMs: fixtureTime, offsetMinutes: 0)
     let before = await storage.excludedItemEditOps()
     #expect(before.count == 1)
     try database.queue.close()
@@ -441,7 +445,8 @@ import Testing
     await #expect(throws: RecordEditError.feelingInProgress) {
       try await window.beginUnderPhotoFeeling(itemID: capture.itemID)
     }
-    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
+      .like, in: round, atMs: fixtureTime, offsetMinutes: 0)
     let first = try #require(try await queuedEditOps(window).first)
     #expect(await window.excludedItemEditOps() == [first])
     try await storage.write { db, _ in
@@ -452,7 +457,7 @@ import Testing
           """)
     }
     await #expect(throws: DatabaseError.self) {
-      try await storage.saveUnderPhotoFeeling(
+      try await storage.saveUnderPhotoFeelingAnswer(
         .love, in: round, atMs: fixtureTime + 1, offsetMinutes: 0)
     }
     #expect(try await queuedEditOps(window) == [first])
@@ -464,7 +469,7 @@ import Testing
         arguments: [owner, first])
     }
     await #expect(throws: RecordEditError.feelingAlreadySent) {
-      try await storage.saveUnderPhotoFeeling(
+      try await storage.saveUnderPhotoFeelingAnswer(
         .love, in: round, atMs: fixtureTime + 2, offsetMinutes: 0)
     }
     #expect(try await queuedEditOps(window) == [first])
@@ -551,15 +556,16 @@ import Testing
     let consent = RecordEditUsageConsent(
       recorder: "fixture", revision: 1, wall: fixtureTime, uptimeMs: nil)
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
-    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: fixtureTime, offsetMinutes: 0)
-    try await storage.saveUnderPhotoFeeling(
+    try await storage.saveUnderPhotoFeelingAnswer(
+      .like, in: round, atMs: fixtureTime, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(
       .love, in: round, atMs: fixtureTime + 1, offsetMinutes: 0)
     #expect(try await usageNames(storage).isEmpty)
     await storage.finishUnderPhotoFeeling(round, usage: consent)
     #expect(try await usageNames(storage) == ["feelingSet"])
     var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
     draft.name = "dish"
-    draft.setFeeling(nil, answeredAt: fixtureTime + 2)
+    draft.setFeelingAnswer(nil, answeredAt: fixtureTime + 2)
     _ = try await completeDraft(
       storage, draft, unnamedLabel: label, atMs: fixtureTime + 2, offsetMinutes: 0, usage: consent)
     #expect(try await usageNames(storage) == ["feelingSet", "feelingCleared", "nameSet"])
@@ -581,7 +587,7 @@ import Testing
           """)
     }
     var again = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
-    again.setFeeling(.okay, answeredAt: fixtureTime + 3)
+    again.setFeelingAnswer(.okay, answeredAt: fixtureTime + 3)
     #expect(
       try await completeDraft(
         storage, again, unnamedLabel: label, atMs: fixtureTime + 3, offsetMinutes: 0, usage: consent

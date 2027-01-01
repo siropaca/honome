@@ -245,7 +245,7 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
     )
     try await project(storage, .pair(pair))
     let round = try await storage.beginUnderPhotoFeeling(itemID: lead.itemID)
-    try await storage.saveUnderPhotoFeeling(
+    try await storage.saveUnderPhotoFeelingAnswer(
       .like, in: round, atMs: fixtureTime + 3_000, offsetMinutes: 540)
     await storage.finishUnderPhotoFeeling(round)
     let opened = try await storage.itemEditContext(lead.itemID)
@@ -324,12 +324,13 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
     let editAt = fixtureTime + 3_000
     if photo {
       let round = try await storage.beginUnderPhotoFeeling(itemID: lead.itemID)
-      try await storage.saveUnderPhotoFeeling(.love, in: round, atMs: editAt, offsetMinutes: 540)
+      try await storage.saveUnderPhotoFeelingAnswer(
+        .love, in: round, atMs: editAt, offsetMinutes: 540)
       await storage.finishUnderPhotoFeeling(round)
     } else {
       var draft = RecordEditDraftPayload(start: opened)
       draft.name = edited
-      draft.setFeeling(.love, answeredAt: editAt)
+      draft.setFeelingAnswer(.love, answeredAt: editAt)
       #expect(
         try await storage.completeItemEdit(
           draft, expectedRevision: 0, unnamedLabel: unnamed, atMs: editAt, offsetMinutes: 540)

@@ -49,6 +49,10 @@ export const opacity = {
   glassOnPhoto: 0.62,
   /** Gives notices enough ground for several lines over a photo. */
   noticeOnPhoto: 0.82,
+  /** Sets a caution apart from other rows without drowning out the text. */
+  cautionFill: 0.08,
+  /** Gives the caution box a legible boundary on paper. */
+  cautionRule: 0.45,
   /** Keeps a thumbnail visible through its count badge. */
   countOnPhoto: 0.52,
   /** The first sample record is equally faint in the list and the strip. */

@@ -19,14 +19,14 @@ struct NoticeRow: View {
       words
     } else if let open {
       Button(action: open) { box }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle.words)
     } else {
       box
     }
   }
 
   private var words: some View {
-    let headline = inline ? Tokens.Typography.body : Tokens.Typography.subhead
+    let headline = inline ? Tokens.Typography.bodyStrong : Tokens.Typography.subheadStrong
     let detail = Tokens.Typography.footnote
     let lineHeight = headline.lineHeight * headline.scale(at: textSize)
     return HStack(
@@ -42,7 +42,7 @@ struct NoticeRow: View {
       }
       VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
         JapaneseCounter.display(title, pointSize: headline.size * headline.scale(at: textSize))
-          .textStyle(headline).fontWeight(.semibold)
+          .textStyle(headline)
           .accessibilityIdentifier(titleID ?? "", isEnabled: titleID != nil)
         if let note {
           JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
@@ -65,9 +65,11 @@ struct NoticeRow: View {
       }
     }
     .padding(space(Tokens.Space.space3))
-    .background(caution ? Color.shu.opacity(0.08) : .clear, in: shape)
+    .background(caution ? Color.shu.opacity(Tokens.Opacity.cautionFill) : .clear, in: shape)
     .overlay(
-      shape.strokeBorder(caution ? Color.shu.opacity(0.45) : .rule, lineWidth: Tokens.Line.hairline)
+      shape.strokeBorder(
+        caution ? Color.shu.opacity(Tokens.Opacity.cautionRule) : .rule,
+        lineWidth: Tokens.Line.hairline)
     )
     .contentShape(shape)
   }

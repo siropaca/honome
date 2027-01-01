@@ -78,6 +78,16 @@
     private func gap(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
   }
 
+  /// Opens the drawn meal menu from the same control as the native menu.
+  struct RecordMealMenuButton: View {
+    let open: () -> Void
+
+    var body: some View {
+      RoundGlassButton(icon: .more, action: open)
+        .accessibilityIdentifier("days.review.mealMore")
+    }
+  }
+
   /// Places the meal's already open menu beside its page or Duo rail button.
   struct RecordMealRemovalPopover: View {
     let heading: String

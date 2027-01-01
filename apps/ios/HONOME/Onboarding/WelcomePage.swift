@@ -355,9 +355,11 @@ struct WelcomePage: View {
     return max(120, min(maximum, room))
   }
 
+  /// Places the lockup and tagline over the film within each page's available height.
   private func welcomeTitle(large: Bool, short: Bool = false) -> some View {
     let symbol: CGFloat = large ? 46 : short ? 28 : 40
     let wordmark: CGFloat = large ? 25 : short ? 17 : 22
+    let taglineTracking: CGFloat = 5  // check-literals: allow Film lockup lettering
     return VStack(spacing: 0) {
       Image(.logoSymbol)
         .resizable().scaledToFit()
@@ -372,9 +374,9 @@ struct WelcomePage: View {
         }
         .padding(.top, large ? 9 : short ? 5 : Tokens.Space.space2)
       Text(.tagline)
-        .tracking(5)
+        .tracking(taglineTracking)
         .textStyle(Tokens.Typography.caption, placeCap: 2)
-        .padding(.leading, 5)
+        .padding(.leading, taglineTracking)
         .foregroundStyle(.inkSecondary)
         .padding(.top, large ? Tokens.Space.space3 : short ? Tokens.Space.space2 : 11)
     }
@@ -406,13 +408,13 @@ struct WelcomePage: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
           .padding(.bottom, bottom)
           let type = short ? Tokens.Typography.heading : Tokens.Typography.title
-          let leading: CGFloat = short ? 28 : 34
+          let leading = invitationLineHeight(short: short)
           let size = type.size
           let top =
             invitationTop(
               in: screen, short: short, book: book, uprightFold: uprightFold) ?? page.midY
           Text(verbatim: invitationLines)
-            .tracking(size * 0.14)
+            .tracking(size * 0.14)  // check-literals: allow Film invitation lettering
             .textStyle(type, placeCap: 1, leading: leading / size)
             .multilineTextAlignment(.center)
             .opacity(frame.invite * frame.inviteA)
@@ -427,13 +429,20 @@ struct WelcomePage: View {
 
   /// How far the box of the record's name reaches past the height counted for its letters.
   private func recordOverhang(short: Bool) -> CGFloat {
-    short ? 26 - 19 : Tokens.Typography.title.lineHeight - Tokens.Typography.title.size
+    let token = short ? Tokens.Typography.welcomeCompactRecordTitle : Tokens.Typography.title
+    return token.lineHeight - token.size
   }
 
+  /// Sets the film invitation's fixed line height for the compact and full compositions.
+  private func invitationLineHeight(short: Bool) -> CGFloat {
+    short ? 28 : 34  // check-literals: allow Two-line invitation fits the film composition
+  }
+
+  /// Locates the two-line invitation between the surrounding film elements.
   private func invitationTop(
     in screen: CGRect, short: Bool, book: Bool, uprightFold: Bool
   ) -> CGFloat? {
-    let height: CGFloat = short ? 56 : 68
+    let height = 2 * invitationLineHeight(short: short)
     let lower = book ? screen.minY + Tokens.Space.space6 : titleFrame.maxY + 30
     let upper = (book ? recordFrame.minY : sampleButtonTop) - Tokens.Space.space6 - height
     guard upper >= lower else { return nil }
@@ -517,14 +526,15 @@ struct WelcomePage: View {
         .contentShape(.rect)
     }
     .foregroundStyle(.ink)
+    // The film overlay draws its own circular playback face and keeps its contrast during a press.
     .buttonStyle(.plain)
     .accessibilityIdentifier("welcome.playback")
   }
 
   private enum Sample: Int, CaseIterable {
     case morning, noon, night
-    var day: String { self == .night ? "12/22" : "12/21" }
-    var time: String {
+    var day: String { self == .night ? "12/22" : "12/21" }  // check-literals: allow Fixed film date
+    var time: String {  // check-literals: allow Fixed times match the filmed records
       switch self {
       case .morning: "8:20"
       case .noon: "13:10"

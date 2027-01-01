@@ -19,10 +19,10 @@ struct InkTextButton: View {
 
   var body: some View {
     Button(role: tone == .shu ? .destructive : nil, action: action) {
-      let token = Tokens.Typography.subhead
+      let token = Tokens.Typography.subheadMedium
       HStack(spacing: Tokens.Space.scaled(Tokens.Layout.iconLabelGap, at: textSize)) {
         if let icon { HonomeIcon(icon, size: .beside(token)) }
-        title.textStyle(token).fontWeight(.medium)
+        title.textStyle(token)
           .fixedSize(horizontal: false, vertical: true)
       }
       .foregroundStyle(tone.color)

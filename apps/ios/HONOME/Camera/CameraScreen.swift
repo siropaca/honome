@@ -276,7 +276,7 @@ private struct CameraShutterStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? Tokens.CameraShutter.pressedScale : 1)
         }
         .compositingGroup()
-        .shadow(
+        .shadow(  // check-literals: allow Finder-only shutter shadow set by a token
           color: .black.opacity(Tokens.SurfaceShadow.CameraShutter.opacity),
           radius: Tokens.SurfaceShadow.CameraShutter.radius, y: Tokens.SurfaceShadow.CameraShutter.y
         )

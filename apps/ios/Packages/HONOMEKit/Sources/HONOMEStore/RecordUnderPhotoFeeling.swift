@@ -75,13 +75,6 @@ extension RecordStorage {
   }
 
   /// Applies one press. The caller awaits presses in order and owns the monotonic closing timer.
-  public func saveUnderPhotoFeeling(
-    _ feeling: Feeling?, in round: RecordUnderPhotoFeelingRound, atMs: Int64, offsetMinutes: Int
-  ) throws {
-    try saveUnderPhotoFeelingAnswer(
-      feeling.map(FeelingAnswer.init), in: round, atMs: atMs, offsetMinutes: offsetMinutes)
-  }
-
   public func saveUnderPhotoFeelingAnswer(
     _ answer: FeelingAnswer?, in round: RecordUnderPhotoFeelingRound, atMs: Int64,
     offsetMinutes: Int,

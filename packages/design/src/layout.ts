@@ -106,6 +106,9 @@ export const printGap: SpaceName = 'space2'
  */
 export const iconLabelGap = 6
 
+/** Between a section title and the ink rule beneath it. */
+export const sectionHeadingGap = 6
+
 /**
  * How tall a mark is beside its words, as a ratio of the words' size: 20pt beside 17pt body,
  * 18pt beside 15pt subhead, 16pt beside 13pt footnote.

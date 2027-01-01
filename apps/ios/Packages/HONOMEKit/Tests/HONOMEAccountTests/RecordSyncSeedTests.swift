@@ -636,7 +636,7 @@
               draft.name = "fixture \(step)"
             } else {
               draft.memo = "fixture \(step)"
-              draft.setFeeling(.like, answeredAt: shifted)
+              draft.setFeelingAnswer(.like, answeredAt: shifted)
             }
             _ = try await storage.completeItemEdit(
               draft, expectedRevision: revision, unnamedLabel: "fixture unnamed",

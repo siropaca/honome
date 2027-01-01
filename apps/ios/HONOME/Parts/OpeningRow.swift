@@ -22,7 +22,7 @@ struct OpeningRow<Label: View>: View {
         .frame(minHeight: compact ? Tokens.Touch.touchLeast : Tokens.Touch.buttonHeight)
         .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
       .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
       if !compact { PaperRule() }
     }

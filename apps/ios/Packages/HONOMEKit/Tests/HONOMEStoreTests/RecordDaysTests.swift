@@ -69,7 +69,7 @@ extension RecordDaysTests {
     )
     let round = try await storage.beginUnderPhotoFeeling(
       itemID: capture.itemID, surface: .reviewPhoto)
-    try await storage.saveUnderPhotoFeeling(
+    try await storage.saveUnderPhotoFeelingAnswer(
       .like, in: round, atMs: fixtureTime + 2, offsetMinutes: 540)
     await storage.finishUnderPhotoFeeling(round)
     let review = try await storage.mealSnapshot(id: first.mealID)

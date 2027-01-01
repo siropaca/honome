@@ -131,7 +131,7 @@ final class AppModel {
     let marketing =
       Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-    return "\(marketing)（\(build)）"  // check-literals: allow version punctuation
+    return "\(marketing)（\(build)）"  // check-literals: allow Bundle version notation
   }
 
   /// Subscribes once for the application, independently of which window opened first.

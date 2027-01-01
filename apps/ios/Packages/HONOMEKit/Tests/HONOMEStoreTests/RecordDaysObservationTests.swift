@@ -83,7 +83,7 @@ struct RecordDaysObservationTests: RecordReviewFixture {
     #expect(photo.feeling == initial.feeling)
 
     let round = try await storage.beginUnderPhotoFeeling(itemID: capture.itemID)
-    try await storage.saveUnderPhotoFeeling(
+    try await storage.saveUnderPhotoFeelingAnswer(
       .like, in: round, atMs: fixtureTime + 4, offsetMinutes: 540)
     await storage.finishUnderPhotoFeeling(round)
     let feeling = try #require(try await items.next()?.first)

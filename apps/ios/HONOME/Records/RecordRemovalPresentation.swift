@@ -6,15 +6,6 @@ struct RecordMealMenuAnchor: Equatable {
   var onRail = false
 }
 
-struct RecordMealMenuButton: View {
-  let open: () -> Void
-
-  var body: some View {
-    RoundGlassButton(icon: .more, action: open)
-      .accessibilityIdentifier("days.review.mealMore")
-  }
-}
-
 /// Confirms exactly the prints supplied by the caller, in newest capture order.
 struct RecordRemoveMealSheet: View {
   struct Print: Identifiable {

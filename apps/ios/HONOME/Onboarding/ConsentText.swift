@@ -7,6 +7,7 @@ struct ConsentText: UIViewRepresentable {
   let open: (LegalDocument) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
+  /// Creates the TextKit view used to lay out and tap the inline links.
   func makeUIView(context: Context) -> ConsentTextView {
     let view = ConsentTextView(usingTextLayoutManager: false)
     view.backgroundColor = .clear
@@ -19,13 +20,16 @@ struct ConsentText: UIViewRepresentable {
     return view
   }
 
+  /// Keeps the copy and its line height in the footnote type step.
   func updateUIView(_ view: ConsentTextView, context: Context) {
     view.open = open
     let token = Tokens.Typography.footnote
     let scale = token.scale(at: textSize)
-    view.setCopy(size: token.size * scale, lineHeight: token.lineHeight * scale)
+    view.setCopy(
+      font: token.font.uiFont(size: token.size * scale), lineHeight: token.lineHeight * scale)
   }
 
+  /// Measures the wrapped consent text at the width offered by the page.
   func sizeThatFits(_ proposal: ProposedViewSize, uiView: ConsentTextView, context: Context)
     -> CGSize?
   {
@@ -42,13 +46,14 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
   }
 
   var open: ((LegalDocument) -> Void)?
-  private var pointSize: CGFloat = 0
+  private var copyFont: UIFont?
   private var lineHeight: CGFloat = 0
-  func setCopy(size: CGFloat, lineHeight: CGFloat) {
-    guard size != pointSize || self.lineHeight != lineHeight else {
+  /// Rebuilds the attributed text when the typeface or line metrics change.
+  func setCopy(font: UIFont, lineHeight: CGFloat) {
+    guard font != copyFont || self.lineHeight != lineHeight else {
       return
     }
-    pointSize = size
+    copyFont = font
     self.lineHeight = lineHeight
     let parts: [Part] = [
       .init(text: String(localized: .welcomeConsentBefore), document: nil),
@@ -60,7 +65,6 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
     let dark = UITraitCollection(userInterfaceStyle: .dark)
     let ink = UIColor(resource: .inkSecondary).resolvedColor(with: dark)
     let gold = UIColor(resource: .gold).resolvedColor(with: dark)
-    let font = UIFont.systemFont(ofSize: size)
     let paragraph = NSMutableParagraphStyle()
     paragraph.minimumLineHeight = lineHeight
     paragraph.maximumLineHeight = lineHeight
@@ -81,12 +85,14 @@ final class ConsentTextView: UITextView, UITextViewDelegate {
     attributedText = copy
   }
 
+  /// Keeps the system's link context menu out of the consent text.
   func textView(
     _ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu
   ) -> UITextItem.MenuConfiguration? {
     nil
   }
 
+  /// Opens the selected document in the app's legal card.
   func textView(
     _ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction
   ) -> UIAction? {

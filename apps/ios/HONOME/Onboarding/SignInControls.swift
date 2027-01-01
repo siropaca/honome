@@ -8,13 +8,11 @@ struct GoogleMark: View {
   var discStroke = true
 
   var body: some View {
+    let artworkSize = badge ? (discStroke ? (size * 0.45).rounded() : 18) : size
     Image(.googleMark)
       .resizable()
       .scaledToFit()
-      .frame(
-        width: badge ? (discStroke ? (size * 0.45).rounded() : 18) : size,
-        height: badge ? (discStroke ? (size * 0.45).rounded() : 18) : size
-      )
+      .frame(width: artworkSize, height: artworkSize)
       .frame(width: size, height: size)
       .background(badge ? Color.white : .clear, in: .circle)
       .overlay {
@@ -31,11 +29,11 @@ struct GoogleButton: View {
   @Environment(\.dynamicTypeSize) private var textSize
   private var labelSize: CGFloat {
     // Match the native Apple button's label at the same height.
-    let baseSize: CGFloat = 19
+    let token = Tokens.Typography.providerButtonLabel
     if height > Tokens.Touch.buttonHeight {
-      return baseSize * height / Tokens.Touch.buttonHeight
+      return token.size * height / Tokens.Touch.buttonHeight
     }
-    return baseSize * Tokens.Typography.body.scale(at: textSize, placeCap: 1.35)
+    return token.size * token.scale(at: textSize)
   }
 
   private var fill: Color { light ? .white : brandColor(19, 19, 20) }
@@ -44,11 +42,11 @@ struct GoogleButton: View {
 
   /// Uses the component colors specified for the Google sign-in button.
   private func brandColor(_ r: Double, _ g: Double, _ b: Double) -> Color {
-    Color(red: r / 255, green: g / 255, blue: b / 255)  // check-literals: allow brand
+    Color(red: r / 255, green: g / 255, blue: b / 255)  // check-literals: allow Brand RGB
   }
 
   private var buttonShape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: Tokens.Touch.buttonHeight / 2)
+    RoundedRectangle(cornerRadius: Tokens.Radius.radiusButton)
   }
 
   var body: some View {
@@ -56,7 +54,7 @@ struct GoogleButton: View {
       HStack(spacing: Tokens.Space.space3) {
         GoogleMark(size: light ? 20 : 26, badge: !light, discStroke: false)
         Text(title)
-          .font(.system(size: labelSize, weight: .medium))
+          .font(Tokens.Typography.providerButtonLabel.font(size: labelSize))
           .minimumScaleFactor(0.65)
           .lineLimit(1)
           .foregroundStyle(ink)
@@ -79,7 +77,7 @@ private struct AppleButton: UIViewRepresentable {
   func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
     let view = ASAuthorizationAppleIDButton(type: .continue, style: .white)
     view.accessibilityIdentifier = "account.apple"
-    view.cornerRadius = Tokens.Touch.buttonHeight / 2
+    view.cornerRadius = Tokens.Radius.radiusButton
     return view
   }
 

@@ -60,8 +60,9 @@ nonisolated final class CameraSession: NSObject, CameraSessionDriving, @unchecke
   enum Event: Sendable { case interrupted, interruptionEnded, reset, failed }
 
   let frames = CameraFrames()
-  private let queue = DispatchQueue(label: "camera.session")  // check-literals: allow Queue ID
-  private let frameQueue = DispatchQueue(label: "camera.frames")  // check-literals: allow Queue ID
+  // These labels identify the capture queues in diagnostics.
+  private let queue = DispatchQueue(label: "camera.session")  // check-literals: allow Debug ID
+  private let frameQueue = DispatchQueue(label: "camera.frames")  // check-literals: allow Debug ID
   private let session = AVCaptureSession()
   private let photo = AVCapturePhotoOutput()
   private let video = AVCaptureVideoDataOutput()

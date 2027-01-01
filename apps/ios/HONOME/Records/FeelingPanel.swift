@@ -67,11 +67,6 @@ final class DishFeelingPanelModel {
       case .failed, .inactive: .dishFailedNoteFeeling
       }
     }
-
-    var alert: Alert {
-      Alert(
-        title: Text(title), message: note.map { Text($0) }, dismissButton: .cancel(Text(.mealOk)))
-    }
   }
 
   @MainActor @Observable

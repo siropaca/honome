@@ -1,5 +1,6 @@
 #if canImport(UIKit)
   import SwiftUI
+  import UIKit
 
   extension FontRole {
     /// The font at a size already scaled for the text size: fixed, so that SwiftUI does not
@@ -9,6 +10,26 @@
     public func font(size: CGFloat) -> Font {
       BundledFonts.register()
       return fontName.map { Font.custom($0, fixedSize: size) } ?? .system(size: size)
+    }
+
+    /// Resolves the same typeface for a UIKit control at a size already scaled by its token.
+    public func uiFont(size: CGFloat) -> UIFont {
+      BundledFonts.register()
+      return fontName.flatMap { UIFont(name: $0, size: size) } ?? .systemFont(ofSize: size)
+    }
+  }
+
+  extension TextStyleToken {
+    /// Returns this token's font at an already resolved size, with an optional typeface override.
+    public func font(size: CGFloat, face: FontRole? = nil) -> Font {
+      let faceFont = (face ?? font).font(size: size)
+      switch weight {
+      case 400: return faceFont.weight(.regular)
+      case 500: return faceFont.weight(.medium)
+      case 600: return faceFont.weight(.semibold)
+      case 700: return faceFont.weight(.bold)
+      default: return faceFont
+      }
     }
   }
 
@@ -26,22 +47,11 @@
       let scale = token.scale(at: dynamicTypeSize, placeCap: placeCap)
       let size = token.size * scale
       let lineHeight = leading.map { size * $0 } ?? token.lineHeight * scale
-      let font = (face ?? token.font).font(size: size)
       content
-        .font(weight.map { font.weight($0) } ?? font)
+        .font(token.font(size: size, face: face))
         .lineHeight(.exact(points: lineHeight))
         .monospacedDigit(token.tabularNums)
         .evenLeading(face ?? token.font, size: size)
-    }
-
-    private var weight: Font.Weight? {
-      switch token.weight {
-      case 400: .regular
-      case 500: .medium
-      case 600: .semibold
-      case 700: .bold
-      default: nil
-      }
     }
   }
 

@@ -66,6 +66,8 @@ public enum Tokens {
     public static let grabber: Double = 0.6
     public static let glassOnPhoto: Double = 0.62
     public static let noticeOnPhoto: Double = 0.82
+    public static let cautionFill: Double = 0.08
+    public static let cautionRule: Double = 0.45
     public static let countOnPhoto: Double = 0.52
     public static let exampleRecord: Double = 0.3
     public static let exampleRecordStep: Double = 0.11
@@ -246,6 +248,7 @@ public enum Tokens {
     public static let printGap: CGFloat = 8
     public static let iconLabelGap: CGFloat = 6
     public static let iconLabelRatio: CGFloat = 1.2
+    public static let sectionHeadingGap: CGFloat = 6
     public static let buttonStackGap: CGFloat = 12
     public static let pressGap: CGFloat = 32
     public static let footNoteGap: CGFloat = 20
@@ -326,6 +329,12 @@ public enum Tokens {
       weight: nil, letterSpacing: nil,
       tabularNums: false
     )
+    public static let providerButtonLabel = TextStyleToken(
+      font: .sans, size: 19, lineHeight: 27,
+      dynamicType: .body, maxScale: 1.35,
+      weight: 500, letterSpacing: nil,
+      tabularNums: false
+    )
     public static let subhead = TextStyleToken(
       font: .sans, size: 15, lineHeight: 23,
       dynamicType: .subheadline, maxScale: 3.27,
@@ -356,10 +365,22 @@ public enum Tokens {
       weight: 600, letterSpacing: nil,
       tabularNums: false
     )
+    public static let bodyMedium = TextStyleToken(
+      font: .sans, size: 17, lineHeight: 27,
+      dynamicType: .body, maxScale: 3.12,
+      weight: 500, letterSpacing: nil,
+      tabularNums: false
+    )
     public static let subheadStrong = TextStyleToken(
       font: .sans, size: 15, lineHeight: 23,
       dynamicType: .subheadline, maxScale: 3.27,
       weight: 600, letterSpacing: nil,
+      tabularNums: false
+    )
+    public static let subheadMedium = TextStyleToken(
+      font: .sans, size: 15, lineHeight: 23,
+      dynamicType: .subheadline, maxScale: 3.27,
+      weight: 500, letterSpacing: nil,
       tabularNums: false
     )
     public static let footnoteStrong = TextStyleToken(

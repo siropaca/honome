@@ -46,7 +46,7 @@ struct TopToast: View {
           .frame(width: target, height: target)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
       .accessibilityIdentifier("account.toast.close")
       .padding(.top, inset + (firstLine - target) / 2)
       .padding(.trailing, Tokens.Space.space1)

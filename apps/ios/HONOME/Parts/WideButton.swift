@@ -17,10 +17,10 @@ struct WideButton: View {
       }
     }
 
-    var weight: Font.Weight {
+    var type: TextStyleToken {
       switch self {
-      case .filled, .destructive: .semibold
-      case .quiet, .photo: .medium
+      case .filled, .destructive: Tokens.Typography.bodyStrong
+      case .quiet, .photo: Tokens.Typography.bodyMedium
       }
     }
   }
@@ -81,10 +81,10 @@ struct WideButton: View {
   }
 
   private var label: some View {
-    let token = Tokens.Typography.body
+    let token = kind.type
     return HStack(spacing: Tokens.Space.scaled(Tokens.Layout.iconLabelGap, at: textSize)) {
       if let icon { HonomeIcon(icon, size: .beside(token)) }
-      title.textStyle(token).fontWeight(kind.weight)
+      title.textStyle(token)
         .multilineTextAlignment(.center)
         .lineLimit(singleLine ? 1 : nil)
         .minimumScaleFactor(singleLine ? 0.75 : 1)

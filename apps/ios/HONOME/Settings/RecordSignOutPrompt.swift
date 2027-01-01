@@ -1,4 +1,3 @@
-import HONOMEDesign
 import HONOMEDomain
 import HONOMEStore
 import SwiftUI
@@ -16,7 +15,7 @@ struct RecordSignOutPrompt {
   var message: String {
     let records =
       unsentCount > 0
-      ? JapaneseCounter.join(unsentCount, counter: String(localized: .mealDishes))
+      ? RecordWords.count(unsentCount, .mealDishes)
         + String(localized: .settingsUnsentMessage)
       : String(localized: .settingsSignOutMessage)
     guard hasDraft else { return records }
@@ -30,27 +29,17 @@ extension View {
   func recordSignOutAlert(_ model: AppModel, prompt: Binding<RecordSignOutPrompt?>) -> some View {
     let isPresented = Binding(
       get: { prompt.wrappedValue != nil }, set: { if !$0 { prompt.wrappedValue = nil } })
-    return alert(
+    return confirmAlert(
       Text(prompt.wrappedValue?.title ?? .settingsSignOutQuestion), isPresented: isPresented,
-      presenting: prompt.wrappedValue
-    ) { confirmation in
-      Button(role: .cancel) {
-      } label: {
-        Text(.settingsCancel)
-      }
-      .accessibilityIdentifier("signOut.cancel")
-      Button(role: .destructive) {
+      presenting: prompt.wrappedValue, message: { Text(verbatim: $0.message) },
+      cancelTitle: Text(.settingsCancel), cancelID: "signOut.cancel",
+      confirmTitle: Text(.settingsSignOut), confirmID: "signOut.confirm", destructive: true,
+      confirm: { confirmation in
         Task {
           if let updated = await model.signOut(confirming: confirmation) {
             prompt.wrappedValue = updated
           }
         }
-      } label: {
-        Text(.settingsSignOut)
-      }
-      .accessibilityIdentifier("signOut.confirm")
-    } message: { confirmation in
-      Text(verbatim: confirmation.message)
-    }
+      })
   }
 }

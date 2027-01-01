@@ -8,7 +8,10 @@ struct SectionHeading: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Tokens.Space.scaled(6, at: textSize)) {
+    VStack(
+      alignment: .leading,
+      spacing: Tokens.Space.scaled(Tokens.Layout.sectionHeadingGap, at: textSize)
+    ) {
       title.textStyle(Tokens.Typography.name)
         .foregroundStyle(.ink)
         .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)

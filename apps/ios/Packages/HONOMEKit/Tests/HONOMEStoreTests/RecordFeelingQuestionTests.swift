@@ -153,11 +153,11 @@ import Testing
     let question = try #require(try await storage.openFeelingQuestion(context, atMs: at + 1))
     #expect(question.mealID == arranged.mealID)
     let round = try await storage.beginUnderPhotoFeeling(itemID: second.itemID, question: question)
-    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: at + 2, offsetMinutes: 0)
+    try await storage.saveUnderPhotoFeelingAnswer(.like, in: round, atMs: at + 2, offsetMinutes: 0)
     await storage.finishUnderPhotoFeeling(round)
 
     var card = RecordEditDraftPayload(start: try await storage.itemEditContext(third.itemID))
-    card.setFeeling(.like, answeredAt: at + 3)
+    card.setFeelingAnswer(.like, answeredAt: at + 3)
     let unnamed = "fixture"  // check-literals: allow test input
     _ = try await storage.completeItemEdit(
       card, expectedRevision: 0, unnamedLabel: unnamed, atMs: at + 3, offsetMinutes: 0,
@@ -231,7 +231,7 @@ import Testing
     for capture in [earlier, later] {
       var card = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
       card.name = "  fixture  "
-      if capture.itemID == earlier.itemID { card.setFeeling(.like, answeredAt: fixtureTime) }
+      if capture.itemID == earlier.itemID { card.setFeelingAnswer(.like, answeredAt: fixtureTime) }
       _ = try await storage.completeItemEdit(
         card, expectedRevision: 0, unnamedLabel: "fixture unnamed", atMs: capture.atMs,
         offsetMinutes: 0)
