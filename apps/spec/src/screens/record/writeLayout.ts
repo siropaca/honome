@@ -1,4 +1,9 @@
-import { bottomEdgeMin, controlMaxWidth, screenMargin } from '@honome/design'
+import {
+  bottomEdgeMin,
+  controlMaxWidth,
+  screenMargin,
+  space,
+} from '@honome/design'
 import { navRowHeight } from '../../components/NavButtons'
 import { keyboardHeight } from '../../frame/KeyboardStandIn'
 import { bookPages } from '../../frame/pages'
@@ -10,8 +15,14 @@ import { contentWidth, type ScreenLayout, type Span } from '../../frame/screen'
  * meal, and its foot stays over the keyboard. Nothing in it moves as the keyboard comes and goes.
  */
 
-/** Between the row of which meal and the line of the place under it: both head the meal. */
-const overPlace = 4
+/**
+ * Between the row of which meal and the line of the place under it: the glass over it has a shadow
+ * of its own, and closer the two read as one crowded row (作り手の指摘、2027-01-01).
+ */
+const overPlace = space.space4
+
+/** Over the dish on the facing page, which has no row of its own. */
+const overFacing = space.space1
 
 /** Between what is pressed at the foot and the edge under it: the keyboard, the screen's end. */
 const overKeyboard = 12
@@ -61,7 +72,7 @@ export function writeLayout(
     facing: pages?.right,
     foot: pages?.right ?? page,
     pageTop: screen.top + navRowHeight + overPlace,
-    facingTop: screen.top + overPlace,
+    facingTop: screen.top + overFacing,
     footBottom: keyboard
       ? keyboard + overKeyboard
       : Math.max(screen.bottom, bottomEdgeMin) + overEdge,

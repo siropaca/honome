@@ -41,7 +41,6 @@ import {
   writtenTo,
 } from '../../mock/records'
 import { stripPrintBox } from '../../shell/StripMeal'
-import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
 import { MealPill, MealSwitch } from './captureParts'
 import { writeAtEnd } from './DishCard'
@@ -144,7 +143,7 @@ function pageStyle(page: Span, bottom: number) {
 export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
   const router = useRouter()
   const screen = useScreen()
-  const { colors, textSize } = useTheme()
+  const { colors } = useTheme()
   const state = useRecords()
   const name = state.writing?.name ?? ''
   const added = writtenTo(state)
@@ -207,9 +206,8 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
   )
   const ready = Boolean(nameToKeep(name))
   const overFoot = footBottom + footHeight
-  // Large text leaves little over the keyboard: the line written on is kept out of the fade too.
-  const large = tokenScale(textStyles.nameField, textSize) > 1
-  const follow = () => showField(field.current, large ? fadeHeight : 0)
+  // A long name can reach the foot: the line written on is kept out of the fade over it too.
+  const follow = () => showField(field.current, fadeHeight)
   useLayoutEffect(follow, [overFoot])
   const scrolling = {
     keyboardShouldPersistTaps: 'handled',
