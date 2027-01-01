@@ -504,9 +504,10 @@ async function control(
       input.photoId &&
       recordId.test(input.photoId)
     ) {
+      // A restored checkpoint can precede original verification at the same record sequence.
       const [photo] = await sql.query<{ photoId: string }>(
         `update photo_objects set state='missing', expires_at=null
-          where account_id=$1 and photo_id=$2 and state='live'
+          where account_id=$1 and photo_id=$2 and state in ('live', 'missing')
           returning photo_id as "photoId"`,
         [owner, input.photoId],
       )

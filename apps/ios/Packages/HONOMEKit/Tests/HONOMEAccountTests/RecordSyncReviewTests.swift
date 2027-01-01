@@ -20,6 +20,8 @@
     var photoReads: [String] = []
     var photoWrites: [String] = []
     var changeReads: [RecordsChangesRequest] = []
+    var commits: [RecordsCommitRequest] = []
+    var commitReplies: [RecordsCommitResponse] = []
     var oneChangePerPage = false
     var omitsLiveProof = false
     var beforePrepare: (@Sendable (String) async throws -> Void)?
@@ -50,6 +52,8 @@
       photoReads = []
       photoWrites = []
       changeReads = []
+      commits = []
+      commitReplies = []
     }
     /// Requests small pages while using the real change endpoint.
     func splitChanges() { oneChangePerPage = true }
@@ -132,11 +136,16 @@
     func commitRecords(_ i: RecordsCommitRequest, accessToken: String) async throws
       -> RecordsCommitResponse
     {
-      try await run("commit:" + i.operations.map(\.kind.rawValue).joined(separator: "+")) {
+      commits.append(i)
+      return try await run("commit:" + i.operations.map(\.kind.rawValue).joined(separator: "+")) {
         [client] in
-        try await client.commitRecords(i, accessToken: accessToken)
+        let reply = try await client.commitRecords(i, accessToken: accessToken)
+        await self.noteCommitReply(reply)
+        return reply
       }
     }
+
+    private func noteCommitReply(_ reply: RecordsCommitResponse) { commitReplies.append(reply) }
   }
 
   private actor FixturePreviewReader {
@@ -288,10 +297,20 @@
       }
       try await source.sync.settleFixtureUploads()
       try await target.sync.settleFixtureUploads()
-      #expect(try await target.storage.mealSnapshot(id: meal)?.memo == "  fixture\ntext  ")
-      #expect(await source.hooks.log.contains("commit:mealMemo"))
+      let receivedMemo = try await target.storage.mealSnapshot(id: meal)?.memo
+      #expect(receivedMemo == "  fixture\ntext")
+      let replies = await source.hooks.commitReplies.flatMap(\.results)
+      let memoEntry = try #require(replies.compactMap(\.entry).first { $0.kind == "mealMemo" })
+      #expect(replies.compactMap(\.entry).filter { $0.kind == "mealMemo" }.count == 1)
       await source.hooks.set(nil)
       try await source.sync.synchronize()
+      try await target.sync.synchronize()
+      let memoOps = try await target.storage.read { db, owner in
+        try String.fetchAll(
+          db, sql: "SELECT op FROM inbox WHERE account_id = ? AND kind = 'mealMemo'",
+          arguments: [owner])
+      }
+      #expect(memoOps == [memoEntry.op])
       let shown = try #require(try await target.storage.removalContext(item.item, request: request))
       #expect(shown.isLastItem && shown.hasMealMemo)
       _ = try await target.storage.removeItem(item.item, request: request, expected: shown)
@@ -485,7 +504,7 @@
       let meal = try #require(try await a.storage.recordSnapshot(req).meal)
       _ = try await a.storage.changeMealPlace(shown: meal, place: .home, atMs: at + 5)
       await a.hooks.set { _, call, after in
-        if call == "put", !after { throw HTTPFailure(status: 500) }
+        if call.hasPrefix("commit:save"), !after { throw HTTPFailure(status: 500) }
       }
       var elapsed = 0.0
       var passes = 0
@@ -499,10 +518,15 @@
         elapsed += wait + 0.001
       }
       #expect(passes < 12)
+      #expect(await a.hooks.commits.filter { $0.recordFirst == true }.count > 1)
       #expect(await !a.hooks.log.contains("commit:place"))
+      let server = try await shared.control(
+        "projection", owner: a.ticket.accountId, subject: subject, lane: "review")
+      #expect(server.items.isEmpty)
+      #expect(try await a.storage.syncStatus().unsentCount == 1)
     }
 
-    /// Dependents sent after their save failed get the 1/5/15 minute schedule.
+    /// Dependents wait through the record's rejection backoff, then proceed during a photo failure.
     @Test func reviewDependentBackoff() async throws {
       let subject = "sync-fixture-" + UUID().uuidString.lowercased()
       let root = try folder("review-2")
@@ -519,21 +543,41 @@
           == .written(localID: "fixture-photo"))
       #expect(try await queue(a.storage).contains { $0.hasPrefix("roll ") })
       await a.hooks.set { _, call, after in
+        if call.hasPrefix("commit:save"), !after { throw HTTPFailure(status: 409) }
+      }
+      for (index, seconds) in [60, 300, 900].enumerated() {
+        let now = Int64((clock.now().timeIntervalSince1970 * 1_000).rounded())
+        try await a.sync.settleFixtureUploads()
+        let deadline = try await a.storage.read { db, owner in
+          try Int64.fetchOne(
+            db,
+            sql: "SELECT next_at FROM outbox WHERE account_id = ? AND kind = 'save' AND repair = 0",
+            arguments: [owner])
+        }
+        #expect(deadline == now + Int64(seconds) * 1_000)
+        clock.advance(Double(seconds - 1))
+        try await a.sync.settleFixtureUploads()
+        #expect(await a.hooks.commits.filter { $0.recordFirst == true }.count == index + 1)
+        #expect(await !a.hooks.log.contains("commit:locate"))
+        #expect(await !a.hooks.log.contains("commit:roll"))
+        clock.advance(1)
+      }
+      await a.hooks.set { _, call, after in
         if call == "put", !after { throw URLError(.timedOut) }
       }
-      for _ in 0..<4 {
-        try await a.sync.settleFixtureUploads()
-        clock.advance(1_000)
-      }
-      #expect(await !a.hooks.log.contains("commit:locate"))
-      #expect(await !a.hooks.log.contains("commit:roll"))
-      await a.hooks.set(nil)
-      try? await a.sync.settleFixtureUploads()
+      try await a.sync.settleFixtureUploads()
       let log = await a.hooks.log
-      let save = try #require(log.firstIndex(of: "commit:save"))
+      let save = try #require(log.firstIndex(where: { $0.hasPrefix("commit:save") }))
       let locate = try #require(log.firstIndex(of: "commit:locate"))
       let roll = try #require(log.firstIndex(of: "commit:roll"))
       #expect(save < locate && save < roll)
+      #expect(log.filter { $0 == "commit:locate" }.count == 1)
+      #expect(log.filter { $0 == "commit:roll" }.count == 1)
+      #expect(try await a.storage.syncStatus().unsentCount == 1)
+      clock.advance(4)
+      await a.hooks.set(nil)
+      try await a.sync.settleFixtureUploads()
+      #expect(await a.hooks.log.contains("put"))
       #expect(try await a.storage.syncStatus().unsentCount == 0)
     }
 
@@ -892,10 +936,15 @@
       try await shoot(device.storage, at: now - 100_000, tone: 22)
       clock.advance(59)
       try await device.sync.settleFixtureUploads()
+      #expect(await device.hooks.commits.isEmpty)
       #expect(await !device.hooks.log.contains("prepare"))
       clock.advance(2)
       try await device.sync.settleFixtureUploads()
-      #expect(await device.hooks.log.filter { $0 == "commit:save" }.count == 2)
+      let saves = await device.hooks.commits.filter { $0.operations.first?.kind == .save }
+      #expect(saves.map { $0.recordFirst == true } == [true, true, false, false])
+      let accepted = saves.filter { $0.recordFirst == true }.compactMap { $0.operations.first }
+      let verified = saves.filter { $0.recordFirst != true }.compactMap { $0.operations.first }
+      #expect(accepted.sorted { $0.op < $1.op } == verified.sorted { $0.op < $1.op })
       #expect(try await device.storage.syncStatus().unsentCount == 0)
     }
     @Test func editRateLimitStopsTheCurrentSliceAndLaterPasses() async throws {
@@ -1426,25 +1475,21 @@
           return status.unsentCount == 0 && leases == 0
         })
       if boundary == "isolateUnreadable" {
-        // Saving a rescued draft creates a new save ID; the former server reservation still applies.
-        await device.sync.stop()
-        let draft = try await device.storage.openRecoveredDraft(itemID: shot.item)
-        let context = draft.capture.context
-        let recovered = try await device.storage.originalURL(for: context)
-        #expect(try Data(contentsOf: recovered) == shot.bytes)
-        let preview = try #require(
-          try await device.storage.recordSnapshot(
-            .init(
-              nowMs: at + 1, offsetMinutes: 0, online: false,
-              preview: .init(capture: context, newMealID: shared.id(at)))
-          ).preview)
-        _ = try await device.storage.save(capture: context, shown: preview, atMs: at)
-        #expect(try await device.storage.syncStatus().unsentCount == 1)
+        // The accepted record supplies the canonical save when the archived outgoing row is missing.
+        let original = try await device.storage.syncOriginalURL(photoID: shot.photo)
+        #expect(try Data(contentsOf: original) == shot.bytes)
+        let draftCount = try await device.storage.read { db, owner in
+          try Int.fetchOne(
+            db, sql: "SELECT count(*) FROM drafts WHERE account_id = ? AND item_id = ?",
+            arguments: [owner, shot.item.uuidString.lowercased()])
+        }
+        #expect(draftCount == 0)
+        #expect(await device.hooks.photoWrites == [shot.photo.uuidString.lowercased()])
       }
       await device.sync.stop()
       let server = try await shared.control(
         "projection", owner: device.ticket.accountId, subject: subject, lane: "review")
-      let shouldBeOnServer = boundary != "remove" && boundary != "isolateUnreadable"
+      let shouldBeOnServer = boundary != "remove"
       #expect(server.items.count == (shouldBeOnServer ? 1 : 0))
       if shouldBeOnServer {
         let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
@@ -2198,6 +2243,17 @@
         }
       }
       try await device.sync.settleFixtureUploads()
+      if scenario == "lostReceipt" {
+        // The first lost reply is metadata. Read that receipt before losing the repair reply.
+        try await device.sync.settleFixtureUploads()
+        #expect(
+          await device.hooks.commits.contains {
+            $0.recordFirst != true && $0.operations.first?.kind == .save
+          })
+        #expect(try await device.storage.trimConfirmedOriginals(budget: 0, reserve: 0) == 0)
+        #expect(
+          try await retentionStates(device.storage) == Array(repeating: "available", count: 3))
+      }
       await device.hooks.set(nil)
       clock.advance(4)
       try await device.sync.settleFixtureUploads()
@@ -2214,6 +2270,25 @@
       try await clearRollForRetention(device.storage)
       let ready = try await retentionStates(device.storage)
       #expect(ready == Array(repeating: "available", count: 3))
+      #expect(try await device.storage.syncStatus().unsentCount == 0)
+      if scenario != "isolation" {
+        let freshProofs = try await device.storage.read { db, owner in
+          try Int.fetchOne(
+            db,
+            sql: """
+              SELECT count(*) FROM local_photos JOIN sync_state USING (account_id)
+              WHERE account_id = ? AND confirmed_epoch = epoch
+              """, arguments: [owner])
+        }
+        #expect(freshProofs == 3)
+      }
+      // The recovery paths can supply fresh proof through a repair receipt. Expire the local
+      // proof separately so this phase measures retention probes, with server bytes intact.
+      try await device.storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ?",
+          arguments: [owner])
+      }
       await device.hooks.set(nil)
       try await device.sync.settleFixtureUploads()
       #expect(await !device.hooks.log.contains("prepare"))
@@ -2223,7 +2298,8 @@
       await device.sync.useTestRetentionBudget(firstPassTarget)
       await device.hooks.set(nil)
       try await device.sync.settleFixtureUploads()
-      #expect(await device.hooks.log.filter { $0 == "prepare" }.count == firstPassCount)
+      let firstProbeCount = await device.hooks.log.filter { $0 == "prepare" }.count
+      #expect(firstProbeCount == firstPassCount)
       let partial = try await retentionStates(device.storage)
       #expect(
         partial == Array(repeating: "evicted", count: firstPassCount)
@@ -2231,7 +2307,8 @@
       await device.sync.useTestRetentionBudget(0)
       await device.hooks.set(nil)
       try await device.sync.settleFixtureUploads()
-      #expect(await device.hooks.log.filter { $0 == "prepare" }.count == 3 - firstPassCount)
+      let secondProbeCount = await device.hooks.log.filter { $0 == "prepare" }.count
+      #expect(secondProbeCount == 3 - firstPassCount)
       let final = try await retentionStates(device.storage)
       #expect(final == Array(repeating: "evicted", count: 3))
       #expect(try await device.storage.syncDownloadCandidates().isEmpty)
@@ -2247,13 +2324,13 @@
       let source = try await bench(root.appending(path: "source"), subject, clock)
       let at = Int64(clock.now().timeIntervalSince1970 * 1_000) - 100_000
       let shot = try await shoot(source.storage, at: at, tone: 71)
-      await source.hooks.set { _, call, after in
-        if call.hasPrefix("commit:save"), after { throw URLError(.networkConnectionLost) }
-      }
-      try await source.sync.settleFixtureUploads()
-      await source.hooks.set(nil)
       try await source.sync.settleFixtureUploads()
       try await clearRollForRetention(source.storage)
+      try await source.storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE local_photos SET confirmed_epoch = NULL WHERE account_id = ?",
+          arguments: [owner])
+      }
       _ = try await shared.control(
         "losePhoto", owner: source.ticket.accountId, subject: subject, lane: "review",
         photoId: shot.photo.uuidString.lowercased())
@@ -2263,17 +2340,22 @@
       }
       try await source.sync.settleFixtureUploads()
       try await source.sync.settleFixtureUploads()
-      #expect(await source.hooks.log.filter { $0 == "prepare" }.count == 1)
+      let probeCount = await source.hooks.log.filter { $0 == "prepare" }.count
+      let statesBeforeRepair = try await retentionStates(source.storage)
+      #expect(probeCount == 1, "Local photo states: \(statesBeforeRepair)")
       #expect(
         try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
       clock.advance(4)
       await source.hooks.set(nil)
-      try await source.sync.settleFixtureUploads()
+      try await source.sync.synchronize()
       #expect(
         try Data(contentsOf: await source.storage.syncOriginalURL(photoID: shot.photo))
           == shot.bytes)
-      #expect(try await queue(source.storage).contains { $0.hasPrefix("save") })
+      #expect(
+        try await queue(source.storage).contains { $0.hasPrefix("save") && $0.contains("repair=1") }
+      )
+      #expect(await !source.hooks.log.contains("put"))
       try await source.sync.settleFixtureUploads()
       #expect(await source.hooks.log.contains("put"))
       let receiver = try await bench(root.appending(path: "receiver"), subject, clock)
