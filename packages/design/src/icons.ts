@@ -263,7 +263,7 @@ export const icons = {
     elements: [p('M5 19l1-4L16 5l3 3L9 18z'), p('M14 7l3 3')],
   },
   pin: {
-    sf: 'mappin',
+    sf: 'honome.pin',
     elements: [
       p('M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z'),
       c(12, 10.5, 2.2),

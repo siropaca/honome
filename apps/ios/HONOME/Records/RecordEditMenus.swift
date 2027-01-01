@@ -34,29 +34,34 @@ private struct RecordMealMenuControl: UIViewRepresentable {
 
   func updateUIView(_ button: UIButton, context: Context) {
     var rows = [
-      row(.placeChange, symbol: "mappin", id: "record.meal.changePlace", action: actions.place),
-      row(.daysMemoEdit, symbol: "pencil", id: "record.meal.memo", action: actions.memo),
+      row(
+        .placeChange, symbol: UIImage(named: CustomSymbol.pin.rawValue),
+        id: "record.meal.changePlace", action: actions.place),
+      row(
+        .daysMemoEdit, symbol: UIImage(systemName: "pencil"), id: "record.meal.memo",
+        action: actions.memo),
     ]
     if let arrange = actions.arrange {
       rows.append(
         row(
-          .arrangeTitle, symbol: RecordArrangeLabel.splitSymbol, id: "record.arrange.open",
+          .arrangeTitle, symbol: UIImage(named: CustomSymbol.branch.rawValue),
+          id: "record.arrange.open",
           action: arrange))
     }
     rows.append(
       row(
-        .mealRemoveMeal, symbol: "nosign", id: "record.removeMeal.open",
+        .mealRemoveMeal, symbol: UIImage(systemName: "nosign"), id: "record.removeMeal.open",
         destructive: true, action: actions.remove))
     button.menu = UIMenu(title: heading, children: rows)
   }
 
   private func row(
-    _ title: LocalizedStringResource, symbol: String, id: String, destructive: Bool = false,
+    _ title: LocalizedStringResource, symbol: UIImage?, id: String, destructive: Bool = false,
     action: @escaping () -> Void
   ) -> UIAction {
     let row = UIAction(
       title: String(localized: title),
-      image: UIImage(systemName: symbol)?.withTintColor(
+      image: symbol?.withTintColor(
         menuSymbolColor(destructive: destructive), renderingMode: .alwaysOriginal),
       attributes: destructive ? .destructive : []
     ) { _ in action() }
@@ -66,10 +71,12 @@ private struct RecordMealMenuControl: UIViewRepresentable {
 }
 
 struct RecordArrangeLabel: View {
-  static let splitSymbol = "arrow.triangle.branch"
-
   var body: some View {
-    Label(.arrangeTitle, systemImage: Self.splitSymbol)
+    Label {
+      Text(.arrangeTitle)
+    } icon: {
+      Image(CustomSymbol.branch)
+    }
   }
 }
 
@@ -80,14 +87,22 @@ struct RecordDishArrangeRows: View {
   var body: some View {
     if let withOthers {
       Button(action: withOthers) {
-        Label(.arrangeWithOthers, systemImage: "arrow.triangle.merge")
+        Label {
+          Text(.arrangeWithOthers)
+        } icon: {
+          Image(CustomSymbol.merge)
+        }
       }
       .menuSymbolMatchesWords()
       .accessibilityIdentifier("record.arrange.withOthers")
     }
     if let apart {
       Button(action: apart) {
-        Label(.arrangeApart, systemImage: RecordArrangeLabel.splitSymbol)
+        Label {
+          Text(.arrangeApart)
+        } icon: {
+          Image(CustomSymbol.branch)
+        }
       }
       .menuSymbolMatchesWords()
       .accessibilityIdentifier("record.arrange.apart")

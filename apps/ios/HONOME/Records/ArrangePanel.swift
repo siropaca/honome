@@ -211,7 +211,7 @@ struct ArrangePanel: View {
             switch meal.placeKind {
             case .home: RecordPlaceGlyph(kind: .home, size: iconSize)
             case .shop: RecordPlaceGlyph(kind: .shop, size: iconSize)
-            case .area, .none: symbol("mappin")
+            case .area, .none: symbol(.pin)
             }
           } label: {
             optionLabel(meal.place)
@@ -247,9 +247,7 @@ struct ArrangePanel: View {
         VStack(spacing: space(Tokens.Space.space2)) {
           if splits {
             tile(id: "arrange.action.split", action: .split) {
-              Image(CustomSymbol.branch)
-                .font(.system(size: iconSize * 0.78))
-                .frame(width: iconSize, height: iconSize)
+              symbol(.branch)
             } label: {
               actionLabel(.arrangeSplit)
             }
@@ -343,7 +341,7 @@ struct ArrangePanel: View {
   private func pairTile(_ dishes: [ArrangeMealSnapshot.Dish]) -> some View {
     let names = snapshot.names(selection.selected)
     return tile(id: "arrange.action.pair", action: .pair) {
-      symbol("arrow.triangle.merge").rotationEffect(.degrees(90))
+      symbol(.merge)
     } label: {
       VStack(alignment: .leading, spacing: space(Tokens.Space.space2)) {
         countLabel(dishes.count, .arrangePair)
@@ -363,7 +361,7 @@ struct ArrangePanel: View {
 
   private func apartTile(_ dish: ArrangeMealSnapshot.Dish) -> some View {
     tile(id: "arrange.action.apart", action: .apart(dish.id)) {
-      symbol("arrow.triangle.branch").rotationEffect(.degrees(90))
+      symbol(.branch)
     } label: {
       VStack(alignment: .leading, spacing: space(Tokens.Space.space2)) {
         actionLabel(.arrangeApart)
@@ -444,8 +442,12 @@ struct ArrangePanel: View {
     .accessibilityIdentifier(id)
   }
 
-  private func symbol(_ name: String) -> some View {
-    Image(systemName: name)
+  private func symbol(_ name: String) -> some View { glyph(Image(systemName: name)) }
+
+  private func symbol(_ symbol: CustomSymbol) -> some View { glyph(Image(symbol)) }
+
+  private func glyph(_ image: Image) -> some View {
+    image
       .font(.system(size: iconSize * 0.78, weight: .regular))
       .frame(width: iconSize, height: iconSize)
   }
