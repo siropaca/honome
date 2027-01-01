@@ -28,7 +28,7 @@ struct MainTabs: View {
   @State private var partialUpdate = false
   @State private var muteRequest: RecordSyncScreen.MuteRequest?
   /// The dish to take apart from its menu, asked about before it changes.
-  @State private var separation: (meal: UUID, confirmation: ArrangeConfirmation)?
+  @State private var separation: (meal: UUID, photos: [UUID], confirmation: ArrangeConfirmation)?
   @State private var confirmsSeparation = false
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
@@ -802,10 +802,11 @@ struct MainTabs: View {
       guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen()
       else { return }
       if apart, let dish {
-        guard let parts = entry.source.items.first(where: { $0.id == dish })?.photos.count,
-          parts > 1
+        guard
+          let photos = entry.source.items.first(where: { $0.id == dish })?.photos.map(\.photoID),
+          photos.count > 1
         else { return }
-        separation = (id, .apart(dish: dish, parts: parts))
+        separation = (id, photos, .apart(dish: dish, parts: photos.count))
         confirmsSeparation = true
       } else {
         dishWindow?.feelings.leave()
@@ -814,14 +815,20 @@ struct MainTabs: View {
     }
   }
 
-  /// Takes the dish apart in place, from the meal as it is once the question is answered.
+  /// Takes the dish apart in place. Asks again when its photos are no longer those it was asked for.
   private func separate(_ operation: ArrangeMealOperation) {
-    guard let id = separation?.meal, case .apart(let dish) = operation else { return }
+    guard let asked = separation, case .apart(let dish) = operation else { return }
     withMealEntry { band, stillOpen in
-      guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen(),
-        entry.source.items.contains(where: { $0.id == dish && $0.photos.count > 1 })
+      guard let entry = try? await readArrangement(asked.meal, dish: dish, band: band), stillOpen(),
+        let photos = entry.source.items.first(where: { $0.id == dish })?.photos.map(\.photoID),
+        photos.count > 1
       else { return }
-      _ = await commitArrangement(entry, operation, inPlace: true)
+      if photos == asked.photos {
+        _ = await commitArrangement(entry, operation, inPlace: true)
+      } else {
+        separation = (asked.meal, photos, .apart(dish: dish, parts: photos.count))
+        confirmsSeparation = true
+      }
     }
   }
 
