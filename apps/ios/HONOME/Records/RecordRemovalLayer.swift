@@ -5,6 +5,7 @@ import Observation
 import SwiftUI
 
 extension RecordRemovalFlow {
+  /// Builds the photo and text-only previews for the exact removal confirmation.
   func prints(_ shown: Confirmation) -> [RecordRemoveMealSheet.Print] {
     let photos: [RecordRemoveMealSheet.Print] = shown.orderedPhotos.map { item, photo in
       .init(
@@ -26,6 +27,7 @@ struct RecordRemovalLayer: ViewModifier {
   let online: Bool
   var submit: ((RecordRemovalFlow.Confirmation) -> Void)?
 
+  /// Presents the appropriate confirmation or failure for the current removal.
   func body(content: Content) -> some View {
     content
       .overlay {
@@ -42,45 +44,39 @@ struct RecordRemovalLayer: ViewModifier {
             .task(id: shown.value) { await flow.watchConfirmation(shown, online: online) }
           case .item:
             Color.clear.allowsHitTesting(false)
-              .alert(
-                .mealRemoveAsk,
+              .confirmAlert(
+                Text(.mealRemoveAsk),
                 isPresented: Binding(
                   get: { flow.confirmation?.id == shown.id },
-                  set: { if !$0 { flow.cancel(shown.id) } })
-              ) {
-                Button(.mealRemoveNo, role: .cancel) {}
-                  .accessibilityIdentifier("record.removeItem.cancel")
-                Button(.mealRemoveYes, role: .destructive) { commit(shown) }
-                  .accessibilityIdentifier("record.removeItem.confirm")
-                  .disabled(!shown.value.canRemove)
-              } message: {
-                Text(
+                  set: { if !$0 { flow.cancel(shown.id) } }),
+                message: Text(
                   verbatim: shown.value.canRemove
-                    ? shown.note : String(localized: .mealChangedNote))
+                    ? shown.note : String(localized: .mealChangedNote)),
+                cancelID: "record.removeItem.cancel",
+                confirmTitle: Text(.mealRemoveYes), confirmID: "record.removeItem.confirm",
+                destructive: true, canConfirm: shown.value.canRemove
+              ) {
+                commit(shown)
               }
               .id(shown.id)
               .task(id: shown.value) { await flow.watchConfirmation(shown, online: online) }
           }
         }
       }
-      .alert(
-        flow.problem?.title ?? .mealRemoveFailed,
+      .noticeAlert(
+        Text(flow.problem?.title ?? .mealRemoveFailed),
         isPresented: Binding(
           get: { flow.problem != nil }, set: { if !$0 { flow.cancel() } }),
-        presenting: flow.problem
-      ) { _ in
-        if let target = flow.target {
-          Button(.cameraRetry) {
+        message: flow.problem.map { Text($0.note) },
+        dismissID: "record.remove.failure.dismiss",
+        retry: flow.target.map { target in
+          AlertRetry(id: "record.remove.retry") {
             Task { await flow.prepare(target) }
           }
-          .accessibilityIdentifier("record.remove.retry")
-        }
-        Button(.mealOk, role: .cancel) {}
-      } message: { problem in
-        Text(problem.note)
-      }
+        })
   }
 
+  /// Commits through the originating meal when it supplied a submit action.
   private func commit(_ shown: RecordRemovalFlow.Confirmation) {
     if let submit { submit(shown) } else { flow.commit(shown, online: online) }
   }
@@ -92,19 +88,23 @@ final class RecordReviewRemoval {
   fileprivate var flow: RecordRemovalFlow?
   var presenting: Bool { flow?.presenting == true }
 
+  /// Prepares the removal of a meal selected in review.
   func removeMeal(_ meal: DaysMeal, band: RecordBandModel) {
     guard let id = UUID(uuidString: meal.id) else { return }
     prepare(.meal(id), mealID: id, band: band)
   }
 
+  /// Prepares the removal of a dish from its displayed meal.
   func removeDish(_ dish: DaysDish, in meal: DaysMeal, band: RecordBandModel) {
     guard let mealID = UUID(uuidString: meal.id), let id = UUID(uuidString: dish.id)
     else { return }
     prepare(.item(id), mealID: mealID, band: band)
   }
 
+  /// Releases the review window’s removal state.
   func clear() { flow = nil }
 
+  /// Starts a single confirmation and keeps it tied to its originating meal.
   private func prepare(_ target: RecordRemovalTarget, mealID: UUID, band: RecordBandModel) {
     guard !presenting else { return }
     let flow = RecordRemovalFlow(mealID: mealID, band: band)

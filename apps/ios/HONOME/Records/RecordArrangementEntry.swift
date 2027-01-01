@@ -11,6 +11,7 @@ struct RecordArrangementEntry {
   let snapshot: ArrangeMealSnapshot
   let start: ArrangeMealStart
 
+  /// Captures eligible neighbors and restores the starting selection for a retry.
   @MainActor init?(
     source: RecordArrangementMeal,
     adjacent: [(ArrangeMealSnapshot.Neighbor.Side, RecordArrangementMeal)],
@@ -60,6 +61,7 @@ struct RecordArrangementEntry {
     }
   }
 
+  /// Translates the selected operation using the neighbor originally shown.
   func action(for operation: ArrangeMealOperation) -> RecordArrangementAction? {
     switch operation {
     case .split(let dishes): .split(selected: Set(dishes))

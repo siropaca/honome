@@ -52,15 +52,25 @@ final class DishFeelingPanelModel {
     let failure: DishFeelingFailure
     let entry: DishFeelingSurface.Entry
 
-    var alert: Alert {
-      if failure == .busy {
-        return Alert(title: Text(.dishEditingElsewhere), dismissButton: .cancel(Text(.mealOk)))
+    var title: LocalizedStringResource {
+      switch failure {
+      case .busy: .dishEditingElsewhere
+      case .gone: .dishGone
+      case .failed, .inactive: .dishFailed
       }
-      let gone = failure == .gone
-      return Alert(
-        title: Text(gone ? .dishGone : .dishFailed),
-        message: Text(gone ? .dishGoneNoteFeeling : .dishFailedNoteFeeling),
-        dismissButton: .cancel(Text(.mealOk)))
+    }
+
+    var note: LocalizedStringResource? {
+      switch failure {
+      case .busy: nil
+      case .gone: .dishGoneNoteFeeling
+      case .failed, .inactive: .dishFailedNoteFeeling
+      }
+    }
+
+    var alert: Alert {
+      Alert(
+        title: Text(title), message: note.map { Text($0) }, dismissButton: .cancel(Text(.mealOk)))
     }
   }
 

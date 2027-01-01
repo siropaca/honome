@@ -1,4 +1,3 @@
-import HONOMECamera
 import HONOMEDesign
 import HONOMEShell
 import HONOMEStore
@@ -106,11 +105,18 @@ struct RecordMealSheet: View {
         cancelAutoOpening()
         openFeeling(id, actions: dishActions)
       }
-      .alert(
-        item: Binding(
-          get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
-          set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } })
-      ) { $0.alert }
+      .noticeAlert(
+        Text(feelingNotice?.title ?? .dishFailed),
+        isPresented: Binding(
+          get: { feelingNotice != nil },
+          set: { if !$0, scenePhase == .active { feelings.dismissFailure(on: .sheet) } }
+        ),
+        message: feelingNotice?.note.map { Text($0) },
+        dismissID: "record.dish.feeling.failure.dismiss")
+  }
+
+  private var feelingNotice: DishFeelingPanelModel.Notice? {
+    scenePhase == .active ? feelings.notice(for: .sheet) : nil
   }
 
   private var mealSurface: some View {
@@ -120,7 +126,7 @@ struct RecordMealSheet: View {
           feelingOverlay(actions, page: page, global: global, bottom: bottom, visible: visible))
       }
     }
-    return RecordMealSurface(
+    return PaperSheet(
       close: close, footer: current ? AnyView(footer) : nil, travel: travel,
       decoration: decoration, onInteraction: cancelAutoOpening
     ) { width, _, _ in
@@ -142,14 +148,10 @@ struct RecordMealSheet: View {
           }
         }
         if let arrange {
-          Button {
+          InkTextButton(title: Text(.arrangeTitle), icon: .merge) {
             cancelAutoOpening()
             if travel.acceptsAction { arrange() }
-          } label: {
-            RecordArrangeLabel()
-              .foregroundStyle(.gold)
           }
-          .buttonStyle(.plain)
           .accessibilityIdentifier("record.arrange.open")
           .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.top, space(Tokens.Space.space2))
@@ -180,10 +182,12 @@ struct RecordMealSheet: View {
     return id
   }
 
+  /// Stops the pending automatic opening after an explicit interaction.
   private func cancelAutoOpening() {
     if autoOpeningPending { autoOpening.consume() }
   }
 
+  /// Opens the feeling panel for the current version of the dish.
   private func openFeeling(_ id: UUID, actions: DishSheetActions) {
     guard let print = prints.first(where: { $0.id == id }) else { return }
     feelings.open(item: id, name: print.name, actions: actions, surface: feelingSurface)
@@ -195,6 +199,7 @@ struct RecordMealSheet: View {
   }
   private var openPanel: ObjectIdentifier? { ownedFeeling.map(ObjectIdentifier.init) }
 
+  /// Keeps the floating panel and the sheet’s dimming in step.
   private func feelingOverlay(
     _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
   )
@@ -207,6 +212,7 @@ struct RecordMealSheet: View {
   }
 
   @ViewBuilder
+  /// Places the open panel at its measured line and routes taps to neighboring dishes.
   private func feelingPanel(
     _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
   )
@@ -257,8 +263,7 @@ struct RecordMealSheet: View {
           } label: {
             HStack(spacing: Tokens.Space.space2) {
               headingName
-              Image(systemName: "chevron.right").font(.system(size: 11))
-                .foregroundStyle(.inkSecondary)
+              Chevron().foregroundStyle(.inkSecondary)
               Spacer(minLength: 0)
             }
             .contentShape(.rect)
@@ -270,23 +275,21 @@ struct RecordMealSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("record.meal.title")
         }
-        Button(.placeChange) {
+        InkTextButton(title: Text(.placeChange)) {
           cancelAutoOpening()
           if travel.acceptsAction { changePlace() }
         }
-        .buttonStyle(.plain)
-        .textStyle(Tokens.Typography.subhead).fontWeight(.medium)
-        .foregroundStyle(.gold)
-        .frame(minHeight: 44)
         .accessibilityIdentifier("record.meal.place")
+        .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
       }
       if unsentCount > 0 {
         let note =
-          JapaneseCounter.join(unsentCount, counter: String(localized: .mealDishes))
-          + String(localized: .mealUnsentNote)
-        Caution(title: String(localized: .mealUnsentTitle), note: note)
-          .padding(.top, space(Tokens.Space.space2))
-          .accessibilityIdentifier("record.meal.unsentCaution")
+          RecordWords.count(unsentCount, .mealDishes) + String(localized: .mealUnsentNote)
+        NoticeRow(
+          icon: .caution, title: String(localized: .mealUnsentTitle), note: note, caution: true
+        )
+        .padding(.top, space(Tokens.Space.space2))
+        .accessibilityIdentifier("record.meal.unsentCaution")
       }
     }
   }
@@ -299,32 +302,18 @@ struct RecordMealSheet: View {
 
   /// Fits the add button to the same width as the grid.
   private var footer: some View {
-    Button {
+    WideButton(title: Text(.mealAdd), icon: .camera) {
       cancelAutoOpening()
       guard travel.acceptsAction else { return }
       travel.dismiss(reduced: reduced, close: add)
-    } label: {
-      let token = Tokens.Typography.body
-      let iconSize = (token.size * token.scale(at: textSize) * Tokens.Layout.iconLabelRatio)
-        .rounded()
-      HStack(spacing: space(Tokens.Layout.iconLabelGap)) {
-        Image(.mealCameraGlyph).resizable()
-          .frame(width: iconSize, height: iconSize)
-        Text(.mealAdd).textStyle(token).fontWeight(.semibold)
-      }
-      .foregroundStyle(.paper)
-      .padding(.vertical, 12)
-      .frame(maxWidth: .infinity, minHeight: 52)
-      .background(.ink, in: Capsule())
     }
-    .buttonStyle(.plain)
     .accessibilityIdentifier("record.meal.add")
     .opacity(ownedFeeling == nil ? 1 : 0)
     .animation(FeelingPanel.fade, value: openPanel)
     .allowsHitTesting(ownedFeeling == nil)
   }
 
-  /// Puts the name, menu and feeling under a same-sized print.
+  /// Hides a neighboring name when the Duo panel covers only part of it.
   private func hidesNameBesidePanel(_ id: UUID) -> Bool {
     guard let session = ownedFeeling, let bookPanel, bookPanel.session == openPanel,
       session.item != id, let frame = nameFrames[id]
@@ -332,6 +321,7 @@ struct RecordMealSheet: View {
     return frame.intersects(bookPanel.frame) && !bookPanel.frame.contains(frame)
   }
 
+  /// Measures the name so the panel does not leave partly covered letters visible.
   private func nameLine(_ print: RecordMealPrint) -> some View {
     DishNameLine(name: print.name)
       .onGeometryChange(for: CGRect.self) {
@@ -342,11 +332,9 @@ struct RecordMealSheet: View {
       .opacity(hidesNameBesidePanel(print.id) ? 0 : 1)
   }
 
+  /// Puts the name, menu and feeling under a same-sized print.
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
-    let removalMenuOnLeft =
-      allowsItemRemoval == true && menuItem == print.id
-      && prints.firstIndex(where: { $0.id == print.id })?.isMultiple(of: 2) == true
-    return VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: .leading, spacing: 0) {
       RecordMealTile(
         print: print, size: size, hidden: expandedID == print.id,
         showsZoom: ownedFeeling == nil,
@@ -380,7 +368,7 @@ struct RecordMealSheet: View {
             }
           }
           .padding(.vertical, space(Tokens.Space.space5) / 2)
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+          .frame(maxWidth: .infinity, minHeight: Tokens.Touch.touchLeast, alignment: .topLeading)
         } else {
           Spacer(minLength: 0)
         }
@@ -388,41 +376,29 @@ struct RecordMealSheet: View {
           Text(.mealUnsent)
             .textStyle(Tokens.Typography.caption2)
             .foregroundStyle(.inkSecondary)
-            .frame(minHeight: 44)
+            .frame(minHeight: Tokens.Touch.touchLeast)
             .accessibilityIdentifier("record.dish.unsent")
         }
         if canRemoveItem || (dishActions != nil && canEditDishes) {
           Menu {
-            if canEditDishes, let dishActions {
-              Button {
-                cancelAutoOpening()
-                if travel.shown, !travel.isClosing { feelings.edit(print.id, actions: dishActions) }
-              } label: {
-                Label(.dishEdit, systemImage: "pencil")
-              }
-              .menuSymbolMatchesWords()
-              .accessibilityIdentifier("record.dish.edit")
-            }
-            if canEditDishes {
-              RecordDishArrangeRows(
-                withOthers: prints.count > 1 ? dishMenuAction(arrangeDish, item: print.id) : nil,
-                apart: print.hasMultiplePhotos ? dishMenuAction(separateDish, item: print.id) : nil)
-            }
-            if canRemoveItem {
-              Button(role: .destructive) {
-                cancelAutoOpening()
-                // A native menu selection can end with a drag from its source button.
-                if travel.shown, !travel.isClosing { remove(print.id) }
-              } label: {
-                Label(.mealRemove, systemImage: "nosign")
-              }
-              .menuSymbolMatchesWords(destructive: true)
-              .accessibilityIdentifier("record.meal.remove")
-            }
+            DishMenuRows(
+              edit: canEditDishes
+                ? dishActions.map { actions in
+                  guardedMenuAction { feelings.edit(print.id, actions: actions) }
+                } : nil,
+              withOthers: canEditDishes && prints.count > 1
+                ? dishMenuAction(arrangeDish, item: print.id) : nil,
+              apart: canEditDishes && print.hasMultiplePhotos
+                ? dishMenuAction(separateDish, item: print.id) : nil,
+              remove: canRemoveItem ? guardedMenuAction { remove(print.id) } : nil)
           } label: {
-            RecordMealDots()
-              .frame(width: 36, height: 44, alignment: .trailing)
-              .contentShape(.rect.inset(by: -6))
+            MoreDots()
+              .foregroundStyle(.inkSecondary)
+              .frame(
+                width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast,
+                alignment: .trailing
+              )
+              .contentShape(.rect)
           }
           .buttonStyle(.plain)
           .simultaneousGesture(
@@ -432,20 +408,13 @@ struct RecordMealSheet: View {
           .accessibilityIdentifier("record.meal.more")
         }
       }
-      .overlay(alignment: removalMenuOnLeft ? .topLeading : .topTrailing) {
-        if menuItem == print.id, let dishActions {
-          if allowsItemRemoval == true {
-            RecordRemovalMenu(edit: { feelings.edit(print.id, actions: dishActions) }) {
-              remove(print.id)
-            }
-            .frame(width: 224)
-            .offset(y: -112)
-          } else {
-            patternDishMenu(print) { feelings.edit($0, actions: dishActions) }
-              .offset(y: 32)
+      #if INTERNAL
+        .overlay(alignment: removalMenuAlignment(print)) {
+          if menuItem == print.id, let dishActions {
+            drawnDishMenu(print, actions: dishActions)
           }
         }
-      }
+      #endif
       .zIndex(menuItem == print.id ? 1 : 0)
       if let dishActions {
         DishFeelingLine(feeling: print.feeling) {
@@ -467,83 +436,71 @@ struct RecordMealSheet: View {
       } ?? 1
     )
     .animation(FeelingPanel.fade, value: openPanel)
-    .overlay(alignment: .bottomTrailing) {
-      if menuItem == print.id, dishActions == nil {
-        Label(.mealRemove, systemImage: "nosign")
-          .textStyle(Tokens.Typography.body).foregroundStyle(.shu)
-          .frame(width: 218, height: 66)
-          .background(.regularMaterial, in: .rect(cornerRadius: 24))
-          .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.ink.opacity(0.08)))
+    #if INTERNAL
+      .overlay(alignment: .bottomTrailing) {
+        if menuItem == print.id, dishActions == nil {
+          DrawnMenu(style: .removalOnly)
           .offset(y: -36)
           .zIndex(2)
+        }
       }
-    }
+    #endif
     .zIndex(menuItem == print.id ? 1 : 0)
   }
 
+  /// Accepts native menu selections whose drag can end over the sheet's source button.
+  private func guardedMenuAction(_ action: @escaping () -> Void) -> () -> Void {
+    {
+      cancelAutoOpening()
+      if travel.shown, !travel.isClosing { action() }
+    }
+  }
+
+  /// Binds a native menu action to the dish that opened the menu.
   private func dishMenuAction(_ action: ((UUID) -> Void)?, item: UUID) -> (() -> Void)? {
-    action.map { action in
-      {
-        cancelAutoOpening()
-        if travel.shown, !travel.isClosing { action(item) }
-      }
-    }
+    action.map { action in guardedMenuAction { action(item) } }
   }
 
-  /// The fixture shows the menu already open, at the trailing edge of its dots.
-  private func patternDishMenu(_ print: RecordMealPrint, edit: @escaping (UUID) -> Void)
-    -> some View
-  {
-    VStack(spacing: 0) {
-      Button {
-        cancelAutoOpening()
-        edit(print.id)
-      } label: {
-        patternMenuRow(.dishEdit, icon: "pencil", color: .ink)
-      }
-      if current {
-        Button(role: .destructive) {
-          cancelAutoOpening()
-          remove(print.id)
-        } label: {
-          patternMenuRow(.mealRemove, icon: "nosign", color: .shu)
-        }
-      }
+  #if INTERNAL
+    /// Keeps the open fixture within the first column when there are two dishes.
+    private func removalMenuAlignment(_ print: RecordMealPrint) -> Alignment {
+      let startsFirstColumn = prints.firstIndex(where: { $0.id == print.id })?.isMultiple(of: 2)
+      return allowsItemRemoval == true && menuItem == print.id && startsFirstColumn == true
+        ? .topLeading : .topTrailing
     }
-    .buttonStyle(.plain)
-    .padding(.vertical, space(Tokens.Space.space2))
-    .frame(width: 224)
-    .background(.regularMaterial, in: .rect(cornerRadius: 26))
-    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.6)) }
-  }
 
-  private func patternMenuRow(
-    _ label: LocalizedStringResource, icon: String, color: Color
-  ) -> some View {
-    HStack(spacing: space(Tokens.Space.space3)) {
-      Image(systemName: icon).frame(width: 20)
-      Text(label).textStyle(Tokens.Typography.body)
+    /// Connects an already-open fixture to the same dish actions as the live sheet.
+    @ViewBuilder private func drawnDishMenu(_ print: RecordMealPrint, actions: DishSheetActions)
+      -> some View
+    {
+      if allowsItemRemoval == true {
+        DrawnMenu(
+          style: .shownRemoval, edit: { feelings.edit(print.id, actions: actions) },
+          remove: { remove(print.id) }
+        )
+        .frame(width: 224)
+        .offset(y: -112)
+      } else {
+        DrawnMenu(
+          style: .shownDish,
+          edit: {
+            cancelAutoOpening()
+            feelings.edit(print.id, actions: actions)
+          },
+          remove: current
+            ? {
+              cancelAutoOpening()
+              remove(print.id)
+            } : nil
+        )
+        .frame(width: 224)
+        .offset(y: 32)
+      }
     }
-    .foregroundStyle(color)
-    .padding(.horizontal, space(Tokens.Space.space5))
-    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-    .contentShape(.rect)
-  }
+  #endif
 
   /// Applies the shared Dynamic Type spacing tier.
   private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
-}
-
-struct RecordMealDots: View {
-  var color: Color = .inkSecondary
-
-  var body: some View {
-    HStack(spacing: 5 - 8.0 / 3) {
-      ForEach(0..<3) { _ in Circle().frame(width: 8.0 / 3, height: 8.0 / 3) }
-    }
-    .frame(width: 20, height: 20)
-    .foregroundStyle(color)
-  }
 }
 
 /// Measures the exact cropped print and passes its already decoded thumbnail to the viewer.
@@ -590,11 +547,7 @@ private struct RecordMealTile: View {
         .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
           if bitmap != nil, showsZoom, canEnlarge {
-            Image(.mealZoomGlyph).resizable()
-              .frame(width: 16, height: 16)
-              .foregroundStyle(.ink)
-              .frame(width: 28, height: 28)
-              .background(.paper.opacity(0.88), in: Circle())
+            ZoomMark()
               .padding(Tokens.Space.space2)
           }
         }
@@ -720,6 +673,7 @@ struct RecordMealImage: View {
     fit ? original == nil : displayed == nil
   }
 
+  /// Refreshes the current thumbnail and reads the original only needed by the viewer.
   private func load() async {
     if let thumbnail = await print.thumbnail?(), !Task.isCancelled {
       loaded = thumbnail
@@ -736,197 +690,24 @@ struct RecordMealImage: View {
 enum RecordMealBandLayout {
   // In the mock the page clears the round corner, and the 44pt button starts 148pt down.
   static let pageTop: CGFloat = 24
-  static let buttonCenter: CGFloat = 170
-  static let closeSize: CGFloat = 44
+  static let buttonCenter = Tokens.FloatingControl.railTop + closeSize / 2
+  static let closeSize = Tokens.Touch.touchLeast
   static let railWidth: CGFloat = 84
   /// The OS stands its tab bar and the clock on this line, a little inside the middle of the band.
-  static let railCenter: CGFloat = 48
+  static let railCenter = Tokens.FloatingControl.railCenter
 
   /// The upper control clears the status indicators, including the margins reserved by UIKit.
   static func controlTop(in size: CGSize, occlusions: [CGRect]) -> CGFloat {
     let baseline = buttonCenter - closeSize / 2
     let upperBand = CGRect(x: size.width - railWidth, y: 0, width: railWidth, height: baseline)
     let occupiedBottom = occlusions.filter { upperBand.intersects($0) }.map(\.maxY).max() ?? 0
-    return max(baseline, occupiedBottom + 2)
+    return max(baseline, occupiedBottom + Tokens.FloatingControl.occlusionGap)
   }
 
+  /// Centers a legacy rail control within the existing navigation layout.
   static func closePosition(in size: CGSize, occlusions: [CGRect] = []) -> CGPoint {
     CGPoint(
       x: size.width - railCenter, y: controlTop(in: size, occlusions: occlusions) + closeSize / 2
     )
   }
-}
-
-/// Uses the reserved-region posture just as the camera does, including the Duo's right page.
-struct RecordMealSurface<Content: View>: View {
-  var fraction: CGFloat?
-  var controlID = "record.meal"
-  let close: () -> Void
-  var footer: AnyView?
-  let travel: SheetTravel
-  var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
-  var onInteraction: (() -> Void)?
-  var dimsBook = false
-  var contentBleeds = false
-  var canDismiss = true
-  @ViewBuilder let content: (CGFloat, CameraLayout.Posture, CGFloat) -> Content
-  @Environment(\.horizontalSizeClass) private var horizontal
-  @Environment(\.verticalSizeClass) private var vertical
-  @Environment(\.dynamicTypeSize) private var textSize
-  @State private var regions = CameraRegions()
-  @State private var contentHeight: CGFloat = 0
-  @State private var footerHeight: CGFloat = 0
-  @State private var atTop = true
-  @State private var moreBelow = false
-  @State private var visibleScrollFrame = CGRect.zero
-  @Environment(\.accessibilityReduceMotion) private var reduced
-
-  private func dismiss() {
-    guard canDismiss else { return }
-    onInteraction?()
-    travel.dismiss(reduced: reduced, close: close)
-  }
-
-  var body: some View {
-    GeometryReader { safe in
-      GeometryReader { full in
-        let size = full.size
-        let posture = regions.posture(
-          size: size, regular: horizontal == .regular && vertical == .regular)
-        let book = posture == .innerSideways
-        let rail: CGFloat = book || posture == .outer ? RecordMealBandLayout.railWidth : 0
-        let x = book ? size.width / 2 + 20 : 0
-        let width = max(0, size.width - rail - x)
-        let contentWidth = max(0, min(480, width - 2 * Tokens.Layout.screenMargin))
-        let top = max(safe.safeAreaInsets.top, rail > 0 ? RecordMealBandLayout.pageTop : 0)
-        let bottom = max(12, safe.safeAreaInsets.bottom)
-        let tallest = max(0, size.height - top - 10)
-        let limit = fraction.map { min(tallest, size.height * $0) } ?? tallest
-        ZStack(alignment: .bottomLeading) {
-          if !book || dimsBook {
-            Button(action: dismiss) {
-              SheetDimmer(travel: travel, opacity: 0.28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("\(controlID).backdrop")
-          }
-          panel(
-            posture: posture, width: width, contentWidth: contentWidth, limit: limit,
-            screenHeight: size.height,
-            top: top, bottom: bottom
-          )
-          .padding(.leading, x)
-          .modifier(
-            SheetTravelEffect(
-              travel: travel, distance: size.height, horizontal: book, canPull: atTop && canDismiss,
-              close: close)
-          )
-          .onChange(of: travel.pulling) { _, distance in
-            if distance > 0 { onInteraction?() }
-          }
-          if book {
-            Button(action: dismiss) {
-              Image(.cameraCloseGlyph)
-                .renderingMode(.template).resizable().frame(width: 20, height: 20)
-                .frame(
-                  width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize
-                )
-                .foregroundStyle(.ink)
-                .recordGlass()
-                .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("\(controlID).close")
-            .position(RecordMealBandLayout.closePosition(in: size))
-          }
-          if let decoration {
-            decoration(
-              CGRect(x: x, y: top, width: width, height: max(0, size.height - top)),
-              full.frame(in: .global), bottom, visibleScrollFrame)
-          }
-        }
-        .frame(width: size.width, height: size.height, alignment: .bottomLeading)
-        .background { CameraRegionReader { regions = $0 } }
-      }
-      .ignoresSafeArea(.container)
-    }
-  }
-
-  /// Measures the content's ideal height and scrolls only when the sheet reaches its cap.
-  private func panel(
-    posture: CameraLayout.Posture, width: CGFloat, contentWidth: CGFloat, limit: CGFloat,
-    screenHeight: CGFloat, top: CGFloat, bottom: CGFloat
-  ) -> some View {
-    let book = posture == .innerSideways
-    let under = scaled(Tokens.Space.space4) + (footer == nil ? bottom : 0)
-    let head = book ? top + scaled(Tokens.Space.space4) : 28
-    let height =
-      book
-      ? screenHeight : fraction != nil ? limit : min(limit, head + contentHeight + footerHeight)
-    return VStack(spacing: 0) {
-      if book {
-        Color.clear.frame(height: head)
-      } else {
-        Capsule().fill(.inkPlaceholder.opacity(0.6))
-          .frame(width: 36, height: 5)
-          .frame(maxWidth: .infinity)
-          .padding(.top, scaled(Tokens.Space.space2))
-          .frame(height: head, alignment: .top)
-          .contentShape(.rect)
-      }
-      ScrollView {
-        content(contentWidth, posture, (width - contentWidth) / 2).padding(.bottom, under)
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            contentHeight = $0
-          }
-      }
-      .onScrollGeometryChange(for: Bool.self) { geometry in
-        geometry.contentOffset.y + geometry.contentInsets.top <= 1
-      } action: { _, value in
-        atTop = value
-      }
-      .onScrollPhaseChange { _, phase in
-        if phase == .tracking || phase == .interacting { onInteraction?() }
-      }
-      .scrollIndicators(.hidden)
-      .scrollClipDisabled(contentBleeds)
-      .scrollBounceBehavior(.basedOnSize)
-      .frame(width: contentWidth, height: max(1, height - head - footerHeight))
-      .onGeometryChange(for: CGRect.self) {
-        $0.frame(in: .global)
-      } action: {
-        visibleScrollFrame = $0
-      }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentSize.height - $0.visibleRect.maxY > 6
-      } action: { _, value in
-        moreBelow = value
-      }
-      .overlay(alignment: .bottom) {
-        if decoration != nil, footer != nil, moreBelow {
-          LinearGradient(colors: [.paper.opacity(0), .paper], startPoint: .top, endPoint: .bottom)
-            .frame(height: 28)
-            .allowsHitTesting(false)
-        }
-      }
-      if let footer {
-        footer.frame(width: contentWidth)
-          .padding(.top, scaled(Tokens.Space.space2))
-          .padding(.bottom, bottom + scaled(Tokens.Space.space1))
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            footerHeight = $0
-          }
-      }
-    }
-    .frame(width: width)
-    .background { PaperBackground() }
-    .clipShape(.rect(topLeadingRadius: book ? 0 : 34, topTrailingRadius: book ? 0 : 34))
-  }
-
-  /// Uses the shared spacing tiers for the sheet's vertical rhythm.
-  private func scaled(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
 }

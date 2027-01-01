@@ -25,6 +25,7 @@ final class RecordSyncScreen {
   var status: RecordSyncStatus? { rows?.status }
   var pending: [RecordSyncDisplayRows.Item] { rows?.pending ?? [] }
 
+  /// Observes account-wide rows from the current record storage.
   func bind(_ storage: RecordStorage) {
     guard self.storage !== storage else { return }
     self.storage = storage
@@ -69,6 +70,7 @@ final class RecordSyncScreen {
     tick()
   }
 
+  /// Refreshes the wait for incoming photos when their previews change.
   private func observePreviews(of storage: RecordStorage) {
     previewObservation?.cancel()
     previewObservation = Task { [weak self] in
@@ -85,6 +87,7 @@ final class RecordSyncScreen {
     }
   }
 
+  /// Releases the account’s observers and timers.
   func unbind() {
     observation?.cancel()
     previewObservation?.cancel()
@@ -95,6 +98,7 @@ final class RecordSyncScreen {
     observeActivity(of: nil)
   }
 
+  /// Swaps the transport observer when the account uses a different sync worker.
   func observeActivity(of worker: RecordSync?) {
     guard self.worker !== worker else { return }
     activityObservation?.cancel()
@@ -112,6 +116,7 @@ final class RecordSyncScreen {
     }
   }
 
+  /// Refreshes elapsed sync timing on return to the foreground.
   func resumeClock() async {
     guard let storage else { return }
     _ = try? await storage.refreshSyncTiming(atMs: RecordClock.milliseconds())
@@ -119,6 +124,7 @@ final class RecordSyncScreen {
     tick()
   }
 
+  /// Asks the current worker to retry and reflects the resulting transport state.
   func retry() async {
     guard !retrying, !manualDisplay.isPending, let worker else { return }
     retrying = true
@@ -143,6 +149,7 @@ final class RecordSyncScreen {
     accept(next)
   }
 
+  /// Accepts the latest transport state and advances the display clock.
   private func accept(_ next: RecordSyncActivity) {
     guard next.completedPasses >= (activity?.completedPasses ?? 0) else { return }
     if (activity?.reason != nil && next.reason == nil)
@@ -159,6 +166,7 @@ final class RecordSyncScreen {
     fileprivate let photos: Set<UUID>
   }
 
+  /// Captures the current device’s eligible photos for the confirmation.
   func waitingPhotosToMute() async -> MuteRequest? {
     guard let storage, let photos = try? await storage.firstUploadPhotos(),
       self.storage === storage
@@ -167,11 +175,13 @@ final class RecordSyncScreen {
     return pending.isEmpty ? nil : .init(storage: storage, photos: pending)
   }
 
+  /// Applies the confirmed preference only to the storage that supplied the request.
   func mute(_ request: MuteRequest) async {
     guard storage === request.storage else { return }
     try? await request.storage.quietFirstUploadPhotos(request.photos)
   }
 
+  /// Finds pending items in the requested meal after the display delay.
   func visiblePendingItems(in meal: RecordMealView, online: Bool) -> Set<UUID> {
     guard rows != nil else { return meal.visibleUnsentItemIDs }
     let ids = Set(meal.items.map(\.id))
@@ -183,6 +193,7 @@ final class RecordSyncScreen {
     return Set(waiting.map(\.id))
   }
 
+  /// Explains why incoming photos cannot be read on the current connection.
   func photoDelay(path: RecordSyncNetworkPath) -> DaysPhoto.State? {
     let reasons = activity?.unavailablePhotoReasons ?? [:]
     if path == .offline { return awaitsIncomingPhoto || !reasons.isEmpty ? .offline : nil }
@@ -192,6 +203,7 @@ final class RecordSyncScreen {
     return nil
   }
 
+  /// Projects the account’s sync policy into the state used by its screens.
   func presentation(
     expired: Bool, path: RecordSyncNetworkPath, photoDelay: DaysPhoto.State? = nil
   ) -> RecordSyncPresentation? {
@@ -233,12 +245,14 @@ final class RecordSyncScreen {
     return result
   }
 
+  /// Converts elapsed milliseconds to whole days without overflowing.
   private func elapsedDays(since start: Int64?) -> Int {
     guard let start else { return 0 }
     let (interval, overflow) = now.subtractingReportingOverflow(min(now, start))
     return Int((overflow ? Int64.max : interval) / 86_400_000)
   }
 
+  /// Schedules the next update when a visible sync state can change.
   private func tick() {
     now = RecordClock.milliseconds()
     if let serverDeadline, serverDeadline <= now { self.serverDeadline = nil }

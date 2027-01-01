@@ -126,18 +126,14 @@ struct RecordMealPage: View {
 struct RecordMealProblemAlert: ViewModifier {
   let model: RecordMealFlow
 
+  /// Clears the meal's scoped problem when the notice is dismissed.
   func body(content: Content) -> some View {
-    content
-      .alert(
-        model.problem?.title ?? .mealRemoveFailed,
-        isPresented: Binding(
-          get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
-        presenting: model.problem
-      ) { _ in
-        Button(.mealOk, role: .cancel) {}
-      } message: { problem in
-        Text(problem.note)
-      }
+    content.noticeAlert(
+      Text(model.problem?.title ?? .mealRemoveFailed),
+      isPresented: Binding(
+        get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
+      message: model.problem.map { Text($0.note) },
+      dismissID: "record.meal.problem.dismiss")
   }
 }
 
@@ -277,7 +273,7 @@ struct RecordMealPlacePicker: View {
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
 
   var body: some View {
-    RecordMealSurface(
+    PaperSheet(
       fraction: typing ? 1 : 0.66, controlID: "record.meal.place", close: close,
       travel: travel
     ) {
@@ -297,7 +293,7 @@ struct RecordMealPlacePicker: View {
   /// Explains that the selection immediately applies to every item in the meal.
   private var explanation: some View {
     let token = Tokens.Typography.footnote
-    let countText = JapaneseCounter.join(count, counter: String(localized: .placeMealAfter))
+    let countText = RecordWords.count(count, .placeMealAfter)
     let meal: LocalizedStringResource = current ? .placeMealBefore : .placeMealBeforeThis
     let words = String(localized: meal) + countText
     return JapaneseCounter.display(words, pointSize: token.size * token.scale(at: textSize))
@@ -537,21 +533,15 @@ struct RecordMealViewer: View {
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown && !closing)
           }
-          Button(action: dismiss) {
-            Image(.cameraCloseGlyph)
-              .renderingMode(.template).resizable().frame(width: 20, height: 20)
-              .foregroundStyle(.white).frame(width: 44, height: 44)
-              .recordGlass()
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("record.viewer.close")
-          .position(x: size.width - trailing, y: controlsY)
-          .opacity(shown ? 1 : 0)
-          .animation(
-            .easeOut(duration: RecordMotionView.fade).delay(
-              shown && !reduced ? Tokens.Motion.PhotoMotion.openMs / 2000 : 0), value: shown
-          )
-          .allowsHitTesting(shown && !closing)
+          RoundGlassButton(icon: .close, ground: .photo, action: dismiss)
+            .accessibilityIdentifier("record.viewer.close")
+            .position(x: size.width - trailing, y: controlsY)
+            .opacity(shown ? 1 : 0)
+            .animation(
+              .easeOut(duration: RecordMotionView.fade).delay(
+                shown && !reduced ? Tokens.Motion.PhotoMotion.openMs / 2000 : 0), value: shown
+            )
+            .allowsHitTesting(shown && !closing)
         }
         .task {
           if removed {

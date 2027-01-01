@@ -119,6 +119,7 @@ final class RecordMealFlow {
   }
 
   /// Changes the observed meal without switching another open modal to an unrelated item.
+  /// Refreshes the pinned meal or marks it closed when it disappears.
   private func apply(_ value: RecordSnapshot) {
     guard let next = value.sheet, !next.items.isEmpty else {
       // The open confirmation checks its own target, which can survive in another meal.
@@ -133,11 +134,13 @@ final class RecordMealFlow {
   }
 
   /// Loads the catalog from the meal's stored location, independently of the device's position.
+  /// Loads the recorded shops for this meal and its current position.
   func catalog() async throws -> RecordShopCatalog {
     try await storage.previousShopCatalog(search: .sheet(id))
   }
 
   /// Makes the measured region available even if an explicit shop is currently selected.
+  /// Resolves the area from the positions stored on the current meal.
   func area() async -> RecordPlace? {
     guard let item = meal.items.first(where: { $0.position != nil }),
       let position = item.position, let accuracy = position.point.accuracyM,
@@ -165,25 +168,30 @@ final class RecordMealFlow {
         dictionaryVersion: result.dictionaryVersion))
   }
 
+  /// Pins the meal shown when the place picker opens.
   func openPlace() {
     guard !closed, placeOpening == nil else { return }
     placeOpening = meal
   }
 
+  /// Releases the place picker’s retained meal.
   func closePlace() { placeOpening = nil }
 
   /// Commits the meal and displayed decision captured when the picker opened.
+  /// Queues a place change against the meal captured when the picker opened.
   func changePlace(_ place: RecordPlace) {
     defer { closePlace() }
     guard !closed, let shown = placeOpening else { return }
     enqueue(.place(place, shown: shown))
   }
 
+  /// Reads the removal confirmation for the selected dish.
   func prepareRemoval(_ item: UUID) async {
     guard !closed else { return }
     await removal.prepare(.item(item))
   }
 
+  /// Queues a confirmed removal with the origin sheet’s writes.
   func removeConfirmed(_ shown: RecordRemovalFlow.Confirmation, online: Bool) {
     guard removal.beginCommit(shown) else { return }
     enqueue(.removal(shown, online: online))
@@ -225,6 +233,7 @@ final class RecordMealFlow {
     shownPhoto = nil
   }
 
+  /// Applies the snapshot returned by the removal transaction.
   private func apply(_ result: RecordRemoval) { apply(result.snapshot) }
 }
 
@@ -235,6 +244,7 @@ final class RecordRemovalFlow {
     let id: UUID
     let value: RecordRemovalConfirmation
 
+    /// Retains the identity used by the displayed confirmation.
     init(id: UUID = UUID(), value: RecordRemovalConfirmation) {
       self.id = id
       self.value = value
@@ -269,6 +279,7 @@ final class RecordRemovalFlow {
 
   private let now: @Sendable () -> Int64
 
+  /// Scopes a removal flow to one meal and its record storage.
   init(
     mealID: UUID, band: RecordBandModel,
     now: @escaping @Sendable () -> Int64 = { RecordClock.milliseconds() }
@@ -280,6 +291,7 @@ final class RecordRemovalFlow {
 
   var presenting: Bool { target != nil || committing || problem != nil }
 
+  /// Loads a confirmation and discards responses from superseded requests.
   func prepare(_ target: RecordRemovalTarget) async {
     guard !committing else { return }
     let read = UUID()
@@ -370,6 +382,7 @@ final class RecordRemovalFlow {
     }
   }
 
+  /// Checks whether the dish or one of its original photos can still be removed.
   private func hasVisibleTarget(for shown: Confirmation) async throws -> Bool {
     let originals = Set(shown.value.photos.map(\.itemID))
     let itemIDs = Set(shown.value.items.map(\.id))
@@ -389,6 +402,7 @@ final class RecordRemovalFlow {
     return false
   }
 
+  /// Clears the matching confirmation and invalidates its pending read.
   func cancel(_ id: UUID? = nil) {
     guard !committing, id == nil || confirmation?.id == id else { return }
     target = nil
@@ -397,6 +411,7 @@ final class RecordRemovalFlow {
     problem = nil
   }
 
+  /// Claims the exact confirmation before either presentation can submit it.
   func beginCommit(_ shown: Confirmation) -> Bool {
     guard !committing, confirmation?.id == shown.id, confirmation?.value == shown.value,
       shown.value.canRemove
@@ -416,6 +431,7 @@ final class RecordRemovalFlow {
     }
   }
 
+  /// Starts the removal after claiming the confirmation.
   func commit(
     _ shown: Confirmation, online: Bool, beforeApplying: @escaping () async -> Void = {}
   ) {
@@ -425,6 +441,7 @@ final class RecordRemovalFlow {
     }
   }
 
+  /// Applies the stored result or requests a new confirmation when the record changed.
   func finishCommit(
     _ shown: Confirmation, online: Bool, beforeWrite: () async throws -> Void = {},
     beforeApplying: () async -> Void = {},

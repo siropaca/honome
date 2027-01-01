@@ -7,6 +7,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
   enum Cause: String, Decodable, Sendable {
     case offline, down, unknown
 
+    /// Maps the sync worker’s failure reason to the visible explanation.
     init(_ reason: RecordSyncFailureReason) {
       switch reason {
       case .offline: self = .offline
@@ -28,6 +29,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     enum Kind: String, Decodable, Sendable {
       case restoring, done, running, waiting, stuck
 
+      /// Maps the policy’s progress to the display state.
       init(_ progress: RecordSyncDisplayPolicy.Progress) {
         switch progress {
         case .restoring: self = .restoring
@@ -109,6 +111,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     }
   }
 
+  /// Selects the notice for a fixed route with no live policy.
   private func exampleNotice(
     pending: Int, photoDelay: DaysPhoto.State?
   ) -> RecordSyncDisplayPolicy.Notice? {
@@ -122,6 +125,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     return nil
   }
 
+  /// Explains a photo delay when the current reason can be shown.
   static func photoNotice(_ delay: DaysPhoto.State?) -> Notice? {
     guard let delay, delay.explainsDelay else { return nil }
     return Notice(
@@ -129,6 +133,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
       note: String(localized: delay == .offline ? .syncPhotosOffline : .syncPhotosDown))
   }
 
+  /// Chooses the strip’s sync copy for the current recording state.
   func bandStatus(question: Bool) -> LocalizedStringResource {
     guard !question, expired == nil else { return .mealUnsent }
     let later =
@@ -138,6 +143,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     return later ? .syncLater : .mealUnsent
   }
 
+  /// Checks whether an expired session calls for the stronger notice.
   func expiredLate(_ pending: Int) -> Bool {
     if case .expired(let caution) = liveNotice { return caution }
     return (expired?.days ?? 0) >= 3 && pending > 0
@@ -195,17 +201,10 @@ struct RecordPartialUpdate: View {
       EmptyView()
     }
     .overlay(alignment: .topTrailing) {
-      Button(role: .close, action: close) {
-        Image(.cameraCloseGlyph).renderingMode(.template).resizable()
-          .frame(width: 20, height: 20)
-          .frame(width: 44, height: 44)
-          .foregroundStyle(.ink)
-          .recordGlass()
-      }
-      .buttonStyle(.plain)
-      .padding(.horizontal, Tokens.Layout.screenMargin)
-      .padding(.top, Tokens.Space.space1)
-      .accessibilityIdentifier("sync.update.close")
+      RoundGlassButton(icon: .close, role: .close, action: close)
+        .padding(.horizontal, Tokens.Layout.screenMargin)
+        .padding(.top, Tokens.Space.space1)
+        .accessibilityIdentifier("sync.update.close")
     }
   }
 }

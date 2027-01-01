@@ -27,20 +27,17 @@ struct RecordDamagedPhotoAlert: View {
         }
       }
       .onDisappear { windows.releaseDamagedPhoto(for: recorder) }
-      .alert(
-        .syncUnsavedLostTitle,
+      .noticeAlert(
+        Text(.syncUnsavedLostTitle),
         isPresented: Binding(
           get: { eligible && photo != nil },
           set: { _ in }
-        )
+        ),
+        message: Text(.syncUnsavedLostNote),
+        dismissID: "record.recovery.damagedPhoto.dismiss"
       ) {
-        Button(.mealOk) {
-          guard let photo else { return }
-          Task { await windows.acknowledgeDamagedPhoto(photo, for: recorder) }
-        }
-        .accessibilityIdentifier("record.recovery.damagedPhoto.dismiss")
-      } message: {
-        Text(.syncUnsavedLostNote)
+        guard let photo else { return }
+        Task { await windows.acknowledgeDamagedPhoto(photo, for: recorder) }
       }
   }
 }

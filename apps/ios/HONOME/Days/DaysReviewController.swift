@@ -1186,21 +1186,7 @@ private struct DaysReviewWords: View {
             .accessibilityIdentifier("days.review.unsent")
         }
         Menu {
-          Button {
-            edit(nil)
-          } label: {
-            HonomeIconName.edit.nativeLabel(.dishEdit)
-          }
-          .menuSymbolMatchesWords()
-          .accessibilityIdentifier("record.dish.edit")
-          RecordDishArrangeRows(withOthers: arrange, apart: apart)
-          if let remove {
-            Button(role: .destructive, action: remove) {
-              HonomeIconName.exclude.nativeLabel(.mealRemove)
-            }
-            .menuSymbolMatchesWords(destructive: true)
-            .accessibilityIdentifier("record.meal.remove")
-          }
+          DishMenuRows(edit: { edit(nil) }, withOthers: arrange, apart: apart, remove: remove)
         } label: {
           MoreDots()
             .foregroundStyle(.inkSecondary)

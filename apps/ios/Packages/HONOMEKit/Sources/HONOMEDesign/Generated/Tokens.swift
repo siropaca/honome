@@ -41,6 +41,7 @@ public enum Tokens {
   public enum Touch {
     public static let touchLeast: CGFloat = 44
     public static let buttonHeight: CGFloat = 52
+    public static let searchFieldHeight: CGFloat = 50
   }
 
   /// Symbol sizes by placement (surface.ts).
@@ -245,6 +246,8 @@ public enum Tokens {
     /// How far the words of いまの食事の帯 grow with the text size, on top of their token's cap
     /// (type.ts `stripTextCap`): the OS fixes the strip's height.
     public static let stripTextCap: CGFloat = 1.25
+    /// How far the camera place effect text grows within the photo-width sheet.
+    public static let placeEffectTextCap: CGFloat = 1.35
 
     public static let dateDisplay = TextStyleToken(
       font: .latin, size: 46, lineHeight: 48,

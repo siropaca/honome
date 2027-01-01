@@ -265,6 +265,9 @@ export const welcomeCompactRecordTitle: TextStyleToken = {
  */
 export const stripTextCap = 1.25
 
+/** Keeps the camera place effect within the paper while the search field stays accessible. */
+export const placeEffectTextCap = 1.35
+
 /**
  * Size of the small 位 next to a rank numeral (about 30% of the numeral).
  * @param numeralSize - Font size of the numeral.

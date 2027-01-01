@@ -131,6 +131,7 @@
     @State private var patternAlert = false
     @State private var typedShop = ""
     @State private var keyboardTop: CGFloat?
+    @State private var placeTravel = SheetTravel()
     @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -470,9 +471,10 @@
     @ViewBuilder
     private func overlays(_ values: RecordPatternValues, layout: CameraLayout) -> some View {
       if family == "place" || pattern == .cameraPlace {
-        RecordPlaceSurface(
-          layout: layout, expanded: pose == "typing", keyboardTop: keyboardTop,
-          content: {
+        PaperSheet(
+          photo: .init(layout: layout, expanded: pose == "typing", keyboardTop: keyboardTop),
+          dimsBackdrop: false, travel: placeTravel,
+          content: { _, _, _ in
             VStack(alignment: .leading, spacing: 0) {
               VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
                 placeExplanation(values)

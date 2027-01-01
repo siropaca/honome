@@ -4,6 +4,8 @@ export const touch = {
   touchLeast: 44,
   /** Gives wide actions and settings rows the same baseline height. */
   buttonHeight: 52,
+  /** Leaves room for the search prompt and the clear action inside the field. */
+  searchFieldHeight: 50,
 } as const
 
 /** Symbol sizes by placement. Symbols beside a label instead follow iconLabelRatio. */

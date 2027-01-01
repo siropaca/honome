@@ -998,7 +998,7 @@
 
     var body: some View {
       if let remove {
-        RecordRemovalMenu(edit: edit, remove: remove)
+        DrawnMenu(style: .shownRemoval, edit: edit, remove: remove)
           .frame(width: 224)
           .offset(y: 104)
       } else {

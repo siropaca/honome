@@ -1,13 +1,13 @@
 import SwiftUI
 
-func menuSymbolColor(destructive: Bool) -> UIColor {
-  destructive ? .systemRed : .label
-}
-
 extension View {
-  /// Draws the symbol of a row in an OS menu in the color of its words. Otherwise the symbol takes
-  /// the tint around the menu, which is gold in the tabs.
-  func menuSymbolMatchesWords(destructive: Bool = false) -> some View {
-    tint(Color(uiColor: menuSymbolColor(destructive: destructive)))
+  /// Matches ordinary symbols to the menu's words instead of inheriting the gold tab tint.
+  /// A destructive row uses the OS tint for both the symbol and the words.
+  @ViewBuilder func menuSymbolMatchesWords(destructive: Bool = false) -> some View {
+    if destructive {
+      self
+    } else {
+      tint(Color(uiColor: .label))
+    }
   }
 }

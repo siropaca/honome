@@ -10,90 +10,8 @@ struct RecordMealMenuButton: View {
   let open: () -> Void
 
   var body: some View {
-    Button(action: open) { RecordMealMenuGlyph() }
-      .buttonStyle(.plain)
+    RoundGlassButton(icon: .more, action: open)
       .accessibilityIdentifier("days.review.mealMore")
-  }
-}
-
-struct RecordMealMenuGlyph: View {
-  var body: some View {
-    RoundGlassFace(icon: .more)
-  }
-}
-
-/// Places the same menu beside either the page's button or the Duo's rail button.
-struct RecordMealRemovalPopover: View {
-  let heading: String
-  let anchor: RecordMealMenuAnchor?
-  let close: () -> Void
-  let remove: () -> Void
-
-  var body: some View {
-    GeometryReader { geometry in
-      let global = geometry.frame(in: .global)
-      let frame = anchor?.frame.offsetBy(dx: -global.minX, dy: -global.minY)
-      let right =
-        frame.map {
-          anchor?.onRail == true
-            ? $0.minX - Tokens.Space.space2 - Tokens.Layout.screenMargin : $0.maxX
-        }
-        ?? geometry.size.width - Tokens.Layout.screenMargin
-      let top = frame?.maxY ?? geometry.safeAreaInsets.top + 54
-      ZStack(alignment: .topTrailing) {
-        Color.clear.contentShape(.rect).onTapGesture(perform: close)
-        RecordRemovalMenu(heading: heading, remove: remove, wholeMeal: true)
-          .frame(width: min(264, max(0, right - Tokens.Layout.screenMargin)))
-          .padding(.top, max(0, top + 4))
-          .padding(.trailing, max(0, geometry.size.width - right))
-      }
-      .onChange(of: geometry.size) { close() }
-    }
-  }
-}
-
-/// The same menu rows are used below the meal and dish buttons.
-struct RecordRemovalMenu: View {
-  var heading: String?
-  var edit: (() -> Void)?
-  let remove: () -> Void
-  var wholeMeal = false
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if let heading {
-        Text(verbatim: heading)
-          .textStyle(Tokens.Typography.footnote)
-          .foregroundStyle(.inkSecondary)
-          .lineLimit(1)
-          .padding(.horizontal, Tokens.Space.space4)
-          .padding(.top, Tokens.Space.space2)
-      }
-      if let edit {
-        Button(action: edit) { row(.dishEdit, icon: "pencil", color: .ink) }
-          .accessibilityIdentifier("record.dish.edit")
-      }
-      Button(role: .destructive, action: remove) {
-        row(wholeMeal ? .mealRemoveMeal : .mealRemove, icon: "nosign", color: .shu)
-      }
-      .accessibilityIdentifier(wholeMeal ? "record.removeMeal.open" : "record.meal.remove")
-    }
-    .buttonStyle(.plain)
-    .padding(.vertical, Tokens.Space.space2)
-    .background(.regularMaterial, in: .rect(cornerRadius: 24))
-    .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.rule.opacity(0.55)) }
-    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
-  }
-
-  private func row(_ title: LocalizedStringResource, icon: String, color: Color) -> some View {
-    HStack(spacing: Tokens.Space.space3) {
-      Image(systemName: icon).frame(width: 18)
-      Text(title).textStyle(Tokens.Typography.body)
-    }
-    .foregroundStyle(color)
-    .padding(.horizontal, Tokens.Space.space4)
-    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-    .contentShape(.rect)
   }
 }
 
@@ -135,7 +53,7 @@ struct RecordRemoveMealSheet: View {
   }
 
   var body: some View {
-    RecordMealSurface(
+    PaperSheet(
       controlID: "record.removeMeal", close: close, footer: AnyView(buttons), travel: travel,
       dimsBook: true, contentBleeds: true, canDismiss: !committing
     ) { width, posture, gutter in
@@ -186,7 +104,11 @@ struct RecordRemoveMealSheet: View {
       : AnyLayout(HStackLayout(spacing: space(Tokens.Layout.buttonStackGap)))
     return layout {
       if textSize < .xxxLarge { cancel }
-      Button(role: .destructive) {
+      let token = Tokens.Typography.body
+      WideButton(
+        title: JapaneseCounter.display(accept, pointSize: token.size * token.scale(at: textSize)),
+        kind: .destructive, tight: true
+      ) {
         guard travel.acceptsAction, !committing else { return }
         remove {
           await withCheckedContinuation { continuation in
@@ -197,41 +119,22 @@ struct RecordRemoveMealSheet: View {
             travel.dismiss(reduced: reduced) { continuation.resume() }
           }
         }
-      } label: {
-        let token = Tokens.Typography.body
-        outline(
-          JapaneseCounter.display(accept, pointSize: token.size * token.scale(at: textSize)),
-          color: .shu)
       }
       .disabled(!canRemove)
       .accessibilityIdentifier("record.removeMeal.confirm")
       if textSize >= .xxxLarge { cancel }
     }
-    .buttonStyle(.plain)
     .allowsHitTesting(!committing)
   }
 
   private var cancel: some View {
-    Button {
+    WideButton(title: Text(.mealRemoveNo), kind: .quiet, tight: true) {
       guard travel.acceptsAction, !committing else { return }
       travel.dismiss(reduced: reduced, close: close)
-    } label: {
-      outline(Text(.mealRemoveNo), color: .ink)
     }
     .accessibilityIdentifier("record.removeMeal.cancel")
   }
 
-  private func outline(_ title: Text, color: Color) -> some View {
-    title.textStyle(Tokens.Typography.body)
-      .fontWeight(.semibold)
-      .multilineTextAlignment(.center)
-      .foregroundStyle(color)
-      .padding(.vertical, space(Tokens.Space.space3))
-      .padding(.horizontal, space(Tokens.Space.space4))
-      .frame(maxWidth: .infinity, minHeight: 52)
-      .overlay { Capsule().strokeBorder(color == .shu ? color : Color.rule) }
-      .contentShape(.capsule)
-  }
-
+  /// Grows the confirmation’s insets with its words.
   private func space(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
 }
