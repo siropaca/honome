@@ -278,7 +278,8 @@ extension RecordStore {
       let meal = mealID.recordKey
       let items = try recordItems(db, meal: meal)
       guard !items.isEmpty else { throw RecordStoreError.notFound }
-      let parent = try decisionWinner(db, meal: meal)
+      let displayed = try displayedPlaceDecision(db, meal: meal)
+      let parent = displayed?.decision.mealId == meal ? displayed : nil
       if case .newShop(let shopID, let input) = place,
         let parent, parent.decision.surface == .sheet,
         parent.shop?.shopId == shopID.recordKey, parent.shop?.name == shopName(input),
@@ -289,13 +290,15 @@ extension RecordStore {
         return id
       }
       if let shownItems, shownItems != Set(items.map(\.id)) { throw RecordStoreError.staleRevision }
-      guard parent?.op == shownDecisionID?.recordKey else { throw RecordStoreError.staleRevision }
+      guard displayed?.op == shownDecisionID?.recordKey else {
+        throw RecordStoreError.staleRevision
+      }
       let body = try writePlace(
         db, place: place, meal: meal, save: nil, parent: parent?.decision, automatic: false,
         surface: .sheet, position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
       try enqueue(
         db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
-        atMs: atMs, items: items.map { $0.id.recordKey })
+        atMs: atMs, items: arrangementLiveItemKeys(db, meal: meal))
       guard let id = UUID(uuidString: body.op) else { throw RecordStoreError.invalidSave }
       try probe(.beforeCommit)
       return id

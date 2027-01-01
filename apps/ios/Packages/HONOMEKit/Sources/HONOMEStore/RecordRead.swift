@@ -314,7 +314,7 @@ extension RecordStore {
       firstPendingAtMs: waiting.compactMap { pending[$0.id.recordKey] }.min(),
       nowMs: request.nowMs, online: request.online)
     let place: RecordMealPlace
-    if let winner = try decisionWinner(db, meal: key) {
+    if let winner = try displayedPlaceDecision(db, meal: key) {
       place = .decided(winner.decision, shop: winner.shop)
     } else {
       place = items.contains(where: \.locating) ? .locating : .unknown

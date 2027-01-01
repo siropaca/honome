@@ -1,6 +1,7 @@
 import Foundation
 import HONOMEAccount
 import HONOMEDomain
+import HONOMELocation
 import HONOMEShell
 import HONOMEStore
 import SwiftUI
@@ -28,6 +29,7 @@ final class DaysLive {
   @ObservationIgnored private var initialPhotoTask: Task<Void, Never>?
   @ObservationIgnored private var reviewVisible: [UUID] = []
   @ObservationIgnored private var reviewSource: RecordMealReview?
+  @ObservationIgnored private var reviewShopRegion: String?
   @ObservationIgnored private var versions: [UUID: Int] = [:]
   @ObservationIgnored private var itemAppearances: [RecordDayItemAppearance] = []
   @ObservationIgnored private var appearanceWindowTask: Task<Void, Never>?
@@ -362,6 +364,7 @@ final class DaysLive {
       reviewTask?.cancel()
       reviewSyncTask?.cancel()
       reviewSource = nil
+      reviewShopRegion = nil
       reviewUnsent = []
       review = nil
       reviewVisible = []
@@ -384,7 +387,10 @@ final class DaysLive {
     reviewTask = Task { [weak self, storage = band.storage] in
       await RecordObservationRetry.run { [weak self] in
         for try await value in try await storage.observeMeal(id: id) {
+          guard !Task.isCancelled else { return }
+          let region = await DaysRecordProjection.shopRegion(value?.place)
           guard let self, reviewID == id, !Task.isCancelled else { return }
+          reviewShopRegion = region
           reviewSource = value
           reviewLoading = false
           if let value { publish(value) } else { review = nil }
@@ -417,7 +423,7 @@ final class DaysLive {
     let current = content.currentMeal?.id == source.id.uuidString
     review = DaysRecordProjection.review(
       source, current: current, versions: versions, unsent: reviewUnsent,
-      wait: band.photoWait)
+      shopRegion: reviewShopRegion, wait: band.photoWait)
   }
 
   private func recordReviewWhenReady() {
@@ -570,16 +576,11 @@ nonisolated enum DaysRecordProjection {
 
   static func review(
     _ source: RecordMealReview, current: Bool, versions: [UUID: Int], unsent: Set<UUID>,
-    wait: (UUID?) -> DaysPhoto.State? = { _ in nil }
+    shopRegion: String? = nil, wait: (UUID?) -> DaysPhoto.State? = { _ in nil }
   ) -> DaysMeal {
     let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
     let place = place(reviewPlace(source.place))
-    let area: String?
-    if case .decided(let decision, _) = source.place, decision.kind == .shop {
-      area = decision.region?.label
-    } else {
-      area = nil
-    }
+    let area = shopRegion ?? source.shopCaptureRegion
     return .init(
       id: source.id.uuidString, place: place.0, placeKind: place.1, current: current,
       time: clock(source.clock),
@@ -594,6 +595,16 @@ nonisolated enum DaysRecordProjection {
             version: $0.photoID.flatMap { versions[$0] }, wait: wait($0.photoID)),
           unsent: unsent.contains($0.id))
       }, memo: source.memo, area: area)
+  }
+
+  static func shopRegion(_ place: RecordMealPlace?) async -> String? {
+    guard case .decided(_, let shop?) = place, let point = shop.position,
+      let accuracy = point.accuracyM,
+      let location = CaptureLocation(
+        latitude: point.lat, longitude: point.lon, accuracy: accuracy,
+        measuredAt: point.measuredAt ?? shop.createdAt, reduced: point.reduced)
+    else { return nil }
+    return await BundledRecordRegions.shared.region(location)?.label
   }
 
   private static func reviewPlace(_ value: RecordMealPlace) -> RecordDaysPlace {

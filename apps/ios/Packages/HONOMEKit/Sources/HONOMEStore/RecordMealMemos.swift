@@ -7,6 +7,13 @@ public struct RecordMealMemoContext: Codable, Equatable, Sendable {
   public let mealID: UUID
   public let value: String?
   public let changedAt: Int64?
+  // Absent in drafts from before meals could be joined.
+  fileprivate let sources: [MealMemoSource]?
+}
+
+private struct MealMemoSource: Codable, Equatable, Sendable {
+  let meal: String
+  let value: String?
 }
 
 public struct RecordMealMemoDraftPayload: Codable, Equatable, Sendable {
@@ -104,8 +111,8 @@ extension RecordStorage {
   }
 
   public func mealMemoPresence(_ mealID: UUID) throws -> RecordMealMemoPresence {
-    try readRecordRows { db, owner in
-      try RecordStore.mealMemoPresence(db, owner: owner, meal: mealID.recordKey)
+    try access { store in
+      try store.read { db, _ in try store.mealMemoPresence(db, meal: mealID.recordKey) }
     }
   }
 
@@ -116,26 +123,29 @@ extension RecordStorage {
     try access { store in
       ValueObservation.tracking { db in
         try store.authenticate(db)
-        return try RecordStore.mealMemoPresence(db, owner: store.owner, meal: mealID.recordKey)
+        return try store.mealMemoPresence(db, meal: mealID.recordKey)
       }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
   }
 
   /// One account's saved input, newest first, including meals with no current member.
   public func mealMemoDrafts() throws -> [RecordMealMemoDraftEntry] {
-    try readRecordRows { db, owner in
-      try Row.fetchAll(
-        db,
-        sql: """
-          SELECT d.*, EXISTS (\(RecordStore.liveMemoMealSQL(account: "d.account_id", meal: "d.meal_id")))
-            AS is_available
-          FROM meal_memo_drafts d WHERE d.account_id = ? AND d.payload IS NOT NULL
-          ORDER BY d.updated_at DESC, d.meal_id
-          """, arguments: [owner]
-      ).map {
-        .init(
-          mealID: $0["meal_id"], isMealAvailable: $0["is_available"],
-          draft: StoredMealMemoDraft.status($0))
+    try access { store in
+      try store.read { db, owner in
+        let rows = try Row.fetchAll(
+          db,
+          sql: """
+            SELECT * FROM meal_memo_drafts WHERE account_id = ? AND payload IS NOT NULL
+            ORDER BY updated_at DESC, meal_id
+            """, arguments: [owner])
+        guard !rows.isEmpty else { return [] }
+        var links = try store.arrangementMealLinks(db)
+        return try rows.map { row in
+          let meal: String = row["meal_id"]
+          let live = try store.hasDisplayedMealMemoItems(db, meal: links.target(meal))
+          return .init(
+            mealID: meal, isMealAvailable: live, draft: StoredMealMemoDraft.status(row))
+        }
       }
     }
   }
@@ -153,12 +163,18 @@ extension RecordStorage {
           guard (row["payload"] as Data?) != nil else { return nil }
           return StoredMealMemoDraft.status(row)
         }
-        guard try !store.liveItemKeys(db, meal: meal).isEmpty else {
+        var links = try store.arrangementMealLinks(db)
+        let target = links.target(meal)
+        guard try store.hasDisplayedMealMemoItems(db, meal: target) else {
           return (nil, draft, revision)
         }
-        let value = try store.latestMealMemo(db, meal: meal)
+        let baseline = try store.mealMemoSources(db, meal: target, links: links)
+        let latest = try store.latestMealMemo(db, meal: meal)
         return (
-          .init(mealID: mealID, value: value?.value, changedAt: value?.changedAt), draft, revision
+          .init(
+            mealID: mealID, value: joinedArrangementMemos(baseline.map(\.value)),
+            changedAt: latest?.changedAt, sources: baseline),
+          draft, revision
         )
       }
     }
@@ -191,7 +207,7 @@ extension RecordStorage {
         let next = try store.nextMealMemoRevision(
           row, expected: expectedRevision, allowUnreadable: true)
         if (row?["payload"] as Data?) != nil {
-          let presence = try RecordStore.mealMemoPresence(db, owner: store.owner, meal: meal)
+          let presence = try store.mealMemoPresence(db, meal: meal)
           if presence == .waitingForSync || (onlyIfGone && presence != .gone) {
             throw RecordMemoError.mealAvailabilityChanged
           }
@@ -208,8 +224,10 @@ extension RecordStorage {
     try access { store in
       try store.writeWithEditUsage(usage) { db, usage in
         let meal = payload.start.mealID.recordKey
-        let items = try store.liveItemKeys(db, meal: meal)
-        guard !items.isEmpty else { return .mealGone }
+        var links = try store.arrangementMealLinks(db)
+        let target = links.target(meal)
+        guard try store.hasDisplayedMealMemoItems(db, meal: target) else { return .mealGone }
+        let items = try store.arrangementLiveItemKeys(db, meal: target)
         let row = try store.mealMemoDraftRow(db, meal: meal)
         let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
         let completion = finalizeMemo(payload.text, previous: payload.start.value)
@@ -223,6 +241,16 @@ extension RecordStorage {
           try store.writeMealMemo(
             db, meal: meal, value: value, after: observed, atMs: atMs,
             offsetMinutes: offsetMinutes, items: items)
+          let current = Set(links.sources(for: target).memoOrder)
+          for source in payload.start.sources ?? [] where source.meal != meal {
+            guard current.contains(source.meal), let shown = source.value, !shown.isEmpty,
+              let latest = try store.latestMealMemo(db, meal: source.meal),
+              let stored = latest.value, stored.utf8.elementsEqual(shown.utf8)
+            else { continue }
+            try store.writeMealMemo(
+              db, meal: source.meal, value: nil, after: latest.changedAt, atMs: atMs,
+              offsetMinutes: offsetMinutes, items: items)
+          }
           try store.recordEditUsage(
             db, events: [value == nil ? .mealMemoCleared : .mealMemoSet], atMs: atMs, consent: usage
           )
@@ -239,15 +267,9 @@ public enum RecordMemoError: Error, Equatable {
 }
 
 extension RecordStore {
-  static func mealMemoPresence(_ db: Database, owner: String, meal: String) throws
-    -> RecordMealMemoPresence
-  {
-    if try Bool.fetchOne(
-      db, sql: "SELECT EXISTS (\(liveMemoMealSQL(account: "?", meal: "?")))",
-      arguments: [owner, meal]) == true
-    {
-      return .available
-    }
+  func mealMemoPresence(_ db: Database, meal: String) throws -> RecordMealMemoPresence {
+    var links = try arrangementMealLinks(db)
+    if try hasDisplayedMealMemoItems(db, meal: links.target(meal)) { return .available }
     let reading =
       try Bool.fetchOne(
         db,
@@ -272,6 +294,28 @@ extension RecordStore {
       AND NOT EXISTS (SELECT 1 FROM removed_items r
         WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
     """
+  }
+
+  fileprivate func hasDisplayedMealMemoItems(_ db: Database, meal: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM record_meal_items m
+          WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+        """, arguments: [owner, meal]) == true
+  }
+
+  fileprivate func mealMemoSources(_ db: Database, meal: String, links: MealLinks) throws
+    -> [MealMemoSource]
+  {
+    try links.sources(for: meal).memoOrder.map {
+      try .init(meal: $0, value: latestMealMemo(db, meal: $0)?.value)
+    }
+  }
+
+  func displayedMealMemo(_ db: Database, meal: String, links: MealLinks) throws -> String? {
+    try joinedArrangementMemos(mealMemoSources(db, meal: meal, links: links).map(\.value))
   }
 
   func latestMealMemo(_ db: Database, meal: String) throws -> MealMemoEdit? {
@@ -379,9 +423,9 @@ extension RecordStore {
   }
 
   func purgeEmptyMealMemo(_ db: Database, meal: String) throws {
-    guard let latest = try latestMealMemo(db, meal: meal), latest.value == nil,
-      try liveItemKeys(db, meal: meal).isEmpty
-    else { return }
+    guard let latest = try latestMealMemo(db, meal: meal), latest.value == nil else { return }
+    var links = try arrangementMealLinks(db)
+    guard try !hasDisplayedMealMemoItems(db, meal: links.target(meal)) else { return }
     try db.execute(
       sql: """
         DELETE FROM meal_memos WHERE account_id = ? AND meal_id = ? AND value IS NOT NULL

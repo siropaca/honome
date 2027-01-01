@@ -183,7 +183,7 @@ private func applyPhotoGrouping(
   }
 }
 
-private func joinedArrangementMemos(_ memos: [String?]) -> String? {
+package func joinedArrangementMemos(_ memos: [String?]) -> String? {
   let text = memos.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
   return text.isEmpty ? nil : text
 }
@@ -270,9 +270,9 @@ private func arrangedDish(
         answeredAt: feeling?.edit.feeling?.answeredAt)))
 }
 
-private struct MealSources {
-  let memoOrder: [String]
-  let placeOrder: [String]
+package struct MealSources {
+  package let memoOrder: [String]
+  package let placeOrder: [String]
 
   init(_ id: String) {
     memoOrder = [id]
@@ -287,18 +287,32 @@ private struct MealSources {
   }
 }
 
-private struct MealLinks {
+package struct MealLinks {
   var links: [String: String] = [:]
   var sources: [String: MealSources] = [:]
 
-  mutating func target(_ id: String) -> String {
+  package init(_ arrangements: [ArrangementOperation]) {
+    let operations = Dictionary(
+      arrangements.map { ($0.op, $0) }, uniquingKeysWith: { _, last in last })
+    for operation in operations.values.sorted(by: { $0.order < $1.order }) {
+      if case .merge(let other, let earlier) = operation.action {
+        merge(from: operation.from, other: other, earlier: earlier)
+      }
+    }
+  }
+
+  package func sources(for meal: String) -> MealSources {
+    sources[meal] ?? MealSources(meal)
+  }
+
+  package mutating func target(_ id: String) -> String {
     var root = id
     while let next = links[root] { root = next }
     if root != id { links[id] = root }
     return root
   }
 
-  mutating func merge(from: String, other: String, earlier: String) {
+  private mutating func merge(from: String, other: String, earlier: String) {
     let retained = target(from)
     let absorbed = target(other)
     guard retained != absorbed else { return }
@@ -321,13 +335,13 @@ public func resolveRecordArrangements(
   let savesByID = Dictionary(saves.map { ($0.itemId, $0) }, uniquingKeysWith: { _, last in last })
   var memberships = savesByID.mapValues(\.mealId)
   var groups = savesByID.mapValues { PhotoGroup(items: [$0.itemId]) }
-  var links = MealLinks()
+  var links = MealLinks(arrangements)
   let operations = Dictionary(
     arrangements.map { ($0.op, $0) }, uniquingKeysWith: { _, last in last })
   for operation in operations.values.sorted(by: { $0.order < $1.order }) {
     switch operation.action {
-    case .merge(let other, let earlier):
-      links.merge(from: operation.from, other: other, earlier: earlier)
+    case .merge:
+      break
     case .assign(let items, let meal):
       for id in items { memberships[id] = meal }
     case .apart(let items):
@@ -357,7 +371,7 @@ public func resolveRecordArrangements(
   let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
   let placesByMeal = Dictionary(grouping: places, by: \.mealId)
   let meals = Set(dishes.map(\.mealId)).sorted().map { meal in
-    let sources = links.sources[meal] ?? MealSources(meal)
+    let sources = links.sources(for: meal)
     let place = sources.placeOrder.lazy.compactMap { id in
       let local = placesByMeal[id] ?? []
       let foreignParents = local.compactMap { decision -> RecordPlaceDecision? in

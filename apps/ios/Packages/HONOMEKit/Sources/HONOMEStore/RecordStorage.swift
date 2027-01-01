@@ -93,6 +93,11 @@ public actor RecordStorage {
   public func recoverOnLaunch() throws -> RecordRecovery {
     try retryUpdatedSyncDecoder()
     try clearAbandonedPhotoWork()
+    try access { store in
+      try store.write { db, _ in
+        try store.reconcileSplitLocations(db, atMs: recordMilliseconds(.now))
+      }
+    }
     let recovery = try access { try $0.recoverOnLaunch() }
     requestPreviewBackfill()
     requestOriginalRetention()

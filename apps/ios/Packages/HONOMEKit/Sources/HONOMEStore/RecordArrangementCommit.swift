@@ -33,12 +33,16 @@ public struct RecordArrangementMeal: Sendable {
 
   /// Meal IDs for the place prompt, starting with the meal the user opened.
   public func placeChoices(with other: Self) -> [UUID] {
-    placeOptions(with: other).map(\.mealID)
+    placeCandidates(with: other).map(\.mealID)
   }
 
-  fileprivate func placeOptions(with other: Self) -> [PlaceOption] {
-    guard let first = PlaceOption(self), let second = PlaceOption(other),
-      first.kind != second.kind || first.label != second.label
+  /// The exact options shown to the user, including a kind for home and region rows.
+  public func placeCandidates(with other: Self) -> [RecordArrangementPlaceChoice] {
+    guard let first = RecordArrangementPlaceChoice(self),
+      let second = RecordArrangementPlaceChoice(other),
+      first.kind != second.kind
+        || first.displayName.map({ Data($0.utf8) })
+          != second.displayName.map({ Data($0.utf8) })
     else { return [] }
     return [first, second]
   }
@@ -81,19 +85,24 @@ public enum RecordArrangementCompletion: Equatable, Sendable {
   case insufficientSpace, operationTooLarge
 }
 
-private struct PlaceOption: Equatable {
-  let mealID: UUID
-  let kind: PlaceRecordBodyDecisionKind
-  let label: Data?
-  let decisionID: String
+public struct RecordArrangementPlaceChoice: Equatable, Sendable {
+  public let mealID: UUID
+  public let kind: PlaceRecordBodyDecisionKind
+  public let displayName: String?
+  private let decisionID: String
 
-  init?(_ meal: RecordArrangementMeal) {
+  fileprivate init?(_ meal: RecordArrangementMeal) {
     guard case .decided(let decision, let shop) = meal.place, decision.kind != .none
     else { return nil }
     mealID = meal.id
     kind = decision.kind
-    label = (shop?.name ?? decision.region?.label).map { Data($0.utf8) }
+    displayName = shop?.name ?? decision.region?.label
     decisionID = decision.decisionId
+  }
+
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.mealID == rhs.mealID && lhs.kind == rhs.kind && lhs.decisionID == rhs.decisionID
+      && lhs.displayName.map { Data($0.utf8) } == rhs.displayName.map { Data($0.utf8) }
   }
 }
 
@@ -127,7 +136,9 @@ extension RecordStorage {
     do {
       return try access { store in
         try store.writeWithEditUsage(usage) { db, usage in
-          try store.commitArrangement(db, from: shown, action: action, atMs: atMs, usage: usage)
+          try store.commitArrangement(db, from: shown, action: action, atMs: atMs, usage: usage) {
+            try store.writeArrangementPlace($0, change: $1)
+          }
         }
       }
     } catch let reason as RecordArrangementSelectionChange {
@@ -179,8 +190,8 @@ extension RecordStore {
     guard let firstOriginal = linked.first else { throw RecordArrangementSelectionChange.itemsGone }
     var selectedPlace: UUID?
     if case .merge(let destination, let chosen) = action, let target {
-      let choices = current.placeOptions(with: target)
-      guard shown.placeOptions(with: destination) == choices,
+      let choices = current.placeCandidates(with: target)
+      guard shown.placeCandidates(with: destination) == choices,
         chosen.map({ id in choices.contains { $0.mealID == id } }) ?? choices.isEmpty
       else { throw RecordArrangementSelectionChange.placesChanged }
       selectedPlace = chosen
@@ -284,7 +295,7 @@ extension RecordStore {
   private func arrangementMeal(_ db: Database, id: UUID) throws -> RecordArrangementMeal {
     let items = try recordItems(db, meal: id.recordKey)
     let place: RecordMealPlace
-    if let winner = try decisionWinner(db, meal: id.recordKey) {
+    if let winner = try displayedPlaceDecision(db, meal: id.recordKey) {
       place = .decided(winner.decision, shop: winner.shop)
     } else {
       place = items.contains(where: \.locating) ? .locating : .unknown

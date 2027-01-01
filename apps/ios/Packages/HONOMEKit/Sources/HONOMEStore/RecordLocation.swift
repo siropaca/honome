@@ -430,5 +430,6 @@ extension RecordStore {
         db, body: place, op: place.op, kind: place.kind, save: save, meal: meal,
         atMs: fix.atMs, items: liveItemKeys(db, meal: meal))
     }
+    try reconcileSplitLocations(db, save: save, atMs: fix.atMs)
   }
 }

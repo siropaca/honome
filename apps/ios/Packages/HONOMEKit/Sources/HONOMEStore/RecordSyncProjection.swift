@@ -45,6 +45,7 @@ extension RecordStore {
       else { throw RecordSyncError.missingDependency }
       try requirePairedSyncDecision(db, pair: value.pairedPlaceId, save: value.saveId, meal: meal)
       try receiveSyncLocation(db, value)
+      try reconcileSplitLocations(db, save: value.saveId, atMs: recordMilliseconds(.now))
     case .roll(let value):
       try receiveSyncRoll(db, value)
     case .remove(let value):
