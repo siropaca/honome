@@ -92,10 +92,10 @@
     "status": "review",
     "ok": "",
     "checked": "2027-01-01",
-    "checkedCommit": "c9c92c90",
+    "checkedCommit": "66670220",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "c9c92c90",
+    "commit": "66670220",
     "groups": [
       {
         "title": "写真なしで記録する",
