@@ -94,6 +94,23 @@ extension RecordStore {
     try updateArrangementRows(db, items: items, merging: meals, history: history)
   }
 
+  /// Orders a new operation after the history it is about to change.
+  func arrangementChangedAt(
+    _ db: Database, items: Set<String>, meals: Set<String>, now: Int64
+  ) throws -> Int64 {
+    let history = try arrangementHistory(db)
+    let related = history.photoComponent(items)
+    let operationTime = history.relevantOperations(items: related, meals: meals)
+      .map(\.changedAt).max()
+    let editTime = try Int64.fetchOne(
+      db,
+      sql: """
+        SELECT max(e.changed_at) FROM json_each(?) AS keys
+        CROSS JOIN item_edits e ON e.account_id = ? AND e.item_id = keys.value
+        """, arguments: [arrangementKeys(items), owner])
+    return try nextItemEditChangedAt(nowMs: now, observedChangedAt: [operationTime, editTime])
+  }
+
   /// Re-derives the overlay from the durable operations and saved originals after a stream reset.
   func rebuildArrangedItems(_ db: Database) throws {
     let history = try arrangementHistory(db)
@@ -320,6 +337,6 @@ extension RecordStore {
   }
 }
 
-private func arrangementKeys(_ keys: some Sequence<String>) throws -> String {
+func arrangementKeys(_ keys: some Sequence<String>) throws -> String {
   String(decoding: try JSONEncoder().encode(Array(keys)), as: UTF8.self)
 }

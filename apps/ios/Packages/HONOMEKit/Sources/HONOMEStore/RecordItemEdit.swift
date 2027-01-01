@@ -114,6 +114,18 @@ extension RecordStore {
     _ db: Database, item: String, edit: ItemEdit, atMs: Int64, offsetMinutes: Int,
     pairOp: String? = nil
   ) throws {
+    let encoded = try encodeItemEdit(
+      db, item: item, edit: edit, offsetMinutes: offsetMinutes, pairOp: pairOp)
+    try enqueue(
+      db, bytes: encoded.bytes, op: edit.op, kind: encoded.body.kind, save: nil, meal: nil,
+      atMs: atMs, items: [item])
+    try projectItemEdit(db, encoded.body, local: true)
+  }
+
+  /// Encodes and validates an edit without changing the database.
+  func encodeItemEdit(
+    _ db: Database, item: String, edit: ItemEdit, offsetMinutes: Int, pairOp: String?
+  ) throws -> (body: EditRecordBody, bytes: Data) {
     guard (-840...840).contains(offsetMinutes), let build, build.number > 0,
       let install = try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1")
         .flatMap(UUID.init(uuidString:)), install.uuid.6 >> 4 == 4, install.uuid.8 >> 6 == 2
@@ -142,11 +154,7 @@ extension RecordStore {
     guard bytes.count <= RecordLimits.operationBytes else {
       throw RecordEditError.operationTooLarge
     }
-    try enqueue(
-      db, bytes: bytes, op: edit.op, kind: body.kind, save: nil, meal: nil, atMs: atMs,
-      items: [item])
-
-    try projectItemEdit(db, body, local: true)
+    return (body, bytes)
   }
 
   /// Uses the same immutable projection for local writes, received bodies and recovery.

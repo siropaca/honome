@@ -182,6 +182,7 @@ enum RecordFeelingUsageSurface {
 
 enum RecordEditUsageEvent {
   case nameSet, mealMemoSet, mealMemoCleared
+  case mealSplit, dishMove, mealMerge, dishPair, dishApart
   case askShown, askOpened, askAnswered
   case feelingSet(RecordFeelingUsageSurface)
   case feelingCleared(RecordFeelingUsageSurface)
@@ -189,6 +190,11 @@ enum RecordEditUsageEvent {
   var name: UsageEventsRequestEventsItemName {
     switch self {
     case .nameSet: .nameSet
+    case .mealSplit: .mealSplit
+    case .dishMove: .dishMove
+    case .mealMerge: .mealMerge
+    case .dishPair: .dishPair
+    case .dishApart: .dishApart
     case .mealMemoSet: .mealMemoSet
     case .mealMemoCleared: .mealMemoCleared
     case .askShown: .askShown

@@ -134,7 +134,7 @@ extension RecordStore {
       try Bool.fetchOne(
         db, sql: "SELECT wait_since IS NOT NULL FROM sync_state WHERE account_id = ?",
         arguments: [owner]) == true,
-      try !Self.hasUnconfirmedSyncWork(db, owner: owner)
+      try !Self.hasSyncTimingWork(db, owner: owner)
     else { return }
     try db.execute(
       sql: "UPDATE sync_state SET wait_since = NULL WHERE account_id = ?", arguments: [owner])
@@ -146,10 +146,21 @@ extension RecordStore {
       arguments: [owner, photo]) == true
   }
 
+  private static func hasSyncTimingWork(_ db: Database, owner: String) throws -> Bool {
+    if try hasUnconfirmedSyncWork(db, owner: owner) { return true }
+    // An arrangement stays pending even when every linked original has been removed.
+    return try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND kind = 'arrange'
+          AND receipt_epoch IS NULL AND accepted_seq IS NULL)
+        """, arguments: [owner]) == true
+  }
+
   private static func nextSyncWait(
     _ db: Database, owner: String, atMs: Int64, previousWait: Int64?
   ) throws -> Int64? {
-    guard try hasUnconfirmedSyncWork(db, owner: owner) else { return nil }
+    guard try hasSyncTimingWork(db, owner: owner) else { return nil }
     return min(previousWait ?? atMs, atMs)
   }
 }
