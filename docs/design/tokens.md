@@ -156,7 +156,7 @@
 | `radiusCard`                                                           | 好みを選ぶ小さな面                                                            |
 | `radiusDock` / `radiusDockFlush`                                       | まとめる・分ける画面の下の面。下に安全域がある場合 / ない場合                 |
 | `touchLeast` / `buttonHeight`                                          | 丸いボタンの直径と文字ボタンの高さの下限 / 大きなボタンと設定の行の高さの下限 |
-| `symbol.button` / `row` / `notice` / `noticeLead`                      | 丸いボタン / 行の左 / 小さな知らせと拡大の目印 / 知らせの囲みの左             |
+| `symbol.button` / `row` / `notice` / `noticeLead`                      | 丸いボタン / 行の左 / 小さな知らせと拡大のアイコン / 知らせの囲みの左         |
 | `symbol.chevron` / `chevronDown`                                       | 行の右 / 下向きの矢印                                                         |
 | `opacity.disabled` / `pressedFill` / `pressedWords`                    | 無効 / 塗りボタンを押したとき / 文字ボタンを押したとき                        |
 | `opacity.behindSheet` / `grabber`                                      | シートの後ろの暗さ / つまみの濃さ                                             |
@@ -166,7 +166,7 @@
 | `stripAdd` / `surfaceShadow.stripAdd`                                  | 帯の高さから求める ＋ の寸法と、金の丸の影                                    |
 | `symbol.playback` / `welcomeFilmVisual`                                | 映像の再生・停止の記号と下地、文字の濃さと字間、紙面への溶け込み              |
 | `grabber.width` / `height` / `levelHeight`                             | シートのつまみとその段                                                        |
-| `photoOverlay.zoomMarkDiameter`                                        | 写真の右下に置く拡大の目印の直径                                              |
+| `photoOverlay.zoomMarkDiameter`                                        | 写真の右下に置く拡大のアイコンの直径                                          |
 | `floatingControl.navBarInset` / `topInset`                             | 帯がない画面の端 / 上の安全域からの距離                                       |
 | `floatingControl.railCenter` / `railTop` / `occlusionGap`              | Duo の右端からボタンの中心 / 上のボタンの基準位置 / 予約領域との間隔          |
 | `surfaceShadow.arrangeDock` / `feelingPanel`                           | まとめる・分ける画面の下の面 / 好みを選ぶ面                                   |
