@@ -64,7 +64,7 @@ const maxChosen = 3
 
 /** The icons of the actions, all of one size. */
 const actionIcons = {
-  split: 'newMeal',
+  split: 'split',
   before: 'arrowLeft',
   after: 'arrowRight',
   pair: 'merge',

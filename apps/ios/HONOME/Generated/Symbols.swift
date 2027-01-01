@@ -12,6 +12,7 @@ enum CustomSymbol: String, CaseIterable, Sendable {
   case tabSearch = "honome.tab.search"
   case iphoneOutline = "honome.iphone.outline"
   case photoSlash = "honome.photo.slash"
+  case merge = "honome.merge"
   case branch = "honome.branch"
   case groupNoodles = "honome.group.noodles"
   case groupRice = "honome.group.rice"

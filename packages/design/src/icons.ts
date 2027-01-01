@@ -7,8 +7,8 @@
  * from the drawing below, and no SF Symbol of that name exists. Any other name is an SF Symbol.
  * This list is the only list of the names. HONOME does not invent its own icons; the exceptions
  * are the four tabs (the OS tab bar turns the SF Symbols of the clock and the two people into
- * their filled forms, so all four are custom symbols drawn in lines: stage 0 tech), the branch of
- * a new meal (newMeal), the stamps, the logo, and the marks of the top kinds in groupMarks.ts.
+ * their filled forms, so all four are custom symbols drawn in lines: stage 0 tech), the paired
+ * split and merge arrows, the stamps, the logo, and the marks of the top kinds in groupMarks.ts.
  */
 
 /** One drawing element of an icon. Strokes use round caps and joins. */
@@ -234,39 +234,28 @@ export const icons = {
     ],
   },
   /**
-   * まとめる (items into one): two lines joining into one, pointing right. Two squares on each
-   * other read as copy, and pointing up it read less as a flow (作り手の指摘、2026-12-10). In
-   * SwiftUI, the SF Symbol turned a quarter to the right.
+   * まとめる (items into one): two lines joining into one, pointing right, the pair of split. Two
+   * squares on each other read as copy, and pointing up it read less as a flow (作り手の指摘、
+   * 2026-12-10). The SF Symbol has filled heads, which do not pair with split.
    */
   merge: {
-    sf: 'arrow.triangle.merge',
+    sf: 'honome.merge',
     elements: [
-      p('M11.5 12H20'),
-      p('M16 8l4 4-4 4'),
-      p('M3.5 5H5c3.5 0 3 7 6.5 7'),
-      p('M3.5 19H5c3.5 0 3-7 6.5-7'),
-    ],
-  },
-  /** 分ける (a meal into two): one line parting in two, the reverse of merge, pointing right. */
-  split: {
-    sf: 'arrow.triangle.branch',
-    elements: [
-      p('M3.5 12H8.5'),
-      p('M8.5 12c3.5 0 3-7 6.5-7H20'),
-      p('M8.5 12c3.5 0 3 7 6.5 7H20'),
-      p('M17 2l3 3-3 3'),
-      p('M17 16l3 3-3 3'),
+      p('M3 6.5H7.5C10.75 6.5 13 8.75 13 12S10.75 17.5 7.5 17.5H3'),
+      p('M13 12H21M17.5 8.5l3.5 3.5-3.5 3.5'),
     ],
   },
   /**
-   * 新しい食事に分ける: one line that turns off to the right, as a branch leaves its trunk. The
-   * trunk itself is not drawn on past the turn (作り手の指摘、2026-12-31).
+   * 分ける (a meal into two, a dish back into its parts): one line that parts in two round curves,
+   * each with an open head pointing right, as the maker drew it (作り手の指摘、2027-01-01). The SF
+   * Symbol opens in a slant and has filled heads.
    */
-  newMeal: {
+  split: {
     sf: 'honome.branch',
     elements: [
-      p('M3.5 17.5H7C13 17.5 11 7.5 17 7.5H20.5'),
-      p('M16.5 3.5l4 4-4 4'),
+      p('M3 12H8'),
+      p('M21 6.5H13.5C10.25 6.5 8 8.75 8 12S10.25 17.5 13.5 17.5H21'),
+      p('M18 3.5l3 3-3 3M18 14.5l3 3-3 3'),
     ],
   },
   edit: {
