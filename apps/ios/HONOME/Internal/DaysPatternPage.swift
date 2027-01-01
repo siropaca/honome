@@ -207,9 +207,10 @@
           }
           if let meal = sample.placeMeal {
             RecordMealPlacePicker(
-              count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
+              current: false, count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
               fixedShops: sample.fixturePlacePicker?.shops ?? [meal.place],
               fixedAreaName: sample.fixturePlacePicker?.area ?? meal.place,
+              fixedShop: sample.fixturePlacePicker?.shops.first { $0 == meal.place },
               close: { sample.closePlacePicker() },
               select: { place in
                 sample.choosePlace(place, meal: meal)

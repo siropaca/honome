@@ -511,7 +511,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   func refreshButtons() {
     cancelButton.rootView = appearance.apply(
-      DishCardButton(icon: "xmark") {
+      DishCardButton(icon: Image(.cameraCloseGlyph)) {
         [weak self] in self?.cancel()
       }.accessibilityIdentifier("record.dish.cancel"))
     #if INTERNAL && targetEnvironment(simulator)
@@ -519,7 +519,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         ProcessInfo.processInfo.arguments.contains("-record-test-dish-undo")
       {
         doneButton.rootView = appearance.apply(
-          DishCardButton(icon: "arrow.uturn.backward", filled: true) {
+          DishCardButton(icon: Image(systemName: "arrow.uturn.backward"), filled: true) {
             [weak self] in
             guard let self else { return }
             if fieldUndo.canUndo {
@@ -534,7 +534,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       }
     #endif
     doneButton.rootView = appearance.apply(
-      DishCardButton(icon: "checkmark", filled: hasChanges) {
+      DishCardButton(icon: Image(systemName: "checkmark"), size: 16, filled: hasChanges) {
         [weak self] in self?.done()
       }.accessibilityIdentifier("record.dish.done"))
   }

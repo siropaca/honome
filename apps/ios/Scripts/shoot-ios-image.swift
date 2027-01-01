@@ -27,8 +27,14 @@ func fail(_ message: String) -> Never {
 /// - Parameter path: The file.
 /// - Returns: The picture.
 func load(_ path: String) -> CGImage {
+  // XCTest stores the book screen of the Duo unturned, with its turn in the metadata.
+  let options: [CFString: Any] = [
+    kCGImageSourceCreateThumbnailFromImageAlways: true,
+    kCGImageSourceCreateThumbnailWithTransform: true,
+    kCGImageSourceThumbnailMaxPixelSize: 10_000,
+  ]
   guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-    let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   else { fail("cannot read \(path)") }
   return image
 }

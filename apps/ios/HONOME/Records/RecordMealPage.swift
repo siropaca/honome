@@ -206,7 +206,7 @@ struct RecordMealPlacePage: View {
 
   var body: some View {
     RecordMealPlacePicker(
-      count: model.placeOpening?.items.count ?? 0,
+      current: model.isCurrent, count: model.placeOpening?.items.count ?? 0,
       selected: model.placeOpening?.place.joiningSelection,
       area: area,
       catalog: catalog,
@@ -254,12 +254,16 @@ struct RecordReviewPlaceLayer: View {
 
 /// Presents the same search field, tiles and recorded-shop rows as the camera's place picker.
 struct RecordMealPlacePicker: View {
+  /// Whether the meal is いまの食事; the explanation names any other one as この食事.
+  let current: Bool
   let count: Int
   let selected: RecordPlace?
   let area: RecordPlace?
   let catalog: RecordShopCatalog?
   var fixedShops: [String] = []
   var fixedAreaName: String?
+  /// The recorded shop a fixed scene marks as chosen, instead of its area.
+  var fixedShop: String?
   var areaWaiting = false
   let close: () -> Void
   let select: (RecordPlace) -> Void
@@ -289,13 +293,16 @@ struct RecordMealPlacePicker: View {
     }
   }
 
-  /// Explains that the selection immediately applies to every item in the current meal.
+  /// Explains that the selection immediately applies to every item in the meal.
   private var explanation: some View {
     let token = Tokens.Typography.footnote
     let countText = JapaneseCounter.join(count, counter: String(localized: .placeMealAfter))
-    let words = String(localized: .placeMealBefore) + countText
+    let meal: LocalizedStringResource = current ? .placeMealBefore : .placeMealBeforeThis
+    let words = String(localized: meal) + countText
     return JapaneseCounter.display(words, pointSize: token.size * token.scale(at: textSize))
       .textStyle(token).foregroundStyle(.inkSecondary)
+      .accessibilityIdentifier(
+        current ? "record.place.explanation.now" : "record.place.explanation.this")
   }
 
   /// Renders the location of the meal beside the explicit home choice.
@@ -320,7 +327,7 @@ struct RecordMealPlacePicker: View {
           name: areaWaiting ? Text(.placeAreaLocating) : Text(verbatim: name),
           icon: "mappin.circle",
           selected: !areaWaiting
-            && (fixedAreaName != nil || (selected ?? .noPlace) == tile),
+            && (fixedAreaName == nil ? (selected ?? .noPlace) == tile : fixedShop == nil),
           waiting: areaWaiting)
       }
       .disabled(areaWaiting)
@@ -355,7 +362,8 @@ struct RecordMealPlacePicker: View {
       VStack(alignment: .leading, spacing: 0) {
         shopsHeading
         ForEach(fixedShops, id: \.self) { name in
-          RecordShopRow(name: Text(verbatim: name), icon: "storefront")
+          RecordShopRow(
+            name: Text(verbatim: name), icon: "storefront", selected: name == fixedShop)
         }
       }
       .padding(.top, gap(Tokens.Space.space6))

@@ -357,6 +357,23 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(title.label, String(localized: .placeHome))
   }
 
+  /// The sheet names いまの食事 only while the meal is still the current one.
+  func testPlaceSheetNamesTheMealItChanges() {
+    for earlier in [false, true] {
+      let app = launch(
+        flags: ["-record-test-removal-meal"] + (earlier ? ["-record-test-earlier-meal"] : []))
+      let meal = app.buttons.matching(identifier: "days.meal").firstMatch
+      XCTAssertTrue(meal.waitForExistence(timeout: 12))
+      meal.tap()
+      app.buttons["days.review.mealMore"].tap()
+      app.buttons["record.meal.changePlace"].tap()
+      XCTAssertTrue(app.buttons["record.place.home"].waitForExistence(timeout: 8))
+      let words = app.staticTexts["record.place.explanation.\(earlier ? "this" : "now")"]
+      XCTAssertTrue(words.waitForExistence(timeout: 4))
+      app.terminate()
+    }
+  }
+
   func testPreviousMealAllowsPlaceChangesFromReviewAndSheet() {
     let app = launch(flags: ["-record-test-dish-v2", "-record-test-earlier-meal"])
     XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))

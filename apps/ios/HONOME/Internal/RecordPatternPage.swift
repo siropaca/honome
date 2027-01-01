@@ -305,7 +305,7 @@
         }
         if pose == "place" {
           RecordMealPlacePicker(
-            count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
+            current: true, count: meal.dishes.count, selected: nil, area: nil, catalog: nil,
             fixedShops: values.shops ?? [], fixedAreaName: values.area ?? meal.place.label,
             close: {}, select: { _ in })
         } else {

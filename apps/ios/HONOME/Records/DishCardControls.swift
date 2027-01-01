@@ -2,14 +2,16 @@ import HONOMEDesign
 import SwiftUI
 
 struct DishCardButton: View {
-  let icon: String
+  let icon: Image
+  var size: CGFloat = 20
   var filled = false
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: icon)
-        .font(.system(size: 18, weight: .medium))
+      icon.renderingMode(.template).resizable().scaledToFit()
+        .fontWeight(.regular)
+        .frame(width: size, height: size)
         .foregroundStyle(filled ? Color.paper : Color.ink)
         .frame(width: 44, height: 44)
         .background(filled ? Color.ink : Color.clear, in: Circle())
