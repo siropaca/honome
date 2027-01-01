@@ -483,7 +483,7 @@ export function build(dir) {
       : ''
   const template = readFileSync(path.join(here, 'page.html'), 'utf8')
   const title = `段 ${stage.stage} ${stage.title}`
-  const search = `HONOME の${PAGE_NAME}。段 ${stage.stage}「${stage.title}」の範囲、仕様のモックのスクショ、技術の要点、実装のスクショ、実機で試したことを、工程ごとのタブで見る。`
+  const search = `HONOME の${PAGE_NAME}。段 ${stage.stage}「${stage.title}」の範囲、デザインの画面、技術の要点、実装のスクショ、実機で試したことを、工程ごとのタブで見る。`
   const html = template
     .replaceAll('{{TITLE}}', escapeAttr(title))
     .replaceAll('{{SEARCH}}', escapeAttr(search))

@@ -4,7 +4,7 @@
 
 - 範囲は [段 7 のカルテ](stage.json) の `scope`
 - パターンは同じファイルの `mock.groups`。iOS でも同じ id を使う。表の `*` は「見え方」を含む同じ始まりの id をまとめたもの
-- 仕様のモックは [`apps/spec`](../../../apps/spec)。各パターンは `path` で開く。[名前を書く場面](../../../apps/spec/src/mock/writeScenes.ts)と[写真のない品の場面](../../../apps/spec/src/mock/slipScenes.ts)を参照。コミットは `stage.json` の `mock.commit`
+- 仕様のモックは `apps/spec` (コミット 947df3d1。いまは消してある)。各パターンは `path` で開く。名前を書く場面 (`apps/spec/src/mock/writeScenes.ts`)と写真のない品の場面 (`apps/spec/src/mock/slipScenes.ts`)を参照。コミットは `stage.json` の `mock.commit`
 - 画面と流れは、後の段まで入った姿で組み、まだ作らないものを出さないだけにしてある ([段の途中の使い勝手](../../schedule.md))。空く所を埋めたり、選ぶ所を省いたりしない。何をどの段で足すかは、下の「まだ出さないもの」
 - 書いていないことは、[段 6 の仕様書](../6/spec.md)と、写真のある品のいまの決まりのまま
 - 食事を開いた画面とシートで、写真のない品の名前は 1 回だけ見せる (`detail-slip`、`sheet-slip`。作り手の判断、2027-01-01)。品をまとめる・分ける画面の四角でも、名前は真ん中に置き、選ぶ丸をよけない

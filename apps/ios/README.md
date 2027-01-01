@@ -140,7 +140,7 @@ task test:ios:regions:national
 
 ### `-route` で画面を開く
 
-起動の引数 `-route "<道筋>"` で、仕様のモックのパターンの道筋の画面を開く。`-route` で開いたときは、前の居場所を戻さず、書きもせず、動きを止める (スクショを撮るため)。道筋が違うときと、問いに表にないキーがあるときは落ちる (違う画面を撮らないため)。
+起動の引数 `-route "<道筋>"` で、段のパターンの道筋の画面 (見本の画面)を開く。`-route` で開いたときは、前の居場所を戻さず、書きもせず、動きを止める (スクショを撮るため)。道筋が違うときと、問いに表にないキーがあるときは落ちる (違う画面を撮らないため)。
 
 | 道筋                               | 画面                                                           |
 | ---------------------------------- | -------------------------------------------------------------- |
@@ -189,7 +189,7 @@ task test:ios:regions:national
 - `packages/` の色、言葉、記号、ロゴ、肌理、トークンを直したら、`task gen:ios` を流し、書き出したファイルも同じコミットに入れる。書き出したファイルは手で直さない
 - 道具は Node 24 の型の取り除きでそのまま動き、依存を足さない。記号の線を面にする所だけ、Swift のスクリプト (`Scripts/symbols.swift`、Apple の標準の枠組みだけ) を呼ぶ
 - 記号は、macOS の版で形が細かく揺れうるので、`gen:ios:check` では書き出し直さない。代わりに、元の線、太さの表、道具のハッシュ (`Symbols.xcassets/inputs.sha256`) を比べる。合わなければ、Mac で `task gen:ios` を流す
-- 欧文の書体 (Cormorant Garamond) は、プロトタイプが読む `@expo-google-fonts/cormorant-garamond` から、使用許諾 (OFL) と一緒に `HONOMEDesign/Generated/Fonts/` にうつす。iOS は `type.ts` の `bundledFonts` の PostScript の名前で呼ぶ (`fontFamilies` の Expo の名前は仕様のモックのもの)。パッケージを上げて書体のファイルが替わると、SHA-256 が合わず落ちる。新しいファイルを見てから、`bundledFonts` の SHA-256 と PostScript の名前を直す
+- 欧文の書体 (Cormorant Garamond) は、プロトタイプが読む `@expo-google-fonts/cormorant-garamond` から、使用許諾 (OFL) と一緒に `HONOMEDesign/Generated/Fonts/` にうつす。iOS は `type.ts` の `bundledFonts` の PostScript の名前で呼ぶ (`fontFamilies` の Expo の名前はプロトタイプのもの)。パッケージを上げて書体のファイルが替わると、SHA-256 が合わず落ちる。新しいファイルを見てから、`bundledFonts` の SHA-256 と PostScript の名前を直す
 - 画面に出す言葉と色は、Swift のコードに書かない。言葉は `Localizable.xcstrings` の記号 (`Text(.tabsDays)`)、色はアセットの記号 (`.gold`) で呼ぶ。足りない言葉は `packages/copy` に足して書き出し直す
 - `task check:ios:literals` (`Scripts/check-literals.ts`) が、書き出したフォルダの外の Swift のコードに、次の直書きを見つけたら落とす。決まりの全部は道具の頭のコメント
   - 言葉: アプリのコード (`HONOME/` と `Packages/<パッケージ>/Sources/`) では、かな、漢字、全角の文字を含む文字列は、どこにあっても (変数、三項、既定の引数、`#Preview("…")` も)。アプリは日本語だけを話すので、そうした文字列は人に見せる言葉のため。テストのコードは持ってよい。どのコードでも、言葉を出す部品と修飾子の引数 (`Text("…")`、`Button("…")`、`.navigationTitle("…")`、`.accessibilityLabel("…")`、`String(localized: "…")` など)、`title:` や `message:` のような名前の引数、`label.text =` のような代入に書いた文字列

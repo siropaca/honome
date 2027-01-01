@@ -26,7 +26,7 @@ export const areaTitles: Readonly<Record<GalleryArea, string>> = {
 }
 
 /**
- * Parts drawn on every frame that have moved to the spec mock (apps/spec), by stage. Once a
+ * Parts drawn on every frame that have been redesigned since this prototype, by stage. Once a
  * stage's spec is OK, the spec mock is the source for them and these frames are an old draft
  * (docs/schedule.md). Screens of their own that move later are marked on their entries.
  */

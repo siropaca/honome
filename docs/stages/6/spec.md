@@ -4,7 +4,7 @@
 
 - 範囲は [段 6 のカルテ](stage.json) の `scope`。記録した品の写真を撮り直すことは、この段では作らない (作り手の判断、2026-12-31、「品を編集して、写真を撮り直すは一旦不要」)
 - パターンは同じファイルの `mock.groups`。iOS でも同じ id を使う。表の `*` は「見え方」を含む同じ始まりの id をまとめたもの
-- 仕様のモックは [`apps/spec`](../../../apps/spec)。各パターンは `path` で開く。[分ける・まとめる場面](../../../apps/spec/src/mock/arrangeScenes.ts)と[品を編集する場面](../../../apps/spec/src/mock/dishEditScenes.ts)を参照。コミットはデザインの OK で固める
+- 仕様のモックは `apps/spec` (コミット 947df3d1。いまは消してある)。各パターンは `path` で開く。分ける・まとめる場面 (`apps/spec/src/mock/arrangeScenes.ts`)と品を編集する場面 (`apps/spec/src/mock/dishEditScenes.ts`)を参照。コミットはデザインの OK で固める
 - 決まった形は [`decided.md`](../../records/sketches/2026-12-31-edit/decided.md)、仕組みの前提は [`facts.md`](../../records/sketches/2026-12-31-edit/facts.md)
 - 本文の (PM 1) のような番号は、末尾の「PM が決めること」の推しを当てた所
 

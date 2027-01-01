@@ -64,7 +64,7 @@
 | -------------- | ------------------ | -------------------------------------------------- |
 | `confirmAlert` | する前の確かめ     | 左が「キャンセル」、右が実行。消えるものは OS の赤 |
 | `noticeAlert`  | できなかった知らせ | ボタン 1 つなら「OK」                              |
-| トースト       | 済んだこと、失敗   | 済んだことは自動で消え、失敗は残る                 |
+| `TopToast`     | 済んだこと、失敗   | 済んだことは自動で消え、失敗は残る                 |
 
 ### 言葉
 
@@ -82,19 +82,14 @@
 
 ## まだ v0.1 の寸法のもの
 
-値は、いまはモックの部品にある。タブバーと帯は仕様のモック (`apps/spec/src/`)、ほかはプロトタイプ (`apps/mobile/src/`)。色・文字・余白などのトークンは [`tokens.md`](tokens.md)。端末ごとの寸法 (Duo の文の行の長さなど) は [`layouts.md`](layouts.md)。
+iOS でまだ作っていない部品の寸法。値はプロトタイプ (`apps/mobile/src/`) の部品にある。作るときに、iOS の部品か値に移し、この表から消す。色・文字・余白などのトークンは [`tokens.md`](tokens.md)。端末ごとの寸法 (Duo の文の行の長さなど) は [`layouts.md`](layouts.md)。
 
-| 部品                             | 寸法                                                                                                                                                 | モックの置き場                                                            |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| カードの左の列                   | 幅 60pt。しるしは 68pt (`stampCard`)                                                                                                                 | `components/Card.tsx` (`cardLeadWidth`)                                   |
-| カードの右上の「…」と ×          | 下地の正円は直径 25pt、押せる所 44pt。上がってきたカードでは 0.5 秒遅れて出す                                                                        | `components/Card.tsx`                                                     |
-| シートの行の左の列               | 幅 44pt。記号 26pt、印 44pt                                                                                                                          | `screens/MealSheet.tsx`                                                   |
-| タブバー                         | 高さ 62pt (iOS の標準のタブバー。名前の有無で変わらない)。画面の左右の端から 21pt。「さらに大きな文字」のときだけ、記号の下に 10pt の名前            | 仕様のモックの `shell/TabBar.tsx`、`shell/barLayout.ts`                   |
-| いまの食事の帯                   | 高さ 48pt (iOS の標準)。タブバーとの間 8pt。左の余白は `capsuleInset`。金の ＋ は帯の縁から 6pt 内の丸 (帯が 48pt なら直径 36pt) で、押せる所は 44pt | 仕様のモックの `shell/Strip.tsx`、`shell/barLayout.ts`、`packages/design` |
-| 浮いたボタンの行                 | 画面の端から 16pt (`navBarInset`)。ボタンは 44pt。ロゴはページの余白 (20pt)                                                                          | `components/NavBar.tsx`                                                   |
-| ボタンの行とページの頭の間       | 16pt (`pageTopGap` = space4)                                                                                                                         | `components/NavBar.tsx`                                                   |
-| スクロールしたときのぼかし       | ロゴの行は、ボタンの下の端から 12pt まで。ボタンだけの行は、行の下 24pt までで消える                                                                 | `components/ScrollEdge.tsx`、`components/NavBar.tsx`                      |
-| 縦に重ねたボタンの間             | 12pt (`buttonStackGap` = space3)                                                                                                                     | `packages/design` の `layout.ts`                                          |
-| 下に留めたボタンとその下の文の間 | 20pt (`footNoteGap` = space5)。ボタンどうしより広くする (作り手の指摘、2026-12-21)                                                                   | 仕様のモックの `components/FootedPage.tsx`                                |
-| トースト                         | 時計の下 8pt。幅は下に留めたボタンと同じ。角の丸み 22pt (1 行のときにカプセルに見える)。× は記号 18pt、押せる所 44pt で、1 行目の真ん中にそろえる    | 仕様のモックの `components/Toast.tsx`                                     |
-| 拡大のアイコン                   | ガラスの丸 28pt。写真の幅が 160 未満なら 22pt                                                                                                        | `components/ZoomMark.tsx`、`components/Photo.tsx`                         |
+| 部品                       | 寸法                                                                                 | モックの置き場                                       |
+| -------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| カードの左の列             | 幅 60pt。しるしは 68pt (`stampCard`)                                                 | `components/Card.tsx` (`cardLeadWidth`)              |
+| カードの右上の「…」と ×    | 下地の正円は直径 25pt、押せる所 44pt。上がってきたカードでは 0.5 秒遅れて出す        | `components/Card.tsx`                                |
+| シートの行の左の列         | 幅 44pt。記号 26pt、印 44pt                                                          | `screens/MealSheet.tsx`                              |
+| 浮いたボタンの行           | 画面の端から 16pt (`navBarInset`)。ボタンは 44pt。ロゴはページの余白 (20pt)          | `components/NavBar.tsx`                              |
+| ボタンの行とページの頭の間 | 16pt (`pageTopGap` = space4)                                                         | `components/NavBar.tsx`                              |
+| スクロールしたときのぼかし | ロゴの行は、ボタンの下の端から 12pt まで。ボタンだけの行は、行の下 24pt までで消える | `components/ScrollEdge.tsx`、`components/NavBar.tsx` |
+| 縦に重ねたボタンの間       | 12pt (`buttonStackGap` = space3)                                                     | `packages/design` の `layout.ts`                     |

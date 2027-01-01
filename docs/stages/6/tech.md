@@ -128,7 +128,7 @@
 
 1. `DaysReviewActions` で食事 ID と窓を渡す。食事の「…」は場所、メモ、品をまとめる・分ける、取り外しの順。帯のシートは写真の下から開く。1 品・1 枚・隣なしのときだけ入口を省く。
 2. `RecordMealSheet / RecordMealPage / RecordMealFlow` から場所変更の `isCurrent` 制限を外す。日々も同じ場所選択を開き、対象と決定 ID を再確認して保存する。
-3. [ArrangeMeal](../../../apps/spec/src/screens/days/ArrangeMeal.tsx) と [ArrangePanel](../../../apps/spec/src/screens/days/ArrangePanel.tsx) に合わせる。品から開けばその品を選択済みにする。右の × と下払いは確認・控えなし。✓ は置かない。
+3. コミット 947df3d1 の ArrangeMeal (`apps/spec/src/screens/days/ArrangeMeal.tsx`) と ArrangePanel (`apps/spec/src/screens/days/ArrangePanel.tsx`) に合わせる。品から開けばその品を選択済みにする。右の × と下払いは確認・控えなし。✓ は置かない。
 4. 未選択は隣との統合、一部は分割と移動、全選択は統合。2 品以上なら 1 品にでき、複数枚の 1 品なら別々に戻せる。名前や場所を聞く間は選択を止める。Duo の左右は左に写真、右に操作を置く。
 5. 帯のシートから確定しても日々を選び、一覧と詳細を一緒に読む。`DaysNavigation` は古い一覧で選択を外さず `waitingToOpen / zoomSource` を解除。再読込時に保存は繰り返さない。
 6. `DaysNavigationCommand` ごとに同じ食事でも配置後 1 度だけ移る。分割は新しい食事の先頭の品、移動は移した最初の品、統合は食事の見出し、組の変更は 1 枚目の品。

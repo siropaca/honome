@@ -4,7 +4,7 @@
 
 - 範囲: カルテの「範囲」(`stage.json` の `scope`)。7 行目 (記録が欠けないこと) と 8 行目 (本物の記録を預かる用意) は画面がないので、「記録にためるもの」「裏の用意」「受け入れの確かめ」に書く
 - パターン: `stage.json` の `mock.groups`。id はモックと iOS で同じものを使う
-- 仕様のモック: `apps/spec` (`task spec`、`/gallery`)。コミットは `stage.json` の `mock.commit`。言葉は `packages/copy` の `strip`、`meal`、`record`、`camera`、`preview`、`place`、`permission`、`settings`。OS の確かめの画面は、流れを見せるための代わりで、アプリには入れない
+- 仕様のモック: `apps/spec` (コミット 947df3d1。いまは消してある)。コミットは `stage.json` の `mock.commit`。言葉は `packages/copy` の `strip`、`meal`、`record`、`camera`、`preview`、`place`、`permission`、`settings`。OS の確かめの画面は、流れを見せるための代わりで、アプリには入れない
 - 段の途中の使い勝手のために、画面や流れを変えない。まだ作っていないものは出さないだけにし、代わりのものを足さない (作り手の判断、2026-12-24。[`schedule.md`](../../schedule.md) の「段」)
 
 ## 画面と流れ

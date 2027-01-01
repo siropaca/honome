@@ -15,7 +15,7 @@
 - **長押しの拡大 (Large Content Viewer)**: 文字の大きさが「さらに大きな文字」(AX1〜AX5) のときだけ `iconOnly` を外し、記号の下に名前を出す (`dynamicTypeSize.isAccessibilitySize` で切り替える。作り手の判断、2026-12-16)。その大きさの人がタブを長押しすると、OS が真ん中に記号と名前を大きく出す。見た目が変わるのは、その大きさを選んだ人だけになる
   - `iconOnly` のままだと、長押しの拡大に記号だけが出て、名前が出なかった (シミュレータの AX5)。このとき OS のタブの項目 (`UITabBarItem`) の名前は空だった。`Label` の外側に `.accessibilityShowsLargeContentViewer { Label(…) }` を付けても、タブバーの中では効かなかった。`Label` のままにすると、タブバーの高さは変わらずに名前が出て、拡大にも名前が出た
   - 「さらに大きな文字」より小さい大きさ (xxxL まで) では、OS は長押しの拡大を出さない
-- **タブバーと帯の寸法**: OS が決める。高さを変える公開の手段はない。iOS 27.3 の SDK のヘッダで、UIKit の `UITabBar` にあるのは項目の並べ方 (`itemPositioning`、`itemWidth`、`itemSpacing`) だけで、SwiftUI の `TabView` にも高さの指定はなかった。記号だけにしても名前を添えても、タブバーの高さは変わらない。仕様のモックのタブバーと帯は、iOS 27.3 のシミュレータで測った次の OS の値に合わせる (`apps/spec/src/shell/barLayout.ts`。作り手の判断、2026-12-16)
+- **タブバーと帯の寸法**: OS が決める。高さを変える公開の手段はない。iOS 27.3 の SDK のヘッダで、UIKit の `UITabBar` にあるのは項目の並べ方 (`itemPositioning`、`itemWidth`、`itemSpacing`) だけで、SwiftUI の `TabView` にも高さの指定はなかった。記号だけにしても名前を添えても、タブバーの高さは変わらない。iOS 27.3 のシミュレータで測った OS の値は次のとおり (作り手の判断、2026-12-16)
 
   | 端末 (pt)                | タブバー                 | 帯              | 帯とタブバーの間 | 下の端から | 左右 |
   | ------------------------ | ------------------------ | --------------- | ---------------- | ---------- | ---- |
@@ -31,7 +31,7 @@
 - **帯**: ＋ に何もさせない間は、触感も付けない。帯の高さは文字を大きくしても変わらない。帯の文字は、拡大を 1.25 倍で頭打ちにする決まり (モックの `stripTextCap`、[`../ux/navigation.md`](../ux/navigation.md)) を守る。`HONOMEDesign` に、`UIFontMetrics.scaledValue(for:)` で大きくした値を、元の値 × 上限 (`maxScale`) と置き場の上限 (`placeCap`) で頭打ちにする仕組み (`TextScaling.swift`、`textStyle(_:placeCap:leading:)`) を置き、帯の文字に使う。上限なしで試すと、「文字を大きく」(1.35 倍) で文が 2 行で収まり、AX5 では「…」で切れた
   - ＋ の大きさは、OS が帯に与えた高さを読み (`GeometryReader`)、帯の高さ − 12pt の円にする。帯の高さは端末と置き場で変わりうるため (段 4 の小さな形など)。押せる広さは 44pt に広げる
   - ＋ の記号は SF Symbols の `plus` を Light で出す (タブバーの外のボタンの記号)。大きさは、モックの plus (24 の方眼の 5 から 19 に、丸い端) と同じ幅に描ける pt にする。SF Symbols の `plus` は pt の約 0.78 の幅に描かれ (Xcode 27.3 で測った)、モックの箱の大きさ (円の 0.52) のままだと、モックより 4 分の 1 ほど大きく出たため
-  - ＋ の円は、モック (`apps/spec/src/shell/Strip.tsx`) と同じ作りにする。内側に白 30% の 0.75pt の線 (モックの `inset` の影を `strokeBorder` で)、影は明るい紙の墨 (`ink`) の 22% で、下へ 6pt、半径 8 (CSS のぼかし 16px の半分)。影の墨は、暗い紙でも明るい紙の墨にする。モックも同じで、暗い紙の墨は明るい色なので影にならないため
+  - ＋ の円は、内側に白 30% の 0.75pt の線 (`strokeBorder`)、影は明るい紙の墨 (`ink`) の 22% で、下へ 6pt、半径 8 (CSS のぼかし 16px の半分)。影の墨は、暗い紙でも明るい紙の墨にする。暗い紙の墨は明るい色なので、影にならないため
   - ＋ の大きさは文字の大きさで変わらないので、「さらに大きな文字」で長押しすると、記号と「記録する」を大きく出す (`accessibilityShowsLargeContentViewer`)。見た目は変わらない
 - **ロゴと歯車**: 4 つのタブとも、最初のページの中の同じ行 (`DaysHeader` と `DaysSettingsButton`) に置く。日々だけがページの中に置き、ほかのタブが OS のナビの段に置くと、ボタンの高さが少し違い、タブを切り替えるたびにロゴと歯車が跳ねて見えるため。ロゴの形は `packages/design/src/logo.ts` から書き出したベクターの画像で、左の端はページの余白 (20pt) にそろえる ([`../design/patterns.md`](../design/patterns.md))
   - ロゴはページと一緒に流れる。歯車も、iPhone ではロゴと同じ行で一緒に流れ、Duo ではいつも出しておく (作り手の判断、2026-12-30。[`../design/layouts.md`](../design/layouts.md) の「右の縦の帯」)。開いた Duo の縦では、歯車だけを元の場所に留め (`settingsStays`)、上に留まる日付の細い帯より手前に重ねる
@@ -58,7 +58,7 @@
 - **日々のタブだけは UIKit**: 一覧は `UICollectionView`、食事を見返す画面へは `UINavigationController` で進む。何万枚の写真でも滑らかに動かし、押した写真がそのまま育つ動き (`preferredTransition` の `.zoom`) と、右への払いで戻る動きをそろえるため。タブ、帯、シート、カードはほかのタブと同じ作り。作りは [`days.md`](days.md)
   - 符号にするとき (`ShellModel.encoded()`)、書けないページ (Codable でないもの) のあるタブの道だけを落とし、選んだタブとほかのタブの道は残す。1 つのページが書けないだけで、選んだタブまで失わないため
   - スクロールの位置は、`TabView` がタブの画面を持ち続けるので残る。シミュレータで、Duo を開いた縦で検索のタブを下までスクロールしてから閉じると、外の画面でも検索のタブとスクロールの位置のまま出た
-- **紙の肌理**: モックの肌理 (`apps/spec/src/components/PaperGrain.tsx` の SVG のタイル。`feTurbulence` の雑音) を、同じ元から同じバイトの PNG に書き出す。SVG の仕様にある雑音の式を Node で計算し、Node の標準の `zlib` で PNG に書く。外の描画の道具に頼らないので、どの Mac でも同じものになる。@2x と @3x を書き出し、同じ重ね方で敷く
+- **紙の肌理**: 紙の肌理は、SVG のタイル (`feTurbulence` の雑音) を元に、いつも同じバイトの PNG に書き出す (`apps/ios/Scripts/gen/grain.ts`)。SVG の仕様にある雑音の式を Node で計算し、Node の標準の `zlib` で PNG に書く。外の描画の道具に頼らないので、どの Mac でも同じものになる。@2x と @3x を書き出し、同じ重ね方で敷く
 - **起動の画面**: Info.plist の `UILaunchScreen` で、紙面の色 (`UIColorName`) の上に、ロゴの横組み (`UIImageName`。シンボル「皿と箸」が左、テキストロゴが右) を出す ([`../ux/navigation.md`](../ux/navigation.md) の「タブ」)。動きは付けず、起動にかかる間だけ出す (待ちの時間は足さない)。明暗は、色と画像のアセットで切り替わる
   - OS は画像を、安全域ではなく画面の全体の真ん中に、画像の大きさのまま出す。そこで横組みは、テキストロゴの高さが、各タブの最初のページの左上のロゴと同じ (`packages/design` の `layout.ts` の `wordmarkHeight`) になる大きさで書き出す。起動の画面から最初のページへ替わるとき、ロゴの大きさが変わらずにつながり、どの端末でも、文字の大きさを変えても同じ大きさになる
   - 起動の画面は画像に色を付けられないので、横組みは、紙面ごとの金 (明暗 × 高コントラストの 4 通り。アプリの中のロゴが使う `Color.gold` と同じ値) で描いたファイルを、画像のアセットの見え方ごとに持つ (`logoLockup`)
@@ -153,7 +153,7 @@ OS の確かめや入力部品が使うアプリ全体の強調色は、書き�
 | ロゴ、アイコンの層、肌理   | `packages/design/src/logo.ts`、`PaperGrain.tsx`                  | ベクターの画像 (テキストロゴと、起動の画面の横組み)、`.icon` の層の SVG、PNG                                                                                     |
 | 書体                       | `packages/design/src/type.ts` の `bundledFonts`                  | `HONOMEDesign` の `Generated/Fonts/` (書体と使用許諾)。`Tokens.swift` は PostScript の名前で呼ぶ                                                                 |
 
-- **言葉**: 仕様のモックと本番の両方が `packages/copy` を読む ([`README.md`](README.md) の「言葉と国」)。文字列の表 (`Localizable.xcstrings`) は書き出しだけで作り、Xcode がコードから文字列を拾って表に足さないようにする (`SWIFT_EMIT_LOC_STRINGS = NO`)。`STRING_CATALOG_GENERATE_SYMBOLS` で、Swift から `.tabsDays` のように型のある名前で呼ぶので、キーの打ち間違いはビルドで落ちる。書き出しの道具は、Xcode が書くのと同じ JSON の形 (キーの順、字下げ、`" : "`) で書き、Xcode で開いても差分が出ないようにする。表示名と読みは、上の「アイコンの下の名前と読み」のとおりビルドの設定に書き出す。開発用の版だけの言葉 (開発用の画面、アイコンの長押し) は、`packages/copy` の `developmentCopy` に分け、別の表 (`Development.xcstrings`) に書き出す。Swift からは表の名前を付けて `.Development.title` のように呼ぶ。開発用の画面のアカウントの言葉だけは、手で持つ別の表 (`DeveloperAccount.xcstrings`) に置く。毎日使う版は、この 2 つの表をビルドから外す (`EXCLUDED_SOURCE_FILE_NAMES`)。開発用の言葉を毎日使う版に持ち込まないため。CI で、Swift のコード (書き出したフォルダの外) に、言葉と色の直書きがあれば落とす (検査の中身は [`apps/ios/README.md`](../../apps/ios/README.md) の「書き出す」)
+- **言葉**: `packages/copy` を正とし、iOS の文字列の表に書き出す ([`README.md`](README.md) の「言葉と国」)。文字列の表 (`Localizable.xcstrings`) は書き出しだけで作り、Xcode がコードから文字列を拾って表に足さないようにする (`SWIFT_EMIT_LOC_STRINGS = NO`)。`STRING_CATALOG_GENERATE_SYMBOLS` で、Swift から `.tabsDays` のように型のある名前で呼ぶので、キーの打ち間違いはビルドで落ちる。書き出しの道具は、Xcode が書くのと同じ JSON の形 (キーの順、字下げ、`" : "`) で書き、Xcode で開いても差分が出ないようにする。表示名と読みは、上の「アイコンの下の名前と読み」のとおりビルドの設定に書き出す。開発用の版だけの言葉 (開発用の画面、アイコンの長押し) は、`packages/copy` の `developmentCopy` に分け、別の表 (`Development.xcstrings`) に書き出す。Swift からは表の名前を付けて `.Development.title` のように呼ぶ。開発用の画面のアカウントの言葉だけは、手で持つ別の表 (`DeveloperAccount.xcstrings`) に置く。毎日使う版は、この 2 つの表をビルドから外す (`EXCLUDED_SOURCE_FILE_NAMES`)。開発用の言葉を毎日使う版に持ち込まないため。CI で、Swift のコード (書き出したフォルダの外) に、言葉と色の直書きがあれば落とす (検査の中身は [`apps/ios/README.md`](../../apps/ios/README.md) の「書き出す」)
 - **記号**: タブの 4 つ (時計、本の棚、2 人、虫めがね) と大分類の記号を、24 の方眼の線から SF Symbols の型 (静的なテンプレート) に書き出す。線は、SF Symbols の `circle` を太さ (9 段) と大きさ (3 段) ごとに測った太さで面にし、重なりを 1 つの形にまとめる。こうすると、OS が文字の太さと大きさに合わせて記号を選ぶ
   - 名前の決まり: `icons.ts` の名前が `honome.` で始まるものをカスタムシンボルとして書き出し、ほかは SF Symbols の名前として扱う。一覧は `icons.ts` の 1 つだけにする。タブの 4 つは `honome.tab.days`、`honome.tab.library`、`honome.tab.friends`、`honome.tab.search`。Swift は、書き出しの道具が作る名前の一覧 (`Symbols.swift`) から呼び、名前を手で書かない。塗りの形 (`.fill` の名前) は作らない
   - 太さ: タブバーでは Light を使う。`UIImage.SymbolConfiguration(weight: .light)` を付けた画像で渡すと、線が細くなる
@@ -162,7 +162,7 @@ OS の確かめや入力部品が使うアプリ全体の強調色は、書き�
   - SF Symbols を使わない理由: タブバーに SF Symbols の `clock`、`person.2`、`seal` を置くと、OS が塗りの形に替えた。`magnifyingglass` は塗りの形がないので、線のまま残った。外し方を、修飾子なし、`TabView` に `.environment(\.symbolVariants, .none)`、各タブの `Label` に同じもの、の 3 通りで試し、どれも塗りのままだった。名前を添えても、`UIImage` で渡しても同じだった。塗りの時計と 2 人に、線の記号が混ざって並ぶとそろわないので、4 つともカスタムシンボルにする ([`../design/tokens.md`](../design/tokens.md) の「アイコン (記号)」)。カスタムシンボルは、タブバーでも塗られずに線のまま、モックと同じ形で並ぶ
   - 選んだタブでも記号を塗らない決まり (作り手の判断。はんこのときに決め、本の棚にも当てる) は、塗りの形を作らないことで守られる
 - **書体**: 欧文の書体 (Cormorant Garamond の Medium と SemiBold) を、アプリに入れる。書き出しの道具が、ワークスペースに入っている npm のパッケージ (`@expo-google-fonts/cormorant-garamond`。プロトタイプが読む) から、書体のファイルと使用許諾 (SIL Open Font License 1.1。書体と一緒に配るときに添える決まり) を `HONOMEDesign` の資源 (`Generated/Fonts/`) にうつす。依存のパッケージは足さない
-  - `type.ts` の `fontFamilies` は、Expo が書体を登録する名前 (`CormorantGaramond_500Medium`) のまま、仕様のモックが読む。iOS は `bundledFonts` の PostScript の名前 (`CormorantGaramond-Medium`) で呼ぶ。Expo の名前は iOS が知らず、別の書体に落ちるため
+  - `type.ts` の `fontFamilies` は、Expo が書体を登録する名前 (`CormorantGaramond_500Medium`) のまま、プロトタイプが読む。iOS は `bundledFonts` の PostScript の名前 (`CormorantGaramond-Medium`) で呼ぶ。Expo の名前は iOS が知らず、別の書体に落ちるため
   - `bundledFonts` に、ファイルの SHA-256 を持つ。書き出すときにパッケージのファイルと比べ、パッケージの更新で書体が黙って替わらないようにする
   - CI は iOS の側のパッケージだけを入れ、書体のパッケージがない。ずれの確かめでは、記号と同じく書体を書き出し直さず、うつした書体を宣言の SHA-256 と比べる (パッケージが入っていれば、パッケージのファイルと使用許諾とも比べる)
   - アプリは、文字の段の書体を初めて求めたときに、書体をプロセスに登録する (`BundledFonts`、`CTFontManagerRegisterFontsForURL`)。Swift のテストで、どの `FontRole` も名前の書体が見つかることを確かめる (CoreText は知らない名前に別の書体を返すので、見つかった書体の PostScript の名前を比べる)
@@ -209,7 +209,7 @@ OS の確かめや入力部品が使うアプリ全体の強調色は、書き�
 - いちばんの理由は、有料の個人のチームに登録した ID が、期限で切れず、法人のチームへも移せないこと。移す道は App Store の移管だけで、公開した版のあるアプリに限られる ([移管の条件](https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria))。本番の ID を個人の側で登録すると、法人のチームで出すときにその ID を使えない
 - 仮の ID は、本番と見分けられる形にする: Personal Team は `dev.honome.personal`、有料の個人のチームは `dev.honome.individual`。開発用の版は後ろに `.dev`、試しのアプリは `.lab` を付ける。本番の ID の文字は、法人とドメインが決まったときに決める
 - チームが替わるたびに、iPhone では別のアプリとして入り、新しいアプリでログインし直す。段 2 からは、送れていない記録や写真が端末に残っていないことを確かめてから替える。記録はサーバーにあるので、ログインし直せば戻る
-- プロトタイプ (`apps/mobile/app.json`) は `dev.honome.prototype`、仕様のモック (`apps/spec/app.json`) は `dev.honome.spec` にし、本番の ID に見えないようにする。どちらも、実機向けのビルド (`expo run:ios --device` など) をしない。Personal Team に押さえられ、3 つのアプリの枠も使うため
+- プロトタイプ (`apps/mobile/app.json`) は `dev.honome.prototype` にし、本番の ID に見えないようにする。実機向けのビルド (`expo run:ios --device` など) をしない。Personal Team に押さえられ、3 つのアプリの枠も使うため
 
 **5. 申し込む時期と名義**
 
@@ -299,7 +299,7 @@ iOS 27.2 系 (27.2.1 の作り手の Duo と、27.2 のシミュレータ) で�
 
 ## テスト
 
-- **共有の事例**: 決まりの処理の事例の形と決まりは [`README.md`](README.md) の「共有の事例」。Swift は Swift Testing の引数つきのテスト (`@Test(arguments:)`) で、`HONOMESharedCaseTests` が `HONOMEDomain` と `HONOMEDesign` を読み、`packages/*/cases` をすべて流す。テストのファイルの場所 (`#filePath`) から上へ `pnpm-workspace.yaml` のあるフォルダまでたどる関数を 1 つ持ち、そこから読む。iOS の側の `Tokens.Space.scaled` は、仕様のモックの `useSpace` と同じ `scaledSpace` の事例を通る
+- **共有の事例**: 決まりの処理の事例の形と決まりは [`README.md`](README.md) の「共有の事例」。Swift は Swift Testing の引数つきのテスト (`@Test(arguments:)`) で、`HONOMESharedCaseTests` が `HONOMEDomain` と `HONOMEDesign` を読み、`packages/*/cases` をすべて流す。テストのファイルの場所 (`#filePath`) から上へ `pnpm-workspace.yaml` のあるフォルダまでたどる関数を 1 つ持ち、そこから読む。iOS の側の `Tokens.Space.scaled` は、`packages/design` の `scaledSpace` の事例を通る
 - **実装のスクショ**: 上の「パターンを id で開く方法」の道具で、`stage.json` のすべての id を `shots/impl/` に撮る。モックと並べて、ちがいを `impl.notes` に書く
 - **UI テストの決まり**: どのテストも、日々のタブから始める (`HONOMEUITests/Launching.swift`)。前のテストが残したタブに頼らないため。居場所の復元のテストは、いまと違うタブを選んでから裏へ回す
   - 開発用の版では、居場所の復元を先に独立して流す。同じシーンをほかの事例の起動引数で繰り返し開いたあとに流すと、シミュレータで保存済みの選択が再表示時に消えることがあった。毎日使う版でも居場所の復元を流す
