@@ -51,8 +51,9 @@
  *   (docs/adr/0010-shared-parts.md, docs/design/parts.md): glass (`.glassEffect(`, materials), a
  *   symbol by its name (`Image(systemName:)`), a font's size or weight (`.font(.system(…))`,
  *   `.fontWeight(.semibold)`), a strength (`.opacity(0.6)`; 0 and 1 are fine), a corner
- *   (`cornerRadius: 14`; 0 is fine), a shadow, a spinner of the system, and a date put into words
- *   (`DateFormatter`, `.formatted(…)`).
+ *   (`cornerRadius: 14`; 0 is fine), a shadow, a spinner of the system, a date put into words
+ *   (`DateFormatter`, `.formatted(…)`), and a tint (`.tint(.gold)`), which reaches the symbols of
+ *   the menus and the words of the alerts inside it.
  *
  * Comments, the insides of strings and the insides of regex literals (`#/…/#`, and `/…/` where an
  * expression starts) are not read as code. A finding is let through when the line it starts on
@@ -76,6 +77,7 @@ export type PartKind =
   | 'shadow'
   | 'spinner'
   | 'date'
+  | 'tint'
 
 /** A word, a color or an asset name written into the code. */
 export interface Finding {
@@ -633,6 +635,7 @@ const partRules: readonly { kind: PartKind; pattern: RegExp }[] = [
     kind: 'date',
     pattern: /\bDateFormatter\s*\(|\.dateFormat\b|\.formatted\s*\(/g,
   },
+  { kind: 'tint', pattern: /\.tint\s*\(/g },
 ]
 
 /** Kana, kanji and full-width characters: Japanese words, in an app that speaks only Japanese. */
@@ -906,6 +909,7 @@ const advice: Readonly<Record<FindingKind, string>> = {
   shadow: 'a shadow made in a screen; use a part or Tokens.SurfaceShadow',
   spinner: 'a spinner of the system; use Spinner (HONOME/Parts)',
   date: 'a date put into words in a screen; use RecordWords (HONOME/Parts)',
+  tint: 'a tint set by a screen, which reaches the menus and alerts inside it; leave it to the accent color, or color the part itself',
   allow:
     'an allow comment without its reason; write why, as in `// check-literals: allow <reason>`',
 }

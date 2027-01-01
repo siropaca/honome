@@ -119,7 +119,9 @@ final class DaysTests: XCTestCase {
     var app = open("list")
     let meal = app.buttons.matching(identifier: "days.meal").firstMatch
     XCTAssertTrue(meal.waitForExistence(timeout: 30))
-    let line = app.descendants(matching: .any)["tab.days"].firstMatch.frame.midX
+    // The list can come before the band has its tabs.
+    XCTAssertTrue(app.waitForTab(HONOMEApp.tabNames[0]))
+    let line = app.tabButton(HONOMEApp.tabNames[0]).frame.midX
     XCTAssertEqual(app.buttons["settings.open"].frame.midX, line, accuracy: 1)
     meal.tap()
     let date = app.staticTexts["days.review.date"]

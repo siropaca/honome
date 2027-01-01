@@ -1,10 +1,12 @@
-# 段 6 技術仕様 (記録の入力と編集)
+# 食事の並べ替え (分ける、移す、まとめる) と写真の組の作り
 
-[仕様書](spec.md)と[決まった形](../../records/sketches/2026-12-31-edit/decided.md)に従う。写真と元の品の結び付きを保ち、所属と組の変更を同期する。新しい依存・サービス・費用はない。
+> **状態: 合意**。段 6 (記録の入力と編集) の技術で決め、作り手の OK をもらった (2027-01-01)。開発の版 (1103〜1129) を作り手が試し、OK が出た (2027-01-02)。経緯は [`../changes/tech/arrangement.md`](../changes/tech/arrangement.md)。
+
+保存した品を別の食事に移す、食事をまとめる、何枚かの写真を 1 品にする、の 3 つを、端末とサーバーでどう持ち、2 台でどうそろえるか。写真と元の品の結び付きは変えず、所属と組の変更だけを同期する。画面に出すものと流れは [`../ux/recording.md`](../ux/recording.md)、記録から外すことは [`removal-and-sync.md`](removal-and-sync.md)、品の編集は [`dish-edit.md`](dish-edit.md)。
 
 ## 同期する操作
 
-[記録 API](../../../packages/api/src/records.ts) と Swift に `kind = arrange` を加える。共通欄は `owner, op, kind, changedAt, action, from, itemId`。新しい ID は UUIDv7。
+[記録 API](../../packages/api/src/records.ts) と Swift に `kind = arrange` を加える。共通欄は `owner, op, kind, changedAt, action, from, itemId`。新しい ID は UUIDv7。
 
 - `from` は開いた食事の ID。`items` は選んだ写真すべての元の品 ID。重複を除き、撮影時刻、同時なら ID の昇順にする。
 - 直下の `itemId` は `items` の先頭。`merge` は開いた食事の最初の品。1015 の案内専用で、取り外しが操作を消さないよう `relatedItem / directItem / record_changes.item_id` は null。
@@ -22,7 +24,7 @@
 | 外す             | 元ごとの `remove(itemId, photoId, removedAt, leadId?)` | 元の品を取り外す                                  | ほかの変更に優先                               | 同じ受領か先の `removed`。復旧時は `voidRemove` も照合 |
 
 - `arrange` は単独で確定する。本人、epoch、原文の digest、ID の形式、食事の両 ID が異なることを検査。`earlier` は両 ID の一方。`items` は分割・移動で 1 件以上、組の変更で 2 件以上。
-- [commit.ts](../../../apps/server/src/records/commit.ts) の `withRecordLock` で `record_changes` に 1 行追加する。同じ op で違う原文は `request_mismatch`。現在の隣接や全員の生存は要求しない。
+- [commit.ts](../../apps/server/src/records/commit.ts) の `withRecordLock` で `record_changes` に 1 行追加する。同じ op で違う原文は `request_mismatch`。現在の隣接や全員の生存は要求しない。
 
 ## 所属と写真の組を求める手順
 
@@ -92,7 +94,7 @@
 ## 取り外しと写真
 
 - `item_photos` の参照は元の品と 1 対 1。`photoId / saveId`、撮影時刻・位置、R2 のキーを変えない。組の変更では `remove` も再転送も起こさない。
-- `recordFirst` の受領や PUT だけで完了にしない。[段 5 の照合](../../tech/removal-and-sync.md)と `repair` を維持し、R2 で確かめ終わっていない原本は端末から消さない。
+- `recordFirst` の受領や PUT だけで完了にしない。[写真と記録の照合](removal-and-sync.md)と `repair` を維持し、R2 で確かめ終わっていない原本は端末から消さない。
 - `RecordRemoval` は代表と全写真の元の品 ID・写真 ID、メモ各版、最後の品か、端末の `roll_jobs` (written、local_id あり、uncertain = 0) を実行直前に再照合し、差があれば再確認する。
 - 複数枚の品は確認文の頭に全枚数、食事は全写真を新しい順に出す。確認した元だけを一括で外し、使わなかった欄も消す。食事が空になるときは各元の食事にメモの null を書く。相手には順に届く。
 - `removeCapture` は表示先と保存時の食事を外す前に控える。最後の品が外れたら統合元も含め場所の決定・原文と参照のない店・位置・食事行を消す。所属が参照する食事行は保つ。
@@ -122,55 +124,37 @@
 - 隣を決める関数は別に作る。先頭の品を撮ったときの時差で朝 5 時に日を区切り、同日内の開始時刻、食事 ID の昇順で前後を取る。日付不明・一覧の受信途中は隣を出さない。
 - `mealRule` を 3 にする。帯は最新の代表の食事。同じ日の 3 時間以内が「いまの食事」。手でまとめた食事への次の撮影はどれかの品が従来の距離内なら加える。
 - `RecordPreviewIntent` に表示した追加先を控え、`previewView / RecordSave` は保存直前に統合先・代表の数・場所を引き直す。本人が選んだ新規は保つ。
-- `meal_questions` は分割元・先と統合元をたどり、どこかで聞いたら再度聞かない。未質問なら通常の機会に 1 回。32 食ずつ照会し、[従来の待ち時間](../../tech/feeling-question.md)を超えた未同期の 2 台では同時に聞きうる。
+- `meal_questions` は分割元・先と統合元をたどり、どこかで聞いたら再度聞かない。未質問なら通常の機会に 1 回。32 食ずつ照会し、[従来の待ち時間](feeling-question.md)を超えた未同期の 2 台では同時に聞きうる。
 
 ## 画面と移り先
 
 1. `DaysReviewActions` で食事 ID と窓を渡す。食事の「…」は場所、メモ、品をまとめる・分ける、取り外しの順。帯のシートは写真の下から開く。1 品・1 枚・隣なしのときだけ入口を省く。
 2. `RecordMealSheet / RecordMealPage / RecordMealFlow` から場所変更の `isCurrent` 制限を外す。日々も同じ場所選択を開き、対象と決定 ID を再確認して保存する。
-3. コミット 947df3d1 の ArrangeMeal (`apps/spec/src/screens/days/ArrangeMeal.tsx`) と ArrangePanel (`apps/spec/src/screens/days/ArrangePanel.tsx`) に合わせる。品から開けばその品を選択済みにする。右の × と下払いは確認・控えなし。✓ は置かない。
+3. 画面は `ArrangeMeal` と `ArrangePanel`。見た目と流れは [`../ux/recording.md`](../ux/recording.md#品をまとめる分ける)。品から開けばその品を選択済みにする。右の × と下払いは確かめず、控えも残さずに閉じる。操作はする前に確かめる (`ArrangeConfirmation`)。✓ は置かない。
 4. 未選択は隣との統合、一部は分割と移動、全選択は統合。2 品以上なら 1 品にでき、複数枚の 1 品なら別々に戻せる。名前や場所を聞く間は選択を止める。Duo の左右は左に写真、右に操作を置く。
 5. 帯のシートから確定しても日々を選び、一覧と詳細を一緒に読む。`DaysNavigation` は古い一覧で選択を外さず `waitingToOpen / zoomSource` を解除。再読込時に保存は繰り返さない。
 6. `DaysNavigationCommand` ごとに同じ食事でも配置後 1 度だけ移る。分割は新しい食事の先頭の品、移動は移した最初の品、統合は食事の見出し、組の変更は 1 枚目の品。
-7. Duo は左の一覧を保ち右を替える。背後が替わってからシートを下ろし、[操作別の文](spec.md#操作を押したあと)をその窓の上に約 5 秒出す。品の「…」から直接戻したときは元の画面・シートに留まる。
+7. Duo は左の一覧を保ち右を替える。背後が替わってからシートを下ろし、[操作別の文](../ux/recording.md#品をまとめる分ける)をその窓の上に約 5 秒出す。品の「…」の「別々の品に戻す」は、確かめのあと元の画面・シートに留まる。確かめている間にその品の写真が変わったら、もう一度確かめる (`MainTabs.separate`)。
 8. 受信時は全タブの見返す画面・復元先も統合先か見ていた品へ引き直す。どちらもなければ一覧へ戻り、左右なら右は最新か空。編集中は背後だけを替える。
 
 - 一覧・帯・シート・食事メモは先頭写真だけ。`DaysReviewController / DishCardController` は左下に 4 枚まで、超えたら 3 枚と残数。残数を押すと拡大画面で全部見られる。右払いは戻る操作に使う。
-- `DaysLive / RecordDishWindow` は写真 ID で選択し、取得前後に元の品と照合する。縮小版でも拡大を開き、[未着・失われた写真](../../ux/sync.md#写真が届かないとき)も選択可能にする。
-- 「名前なし」と「食事のメモを追加」は文字だけ押せる。書いたメモは押せない。両カードは × と常に押せる ✓。変更時に ✓ を塗り、差分だけ保存する。先頭が外れたときは[書きかけをコピー](../../tech/dish-edit.md#書きかけを守る)できる。
+- `DaysLive / RecordDishWindow` は写真 ID で選択し、取得前後に元の品と照合する。縮小版でも拡大を開き、[未着・失われた写真](../ux/sync.md#写真が届かないとき)も選択可能にする。
+- 「名前なし」と「食事のメモを追加」は文字だけ押せる。書いたメモは押せない。両カードは × と常に押せる ✓。変更時に ✓ を塗り、差分だけ保存する。先頭が外れたときは[書きかけをコピー](dish-edit.md#書きかけを守る)できる。
 
-## 実装とテスト
+## テスト
 
-各枠は約 40 分。待ちを満たした枠は並行できる。各枠で担当分のテストも足す。撮影を含めシミュレータは同時に 2 台まで。
+- 所属と組の決まりは `packages/domain/cases/` の事例を TypeScript と Swift の両方で流す
+- 「2 台の競合」の表は、時計と接続の順を変えて `task test:ios:sync:all` で流す。手元のサーバーと本物のアプリをつなぐ画面のテストは `apps/ios/Scripts/test-record-sync.ts --ui`
+- 画面は `RecordArrangementTests` と `ArrangeMealTests`
 
-| 枠         | 仕事                                                                                                                                                 | 待ち                    |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| store 1    | API と使い方 5 種の契約、Swift 生成、`checkReleasedContracts`、`SharedCaseTests` の空の読み手の登録                                                  | なし                    |
-| store 2    | 所属・組と競合表を TypeScript で検査。Swift の読み手ができるまで事例は TS 側で試す                                                                   | なし                    |
-| store 3    | 0008 と `commit`、本人と原文の検査、同時確定・返事喪失                                                                                               | store 1                 |
-| store 4    | 表示上の所属で場所・メモを受ける。旧 ID、遅い保存、空の食事                                                                                          | store 2・3              |
-| store 5    | `removeCapture` の決定・店・メモの整理、再転送と R2 消去、復旧                                                                                       | store 4                 |
-| transfer 1 | v8 と旧 DB、読取ビュー、`RecordItemView` の写真列と `RecordScreenAccess`                                                                             | なし                    |
-| transfer 2 | 所属と組の再計算。読み手を実装し、同時に共通事例を有効化                                                                                             | transfer 1・store 2     |
-| transfer 3 | 操作の一括保存、選び直しの判定、使い方 5 種の記録                                                                                                    | transfer 2・store 1     |
-| transfer 4 | 場所の引き継ぎと遅い位置 (はじめに、写した店の `createdOp / saveId` を `storeShop` が `content_mismatch` にしないか確かめる)、食事のメモの連結・編集 | transfer 3              |
-| transfer 5 | 帯・撮影と問い、`mealRule` の両言語と共通事例                                                                                                        | transfer 4              |
-| transfer 6 | 取り外しの確認内容、元ごとの消去と未同期件数。4・5 と並行できる                                                                                      | transfer 3              |
-| transfer 7 | 同期の順、待ちの解除                                                                                                                                 | transfer 6・store 4     |
-| transfer 8 | 1015 からの再適用と店の座標の再取得                                                                                                                  | transfer 7              |
-| camera 1   | `days-scenes.ts` の見本生成、段と path で起動。過去の同名の見本と区別                                                                                | なし                    |
-| camera 2   | `ArrangeMeal / ArrangePanel`、聞き返し、折り畳み、Duo                                                                                                | camera 1                |
-| camera 3   | 両入口・メニュー、場所変更、文字の押せる範囲                                                                                                         | camera 2・transfer 1    |
-| camera 4   | 両カード・詳細・拡大。#4 のメモリ警告後も表示中の縮小版を再要求                                                                                      | camera 3・transfer 4    |
-| camera 5   | 窓・タブ・結果の写真・トーストを接続。camera 4 を待たずに始める                                                                                      | transfer 3              |
-| camera 6   | 取り外しの全写真確認。#5 の戻り完了・中止で一覧の写真を再表示                                                                                        | camera 4・5・transfer 6 |
-| 結合       | つなぎ終えたらすぐ下の全画面テストを開始。撮影やレビューを先に挟まない                                                                               | 全担当                  |
+## 決めごとの境目
 
-- `task test:ios:ui` を iPhone 17 と Duo で全件。両方で `node apps/ios/Scripts/test-record-sync.ts --ui <xctestrun> <simulator UUID> <xcresult>` も同じ開発版で流す。追加の同期事例を既定の対象に含める。
-- `task test`、`task test:server:postgres`、`task test:ios`、`task test:ios:sync:all`。競合表は時計と接続順を変え、途中終了も試す。圏外で分けて元の品を外す、すぐ店を変える、分けた先を空にする、1015 からの更新も含める。
-- [受け入れの確かめ](spec.md#受け入れの確かめ)と `task stage:shoot-ios -- 6` の全 86 id。実際の「…」、1・2・19 品と 1・2・9・30 枚、SE、Duo の開閉・縦横、暗い画面、文字 1.35 倍まで、視差効果を減らす設定で画素差と動きを見る。
+- まとめた食事から元の食事へ品が戻ったときのメモは、2 台が互いの変更を知らずに残りの品を移し合った場合だけ、移した先に入らない。元の食事の ID に文を保ち、品が届けば再び出す。
+- 食事をまとめたことがまだ届いていない端末で、相手側の場所を変えると、変更が届いても残った側の場所を優先する。
 
-## 前の決めごととのずれ
+## 実機で確かめていないこと
 
-- 範囲の「空になった食事のメモは移した先に入る」は、2 台が互いの変更を知らずに残りの品を移し合った場合だけ当てはまらない。元の ID に文を保ち、品が届けば再び出す。
-- 統合を知らない端末で相手側の場所を変えると、変更が届いても残った側の場所を優先する。#2 の修正と #1・#10 の計測は issue に残す。
+作り手の OK は、段 6 の実機の全体に対するもの。カルテの確かめの行を 1 つずつ試したかは聞いていない。次は、試していないとはっきりしているもの。
+
+- 実際の 2 台で同時に並べ替えたときの同期、更新前の版 (1015) との混在
+- 世代が変わったあとの再送と、実際の R2 での写真の片付け

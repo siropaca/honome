@@ -490,6 +490,7 @@ test('what the shared parts decide is found in the screens only', () => {
     ['ProgressView()', 'spinner'],
     ['DateFormatter()', 'date'],
     ['date.formatted(.dateTime.hour())', 'date'],
+    ['TabView {}.tint(.gold)', 'tint'],
   ]
   for (const [source, kind] of cases) {
     assert.deepEqual(kinds(source), [kind], source)

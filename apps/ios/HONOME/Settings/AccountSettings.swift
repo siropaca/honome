@@ -86,7 +86,7 @@ struct AccountSettings: View {
         RailPlace.closeControl(identifier: "settings.close", role: .close) { path.removeAll() }
       }
     }
-    .tint(.ink)
+    .tint(.ink)  // check-literals: allow the system's back button is in ink
   }
 
   @ViewBuilder
