@@ -93,6 +93,18 @@ struct RecordMealMemoTests: RecordReviewFixture {
     return (capture, meal)
   }
 
+  @Test func listReadsPastTheBlankStartOfAMemo() async throws {
+    let storage = try openStorage()
+    let (_, meal) = try await saved(storage)
+    let opened = try await storage.openMealMemo(meal)
+    var input = RecordMealMemoDraftPayload(start: try #require(opened.context))
+    input.text = String(repeating: "\n", count: 300) + "first\n\nsecond"
+    _ = try await storage.completeMealMemo(
+      input, expectedRevision: opened.revision, atMs: fixtureTime + 1, offsetMinutes: 0)
+    let days = try await storage.daysSnapshot(req(fixtureTime + 2)).days
+    #expect(days.first?.meals.first?.memoExcerpt == "first second")
+  }
+
   @Test func revisionsProjectionAndLastRemovalAreAtomic() async throws {
     let storage = try openStorage()
     let (capture, meal) = try await saved(storage)
@@ -123,7 +135,8 @@ struct RecordMealMemoTests: RecordReviewFixture {
     }
     #expect(try await storage.mealSnapshot(id: meal)?.memo == "  first！\nsecond")
     #expect(
-      try await storage.daysSnapshot(request).days.first?.meals.first?.memoExcerpt == "  first！")
+      try await storage.daysSnapshot(request).days.first?.meals.first?.memoExcerpt
+        == "first！ second")
     await #expect(throws: RecordMemoError.removalConfirmationChanged) {
       try await storage.removeItem(capture.itemID, request: request, expected: before)
     }

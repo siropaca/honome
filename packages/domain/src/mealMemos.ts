@@ -21,12 +21,8 @@ export function resolveMealMemo(
   }, undefined)
 }
 
-/** Keeps the first sentence terminator or stops just before a newline. */
+/** Puts the whole memo on one line: lines are joined by a space, and blank ones are left out. */
 export function mealMemoExcerpt(value: string | null): string | null {
-  if (!value) return null
-  const end = value.search(/[。！？\n]/u)
-  return (
-    (end < 0 ? value : value.slice(0, end + (value[end] === '\n' ? 0 : 1))) ||
-    null
-  )
+  const lines = value?.split('\n').map((line) => line.trim()) ?? []
+  return lines.filter(Boolean).join(' ') || null
 }

@@ -267,7 +267,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       || self.meal.placeKind != meal.placeKind || self.meal.time != meal.time
       || self.meal.memo != meal.memo || self.meal.area != meal.area
       || self.meal.memoPending != meal.memoPending
-      || self.meal.visibleMemoExcerpt != meal.visibleMemoExcerpt
+      || self.meal.memoExcerpt != meal.memoExcerpt
     let dishesChanged = self.meal.dishes != meal.dishes
     let dishMenuChanged = (self.meal.dishes.count > 1) != (meal.dishes.count > 1)
     self.day = day
@@ -385,8 +385,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         Group {
           if meal.memoPending == true {
             memoLine(
-              meal.visibleMemoExcerpt.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
-              muted: meal.visibleMemoExcerpt == nil)
+              meal.memoExcerpt.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
+              muted: meal.memoExcerpt == nil)
           } else if let memo = meal.memo, !memo.isEmpty {
             memoLine(Text(verbatim: memo))
               .accessibilityIdentifier("days.review.mealMemo")
@@ -1152,7 +1152,7 @@ private struct DaysReviewWords: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: Tokens.Space.space2) {
+      HStack(alignment: .top, spacing: 0) {
         Group {
           if dish.photo.state == .none {
             EmptyView()
@@ -1177,21 +1177,13 @@ private struct DaysReviewWords: View {
             .textStyle(Tokens.Typography.caption2)
             .foregroundStyle(.inkSecondary)
             .frame(minHeight: Tokens.Touch.touchLeast)
+            .padding(.leading, Tokens.Space.space2)
             .accessibilityIdentifier("days.review.unsent")
         }
-        Menu {
-          DishMenuRows(edit: { edit(nil) }, withOthers: arrange, apart: apart, remove: remove)
-        } label: {
-          MoreDots()
-            .foregroundStyle(.inkSecondary)
-            .frame(
-              width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast, alignment: .trailing
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .menuOrder(.fixed)
-        .accessibilityIdentifier(menuID)
+        DishMenu(
+          id: menuID,
+          rows: .init(edit: { edit(nil) }, withOthers: arrange, apart: apart, remove: remove)
+        )
         #if INTERNAL
           .overlay(alignment: .bottomTrailing) {
             if fixedMenu { DaysReviewFixtureMenu(edit: { edit(nil) }, remove: remove) }

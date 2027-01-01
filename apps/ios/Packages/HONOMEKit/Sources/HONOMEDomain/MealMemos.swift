@@ -18,11 +18,9 @@ public func normalizeMealMemo(_ input: String) throws -> String? {
   try normalizeItemMemo(input)
 }
 
+/// Puts the whole memo on one line: lines are joined by a space, and blank ones are left out.
 public func mealMemoExcerpt(_ value: String?) -> String? {
-  guard let value, !value.isEmpty else { return nil }
-  let scalars = value.unicodeScalars
-  guard let end = scalars.firstIndex(where: { [10, 0x3002, 0xFF01, 0xFF1F].contains($0.value) })
-  else { return value }
-  let boundary = scalars[end].value == 10 ? end : scalars.index(after: end)
-  return boundary == scalars.startIndex ? nil : String(scalars[..<boundary])
+  let lines = (value ?? "").unicodeScalars.split(separator: "\n").map { recordTrim(String($0)) }
+  let line = lines.filter { !$0.isEmpty }.joined(separator: " ")
+  return line.isEmpty ? nil : line
 }

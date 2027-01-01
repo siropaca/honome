@@ -306,18 +306,17 @@ extension RecordStore {
       uniqueKeysWithValues: rows.map { ($0["meal_id"] as String, $0["prefix"] as String) })
     var excerpts: [String: String] = [:]
     for meal in liveMeals {
-      guard let source = links.sources(for: meal).memoOrder.first(where: { prefixes[$0] != nil }),
-        let prefix = prefixes[source]
-      else { continue }
-      let excerpt = mealMemoExcerpt(prefix)
-      if prefix.unicodeScalars.count == 256,
-        excerpt == prefix,
-        prefix.unicodeScalars.last.map({ ![0x3002, 0xFF01, 0xFF1F].contains($0.value) }) == true
-      {
-        excerpts[meal] = try mealMemoExcerpt(latestMealMemo(db, meal: source)?.value)
-      } else {
-        excerpts[meal] = excerpt
+      // A joined meal reads its memos in their order, as its page does.
+      let texts = try links.sources(for: meal).memoOrder.compactMap { source in
+        try prefixes[source].map { prefix in
+          // The start of a memo fills the line, unless most of it is blank.
+          let isCut = prefix.unicodeScalars.count == 256
+          let fills = (mealMemoExcerpt(prefix)?.unicodeScalars.count ?? 0) >= 128
+          return isCut && !fills
+            ? try latestMealMemo(db, meal: source)?.value ?? prefix : prefix
+        }
       }
+      excerpts[meal] = mealMemoExcerpt(texts.joined(separator: "\n"))
     }
     return excerpts
   }

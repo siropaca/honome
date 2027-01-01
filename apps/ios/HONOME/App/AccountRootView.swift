@@ -126,21 +126,20 @@ struct AccountRootView: View {
       && (model.underlying != .welcome || isUpdating)
   }
 
-  /// The patterns take the tabs' tint, which reaches the system's controls in the app as well.
   @ViewBuilder
   private var content: some View {
     #if INTERNAL
       if let part = LaunchOptions.parts {
         PartsPage(start: part)
       } else if let path = LaunchOptions.stageSixDaysPath {
-        DaysPatternPage(stageSixPath: path).tint(.gold)
+        DaysPatternPage(stageSixPath: path)
       } else if let pattern = LaunchOptions.dishPattern {
-        DishPatternPage(pattern: pattern).tint(.gold)
+        DishPatternPage(pattern: pattern)
       } else if let pattern = LaunchOptions.recordPattern {
         if pattern.rawValue.hasPrefix("/days/") {
-          DaysPatternPage(pattern: pattern).tint(.gold)
+          DaysPatternPage(pattern: pattern)
         } else {
-          RecordPatternPage(pattern: pattern).tint(.gold)
+          RecordPatternPage(pattern: pattern)
         }
       } else {
         accountContent

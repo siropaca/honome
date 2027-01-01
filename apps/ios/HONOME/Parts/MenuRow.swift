@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A row of a native menu. The tabs' gold tint reaches the symbols in a menu, so the row gives its
-/// symbol the color of its words.
+/// A row of a native menu. The system gives the symbol the color of its words, also in red, as long
+/// as no view above sets a tint: a tint reaches the symbols of the menus and the words of the alerts
+/// inside it. The app's accent color is gold without one.
 struct MenuRow: View {
   let title: LocalizedStringResource
   let icon: HonomeIconName
@@ -17,8 +18,6 @@ struct MenuRow: View {
         symbol
       }
     }
-    // Without a tint the system gives a destructive symbol the red of its words.
-    .tint(role == .destructive ? nil : Color(uiColor: .label))
     .accessibilityIdentifier(id)
   }
 

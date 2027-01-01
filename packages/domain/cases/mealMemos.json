@@ -18,7 +18,7 @@
       },
       "expected": {
         "value": "  ",
-        "excerpt": "  "
+        "excerpt": null
       }
     },
     {
@@ -28,7 +28,7 @@
       },
       "expected": {
         "value": "  最初。 次",
-        "excerpt": "  最初。"
+        "excerpt": "最初。 次"
       }
     },
     {
@@ -38,7 +38,7 @@
       },
       "expected": {
         "value": "a\nb",
-        "excerpt": "a"
+        "excerpt": "a b"
       }
     },
     {
@@ -48,7 +48,7 @@
       },
       "expected": {
         "value": "\na",
-        "excerpt": null
+        "excerpt": "a"
       }
     },
     {
@@ -58,7 +58,17 @@
       },
       "expected": {
         "value": "a？b",
-        "excerpt": "a？"
+        "excerpt": "a？b"
+      }
+    },
+    {
+      "name": "blank lines and the space around a line",
+      "input": {
+        "text": "one \n\n\n  two\n"
+      },
+      "expected": {
+        "value": "one \n\n\n  two\n",
+        "excerpt": "one two"
       }
     },
     {

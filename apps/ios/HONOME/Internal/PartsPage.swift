@@ -19,7 +19,6 @@
         page(.index)
           .navigationDestination(for: PartsRoute.self) { page($0) }
       }
-      .tint(.gold)
     }
 
     /// Renders the selected category over the app's paper.

@@ -561,7 +561,7 @@ struct RecordArrangementPlaceMemoTests: RecordReviewFixture {
       let day = try await device.daysSnapshot(req(now))
       let shown = day.days.flatMap(\.meals).first { $0.id == first }
       #expect(shown?.place == .home)
-      #expect(shown?.memoExcerpt == firstText)
+      #expect(shown?.memoExcerpt == [firstText, revised].joined(separator: " "))
     }
   }
 

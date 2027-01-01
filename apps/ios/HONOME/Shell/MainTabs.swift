@@ -158,7 +158,6 @@ struct MainTabs: View {
       if let command, daysCommandTab != .days { reviewCommands[daysCommandTab] = command }
     }
     .tabBarMinimizeBehavior(.never)
-    .tint(.gold)
     .onGeometryChange(for: CGSize.self) {
       $0.size
     } action: {

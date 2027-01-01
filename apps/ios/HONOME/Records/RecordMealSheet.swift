@@ -367,11 +367,13 @@ struct RecordMealSheet: View {
             .textStyle(Tokens.Typography.caption2)
             .foregroundStyle(.inkSecondary)
             .frame(minHeight: Tokens.Touch.touchLeast)
+            .padding(.leading, Tokens.Space.space2)
             .accessibilityIdentifier("record.dish.unsent")
         }
         if canRemoveItem || (dishActions != nil && canEditDishes) {
-          Menu {
-            DishMenuRows(
+          DishMenu(
+            id: "record.meal.more",
+            rows: .init(
               edit: canEditDishes
                 ? dishActions.map { actions in
                   guardedMenuAction { feelings.edit(print.id, actions: actions) }
@@ -381,21 +383,10 @@ struct RecordMealSheet: View {
               apart: canEditDishes && print.hasMultiplePhotos
                 ? dishMenuAction(separateDish, item: print.id) : nil,
               remove: canRemoveItem ? guardedMenuAction { remove(print.id) } : nil)
-          } label: {
-            MoreDots()
-              .foregroundStyle(.inkSecondary)
-              .frame(
-                width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast,
-                alignment: .trailing
-              )
-              .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
+          )
           .simultaneousGesture(
             TapGesture().onEnded { cancelAutoOpening() }, isEnabled: autoOpeningPending
           )
-          .menuOrder(.fixed)
-          .accessibilityIdentifier("record.meal.more")
         }
       }
       #if INTERNAL
