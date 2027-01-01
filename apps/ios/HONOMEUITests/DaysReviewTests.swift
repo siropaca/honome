@@ -7,8 +7,9 @@ final class DaysReviewTests: XCTestCase {
     let memo = app.buttons["days.review.mealMemo"]
     guard memo.waitForExistence(timeout: 30) else { return XCTFail("Meal memo entry is missing") }
     let original = memo.frame
-    memo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-      .withOffset(CGVector(dx: 0, dy: -6)).tap()
+    // The rest of the line does nothing: only the words open the memo.
+    memo.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+      .withOffset(CGVector(dx: 60, dy: 0)).tap()
     XCTAssertFalse(app.textViews["days.memo.input"].waitForExistence(timeout: 2))
     memo.tap()
     let input = app.textViews["days.memo.input"]

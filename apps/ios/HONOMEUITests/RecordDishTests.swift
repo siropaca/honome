@@ -372,7 +372,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(home.waitForNonExistence(timeout: 8))
     let heading = app.staticTexts["days.review.title"]
     XCTAssertTrue(waitFor { heading.exists && heading.label == String(localized: .placeHome) })
-    app.buttons["days.review.back"].tap()
+    app.navigationBars.buttons["BackButton"].tap()
     openMeal(app)
     app.buttons["record.meal.place"].tap()
     XCTAssertTrue(home.waitForExistence(timeout: 8))
