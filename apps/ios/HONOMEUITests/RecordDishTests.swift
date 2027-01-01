@@ -450,7 +450,9 @@ final class RecordDishTests: XCTestCase {
 
   private func launch(flags: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-record-test", UUID().uuidString, "-record-test-view-identity"] + flags
+    app.launchArguments =
+      ["-record-test", UUID().uuidString, "-record-test-view-identity", "-uiTestFreshWindow"]
+      + flags
     app.launch()
     return app
   }

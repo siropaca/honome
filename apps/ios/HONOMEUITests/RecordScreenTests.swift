@@ -687,7 +687,8 @@ final class RecordScreenTests: XCTestCase {
   /// Launches a fresh database, or reuses only the ID explicitly supplied by this case.
   private func launch(id: String = UUID().uuidString, flags: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-record-test", id] + flags
+    // The window otherwise reopens the tab that the previous test left open.
+    app.launchArguments = ["-record-test", id, "-uiTestFreshWindow"] + flags
     app.launch()
     return app
   }

@@ -184,6 +184,7 @@ final class RecordArrangementTests: XCTestCase {
     app.launchArguments =
       [
         "-record-test", fixture, "-record-test-view-identity", "-record-test-removal-meal",
+        "-uiTestFreshWindow",
       ] + flags + (keepsToast ? ["-uiTestKeepToast"] : [])
     app.launch()
     selectDays(in: app)

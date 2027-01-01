@@ -129,6 +129,7 @@ final class DaysReviewTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = [
       "-record-test", UUID().uuidString, "-record-test-view-identity", "-record-test-long-meal",
+      "-uiTestFreshWindow",
     ]
     app.launch()
     let place = app.buttons.matching(identifier: "days.meal").firstMatch
@@ -218,6 +219,7 @@ final class DaysReviewTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = [
       "-record-test", UUID().uuidString, "-record-test-view-identity", "-record-test-long-meal",
+      "-uiTestFreshWindow",
     ]
     app.launch()
     let place = app.buttons.matching(identifier: "days.meal").firstMatch
