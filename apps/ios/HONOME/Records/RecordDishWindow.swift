@@ -293,7 +293,7 @@ final class RecordDishWindow {
     if let liveItem = items.first(where: { $0.id == item }) {
       let gallery = RecordMealPrint.gallery(for: liveItem, band: band)
       var print =
-        liveItem.photos.first.map { RecordMealPrint.print(for: $0, in: liveItem, band: band) }
+        liveItem.photos.first.map { RecordMealPrint.photoPrint(for: $0, in: liveItem, band: band) }
         ?? RecordMealPrint(item: liveItem, band: band)
       print.gallery = gallery
       return print
@@ -301,7 +301,7 @@ final class RecordDishWindow {
     // The opened lead can become a member of another group. The draft still belongs to it.
     for group in items {
       if let source = group.photos.first(where: { $0.itemID == item }) {
-        return RecordMealPrint.print(for: source, in: group, band: band)
+        return RecordMealPrint.photoPrint(for: source, in: group, band: band)
       }
     }
     return nil

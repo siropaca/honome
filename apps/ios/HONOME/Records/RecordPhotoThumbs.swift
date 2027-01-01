@@ -79,10 +79,10 @@ extension RecordMealPrint {
     -> [RecordMealPrint]
   {
     guard item.photos.count > 1 else { return [] }
-    return item.photos.map { print(for: $0, in: item, band: band) }
+    return item.photos.map { photoPrint(for: $0, in: item, band: band) }
   }
 
-  @MainActor static func print(
+  @MainActor static func photoPrint(
     for photo: RecordItemPhotoView, in item: RecordItemView, band: RecordBandModel
   ) -> RecordMealPrint {
     .init(

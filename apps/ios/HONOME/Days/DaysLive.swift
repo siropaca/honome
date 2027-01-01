@@ -581,7 +581,7 @@ final class DaysLive {
     guard let item = reviewSource?.items.first(where: { $0.id.uuidString == dish.id }),
       let photo = item.photos.first(where: { $0.photoID.uuidString == dish.selectedPhoto.id })
     else { return }
-    var print = RecordMealPrint.print(for: photo, in: item, band: band)
+    var print = RecordMealPrint.photoPrint(for: photo, in: item, band: band)
     print.gallery = RecordMealPrint.gallery(for: item, band: band)
     print.gallerySelected = { [weak self] id in
       selected(id.uuidString)
