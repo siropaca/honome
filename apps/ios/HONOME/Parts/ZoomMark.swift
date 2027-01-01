@@ -9,7 +9,8 @@ struct ZoomMark: View {
       .frame(
         width: Tokens.PhotoOverlay.zoomMarkDiameter, height: Tokens.PhotoOverlay.zoomMarkDiameter
       )
-      .glassEffect(.regular, in: .circle)
+      // Tinted with the paper: clear glass alone loses the symbol on a photo of its own tone.
+      .photoGlass(in: .circle)
       .allowsHitTesting(false)
   }
 }
