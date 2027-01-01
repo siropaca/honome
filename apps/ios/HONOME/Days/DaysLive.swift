@@ -545,6 +545,23 @@ final class DaysLive {
     feelingOwner == surface ? feelingAnchor : nil
   }
 
+  func arrangementNeighbors(of id: UUID, complete: Bool) -> (
+    previous: UUID?, next: UUID?
+  ) {
+    guard complete, let day = snapshot?.days.first(where: { $0.meals.contains { $0.id == id } })
+    else { return (nil, nil) }
+    let starts = day.meals.map {
+      RecordMealStart(
+        mealId: $0.id.uuidString, atMs: $0.items.first?.atMs,
+        offsetMinutes: $0.items.first?.offsetMinutes)
+    }
+    let neighbors = adjacentRecordMeals(mealId: id.uuidString, complete: complete, meals: starts)
+    return (
+      neighbors.previous.flatMap(UUID.init(uuidString:)),
+      neighbors.next.flatMap(UUID.init(uuidString:))
+    )
+  }
+
   private func request() -> RecordReadRequest {
     let now = Date.now
     return .init(
@@ -593,7 +610,7 @@ nonisolated enum DaysRecordProjection {
           photo: photo(
             id: $0.photoID, attributes: appearances[$0.id]?.photo,
             version: $0.photoID.flatMap { versions[$0] }, wait: wait($0.photoID)),
-          unsent: unsent.contains($0.id))
+          unsent: unsent.contains($0.id), photoCount: $0.photos.count)
       }, memo: source.memo, area: area)
   }
 
@@ -605,6 +622,10 @@ nonisolated enum DaysRecordProjection {
         measuredAt: point.measuredAt ?? shop.createdAt, reduced: point.reduced)
     else { return nil }
     return await BundledRecordRegions.shared.region(location)?.label
+  }
+
+  static func place(_ value: RecordMealPlace) -> (String, DaysMeal.PlaceKind) {
+    place(reviewPlace(value))
   }
 
   private static func reviewPlace(_ value: RecordMealPlace) -> RecordDaysPlace {

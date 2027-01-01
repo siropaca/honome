@@ -145,8 +145,14 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(waitFor { place.label.contains("first line") })
     XCTAssertFalse(place.label.contains("second line"))
     place.tap()
-    XCTAssertTrue(memo.waitForExistence(timeout: 8))
-    XCTAssertTrue(memo.label.contains("second line"))
+    let written = app.staticTexts["days.review.mealMemo"]
+    XCTAssertTrue(written.waitForExistence(timeout: 8))
+    XCTAssertTrue(written.label.contains("second line"))
+    written.tap()
+    XCTAssertFalse(input.exists)
+    app.buttons["days.review.mealMore"].tap()
+    app.buttons["record.meal.memo"].tap()
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
   }
 
   func testWhitespaceMealMemoDoesNotAddAListLine() {
@@ -188,7 +194,8 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(input.waitForExistence(timeout: 8))
     type("meal memo", into: input)
     app.buttons["record.dish.done"].tap()
-    XCTAssertTrue(waitFor { memo.label.contains("meal memo") })
+    let written = app.staticTexts["days.review.mealMemo"]
+    XCTAssertTrue(waitFor { written.label.contains("meal memo") })
     let review = app.scrollViews["days.review.scroll"]
     let reviewMore = app.buttons["days.review.more"].firstMatch
     for _ in 0..<3 {
@@ -350,11 +357,31 @@ final class RecordDishTests: XCTestCase {
     XCTAssertEqual(title.label, String(localized: .placeHome))
   }
 
-  func testPreviousMealAllowsEditingAndRemovalWithoutPlace() {
+  func testPreviousMealAllowsPlaceChangesFromReviewAndSheet() {
     let app = launch(flags: ["-record-test-dish-v2", "-record-test-earlier-meal"])
     XCTAssertTrue(app.buttons["record.meal.open"].waitForExistence(timeout: 12))
     XCTAssertTrue(app.buttons["record.meal.open"].label.contains(String(localized: .mealEarlier)))
+    let meal = app.buttons.matching(identifier: "days.meal").firstMatch
+    XCTAssertTrue(meal.waitForExistence(timeout: 8))
+    meal.tap()
+    app.buttons["days.review.mealMore"].tap()
+    app.buttons["record.meal.changePlace"].tap()
+    let home = app.buttons["record.place.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+    home.tap()
+    XCTAssertTrue(home.waitForNonExistence(timeout: 8))
+    let heading = app.staticTexts["days.review.title"]
+    XCTAssertTrue(waitFor { heading.exists && heading.label == String(localized: .placeHome) })
+    app.buttons["days.review.back"].tap()
     openMeal(app)
+    app.buttons["record.meal.place"].tap()
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+    let backdrop = app.buttons["record.meal.place.backdrop"]
+    if backdrop.exists {
+      backdrop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
+    } else {
+      app.buttons["record.meal.place.close"].tap()
+    }
     let more = app.descendants(matching: .any)["record.meal.more"].firstMatch
     XCTAssertTrue(more.waitForExistence(timeout: 8))
     more.tap()

@@ -7,6 +7,25 @@ import XCTest
 /// other way, they are skipped.
 @MainActor
 final class ScreenshotTools: XCTestCase {
+  func testShowStageSixMenu() throws {
+    let environment = ProcessInfo.processInfo.environment
+    try XCTSkipIf(environment["HONOME_MENU_ROUTE"] == nil, "run by the screenshot tool")
+    let route = try XCTUnwrap(environment["HONOME_MENU_ROUTE"])
+    let entry = try XCTUnwrap(environment["HONOME_MENU_ENTRY"])
+    let row = try XCTUnwrap(environment["HONOME_MENU_ROW"])
+    let app = XCUIApplication()
+    app.launchArguments = ["-route", route, "-route-stage", "6"]
+    app.launch()
+    let button = app.buttons[entry].firstMatch
+    XCTAssertTrue(waitFor(timeout: 25) { button.isHittable })
+    button.tap()
+    XCTAssertTrue(app.buttons[row].firstMatch.waitForExistence(timeout: 10))
+    let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    capture.name = "StageSixMenu"
+    capture.lifetime = .keepAlways
+    add(capture)
+  }
+
   /// A form of the iPhone Duo: the hinge's angle and the way it is held.
   private struct Posture {
     let angle: CGFloat

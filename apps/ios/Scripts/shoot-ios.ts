@@ -534,15 +534,19 @@ async function prepare(state: Run, kind: SimulatorKind): Promise<Simulator> {
  * @param sim - The simulator.
  * @param test - The test's name.
  * @param values - The environment values it reads (without TEST_RUNNER_).
+ * @param screenshot - Optional destination for the screenshot attached by the test.
  */
 async function runUiTool(
   state: Run,
   sim: Simulator,
   test: string,
   values: Readonly<Record<string, string>>,
+  screenshot?: string,
 ): Promise<void> {
   const result = join(state.work, `${test}.xcresult`)
+  const exported = join(state.work, `${test}-attachments`)
   rmSync(result, { recursive: true, force: true })
+  rmSync(exported, { recursive: true, force: true })
   try {
     await run(
       'xcodebuild',
@@ -565,8 +569,35 @@ async function runUiTool(
         ),
       },
     )
+    if (screenshot) {
+      await run('xcrun', [
+        'xcresulttool',
+        'export',
+        'attachments',
+        '--path',
+        result,
+        '--output-path',
+        exported,
+      ])
+      const manifest = JSON.parse(
+        readFileSync(join(exported, 'manifest.json'), 'utf8'),
+      ) as {
+        attachments: {
+          suggestedHumanReadableName: string
+          exportedFileName: string
+        }[]
+      }[]
+      const capture = manifest
+        .flatMap(({ attachments }) => attachments)
+        .find(({ suggestedHumanReadableName }) =>
+          suggestedHumanReadableName.startsWith('StageSixMenu'),
+        )
+      if (!capture) throw new Error('The native menu screenshot is missing')
+      renameSync(join(exported, capture.exportedFileName), screenshot)
+    }
   } finally {
     rmSync(result, { recursive: true, force: true })
+    rmSync(exported, { recursive: true, force: true })
   }
 }
 
@@ -754,6 +785,30 @@ async function patternScreen(
   return screen
 }
 
+/** The OS menu must be opened with a real press before it can be photographed. */
+export function stageSixMenuControls(stage: number, route: string) {
+  if (stage !== 6) return undefined
+  switch (route) {
+    case '/days/detail-menu':
+    case '/days/detail-menu-one':
+    case '/days/detail-pair-menu':
+    case '/days/detail-split-new-menu':
+      return { entry: 'days.review.mealMore', row: 'record.meal.changePlace' }
+    case '/days/dish-menu':
+      return {
+        entry: 'days.review.patternDishMore',
+        row: 'record.arrange.withOthers',
+      }
+    case '/days/detail-photos-menu':
+      return {
+        entry: 'days.review.patternDishMore',
+        row: 'record.arrange.apart',
+      }
+    default:
+      return undefined
+  }
+}
+
 /**
  * Takes one shot.
  * @param state - The run.
@@ -776,10 +831,28 @@ async function shootOne(
   }
   await simctl(['ui', sim.udid, 'appearance', planned.shot.theme])
   await simctl(['ui', sim.udid, 'content_size', planned.contentSize])
-  const screens =
-    planned.shot.route === HOME_ROUTE
-      ? await homeScreens(state, sim, file)
-      : [await patternScreen(state, sim, planned, file, stage)]
+  const menu = stageSixMenuControls(stage, planned.shot.route)
+  let screens: string[]
+  if (menu) {
+    const capture = file('screen.png')
+    await runUiTool(
+      state,
+      sim,
+      'testShowStageSixMenu',
+      {
+        HONOME_MENU_ROUTE: planned.shot.path,
+        HONOME_MENU_ENTRY: menu.entry,
+        HONOME_MENU_ROW: menu.row,
+      },
+      capture,
+    )
+    screens = [capture]
+  } else {
+    screens =
+      planned.shot.route === HOME_ROUTE
+        ? await homeScreens(state, sim, file)
+        : [await patternScreen(state, sim, planned, file, stage)]
+  }
   const size = DEVICES[planned.shot.device]
   if (!size) throw new Error(`${planned.shot.id}: no size for its device`)
   await run(state.imageTool, [

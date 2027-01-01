@@ -56,6 +56,11 @@
     let waitingFor: String?
     let bandMealID: String?
     let arranging: StageSixArrangeFixture?
+    let arrangementEntries: [String: StageSixArrangeFixture]
+    struct ExtraPhoto: Decodable {
+      let id: String
+    }
+    let morePhotos: [String: [ExtraPhoto]]?
     let placePicker: PlacePicker?
     let cardStart: CardStart?
     let outcome: Outcome?
@@ -324,6 +329,14 @@
           sample.commandTab = shell.selectedTab
           sample.command = .init(mealID: meal.id)
         },
+        arrange: sample.canArrange(meal) ? { sample.openArrangement(meal) } : nil,
+        arrangeDish: sample.stageSix
+          ? { item in
+            if let dish = meal.dishes.first(where: { sample.key($0.id) == item }) {
+              sample.openArrangement(meal, dish: dish)
+            }
+          } : nil,
+        separateDish: sample.stageSix ? { _ in } : nil,
         initiallyOpenFeeling: sample.sheetAutoFeeling,
         autoOpenSingle: sample.autoOpenSingle,
         feelings: sample.sheetFeelings
@@ -428,6 +441,8 @@
     var content: DaysContent
     private let today: DateComponents?
     private let stageSixBandMealID: String?
+    let stageSix: Bool
+    private let arrangementEntries: [String: StageSixArrangeFixture]
     var fixturePlacePicker: StageSixDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
     let reviewFeelings = DishFeelingPanelModel()
@@ -455,6 +470,20 @@
       self.content = content
       self.today = today.flatMap(Self.dayComponents)
       stageSixBandMealID = stageSix?.bandMealID
+      self.stageSix = stageSix != nil
+      arrangementEntries = stageSix?.arrangementEntries ?? [:]
+      if let extraPhotos = stageSix?.morePhotos {
+        for day in self.content.days.indices {
+          for meal in self.content.days[day].meals.indices {
+            for dish in self.content.days[day].meals[meal].dishes.indices {
+              let id = self.content.days[day].meals[meal].dishes[dish].id
+              if let parts = extraPhotos[id] {
+                self.content.days[day].meals[meal].dishes[dish].photoCount = 1 + parts.count
+              }
+            }
+          }
+        }
+      }
       for day in content.days {
         for meal in day.meals {
           keys[meal.id] = UUID()
@@ -470,7 +499,9 @@
         sheetID = bandMeal?.id
         sheetAutoFeeling = content.start.feeling.map(key)
       }
-      wholeRemoval = content.start.mealRemoval
+      if !self.stageSix || content.start.mealRemoval?.layer != .menu {
+        wholeRemoval = content.start.mealRemoval
+      }
       if content.start.removedMeal == true { notice = .init(message: .stripRemoved) }
       if let outcome = stageSix?.outcome { notice = outcome.notice }
       if let picker = stageSix?.placePicker {
@@ -589,7 +620,8 @@
           guard let self else { return }
           reviewFeelings.retainItems(Set(ids.compactMap { keys[$0] }), on: surface)
         },
-        fixtureMenu: content.start.sheet == true ? nil : content.start.menu,
+        fixtureNativeDishMenu: stageSix ? content.start.menu : nil,
+        fixtureMenu: stageSix || content.start.sheet == true ? nil : content.start.menu,
         fixtureFeeling: content.start.sheet == true ? nil : content.start.feeling,
         removeDish: content.start.removalEnabled == true
           ? { [weak self] meal, dish in
@@ -597,12 +629,45 @@
             requestRemoval(key(dish.id), from: meal.id)
           } : nil,
         mealMenuAnchor: { [weak self] frame in self?.mealMenuFrame = frame })
+      if stageSix {
+        actions.mealMenu = { [weak self] meal in
+          .init(
+            place: { self?.placeMeal = meal },
+            memo: {
+              let title = [self?.content.meal(id: meal.id)?.0.title, meal.time]
+                .compactMap { $0 }.joined(separator: " · ")
+              self?.editMemo(meal, title: title)
+            },
+            arrange: self?.canArrange(meal) == true ? { self?.openArrangement(meal) } : nil,
+            remove: { self?.wholeRemoval = .init(mealId: meal.id, layer: .confirm) })
+        }
+        actions.arrangeDish = { [weak self] meal, dish in self?.openArrangement(meal, dish: dish) }
+        actions.separateDish = { _, _ in }
+        return actions
+      }
       let show: (DaysMeal, RecordMealMenuAnchor) -> Void = { [weak self] meal, anchor in
         self?.openMealMenu(meal, anchor: anchor)
       }
       if content.start.removalEnabled == true { actions.showMealMenu = show }
       if wholeRemoval?.layer != .confirm { actions.showRailMealMenu = show }
       return actions
+    }
+
+    func canArrange(_ meal: DaysMeal) -> Bool {
+      guard let entry = arrangementEntries[meal.id] else { return false }
+      return meal.dishes.count > 1 || meal.dishes.contains { ($0.photoCount ?? 0) > 1 }
+        || entry.before != nil || entry.after != nil
+    }
+
+    func openArrangement(_ meal: DaysMeal, dish: DaysDish? = nil) {
+      guard let entry = arrangementEntries[meal.id],
+        let snapshot = entry.snapshot(content: content, key: key, image: photos.load)
+      else { return }
+      firstArrangementShown = false
+      reviewFeelings.leave()
+      sheetFeelings.leave()
+      let id = dish.map { key($0.id) }
+      arrangement = (snapshot, .init(selected: id.map { [$0] } ?? [], scrollTo: id))
     }
 
     private func openMealMenu(_ meal: DaysMeal, anchor: RecordMealMenuAnchor) {
@@ -634,7 +699,7 @@
 
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
-        id: key(dish.id), time: dish.time,
+        id: key(dish.id), time: dish.time, hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
         photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
         unsent: dish.unsent == true,
         name: dish.name ?? "", feeling: dish.feeling,

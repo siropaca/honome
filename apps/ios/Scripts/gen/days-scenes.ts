@@ -190,10 +190,9 @@ function stageSixPending(
 ) {
   switch (surface) {
     case 'arrange':
-      return undefined
     case 'mealMenu':
     case 'dishMenu':
-      return surface
+      return undefined
     case 'dishRemoval':
       return multiplePhotos ? 'multiplePhotoRemoval' : undefined
     default:
@@ -201,8 +200,10 @@ function stageSixPending(
   }
 }
 
-function stageSixArrangement(records: Partial<Records>) {
-  const start = records.arranging
+function stageSixArrangement(
+  records: Partial<Records>,
+  start = records.arranging,
+) {
   if (!start) return undefined
   const arrangement = openArrangement(
     { meal: records.meal ?? null, past: records.past ?? [] },
@@ -294,6 +295,18 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
     (dish) => dish.id === focusedDishID && dish.morePhotos?.length,
   )
   const surface = stageSixSurface(records, start)
+  const entryIDs = new Set([
+    records.mealSelection?.mealId,
+    records.mealRemoval?.mealId,
+    bandMealID,
+  ])
+  const arrangementEntries = Object.fromEntries(
+    [...entryIDs].flatMap((mealId) =>
+      mealId && meals.some((meal) => mealKey(meal) === mealId)
+        ? [[mealId, stageSixArrangement(records, { mealId })]]
+        : [],
+    ),
+  )
 
   return {
     surface,
@@ -309,6 +322,7 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
     ),
     bandMealID,
     arranging: stageSixArrangement(records),
+    arrangementEntries,
     placePicker: placeMealID
       ? {
           mealID: placeMealID,

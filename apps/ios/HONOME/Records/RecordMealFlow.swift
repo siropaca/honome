@@ -62,7 +62,8 @@ final class RecordMealFlow {
   private(set) var closed = false
   private(set) var working = false
   var shownPhoto: UUID?
-  var editingPlace = false
+  private(set) var placeOpening: RecordMealView?
+  var editingPlace: Bool { placeOpening != nil }
   var problem: Problem?
   var unsentItemIDs: Set<UUID> { meal.visibleUnsentItemIDs }
 
@@ -165,15 +166,18 @@ final class RecordMealFlow {
         dictionaryVersion: result.dictionaryVersion))
   }
 
-  /// Commits the shown meal and closes only the place picker.
+  func openPlace() {
+    guard !closed, placeOpening == nil else { return }
+    placeOpening = meal
+  }
+
+  func closePlace() { placeOpening = nil }
+
+  /// Commits the meal and displayed decision captured when the picker opened.
   func changePlace(_ place: RecordPlace) {
-    defer { editingPlace = false }
-    guard !closed else { return }
-    guard isCurrent else {
-      problem = .place(.mealChanged)
-      return
-    }
-    enqueue(.place(place, shown: meal))
+    defer { closePlace() }
+    guard !closed, let shown = placeOpening else { return }
+    enqueue(.place(place, shown: shown))
   }
 
   func prepareRemoval(_ item: UUID) async {
@@ -199,7 +203,6 @@ final class RecordMealFlow {
           do {
             try await beforeWrite()
             guard !closed else { continue }
-            guard isCurrent else { throw RecordStoreError.staleRevision }
             _ = try await storage.changeMealPlace(shown: shown, place: place, atMs: now())
             band.recordPlaceUsage(place)
           } catch {

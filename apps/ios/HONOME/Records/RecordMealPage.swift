@@ -12,6 +12,9 @@ struct RecordMealPage: View {
   let add: () -> Void
   var dishes: RecordDishWindow?
   var openReview: ((UUID) -> Void)?
+  var arrange: (() -> Void)?
+  var arrangeDish: ((UUID) -> Void)?
+  var separateDish: ((UUID) -> Void)?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.recordQuestionAccount) private var account
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -64,7 +67,7 @@ struct RecordMealPage: View {
         close: close, add: add,
         changePlace: {
           placeTravel = SheetTravel()
-          model.editingPlace = true
+          model.openPlace()
         },
         show: { id in
           model.showPhoto(id)
@@ -73,6 +76,7 @@ struct RecordMealPage: View {
         dishActions: dishes?.actions(
           surface: .underPhoto, question: model.questionOpening?.question),
         openReview: openReview.map { action in { action(model.id) } },
+        arrange: arrange, arrangeDish: arrangeDish, separateDish: separateDish,
         canEditDishes: dishes?.admitsEditing ?? true,
         initiallyOpenFeeling: model.questionOpening?.itemID,
         autoOpenSingle: true,
@@ -96,7 +100,7 @@ struct RecordMealPage: View {
       }
       if model.editingPlace {
         RecordMealPlacePage(
-          model: model, travel: placeTravel, close: { model.editingPlace = false })
+          model: model, travel: placeTravel, close: model.closePlace)
       }
     }
     .task(
@@ -115,16 +119,25 @@ struct RecordMealPage: View {
         model.removeConfirmed($0, online: online)
       }
     )
-    .alert(
-      model.problem?.title ?? .mealRemoveFailed,
-      isPresented: Binding(
-        get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
-      presenting: model.problem
-    ) { _ in
-      Button(.mealOk) {}.keyboardShortcut(.defaultAction)
-    } message: { problem in
-      Text(problem.note)
-    }
+    .modifier(RecordMealProblemAlert(model: model))
+  }
+}
+
+struct RecordMealProblemAlert: ViewModifier {
+  let model: RecordMealFlow
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        model.problem?.title ?? .mealRemoveFailed,
+        isPresented: Binding(
+          get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
+        presenting: model.problem
+      ) { _ in
+        Button(.mealOk, role: .cancel) {}
+      } message: { problem in
+        Text(problem.note)
+      }
   }
 }
 
@@ -136,6 +149,7 @@ extension RecordMealPrint {
       time: RecordWords.dishTime(item), originalRevision: item.originalRevision, unsent: unsent,
       hasReadablePhoto: item.hasReadablePhoto)
     feeling = item.feelingAnswer
+    hasMultiplePhotos = item.photos.count > 1
   }
 
   @MainActor init(
@@ -188,9 +202,9 @@ struct RecordMealPlacePage: View {
   @State private var resolvingArea = true
 
   var body: some View {
-    let observedPlace = model.meal.place
     RecordMealPlacePicker(
-      count: model.meal.items.count, selected: observedPlace.joiningSelection,
+      count: model.placeOpening?.items.count ?? 0,
+      selected: model.placeOpening?.place.joiningSelection,
       area: area,
       catalog: catalog,
       areaWaiting: area == nil && (resolvingArea || model.meal.items.contains(where: \.locating)),
@@ -207,6 +221,32 @@ struct RecordMealPlacePage: View {
     }
   }
 
+}
+
+/// A review uses the same picker without opening the meal band sheet underneath it.
+struct RecordReviewPlaceLayer: View {
+  let model: RecordMealFlow
+  let online: Bool
+  let close: () -> Void
+  @State private var travel = SheetTravel()
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  var body: some View {
+    Color.clear.allowsHitTesting(false)
+      .overlay {
+        if model.editingPlace {
+          RecordMealPlacePage(model: model, travel: travel, close: model.closePlace)
+        }
+      }
+      .modifier(RecordMealProblemAlert(model: model))
+      .task { await model.observe(online: online) }
+      .onChange(of: model.closed) { _, closed in
+        if closed { travel.dismiss(reduced: reduced, close: model.closePlace) }
+      }
+      .onChange(of: !model.editingPlace && !model.working && model.problem == nil) { _, done in
+        if done { close() }
+      }
+  }
 }
 
 /// Presents the same search field, tiles and recorded-shop rows as the camera's place picker.

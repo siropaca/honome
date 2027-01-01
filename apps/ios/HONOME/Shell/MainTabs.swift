@@ -49,6 +49,9 @@ struct MainTabs: View {
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
+  @State private var reviewPlace: RecordMealFlow?
+  @State private var arrangement: RecordArrangementEntry?
+  @State private var mealEntryRequest: UUID?
   @State private var reviewRemoval = RecordReviewRemoval()
   @State private var dishWindow: RecordDishWindow?
   @State private var daysLive: DaysLive?
@@ -293,6 +296,9 @@ struct MainTabs: View {
     recordFlow = nil
     recordBand = nil
     mealFlow = nil
+    reviewPlace = nil
+    arrangement = nil
+    mealEntryRequest = nil
     reviewRemoval.clear()
     recordWorker = nil
     dishWindow = nil
@@ -503,7 +509,26 @@ struct MainTabs: View {
             add: {
               self.mealFlow = nil
               Task { await recordFlow?.openCamera() }
-            }, dishes: dishWindow, openReview: openLiveReview)
+            }, dishes: dishWindow, openReview: openLiveReview,
+            arrange: canArrange(
+              mealFlow.id,
+              hasSelection: mealFlow.meal.items.count > 1
+                || mealFlow.meal.items.contains(where: { $0.photos.count > 1 })
+            ) ? { openArrangement(mealFlow.id) } : nil,
+            arrangeDish: { openArrangement(mealFlow.id, dish: $0) },
+            separateDish: { openArrangement(mealFlow.id, dish: $0, apart: true) })
+        }
+        if let reviewPlace {
+          RecordReviewPlaceLayer(model: reviewPlace, online: recordFlow?.online ?? true) {
+            self.reviewPlace = nil
+          }
+          .id(ObjectIdentifier(reviewPlace))
+        }
+        if let arrangement {
+          ArrangeMeal(
+            snapshot: arrangement.snapshot, start: arrangement.start,
+            commit: { _, operation in await commitArrangement(arrangement, operation) },
+            close: { self.arrangement = nil })
         }
         if let account, let recordFlow {
           RecordDamagedPhotoAlert(
@@ -640,10 +665,6 @@ struct MainTabs: View {
         guard let recordBand else { return }
         reviewRemoval.removeDish(dish, in: meal, band: recordBand)
       }
-      action.showMealMenu = { [weak recordBand] meal, frame in
-        guard let recordBand else { return }
-        reviewRemoval.showMenu(meal, anchor: frame, band: recordBand)
-      }
     }
     action.photo = { [weak daysLive] _, dish, frame, destination in
       daysLive?.openPhoto(dish, frame: frame, returnFrame: destination)
@@ -669,6 +690,28 @@ struct MainTabs: View {
             photos: meal.dishes, load: daysLive?.loader))
       }
     }
+    if let recordBand {
+      let memo = action.memo
+      let complete = !recordBand.receivingInitialRecords
+      action.mealMenu = { meal in
+        let id = UUID(uuidString: meal.id)
+        let hasSelection =
+          meal.dishes.count > 1
+          || meal.dishes.contains { ($0.photoCount ?? 0) > 1 }
+        let show =
+          id.map { canArrange($0, hasSelection: hasSelection, complete: complete) } ?? false
+        return .init(
+          place: { if let id { openReviewPlace(id) } },
+          memo: {
+            let day = daysLive?.content.meal(id: meal.id)?.0.title ?? ""
+            memo(meal, [day, meal.time].filter { !$0.isEmpty }.joined(separator: " · "))
+          },
+          arrange: show ? { if let id { openArrangement(id) } } : nil,
+          remove: { reviewRemoval.removeMeal(meal, band: recordBand) })
+      }
+      action.arrangeDish = { meal, dish in openDishArrangement(meal, dish: dish) }
+      action.separateDish = { meal, dish in openDishArrangement(meal, dish: dish, apart: true) }
+    }
     action.viewport = { [weak daysLive] in daysLive?.setReviewVisible($0) }
     action.feeling = { [weak daysLive, weak dishWindow] surface, _, dish, frame in
       guard let dishWindow, dishWindow.admitsEditing, let id = UUID(uuidString: dish.id)
@@ -693,6 +736,97 @@ struct MainTabs: View {
       dishWindow?.feelings.retainItems(Set(items.compactMap(UUID.init(uuidString:))), on: surface)
     }
     return action
+  }
+
+  private func canArrange(_ id: UUID, hasSelection: Bool, complete: Bool? = nil) -> Bool {
+    if hasSelection { return true }
+    guard let daysLive else { return false }
+    let neighbors = daysLive.arrangementNeighbors(
+      of: id, complete: complete ?? (recordBand?.receivingInitialRecords == false))
+    return neighbors.previous != nil || neighbors.next != nil
+  }
+
+  private func openReviewPlace(_ id: UUID) {
+    withMealEntry { band, stillOpen in
+      let now = Date.now
+      guard
+        let snapshot = try? await band.storage.recordSnapshot(
+          .init(
+            nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60,
+            online: recordFlow?.online ?? true, mealID: id)),
+        let meal = snapshot.sheet, meal.id == id, stillOpen()
+      else { return }
+      let flow = RecordMealFlow(
+        meal: meal, snapshot: snapshot, band: band, resolver: BundledRecordRegions.shared)
+      flow.openPlace()
+      reviewPlace = flow
+    }
+  }
+
+  private func openDishArrangement(_ meal: DaysMeal, dish: DaysDish, apart: Bool = false) {
+    guard let mealID = UUID(uuidString: meal.id), let dishID = UUID(uuidString: dish.id)
+    else { return }
+    openArrangement(mealID, dish: dishID, apart: apart)
+  }
+
+  private func openArrangement(_ id: UUID, dish: UUID? = nil, apart: Bool = false) {
+    withMealEntry { band, stillOpen in
+      guard let opened = try? await band.storage.mealSnapshot(id: id), opened.id == id
+      else { return }
+      let source = RecordArrangementMeal(opened)
+      let neighbors = daysLive?.arrangementNeighbors(
+        of: id, complete: !band.receivingInitialRecords)
+      var adjacent: [(ArrangeMealSnapshot.Neighbor.Side, RecordArrangementMeal)] = []
+      for (side, neighbor) in [
+        (ArrangeMealSnapshot.Neighbor.Side.before, neighbors?.previous),
+        (.after, neighbors?.next),
+      ] {
+        if let neighbor, let read = try? await band.storage.mealSnapshot(id: neighbor),
+          read.id == neighbor
+        {
+          adjacent.append((side, RecordArrangementMeal(read)))
+        }
+      }
+      guard stillOpen(),
+        let entry = RecordArrangementEntry(
+          source: source, adjacent: adjacent, dish: dish, band: band)
+      else { return }
+      if apart, let dish {
+        guard source.items.contains(where: { $0.id == dish && $0.photos.count > 1 }) else { return }
+        _ = await commitArrangement(entry, .apart(dish: dish))
+      } else {
+        dishWindow?.feelings.leave()
+        arrangement = entry
+      }
+    }
+  }
+
+  private func withMealEntry(
+    _ open: @escaping @MainActor (RecordBandModel, () -> Bool) async -> Void
+  ) {
+    guard let recordBand, mealEntryRequest == nil, reviewPlace == nil, arrangement == nil,
+      !reviewRemoval.presenting, dishWindow?.presentingEdit != true,
+      dishWindow?.mealMemo.presenting != true
+    else { return }
+    let token = UUID()
+    let tab = model.selectedTab
+    let sheet = mealFlow?.id
+    mealEntryRequest = token
+    Task {
+      defer { if mealEntryRequest == token { mealEntryRequest = nil } }
+      await open(recordBand) {
+        mealEntryRequest == token && self.recordBand === recordBand
+          && model.selectedTab == tab && mealFlow?.id == sheet
+      }
+    }
+  }
+
+  private func commitArrangement(_ entry: RecordArrangementEntry, _ operation: ArrangeMealOperation)
+    async -> Bool
+  {
+    // The arrangement writer and result navigation are connected together in the next camera task.
+    false
   }
 
   private var openReviewFeeling: ObjectIdentifier? {
@@ -729,6 +863,7 @@ struct MainTabs: View {
   private var questionUncovered: Bool {
     showsStrip && !isShowingSettings && scenePhase == .active
       && !daysCovered && !showsPatternMeal && mealFlow == nil
+      && arrangement == nil && reviewPlace == nil
       && coverFlow == nil
       && presentedCameraFlow?.showingCamera != true
       && dishWindow?.presentingEdit != true && dishWindow?.mealMemo.presenting != true
@@ -1030,7 +1165,8 @@ struct MainTabs: View {
       command: daysContent == nil
         ? liveReviewCommand : (daysCommandTab == .days ? daysCommand : nil),
       reselected: daysReselections,
-      covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting,
+      covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting
+        || arrangement != nil || reviewPlace != nil,
       actions: daysContent == nil ? liveReviewActions : daysActions,
       reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
       railBackChanged: { [visible = $daysRailBack] in visible.wrappedValue = $0 },
@@ -1130,8 +1266,10 @@ struct MainTabs: View {
     let actions = daysContent == nil ? liveReviewActions : daysActions
     let open = daysContent == nil ? actions.showMealMenu : actions.showRailMealMenu
     if daysSettingsInBand, !daysCovered, !isShowingSettings, !mealFillsBook,
-      !reviewRemoval.confirming, let open, let id,
-      let (_, meal) = (daysContent ?? daysLive?.content)?.meal(id: id)
+      !reviewRemoval.presenting, arrangement == nil, reviewPlace == nil, let id,
+      let meal = daysLive?.review.flatMap({ $0.id == id ? $0 : nil })
+        ?? (daysContent ?? daysLive?.content)?.meal(id: id)?.1,
+      open != nil || actions.mealMenu != nil
     {
       GeometryReader { full in
         let row = (railSettings == nil ? 0 : 1) + (railBack == nil ? 0 : 1)
@@ -1142,13 +1280,19 @@ struct MainTabs: View {
         let frame = CGRect(
           x: origin.x + center.x - edge / 2, y: origin.y + center.y - edge / 2,
           width: edge, height: edge)
-        RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
-          .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-          } action: { frame in
-            actions.mealMenuAnchor?(.init(frame: frame, onRail: true))
+        Group {
+          if let menu = actions.mealMenu?(meal) {
+            RecordMealEditMenu(heading: meal.place, actions: menu)
+          } else if let open {
+            RecordMealMenuButton { open(meal, .init(frame: frame, onRail: true)) }
           }
-          .position(center)
+        }
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: { frame in
+          actions.mealMenuAnchor?(.init(frame: frame, onRail: true))
+        }
+        .position(center)
       }
       .ignoresSafeArea()
     }

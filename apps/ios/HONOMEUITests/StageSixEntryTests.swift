@@ -1,0 +1,72 @@
+import XCTest
+
+@MainActor
+final class StageSixEntryTests: XCTestCase {
+  func testMealMenuOpensArrangementAndReturnsToReview() {
+    let app = launch("/days/detail-arrange")
+    tap("days.review.mealMore", in: app)
+    let rows = [
+      "record.meal.changePlace", "record.meal.memo", "record.arrange.open",
+      "record.removeMeal.open",
+    ].map { app.buttons[$0].firstMatch }
+    for row in rows { XCTAssertTrue(row.waitForExistence(timeout: 8)) }
+    XCTAssertEqual(rows.map { $0.frame.midY }, rows.map { $0.frame.midY }.sorted())
+    tap("record.arrange.open", in: app)
+    tap("arrange.close", in: app)
+    XCTAssertTrue(app.buttons["arrange.close"].waitForNonExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["days.review.mealMore"].isHittable)
+  }
+
+  func testEarlierMealSheetHasPlaceAndArrangementEntries() {
+    let app = launch("/days/sheet-previous")
+    tap("record.meal.place", in: app)
+    XCTAssertTrue(app.textFields["record.shop.search"].waitForExistence(timeout: 8))
+    dismissPlace(in: app)
+    tap("record.arrange.open", in: app)
+    tap("arrange.close", in: app)
+    XCTAssertTrue(app.buttons["arrange.close"].waitForNonExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["record.arrange.open"].isHittable)
+  }
+
+  func testUnnamedDishHasAPaddedRowButOnlyTheWordsOpenEditing() {
+    let app = launch("/days/sheet-previous")
+    let name = app.buttons["record.dish.openName"].firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 8))
+    let input = app.textViews["record.dish.nameInput"]
+    name.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .withOffset(CGVector(dx: 68, dy: 0)).tap()
+    XCTAssertFalse(input.waitForExistence(timeout: 2))
+    name.tap()
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+  }
+
+  func testSingleDishWithNoNeighborOmitsArrangement() {
+    let app = launch("/days/detail-menu-one")
+    tap("days.review.mealMore", in: app)
+    XCTAssertTrue(app.buttons["record.meal.changePlace"].waitForExistence(timeout: 8))
+    XCTAssertFalse(app.buttons["record.arrange.open"].exists)
+  }
+
+  private func dismissPlace(in app: XCUIApplication) {
+    let backdrop = app.buttons["record.meal.place.backdrop"]
+    if backdrop.exists {
+      backdrop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
+    } else {
+      tap("record.meal.place.close", in: app)
+    }
+  }
+
+  private func launch(_ route: String) -> XCUIApplication {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-route", route, "-route-stage", "6"]
+    app.launch()
+    return app
+  }
+
+  private func tap(_ id: String, in app: XCUIApplication) {
+    let button = app.buttons[id].firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 12), id)
+    button.tap()
+  }
+}

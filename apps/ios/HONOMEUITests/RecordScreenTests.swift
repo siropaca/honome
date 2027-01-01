@@ -905,7 +905,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(waitFor(timeout: 12) { photos.count == 1 })
     }
 
-    /// Receives an earlier meal whose sheet allows removal while keeping its place read-only.
+    /// Receives an earlier meal whose sheet allows changing its place and removing its item.
     func testLiveSyncEarlierMeal() async throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
@@ -921,7 +921,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.waitForExistence(timeout: 8))
       let menu = app.buttons["record.meal.more"].firstMatch
       XCTAssertTrue(menu.waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons["record.meal.place"].exists)
+      XCTAssertTrue(app.buttons["record.meal.place"].exists)
       menu.tap()
       XCTAssertTrue(app.buttons["record.dish.edit"].waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["record.meal.remove"].waitForExistence(timeout: 5))

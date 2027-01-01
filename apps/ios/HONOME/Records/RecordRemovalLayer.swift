@@ -88,43 +88,30 @@ struct RecordRemovalLayer: ViewModifier {
   }
 }
 
-/// Holds the review's menu anchor and the exact meal it belongs to.
+/// Keeps a native menu's removal confirmation scoped to the meal it came from.
 @MainActor @Observable
 final class RecordReviewRemoval {
-  fileprivate struct Menu {
-    let mealID: UUID
-    let place: String
-    let anchor: RecordMealMenuAnchor
-  }
-
-  fileprivate var menu: Menu?
   fileprivate var flow: RecordRemovalFlow?
-  var presenting: Bool { menu != nil || confirming }
-  var confirming: Bool { flow?.presenting == true }
+  var presenting: Bool { flow?.presenting == true }
 
-  func showMenu(_ meal: DaysMeal, anchor: RecordMealMenuAnchor, band: RecordBandModel) {
-    guard !presenting, let id = UUID(uuidString: meal.id) else { return }
-    flow = RecordRemovalFlow(mealID: id, band: band)
-    menu = Menu(mealID: id, place: meal.place, anchor: anchor)
+  func removeMeal(_ meal: DaysMeal, band: RecordBandModel) {
+    guard let id = UUID(uuidString: meal.id) else { return }
+    prepare(.meal(id), mealID: id, band: band)
   }
 
   func removeDish(_ dish: DaysDish, in meal: DaysMeal, band: RecordBandModel) {
-    guard !presenting, let mealID = UUID(uuidString: meal.id), let id = UUID(uuidString: dish.id)
+    guard let mealID = UUID(uuidString: meal.id), let id = UUID(uuidString: dish.id)
     else { return }
+    prepare(.item(id), mealID: mealID, band: band)
+  }
+
+  func clear() { flow = nil }
+
+  private func prepare(_ target: RecordRemovalTarget, mealID: UUID, band: RecordBandModel) {
+    guard !presenting else { return }
     let flow = RecordRemovalFlow(mealID: mealID, band: band)
     self.flow = flow
-    Task { await flow.prepare(.item(id)) }
-  }
-
-  func clear() {
-    menu = nil
-    flow = nil
-  }
-
-  fileprivate func removeMeal() {
-    guard let menu, let flow else { return }
-    self.menu = nil
-    Task { await flow.prepare(.meal(menu.mealID)) }
+    Task { await flow.prepare(target) }
   }
 }
 
@@ -135,15 +122,8 @@ struct RecordReviewRemovalLayer: View {
 
   var body: some View {
     if let flow = state.flow, flow.band === band {
-      Group {
-        if let menu = state.menu {
-          RecordMealRemovalPopover(
-            heading: menu.place, anchor: menu.anchor, close: state.clear, remove: state.removeMeal)
-        } else {
-          Color.clear.allowsHitTesting(false)
-        }
-      }
-      .modifier(RecordRemovalLayer(flow: flow, online: online))
+      Color.clear.allowsHitTesting(false)
+        .modifier(RecordRemovalLayer(flow: flow, online: online))
     }
   }
 }

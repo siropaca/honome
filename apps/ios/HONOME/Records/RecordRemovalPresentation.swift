@@ -10,14 +10,18 @@ struct RecordMealMenuButton: View {
   let open: () -> Void
 
   var body: some View {
-    Button(action: open) {
-      RecordMealDots()
-        .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
-        .recordGlass()
-        .contentShape(.circle)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("days.review.mealMore")
+    Button(action: open) { RecordMealMenuGlyph() }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("days.review.mealMore")
+  }
+}
+
+struct RecordMealMenuGlyph: View {
+  var body: some View {
+    RecordMealDots()
+      .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
+      .recordGlass()
+      .contentShape(.circle)
   }
 }
 

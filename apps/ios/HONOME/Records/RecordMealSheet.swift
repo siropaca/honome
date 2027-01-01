@@ -10,6 +10,7 @@ struct RecordMealPrint: Identifiable {
   let time: String
   var photoID: UUID?
   var photoAbsent = false
+  var hasMultiplePhotos = false
   var photoWait: DaysPhoto.State?
   var unsent = false
   var name = ""
@@ -41,6 +42,9 @@ struct RecordMealSheet: View {
   let remove: (UUID) -> Void
   var dishActions: DishSheetActions?
   var openReview: (() -> Void)?
+  var arrange: (() -> Void)?
+  var arrangeDish: ((UUID) -> Void)?
+  var separateDish: ((UUID) -> Void)?
   var canEditDishes = true
   var initiallyOpenFeeling: UUID?
   var autoOpenSingle = false
@@ -117,6 +121,23 @@ struct RecordMealSheet: View {
           ForEach(prints) { print in
             cell(print, size: max(0, (width - Tokens.Layout.printGap) / 2))
           }
+        }
+        if let arrange {
+          Button {
+            cancelAutoOpening()
+            if travel.acceptsAction { arrange() }
+          } label: {
+            RecordArrangeLabel()
+              .textStyle(Tokens.Typography.subhead)
+              .fontWeight(.medium)
+              .foregroundStyle(.gold)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("record.arrange.open")
+          .frame(maxWidth: .infinity, alignment: .trailing)
+          .padding(.top, space(Tokens.Space.space2))
+          .opacity(ownedFeeling == nil ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity)
+          .animation(FeelingPanel.fade, value: openPanel)
         }
       }
       #if INTERNAL && targetEnvironment(simulator)
@@ -232,17 +253,15 @@ struct RecordMealSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("record.meal.title")
         }
-        if current {
-          Button(.placeChange) {
-            cancelAutoOpening()
-            if travel.acceptsAction { changePlace() }
-          }
-          .buttonStyle(.plain)
-          .textStyle(Tokens.Typography.subhead).fontWeight(.medium)
-          .foregroundStyle(.gold)
-          .frame(minHeight: 44)
-          .accessibilityIdentifier("record.meal.place")
+        Button(.placeChange) {
+          cancelAutoOpening()
+          if travel.acceptsAction { changePlace() }
         }
+        .buttonStyle(.plain)
+        .textStyle(Tokens.Typography.subhead).fontWeight(.medium)
+        .foregroundStyle(.gold)
+        .frame(minHeight: 44)
+        .accessibilityIdentifier("record.meal.place")
       }
       if unsentCount > 0 {
         let note =
@@ -304,9 +323,6 @@ struct RecordMealSheet: View {
         nameFrames[print.id] = $0
       }
       .opacity(hidesNameBesidePanel(print.id) ? 0 : 1)
-      .padding(.vertical, space(Tokens.Space.space5) / 2)
-      .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-      .contentShape(.rect)
   }
 
   private func cell(_ print: RecordMealPrint, size: CGFloat) -> some View {
@@ -329,22 +345,25 @@ struct RecordMealSheet: View {
         })
       HStack(alignment: .top, spacing: 0) {
         if let dishActions {
-          // Only a dish without a name opens here. One with a name is edited from its menu.
-          if print.name.isEmpty {
-            Button {
-              cancelAutoOpening()
-              if canEditDishes, travel.acceptsAction {
-                feelings.edit(print.id, actions: dishActions, startingName: true)
+          Group {
+            if print.name.isEmpty {
+              Button {
+                cancelAutoOpening()
+                if travel.acceptsAction {
+                  feelings.edit(print.id, actions: dishActions, startingName: true)
+                }
+              } label: {
+                nameLine(print)
               }
-            } label: {
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("record.dish.openName")
+              .disabled(!canEditDishes)
+            } else {
               nameLine(print)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("record.dish.openName")
-            .disabled(!canEditDishes)
-          } else {
-            nameLine(print)
           }
+          .padding(.vertical, space(Tokens.Space.space5) / 2)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
         } else {
           Spacer(minLength: 0)
         }
@@ -367,6 +386,11 @@ struct RecordMealSheet: View {
               .menuSymbolMatchesWords()
               .accessibilityIdentifier("record.dish.edit")
             }
+            if canEditDishes {
+              RecordDishArrangeRows(
+                withOthers: prints.count > 1 ? dishMenuAction(arrangeDish, item: print.id) : nil,
+                apart: print.hasMultiplePhotos ? dishMenuAction(separateDish, item: print.id) : nil)
+            }
             if canRemoveItem {
               Button(role: .destructive) {
                 cancelAutoOpening()
@@ -387,6 +411,7 @@ struct RecordMealSheet: View {
           .simultaneousGesture(
             TapGesture().onEnded { cancelAutoOpening() }, isEnabled: autoOpeningPending
           )
+          .menuOrder(.fixed)
           .accessibilityIdentifier("record.meal.more")
         }
       }
@@ -437,6 +462,15 @@ struct RecordMealSheet: View {
       }
     }
     .zIndex(menuItem == print.id ? 1 : 0)
+  }
+
+  private func dishMenuAction(_ action: ((UUID) -> Void)?, item: UUID) -> (() -> Void)? {
+    action.map { action in
+      {
+        cancelAutoOpening()
+        if travel.shown, !travel.isClosing { action(item) }
+      }
+    }
   }
 
   /// The fixture shows the menu already open, at the trailing edge of its dots.

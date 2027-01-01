@@ -30,6 +30,7 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   var photo: DaysPhoto
   var unsent: Bool?
   var inRoll: Bool?
+  var photoCount: Int?
 }
 
 nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {

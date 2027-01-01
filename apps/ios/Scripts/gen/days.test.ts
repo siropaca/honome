@@ -251,7 +251,20 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
   const paired = apart?.chosen?.[0]
   assert.ok(paired)
   assert.equal(apart?.parts[paired]?.length, 2)
-  assert.equal(scenes['/days/detail-menu']?.waitingFor, 'mealMenu')
+  for (const route of [
+    '/days/detail-menu',
+    '/days/detail-menu-one',
+    '/days/detail-pair-menu',
+    '/days/detail-split-new-menu',
+    '/days/dish-menu',
+    '/days/detail-photos-menu',
+  ]) {
+    const menu = scenes[route]
+    assert.ok(menu)
+    assert.equal(menu.waitingFor, undefined, route)
+    const mealId = menu.content.start.mealID
+    assert.ok(mealId && menu.arrangementEntries[mealId], route)
+  }
   const viewer = scenes['/days/detail-photos-viewer']
   assert.ok(viewer?.content.start.dishID)
   assert.equal(viewer.waitingFor, 'multiplePhotos')

@@ -3,10 +3,13 @@ import XCTest
 @MainActor
 final class DaysReviewTests: XCTestCase {
   func testMealMemoOpensFromReviewAndReturnsAfterDiscard() {
-    let app = open("detail")
+    let app = open("detail-split-new-menu", arguments: ["-route-stage", "6"])
     let memo = app.buttons["days.review.mealMemo"]
     guard memo.waitForExistence(timeout: 30) else { return XCTFail("Meal memo entry is missing") }
     let original = memo.frame
+    memo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+      .withOffset(CGVector(dx: 0, dy: -6)).tap()
+    XCTAssertFalse(app.textViews["days.memo.input"].waitForExistence(timeout: 2))
     memo.tap()
     let input = app.textViews["days.memo.input"]
     XCTAssertTrue(input.waitForExistence(timeout: 30))
@@ -209,11 +212,9 @@ final class DaysReviewTests: XCTestCase {
     }
   }
 
-  /// The words of the meal's memo and of the feeling take the tap, not the whole line.
+  /// The words of the feeling take the tap, not the whole line.
   func testOnlyTheWordsOfMemoAndFeelingTakeTheTap() {
     let app = open("detail")
-    let memo = app.buttons["days.review.mealMemo"]
-    XCTAssertTrue(memo.waitForExistence(timeout: 30))
     let feeling = app.buttons.matching(identifier: "record.dish.feeling").firstMatch
     let review = app.scrollViews["days.review.scroll"]
     review.swipeUp(velocity: .slow)

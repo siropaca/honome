@@ -1424,6 +1424,7 @@ final class RecordFlowTests: XCTestCase {
         if starts == 1 { await gate.wait() }
       })
     let target = try XCTUnwrap(sheet.meal.items.first?.id)
+    sheet.openPlace()
     sheet.changePlace(.home)
     await until { gate.continuation != nil }
     await sheet.prepareRemoval(target)
@@ -1533,7 +1534,7 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertNil(existing)
   }
 
-  /// A meal that became earlier rejects the edit and releases the picker.
+  /// A meal that becomes earlier still accepts the place shown in its open picker.
   func testEarlierMealPlaceSelectionReleasesPicker() async throws {
     let flow = try fixture()
     let camera = try await open(flow)
@@ -1541,15 +1542,39 @@ final class RecordFlowTests: XCTestCase {
     try await keep(flow)
     let sheet = try await mealSheet(flow)
     let item = try XCTUnwrap(sheet.meal.items.first)
-    sheet.editingPlace = true
+    sheet.openPlace()
     flow.band.snapshot = try await flow.band.storage.recordSnapshot(
       .init(nowMs: item.atMs + 10_800_001, offsetMinutes: 0, online: false))
 
     sheet.changePlace(.home)
 
     XCTAssertFalse(sheet.editingPlace)
+    await until { !sheet.working }
+    XCTAssertNil(sheet.problem)
+    let saved = try await flow.band.storage.mealSnapshot(id: sheet.id)
+    XCTAssertEqual(saved?.place.joiningSelection, .home)
+  }
+
+  func testMealPlaceSelectionRejectsADecisionThatChangedWhileOpen() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    _ = try await take(camera, in: flow)
+    try await keep(flow)
+    let sheet = try await mealSheet(flow)
+    let observation = Task { await sheet.observe(online: false) }
+    defer { observation.cancel() }
+    sheet.openPlace()
+    _ = try await flow.band.storage.changeMealPlace(
+      shown: sheet.meal, place: .home, atMs: RecordClock.milliseconds())
+    await until { sheet.meal.place.joiningSelection == .home }
+
+    sheet.changePlace(.noPlace)
+    await until { !sheet.working }
+
+    XCTAssertFalse(sheet.editingPlace)
     XCTAssertEqual(sheet.problem, .place(.mealChanged))
-    XCTAssertFalse(sheet.working)
+    let saved = try await flow.band.storage.mealSnapshot(id: sheet.id)
+    XCTAssertEqual(saved?.place.joiningSelection, .home)
   }
 
   /// Shows a storage note only for a confirmed capacity error, in either write flow.
@@ -1569,6 +1594,7 @@ final class RecordFlowTests: XCTestCase {
     for (error, reason) in cases {
       let sheet = try await mealSheet(flow, beforeWrite: { throw error })
       let item = try XCTUnwrap(sheet.meal.items.first?.id)
+      sheet.openPlace()
       sheet.changePlace(.home)
       await until { !sheet.working }
       XCTAssertEqual(sheet.problem, .place(reason))
@@ -1670,7 +1696,7 @@ final class RecordFlowTests: XCTestCase {
     _ = try await take(camera, in: flow)
     try await keep(flow)
     let sheet = try await mealSheet(flow)
-    sheet.editingPlace = true
+    sheet.openPlace()
     let target = try XCTUnwrap(sheet.meal.items.first?.id)
     let observation = Task { await sheet.observe(online: true) }
     defer { observation.cancel() }

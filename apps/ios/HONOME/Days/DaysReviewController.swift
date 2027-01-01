@@ -16,6 +16,10 @@ struct DaysReviewActions {
   var feelingAnchor: (DishFeelingSurface, CGRect?) -> Void = { _, _ in }
   var closeFeeling: (DishFeelingSurface) -> Void = { _ in }
   var retainFeelings: (DishFeelingSurface, Set<String>) -> Void = { _, _ in }
+  var mealMenu: ((DaysMeal) -> RecordMealMenuActions)?
+  var arrangeDish: ((DaysMeal, DaysDish) -> Void)?
+  var separateDish: ((DaysMeal, DaysDish) -> Void)?
+  var fixtureNativeDishMenu: String?
   var fixtureMenu: String?
   var fixtureFeeling: String?
   var removeDish: ((DaysMeal, DaysDish) -> Void)?
@@ -105,6 +109,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let mealMenuButton = UIHostingController(rootView: AnyView(EmptyView()))
   private let barTouches = DaysBarTouches()
   private var previousMenuFrame: CGRect?
+  private var nativeMenuHasArrange: Bool?
   let scroll = UIScrollView()
   private let waitingCaption = UILabel()
   private let bottomEdge = DaysBottomScrollEdge()
@@ -150,7 +155,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let startsPinned: Bool
   var actions = DaysReviewActions() {
     didSet {
-      if (oldValue.showMealMenu == nil) != (actions.showMealMenu == nil), isViewLoaded {
+      if isViewLoaded,
+        (oldValue.showMealMenu == nil) != (actions.showMealMenu == nil)
+          || nativeMenuHasArrange != actions.mealMenu.map({ $0(meal).arrange != nil })
+      {
         installMealMenu()
         updateHeading()
         needsReflow = true
@@ -260,13 +268,20 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       || self.meal.memoPending != meal.memoPending
       || self.meal.visibleMemoExcerpt != meal.visibleMemoExcerpt
     let dishesChanged = self.meal.dishes != meal.dishes
+    let dishMenuChanged = (self.meal.dishes.count > 1) != (meal.dishes.count > 1)
     self.day = day
     self.meal = meal
     guard isViewLoaded, headingChanged || dishesChanged else { return }
     pendingAnchor = anchor()
     if headingChanged { updateHeading() }
+    if (headingChanged && actions.mealMenu != nil)
+      || nativeMenuHasArrange != actions.mealMenu.map({ $0(meal).arrange != nil })
+    {
+      installMealMenu()
+    }
     if dishesChanged {
       rebuild()
+      if dishMenuChanged { rows.forEach(installWords) }
     } else {
       needsReflow = true
       view.setNeedsLayout()
@@ -323,14 +338,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       .multilineTextAlignment(.leading)
       .lineLimit(nil)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, Tokens.Space.space2)
-      .frame(minHeight: 44, alignment: .leading)
-      .contentShape(.rect)
   }
 
   /// The back button floats over the page, except where the iPhone Duo has it in the band.
   private var besideButton: Bool { !book && !outerRail }
-  private var showsInlineMenu: Bool { besideButton && actions.showMealMenu != nil }
+  private var showsInlineMenu: Bool {
+    besideButton && (actions.mealMenu != nil || actions.showMealMenu != nil)
+  }
 
   private func updateHeading() {
     head.rootView = AnyView(
@@ -339,23 +353,27 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         if let area = meal.area {
           Text(verbatim: area).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
         }
-        if meal.memoPending == true {
-          // Takes the room of the line that follows, so that the photo under it stays put.
-          memoLine(
-            meal.visibleMemoExcerpt.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
-            muted: meal.visibleMemoExcerpt == nil)
-        } else {
-          Button { [weak self] in
-            guard let self else { return }
-            actions.memo(meal, datePieces.joined(separator: " · "))
-          } label: {
+        Group {
+          if meal.memoPending == true {
             memoLine(
-              meal.memo.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
-              muted: meal.memo == nil)
+              meal.visibleMemoExcerpt.map { Text(verbatim: $0) } ?? Text(.daysMemoAdd),
+              muted: meal.visibleMemoExcerpt == nil)
+          } else if let memo = meal.memo, !memo.isEmpty {
+            memoLine(Text(verbatim: memo))
+              .accessibilityIdentifier("days.review.mealMemo")
+          } else {
+            Button { [weak self] in
+              guard let self else { return }
+              actions.memo(meal, datePieces.joined(separator: " · "))
+            } label: {
+              memoLine(Text(.daysMemoAdd), muted: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("days.review.mealMemo")
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("days.review.mealMemo")
         }
+        .padding(.vertical, Tokens.Space.space2)
+        .frame(minHeight: 44, alignment: .leading)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Tokens.Layout.screenMargin)
@@ -382,6 +400,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         .accessibilityIdentifier("days.review.date")
       headingTitle.textStyle(Tokens.DaysText.mealTitle)
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("days.review.title")
     }
   }
 
@@ -434,6 +453,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.words.rootView = AnyView(
       DaysReviewWords(
         dish: dish, fixedMenu: actions.fixtureMenu == dish.id,
+        menuID: actions.fixtureNativeDishMenu == dish.id
+          ? "days.review.patternDishMore" : "days.review.more",
         edit: { [weak self] field in
           guard let self else { return }
           actions.edit(meal, dish, field)
@@ -442,6 +463,14 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           guard let self else { return }
           actions.feeling(feelingSurface, meal, dish, frame)
         },
+        arrange: meal.dishes.count > 1
+          ? actions.arrangeDish.map { action in
+            { [weak self] in if let self { action(meal, dish) } }
+          } : nil,
+        apart: (dish.photoCount ?? 0) > 1
+          ? actions.separateDish.map { action in
+            { [weak self] in if let self { action(meal, dish) } }
+          } : nil,
         remove: actions.removeDish.map { remove in
           { [weak self] in
             guard let self else { return }
@@ -649,12 +678,18 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   private func installMealMenu() {
     mealMenuButton.view.isHidden = !showsInlineMenu
-    mealMenuButton.rootView = AnyView(
-      RecordMealMenuButton { [weak self] in
-        guard let self else { return }
-        let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
-        actions.showMealMenu?(meal, .init(frame: frame))
-      })
+    if let menu = actions.mealMenu?(meal) {
+      nativeMenuHasArrange = menu.arrange != nil
+      mealMenuButton.rootView = AnyView(RecordMealEditMenu(heading: meal.place, actions: menu))
+    } else {
+      nativeMenuHasArrange = nil
+      mealMenuButton.rootView = AnyView(
+        RecordMealMenuButton { [weak self] in
+          guard let self else { return }
+          let frame = mealMenuButton.view.convert(mealMenuButton.view.bounds, to: nil)
+          actions.showMealMenu?(meal, .init(frame: frame))
+        })
+    }
     view.setNeedsLayout()
   }
 
@@ -930,8 +965,11 @@ private struct DaysReviewCapsule: View {
 private struct DaysReviewWords: View {
   let dish: DaysDish
   let fixedMenu: Bool
+  let menuID: String
   let edit: (DaysField?) -> Void
   let feeling: (CGRect) -> Void
+  var arrange: (() -> Void)?
+  var apart: (() -> Void)?
   var remove: (() -> Void)?
   let lineChanged: (CGRect) -> Void
   @State private var line: CGRect = .zero
@@ -939,18 +977,22 @@ private struct DaysReviewWords: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top, spacing: Tokens.Space.space2) {
-        // Only a dish without a name opens here. One with a name is edited from its menu.
-        if let name = dish.name, !name.isEmpty {
-          nameLine(name).accessibilityIdentifier("days.review.name")
-        } else {
-          Button {
-            edit(.name)
-          } label: {
-            nameLine("")
+        Group {
+          if let name = dish.name, !name.isEmpty {
+            DishNameLine(name: name, reviewing: true)
+              .accessibilityIdentifier("days.review.name")
+          } else {
+            Button {
+              edit(.name)
+            } label: {
+              DishNameLine(name: "", reviewing: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("days.review.name")
           }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("days.review.name")
         }
+        .padding(.vertical, Tokens.Space.space5 / 2)
+        .frame(minHeight: 44, alignment: .topLeading)
         Spacer(minLength: 0)
         if dish.unsent == true {
           Text(.mealUnsent)
@@ -967,6 +1009,7 @@ private struct DaysReviewWords: View {
           }
           .menuSymbolMatchesWords()
           .accessibilityIdentifier("record.dish.edit")
+          RecordDishArrangeRows(withOthers: arrange, apart: apart)
           if let remove {
             Button(role: .destructive, action: remove) { Label(.mealRemove, systemImage: "nosign") }
               .menuSymbolMatchesWords(destructive: true)
@@ -978,7 +1021,8 @@ private struct DaysReviewWords: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("days.review.more")
+        .menuOrder(.fixed)
+        .accessibilityIdentifier(menuID)
         .overlay(alignment: .bottomTrailing) {
           if fixedMenu, let remove {
             RecordRemovalMenu(edit: { edit(nil) }, remove: remove)
@@ -1023,11 +1067,6 @@ private struct DaysReviewWords: View {
     .padding(.bottom, Tokens.Space.space8)
   }
 
-  private func nameLine(_ name: String) -> some View {
-    DishNameLine(name: name, reviewing: true)
-      .padding(.vertical, Tokens.Space.space5 / 2)
-      .frame(minHeight: 44, alignment: .topLeading)
-  }
 }
 
 /// Lies over a bar and hands the touches on to the controls of the page under it.
