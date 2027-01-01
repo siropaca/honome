@@ -109,7 +109,7 @@ export const copy = {
     removeJoinedAfter: '品がすべて外れます。',
     removeYes: '外す',
     /** In the menu of 「…」 over a meal: the whole of it. */
-    removeMeal: 'この食事を記録から外す',
+    removeMeal: '食事を記録から外す',
     removeMealAsk: 'この食事を記録から外しますか？',
     /**
      * Under its photos: what goes with them, for how many of them are in カメラロール too (all,
@@ -316,13 +316,14 @@ export const copy = {
   },
   /**
    * 品を分ける・まとめる: the page that splits a meal, merges meals, and makes one dish of several. まとめる is
-   * said of meals, and 1品にする of dishes, apart from the title and the menu of a dish.
+   * said of meals, and 1品にする of dishes, apart from the title.
    */
   arrange: {
-    /** Its title, in the menu of 「…」 over a meal, and under the photos of the meal's sheet. */
+    /**
+     * Its title, and every way in: the menu of 「…」 over a meal and under a photo (with that dish
+     * selected), and under the photos of the meal's sheet.
+     */
     title: '品を分ける・まとめる',
-    /** In the menu of 「…」 under a photo: opens the page with that dish selected. */
-    withOthers: 'ほかの品とまとめる',
     /** Over the photos, right under the title. */
     choose: '写真を選択してください',
     /**

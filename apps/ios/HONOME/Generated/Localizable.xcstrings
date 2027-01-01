@@ -309,17 +309,6 @@
         }
       }
     },
-    "arrange.withOthers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかの品とまとめる"
-          }
-        }
-      }
-    },
     "camera.denied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1789,7 +1778,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この食事を記録から外す"
+            "value" : "食事を記録から外す"
           }
         }
       }

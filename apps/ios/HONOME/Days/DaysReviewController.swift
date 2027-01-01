@@ -134,6 +134,14 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private var lastTop: CGFloat = -1
   private var lastBottom: CGFloat = -1
   private var style: UIStatusBarStyle = .default
+  /// The clock follows the paper of the page above, not the photo behind it.
+  var hasPageAbove = false {
+    didSet {
+      guard hasPageAbove != oldValue else { return }
+      setNeedsStatusBarAppearanceUpdate()
+      navigationController?.setNeedsStatusBarAppearanceUpdate()
+    }
+  }
   private var firstLayout = true
   private var openedFixtureFeeling = false
   #if INTERNAL
@@ -225,7 +233,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  override var preferredStatusBarStyle: UIStatusBarStyle { style }
+  override var preferredStatusBarStyle: UIStatusBarStyle { hasPageAbove ? .default : style }
 
   override func didMove(toParent parent: UIViewController?) {
     super.didMove(toParent: parent)

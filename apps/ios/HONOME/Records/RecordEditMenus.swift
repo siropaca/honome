@@ -88,9 +88,9 @@ struct RecordDishArrangeRows: View {
     if let withOthers {
       Button(action: withOthers) {
         Label {
-          Text(.arrangeWithOthers)
+          Text(.arrangeTitle)
         } icon: {
-          Image(CustomSymbol.merge)
+          Image(CustomSymbol.branch)
         }
       }
       .menuSymbolMatchesWords()

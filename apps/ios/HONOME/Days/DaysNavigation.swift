@@ -26,6 +26,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var canRepairMissingReview = true
   var reselected = 0
   var covered = false
+  /// An opaque page of paper lies over this one, up to the clock.
+  var hasPageAbove = false
   var actions = DaysReviewActions()
   var reviewVisibilityChanged: (Bool) -> Void = { _ in }
   var railBackChanged: (Bool) -> Void = { _ in }
@@ -61,7 +63,9 @@ struct DaysNavigation: UIViewControllerRepresentable {
     fileprivate weak var navigation: DaysNavController?
     private var input: DaysNavigation?
     private var activeSettings: [DaysSettingsHost] = []
-    private var review: DaysReviewController?
+    private var review: DaysReviewController? {
+      didSet { review?.hasPageAbove = input?.hasPageAbove ?? false }
+    }
     private var displayedMeal: String?
     private var selection: DaysNavigationCommand?
     private var lastCommand: UUID?
@@ -100,6 +104,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         waitingToOpen = nil
       }
       self.input = input
+      review?.hasPageAbove = input.hasPageAbove
       root.list.image = input.image
       root.list.load = input.load
       root.list.setAppearanceSource(input.appearanceSource, fallback: input.appearances)

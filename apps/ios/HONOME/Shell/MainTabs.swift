@@ -1312,6 +1312,7 @@ struct MainTabs: View {
       reselected: daysReselections,
       covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting
         || arrangement != nil || reviewPlace != nil,
+      hasPageAbove: arrangement != nil,
       actions: daysContent == nil ? liveReviewActions : daysActions,
       reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
       railBackChanged: { [visible = $daysRailBack] in visible.wrappedValue = $0 },
