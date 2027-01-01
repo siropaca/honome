@@ -33,7 +33,8 @@ extension View {
       Text(prompt.wrappedValue?.title ?? .settingsSignOutQuestion), isPresented: isPresented,
       presenting: prompt.wrappedValue, message: { Text(verbatim: $0.message) },
       cancelTitle: Text(.settingsCancel), cancelID: "signOut.cancel",
-      confirmTitle: Text(.settingsSignOut), confirmID: "signOut.confirm", destructive: true,
+      confirmTitle: { _ in Text(.settingsSignOut) }, confirmID: "signOut.confirm",
+      destructive: true,
       confirm: { confirmation in
         Task {
           if let updated = await model.signOut(confirming: confirmation) {

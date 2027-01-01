@@ -268,7 +268,7 @@ struct RecordMealSheet: View {
             }
             .contentShape(.rect)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(PressStyle.words)
           .accessibilityIdentifier("record.meal.title")
         } else {
           headingName
@@ -295,9 +295,7 @@ struct RecordMealSheet: View {
   }
 
   private var headingName: some View {
-    Text(verbatim: title)
-      .textStyle(Tokens.Typography.title)
-      .foregroundStyle(muted ? .inkPlaceholder : .ink)
+    MealHeading(when: nil, place: title, muted: muted)
   }
 
   /// Fits the add button to the same width as the grid.
@@ -349,7 +347,7 @@ struct RecordMealSheet: View {
           frameChanged?(print.id, $0)
         })
       HStack(alignment: .top, spacing: 0) {
-        if let dishActions {
+        if let dishActions, !print.photoAbsent {
           Group {
             if print.name.isEmpty {
               Button {
@@ -360,7 +358,7 @@ struct RecordMealSheet: View {
               } label: {
                 nameLine(print)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(PressStyle.words)
               .accessibilityIdentifier("record.dish.openName")
               .disabled(!canEditDishes)
             } else {
@@ -411,7 +409,16 @@ struct RecordMealSheet: View {
       #if INTERNAL
         .overlay(alignment: removalMenuAlignment(print)) {
           if menuItem == print.id, let dishActions {
-            drawnDishMenu(print, actions: dishActions)
+            DrawnMenu.sheetDish(
+              removal: allowsItemRemoval == true, current: current,
+              edit: {
+                if allowsItemRemoval != true { cancelAutoOpening() }
+                feelings.edit(print.id, actions: dishActions)
+              },
+              remove: {
+                if allowsItemRemoval != true { cancelAutoOpening() }
+                remove(print.id)
+              })
           }
         }
       #endif
@@ -469,34 +476,6 @@ struct RecordMealSheet: View {
         ? .topLeading : .topTrailing
     }
 
-    /// Connects an already-open fixture to the same dish actions as the live sheet.
-    @ViewBuilder private func drawnDishMenu(_ print: RecordMealPrint, actions: DishSheetActions)
-      -> some View
-    {
-      if allowsItemRemoval == true {
-        DrawnMenu(
-          style: .shownRemoval, edit: { feelings.edit(print.id, actions: actions) },
-          remove: { remove(print.id) }
-        )
-        .frame(width: 224)
-        .offset(y: -112)
-      } else {
-        DrawnMenu(
-          style: .shownDish,
-          edit: {
-            cancelAutoOpening()
-            feelings.edit(print.id, actions: actions)
-          },
-          remove: current
-            ? {
-              cancelAutoOpening()
-              remove(print.id)
-            } : nil
-        )
-        .frame(width: 224)
-        .offset(y: 32)
-      }
-    }
   #endif
 
   /// Applies the shared Dynamic Type spacing tier.
@@ -521,7 +500,7 @@ private struct RecordMealTile: View {
 
   /// The small picture opens too, and the original takes its place in the viewer when it arrives.
   private var canEnlarge: Bool {
-    !original.unavailable && (bitmap != nil || hasOriginal)
+    !print.photoAbsent && !original.unavailable && (bitmap != nil || hasOriginal)
   }
 
   private struct Original: Equatable {
@@ -542,9 +521,8 @@ private struct RecordMealTile: View {
       guard canEnlarge else { return }
       show(bitmap, frame)
     } label: {
-      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 }, largePlaceholder: true)
+      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay(alignment: .bottomTrailing) {
           if bitmap != nil, showsZoom, canEnlarge {
             ZoomMark()
@@ -553,7 +531,7 @@ private struct RecordMealTile: View {
         }
         .opacity(hidden ? 0 : 1)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressStyle.words)
     .accessibilityIdentifier("record.meal.photo")
     .task(id: original) {
       let selected = original
@@ -589,8 +567,9 @@ struct RecordMealImage: View {
   var onBitmap: ((CGImage?) -> Void)?
   var seed: CGImage?
   var fillsFrame = false
-  var largePlaceholder = false
-  private var displayed: CGImage? { original ?? print.image ?? loaded ?? seed }
+  private var displayed: CGImage? {
+    print.photoAbsent ? nil : original ?? print.image ?? loaded ?? seed
+  }
   @State private var original: CGImage?
   @State private var loaded: CGImage?
   @State private var checkedPhoto: PhotoRevision?
@@ -611,30 +590,11 @@ struct RecordMealImage: View {
   }
 
   var body: some View {
-    GeometryReader { geometry in
-      if let image = displayed {
-        Image(decorative: image, scale: 1)
-          .resizable().aspectRatio(contentMode: fit && !fillsFrame ? .fit : .fill)
-          .frame(width: geometry.size.width, height: geometry.size.height)
-          .clipped()
-      } else if let state = print.photoWait,
-        checkedPhoto == photoRevision || (print.url == nil && print.thumbnail == nil)
-      {
-        RecordPhotoPlaceholder(state: state, name: print.name, large: largePlaceholder)
-      } else if print.photoAbsent {
-        Text(verbatim: print.name.isEmpty ? String(localized: .dishUnnamed) : print.name)
-          .textStyle(Tokens.Typography.name)
-          .foregroundStyle(.inkSecondary)
-          .multilineTextAlignment(.center)
-          .padding(Tokens.Space.space2)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(.surface)
-      } else if print.photoID != nil {
-        DaysWaitingPhoto()
-      } else {
-        Rectangle().fill(Color.surface)
-      }
-    }
+    PhotoPrint(
+      image: displayed.map { Image(decorative: $0, scale: 1) },
+      state: placeholder, name: print.name,
+      crop: fit && !fillsFrame ? .fit : fillsFrame ? .fill : .square
+    )
     .onChange(
       of: displayed.map {
         CGSize(width: $0.width, height: $0.height)
@@ -643,11 +603,7 @@ struct RecordMealImage: View {
     .onChange(of: displayed.map(ObjectIdentifier.init), initial: true) { _, _ in
       onBitmap?(displayed)
     }
-    .onReceive(
-      NotificationCenter.default.publisher(
-        for: UIApplication.didReceiveMemoryWarningNotification
-      )
-    ) { _ in
+    .onPhotoMemoryWarning {
       if print.thumbnail != nil { memoryWarnings += 1 }
     }
     .task(id: LoadRequest(photo: print.photoVersion, warnings: memoryWarnings)) {
@@ -667,6 +623,16 @@ struct RecordMealImage: View {
         }
       }
     }
+  }
+
+  private var placeholder: DaysPhoto.State? {
+    if let state = print.photoWait,
+      checkedPhoto == photoRevision || (print.url == nil && print.thumbnail == nil)
+    {
+      return state
+    }
+    if print.photoAbsent { return DaysPhoto.State.none }
+    return print.photoID == nil ? nil : .waiting
   }
 
   private var needsPhoto: Bool {

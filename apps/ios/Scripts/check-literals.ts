@@ -46,6 +46,13 @@
  *   `UIColor(named: "gold")`, `Image("paperGrain")`, `Image(decorative: "…")`,
  *   `UIImage(named: "…")`, `Label("…", image: "…")`. SF Symbols (`Image(systemName: "plus")`)
  *   and names that are not literals (`UIImage(named: symbol.rawValue, …)`) are fine.
+ * - parts, in the app's screens only (HONOME/ outside Parts/ and Internal/): what a shared part or
+ *   a value of packages/design decides, so that one role looks the same on every screen
+ *   (docs/adr/0010-shared-parts.md, docs/design/parts.md): glass (`.glassEffect(`, materials), a
+ *   symbol by its name (`Image(systemName:)`), a font's size or weight (`.font(.system(…))`,
+ *   `.fontWeight(.semibold)`), a strength (`.opacity(0.6)`; 0 and 1 are fine), a corner
+ *   (`cornerRadius: 14`; 0 is fine), a shadow, a spinner of the system, and a date put into words
+ *   (`DateFormatter`, `.formatted(…)`).
  *
  * Comments, the insides of strings and the insides of regex literals (`#/…/#`, and `/…/` where an
  * expression starts) are not read as code. A finding is let through when the line it starts on
@@ -57,7 +64,18 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** What a finding is about. `allow` is an allow comment without its reason. */
-export type FindingKind = 'words' | 'color' | 'asset' | 'allow'
+export type FindingKind = 'words' | 'color' | 'asset' | 'allow' | PartKind
+
+/** What a shared part or a value of packages/design decides. */
+export type PartKind =
+  | 'glass'
+  | 'symbol'
+  | 'font'
+  | 'strength'
+  | 'corner'
+  | 'shadow'
+  | 'spinner'
+  | 'date'
 
 /** A word, a color or an asset name written into the code. */
 export interface Finding {
@@ -584,6 +602,39 @@ const rules: readonly Rule[] = [
 /** Calls whose array argument lists words read out. */
 const wordLists = /\.accessibilityInputLabels\s*\(\s*\[/g
 
+/** What the screens leave to the shared parts and to the values of packages/design. */
+const partRules: readonly { kind: PartKind; pattern: RegExp }[] = [
+  {
+    kind: 'glass',
+    pattern:
+      /\.glassEffect\s*\(|\bUI(?:Glass|Blur)Effect\s*\(|\.(?:ultraThin|thin|regular|thick|ultraThick)Material\b/g,
+  },
+  { kind: 'symbol', pattern: /\b(?:UI)?Image\s*\(\s*systemName:/g },
+  {
+    kind: 'font',
+    pattern:
+      /\.font\s*\(\s*\.(?:system|custom)\s*\(|\bsystemFont\s*\(|\.(?:fontWeight|bold)\s*\(\s*(?:\.\w+\s*)?\)/g,
+  },
+  {
+    kind: 'strength',
+    pattern: /(?:\.opacity|\.withAlphaComponent)\s*\(\s*0?\.\d+/g,
+  },
+  {
+    kind: 'corner',
+    pattern:
+      /\b(?:cornerRadius|[a-z]+(?:Leading|Trailing))\s*[:=]\s*(?!0\b(?!\.))\d/g,
+  },
+  { kind: 'shadow', pattern: /\.shadow\s*\(|\.shadow(?:Radius|Opacity)\s*=/g },
+  {
+    kind: 'spinner',
+    pattern: /\bProgressView\s*\(|\bUIActivityIndicatorView\s*\(/g,
+  },
+  {
+    kind: 'date',
+    pattern: /\bDateFormatter\s*\(|\.dateFormat\b|\.formatted\s*\(/g,
+  },
+]
+
 /** Kana, kanji and full-width characters: Japanese words, in an app that speaks only Japanese. */
 const japanese =
   /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}　-ヿㇰ-ㇿ＀-￯]/u
@@ -682,6 +733,11 @@ export interface FindOptions {
    * code, off for test code. On by default.
    */
   readonly kanaRule?: boolean
+  /**
+   * Whether what the shared parts decide may not be written: on for the app's screens, off for
+   * the parts themselves, the development screens, the package and the tests. Off by default.
+   */
+  readonly partRule?: boolean
 }
 
 /**
@@ -731,6 +787,18 @@ export function findLiterals(
       })
     }
   }
+  if (options.partRule) {
+    for (const { kind, pattern } of partRules) {
+      for (const match of masked.matchAll(pattern)) {
+        const end = match.index + match[0].length
+        hits.push({
+          kind,
+          index: match.index,
+          code: source.slice(match.index, end),
+        })
+      }
+    }
+  }
   const starts = lineStarts(source)
   const allowedLines = new Set<number>()
   for (const comment of comments) {
@@ -765,6 +833,22 @@ export function isAppCode(path: string): boolean {
   return (
     (parts[0] === 'HONOME' && parts.length > 1) ||
     (parts[0] === 'Packages' && parts[2] === 'Sources' && parts.length > 3)
+  )
+}
+
+/**
+ * Whether a file is one of the app's screens, which are put together from the shared parts: under
+ * HONOME/ but not in Parts/ (the parts) or Internal/ (the development screens).
+ * @param path - The file's path from apps/ios.
+ * @returns Whether it is a screen.
+ */
+export function isScreen(path: string): boolean {
+  const parts = path.split(/[\\/]/)
+  return (
+    parts[0] === 'HONOME' &&
+    parts.length > 2 &&
+    parts[1] !== 'Parts' &&
+    parts[1] !== 'Internal'
   )
 }
 
@@ -811,6 +895,17 @@ const advice: Readonly<Record<FindingKind, string>> = {
     'a color written in the code; add it to packages/design/src/colors.ts, run `task gen:ios` and use the asset (.gold)',
   asset:
     'an asset named by a string; use the symbol Xcode makes for it (Color.gold, Image(.paperGrain))',
+  glass:
+    'glass made in a screen; use RoundGlassButton or GlassPanel (HONOME/Parts)',
+  symbol: 'a symbol named in a screen; use HonomeIcon (HONOME/Parts)',
+  font: "a font's size or weight written in a screen; use textStyle with a token of packages/design",
+  strength:
+    'a strength written in a screen; use Tokens.Opacity (packages/design/src/surface.ts)',
+  corner:
+    'a corner written in a screen; use Tokens.Radius (packages/design/src/layout.ts)',
+  shadow: 'a shadow made in a screen; use a part or Tokens.SurfaceShadow',
+  spinner: 'a spinner of the system; use Spinner (HONOME/Parts)',
+  date: 'a date put into words in a screen; use RecordWords (HONOME/Parts)',
   allow:
     'an allow comment without its reason; write why, as in `// check-literals: allow <reason>`',
 }
@@ -828,8 +923,9 @@ function main(args: readonly string[]): number {
   let count = 0
   for (const file of files) {
     if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue
-    const kanaRule = isAppCode(relative(iosRoot, file))
-    for (const f of findLiterals(readFileSync(file, 'utf8'), { kanaRule })) {
+    const path = relative(iosRoot, file)
+    const options = { kanaRule: isAppCode(path), partRule: isScreen(path) }
+    for (const f of findLiterals(readFileSync(file, 'utf8'), options)) {
       count += 1
       console.error(
         `${relative(process.cwd(), file)}:${f.line}:${f.column}: ${advice[f.kind]}: ${f.code}`,
@@ -841,7 +937,7 @@ function main(args: readonly string[]): number {
     return 0
   }
   console.error(
-    'check:ios:literals: a string that no one sees or hears can stay, with `// check-literals: allow <reason>` on the line where it is found',
+    'check:ios:literals: a string that no one sees or hears, or a value only this screen needs, can stay, with `// check-literals: allow <reason>` on the line where it is found',
   )
   return 1
 }

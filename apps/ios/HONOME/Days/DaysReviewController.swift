@@ -35,15 +35,6 @@ struct DaysReviewActions {
 /// that moves and lifts inside it, and the swipe back would open the photo instead.
 private final class DaysReviewPhoto: UIView, UIGestureRecognizerDelegate {
   var opened: () -> Void = {}
-  private let name = UILabel()
-
-  /// Stands in for a photo that is not there.
-  var words: String? {
-    didSet {
-      name.text = words
-      name.isHidden = words == nil
-    }
-  }
   var isEnabled = false {
     didSet { accessibilityTraits = isEnabled ? .button : [.button, .notEnabled] }
   }
@@ -52,12 +43,7 @@ private final class DaysReviewPhoto: UIView, UIGestureRecognizerDelegate {
     super.init(frame: frame)
     isAccessibilityElement = true
     clipsToBounds = true
-    backgroundColor = UIColor(Color.surface)
-    name.font = .systemFont(ofSize: UIFont.buttonFontSize)
-    name.textColor = UIColor(Color.inkSecondary)
-    name.textAlignment = .center
-    name.isHidden = true
-    addSubview(name)
+    backgroundColor = UIColor(PhotoPlaceholder.ground)
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     tap.delegate = self
     addGestureRecognizer(tap)
@@ -66,11 +52,7 @@ private final class DaysReviewPhoto: UIView, UIGestureRecognizerDelegate {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    name.frame = bounds.insetBy(dx: Tokens.Layout.screenMargin, dy: 0)
-  }
-
+  /// Opens the photo only for a settled tap on an enabled frame.
   @objc private func tapped() {
     if isEnabled { opened() }
   }
@@ -92,7 +74,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     var thumbKeys: [String: UUID] = [:]
     let photo = DaysReviewPhoto()
     let picture = UIImageView()
-    let watermark = UIImageView(image: UIImage(resource: .logoSymbol))
+    let watermark = UIImageView(image: PhotoPlaceholder.watermarkImage)
     var zoom: UIHostingController<ZoomMark>?
     let words = UIHostingController(rootView: AnyView(EmptyView()))
     var status: UIHostingController<AnyView>?
@@ -416,7 +398,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
             } label: {
               memoLine(Text(.daysMemoAdd), muted: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle.words)
             .accessibilityIdentifier("days.review.mealMemo")
           }
         }
@@ -432,22 +414,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       DaysReviewCapsule(state: capsule, label: capsuleLabel) { [weak self] in self?.toTop() })
   }
 
-  private var headingTitle: some View {
-    Text(verbatim: meal.place)
-      .foregroundStyle(meal.placeKind.isMuted ? .inkPlaceholder : .ink)
-  }
-
   /// When and where, at the top of the page. The capsule takes over once this has gone under it.
   private var headingLines: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(verbatim: RecordWords.when(day: day.title, clock: meal.time, style: .review))
-        .foregroundStyle(.inkSecondary)
-        .textStyle(Tokens.Typography.footnote)
-        .accessibilityIdentifier("days.review.date")
-      headingTitle.textStyle(Tokens.DaysText.mealTitle)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("days.review.title")
-    }
+    MealHeading(
+      when: RecordWords.when(day: day.title, clock: meal.time, style: .review),
+      place: meal.place, muted: meal.placeKind.isMuted, titleStyle: Tokens.DaysText.mealTitle,
+      dateID: "days.review.date", placeID: "days.review.title")
   }
 
   private var capsuleLabel: AnyView {
@@ -471,7 +443,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     let photo = row.photo
     row.picture.contentMode = .scaleAspectFill
     row.watermark.contentMode = .scaleAspectFit
-    row.watermark.tintColor = UIColor(Color.rule)
+    row.watermark.tintColor = UIColor(PhotoPlaceholder.watermarkTint)
     photo.addSubview(row.picture)
     photo.addSubview(row.watermark)
     photo.opened = { [weak self, weak row] in
@@ -538,9 +510,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.light = result?.light
     removeStatus(from: row)
     let state = row.selected.state
-    if result == nil, state.unavailable || state.explainsDelay {
-      let status = UIHostingController(
-        rootView: AnyView(RecordPhotoPlaceholder(state: state, name: row.dish.name, large: true)))
+    if state == .none || (result == nil && (state.unavailable || state.explainsDelay)) {
+      let status = UIHostingController(rootView: statusContent(for: row))
       install(status, in: row.photo)
       status.view.isUserInteractionEnabled = false
       status.view.frame = row.photo.bounds
@@ -552,11 +523,23 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     if result == nil { removeZoom(from: row) } else { showZoomIfVisible(on: row) }
     row.photo.isEnabled = state != .none
     row.photo.accessibilityIdentifier =
-      row.status != nil
+      state != .none && row.status != nil
       ? "days.review.photo.\(state.rawValue)"
       : waiting ? "days.review.waitingPhoto" : "days.review.photo"
-    row.photo.words =
-      state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
+  }
+
+  /// Places the shared status in a UIKit photo frame without changing the tap source.
+  private func statusContent(for row: Row, width: CGFloat? = nil) -> AnyView {
+    if row.selected.state == .none {
+      return AnyView(
+        DishSlip(
+          name: row.dish.name, width: width ?? row.photo.bounds.width, fullWidth: true
+        )
+        .accessibilityIdentifier("days.review.name")
+        .environment(\.dynamicTypeSize, textSize))
+    }
+    return AnyView(
+      PhotoPlaceholder(state: row.selected.state, name: row.dish.name, fullFrame: true))
   }
 
   /// Mounts glass only for readable photos within the scroll viewport.
@@ -964,11 +947,17 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     layOutCapsule(width: width, top: top)
     var y = headEnd
     for row in rows {
-      let depth = width / row.ratio
+      let depth: CGFloat
+      if row.selected.state == .none, let status = row.status {
+        status.rootView = statusContent(for: row, width: width)
+        depth = measuredHeight(of: status)
+      } else {
+        depth = width / row.ratio
+      }
       row.photo.frame = CGRect(x: 0, y: y, width: width, height: depth)
       row.picture.frame = row.photo.bounds
       layoutThumbnails(on: row)
-      row.watermark.frame = DaysWaitingPhoto.markFrame(in: row.photo.bounds)
+      row.watermark.frame = PhotoPlaceholder.markFrame(in: row.photo.bounds)
       row.status?.view.frame = row.photo.bounds
       layoutZoom(on: row)
       y += depth
@@ -976,8 +965,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.words.view.frame = CGRect(x: 0, y: y, width: width, height: words)
       y += words
     }
-    let waitingStyle = Tokens.Typography.footnote
-    waitingCaption.font = .systemFont(ofSize: waitingStyle.size * waitingStyle.scale(at: size))
+    waitingCaption.font = PhotoPlaceholder.captionFont(at: size)
     refreshWaitingCaption()
     let lastStart = rows.last?.photo.frame.minY ?? 0
     scroll.contentSize = CGSize(
@@ -1167,7 +1155,9 @@ private struct DaysReviewWords: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top, spacing: Tokens.Space.space2) {
         Group {
-          if let name = dish.name, !name.isEmpty {
+          if dish.photo.state == .none {
+            EmptyView()
+          } else if let name = dish.name, !name.isEmpty {
             DishNameLine(name: name, reviewing: true)
               .accessibilityIdentifier("days.review.name")
           } else {
@@ -1176,7 +1166,7 @@ private struct DaysReviewWords: View {
             } label: {
               DishNameLine(name: "", reviewing: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle.words)
             .accessibilityIdentifier("days.review.name")
           }
         }

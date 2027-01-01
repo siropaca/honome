@@ -2,6 +2,7 @@
   import CoreImage
   import HONOMECamera
   import ImageIO
+  import HONOMEDesign
   import SwiftUI
 
   /// The development-only camera tests the handoff in memory.
@@ -36,12 +37,14 @@
     var body: some View {
       CameraScreen(model: model) {
         Text(.mealFresh)
-          .padding(.horizontal, 14).frame(height: 36)
-          .background(.black.opacity(0.7), in: Capsule())
+          .textStyle(Tokens.Typography.subhead)
+          .padding(.horizontal, Tokens.Space.space4)
+          .frame(height: Tokens.Touch.touchLeast)
+          .modifier(GlassPanel(ground: .photo, capsule: true))
       } place: {
-        Label(location.status == .pending ? .placeLocating : .placeNone, systemImage: "location")
-          .padding(.horizontal, 14).frame(height: 44)
-          .background(.black.opacity(0.7), in: Capsule())
+        RecordPlaceLabel(
+          name: String(localized: location.status == .pending ? .placeLocating : .placeNone),
+          locating: location.status == .pending, empty: true)
       }
       .onChange(of: scene, initial: true) { _, phase in location.activate(phase) }
       .onChange(of: model.phase, initial: true) { _, phase in location.show(phase) }

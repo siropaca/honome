@@ -56,7 +56,7 @@ struct RecordMealControl: View {
       .background(
         selected ? Color.ink.opacity(Tokens.Opacity.selectedOnGlass) : .clear, in: Capsule())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressStyle.words)
     .accessibilityIdentifier(new ? "record.meal.new" : "record.meal.join")
   }
 }

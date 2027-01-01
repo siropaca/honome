@@ -2,8 +2,6 @@
   import CoreFoundation
   import Foundation
   import HONOMEAccount
-  import HONOMEDesign
-  import SwiftUI
 
   /// A separately named, loopback-only installation of the real record and account flow.
   nonisolated struct RecordSyncUITestFixture: Sendable {
@@ -104,22 +102,6 @@
       return .init(
         idToken: reply.idToken, subject: reply.subject, email: reply.email,
         expiresAt: .now.addingTimeInterval(600))
-    }
-  }
-
-  /// Opens the expired account page from its UI test fixture.
-  struct AccountFixtureReauthenticationButton: View {
-    let open: () -> Void
-
-    var body: some View {
-      Button(action: open) {
-        Image(systemName: "person.crop.circle.badge.exclamationmark")
-          .frame(width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("tests.reauthentication.open")
-      .padding(.top, Tokens.Space.space2)
     }
   }
 #endif

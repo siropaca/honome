@@ -1,5 +1,6 @@
 #if INTERNAL
   import HONOMEAPI
+  import HONOMEDesign
   import SwiftUI
 
   struct DeveloperAccountSection: View {
@@ -111,17 +112,16 @@
       } header: {
         Text(.DeveloperAccount.faults)
       }
-      .alert(
+      .confirmAlert(
         Text(.DeveloperAccount.resetQuestion),
         isPresented: Binding(
           get: { confirmation != nil },
-          set: { if !$0 { confirmation = nil } }), presenting: confirmation
-      ) { reset in
-        Button(role: .cancel) {
-        } label: {
-          Text(.settingsCancel)
-        }
-        Button(role: .destructive) {
+          set: { if !$0 { confirmation = nil } }),
+        presenting: confirmation,
+        message: { _ in Text(.DeveloperAccount.resetMessage) },
+        cancelTitle: Text(.settingsCancel), confirmTitle: { _ in Text(.DeveloperAccount.runReset) },
+        destructive: true,
+        confirm: { reset in
           Task {
             await perform {
               switch reset {
@@ -130,12 +130,7 @@
               }
             }
           }
-        } label: {
-          Text(.DeveloperAccount.runReset)
-        }
-      } message: { _ in
-        Text(.DeveloperAccount.resetMessage)
-      }
+        })
     }
 
     private func reload() async {
@@ -186,4 +181,22 @@
       }
     }
   }
+
+  #if targetEnvironment(simulator)
+    /// Opens the expired account page from its UI test fixture.
+    struct AccountFixtureReauthenticationButton: View {
+      let open: () -> Void
+
+      var body: some View {
+        Button(action: open) {
+          HonomeIcon(.person, size: .row)
+            .frame(width: Tokens.Touch.touchLeast, height: Tokens.Touch.touchLeast)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tests.reauthentication.open")
+        .padding(.top, Tokens.Space.space2)
+      }
+    }
+  #endif
 #endif

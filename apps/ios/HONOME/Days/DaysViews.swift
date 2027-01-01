@@ -109,7 +109,7 @@ struct DaysPlaceLine: View {
         words
       } else {
         Button(action: open) { words }
-          .buttonStyle(.plain)
+          .buttonStyle(PressStyle.words)
           .accessibilityIdentifier("days.meal")
       }
     }
@@ -155,33 +155,6 @@ struct DaysPlaceLine: View {
   }
 }
 
-struct DaysWaitingPhoto: View {
-  static let markShare: CGFloat = 0.4
-  static let minimumSide: CGFloat = 48
-
-  static func markFrame(in bounds: CGRect) -> CGRect {
-    let side = min(bounds.width, bounds.height)
-    let edge = side >= minimumSide ? (side * markShare).rounded() : 0
-    return CGRect(x: bounds.midX - edge / 2, y: bounds.midY - edge / 2, width: edge, height: edge)
-  }
-  var body: some View {
-    Rectangle()
-      .fill(.surface)
-      .overlay {
-        GeometryReader { geometry in
-          let edge = Self.markFrame(in: CGRect(origin: .zero, size: geometry.size)).width
-          Image(.logoSymbol)
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(.rule)
-            .frame(width: edge, height: edge)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }
-      .accessibilityIdentifier("days.waitingPhoto")
-  }
-}
-
 struct DaysLoadingRows: View {
   let edge: CGFloat
 
@@ -195,7 +168,7 @@ struct DaysLoadingRows: View {
           placeholder(width: edge * 1.5, height: Tokens.Space.space4)
           HStack(spacing: Tokens.Layout.printGap) {
             ForEach(0..<count, id: \.self) { _ in
-              DaysWaitingPhoto()
+              PhotoPlaceholder()
                 .frame(width: edge, height: edge)
                 .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
             }

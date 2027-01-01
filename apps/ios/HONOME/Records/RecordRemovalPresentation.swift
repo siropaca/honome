@@ -62,7 +62,6 @@ struct RecordRemoveMealSheet: View {
               VStack(spacing: space(Tokens.Space.space1)) {
                 RecordMealImage(print: entry.photo, pixels: 512)
                   .frame(width: edge, height: edge)
-                  .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
                 if mixed, !entry.photo.photoAbsent, !entry.inRoll {
                   Text(.mealRemoveMealPhotoGoes)
                     .textStyle(Tokens.Typography.caption)

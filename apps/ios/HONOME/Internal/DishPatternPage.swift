@@ -163,7 +163,6 @@
 
     private func open(_ id: UUID, fixture: DishPatternValues, atLaunch: Bool = false) {
       guard let index = prints.firstIndex(where: { $0.id == id }) else { return }
-      let meal = fixture.meal
       menu = nil
       var print = prints[index]
       print.image = originals[id] ?? print.image

@@ -60,7 +60,7 @@ struct RecordCameraPage: View {
           name: flow.shownPlace.name, locating: flow.shownPlace.kind == .locating,
           empty: flow.shownPlace.kind == .none)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
       .accessibilityIdentifier("record.place")
       .allowsHitTesting(!flow.blocked)
     }

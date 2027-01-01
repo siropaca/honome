@@ -14,6 +14,7 @@ struct RecordPhotoThumbs: View {
   let select: (Int) -> Void
   var more: ((Int) -> Void)?
 
+  /// Calculates the footprint reserved for the visible thumbnails and their overflow control.
   static func width(for count: Int) -> CGFloat {
     let visible = min(count, maximum)
     return CGFloat(visible) * side + CGFloat(max(0, visible - 1)) * gap
@@ -36,6 +37,7 @@ struct RecordPhotoThumbs: View {
     .frame(height: Self.side)
   }
 
+  /// Draws one selectable thumbnail and the ring over the currently shown photo.
   private func thumb(
     _ index: Int, marked: Bool, remaining: Int? = nil, action: @escaping () -> Void
   ) -> some View {
@@ -51,30 +53,28 @@ struct RecordPhotoThumbs: View {
         .frame(width: Self.side, height: Self.side)
         .overlay {
           if let remaining {
-            shape.fill(.black.opacity(0.52))
-            Text(remaining, format: .number.sign(strategy: .always()))
-              .textStyle(Tokens.Typography.subhead, placeCap: 1.2)
-              .fontWeight(.semibold)
-              .foregroundStyle(.white)
+            PhotoOverflowCount(count: remaining)
           }
         }
         .clipShape(shape)
         .overlay {
           if marked {
-            shape.inset(by: -3).strokeBorder(.black.opacity(0.55), lineWidth: 1.5)
+            shape.inset(by: -3).strokeBorder(
+              .black.opacity(Tokens.Opacity.photoThumbRingShadow), lineWidth: 1.5)
             shape.inset(by: -2).strokeBorder(.white, lineWidth: 2.5)
           } else {
-            shape.strokeBorder(.white.opacity(0.65), lineWidth: 1)
+            shape.strokeBorder(.white.opacity(Tokens.Opacity.photoThumbRing), lineWidth: 1)
           }
         }
         .contentShape(shape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressStyle.words)
     .accessibilityIdentifier(identifier)
   }
 }
 
 extension RecordMealPrint {
+  /// Builds the ordered prints in a grouped dish.
   @MainActor static func gallery(for item: RecordItemView, band: RecordBandModel)
     -> [RecordMealPrint]
   {
@@ -82,6 +82,7 @@ extension RecordMealPrint {
     return item.photos.map { photoPrint(for: $0, in: item, band: band) }
   }
 
+  /// Creates a print with the source item and revision for subsequent loading.
   @MainActor static func photoPrint(
     for photo: RecordItemPhotoView, in item: RecordItemView, band: RecordBandModel
   ) -> RecordMealPrint {

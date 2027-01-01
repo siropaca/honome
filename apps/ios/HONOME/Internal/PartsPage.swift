@@ -180,6 +180,33 @@
 
     private var rows: some View {
       Group {
+        comparison("PhotoPrint · PhotoOverflowCount") { _ in
+          PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
+            .overlay { PhotoOverflowCount(count: 3) }
+            .frame(width: 124, height: 124)
+        }
+        comparison("PhotoPlaceholder", stacked: true) { ground in
+          HStack(spacing: Tokens.Space.space2) {
+            ForEach(
+              [DaysPhoto.State.waiting, .offline, .down, .elsewhere, .lost], id: \.rawValue
+            ) { state in
+              PhotoPrint(state: state, name: Copy.heading)
+                .frame(width: 54, height: 54)
+            }
+          }
+          .environment(\.colorScheme, ground == .paper ? .light : .dark)
+        }
+        comparison("DishSlip") { ground in
+          HStack(spacing: Tokens.Space.space2) {
+            DishSlip(name: nil, width: 44)
+            DishSlip(name: String(localized: .placeField), width: 108)
+          }
+          .environment(\.colorScheme, ground == .paper ? .light : .dark)
+        }
+        comparison("MealHeading") { _ in
+          MealHeading(
+            when: String(localized: .mealToday), place: String(localized: .placeNone), muted: true)
+        }
         comparison("GlassPanel · page / photo") { ground in
           glassLabel(ground == .photo ? .photo : .page)
             .accessibilityIdentifier("parts.glass.panel." + ground.rawValue)

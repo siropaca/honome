@@ -4,6 +4,7 @@ import {
   type FindOptions,
   findLiterals,
   isAppCode,
+  isScreen,
   maskSwift,
   scanSwift,
 } from './check-literals.ts'
@@ -467,5 +468,56 @@ test('an allow comment with a reason lets the findings of its line through', () 
       'words 5:1 Text("',
       'words 6:1 Text("',
     ],
+  )
+})
+
+test('what the shared parts decide is found in the screens only', () => {
+  const kinds = (source: string) =>
+    findLiterals(source, { partRule: true }).map((f) => f.kind)
+  const cases: readonly [string, string][] = [
+    ['view.glassEffect(.regular, in: .circle)', 'glass'],
+    ['view.background(.regularMaterial)', 'glass'],
+    ['Image(systemName: "xmark")', 'symbol'],
+    ['UIImage(systemName: name)', 'symbol'],
+    ['text.font(.system(size: 14))', 'font'],
+    ['label.font = .systemFont(ofSize: 13)', 'font'],
+    ['text.fontWeight(.semibold)', 'font'],
+    ['view.opacity(0.6)', 'strength'],
+    ['color.withAlphaComponent(0.12)', 'strength'],
+    ['RoundedRectangle(cornerRadius: 14)', 'corner'],
+    ['layer.cornerRadius = 3', 'corner'],
+    ['view.shadow(color: .ink, radius: 8)', 'shadow'],
+    ['ProgressView()', 'spinner'],
+    ['DateFormatter()', 'date'],
+    ['date.formatted(.dateTime.hour())', 'date'],
+  ]
+  for (const [source, kind] of cases) {
+    assert.deepEqual(kinds(source), [kind], source)
+    assert.deepEqual(findLiterals(source), [], source)
+  }
+})
+
+test('values by name, and none and all, are left to the screens', () => {
+  const source = [
+    'view.opacity(shown ? 1 : 0).opacity(0).opacity(1)',
+    'view.opacity(Tokens.Opacity.disabled)',
+    'RoundedRectangle(cornerRadius: Tokens.Radius.card)',
+    'RoundedRectangle(cornerRadius: 0)',
+    'text.textStyle(Tokens.Typography.body)',
+    'HonomeIcon(.close, size: .button)',
+    '// view.glassEffect(.regular)',
+    'view.opacity(0.35) // check-literals: allow the film of the welcome page alone',
+  ].join('\n')
+  assert.deepEqual(findLiterals(source, { partRule: true }), [])
+})
+
+test('the screens are the app without its parts and its development screens', () => {
+  assert.equal(isScreen('HONOME/Records/ArrangeMeal.swift'), true)
+  assert.equal(isScreen('HONOME/Parts/GlassPanel.swift'), false)
+  assert.equal(isScreen('HONOME/Internal/PartsPage.swift'), false)
+  assert.equal(isScreen('HONOMEUITests/DaysTests.swift'), false)
+  assert.equal(
+    isScreen('Packages/HONOMEKit/Sources/HONOMEDesign/Tokens.swift'),
+    false,
   )
 })

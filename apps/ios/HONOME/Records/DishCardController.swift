@@ -21,8 +21,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   let words = UIView()
   private let paperCover = UIView()
   private let line = UIView()
-  private let time = UILabel()
-  private let mealPlace = UILabel()
+  private let mealHeading = UIHostingController(rootView: AnyView(EmptyView()))
   private let guideProbe = UIView()
   private let moving = UIView()
   private let photo = UIHostingController(rootView: AnyView(EmptyView()))
@@ -145,7 +144,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     words.addSubview(paperCover)
     if request.mealMemo != nil { words.sendSubviewToBack(paperCover) }
     mount(grain, in: paperCover)
-    for piece in [time, name, memo, nameHint, memoHint, line, mealPlace] { words.addSubview(piece) }
+    if request.mealMemo != nil {
+      mealHeading.safeAreaRegions = []
+      mount(mealHeading, in: words)
+    }
+    for piece in [name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
     setupFields()
     mount(stamps, in: words)
     zoom.accessibilityIdentifier = "record.dish.zoom"
@@ -409,13 +412,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     photoFrame = CGRect(x: 0, y: start, width: width, height: grid.height)
     photo.view.frame = photoFrame
     var y = photoFrame.maxY
-    time.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Touch.touchLeast)
-    y += Tokens.Touch.touchLeast
-    let placeHeight = max(
-      lineHeight(Tokens.Typography.title),
-      ceil(mealPlace.sizeThatFits(CGSize(width: column, height: .greatestFiniteMagnitude)).height))
-    mealPlace.frame = CGRect(x: gutter, y: y, width: column, height: placeHeight)
-    y += placeHeight + Tokens.Space.space2
+    let headingHeight = ceil(
+      mealHeading.sizeThatFits(in: CGSize(width: column, height: .greatestFiniteMagnitude)).height)
+    mealHeading.view.frame = CGRect(x: gutter, y: y, width: column, height: headingHeight)
+    y += headingHeight + Tokens.Space.space2
     line.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Line.hairline)
     y += Tokens.Space.space2 + Tokens.Line.hairline
     let memoLine = lineHeight(Tokens.Typography.body)
@@ -481,10 +481,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       photo.rootView =
         request.itemGone
         ? appearance.apply(Color.surface) : appearance.apply(MealMemoPhotoGrid(meal: meal))
-      mealPlace.text = meal.place
-      mealPlace.font = fieldFont(Tokens.Typography.title)
-      mealPlace.textColor = UIColor(meal.placeKind.isMuted ? Color.inkPlaceholder : Color.ink)
-      mealPlace.numberOfLines = 0
+      mealHeading.rootView = appearance.apply(
+        MealHeading(
+          when: meal.title, place: meal.place, muted: meal.placeKind.isMuted,
+          dateHeight: Tokens.Touch.touchLeast
+        ).frame(maxWidth: .infinity, alignment: .leading))
     } else if request.itemGone {
       photo.rootView = appearance.apply(Color.surface)
     } else if let print = selectedPrint {
@@ -531,10 +532,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     topShade.locations = [0, 0.86, 1]
     lowerShade.colors = [paperColor.withAlphaComponent(0).cgColor, paperColor.cgColor]
     line.backgroundColor = UIColor(resource: .inkPlaceholder)
-    time.text = request.mealMemo?.title
-    time.isHidden = request.mealMemo == nil
-    time.font = fieldFont(Tokens.Typography.footnote)
-    time.textColor = UIColor(resource: .inkSecondary)
     updateFieldStyle()
     setNeedsStatusBarAppearanceUpdate()
     view.setNeedsLayout()

@@ -33,6 +33,11 @@ struct GlassPanel: ViewModifier {
 }
 
 extension View {
+  /// Applies the token for the elevation of a floating paper surface.
+  func paperShadow(opacity: Double, radius: CGFloat, y: CGFloat) -> some View {
+    shadow(color: .black.opacity(opacity), radius: radius, y: y)
+  }
+
   /// Applies the camera glass to either a round control or a rounded panel.
   func photoGlass<S: InsettableShape>(
     in shape: S, tint: Color = .paper, opacity: Double = Tokens.Opacity.glassOnPhoto,

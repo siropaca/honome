@@ -171,7 +171,6 @@ struct RecordSyncSettings: View {
             ForEach(pending) { print in
               RecordMealImage(print: print, pixels: 512)
                 .frame(width: edge, height: edge)
-                .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
             }
           }
         }

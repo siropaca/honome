@@ -46,7 +46,6 @@ struct MealMemoPhotoGrid: View {
           ForEach(meal.photos) { dish in
             Print(dish: dish, image: meal.image, load: meal.load)
               .frame(width: grid.side, height: grid.side)
-              .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
           }
         }
         .frame(maxWidth: .infinity)
@@ -58,7 +57,7 @@ struct MealMemoPhotoGrid: View {
     let dish: DaysDish
     let image: DaysImage?
     let load: DaysPhotoLoader?
-    @State private var bitmap: CGImage?
+    @State private var loaded: (id: String, bitmap: CGImage)?
     @State private var memoryWarnings = 0
 
     private struct PhotoRequest: Equatable {
@@ -66,36 +65,23 @@ struct MealMemoPhotoGrid: View {
       let warnings: Int
     }
 
+    private var displayed: Image? {
+      if let loaded, loaded.id == dish.photo.id {
+        return Image(decorative: loaded.bitmap, scale: 1)
+      }
+      if let fixture = image?(dish.photo, true) { return Image(uiImage: fixture) }
+      return nil
+    }
+
     var body: some View {
-      GeometryReader { geometry in
-        let size = geometry.size
-        ZStack {
-          if let bitmap {
-            Image(decorative: bitmap, scale: 1).resizable().scaledToFill()
-          } else if let fixture = image?(dish.photo, true) {
-            Image(uiImage: fixture).resizable().scaledToFill()
-          } else if dish.photo.state == .none {
-            Color.surface
-            Text(verbatim: dish.name ?? "")
-              .textStyle(Tokens.Typography.caption)
-              .lineLimit(2)
-          } else {
-            DaysWaitingPhoto()
+      PhotoPrint(image: displayed, state: dish.photo.state, name: dish.name)
+        .onPhotoMemoryWarning { memoryWarnings += 1 }
+        .task(id: PhotoRequest(photo: dish.photo, warnings: memoryWarnings)) {
+          let photo = dish.photo
+          if let next = await load?(photo, .tray), !Task.isCancelled {
+            loaded = (photo.id, next.image)
           }
         }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: UIApplication.didReceiveMemoryWarningNotification
-        )
-      ) { _ in memoryWarnings += 1 }
-      .task(id: PhotoRequest(photo: dish.photo, warnings: memoryWarnings)) {
-        if let next = await load?(dish.photo, .tray), !Task.isCancelled {
-          bitmap = next.image
-        }
-      }
     }
   }
 }

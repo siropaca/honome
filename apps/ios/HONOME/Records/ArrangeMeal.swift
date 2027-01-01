@@ -228,16 +228,13 @@ struct ArrangeMeal: View {
     }
     .ignoresSafeArea(.keyboard)
     // The title stays while the alert fades, so the confirmation is not cleared with it.
-    .alert(
-      Text(verbatim: confirmation?.title ?? ""), isPresented: $confirming, presenting: confirmation
+    .confirmAlert(
+      Text(verbatim: confirmation?.title ?? ""), isPresented: $confirming, presenting: confirmation,
+      message: { $0.note.map { Text(verbatim: $0) } }, cancelTitle: Text(.arrangeAskNo),
+      cancelID: "arrange.confirm.no", confirmTitle: { Text($0.action) },
+      confirmID: "arrange.confirm.yes", defaultAction: true
     ) { asked in
-      Button(.arrangeAskNo, role: .cancel) {}
-        .accessibilityIdentifier("arrange.confirm.no")
-      Button(asked.action) { run(asked.operation) }
-        .keyboardShortcut(.defaultAction)
-        .accessibilityIdentifier("arrange.confirm.yes")
-    } message: { asked in
-      if let note = asked.note { Text(verbatim: note) }
+      run(asked.operation)
     }
     .onChange(of: snapshotRevision) {
       confirming = false
@@ -380,12 +377,7 @@ struct ArrangeMeal: View {
               ArrangePrint(print: second, edge: 36, loadsWhenVisible: true)
                 .overlay {
                   if dish.parts.count > 2 {
-                    ArrangeMoreLabel(count: dish.parts.count - 2)
-                      .foregroundStyle(.white)
-                      .frame(maxWidth: .infinity, maxHeight: .infinity)
-                      .background(
-                        .black.opacity(Tokens.Opacity.countOnPhoto),
-                        in: .rect(cornerRadius: Tokens.Radius.radiusPhoto))
+                    PhotoOverflowCount(count: dish.parts.count - 2)
                   }
                 }
                 .overlay {
@@ -397,7 +389,8 @@ struct ArrangeMeal: View {
           }
           .overlay(alignment: .bottomTrailing) {
             if !asking || chosen {
-              let fill = chosen ? Color.black.opacity(0.92) : Color.black.opacity(0.24)
+              let fill = Color.black.opacity(
+                chosen ? Tokens.Opacity.arrangePickSelected : Tokens.Opacity.arrangePickIdle)
               Circle()
                 .fill(fill)
                 .overlay {
@@ -410,12 +403,14 @@ struct ArrangeMeal: View {
                 .padding(selectionInset)
             }
           }
-        ArrangeDishName(name: dish.cover.name, lines: 2)
+        if !dish.cover.photoAbsent {
+          ArrangeDishName(name: dish.cover.name, lines: 2)
+        }
       }
       .frame(width: edge, alignment: .leading)
       .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressStyle.words)
     .allowsHitTesting(!asking && !submitting)
     .accessibilityIdentifier("arrange.photo.\(index)")
     .id(dish.id)

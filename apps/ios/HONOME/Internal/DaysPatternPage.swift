@@ -186,18 +186,16 @@
               }, version: DaysPatternData.updateVersion)
           }
         }
-        .alert(Text(.syncUnsavedLostTitle), isPresented: $unsavedLost) {
-          Button(.mealOk, role: .cancel) {}
-        } message: {
-          Text(.syncUnsavedLostNote)
-        }
-        .alert(Text(.syncElsewhereGoneAsk), isPresented: $asksElsewhere) {
-          Button(.settingsCancel, role: .cancel) {}
-          Button(.syncElsewhereGoneYes) {
-            sample.content.sync?.elsewhere?.muted = true
-          }
-        } message: {
-          Text(.syncElsewhereGoneNote)
+        .noticeAlert(
+          Text(.syncUnsavedLostTitle), isPresented: $unsavedLost,
+          message: Text(.syncUnsavedLostNote)
+        )
+        .confirmAlert(
+          Text(.syncElsewhereGoneAsk), isPresented: $asksElsewhere,
+          message: Text(.syncElsewhereGoneNote), cancelTitle: Text(.settingsCancel),
+          confirmTitle: Text(.syncElsewhereGoneYes)
+        ) {
+          sample.content.sync?.elsewhere?.muted = true
         }
         .overlay {
           if let viewer = sample.viewer {
@@ -228,19 +226,16 @@
               shown: { sample.firstArrangementShown = true })
           }
         }
-        .alert(
-          .mealRemoveAsk,
+        .confirmAlert(
+          Text(.mealRemoveAsk),
           isPresented: Binding(
             get: { sample.itemRemoval != nil },
             set: { if !$0 { sample.itemRemoval = nil } }),
-          presenting: sample.itemRemoval
+          presenting: sample.itemRemoval,
+          message: { Text(verbatim: $0.confirmation.note) },
+          confirmTitle: { _ in Text(.mealRemoveYes) }, destructive: true
         ) { pending in
-          Button(.mealRemoveNo, role: .cancel) {}
-          Button(.mealRemoveYes, role: .destructive) {
-            sample.remove(pending.item, from: pending.meal)
-          }
-        } message: { pending in
-          Text(verbatim: pending.confirmation.note)
+          sample.remove(pending.item, from: pending.meal)
         }
         .onChange(of: phase) { _, phase in
           if phase == .background { sample.reviewFeelings.leave() }
@@ -359,7 +354,9 @@
         HStack(spacing: Tokens.Space.space2) {
           if let meal = sample.bandMeal {
             let caption = sample.bandCaption(meal)
-            let ready = meal.dishes.filter { $0.photo.state == .ready }
+            let ready = meal.dishes.filter {
+              $0.photo.state == .ready || (meal.asks != true && $0.photo.state == .none)
+            }
             let question = sample.bandQuestion(meal)
             let count =
               meal.asks == true
@@ -378,7 +375,9 @@
                 RecordStripPrintStack(items: Array(ready.suffix(count).reversed()), id: \.id) {
                   dish, overlaps in
                   RecordStripPrint(
-                    pixels: sample.photos.load(dish.photo, print: true)?.cgImage, overlaps: overlaps
+                    pixels: sample.photos.load(dish.photo, print: true)?.cgImage,
+                    overlaps: overlaps,
+                    photoAbsent: dish.photo.state == .none
                   )
                 }
                 if meal.asks == true {
@@ -414,7 +413,7 @@
               }
               Spacer(minLength: 0)
             }
-            .opacity(0.3)
+            .opacity(Tokens.Opacity.exampleRecord)
           } else {
             RecordStripEmpty(
               restoring: sample.content.state == .loading, staticFixture: true,

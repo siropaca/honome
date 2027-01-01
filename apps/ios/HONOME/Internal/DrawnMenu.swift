@@ -56,6 +56,18 @@
       .overlay { shape.strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
     }
 
+    /// Positions the selected dish's open menu in the sheet fixture.
+    static func sheetDish(
+      removal: Bool, current: Bool, edit: @escaping () -> Void, remove: @escaping () -> Void
+    ) -> some View {
+      DrawnMenu(
+        style: removal ? .shownRemoval : .shownDish,
+        edit: edit, remove: removal || current ? remove : nil
+      )
+      .frame(width: 224)
+      .offset(y: removal ? -112 : 32)
+    }
+
     /// Shares the drawn menu label and full-row hit area across fixture routes.
     private func row(_ title: LocalizedStringResource, icon: HonomeIconName, color: Color)
       -> some View

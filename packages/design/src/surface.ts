@@ -55,6 +55,12 @@ export const opacity = {
   cautionRule: 0.45,
   /** Keeps a thumbnail visible through its count badge. */
   countOnPhoto: 0.52,
+  /** Keeps the selection ring legible over both light and dark photos. */
+  photoThumbRing: 0.65,
+  photoThumbRingShadow: 0.55,
+  /** Shows a choice over a photo before and after selection. */
+  arrangePickIdle: 0.24,
+  arrangePickSelected: 0.92,
   /** The first sample record is equally faint in the list and the strip. */
   exampleRecord: 0.3,
   /** Later sample records fade into the page while remaining visible. */
@@ -77,6 +83,20 @@ export const grabber = { width: 36, height: 5, levelHeight: 28 } as const
 export const photoOverlay = {
   zoomMarkDiameter: 28,
   stripPrintSeam: 1.5,
+  watermarkShare: 0.4,
+  watermarkMinimumSide: 48,
+  /** A square at this size can hold the full status and its explanation. */
+  fullStatusSide: 120,
+  /** Small squares use only the paper of the name slip. */
+  slipPaperOnlySide: 60,
+  slipNameShare: 0.15,
+  slipNameMinimum: 9,
+  slipMinimumShare: 0.082,
+  slipNameLeading: 1.42,
+  slipHorizontalInsetShare: 0.1,
+  slipVerticalInsetShare: 0.08,
+  slipFourLinesSide: 100,
+  slipBandMinimumHeight: 180,
 } as const
 
 /** Placement of floating navigation controls relative to the display and its safe area. */

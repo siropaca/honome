@@ -69,6 +69,10 @@ public enum Tokens {
     public static let cautionFill: Double = 0.08
     public static let cautionRule: Double = 0.45
     public static let countOnPhoto: Double = 0.52
+    public static let photoThumbRing: Double = 0.65
+    public static let photoThumbRingShadow: Double = 0.55
+    public static let arrangePickIdle: Double = 0.24
+    public static let arrangePickSelected: Double = 0.92
     public static let exampleRecord: Double = 0.3
     public static let exampleRecordStep: Double = 0.11
     public static let exampleRecordMinimum: Double = 0.08
@@ -89,6 +93,18 @@ public enum Tokens {
   public enum PhotoOverlay {
     public static let zoomMarkDiameter: CGFloat = 28
     public static let stripPrintSeam: CGFloat = 1.5
+    public static let watermarkShare: CGFloat = 0.4
+    public static let watermarkMinimumSide: CGFloat = 48
+    public static let fullStatusSide: CGFloat = 120
+    public static let slipPaperOnlySide: CGFloat = 60
+    public static let slipNameShare: CGFloat = 0.15
+    public static let slipNameMinimum: CGFloat = 9
+    public static let slipMinimumShare: CGFloat = 0.082
+    public static let slipNameLeading: CGFloat = 1.42
+    public static let slipHorizontalInsetShare: CGFloat = 0.1
+    public static let slipVerticalInsetShare: CGFloat = 0.08
+    public static let slipFourLinesSide: CGFloat = 100
+    public static let slipBandMinimumHeight: CGFloat = 180
   }
 
   /// Camera shutter geometry (surface.ts).

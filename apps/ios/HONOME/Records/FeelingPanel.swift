@@ -356,8 +356,8 @@ struct FeelingPanel: View {
         shape.strokeBorder(
           .ink.opacity(Tokens.Opacity.feelingPanelRule), lineWidth: Tokens.Line.hairline)
       }
-      .shadow(
-        color: .black.opacity(Tokens.SurfaceShadow.FeelingPanel.opacity),
+      .paperShadow(
+        opacity: Tokens.SurfaceShadow.FeelingPanel.opacity,
         radius: Tokens.SurfaceShadow.FeelingPanel.radius, y: Tokens.SurfaceShadow.FeelingPanel.y
       )
       .offset(x: frame.minX, y: frame.minY)

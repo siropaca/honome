@@ -314,7 +314,7 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
 final class DaysPrintCell: UICollectionViewCell {
   let button = UIButton(type: .custom)
   private let picture = UIImageView()
-  private let waiting = UIImageView(image: UIImage(resource: .logoSymbol))
+  private let waiting = UIImageView(image: PhotoPlaceholder.watermarkImage)
   private var status: UIView?
   private var representedPhoto: DaysPhoto?
   private var loading: Task<Void, Never>?
@@ -333,14 +333,9 @@ final class DaysPrintCell: UICollectionViewCell {
     button.addAction(UIAction { [weak self] _ in self?.action?() }, for: .touchUpInside)
     picture.contentMode = .scaleAspectFill
     waiting.contentMode = .scaleAspectFit
-    waiting.tintColor = UIColor(Color.rule)
+    waiting.tintColor = UIColor(PhotoPlaceholder.watermarkTint)
     button.addSubview(picture)
     button.addSubview(waiting)
-    button.titleLabel?.numberOfLines = 3
-    button.titleLabel?.lineBreakMode = .byWordWrapping
-    button.titleLabel?.textAlignment = .center
-    button.setTitleColor(UIColor(Color.inkSecondary), for: .normal)
-    button.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
     contentView.addSubview(button)
   }
 
@@ -351,7 +346,7 @@ final class DaysPrintCell: UICollectionViewCell {
     super.layoutSubviews()
     button.frame = bounds
     picture.frame = bounds
-    waiting.frame = DaysWaitingPhoto.markFrame(in: bounds)
+    waiting.frame = PhotoPlaceholder.markFrame(in: bounds)
     status?.frame = bounds
   }
 
@@ -388,13 +383,19 @@ final class DaysPrintCell: UICollectionViewCell {
     dishID = dish.id
     contentView.isHidden = false
     action = open
-    let caption = dish.photo.caption ?? dish.name ?? String(localized: .dishUnnamed)
-    button.setTitle(dish.photo.state == .none ? caption : nil, for: .normal)
     status?.removeFromSuperview()
     status = nil
-    if dish.photo.state.unavailable, image == nil, !samePhoto || picture.image == nil {
+    if dish.photo.state == .none
+      || (dish.photo.state.unavailable && image == nil && (!samePhoto || picture.image == nil))
+    {
       let view = UIHostingConfiguration {
-        RecordPhotoPlaceholder(state: dish.photo.state, name: dish.name)
+        if dish.photo.state == .none {
+          GeometryReader { geometry in
+            DishSlip(name: dish.photo.caption ?? dish.name, width: geometry.size.width)
+          }
+        } else {
+          PhotoPlaceholder(state: dish.photo.state, name: dish.name)
+        }
       }.margins(.all, 0).makeContentView()
       view.isUserInteractionEnabled = false
       view.frame = bounds
@@ -411,7 +412,7 @@ final class DaysPrintCell: UICollectionViewCell {
       || dish.photo.state.unavailable
     waiting.isHidden = picture.image != nil || dish.photo.state == .none || status != nil
     backgroundColor = .clear
-    button.backgroundColor = UIColor(Color.surface)
+    button.backgroundColor = UIColor(PhotoPlaceholder.ground)
     if image == nil, let load, dish.photo.state != .none {
       loading = Task { [weak self] in
         let result = await load(dish.photo, .tray)

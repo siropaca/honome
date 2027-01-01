@@ -76,8 +76,8 @@ struct ArrangePanel: View {
         .background { PaperBackground().clipShape(shape) }
         .clipShape(shape)
         .overlay { shape.strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
-        .shadow(
-          color: .black.opacity(Tokens.SurfaceShadow.ArrangeDock.opacity),
+        .paperShadow(
+          opacity: Tokens.SurfaceShadow.ArrangeDock.opacity,
           radius: Tokens.SurfaceShadow.ArrangeDock.radius, y: Tokens.SurfaceShadow.ArrangeDock.y
         )
         .padding(outerInset)
@@ -344,7 +344,9 @@ struct ArrangePanel: View {
   private func partColumn(_ part: RecordMealPrint) -> some View {
     VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
       ArrangePrint(print: part, edge: 72)
-      ArrangeDishName(name: part.name, lines: 2)
+      if !part.photoAbsent {
+        ArrangeDishName(name: part.name, lines: 2)
+      }
     }
     .frame(width: 72, alignment: .leading)
   }
@@ -358,8 +360,7 @@ struct ArrangePanel: View {
         ArrangePrint(print: dish.cover, edge: edge)
       }
       if dishes.count > shown.count {
-        ArrangeMoreLabel(count: dishes.count - shown.count)
-          .foregroundStyle(.inkSecondary)
+        PhotoOverflowCount(count: dishes.count - shown.count, overPhoto: false)
           .frame(width: edge, height: edge)
           .background(
             edge == 56 ? Color.paper : .surface, in: .rect(cornerRadius: Tokens.Radius.radiusPhoto))
@@ -398,7 +399,7 @@ struct ArrangePanel: View {
       .background(.surface, in: .rect(cornerRadius: Tokens.Radius.radiusField))
       .contentShape(.rect(cornerRadius: Tokens.Radius.radiusField))
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressStyle.words)
     .accessibilityIdentifier(id)
   }
 
@@ -463,8 +464,10 @@ struct ArrangePrint: View {
 
   var body: some View {
     Group {
-      if !loadsWhenVisible || visible {
-        RecordMealImage(print: print, pixels: 700, largePlaceholder: edge >= 84)
+      if print.photoAbsent {
+        DishSlip(name: print.name, width: edge)
+      } else if !loadsWhenVisible || visible {
+        RecordMealImage(print: print, pixels: 700)
       } else {
         Rectangle().fill(.surface)
       }
@@ -487,14 +490,5 @@ struct ArrangeDishName: View {
     .foregroundStyle(name.isEmpty ? Color.inkPlaceholder : .ink)
     .lineLimit(lines)
     .fixedSize(horizontal: false, vertical: true)
-  }
-}
-
-struct ArrangeMoreLabel: View {
-  let count: Int
-
-  var body: some View {
-    Text(verbatim: count.formatted(.number.sign(strategy: .always())))
-      .textStyle(Tokens.Typography.footnote, placeCap: 1.2)
   }
 }

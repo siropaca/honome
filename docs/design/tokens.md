@@ -175,6 +175,8 @@
 - `opacity.selectedOnGlass` は切り替えの選択側の下地。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
 - `floatingControl.railButtonStep` は Duo の帯で上下に並ぶ × と ✓ の間隔。カメラのシャッターの輪と押したときの大きさは `cameraShutter`、影は `surfaceShadow.cameraShutter` に置く
 - `photoOverlay.stripPrintSeam` は帯で重なるプリント同士を見分けるための紙色の縁
+- `photoOverlay` は、写真を待つ面の透かしの比率と下限、説明を出す大きさ、写真のない品の枠に名前を収めるための寸法を持つ
+- `opacity.photoThumbRing` と `photoThumbRingShadow` は、写真を選ぶ縮小版の縁と影の濃さ。`arrangePickIdle` と `arrangePickSelected` は、まとめる・分ける画面で選ぶ丸の下地の濃さ
 - `compactControlTextCap` はカメラの決まった幅に入る文の拡大の上限。`stripLeading` は高さが決まっている帯の行間。`textEmphasis` は文字の段ごとに大きさと行の高さをそろえたまま、見出しや選択中の言葉を強調する太さ
 - `bodyMedium` は控えめな幅いっぱいのボタン、`subheadMedium` は言葉だけのボタンに使う。`providerButtonLabel` は Google ボタンの文字を同じ高さの OS の Apple ボタンにそろえる。基準は 19pt の中太
 - `sectionHeadingGap` は節の見出しと罫の間。`opacity.cautionFill` と `cautionRule` は注意の囲みの下地と枠の濃さ

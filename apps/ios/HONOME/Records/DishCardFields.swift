@@ -113,10 +113,7 @@ extension DishCardController {
 
   /// Uses the type token at the card's selected Dynamic Type size.
   func fieldFont(_ token: TextStyleToken) -> UIFont {
-    BundledFonts.register()
-    let size = token.size * token.scale(at: appearance.textSize)
-    if let name = token.font.fontName, let font = UIFont(name: name, size: size) { return font }
-    return .systemFont(ofSize: size)
+    token.uiFont(at: appearance.textSize)
   }
 
   /// Resolves the token's full line height for UIKit measurement.

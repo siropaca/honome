@@ -63,7 +63,7 @@ struct RecordPlacePanel: View {
         atTop = value
       }
       .scrollDismissesKeyboard(.interactively)
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
       .frame(maxWidth: Tokens.Layout.controlMaxWidth)
       .padding(.horizontal, Tokens.Layout.screenMargin)
     }

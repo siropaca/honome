@@ -156,7 +156,7 @@
             )
             .overlay(alignment: .bottomTrailing) {
               if pose == "menu" {
-                patternMenu(.recordShoot, icon: "camera")
+                patternMenu(.recordShoot, icon: .camera)
                   .padding(.trailing, 20).padding(.bottom, 116)
               }
             }
@@ -343,26 +343,20 @@
             patternAlert =
               remove != nil || values.removeFailed == true || values.placeFailed == true
           }
-          .alert(
-            values.removeFailed == true
-              ? .mealRemoveFailed
-              : values.placeFailed == true ? .mealPlaceFailed : .mealRemoveAsk,
-            isPresented: $patternAlert
-          ) {
-            if remove != nil {
-              Button(.mealRemoveNo, role: .cancel) {}
-              Button(.mealRemoveYes, role: .destructive) {}
-            } else {
-              Button(.mealOk) {}.keyboardShortcut(.defaultAction)
-            }
-          } message: {
-            Text(
-              values.removeFailed == true
-                ? .mealRemoveFailedNote
-                : values.placeFailed == true
-                  ? .mealPlaceFailedNote
-                  : remove?.inRoll == true ? .mealRemoveNoteInRoll : .mealRemoveNote)
-          }
+          .confirmAlert(
+            Text(.mealRemoveAsk),
+            isPresented: Binding(
+              get: { patternAlert && remove != nil }, set: { patternAlert = $0 }),
+            message: Text(remove?.inRoll == true ? .mealRemoveNoteInRoll : .mealRemoveNote),
+            confirmTitle: Text(.mealRemoveYes), destructive: true, confirm: {}
+          )
+          .noticeAlert(
+            Text(values.removeFailed == true ? .mealRemoveFailed : .mealPlaceFailed),
+            isPresented: Binding(
+              get: { patternAlert && remove == nil }, set: { patternAlert = $0 }),
+            message: Text(
+              values.removeFailed == true ? .mealRemoveFailedNote : .mealPlaceFailedNote),
+            dismissRole: nil, defaultAction: true)
         }
       }
     }
@@ -520,22 +514,22 @@
             .padding(.horizontal, Tokens.Layout.screenMargin)
           })
       } else if pattern == .previewMenu {
-        patternMenu(.previewDownload, icon: "square.and.arrow.down")
+        patternMenu(.previewDownload, icon: .download)
           .position(x: max(112, layout.flashCenter.x + 22 - 112), y: layout.flashCenter.y + 61)
       }
     }
 
     /// Shows the menu item in a fixed route; the live screens use the native Menu control.
-    private func patternMenu(_ label: LocalizedStringResource, icon: String) -> some View {
+    private func patternMenu(_ label: LocalizedStringResource, icon: HonomeIconName) -> some View {
       HStack(spacing: gap(Tokens.Space.space3)) {
-        Image(systemName: icon).font(.system(size: 16)).frame(width: 20, height: 20)
+        HonomeIcon(icon, size: .row).frame(width: Tokens.Symbol.row)
         Text(label).textStyle(Tokens.Typography.body)
       }
       .padding(.horizontal, gap(Tokens.Space.space5))
       .padding(.vertical, gap(Tokens.Space.space2))
       .frame(minWidth: 224, minHeight: 46, alignment: .leading)
       .padding(.vertical, gap(Tokens.Space.space2))
-      .glassEffect(in: .rect(cornerRadius: 26))
+      .modifier(GlassPanel(ground: .page))
     }
 
     /// Describes the fixture's available measurement or the effect on its existing meal.
@@ -550,7 +544,7 @@
           .textStyle(Tokens.Typography.footnote, placeCap: 1.35)
           .foregroundStyle(.inkSecondary)
         if pose == "denied" {
-          Text(.placeOpenSettings).textStyle(Tokens.Typography.subhead).fontWeight(.medium)
+          Text(.placeOpenSettings).textStyle(Tokens.Typography.subheadMedium)
             .foregroundStyle(.gold).frame(minHeight: 44)
             .padding(.top, -gap(Tokens.Space.space4)).padding(.bottom, -gap(Tokens.Space.space2))
         }

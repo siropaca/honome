@@ -169,7 +169,7 @@
       status: Int, data: Data?
     )? {
       let account = ["id": UITestAccount.accountId, "email": UITestAccount.email]
-      let expiry = Date().addingTimeInterval(3600).formatted(.iso8601)
+      let expiry = Date().addingTimeInterval(3600).ISO8601Format()
       let session = [
         "id": UITestAccount.sessionId, "accessToken": "test-access",
         "refreshToken": "test-refresh", "accessTokenExpiresAt": expiry,

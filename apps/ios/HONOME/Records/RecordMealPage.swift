@@ -286,7 +286,7 @@ struct RecordMealPlacePicker: View {
         }
         shops
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
     }
   }
 
@@ -474,7 +474,7 @@ struct RecordMealViewer: View {
           Color.black.opacity(shown ? (reduced ? 1 : 1 - progress) : 0)
           RecordMealImage(
             print: selectedPrint, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 },
-            seed: selectedSeed, fillsFrame: true, largePlaceholder: true
+            seed: selectedSeed, fillsFrame: true
           )
           .id(selectedPrint.id)
           .frame(width: box.width, height: box.height)

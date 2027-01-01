@@ -70,7 +70,7 @@ struct RecordBandContents: View {
       } label: {
         hitArea(width: geometry.size.width)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle.words)
       .allowsHitTesting(canOpen)
       .accessibilityIdentifier(canOpen ? "record.meal.open" : "record.band")
       .onChange(of: visible, initial: true) { _, photos in model.visiblePhotos = photos }
@@ -294,16 +294,17 @@ enum RecordStripPrintLayout {
 struct RecordStripPrint: View {
   let pixels: CGImage?
   let overlaps: Bool
+  var photoAbsent = false
 
   var body: some View {
     let edge = RecordStripPrintBudget.edge
     let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto)
     ZStack {
       if overlaps { shape.fill(.paper).offset(x: Tokens.PhotoOverlay.stripPrintSeam) }
-      Color.surface.clipShape(shape)
-      if let pixels {
-        Image(decorative: pixels, scale: 1).resizable().scaledToFill()
-          .frame(width: edge, height: edge).clipShape(shape)
+      if photoAbsent {
+        DishSlip(name: nil, width: edge)
+      } else {
+        PhotoPrint(image: pixels.map { Image(decorative: $0, scale: 1) })
       }
     }
     .frame(width: edge, height: edge)
@@ -325,12 +326,8 @@ private struct RecordPrint: View {
   }
 
   var body: some View {
-    RecordStripPrint(pixels: pixels, overlaps: overlaps)
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: UIApplication.didReceiveMemoryWarningNotification
-        )
-      ) { _ in memoryWarnings += 1 }
+    RecordStripPrint(pixels: pixels, overlaps: overlaps, photoAbsent: item.photoID == nil)
+      .onPhotoMemoryWarning { memoryWarnings += 1 }
       .task(id: PhotoRequest(item: item, warnings: memoryWarnings)) {
         guard let photo = item.photoID else {
           pixels = nil

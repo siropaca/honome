@@ -605,7 +605,7 @@ struct MainTabs: View {
             isPresented: Binding(
               get: { muteRequest != nil }, set: { if !$0 { muteRequest = nil } }),
             presenting: muteRequest, message: { _ in Text(.syncElsewhereGoneNote) },
-            cancelTitle: Text(.settingsCancel), confirmTitle: Text(.syncElsewhereGoneYes),
+            cancelTitle: Text(.settingsCancel), confirmTitle: { _ in Text(.syncElsewhereGoneYes) },
             confirm: { request in Task { await account?.syncScreen.mute(request) } })
       }
   }

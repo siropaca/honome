@@ -31,15 +31,14 @@ extension View {
     _ title: Text, isPresented: Binding<Bool>, presenting value: Value?,
     message: @escaping (Value) -> Text? = { _ in nil },
     cancelTitle: Text = Text(.mealRemoveNo), cancelID: String? = nil,
-    confirmTitle: Text, confirmID: String? = nil, destructive: Bool = false,
-    canConfirm: Bool = true,
-    cancel: @escaping () -> Void = {}, confirm: @escaping (Value) -> Void
+    confirmTitle: @escaping (Value) -> Text, confirmID: String? = nil, destructive: Bool = false,
+    defaultAction: Bool = false, confirm: @escaping (Value) -> Void
   ) -> some View {
     alert(title, isPresented: isPresented, presenting: value) { value in
       confirmationButtons(
-        cancelTitle: cancelTitle, cancelID: cancelID, confirmTitle: confirmTitle,
-        confirmID: confirmID, destructive: destructive, canConfirm: canConfirm,
-        cancel: cancel, confirm: { confirm(value) })
+        cancelTitle: cancelTitle, cancelID: cancelID, confirmTitle: confirmTitle(value),
+        confirmID: confirmID, destructive: destructive, defaultAction: defaultAction,
+        confirm: { confirm(value) })
     } message: { value in
       message(value)
     }
@@ -49,12 +48,13 @@ extension View {
   @ViewBuilder
   private func confirmationButtons(
     cancelTitle: Text, cancelID: String?, confirmTitle: Text, confirmID: String?,
-    destructive: Bool, canConfirm: Bool, cancel: @escaping () -> Void,
-    confirm: @escaping () -> Void
+    destructive: Bool, canConfirm: Bool = true, defaultAction: Bool = false,
+    cancel: @escaping () -> Void = {}, confirm: @escaping () -> Void
   ) -> some View {
     Button(role: .cancel, action: cancel) { cancelTitle }
       .accessibilityIdentifier(cancelID ?? "", isEnabled: cancelID != nil)
     Button(role: destructive ? .destructive : nil, action: confirm) { confirmTitle }
+      .keyboardShortcut(defaultAction ? .defaultAction : nil)
       .accessibilityIdentifier(confirmID ?? "", isEnabled: confirmID != nil)
       .disabled(!canConfirm)
   }
@@ -63,7 +63,7 @@ extension View {
   func noticeAlert(
     _ title: Text, isPresented: Binding<Bool>, message: Text? = nil,
     dismissID: String? = nil, dismissRole: ButtonRole? = .cancel,
-    retry: AlertRetry? = nil, dismiss: @escaping () -> Void = {}
+    retry: AlertRetry? = nil, defaultAction: Bool = false, dismiss: @escaping () -> Void = {}
   ) -> some View {
     alert(title, isPresented: isPresented) {
       if let retry {
@@ -71,6 +71,7 @@ extension View {
           .accessibilityIdentifier(retry.id)
       }
       Button(role: dismissRole, action: dismiss) { Text(.mealOk) }
+        .keyboardShortcut(defaultAction ? .defaultAction : nil)
         .accessibilityIdentifier(dismissID ?? "", isEnabled: dismissID != nil)
     } message: {
       message

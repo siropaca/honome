@@ -33,6 +33,23 @@
     }
   }
 
+  extension TextStyleToken {
+    /// Resolves the design token for UIKit text at the same reading size as SwiftUI.
+    public func uiFont(at textSize: DynamicTypeSize) -> UIFont {
+      BundledFonts.register()
+      let points = size * scale(at: textSize)
+      if let name = font.fontName, let face = UIFont(name: name, size: points) { return face }
+      let emphasis: UIFont.Weight =
+        switch weight {
+        case 500: .medium
+        case 600: .semibold
+        case 700: .bold
+        default: .regular
+        }
+      return .systemFont(ofSize: points, weight: emphasis)
+    }
+  }
+
   /// Sets text in a step of the type scale: its typeface, and its size and line height grown
   /// with the Dynamic Type size as `TextStyleToken.scale` allows.
   struct TokenTextStyle: ViewModifier {
