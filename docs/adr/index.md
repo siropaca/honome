@@ -11,3 +11,4 @@
 | [0007](0007-spec-mock-and-staged-delivery.md) | 仕様のモックで段ごとに合わせ、技術を検討してから iOS に作り、TestFlight で配る            | 採用                        |
 | [0008](0008-japanese-and-english.md)          | アプリは最初から日本語と英語に対応する                                                    | 置き換え (0009)             |
 | [0009](0009-japanese-first-in-japan.md)       | 最初は日本語だけで作り、日本で公開する                                                    | 採用                        |
+| [0010](0010-shared-parts.md)                  | 画面は共通の部品で組み、部品の外での直書きを検査で止める                                  | 採用                        |

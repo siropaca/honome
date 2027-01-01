@@ -17,10 +17,11 @@ tasks:
       - pnpm lefthook install
 
   check:
-    desc: lint とフォーマット、開発の鍵と映像の除外を検査する
+    desc: lint とフォーマット、開発の鍵と映像の除外、文書のリンクを検査する
     cmds:
       - pnpm check
-      - node --test scripts/git-ignore.test.mjs
+      - node --test scripts/*.test.mjs
+      - node scripts/check-docs.mjs
 
   fix:
     desc: lint とフォーマットを自動修正する

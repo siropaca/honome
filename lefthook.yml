@@ -6,6 +6,10 @@ pre-commit:
     biome:
       glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,md}"
       run: pnpm biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    # リンクの先は変えていないファイルにもあるので、文書を全部見る (1 秒もかからない)
+    docs:
+      glob: "*.md"
+      run: node scripts/check-docs.mjs
     # task check:ios:format と同じフォルダの Swift (Scripts/ の道具は外す)
     swift-format:
       glob:
