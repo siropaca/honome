@@ -49,7 +49,7 @@ extension RecordStore {
     let start = payload.start
     let item = start.itemID.recordKey
     let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
-    guard let meal = try liveItemMeal(db, item: item) else { return .itemGone }
+    guard let meal = try displayedItemMeal(db, item: item) else { return .itemGone }
     guard !hasUnderPhotoFeeling(itemID: start.itemID) else {
       throw RecordEditError.feelingInProgress
     }
@@ -92,9 +92,15 @@ extension RecordStore {
       }
       if nameChanged, start.fields.name.value == nil, name != nil { events.append(.nameSet) }
       var observed: [Int64?] = []
-      if nameChanged { observed.append(start.fields.name.changedAt) }
-      if memoChanged { observed.append(start.fields.memo.changedAt) }
-      if feelingChanged { observed.append(start.fields.feeling.changedAt) }
+      if nameChanged {
+        observed += [start.fields.name.changedAt, start.originalEditTimes?.name]
+      }
+      if memoChanged {
+        observed += [start.fields.memo.changedAt, start.originalEditTimes?.memo]
+      }
+      if feelingChanged {
+        observed += [start.fields.feeling.changedAt, start.originalEditTimes?.feeling]
+      }
       let edit = try ItemEdit(
         op: UUID.recordID(atMs: atMs).recordKey,
         changedAt: nextItemEditChangedAt(nowMs: atMs, observedChangedAt: observed),
@@ -227,7 +233,6 @@ extension RecordStore {
           field.answeredAt, body.pairOp,
         ])
     }
-    try refreshArrangements(db, items: [body.itemId])
     if let feeling = body.feeling, feeling.value != nil || feeling.declined == true {
       try answerMealQuestion(
         db, item: body.itemId, answeredAt: recordMilliseconds(feeling.answeredAt),
@@ -235,13 +240,27 @@ extension RecordStore {
     }
   }
 
-  func liveItemMeal(_ db: Database, item: String) throws -> String? {
+  /// Looks up the stable membership needed by the save, locate and replay paths.
+  func liveItemSavedMeal(_ db: Database, item: String) throws -> String? {
     try String.fetchOne(
       db,
       sql: """
         SELECT m.meal_id FROM memberships m JOIN items i USING (account_id, item_id)
         WHERE i.account_id = ? AND i.item_id = ? AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        """, arguments: [owner, item])
+  }
+
+  /// Follows the representative of a live item to the meal where its photo is displayed.
+  func displayedItemMeal(_ db: Database, item: String) throws -> String? {
+    try String.fetchOne(
+      db,
+      sql: """
+        SELECT lead.meal_id FROM record_memberships m
+        JOIN record_meal_items lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
+        WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
+            AND r.item_id IN (m.item_id, lead.item_id))
         """, arguments: [owner, item])
   }
 
@@ -265,9 +284,11 @@ extension RecordStore {
     else { return nil }
     let pair: String? = row["pair_op"]
     let dish = pair == nil ? nil : try arrangedDishes(db, leads: [lead.recordKey])[lead.recordKey]
+    let original = Self.itemEditFields(row)
     return .init(
-      itemID: lead, mealID: meal, fields: dish?.fields ?? Self.itemEditFields(row),
-      pairOp: pair.flatMap(UUID.init(uuidString:)))
+      itemID: lead, mealID: meal, fields: dish?.fields ?? original,
+      pairOp: pair.flatMap(UUID.init(uuidString:)),
+      originalEditTimes: pair == nil ? nil : .init(original))
   }
 
   static let itemEditColumns = """

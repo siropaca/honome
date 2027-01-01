@@ -17,16 +17,44 @@ extension RecordStore {
       })
   }
 
-  /// All live originals in the effective meal, including photos grouped under one dish.
+  /// All live originals shown in the meal, including photos whose lead is in a different meal.
   func arrangementLiveItemKeys(_ db: Database, meal: String) throws -> [String] {
     try String.fetchAll(
       db,
       sql: """
-        SELECT item_id FROM record_memberships m WHERE account_id = ? AND meal_id = ?
-          AND NOT EXISTS (SELECT 1 FROM removed_items r
-            WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+        WITH leads AS MATERIALIZED (
+          SELECT m.account_id, m.item_id FROM record_meal_items m
+          WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+        )
+        SELECT item_id FROM leads
+        UNION ALL
+        SELECT a.item_id FROM leads m
+        CROSS JOIN arranged_items a ON a.account_id = m.account_id AND a.lead_id = m.item_id
+        CROSS JOIN memberships saved ON saved.account_id = a.account_id AND saved.item_id = a.item_id
+        WHERE a.item_id <> a.lead_id AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = a.account_id AND r.item_id = a.item_id)
         ORDER BY item_id
         """, arguments: [owner, meal])
+  }
+
+  static func displayedMealItemsSQL(account: String, meal: String) -> String {
+    """
+    SELECT 1 FROM record_meal_items m
+    WHERE m.account_id = \(account) AND m.meal_id = \(meal)
+      AND NOT EXISTS (SELECT 1 FROM removed_items r
+        WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+    """
+  }
+
+  func hasDisplayedMealItems(_ db: Database, meal: String) throws -> Bool {
+    try Self.hasDisplayedMealItems(db, owner: owner, meal: meal)
+  }
+
+  static func hasDisplayedMealItems(_ db: Database, owner: String, meal: String) throws -> Bool {
+    try Bool.fetchOne(
+      db, sql: "SELECT EXISTS (\(displayedMealItemsSQL(account: "?", meal: "?")))",
+      arguments: [owner, meal]) == true
   }
 
   func displayedPlaceDecision(_ db: Database, meal: String, links: MealLinks? = nil)

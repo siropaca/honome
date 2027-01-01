@@ -682,7 +682,8 @@ extension RecordStore {
       guard let decoded = try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner),
         case .mealMemo(let memo) = decoded
       else { return false }
-      let items = try liveItemKeys(db, meal: memo.mealId)
+      var links = try arrangementMealLinks(db)
+      let items = try arrangementLiveItemKeys(db, meal: links.target(memo.mealId))
       if memo.memo.value != nil, items.isEmpty { return true }
       try enqueue(
         db, bytes: raw, op: op, kind: "mealMemo", save: nil, meal: memo.mealId,
@@ -710,7 +711,7 @@ extension RecordStore {
         case .edit(let edit) = decoded
       else { return false }
       if try isSyncRemoved(db, item: edit.itemId) { return true }
-      guard let meal = try liveItemMeal(db, item: edit.itemId) else { return false }
+      guard let meal = try liveItemSavedMeal(db, item: edit.itemId) else { return false }
       if try Bool.fetchOne(
         db,
         sql: """
@@ -791,16 +792,14 @@ extension RecordStore {
   ) throws -> [(String, [Row])]? {
     let op: String = row["op"]
     guard let payload = body["decision"] as? [String: Any], payload["decisionId"] as? String == op,
-      let meal = payload["mealId"] as? String,
-      try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (
-            SELECT 1 FROM memberships m WHERE m.account_id = ? AND m.meal_id = ?
-              AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
-          )
-          """, arguments: [owner, meal]) == true
+      let meal = payload["mealId"] as? String
     else { return nil }
+    if body["saveId"] is String {
+      guard try !liveItemKeys(db, meal: meal).isEmpty else { return nil }
+    } else {
+      var links = try arrangementMealLinks(db)
+      guard try hasDisplayedMealItems(db, meal: links.target(meal)) else { return nil }
+    }
     let decisions = try archivedRows(
       source, table: "place_decisions", key: "decision_id", value: op)
     guard let decision = decisions.first, decision["meal_id"] as String == meal else { return nil }

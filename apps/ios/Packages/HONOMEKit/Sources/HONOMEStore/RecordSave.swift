@@ -368,7 +368,9 @@ extension RecordStore {
   }
 
   /// Writes the normalized rows represented by a save body.
-  func insertSave(_ db: Database, body: SaveRecordBody) throws {
+  func insertSave(
+    _ db: Database, body: SaveRecordBody, batch: ArrangementProjectionBatch? = nil
+  ) throws {
     let item = body.item
     let photo = body.photo
     let membership = body.membership
@@ -411,7 +413,7 @@ extension RecordStore {
         recordMilliseconds(membership.decidedAt),
       ])
     try insertLocation(db, body.location)
-    try refreshArrangements(db, items: [item.itemId])
+    try refreshArrangements(db, items: [item.itemId], batch: batch)
   }
 
   /// Writes a location observation independently of membership.

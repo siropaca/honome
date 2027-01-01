@@ -583,7 +583,7 @@ extension RecordStore {
   }
 
   /// Redacts unused shop coordinates while preserving late items' decision and name history.
-  func pruneUnusedPlaces(_ db: Database) throws {
+  func pruneUnusedPlaces(_ db: Database, mealTargets: String? = nil) throws {
     let drafts = try Row.fetchAll(
       db,
       sql: """
@@ -611,7 +611,10 @@ extension RecordStore {
           AND b.shop_id = s.shop_id)
         RETURNING shop_id
         """,
-      arguments: ["owner": owner, "draftKeys": draftKeys, "mealTargets": syncShopMealTargets(db)])
+      arguments: [
+        "owner": owner, "draftKeys": draftKeys,
+        "mealTargets": mealTargets ?? syncShopMealTargets(db),
+      ])
     for shop in redacted {
       try db.execute(
         sql: """

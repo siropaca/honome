@@ -57,6 +57,21 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(detail.items.first?.photos.map(\.photoID) == captures.map(\.photoID))
     #expect(detail.items.first?.photos.map(\.atMs) == captures.map(\.atMs))
     #expect(detail.appearances.first?.photo?.photoID == lead.photoID)
+    for capture in captures {
+      let editing = try await storage.editedItemSnapshot(
+        capture.itemID, online: true, nowMs: request.nowMs)
+      #expect(editing?.sheet?.id == moved)
+      #expect(editing?.sheet?.items.first?.atMs == lead.atMs)
+      #expect(editing?.sheet?.items.first?.photos == detail.items.first?.photos)
+    }
+    try await storage.access { store in
+      try store.read { db, _ in
+        let movedItems = try store.arrangementLiveItemKeys(db, meal: moved.recordKey)
+        let originalItems = try store.arrangementLiveItemKeys(db, meal: original.mealID.recordKey)
+        #expect(movedItems == captures.map(\.itemID.recordKey).sorted())
+        #expect(originalItems.isEmpty)
+      }
+    }
     let band = try await storage.recordSnapshot(request)
     #expect(band.meal?.id == latest.mealID)
     #expect(band.sheet?.items.first?.photos == detail.items.first?.photos)
@@ -72,6 +87,8 @@ struct RecordArrangementReadTests: RecordReviewFixture {
         arguments: [owner, later.itemID.recordKey, try rid().recordKey, request.nowMs])
     }
     #expect(try await storage.recordPhotoURL(itemID: lead.itemID, photoID: later.photoID) == nil)
+    #expect(
+      try await storage.editedItemSnapshot(later.itemID, online: true, nowMs: request.nowMs) == nil)
     let surviving = try await storage.mealSnapshot(id: moved)?.items.first?.photos
     #expect(surviving?.map(\.photoID) == tied.map(\.photoID))
 

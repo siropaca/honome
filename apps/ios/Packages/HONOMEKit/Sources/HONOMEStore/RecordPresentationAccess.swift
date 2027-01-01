@@ -116,7 +116,7 @@ extension RecordStore {
   fileprivate func editingSnapshot(_ db: Database, itemID: UUID, online: Bool, nowMs: Int64)
     throws -> RecordSnapshot?
   {
-    guard let key = try liveItemMeal(db, item: itemID.recordKey),
+    guard let key = try displayedItemMeal(db, item: itemID.recordKey),
       let meal = UUID(uuidString: key)
     else { return nil }
     return try snapshot(

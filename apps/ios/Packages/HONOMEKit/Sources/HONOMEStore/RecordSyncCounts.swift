@@ -60,7 +60,8 @@ extension RecordStore {
 
   private static let unlinkedSyncClearsSQL = """
     FROM pending_sync_outbox o WHERE o.kind = 'mealMemo' AND o.memo_type = 'null'
-      AND NOT EXISTS (\(liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id")))
+      AND o.meal_id IS NOT NULL
+      AND NOT EXISTS (\(displayedMealItemsSQL(account: "o.account_id", meal: "o.meal_id")))
       AND NOT EXISTS (
         SELECT 1 FROM outbox r WHERE r.account_id = o.account_id AND r.meal_id = o.meal_id
           AND r.kind = 'remove' AND r.accepted_seq IS NULL)
@@ -79,28 +80,35 @@ extension RecordStore {
     SELECT (SELECT count(DISTINCT lead_id) FROM (\(pendingLeadsSQL))) AS item_count,
       (SELECT count(DISTINCT coalesce(r.removal_lead, x.item_id)) \(syncRemovalWorkSQL)) AS removal_count,
       (SELECT json_group_array(DISTINCT o.meal_id) \(unlinkedSyncClearsSQL)) AS unlinked_meals,
-      EXISTS (SELECT 1 FROM pending_sync_outbox o WHERE o.kind = 'mealMemo'
-        AND o.last_code = 'emptyMeal' AND o.memo_type = 'text'
-        AND EXISTS (\(liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id")))) AS held_memo
+      (SELECT json_group_array(DISTINCT o.meal_id) FROM pending_sync_outbox o
+        WHERE o.kind = 'mealMemo' AND o.last_code = 'emptyMeal' AND o.memo_type = 'text'
+          AND o.meal_id IS NOT NULL) AS held_meals
     """
 
   static func syncWorkCounts(_ db: Database, owner: String) throws -> RecordSyncWorkCounts {
     let row = try Row.fetchOne(db, sql: syncWorkCountsSQL, arguments: ["owner": owner])
-    let meals: String = row?["unlinked_meals"] ?? "[]"
-    let unlinked = try JSONDecoder().decode([String].self, from: Data(meals.utf8))
+    let unlinked: String = row?["unlinked_meals"] ?? "[]"
+    let held: String = row?["held_meals"] ?? "[]"
+    let decoder = JSONDecoder()
+    let unlinkedMeals = try decoder.decode([String].self, from: Data(unlinked.utf8))
+    let heldMeals = try decoder.decode([String].self, from: Data(held.utf8))
+    let targets =
+      try unlinkedMeals.isEmpty && heldMeals.isEmpty
+      ? [:] : arrangementMealTargets(db, owner: owner)
     return .init(
       itemCount: row?["item_count"] ?? 0, removalCount: row?["removal_count"] ?? 0,
-      unlinkedClearCount: try unlinkedClearCount(db, owner: owner, meals: unlinked),
-      hasHeldMemo: row?["held_memo"] ?? false)
+      unlinkedClearCount: try unlinkedClearCount(
+        db, owner: owner, meals: unlinkedMeals, targets: targets),
+      hasHeldMemo: try heldMeals.contains {
+        try hasDisplayedMealItems(db, owner: owner, meal: targets[$0] ?? $0)
+      })
   }
 
   /// Internal clears follow their displayed meal, including when its last remove is still pending.
-  private static func unlinkedClearCount(_ db: Database, owner: String, meals: [String]) throws
-    -> Int
-  {
-    guard !meals.isEmpty else { return 0 }
-    let targets = try arrangementMealTargets(db, owner: owner)
-    guard !targets.isEmpty else { return meals.count }
+  private static func unlinkedClearCount(
+    _ db: Database, owner: String, meals: [String], targets: [String: String]
+  ) throws -> Int {
+    guard !meals.isEmpty, !targets.isEmpty else { return meals.count }
     let removing = try String.fetchAll(
       db,
       sql: """
@@ -108,7 +116,9 @@ extension RecordStore {
           AND accepted_seq IS NULL AND meal_id IS NOT NULL
         """, arguments: [owner])
     let cleared = Set(meals.map { targets[$0] ?? $0 })
-    return cleared.subtracting(removing.map { targets[$0] ?? $0 }).count
+    return try cleared.subtracting(removing.map { targets[$0] ?? $0 }).filter {
+      try !hasDisplayedMealItems(db, owner: owner, meal: $0)
+    }.count
   }
 
   /// Shares the pending projection with the sync status and every visible account surface.

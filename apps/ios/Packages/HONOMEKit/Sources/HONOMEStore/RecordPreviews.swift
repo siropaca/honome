@@ -225,7 +225,7 @@ extension RecordStorage {
       try store.read { db, _ in
         guard try store.syncPosition(db).epoch == work.epoch,
           try store.syncPhoto(db, id: key) == work.photo,
-          try store.liveItemMeal(db, item: work.photo.itemID) != nil,
+          try store.liveItemSavedMeal(db, item: work.photo.itemID) != nil,
           try store.syncOriginalVersion(db, photo: key) == work.revision
         else { throw RecordSyncError.sessionChanged }
       }
@@ -266,9 +266,10 @@ extension RecordStorage {
           db,
           sql: """
             WITH ranked AS (
-              SELECT p.photo_id, i.at, i.item_id, m.meal_id, l.first_upload,
-                min(i.at) OVER (PARTITION BY m.meal_id) AS meal_at
-              FROM item_photos p JOIN memberships m USING (account_id, item_id)
+              SELECT p.photo_id, i.at, i.item_id, lead.meal_id, l.first_upload,
+                min(i.at) OVER (PARTITION BY lead.meal_id) AS meal_at
+              FROM item_photos p JOIN record_memberships m USING (account_id, item_id)
+              JOIN record_memberships lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
               JOIN items i USING (account_id, item_id)
               JOIN local_photos l USING (account_id, photo_id)
               WHERE p.account_id = :owner AND p.ordinal = 0

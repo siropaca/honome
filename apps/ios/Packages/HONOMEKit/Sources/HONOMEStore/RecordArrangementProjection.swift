@@ -4,27 +4,26 @@ import HONOMEAPI
 import HONOMEDomain
 
 /// Photo history can link items across meals. Merge history can link meals across old IDs.
-private struct ArrangementHistory {
-  let operations: [ArrangementOperation]
-  let pairsByItem: [String: [Int]]
-  let mergesByMeal: [String: [String]]
+struct ArrangementHistory {
+  private(set) var operations: [ArrangementOperation] = []
+  private var byItem: [String: [Int]] = [:]
+  private var mergesByMeal: [String: [Int]] = [:]
+  private var merges: [ArrangementOperation] = []
+  private var assignmentsByMeal: [String: [Int]] = [:]
 
   init(_ operations: [ArrangementOperation]) {
-    self.operations = operations
-    var pairs: [String: [Int]] = [:]
-    var merges: [String: [String]] = [:]
-    for (index, operation) in operations.enumerated() {
-      switch operation.action {
-      case .pair(let items, _, _):
-        for item in items { pairs[item, default: []].append(index) }
-      case .merge(let other, _):
-        merges[operation.from, default: []].append(other)
-        merges[other, default: []].append(operation.from)
-      default: break
-      }
+    for operation in operations { append(operation) }
+  }
+
+  mutating func append(_ operation: ArrangementOperation) {
+    let index = operations.count
+    operations.append(operation)
+    for item in operation.itemKeys { byItem[item, default: []].append(index) }
+    if case .merge = operation.action {
+      merges.append(operation)
+      for meal in operation.mergeMeals { mergesByMeal[meal, default: []].append(index) }
     }
-    pairsByItem = pairs
-    mergesByMeal = merges
+    if let meal = operation.assignment { assignmentsByMeal[meal, default: []].append(index) }
   }
 
   func photoComponent(_ items: Set<String>) -> Set<String> {
@@ -32,8 +31,11 @@ private struct ArrangementHistory {
     var pending = Array(items)
     var visitedPairs: Set<Int> = []
     while let item = pending.popLast() {
-      for pair in pairsByItem[item] ?? [] where visitedPairs.insert(pair).inserted {
-        for key in operations[pair].itemKeys where keys.insert(key).inserted {
+      for index in byItem[item] ?? [] {
+        guard case .pair(let members, _, _) = operations[index].action,
+          visitedPairs.insert(index).inserted
+        else { continue }
+        for key in members where keys.insert(key).inserted {
           pending.append(key)
         }
       }
@@ -45,25 +47,43 @@ private struct ArrangementHistory {
     var keys = meals
     var pending = Array(meals)
     while let meal = pending.popLast() {
-      for key in mergesByMeal[meal] ?? [] where keys.insert(key).inserted {
-        pending.append(key)
+      for index in mergesByMeal[meal] ?? [] {
+        for key in operations[index].mergeMeals where keys.insert(key).inserted {
+          pending.append(key)
+        }
       }
     }
     return keys
   }
 
   func relevantOperations(items: Set<String>, meals: Set<String>) -> [ArrangementOperation] {
-    let touched = operations.filter { !items.isDisjoint(with: $0.itemKeys) }
+    let touched = Set(items.flatMap { byItem[$0] ?? [] }).map { operations[$0] }
     let roots = mealComponent(meals.union(touched.compactMap(\.assignment)))
-    return touched + operations.filter { !roots.isDisjoint(with: $0.mergeMeals) }
+    let merges = Set(roots.flatMap { mergesByMeal[$0] ?? [] }).map { operations[$0] }
+    return touched + merges
   }
+
+  func mealLinks() -> MealLinks { MealLinks(merges) }
+
+  func assignedItems(in meals: Set<String>) -> [String] {
+    meals.flatMap { meal in
+      (assignmentsByMeal[meal] ?? []).flatMap { operations[$0].itemKeys }
+    }
+  }
+}
+
+/// The decoded history for one inbox application. Each entry still updates the overlay in order.
+final class ArrangementProjectionBatch {
+  var history: ArrangementHistory?
 }
 
 extension RecordStore {
   /// Records exact validated bytes and updates their projection within the caller's transaction.
   func projectArrangement(
-    _ db: Database, operation: ArrangementOperation, raw: Data, madeHere: Bool
+    _ db: Database, operation: ArrangementOperation, raw: Data, madeHere: Bool,
+    batch: ArrangementProjectionBatch? = nil
   ) throws {
+    if let batch { _ = try arrangementHistory(db, batch: batch) }
     try db.execute(
       sql: """
         INSERT INTO arrangements (account_id, op, changed_at, body, made_here) VALUES (?, ?, ?, ?, ?)
@@ -81,15 +101,17 @@ extension RecordStore {
         sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING",
         arguments: [owner, destination])
     }
+    batch?.history?.append(operation)
     try refreshArrangements(
-      db, items: Set(operation.itemKeys), merging: Set(operation.mergeMeals))
+      db, items: Set(operation.itemKeys), merging: Set(operation.mergeMeals), batch: batch)
   }
 
   /// Runs after source rows have changed. Unrelated items are never loaded or rewritten.
   func refreshArrangements(
-    _ db: Database, items: Set<String>, merging meals: Set<String> = []
+    _ db: Database, items: Set<String>, merging meals: Set<String> = [],
+    batch: ArrangementProjectionBatch? = nil
   ) throws {
-    let history = try arrangementHistory(db)
+    let history = try arrangementHistory(db, batch: batch)
     guard !history.operations.isEmpty else { return }
     try updateArrangementRows(db, items: items, merging: meals, history: history)
   }
@@ -181,16 +203,20 @@ extension RecordStore {
       })
   }
 
-  private func arrangementHistory(
-    _ db: Database, through operation: ArrangementOperation? = nil
+  func arrangementHistory(
+    _ db: Database, through operation: ArrangementOperation? = nil,
+    batch: ArrangementProjectionBatch? = nil
   ) throws -> ArrangementHistory {
+    if let history = batch?.history { return history }
     let rows = try Data.fetchAll(
       db,
       sql: """
         SELECT body FROM arrangements WHERE account_id = ?
           AND (? IS NULL OR (changed_at, op) <= (?, ?))
         """, arguments: [owner, operation?.op, operation?.changedAt, operation?.op])
-    return ArrangementHistory(try Self.decodeArrangements(rows))
+    let history = ArrangementHistory(try Self.decodeArrangements(rows))
+    batch?.history = history
+    return history
   }
 
   /// Reads the connected photo history without loading the owner's meal changes or other groups.
@@ -239,10 +265,7 @@ extension RecordStore {
         SELECT m.item_id FROM json_each(?) AS keys
         CROSS JOIN memberships m ON m.account_id = ? AND m.meal_id = keys.value
         """, arguments: [arrangementKeys(meals), owner])
-    let assigned = history.operations.filter { operation in
-      operation.assignment.map { meals.contains($0) } ?? false
-    }.flatMap(\.itemKeys)
-    return Set(saved + assigned)
+    return Set(saved + history.assignedItems(in: meals))
   }
 
   private func updateArrangementRows(

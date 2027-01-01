@@ -297,7 +297,7 @@ extension RecordStore {
     case .mealMemo(let memo): return memo.mealId
     case .arrange(let operation, _): return operation.replayMeal
     case .edit(let edit):
-      return try liveItemMeal(db, item: edit.itemId)
+      return try liveItemSavedMeal(db, item: edit.itemId)
     case .locate(let locate):
       return try String.fetchOne(
         db,
@@ -421,17 +421,6 @@ extension RecordStore {
 
   /// Restores affected item sets and restarts their visible pending time at comparison completion.
   func activateSyncReplay(_ db: Database, atMs: Int64) throws {
-    // A hidden text has no replay dependency until a live member arrives.
-    try db.execute(
-      sql: """
-        UPDATE outbox AS o SET replay_order = NULL, accepted_seq = NULL
-        WHERE account_id = ? AND kind = 'mealMemo' AND replay_order IS NOT NULL
-          AND (
-            coalesce(\(Self.mealMemoValueTypeSQL(body: "o.body")), '') NOT IN ('text', 'null')
-            OR (\(Self.mealMemoValueTypeSQL(body: "o.body")) = 'text'
-              AND NOT EXISTS (\(Self.liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id"))))
-          )
-        """, arguments: [owner])
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -445,7 +434,9 @@ extension RecordStore {
       switch row["kind"] as String {
       case "mealMemo":
         let raw: Data = row["body"]
-        guard (try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner)) != nil else {
+        guard let meal: String = row["meal_id"],
+          (try? SyncRecordBody(kind: "mealMemo", op: op, body: raw, owner: owner)) != nil
+        else {
           // Keep malformed bytes available for recovery without making them a replay dependency.
           try db.execute(
             sql:
@@ -453,7 +444,7 @@ extension RecordStore {
             arguments: [owner, op])
           continue
         }
-        if let meal: String = row["meal_id"] { try relinkMealMemoOutbox(db, meal: meal) }
+        try relinkMealMemoOutbox(db, meal: meal)
       case "arrange":
         let raw: Data = row["body"]
         guard let decoded = try? SyncRecordBody(kind: "arrange", op: op, body: raw, owner: owner),
@@ -468,7 +459,17 @@ extension RecordStore {
         }
       case "place":
         if let meal: String = row["meal_id"] {
-          for item in try liveItemKeys(db, meal: meal) {
+          let items: [String]
+          if (row["save_id"] as String?) != nil {
+            items = try liveItemKeys(db, meal: meal)
+          } else {
+            var links = try arrangementMealLinks(db)
+            items = try arrangementLiveItemKeys(db, meal: links.target(meal))
+            try db.execute(
+              sql: "DELETE FROM outbox_items WHERE account_id = ? AND op = ?",
+              arguments: [owner, op])
+          }
+          for item in items {
             try db.execute(
               sql: "INSERT INTO outbox_items VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
               arguments: [owner, op, item])

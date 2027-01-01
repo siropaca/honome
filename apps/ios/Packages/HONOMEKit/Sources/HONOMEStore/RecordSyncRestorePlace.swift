@@ -14,7 +14,7 @@ extension RecordStorage {
 
 extension RecordStore {
   /// Requests one original entry for each previously redacted shop now used by a live record.
-  func requestRedactedSyncShops(_ db: Database) throws {
+  func requestRedactedSyncShops(_ db: Database, mealTargets: String? = nil) throws {
     try db.execute(
       sql: """
         UPDATE inbox SET restore_requested = 1
@@ -30,7 +30,7 @@ extension RecordStore {
           AND seq = (SELECT min(i.seq) FROM inbox i WHERE i.account_id = :owner
             AND i.redacted_shop_id = inbox.redacted_shop_id)
           AND restore_requested = 0
-        """, arguments: ["owner": owner, "mealTargets": syncShopMealTargets(db)])
+        """, arguments: ["owner": owner, "mealTargets": mealTargets ?? syncShopMealTargets(db)])
   }
 
   /// Rejects a late reply if the last live reference was removed while it was in flight.
@@ -63,10 +63,9 @@ extension RecordStore {
     """
   }
 
-  func syncShopMealTargets(_ db: Database) throws -> String {
-    String(
-      decoding: try JSONEncoder().encode(Self.arrangementMealTargets(db, owner: owner)),
-      as: UTF8.self)
+  func syncShopMealTargets(_ db: Database, links cachedLinks: MealLinks? = nil) throws -> String {
+    var links = try cachedLinks ?? arrangementMealLinks(db)
+    return String(decoding: try JSONEncoder().encode(links.targets()), as: UTF8.self)
   }
 
   /// Remembers the previously visible decision whose coordinates removed its replayable body.
@@ -97,10 +96,12 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db, sql: "SELECT meal_id, decision_id FROM restore_places WHERE account_id = ?",
       arguments: [owner])
+    guard !rows.isEmpty else { return }
+    var links = try arrangementMealLinks(db)
     for row in rows {
       let meal: String = row["meal_id"]
       let id: String = row["decision_id"]
-      let items = try liveItemKeys(db, meal: meal)
+      let items = try arrangementLiveItemKeys(db, meal: links.target(meal))
       guard !items.isEmpty else { continue }
       let old = try readDecision(db, id: id, meal: meal)
       let facts = try Row.fetchAll(

@@ -330,15 +330,7 @@ extension RecordStore {
     _ db: Database, item: String, answeredAt: Int64, local: Bool
   ) throws {
     guard
-      let meal = try String.fetchOne(
-        db,
-        sql: """
-          SELECT lead.meal_id FROM record_memberships m
-          JOIN record_meal_items lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
-          WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
-            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
-              AND r.item_id IN (m.item_id, lead.item_id))
-          """, arguments: [owner, item]),
+      let meal = try displayedItemMeal(db, item: item),
       let question = try relatedMealQuestion(db, meal: meal)
     else { return }
     if local, question.state.end?.reason == .opened { return }

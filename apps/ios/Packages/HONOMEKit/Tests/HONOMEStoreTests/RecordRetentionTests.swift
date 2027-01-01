@@ -221,6 +221,34 @@ struct RecordRetentionTests: RecordReviewFixture {
     #expect(FileManager.default.fileExists(atPath: newFile.path))
   }
 
+  @Test func newestSplitMealKeepsItsOriginalUntilTheOlderMeal() async throws {
+    let storage = try openStorage()
+    let older = try cap()
+    let newer = try cap(fixtureTime + 20_000)
+    let original = try await take(storage, older).mealID
+    #expect(try await take(storage, newer).mealID == original)
+    let oldFile = try await storage.originalURL(for: older)
+    let newFile = try await storage.originalURL(for: newer)
+    let size = try Data(contentsOf: oldFile).count
+    _ = try await confirmSaves(storage)
+    let destination = try rid()
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO meals VALUES (?, ?);
+          INSERT INTO arranged_items VALUES (?, ?, ?, ?, NULL);
+          UPDATE local_photos SET last_use = ? WHERE account_id = ? AND photo_id = ?;
+          """,
+        arguments: [
+          owner, destination.recordKey, owner, newer.itemID.recordKey, destination.recordKey,
+          newer.itemID.recordKey, newer.atMs + 1, owner, older.photoID.recordKey,
+        ])
+    }
+    #expect(try await storage.trimConfirmedOriginals(budget: Int64(size), reserve: 0) == size)
+    #expect(!FileManager.default.fileExists(atPath: oldFile.path))
+    #expect(FileManager.default.fileExists(atPath: newFile.path))
+  }
+
   /// Waits for an older original's proof before using the newest meal to meet the budget.
   @Test func oldProofDoesNotDisplaceNewlyConfirmedOriginal() async throws {
     let storage = try openStorage()

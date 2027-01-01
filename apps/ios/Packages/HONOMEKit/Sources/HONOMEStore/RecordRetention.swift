@@ -122,8 +122,10 @@ extension RecordStorage {
             AND EXISTS (SELECT 1 FROM item_photos live WHERE live.account_id = l.account_id
               AND live.photo_id = l.photo_id AND NOT EXISTS (SELECT 1 FROM removed_items r
                 WHERE r.account_id = live.account_id AND r.item_id = live.item_id))
-            ORDER BY EXISTS (SELECT 1 FROM item_photos link JOIN memberships m USING (account_id, item_id)
-              WHERE link.account_id = l.account_id AND link.photo_id = l.photo_id AND m.meal_id = ?),
+            ORDER BY EXISTS (
+              SELECT 1 FROM item_photos link JOIN record_memberships m USING (account_id, item_id)
+              JOIN record_memberships lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
+              WHERE link.account_id = l.account_id AND link.photo_id = l.photo_id AND lead.meal_id = ?),
               l.last_use, l.photo_id
             """, arguments: [owner, latest]
         ).compactMap { row -> RetentionCandidate? in

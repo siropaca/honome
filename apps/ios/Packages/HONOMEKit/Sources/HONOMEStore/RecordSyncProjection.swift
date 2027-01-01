@@ -6,7 +6,7 @@ extension RecordStore {
   /// Applies a validated body without changing either the cursor or the raw body.
   func materializeSyncRecord(
     _ db: Database, body: SyncRecordBody, seq: Int, atMs: Int64 = recordMilliseconds(.now),
-    removals: inout SyncRemovals
+    removals: inout SyncRemovals, batch: ArrangementProjectionBatch? = nil
   ) throws {
     switch body {
     case .save(let value):
@@ -17,18 +17,19 @@ extension RecordStore {
       try requirePairedSyncDecision(
         db, pair: value.pairedPlaceId, save: value.saveId,
         meal: value.membership.mealId)
-      try receiveSyncSave(db, value, atMs: atMs)
+      try receiveSyncSave(db, value, atMs: atMs, batch: batch)
     case .edit(let value):
       if try isSyncRemoved(db, item: value.itemId) {
         try purgeRemovedInbox(db, item: value.itemId, photos: [])
         return
       }
-      guard try liveItemMeal(db, item: value.itemId) != nil
+      guard try liveItemSavedMeal(db, item: value.itemId) != nil
       else { throw RecordSyncError.missingDependency }
       try projectItemEdit(db, value)
     case .arrange(let operation, let raw):
-      try projectArrangement(db, operation: operation, raw: raw, madeHere: false)
-      try releaseSyncMealWork(db, arrangement: operation, atMs: atMs)
+      try projectArrangement(db, operation: operation, raw: raw, madeHere: false, batch: batch)
+      try releaseSyncMealWork(
+        db, arrangement: operation, atMs: atMs, links: batch?.history?.mealLinks())
     case .mealMemo(let value):
       try projectMealMemo(db, value)
     case .place(let value):
@@ -51,7 +52,7 @@ extension RecordStore {
     case .roll(let value):
       try receiveSyncRoll(db, value)
     case .remove(let value):
-      try receiveSyncRemoval(db, value, removals: &removals)
+      try receiveSyncRemoval(db, value, removals: &removals, batch: batch)
     case .voidRemove(let value):
       try db.execute(
         sql: "DELETE FROM removed_items WHERE account_id = ? AND item_id = ? AND op = ?",
@@ -64,7 +65,7 @@ extension RecordStore {
               AND x.op = o.op AND x.item_id = ?)
           """, arguments: [owner, value.op, value.itemId])
       guard lifted else { return }
-      try refreshArrangements(db, items: [value.itemId])
+      try refreshArrangements(db, items: [value.itemId], batch: batch)
       // Retain only sequence and item identity while the deletion is in effect.
       try db.execute(
         sql: """
@@ -106,7 +107,9 @@ extension RecordStore {
   }
 
   /// Installs a first save and reuses the local competing-save transaction when applicable.
-  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody, atMs: Int64) throws {
+  func receiveSyncSave(
+    _ db: Database, _ value: SaveRecordBody, atMs: Int64, batch: ArrangementProjectionBatch? = nil
+  ) throws {
     let item = value.item.itemId
     let photo = value.photo
     if let prior = try Row.fetchOne(
@@ -125,7 +128,7 @@ extension RecordStore {
       arguments: [owner, item])
     if let priorSave {
       if priorSave != value.saveId {
-        try adoptCompetingSave(db, accepted: value, atMs: recordMilliseconds(.now))
+        try adoptCompetingSave(db, accepted: value, atMs: recordMilliseconds(.now), batch: batch)
       }
       let canonical = try Bool.fetchOne(
         db,
@@ -143,7 +146,7 @@ extension RecordStore {
         sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING",
         arguments: [owner, value.membership.mealId])
       try preserveShownPlace(db, accepted: value)
-      try insertSave(db, body: value)
+      try insertSave(db, body: value, batch: batch)
     }
     try releaseSyncMealWork(db, save: value, atMs: atMs)
     try db.execute(
@@ -317,10 +320,10 @@ extension RecordStore {
   /// Applies a deletion and lets the caller clean up files after the transaction commits.
   func receiveSyncRemoval(
     _ db: Database, _ value: RemoveRecordBody, confirmed: Bool = true,
-    removals: inout SyncRemovals
+    removals: inout SyncRemovals, batch: ArrangementProjectionBatch? = nil
   ) throws {
     let item = value.itemId
-    let meal = try liveItemMeal(db, item: item)
+    let meal = try liveItemSavedMeal(db, item: item)
     let removedFrom =
       try meal
       ?? String.fetchOne(
@@ -395,7 +398,7 @@ extension RecordStore {
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?",
         arguments: [owner, item])
     }
-    try refreshArrangements(db, items: [item])
+    try refreshArrangements(db, items: [item], batch: batch)
     if let meal {
       try relinkMealMemoOutbox(db, meal: meal)
       try purgeEmptyMealMemo(db, meal: meal)

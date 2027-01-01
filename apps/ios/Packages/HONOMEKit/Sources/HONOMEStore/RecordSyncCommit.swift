@@ -231,9 +231,10 @@ extension RecordStore {
 
   /// A receipt can establish a destination using saves that have already reached the server.
   func releaseSyncMealWork(
-    _ db: Database, arrangement: ArrangementOperation, atMs: Int64
+    _ db: Database, arrangement: ArrangementOperation, atMs: Int64,
+    links cachedLinks: MealLinks? = nil
   ) throws {
-    var links = try arrangementMealLinks(db)
+    var links = try cachedLinks ?? arrangementMealLinks(db)
     let touched = Set([arrangement.from, arrangement.replayMeal] + arrangement.mergeMeals)
     for meal in touched.union(touched.map { links.target($0) }) {
       try relinkMealMemoOutbox(db, meal: meal)

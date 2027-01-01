@@ -142,7 +142,7 @@ extension RecordStorage {
         var links = try store.arrangementMealLinks(db)
         return try rows.map { row in
           let meal: String = row["meal_id"]
-          let live = try store.hasDisplayedMealMemoItems(db, meal: links.target(meal))
+          let live = try store.hasDisplayedMealItems(db, meal: links.target(meal))
           return .init(
             mealID: meal, isMealAvailable: live, draft: StoredMealMemoDraft.status(row))
         }
@@ -165,7 +165,7 @@ extension RecordStorage {
         }
         var links = try store.arrangementMealLinks(db)
         let target = links.target(meal)
-        guard try store.hasDisplayedMealMemoItems(db, meal: target) else {
+        guard try store.hasDisplayedMealItems(db, meal: target) else {
           return (nil, draft, revision)
         }
         let baseline = try store.mealMemoSources(db, meal: target, links: links)
@@ -226,7 +226,7 @@ extension RecordStorage {
         let meal = payload.start.mealID.recordKey
         var links = try store.arrangementMealLinks(db)
         let target = links.target(meal)
-        guard try store.hasDisplayedMealMemoItems(db, meal: target) else { return .mealGone }
+        guard try store.hasDisplayedMealItems(db, meal: target) else { return .mealGone }
         let items = try store.arrangementLiveItemKeys(db, meal: target)
         let row = try store.mealMemoDraftRow(db, meal: meal)
         let next = try store.nextMealMemoRevision(row, expected: expectedRevision)
@@ -269,7 +269,7 @@ public enum RecordMemoError: Error, Equatable {
 extension RecordStore {
   func mealMemoPresence(_ db: Database, meal: String) throws -> RecordMealMemoPresence {
     var links = try arrangementMealLinks(db)
-    if try hasDisplayedMealMemoItems(db, meal: links.target(meal)) { return .available }
+    if try hasDisplayedMealItems(db, meal: links.target(meal)) { return .available }
     let reading =
       try Bool.fetchOne(
         db,
@@ -284,26 +284,6 @@ extension RecordStore {
 
   static func mealMemoValueTypeSQL(body: String) -> String {
     "CASE WHEN json_valid(CAST(\(body) AS TEXT)) THEN json_type(CAST(\(body) AS TEXT), '$.memo.value') END"
-  }
-
-  /// A reusable subquery for membership checks on account-scoped meal work.
-  static func liveMemoMealSQL(account: String, meal: String) -> String {
-    """
-    SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
-    WHERE m.account_id = \(account) AND m.meal_id = \(meal)
-      AND NOT EXISTS (SELECT 1 FROM removed_items r
-        WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
-    """
-  }
-
-  fileprivate func hasDisplayedMealMemoItems(_ db: Database, meal: String) throws -> Bool {
-    try Bool.fetchOne(
-      db,
-      sql: """
-        SELECT EXISTS (SELECT 1 FROM record_meal_items m
-          WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
-            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
-        """, arguments: [owner, meal]) == true
   }
 
   fileprivate func mealMemoSources(_ db: Database, meal: String, links: MealLinks) throws
@@ -433,7 +413,7 @@ extension RecordStore {
   func purgeEmptyMealMemo(_ db: Database, meal: String) throws {
     guard let latest = try latestMealMemo(db, meal: meal), latest.value == nil else { return }
     var links = try arrangementMealLinks(db)
-    guard try !hasDisplayedMealMemoItems(db, meal: links.target(meal)) else { return }
+    guard try !hasDisplayedMealItems(db, meal: links.target(meal)) else { return }
     try db.execute(
       sql: """
         DELETE FROM meal_memos WHERE account_id = ? AND meal_id = ? AND value IS NOT NULL
@@ -507,9 +487,10 @@ extension RecordStore {
           arguments: [owner, op])
         guard existing == nil || existing == raw else { continue }
         if existing == nil {
+          var links = try arrangementMealLinks(db)
           try enqueue(
             db, bytes: raw, op: op, kind: "mealMemo", save: nil, meal: memo.mealId,
-            atMs: atMs, items: liveItemKeys(db, meal: memo.mealId))
+            atMs: atMs, items: arrangementLiveItemKeys(db, meal: links.target(memo.mealId)))
         }
         try projectMealMemo(db, memo)
       }

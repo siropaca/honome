@@ -42,7 +42,9 @@ extension RecordStorage {
 
 extension RecordStore {
   /// Adopts the first save while isolating a competing choice made for a different meal.
-  func adoptCompetingSave(_ db: Database, accepted: SaveRecordBody, atMs: Int64) throws {
+  func adoptCompetingSave(
+    _ db: Database, accepted: SaveRecordBody, atMs: Int64, batch: ArrangementProjectionBatch? = nil
+  ) throws {
     let item = accepted.item.itemId
     guard accepted.owner == owner else { throw RecordStoreError.wrongSession }
     guard
@@ -114,7 +116,7 @@ extension RecordStore {
         owner, item, m.op, meal, accepted.saveId, m.action.rawValue, m.basis.rawValue,
         m.rule, m.dayKey, m.shownDecisionId, m.choice.rawValue, recordMilliseconds(m.decidedAt),
       ])
-    try refreshArrangements(db, items: [item])
+    try refreshArrangements(db, items: [item], batch: batch)
     try relinkMealMemoOutbox(db, meal: meal)
     let oldMeal = previous.membership.mealId
     if oldMeal != meal {

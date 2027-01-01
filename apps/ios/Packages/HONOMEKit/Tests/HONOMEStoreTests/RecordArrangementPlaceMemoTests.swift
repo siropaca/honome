@@ -59,6 +59,166 @@ struct RecordArrangementPlaceMemoTests: RecordReviewFixture {
     #expect(copy.op == b.decisionId)
   }
 
+  @Test func recoveryRestagesAPlaceForASplitMeal() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let original = try await take(storage, first, .init(selectedPlace: .home)).mealID
+    _ = try await take(storage, second)
+    let split = try await save(
+      storage, review(storage, original), .split(selected: [second.itemID]))
+    let records = try await queued(storage, kinds: ["save", "arrange", "place"])
+    let oldPlace = try #require(records.last)
+    #expect(oldPlace.kind == "place")
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(
+        owner: ticket.accountId, epoch: epoch, high: records.count, needPhotoIds: [], more: false))
+    try await receive(storage, records, epoch: epoch, after: 0)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "UPDATE inbox SET raw = NULL WHERE account_id = ? AND op = ?",
+        arguments: [owner, oldPlace.op])
+    }
+    let newEpoch = UUID().recordKey
+    try await storage.resetSync(epoch: newEpoch)
+    try await receive(
+      storage,
+      Array(records.dropLast()) + [
+        .init(seq: 0, op: oldPlace.op, kind: "purged", body: nil, digest: nil)
+      ],
+      epoch: newEpoch, after: 0)
+    try await storage.finishSyncRead(through: records.count, atMs: now + 1)
+    try await storage.restoreSyncPlaces(atMs: now + 1)
+    let restored = try #require(try await queued(storage, kinds: ["place"]).last)
+    let place = try APICodec.decoder().decode(
+      PlaceRecordBody.self, from: Data(try #require(restored.body).utf8))
+    #expect(place.op != oldPlace.op)
+    #expect(place.decision.mealId == split.mealID.recordKey)
+    #expect(place.decision.kind == .home)
+    let links = try await storage.read { db, owner in
+      try String.fetchAll(
+        db, sql: "SELECT item_id FROM outbox_items WHERE account_id = ? AND op = ?",
+        arguments: [owner, place.op])
+    }
+    #expect(links == [second.itemID.recordKey])
+  }
+
+  @Test func replayReattachesPlaceAndMemoToASplitMeal() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let original = try await take(storage, first, .init(selectedPlace: .home)).mealID
+    _ = try await take(storage, second)
+    let split = try await save(
+      storage, review(storage, original), .split(selected: [second.itemID]))
+    let memo = "Split meal memo"  // check-literals: allow test input
+    try await setMemo(storage, split.mealID, text: memo, time: now + 1)
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+    let records = try await queued(storage, kinds: ["save", "arrange", "place", "mealMemo"])
+    try await receive(storage, records, epoch: epoch, after: 0)
+    try await storage.resetSync(epoch: UUID().recordKey)
+    try await storage.finishSyncRead(through: 0, atMs: now + 2)
+    let replay = try await storage.read { db, owner in
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT q.kind, q.replay_order, i.item_id
+          FROM outbox q LEFT JOIN outbox_items i USING (account_id, op)
+          WHERE q.account_id = ? AND q.meal_id = ? AND q.kind IN ('place', 'mealMemo')
+          ORDER BY q.kind
+          """, arguments: [owner, split.mealID.recordKey]
+      )
+      .map {
+        (
+          kind: $0["kind"] as String, order: $0["replay_order"] as Int?,
+          item: $0["item_id"] as String?
+        )
+      }
+    }
+    #expect(replay.map(\.kind) == ["mealMemo", "place"])
+    #expect(replay.allSatisfy { $0.order != nil && $0.item == second.itemID.recordKey })
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE outbox SET last_code = 'emptyMeal'
+          WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo'
+          """, arguments: [owner, split.mealID.recordKey])
+    }
+    #expect(try await storage.recordSignOutSummary().hasDraft)
+  }
+
+  @Test func aRetainedMemoUsesTheSplitMealsOriginalsWhenRequeued() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let original = try await take(storage, first).mealID
+    _ = try await take(storage, second)
+    let split = try await save(
+      storage, review(storage, original), .split(selected: [second.itemID]))
+    let memo = "Retained memo"  // check-literals: allow test input
+    let body = try MealMemoRecordBody(
+      owner: ticket.accountId, op: rid().recordKey, changedAt: recordDate(now + 1),
+      mealId: split.mealID.recordKey, installId: install.recordKey, build: 478,
+      offsetMin: 540, memo: .init(value: memo))
+    let raw = try APICodec.encoder().encode(body)
+    let at = now + 2
+    let items = try await storage.access { @Sendable store in
+      try store.write { db, owner in
+        try db.execute(
+          sql: "INSERT INTO retained_changes VALUES (?, ?, 'mealMemo', ?, ?, 'unknown_kind')",
+          arguments: [owner, body.op, raw, OriginalPhoto.digest(raw)])
+        try store.restoreRetainedMealMemos(db, atMs: at)
+        return try String.fetchAll(
+          db, sql: "SELECT item_id FROM outbox_items WHERE account_id = ? AND op = ?",
+          arguments: [owner, body.op])
+      }
+    }
+    #expect(items == [second.itemID.recordKey])
+  }
+
+  @Test func archivedPlaceAndMemoCanBeRestoredToASplitMeal() async throws {
+    let old = try openDatabase()
+    let folder = try #require(old.recordsFolder?.deletingLastPathComponent())
+    let files = SQLiteAccountFiles(folder: folder)
+    let build = RecordBuild(version: "1", number: 478)
+    let source = old.recordStorage(ticket: ticket, build: build)
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let original = try await take(source, first).mealID
+    _ = try await take(source, second)
+    let split = try await save(
+      source, review(source, original), .split(selected: [second.itemID]))
+    let received = try await queued(source, kinds: ["save", "arrange"])
+    _ = try await source.changeMealPlace(
+      mealID: split.mealID, shownDecisionID: nil, place: .home, atMs: now + 1)
+    let memo = "Recovered memo"  // check-literals: allow test input
+    try await setMemo(source, split.mealID, text: memo, time: now + 2)
+    let pending = try await queued(source, kinds: ["place", "mealMemo"])
+
+    try old.queue.close()
+    try files.quarantine(at: recordDate(now + 3))
+    let active = try #require(
+      try files.create(
+        build: 478, at: recordDate(now + 3),
+        restoring: .init(ticket: ticket, subject: "fixture", email: "", signedInAt: .now))
+        as? SQLiteAccountDatabase)
+    let target = active.recordStorage(ticket: ticket, build: build)
+    let epoch = UUID().recordKey
+    try await target.acceptSyncHead(
+      .init(
+        owner: ticket.accountId, epoch: epoch, high: received.count, needPhotoIds: [], more: false))
+    try await receive(target, received, epoch: epoch, after: 0)
+    try await target.finishSyncRead(through: received.count, atMs: now + 4)
+    _ = try await target.reconcile(try #require(try await target.recoveryBatches().first))
+    #expect(try await target.recoveryBatches().isEmpty)
+    #expect(try await review(target, split.mealID).memo == memo)
+    #expect(
+      try await queued(target, kinds: ["place", "mealMemo"]).map(\.body) == pending.map(\.body))
+  }
+
   @Test func mergeMemoKeepsAnUnseenSourceAndClearsOnlyUnchangedSources() async throws {
     let storage = try openStorage()
     let first = try await take(storage, cap()).mealID

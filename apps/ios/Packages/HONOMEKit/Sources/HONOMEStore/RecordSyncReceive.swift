@@ -314,6 +314,7 @@ extension RecordStore {
     _ db: Database, retryUnreadable: Bool, atMs: Int64 = recordMilliseconds(.now)
   ) throws -> SyncRemovals {
     var removed = SyncRemovals()
+    let batch = ArrangementProjectionBatch()
     var progressed: Bool
     var retry = retryUnreadable
     repeat {
@@ -331,7 +332,8 @@ extension RecordStore {
         let entry = ReceivedRecord(
           seq: row["seq"], op: row["op"], kind: row["kind"],
           body: bytes.flatMap { String(data: $0, encoding: .utf8) }, digest: row["digest"])
-        let result = try applySyncEntry(db, entry: entry, atMs: atMs, removals: &removed)
+        let result = try applySyncEntry(
+          db, entry: entry, atMs: atMs, removals: &removed, batch: batch)
         try db.execute(
           sql:
             "UPDATE inbox SET applied = ?, reason = ? WHERE account_id = ? AND seq = ? AND applied = 0",
@@ -339,14 +341,16 @@ extension RecordStore {
         if result == nil { progressed = true }
       }
     } while progressed
-    try pruneUnusedPlaces(db)
-    try requestRedactedSyncShops(db)
+    let mealTargets = try syncShopMealTargets(db, links: batch.history?.mealLinks())
+    try pruneUnusedPlaces(db, mealTargets: mealTargets)
+    try requestRedactedSyncShops(db, mealTargets: mealTargets)
     return removed
   }
 
   /// Isolates semantic validation of each entry while letting storage errors roll back the page.
   private func applySyncEntry(
-    _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals
+    _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals,
+    batch: ArrangementProjectionBatch
   ) throws -> String? {
     if entry.kind == "edit",
       let item = try String.fetchOne(
@@ -387,12 +391,23 @@ extension RecordStore {
       {
         return "operation_mismatch"
       }
+      // Only an arrangement can change the cached history. Keep its old value until commit.
+      let previousHistory: ArrangementHistory?
+      if case .arrange = body {
+        previousHistory = try arrangementHistory(db, batch: batch)
+      } else {
+        previousHistory = nil
+      }
+      var committed = false
+      defer {
+        if !committed, let previousHistory { batch.history = previousHistory }
+      }
       var appliedRemoval = SyncRemovals()
       try db.inSavepoint {
         // Projection may replace the queued save or remove the local tombstone's outbox row.
         let firstReceipt = try awaitsStreamReceipt(db, entry: entry, raw: raw, body: body)
         try materializeSyncRecord(
-          db, body: body, seq: entry.seq, atMs: atMs, removals: &appliedRemoval)
+          db, body: body, seq: entry.seq, atMs: atMs, removals: &appliedRemoval, batch: batch)
         try matchSyncReceipt(db, entry: entry, raw: raw, body: body, atMs: atMs)
         if firstReceipt {
           try Self.recordSyncProgress(db, owner: owner, atMs: atMs)
@@ -401,6 +416,7 @@ extension RecordStore {
         }
         return .commit
       }
+      committed = true
       removals.items += appliedRemoval.items
       removals.files += appliedRemoval.files
       return nil

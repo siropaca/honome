@@ -9,11 +9,30 @@ public struct RecordItemEditContext: Codable, Equatable, Sendable {
   public let fields: CurrentItemFields
   public let pairOp: UUID?
 
-  init(itemID: UUID, mealID: UUID, fields: CurrentItemFields, pairOp: UUID? = nil) {
+  // The group's selected values can hide newer edits on the original that receives the write.
+  struct OriginalEditTimes: Codable, Equatable, Sendable {
+    let name: Int64?
+    let memo: Int64?
+    let feeling: Int64?
+
+    init(_ fields: CurrentItemFields) {
+      name = fields.name.changedAt
+      memo = fields.memo.changedAt
+      feeling = fields.feeling.changedAt
+    }
+  }
+
+  let originalEditTimes: OriginalEditTimes?
+
+  init(
+    itemID: UUID, mealID: UUID, fields: CurrentItemFields, pairOp: UUID? = nil,
+    originalEditTimes: OriginalEditTimes? = nil
+  ) {
     self.itemID = itemID
     self.mealID = mealID
     self.fields = fields
     self.pairOp = pairOp
+    self.originalEditTimes = originalEditTimes
   }
 }
 

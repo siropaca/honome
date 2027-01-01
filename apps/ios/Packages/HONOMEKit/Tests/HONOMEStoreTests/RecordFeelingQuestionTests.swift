@@ -121,6 +121,58 @@ import Testing
     #expect(end == .init(endedAtMs: at + 1, reason: .opened))
   }
 
+  @Test(arguments: [false, true])
+  func questionAnswersFollowTheDisplayedMeal(merge: Bool) async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1_000)
+    let third = try cap(fixtureTime + 2_000)
+    let original = try await take(storage, first).mealID
+    let later = try await take(storage, second, merge ? .init(mode: .new) : .init()).mealID
+    _ = try await take(storage, third)
+    let source = try #require(try await storage.mealSnapshot(id: original))
+    let action: RecordArrangementAction
+    if merge {
+      let other = try #require(try await storage.mealSnapshot(id: later))
+      action = .merge(with: .init(other), selectedPlace: nil)
+    } else {
+      action = .split(selected: [second.itemID, third.itemID])
+    }
+    let result = try await storage.commitArrangement(
+      from: .init(source), action: action, atMs: fixtureTime + 3_000)
+    guard case .saved(let arranged) = result else {
+      Issue.record("Expected a saved arrangement")
+      return
+    }
+
+    let at = fixtureTime + 14_400_000
+    let context = RecordFeelingQuestionContext(
+      foreground: try await storage.recordSnapshot(req(at)), foregroundID: 1, online: false,
+      canShow: true, offsetMinutes: 0)
+    _ = try #require(try await storage.showFeelingQuestion(context, atMs: at))
+    let question = try #require(try await storage.openFeelingQuestion(context, atMs: at + 1))
+    #expect(question.mealID == arranged.mealID)
+    let round = try await storage.beginUnderPhotoFeeling(itemID: second.itemID, question: question)
+    try await storage.saveUnderPhotoFeeling(.like, in: round, atMs: at + 2, offsetMinutes: 0)
+    await storage.finishUnderPhotoFeeling(round)
+
+    var card = RecordEditDraftPayload(start: try await storage.itemEditContext(third.itemID))
+    card.setFeeling(.like, answeredAt: at + 3)
+    let unnamed = "fixture"  // check-literals: allow test input
+    _ = try await storage.completeItemEdit(
+      card, expectedRevision: 0, unnamedLabel: unnamed, atMs: at + 3, offsetMinutes: 0,
+      question: question)
+    let surfaces = try await storage.read { db, owner in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT json_extract(CAST(body AS TEXT), '$.feeling.surface')
+          FROM outbox WHERE account_id = ? AND kind = 'edit' ORDER BY rowid
+          """, arguments: [owner])
+    }
+    #expect(surfaces == ["askedPhoto", "askedCard"])
+  }
+
   @Test func replyForAnEarlierSnapshotDoesNotAcknowledgeAConcurrentEnd() async throws {
     let storage = try openStorage()
     let capture = try cap()
