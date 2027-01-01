@@ -299,7 +299,11 @@ extension RecordStore {
     """
 
   /// Looks up each winner by index, without reading the item's edit history.
-  static let itemEditJoins = ["name", "memo", "feeling"].map { field in
+  static let itemEditJoins = ["name", "memo", "feeling"].map { itemEditJoin($0) }
+    .joined(separator: "\n")
+
+  /// Joins the winning edit for a single field of an item.
+  static func itemEditJoin(_ field: String) -> String {
     """
     LEFT JOIN item_edits edit_\(field) ON edit_\(field).account_id = i.account_id
       AND edit_\(field).field = '\(field)' AND edit_\(field).op = (
@@ -307,7 +311,7 @@ extension RecordStore {
         WHERE e.account_id = i.account_id AND e.item_id = i.item_id AND e.field = '\(field)'
         ORDER BY e.changed_at DESC, e.op DESC LIMIT 1)
     """
-  }.joined(separator: "\n")
+  }
 
   static func itemEditFields(_ row: Row) -> CurrentItemFields {
     .init(

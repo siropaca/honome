@@ -71,7 +71,7 @@ struct RecordSyncSettings: View {
         section {
           summary(
             state.total > 0
-              ? "\(state.total)" + String(localized: .syncDone) : String(localized: .syncDoneNone),
+              ? RecordWords.count(state.total, .syncDone) : String(localized: .syncDoneNone),
             note: state.canChangePhone == true && state.total > 0
               ? String(localized: .syncDoneNote) : nil,
             icon: .check
@@ -83,7 +83,7 @@ struct RecordSyncSettings: View {
         separator(if: hasProgress)
         section {
           summary(
-            "\(elsewhere.count)" + String(localized: .syncElsewhere),
+            RecordWords.count(elsewhere.count, .syncElsewhere),
             note: String(localized: .syncElsewhereNote), icon: .phone,
             titleID: "sync.settings.elsewhere")
           if elsewhere.muted != true, let mute {
@@ -108,7 +108,7 @@ struct RecordSyncSettings: View {
         section {
           summary(
             String(localized: .syncUpdateTitle),
-            note: "\(incompatible)" + String(localized: .syncUpdateNote), icon: .info)
+            note: RecordWords.count(incompatible, .syncUpdateNote), icon: .info)
           if let update {
             AccountAction(title: .updateAppStore, action: update)
               .accessibilityIdentifier("sync.settings.update")
@@ -128,18 +128,17 @@ struct RecordSyncSettings: View {
 
   private var runningTitle: String {
     if count == 0, let removed = state.removed, removed > 0 {
-      return String(localized: .syncRemovedWaitingBefore) + "\(removed)"
-        + String(localized: .syncSyncing)
+      return String(localized: .syncRemovedWaitingBefore) + RecordWords.count(removed, .syncSyncing)
     }
-    return "\(count)" + String(localized: .syncSyncing)
+    return RecordWords.count(count, .syncSyncing)
   }
 
   private var waitingTitle: String {
     if count == 0, let removed = state.removed, removed > 0 {
-      return String(localized: .syncRemovedWaitingBefore) + "\(removed)"
-        + String(localized: .syncWaitingTitle)
+      return String(localized: .syncRemovedWaitingBefore)
+        + RecordWords.count(removed, .syncWaitingTitle)
     }
-    return stuckWithPending ? state.stuckTitle : "\(count)" + String(localized: .syncWaitingTitle)
+    return stuckWithPending ? state.stuckTitle : RecordWords.count(count, .syncWaitingTitle)
   }
 
   private func section<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -155,11 +154,14 @@ struct RecordSyncSettings: View {
     }
   }
 
+  /// Draws a sync status with the same counter spacing in its title and note.
   private func summary(
     _ title: String, note: String?, icon: PaperNoticeIcon? = nil,
     caution: Bool = false, running: Bool = false, titleID: String? = nil
   ) -> some View {
     let body = Tokens.Typography.body
+    let titleText = JapaneseCounter.display(title, pointSize: body.size * body.scale(at: textSize))
+    let detail = Tokens.Typography.footnote
     return HStack(alignment: .top, spacing: space(Tokens.Space.space2)) {
       if let icon {
         icon.glyph(size: 15 * body.scale(at: textSize)).frame(width: 17)
@@ -170,13 +172,14 @@ struct RecordSyncSettings: View {
       }
       VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
         if let titleID {
-          Text(verbatim: title).textStyle(body).fontWeight(.semibold)
+          titleText.textStyle(body).fontWeight(.semibold)
             .accessibilityIdentifier(titleID)
         } else {
-          Text(verbatim: title).textStyle(body).fontWeight(.semibold)
+          titleText.textStyle(body).fontWeight(.semibold)
         }
         if let note {
-          Text(verbatim: note).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
+          JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
+            .textStyle(detail).foregroundStyle(.inkSecondary)
         }
       }
       .fixedSize(horizontal: false, vertical: true)
@@ -205,8 +208,7 @@ struct RecordSyncSettings: View {
     if count > 0 {
       Caution(
         title: String(localized: .syncCautionTitle),
-        note: String(localized: .syncCautionBefore) + "\(count)"
-          + String(localized: .syncCautionAfter))
+        note: String(localized: .syncCautionBefore) + RecordWords.count(count, .syncCautionAfter))
     }
   }
 

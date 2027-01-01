@@ -175,9 +175,7 @@ extension RecordStore {
           \(Self.itemEditColumns), \(Self.itemPhotoColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
         \(Self.itemPhotoJoins)
-        LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
-          AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
-            ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
+        \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
@@ -202,6 +200,13 @@ extension RecordStore {
         editFields: dishes[key]?.fields ?? Self.itemEditFields(row))
     }
   }
+
+  /// Selects each item's latest location result, including pending lookups.
+  static let itemLocationJoin = """
+    LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
+      AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
+        ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
+    """
 
   private static let itemPhotoColumns = """
     p.photo_id, f.pixel_w, f.pixel_h, f.orientation,

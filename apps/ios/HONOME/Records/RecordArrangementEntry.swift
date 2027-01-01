@@ -72,12 +72,13 @@ struct RecordArrangementEntry {
     }
   }
 
+  /// Projects the arrangement meal with the same name for its place as the review.
   @MainActor private static func meal(_ meal: RecordArrangementMeal, band: RecordBandModel)
     -> ArrangeMealSnapshot.Meal
   {
-    let place = DaysRecordProjection.place(meal.place)
+    let place = RecordWords.place(meal.place)
     return .init(
-      id: meal.id, place: place.0, placeKind: place.1,
+      id: meal.id, place: place.name, placeKind: place.kind,
       dishes: meal.items.map { item in
         let cover = RecordMealPrint(item: item, band: band)
         let parts: [RecordMealPrint] =
@@ -100,13 +101,14 @@ extension ArrangeMealOperation {
     return false
   }
 
+  /// Describes a completed arrangement, including the number of affected dishes when relevant.
   func notice(count: Int) -> AppNotice {
     let message: LocalizedStringResource
     let text: String?
     switch self {
     case .split:
-      (message, text) = (.arrangeDidSplit, "\(count)" + String(localized: .arrangeDidSplit))
-    case .move: (message, text) = (.arrangeDidMove, "\(count)" + String(localized: .arrangeDidMove))
+      (message, text) = (.arrangeDidSplit, RecordWords.count(count, .arrangeDidSplit))
+    case .move: (message, text) = (.arrangeDidMove, RecordWords.count(count, .arrangeDidMove))
     case .merge: (message, text) = (.arrangeDidMerge, nil)
     case .pair: (message, text) = (.arrangeDidPair, nil)
     case .apart: (message, text) = (.arrangeDidApart, nil)

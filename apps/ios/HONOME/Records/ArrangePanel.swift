@@ -130,7 +130,7 @@ struct ArrangePanel: View {
           VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: neighbor.meal.place)
               .textStyle(Tokens.Typography.name, face: .minchoBold)
-              .foregroundStyle(neighbor.meal.placeKind == .none ? Color.inkPlaceholder : .ink)
+              .foregroundStyle(neighbor.meal.placeKind.isMuted ? Color.inkPlaceholder : .ink)
               .lineLimit(1)
             Text(neighbor.side == .before ? .arrangeBefore : .arrangeAfter)
               .textStyle(Tokens.Typography.footnote)
@@ -159,7 +159,7 @@ struct ArrangePanel: View {
             switch meal.placeKind {
             case .home: RecordPlaceGlyph(kind: .home, size: iconSize)
             case .shop: RecordPlaceGlyph(kind: .shop, size: iconSize)
-            case .area, .none: symbol(.pin)
+            case .area, .locating, .none: symbol(.pin)
             }
           } label: {
             optionLabel(meal.place)
@@ -426,11 +426,16 @@ struct ArrangePanel: View {
           * Tokens.Typography.subhead.scale(at: textSize))
   }
 
+  /// Draws the selected dish count with compact counter spacing.
   private func countLabel(_ count: Int, _ suffix: LocalizedStringResource) -> some View {
-    Text(verbatim: "\(count)\(String(localized: suffix))")
-      .textStyle(Tokens.Typography.subhead)
-      .fontWeight(.semibold)
-      .fixedSize(horizontal: false, vertical: true)
+    let token = Tokens.Typography.subhead
+    return JapaneseCounter.display(
+      RecordWords.count(count, suffix), pointSize: token.size * token.scale(at: textSize),
+      compactInlineNumber: true
+    )
+    .textStyle(token)
+    .fontWeight(.semibold)
+    .fixedSize(horizontal: false, vertical: true)
   }
 
   private func optionLabel(_ value: String) -> some View {

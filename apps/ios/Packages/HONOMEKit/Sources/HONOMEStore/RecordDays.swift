@@ -10,7 +10,7 @@ public struct RecordDayItem: Equatable, Sendable {
 }
 
 public enum RecordDaysPlace: Equatable, Sendable {
-  case unknown, noPlace, home
+  case unknown, noPlace, home, locating
   case region(String)
   case shop(String)
 }
@@ -121,6 +121,8 @@ extension RecordStorage {
       SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id, pair_op FROM arranged_items"),
       SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
+      SQLRequest<Row>(
+        sql: "SELECT item_id, op, save_id, resolved_at, state FROM item_locations"),
       SQLRequest<Row>(sql: "SELECT item_id FROM removed_items"),
       SQLRequest<Row>(
         sql:
@@ -209,6 +211,18 @@ extension RecordStore {
         ORDER BY i.at, i.item_id
         """, arguments: [owner])
     var grouped: [String: [RecordDayItem]] = [:]
+    // Only a handful of items are still being looked up, so they are read on their own. Joining
+    // the latest location to every item would slow the whole list down.
+    let pending = try Set(
+      String.fetchAll(
+        db,
+        sql: """
+          SELECT i.item_id FROM (
+            SELECT DISTINCT account_id, item_id FROM item_locations
+            WHERE account_id = ? AND state = 'pending') i
+          \(Self.itemLocationJoin) WHERE l.state = 'pending'
+          """, arguments: [owner]))
+    var locating: Set<String> = []
     var latest: (meal: String, at: Int64)?
     while let row = try rows.next() {
       let meal: String = row["meal_id"]
@@ -221,6 +235,7 @@ extension RecordStore {
         .init(
           id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: at,
           offsetMinutes: localOffset))
+      if pending.contains(item) { locating.insert(meal) }
       latest = (meal, at)
     }
     let current = try currentBandMeal(db, displayed: latest?.meal, nowMs: nowMs, offset: offset)
@@ -234,7 +249,8 @@ extension RecordStore {
       guard let id = UUID(uuidString: key), let first = items.first else { continue }
       let clock = recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
       let meal = RecordDayMeal(
-        id: id, items: items, clock: clock, place: place ?? .unknown,
+        id: id, items: items, clock: clock,
+        place: place ?? (locating.contains(key) ? .locating : .unknown),
         isCurrent: key == current, memoExcerpt: memos[key])
       if let clock { dated[clock.day, default: []].append(meal) } else { undated.append(meal) }
     }

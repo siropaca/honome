@@ -42,6 +42,31 @@ private let otherRegion = "Other region"
       ).preview)
   }
 
+  /// Keeps a pending location distinct from an unknown place in the list and review.
+  @Test(arguments: [true, false])
+  func dayListTracksPendingLocationUntilItFinishes(findsRegion: Bool) async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    let saved = try await take(storage, capture)
+    let now = recordDate(capture.atMs + 20)
+    var days = try await storage.observeDays(now: { now }).makeAsyncIterator()
+    let pending = try #require(try await days.next()?.days.first?.meals.first)
+    #expect(try await storage.mealSnapshot(id: saved.mealID)?.place == .locating)
+    #expect(pending.place == .locating)
+
+    let expected: RecordDaysPlace
+    if findsRegion {
+      try await locate(storage, capture, label: firstRegion)
+      expected = .region(firstRegion)
+    } else {
+      #expect(
+        try await storage.finishLocation(
+          itemID: capture.itemID, status: .unavailable, atMs: capture.atMs + 10) == .applied)
+      expected = .unknown
+    }
+    #expect(try await days.next()?.days.first?.meals.first?.place == expected)
+  }
+
   @Test(arguments: [false, true])
   func lateAutomaticRegionKeepsTheDrawnMeal(ownFixArrives: Bool) async throws {
     let storage = try openStorage()

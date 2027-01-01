@@ -39,7 +39,6 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
 
 nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   let id: String
-  let time: String
   var name: String?
   var memo: String?
   var feeling: DishFeeling?
@@ -57,7 +56,7 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
 }
 
 nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
-  enum PlaceKind: String, Decodable, Sendable { case home, area, shop, none }
+  typealias PlaceKind = RecordWords.PlaceKind
   let id: String
   var place: String
   var placeKind: PlaceKind
@@ -79,7 +78,7 @@ nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {
 
 nonisolated struct DaysDate: Decodable, Identifiable, Equatable, Sendable {
   let id: String
-  let title: String
+  var title: String
   var meals: [DaysMeal]
 
   var month: String { String(id.prefix(7)) }

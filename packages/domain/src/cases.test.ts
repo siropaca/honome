@@ -12,12 +12,16 @@ import { test } from 'node:test'
 import { adjacentRecordMeals } from './adjacentRecordMeals.ts'
 import { effectiveConsent } from './consent.ts'
 import {
+  clockTime,
   compareRecordDayMeals,
   type DayKey,
+  dayHeading,
   dayNote,
   dayOf,
+  daysBetween,
   minuteOfDay,
   recordDayClock,
+  shortDay,
 } from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { feelingQuestion } from './feelingQuestion.ts'
@@ -253,6 +257,22 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
       randomBytes: number[]
     }
     return uuidV7(timestampMs, randomBytes)
+  },
+  dayHeading: (input) => {
+    const { day, today } = input as { day: DayKey; today: DayKey }
+    return dayHeading(day, today)
+  },
+  shortDay: (input) => {
+    const { day, today } = input as { day: DayKey; today: DayKey }
+    return shortDay(day, today)
+  },
+  daysBetween: (input) => {
+    const { day, today } = input as { day: DayKey; today: DayKey }
+    return daysBetween(day, today)
+  },
+  clockTime: (input) => {
+    const { hour, minute } = input as { hour: number; minute: number }
+    return clockTime(new Date(2027, 0, 2, hour, minute))
   },
   dayNote: (input) => {
     const { day, today } = input as { day: DayKey; today: DayKey }

@@ -135,7 +135,7 @@ struct RecordRemoveMealSheet: View {
   private var accept: String {
     let count = itemCount ?? prints.count
     if count == 1 { return String(localized: .mealRemoveYes) }
-    return count.formatted() + String(localized: .mealRemoveMealYes)
+    return RecordWords.count(count, .mealRemoveMealYes)
   }
 
   var body: some View {
@@ -202,7 +202,10 @@ struct RecordRemoveMealSheet: View {
           }
         }
       } label: {
-        outline(Text(verbatim: accept), color: .shu)
+        let token = Tokens.Typography.body
+        outline(
+          JapaneseCounter.display(accept, pointSize: token.size * token.scale(at: textSize)),
+          color: .shu)
       }
       .disabled(!canRemove)
       .accessibilityIdentifier("record.removeMeal.confirm")

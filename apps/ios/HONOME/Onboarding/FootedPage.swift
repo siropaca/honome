@@ -141,7 +141,11 @@ struct AccountToast: View {
     let firstLine = token.lineHeight * token.scale(at: textSize)
     HStack(alignment: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        notice.text.map { Text(verbatim: $0) } ?? Text(notice.message)
+        if let text = notice.text {
+          JapaneseCounter.display(text, pointSize: token.size * token.scale(at: textSize))
+        } else {
+          Text(notice.message)
+        }
         if let detail = notice.detail { Text(detail) }
       }
       .textStyle(token)

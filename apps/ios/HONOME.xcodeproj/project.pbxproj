@@ -69,6 +69,7 @@
 				Generated/DishFeeling.swift,
 				Records/RecordBandModel.swift,
 				Records/RecordFlow.swift,
+				Parts/RecordWords.swift,
 				Records/RecordDishSession.swift,
 				Records/RecordWindowFlows.swift,
 				Records/RecordImages.swift,

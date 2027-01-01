@@ -392,6 +392,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     besideButton && (actions.mealMenu != nil || actions.showMealMenu != nil)
   }
 
+  /// Updates the review heading and the capsule that takes its place on scroll.
   private func updateHeading() {
     head.rootView = AnyView(
       VStack(alignment: .leading, spacing: 0) {
@@ -410,7 +411,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           } else {
             Button { [weak self] in
               guard let self else { return }
-              actions.memo(meal, datePieces.joined(separator: " · "))
+              actions.memo(meal, RecordWords.when(day: day.title, clock: meal.time, style: .review))
             } label: {
               memoLine(Text(.daysMemoAdd), muted: true)
             }
@@ -432,15 +433,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   private var headingTitle: some View {
     Text(verbatim: meal.place)
-      .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
+      .foregroundStyle(meal.placeKind.isMuted ? .inkPlaceholder : .ink)
   }
-
-  private var datePieces: [String] { [day.title, meal.time].filter { !$0.isEmpty } }
 
   /// When and where, at the top of the page. The capsule takes over once this has gone under it.
   private var headingLines: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(verbatim: datePieces.joined(separator: " · "))
+      Text(verbatim: RecordWords.when(day: day.title, clock: meal.time, style: .review))
         .foregroundStyle(.inkSecondary)
         .textStyle(Tokens.Typography.footnote)
         .accessibilityIdentifier("days.review.date")
@@ -455,9 +454,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       VStack(spacing: 0) {
         // The glass turns dark over a dark photo. Only the OS's own two colors turn with it.
         Text(verbatim: meal.place).textStyle(Tokens.Typography.name)
-          .foregroundStyle(meal.placeKind == .none ? .secondary : .primary)
+          .foregroundStyle(meal.placeKind.isMuted ? .secondary : .primary)
           .fontWeight(.semibold).lineLimit(1)
-        Text(verbatim: datePieces.joined(separator: " "))
+        Text(verbatim: RecordWords.when(day: day.title, clock: meal.time, style: .compact))
           .foregroundStyle(.primary.opacity(0.75))
           .textStyle(Tokens.Typography.caption)
           .lineLimit(1)
@@ -705,6 +704,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     updateLoads()
   }
 
+  /// Builds a selectable strip for the photos belonging to a dish.
   private func showThumbnails(on row: Row) {
     let photos = row.dish.photos
     guard photos.count > 1 else {
@@ -715,7 +715,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let key = row.thumbKeys[photo.id] ?? UUID()
       row.thumbKeys[photo.id] = key
       var print = RecordMealPrint(
-        id: key, time: "", photoID: UUID(uuidString: photo.id),
+        id: key, photoID: UUID(uuidString: photo.id),
         photoWait: photo.state == .ready ? nil : photo.state, name: row.dish.name ?? "",
         image: load == nil ? image(photo, true)?.cgImage : nil,
         originalRevision: photo.originalRevision, previewVersion: photo.previewVersion)

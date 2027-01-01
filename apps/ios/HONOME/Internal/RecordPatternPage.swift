@@ -1,8 +1,10 @@
 #if INTERNAL
   import HONOMECamera
   import HONOMEDesign
+  import HONOMEDomain
   import HONOMEInternal
   import HONOMEShell
+  import HONOMEStore
   import ImageIO
   import SwiftUI
 
@@ -18,7 +20,7 @@
 
       /// Returns the fixture name or the shared place copy.
       var label: String {
-        name ?? String(localized: type == "home" ? .placeHome : .placeNone)
+        name ?? RecordWords.place(type == "home" ? .home : .noPlace).name
       }
     }
     struct Dish: Decodable {
@@ -71,12 +73,12 @@
         }
       }
 
-      /// Writes the day in the same order as the band.
-      var label: String {
-        if relative == "today" { return String(localized: .mealToday) }
-        if relative == "yesterday" { return String(localized: .mealYesterday) }
-        guard let month, let day else { return "" }
-        return "\(month)" + String(localized: .mealMonth) + "\(day)" + String(localized: .mealDay)
+      /// Reads a relative or numeric day from the sample.
+      var label: DayLabel? {
+        if relative == "today" { return .today }
+        if relative == "yesterday" { return .yesterday }
+        guard let month, let day else { return nil }
+        return RecordWords.sampleDay(month: month, day: day)
       }
     }
 
@@ -290,7 +292,8 @@
 
     /// Displays the same pending place as the mock after the first save.
     private func placeLabel(_ meal: RecordPatternValues.Meal) -> String {
-      meal.locating == true ? String(localized: .placeLocating) : meal.place.label
+      meal.locating == true && meal.place.type == "none"
+        ? RecordWords.place(RecordDaysPlace.locating).name : meal.place.label
     }
 
     /// Presents the same sheet with fixed labels, original images and per-item states from the mock.
@@ -300,7 +303,7 @@
         let prints = meal.dishes.enumerated().map { index, dish in
           RecordMealPrint(
             id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(index))),
-            time: dish.time, unsent: dish.sync == "waiting",
+            unsent: dish.sync == "waiting",
             image: self.prints[dish.photo.key])
         }
         if pose == "place" {
@@ -319,7 +322,7 @@
             $0.id == values.removing && values.removing != nil
           })
           RecordMealSheet(
-            title: meal.place.label, current: meal.now,
+            title: placeLabel(meal), current: meal.now,
             muted: meal.place.type == "none",
             unsentCount: prints.filter(\.unsent).count, prints: prints,
             menuItem: menu.map { prints[$0].id }, close: {}, add: {}, changePlace: {},
@@ -366,24 +369,20 @@
     /// Mirrors the mock's saved detail, including the moved count and unsent state.
     private func keptDetail(_ meal: RecordPatternValues.Meal) -> String {
       let moved = meal.dishes.first?.movedMeal == true
-      return [
+      return RecordWords.line([
         meal.dishes.count == 1 || moved ? placeLabel(meal) : "",
         moved
           ? JapaneseCounter.join(meal.dishes.count, counter: String(localized: .mealDishes)) : "",
         meal.dishes.contains(where: { $0.sync == "waiting" }) ? String(localized: .mealUnsent) : "",
-      ].filter { !$0.isEmpty }.joined(separator: " · ")
+      ])
     }
 
     /// Keeps the time and the unsent state on the caption line.
     private func stripCaption(_ meal: RecordPatternValues.Meal) -> String {
-      let day = meal.day.relative == "today" ? nil : meal.day.label
-      let time = meal.dishes.last?.time
-      let when = [day, time].compactMap { $0 }.joined(separator: " ")
+      let time = RecordWords.bandWhen(meal.day.label, clock: meal.dishes.last?.time)
       let pending = meal.dishes.contains { $0.sync == "waiting" }
-      return [
-        String(localized: meal.now ? .mealNow : .mealEarlier), when,
-        pending ? String(localized: .mealUnsent) : "",
-      ].filter { !$0.isEmpty }.joined(separator: " · ")
+      return RecordWords.stripCaption(
+        current: meal.now, when: time, status: pending ? String(localized: .mealUnsent) : nil)
     }
 
     /// Shows the recorded meal or save confirmation inside the band.
@@ -426,7 +425,8 @@
             let empty = values.shownPlace.type == "none"
             let locating = empty && values.position == "locating"
             RecordPlaceLabel(
-              name: locating ? String(localized: .placeLocating) : values.shownPlace.label,
+              name: locating
+                ? RecordWords.place(RecordDaysPlace.locating).name : values.shownPlace.label,
               locating: locating, empty: empty, staticFixture: true)
           }
         })
@@ -461,7 +461,7 @@
       if let draft = values.draft, draft.resumed {
         return .init(
           title: .previewResumed,
-          detail: draft.day.label + " " + draft.time + " " + String(localized: .previewTakenAt))
+          detail: draft.day.label.map { RecordWords.takenAt($0, clock: draft.time) })
       }
       return nil
     }

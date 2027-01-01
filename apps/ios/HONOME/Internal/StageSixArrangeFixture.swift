@@ -73,12 +73,12 @@
         id: key(meal.id), place: meal.place, placeKind: meal.placeKind,
         dishes: meal.dishes.map { dish in
           let cover = RecordMealPrint(
-            id: key(dish.id), time: dish.time,
+            id: key(dish.id),
             photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
             name: dish.name ?? "", image: image(dish.photo, true)?.cgImage)
           let prints = (parts[dish.id] ?? []).map { part in
             RecordMealPrint(
-              id: key(part.id), time: "", name: part.name ?? "",
+              id: key(part.id), name: part.name ?? "",
               image: image(part.photo, true)?.cgImage)
           }
           return .init(cover: cover, parts: prints)

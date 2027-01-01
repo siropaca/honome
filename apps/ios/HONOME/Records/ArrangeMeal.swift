@@ -277,7 +277,7 @@ struct ArrangeMeal: View {
           .accessibilityIdentifier("arrange.title")
         Text(verbatim: snapshot.meal.place)
           .textStyle(Tokens.DaysText.place)
-          .foregroundStyle(snapshot.meal.placeKind == .none ? Color.inkPlaceholder : .ink)
+          .foregroundStyle(snapshot.meal.placeKind.isMuted ? Color.inkPlaceholder : .ink)
           .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named("arrange.content"))
           } action: {
@@ -486,13 +486,13 @@ struct ArrangeMeal: View {
     switch button {
     case .split:
       confirm(
-        .split(dishes: dishes), title: counted(dishes.count, .arrangeAskSplit),
+        .split(dishes: dishes), title: RecordWords.count(dishes.count, .arrangeAskSplit),
         action: .arrangeSplitYes)
     case .move(let id):
       guard let other = snapshot.neighbors.first(where: { $0.id == id }) else { return }
       confirm(
         .move(to: id, dishes: dishes),
-        title: counted(
+        title: RecordWords.count(
           dishes.count, other.side == .before ? .arrangeAskMoveBefore : .arrangeAskMoveAfter),
         note: placed(other, .arrangeMoveNote), action: .arrangeMoveYes)
     case .merge(let other):
@@ -513,12 +513,12 @@ struct ArrangeMeal: View {
       }
       confirm(
         .pair(dishes: dishes, nameFrom: names.defaultDish),
-        title: counted(dishes.count, .arrangeAskPair), action: .arrangePairYes)
+        title: RecordWords.count(dishes.count, .arrangeAskPair), action: .arrangePairYes)
     case .apart(let id):
       let parts = snapshot.meal.dishes.first { $0.id == id }?.parts.count ?? 0
       confirm(
         .apart(dish: id), title: String(localized: .arrangeAskApart),
-        note: counted(parts, .arrangeApartNote), action: .arrangeApartYes)
+        note: RecordWords.count(parts, .arrangeApartNote), action: .arrangeApartYes)
     // An answer at the foot, with a way back beside it, is the confirmation itself.
     case .place(let other, let place): run(.merge(other: other, placeFrom: place))
     case .name(let dish): run(.pair(dishes: dishes, nameFrom: dish))
@@ -533,15 +533,11 @@ struct ArrangeMeal: View {
     confirming = true
   }
 
-  private func counted(_ count: Int, _ suffix: LocalizedStringResource) -> String {
-    "\(count)\(String(localized: suffix))"
-  }
-
   /// Says which meal the other one is. A meal without a place has nothing to be told by.
   private func placed(
     _ other: ArrangeMealSnapshot.Neighbor, _ suffix: LocalizedStringResource
   ) -> String? {
-    guard other.meal.placeKind != .none else { return nil }
+    guard !other.meal.placeKind.isMuted else { return nil }
     let open = "「"  // check-literals: allow quotation mark
     return "\(open)\(other.meal.place)\(String(localized: suffix))"
   }

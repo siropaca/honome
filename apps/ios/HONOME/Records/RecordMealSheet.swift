@@ -7,7 +7,6 @@ import SwiftUI
 /// The common content for the live meal sheet and the spec's fixed patterns.
 struct RecordMealPrint: Identifiable {
   let id: UUID
-  let time: String
   var photoID: UUID?
   var photoAbsent = false
   var hasMultiplePhotos = false

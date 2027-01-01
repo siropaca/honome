@@ -49,7 +49,8 @@ struct PaperNotice: View {
           .foregroundStyle(caution ? Color.shu : .ink)
           .frame(height: headline.lineHeight * headline.scale(at: textSize))
         VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-          Text(verbatim: title).textStyle(headline).fontWeight(.semibold)
+          JapaneseCounter.display(title, pointSize: headline.size * headline.scale(at: textSize))
+            .textStyle(headline).fontWeight(.semibold)
           JapaneseCounter.display(note, pointSize: detail.size * detail.scale(at: textSize))
             .textStyle(detail)
         }

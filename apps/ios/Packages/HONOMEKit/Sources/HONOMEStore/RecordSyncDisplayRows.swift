@@ -5,6 +5,7 @@ public struct RecordSyncDisplayRows: Equatable, Sendable {
   public struct Item: Equatable, Sendable {
     public let id: UUID
     public let photoID: UUID?
+    public let name: String?
     public let firstPendingAt: Int64
   }
 
@@ -54,6 +55,7 @@ extension RecordStore {
     }
   }
 
+  /// Reads the pending prints with the same winning names as the meal review.
   fileprivate func pendingSyncDisplayItems(_ db: Database) throws -> [RecordSyncDisplayRows.Item] {
     let times = try pendingTimes(db)
     guard !times.isEmpty else { return [] }
@@ -61,9 +63,11 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id FROM items i
+        SELECT i.item_id, p.photo_id, a.pair_op, edit_name.value AS edit_name FROM items i
         LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id
           AND p.ordinal = 0
+        LEFT JOIN arranged_items a USING (account_id, item_id)
+        \(Self.itemEditJoin("name"))
         WHERE i.account_id = :owner AND i.item_id IN (SELECT value FROM json_each(:ids))
           AND EXISTS (SELECT 1 FROM memberships m
             WHERE m.account_id = i.account_id AND m.item_id = i.item_id)
@@ -71,11 +75,22 @@ extension RecordStore {
             WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY i.at DESC, i.item_id DESC
         """, arguments: ["owner": owner, "ids": ids])
+    let pairedLeads: [String] = rows.compactMap { row in
+      (row["pair_op"] as String?) == nil ? nil : row["item_id"]
+    }
+    let dishes = try arrangedDishes(db, leads: pairedLeads)
     return rows.compactMap { row in
       let key: String = row["item_id"]
       guard let id = UUID(uuidString: key), let time = times[key] else { return nil }
       let photo: String? = row["photo_id"]
-      return .init(id: id, photoID: photo.flatMap(UUID.init(uuidString:)), firstPendingAt: time)
+      let name: String?
+      if let dish = dishes[key] {
+        name = dish.fields.name.value
+      } else {
+        name = row["edit_name"]
+      }
+      return .init(
+        id: id, photoID: photo.flatMap(UUID.init(uuidString:)), name: name, firstPendingAt: time)
     }
   }
 }

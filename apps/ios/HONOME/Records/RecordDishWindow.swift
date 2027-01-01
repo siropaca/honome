@@ -314,7 +314,7 @@ final class RecordDishWindow {
     session = current
     visiblePhoto = photo?.photoID
     let request = DishCardRequest(
-      photo: photo ?? RecordMealPrint(id: current.item, time: ""),
+      photo: photo ?? RecordMealPrint(id: current.item),
       initial: current.latest,
       original: current.original,
       problem: snapshot == nil ? .gone : unreadable ? .draftUnreadable : nil,

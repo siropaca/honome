@@ -79,6 +79,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     var destination: Destination?
   }
 
+  /// Formats the active sync notice for the day list.
   func notice(pending: Int, photoDelay: DaysPhoto.State?) -> Notice? {
     let pending = unsyncedCount ?? pending
     let selection =
@@ -90,19 +91,18 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
         caution: caution, destination: .signIn)
     case .stalled:
       return Notice(
-        icon: .caution, title: stuckTitle, note: "\(pending)" + String(localized: .syncOnlyHere),
+        icon: .caution, title: stuckTitle, note: RecordWords.count(pending, .syncOnlyHere),
         caution: true, destination: .settings)
     case .update:
       return Notice(
         icon: .info, title: String(localized: .syncUpdateTitle),
-        note: "\(incompatible ?? 0)" + String(localized: .syncUpdateNote), destination: .update)
+        note: RecordWords.count(incompatible ?? 0, .syncUpdateNote), destination: .update)
     case .photoDelay:
       return Self.photoNotice(photoDelay)
     case .otherPhone:
       return Notice(
         icon: .phone,
-        title: "\(elsewhere?.visibleCount ?? elsewhere?.count ?? 0)"
-          + String(localized: .syncElsewhere),
+        title: RecordWords.count(elsewhere?.visibleCount ?? elsewhere?.count ?? 0, .syncElsewhere),
         note: String(localized: .syncElsewhereShort), destination: .settings)
     case nil:
       return nil
@@ -143,11 +143,12 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     return (expired?.days ?? 0) >= 3 && pending > 0
   }
 
+  /// Describes what remains to sync while the session is expired.
   func expiredNote(_ pending: Int) -> String {
     guard pending > 0 else { return String(localized: .syncExpiredNote) }
-    if expiredLate(pending) { return "\(pending)" + String(localized: .syncOnlyHere) }
-    return String(localized: .syncExpiredWaitingBefore) + "\(pending)"
-      + String(localized: .syncExpiredWaitingAfter)
+    if expiredLate(pending) { return RecordWords.count(pending, .syncOnlyHere) }
+    return String(localized: .syncExpiredWaitingBefore)
+      + RecordWords.count(pending, .syncExpiredWaitingAfter)
   }
 
   var stuckTitle: String {
@@ -161,7 +162,7 @@ nonisolated struct RecordSyncPresentation: Decodable, Equatable, Sendable {
     } else {
       (count, unit) = (days, .syncDays)
     }
-    return "\(count)" + String(localized: unit) + String(localized: .syncStuck)
+    return RecordWords.count(count, unit) + String(localized: .syncStuck)
   }
 }
 

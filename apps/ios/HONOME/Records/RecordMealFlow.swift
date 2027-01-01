@@ -472,8 +472,8 @@ struct RecordItemRemovalConfirmation {
   var note: String {
     let detail = String(localized: removalNote)
     guard photoCount > 1 else { return detail }
-    return String(localized: .mealRemovePhotosBefore) + photoCount.formatted()
-      + String(localized: .mealRemovePhotosAfter) + detail
+    return String(localized: .mealRemovePhotosBefore)
+      + RecordWords.count(photoCount, .mealRemovePhotosAfter) + detail
   }
 
   private var removalNote: LocalizedStringResource {

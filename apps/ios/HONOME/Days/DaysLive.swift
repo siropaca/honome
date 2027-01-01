@@ -635,12 +635,14 @@ final class DaysLive {
 }
 
 nonisolated enum DaysRecordProjection {
+  /// Projects the day list with the common day headings.
   static func content(_ snapshot: RecordDaysSnapshot) -> DaysContent {
     .init(
       state: .records,
       days: snapshot.days.map {
         .init(
-          id: key($0.day), title: title($0.day, today: snapshot.today), meals: $0.meals.map(meal))
+          id: key($0.day), title: RecordWords.dayTitle($0.day, today: snapshot.today),
+          meals: $0.meals.map(meal))
       }, undated: snapshot.undatedMeals.map(meal),
       mealTargets: navigationIDs(snapshot.mealTargets), dishLeads: navigationIDs(snapshot.dishLeads)
     )
@@ -650,30 +652,31 @@ nonisolated enum DaysRecordProjection {
     Dictionary(uniqueKeysWithValues: ids.map { ($0.key.uppercased(), $0.value.uppercased()) })
   }
 
+  /// Projects a list row with the meal clock and place.
   private static func meal(_ source: RecordDayMeal) -> DaysMeal {
-    let place = place(source.place)
+    let place = RecordWords.place(source.place)
     return .init(
-      id: source.id.uuidString, place: place.0, placeKind: place.1,
-      current: source.isCurrent, time: clock(source.clock),
+      id: source.id.uuidString, place: place.name, placeKind: place.kind,
+      current: source.isCurrent, time: RecordWords.time(source.clock),
       dishes: source.items.map {
-        .init(id: $0.id.uuidString, time: "", photo: photo(id: $0.photoID))
+        .init(id: $0.id.uuidString, photo: photo(id: $0.photoID))
       }, memoExcerpt: source.memoExcerpt, memoPending: true)
   }
 
+  /// Projects the review with the display values shared by its header and memo.
   static func review(
     _ source: RecordMealReview, current: Bool, versions: [UUID: Int], unsent: Set<UUID>,
     shopRegion: String? = nil, wait: (UUID?) -> DaysPhoto.State? = { _ in nil }
   ) -> DaysMeal {
     let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
-    let place = place(reviewPlace(source.place))
+    let place = RecordWords.place(source.place)
     let area = shopRegion ?? source.shopCaptureRegion
     return .init(
-      id: source.id.uuidString, place: place.0, placeKind: place.1, current: current,
-      time: clock(source.clock),
+      id: source.id.uuidString, place: place.name, placeKind: place.kind, current: current,
+      time: RecordWords.time(source.clock),
       dishes: source.items.map {
         .init(
           id: $0.id.uuidString,
-          time: clock(recordDayClock(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes)),
           name: $0.name, memo: $0.memo,
           feeling: $0.feelingAnswer,
           photo: leadPhoto(
@@ -693,32 +696,6 @@ nonisolated enum DaysRecordProjection {
     return await BundledRecordRegions.shared.region(location)?.label
   }
 
-  static func place(_ value: RecordMealPlace) -> (String, DaysMeal.PlaceKind) {
-    place(reviewPlace(value))
-  }
-
-  private static func reviewPlace(_ value: RecordMealPlace) -> RecordDaysPlace {
-    switch value {
-    case .locating, .unknown: return .unknown
-    case .decided(let decision, let shop):
-      switch decision.kind {
-      case .home: return .home
-      case .none: return .noPlace
-      case .region: return decision.region.map { .region($0.label) } ?? .noPlace
-      case .shop: return shop.map { .shop($0.name) } ?? .noPlace
-      }
-    }
-  }
-
-  private static func place(_ value: RecordDaysPlace) -> (String, DaysMeal.PlaceKind) {
-    switch value {
-    case .unknown, .noPlace: (String(localized: .placeNone), .none)
-    case .home: (String(localized: .placeHome), .home)
-    case .region(let title): (title, .area)
-    case .shop(let title): (title, .shop)
-    }
-  }
-
   static func photo(
     id: UUID?, attributes: RecordPhotoAttributes? = nil, version: Int? = nil,
     wait: DaysPhoto.State? = nil
@@ -735,30 +712,10 @@ nonisolated enum DaysRecordProjection {
       originalAvailable: attributes?.originalAvailable, previewVersion: version)
   }
 
-  private static func clock(_ value: RecordDayClock?) -> String {
-    guard let value else { return "" }
-    return "\(value.hour):" + String(format: "%02d", value.minute)
-  }
-
   private static func key(_ value: DayKey) -> String {
     String(format: "%04d-%02d-%02d", value.y, value.m, value.d)
   }
 
-  private static func title(_ value: DayKey, today: DayKey?) -> String {
-    if value == today { return String(localized: .mealToday) }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    func date(_ key: DayKey) -> Date? {
-      calendar.date(from: DateComponents(year: key.y, month: key.m, day: key.d))
-    }
-    guard let dateValue = date(value) else { return "" }
-    if let today, let current = date(today),
-      calendar.date(byAdding: .day, value: -1, to: current) == dateValue
-    {
-      return String(localized: .mealYesterday)
-    }
-    return dayNote(value, today: today)
-  }
 }
 
 extension RecordBandModel {

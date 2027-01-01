@@ -44,7 +44,7 @@ struct RecordBandContents: View {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
     }
     return
-      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place))-\(unsentLabel(meal) ?? "")-\(asks)"
+      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place).name)-\(unsentLabel(meal) ?? "")-\(asks)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
   private var showingHistoryLoading: Bool {
@@ -112,9 +112,8 @@ struct RecordBandContents: View {
               RecordStripQuestionWords(place: words.place, suffix: words.suffix)
             } else {
               RecordStripCaption(value: caption(meal, in: records))
-              RecordStripName(
-                text: Text(verbatim: RecordWords.place(meal.place)),
-                muted: meal.place.joiningSelection == .noPlace || meal.place == .unknown)
+              let place = RecordWords.place(meal.place)
+              RecordStripName(text: Text(verbatim: place.name), muted: place.kind.isMuted)
             }
           } else {
             RecordStripEmpty(
@@ -144,39 +143,41 @@ struct RecordBandContents: View {
       return Array(photos.prefix(count))
     }
     let count = RecordStripPrintLayout.count(
-      meal.items.count, width: width, name: RecordWords.place(meal.place),
+      meal.items.count, width: width, name: RecordWords.place(meal.place).name,
       caption: caption(meal, in: records),
       kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
     return Array(meal.items.prefix(count))
   }
 
+  /// Builds the question line while keeping space for its time and sync status.
   private func questionCaption(_ meal: RecordMealView, in snapshot: RecordSnapshot)
     -> (place: String, suffix: String)
   {
     let time = RecordWords.timeDetail(meal, in: snapshot)
-    let tail = [time, meal.showsUnsent ? String(localized: .mealUnsent) : nil]
-      .compactMap { $0 }
+    let place = RecordWords.place(meal.place)
+    let tail = RecordWords.line([time, meal.showsUnsent ? String(localized: .mealUnsent) : nil])
     return (
-      RecordWords.placeName(meal.place) ?? String(localized: .mealEarlier),
-      tail.isEmpty ? "" : " · " + tail.joined(separator: " · ")
+      RecordWords.questionPlace(name: place.name, kind: place.kind),
+      tail.isEmpty ? "" : RecordWords.separator + tail
     )
   }
 
   /// Formats the caption without hiding the unsent label.
   private func caption(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
-    let time = RecordWords.detail(meal, in: snapshot)
-    return unsentLabel(meal).map { time + " · " + $0 } ?? time
+    RecordWords.stripCaption(
+      current: snapshot.band == .current, when: RecordWords.timeDetail(meal, in: snapshot),
+      status: unsentLabel(meal))
   }
 
   /// Builds the optional second line shown after a save.
   private func keptDetail(_ meal: RecordMealView) -> String {
     let place =
-      model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place) : ""
+      model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place).name : ""
     let count =
       model.keptPlaceChanged && meal.items.count > 1
       ? JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes)) : ""
     let unsent = unsentLabel(meal) ?? ""
-    return [place, count, unsent].filter { !$0.isEmpty }.joined(separator: " · ")
+    return RecordWords.line([place, count, unsent])
   }
 
   private func unsentLabel(_ meal: RecordMealView) -> String? {
@@ -353,100 +354,6 @@ private struct RecordPrint: View {
   }
 }
 
-enum RecordWords {
-  /// Formats the meal's first capture time without deriving the membership of the meal.
-  static func detail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String {
-    let title = stripCaption(current: snapshot.band == .current)
-    return timeDetail(meal, in: snapshot).map { title + " · " + $0 } ?? title
-  }
-
-  static func timeDetail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String? {
-    guard let first = meal.items.last, let offset = first.offsetMinutes else { return nil }
-    let shifted = Date(timeIntervalSince1970: Double(first.atMs) / 1000 + Double(offset * 60))
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let parts = calendar.dateComponents([.hour, .minute], from: shifted)
-    let clock = "\(parts.hour ?? 0):" + String(format: "%02d", parts.minute ?? 0)
-    return datedClock(
-      clock,
-      day: dayOf(atMs: first.atMs, offsetMinutes: offset).map(dayComponents),
-      today: snapshot.today.map(dayComponents))
-  }
-
-  private static func dayComponents(_ day: DayKey) -> DateComponents {
-    DateComponents(year: day.y, month: day.m, day: day.d)
-  }
-
-  static func stripCaption(
-    current: Bool, clock: String? = nil, day: DateComponents? = nil, today: DateComponents? = nil
-  ) -> String {
-    let title = String(localized: current ? .mealNow : .mealEarlier)
-    guard let clock else { return title }
-    return title + " · " + datedClock(clock, day: day, today: today)
-  }
-
-  private static func datedClock(_ clock: String, day: DateComponents?, today: DateComponents?)
-    -> String
-  {
-    guard let day, let month = day.month, let date = day.day, day != today
-    else { return clock }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let label: String
-    if let today,
-      let todayDate = calendar.date(from: today),
-      let prior = calendar.date(byAdding: .day, value: -1, to: todayDate),
-      let dayDate = calendar.date(from: day),
-      prior == dayDate
-    {
-      label = String(localized: .mealYesterday)
-    } else {
-      label = "\(month)" + String(localized: .mealMonth) + "\(date)" + String(localized: .mealDay)
-    }
-    return label + " " + clock
-  }
-
-  /// Formats the captured day and time for a preview restored from disk.
-  static func takenAt(_ capture: CaptureContext) -> String {
-    var calendar = Calendar(identifier: .gregorian)
-    let offset = capture.offsetMinutes ?? 0
-    calendar.timeZone = TimeZone(secondsFromGMT: offset * 60) ?? .gmt
-    let date = Date(timeIntervalSince1970: Double(capture.atMs) / 1000)
-    let parts = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
-    let day: String
-    if calendar.isDateInToday(date) {
-      day = String(localized: .mealToday)
-    } else if calendar.isDateInYesterday(date) {
-      day = String(localized: .mealYesterday)
-    } else {
-      day =
-        String(parts.month ?? 0) + String(localized: .mealMonth)
-        + String(parts.day ?? 0) + String(localized: .mealDay)
-    }
-    let time = "\(parts.hour ?? 0):" + String(format: "%02d", parts.minute ?? 0)
-    return day + " " + time + " " + String(localized: .previewTakenAt)
-  }
-
-  /// Converts projected place values to the common labels.
-  static func place(_ place: RecordMealPlace) -> String {
-    if place == .locating { return String(localized: .placeLocating) }
-    return placeName(place) ?? String(localized: .placeNone)
-  }
-
-  static func placeName(_ place: RecordMealPlace) -> String? {
-    switch place {
-    case .locating, .unknown: nil
-    case .decided(let decision, let shop):
-      switch decision.kind {
-      case .home: String(localized: .placeHome)
-      case .none: nil
-      case .shop: shop?.name
-      case .region: decision.region?.label
-      }
-    }
-  }
-}
-
 /// Keeps the time and sync status at their intrinsic width, leaving the place to truncate.
 struct RecordStripQuestionWords: View {
   let place: String
@@ -503,33 +410,5 @@ struct RecordStripEmpty: View {
       )
       .foregroundStyle(.inkSecondary).lineLimit(2)
     }
-  }
-}
-
-extension RecordWords {
-  /// Formats the photo's own timestamp using the recorded time-zone offset.
-  static func dishTime(_ item: RecordItemView) -> String {
-    guard let offset = item.offsetMinutes else { return "" }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let date = Date(timeIntervalSince1970: Double(item.atMs) / 1000 + Double(offset) * 60)
-    let time = calendar.dateComponents([.hour, .minute], from: date)
-    return "\(time.hour ?? 0):" + String(format: "%02d", time.minute ?? 0)
-  }
-
-  /// Adds today's explicit label and the item count to the strip's meal caption.
-  static func mealCaption(_ meal: RecordMealView, in snapshot: RecordSnapshot, current: Bool)
-    -> String
-  {
-    let kind = String(localized: current ? .mealNow : .mealEarlier)
-    let when = detail(meal, in: snapshot).components(separatedBy: " · ").dropFirst().first ?? ""
-    let firstDay = meal.items.last.flatMap { first in
-      first.offsetMinutes.flatMap { dayOf(atMs: first.atMs, offsetMinutes: $0) }
-    }
-    let date =
-      firstDay != nil && firstDay == snapshot.today
-      ? String(localized: .mealToday) + " " + when : when
-    let count = JapaneseCounter.join(meal.items.count, counter: String(localized: .mealDishes))
-    return [kind, date, count].filter { !$0.isEmpty }.joined(separator: " · ")
   }
 }

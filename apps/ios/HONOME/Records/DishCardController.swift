@@ -243,7 +243,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || self.request.photo?.gallery.map(\.photoVersion)
         != request.photo?.gallery.map(\.photoVersion)
       || self.request.mealMemo?.photos != request.mealMemo?.photos
+      || self.request.mealMemo?.title != request.mealMemo?.title
       || self.request.mealMemo?.place != request.mealMemo?.place
+      || self.request.mealMemo?.placeKind != request.mealMemo?.placeKind
       || appearance.reduced != environment.reduced
       || appearance.scenePhase != environment.scenePhase
       || appearance.accountWindow !== environment.accountWindow
@@ -443,6 +445,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: height)
   }
 
+  /// Redraws the current photo, place and memo fields.
   func refresh() {
     background.rootView = appearance.apply(PaperBackground())
     grain.rootView = appearance.apply(PaperBackground())
@@ -452,7 +455,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         ? appearance.apply(Color.surface) : appearance.apply(MealMemoPhotoGrid(meal: meal))
       mealPlace.text = meal.place
       mealPlace.font = fieldFont(Tokens.Typography.title)
-      mealPlace.textColor = UIColor(meal.placeKind == .none ? Color.inkPlaceholder : Color.ink)
+      mealPlace.textColor = UIColor(meal.placeKind.isMuted ? Color.inkPlaceholder : Color.ink)
       mealPlace.numberOfLines = 0
     } else if request.itemGone {
       photo.rootView = appearance.apply(Color.surface)

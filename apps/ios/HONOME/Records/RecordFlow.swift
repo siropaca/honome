@@ -28,7 +28,8 @@ final class RecordFlow {
   private var previousProjection: RecordSnapshot?
   var displayedProjection: RecordSnapshot? { projection ?? previousProjection }
   var canChangeMeal: Bool { !blocked && !replacementPaused && projection != nil }
-  var placeLabel = String(localized: .placeNone)
+  private(set) var shownPlace = RecordWords.place(.noPlace)
+  var placeLabel: String { shownPlace.name }
   var intent = RecordPreviewIntent()
   private var pendingPlaceUsage: RecordPlace?
   var blocked = false
@@ -316,7 +317,7 @@ final class RecordFlow {
     draftContext = nil
     projection = nil
     previousProjection = nil
-    placeLabel = String(localized: .placeNone)
+    shownPlace = RecordWords.place(.noPlace)
     intent = .init()
     pendingPlaceUsage = nil
     saveFailed = false
@@ -560,7 +561,7 @@ final class RecordFlow {
     shutterFinderFix = nil
     areaOption = nil
     locationState = nil
-    placeLabel = String(localized: .placeNone)
+    shownPlace = RecordWords.place(.noPlace)
     intent = .init()
     pendingFlight = nil
     flightImages.removeAll()
@@ -963,7 +964,7 @@ final class RecordFlow {
           try await self?.before(.project)
           for try await value in try await storage.observeRecords(request) {
             guard !Task.isCancelled, let self else { return }
-            let label = await label(
+            let place = await placeWords(
               for: value.preview?.place, locating: value.previewLocating && !locationIsDenied)
             let area = try? await storage.recordAreaOption(
               itemID: editing ? capture.itemID : nil, finderRegion: region)
@@ -972,7 +973,7 @@ final class RecordFlow {
             projection = value
             previousProjection = nil
             if !value.previewLocating || finderRegion?.value?.label != placeLabel {
-              placeLabel = label
+              shownPlace = place
             }
           }
           return
@@ -1011,15 +1012,14 @@ final class RecordFlow {
   }
 
   /// Resolves a shop's display name without re-running meal or place rules.
-  private func label(for place: RecordPlace?, locating: Bool) async -> String {
-    switch place {
-    case .shop(let id):
-      (try? await storage.recordShopLabel(id: id)) ?? String(localized: .placeNone)
-    case .newShop(_, let text): text
-    case .home: String(localized: .placeHome)
-    case .region(let region): region.label
-    case nil, .some(.noPlace): String(localized: locating ? .placeLocating : .placeNone)
+  private func placeWords(for place: RecordPlace?, locating: Bool) async -> RecordWords.Place {
+    let name: String?
+    if case .shop(let id) = place {
+      name = try? await storage.recordShopLabel(id: id)
+    } else {
+      name = nil
     }
+    return RecordWords.previewPlace(place, locating: locating, shopName: name)
   }
 
   /// Snapshots the clock and location without deriving a meal or place.
@@ -1049,7 +1049,7 @@ final class RecordFlow {
       locationState = state
       if case .denied = state {
         if projection?.preview?.place == nil {
-          placeLabel = String(localized: .placeNone)
+          shownPlace = RecordWords.place(.noPlace)
         }
         // A return from Settings can still finish the same protected preview's window.
         return

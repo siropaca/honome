@@ -739,7 +739,7 @@ struct MainTabs: View {
           place: { if let id { openReviewPlace(id) } },
           memo: {
             let day = daysLive?.content.meal(id: meal.id)?.0.title ?? ""
-            memo(meal, [day, meal.time].filter { !$0.isEmpty }.joined(separator: " · "))
+            memo(meal, RecordWords.when(day: day, clock: meal.time, style: .review))
           },
           arrange: show ? { if let id { openArrangement(id) } } : nil,
           remove: { reviewRemoval.removeMeal(meal, band: recordBand) })
@@ -1226,7 +1226,7 @@ struct MainTabs: View {
     let pending =
       recordBand.map { band in
         account.syncScreen.pending.map {
-          RecordMealPrint(itemID: $0.id, photoID: $0.photoID, band: band, name: "")
+          RecordMealPrint(itemID: $0.id, photoID: $0.photoID, band: band, name: $0.name ?? "")
         }
       } ?? []
     let signIn: (() -> Void)?

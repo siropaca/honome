@@ -142,7 +142,7 @@ struct DaysPlaceLine: View {
     HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.space2) {
       Text(verbatim: meal.place)
         .textStyle(Tokens.DaysText.place)
-        .foregroundStyle(meal.placeKind == .none ? .inkPlaceholder : .ink)
+        .foregroundStyle(meal.placeKind.isMuted ? .inkPlaceholder : .ink)
         .lineLimit(1)
       if !example {
         Text(verbatim: meal.time)

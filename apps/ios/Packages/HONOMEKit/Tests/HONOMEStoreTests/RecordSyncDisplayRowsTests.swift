@@ -7,17 +7,50 @@ import Testing
 struct RecordSyncDisplayRowsTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
+  /// Supplies the effective name immediately when the name of a pending print changes.
+  @Test func pendingPrintsFollowNamesWithoutPhotos() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    _ = try await take(storage, capture)
+    try await storage.write { db, owner in
+      try db.execute(sql: "DELETE FROM item_photos WHERE account_id = ?", arguments: [owner])
+    }
+    var values = try await storage.observeSyncDisplayRows().makeAsyncIterator()
+    let unnamed = try #require(try await values.next()?.pending.first)
+    #expect(unnamed.photoID == nil)
+    #expect(unnamed.name == nil)
+
+    var edit = RecordEditDraftPayload(start: try await storage.itemEditContext(capture.itemID))
+    edit.name = "Test dish"
+    #expect(
+      try await storage.completeItemEdit(
+        edit, expectedRevision: 0, unnamedLabel: "Unnamed", atMs: fixtureTime + 1,
+        offsetMinutes: 0) == .saved)
+    let named = try #require(try await values.next()?.pending.first)
+    #expect(named.id == capture.itemID)
+    #expect(named.photoID == nil)
+    #expect(named.name == edit.name)
+  }
+
+  /// Uses the selected name of a pair alongside its lead photo and earliest pending time.
   @Test func pairedWorkUsesTheSameLeadAndEarliestTimeAcrossSurfaces() async throws {
     let storage = try openStorage()
     let first = try cap()
     let second = try cap(fixtureTime + 1)
     let meal = try await take(storage, first).mealID
     _ = try await take(storage, second, .init(mode: .join))
+    var edit = RecordEditDraftPayload(start: try await storage.itemEditContext(second.itemID))
+    edit.name = "Paired dish"
+    #expect(
+      try await storage.completeItemEdit(
+        edit, expectedRevision: 0, unnamedLabel: "Unnamed", atMs: fixtureTime + 2,
+        offsetMinutes: 0) == .saved)
     let shown = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: meal)))
     let arrangedAt = fixtureTime + 20
     guard
       case .saved = try await storage.commitArrangement(
-        from: shown, action: .pair(selected: [first.itemID, second.itemID], selectedName: nil),
+        from: shown,
+        action: .pair(selected: [first.itemID, second.itemID], selectedName: second.itemID),
         atMs: arrangedAt)
     else {
       Issue.record("Expected a saved pair")
@@ -34,6 +67,7 @@ struct RecordSyncDisplayRowsTests: RecordReviewFixture {
     let arrange = try #require(try await values.next())
     #expect(arrange.status.unsyncedItemCount == 1)
     #expect(arrange.pending.map(\.id) == [first.itemID])
+    #expect(arrange.pending.first?.name == edit.name)
     #expect(arrange.pending.first?.firstPendingAt == arrangedAt)
 
     let photoWait = fixtureTime + 10

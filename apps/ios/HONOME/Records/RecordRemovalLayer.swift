@@ -15,7 +15,7 @@ extension RecordRemovalFlow {
     }
     let textOnly: [RecordRemoveMealSheet.Print] = shown.value.items.filter(\.photos.isEmpty).map {
       .init(
-        photo: .init(id: $0.id, time: "", photoAbsent: true, name: $0.name ?? ""), inRoll: false)
+        photo: .init(id: $0.id, photoAbsent: true, name: $0.name ?? ""), inRoll: false)
     }
     return photos + textOnly
   }

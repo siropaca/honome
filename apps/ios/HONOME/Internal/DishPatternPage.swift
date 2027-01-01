@@ -135,7 +135,7 @@
         memos[id] = dish.memo
         tiles.append(
           RecordMealPrint(
-            id: id, time: dish.time, unsent: dish.sync == "waiting", name: dish.name ?? "",
+            id: id, unsent: dish.sync == "waiting", name: dish.name ?? "",
             feeling: dish.feeling.flatMap(DishFeeling.init(rawValue:)), image: square ?? whole))
       }
       func item(_ key: String?) -> UUID? {

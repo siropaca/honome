@@ -1,0 +1,101 @@
+{
+  "function": "daysBetween",
+  "cases": [
+    {
+      "name": "today",
+      "input": {
+        "day": {
+          "y": 2027,
+          "m": 1,
+          "d": 2
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 2
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "yesterday across a year boundary",
+      "input": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 31
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 1
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "same year without zero padding",
+      "input": {
+        "day": {
+          "y": 2027,
+          "m": 1,
+          "d": 3
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 6
+        }
+      },
+      "expected": 3
+    },
+    {
+      "name": "different year",
+      "input": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 28
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 2
+        }
+      },
+      "expected": 5
+    },
+    {
+      "name": "future day",
+      "input": {
+        "day": {
+          "y": 2027,
+          "m": 1,
+          "d": 3
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 2
+        }
+      },
+      "expected": -1
+    },
+    {
+      "name": "across leap day",
+      "input": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 28
+        },
+        "today": {
+          "y": 2028,
+          "m": 3,
+          "d": 1
+        }
+      },
+      "expected": 2
+    }
+  ]
+}

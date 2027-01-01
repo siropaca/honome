@@ -22,6 +22,58 @@ public struct DayKey: Hashable, Codable, Sendable {
   public let y: Int
   public let m: Int
   public let d: Int
+
+  /// Creates a Gregorian calendar day from its year, month and day.
+  public init(y: Int, m: Int, d: Int) {
+    self.y = y
+    self.m = m
+    self.d = d
+  }
+}
+
+/// A date label whose relative words are supplied by the caller.
+public enum DayLabel: Equatable, Sendable {
+  case today, yesterday
+  case date(String)
+}
+
+/// Counts calendar days from the first day to the second, independent of daylight saving time.
+public func daysBetween(_ first: DayKey, _ second: DayKey) -> Int {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .gmt
+  guard
+    let start = calendar.date(from: DateComponents(year: first.y, month: first.m, day: first.d)),
+    let end = calendar.date(from: DateComponents(year: second.y, month: second.m, day: second.d))
+  else { return 0 }
+  return calendar.dateComponents([.day], from: start, to: end).day ?? 0
+}
+
+/// Chooses a relative day or a full date, including the year when it differs or is unknown.
+public func dayHeading(_ day: DayKey, today: DayKey?) -> DayLabel {
+  if let today {
+    switch daysBetween(day, today) {
+    case 0: return .today
+    case 1: return .yesterday
+    default: break
+    }
+  }
+  let year = day.y == today?.y ? "" : "\(day.y)年"  // check-literals: allow date format
+  let date = "\(day.m)月\(day.d)日"  // check-literals: allow date format
+  return .date(year + date)
+}
+
+/// Uses an unpadded month and day for compact notes in the same year.
+public func shortDay(_ day: DayKey, today: DayKey) -> DayLabel {
+  let heading = dayHeading(day, today: today)
+  if case .date = heading, day.y == today.y {
+    return .date("\(day.m)/\(day.d)")
+  }
+  return heading
+}
+
+/// Formats a 24-hour clock time, padding only the minutes.
+public func clockTime(hour: Int, minute: Int) -> String {
+  "\(hour):" + String(format: "%02d", minute)
 }
 
 /// A date with its weekday, always with a half-width space between them: 11月28日 土曜日.
@@ -49,7 +101,8 @@ public func dayOf(atMs: Int64, offsetMinutes: Int?) -> DayKey? {
   guard let offsetMinutes, (-840...840).contains(offsetMinutes) else { return nil }
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = .gmt
-  let shifted = Date(timeIntervalSince1970: Double(atMs) / 1000 + Double(offsetMinutes - 300) * 60)
+  let shifted = Date(
+    timeIntervalSince1970: Double(atMs) / 1000 + Double(offsetMinutes - dayStartHour * 60) * 60)
   let parts = calendar.dateComponents([.year, .month, .day], from: shifted)
   guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
   return DayKey(y: year, m: month, d: day)
@@ -64,6 +117,7 @@ public struct RecordDayClock: Equatable, Codable, Sendable {
   public let msWithinMinute: Int
 }
 
+/// Reads a capture day and its local clock from the recorded offset.
 public func recordDayClock(atMs: Int64, offsetMinutes: Int?) -> RecordDayClock? {
   guard let offsetMinutes, let day = dayOf(atMs: atMs, offsetMinutes: offsetMinutes) else {
     return nil

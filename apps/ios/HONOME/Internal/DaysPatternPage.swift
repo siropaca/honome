@@ -315,9 +315,10 @@
       .allowsHitTesting(sample.reviewFeelings.active != nil)
     }
 
+    /// Presents the sample meal with the same sheet as live records.
     private func mealSheet(_ meal: DaysMeal, _ sample: DaysSample) -> some View {
       RecordMealSheet(
-        title: meal.place, current: meal.current, muted: meal.placeKind == .none,
+        title: meal.place, current: meal.current, muted: meal.placeKind.isMuted,
         unsentCount: sample.content.sync == nil
           ? 0 : meal.dishes.filter { $0.unsent == true }.count,
         prints: meal.dishes.reversed().map { sample.print($0) },
@@ -351,12 +352,13 @@
       )
     }
 
+    /// Displays the sample band through the live caption formatting.
     private func strip(_ sample: DaysSample) -> some View {
       GeometryReader { geometry in
         let size = geometry.size.height - AddButton.inset
         HStack(spacing: Tokens.Space.space2) {
           if let meal = sample.bandMeal {
-            let caption = sample.bandCaption(meal) + sample.bandStatus(meal, question: false)
+            let caption = sample.bandCaption(meal)
             let ready = meal.dishes.filter { $0.photo.state == .ready }
             let question = sample.bandQuestion(meal)
             let count =
@@ -385,7 +387,7 @@
                   VStack(alignment: .leading, spacing: 0) {
                     RecordStripCaption(value: caption)
                     RecordStripName(
-                      text: Text(verbatim: meal.place), muted: meal.placeKind == .none)
+                      text: Text(verbatim: meal.place), muted: meal.placeKind.isMuted)
                   }
                 }
               }
@@ -407,7 +409,7 @@
               }
               VStack(alignment: .leading, spacing: 0) {
                 RecordStripCaption(
-                  value: RecordWords.stripCaption(current: true, clock: example.time))
+                  value: RecordWords.stripCaption(current: true, when: example.time))
                 RecordStripName(text: Text(verbatim: example.place))
               }
               Spacer(minLength: 0)
@@ -447,7 +449,7 @@
     }
 
     var content: DaysContent
-    private let today: DateComponents?
+    private let today: DayKey?
     private let stageSixBandMealID: String?
     let stageSix: Bool
     private let arrangementEntries: [String: StageSixArrangeFixture]
@@ -474,12 +476,18 @@
     var itemRemoval: ItemRemoval?
     private var keys: [String: UUID] = [:]
 
+    /// Loads a sample scene and formats its days relative to the sample clock.
     init(content: DaysContent, today: String?, stageSix: StageSixDaysScene? = nil) {
       self.content = content
-      self.today = today.flatMap(Self.dayComponents)
+      self.today = today.flatMap(RecordWords.dayKey)
       stageSixBandMealID = stageSix?.bandMealID
       self.stageSix = stageSix != nil
       arrangementEntries = stageSix?.arrangementEntries ?? [:]
+      for index in self.content.days.indices {
+        if let day = RecordWords.dayKey(self.content.days[index].id) {
+          self.content.days[index].title = RecordWords.dayTitle(day, today: self.today)
+        }
+      }
       let mixedTestRatios = ProcessInfo.processInfo.arguments.contains(
         "-record-test-mixed-photo-ratios")
       if let extraPhotos = stageSix?.morePhotos {
@@ -547,9 +555,11 @@
         requestRemoval(key(removing), from: meal.id)
       }
       if let id = content.start.mealID, let start = content.start.memo,
-        let (day, meal) = content.meal(id: id)
+        let (day, meal) = self.content.meal(id: id)
       {
-        editMemo(meal, title: day.title + " · " + meal.time, start: start)
+        editMemo(
+          meal, title: RecordWords.when(day: day.title, clock: meal.time, style: .review),
+          start: start)
       }
       if let id = content.start.editing, let (meal, dish) = findDish(id) {
         let field: DaysField? =
@@ -567,24 +577,33 @@
         ?? content.currentMeal ?? content.days.first?.meals.first
     }
 
+    /// Uses the same date and sync ordering as the live band.
     func bandCaption(_ meal: DaysMeal) -> String {
       RecordWords.stripCaption(
-        current: meal.current, clock: meal.time,
-        day: content.meal(id: meal.id).flatMap { Self.dayComponents($0.0.id) }, today: today)
+        current: meal.current, when: bandWhen(meal), status: bandStatus(meal))
     }
 
+    /// Uses the band's compact date alongside a meal's time.
+    private func bandWhen(_ meal: DaysMeal) -> String {
+      RecordWords.bandWhen(
+        clock: meal.time,
+        day: content.meal(id: meal.id).flatMap { RecordWords.dayKey($0.0.id) }, today: today)
+    }
+
+    /// Keeps the question's time and pending status together.
     func bandQuestion(_ meal: DaysMeal) -> (place: String, suffix: String) {
-      let place = meal.placeKind == .none ? String(localized: .mealEarlier) : meal.place
+      let place = RecordWords.questionPlace(name: meal.place, kind: meal.placeKind)
       let status =
-        meal.dishes.contains { $0.unsent == true }
-        ? " · " + String(localized: .mealUnsent) : ""
-      return (place, " · " + meal.time + status)
+        meal.dishes.contains { $0.unsent == true } ? String(localized: .mealUnsent) : nil
+      let suffix = RecordWords.line([bandWhen(meal), status])
+      return (place, suffix.isEmpty ? "" : RecordWords.separator + suffix)
     }
 
-    func bandStatus(_ meal: DaysMeal, question: Bool) -> String {
+    /// Reads the sync status for the sample's ordinary band.
+    private func bandStatus(_ meal: DaysMeal) -> String? {
       guard let sync = content.sync, meal.dishes.contains(where: { $0.unsent == true })
-      else { return "" }
-      return " · " + String(localized: sync.bandStatus(question: question))
+      else { return nil }
+      return String(localized: sync.bandStatus(question: false))
     }
 
     func finishSync() {
@@ -607,12 +626,6 @@
       if autoOpenSingle, let dish = meal.dishes.first { sheetAutoFeeling = key(dish.id) }
       if let (day, index) = mealIndices(meal.id) { content.days[day].meals[index].asks = nil }
       sheetID = meal.id
-    }
-
-    private static func dayComponents(_ id: String) -> DateComponents? {
-      let parts = id.split(separator: "-").compactMap { Int($0) }
-      guard parts.count == 3 else { return nil }
-      return DateComponents(year: parts[0], month: parts[1], day: parts[2])
     }
 
     var sheet: DaysMeal? { sheetID.flatMap { content.meal(id: $0)?.1 } }
@@ -669,8 +682,8 @@
           .init(
             place: { self?.placeMeal = meal },
             memo: {
-              let title = [self?.content.meal(id: meal.id)?.0.title, meal.time]
-                .compactMap { $0 }.joined(separator: " · ")
+              let day = self?.content.meal(id: meal.id)?.0.title
+              let title = RecordWords.when(day: day, clock: meal.time, style: .review)
               self?.editMemo(meal, title: title)
             },
             arrange: self?.canArrange(meal) == true ? { self?.openArrangement(meal) } : nil,
@@ -732,9 +745,10 @@
         })
     }
 
+    /// Makes a print from a sample dish and its first photo.
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
-        id: key(dish.id), time: dish.time, hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
+        id: key(dish.id), hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
         photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
         unsent: dish.unsent == true,
         name: dish.name ?? "", feeling: dish.feeling,
@@ -762,9 +776,10 @@
       viewer = .init(print: print, source: source, returnFrame: returnFrame)
     }
 
+    /// Makes a print from the selected photo of a sample dish.
     private func photoPrint(_ dish: DaysDish, photo: DaysPhoto, full: Bool) -> RecordMealPrint {
       RecordMealPrint(
-        id: key(dish.id + ":" + photo.id), time: dish.time, photoWait: photo.state,
+        id: key(dish.id + ":" + photo.id), photoWait: photo.state,
         name: dish.name ?? "", image: photos.load(photo, print: !full)?.cgImage)
     }
 
@@ -829,10 +844,10 @@
       guard let (day, index) = mealIndices(meal.id) else { return }
       switch place {
       case .home:
-        content.days[day].meals[index].place = String(localized: .placeHome)
+        content.days[day].meals[index].place = RecordWords.place(.home).name
         content.days[day].meals[index].placeKind = .home
       case .noPlace:
-        content.days[day].meals[index].place = String(localized: .placeNone)
+        content.days[day].meals[index].place = RecordWords.place(.noPlace).name
         content.days[day].meals[index].placeKind = .none
       default: break
       }

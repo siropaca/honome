@@ -99,6 +99,7 @@
   - `HONOMEDiagnostics`: 版の履歴と、落ちたときの記録の保存。画面の枠と関わらず、ファイルだけを扱う
   - `HONOMEInternal`: 開発用の版だけが使う `-route` の読み方
   - `HONOMEStore`、`HONOMEAPI`、`HONOMEAccount`: 端末のデータベース、サーバーとのやり取り、ログインと鍵。分け方は [`ios-account.md`](ios-account.md) の「モジュールと置き場」
+- 共通の画面部品は `apps/ios/HONOME/Parts/` に置く。記録の日付、時刻、場所と、数に助数詞をつないだ文は `RecordWords.swift` が組み立て、本番の画面と見本の画面で使う。日の区切りなどの計算は `HONOMEDomain` に置き、TypeScript と同じ事例で確かめる。日付の形は [デザインの決まり](../design/direction.md#日付) に従う
 - XcodeGen と Tuist は使わない。どちらも Xcode の新しい形 (フォルダ同期、String Catalog の記号の生成) に遅れて付いていく道具で、道具の版と Xcode の版の両方を合わせ続けることになる。フォルダ同期と xcconfig で、生成の道具が解いていた問題 (ぶつかる、読めない) は解ける。プロジェクトのファイルを手で書いても組めることは、技術の検討の試作で確かめた
 - **構成 × 行き先**: xcconfig を、構成 (Debug、Release) と行き先 (開発、本番) の掛け合わせの 4 つで組む。共通の `Base.xcconfig` に、構成の xcconfig と行き先の xcconfig を重ねる。構成の名前とスキームの表は [`apps/ios/README.md`](../../apps/ios/README.md) の「構成と行き先」
   - 行き先が開発: Bundle ID の後ろに `.dev` を付け、表示名とアイコンに開発用の目じるしを付ける (名前は「HONOME 開発」、アイコンの下に朱の帯)。`INTERNAL` の旗を立て、`-route`、わざと落とす操作、記録の一覧の画面、裏の試しの画面を入れる。`#if DEBUG` ではなく旗で分けるので、Release の開発用の版でも使え、毎日使う版には入らない

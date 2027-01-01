@@ -49,13 +49,13 @@ struct RecordMealPage: View {
       let prints = model.meal.items.map {
         RecordMealPrint(item: $0, band: model.bandModel, unsent: unsent.contains($0.id))
       }
+      let place = RecordWords.place(model.meal.place)
       RecordMealSheet(
-        title: RecordWords.place(model.meal.place),
+        title: place.name,
         current: model.closed
           ? model.snapshot.band == .current && model.snapshot.meal?.id == model.id
           : model.isCurrent,
-        muted: model.meal.place == .unknown
-          || model.meal.place.joiningSelection == .noPlace,
+        muted: place.kind.isMuted,
         unsentCount: unsent.count, prints: prints, photoVisibility: model.setPrintVisible,
         allowsItemRemoval: !model.closed,
         expandedID: enlargement?.print.id,
@@ -146,15 +146,16 @@ extension RecordMealPrint {
   @MainActor init(item: RecordItemView, band: RecordBandModel, unsent: Bool = false) {
     self.init(
       itemID: item.id, photoID: item.photoID, band: band, name: item.name ?? "",
-      time: RecordWords.dishTime(item), originalRevision: item.originalRevision, unsent: unsent,
+      originalRevision: item.originalRevision, unsent: unsent,
       hasReadablePhoto: item.hasReadablePhoto)
     feeling = item.feelingAnswer
     hasMultiplePhotos = item.photos.count > 1
   }
 
+  /// Creates a print and defers its photo read until the print is drawn.
   @MainActor init(
     itemID: UUID, photoID: UUID?, band: RecordBandModel, name: String,
-    time: String = "", originalRevision: Int64? = nil, unsent: Bool = false,
+    originalRevision: Int64? = nil, unsent: Bool = false,
     printID: UUID? = nil, hasReadablePhoto: Bool = false, sourceItemID: UUID? = nil
   ) {
     let storage = band.storage
@@ -182,7 +183,7 @@ extension RecordMealPrint {
       return image
     }
     self.init(
-      id: printID ?? itemID, time: time, photoID: photoID,
+      id: printID ?? itemID, photoID: photoID,
       photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,
       originalRevision: originalRevision,
       previewVersion: photoID.flatMap { band.previewVersions[$0] },
@@ -389,7 +390,7 @@ struct RecordMealPlacePicker: View {
   /// Returns the persisted regional label or the common no-place copy.
   private func regionLabel(_ value: RecordPlace) -> String {
     if case .region(let region) = value { return region.label }
-    return String(localized: .placeNone)
+    return RecordWords.place(.noPlace).name
   }
 
   /// Scales the same gap used by the camera's place picker.

@@ -1,6 +1,5 @@
 import HONOMECamera
 import HONOMEDesign
-import HONOMEStore
 import SwiftUI
 
 /// Connects the fixed camera geometry to the values currently drawn from storage.
@@ -54,10 +53,8 @@ struct RecordCameraPage: View {
         flow.showingPlace = true
       } label: {
         RecordPlaceLabel(
-          name: flow.placeLabel,
-          locating: flow.placeLabel == String(localized: .placeLocating),
-          empty: flow.projection?.preview?.place == nil
-            || flow.projection?.preview?.place == .noPlace)
+          name: flow.shownPlace.name, locating: flow.shownPlace.kind == .locating,
+          empty: flow.shownPlace.kind == .none)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("record.place")
@@ -98,7 +95,7 @@ struct RecordCameraPage: View {
         RecordPhotoNotice(
           title: title,
           detail: flow.resumed && flow.libraryNotice == nil
-            ? flow.draft.map { RecordWords.takenAt($0.capture.context) } : nil,
+            ? flow.draft.flatMap { RecordWords.takenAt($0.capture.context) } : nil,
           action: flow.libraryNotice == .denied
             ? .cameraOpenSettings
             : flow.libraryNotice == .failed ? .previewRetry : nil

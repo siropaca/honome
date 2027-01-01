@@ -61,7 +61,7 @@ struct NowStrip: View {
             }
             VStack(alignment: .leading, spacing: 0) {
               RecordStripCaption(
-                value: RecordWords.stripCaption(current: true, clock: example.time))
+                value: RecordWords.stripCaption(current: true, when: example.time))
               RecordStripName(text: Text(verbatim: example.place))
             }
             .frame(maxWidth: .infinity, alignment: .leading)

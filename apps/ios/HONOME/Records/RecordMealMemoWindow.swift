@@ -179,16 +179,13 @@ final class RecordMealMemoWindow {
     }
   }
 
+  /// Rebuilds the card using the same capture clock as the meal review.
   private static func content(_ source: RecordMealReview, load: DaysPhotoLoader?)
     -> MealMemoCardContent
   {
     let meal = DaysRecordProjection.review(source, current: false, versions: [:], unsent: [])
-    let date = source.items.first.map {
-      Date(timeIntervalSince1970: Double($0.atMs) / 1000)
-        .formatted(.dateTime.locale(Locale(identifier: "ja_JP")).month().day())
-    }
     return .init(
-      title: [date, meal.time].compactMap { $0 }.joined(separator: " · "),
+      title: RecordWords.reviewWhen(source.clock, today: RecordWords.today()),
       place: meal.place, placeKind: meal.placeKind, photos: meal.dishes, load: load)
   }
 

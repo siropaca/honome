@@ -6,6 +6,20 @@ import Testing
 @testable import HONOMEDesign
 @testable import HONOMEDomain
 
+private struct DateLabelInput: Decodable {
+  let day: DayKey
+  let today: DayKey
+}
+
+/// Converts the day classification to the expected words in the shared examples.
+private func dateLabelText(_ label: DayLabel) -> String {
+  switch label {
+  case .today: "今日"
+  case .yesterday: "昨日"
+  case .date(let date): date
+  }
+}
+
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
@@ -123,12 +137,28 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
       "exactId": result.exactId.map(JSONValue.string) ?? .null,
     ])
   },
-  "dayNote": { input in
+  "dayHeading": { input in
+    let value = try input.read(DateLabelInput.self)
+    return .string(dateLabelText(dayHeading(value.day, today: value.today)))
+  },
+  "shortDay": { input in
+    let value = try input.read(DateLabelInput.self)
+    return .string(dateLabelText(shortDay(value.day, today: value.today)))
+  },
+  "daysBetween": { input in
+    let value = try input.read(DateLabelInput.self)
+    return try .write(daysBetween(value.day, value.today))
+  },
+  "clockTime": { input in
     struct Input: Decodable {
-      let day: DayKey
-      let today: DayKey
+      let hour: Int
+      let minute: Int
     }
     let value = try input.read(Input.self)
+    return .string(clockTime(hour: value.hour, minute: value.minute))
+  },
+  "dayNote": { input in
+    let value = try input.read(DateLabelInput.self)
     return .string(dayNote(value.day, today: value.today))
   },
   "dayOf": { input in

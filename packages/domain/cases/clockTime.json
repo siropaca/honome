@@ -1,0 +1,45 @@
+{
+  "function": "clockTime",
+  "cases": [
+    {
+      "name": "midnight",
+      "input": {
+        "hour": 0,
+        "minute": 0
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "before the day boundary",
+      "input": {
+        "hour": 4,
+        "minute": 59
+      },
+      "expected": "4:59"
+    },
+    {
+      "name": "after the day boundary",
+      "input": {
+        "hour": 5,
+        "minute": 0
+      },
+      "expected": "5:00"
+    },
+    {
+      "name": "only minutes are padded",
+      "input": {
+        "hour": 9,
+        "minute": 7
+      },
+      "expected": "9:07"
+    },
+    {
+      "name": "evening",
+      "input": {
+        "hour": 19,
+        "minute": 30
+      },
+      "expected": "19:30"
+    }
+  ]
+}

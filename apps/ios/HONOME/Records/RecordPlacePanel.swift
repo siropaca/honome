@@ -143,7 +143,7 @@ struct RecordPlacePanel: View {
       let lockedName: String? =
         switch place {
         case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
-          RecordWords.place(place)
+          RecordWords.place(place).name
         default: nil
         }
       RecordPlaceEffect(meal: title, count: join.count, locked: lockedName)
