@@ -10,6 +10,7 @@ import {
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -18,7 +19,7 @@ import {
 } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { inertProps } from '../../components/Behind'
-import { PrimaryButton } from '../../components/Buttons'
+import { buttonMinHeight, PrimaryButton } from '../../components/Buttons'
 import { SymbolMark } from '../../components/Logo'
 import { BandButtons, navInset } from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
@@ -26,7 +27,9 @@ import { PaperGrain } from '../../components/PaperGrain'
 import { cornersPath } from '../../components/PhotoCorners'
 import { RoundButton, roundButtonSize } from '../../components/RoundButton'
 import { Slip } from '../../components/Slip'
+import { Spinner } from '../../components/Spinner'
 import { Text } from '../../components/Text'
+import { TextButton } from '../../components/TextButton'
 import { KeyboardStandIn } from '../../frame/KeyboardStandIn'
 import { useScreen } from '../../frame/screen'
 import {
@@ -35,21 +38,28 @@ import {
   joinedMeal,
   keepWriting,
   type Meal,
-  mealKey,
   openMeal,
+  type Place,
+  type Position,
   setAlone,
   shotPlace,
   updateRecords,
   useRecords,
   writeName,
+  writtenTo,
 } from '../../mock/records'
 import { stripPrintBox } from '../../shell/StripMeal'
 import { tokenScale } from '../../theme/textSize'
 import { useTheme } from '../../theme/theme'
-import { MealSwitch, PlaceButton } from './captureParts'
+import { MealSwitch } from './captureParts'
 import { writeAtEnd } from './DishCard'
 import { PlaceSheet } from './PlaceSheet'
-import { mealPlaceName, recordMealDay } from './placeWords'
+import {
+  mealPlaceName,
+  placeName,
+  recordMealDay,
+  whyNoPlace,
+} from './placeWords'
 import { WritingField } from './WritingField'
 import { writeLayout } from './writeLayout'
 
@@ -59,6 +69,8 @@ export interface WriteStart {
   readonly settled?: boolean
   /** 場所を変更 is open. */
   readonly place?: boolean
+  /** What is typed in it, the keyboard up. */
+  readonly typed?: string
   /** × was pressed with a name written. */
   readonly discarding?: boolean
   /** 保存 could not be written on the iPhone. */
@@ -75,14 +87,44 @@ const slipPad = space.space4
 const markShare = 0.4
 const markLeast = 48
 
+/** Fainter than in a place without words: what is asked lies across it, in a light ink. */
+const markOpacity = 0.55
+
 /** Between the line the name is written on and the example under it. */
 const underLine = space.space1
 
 /** A longer name is not offered whole by the keyboard. */
 const candidateMost = 12
 
+/** The line of the place, as it is on one line. */
+const placeLineHeight = 44
+
 /** What the empty field asks, with a little room for the caret before it. */
 const asked = `\u2009${copy.write.ask}`
+
+/**
+ * About how wide words are, in the size of their characters: one for kana and kanji, half for
+ * the rest.
+ * @param words - The words.
+ * @returns The width.
+ */
+function emOf(words: string): number {
+  return [...words].reduce((sum, c) => sum + (c < '\u0080' ? 0.5 : 1), 0)
+}
+
+/**
+ * Copies the name.
+ * @param name - The name.
+ * @returns Whether it was copied.
+ */
+async function copyName(name: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(name)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Keeps the keyboard up while a button beside the field is pressed. */
 const keepFocus = {
@@ -92,7 +134,7 @@ const keepFocus = {
 /**
  * The place of the photo before a name is written: held by photo corners, the symbol in the middle
  * as a watermark (作り手の指摘、2026-12-10). The field asks what to write across it, with an example
- * under that line, both in ink to be read over the symbol's lines.
+ * under that line.
  */
 function EmptySlip({ box }: { readonly box: Box }) {
   const { colors, textSize } = useTheme()
@@ -101,8 +143,10 @@ function EmptySlip({ box }: { readonly box: Box }) {
     textStyles[name].lineHeight * tokenScale(textStyles[name], textSize)
   const top = (height + lineOf('nameField')) / 2 + underLine
   const side = Math.min(width, height)
-  // In a low slip it stays at its own size, on one line, rather than run out of it.
-  const maxScale = height - top < lineOf('footnote') * 2 ? 1 : undefined
+  // Larger text grows only as far as the example stays on one line.
+  const maxScale =
+    (width - slipPad * 2) /
+    (textStyles.footnote.size * emOf(copy.write.example))
   return (
     <View pointerEvents="none" style={{ position: 'absolute', width, height }}>
       <Svg width={width} height={height} style={{ position: 'absolute' }}>
@@ -123,6 +167,7 @@ function EmptySlip({ box }: { readonly box: Box }) {
             height,
             alignItems: 'center',
             justifyContent: 'center',
+            opacity: markOpacity,
           }}
         >
           <SymbolMark size={Math.round(side * markShare)} color="rule" />
@@ -131,7 +176,12 @@ function EmptySlip({ box }: { readonly box: Box }) {
       <View
         style={{ position: 'absolute', top, left: slipPad, right: slipPad }}
       >
-        <Text variant="footnote" color="ink" align="center" maxScale={maxScale}>
+        <Text
+          variant="footnote"
+          color="inkPlaceholder"
+          align="center"
+          maxScale={maxScale}
+        >
           {copy.write.example}
         </Text>
       </View>
@@ -213,7 +263,7 @@ function NameSlip({
               align={name ? 'center' : 'left'}
               value={name}
               placeholder={asked}
-              placeholderColor="ink"
+              placeholderColor="inkPlaceholder"
               onHeight={() => words.current?.scrollToEnd({ animated: false })}
               onChangeText={(text) => {
                 writeName(text.replaceAll('\n', ''))
@@ -255,9 +305,69 @@ function AddedTo({ meal }: { readonly meal: Meal }) {
 }
 
 /**
- * 写真なしで記録: a dish recorded by its name alone, laid as the camera is, on the paper: which meal
- * it goes into at the top, its slip where the photo would be, the place, and 保存, all over the
- * keyboard, which is up as it opens. 品を足す of an earlier meal opens the same page with that meal
+ * The place at the head of the meal (place.md "場所の行"), set as the head of the sheet of いまの食事:
+ * its name, and 場所を変更, whose words alone take a press. Why it is not known is told under it.
+ */
+function PlaceLine({
+  place,
+  position,
+  onChange,
+}: {
+  readonly place: Place
+  readonly position: Position
+  readonly onChange: () => void
+}) {
+  const unknown = place.type === 'none'
+  const locating = unknown && position === 'locating'
+  const why = unknown ? whyNoPlace(position, false) : undefined
+  return (
+    <>
+      <View
+        style={{
+          minHeight: placeLineHeight,
+          flexDirection: 'row',
+          alignItems: 'center',
+          columnGap: space.space4,
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            minWidth: 0,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.space2,
+          }}
+        >
+          {locating ? <Spinner size={18} /> : null}
+          <Text
+            variant={locating ? 'body' : 'title'}
+            color={
+              locating ? 'inkSecondary' : unknown ? 'inkPlaceholder' : 'ink'
+            }
+            style={{ flexShrink: 1 }}
+          >
+            {locating ? copy.place.locating : placeName(place)}
+          </Text>
+        </View>
+        <TextButton
+          label={copy.place.change}
+          testID="write-place"
+          onPress={onChange}
+        />
+      </View>
+      {why ? (
+        <Text variant="caption" color="inkSecondary">
+          {why}
+        </Text>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * 写真なしで記録: a dish recorded by its name alone: which meal it goes into and its place at the
+ * top, its slip, and 保存, all over the keyboard, which is up as it opens. 品を足す of an earlier meal opens the same page with that meal
  * told in place of the switch, and without the place, which is the meal's. 保存 goes back to the
  * strip, as after a shot, or to the page of the meal at the dish added.
  */
@@ -267,20 +377,21 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
   const { colors } = useTheme()
   const state = useRecords()
   const name = state.writing?.name ?? ''
-  const mealId = state.writing?.mealId
-  const added =
-    mealId === undefined
-      ? undefined
-      : [state.meal, ...state.past].find(
-          (meal) => meal && mealKey(meal) === mealId,
-        )
+  const added = writtenTo(state)
   const [choosing, setChoosing] = useState(start.place ?? false)
   const [writing, setWriting] = useState(!start.settled && !start.place)
   const [asking, setAsking] = useState(start.discarding ?? false)
   const [failed, setFailed] = useState(start.failed ?? false)
   const field = useRef<TextInputInstance>(null)
   // Under 場所を変更 nothing moves: the name stays in sight over it.
-  const layout = writeLayout(screen, writing || choosing, !added)
+  const [placeHeight, setPlaceHeight] = useState(placeLineHeight)
+  const [saveHeight, setSaveHeight] = useState(buttonMinHeight)
+  const layout = writeLayout(
+    screen,
+    writing || choosing,
+    added ? 0 : placeHeight,
+    saveHeight,
+  )
   const write = () => writeAtEnd(field.current)
   // As it opens, and again once iOS's question about the position is answered.
   const questioned = state.asking !== null
@@ -350,7 +461,8 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
             alignItems: 'center',
           }}
         >
-          {screen.band ? null : close}
+          {/* As wide as the ×, for the switch to stay in the middle. */}
+          {screen.band ? null : <View style={{ width: roundButtonSize }} />}
           <View
             pointerEvents="box-none"
             style={{ flex: 1, paddingHorizontal: 8, alignItems: 'center' }}
@@ -366,8 +478,7 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
               />
             )}
           </View>
-          {/* As wide as the ×, for the switch to stay in the middle. */}
-          {screen.band ? null : <View style={{ width: roundButtonSize }} />}
+          {screen.band ? null : close}
         </View>
         {added ? null : (
           <View
@@ -375,17 +486,16 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
             pointerEvents="box-none"
             style={{
               position: 'absolute',
-              ...answers,
-              bottom: layout.placeFoot,
-              paddingHorizontal: screenMargin,
-              alignItems: 'center',
+              ...layout.place,
             }}
+            onLayout={(event: LayoutChangeEvent) =>
+              setPlaceHeight(event.nativeEvent.layout.height)
+            }
           >
-            <PlaceButton
+            <PlaceLine
               place={shotPlace(state)}
               position={state.position}
-              onPaper
-              onPress={() => {
+              onChange={() => {
                 field.current?.blur()
                 setChoosing(true)
               }}
@@ -402,6 +512,9 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
             paddingHorizontal: screenMargin,
             alignItems: 'center',
           }}
+          onLayout={(event: LayoutChangeEvent) =>
+            setSaveHeight(event.nativeEvent.layout.height)
+          }
         >
           <View style={{ width: '100%', maxWidth: controlMaxWidth }}>
             <PrimaryButton
@@ -424,6 +537,8 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
       {choosing ? (
         <PlaceSheet
           dim
+          tall
+          typed={start.typed}
           onClose={() => {
             setChoosing(false)
             setTimeout(write, 0)
@@ -467,8 +582,11 @@ export function WriteScreen({ start = {} }: { readonly start?: WriteStart }) {
             {
               label: copy.dish.failedCopy,
               onPress: () => {
-                navigator.clipboard?.writeText(name).catch(() => undefined)
-                drop()
+                // Not copied, the name must not go: it stays on the page.
+                copyName(name).then((copied) => {
+                  if (copied) drop()
+                  else setFailed(false)
+                })
               },
             },
             {

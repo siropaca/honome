@@ -94,7 +94,10 @@ function added(meal: Meal, name: string, records: Partial<Records>) {
   })
 }
 
-const toEvening = { mealId: mealKey(evening) }
+/** Christmas dinner at home, days ago. */
+const before = history.find(({ day }) => typeof day === 'object') ?? evening
+
+const toEvening = { to: evening }
 const lunchOver = { meal: endedLunch, past: [morningOver(), ...past] }
 
 /** The same morning once the next meal has begun. */
@@ -173,6 +176,35 @@ export const writeScenes = {
     },
     start: { place: true },
   },
+  /** A shop not recorded before, by its name. */
+  'place-typing': {
+    records: {
+      meal: null,
+      past,
+      area: '水明町',
+      shops,
+      writing: writing(omelette),
+    },
+    start: { place: true, typed: '小料理 ほたる' },
+  },
+  /** 家 was chosen there. */
+  home: {
+    records: {
+      meal: null,
+      past,
+      writing: writing(omelette),
+      carried: { place: { type: 'home' }, chosen: true, alone: false },
+    },
+  },
+  /** Allowed, but not found. */
+  missing: {
+    records: {
+      meal: null,
+      past,
+      position: 'missing',
+      writing: writing(omelette),
+    },
+  },
   'place-denied': {
     records: {
       meal: null,
@@ -221,18 +253,29 @@ export const writeScenes = {
     records: { ...around, writing: writing(omelette, toEvening) },
     start: { discarding: true },
   },
+  'add-before': {
+    records: { ...around, writing: writing(omelette, { to: before }) },
+  },
+  /** The meal was taken away on another device meanwhile. */
+  'add-removed': {
+    records: {
+      meal: morning,
+      past: past.filter((meal) => meal !== evening),
+      writing: writing(omelette, toEvening),
+    },
+  },
   'add-sheet-empty': {
     records: {
       ...lunchOver,
       clock: '13:40',
-      writing: writing('', { mealId: mealKey(endedLunch), fromSheet: true }),
+      writing: writing('', { to: endedLunch, fromSheet: true }),
     },
   },
   'add-sheet-name': {
     records: {
       ...lunchOver,
       clock: '13:40',
-      writing: writing(egg, { mealId: mealKey(endedLunch), fromSheet: true }),
+      writing: writing(egg, { to: endedLunch, fromSheet: true }),
     },
   },
 } satisfies Readonly<
@@ -243,6 +286,7 @@ export const writeScenes = {
       readonly start?: {
         readonly settled?: boolean
         readonly place?: boolean
+        readonly typed?: string
         readonly discarding?: boolean
         readonly failed?: boolean
       }
@@ -251,6 +295,19 @@ export const writeScenes = {
 >
 
 const mealAfter = withNamed(morning, cake)
+const eveningAlone: Meal = {
+  ...evening,
+  id: 'write-evening-alone',
+  dishes: [
+    {
+      id: 'write-new',
+      name: omelette,
+      time: evening.dishes.at(-1)?.time ?? '',
+      sync: 'sent',
+      inRoll: false,
+    },
+  ],
+}
 
 /** The pages of 日々 before and after it, beside the other patterns there. */
 export const writeDaysScenes = {
@@ -279,6 +336,12 @@ export const writeDaysScenes = {
     mealRemoval: { mealId: mealKey(evening), layer: 'menu', settled: true },
   }),
   'write-added': added(evening, omelette, around),
+  /** The meal was taken away on another device meanwhile: the dish is a meal of its own. */
+  'write-added-alone': detail(eveningAlone, {
+    meal: morning,
+    past: [eveningAlone, ...past.filter((meal) => meal !== evening)],
+    said: { kind: 'add', count: 1 },
+  }),
   'write-from-strip': list({ ...lunchOver, clock: '13:40' }),
   'write-from-sheet': list({
     ...lunchOver,

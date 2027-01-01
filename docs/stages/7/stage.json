@@ -95,7 +95,7 @@
     "checkedCommit": "",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "",
+    "commit": "142dd0d8",
     "groups": [
       {
         "title": "写真なしで記録する",
@@ -267,6 +267,11 @@
             "path": "/days/arrange-slip-folded"
           },
           {
+            "id": "detail-slip-moved",
+            "caption": "写真のない品を、前の食事に移した結果",
+            "path": "/days/detail-slip-moved"
+          },
+          {
             "id": "detail-slip-paired",
             "caption": "撮った品とまとめると、写真が顔になる",
             "path": "/days/detail-slip-paired"
@@ -275,6 +280,11 @@
             "id": "arrange-slip-apart",
             "caption": "まとめた品を選ぶと、別々に戻せる",
             "path": "/days/arrange-slip-apart"
+          },
+          {
+            "id": "detail-slip-apart",
+            "caption": "別々の品に戻した結果",
+            "path": "/days/detail-slip-apart"
           },
           {
             "id": "dish-edit-slip",
@@ -393,6 +403,17 @@
             "path": "/write/resumed-earlier"
           },
           {
+            "id": "write-add-before",
+            "caption": "昨日より前の食事に足すとき",
+            "path": "/write/add-before"
+          },
+          {
+            "id": "write-added-alone",
+            "caption": "書いている間に、足す先の食事がほかの端末で外されたとき。その品だけの食事になる",
+            "path": "/days/write-added-alone",
+            "tags": ["エラー"]
+          },
+          {
             "id": "write-failed",
             "caption": "空き容量が足りず、保存できないとき",
             "path": "/write/failed",
@@ -415,8 +436,18 @@
           },
           {
             "id": "write-place",
-            "caption": "場所のボタンを押したとき",
+            "caption": "「場所を変更」を押したとき",
             "path": "/write/place"
+          },
+          {
+            "id": "write-place-typing",
+            "caption": "まだ記録していない店の名前を入力したとき",
+            "path": "/write/place-typing"
+          },
+          {
+            "id": "write-home",
+            "caption": "家を選択したとき",
+            "path": "/write/home"
           },
           {
             "id": "write-locating",
@@ -441,8 +472,14 @@
             "tags": ["エラー"]
           },
           {
+            "id": "write-missing",
+            "caption": "許可していても、現在地が分からないとき",
+            "path": "/write/missing",
+            "tags": ["エラー"]
+          },
+          {
             "id": "write-place-denied",
-            "caption": "許可がないまま、場所のボタンを押したとき",
+            "caption": "許可がないまま、「場所を変更」を押したとき",
             "path": "/write/place-denied",
             "tags": ["エラー"]
           },
@@ -550,6 +587,13 @@
             "id": "write-add-name--outer",
             "caption": "品を足す",
             "path": "/write/add-name?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-missing--outer",
+            "caption": "現在地が分からないとき",
+            "path": "/write/missing?device=duo-outer",
             "tags": ["Duo"],
             "device": "duo-outer"
           },
@@ -837,6 +881,26 @@
             "caption": "新しい食事",
             "path": "/write/alone?text=xxxl",
             "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-add-before--xxxl",
+            "caption": "昨日より前の食事に足す",
+            "path": "/write/add-before?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-missing--outer-xxxl",
+            "caption": "閉じた Duo で、現在地が分からないとき",
+            "path": "/write/missing?text=xxxl&device=duo-outer",
+            "tags": ["大きな文字", "Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-add-before--se-xxxl",
+            "caption": "SE で、昨日より前の食事に足す",
+            "path": "/write/add-before?text=xxxl&device=se",
+            "tags": ["大きな文字", "SE"],
+            "device": "se"
           },
           {
             "id": "write-name--se-xxxl",

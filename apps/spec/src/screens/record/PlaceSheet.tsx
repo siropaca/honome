@@ -307,6 +307,7 @@ export function PlaceSheet({
   of = 'draft',
   target,
   typed = '',
+  tall = false,
   over,
   dim = of === 'meal',
   onClose,
@@ -317,6 +318,8 @@ export function PlaceSheet({
   readonly target?: Meal
   /** What is typed as it opens, the keyboard up (the pattern typing). */
   readonly typed?: string
+  /** Opens to the top at once: there is no photo to keep in sight (recording.md). */
+  readonly tall?: boolean
   /** The stretch of the photo it comes up over. */
   readonly over?: Span
   /** Dims the page above it: not a photo that is still being looked at. */
@@ -329,7 +332,7 @@ export function PlaceSheet({
   const large = textSize.startsWith('ax')
   const s = useSpace()
   const [text, setText] = useState(typed)
-  const [wide, setWide] = useState(typed !== '')
+  const [wide, setWide] = useState(tall || typed !== '')
   const [keyboard, setKeyboard] = useState(typed !== '')
   const { position, area } = state
   const meal = target ?? state.meal
@@ -365,7 +368,7 @@ export function PlaceSheet({
           {position === 'denied' ? (
             <View
               style={{
-                alignItems: 'flex-start',
+                alignItems: 'flex-end',
                 marginTop: -s('space4'),
                 marginBottom: -s('space2'),
               }}

@@ -1,5 +1,12 @@
 import { samplePhotos as photos } from '@honome/fixtures'
-import { keepArranged, openArrangement, pair } from './arrange.ts'
+import {
+  type Arranged,
+  keepArranged,
+  move,
+  openArrangement,
+  pair,
+  takeApart,
+} from './arrange.ts'
 import {
   type DaysStart,
   detail,
@@ -179,6 +186,37 @@ const pairedMeal =
   pairedRecords.past?.find((meal) => mealKey(meal) === mealKey(evening)) ??
   evening
 
+/** The page an action on the evening ends in, telling what was done. */
+function told(arranged: Arranged | undefined, day: readonly Meal[] = past) {
+  if (!arranged) throw new Error('Nothing to do with the evening')
+  const { kind, count } = arranged
+  return list({
+    ...keepArranged(
+      {
+        meal: morning,
+        past: day,
+        mealSelection: null,
+        shops: [],
+        recentShops: [],
+      },
+      arranged,
+    ),
+    said: { kind, count },
+  })
+}
+
+/** だし巻き goes to the lunch without a photo. */
+const moved =
+  opening && move(opening, new Set([idOf(evening, 1)]), mealKey(noodles))
+
+/** The photo of the fruit and its name are two dishes again. */
+const together = pairedRecords.past ?? past
+const openedAgain = openArrangement(
+  { meal: null, past: together },
+  mealKey(evening),
+)
+const apart = openedAgain && takeApart(openedAgain, idOf(pairedMeal, 4))
+
 /** The evening while the name of its second dish is taken out on its card. */
 const unnamed: Meal = {
   ...evening,
@@ -200,6 +238,8 @@ export const slipScenes = {
   'detail-slip-long': page(course, 0),
   'detail-slip-only': page(noodles),
   'detail-slip-paired': page(pairedMeal, 4, pairedRecords),
+  'detail-slip-moved': told(moved),
+  'detail-slip-apart': told(apart, together),
   'sheet-slip': list({ ...around, open: 'meal', mealSheetSettled: true }),
   'sheet-slip-only': list({
     ...around,

@@ -92,6 +92,9 @@ const underClock = 8
 /** Marks what must not stop half under ×: the title, what to do first, the place, the circles, and the names of the chosen dishes. */
 const kept = { dataSet: { arrangeKept: '' } } as object
 
+/** Marks a slip: only the name on it must not stop half under ×, not the whole of the slip. */
+const keptName = { dataSet: { arrangeName: '' } } as object
+
 /** Fixed colors of the circle: it lies on a photo, whatever the paper. */
 const onPhoto = {
   edge: '#FFFFFF',
@@ -109,6 +112,14 @@ function topIn(part: HTMLElement, page: HTMLElement): number {
     node = node.offsetParent as HTMLElement | null
   }
   return top
+}
+
+/** What a mark is about: the name alone on a slip, which is the innermost of it, else all of it. */
+function markedPart(node: HTMLElement): HTMLElement {
+  let part = node
+  if (node.dataset.arrangeName !== undefined)
+    while (part.firstElementChild) part = part.firstElementChild as HTMLElement
+  return part
 }
 
 /** A photo to choose, with its name under it. The whole of it takes the press. */
@@ -147,7 +158,13 @@ function ChoosePhoto({
       style={({ pressed }) => ({ width: size, opacity: pressed ? 0.8 : 1 })}
     >
       <View>
-        <DishPrint dish={dish} size={size} footed={photoCircle + circleInset} />
+        <View {...(dish.photo ? {} : keptName)}>
+          <DishPrint
+            dish={dish}
+            size={size}
+            footed={photoCircle + circleInset}
+          />
+        </View>
         {chosen ? (
           <View
             pointerEvents="none"
@@ -335,7 +352,8 @@ function ArrangePage({
 
   /**
    * Scrolls as little as it takes to bring a part clear of the foot. It goes on a little where the
-   * place, a circle or the name of a chosen dish would stop half under ×.
+   * place, a circle, the name of a chosen dish or a name on a slip would stop half under ×, but never
+   * so far that the part itself comes under it.
    * @param part - The part.
    * @param animated - Whether it is seen to scroll.
    */
@@ -352,14 +370,18 @@ function ArrangePage({
       ? 1
       : screen.top + (navRowHeight + roundButtonSize) / 2
     const spans = [
-      ...root.querySelectorAll<HTMLElement>('[data-arrange-kept]'),
+      ...root.querySelectorAll<HTMLElement>(
+        '[data-arrange-kept], [data-arrange-name]',
+      ),
     ].map((node) => {
-      const start = topIn(node, root)
-      return { start, end: start + node.offsetHeight }
+      const marked = markedPart(node)
+      const start = topIn(marked, root)
+      return { start, end: start + marked.offsetHeight }
     })
     let y = least
     for (const span of spans)
       if (span.start < y + until && span.end > y + from) y = span.end - from
+    y = Math.max(least, Math.min(y, topIn(part, root) - until))
     // Near the end of the page there has to be something to scroll over.
     const room = Math.max(
       0,

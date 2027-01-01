@@ -191,8 +191,11 @@ export interface Writing {
   readonly name: string
   readonly time: string
   readonly day: Meal['day']
-  /** The meal it is added to (品を足す), which also gives its place and its time. */
-  readonly mealId?: string
+  /**
+   * The meal it is added to (品を足す), as it was when the page was opened. It also gives the
+   * place and the time.
+   */
+  readonly to?: Meal
   /** Opened from the sheet of the strip, which × goes back to. */
   readonly fromSheet?: boolean
   /** The meal it was begun during is over by now (前の食事): it still goes into that one. */
@@ -943,19 +946,48 @@ export function keep(flight: Flight | null): void {
  * was shot before (onboarding.md "許可").
  * @param add - The meal it is added to, and whether its sheet on the strip was open.
  */
-export function openWriting(add?: Pick<Writing, 'mealId' | 'fromSheet'>): void {
+export function openWriting(add?: {
+  readonly mealId: string
+  readonly fromSheet?: boolean
+}): void {
+  const { meal, past } = records
+  const to = [meal, ...past].find(
+    (item) => item && mealKey(item) === add?.mealId,
+  )
   updateRecords({
     open: null,
     mealSheetSettled: undefined,
     mealRemoval: undefined,
     said: null,
     carried: null,
-    writing: { name: '', time: records.clock, day: 'today', ...add },
+    writing: {
+      name: '',
+      time: records.clock,
+      day: 'today',
+      to: to ?? undefined,
+      fromSheet: add?.fromSheet,
+    },
   })
   if (add) return
   if (isPlaceUnasked(records))
     updateRecords({ asking: 'location', position: 'locating' })
   else locateAhead()
+}
+
+/**
+ * The meal the name being written is added to by 品を足す: as it is now, or as it was when the page
+ * was opened if it was taken away elsewhere meanwhile.
+ * @param state - The state.
+ * @returns The meal, or nothing when it goes into いまの食事 or a new one.
+ */
+export function writtenTo(state: Records): Meal | undefined {
+  const to = state.writing?.to
+  if (!to) return undefined
+  const key = mealKey(to)
+  return (
+    [state.meal, ...state.past].find((meal) => meal && mealKey(meal) === key) ??
+    to
+  )
 }
 
 /** Writes the name of the dish that is not kept yet. */
@@ -980,7 +1012,8 @@ let named = 0
 
 /**
  * 保存 of a name: like a shot it goes to the strip, or, by 品を足す, to the end of its meal, whose
- * page opens at it.
+ * page opens at it. If that meal was taken away elsewhere meanwhile, the dish stays as a meal of its
+ * own, where and when that one was.
  * @param flight - How its slip flies to the strip.
  */
 export function keepWriting(flight: Flight | null): void {
@@ -989,7 +1022,8 @@ export function keepWriting(flight: Flight | null): void {
   if (!writing || !name) return
   named += 1
   const id = `named-${named}`
-  if (writing.mealId === undefined) {
+  const target = writtenTo(records)
+  if (!target) {
     keepDish(
       {
         id,
@@ -1005,23 +1039,35 @@ export function keepWriting(flight: Flight | null): void {
     )
     return
   }
-  const key = writing.mealId
-  const target = [meal, ...past].find((item) => item && mealKey(item) === key)
+  const kept = target === meal || past.includes(target)
   const dish: Dish = {
     id,
     name,
-    time: target?.dishes[0]?.time ?? writing.time,
+    // Alone it begins its meal, when that one began.
+    time: target.dishes.at(kept ? 0 : -1)?.time ?? writing.time,
     sync: online ? 'sending' : 'waiting',
     inRoll: false,
   }
-  updateMeal(key, (item) => ({ ...item, dishes: [dish, ...item.dishes] }), {
+  const key = kept ? mealKey(target) : id
+  const opened: Partial<Records> = {
     writing: null,
     mealSelection: {
       mealId: key,
       dishId: id,
       visit: (mealSelection?.visit ?? 0) + 1,
     },
-  })
+  }
+  if (kept)
+    updateMeal(
+      key,
+      (item) => ({ ...item, dishes: [dish, ...item.dishes] }),
+      opened,
+    )
+  else {
+    const { day, place, area } = target
+    const alone: Meal = { id, now: false, day, place, area, dishes: [dish] }
+    updateRecords({ ...opened, past: [...past, alone] })
+  }
   if (online) send(id)
   say({ kind: 'add', count: 1 })
 }

@@ -414,7 +414,8 @@ function writtenOf({ name, memo, feeling, declined }: Dish): Written {
 
 /**
  * What the first part of a dish gets when they are dishes again: what was written of it before, and
- * over that whatever was written since they became one.
+ * over that whatever was written since they became one. Without a photo it always has a name: when
+ * the name was taken out since, it gets its own back.
  */
 function firstWritten(dish: Dish): Written {
   const now = writtenOf(dish)
@@ -425,8 +426,10 @@ function firstWritten(dish: Dish): Written {
     now.feeling === made.feeling && now.declined === made.declined
       ? parts[0]
       : now
+  const own = parts[0]?.name
+  const kept = now.name || (parts[0]?.photo ? undefined : own)
   return {
-    name: now.name === made.name ? parts[0]?.name : now.name,
+    name: now.name === made.name ? own : kept,
     memo: now.memo === made.memo ? parts[0]?.memo : now.memo,
     feeling: answered?.feeling,
     declined: answered?.declined,
