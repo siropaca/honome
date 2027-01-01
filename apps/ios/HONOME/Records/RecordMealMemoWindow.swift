@@ -205,8 +205,9 @@ final class RecordMealMemoWindow {
     let request = DishCardRequest(
       mealMemo: content,
       initial: .init(
-        memo: initial.text, focus: reopen && !gone ? .memo : nil, selection: initial.selection),
-      original: .init(memo: initial.start.value ?? ""), problem: gone ? .gone : notice,
+        memo: initial.shownText, focus: reopen && !gone ? .memo : nil, selection: initial.selection),
+      original: .init(memo: RecordMealMemoDraftPayload(start: initial.start).shownText),
+      problem: gone ? .gone : notice,
       itemGone: gone, handle: .init(),
       draftChanged: { words in _ = await session.persist(words) },
       park: { words in await session.persist(words) },
@@ -280,7 +281,7 @@ final class RecordMealMemoWindow {
     if let (session, _) = retained, !forRescue {
       guard
         await session.persist(
-          .init(memo: session.payload.text, selection: session.payload.selection))
+          .init(memo: session.payload.shownText, selection: session.payload.selection))
       else { return false }
       if let owner { windows.releaseCard(session.payload.start.mealID, from: owner) }
       retained = nil
@@ -292,7 +293,7 @@ final class RecordMealMemoWindow {
       ready = await controller.parkAndClose(retainUnwritten: forRescue ? {} : nil)
     } else {
       let saved = await session.persist(
-        .init(memo: session.payload.text, selection: session.payload.selection))
+        .init(memo: session.payload.shownText, selection: session.payload.selection))
       ready = saved || forRescue
       if ready { close(card.id) }
     }
@@ -345,7 +346,7 @@ final class RecordMealMemoWindow {
     /// Writes the memo text and selection as one draft.
     func persist(_ words: DishCardDraft) async -> Bool {
       guard !finished else { return true }
-      payload.text = words.memo
+      payload.shownText = words.memo
       payload.selection = words.selection
       let draft = payload
       do {
@@ -375,7 +376,7 @@ final class RecordMealMemoWindow {
       onCommit: () async -> Void
     ) async -> DishCardSave {
       guard !finished else { return .saved }
-      payload.text = words.memo
+      payload.shownText = words.memo
       payload.selection = words.selection
       let draft = payload
       do {

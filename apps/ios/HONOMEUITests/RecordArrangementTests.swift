@@ -82,6 +82,15 @@ final class RecordArrangementTests: XCTestCase {
 
     tap("days.review.more", in: app)
     tap("record.arrange.apart", in: app)
+    // Cancelling leaves the dish as it is.
+    tap("arrange.confirm.no", in: app)
+    XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+    XCTAssertEqual(menus.count, 1)
+    tap("days.review.more", in: app)
+    tap("record.arrange.apart", in: app)
+    XCTAssertTrue(
+      app.alerts.staticTexts[String(localized: .arrangeAskApart)].waitForExistence(timeout: 8))
+    tap("arrange.confirm.yes", in: app)
     expectResult(String(localized: .arrangeDidApart), in: app)
     XCTAssertTrue(scroll.exists)
     XCTAssertTrue(waitFor(timeout: 8) { menus.count == 2 })

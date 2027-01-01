@@ -31,7 +31,7 @@ struct DishCardDraft: Equatable {
 extension DishCardDraft {
   init(payload: RecordEditDraftPayload) {
     self.init(
-      name: payload.name, memo: payload.memo,
+      name: payload.name, memo: payload.shownMemo,
       feeling: payload.feelingAnswer,
       feelingAnsweredAt: payload.feelingAnsweredAt,
       focus: payload.focus)
@@ -65,7 +65,7 @@ final class RecordDishSession {
   func payload(_ draft: DishCardDraft) -> RecordEditDraftPayload {
     var payload = RecordEditDraftPayload(start: base)
     payload.name = draft.name
-    payload.memo = draft.memo
+    payload.shownMemo = draft.memo
     payload.focus = draft.focus
     if draft.feeling != base.fields.feeling.answer, let answeredAt = draft.feelingAnsweredAt {
       payload.setFeelingAnswer(draft.feeling, answeredAt: answeredAt)

@@ -26,6 +26,10 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
   "resolveRecordArrangements": readRecordArrangements,
   "pairNameChoices": readPairNameChoices,
   "adjacentRecordMeals": readAdjacentRecordMeals,
+  "displayedMemo": { input in
+    struct Input: Decodable { let text: String? }
+    return displayedMemo(try input.read(Input.self).text).map(JSONValue.string) ?? .null
+  },
   "finalizeMemo": { input in
     struct Input: Decodable {
       let text: String

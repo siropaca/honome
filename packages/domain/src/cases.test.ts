@@ -26,6 +26,7 @@ import {
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { feelingQuestion } from './feelingQuestion.ts'
 import {
+  displayedMemo,
   finalizeMemo,
   nextItemEditChangedAt,
   normalizeItemName,
@@ -136,6 +137,8 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     )
     return result
   },
+  displayedMemo: (input) =>
+    displayedMemo((input as { text: string | null }).text),
   finalizeMemo: (input) => {
     const { text, previous, repeat, prefix, suffix } = input as {
       text: string

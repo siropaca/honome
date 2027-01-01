@@ -29,6 +29,29 @@ struct RecordMealMemoTests: RecordReviewFixture {
     #expect(edited.fields.memo.value == expected)
   }
 
+  /// Memos saved before the end was trimmed are shown without it and written only when edited.
+  @Test func cardsHideTheBlankEndOfStoredMemosWithoutEditingThem() {
+    let stored = "note\n\n"
+    var dish = RecordEditDraftPayload(
+      start: .init(itemID: UUID(), mealID: UUID(), fields: .init(memo: .init(value: stored))))
+    #expect(dish.shownMemo == "note")
+    dish.shownMemo = "note"
+    #expect(dish.memo == stored)
+    #expect(!dish.hasEdits)
+    dish.shownMemo = "note more\n"
+    #expect(dish.hasEdits)
+    // Text being written keeps its end until the card is saved.
+    #expect(dish.shownMemo == "note more\n")
+
+    var meal = RecordMealMemoDraftPayload(
+      start: .init(mealID: UUID(), value: stored, changedAt: nil, sources: nil))
+    #expect(meal.shownText == "note")
+    meal.shownText = "note"
+    #expect(!meal.hasEdits)
+    meal.shownText = ""
+    #expect(meal.hasEdits)
+  }
+
   @Test func usageCountsOnlyExplicitChangedCompletion() async throws {
     let storage = try openStorage()
     let (capture, meal) = try await saved(storage)

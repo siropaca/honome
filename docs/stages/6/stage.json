@@ -480,6 +480,11 @@
             "path": "/days/arrange-apart"
           },
           {
+            "id": "arrange-apart-many",
+            "caption": "3 枚ある品を選んだとき。見えない 2 枚を「+2」と数える",
+            "path": "/days/arrange-apart-many"
+          },
+          {
             "id": "meal-menu-one",
             "caption": "分ける相手のない食事の「…」",
             "path": "/days/detail-menu-one"

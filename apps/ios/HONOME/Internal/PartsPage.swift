@@ -19,7 +19,7 @@
         page(.index)
           .navigationDestination(for: PartsRoute.self) { page($0) }
       }
-      .tint(.ink)
+      .tint(.gold)
     }
 
     /// Renders the selected category over the app's paper.
@@ -84,7 +84,7 @@
         }
         comparison("RoundGlassFace · Menu") { ground in
           Menu {
-            Button(action: {}) { Text(verbatim: Copy.edit) }
+            DishMenuRows(edit: {}, withOthers: {}, apart: {}, remove: {})
           } label: {
             RoundGlassFace(icon: .more, ground: ground.buttonGround)
           }

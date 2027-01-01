@@ -189,7 +189,7 @@ test('stage 6 keeps every manifest appearance and its own days fixtures', () => 
     ),
   )
   const shots = stageSix.groups.flatMap((group) => group.shots)
-  assert.equal(new Set(shots.map(({ id }) => id)).size, 86)
+  assert.equal(new Set(shots.map(({ id }) => id)).size, 87)
   for (const shot of shots) {
     const path = new URL(shot.path, 'https://example.test').pathname
     assert.ok(stageSix.scenes[path], shot.id)

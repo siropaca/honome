@@ -1,7 +1,7 @@
 import HONOMEDesign
 import SwiftUI
 
-/// The number of photos beyond those shown in a stack.
+/// The number of photos that cannot be seen. A photo under the number counts as one of them.
 struct PhotoOverflowCount: View {
   let count: Int
   var overPhoto = true

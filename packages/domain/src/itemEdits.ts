@@ -111,6 +111,11 @@ export function normalizeItemMemo(input: string): string | null {
   return input === '' ? null : input.replace(/\r\n|[\r\u2028\u2029]/gu, '\n')
 }
 
+/** The memo as a screen shows it: blank space and lines at its end stay in the record only. */
+export function displayedMemo(value: string | null): string | null {
+  return value?.trimEnd() || null
+}
+
 export type MemoCompletion =
   | { readonly kind: 'unchanged' | 'tooLong' | 'invalidText' }
   | { readonly kind: 'changed'; readonly value: string | null }
@@ -124,7 +129,7 @@ export function finalizeMemo(
   if (input === original) return { kind: 'unchanged' }
   let trimmed: string
   try {
-    trimmed = normalizeItemMemo(input)?.trimEnd() ?? ''
+    trimmed = displayedMemo(normalizeItemMemo(input)) ?? ''
   } catch {
     return { kind: 'invalidText' }
   }

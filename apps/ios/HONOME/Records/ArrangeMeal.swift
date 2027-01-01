@@ -79,7 +79,7 @@ struct ArrangeMeal: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var selection: ArrangeSelection
   @State private var submitting = false
-  @State private var confirmation: Confirmation?
+  @State private var confirmation: ArrangeConfirmation?
   @State private var confirming = false
   @State private var travel = SheetTravel()
   @State private var regions = CameraRegions()
@@ -92,14 +92,6 @@ struct ArrangeMeal: View {
   @State private var focus: Focus?
 
   private enum Heading { case title, place }
-
-  /// What the alert says before an operation, which cannot be undone.
-  private struct Confirmation {
-    let operation: ArrangeMealOperation
-    let title: String
-    var note: String?
-    let action: LocalizedStringResource
-  }
 
   private struct Focus: Equatable {
     let id: UUID
@@ -227,15 +219,7 @@ struct ArrangeMeal: View {
       .ignoresSafeArea(.container)
     }
     .ignoresSafeArea(.keyboard)
-    // The title stays while the alert fades, so the confirmation is not cleared with it.
-    .confirmAlert(
-      Text(verbatim: confirmation?.title ?? ""), isPresented: $confirming, presenting: confirmation,
-      message: { $0.note.map { Text(verbatim: $0) } }, cancelTitle: Text(.arrangeAskNo),
-      cancelID: "arrange.confirm.no", confirmTitle: { Text($0.action) },
-      confirmID: "arrange.confirm.yes", defaultAction: true
-    ) { asked in
-      run(asked.operation)
-    }
+    .confirmsArrangement(confirmation, isPresented: $confirming) { run($0) }
     .onChange(of: snapshotRevision) {
       confirming = false
       selection = .init(
@@ -377,7 +361,7 @@ struct ArrangeMeal: View {
               ArrangePrint(print: second, edge: 36, loadsWhenVisible: true)
                 .overlay {
                   if dish.parts.count > 2 {
-                    PhotoOverflowCount(count: dish.parts.count - 2)
+                    PhotoOverflowCount(count: dish.parts.count - 1)
                   }
                 }
                 .overlay {
@@ -522,9 +506,7 @@ struct ArrangeMeal: View {
         title: RecordWords.count(dishes.count, .arrangeAskPair), action: .arrangePairYes)
     case .apart(let id):
       let parts = snapshot.meal.dishes.first { $0.id == id }?.parts.count ?? 0
-      confirm(
-        .apart(dish: id), title: String(localized: .arrangeAskApart),
-        note: RecordWords.count(parts, .arrangeApartNote), action: .arrangeApartYes)
+      confirm(.apart(dish: id, parts: parts))
     // An answer at the foot, with a way back beside it, is the confirmation itself.
     case .place(let other, let place): run(.merge(other: other, placeFrom: place))
     case .name(let dish): run(.pair(dishes: dishes, nameFrom: dish))
@@ -536,7 +518,11 @@ struct ArrangeMeal: View {
     _ operation: ArrangeMealOperation, title: String, note: String? = nil,
     action: LocalizedStringResource
   ) {
-    confirmation = .init(operation: operation, title: title, note: note, action: action)
+    confirm(.init(operation: operation, title: title, note: note, action: action))
+  }
+
+  private func confirm(_ asked: ArrangeConfirmation) {
+    confirmation = asked
     confirming = true
   }
 

@@ -41,9 +41,7 @@ struct AddButton: View {
     Group {
       if let shoot {
         Menu {
-          Button(action: shoot) { HonomeIconName.camera.nativeLabel(.recordShoot) }
-            .menuSymbolMatchesWords()
-            .accessibilityIdentifier("record.shoot")
+          MenuRow(title: .recordShoot, icon: .camera, id: "record.shoot", action: shoot)
         } label: {
           control
         }

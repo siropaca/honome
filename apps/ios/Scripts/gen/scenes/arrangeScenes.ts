@@ -198,6 +198,12 @@ const pairedMeal =
   paired.records.past?.find((meal) => mealKey(meal) === mealKey(bottle)) ??
   bottle
 const [pairedDish = ''] = ids(pairedMeal, 1)
+
+/** Three photos in one dish: two of them cannot be seen on its print. */
+const threeInOne =
+  did(evening, (now) =>
+    pair(now, new Set(ids(evening, 2, 3, 4))),
+  ).records.past?.find((meal) => mealKey(meal) === mealKey(evening)) ?? evening
 const apart = did(pairedMeal, (now) => takeApart(now, pairedDish))
 
 /** What the 「…」 of the meal split off opens. */
@@ -289,6 +295,7 @@ export const arrangeScenes = {
     naming: true,
   }),
   'arrange-apart': arrange(pairedMeal, { chosen: ids(pairedMeal, 1) }),
+  'arrange-apart-many': arrange(threeInOne, { chosen: ids(threeInOne, 2) }),
   'arrange-many': arrange(long, { chosen: ids(long, 1, 6) }),
 } satisfies Record<
   string,

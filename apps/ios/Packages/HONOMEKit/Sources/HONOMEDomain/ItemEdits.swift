@@ -195,6 +195,20 @@ public func normalizeItemMemo(_ input: String) throws -> String? {
     .replacingOccurrences(of: "\u{2029}", with: "\n", options: .literal)
 }
 
+/// The memo as a screen shows it: blank space and lines at its end stay in the record only.
+public func displayedMemo(_ value: String?) -> String? {
+  guard let scalars = value?.unicodeScalars,
+    let end = scalars.lastIndex(where: { !recordTrimSpace.contains($0) })
+  else { return nil }
+  return String(scalars[...end])
+}
+
+/// The memo to keep for a card's text: the stored one as it is while its shown text is untouched,
+/// so that opening and saving a card never counts as writing the memo.
+public func storedMemo(shown: String, start: String?) -> String {
+  shown.utf8.elementsEqual((displayedMemo(start) ?? "").utf8) ? start ?? "" : shown
+}
+
 public enum MemoCompletion: Equatable, Sendable {
   case unchanged, tooLong, invalidText
   case changed(String?)
@@ -210,9 +224,7 @@ public func finalizeMemo(_ input: String, previous: String?) -> MemoCompletion {
   } catch {
     return .invalidText
   }
-  let scalars = normalized.unicodeScalars
-  let end = scalars.lastIndex(where: { !recordTrimSpace.contains($0) })
-  let trimmed = end.map { String(scalars[...$0]) } ?? ""
+  let trimmed = displayedMemo(normalized) ?? ""
   if trimmed.utf8.elementsEqual(original.utf8) { return .unchanged }
   if trimmed.utf8.count > 65_536 { return .tooLong }
   return .changed(trimmed.isEmpty ? nil : trimmed)

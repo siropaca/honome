@@ -54,6 +54,16 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
       || feelingAnswer != start.fields.feeling.answer
   }
 
+  /// The memo of the card. Blank space at the end of a stored memo is not shown, and is not an
+  /// edit while the rest stays as it was.
+  public var shownMemo: String {
+    get {
+      memo.utf8.elementsEqual((start.fields.memo.value ?? "").utf8)
+        ? displayedMemo(memo) ?? "" : memo
+    }
+    set { memo = storedMemo(shown: newValue, start: start.fields.memo.value) }
+  }
+
   public init(start: RecordItemEditContext) {
     self.start = start
     name = start.fields.name.value ?? ""

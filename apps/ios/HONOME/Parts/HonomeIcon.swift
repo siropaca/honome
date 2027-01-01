@@ -78,17 +78,4 @@ extension HonomeIconName {
     case .systemSymbol(let name): UIImage(systemName: name, withConfiguration: configuration)
     }
   }
-
-  /// Keeps SwiftUI menu artwork under the system's rendering rules.
-  func nativeLabel(_ title: LocalizedStringResource) -> some View {
-    Label {
-      Text(title)
-    } icon: {
-      switch artwork {
-      case .template(_, let system): Image(systemName: system)
-      case .customSymbol(let name): Image(name)
-      case .systemSymbol(let name): Image(systemName: name)
-      }
-    }
-  }
 }

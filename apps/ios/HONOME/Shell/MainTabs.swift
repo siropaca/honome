@@ -27,6 +27,9 @@ struct MainTabs: View {
   @Environment(\.openURL) private var openURL
   @State private var partialUpdate = false
   @State private var muteRequest: RecordSyncScreen.MuteRequest?
+  /// The dish to take apart from its menu, asked about before it changes.
+  @State private var separation: (meal: UUID, confirmation: ArrangeConfirmation)?
+  @State private var confirmsSeparation = false
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
   private let pausesNotices: Bool
@@ -598,6 +601,9 @@ struct MainTabs: View {
           .background { PaperBackground().ignoresSafeArea() }
         }
       }
+      .confirmsArrangement(separation?.confirmation, isPresented: $confirmsSeparation) {
+        separate($0)
+      }
       .overlay {
         Color.clear.allowsHitTesting(false)
           .confirmAlert(
@@ -797,13 +803,26 @@ struct MainTabs: View {
       guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen()
       else { return }
       if apart, let dish {
-        guard entry.source.items.contains(where: { $0.id == dish && $0.photos.count > 1 })
+        guard let parts = entry.source.items.first(where: { $0.id == dish })?.photos.count,
+          parts > 1
         else { return }
-        _ = await commitArrangement(entry, .apart(dish: dish), inPlace: true)
+        separation = (id, .apart(dish: dish, parts: parts))
+        confirmsSeparation = true
       } else {
         dishWindow?.feelings.leave()
         arrangement = entry
       }
+    }
+  }
+
+  /// Takes the dish apart in place, from the meal as it is once the question is answered.
+  private func separate(_ operation: ArrangeMealOperation) {
+    guard let id = separation?.meal, case .apart(let dish) = operation else { return }
+    withMealEntry { band, stillOpen in
+      guard let entry = try? await readArrangement(id, dish: dish, band: band), stillOpen(),
+        entry.source.items.contains(where: { $0.id == dish && $0.photos.count > 1 })
+      else { return }
+      _ = await commitArrangement(entry, operation, inPlace: true)
     }
   }
 

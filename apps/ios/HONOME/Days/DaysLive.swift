@@ -677,13 +677,13 @@ nonisolated enum DaysRecordProjection {
       dishes: source.items.map {
         .init(
           id: $0.id.uuidString,
-          name: $0.name, memo: $0.memo,
+          name: $0.name, memo: displayedMemo($0.memo),
           feeling: $0.feelingAnswer,
           photo: leadPhoto(
             $0, attributes: appearances[$0.id]?.photo, versions: versions, wait: wait),
           unsent: unsent.contains($0.id), photoCount: $0.photos.count,
           additionalPhotos: groupPhotos($0, versions: versions, wait: wait))
-      }, memo: source.memo, area: area)
+      }, memo: displayedMemo(source.memo), area: area)
   }
 
   static func shopRegion(_ place: RecordMealPlace?) async -> String? {

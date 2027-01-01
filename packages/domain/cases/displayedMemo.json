@@ -1,0 +1,40 @@
+{
+  "function": "displayedMemo",
+  "cases": [
+    {
+      "name": "no memo",
+      "input": {
+        "text": null
+      },
+      "expected": null
+    },
+    {
+      "name": "text without blank space at the end",
+      "input": {
+        "text": "note"
+      },
+      "expected": "note"
+    },
+    {
+      "name": "blank lines at the end of a legacy memo",
+      "input": {
+        "text": "note\n\n \u3000\n"
+      },
+      "expected": "note"
+    },
+    {
+      "name": "leading and interior blank lines stay",
+      "input": {
+        "text": "\n one\n\ntwo\n"
+      },
+      "expected": "\n one\n\ntwo"
+    },
+    {
+      "name": "only blank space",
+      "input": {
+        "text": " \n\n"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -8,10 +8,10 @@ public struct RecordMealMemoContext: Codable, Equatable, Sendable {
   public let value: String?
   public let changedAt: Int64?
   // Absent in drafts from before meals could be joined.
-  fileprivate let sources: [MealMemoSource]?
+  let sources: [MealMemoSource]?
 }
 
-private struct MealMemoSource: Codable, Equatable, Sendable {
+struct MealMemoSource: Codable, Equatable, Sendable {
   let meal: String
   let value: String?
 }
@@ -28,6 +28,13 @@ public struct RecordMealMemoDraftPayload: Codable, Equatable, Sendable {
   }
 
   public var hasEdits: Bool { !text.utf8.elementsEqual((start.value ?? "").utf8) }
+
+  /// The text of the card. Blank space at the end of a stored memo is not shown, and is not an
+  /// edit while the rest stays as it was.
+  public var shownText: String {
+    get { hasEdits ? text : displayedMemo(text) ?? "" }
+    set { text = storedMemo(shown: newValue, start: start.value) }
+  }
 }
 
 public struct RecordMealMemoDraft: Equatable, Sendable {

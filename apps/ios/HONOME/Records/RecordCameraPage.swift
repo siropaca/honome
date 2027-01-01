@@ -83,13 +83,9 @@ struct RecordCameraPage: View {
       }
       if let menuCenter {
         Menu {
-          Button {
+          MenuRow(title: .previewDownload, icon: .download, id: "record.download") {
             if !flow.blocked { flow.download() }
-          } label: {
-            HonomeIconName.download.nativeLabel(.previewDownload)
           }
-          .menuSymbolMatchesWords()
-          .accessibilityIdentifier("record.download")
         } label: {
           RoundGlassFace(icon: .more, ground: .photo)
         }
