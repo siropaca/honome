@@ -1471,7 +1471,51 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertTrue(revised.value.hasMealMemo)
     XCTAssertFalse(sheet.closed)
     sheet.removal.cancel(original.id)
-    XCTAssertEqual(sheet.removal.confirmation?.id, revised.id)
+    XCTAssertFalse(sheet.removal.beginCommit(original))
+    XCTAssertEqual(sheet.removal.confirmation?.value, revised.value)
+  }
+
+  func testWholeMealRemovalInterleavesGroupedPhotosByCaptureTime() async throws {
+    let flow = try fixture()
+    for _ in 0..<3 {
+      let camera = try await open(flow)
+      _ = try await take(camera, in: flow)
+      try await keep(flow)
+    }
+    let sheet = try await mealSheet(flow)
+    let meal = RecordArrangementMeal(id: sheet.id, items: sheet.meal.items, place: sheet.meal.place)
+    let order = try meal.items.reversed().map { try XCTUnwrap($0.photoID) }
+    let storage = flow.band.storage
+    let outcome = try await storage.commitArrangement(
+      from: meal,
+      action: .pair(selected: [meal.items[0].id, meal.items[2].id], selectedName: nil),
+      atMs: RecordClock.milliseconds())
+    guard case .saved = outcome else { return XCTFail("Expected a paired dish") }
+    await sheet.removal.prepare(.meal(sheet.id))
+    let shown = try XCTUnwrap(sheet.removal.confirmation)
+    XCTAssertEqual(shown.value.items.count, 2)
+    XCTAssertEqual(shown.value.photoCount, 3)
+    XCTAssertEqual(shown.orderedPhotos.map(\.photo.id), order)
+
+    let groupedRead = try await storage.mealSnapshot(id: sheet.id)
+    let grouped = try XCTUnwrap(groupedRead)
+    let pair = try XCTUnwrap(grouped.items.first { $0.photos.count == 2 })
+    let apart = try await storage.commitArrangement(
+      from: .init(id: grouped.id, items: grouped.items, place: grouped.place),
+      action: .apart(itemID: pair.id), atMs: RecordClock.milliseconds())
+    guard case .saved = apart else { return XCTFail("Expected separate dishes") }
+
+    var closing = false
+    sheet.removal.commit(shown, online: true) { closing = true }
+    await until { !sheet.removal.committing }
+    let revised = try XCTUnwrap(sheet.removal.confirmation)
+    XCTAssertEqual(revised.id, shown.id)
+    XCTAssertEqual(revised.value.items.count, 3)
+    XCTAssertFalse(closing)
+    sheet.removal.commit(revised, online: true) { closing = true }
+    await until { !sheet.removal.committing }
+    XCTAssertTrue(closing)
+    XCTAssertNil(sheet.removal.confirmation)
   }
 
   func testRemovalConfirmationClosesWhenItsItemDisappears() async throws {
@@ -1493,6 +1537,53 @@ final class RecordFlowTests: XCTestCase {
 
     XCTAssertNil(sheet.removal.confirmation)
     XCTAssertFalse(sheet.closed)
+  }
+
+  func testRemovalConfirmationStaysOpenWhenItsDishMoves() async throws {
+    let flow = try fixture()
+    for _ in 0..<2 {
+      let camera = try await open(flow)
+      _ = try await take(camera, in: flow)
+      try await keep(flow)
+    }
+    let sheet = try await mealSheet(flow)
+    let item = try XCTUnwrap(sheet.meal.items.first)
+    await sheet.prepareRemoval(item.id)
+    let shown = try XCTUnwrap(sheet.removal.confirmation)
+    let outcome = try await flow.band.storage.commitArrangement(
+      from: .init(id: sheet.id, items: sheet.meal.items, place: sheet.meal.place),
+      action: .split(selected: [item.id]), atMs: RecordClock.milliseconds())
+    guard case .saved(let split) = outcome else { return XCTFail("Expected a split meal") }
+
+    await sheet.removal.watchConfirmation(shown, online: false)
+    XCTAssertEqual(sheet.removal.confirmation?.id, shown.id)
+    sheet.removal.commit(shown, online: false)
+    await until { !sheet.removal.committing }
+    XCTAssertEqual(sheet.removal.confirmation?.value.mealID, split.mealID)
+
+    let later = try await mealSheet(flow)
+    XCTAssertEqual(later.id, split.mealID)
+    await later.prepareRemoval(item.id)
+    let laterShown = try XCTUnwrap(later.removal.confirmation)
+    let earlierRead = try await flow.band.storage.mealSnapshot(id: sheet.id)
+    let earlier = try XCTUnwrap(earlierRead)
+    let merge = try await flow.band.storage.commitArrangement(
+      from: .init(id: earlier.id, items: earlier.items, place: earlier.place),
+      action: .merge(
+        with: .init(id: later.id, items: later.meal.items, place: later.meal.place),
+        selectedPlace: nil),
+      atMs: RecordClock.milliseconds())
+    guard case .saved = merge else { return XCTFail("Expected a merged meal") }
+
+    let observation = Task { await later.observe(online: false) }
+    defer { observation.cancel() }
+    await until { later.closed }
+    guard later.closed else { return }
+    await later.removal.watchConfirmation(laterShown, online: false)
+    XCTAssertEqual(later.removal.confirmation?.id, laterShown.id)
+    later.removeConfirmed(laterShown, online: false)
+    await until { !later.working }
+    XCTAssertEqual(later.removal.confirmation?.value.mealID, earlier.id)
   }
 
   func testMealBecomingPreviousKeepsRemovalConfirmation() async throws {

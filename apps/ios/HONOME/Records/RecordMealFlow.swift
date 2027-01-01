@@ -121,9 +121,8 @@ final class RecordMealFlow {
   /// Changes the observed meal without switching another open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
     guard let next = value.sheet, !next.items.isEmpty else {
-      // Keep the place picker mounted for the shared exit animation. A leaving sheet raises no
-      // alert: the item it would name is already gone with the meal.
-      removal.cancel()
+      // The open confirmation checks its own target, which can survive in another meal.
+      if removal.confirmation == nil { removal.cancel() }
       hidePhoto()
       closed = true
       return
@@ -186,7 +185,7 @@ final class RecordMealFlow {
   }
 
   func removeConfirmed(_ shown: RecordRemovalFlow.Confirmation, online: Bool) {
-    guard !closed, removal.beginCommit(shown) else { return }
+    guard removal.beginCommit(shown) else { return }
     enqueue(.removal(shown, online: online))
   }
 
@@ -233,13 +232,29 @@ final class RecordMealFlow {
 @MainActor @Observable
 final class RecordRemovalFlow {
   struct Confirmation: Identifiable {
-    let id = UUID()
+    let id: UUID
     let value: RecordRemovalConfirmation
 
-    var note: LocalizedStringResource {
+    init(id: UUID = UUID(), value: RecordRemovalConfirmation) {
+      self.id = id
+      self.value = value
+    }
+
+    var orderedPhotos:
+      [(item: RecordRemovalConfirmation.Item, photo: RecordRemovalConfirmation.Photo)]
+    {
+      let owners = Dictionary(
+        value.items.flatMap { item in item.photos.map { ($0.itemID, item) } },
+        uniquingKeysWith: { first, _ in first })
+      return value.photos.compactMap { photo in
+        owners[photo.itemID].map { ($0, photo) }
+      }
+    }
+
+    var note: String {
       RecordItemRemovalConfirmation(
         inRoll: value.items.first?.photos.contains(where: \.isInCameraRoll) == true,
-        removesMealMemo: value.clearsMealMemo && value.hasMealMemo
+        removesMealMemo: value.clearsMealMemo && value.hasMealMemo, photoCount: value.photoCount
       ).note
     }
   }
@@ -289,19 +304,37 @@ final class RecordRemovalFlow {
   /// Closes the prompt if another window or a received removal takes its target away.
   func watchConfirmation(_ shown: Confirmation, online: Bool) async {
     if shown.value.canRemove {
+      let originals = Set(shown.value.photos.map(\.itemID))
+      var leftMeal = false
       await RecordSnapshotObservation.read(
-        storage: band.storage, online: online, mealID: mealID, now: now
+        storage: band.storage, online: online, mealID: shown.value.mealID, now: now
       ) { snapshot in
-        guard confirmation?.id == shown.id else { return false }
+        guard confirmation?.id == shown.id, confirmation?.value == shown.value else { return false }
+        if committing { return true }
         if let meal = snapshot.sheet {
           switch shown.value.target {
           case .meal: return true
           case .item(let id):
-            if meal.items.contains(where: { $0.id == id }) { return true }
+            if meal.items.contains(where: { item in
+              item.id == id || item.photos.contains { originals.contains($0.itemID) }
+            }) {
+              return true
+            }
           }
         }
-        cancel(shown.id)
+        leftMeal = true
         return false
+      }
+      // An item can disappear from the displayed meal after a split and still be removable.
+      if leftMeal {
+        do {
+          let exists = try await hasVisibleTarget(for: shown)
+          if !exists, !Task.isCancelled, confirmation?.value == shown.value {
+            cancel(shown.id)
+          }
+        } catch {
+          // A failed read does not establish that the target is gone.
+        }
       }
     } else {
       await waitForCompleteness(shown)
@@ -311,26 +344,49 @@ final class RecordRemovalFlow {
   /// Completeness is stored independently of the visible records. Watch only during this prompt.
   private func waitForCompleteness(_ shown: Confirmation) async {
     guard !shown.value.canRemove else { return }
-    while confirmation?.id == shown.id {
+    while confirmation?.id == shown.id, confirmation?.value == shown.value {
       do {
         try await Task.sleep(for: .milliseconds(500))
         let current = try await band.storage.removalConfirmation(for: shown.value.target)
-        guard !Task.isCancelled, confirmation?.id == shown.id else { return }
-        guard let current, current.mealID == mealID else {
+        guard !Task.isCancelled, confirmation?.id == shown.id,
+          confirmation?.value == shown.value
+        else { return }
+        guard let current else {
           cancel()
           return
         }
         if current != shown.value {
-          confirmation = .init(value: current)
+          replace(shown, with: current)
           return
         }
       } catch {
-        guard !Task.isCancelled, confirmation?.id == shown.id else { return }
+        guard !Task.isCancelled, confirmation?.id == shown.id,
+          confirmation?.value == shown.value
+        else { return }
         confirmation = nil
         problem = .removal(.init(error: error))
         return
       }
     }
+  }
+
+  private func hasVisibleTarget(for shown: Confirmation) async throws -> Bool {
+    let originals = Set(shown.value.photos.map(\.itemID))
+    let itemIDs = Set(shown.value.items.map(\.id))
+    var targets = [shown.value.target]
+    if case .item(let id) = shown.value.target {
+      targets += originals.subtracting([id]).map(RecordRemovalTarget.item)
+    }
+    for target in targets {
+      if let value = try await band.storage.removalConfirmation(for: target),
+        value.items.contains(where: { item in
+          itemIDs.contains(item.id) || item.photos.contains { originals.contains($0.itemID) }
+        })
+      {
+        return true
+      }
+    }
+    return false
   }
 
   func cancel(_ id: UUID? = nil) {
@@ -342,19 +398,36 @@ final class RecordRemovalFlow {
   }
 
   func beginCommit(_ shown: Confirmation) -> Bool {
-    guard !committing, confirmation?.id == shown.id, shown.value.canRemove else { return false }
+    guard !committing, confirmation?.id == shown.id, confirmation?.value == shown.value,
+      shown.value.canRemove
+    else { return false }
     committing = true
-    confirmation = nil
+    // The system closes an item's alert with the press. A meal's sheet stays up until the write.
+    if case .item = shown.value.target { confirmation = nil }
     return true
   }
 
-  func commit(_ shown: Confirmation, online: Bool) {
+  /// A sheet swaps its contents in place. An alert has to open again to show other words.
+  private func replace(_ shown: Confirmation, with fresh: RecordRemovalConfirmation) {
+    if case .meal = fresh.target {
+      confirmation = .init(id: shown.id, value: fresh)
+    } else {
+      confirmation = .init(value: fresh)
+    }
+  }
+
+  func commit(
+    _ shown: Confirmation, online: Bool, beforeApplying: @escaping () async -> Void = {}
+  ) {
     guard beginCommit(shown) else { return }
-    Task { await finishCommit(shown, online: online, applied: { _ in }) }
+    Task {
+      await finishCommit(shown, online: online, beforeApplying: beforeApplying, applied: { _ in })
+    }
   }
 
   func finishCommit(
     _ shown: Confirmation, online: Bool, beforeWrite: () async throws -> Void = {},
+    beforeApplying: () async -> Void = {},
     applied: (RecordRemoval) -> Void
   ) async {
     defer { committing = false }
@@ -365,6 +438,8 @@ final class RecordRemovalFlow {
         online: online, mealID: mealID)
       switch try await band.storage.remove(shown.value, request: request) {
       case .removed(let result):
+        await beforeApplying()
+        confirmation = nil
         target = nil
         applied(result)
         band.snapshot = result.snapshot
@@ -375,11 +450,14 @@ final class RecordRemovalFlow {
         }
         for photo in result.retiredPhotos { await band.thumbnails.remove(photoID: photo) }
       case .confirmationChanged(let fresh):
-        confirmation = .init(value: fresh)
+        target = fresh.target
+        replace(shown, with: fresh)
       case .noTarget:
+        confirmation = nil
         target = nil
       }
     } catch {
+      confirmation = nil
       problem = .removal(.init(error: error))
     }
   }
@@ -389,8 +467,19 @@ final class RecordRemovalFlow {
 struct RecordItemRemovalConfirmation {
   let inRoll: Bool
   let removesMealMemo: Bool
+  var photoCount = 1
 
-  var note: LocalizedStringResource {
+  var note: String {
+    let detail = String(localized: removalNote)
+    guard photoCount > 1 else { return detail }
+    return String(localized: .mealRemovePhotosBefore) + photoCount.formatted()
+      + String(localized: .mealRemovePhotosAfter) + detail
+  }
+
+  private var removalNote: LocalizedStringResource {
+    if photoCount == 0 {
+      return removesMealMemo ? .mealRemoveMemoNoteNoPhoto : .mealRemoveNoteNoPhoto
+    }
     if removesMealMemo { return inRoll ? .mealRemoveMemoNoteInRoll : .mealRemoveMemoNote }
     return inRoll ? .mealRemoveNoteInRoll : .mealRemoveNote
   }

@@ -103,16 +103,22 @@ struct RecordRemovalMenu: View {
 /// Confirms exactly the prints supplied by the caller, in newest capture order.
 struct RecordRemoveMealSheet: View {
   struct Print: Identifiable {
+    struct ID: Hashable {
+      let item: UUID?
+      let photo: UUID
+    }
     let photo: RecordMealPrint
     let inRoll: Bool
-    var id: UUID { photo.id }
+    var sourceItemID: UUID?
+    var id: ID { .init(item: sourceItemID, photo: photo.id) }
   }
 
   let prints: [Print]
   var itemCount: Int?
   var canRemove = true
+  var committing = false
   let close: () -> Void
-  let remove: () -> Void
+  let remove: (@escaping () async -> Void) -> Void
   @State private var travel = SheetTravel()
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -134,7 +140,7 @@ struct RecordRemoveMealSheet: View {
   var body: some View {
     RecordMealSurface(
       controlID: "record.removeMeal", close: close, footer: AnyView(buttons), travel: travel,
-      dimsBook: true, contentBleeds: true
+      dimsBook: true, contentBleeds: true, canDismiss: !committing
     ) { width, posture, gutter in
       VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
         Text(.mealRemoveMealAsk)
@@ -184,8 +190,12 @@ struct RecordRemoveMealSheet: View {
     return layout {
       if textSize < .xxxLarge { cancel }
       Button(role: .destructive) {
-        guard travel.acceptsAction else { return }
-        travel.dismiss(reduced: reduced, close: remove)
+        guard travel.acceptsAction, !committing else { return }
+        remove {
+          await withCheckedContinuation { continuation in
+            travel.dismiss(reduced: reduced) { continuation.resume() }
+          }
+        }
       } label: {
         outline(Text(verbatim: accept), color: .shu)
       }
@@ -194,6 +204,7 @@ struct RecordRemoveMealSheet: View {
       if textSize >= .xxxLarge { cancel }
     }
     .buttonStyle(.plain)
+    .allowsHitTesting(!committing)
   }
 
   private var cancel: some View {

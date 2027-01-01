@@ -6,23 +6,18 @@ import SwiftUI
 
 extension RecordRemovalFlow {
   func prints(_ shown: Confirmation) -> [RecordRemoveMealSheet.Print] {
-    shown.value.items.flatMap { item -> [RecordRemoveMealSheet.Print] in
-      if item.photos.isEmpty {
-        return [
-          .init(
-            photo: .init(id: item.id, time: "", photoAbsent: true, name: item.name ?? ""),
-            inRoll: false)
-        ]
-      }
-      return item.photos.map { photo in
-        .init(
-          photo: .init(
-            itemID: item.id, photoID: photo.id, band: band, name: item.name ?? "", printID: photo.id
-          ),
-          inRoll: photo.isInCameraRoll)
-
-      }
+    let photos: [RecordRemoveMealSheet.Print] = shown.orderedPhotos.map { item, photo in
+      .init(
+        photo: .init(
+          itemID: item.id, photoID: photo.id, band: band, name: item.name ?? "", printID: photo.id,
+          sourceItemID: photo.itemID),
+        inRoll: photo.isInCameraRoll, sourceItemID: photo.itemID)
     }
+    let textOnly: [RecordRemoveMealSheet.Print] = shown.value.items.filter(\.photos.isEmpty).map {
+      .init(
+        photo: .init(id: $0.id, time: "", photoAbsent: true, name: $0.name ?? ""), inRoll: false)
+    }
+    return photos + textOnly
   }
 }
 
@@ -39,11 +34,12 @@ struct RecordRemovalLayer: ViewModifier {
           case .meal:
             RecordRemoveMealSheet(
               prints: flow.prints(shown), itemCount: shown.value.items.count,
-              canRemove: shown.value.canRemove,
-              close: { flow.cancel(shown.id) }, remove: { commit(shown) }
+              canRemove: shown.value.canRemove, committing: flow.committing,
+              close: { flow.cancel(shown.id) },
+              remove: { dismiss in flow.commit(shown, online: online, beforeApplying: dismiss) }
             )
             .id(shown.id)
-            .task { await flow.watchConfirmation(shown, online: online) }
+            .task(id: shown.value) { await flow.watchConfirmation(shown, online: online) }
           case .item:
             Color.clear.allowsHitTesting(false)
               .alert(
@@ -58,10 +54,12 @@ struct RecordRemovalLayer: ViewModifier {
                   .accessibilityIdentifier("record.removeItem.confirm")
                   .disabled(!shown.value.canRemove)
               } message: {
-                Text(shown.value.canRemove ? shown.note : .mealChangedNote)
+                Text(
+                  verbatim: shown.value.canRemove
+                    ? shown.note : String(localized: .mealChangedNote))
               }
               .id(shown.id)
-              .task { await flow.watchConfirmation(shown, online: online) }
+              .task(id: shown.value) { await flow.watchConfirmation(shown, online: online) }
           }
         }
       }

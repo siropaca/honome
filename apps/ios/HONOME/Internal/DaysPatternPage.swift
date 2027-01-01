@@ -239,7 +239,7 @@
             sample.remove(pending.item, from: pending.meal)
           }
         } message: { pending in
-          Text(pending.confirmation.note)
+          Text(verbatim: pending.confirmation.note)
         }
         .onChange(of: phase) { _, phase in
           if phase == .background { sample.reviewFeelings.leave() }
@@ -273,8 +273,14 @@
       {
         if removal.layer == .confirm {
           RecordRemoveMealSheet(
-            prints: meal.dishes.map { .init(photo: sample.print($0), inRoll: $0.inRoll == true) },
-            close: { sample.wholeRemoval = nil }, remove: { sample.removeMeal(meal.id) }
+            prints: sample.removalPrints(meal), itemCount: meal.dishes.count,
+            close: { sample.wholeRemoval = nil },
+            remove: { dismiss in
+              Task {
+                await dismiss()
+                sample.removeMeal(meal.id)
+              }
+            }
           )
           .id(meal.id)
         } else {
@@ -746,6 +752,19 @@
         name: dish.name ?? "", image: photos.load(photo, print: !full)?.cgImage)
     }
 
+    func removalPrints(_ meal: DaysMeal) -> [RecordRemoveMealSheet.Print] {
+      meal.dishes.flatMap { dish -> [RecordRemoveMealSheet.Print] in
+        if dish.photo.state == .none {
+          var text = print(dish)
+          text.photoAbsent = true
+          return [.init(photo: text, inRoll: false)]
+        }
+        return dish.photos.map { photo in
+          .init(photo: photoPrint(dish, photo: photo, full: false), inRoll: dish.inRoll == true)
+        }
+      }
+    }
+
     private func gallery(_ dish: DaysDish) -> [RecordMealPrint] {
       guard dish.photos.count > 1 else { return [] }
       return dish.photos.map { photoPrint(dish, photo: $0, full: true) }
@@ -767,7 +786,8 @@
       itemRemoval = .init(
         item: id, meal: mealID,
         confirmation: .init(
-          inRoll: dish.inRoll == true, removesMealMemo: meal.dishes.count == 1 && meal.memo != nil))
+          inRoll: dish.inRoll == true, removesMealMemo: meal.dishes.count == 1 && meal.memo != nil,
+          photoCount: dish.photo.state == .none ? 0 : dish.photos.count))
     }
 
     func remove(_ id: UUID, from mealID: String) {

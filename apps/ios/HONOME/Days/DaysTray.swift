@@ -200,12 +200,12 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     }
   }
 
-  func sourceView(dishID: String, photoID: String) -> UIView? {
+  func zoomSource(dishID: String, photoID: String) -> DaysPrintCell? {
     guard let dish = meal?.dishes.first(where: { $0.id == dishID }), dish.photo.id == photoID
     else { return nil }
     return photos.visibleCells.compactMap { $0 as? DaysPrintCell }.first {
       $0.dishID == dishID && $0.hasPicture && $0.button.bounds.width > 0
-    }?.button
+    }
   }
 
   func photo(at point: CGPoint) -> (DaysMeal, DaysDish, UIView)? {
@@ -311,7 +311,7 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
   }
 }
 
-private final class DaysPrintCell: UICollectionViewCell {
+final class DaysPrintCell: UICollectionViewCell {
   let button = UIButton(type: .custom)
   private let picture = UIImageView()
   private let waiting = UIImageView(image: UIImage(resource: .logoSymbol))
@@ -320,6 +320,7 @@ private final class DaysPrintCell: UICollectionViewCell {
   private var loading: Task<Void, Never>?
   private var received = false
   private var pendingImage: UIImage?
+  private weak var swipePhoto: UIImageView?
   private var action: (() -> Void)?
   private(set) var dishID: String?
   var hasPicture: Bool { picture.image != nil }
@@ -360,6 +361,7 @@ private final class DaysPrintCell: UICollectionViewCell {
   }
 
   func releasePicture() {
+    swipePhoto?.removeFromSuperview()
     loading?.cancel()
     loading = nil
     dishID = nil
@@ -378,6 +380,7 @@ private final class DaysPrintCell: UICollectionViewCell {
   ) {
     let previous = representedPhoto
     let samePhoto = dishID == dish.id && previous?.id == dish.photo.id
+    if !samePhoto { swipePhoto?.removeFromSuperview() }
     let changed =
       reloading || !samePhoto
       || previous.map { dish.photo.requiresNewPreview(comparedTo: $0) } == true
@@ -430,5 +433,20 @@ private final class DaysPrintCell: UICollectionViewCell {
       self.pendingImage = nil
     }
     return received
+  }
+
+  /// UIKit keeps the zoom source suppressed during a slide. Show its bitmap independently.
+  func showPhotoDuringSwipe() -> (() -> Void)? {
+    guard let image = picture.image else { return nil }
+    swipePhoto?.removeFromSuperview()
+    let copy = UIImageView(image: image)
+    copy.frame = button.frame
+    copy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    copy.contentMode = picture.contentMode
+    copy.layer.cornerRadius = button.layer.cornerRadius
+    copy.clipsToBounds = true
+    contentView.addSubview(copy)
+    swipePhoto = copy
+    return { [weak copy] in copy?.removeFromSuperview() }
   }
 }

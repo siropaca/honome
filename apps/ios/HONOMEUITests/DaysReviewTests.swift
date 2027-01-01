@@ -176,6 +176,40 @@ final class DaysReviewTests: XCTestCase {
     }
   }
 
+  func testPhotoReturnsAfterCompletedAndCancelledSwipeBack() throws {
+    try XCTSkipIf(TestDevice.isDuo, "the open Duo shows the page beside the list")
+    continueAfterFailure = false
+    let app = open("list")
+    let photo = app.buttons.matching(identifier: "days.photo").firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 30))
+    let review = app.scrollViews["days.review.scroll"]
+    let back = app.navigationBars.buttons.firstMatch
+    let original = photo.screenshot().pngRepresentation
+    photo.tap()
+    XCTAssertTrue(review.waitForExistence(timeout: 10))
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    let from = origin.withOffset(CGVector(dx: 2, dy: 450))
+    from.press(
+      forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 90, dy: 0)),
+      withVelocity: 200, thenHoldForDuration: 0.6)
+    XCTAssertTrue(review.exists && back.isHittable)
+    Thread.sleep(forTimeInterval: 1)
+    back.tap()
+    XCTAssertTrue(review.waitForNonExistence(timeout: 10))
+    XCTAssertEqual(photo.screenshot().pngRepresentation, original)
+
+    photo.tap()
+    XCTAssertTrue(review.waitForExistence(timeout: 10))
+    from.press(
+      forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 330, dy: 0)),
+      withVelocity: 400, thenHoldForDuration: 0.6)
+    XCTAssertFalse(review.exists)
+    XCTAssertTrue(photo.isHittable)
+    XCTAssertEqual(photo.screenshot().pngRepresentation, original)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(photo.screenshot().pngRepresentation, original)
+  }
+
   /// The photos take a tap, and leave every drag to the page. The swipe back may start anywhere,
   /// and need not be level, whether the page grew out of a photo or not.
   func testSwipeBackStartsOnThePhotoAndNeedNotBeLevel() throws {

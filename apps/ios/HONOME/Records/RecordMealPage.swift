@@ -108,8 +108,8 @@ struct RecordMealPage: View {
     ) {
       if scenePhase == .active { await model.observe(online: online) }
     }
-    .onChange(of: model.closed, initial: true) { _, closed in
-      if closed {
+    .onChange(of: model.closed && !model.removal.presenting, initial: true) { _, canClose in
+      if canClose {
         travel.dismiss(
           reduced: reduced, alongside: model.editingPlace ? placeTravel : nil, close: close)
       }

@@ -277,14 +277,6 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
     : records.mealRemoval?.layer === 'place'
       ? records.mealRemoval.mealId
       : undefined
-  const focusedDishID =
-    records.removing ??
-    records.editing ??
-    records.dishMenu ??
-    records.mealSelection?.dishId
-  const multiplePhotos = dishes.some(
-    (dish) => dish.id === focusedDishID && dish.morePhotos?.length,
-  )
   const surface = stageSixSurface(records, start)
   const entryIDs = new Set([
     records.mealSelection?.mealId,
@@ -301,10 +293,6 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
 
   return {
     surface,
-    waitingFor:
-      surface === 'dishRemoval' && multiplePhotos
-        ? 'multiplePhotoRemoval'
-        : undefined,
     content: scene(
       {
         ...records,

@@ -398,9 +398,11 @@ struct DaysNavigation: UIViewControllerRepresentable {
     }
 
     private func configureZoom(_ review: DaysReviewController) {
-      guard !UIAccessibility.isReduceMotionEnabled, let source = zoomSource,
-        root.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo) != nil
-      else { return }
+      guard !UIAccessibility.isReduceMotionEnabled, let source = zoomSource else { return }
+      let sourceCell = { [weak root] in
+        root?.list.zoomSource(mealID: source.meal, dishID: source.dish, photoID: source.photo)
+      }
+      guard sourceCell() != nil else { return }
       let options = UIViewController.Transition.ZoomOptions()
       // A drag to the side is the navigation's own swipe back. The zoom would take the ones that
       // slant a little downward for a pull down, and give them up when the finger lifts.
@@ -416,9 +418,8 @@ struct DaysNavigation: UIViewControllerRepresentable {
         // The list shows the middle of the photo, so the two only overlap on that part.
         return photo.middle(shapedLike: context.sourceView.bounds.size)
       }
-      review.preferredTransition = .zoom(options: options) { [weak root] _ in
-        root?.list.sourceView(mealID: source.meal, dishID: source.dish, photoID: source.photo)
-      }
+      review.preferredTransition = .zoom(options: options) { _ in sourceCell()?.button }
+      navigation?.prepareSwipePhoto = { sourceCell()?.showPhotoDuringSwipe() }
     }
 
     private func showSettings(_ screens: [AnyView]) {
@@ -537,6 +538,7 @@ private final class DaysNavBar: UINavigationBar {
 
 private final class DaysNavController: UINavigationController, UIGestureRecognizerDelegate {
   var onLayout: () -> Void = {}
+  var prepareSwipePhoto: () -> (() -> Void)? = { nil }
   private(set) var sizeChange: UUID?
   private let bottomEdge = DaysBottomScrollEdge()
   private weak var contentPopDelegate: UIGestureRecognizerDelegate?
@@ -573,6 +575,7 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
     guard let review = topViewController as? DaysReviewController,
       let zoom = review.preferredTransition
     else { return }
+    let finishPhoto = prepareSwipePhoto()
     review.preferredTransition = nil
     let restore = { [weak self, weak review] in
       guard let self, let review, topViewController === review, !review.book else { return }
@@ -580,8 +583,13 @@ private final class DaysNavController: UINavigationController, UIGestureRecogniz
     }
     // The transition starts with the gesture, right after this answer.
     Task { @MainActor [weak self] in
-      guard let transition = self?.transitionCoordinator else { return restore() }
+      guard let transition = self?.transitionCoordinator else {
+        finishPhoto?()
+        restore()
+        return
+      }
       transition.animate(alongsideTransition: nil) { context in
+        finishPhoto?()
         if context.isCancelled { restore() }
       }
     }

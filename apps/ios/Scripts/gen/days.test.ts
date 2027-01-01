@@ -210,7 +210,6 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
   assert.equal(scenes['/days/days-list-arrange']?.surface, 'list')
   assert.equal(scenes['/days/detail-split-new']?.outcome?.kind, 'split')
   assert.equal(scenes['/days/sheet-previous']?.surface, 'sheet')
-  assert.equal(scenes['/days/sheet-previous']?.waitingFor, undefined)
   assert.equal(
     scenes['/days/sheet-previous-placed']?.bandMealID,
     scenes['/days/sheet-previous']?.bandMealID,
@@ -229,7 +228,6 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
   assert.notEqual(written.cardStart.before.memo, edited.memo)
   for (const [route, scene] of Object.entries(scenes)) {
     if (scene.surface !== 'arrange') continue
-    assert.equal(scene.waitingFor, undefined, route)
     assert.ok(scene.arranging?.mealId, route)
   }
   assert.equal(scenes['/days/arrange-two']?.arranging?.chosen?.length, 2)
@@ -261,17 +259,15 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
   ]) {
     const menu = scenes[route]
     assert.ok(menu)
-    assert.equal(menu.waitingFor, undefined, route)
     const mealId = menu.content.start.mealID
     assert.ok(mealId && menu.arrangementEntries[mealId], route)
   }
   const viewer = scenes['/days/detail-photos-viewer']
   assert.ok(viewer?.content.start.dishID)
-  assert.equal(viewer.waitingFor, 'multiplePhotos')
   assert.equal(viewer.photoIndex, 3)
   assert.equal(viewer.morePhotos[viewer.content.start.dishID]?.length, 8)
-  assert.equal(
-    scenes['/days/detail-photos-remove']?.waitingFor,
-    'multiplePhotoRemoval',
-  )
+  const removal = scenes['/days/detail-photos-remove']
+  assert.ok(removal?.content.start.removing)
+  assert.ok(!('waitingFor' in removal))
+  assert.equal(removal.morePhotos[removal.content.start.removing]?.length, 8)
 })

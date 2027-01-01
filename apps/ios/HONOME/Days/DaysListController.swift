@@ -614,17 +614,22 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
       x: 0, y: 0, width: layoutWidth, height: layoutTop + dateHeight + 2 * Tokens.Space.space1)
   }
 
-  func sourceView(mealID: String, dishID: String, photoID: String) -> UIView? {
+  func zoomSource(mealID: String, dishID: String, photoID: String) -> DaysPrintCell? {
     guard let row = mealRows[mealID],
       let tray = list.cellForItem(at: IndexPath(item: row, section: 0)) as? DaysTray,
-      let photo = tray.sourceView(dishID: dishID, photoID: photoID)
+      let cell = tray.zoomSource(dishID: dishID, photoID: photoID)
     else { return nil }
+    let photo = cell.button
     let box = photo.convert(photo.bounds, to: list)
     let visible = list.bounds.inset(
       by: UIEdgeInsets(
         top: datePaper.view.isHidden ? layoutTop : datePaper.view.bounds.height, left: 0,
         bottom: layoutBottom, right: 0))
-    return visible.intersects(box) ? photo : nil
+    return visible.intersects(box) ? cell : nil
+  }
+
+  func sourceView(mealID: String, dishID: String, photoID: String) -> UIView? {
+    zoomSource(mealID: mealID, dishID: dishID, photoID: photoID)?.button
   }
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int)

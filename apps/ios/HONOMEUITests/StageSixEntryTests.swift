@@ -47,6 +47,19 @@ final class StageSixEntryTests: XCTestCase {
     XCTAssertFalse(app.buttons["record.arrange.open"].exists)
   }
 
+  func testRemovalFixtureShowsAllNinePhotosInTheMessage() {
+    let app = launch("/days/detail-photos-remove")
+    let alert = app.alerts.firstMatch
+    XCTAssertTrue(alert.waitForExistence(timeout: 8))
+    let photos = "この品の写真9枚がすべて外れます。"  // check-literals: allow test input
+    XCTAssertTrue(
+      alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", photos)).firstMatch
+        .exists)
+    alert.buttons[String(localized: .mealRemoveNo)].tap()
+    XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
+  }
+
   private func dismissPlace(in app: XCUIApplication) {
     let backdrop = app.buttons["record.meal.place.backdrop"]
     if backdrop.exists {

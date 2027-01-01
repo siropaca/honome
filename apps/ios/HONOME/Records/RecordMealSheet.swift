@@ -764,6 +764,7 @@ struct RecordMealSurface<Content: View>: View {
   var onInteraction: (() -> Void)?
   var dimsBook = false
   var contentBleeds = false
+  var canDismiss = true
   @ViewBuilder let content: (CGFloat, CameraLayout.Posture, CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -777,6 +778,7 @@ struct RecordMealSurface<Content: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
 
   private func dismiss() {
+    guard canDismiss else { return }
     onInteraction?()
     travel.dismiss(reduced: reduced, close: close)
   }
@@ -812,7 +814,8 @@ struct RecordMealSurface<Content: View>: View {
           .padding(.leading, x)
           .modifier(
             SheetTravelEffect(
-              travel: travel, distance: size.height, horizontal: book, canPull: atTop, close: close)
+              travel: travel, distance: size.height, horizontal: book, canPull: atTop && canDismiss,
+              close: close)
           )
           .onChange(of: travel.pulling) { _, distance in
             if distance > 0 { onInteraction?() }
