@@ -142,8 +142,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(input.waitForNonExistence(timeout: 8))
     let list = app.collectionViews["days.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 8))
-    XCTAssertTrue(waitFor { place.label.contains("first line") })
-    XCTAssertFalse(place.label.contains("second line"))
+    XCTAssertTrue(waitFor { place.label.contains("first line second line") })
     place.tap()
     let written = app.staticTexts["days.review.mealMemo"]
     XCTAssertTrue(written.waitForExistence(timeout: 8))
