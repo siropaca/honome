@@ -2,7 +2,7 @@
   "stage": 6,
   "title": "記録の入力と編集",
   "goal": "あとから、食事の場所を編集し、品を別の食事に移したり、1 つにまとめたりできるようになります。前の食事も、いまの食事と同じように編集できます。",
-  "phase": "impl",
+  "phase": "device",
   "note": "",
   "artifact": "https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X",
   "scope": {
@@ -790,11 +790,11 @@
     "requests": []
   },
   "impl": {
-    "status": "doing",
-    "ok": "",
-    "checked": "",
-    "commit": "",
-    "build": "",
+    "status": "ok",
+    "ok": "2027-01-01",
+    "checked": "2027-01-01",
+    "commit": "155b136",
+    "build": "1095",
     "notes": {
       "meal-menu": "ちがい: メニューは iPhone の標準の部品。「…」に重なって開き、長い項目は 2 行になる",
       "detail-split-new-menu": "ちがい: メニューは iPhone の標準の部品。「…」に重なって開き、長い項目は 2 行になる",
@@ -817,7 +817,7 @@
     "requests": []
   },
   "device": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "checked": "",
     "build": "",
