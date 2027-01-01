@@ -22,6 +22,7 @@ import {
 } from '../../../spec/src/mock/dayScenes.ts'
 import { dishEditScenes } from '../../../spec/src/mock/dishEditScenes.ts'
 import {
+  type Dish,
   type Meal,
   mealKey,
   type Records,
@@ -42,6 +43,12 @@ import {
   mealTime,
 } from '../../../spec/src/screens/record/placeWords.ts'
 import { iosRoot, writeOut } from './output.ts'
+
+/** The samples of the iOS app have a photo in every dish until it can show one without. */
+function photoKey(dish: Dish) {
+  if (!dish.photo) throw new Error(`No photo in the sample dish ${dish.id}`)
+  return dish.photo.key
+}
 
 function mealRow(
   meal: Meal,
@@ -70,7 +77,7 @@ function mealRow(
         unsent: dish.sync === 'waiting' || undefined,
         inRoll: stageFive ? dish.inRoll : undefined,
         photo: {
-          id: dish.photo.key,
+          id: photoKey(dish),
           state:
             wait === 'loading' || (!wait && received && !received.has(dish.id))
               ? 'waiting'
@@ -263,7 +270,7 @@ function stageSixArrangement(
                 partsOf(dish).map((part) => ({
                   id: part.id,
                   name: part.name,
-                  photo: { id: part.photo.key, state: 'ready', aspectRatio: 1 },
+                  photo: { id: photoKey(part), state: 'ready', aspectRatio: 1 },
                 })),
               ],
             ]

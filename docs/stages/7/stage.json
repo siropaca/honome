@@ -93,10 +93,819 @@
     "ok": "",
     "checked": "",
     "checkedCommit": "",
-    "base": "",
-    "url": "",
+    "base": "http://localhost:8082",
+    "url": "http://localhost:8082",
     "commit": "",
-    "groups": [],
+    "groups": [
+      {
+        "title": "写真なしで記録する",
+        "shots": [
+          {
+            "id": "write-from-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/write-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "write-from-menu",
+            "caption": "2. 「写真なしで記録」を押す",
+            "path": "/days/write-from-menu",
+            "tap": ["menu-no-photo"]
+          },
+          {
+            "id": "write-empty",
+            "caption": "3. 名前を書く",
+            "path": "/write/empty"
+          },
+          {
+            "id": "write-name",
+            "caption": "4. 「保存」を押す",
+            "path": "/write/name",
+            "tap": ["write-save"]
+          },
+          {
+            "id": "write-kept",
+            "caption": "5. 日々に戻り、帯に入る",
+            "path": "/days/write-kept"
+          },
+          {
+            "id": "write-after",
+            "caption": "6. 「保存しました」が消えたあとの帯",
+            "path": "/days/write-after"
+          }
+        ]
+      },
+      {
+        "title": "昨日の食事に品を足す",
+        "shots": [
+          {
+            "id": "write-from-days-meal",
+            "caption": "1. 日々で、昨日の食事の写真を押す",
+            "path": "/days/write-from-days",
+            "tap": ["day-photo-write-evening-1"]
+          },
+          {
+            "id": "write-detail",
+            "caption": "2. 右上の「…」を押す",
+            "path": "/days/write-detail",
+            "tap": ["meal-more"]
+          },
+          {
+            "id": "write-detail-menu",
+            "caption": "3. 「品を足す」を押す",
+            "path": "/days/write-detail-menu",
+            "tap": ["menu-add-dish"]
+          },
+          {
+            "id": "write-add-empty",
+            "caption": "4. 名前を書く",
+            "path": "/write/add-empty"
+          },
+          {
+            "id": "write-add-name",
+            "caption": "5. 「保存」を押す",
+            "path": "/write/add-name",
+            "tap": ["write-save"]
+          },
+          {
+            "id": "write-added",
+            "caption": "6. 食事が開き、足した品の所が見える",
+            "path": "/days/write-added"
+          }
+        ]
+      },
+      {
+        "title": "帯の「前の食事」に品を足す",
+        "shots": [
+          {
+            "id": "write-from-strip",
+            "caption": "1. 前の食事の帯を押す",
+            "path": "/days/write-from-strip",
+            "tap": ["strip-meal"]
+          },
+          {
+            "id": "write-from-sheet",
+            "caption": "2. 「品を足す」を押す",
+            "path": "/days/write-from-sheet",
+            "tap": ["meal-sheet-add"]
+          },
+          {
+            "id": "write-add-sheet-empty",
+            "caption": "3. 名前を書く",
+            "path": "/write/add-sheet-empty"
+          },
+          {
+            "id": "write-add-sheet-name",
+            "caption": "4. 「保存」を押す",
+            "path": "/write/add-sheet-name",
+            "tap": ["write-save"]
+          },
+          {
+            "id": "write-sheet-added",
+            "caption": "5. 食事が開き、足した品の所が見える",
+            "path": "/days/write-sheet-added"
+          }
+        ]
+      },
+      {
+        "title": "写真のない品の見せ方",
+        "shots": [
+          {
+            "id": "days-list-slip",
+            "caption": "日々と、下の帯。写真のある品と混ざった食事",
+            "path": "/days/days-list-slip"
+          },
+          {
+            "id": "days-list-slip-only",
+            "caption": "日々と、下の帯。写真のない品だけの食事",
+            "path": "/days/days-list-slip-only"
+          },
+          {
+            "id": "days-list-slip-loading",
+            "caption": "ほかの写真を読み込んでいるとき",
+            "path": "/days/days-list-slip-loading",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "detail-slip",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip"
+          },
+          {
+            "id": "detail-slip-only",
+            "caption": "食事を開いた画面。写真のない品だけ",
+            "path": "/days/detail-slip-only"
+          },
+          {
+            "id": "detail-slip-long",
+            "caption": "食事を開いた画面。長い名前",
+            "path": "/days/detail-slip-long"
+          },
+          {
+            "id": "sheet-slip",
+            "caption": "帯を押して開くシート",
+            "path": "/days/sheet-slip"
+          },
+          {
+            "id": "sheet-slip-only",
+            "caption": "シート。写真のない品だけ",
+            "path": "/days/sheet-slip-only"
+          },
+          {
+            "id": "arrange-slip",
+            "caption": "品を分ける・まとめる",
+            "path": "/days/arrange-slip"
+          },
+          {
+            "id": "arrange-slip-chosen",
+            "caption": "撮った品と、写真のない品を選択したとき",
+            "path": "/days/arrange-slip-chosen"
+          },
+          {
+            "id": "arrange-slip-folded",
+            "caption": "下の面を縮めたとき",
+            "path": "/days/arrange-slip-folded"
+          },
+          {
+            "id": "detail-slip-paired",
+            "caption": "撮った品とまとめると、写真が顔になる",
+            "path": "/days/detail-slip-paired"
+          },
+          {
+            "id": "arrange-slip-apart",
+            "caption": "まとめた品を選ぶと、別々に戻せる",
+            "path": "/days/arrange-slip-apart"
+          },
+          {
+            "id": "dish-edit-slip",
+            "caption": "品を編集する画面",
+            "path": "/days/dish-edit-slip",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-slip-long",
+            "caption": "品を編集する画面。長い名前",
+            "path": "/days/dish-edit-slip-long",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-slip-writing",
+            "caption": "品を編集する画面。名前を書いているとき",
+            "path": "/days/dish-edit-slip-writing",
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-slip-unnamed",
+            "caption": "名前を消すと、✓ を押せない",
+            "path": "/days/dish-edit-slip-unnamed",
+            "wait": 1300
+          },
+          {
+            "id": "memo-edit-slip",
+            "caption": "食事のメモを編集する画面",
+            "path": "/days/memo-edit-slip",
+            "wait": 1300
+          },
+          {
+            "id": "dish-remove-slip",
+            "caption": "品を記録から外すとき",
+            "path": "/days/dish-remove-slip"
+          },
+          {
+            "id": "dish-remove-slip-last",
+            "caption": "食事のメモがある、最後の 1 品を外すとき",
+            "path": "/days/dish-remove-slip-last"
+          },
+          {
+            "id": "remove-meal-slip",
+            "caption": "食事を記録から外すとき",
+            "path": "/days/remove-meal-slip"
+          },
+          {
+            "id": "remove-meal-slip-only",
+            "caption": "写真のない品だけの食事を外すとき",
+            "path": "/days/remove-meal-slip-only"
+          },
+          {
+            "id": "settings-slip-waiting",
+            "caption": "設定の、未同期の品",
+            "path": "/settings/sync-waiting-slip"
+          }
+        ]
+      },
+      {
+        "title": "ほかの案",
+        "shots": [
+          {
+            "id": "detail-slip--both",
+            "caption": "名前を四角の中と下の両方に書く。食事を開いた画面",
+            "path": "/days/detail-slip?slip=both"
+          },
+          {
+            "id": "sheet-slip--both",
+            "caption": "名前を四角の中と下の両方に書く。シート",
+            "path": "/days/sheet-slip?slip=both"
+          }
+        ]
+      },
+      {
+        "title": "名前を書くとき",
+        "shots": [
+          {
+            "id": "write-blank",
+            "caption": "空白だけを入力したとき。「保存」は押せない",
+            "path": "/write/blank",
+            "tags": ["空"]
+          },
+          {
+            "id": "write-long",
+            "caption": "長い名前",
+            "path": "/write/long"
+          },
+          {
+            "id": "write-longest",
+            "caption": "とても長い名前",
+            "path": "/write/longest"
+          },
+          {
+            "id": "write-settled",
+            "caption": "キーボードの「完了」を押したとき",
+            "path": "/write/settled"
+          },
+          {
+            "id": "write-discard",
+            "caption": "書きかけで × を押したとき",
+            "path": "/write/discard"
+          },
+          {
+            "id": "write-add-discard",
+            "caption": "品を足す途中で × を押したとき",
+            "path": "/write/add-discard"
+          },
+          {
+            "id": "write-resumed",
+            "caption": "アプリが終わったあとに、もう一度開いたとき",
+            "path": "/write/resumed"
+          },
+          {
+            "id": "write-resumed-earlier",
+            "caption": "その間に、いまの食事が終わっていたとき",
+            "path": "/write/resumed-earlier"
+          },
+          {
+            "id": "write-failed",
+            "caption": "空き容量が足りず、保存できないとき",
+            "path": "/write/failed",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "どの食事に、どこで",
+        "shots": [
+          {
+            "id": "write-alone",
+            "caption": "「新しい食事」を選択したとき",
+            "path": "/write/alone"
+          },
+          {
+            "id": "write-first",
+            "caption": "足せる「いまの食事」がないとき",
+            "path": "/write/first"
+          },
+          {
+            "id": "write-place",
+            "caption": "場所のボタンを押したとき",
+            "path": "/write/place"
+          },
+          {
+            "id": "write-locating",
+            "caption": "場所を調べているとき",
+            "path": "/write/locating",
+            "tags": ["読み込み中"]
+          },
+          {
+            "id": "write-no-place",
+            "caption": "「場所なし」のとき",
+            "path": "/write/no-place"
+          },
+          {
+            "id": "write-ask-location",
+            "caption": "位置情報の許可を、まだ聞いていないとき",
+            "path": "/write/ask-location"
+          },
+          {
+            "id": "write-denied",
+            "caption": "位置情報を許可していないとき",
+            "path": "/write/denied",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "write-place-denied",
+            "caption": "許可がないまま、場所のボタンを押したとき",
+            "path": "/write/place-denied",
+            "tags": ["エラー"]
+          },
+          {
+            "id": "write-kept-no-place",
+            "caption": "「場所なし」で保存したとき",
+            "path": "/days/write-kept-no-place"
+          },
+          {
+            "id": "write-kept-offline",
+            "caption": "電波がないときに保存したとき",
+            "path": "/days/write-kept-offline",
+            "tags": ["エラー"]
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "write-from-menu--dark",
+            "caption": "＋ のメニュー",
+            "path": "/days/write-from-menu?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "write-empty--dark",
+            "caption": "名前を書く前",
+            "path": "/write/empty?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "write-name--dark",
+            "caption": "名前を書く",
+            "path": "/write/name?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "write-add-name--dark",
+            "caption": "品を足す",
+            "path": "/write/add-name?theme=dark",
+            "tags": ["暗い"],
+            "theme": "dark"
+          },
+          {
+            "id": "write-empty--se",
+            "caption": "名前を書く前",
+            "path": "/write/empty?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-name--se",
+            "caption": "名前を書く",
+            "path": "/write/name?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-long--se",
+            "caption": "長い名前",
+            "path": "/write/long?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-add-name--se",
+            "caption": "品を足す",
+            "path": "/write/add-name?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-settled--se",
+            "caption": "キーボードの「完了」を押したとき",
+            "path": "/write/settled?device=se",
+            "tags": ["SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-empty--outer",
+            "caption": "名前を書く前",
+            "path": "/write/empty?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-name--outer",
+            "caption": "名前を書く",
+            "path": "/write/name?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-long--outer",
+            "caption": "長い名前",
+            "path": "/write/long?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-add-name--outer",
+            "caption": "品を足す",
+            "path": "/write/add-name?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-settled--outer",
+            "caption": "キーボードの「完了」を押したとき",
+            "path": "/write/settled?device=duo-outer",
+            "tags": ["Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "write-empty--open",
+            "caption": "名前を書く前",
+            "path": "/write/empty?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "write-name--open",
+            "caption": "名前を書く",
+            "path": "/write/name?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "write-add-name--open",
+            "caption": "品を足す",
+            "path": "/write/add-name?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "write-settled--open",
+            "caption": "キーボードの「完了」を押したとき",
+            "path": "/write/settled?device=duo-open",
+            "tags": ["Duo"],
+            "device": "duo-open"
+          },
+          {
+            "id": "write-empty--book",
+            "caption": "名前を書く前",
+            "path": "/write/empty?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "write-name--book",
+            "caption": "名前を書く",
+            "path": "/write/name?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "write-add-name--book",
+            "caption": "品を足す",
+            "path": "/write/add-name?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "write-settled--book",
+            "caption": "キーボードの「完了」を押したとき",
+            "path": "/write/settled?device=duo-book",
+            "tags": ["Duo"],
+            "device": "duo-book"
+          },
+          {
+            "id": "days-list-slip--dark",
+            "caption": "日々",
+            "path": "/days/days-list-slip?theme=dark",
+            "theme": "dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "detail-slip--dark",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?theme=dark",
+            "theme": "dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "sheet-slip--dark",
+            "caption": "シート",
+            "path": "/days/sheet-slip?theme=dark",
+            "theme": "dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "arrange-slip-chosen--dark",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?theme=dark",
+            "theme": "dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "dish-edit-slip--dark",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?theme=dark",
+            "theme": "dark",
+            "tags": ["暗い"],
+            "wait": 1300
+          },
+          {
+            "id": "days-list-slip--se",
+            "caption": "日々",
+            "path": "/days/days-list-slip?device=se",
+            "device": "se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "detail-slip--se",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?device=se",
+            "device": "se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "sheet-slip--se",
+            "caption": "シート",
+            "path": "/days/sheet-slip?device=se",
+            "device": "se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "arrange-slip-chosen--se",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?device=se",
+            "device": "se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "dish-edit-slip--se",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?device=se",
+            "device": "se",
+            "tags": ["SE"],
+            "wait": 1300
+          },
+          {
+            "id": "days-list-slip--outer",
+            "caption": "日々",
+            "path": "/days/days-list-slip?device=duo-outer",
+            "device": "duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "detail-slip--outer",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?device=duo-outer",
+            "device": "duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "sheet-slip--outer",
+            "caption": "シート",
+            "path": "/days/sheet-slip?device=duo-outer",
+            "device": "duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "arrange-slip-chosen--outer",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?device=duo-outer",
+            "device": "duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "dish-edit-slip--outer",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?device=duo-outer",
+            "device": "duo-outer",
+            "tags": ["Duo"],
+            "wait": 1300
+          },
+          {
+            "id": "days-list-slip--open",
+            "caption": "日々",
+            "path": "/days/days-list-slip?device=duo-open",
+            "device": "duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "detail-slip--open",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?device=duo-open",
+            "device": "duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "sheet-slip--open",
+            "caption": "シート",
+            "path": "/days/sheet-slip?device=duo-open",
+            "device": "duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "arrange-slip-chosen--open",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?device=duo-open",
+            "device": "duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "dish-edit-slip--open",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?device=duo-open",
+            "device": "duo-open",
+            "tags": ["Duo"],
+            "wait": 1300
+          },
+          {
+            "id": "days-list-slip--book",
+            "caption": "日々",
+            "path": "/days/days-list-slip?device=duo-book",
+            "device": "duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "detail-slip--book",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?device=duo-book",
+            "device": "duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "sheet-slip--book",
+            "caption": "シート",
+            "path": "/days/sheet-slip?device=duo-book",
+            "device": "duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "arrange-slip-chosen--book",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?device=duo-book",
+            "device": "duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "dish-edit-slip--book",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?device=duo-book",
+            "device": "duo-book",
+            "tags": ["Duo"],
+            "wait": 1300
+          }
+        ]
+      },
+      {
+        "title": "大きな文字 (PM が確かめる)",
+        "hidden": true,
+        "shots": [
+          {
+            "id": "write-from-menu--xxxl",
+            "caption": "＋ のメニュー",
+            "path": "/days/write-from-menu?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-empty--xxxl",
+            "caption": "名前を書く前",
+            "path": "/write/empty?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-name--xxxl",
+            "caption": "名前を書く",
+            "path": "/write/name?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-long--xxxl",
+            "caption": "長い名前",
+            "path": "/write/long?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-add-name--xxxl",
+            "caption": "品を足す",
+            "path": "/write/add-name?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-alone--xxxl",
+            "caption": "新しい食事",
+            "path": "/write/alone?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "write-name--se-xxxl",
+            "caption": "SE で名前を書く",
+            "path": "/write/name?text=xxxl&device=se",
+            "tags": ["大きな文字", "SE"],
+            "device": "se"
+          },
+          {
+            "id": "write-empty--outer-xxxl",
+            "caption": "閉じた Duo で名前を書く前",
+            "path": "/write/empty?text=xxxl&device=duo-outer",
+            "tags": ["大きな文字", "Duo"],
+            "device": "duo-outer"
+          },
+          {
+            "id": "days-list-slip--xxxl",
+            "caption": "日々",
+            "path": "/days/days-list-slip?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "detail-slip--xxxl",
+            "caption": "食事を開いた画面",
+            "path": "/days/detail-slip?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "sheet-slip--xxxl",
+            "caption": "シート",
+            "path": "/days/sheet-slip?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "arrange-slip-chosen--xxxl",
+            "caption": "品を選択",
+            "path": "/days/arrange-slip-chosen?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "dish-edit-slip--xxxl",
+            "caption": "品を編集",
+            "path": "/days/dish-edit-slip?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "detail-slip-long--xxxl",
+            "caption": "長い名前",
+            "path": "/days/detail-slip-long?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "dish-edit-slip-long--xxxl",
+            "caption": "品を編集。長い名前",
+            "path": "/days/dish-edit-slip-long?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          },
+          {
+            "id": "dish-edit-slip-writing--xxxl",
+            "caption": "名前を書いているとき",
+            "path": "/days/dish-edit-slip-writing?text=xxxl",
+            "tags": ["大きな文字"],
+            "wait": 1300
+          }
+        ]
+      }
+    ],
     "asks": [],
     "requests": []
   },

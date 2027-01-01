@@ -89,6 +89,17 @@
         }
       }
     },
+    "arrange.chooseDishes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を選択してください"
+          }
+        }
+      }
+    },
     "arrange.chosen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1860,6 +1871,17 @@
         }
       }
     },
+    "meal.removeMemoNoteNoPhoto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事のメモも消え、元には戻せません。"
+          }
+        }
+      }
+    },
     "meal.removeNo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1889,6 +1911,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カメラロールの写真は、そのまま残ります。記録は元に戻せません。"
+          }
+        }
+      }
+    },
+    "meal.removeNoteNoPhoto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録は元に戻せません。"
           }
         }
       }
@@ -3693,6 +3726,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "喫茶 こはく"
+          }
+        }
+      }
+    },
+    "write.added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を追加しました"
+          }
+        }
+      }
+    },
+    "write.addTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "の食事に足す"
+          }
+        }
+      }
+    },
+    "write.ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "何を口にしましたか？"
+          }
+        }
+      }
+    },
+    "write.discardAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力した内容を破棄しますか？"
+          }
+        }
+      }
+    },
+    "write.discardNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力を続ける"
+          }
+        }
+      }
+    },
+    "write.example" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: だし巻き、本日のブレンド、純米吟醸"
+          }
+        }
+      }
+    },
+    "write.location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食べた場所を、記録に入れます。"
           }
         }
       }

@@ -1,6 +1,11 @@
 import { useRouter } from 'expo-router'
 import { Overlay } from '../components/Overlay'
-import { openCamera, updateRecords, useRecords } from '../mock/records'
+import {
+  openCamera,
+  openWriting,
+  updateRecords,
+  useRecords,
+} from '../mock/records'
 import { ArrangeMeal } from '../screens/days/ArrangeMeal'
 import { MealSheet } from '../screens/record/MealSheet'
 import { PlaceSheet } from '../screens/record/PlaceSheet'
@@ -39,6 +44,10 @@ function StripLayers({ onReviewMeal }: { readonly onReviewMeal?: () => void }) {
           onShoot={() => {
             openCamera()
             router.push('/camera')
+          }}
+          onWrite={() => {
+            openWriting()
+            router.push('/write')
           }}
           onClose={() => updateRecords({ open: null })}
         />

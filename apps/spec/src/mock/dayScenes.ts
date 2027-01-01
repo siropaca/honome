@@ -6,7 +6,8 @@ import { type Meal, mealKey, type Place, type Records } from './records.ts'
 export { referenceDate } from './dayClock.ts'
 
 interface DishSample {
-  readonly photo: SamplePhoto
+  /** Absent for a dish recorded by its name alone. */
+  readonly photo?: SamplePhoto
   readonly time: string
   readonly name?: string
   readonly memo?: string
@@ -42,7 +43,7 @@ function mealSample({
         ...dish,
         id: `${id}-${index + 1}`,
         sync: 'sent' as const,
-        inRoll: true,
+        inRoll: dish.photo !== undefined,
       }))
       .reverse(),
   }

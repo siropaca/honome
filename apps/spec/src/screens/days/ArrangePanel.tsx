@@ -10,7 +10,6 @@ import {
   space,
   textStyles,
 } from '@honome/design'
-import type { SamplePhoto } from '@honome/fixtures'
 import {
   type ReactNode,
   useEffect,
@@ -32,6 +31,7 @@ import { buttonMinHeight } from '../../components/Buttons'
 import { Icon } from '../../components/Icon'
 import { Print } from '../../components/Print'
 import { roundButtonSize } from '../../components/RoundButton'
+import { Slip } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { TextButton } from '../../components/TextButton'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
@@ -41,6 +41,7 @@ import {
   type Arrangement,
   canSplit,
   chosenDishes,
+  isJoined,
   mealsBeside,
   namesOf,
   pairOf,
@@ -103,15 +104,17 @@ export function useLargeText(): boolean {
 /** A square print of a dish, or what stands for it while its photo is not here. */
 export function DishPrint({
   dish,
-  photo = dish.photo,
   size,
+  footed,
 }: {
   readonly dish: Dish
-  readonly photo?: SamplePhoto
   readonly size: number
+  /** How much of the foot of a slip something stands on. */
+  readonly footed?: number
 }) {
   const reason = useSync().photos?.get(dish.id)
-  if (!reason) return <Print photo={photo} size={size} />
+  if (!dish.photo) return <Slip name={dish.name} width={size} footed={footed} />
+  if (!reason) return <Print photo={dish.photo} size={size} />
   return (
     <WaitingPhoto
       short={size}
@@ -153,25 +156,20 @@ function MorePrints({
 
 /** A few prints side by side, for the lines at the foot. */
 function LinePrints({
-  photos,
+  dishes,
   most,
 }: {
-  readonly photos: readonly SamplePhoto[]
+  readonly dishes: readonly Dish[]
   readonly most: number
 }) {
   // With room for one, the photo says more than its number.
   const shown =
-    photos.length > most ? photos.slice(0, Math.max(1, most - 1)) : photos
-  const rest = photos.length - shown.length
+    dishes.length > most ? dishes.slice(0, Math.max(1, most - 1)) : dishes
+  const rest = dishes.length - shown.length
   return (
     <View style={{ flexDirection: 'row', gap: printsGap }}>
-      {shown.map((photo, index) => (
-        <Print
-          // The same sample can stand twice in a row that is never reordered.
-          key={`${photo.key}-${index}`}
-          photo={photo}
-          size={prints.line}
-        />
+      {shown.map((dish) => (
+        <DishPrint key={dish.id} dish={dish} size={prints.line} />
       ))}
       {rest && most > 1 ? <MorePrints count={rest} size={prints.line} /> : null}
     </View>
@@ -551,7 +549,7 @@ function PairTile({
   )
 }
 
-/** One dish of several photos chosen: the dishes it goes back to. */
+/** One dish made of several chosen: the dishes it goes back to. */
 function ApartTile({
   dish,
   onApart,
@@ -629,7 +627,7 @@ export function ChosenPanel({
   const { before, after } = beside
   const splits = canSplit(arrangement, chosen)
   const [only] = dishes
-  const joined = dishes.length === 1 && only?.morePhotos?.length
+  const joined = dishes.length === 1 && only && isJoined(only)
   // Another dish to choose is on the page.
   const lacks = dishes.length === 1 && splits
   const moves = splits || before || after
@@ -729,10 +727,7 @@ export function FoldedPanel({
           gap: s('space3'),
         }}
       >
-        <LinePrints
-          photos={dishes.map(({ photo }) => photo)}
-          most={maxChosen}
-        />
+        <LinePrints dishes={dishes} most={maxChosen} />
         <Text
           variant="subhead"
           style={{ flex: 1, minWidth: 0, fontWeight: '600' }}

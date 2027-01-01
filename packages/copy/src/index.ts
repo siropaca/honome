@@ -98,6 +98,9 @@ export const copy = {
     /** The photo was written into カメラロール too. */
     removeNoteInRoll:
       'カメラロールの写真は、そのまま残ります。記録は元に戻せません。',
+    /** In place of those, for a dish without a photo. */
+    removeNoteNoPhoto: '記録は元に戻せません。',
+    removeMemoNoteNoPhoto: '食事のメモも消え、元には戻せません。',
     /** Before those, for a dish of two photos or more: how many go with it (この品の写真9枚がすべて外れます。). */
     removePhotosBefore: 'この品の写真',
     removePhotosAfter: '枚がすべて外れます。',
@@ -107,7 +110,7 @@ export const copy = {
     removeMealAsk: 'この食事を記録から外しますか？',
     /**
      * Under its photos: what goes with them, for how many of them are in カメラロール too (all,
-     * none, some), and then where those stay.
+     * none, some), and then where those stay. For dishes without a photo, as if all are.
      */
     removeMealNote: '好みとメモも消え、元には戻せません。',
     removeMealNoteNotInRoll: '写真、好み、メモも消え、元には戻せません。',
@@ -319,6 +322,12 @@ export const copy = {
     withOthers: 'ほかの品とまとめる',
     /** Over the photos, right under the title. */
     choose: '写真を選択してください',
+    /**
+     * The same once dishes without a photo are among them (stage 7). Only the spec mock uses it yet:
+     * the iOS app of stage 6 is made with `choose`. The two become this one when stage 7 is built
+     * for iOS.
+     */
+    chooseDishes: '品を選択してください',
     /** The title at the foot, over the meals of the same day right before and after. */
     wholeMeals: '食事をまるごとまとめる',
     /** Which of the two each is, under its place. */
@@ -357,6 +366,20 @@ export const copy = {
     shoot: '写真を撮る',
     pick: '写真を選択',
     noPhoto: '写真なしで記録',
+  },
+  /** 写真なしで記録: the page a name is written on, also for 品を足す of an earlier meal. */
+  write: {
+    ask: '何を口にしましたか？',
+    /** Under it. Names any shop has, no product's. */
+    example: '例: だし巻き、本日のブレンド、純米吟醸',
+    /** After the day of an earlier meal, in the switch's place (昨日の食事に足す). */
+    addTo: 'の食事に足す',
+    /** After the number of dishes, in a toast over the meal. */
+    added: '品を追加しました',
+    discardAsk: '入力した内容を破棄しますか？',
+    discardNo: '入力を続ける',
+    /** Under iOS's question about the position, when a name is recorded without a photo. */
+    location: '食べた場所を、記録に入れます。',
   },
   /** The camera (recording.md "カメラ"). */
   camera: {

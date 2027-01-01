@@ -4,9 +4,11 @@ import { useRef } from 'react'
 import { Pressable, View, type ViewInstance } from 'react-native'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { Print } from '../../components/Print'
+import { Slip } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
+import { useMockSettings } from '../../frame/settings'
 import {
   type Dish,
   type Meal,
@@ -63,7 +65,10 @@ function LegacyDishLine({
   )
 }
 
-/** The photo of a dish. Pressed, it grows to the whole screen; its place stays empty meanwhile. */
+/**
+ * The photo of a dish. Pressed, it grows to the whole screen; its place stays empty meanwhile. A
+ * dish without one has nothing to see larger.
+ */
 function DishPrint({
   dish,
   size,
@@ -76,6 +81,7 @@ function DishPrint({
   const print = useRef<ViewInstance>(null)
   const { feelingOpen } = useRecords()
   const reason = useSync().photos?.get(dish.id)
+  if (!dish.photo) return <Slip name={dish.name} width={size} />
   if (reason)
     return (
       <WaitingPhoto
@@ -125,6 +131,7 @@ export function MealBoard({
 }) {
   const s = useSpace()
   const { dishShown, naming, feelingOpen } = useRecords()
+  const { slip } = useMockSettings().settings
   const cell = (width - gap * (sheetColumns - 1)) / sheetColumns
   return (
     <View
@@ -149,7 +156,11 @@ export function MealBoard({
           >
             <DishPrint dish={dish} size={cell} shown={dishShown === dish.id} />
             {naming ? (
-              <DishLines dish={dish} removable />
+              <DishLines
+                dish={dish}
+                removable
+                named={!dish.photo && slip === 'once'}
+              />
             ) : (
               <LegacyDishLine dish={dish} removable={meal.now} />
             )}

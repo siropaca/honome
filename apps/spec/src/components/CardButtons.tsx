@@ -29,17 +29,21 @@ export function CloseMark({
 export function DoneMark({
   onPress,
   changed,
+  disabled,
 }: {
   readonly onPress: () => void
   /** Something is there to keep. */
   readonly changed?: boolean
+  /** What is written cannot be kept as it is. */
+  readonly disabled?: boolean
 }) {
   return (
     <RoundButton
       icon="check"
       testID="card-done"
       onPress={onPress}
-      filled={changed}
+      filled={changed && !disabled}
+      disabled={disabled}
     />
   )
 }

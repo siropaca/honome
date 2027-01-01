@@ -8,6 +8,7 @@ import {
   space,
   textStyles,
 } from '@honome/design'
+import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
   type NativeScrollEvent,
@@ -33,11 +34,13 @@ import { PhotoThumbs } from '../../components/PhotoThumbs'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton, roundButtonSize } from '../../components/RoundButton'
+import { Slip, SlipBand, slipPageRatio } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { useMockSettings } from '../../frame/settings'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import { canArrange } from '../../mock/arrange'
 import type { DaysStart } from '../../mock/dayScenes'
@@ -47,6 +50,7 @@ import {
   type Meal,
   type MealSelection,
   mealKey,
+  openWriting,
   removeMeal,
   updateRecords,
   useRecords,
@@ -152,6 +156,17 @@ function MealHead({
   )
 }
 
+/** Width divided by height of a dish on the page: of its photo, or of the slip in its place. */
+function dishRatio(dish: Dish): number {
+  return dish.photo ? (dish.aspectRatio ?? photo.photoCapture) : slipPageRatio
+}
+
+/** Whether a dish stands on the page as a band with its name, and not as a square or a photo. */
+function useBanded(): (dish: Dish) => boolean {
+  const { slip } = useMockSettings().settings
+  return (dish) => slip === 'once' && !dish.photo
+}
+
 /** Keeps the clock readable while this photo lies under it. */
 function ClockOnPhoto({
   dish,
@@ -164,7 +179,7 @@ function ClockOnPhoto({
   readonly width: number
 }) {
   const screen = useScreen()
-  const ratio = dish.aspectRatio ?? photo.photoCapture
+  const ratio = dishRatio(dish)
   useStatusBarStyle(
     usePhotoStatus(
       dishPhotos(dish)[shown] ?? dish.photo,
@@ -210,9 +225,10 @@ function ReviewedDish({
   const screen = useScreen()
   const image = useRef<ViewInstance>(null)
   const { feelingOpen } = useRecords()
-  const aspectRatio = dish.aspectRatio ?? photo.photoCapture
+  const aspectRatio = dishRatio(dish)
   const photos = dishPhotos(dish)
   const photoShown = photos[shown] ?? dish.photo
+  const banded = useBanded()(dish)
   // A photo as tall as the screen ends under the bars: its small ones stand clear of them.
   const thumbsFoot = Math.max(
     space.space4,
@@ -221,7 +237,11 @@ function ReviewedDish({
 
   return (
     <View style={{ opacity: dimmed ? dishFeelingMotion.othersOpacity : 1 }}>
-      {!unavailable ? (
+      {banded ? (
+        <SlipBand name={dish.name ?? ''} width={width} />
+      ) : !photoShown ? (
+        <Slip name={dish.name} width={width} height={photoHeight} bleed />
+      ) : !unavailable ? (
         <View>
           <Pressable
             ref={image}
@@ -277,9 +297,9 @@ function ReviewedDish({
         // The name must not press against the photo above it.
         style={{ paddingHorizontal: screenMargin, paddingTop: space.space2 }}
       >
-        <DishLines dish={dish} reviewing removable />
+        <DishLines dish={dish} reviewing removable named={banded} />
       </View>
-      {viewer && !unavailable ? (
+      {viewer && !unavailable && photoShown ? (
         <PhotoViewer
           photo={photoShown}
           aspectRatio={aspectRatio}
@@ -308,6 +328,7 @@ export function MealReview({
   readonly onCoverChange: (covered: boolean) => void
   readonly onBack?: () => void
 }) {
+  const router = useRouter()
   const screen = useScreen()
   const { colors, reduceMotion, textSize } = useTheme()
   const book = bookPages(screen)
@@ -331,6 +352,8 @@ export function MealReview({
     removal?.layer === 'place'
   const more = useRef<ViewInstance>(null)
   const sync = useSync()
+  const isBanded = useBanded()
+  const { slip } = useMockSettings().settings
   const dishes = [...meal.dishes].reverse()
   /** Finds the placeholder reason for an unavailable photo. */
   function photoWait(id: string): PhotoWait | undefined {
@@ -426,7 +449,8 @@ export function MealReview({
     setPinned(y > 0 && y + titleTop >= titleEnd.current)
     fadeWords(
       paper.current as unknown as HTMLElement | null,
-      screen.band ? 0 : screen.top,
+      // Over a band the line before it would show between the clock and the buttons.
+      screen.band ? 0 : screen.top + (slip === 'once' ? navRowHeight / 2 : 0),
     )
   }
 
@@ -476,8 +500,7 @@ export function MealReview({
         />
         {dishes.map((dish, index) => {
           const unavailable = photoWait(dish.id)
-          const fullHeight =
-            page.width / (dish.aspectRatio ?? photo.photoCapture)
+          const fullHeight = page.width / dishRatio(dish)
           const photoHeight =
             unavailable && unavailable !== 'loading'
               ? Math.min(fullHeight, photoRoom - (dish.memo ? memoLines : 0))
@@ -491,11 +514,13 @@ export function MealReview({
                 photos.current.set(dish.id, { top: y, bottom: y + photoHeight })
                 if (dish.id !== anchor) return
                 // A message in the frame needs to stay below the pinned controls.
-                jump.current =
-                  y +
-                  (selection.pinned && !unavailable
-                    ? Math.max(0, photoHeight - 240)
-                    : 0)
+                jump.current = isBanded(dish)
+                  ? // The name is at the very top of a band: it comes clear of the buttons.
+                    Math.max(0, y - titleTop - titleHeight - space.space1)
+                  : y +
+                    (selection.pinned && !unavailable
+                      ? Math.max(0, photoHeight - 240)
+                      : 0)
                 openAtPhoto()
               }}
             >
@@ -503,6 +528,7 @@ export function MealReview({
               {underClock === dish.id &&
               !edited &&
               !screen.band &&
+              dish.photo &&
               !unavailable ? (
                 <ClockOnPhoto
                   dish={dish}
@@ -589,6 +615,20 @@ export function MealReview({
             heading={mealPlaceName(meal)}
             onClose={closeRemoval}
             items={[
+              // To いまの食事 a dish is added from the ＋ of the strip, on this same page.
+              ...(meal.now
+                ? []
+                : [
+                    {
+                      label: copy.meal.add,
+                      icon: 'plus' as const,
+                      testID: 'menu-add-dish',
+                      onPress: () => {
+                        openWriting({ mealId: key })
+                        router.push('/write')
+                      },
+                    },
+                  ]),
               {
                 label: copy.place.change,
                 icon: 'pin',

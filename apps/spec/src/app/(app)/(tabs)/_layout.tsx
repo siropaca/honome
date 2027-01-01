@@ -7,6 +7,8 @@ import {
   TabTrigger,
   useTabTrigger,
 } from 'expo-router/ui'
+import { useRef } from 'react'
+import { OverlayCovered } from '../../../components/Overlay'
 import { useScreen } from '../../../frame/screen'
 import { mealKey, readRecords, updateRecords } from '../../../mock/records'
 import { Bars } from '../../../shell/Bars'
@@ -47,7 +49,11 @@ function activeTabOf(segments: readonly string[]): TabKey {
 function TabsBody() {
   const router = useRouter()
   const segments = useSegments()
-  const active = activeTabOf(segments)
+  // Under a screen that covers the tabs, the one it was opened from stays chosen.
+  const shown = useRef<TabKey>('days')
+  if ((segments as readonly string[]).includes('(tabs)'))
+    shown.current = activeTabOf(segments)
+  const active = shown.current
   const screen = useScreen()
   const { switchTab } = useTabTrigger({ name: groupOf.days })
   const inSettings = (segments as readonly string[]).includes('settings')
@@ -100,15 +106,19 @@ function TabsBody() {
  * triggers is kept out of sight.
  */
 export default function TabsLayout() {
+  // The camera and 写真なしで記録 are screens of the stack over the tabs.
+  const segments: readonly string[] = useSegments()
   return (
-    <Tabs style={{ flex: 1 }}>
-      <TabsBody />
-      <TabList style={{ display: 'none' }}>
-        <TabTrigger name="(days)" href="/" />
-        <TabTrigger name="(library)" href="/library" />
-        <TabTrigger name="(friends)" href="/friends" />
-        <TabTrigger name="(search)" href="/search" />
-      </TabList>
-    </Tabs>
+    <OverlayCovered.Provider value={!segments.includes('(tabs)')}>
+      <Tabs style={{ flex: 1 }}>
+        <TabsBody />
+        <TabList style={{ display: 'none' }}>
+          <TabTrigger name="(days)" href="/" />
+          <TabTrigger name="(library)" href="/library" />
+          <TabTrigger name="(friends)" href="/friends" />
+          <TabTrigger name="(search)" href="/search" />
+        </TabList>
+      </Tabs>
+    </OverlayCovered.Provider>
   )
 }

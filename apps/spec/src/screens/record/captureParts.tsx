@@ -1,5 +1,5 @@
 import { copy } from '@honome/copy'
-import { buttonStackGap, screenMargin } from '@honome/design'
+import { buttonStackGap, screenMargin, withAlpha } from '@honome/design'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { buttonMinHeight, PrimaryButton } from '../../components/Buttons'
@@ -83,6 +83,11 @@ export function Shutter({
 /** Words on glass over any photo: deeper than the bars' glass, so that they read on a white plate. */
 const deepGlass = 'rgba(22, 19, 15, 0.62)'
 
+/** The glass of a part that stands on a photo, or, in 写真なしで記録, on the paper. */
+function glassOn(paper: boolean) {
+  return paper ? {} : { backgroundColor: deepGlass }
+}
+
 /** One side of the switch of the meal. */
 function MealSide({
   label,
@@ -96,7 +101,7 @@ function MealSide({
   readonly chosen: boolean
   readonly onPress: () => void
 }) {
-  const { textSize } = useTheme()
+  const { appearance, colors, textSize } = useTheme()
   // Larger text takes the count's room.
   const counted = count && ['xs', 's', 'm', 'l'].includes(textSize)
   return (
@@ -109,7 +114,9 @@ function MealSide({
         borderRadius: 18,
         paddingHorizontal: 11,
         justifyContent: 'center',
-        backgroundColor: chosen ? 'rgba(242, 237, 228, 0.24)' : 'transparent',
+        backgroundColor: chosen
+          ? withAlpha(colors.ink, appearance === 'dark' ? 0.24 : 0.12)
+          : 'transparent',
       }}
     >
       <Text
@@ -133,12 +140,14 @@ function MealSide({
 export function MealSwitch({
   meal,
   joined,
+  onPaper = false,
   onChange,
 }: {
   /** The meal that can be joined. */
   readonly meal: Meal | null
   /** Whether the shot joins it. */
   readonly joined: boolean
+  readonly onPaper?: boolean
   /** Told whether the shot starts a new meal. */
   readonly onChange: (alone: boolean) => void
 }) {
@@ -150,7 +159,7 @@ export function MealSwitch({
           borderRadius: 22,
           paddingHorizontal: 16,
           justifyContent: 'center',
-          backgroundColor: deepGlass,
+          ...glassOn(onPaper),
         }}
       >
         <Text
@@ -170,7 +179,7 @@ export function MealSwitch({
         padding: 4,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: deepGlass,
+        ...glassOn(onPaper),
       }}
     >
       <MealSide
@@ -196,10 +205,12 @@ export function MealSwitch({
 export function PlaceButton({
   place,
   position,
+  onPaper = false,
   onPress,
 }: {
   readonly place: Place
   readonly position: Position
+  readonly onPaper?: boolean
   readonly onPress: () => void
 }) {
   const locating = place.type === 'none' && position === 'locating'
@@ -210,7 +221,7 @@ export function PlaceButton({
         height: placeHeight,
         maxWidth: '100%',
         borderRadius: placeHeight / 2,
-        backgroundColor: deepGlass,
+        ...glassOn(onPaper),
       }}
     >
       <Pressable

@@ -17,6 +17,7 @@ import { GoogleButton } from '../../components/Google'
 import { Icon } from '../../components/Icon'
 import { OsAlert } from '../../components/OsAlert'
 import { Print } from '../../components/Print'
+import { Slip } from '../../components/Slip'
 import { Spinner } from '../../components/Spinner'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
@@ -101,9 +102,13 @@ function PendingPrints({ dishes }: { readonly dishes: readonly Dish[] }) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap }}
       >
-        {dishes.map(({ id, photo }) => (
-          <Print key={id} photo={photo} size={size} />
-        ))}
+        {dishes.map(({ id, photo, name }) =>
+          photo ? (
+            <Print key={id} photo={photo} size={size} />
+          ) : (
+            <Slip key={id} name={name} width={size} />
+          ),
+        )}
       </ScrollView>
     </View>
   )

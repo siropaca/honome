@@ -18,6 +18,7 @@ export function RoundButton({
   on,
   filled = false,
   keepFocus = false,
+  disabled = false,
   testID,
 }: {
   readonly icon: IconName
@@ -25,6 +26,8 @@ export function RoundButton({
   readonly filled?: boolean
   /** A press does not take the focus from the field being written in. */
   readonly keepFocus?: boolean
+  /** It cannot be pressed now, and is faint. */
+  readonly disabled?: boolean
   /** For a switch (the camera's flash): whether it is on, its symbol then in gold. */
   readonly on?: boolean
   readonly onPress?: () => void
@@ -48,7 +51,9 @@ export function RoundButton({
         role={on === undefined ? 'button' : undefined}
         testID={testID}
         onPress={onPress}
+        disabled={disabled}
         style={{
+          opacity: disabled ? 0.3 : 1,
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',

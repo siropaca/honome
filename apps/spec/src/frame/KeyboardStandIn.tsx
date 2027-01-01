@@ -30,7 +30,13 @@ const rows = [
 /** A stand-in for iOS's kana keyboard, to see what is left over it while a name is typed. */
 export function KeyboardStandIn({
   across = false,
+  words = candidates,
+  done = false,
 }: {
+  /** The return key ends the writing (完了), where a line of its own cannot be begun. */
+  readonly done?: boolean
+  /** What the row over the keys offers for what is typed. */
+  readonly words?: readonly string[]
   /** As wide as the screen, over the side band and both pages of a book. */
   readonly across?: boolean
 }) {
@@ -66,7 +72,7 @@ export function KeyboardStandIn({
           justifyContent: 'space-around',
         }}
       >
-        {candidates.map((word) => (
+        {words.map((word) => (
           <RNText
             key={word}
             allowFontScaling={false}
@@ -108,7 +114,7 @@ export function KeyboardStandIn({
                   color: dark ? '#FFFFFF' : '#000000',
                 }}
               >
-                {key}
+                {done && key === '改行' ? '完了' : key}
               </RNText>
             </View>
           ))}

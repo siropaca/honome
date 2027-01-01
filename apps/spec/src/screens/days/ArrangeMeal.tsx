@@ -33,6 +33,7 @@ import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
+import { useMockSettings } from '../../frame/settings'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
   type Arranged,
@@ -79,6 +80,9 @@ const clockFade = 12
 /** Size of the circle a photo is chosen by. */
 const photoCircle = 24
 
+/** How far it stands in from the corner. */
+const circleInset = 7
+
 /** How much of the paper lies over a chosen photo: the circle alone is lost on a dark one. */
 const chosenVeil = 0.32
 
@@ -93,6 +97,7 @@ const onPhoto = {
   edge: '#FFFFFF',
   empty: 'rgba(0, 0, 0, 0.24)',
   filled: '#16130F',
+  check: '#FFFFFF',
 } as const
 
 /** Where a part of the page begins, from the top of what scrolls. */
@@ -122,6 +127,16 @@ function ChoosePhoto({
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
+  const nameOnSlip = useMockSettings().settings.slip === 'once'
+  // On a slip it is drawn with the inks of the paper, which the slip is a part of.
+  const circle = dish.photo
+    ? onPhoto
+    : {
+        edge: colors.inkSecondary,
+        empty: 'transparent',
+        filled: colors.ink,
+        check: colors.paper,
+      }
   return (
     <Pressable
       role="button"
@@ -132,7 +147,7 @@ function ChoosePhoto({
       style={({ pressed }) => ({ width: size, opacity: pressed ? 0.8 : 1 })}
     >
       <View>
-        <DishPrint dish={dish} size={size} />
+        <DishPrint dish={dish} size={size} footed={photoCircle + circleInset} />
         {chosen ? (
           <View
             pointerEvents="none"
@@ -151,27 +166,30 @@ function ChoosePhoto({
             {...kept}
             style={{
               position: 'absolute',
-              right: 7,
-              bottom: 7,
+              right: circleInset,
+              bottom: circleInset,
               width: photoCircle,
               height: photoCircle,
               borderRadius: photoCircle / 2,
               borderWidth: line.noteRule,
-              borderColor: onPhoto.edge,
-              backgroundColor: chosen ? onPhoto.filled : onPhoto.empty,
+              borderColor: circle.edge,
+              backgroundColor: chosen ? circle.filled : circle.empty,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             {chosen ? (
-              <Icon name="check" size={15} tint={onPhoto.edge} />
+              <Icon name="check" size={15} tint={circle.check} />
             ) : null}
           </View>
         )}
       </View>
-      <View style={{ paddingTop: space.space2 }} {...(chosen ? kept : {})}>
-        <DishName dish={dish} lines={2} />
-      </View>
+      {/* On a slip that bears the name, it is not written twice. */}
+      {!dish.photo && nameOnSlip ? null : (
+        <View style={{ paddingTop: space.space2 }} {...(chosen ? kept : {})}>
+          <DishName dish={dish} lines={2} />
+        </View>
+      )}
     </Pressable>
   )
 }
@@ -486,7 +504,7 @@ function ArrangePage({
               color="inkSecondary"
               style={{ textAlign: 'center' }}
             >
-              {copy.arrange.choose}
+              {copy.arrange.chooseDishes}
             </Text>
           </View>
           <MealPhotos

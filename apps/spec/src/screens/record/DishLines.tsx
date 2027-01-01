@@ -12,7 +12,7 @@ import { roundButtonSize } from '../../components/RoundButton'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
-import { takeApartInPlace } from '../../mock/arrange'
+import { isJoined, takeApartInPlace } from '../../mock/arrange'
 import { dishPhotos } from '../../mock/dishEdit'
 import {
   closeFeeling,
@@ -59,17 +59,18 @@ export function DishRemovalAlert({
   }
   const losesMealMemo = meal.dishes.length === 1 && Boolean(meal.memo)
   const photos = dishPhotos(dish).length
-  const note = losesMealMemo
-    ? dish.inRoll
-      ? copy.meal.removeMemoNoteInRoll
-      : copy.meal.removeMemoNote
-    : dish.inRoll
-      ? copy.meal.removeNoteInRoll
-      : copy.meal.removeNote
+  const { meal: words } = copy
+  const [note, memoNote] =
+    photos === 0
+      ? [words.removeNoteNoPhoto, words.removeMemoNoteNoPhoto]
+      : dish.inRoll
+        ? [words.removeNoteInRoll, words.removeMemoNoteInRoll]
+        : [words.removeNote, words.removeMemoNote]
+  const lost = losesMealMemo ? memoNote : note
   const message =
     photos > 1
-      ? `${copy.meal.removePhotosBefore}${photos}${copy.meal.removePhotosAfter}${note}`
-      : note
+      ? `${copy.meal.removePhotosBefore}${photos}${copy.meal.removePhotosAfter}${lost}`
+      : lost
   return (
     <OsAlert
       title={copy.meal.removeAsk}
@@ -133,7 +134,7 @@ export function DishMenu({
           arranging: { mealId: mealKey(own), chosen: [dish.id] },
         }),
     })
-  if (!legacy && own && dish.morePhotos?.length)
+  if (!legacy && own && isJoined(dish))
     items.push({
       label: copy.arrange.apart,
       icon: 'split',
@@ -195,10 +196,13 @@ export function DishLines({
   dish,
   reviewing = false,
   removable = false,
+  named = false,
 }: {
   readonly dish: Dish
   readonly reviewing?: boolean
   readonly removable?: boolean
+  /** Its name is on the slip over this: what comes next takes the line of the name, beside 「…」. */
+  readonly named?: boolean
 }) {
   const { feelingOpen, open } = useRecords()
   const enabled = !reviewing || open === null
@@ -219,6 +223,81 @@ export function DishLines({
     if (answer.feeling || answer.declined)
       setTimeout(() => closeFeeling(dish.id), chosenMs)
   }
+  const beside = !named ? 'name' : reviewing && dish.memo ? 'memo' : 'feeling'
+  const memoInset = Math.max(
+    0,
+    (roundButtonSize -
+      textStyles.subhead.lineHeight *
+        tokenScale(textStyles.subhead, textSize)) /
+      2,
+  )
+  const feelingLine = (
+    <Pressable
+      role="button"
+      ref={line}
+      // Only the words take the tap, not the whole line.
+      {...({ dataSet: { feelingOf: dish.id } } as object)}
+      onPress={() => updateRecords({ feelingOpen: dish.id })}
+      style={({ pressed }) => ({
+        minHeight: roundButtonSize,
+        // Beside 「…」 it stands in the middle of the line, as the dots do.
+        paddingTop: beside === 'feeling' ? 0 : s('space1'),
+        flexDirection: 'row',
+        alignSelf: 'flex-start',
+        alignItems: beside === 'feeling' ? 'center' : 'flex-start',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <View
+        style={{
+          // The same height for both words, so that they stand on one line side by side.
+          height:
+            textStyles.nameSmall.lineHeight *
+            tokenScale(textStyles.nameSmall, textSize),
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 3,
+        }}
+      >
+        <Text
+          // 付けない is an answer too: in the words' own face, only lighter.
+          variant={word || dish.declined ? 'nameSmall' : 'footnote'}
+          color={word ? 'ink' : 'inkSecondary'}
+        >
+          {word ??
+            (dish.declined ? copy.dish.feelingDecline : copy.dish.feelingAdd)}
+        </Text>
+        <Icon name="down" size={12} color="inkSecondary" />
+      </View>
+    </Pressable>
+  )
+  const nameLines = (
+    <Pressable
+      role="button"
+      testID={`dish-name-${dish.id}`}
+      // Only a dish without a name opens here. One with a name is edited from its menu.
+      disabled={Boolean(dish.name)}
+      onPress={() => editDish(dish.id, 'name')}
+      style={({ pressed }) => ({
+        // Only the words take the press, not the room beside them.
+        alignSelf: 'flex-start',
+        maxWidth: '100%',
+        minHeight: roundButtonSize,
+        justifyContent: 'flex-start',
+        paddingVertical: nameInset,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text
+        variant={reviewing ? daysText.dishTitle : 'name'}
+        numberOfLines={reviewing ? undefined : 2}
+        color={dish.name ? 'ink' : 'inkPlaceholder'}
+        style={{ fontWeight: '600' }}
+      >
+        {dish.name || copy.dish.unnamed}
+      </Text>
+    </Pressable>
+  )
   return (
     <>
       <View
@@ -229,31 +308,19 @@ export function DishLines({
         }}
       >
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Pressable
-            role="button"
-            testID={`dish-name-${dish.id}`}
-            // Only a dish without a name opens here. One with a name is edited from its menu.
-            disabled={Boolean(dish.name)}
-            onPress={() => editDish(dish.id, 'name')}
-            style={({ pressed }) => ({
-              // Only the words take the press, not the room beside them.
-              alignSelf: 'flex-start',
-              maxWidth: '100%',
-              minHeight: roundButtonSize,
-              justifyContent: 'flex-start',
-              paddingVertical: nameInset,
-              opacity: pressed ? 0.6 : 1,
-            })}
-          >
+          {beside === 'name' ? nameLines : null}
+          {beside === 'memo' ? (
             <Text
-              variant={reviewing ? daysText.dishTitle : 'name'}
-              numberOfLines={reviewing ? undefined : 2}
-              color={dish.name ? 'ink' : 'inkPlaceholder'}
-              style={{ fontWeight: '600' }}
+              variant="subhead"
+              style={{
+                paddingTop: memoInset,
+                paddingBottom: s('space2'),
+              }}
             >
-              {dish.name || copy.dish.unnamed}
+              {dish.memo}
             </Text>
-          </Pressable>
+          ) : null}
+          {beside === 'feeling' ? feelingLine : null}
         </View>
         {!reviewing && dish.sync === 'waiting' ? (
           <Text
@@ -269,52 +336,20 @@ export function DishLines({
           removable={removable}
           enabled={enabled}
           edge={reviewing}
-          drop={Math.max(0, nameInset + nameLine / 2 - roundButtonSize / 2)}
+          drop={
+            beside === 'name'
+              ? Math.max(0, nameInset + nameLine / 2 - roundButtonSize / 2)
+              : 0
+          }
         />
       </View>
       {/* In the order of the card that edits them: the name, the memo, the 好み. */}
-      {reviewing && dish.memo ? (
+      {reviewing && dish.memo && beside !== 'memo' ? (
         <Text variant="subhead" style={{ marginBottom: s('space2') }}>
           {dish.memo}
         </Text>
       ) : null}
-      <Pressable
-        role="button"
-        ref={line}
-        // Only the words take the tap, not the whole line.
-        {...({ dataSet: { feelingOf: dish.id } } as object)}
-        onPress={() => updateRecords({ feelingOpen: dish.id })}
-        style={({ pressed }) => ({
-          minHeight: roundButtonSize,
-          paddingTop: s('space1'),
-          flexDirection: 'row',
-          alignSelf: 'flex-start',
-          alignItems: 'flex-start',
-          opacity: pressed ? 0.6 : 1,
-        })}
-      >
-        <View
-          style={{
-            // The same height for both words, so that they stand on one line side by side.
-            height:
-              textStyles.nameSmall.lineHeight *
-              tokenScale(textStyles.nameSmall, textSize),
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 3,
-          }}
-        >
-          <Text
-            // 付けない is an answer too: in the words' own face, only lighter.
-            variant={word || dish.declined ? 'nameSmall' : 'footnote'}
-            color={word ? 'ink' : 'inkSecondary'}
-          >
-            {word ??
-              (dish.declined ? copy.dish.feelingDecline : copy.dish.feelingAdd)}
-          </Text>
-          <Icon name="down" size={12} color="inkSecondary" />
-        </View>
-      </Pressable>
+      {beside === 'feeling' ? null : feelingLine}
       {enabled && feelingOpen === dish.id ? (
         <Overlay>
           <FeelingPanel dish={dish} line={line} onChoose={choose} />

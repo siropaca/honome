@@ -8,7 +8,7 @@ import { osWords } from './osWords'
  * used, with the app's reason under the question. iOS leans to no answer, so no button is filled.
  */
 export function PermissionAlert() {
-  const { asking } = useRecords()
+  const { asking, writing } = useRecords()
   if (!asking) return null
   const words = osWords.permission
   const allow = () => answerPermission(true)
@@ -28,7 +28,11 @@ export function PermissionAlert() {
     <OsAlert
       key={asking}
       title={words[asking]}
-      message={copy.permission[asking]}
+      message={
+        asking === 'location' && writing
+          ? copy.write.location
+          : copy.permission[asking]
+      }
       actions={actions}
     />
   )

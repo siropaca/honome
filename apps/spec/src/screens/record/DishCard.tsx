@@ -97,6 +97,8 @@ function useCardLayout(
   /** From the end of the photo to the name. */
   toName: number,
   aspectRatio = photoRatio.photoCapture,
+  /** No photo gives way to the words: the memo is as tall before the keyboard comes as over it. */
+  roomy = false,
 ) {
   const screen = useScreen()
   const { textSize } = useTheme()
@@ -111,7 +113,7 @@ function useCardLayout(
     ? tight
       ? memoLinesTight
       : memoLinesWriting
-    : book
+    : book || roomy
       ? memoLinesWriting
       : memoLines
   const foot = stamps + Math.max(screen.bottom, footGap) + footGap
@@ -377,7 +379,9 @@ function Words({
  * paper with its name over a line, the memo, and its 好み, all scrolling as one.
  * ✓ keeps what was changed; × closes it without, and asks first when something was
  * changed (作り手の指摘、2026-12-27). Longer words draw the paper up over the photo. On the iPhone
- * Duo opened like a book, the photo is the left page and the paper the right one.
+ * Duo opened like a book, the photo is the left page and the paper the right one. Without a photo
+ * the same fields begin right under the buttons: nothing stands for the photo, and the name is only
+ * in its field. On the book they take both pages, the words on the left and the 好み on the right.
  */
 export function DishCard({
   dish,
@@ -407,8 +411,18 @@ export function DishCard({
   const [large, setLarge] = useState(false)
   const below = useMoreBelow()
   const [tall, setTall] = useState({ name: 0, memo: 0 })
-  const layout = useCardLayout(writing, tall, overName, aspectRatio)
-  const { screen, book, page, photoPage, photo, foot, keyboard } = layout
+  const plain = !photoShown
+  const layout = useCardLayout(writing, tall, overName, aspectRatio, plain)
+  const { screen, book, photoPage, foot, keyboard } = layout
+  // The words on the left page and the 好み on the right one.
+  const spread = plain && book
+  const page: Span = spread
+    ? { left: 0, width: layout.page.left + layout.page.width }
+    : layout.page
+  // Words drawn up under the buttons at the top would lie half behind them.
+  const topRow = screen.top + navRowHeight
+  // Without a photo only the row of the buttons is over the name.
+  const photo = plain ? (screen.band ? screen.top : topRow) : layout.photo
   // On the side band the clock stands on the paper, and so it does once the paper is drawn up
   // over the photo's top.
   const [covered, setCovered] = useState(false)
@@ -420,7 +434,7 @@ export function DishCard({
     aspectRatio,
   )
   useStatusBarStyle(
-    screen.band || covered || unavailable || photo <= screen.top
+    screen.band || covered || unavailable || plain || photo <= screen.top
       ? 'auto'
       : photoStatus,
     'auto',
@@ -496,11 +510,11 @@ export function DishCard({
     const over = top + end + overFeeling - (screen.height - keyboard)
     paper.current?.scrollTo({ y: Math.max(0, over), animated: false })
   }
-  // Words drawn up under the buttons at the top would lie half behind them.
-  const topRow = screen.top + navRowHeight
   const topFrom = Math.max(0, photo - topRow)
   const close = <CloseMark onPress={cancel} />
-  const done = <DoneMark onPress={keep} changed={changed} />
+  // Without a photo and a name nothing would tell which dish it is.
+  const nameless = !dish.photo && !dish.name?.trim()
+  const done = <DoneMark onPress={keep} changed={changed} disabled={nameless} />
   const margin = book ? 24 : screenMargin
   return (
     <Animated.View
@@ -534,7 +548,7 @@ export function DishCard({
           ],
         }}
       >
-        {unavailable ? (
+        {plain ? null : unavailable ? (
           <WaitingPhoto
             reason={unavailable}
             short={Math.min(photoPage.width, photo)}
@@ -549,7 +563,7 @@ export function DishCard({
           />
         )}
       </Animated.View>
-      {book && !unavailable ? (
+      {book && !plain && !unavailable ? (
         <View
           style={{
             position: 'absolute',
@@ -595,7 +609,7 @@ export function DishCard({
               <View style={{ height: screen.top }} />
             ) : (
               <View {...pull.handlers}>
-                {unavailable ? (
+                {unavailable || plain ? (
                   <View style={{ height: photo }} />
                 ) : (
                   <Pressable
@@ -617,7 +631,7 @@ export function DishCard({
               style={{
                 flexGrow: 1,
                 alignItems: 'center',
-                paddingHorizontal: margin,
+                paddingHorizontal: spread ? 0 : margin,
                 backgroundColor: book ? undefined : colors.paper,
               }}
             >
@@ -625,21 +639,33 @@ export function DishCard({
               <View
                 style={{
                   width: '100%',
-                  maxWidth: controlMaxWidth,
+                  maxWidth: spread ? undefined : controlMaxWidth,
+                  flexDirection: spread ? 'row' : 'column',
                   flexGrow: 1,
                   paddingTop: overName,
                 }}
               >
-                <Words
-                  dish={dish}
-                  memoHeight={layout.memoHeight}
-                  writing={start.writing}
-                  onWriting={setWriting}
-                  onHeight={(field, height) =>
-                    setTall((now) => ({ ...now, [field]: height }))
+                <View
+                  style={
+                    spread
+                      ? {
+                          width: layout.page.left,
+                          paddingHorizontal: margin,
+                        }
+                      : undefined
                   }
-                  toEnd={toWordsEnd}
-                />
+                >
+                  <Words
+                    dish={dish}
+                    memoHeight={layout.memoHeight}
+                    writing={start.writing}
+                    onWriting={setWriting}
+                    onHeight={(field, height) =>
+                      setTall((now) => ({ ...now, [field]: height }))
+                    }
+                    toEnd={toWordsEnd}
+                  />
+                </View>
                 <View
                   // A press on a word does not take the keyboard away.
                   {...({
@@ -647,9 +673,13 @@ export function DishCard({
                   } as object)}
                   style={{
                     height: foot,
-                    marginTop: overFeeling,
-                    borderTopWidth: line.hairline,
-                    borderTopColor: colors.rule,
+                    ...(spread
+                      ? { flex: 1, paddingHorizontal: margin }
+                      : {
+                          marginTop: overFeeling,
+                          borderTopWidth: line.hairline,
+                          borderTopColor: colors.rule,
+                        }),
                   }}
                 >
                   <FeelingStamps
@@ -695,7 +725,7 @@ export function DishCard({
         <TopButtons left={close} right={done} />
       )}
       {writing ? <KeyboardStandIn across /> : null}
-      {large && !unavailable ? (
+      {large && !plain && !unavailable ? (
         <PhotoViewer
           photo={photoShown}
           aspectRatio={aspectRatio}

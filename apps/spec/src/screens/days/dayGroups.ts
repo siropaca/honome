@@ -77,19 +77,22 @@ export function pinnedWhen(meal: Meal): string {
   return `${dayWords(began(meal).day)} ${mealTime(meal)}`
 }
 
-/** IDs whose photos are already here, newest meals and photos first. */
+/**
+ * IDs whose photos are already here, newest meals and photos first, and of the dishes without a
+ * photo, which wait for none.
+ */
 export function receivedPhotos(
   groups: readonly DayGroup[],
   count?: number,
 ): ReadonlySet<string> | undefined {
   if (count === undefined) return undefined
+  const dishes = groups.flatMap(({ meals }) =>
+    meals.flatMap(({ dishes }) => [...dishes].reverse()),
+  )
   return new Set(
-    groups
-      .flatMap(({ meals }) =>
-        meals.flatMap(({ dishes }) =>
-          [...dishes].reverse().map(({ id }) => id),
-        ),
-      )
-      .slice(0, count),
+    [
+      ...dishes.filter(({ photo }) => photo).slice(0, count),
+      ...dishes.filter(({ photo }) => !photo),
+    ].map(({ id }) => id),
   )
 }

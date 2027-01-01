@@ -42,6 +42,7 @@ export function AddButton({
   return (
     <Pressable
       role="button"
+      testID="strip-add"
       onPress={onPress}
       hitSlop={slop}
       style={({ pressed }) => ({

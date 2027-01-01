@@ -1,8 +1,10 @@
 import {
   type ColorName,
+  type IconElement,
   type IconName,
   iconStroke,
   icons,
+  noGroupMark,
 } from '@honome/design'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
 import { useTheme } from '../theme/theme'
@@ -25,10 +27,37 @@ export interface IconProps {
  */
 export function Icon({ name, size = 22, color = 'ink', tint }: IconProps) {
   const { colors } = useTheme()
-  const paintColor = tint ?? colors[color]
+  return (
+    <Drawing
+      elements={icons[name].elements}
+      size={size}
+      color={tint ?? colors[color]}
+    />
+  )
+}
+
+/**
+ * A dish under its lid: what stands for a dish recorded without a photo, whose kind is not known
+ * (direction.md "写真のない品の札").
+ */
+export function NoKindMark({ size }: { readonly size: number }) {
+  const { colors } = useTheme()
+  return <Drawing elements={noGroupMark} size={size} color={colors.ink} />
+}
+
+/** Draws the elements of an icon on its 24 grid. */
+function Drawing({
+  elements,
+  size,
+  color: paintColor,
+}: {
+  readonly elements: readonly IconElement[]
+  readonly size: number
+  readonly color: string
+}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {icons[name].elements.map((e, i) => {
+      {elements.map((e, i) => {
         const paint = e.fill
           ? { fill: paintColor }
           : {

@@ -10,6 +10,7 @@ import {
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, Pressable, View } from 'react-native'
 import { Print } from '../components/Print'
+import { Slip } from '../components/Slip'
 import { Text } from '../components/Text'
 import type { ScreenLayout } from '../frame/screen'
 import { type Box, countUnsent, type Meal, useRecords } from '../mock/records'
@@ -156,7 +157,11 @@ function StripPrints({
             ],
           }}
         >
-          <Print photo={dish.photo} size={printSize} />
+          {dish.photo ? (
+            <Print photo={dish.photo} size={printSize} />
+          ) : (
+            <Slip width={printSize} covered={i > 0} />
+          )}
         </Animated.View>
       ))}
     </View>

@@ -1,6 +1,8 @@
 import {
+  createContext,
   Fragment,
   type ReactNode,
+  useContext,
   useId,
   useLayoutEffect,
   useSyncExternalStore,
@@ -60,12 +62,19 @@ export function OverlayHost() {
   )
 }
 
+/**
+ * Whether another screen covers the one the parts belong to. What they draw over everything would
+ * otherwise stay over that screen (the buttons of a meal in the side band, over the camera).
+ */
+export const OverlayCovered = createContext(false)
+
 /** Draws its children on the layer over the whole screen, for as long as it is shown. */
 export function Overlay({ children }: { readonly children: ReactNode }) {
   const id = useId()
+  const covered = useContext(OverlayCovered)
   useLayoutEffect(() => {
-    setLayer(id, children)
-  }, [id, children])
+    setLayer(id, covered ? null : children)
+  }, [id, children, covered])
   useLayoutEffect(() => () => setLayer(id, null), [id])
   return null
 }

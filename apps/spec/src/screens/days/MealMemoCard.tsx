@@ -23,6 +23,7 @@ import { BandButtons, TopButtons } from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
 import { PhotoFill } from '../../components/Print'
+import { Slip } from '../../components/Slip'
 import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
@@ -78,7 +79,9 @@ function MemoPhotos({
       }
     >
       {photos.map((dish) =>
-        received && !received.has(dish.id) ? (
+        !dish.photo ? (
+          <Slip key={dish.id} name={dish.name} width={size} bleed />
+        ) : received && !received.has(dish.id) ? (
           <WaitingPhoto key={dish.id} short={size} />
         ) : (
           <PhotoFill

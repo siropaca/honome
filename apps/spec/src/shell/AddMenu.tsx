@@ -7,15 +7,17 @@ import { stripFrame } from './barLayout'
 const menuGap = 8
 
 /**
- * The menu of the gold ＋, opening upward from it, 写真を撮る nearest (recording.md). 写真なしで記録
- * (stage 7) and 写真を選択 (stage 8) join it over 写真を撮る as they are made; the way in does not
- * change meanwhile (作り手の判断、2026-12-24).
+ * The menu of the gold ＋, opening upward from it, 写真を撮る nearest (recording.md). 写真を選択
+ * (stage 8) joins it over 写真を撮る as it is made; the way in does not change meanwhile
+ * (作り手の判断、2026-12-24).
  */
 export function AddMenu({
   onShoot,
+  onWrite,
   onClose,
 }: {
   readonly onShoot: () => void
+  readonly onWrite: () => void
   readonly onClose: () => void
 }) {
   const screen = useScreen()
@@ -23,6 +25,12 @@ export function AddMenu({
   return (
     <Menu
       items={[
+        {
+          label: copy.record.noPhoto,
+          icon: 'edit',
+          testID: 'menu-no-photo',
+          onPress: onWrite,
+        },
         {
           label: copy.record.shoot,
           icon: 'camera',

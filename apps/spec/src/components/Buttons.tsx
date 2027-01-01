@@ -28,6 +28,7 @@ interface ButtonProps {
   readonly onPress?: () => void
   /** A mark before the words (the camera of 品を足す). */
   readonly icon?: IconName
+  readonly testID?: string
 }
 
 /**
@@ -38,8 +39,12 @@ export function PrimaryButton({
   label,
   onPress,
   icon,
+  testID,
   tight = false,
+  disabled = false,
 }: ButtonProps & {
+  /** It cannot be pressed now, and is faint. */
+  readonly disabled?: boolean
   /** Beside another button, where its words need the room. */
   readonly tight?: boolean
 }) {
@@ -48,7 +53,9 @@ export function PrimaryButton({
   return (
     <Pressable
       role="button"
+      testID={testID}
       onPress={onPress}
+      disabled={disabled}
       style={({ pressed }) => ({
         minHeight: buttonMinHeight,
         maxWidth: controlMaxWidth,
@@ -60,7 +67,7 @@ export function PrimaryButton({
         gap: s(iconLabelGap),
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: pressed ? 0.85 : 1,
+        opacity: disabled ? 0.3 : pressed ? 0.85 : 1,
       })}
     >
       {icon ? (

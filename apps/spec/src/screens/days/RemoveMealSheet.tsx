@@ -14,6 +14,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { BottomSheet, type SheetHandle } from '../../components/BottomSheet'
 import { buttonMinHeight, QuietButton } from '../../components/Buttons'
 import { Print } from '../../components/Print'
+import { Slip } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { bookPages } from '../../frame/pages'
@@ -87,10 +88,11 @@ export function RemoveMealSheet({
   const gap = space[printGap]
   const size = (width - gap * (columns - 1) - daysLayout.printReserve) / columns
   const count = meal.dishes.length
-  const inRoll = meal.dishes.filter((dish) => dish.inRoll).length
-  const someInRoll = inRoll > 0 && inRoll < count
+  const photographed = meal.dishes.filter((dish) => dish.photo)
+  const inRoll = photographed.filter((dish) => dish.inRoll).length
+  const someInRoll = inRoll > 0 && inRoll < photographed.length
   const message =
-    inRoll === count
+    inRoll === photographed.length
       ? copy.meal.removeMealNote
       : inRoll === 0
         ? copy.meal.removeMealNoteNotInRoll
@@ -141,6 +143,8 @@ export function RemoveMealSheet({
             const wait =
               sync.photos?.get(dish.id) ??
               (received && !received.has(dish.id) ? 'loading' : undefined)
+            if (!dish.photo)
+              return <Slip key={dish.id} name={dish.name} width={size} />
             return dishPhotos(dish).map((photo, index) => (
               <View
                 key={`${dish.id}-${index}`}

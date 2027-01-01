@@ -308,6 +308,7 @@ export function PlaceSheet({
   target,
   typed = '',
   over,
+  dim = of === 'meal',
   onClose,
 }: {
   /** Whose place it changes. */
@@ -318,6 +319,8 @@ export function PlaceSheet({
   readonly typed?: string
   /** The stretch of the photo it comes up over. */
   readonly over?: Span
+  /** Dims the page above it: not a photo that is still being looked at. */
+  readonly dim?: boolean
   readonly onClose: () => void
 }) {
   const screen = useScreen()
@@ -350,7 +353,7 @@ export function PlaceSheet({
         handle={sheet}
         onClose={onClose}
         height={wide ? 1 : sheetShare}
-        dim={of === 'meal'}
+        dim={dim}
         over={over}
       >
         <View style={{ gap: s('space4') }}>

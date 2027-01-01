@@ -42,6 +42,7 @@ export function WritingField({
   onHeight,
   placeholderColor = 'inkSecondary',
   fill = false,
+  align,
   ...rest
 }: Pick<
   TextInputProps,
@@ -52,8 +53,9 @@ export function WritingField({
   readonly placeholder: string
   readonly variant: TextStyleName | TextStyleToken
   readonly minHeight?: number
-  readonly placeholderColor?: 'inkSecondary' | 'inkPlaceholder'
+  readonly placeholderColor?: 'ink' | 'inkSecondary' | 'inkPlaceholder'
   readonly fill?: boolean
+  readonly align?: TextStyle['textAlign']
   /** Told how tall it is with what is written in it. */
   readonly onHeight?: (height: number) => void
 }) {
@@ -67,6 +69,7 @@ export function WritingField({
     >
       <Text
         variant={variant}
+        align={align}
         style={[
           { opacity: 0 },
           {
@@ -98,6 +101,7 @@ export function WritingField({
             lineHeight: token.lineHeight * scale,
             letterSpacing: token.letterSpacing,
             color: colors.ink,
+            textAlign: align,
             caretColor: colors.gold,
           } as TextStyle,
           webField,

@@ -26,6 +26,7 @@ import { BandButtons, navInset } from '../../components/NavButtons'
 import { OsAlert } from '../../components/OsAlert'
 import { Print } from '../../components/Print'
 import { roundButtonSize } from '../../components/RoundButton'
+import { Slip } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { bookPages } from '../../frame/pages'
@@ -173,7 +174,9 @@ function MealRow({
             disabled={example}
             onPress={() => open(dish.id)}
           >
-            {photos?.has(dish.id) || (received && !received.has(dish.id)) ? (
+            {!dish.photo ? (
+              <Slip name={dish.name} width={size} />
+            ) : photos?.has(dish.id) || (received && !received.has(dish.id)) ? (
               <WaitingPhoto
                 short={size}
                 reason={photos?.get(dish.id)}

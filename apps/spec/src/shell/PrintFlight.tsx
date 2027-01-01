@@ -2,6 +2,7 @@ import { paletteFor, radius, photo as ratio } from '@honome/design'
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, View } from 'react-native'
 import { PhotoFill } from '../components/Print'
+import { Slip } from '../components/Slip'
 import { useScreen } from '../frame/screen'
 import { type Box, type Flight, land, useRecords } from '../mock/records'
 import { useTheme } from '../theme/theme'
@@ -12,10 +13,62 @@ const flightMs = 480
 /** The camera's dark ground is gone after this much of the flight. */
 const groundGone = 0.55
 
+/** A name on its way: its slip shrinks, and gives way to the small mark it is in the strip. */
+function FlyingSlip({
+  flight: { name, from, to },
+  v,
+}: {
+  readonly flight: Flight
+  readonly v: Animated.Value
+}) {
+  const layer = { position: 'absolute', top: 0, left: 0 } as const
+  const scaled = (size: Box) => ({
+    ...layer,
+    width: size.width,
+    height: size.height,
+    transformOrigin: 'top left',
+    transform: [
+      {
+        scaleX: v.interpolate({
+          inputRange: [0, 1],
+          outputRange: [from.width / size.width, to.width / size.width],
+        }),
+      },
+      {
+        scaleY: v.interpolate({
+          inputRange: [0, 1],
+          outputRange: [from.height / size.height, to.height / size.height],
+        }),
+      },
+    ],
+  })
+  return (
+    <>
+      <Animated.View style={scaled(from)}>
+        <Slip name={name} width={from.width} height={from.height} />
+      </Animated.View>
+      <Animated.View
+        style={[
+          scaled(to),
+          {
+            opacity: v.interpolate({
+              inputRange: [0, 0.5, 0.9],
+              outputRange: [0, 0, 1],
+              extrapolate: 'clamp',
+            }),
+          },
+        ]}
+      >
+        <Slip width={to.width} />
+      </Animated.View>
+    </>
+  )
+}
+
 /** One shot on its way. */
 function FlyingPrint({ flight }: { readonly flight: Flight }) {
   const screen = useScreen()
-  const { reduceMotion } = useTheme()
+  const { reduceMotion, colors } = useTheme()
   const v = useRef(new Animated.Value(0)).current
   useEffect(() => {
     if (reduceMotion) {
@@ -74,7 +127,10 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
           right: 0,
           bottom: 0,
           left: 0,
-          backgroundColor: paletteFor('dark').paper,
+          // A name is written on the paper itself, not on the camera's dark ground.
+          backgroundColor: flight.photo
+            ? paletteFor('dark').paper
+            : colors.paper,
           opacity: v.interpolate({
             inputRange: [0, groundGone, 1],
             outputRange: [1, 0, 0],
@@ -105,8 +161,11 @@ function FlyingPrint({ flight }: { readonly flight: Flight }) {
             height: imageAt('height'),
           }}
         >
-          <PhotoFill photo={flight.photo} style={{ flex: 1 }} />
+          {flight.photo ? (
+            <PhotoFill photo={flight.photo} style={{ flex: 1 }} />
+          ) : null}
         </Animated.View>
+        {flight.photo ? null : <FlyingSlip flight={flight} v={v} />}
       </Animated.View>
     </View>
   )

@@ -44,10 +44,11 @@ export interface PastDate {
  */
 export type Trouble = 'unwritten' | 'keepFailed'
 
-/** One dish: a photo, its time, and what was written of it, none of which it needs. */
+/** One dish: its photo or, without one, its name; its time; and what was written of it. */
 export interface Dish {
   readonly id: string
-  readonly photo: SamplePhoto
+  /** Absent for a dish recorded by its name alone. Such a dish always has a name. */
+  readonly photo?: SamplePhoto
   /** Its photos from the second on, for a dish of two or more. The first is the one lists show. */
   readonly morePhotos?: readonly SamplePhoto[]
   /** When each of those was taken. They go back to these times as dishes of their own. */
@@ -57,7 +58,7 @@ export interface Dish {
   /** Clock time (9:12). */
   readonly time: string
   readonly sync: Sync
-  /** Whether its photo was really written into カメラロール. */
+  /** Whether its photo was really written into カメラロール. Never without a photo. */
   readonly inRoll: boolean
   /** Width divided by height, when different from the camera’s default. */
   readonly aspectRatio?: number
@@ -77,10 +78,16 @@ export interface Dish {
 /** What is written of a dish. */
 export type Written = Pick<Dish, 'name' | 'memo' | 'feeling' | 'declined'>
 
+/** One of the dishes a dish was made of: what was written of it, its time, and its photo if it had one. */
+export interface DishPart extends Written {
+  readonly photo?: SamplePhoto
+  readonly time: string
+}
+
 /** What is known of the dishes one dish was made of. */
 export interface Pairing {
-  /** What was written of each photo, the first one first. */
-  readonly parts: readonly Written[]
+  /** Each of them, the first one first. */
+  readonly parts: readonly DishPart[]
   /** What the one dish got from them: anything else was written since. */
   readonly made: Written
 }
@@ -179,6 +186,19 @@ export interface Draft {
   readonly inRoll: boolean
 }
 
+/** The name being written in 写真なしで記録, not kept yet. What is chosen for it is `carried`. */
+export interface Writing {
+  readonly name: string
+  readonly time: string
+  readonly day: Meal['day']
+  /** The meal it is added to (品を足す), which also gives its place and its time. */
+  readonly mealId?: string
+  /** Opened from the sheet of the strip, which × goes back to. */
+  readonly fromSheet?: boolean
+  /** The meal it was begun during is over by now (前の食事): it still goes into that one. */
+  readonly earlier?: boolean
+}
+
 /**
  * What is chosen for the next shot: before the shutter, or for the shot thrown away (撮り直す).
  */
@@ -187,10 +207,10 @@ export type Carried = Pick<Draft, 'place' | 'alone' | 'chosen'>
 /** What is said over the photo of the preview, of that photo only. */
 export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 
-/** What was done in 品を分ける・まとめる: told in a toast. */
+/** What was done in 品を分ける・まとめる or by 品を足す: told in a toast. */
 export interface ArrangeStep {
-  readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart'
-  /** How many dishes were split off, moved or merged in. */
+  readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart' | 'add'
+  /** How many dishes were split off, moved, merged in or added. */
   readonly count: number
 }
 
@@ -221,9 +241,11 @@ export interface Box {
   readonly height: number
 }
 
-/** A shot on its way from the preview to its place as a print. */
+/** A shot, or a name just written, on its way to its place as a print. */
 export interface Flight {
-  readonly photo: SamplePhoto
+  /** Absent for a dish recorded by its name alone, which flies as its slip. */
+  readonly photo?: SamplePhoto
+  readonly name?: string
   /** What is recorded of the view. */
   readonly from: Box
   /** The whole image under it, cut at the view's edges. */
@@ -302,6 +324,7 @@ export interface Records {
   /** iOS's question on screen. */
   readonly asking: PermissionKey | null
   readonly draft: Draft | null
+  readonly writing: Writing | null
   readonly carried: Carried | null
   readonly photoSaid: PhotoSaid | null
   /** ダウンロード waits for the answer to iOS's question. */
@@ -350,6 +373,7 @@ export const freshRecords: Records = {
   permissions: { camera: 'ask', location: 'ask', photos: 'ask' },
   asking: null,
   draft: null,
+  writing: null,
   carried: null,
   photoSaid: null,
   downloading: false,
@@ -480,8 +504,8 @@ export function samePlace(a: Place, b: Place): boolean {
  * @returns The meal, or null.
  */
 export function openMeal(state: Records): Meal | null {
-  const { meal, draft } = state
-  return meal && (meal.now || draft?.earlier) ? meal : null
+  const { meal, draft, writing } = state
+  return meal && (meal.now || draft?.earlier || writing?.earlier) ? meal : null
 }
 
 /**
@@ -522,10 +546,10 @@ export function isPlaceUnasked(state: Records): boolean {
  * @returns The place.
  */
 export function shotPlace(state: Records): Place {
-  const { draft, carried, meal, position, area } = state
+  const { draft, writing, carried, meal, position, area } = state
   if (draft) return draft.place
   if (carried) return carried.place
-  if (meal?.now) return meal.place
+  if (meal && (meal.now || writing?.earlier)) return meal.place
   return position === 'known' && !isPlaceUnasked(state)
     ? { type: 'area', name: area }
     : { type: 'none' }
@@ -897,20 +921,121 @@ export function say(said: Said, then?: () => void): void {
   )
 }
 
+/** What 保存 makes a dish of: the draft of the camera, or a name alone. */
+type Kept = Pick<
+  Draft,
+  'time' | 'day' | 'place' | 'chosen' | 'earlier' | 'inRoll'
+> &
+  Pick<Dish, 'id' | 'photo' | 'name'>
+
 /**
  * 保存: the draft becomes a dish of the meal it joins, or of a new meal, at once and without a
  * connection or its area's name. The strip says so once the print has landed.
  * @param flight - How its print flies to its place.
  */
 export function keep(flight: Flight | null): void {
-  const { draft, meal, past, shops, online } = records
-  if (!draft) return
+  const { draft, taken } = records
+  if (draft) keepDish({ ...draft, id: `taken-${taken}` }, flight)
+}
+
+/**
+ * Opens 写真なしで記録, or 品を足す of an earlier meal. iOS asks for the position then when nothing
+ * was shot before (onboarding.md "許可").
+ * @param add - The meal it is added to, and whether its sheet on the strip was open.
+ */
+export function openWriting(add?: Pick<Writing, 'mealId' | 'fromSheet'>): void {
+  updateRecords({
+    open: null,
+    mealSheetSettled: undefined,
+    mealRemoval: undefined,
+    said: null,
+    carried: null,
+    writing: { name: '', time: records.clock, day: 'today', ...add },
+  })
+  if (add) return
+  if (isPlaceUnasked(records))
+    updateRecords({ asking: 'location', position: 'locating' })
+  else locateAhead()
+}
+
+/** Writes the name of the dish that is not kept yet. */
+export function writeName(name: string): void {
+  const { writing } = records
+  if (writing) updateRecords({ writing: { ...writing, name } })
+}
+
+/** Closes 写真なしで記録 without keeping the name, back to the sheet when it was opened there. */
+export function closeWriting(): void {
+  const { writing } = records
+  updateRecords({
+    writing: null,
+    carried: null,
+    asking: null,
+    ...(writing?.fromSheet ? { open: 'meal', mealSheetSettled: true } : {}),
+  })
+}
+
+/** How many names were kept: part of the next one's id. */
+let named = 0
+
+/**
+ * 保存 of a name: like a shot it goes to the strip, or, by 品を足す, to the end of its meal, whose
+ * page opens at it.
+ * @param flight - How its slip flies to the strip.
+ */
+export function keepWriting(flight: Flight | null): void {
+  const { writing, carried, meal, past, mealSelection, online } = records
+  const name = writing?.name.trim()
+  if (!writing || !name) return
+  named += 1
+  const id = `named-${named}`
+  if (writing.mealId === undefined) {
+    keepDish(
+      {
+        id,
+        name,
+        time: writing.time,
+        day: writing.day,
+        place: shotPlace(records),
+        chosen: carried?.chosen ?? false,
+        earlier: writing.earlier ?? false,
+        inRoll: false,
+      },
+      flight,
+    )
+    return
+  }
+  const key = writing.mealId
+  const target = [meal, ...past].find((item) => item && mealKey(item) === key)
+  const dish: Dish = {
+    id,
+    name,
+    time: target?.dishes[0]?.time ?? writing.time,
+    sync: online ? 'sending' : 'waiting',
+    inRoll: false,
+  }
+  updateMeal(key, (item) => ({ ...item, dishes: [dish, ...item.dishes] }), {
+    writing: null,
+    mealSelection: {
+      mealId: key,
+      dishId: id,
+      visit: (mealSelection?.visit ?? 0) + 1,
+    },
+  })
+  if (online) send(id)
+  say({ kind: 'add', count: 1 })
+}
+
+/** Makes what is kept a dish, as keep says. */
+function keepDish(draft: Kept, flight: Flight | null): void {
+  const { meal, past, shops, online } = records
   clearTimeout(saidTimer)
   clearTimeout(photoSaidTimer)
   const joined = joinedMeal(records)
   const dish: Dish = {
-    id: `taken-${records.taken}`,
+    id: draft.id,
     photo: draft.photo,
+    name: draft.name,
     time: draft.time,
     sync: online ? 'sending' : 'waiting',
     inRoll: draft.inRoll,
@@ -923,6 +1048,7 @@ export function keep(flight: Flight | null): void {
   }
   updateRecords({
     draft: null,
+    writing: null,
     carried: null,
     photoSaid: null,
     trouble: null,
@@ -953,7 +1079,9 @@ export function keep(flight: Flight | null): void {
 /** The flown print has landed; iOS asks for カメラロール after it, the first time. */
 export function land(): void {
   updateRecords({ flight: null })
-  if (records.permissions.photos === 'ask') updateRecords({ asking: 'photos' })
+  const { meal, permissions } = records
+  if (permissions.photos === 'ask' && meal?.dishes[0]?.photo)
+    updateRecords({ asking: 'photos' })
   else settleKept()
 }
 
@@ -966,7 +1094,8 @@ function settleKept(): void {
   const { meal, permissions, rollBroken } = records
   const dish = meal?.dishes[0]
   if (!meal || !dish) return
-  const wanted = permissions.photos === 'allowed' && !dish.inRoll
+  const wanted =
+    permissions.photos === 'allowed' && dish.photo !== undefined && !dish.inRoll
   if (wanted && !rollBroken)
     updateRecords({
       meal: {

@@ -23,6 +23,7 @@ import {
   type Meal,
   mealKey,
   openCamera,
+  openWriting,
   updateRecords,
   useRecords,
 } from '../../mock/records'
@@ -168,8 +169,8 @@ function MealAlert({ meal }: { readonly meal: Meal }) {
 
 /**
  * The sheet いまの食事の帯 opens: the meal's place as its title, its photos in a grid, each with
- * its own 「…」, and 品を足す at the foot. A meal that is over (前の食事) is looked at and written on:
- * dishes are added to it from stage 7, taken away from stage 5. 編集する opens a dish's card over it.
+ * its own 「…」, and 品を足す at the foot: with the camera for いまの食事, by its name for a meal that is
+ * over (前の食事). 編集する opens a dish's card over it.
  */
 export function MealSheet({
   onReviewMeal,
@@ -190,19 +191,19 @@ export function MealSheet({
           updateRecords({ open: null, mealSheetSettled: undefined })
         }
         footer={
-          meal.now ? (
-            // The words opened in the last row would lie half over it.
-            <View style={{ opacity: feelingOpen ? 0 : 1 }}>
-              <PrimaryButton
-                label={copy.meal.add}
-                icon="camera"
-                onPress={() => {
-                  openCamera()
-                  router.push('/camera')
-                }}
-              />
-            </View>
-          ) : undefined
+          // The words opened in the last row would lie half over it.
+          <View style={{ opacity: feelingOpen ? 0 : 1 }}>
+            <PrimaryButton
+              label={copy.meal.add}
+              icon={meal.now ? 'camera' : 'plus'}
+              testID="meal-sheet-add"
+              onPress={() => {
+                if (meal.now) openCamera()
+                else openWriting({ mealId: mealKey(meal), fromSheet: true })
+                router.push(meal.now ? '/camera' : '/write')
+              }}
+            />
+          </View>
         }
       >
         <MealContent

@@ -3,9 +3,11 @@ import type { SamplePhoto } from '@honome/fixtures'
 import { groupDays } from '../screens/days/dayGroups.ts'
 import { isAfterMidnight, mealTime } from '../screens/record/placeWords.ts'
 import { referenceDate } from './dayClock.ts'
+import { dishPhotos } from './dishEdit.ts'
 import {
   type ArrangeStep,
   type Dish,
+  type DishPart,
   type Meal,
   mealKey,
   type Place,
@@ -117,7 +119,7 @@ export function canArrange(
   return (
     meals.length > 1 ||
     (meal?.dishes.length ?? 0) > 1 ||
-    meal?.dishes.some((dish) => dish.morePhotos?.length) === true
+    meal?.dishes.some(isJoined) === true
   )
 }
 
@@ -317,10 +319,15 @@ export function merge(
 
 /** The photos of a dish with their times, the earliest first. */
 export function photosOf(dish: Dish): readonly DishPhoto[] {
-  return [dish.photo, ...(dish.morePhotos ?? [])].map((photo, index) => ({
+  return dishPhotos(dish).map((photo, index) => ({
     photo,
     time: (index ? dish.moreTimes?.[index - 1] : undefined) ?? dish.time,
   }))
+}
+
+/** Whether a dish was made of several, and can be taken apart again. */
+export function isJoined(dish: Dish): boolean {
+  return (dish.pairing?.parts.length ?? dishPhotos(dish).length) > 1
 }
 
 /** The dishes with names that differ, the earliest first: one of the names is chosen for the one they become. */
@@ -333,7 +340,8 @@ export function namesOf(dishes: readonly Dish[]): readonly Dish[] {
 
 /**
  * The one dish some dishes become. The earliest gives it the time, the name and the 好み, and the
- * next one that has them gives what it lacks. The memos follow one another.
+ * next one that has them gives what it lacks. The memos follow one another. A photo of any of them
+ * is its face.
  * @param dishes - The dishes.
  * @param named - The dish whose name is chosen: its 好み comes first too.
  * @returns The one dish.
@@ -350,8 +358,7 @@ export function pairOf(
   const parts = ordered
     .flatMap(partsOf)
     .sort((a, b) => minuteOf(a.time) - minuteOf(b.time))
-  const [cover, ...more] = parts
-  if (!cover) return first
+  const [cover, ...more] = parts.flatMap(photosOf)
   const chosen = ordered.filter(({ id }) => id === named)
   const wanted = [...chosen, ...ordered]
   const answered = wanted.find((dish) => dish.feeling || dish.declined)
@@ -365,12 +372,21 @@ export function pairOf(
   return {
     ...first,
     ...made,
-    photo: cover.photo,
-    time: cover.time,
+    photo: cover?.photo,
+    time: parts[0]?.time ?? first.time,
     morePhotos: more.map(({ photo }) => photo),
     moreTimes: more.map(({ time }) => time),
-    pairing: { parts: parts.map(writtenOf), made },
-    inRoll: ordered.every((dish) => dish.inRoll),
+    pairing: {
+      parts: parts.map((part) => ({
+        ...writtenOf(part),
+        photo: part.photo,
+        time: part.time,
+      })),
+      made,
+    },
+    inRoll:
+      cover !== undefined &&
+      ordered.every((dish) => !dish.photo || dish.inRoll),
   }
 }
 
@@ -397,7 +413,7 @@ function writtenOf({ name, memo, feeling, declined }: Dish): Written {
 }
 
 /**
- * What the first photo of a dish gets when they are dishes again: what was written of it before, and
+ * What the first part of a dish gets when they are dishes again: what was written of it before, and
  * over that whatever was written since they became one.
  */
 function firstWritten(dish: Dish): Written {
@@ -417,17 +433,19 @@ function firstWritten(dish: Dish): Written {
   }
 }
 
-/** The dishes a dish of several photos goes back to, each with what was written of it before. */
+/** The dishes a dish of several goes back to, each with what was written of it before. */
 export function partsOf(dish: Dish): readonly Dish[] {
-  return photosOf(dish).map(({ photo, time }, index) =>
+  const parts: readonly DishPart[] = dish.pairing?.parts ?? photosOf(dish)
+  if (parts.length < 2) return [dish]
+  return parts.map(({ photo, time, ...written }, index) =>
     index
       ? {
-          ...dish.pairing?.parts[index],
+          ...written,
           id: `${dish.id}-photo-${index + 1}`,
           photo,
           time,
           sync: dish.sync,
-          inRoll: dish.inRoll,
+          inRoll: photo !== undefined && dish.inRoll,
         }
       : {
           ...dish,
@@ -437,18 +455,19 @@ export function partsOf(dish: Dish): readonly Dish[] {
           morePhotos: undefined,
           moreTimes: undefined,
           pairing: undefined,
+          inRoll: photo !== undefined && dish.inRoll,
         },
   )
 }
 
-/** 別々の品に戻す: each photo becomes a dish again. */
+/** 別々の品に戻す: each part becomes a dish again. */
 export function takeApart(
   arrangement: Arrangement,
   id: string,
 ): Arranged | undefined {
   const ids = new Set([id])
   const [dish] = chosenDishes(arrangement, ids)
-  if (!dish?.morePhotos?.length) return undefined
+  if (!dish || !isJoined(dish)) return undefined
   const parts = partsOf(dish)
   return outcome(arrangement, [openedWith(arrangement, ids, parts)], {
     kind: 'apart',
