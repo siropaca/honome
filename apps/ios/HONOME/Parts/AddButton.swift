@@ -95,7 +95,7 @@ struct AddButton: View {
       / (ratio * ratio)
   }
 
-  /// The plus, in the Light weight of the symbols outside the tab bar (docs/design/tokens.md
+  /// The plus, in the weight of the symbols outside the tab bar (docs/design/tokens.md
   /// "アイコン (記号)").
   private var plus: some View {
     HonomeIcon(.plus, size: .points(plusSide))

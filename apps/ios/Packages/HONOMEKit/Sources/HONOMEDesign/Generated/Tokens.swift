@@ -54,7 +54,7 @@ public enum Tokens {
     public static let chevronDown: CGFloat = 14
     public static let noticeLead: CGFloat = 20
     public static let playback: CGFloat = 13
-    public static let photoStatus: CGFloat = 36
+    public static let photoStatus: CGFloat = 28
   }
 
   /// Opacity of controls and overlays (surface.ts).

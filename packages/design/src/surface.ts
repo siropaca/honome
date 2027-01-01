@@ -30,7 +30,7 @@ export const symbol = {
   /** Fits the film playback mark within its small overlay. */
   playback: 13,
   /** Status artwork in the full-size photo placeholder. */
-  photoStatus: 36,
+  photoStatus: 28,
 } as const
 
 /** Opacity of controls and overlays, independent of the OS glass material. */

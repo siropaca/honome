@@ -15,11 +15,6 @@ struct HonomeIcon: View {
     case playback
     case beside(TextStyleToken)
 
-    var systemWeight: Font.Weight {
-      if case .playback = self { return .regular }
-      return .light
-    }
-
     /// Resolves a fixed symbol size or follows the size of the words next to it.
     func points(at textSize: DynamicTypeSize) -> CGFloat {
       switch self {
@@ -60,12 +55,13 @@ struct HonomeIcon: View {
     case .customSymbol(let name):
       Image(name)
         .renderingMode(.template)
-        // Made from icons.ts, so it already fills the square as our other artwork does.
-        .font(.system(size: points, weight: .regular))
+        // Made from icons.ts, so it already fills the square. Light outlines its lines as wide as
+        // the drawing's own there, and as the regular SF Symbols below.
+        .font(.system(size: points, weight: .light))
         .imageScale(.medium)
     case .systemSymbol(let name):
       Image(systemName: name)
-        .font(.system(size: points * Tokens.Symbol.systemRatio, weight: size.systemWeight))
+        .font(.system(size: points * Tokens.Symbol.systemRatio, weight: .regular))
         .imageScale(.medium)
     }
   }

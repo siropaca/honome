@@ -11,6 +11,9 @@ import { contentsJson } from './xcode-json.ts'
 /** Drawings that iOS uses at their original stroke widths. */
 const templateAssets: Partial<Record<IconName, string>> = {
   close: 'cameraCloseGlyph',
+  check: 'checkGlyph',
+  home: 'homeGlyph',
+  shop: 'shopGlyph',
   flash: 'cameraFlashGlyph',
   flashOff: 'cameraFlashOffGlyph',
   camera: 'mealCameraGlyph',
