@@ -91,11 +91,11 @@
   "mock": {
     "status": "ok",
     "ok": "2027-01-01",
-    "checked": "2027-01-01",
-    "checkedCommit": "8d20b2f5",
+    "checked": "2027-01-02",
+    "checkedCommit": "3f36ad05",
     "base": "http://localhost:8082",
     "url": "http://localhost:8082",
-    "commit": "8d20b2f5",
+    "commit": "3f36ad05",
     "groups": [
       {
         "title": "写真なしで記録する",
