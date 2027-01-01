@@ -458,11 +458,6 @@
             "path": "/days/arrange-many"
           },
           {
-            "id": "arrange-folded",
-            "caption": "下の面を縮めたとき",
-            "path": "/days/arrange-folded"
-          },
-          {
             "id": "arrange-pair-named",
             "caption": "名前が違う品を選んだとき",
             "path": "/days/arrange-pair-named",

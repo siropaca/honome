@@ -266,8 +266,6 @@ export interface ArrangeStart {
   readonly merging?: string
   /** Opened where the name of the one dish is to be chosen. */
   readonly naming?: boolean
-  /** The panel is folded to one line. */
-  readonly folded?: boolean
   /** The dish the page is scrolled to. */
   readonly scrollTo?: string
   /** Already in place, without rising. */

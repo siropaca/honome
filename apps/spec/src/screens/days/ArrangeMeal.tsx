@@ -65,7 +65,6 @@ import {
   ChosenPanel,
   DishName,
   DishPrint,
-  FoldedPanel,
   MergePanel,
   MorePhotos,
   NamePanel,
@@ -286,7 +285,6 @@ function ArrangePage({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(start.chosen),
   )
-  const [folded, setFolded] = useState(start.folded ?? false)
   // The meal to merge with, while one of the two places is to be chosen.
   const [merging, setMerging] = useState(() =>
     arrangement.meals.find((meal) => mealKey(meal) === start.merging),
@@ -411,7 +409,6 @@ function ArrangePage({
     const next = new Set(chosen)
     if (!next.delete(id)) next.add(id)
     setChosen(next)
-    if (!next.size) setFolded(false)
     if (next.has(id)) reveal(id)
   }
 
@@ -546,15 +543,8 @@ function ArrangePage({
               : naming
                 ? 'name'
                 : chosen.size
-                  ? folded
-                    ? 'folded'
-                    : 'chosen'
+                  ? 'chosen'
                   : 'merge'
-          }
-          onFold={
-            chosen.size && !folded && !asking
-              ? () => setFolded(true)
-              : undefined
           }
           onHeight={cover}
         >
@@ -572,11 +562,6 @@ function ArrangePage({
             />
           ) : !chosen.size ? (
             <MergePanel arrangement={arrangement} onMerge={mergeWith} />
-          ) : folded && !book ? (
-            <FoldedPanel
-              dishes={chosenDishes(arrangement, chosen)}
-              onUnfold={() => setFolded(false)}
-            />
           ) : (
             <ChosenPanel
               arrangement={arrangement}

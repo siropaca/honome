@@ -189,7 +189,7 @@ test('stage 6 keeps every manifest appearance and its own days fixtures', () => 
     ),
   )
   const shots = stageSix.groups.flatMap((group) => group.shots)
-  assert.equal(new Set(shots.map(({ id }) => id)).size, 86)
+  assert.equal(new Set(shots.map(({ id }) => id)).size, 85)
   for (const shot of shots) {
     const path = new URL(shot.path, 'https://example.test').pathname
     assert.ok(stageSix.scenes[path], shot.id)
@@ -231,9 +231,6 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
     assert.ok(scene.arranging?.mealId, route)
   }
   assert.equal(scenes['/days/arrange-two']?.arranging?.chosen?.length, 2)
-  const folded = scenes['/days/arrange-folded']?.arranging
-  assert.equal(folded?.folded, true)
-  assert.ok(folded.scrollTo && folded.chosen?.includes(folded.scrollTo))
   const place = scenes['/days/arrange-merge-place']?.arranging
   assert.equal(place?.merging, place?.after?.id)
   assert.equal(place?.after?.asksForPlace, true)

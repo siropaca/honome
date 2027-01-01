@@ -10,23 +10,15 @@ import {
   space,
   textStyles,
 } from '@honome/design'
-import {
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   Animated,
   Easing,
-  PanResponder,
   Pressable,
   ScrollView,
   View,
   type ViewInstance,
 } from 'react-native'
-import { usePull } from '../../components/BottomSheet'
 import { buttonMinHeight } from '../../components/Buttons'
 import { Icon } from '../../components/Icon'
 import { Print } from '../../components/Print'
@@ -86,12 +78,6 @@ const actionIcon = { size: 20, gap: 6 } as const
 /** The panel floats this far in from the screen's edges, with a corner that follows them. */
 const floating = { inset: 8, radius: 40, radiusSquare: 26 } as const
 
-/** Height of the row of the grabber. */
-const grabberRow = 20
-
-/** A finger that has moved up this far opens the folded panel. */
-const unfoldDistance = 12
-
 /** How much of the screen's height the panel takes at most. */
 const panelShare = 0.62
 
@@ -150,28 +136,6 @@ function MorePrints({
       <Text variant="footnote" color="inkSecondary" maxScale={1.2}>
         {`+${count}`}
       </Text>
-    </View>
-  )
-}
-
-/** A few prints side by side, for the lines at the foot. */
-function LinePrints({
-  dishes,
-  most,
-}: {
-  readonly dishes: readonly Dish[]
-  readonly most: number
-}) {
-  // With room for one, the photo says more than its number.
-  const shown =
-    dishes.length > most ? dishes.slice(0, Math.max(1, most - 1)) : dishes
-  const rest = dishes.length - shown.length
-  return (
-    <View style={{ flexDirection: 'row', gap: printsGap }}>
-      {shown.map((dish) => (
-        <DishPrint key={dish.id} dish={dish} size={prints.line} />
-      ))}
-      {rest && most > 1 ? <MorePrints count={rest} size={prints.line} /> : null}
     </View>
   )
 }
@@ -688,70 +652,6 @@ export function ChosenPanel({
   )
 }
 
-/** The panel folded to one line, to look over the photos. A press or a pull up opens it again. */
-export function FoldedPanel({
-  dishes,
-  onUnfold,
-}: {
-  readonly dishes: readonly Dish[]
-  readonly onUnfold: () => void
-}) {
-  const s = useSpace()
-  const unfold = useRef(onUnfold)
-  unfold.current = onUnfold
-  const handlers = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy < -unfoldDistance,
-        onPanResponderRelease: () => unfold.current(),
-      }).panHandlers,
-    [],
-  )
-  return (
-    <View
-      {...handlers}
-      style={[
-        { flexDirection: 'row', alignItems: 'center' },
-        { touchAction: 'none' } as object,
-      ]}
-    >
-      <Pressable
-        role="button"
-        onPress={onUnfold}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          minHeight: roundButtonSize,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: s('space3'),
-        }}
-      >
-        <LinePrints dishes={dishes} most={maxChosen} />
-        <Text
-          variant="subhead"
-          style={{ flex: 1, minWidth: 0, fontWeight: '600' }}
-        >
-          {`${dishes.length}${copy.arrange.chosen}`}
-        </Text>
-      </Pressable>
-      <Pressable
-        role="button"
-        onPress={onUnfold}
-        style={{
-          minHeight: roundButtonSize,
-          paddingLeft: s('space3'),
-          justifyContent: 'center',
-        }}
-      >
-        <View style={{ transform: [{ rotate: '180deg' }] }}>
-          <Icon name="down" size={18} color="inkSecondary" />
-        </View>
-      </Pressable>
-    </View>
-  )
-}
-
 /** Comes in place of what stood at the foot before, a little from below. */
 function Appear({ children }: { readonly children: ReactNode }) {
   const { reduceMotion } = useTheme()
@@ -792,26 +692,19 @@ function useCoveredHeight(onHeight: (height: number) => void) {
 }
 
 /**
- * The panel at the foot of the page, over the photos, which stay in reach. Pulled down it folds to
- * one line. On the iPhone Duo opened like a book it is laid as the right page.
+ * The panel at the foot of the page, over the photos, which stay in reach. It stays
+ * where it is. On the iPhone Duo opened like a book it is laid as the right page.
  */
 export function PanelFrame({
-  onFold,
   onHeight,
   children,
 }: {
-  /** Folds it. Without it there is nothing to pull. */
-  readonly onFold?: () => void
   readonly onHeight: (height: number) => void
   readonly children: ReactNode
 }) {
   const screen = useScreen()
   const { colors } = useTheme()
   const book = bookPages(screen)
-  const pull = usePull(() => {
-    pull.y.setValue(0)
-    onFold?.()
-  })
   const part = useCoveredHeight(onHeight)
   const content = (
     <ScrollView
@@ -854,7 +747,7 @@ export function PanelFrame({
         zIndex: 30,
       }}
     >
-      <Animated.View
+      <View
         style={{
           width: '100%',
           maxWidth: controlMaxWidth,
@@ -863,38 +756,14 @@ export function PanelFrame({
           borderWidth: line.hairline,
           borderColor: colors.rule,
           backgroundColor: colors.paper,
-          paddingTop: onFold ? 0 : space.space4,
+          paddingTop: space.space4,
           paddingHorizontal: space.space4,
           paddingBottom: Math.max(screen.bottom - floating.inset, space.space3),
           boxShadow: '0 -2px 24px rgba(0, 0, 0, 0.14)',
-          transform: [{ translateY: pull.y }],
         }}
       >
-        {onFold ? (
-          <View
-            {...pull.handlers}
-            style={[
-              {
-                height: grabberRow,
-                alignItems: 'center',
-                paddingTop: space.space2,
-              },
-              { touchAction: 'none', cursor: 'grab' } as object,
-            ]}
-          >
-            <View
-              style={{
-                width: 36,
-                height: 5,
-                borderRadius: 3,
-                backgroundColor: colors.inkPlaceholder,
-                opacity: 0.6,
-              }}
-            />
-          </View>
-        ) : null}
         {content}
-      </Animated.View>
+      </View>
     </View>
   )
 }

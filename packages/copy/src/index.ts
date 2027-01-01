@@ -349,8 +349,6 @@ export const copy = {
     /** In its place while only one dish is selected. */
     pairNeeds: '1品にするには、もう1品選択してください',
     apart: '別々の品に戻す',
-    /** After the number of dishes (2品を選択中), while the panel is folded. */
-    chosen: '品を選択中',
     /** Asked at the foot before meals of different places become one; where one is not a shop (家). */
     whichShop: 'どちらの店にしますか？',
     whichPlace: 'どちらの場所にしますか？',

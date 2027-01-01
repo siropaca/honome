@@ -56,16 +56,4 @@ struct ArrangeSelectionTests {
     #expect(first)
     #expect(state.scope == .all)
   }
-
-  @Test func foldsAndRestoresThePanelWithoutClearingTheSelection() {
-    var state = ArrangeSelection(dishes: dishes, selected: [dishes[1]], folded: true)
-    #expect(state.folded)
-    state.setFolded(false)
-    #expect(state.selected == [dishes[1]])
-    state.setFolded(true)
-    #expect(state.folded)
-    let deselected = state.toggle(dishes[1])
-    #expect(!deselected)
-    #expect(!state.folded)
-  }
 }

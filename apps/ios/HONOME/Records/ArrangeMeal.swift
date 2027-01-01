@@ -46,7 +46,6 @@ struct ArrangeMealSnapshot: Identifiable {
 
 struct ArrangeMealStart {
   var selected: [UUID] = []
-  var folded = false
   var question: ArrangeSelection.Question?
   var scrollTo: UUID?
 }
@@ -130,7 +129,7 @@ struct ArrangeMeal: View {
     _selection = State(
       initialValue: ArrangeSelection(
         dishes: snapshot.meal.dishes.map(\.id), selected: start.selected,
-        folded: start.folded, question: start.question))
+        question: start.question))
     if let id = start.scrollTo ?? start.selected.last,
       snapshot.meal.dishes.contains(where: { $0.id == id })
     {
@@ -165,7 +164,6 @@ struct ArrangeMeal: View {
         let panelLayout = ArrangePanel.Layout(
           size: CGSize(width: book ? contentWidth - rightStart : contentWidth, height: size.height),
           bottom: bottom, textSize: textSize, selected: selection.selected,
-          folded: selection.folded,
           question: selection.question)
         let floats = !book && hasPanel
         let cover = floats ? max(panelSize?.height ?? 0, bottom) : bottom
@@ -215,7 +213,7 @@ struct ArrangeMeal: View {
     .onChange(of: snapshotRevision) {
       selection = .init(
         dishes: snapshot.meal.dishes.map(\.id), selected: start.selected,
-        folded: start.folded, question: start.question)
+        question: start.question)
       focus = nil
       extraRoom = 0
       position.scrollTo(edge: .top)
@@ -394,7 +392,7 @@ struct ArrangeMeal: View {
     ArrangePanel(
       snapshot: snapshot, selection: selection, book: book, large: large,
       layout: layout,
-      fold: { selection.setFolded($0) }, back: { selection.back() },
+      back: { selection.back() },
       action: perform, measured: { panelSize = $0 }
     )
     .allowsHitTesting(!submitting)

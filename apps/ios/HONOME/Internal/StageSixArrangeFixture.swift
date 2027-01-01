@@ -21,7 +21,6 @@
 
     let mealId: String
     let chosen: [String]?
-    let folded: Bool?
     let merging: String?
     let naming: Bool?
     let scrollTo: String?
@@ -62,7 +61,7 @@
       let question: ArrangeSelection.Question? =
         if let merging { .place(other: key(merging)) } else if naming == true { .name } else { nil }
       return .init(
-        selected: (chosen ?? []).map(key), folded: folded == true, question: question,
+        selected: (chosen ?? []).map(key), question: question,
         scrollTo: scrollTo.map(key))
     }
 

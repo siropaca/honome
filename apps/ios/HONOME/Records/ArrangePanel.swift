@@ -8,7 +8,6 @@ struct ArrangePanel: View {
     let bottom: CGFloat
     let textSize: DynamicTypeSize
     let selected: [UUID]
-    let folded: Bool
     let question: ArrangeSelection.Question?
   }
 
@@ -32,13 +31,11 @@ struct ArrangePanel: View {
   let book: Bool
   let large: Bool
   let layout: Layout
-  let fold: (Bool) -> Void
   let back: () -> Void
   let action: (Action) -> Void
   let measured: (Measurement) -> Void
 
   @Environment(\.dynamicTypeSize) private var textSize
-  @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var contentSize: Measurement?
 
   private var width: CGFloat { layout.size.width }
@@ -49,8 +46,6 @@ struct ArrangePanel: View {
     snapshot.meal.dishes.filter { selection.contains($0.id) }
   }
 
-  private var folded: Bool { selection.folded && !book && selection.question == nil }
-  private var canFold: Bool { selection.scope != .none && !folded && selection.question == nil }
   private var sidePadding: CGFloat { space(Tokens.Space.space4) }
 
   var body: some View {
@@ -63,7 +58,7 @@ struct ArrangePanel: View {
       let outerInset = Tokens.Space.space2
       let corner: CGFloat = bottom > 0 ? 40 : 26
       let shape = RoundedRectangle(cornerRadius: corner)
-      let topInset = canFold ? 20 : sidePadding
+      let topInset = sidePadding
       let bottomInset = max(bottom - outerInset, space(Tokens.Space.space3))
       let limit = max(1, 0.62 * height - topInset - bottomInset)
       let scrollHeight = min(limit, contentSize?.height ?? 0)
@@ -72,22 +67,20 @@ struct ArrangePanel: View {
         ? Measurement(
           layout: layout, height: scrollHeight + topInset + bottomInset + 2 * outerInset)
         : nil
-      VStack(spacing: 0) {
-        if canFold { grabber }
-        scroll.frame(height: scrollHeight)
-      }
-      .padding(.top, canFold ? 0 : topInset)
-      .padding(.bottom, bottomInset)
-      .padding(.horizontal, sidePadding)
-      .frame(width: min(max(0, width - 2 * outerInset), Tokens.Layout.controlMaxWidth))
-      .background(.paper, in: shape)
-      .clipShape(shape)
-      .overlay { shape.strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
-      .shadow(color: .black.opacity(0.12), radius: 14, y: -2)
-      .padding(outerInset)
-      .onChange(of: measurement, initial: true) { _, value in
-        if let value { measured(value) }
-      }
+      scroll
+        .frame(height: scrollHeight)
+        .padding(.top, topInset)
+        .padding(.bottom, bottomInset)
+        .padding(.horizontal, sidePadding)
+        .frame(width: min(max(0, width - 2 * outerInset), Tokens.Layout.controlMaxWidth))
+        .background(.paper, in: shape)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.rule, lineWidth: Tokens.Line.hairline) }
+        .shadow(color: .black.opacity(0.12), radius: 14, y: -2)
+        .padding(outerInset)
+        .onChange(of: measurement, initial: true) { _, value in
+          if let value { measured(value) }
+        }
     }
   }
 
@@ -118,55 +111,10 @@ struct ArrangePanel: View {
     case nil:
       if selection.scope == .none {
         mergePanel
-      } else if folded {
-        foldedPanel
       } else {
         chosenPanel
       }
     }
-  }
-
-  private var grabber: some View {
-    Button {
-      setFold(true)
-    } label: {
-      Capsule()
-        .fill(.inkPlaceholder.opacity(0.6))
-        .frame(width: 36, height: 5)
-        .frame(maxWidth: .infinity)
-        .padding(.top, space(Tokens.Space.space2))
-        .frame(height: 20, alignment: .top)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("arrange.fold")
-    .gesture(
-      DragGesture(minimumDistance: 12).onEnded {
-        if $0.translation.height >= 12 { setFold(true) }
-      })
-  }
-
-  private var foldedPanel: some View {
-    Button {
-      setFold(false)
-    } label: {
-      HStack(spacing: space(Tokens.Space.space3)) {
-        printRow(chosen, edge: 36, max: large ? 2 : 3)
-        countLabel(chosen.count, .arrangeChosen)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "chevron.up")
-          .font(.system(size: 14, weight: .medium))
-          .foregroundStyle(.inkSecondary)
-      }
-      .frame(minHeight: 44)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("arrange.unfold")
-    .gesture(
-      DragGesture(minimumDistance: 12).onEnded {
-        if $0.translation.height <= -12 { setFold(false) }
-      })
   }
 
   private var mergePanel: some View {
@@ -491,14 +439,6 @@ struct ArrangePanel: View {
     Text(verbatim: value)
       .textStyle(Tokens.Typography.name, face: .minchoBold)
       .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private func setFold(_ folded: Bool) {
-    withAnimation(
-      .easeOut(duration: reduced ? RecordMotionView.fade : Tokens.Motion.QuietMotion.enterMs / 1000)
-    ) {
-      fold(folded)
-    }
   }
 
   private func space(_ base: CGFloat) -> CGFloat {

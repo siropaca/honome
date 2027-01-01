@@ -274,11 +274,6 @@
             "path": "/days/arrange-slip-chosen"
           },
           {
-            "id": "arrange-slip-folded",
-            "caption": "下の面を縮めたとき",
-            "path": "/days/arrange-slip-folded"
-          },
-          {
             "id": "detail-slip-moved",
             "caption": "写真のない品を、前の食事に移した結果",
             "path": "/days/detail-slip-moved"

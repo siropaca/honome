@@ -257,7 +257,6 @@ export const slipScenes = {
   }),
   'arrange-slip': arrange(evening),
   'arrange-slip-chosen': arrange(evening, [4, 5]),
-  'arrange-slip-folded': arrange(evening, [1, 4], { folded: true }),
   'arrange-slip-apart': arrange(pairedMeal, [4], {}, pairedRecords),
   'dish-edit-slip': page(evening, 1, { editing: idOf(evening, 1) }),
   'dish-edit-slip-long': page(course, 0, { editing: idOf(course, 0) }),

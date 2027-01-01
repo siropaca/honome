@@ -297,11 +297,6 @@ export const arrangeScenes = {
   }),
   'arrange-apart': arrange(pairedMeal, { chosen: ids(pairedMeal, 1) }),
   'arrange-many': arrange(long, { chosen: ids(long, 1, 6) }),
-  'arrange-folded': arrange(long, {
-    chosen: ids(long, 1, 6),
-    scrollTo: ids(long, 6)[0],
-    folded: true,
-  }),
 } satisfies Record<
   string,
   { readonly records: Partial<Records>; readonly start?: DaysStart }

@@ -100,17 +100,6 @@
         }
       }
     },
-    "arrange.chosen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "品を選択中"
-          }
-        }
-      }
-    },
     "arrange.didApart" : {
       "extractionState" : "manual",
       "localizations" : {
