@@ -512,20 +512,15 @@ function ArrangePage({
               </Text>
             </View>
           </View>
-          {/* Close under the title, which it goes with. Its room stays once it is done. */}
+          {/* Over the place and the photos, at their edge. It stays while photos are chosen. */}
           <View
             style={{
               marginTop: -space.space3,
               marginBottom: s('space4'),
-              opacity: asking || chosen.size ? 0 : 1,
             }}
             {...kept}
           >
-            <Text
-              variant="footnote"
-              color="inkSecondary"
-              style={{ textAlign: 'center' }}
-            >
+            <Text variant="footnote" color="inkSecondary">
               {copy.arrange.chooseDishes}
             </Text>
           </View>

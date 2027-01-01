@@ -252,8 +252,7 @@ struct ArrangeMeal: View {
         Text(.arrangeChoose)
           .textStyle(Tokens.Typography.footnote)
           .foregroundStyle(.inkSecondary)
-          .frame(maxWidth: .infinity)
-          .opacity(selection.scope == .none && selection.question == nil ? 1 : 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named("arrange.content"))
           } action: {
