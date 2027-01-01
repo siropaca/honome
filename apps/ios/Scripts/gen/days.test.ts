@@ -189,7 +189,7 @@ test('stage 6 keeps every manifest appearance and its own days fixtures', () => 
     ),
   )
   const shots = stageSix.groups.flatMap((group) => group.shots)
-  assert.equal(new Set(shots.map(({ id }) => id)).size, 85)
+  assert.equal(new Set(shots.map(({ id }) => id)).size, 86)
   for (const shot of shots) {
     const path = new URL(shot.path, 'https://example.test').pathname
     assert.ok(stageSix.scenes[path], shot.id)
@@ -242,6 +242,7 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
     ).length,
     2,
   )
+  assert.equal(scenes['/days/arrange-pair-ask']?.arranging?.confirming, true)
   const apart = scenes['/days/arrange-apart']?.arranging
   const paired = apart?.chosen?.[0]
   assert.ok(paired)

@@ -27,6 +27,7 @@ import {
   navRowHeight,
   TopButtons,
 } from '../../components/NavButtons'
+import { OsAlert } from '../../components/OsAlert'
 import { PaperGrain } from '../../components/PaperGrain'
 import { roundButtonSize } from '../../components/RoundButton'
 import { useSheetMotion } from '../../components/sheetMotion'
@@ -44,6 +45,7 @@ import {
   namesOf,
   openArrangement,
   pair,
+  partsOf,
   placesToChoose,
   recordArranged,
   split,
@@ -54,7 +56,6 @@ import {
   type Dish,
   type Meal,
   mealKey,
-  type Place,
   readRecords,
   updateRecords,
 } from '../../mock/records'
@@ -258,6 +259,14 @@ function MealPhotos({
   )
 }
 
+/** What is asked before an action, and what the answer does. */
+interface Confirmation {
+  readonly title: string
+  readonly message?: string
+  readonly yes: string
+  readonly run: () => void
+}
+
 /** The page once the meal is found. */
 function ArrangePage({
   start,
@@ -286,6 +295,10 @@ function ArrangePage({
   // The names differ, and one of them is to be chosen.
   const [naming, setNaming] = useState(start.naming ?? false)
   const asking = !!merging || naming
+  // What iOS's alert asks before an action, as there is no way to undo it.
+  const [confirming, setConfirming] = useState<Confirmation | undefined>(() =>
+    start.confirming ? pairing() : undefined,
+  )
   const [scrolled, setScrolled] = useState(false)
   const [foot, setFoot] = useState(0)
   const [aim, setAim] = useState<{
@@ -336,10 +349,37 @@ function ArrangePage({
     leave()
   }
 
+  /** The other meal in words, by its place. Nothing for one without a place. */
+  function otherMeal(meal: Meal, words: string): string | undefined {
+    return meal.place.type === 'none'
+      ? undefined
+      : `「${mealPlaceName(meal)}${words}`
+  }
+
   /** Merges with a whole meal, once it is known which of two places it is at. */
-  function mergeWith(meal: Meal, place?: Place): void {
-    if (!place && placesToChoose(arrangement, meal).length) setMerging(meal)
-    else finish(merge(arrangement, mealKey(meal), place))
+  function mergeWith(meal: Meal): void {
+    if (placesToChoose(arrangement, meal).length) {
+      setMerging(meal)
+      return
+    }
+    setConfirming({
+      title:
+        meal === beside.before
+          ? copy.arrange.askMergeBefore
+          : copy.arrange.askMergeAfter,
+      message: otherMeal(meal, copy.arrange.mergeNote),
+      yes: copy.arrange.merge,
+      run: () => finish(merge(arrangement, mealKey(meal))),
+    })
+  }
+
+  /** What the alert before 1品にする says. */
+  function pairing(): Confirmation {
+    return {
+      title: `${chosen.size}${copy.arrange.askPair}`,
+      yes: copy.arrange.pairYes,
+      run: () => finish(pair(arrangement, chosen)),
+    }
   }
 
   /**
@@ -503,18 +543,6 @@ function ArrangePage({
               </Text>
             </View>
           </View>
-          {/* Over the place and the photos, at their edge. It stays while photos are chosen. */}
-          <View
-            style={{
-              marginTop: -space.space3,
-              marginBottom: s('space4'),
-            }}
-            {...kept}
-          >
-            <Text variant="footnote" color="inkSecondary">
-              {copy.arrange.chooseDishes}
-            </Text>
-          </View>
           <MealPhotos
             meal={arrangement.opened}
             width={page.width - screenMargin * 2}
@@ -545,7 +573,9 @@ function ArrangePage({
           {merging ? (
             <PlacePanel
               places={placesToChoose(arrangement, merging)}
-              onChoose={(place) => mergeWith(merging, place)}
+              onChoose={(place) =>
+                finish(merge(arrangement, mealKey(merging), place))
+              }
               onBack={() => setMerging(undefined)}
             />
           ) : naming ? (
@@ -560,30 +590,71 @@ function ArrangePage({
             <ChosenPanel
               arrangement={arrangement}
               chosen={chosen}
-              onSplit={() => finish(split(arrangement, chosen))}
+              onSplit={() =>
+                setConfirming({
+                  title: `${chosen.size}${copy.arrange.askSplit}`,
+                  yes: copy.arrange.splitYes,
+                  run: () => finish(split(arrangement, chosen)),
+                })
+              }
               onMove={(meal) =>
-                finish(move(arrangement, chosen, mealKey(meal)))
+                setConfirming({
+                  title: `${chosen.size}${
+                    meal === beside.before
+                      ? copy.arrange.askMoveBefore
+                      : copy.arrange.askMoveAfter
+                  }`,
+                  message: otherMeal(meal, copy.arrange.moveNote),
+                  yes: copy.arrange.moveYes,
+                  run: () => finish(move(arrangement, chosen, mealKey(meal))),
+                })
               }
               onMerge={mergeWith}
               onPair={() => {
                 if (namesOf(chosenDishes(arrangement, chosen)).length > 1)
                   setNaming(true)
-                else finish(pair(arrangement, chosen))
+                else setConfirming(pairing())
               }}
               onApart={() => {
-                const [id] = chosen
-                if (id) finish(takeApart(arrangement, id))
+                const [dish] = chosenDishes(arrangement, chosen)
+                if (!dish) return
+                setConfirming({
+                  title: copy.arrange.askApart,
+                  message: `${partsOf(dish).length}${copy.arrange.apartNote}`,
+                  yes: copy.arrange.apartYes,
+                  run: () => finish(takeApart(arrangement, dish.id)),
+                })
               }}
             />
           )}
         </PanelFrame>
+      ) : null}
+      {confirming ? (
+        <OsAlert
+          title={confirming.title}
+          message={confirming.message}
+          actions={[
+            {
+              label: copy.arrange.askNo,
+              onPress: () => setConfirming(undefined),
+            },
+            {
+              label: confirming.yes,
+              preferred: true,
+              onPress: () => {
+                setConfirming(undefined)
+                confirming.run()
+              },
+            },
+          ]}
+        />
       ) : null}
     </Animated.View>
   )
 }
 
 /**
- * 品を分ける・まとめる: the photos of a meal to choose from, and at the foot what can be done with them.
+ * 品をまとめる・分ける: the photos of a meal to choose from, and at the foot what can be done with them.
  * One press records it, and the page goes down over its outcome in 日々.
  */
 export function ArrangeMeal({

@@ -211,7 +211,7 @@ export type Carried = Pick<Draft, 'place' | 'alone' | 'chosen'>
 /** What is said over the photo of the preview, of that photo only. */
 export type PhotoSaid = 'downloaded' | 'downloadDenied' | 'downloadFailed'
 
-/** What was done in 品を分ける・まとめる or by 品を足す: told in a toast. */
+/** What was done in 品をまとめる・分ける or by 品を足す: told in a toast. */
 export interface ArrangeStep {
   readonly kind: 'split' | 'move' | 'merge' | 'pair' | 'apart' | 'add'
   /** How many dishes were split off, moved, merged in or added. */
@@ -257,7 +257,7 @@ export interface Flight {
   readonly to: Box
 }
 
-/** 品を分ける・まとめる as it opens: over a meal, with dishes already chosen or, in the patterns, more. */
+/** 品をまとめる・分ける as it opens: over a meal, with dishes already chosen or, in the patterns, more. */
 export interface ArrangeStart {
   readonly mealId: string
   /** The dishes chosen. */
@@ -266,6 +266,8 @@ export interface ArrangeStart {
   readonly merging?: string
   /** Opened where the name of the one dish is to be chosen. */
   readonly naming?: boolean
+  /** Opened at iOS's alert before the chosen dishes become one. */
+  readonly confirming?: boolean
   /** The dish the page is scrolled to. */
   readonly scrollTo?: string
   /** Already in place, without rising. */
@@ -287,7 +289,7 @@ export interface Records {
     readonly layer: 'menu' | 'add' | 'place' | 'confirm'
     readonly settled?: boolean
   }
-  /** 品を分ける・まとめる, over everything. */
+  /** 品をまとめる・分ける, over everything. */
   readonly arranging?: ArrangeStart
   /** Number of photos received, newest first. Absent when all photos are here. */
   readonly photosReceived?: number

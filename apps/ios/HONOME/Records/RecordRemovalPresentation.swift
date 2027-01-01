@@ -18,10 +18,11 @@ struct RecordMealMenuButton: View {
 
 struct RecordMealMenuGlyph: View {
   var body: some View {
-    RecordMealDots()
+    // The ink and the glass of the back button it stands across from, and of the date between them.
+    RecordMealDots(color: .ink)
       .frame(width: RecordMealBandLayout.closeSize, height: RecordMealBandLayout.closeSize)
-      .recordGlass()
       .contentShape(.circle)
+      .glassEffect(.regular.interactive(), in: .circle)
   }
 }
 

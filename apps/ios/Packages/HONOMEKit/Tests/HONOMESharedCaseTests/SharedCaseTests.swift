@@ -123,6 +123,14 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
       "exactId": result.exactId.map(JSONValue.string) ?? .null,
     ])
   },
+  "dayNote": { input in
+    struct Input: Decodable {
+      let day: DayKey
+      let today: DayKey
+    }
+    let value = try input.read(Input.self)
+    return .string(dayNote(value.day, today: value.today))
+  },
   "dayOf": { input in
     struct Input: Decodable {
       let atMs: Int64

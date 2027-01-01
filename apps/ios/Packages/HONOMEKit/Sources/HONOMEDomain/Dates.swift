@@ -24,6 +24,26 @@ public struct DayKey: Hashable, Codable, Sendable {
   public let d: Int
 }
 
+/// A date with its weekday, always with a half-width space between them: 11月28日 土曜日.
+/// The OS's localized template joins the two in Japanese, so the form is written out.
+/// - Parameters:
+///   - day: The day.
+///   - today: Today's day. The year is added when it differs.
+/// - Returns: The date and the weekday.
+public func dayNote(_ day: DayKey, today: DayKey?) -> String {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .gmt
+  let parts = DateComponents(year: day.y, month: day.m, day: day.d)
+  guard let date = calendar.date(from: parts) else { return "" }
+  let format = DateFormatter()
+  format.calendar = calendar
+  format.timeZone = .gmt
+  format.locale = Locale(identifier: "ja_JP")
+  let year = day.y == today?.y ? "" : "y年"  // check-literals: allow date format
+  format.dateFormat = year + "M月d日 EEEE"  // check-literals: allow date format
+  return format.string(from: date)
+}
+
 /// Resolves the capture day with the recorded offset and the 5:00 boundary.
 public func dayOf(atMs: Int64, offsetMinutes: Int?) -> DayKey? {
   guard let offsetMinutes, (-840...840).contains(offsetMinutes) else { return nil }

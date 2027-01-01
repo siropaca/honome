@@ -47,6 +47,8 @@ struct ArrangeMealSnapshot: Identifiable {
 struct ArrangeMealStart {
   var selected: [UUID] = []
   var question: ArrangeSelection.Question?
+  /// Opens with the alert before the selected dishes become one, for the patterns.
+  var confirmsPair = false
   var scrollTo: UUID?
 }
 
@@ -77,6 +79,8 @@ struct ArrangeMeal: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var selection: ArrangeSelection
   @State private var submitting = false
+  @State private var confirmation: Confirmation?
+  @State private var confirming = false
   @State private var travel = SheetTravel()
   @State private var regions = CameraRegions()
   @State private var panelSize: ArrangePanel.Measurement?
@@ -87,7 +91,15 @@ struct ArrangeMeal: View {
   @State private var headings: [Heading: CGRect] = [:]
   @State private var focus: Focus?
 
-  private enum Heading { case title, prompt, place }
+  private enum Heading { case title, place }
+
+  /// What the alert says before an operation, which cannot be undone.
+  private struct Confirmation {
+    let operation: ArrangeMealOperation
+    let title: String
+    var note: String?
+    let action: LocalizedStringResource
+  }
 
   private struct Focus: Equatable {
     let id: UUID
@@ -210,7 +222,20 @@ struct ArrangeMeal: View {
       .ignoresSafeArea(.container)
     }
     .ignoresSafeArea(.keyboard)
+    // The title stays while the alert fades, so the confirmation is not cleared with it.
+    .alert(
+      Text(verbatim: confirmation?.title ?? ""), isPresented: $confirming, presenting: confirmation
+    ) { asked in
+      Button(.arrangeAskNo, role: .cancel) {}
+        .accessibilityIdentifier("arrange.confirm.no")
+      Button(asked.action) { run(asked.operation) }
+        .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("arrange.confirm.yes")
+    } message: { asked in
+      if let note = asked.note { Text(verbatim: note) }
+    }
     .onChange(of: snapshotRevision) {
+      confirming = false
       selection = .init(
         dishes: snapshot.meal.dishes.map(\.id), selected: start.selected,
         question: start.question)
@@ -222,7 +247,10 @@ struct ArrangeMeal: View {
       if resultPlaced == true { travel.dismiss(reduced: reduced, close: close) }
     }
     .onChange(of: travel.finishedOpening && focus == nil, initial: true) { _, ready in
-      if ready { shown() }
+      if ready {
+        shown()
+        if start.confirmsPair { perform(.pair) }
+      }
     }
   }
 
@@ -247,18 +275,6 @@ struct ArrangeMeal: View {
           .frame(maxWidth: .infinity)
           .frame(height: 52)
           .accessibilityIdentifier("arrange.title")
-        Text(.arrangeChoose)
-          .textStyle(Tokens.Typography.footnote)
-          .foregroundStyle(.inkSecondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .named("arrange.content"))
-          } action: {
-            headings[.prompt] = $0
-          }
-          .padding(.top, Tokens.Space.space1)
-          .padding(.bottom, space(Tokens.Space.space4))
-          .accessibilityIdentifier("arrange.choose")
         Text(verbatim: snapshot.meal.place)
           .textStyle(Tokens.DaysText.place)
           .foregroundStyle(snapshot.meal.placeKind == .none ? Color.inkPlaceholder : .ink)
@@ -267,6 +283,7 @@ struct ArrangeMeal: View {
           } action: {
             headings[.place] = $0
           }
+          .padding(.top, Tokens.DaysLayout.mealNav - 52)
           .padding(.bottom, space(Tokens.Space.space3))
         // Lay out every row so a starting photo has a position before any scrolling.
         // The prints themselves are loaded only as their cells become visible.
@@ -464,32 +481,73 @@ struct ArrangeMeal: View {
   }
 
   private func perform(_ button: ArrangePanel.Action) {
-    guard travel.acceptsAction, !submitting else { return }
+    guard travel.acceptsAction, !submitting, !confirming else { return }
     let dishes = selection.selected
-    let operation: ArrangeMealOperation
     switch button {
-    case .split: operation = .split(dishes: dishes)
-    case .move(let meal): operation = .move(to: meal, dishes: dishes)
-    case .merge(let neighbor):
-      if neighbor.asksForPlace {
-        selection.ask(.place(other: neighbor.id))
+    case .split:
+      confirm(
+        .split(dishes: dishes), title: counted(dishes.count, .arrangeAskSplit),
+        action: .arrangeSplitYes)
+    case .move(let id):
+      guard let other = snapshot.neighbors.first(where: { $0.id == id }) else { return }
+      confirm(
+        .move(to: id, dishes: dishes),
+        title: counted(
+          dishes.count, other.side == .before ? .arrangeAskMoveBefore : .arrangeAskMoveAfter),
+        note: placed(other, .arrangeMoveNote), action: .arrangeMoveYes)
+    case .merge(let other):
+      if other.asksForPlace {
+        selection.ask(.place(other: other.id))
         return
       }
-      operation = .merge(other: neighbor.id, placeFrom: nil)
-    case .place(let other, let place):
-      operation = .merge(other: other, placeFrom: place)
+      confirm(
+        .merge(other: other.id, placeFrom: nil),
+        title: String(
+          localized: other.side == .before ? .arrangeAskMergeBefore : .arrangeAskMergeAfter),
+        note: placed(other, .arrangeMergeNote), action: .arrangeMerge)
     case .pair:
       let names = snapshot.names(dishes)
       if names.choices.count > 1 {
         selection.ask(.name)
         return
       }
-      operation = .pair(dishes: dishes, nameFrom: names.defaultDish)
-    case .name(let dish):
-      operation = .pair(dishes: dishes, nameFrom: dish)
-    case .apart(let dish):
-      operation = .apart(dish: dish)
+      confirm(
+        .pair(dishes: dishes, nameFrom: names.defaultDish),
+        title: counted(dishes.count, .arrangeAskPair), action: .arrangePairYes)
+    case .apart(let id):
+      let parts = snapshot.meal.dishes.first { $0.id == id }?.parts.count ?? 0
+      confirm(
+        .apart(dish: id), title: String(localized: .arrangeAskApart),
+        note: counted(parts, .arrangeApartNote), action: .arrangeApartYes)
+    // An answer at the foot, with a way back beside it, is the confirmation itself.
+    case .place(let other, let place): run(.merge(other: other, placeFrom: place))
+    case .name(let dish): run(.pair(dishes: dishes, nameFrom: dish))
     }
+  }
+
+  private func confirm(
+    _ operation: ArrangeMealOperation, title: String, note: String? = nil,
+    action: LocalizedStringResource
+  ) {
+    confirmation = .init(operation: operation, title: title, note: note, action: action)
+    confirming = true
+  }
+
+  private func counted(_ count: Int, _ suffix: LocalizedStringResource) -> String {
+    "\(count)\(String(localized: suffix))"
+  }
+
+  /// Says which meal the other one is. A meal without a place has nothing to be told by.
+  private func placed(
+    _ other: ArrangeMealSnapshot.Neighbor, _ suffix: LocalizedStringResource
+  ) -> String? {
+    guard other.meal.placeKind != .none else { return nil }
+    let open = "「"  // check-literals: allow quotation mark
+    return "\(open)\(other.meal.place)\(String(localized: suffix))"
+  }
+
+  private func run(_ operation: ArrangeMealOperation) {
+    guard travel.acceptsAction, !submitting else { return }
     submitting = true
     Task {
       if await commit(snapshot.id, operation) {

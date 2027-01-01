@@ -148,8 +148,6 @@ struct RecordMealSheet: View {
             if travel.acceptsAction { arrange() }
           } label: {
             RecordArrangeLabel()
-              .textStyle(Tokens.Typography.subhead)
-              .fontWeight(.medium)
               .foregroundStyle(.gold)
           }
           .buttonStyle(.plain)
@@ -538,12 +536,14 @@ struct RecordMealSheet: View {
 }
 
 struct RecordMealDots: View {
+  var color: Color = .inkSecondary
+
   var body: some View {
     HStack(spacing: 5 - 8.0 / 3) {
       ForEach(0..<3) { _ in Circle().frame(width: 8.0 / 3, height: 8.0 / 3) }
     }
     .frame(width: 20, height: 20)
-    .foregroundStyle(.inkSecondary)
+    .foregroundStyle(color)
   }
 }
 

@@ -56,7 +56,7 @@ function StripLayers({ onReviewMeal }: { readonly onReviewMeal?: () => void }) {
   return null
 }
 
-/** What the strip opens, and 品を分ける・まとめる, which covers it or the page it was opened from. */
+/** What the strip opens, and 品をまとめる・分ける, which covers it or the page it was opened from. */
 export function RecordLayers({
   onReviewMeal,
   onArranged,

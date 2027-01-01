@@ -56,6 +56,116 @@
         }
       }
     },
+    "arrange.apartNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品に分かれます。"
+          }
+        }
+      }
+    },
+    "arrange.apartYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別々にする"
+          }
+        }
+      }
+    },
+    "arrange.askApart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別々の品に戻しますか？"
+          }
+        }
+      }
+    },
+    "arrange.askMergeAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の食事とまとめますか？"
+          }
+        }
+      }
+    },
+    "arrange.askMergeBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の食事とまとめますか？"
+          }
+        }
+      }
+    },
+    "arrange.askMoveAfter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を次の食事に移しますか？"
+          }
+        }
+      }
+    },
+    "arrange.askMoveBefore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を前の食事に移しますか？"
+          }
+        }
+      }
+    },
+    "arrange.askNo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "arrange.askPair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を1品にしますか？"
+          }
+        }
+      }
+    },
+    "arrange.askSplit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品を新しい食事に分けますか？"
+          }
+        }
+      }
+    },
     "arrange.back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74,28 +184,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の食事"
-          }
-        }
-      }
-    },
-    "arrange.choose" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真を選択してください"
-          }
-        }
-      }
-    },
-    "arrange.chooseDishes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "品を選択してください"
           }
         }
       }
@@ -188,6 +276,17 @@
         }
       }
     },
+    "arrange.mergeNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "」の食事と、1つの食事になります。"
+          }
+        }
+      }
+    },
     "arrange.moveAfter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -206,6 +305,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の食事に移す"
+          }
+        }
+      }
+    },
+    "arrange.moveNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "」の食事に移します。"
+          }
+        }
+      }
+    },
+    "arrange.moveYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移す"
           }
         }
       }
@@ -232,6 +353,17 @@
         }
       }
     },
+    "arrange.pairYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1品にする"
+          }
+        }
+      }
+    },
     "arrange.split" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -243,13 +375,24 @@
         }
       }
     },
+    "arrange.splitYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分ける"
+          }
+        }
+      }
+    },
     "arrange.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "品を分ける・まとめる"
+            "value" : "品をまとめる・分ける"
           }
         }
       }

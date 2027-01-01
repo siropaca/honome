@@ -89,7 +89,7 @@ export function dayHeading(day: DayKey, today: DayKey): string {
 }
 
 /**
- * The note next to the day heading: 11月28日 土曜日.
+ * A date with its weekday, always with a half-width space between them: 11月28日 土曜日.
  * @param day - The day.
  * @param today - Today's day (the year is added when it differs).
  * @returns Date and weekday.

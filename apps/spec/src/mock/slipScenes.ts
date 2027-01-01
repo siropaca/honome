@@ -146,7 +146,7 @@ function page(
   )
 }
 
-/** 品を分ける・まとめる over a meal, with dishes chosen, counted from the earliest. */
+/** 品をまとめる・分ける over a meal, with dishes chosen, counted from the earliest. */
 function arrange(
   meal: Meal,
   chosen: readonly number[] = [],

@@ -13,6 +13,8 @@ import { adjacentRecordMeals } from './adjacentRecordMeals.ts'
 import { effectiveConsent } from './consent.ts'
 import {
   compareRecordDayMeals,
+  type DayKey,
+  dayNote,
   dayOf,
   minuteOfDay,
   recordDayClock,
@@ -251,6 +253,10 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
       randomBytes: number[]
     }
     return uuidV7(timestampMs, randomBytes)
+  },
+  dayNote: (input) => {
+    const { day, today } = input as { day: DayKey; today: DayKey }
+    return dayNote(day, today)
   },
   minuteOfDay: (input) =>
     minuteOfDay(numberOf(input, 'hour'), numberOf(input, 'minute')),

@@ -1,3 +1,4 @@
+import HONOMEDesign
 import SwiftUI
 
 struct RecordMealMenuActions {
@@ -44,7 +45,7 @@ private struct RecordMealMenuControl: UIViewRepresentable {
     if let arrange = actions.arrange {
       rows.append(
         row(
-          .arrangeTitle, symbol: UIImage(named: CustomSymbol.branch.rawValue),
+          .arrangeTitle, symbol: UIImage(named: CustomSymbol.merge.rawValue),
           id: "record.arrange.open",
           action: arrange))
     }
@@ -61,8 +62,8 @@ private struct RecordMealMenuControl: UIViewRepresentable {
   ) -> UIAction {
     let row = UIAction(
       title: String(localized: title),
-      image: symbol?.withTintColor(
-        menuSymbolColor(destructive: destructive), renderingMode: .alwaysOriginal),
+      // Not tinted: the OS then draws it as it draws the words, whose red on glass is not systemRed.
+      image: symbol,
       attributes: destructive ? .destructive : []
     ) { _ in action() }
     row.accessibilityIdentifier = id
@@ -70,13 +71,20 @@ private struct RecordMealMenuControl: UIViewRepresentable {
   }
 }
 
+/// The button under the photos of the meal's sheet. `Label` sets a custom symbol above the middle of
+/// Japanese words, so the two are centered here.
 struct RecordArrangeLabel: View {
+  @Environment(\.dynamicTypeSize) private var textSize
+
   var body: some View {
-    Label {
-      Text(.arrangeTitle)
-    } icon: {
-      Image(CustomSymbol.branch)
+    let token = Tokens.Typography.subhead
+    HStack(spacing: Tokens.Space.scaled(Tokens.Layout.iconLabelGap, at: textSize)) {
+      Image(CustomSymbol.merge)
+        .font(.system(size: token.size * token.scale(at: textSize)))
+      Text(.arrangeTitle).textStyle(token).fontWeight(.medium)
     }
+    .frame(minHeight: 44)
+    .contentShape(.rect)
   }
 }
 
@@ -90,7 +98,7 @@ struct RecordDishArrangeRows: View {
         Label {
           Text(.arrangeTitle)
         } icon: {
-          Image(CustomSymbol.branch)
+          Image(CustomSymbol.merge)
         }
       }
       .menuSymbolMatchesWords()

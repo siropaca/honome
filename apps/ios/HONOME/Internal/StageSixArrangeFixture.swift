@@ -23,6 +23,7 @@
     let chosen: [String]?
     let merging: String?
     let naming: Bool?
+    let confirming: Bool?
     let scrollTo: String?
     let before: Neighbor?
     let after: Neighbor?
@@ -61,7 +62,7 @@
       let question: ArrangeSelection.Question? =
         if let merging { .place(other: key(merging)) } else if naming == true { .name } else { nil }
       return .init(
-        selected: (chosen ?? []).map(key), question: question,
+        selected: (chosen ?? []).map(key), question: question, confirmsPair: confirming == true,
         scrollTo: scrollTo.map(key))
     }
 

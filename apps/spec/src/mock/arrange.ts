@@ -20,7 +20,7 @@ import {
 } from './records.ts'
 
 /*
- * 品を分ける・まとめる: what each action does to the meals of one day (5:00 to 4:59). An action takes the
+ * 品をまとめる・分ける: what each action does to the meals of one day (5:00 to 4:59). An action takes the
  * day and gives its outcome; one press records it (recordArranged, takeApartInPlace).
  */
 

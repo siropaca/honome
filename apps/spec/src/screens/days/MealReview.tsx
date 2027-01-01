@@ -633,7 +633,7 @@ export function MealReview({
                 ? [
                     {
                       label: copy.arrange.title,
-                      icon: 'split' as const,
+                      icon: 'merge' as const,
                       testID: 'menu-arrange',
                       onPress: () =>
                         updateRecords({

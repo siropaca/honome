@@ -128,7 +128,7 @@ export function DishMenu({
   if (!legacy && own && own.dishes.length > 1)
     items.push({
       label: copy.arrange.title,
-      icon: 'split',
+      icon: 'merge',
       testID: 'menu-with-others',
       onPress: () =>
         updateRecords({

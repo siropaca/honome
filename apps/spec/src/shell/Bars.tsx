@@ -38,7 +38,7 @@ export interface BarsProps {
   readonly withStrip?: boolean
   readonly reviewDays?: boolean
   readonly onReviewMeal?: () => void
-  /** Something was done in 品を分ける・まとめる: its outcome is a page of 日々. */
+  /** Something was done in 品をまとめる・分ける: its outcome is a page of 日々. */
   readonly onArranged?: () => void
 }
 

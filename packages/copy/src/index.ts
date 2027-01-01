@@ -315,7 +315,7 @@ export const copy = {
     copyAll: '全文をコピー',
   },
   /**
-   * 品を分ける・まとめる: the page that splits a meal, merges meals, and makes one dish of several. まとめる is
+   * 品をまとめる・分ける: the page that splits a meal, merges meals, and makes one dish of several. まとめる is
    * said of meals, and 1品にする of dishes, apart from the title.
    */
   arrange: {
@@ -323,15 +323,7 @@ export const copy = {
      * Its title, and every way in: the menu of 「…」 over a meal and under a photo (with that dish
      * selected), and under the photos of the meal's sheet.
      */
-    title: '品を分ける・まとめる',
-    /** Over the photos, right under the title. */
-    choose: '写真を選択してください',
-    /**
-     * The same once dishes without a photo are among them (stage 7). Only the spec mock uses it yet:
-     * the iOS app of stage 6 is made with `choose`. The two become this one when stage 7 is built
-     * for iOS.
-     */
-    chooseDishes: '品を選択してください',
+    title: '品をまとめる・分ける',
     /** The title at the foot, over the meals of the same day right before and after. */
     wholeMeals: '食事をまるごとまとめる',
     /** Which of the two each is, under its place. */
@@ -356,6 +348,28 @@ export const copy = {
     whichName: 'どの名前にしますか？',
     /** Beside these questions: goes back to what was at the foot. */
     back: '戻る',
+    /**
+     * iOS's alert before an action is done, as there is no way to undo it. Asked after the number of
+     * dishes (2品を…) for askSplit, askMoveBefore, askMoveAfter and askPair. Where a place or a name
+     * is asked at the foot, that answer is the confirmation, and no alert follows.
+     */
+    askSplit: '品を新しい食事に分けますか？',
+    splitYes: '分ける',
+    askMoveBefore: '品を前の食事に移しますか？',
+    askMoveAfter: '品を次の食事に移しますか？',
+    /** After the place of the other meal in 「. Nothing is said of a meal without a place. */
+    moveNote: '」の食事に移します。',
+    moveYes: '移す',
+    askMergeBefore: '前の食事とまとめますか？',
+    askMergeAfter: '次の食事とまとめますか？',
+    mergeNote: '」の食事と、1つの食事になります。',
+    askPair: '品を1品にしますか？',
+    pairYes: '1品にする',
+    askApart: '別々の品に戻しますか？',
+    /** After the number of dishes it goes back to. */
+    apartNote: '品に分かれます。',
+    apartYes: '別々にする',
+    askNo: 'キャンセル',
     /** What was done, in a toast: 分けました and 移しました after the number of dishes. */
     didSplit: '品を分けました',
     didMove: '品を移しました',

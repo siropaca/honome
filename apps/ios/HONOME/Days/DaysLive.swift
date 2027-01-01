@@ -757,12 +757,7 @@ nonisolated enum DaysRecordProjection {
     {
       return String(localized: .mealYesterday)
     }
-    let format = DateFormatter()
-    format.calendar = calendar
-    format.timeZone = .gmt
-    format.locale = Locale(identifier: "ja_JP")
-    format.setLocalizedDateFormatFromTemplate(value.y == today?.y ? "MdEEEE" : "yMdEEEE")
-    return format.string(from: dateValue)
+    return dayNote(value, today: today)
   }
 }
 

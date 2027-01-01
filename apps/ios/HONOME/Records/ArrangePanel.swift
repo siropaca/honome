@@ -313,20 +313,17 @@ struct ArrangePanel: View {
     } label: {
       VStack(alignment: .leading, spacing: space(Tokens.Space.space2)) {
         actionLabel(.arrangeApart)
-        if dish.parts.count > 2 {
+        // Three stand side by side even on the narrowest iPhone, where no scrolling takes the press.
+        if dish.parts.count > 3 {
           ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: space(Tokens.Space.space3)) {
-              ForEach(dish.parts) { part in
-                partColumn(part).frame(width: 135, alignment: .leading)
-              }
+            LazyHStack(alignment: .top, spacing: Tokens.Layout.printGap) {
+              ForEach(dish.parts) { part in partColumn(part) }
             }
           }
           .scrollIndicators(.hidden)
         } else {
-          HStack(alignment: .top, spacing: space(Tokens.Space.space3)) {
-            ForEach(dish.parts) { part in
-              partColumn(part).frame(maxWidth: .infinity, alignment: .leading)
-            }
+          HStack(alignment: .top, spacing: Tokens.Layout.printGap) {
+            ForEach(dish.parts) { part in partColumn(part) }
           }
         }
       }
@@ -335,9 +332,10 @@ struct ArrangePanel: View {
 
   private func partColumn(_ part: RecordMealPrint) -> some View {
     VStack(alignment: .leading, spacing: space(Tokens.Space.space1)) {
-      ArrangePrint(print: part, edge: 52)
+      ArrangePrint(print: part, edge: 72)
       ArrangeDishName(name: part.name, lines: 2)
     }
+    .frame(width: 72, alignment: .leading)
   }
 
   private func printRow(_ dishes: [ArrangeMealSnapshot.Dish], edge: CGFloat, max: Int) -> some View

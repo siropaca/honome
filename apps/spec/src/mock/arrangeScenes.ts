@@ -212,7 +212,7 @@ function splitPage(layer: 'menu' | 'place') {
   })
 }
 
-/** 品を分ける・まとめる, and what opens it. */
+/** 品をまとめる・分ける, and what opens it. */
 export const arrangeScenes = {
   /** The way to each action and what it ends in, on one and the same meal. */
   'days-list-arrange': listed(evening),
@@ -290,6 +290,10 @@ export const arrangeScenes = {
   'arrange-merge-place': arrange(evening, { merging: mealKey(bar) }),
   'arrange-pair-start': arrange(bottle),
   'arrange-pair': arrange(bottle, { chosen: bottleAndGlass }),
+  'arrange-pair-ask': arrange(bottle, {
+    chosen: bottleAndGlass,
+    confirming: true,
+  }),
   'arrange-pair-named': arrange(bothNamed, { chosen: bottleAndGlass }),
   'arrange-pair-names': arrange(bothNamed, {
     chosen: bottleAndGlass,

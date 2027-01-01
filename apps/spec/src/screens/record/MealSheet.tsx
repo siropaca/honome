@@ -37,7 +37,7 @@ import { MealBoard } from './MealBoard'
 import { mealLine, mealPlaceName } from './placeWords'
 
 /**
- * The meal sheet starts with its place, with 場所を変更, then the photos, then 品を分ける・まとめる.
+ * The meal sheet starts with its place, with 場所を変更, then the photos, then 品をまとめる・分ける.
  */
 function MealContent({
   meal,
@@ -131,7 +131,7 @@ function MealContent({
         >
           <TextButton
             label={copy.arrange.title}
-            icon="split"
+            icon="merge"
             testID="meal-sheet-arrange"
             onPress={() =>
               updateRecords({ arranging: { mealId: mealKey(meal) } })

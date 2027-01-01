@@ -1,0 +1,69 @@
+{
+  "function": "dayNote",
+  "cases": [
+    {
+      "name": "this year, a space before the weekday",
+      "input": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 28
+        },
+        "today": {
+          "y": 2026,
+          "m": 12,
+          "d": 31
+        }
+      },
+      "expected": "12月28日 月曜日"
+    },
+    {
+      "name": "another year, the same space",
+      "input": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 28
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 2
+        }
+      },
+      "expected": "2026年12月28日 月曜日"
+    },
+    {
+      "name": "one digit months and days are not padded",
+      "input": {
+        "day": {
+          "y": 2027,
+          "m": 1,
+          "d": 3
+        },
+        "today": {
+          "y": 2027,
+          "m": 1,
+          "d": 5
+        }
+      },
+      "expected": "1月3日 日曜日"
+    },
+    {
+      "name": "a leap day",
+      "input": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 29
+        },
+        "today": {
+          "y": 2028,
+          "m": 3,
+          "d": 2
+        }
+      },
+      "expected": "2月29日 火曜日"
+    }
+  ]
+}

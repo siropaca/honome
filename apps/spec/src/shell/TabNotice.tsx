@@ -21,7 +21,7 @@ const tellings: Readonly<Record<Exclude<Said, 'kept' | ArrangeStep>, string>> =
     rollFailed: copy.strip.rollFailed,
   }
 
-/** What was done in 品を分ける・まとめる or by 品を足す, in words. */
+/** What was done in 品をまとめる・分ける or by 品を足す, in words. */
 function stepWords({ kind, count }: ArrangeStep): string {
   if (kind === 'add') return `${count}${copy.write.added}`
   if (kind === 'pair') return copy.arrange.didPair

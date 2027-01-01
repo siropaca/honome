@@ -3,6 +3,7 @@ import {
   controlMaxWidth,
   type IconName,
   line,
+  printGap,
   quietMotion,
   radius,
   reducedMotionFadeMs,
@@ -47,10 +48,13 @@ import { useSpace, useTheme } from '../../theme/theme'
 import { mealPlaceName, placeName } from '../record/placeWords'
 
 /** Sizes of the prints: of a meal beside, of the chosen dishes, and in the lines at the foot. */
-const prints = { meal: 44, chosen: 56, part: 52, line: 36 } as const
+const prints = { meal: 44, chosen: 56, part: 72, line: 36 } as const
 
 /** Between prints that belong to one thing. */
 const printsGap = space.space1
+
+/** Between the dishes one dish goes back to: as in the photos to choose from, each over its name. */
+const partsGap = space[printGap]
 
 /** Most prints of the chosen dishes, before the rest is told by its number. */
 const maxChosen = 3
@@ -521,14 +525,7 @@ function ApartTile({
   const s = useSpace()
   const parts = partsOf(dish)
   const columns = parts.map((part) => (
-    <View
-      key={part.id}
-      style={
-        parts.length > 2
-          ? { width: prints.part * 2.6 }
-          : { flex: 1, minWidth: 0 }
-      }
-    >
+    <View key={part.id} style={{ width: prints.part }}>
       <View style={{ marginBottom: s('space1') }}>
         <DishPrint dish={part} size={prints.part} />
       </View>
@@ -544,18 +541,16 @@ function ApartTile({
       <View style={{ marginBottom: s('space2') }}>
         <ActionLabel label={copy.arrange.apart} />
       </View>
-      {parts.length > 2 ? (
+      {parts.length > 3 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: s('space3') }}
+          contentContainerStyle={{ gap: partsGap }}
         >
           {columns}
         </ScrollView>
       ) : (
-        <View style={{ flexDirection: 'row', gap: s('space3') }}>
-          {columns}
-        </View>
+        <View style={{ flexDirection: 'row', gap: partsGap }}>{columns}</View>
       )}
     </ActionTile>
   )
