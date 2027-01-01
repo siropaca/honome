@@ -2,7 +2,7 @@
 
 > **状態: 決めた** (作り手から任されて、2026-12-12 の docs の整理で決めた)。v0.1 の画面はプロトタイプ (`/gallery`)。経緯は [`../changes/ux/README.md`](../changes/ux/README.md)。
 
-`docs/ux/` には、画面に出す要素と流れの決まりと、その理由を書く。画面そのもの (何がどこに出るか、配置、流れ、言葉、状態) の正は仕様のモックで、本番は仕様のモックに従う。いまの ux の文書は、プロトタイプ (`apps/mobile`) と同じ v0.1 の案で、段ごとに作り手と見直す。段の仕様が OK になったら、その段の節を仕様のモックに合わせて書き直し、節の頭に「仕様 (段 N、日付)」の 1 行を置く ([`../schedule.md`](../schedule.md)、[ADR-0007](../adr/0007-spec-mock-and-staged-delivery.md))。この文書は、ux の文書の索引と、どこに何を書くかの決まり。
+`docs/ux/` には、画面に出す要素と流れの決まりと、その理由を書く。画面そのもの (何がどこに出るか、配置、流れ、言葉、状態) の正は iOS のアプリの見本の画面 ([ADR-0011](../adr/0011-design-in-the-ios-app.md))。いまの ux の文書は、プロトタイプ (`apps/mobile`) と同じ v0.1 の案で、段ごとに作り手と見直す。段の仕様が OK になったら、その段の節を見本の画面に合わせて書き直し、節の頭に「仕様 (段 N、日付)」の 1 行を置く ([`../schedule.md`](../schedule.md)、[ADR-0007](../adr/0007-spec-mock-and-staged-delivery.md))。この文書は、ux の文書の索引と、どこに何を書くかの決まり。
 
 ## 画面の見方
 
@@ -33,7 +33,7 @@
 | [`taste-tab.md`](taste-tab.md)   | ライブラリのタブ (並べ替え) と種類のページ (細かい種類、表紙、好みがまだの品、自分の順位、この種類のしるし、すべての記録)                                  | `taste`                                   | `screens/TasteScreen.tsx`、`screens/KindPageScreen.tsx`、`screens/taste/`                                                                                      |
 | [`connect.md`](connect.md)       | 友だち: 誰とつながるか、QR コード、見せるもの、友だちのタブ、反応 (スタンプ、メッセージ)、知らせ方、やめる · ブロック · 通報                               | `friends` (プッシュ通知の見本は `record`) | `screens/friends/`、`screens/ShareChoices.tsx`                                                                                                                 |
 | [`settings.md`](settings.md)     | お知らせ、通知、設定の一覧                                                                                                                                 | `settings`                                | `screens/settings/`                                                                                                                                            |
-| [`sync.md`](sync.md)             | 同期できないとき: 日々の頭の知らせ、設定の「同期」、ログインが切れたとき、写真が届かないとき                                                               | 仕様のモックの段 5                        | `apps/spec` の `screens/days/`、`screens/settings/`                                                                                                            |
+| [`sync.md`](sync.md)             | 同期できないとき: 日々の頭の知らせ、設定の「同期」、ログインが切れたとき、写真が届かないとき                                                               | 作った段 (段 5)                           | iOS のアプリの `Days/`、`Settings/`                                                                                                                            |
 | [`onboarding.md`](onboarding.md) | はじめて開いたとき: ようこそとアカウント、通知のお願い、許可を聞く場面、はじめてのヒント、ログアウトとアカウントの削除                                     | `onboarding` (記録が 0 件の日々は `days`) | `screens/onboarding/`                                                                                                                                          |
 
 ### 機能の文書
@@ -71,7 +71,7 @@
 - ux の文書には、画面の見た目 (大きさ、配置) と、モックを見れば分かる言葉の言い直しを書かない
 - gallery の各画面の短い説明 (note) は、その見本がどの状態かを示すためのもの。決まりと理由は md に置き、note に写さない
 
-画面を 1 つ変えたときに直すのは、モック (仕様のモックに入った段は仕様のモック)、その決まりの正の文書の本文と、`docs/changes/` の経緯、つながりや開き方が変わったときは [`screen-map.html`](screen-map.html)。
+画面を 1 つ変えたときに直すのは、画面 (作った段は iOS のアプリ、まだの段は試作)、その決まりの正の文書の本文と、`docs/changes/` の経緯、つながりや開き方が変わったときは [`screen-map.html`](screen-map.html)。
 
 ## 書き方
 

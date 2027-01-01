@@ -1,57 +1,95 @@
-// Close a stage: move docs/stages/<stage> to docs/records/stages/<stage>, shrink the
-// screenshots so they can be kept in git, and rebuild the stage page there.
+// Close a stage: move docs/stages/<stage> to docs/records/stages/<stage>, write its decisions as
+// README.md, and delete the screenshots and the built page. stage.json stays: it lists the
+// patterns by id, which shoot-ios.ts opens.
 //
 // Usage:
 //   node .claude/skills/stage-flow/scripts/close.mjs <stage number>
-//
-// Shrinking uses macOS sips (no extra dependency). Each shot is resized so its longer side
-// is at most MAX_SIDE pixels and saved as JPEG at QUALITY.
 
-import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
-import { build, readStage, repoRoot } from './build.mjs'
+import { fileURLToPath } from 'node:url'
+import { readStage, repoRoot } from './build.mjs'
 import { checkRetro } from './retro.mjs'
 
-const MAX_SIDE = 960
-const QUALITY = 70
+/** What only the page of a stage needs: gone once the stage is closed (作り手の判断、2027-01-02). */
+const materials = ['shots', 'index.html', 'tech.html']
 
 /**
- * Shrinks every JPEG in a folder in place.
- * @param {string} dir folder of screenshots
- * @returns {number} how many files were shrunk
+ * Writes the decisions of a stage as a short document, from what its page showed: the goal, when
+ * each step was agreed, what was in and out of the scope, the questions with their answers, and
+ * what the phone showed.
+ * @param {any} stage the stage.json
+ * @returns {string} Markdown
  */
-function shrinkAll(dir) {
-  if (!existsSync(dir)) return 0
-  const files = readdirSync(dir).filter((f) => f.endsWith('.jpg'))
-  for (const f of files) {
-    const file = path.join(dir, f)
-    execFileSync(
-      'sips',
-      [
-        '-Z',
-        String(MAX_SIDE),
-        '-s',
-        'format',
-        'jpeg',
-        '-s',
-        'formatOptions',
-        String(QUALITY),
-        file,
-        '--out',
-        file,
-      ],
-      { stdio: 'ignore', timeout: 30000 },
+export function digest(stage) {
+  const steps = [
+    ['scope', '範囲'],
+    ['mock', 'デザイン'],
+    ['tech', '技術'],
+    ['impl', '実装'],
+    ['device', '実機'],
+  ]
+  const lines = [
+    `# 段 ${stage.stage}「${stage.title}」の記録`,
+    '',
+    stage.goal,
+    '',
+    `閉じた段の控え。絵と書き出したカルテは残さない。仕様は [\`spec.md\`](spec.md)、技術は [\`tech.md\`](tech.md)。公開した[段のカルテ](${stage.artifact})。`,
+    '',
+    '| 工程 | OK |',
+    '| --- | --- |',
+    ...steps.map(([key, name]) => `| ${name} | ${stage[key]?.ok || '–'} |`),
+    '',
+    '## やったこと',
+    '',
+    ...(stage.scope?.do ?? []).map((d) => `- ${d.text}`),
+  ]
+  const dont = stage.scope?.dont ?? []
+  if (dont.length)
+    lines.push(
+      '',
+      '## やらなかったこと',
+      '',
+      ...dont.map((d) => `- ${d.text}${d.stage ? ` (${d.stage})` : ''}`),
     )
+  const asks = steps.flatMap(([key, name]) =>
+    (stage[key]?.asks ?? []).map((ask) => ({ ...ask, name })),
+  )
+  if (asks.length) {
+    lines.push('', '## 作り手が決めたこと')
+    for (const ask of asks) {
+      lines.push('', `**${ask.q}** (${ask.name})`, '')
+      for (const o of ask.options ?? []) lines.push(`- ${o.key}. ${o.text}`)
+      lines.push('', `答え: ${ask.answer || 'なし'}`)
+    }
   }
-  return files.length
+  const issues = stage.device?.issues ?? []
+  if (issues.length)
+    lines.push(
+      '',
+      '## 実機で見つかったこと',
+      '',
+      ...issues.map((i) => `- ${i.text}${i.next ? ` → ${i.next}` : ''}`),
+    )
+  return `${lines.join('\n')}\n`
+}
+
+/**
+ * Turns the folder of a closed stage into its record: the digest in, the materials out.
+ * @param {string} dir the stage folder
+ */
+export function keepDocuments(dir) {
+  writeFileSync(path.join(dir, 'README.md'), digest(readStage(dir)))
+  for (const name of materials)
+    rmSync(path.join(dir, name), { recursive: true, force: true })
 }
 
 /**
@@ -90,17 +128,11 @@ function main() {
   mkdirSync(path.dirname(to), { recursive: true })
   renameSync(from, to)
   deepenLinks(to)
-  const shrunk = ['mock', 'impl'].reduce(
-    (n, kind) => n + shrinkAll(path.join(to, 'shots', kind)),
-    0,
-  )
-  const { html, warnings } = build(to)
-  writeFileSync(path.join(to, 'index.html'), html)
-  for (const w of warnings) console.warn(`warning: ${w}`)
-  console.log(`moved to ${path.relative(repoRoot, to)}, shrank ${shrunk} shots`)
+  keepDocuments(to)
+  console.log(`moved to ${path.relative(repoRoot, to)}`)
   console.log(
     'next: run task fix (deeper links shift the tables), add a line to docs/records/README.md and move "いま" in docs/schedule.md',
   )
 }
 
-main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) main()

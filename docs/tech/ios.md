@@ -4,7 +4,7 @@
 
 **ログイン、アカウント、設定、ようこその作りは、[`ios-account.md`](ios-account.md) に分けてある。**
 
-本番の iOS のアプリ (`apps/ios`、SwiftUI) をどう作るかの決まりと理由。前提は [`README.md`](README.md)。共有のライブラリ (`packages/`) を正にする決まりと共有の事例は、Android にも当たるので、[`README.md`](README.md) の「共有のライブラリ」に置く。動かし方 (コマンドと手順) は [`apps/ios/README.md`](../../apps/ios/README.md)。画面に出すもの、流れ、言葉の正は仕様のモックと [`../ux`](../ux/README.md)、見た目の決まりは [`../design`](../design/README.md) にあり、ここには、それを iOS の部品でどう作るかと、作る道具を書く。長さの単位の pt は、iPhone 16 Pro で 1pt が約 0.17mm。
+本番の iOS のアプリ (`apps/ios`、SwiftUI) をどう作るかの決まりと理由。前提は [`README.md`](README.md)。共有のライブラリ (`packages/`) を正にする決まりと共有の事例は、Android にも当たるので、[`README.md`](README.md) の「共有のライブラリ」に置く。動かし方 (コマンドと手順) は [`apps/ios/README.md`](../../apps/ios/README.md)。画面に出すもの、流れ、言葉の正は見本の画面 ([ADR-0011](../adr/0011-design-in-the-ios-app.md)) と [`../ux`](../ux/README.md)、見た目の決まりは [`../design`](../design/README.md) にあり、ここには、それを iOS の部品でどう作るかと、作る道具を書く。長さの単位の pt は、iPhone 16 Pro で 1pt が約 0.17mm。
 
 ## 作るもの
 

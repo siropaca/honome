@@ -21,7 +21,7 @@
 
 ## 一覧
 
-置き場は、iOS が `apps/ios/HONOME/Parts`、仕様のモックが `apps/spec/src/components`。
+置き場は `apps/ios/HONOME/Parts`。
 
 ### ボタン
 

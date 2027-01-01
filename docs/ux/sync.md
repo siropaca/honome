@@ -1,6 +1,6 @@
 # 同期できないとき (UX)
 
-> **状態: 合意** (知らせの形と、ログインが切れたときの扱いは作り手と決めた。ほかは作り手から任されて決めた。2026-12-31)。画面は仕様のモックの段 5 (gallery)。作りは [`../tech/removal-and-sync.md`](../tech/removal-and-sync.md)。経緯は [`../changes/ux/sync.md`](../changes/ux/sync.md)。
+> **状態: 合意** (知らせの形と、ログインが切れたときの扱いは作り手と決めた。ほかは作り手から任されて決めた。2026-12-31)。画面は iOS のアプリ。作りは [`../tech/removal-and-sync.md`](../tech/removal-and-sync.md)。経緯は [`../changes/ux/sync.md`](../changes/ux/sync.md)。
 
 ## 目的
 

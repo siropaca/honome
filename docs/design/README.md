@@ -1,8 +1,8 @@
 # デザイン
 
-> **状態: 決めた**。方向性、ロゴ、トークン、プロトタイプ (v0.1) の全画面まである。段ごとに、仕様のモックで作り手と見直す ([`../schedule.md`](../schedule.md))。経緯は [`../changes/design/README.md`](../changes/design/README.md)。
+> **状態: 決めた**。方向性、ロゴ、トークン、プロトタイプ (v0.1) の全画面まである。段ごとに、iOS のアプリの見本の画面で作り手と見直す ([`../schedule.md`](../schedule.md))。経緯は [`../changes/design/README.md`](../changes/design/README.md)。
 
-HONOME の見た目の決まりの入口。どの資料に何があり、どれを正とするかを示す。画面と流れと言葉の正は仕様のモック (`apps/spec`)、見た目の正は値と共通の部品 ([`parts.md`](parts.md))。プロトタイプ (`/gallery`) と、まだ段が済んでいない節は v0.1 の案 ([ADR-0007](../adr/0007-spec-mock-and-staged-delivery.md))。本番は iOS の SwiftUI から作る ([ADR-0004](../adr/0004-native-per-platform.md))。
+HONOME の見た目の決まりの入口。どの資料に何があり、どれを正とするかを示す。画面と流れと言葉の正は iOS のアプリの見本の画面 ([ADR-0011](../adr/0011-design-in-the-ios-app.md))、見た目の正は値と共通の部品 ([`parts.md`](parts.md))。プロトタイプ (`/gallery`) と、まだ段が済んでいない節は v0.1 の案 ([ADR-0007](../adr/0007-spec-mock-and-staged-delivery.md))。本番は iOS の SwiftUI から作る ([ADR-0004](../adr/0004-native-per-platform.md))。
 
 ## 資料の地図
 
@@ -15,7 +15,7 @@ HONOME の見た目の決まりの入口。どの資料に何があり、どれ�
 | [`tokens.md`](tokens.md)                        | 値の名前、役割、使い分け。数そのものは書かない                                                                                            |
 | [`logo/`](logo/README.md)                       | ロゴの決まりと SVG、書き出しの道具 (`build.py`)                                                                                           |
 | [`packages/design`](../../packages/design/src/) | 値の正 (トークン、印、記号、ロゴ)。モックはこれを読んで描く                                                                               |
-| [`sketches/`](sketches/)                        | 作業中の候補だけを並べるスケッチのページ。`.claude/launch.json` の `docs-design` で開く。決まったら記録 (`docs/records/sketches/`) に移す |
+| `sketches/`                                     | 作業中の候補だけを並べるスケッチのページ。`.claude/launch.json` の `docs-design` で開く。決まったら記録 (`docs/records/sketches/`) に移す |
 
 - 画面ごとの言葉と、画面に何がどの条件で出るかは、画面の文書 ([`../ux/`](../ux/)) に書く。design には書かない
 - 前の案、レビュー、スライド、提案、決まったスケッチは、その時点の記録として [`../records/README.md`](../records/README.md) から辿る。今の決まりとしては引かない
@@ -42,7 +42,7 @@ HONOME の見た目の決まりの入口。どの資料に何があり、どれ�
 
 ## v0.1 のプロトタイプの見方
 
-仕様のモックに入った段の画面は、`task spec` の `/gallery` で見る。下は、まだ段が済んでいない画面を見るためのもの。
+作った段の画面は、iOS のアプリで見る。下は、まだ段が済んでいない画面を見るためのもの。
 
 ```bash
 task web

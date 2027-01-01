@@ -64,16 +64,25 @@ export function brokenLinks(file, read) {
 
 /** Checks every tracked document and exits with 1 when a link is broken. */
 function main() {
-  const files = execFileSync('git', ['ls-files', '-z', '*.md'], {
-    encoding: 'utf8',
-  })
+  // What git holds or is about to, not what this Mac happens to have: an empty or ignored folder is not there
+  // for anyone else.
+  const tracked = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { encoding: 'utf8' },
+  )
     .split('\0')
     .filter((f) => f && existsSync(f))
+  const known = new Set(['.'])
+  for (const f of tracked)
+    for (let p = f; p !== '.'; p = dirname(p)) known.add(p)
+  const files = tracked
+    .filter((f) => f.endsWith('.md'))
     .filter((f) => !/^docs\/records\/|\/templates\//.test(f))
   const texts = new Map()
   const read = (path) => {
     if (!texts.has(path)) {
-      const text = !existsSync(path)
+      const text = !known.has(path.replace(/\/$/, ''))
         ? null
         : path.endsWith('.md')
           ? readFileSync(path, 'utf8')
