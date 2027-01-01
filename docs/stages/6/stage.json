@@ -817,11 +817,11 @@
     "requests": []
   },
   "device": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "checked": "",
-    "build": "",
-    "installed": "",
+    "build": "16 Pro と Duo に 1096 (74816be) の開発用の版",
+    "installed": "2027-01-01",
     "checks": [
       {
         "text": "2 軒ぶんの品が 1 つになった食事で、2 軒目の品を選び、「新しい食事に分ける」を押す。分けた品の写真のページに移り、上に「2品を分けました」と出る",

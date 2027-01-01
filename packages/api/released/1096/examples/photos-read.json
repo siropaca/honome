@@ -1,0 +1,39 @@
+[
+  {
+    "name": "read original for a live photo",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "photoId": "00000000-0000-7000-8000-000000000006"
+    },
+    "response": null,
+    "responseHeaders": {
+      "X-HONOME-Owner": "00000000-0000-4000-8000-000000000001",
+      "X-HONOME-Epoch": "00000000-0000-4000-8000-000000000002",
+      "X-HONOME-Photo-Id": "00000000-0000-7000-8000-000000000006",
+      "X-HONOME-Save-Id": "00000000-0000-7000-8000-000000000007",
+      "Content-Type": "image/jpeg",
+      "Content-Length": "1500"
+    }
+  },
+  {
+    "name": "read a 512-pixel preview for a live photo",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "photoId": "00000000-0000-7000-8000-000000000006",
+      "size": 512
+    },
+    "response": null,
+    "responseHeaders": {
+      "X-HONOME-Owner": "00000000-0000-4000-8000-000000000001",
+      "X-HONOME-Epoch": "00000000-0000-4000-8000-000000000002",
+      "X-HONOME-Photo-Id": "00000000-0000-7000-8000-000000000006",
+      "X-HONOME-Save-Id": "00000000-0000-7000-8000-000000000007",
+      "X-HONOME-Preview": "512",
+      "Content-Type": "image/jpeg",
+      "Content-Length": "350",
+      "Cache-Control": "no-store"
+    }
+  }
+]
